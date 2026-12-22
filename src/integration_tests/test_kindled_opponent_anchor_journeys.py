@@ -203,9 +203,10 @@ class PayingAPullWithTheBondedRage(_OpponentBonded):
         self.assertGreaterEqual(cast, TECHNIQUE_INTENSITY)
 
     def test_the_same_pull_with_the_bond_kindling_nothing_lands_the_authored_perk(self) -> None:
-        KindlingSituation.objects.filter(resonance=self.wrath).update_with_reason(
-            reason="issue #5124: journey retires an authored row", is_active=False
-        )
+        # Staff retire each row in the admin, which saves it.
+        for row in KindlingSituation.objects.filter(resonance=self.wrath):
+            row.is_active = False
+            row.save(update_fields=["is_active"])
 
         perk = self.declare_the_pulled_cast()
 
