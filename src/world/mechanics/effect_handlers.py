@@ -635,8 +635,14 @@ def _grant_codex(
         # A trial's Success (#4501): the entry becomes KNOWN through the one chokepoint that
         # stamps learned_at, fires the stories hook, announces it and lists what it opens.
         from world.codex.services import grant_codex_entry  # noqa: PLC0415
+        from world.covenants.perks.constants import Situation  # noqa: PLC0415
+        from world.magic.services.kindling_moments import kindle_situation  # noqa: PLC0415
 
-        _, newly_known = grant_codex_entry(roster_entry, effect.codex_entry)
+        with transaction.atomic():
+            _, newly_known = grant_codex_entry(roster_entry, effect.codex_entry)
+            if newly_known:
+                # The entry is announced to the character, so it is a find (#5618).
+                kindle_situation([character.sheet_data], Situation.SECRET_LEARNED)
         return AppliedEffect(
             effect_type=EffectType.GRANT_CODEX,
             description=(

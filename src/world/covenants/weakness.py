@@ -171,10 +171,16 @@ def _announce_reading(
 ) -> None:
     """Announce the reading to the player (web + telnet).
 
-    A concealed cast's ``audience.full`` alone reads it (#5618).
+    A concealed cast's ``audience.full`` alone reads it, and whoever reads it is kindled
+    for the find (#5618).
     """
     from world.combat.interaction_services import broadcast_action_outcome  # noqa: PLC0415
+    from world.covenants.perks.constants import Situation  # noqa: PLC0415
     from world.magic.services.cast_observation import attributed_only  # noqa: PLC0415
+    from world.magic.services.kindling_moments import (  # noqa: PLC0415
+        kindle_situation,
+        sheets_sent_fight_line,
+    )
 
     caster_name = _character_name(caster_sheet)
     boss_name = opponent.name
@@ -187,6 +193,7 @@ def _announce_reading(
     broadcast_action_outcome(
         encounter=encounter, narration=narration, audience=attributed_only(audience)
     )
+    kindle_situation(sheets_sent_fight_line(encounter, audience), Situation.WEAKNESS_FOUND)
 
 
 def _character_name(sheet: CharacterSheet) -> str:

@@ -26,6 +26,8 @@ from dataclasses import dataclass
 import random
 from typing import TYPE_CHECKING
 
+from django.db import transaction
+
 from world.secrets.constants import (
     GOSSIP_CHECK_TYPE_NAME,
     GOSSIP_CLIMB_THRESHOLDS,
@@ -390,8 +392,12 @@ def seek_gossip(character: ObjectDB, *, room: ObjectDB) -> GossipResult:
 
     Surfaces a ``heat >= 1`` secret (weighted by heat) the seeker doesn't already hold, from every
     rumor whose reach contains the room; on success grants the **fact only** (never
-    category/consequences). Empty result on a miss or an empty pool.
+    category/consequences) and kindles the seeker (#5618). Empty result on a miss or an empty
+    pool.
     """
+    from world.covenants.perks.constants import Situation  # noqa: PLC0415
+    from world.magic.services.kindling_moments import kindle_situation  # noqa: PLC0415
+
     _require_gossip_skill(character)
     _require_hub_area(room)
     if _check_tier(character) < 1:
@@ -416,7 +422,9 @@ def seek_gossip(character: ObjectDB, *, room: ObjectDB) -> GossipResult:
         return GossipResult(success=False)
     weights = [row.heat for row in pool]
     chosen = random.choices(pool, weights=weights, k=1)[0]  # noqa: S311 # NOSONAR game RNG
-    grant_secret_knowledge(roster_entry=entry, secret=chosen.secret)
+    with transaction.atomic():
+        grant_secret_knowledge(roster_entry=entry, secret=chosen.secret)
+        kindle_situation([entry.character_sheet], Situation.SECRET_LEARNED)
     return GossipResult(success=True, heat=chosen.heat, surfaced_secret_id=chosen.secret_id)
 
 

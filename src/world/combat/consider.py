@@ -11,6 +11,8 @@ from collections.abc import Callable
 import random
 from typing import TYPE_CHECKING
 
+from django.db import transaction
+
 from world.traits.constants import PrimaryStat
 
 if TYPE_CHECKING:
@@ -408,6 +410,9 @@ def consider_opponent(participant: CombatParticipant, opponent: CombatOpponent) 
         participant: The assessing CombatParticipant.
         opponent: The CombatOpponent to assess.
 
+    A vow's enhanced reading kindles the assessor when it is made, right or wrong, and
+    never again from the cache (#5618).
+
     Returns:
         A ConsiderReading with the (possibly inaccurate) prose reading.
     """
@@ -418,6 +423,8 @@ def consider_opponent(participant: CombatParticipant, opponent: CombatOpponent) 
     )
     from world.combat.models import ConsiderReading  # noqa: PLC0415
     from world.conditions.services import spend_contributing_conditions  # noqa: PLC0415
+    from world.covenants.perks.constants import Situation  # noqa: PLC0415
+    from world.magic.services.kindling_moments import kindle_situation  # noqa: PLC0415
     from world.progression.services.skill_development import (  # noqa: PLC0415
         get_character_path_level,
     )
@@ -468,15 +475,18 @@ def consider_opponent(participant: CombatParticipant, opponent: CombatOpponent) 
     prose = _reading_prose(
         opponent, band_index=reported_index, is_enhanced=is_enhanced, success_level=success_level
     )
-    reading = ConsiderReading.objects.create(
-        participant=participant,
-        opponent=opponent,
-        success_level=success_level,
-        true_band_index=true_index,
-        reported_band_index=reported_index,
-        # An ephemeral scene stores no line about the fight.
-        prose="" if participant.encounter.scene.is_ephemeral else prose,
-        is_enhanced=is_enhanced,
-    )
+    with transaction.atomic():
+        reading = ConsiderReading.objects.create(
+            participant=participant,
+            opponent=opponent,
+            success_level=success_level,
+            true_band_index=true_index,
+            reported_band_index=reported_index,
+            # An ephemeral scene stores no line about the fight.
+            prose="" if participant.encounter.scene.is_ephemeral else prose,
+            is_enhanced=is_enhanced,
+        )
+        if is_enhanced:
+            kindle_situation([sheet], Situation.FOE_SIZED_UP)
     reading.prose = prose
     return reading

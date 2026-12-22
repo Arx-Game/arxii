@@ -1,0 +1,639 @@
+"""Journeys for the clear moments that kindle a Primal resonance by themselves (#5618).
+
+Nothing is declared and no fatigue is paid: a character finds something out in play, and the
+kindled resonances panel says so, with the reason. Each test reads the panel of a character who
+should be kindled and of one who should not, as their own players.
+
+Isolde (who finds things), Ansel, Brida and Corvin stand in The Lantern in one live scene.
+Ansel and Brida have Medita in their aura; Isolde and Corvin do not, and a test that needs
+Isolde kindled gives her Medita first. Medita has one row for each of the eight kinds of
+revelation, at the starting strengths of the design (1 for a foe sized up, 2 for the others),
+reached as "Faint" and "Strong". The rows have no words of their own, so the panel says the
+moment's name.
+
+A find's strength comes from its row and never from the roll, and whoever was told of a find
+who has the resonance is kindled alike. The situation is built once; each test changes one
+piece of it, and the classes hold only primary keys.
+"""
+
+from __future__ import annotations
+
+from unittest.mock import patch
+
+from django.test import override_settings
+from evennia.objects.models import ObjectDB
+from evennia.utils.ansi import strip_ansi
+from evennia.utils.idmapper.models import flush_cache
+
+from actions.constants import ActionBackend
+from actions.factories import ActionTemplateFactory
+from actions.player_interface import dispatch_player_action
+from actions.types import ActionRef
+from commands import pending_actions
+from evennia_extensions.factories import RoomProfileFactory
+from integration_tests.harness import JourneyCase
+from world.action_points.models import ActionPointPool
+from world.areas.constants import AreaLevel
+from world.areas.factories import AreaFactory
+from world.character_creation.factories import RealmFactory
+from world.checks.constants import EffectType
+from world.checks.factories import (
+    CheckTypeFactory,
+    CheckTypeTraitFactory,
+    ConsequenceEffectFactory,
+)
+from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME
+from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
+from world.checks.types import ResolutionContext
+from world.clues.constants import ClueResolution
+from world.clues.factories import ClueFactory, ClueTriggerFactory, RoomClueFactory
+from world.clues.models import CharacterClue
+from world.codex.factories import CodexEntryFactory
+from world.combat.constants import ActionCategory, OpponentTier, ParticipantStatus
+from world.combat.factories import (
+    CombatEncounterFactory,
+    CombatOpponentFactory,
+    CombatParticipantFactory,
+    CreatureTemplateFactory,
+)
+from world.combat.models import CombatEncounter, PendingSelection
+from world.combat.services import resolve_round
+from world.combat.test_helpers import seed_damage_levels
+from world.conditions.constants import DurationType
+from world.conditions.factories import ConditionCategoryFactory, ConditionTemplateFactory
+from world.conditions.services import apply_condition, can_perceive
+from world.covenants.constants import InsightTargetKind
+from world.covenants.factories import (
+    CharacterCovenantRoleFactory,
+    CovenantRoleFactory,
+    InsightTableEntryFactory,
+    WeaknessPoolEntryFactory,
+)
+from world.covenants.perks.constants import Situation
+from world.fatigue.constants import EffortLevel
+from world.magic.constants import TechniqueFunction
+from world.magic.factories import (
+    CharacterAnimaFactory,
+    CharacterResonanceFactory,
+    CharacterTechniqueFactory,
+    EffectTypeFactory,
+    KindledStrengthTierFactory,
+    KindlingSituationFactory,
+    RallyKindlingStrengthFactory,
+    ResonanceFactory,
+    TechniqueDamageProfileFactory,
+    TechniqueFactory,
+    TechniqueFunctionTagFactory,
+    ensure_canonical_affinities,
+)
+from world.magic.models import Resonance
+from world.magic.services.cast_observation import CastAudience
+from world.mechanics.effect_handlers import apply_effect
+from world.mechanics.factories import PropertyFactory
+from world.npc_services.factories import FunctionaryFactory
+from world.scenes.constants import RoundStatus
+from world.scenes.factories import SceneFactory
+from world.scenes.models import Persona, Scene
+from world.secrets.constants import SecretLevel
+from world.secrets.factories import SecretFactory
+from world.secrets.models import SecretGossip, SecretKnowledge
+from world.seeds.investigation_checks import seed_investigation_check_content
+from world.seeds.social_checks import seed_social_check_content
+from world.skills.factories import CharacterSpecializationValueFactory
+from world.skills.models import Specialization
+from world.societies.factories import SocietyFactory
+from world.standoffs.factories import CreatureDriveFactory
+from world.standoffs.models import StandoffConfig
+from world.standoffs.services.state import open_standoff
+from world.traits.factories import (
+    CheckOutcomeFactory,
+    CheckSystemSetupFactory,
+    StatTraitFactory,
+    ensure_level_ladder,
+)
+from world.traits.models import CheckOutcome
+from world.vitals.models import CharacterVitals
+
+KINDLED = "/api/magic/kindled-resonances/"
+TRIUMPH = "<moment triumph>"
+
+#: The design's starting strength of each kind of revelation.
+REVELATIONS = {
+    Situation.WEAKNESS_FOUND: 2,
+    Situation.INSIGHT_IN_FIGHT: 2,
+    Situation.FOE_SIZED_UP: 1,
+    Situation.GROUP_READ: 2,
+    Situation.HIDDEN_CONDITION_FOUND: 2,
+    Situation.MASKED_FACE_NAMED: 2,
+    Situation.CLUE_FOUND: 2,
+    Situation.SECRET_LEARNED: 2,
+}
+
+WEAKNESS_FOUND = {"Medita": ("Strong", ["An enemy's weakness was found"])}
+INSIGHT_CAME = {"Medita": ("Strong", ["An Insight came in a fight"])}
+FOE_SIZED_UP = {"Medita": ("Faint", ["A foe was sized up by a vow"])}
+GROUP_READ = {"Medita": ("Strong", ["A group was read in a standoff"])}
+CONDITION_FOUND = {"Medita": ("Strong", ["A hidden condition was found"])}
+FACE_NAMED = {"Medita": ("Strong", ["A masked face was given a name"])}
+CLUE_FOUND = {"Medita": ("Strong", ["A clue was found"])}
+SECRET_LEARNED = {"Medita": ("Strong", ["A secret or a codex entry was learned"])}
+
+
+class PrimalMomentsScenario(JourneyCase):
+    """The Lantern, its scene, four players, and Medita with a row for each revelation."""
+
+    room_pk: int
+    scene_pk: int
+    medita_pk: int
+    finder_pk: int
+    watcher_pk: int
+    second_pk: int
+    guest_pk: int
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        CheckSystemSetupFactory.create()
+        ensure_level_ladder()
+        seed_damage_levels()
+        CheckTypeFactory(name=PERCEPTION_CHECK_TYPE_NAME)
+        _celestial, primal, _abyssal = ensure_canonical_affinities()
+        for rank, name in ((1, "Faint"), (2, "Strong"), (3, "Blazing")):
+            KindledStrengthTierFactory(rank=rank, name=name)
+        # The table would make a great roll "Blazing"; a find never reads it.
+        RallyKindlingStrengthFactory(
+            outcome_tier=CheckOutcomeFactory(name=TRIUMPH, success_level=3), strength=3
+        )
+        medita = ResonanceFactory(name="Medita", affinity=primal)
+        for situation, strength in REVELATIONS.items():
+            KindlingSituationFactory(resonance=medita, situation=situation, strength=strength)
+
+        room = cls.make_room("The Lantern")
+        RoomProfileFactory(objectdb=room)
+        scene = SceneFactory(room=room, name="Supper at the Lantern")
+        finder = cls.make_player("Isolde", room=room)
+        watcher = cls.make_player("Ansel", room=room)
+        second = cls.make_player("Brida", room=room)
+        guest = cls.make_player("Corvin", room=room)
+        for holder in (watcher, second):
+            CharacterResonanceFactory(character_sheet=holder.sheet_data, resonance=medita)
+
+        cls.room_pk = room.pk
+        cls.scene_pk = scene.pk
+        cls.medita_pk = medita.pk
+        cls.finder_pk = finder.pk
+        cls.watcher_pk = watcher.pk
+        cls.second_pk = second.pk
+        cls.guest_pk = guest.pk
+        flush_cache()
+
+    def setUp(self) -> None:
+        super().setUp()
+        # The scene's anti-spam memory is process-wide and keyed by sheet pk.
+        pending_actions._LAST_ACTED.clear()
+        self.addCleanup(pending_actions._LAST_ACTED.clear)
+
+    # -- the scenario, fetched by key ----------------------------------------
+
+    @property
+    def room(self) -> ObjectDB:
+        return ObjectDB.objects.get(pk=self.room_pk)
+
+    @property
+    def finder(self) -> ObjectDB:
+        return ObjectDB.objects.get(pk=self.finder_pk)
+
+    @property
+    def watcher(self) -> ObjectDB:
+        return ObjectDB.objects.get(pk=self.watcher_pk)
+
+    @property
+    def second(self) -> ObjectDB:
+        return ObjectDB.objects.get(pk=self.second_pk)
+
+    @property
+    def guest(self) -> ObjectDB:
+        return ObjectDB.objects.get(pk=self.guest_pk)
+
+    def give_medita(self, character: ObjectDB) -> None:
+        CharacterResonanceFactory(
+            character_sheet=character.sheet_data,
+            resonance=Resonance.objects.get(pk=self.medita_pk),
+        )
+
+    def success(self) -> CheckOutcome:
+        return CheckOutcome.objects.get(name="Success")
+
+    # -- the seams -----------------------------------------------------------
+
+    def told(self, character: ObjectDB, line: str) -> str:
+        """A typed line, with the lines the game sends once it commits sent too."""
+        with self.captureOnCommitCallbacks(execute=True):
+            return strip_ansi(self.telnet(character, line))
+
+    def kindled(self, character: ObjectDB) -> dict[str, tuple[str, list[str]]]:
+        """The kindled panel as ``character``'s own player reads it: each kindled resonance
+        with its strength word and reasons."""
+        response = self.api(self.account_of(character)).get(
+            KINDLED, {"character_sheet": character.sheet_data.pk}
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        return {
+            row["name"]: (row["strength_name"], row["reasons"])
+            for row in response.json()["results"]
+            if row["kindled"]
+        }
+
+    def assertNobodyKindled(self) -> None:  # noqa: N802 - unittest style
+        for character in (self.finder, self.watcher, self.second, self.guest):
+            self.assertEqual(self.kindled(character), {}, character.key)
+
+
+class RevelationKindles(PrimalMomentsScenario):
+    """Each kind of find, and who it reaches."""
+
+    # -- a fight ---------------------------------------------------------------
+
+    def fight(self, **fields: object) -> CombatEncounter:
+        """A fight in the Lantern's own scene, its first round declaring unless ``fields``
+        says otherwise."""
+        fields.setdefault("status", RoundStatus.DECLARING)
+        fields.setdefault("round_number", 1)
+        return CombatEncounterFactory(
+            room=self.room, scene=Scene.objects.get(pk=self.scene_pk), **fields
+        )
+
+    def cast_a_reading(self, *, outcome_name: str = "Success", **role_flags: bool) -> None:
+        """Isolde, under a vow with ``role_flags``, casts a reading technique at a boss and
+        the round resolves."""
+        sheet = self.finder.sheet_data
+        CharacterVitals.objects.create(
+            character_sheet=sheet, health=100, max_health=100, base_max_health=100
+        )
+        CharacterAnimaFactory(character=sheet, current=20, maximum=30)
+        CharacterCovenantRoleFactory(
+            character_sheet=sheet,
+            covenant_role=CovenantRoleFactory(**role_flags),
+            engaged=True,
+        )
+        check_type = CheckTypeFactory()
+        CheckTypeTraitFactory(check_type=check_type, trait=StatTraitFactory(), weight=1)
+        technique = TechniqueFactory(
+            name="Long Look",
+            anima_cost=1,
+            effect_type=EffectTypeFactory(base_power=10),
+            damage_profile=False,
+            action_category=ActionCategory.PHYSICAL,
+            action_template=ActionTemplateFactory(check_type=check_type),
+        )
+        TechniqueDamageProfileFactory(
+            technique=technique,
+            damage_type=None,
+            minimum_success_level=1,
+            uses_equipped_weapon=False,
+        )
+        TechniqueFunctionTagFactory(technique=technique, function=TechniqueFunction.PERCEPTION)
+        CharacterTechniqueFactory(character=sheet, technique=technique)
+        encounter = self.fight()
+        CombatParticipantFactory(
+            encounter=encounter, character_sheet=sheet, status=ParticipantStatus.ACTIVE
+        )
+        template = CreatureTemplateFactory(tier=OpponentTier.BOSS)
+        WeaknessPoolEntryFactory(creature_template=template)
+        boss = CombatOpponentFactory(
+            encounter=encounter,
+            name="Wyrm",
+            tier=OpponentTier.BOSS,
+            creature_template=template,
+            health=200,
+            max_health=200,
+        )
+        ref = ActionRef(
+            backend=ActionBackend.COMBAT, technique_id=technique.pk, action_slot="focused"
+        )
+        declared = dispatch_player_action(
+            self.finder,
+            ref,
+            {"effort_level": EffortLevel.MEDIUM, "focused_opponent_target_id": boss.pk},
+        )
+        self.assertTrue(declared.deferred, declared)
+        with (
+            force_every_check_outcome(CheckOutcome.objects.get(name=outcome_name)),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            resolve_round(encounter)
+
+    def test_a_weakness_found_kindles_everyone_in_the_room_alike(self) -> None:
+        self.watch(self.watcher)
+
+        self.cast_a_reading(outcome_name=TRIUMPH, reveals_weakness=True)
+
+        self.assertEqual(PendingSelection.objects.count(), 1)
+        self.assertShownRow(self.watcher, "finding cracks")
+        # The great roll changes nothing: the strength is the row's.
+        self.assertEqual(self.kindled(self.watcher), WEAKNESS_FOUND)
+        self.assertEqual(self.kindled(self.second), WEAKNESS_FOUND)
+        # Isolde has no Medita: her find is not wasted and she takes nothing from it.
+        self.assertEqual(self.kindled(self.finder), {})
+        self.assertEqual(self.kindled(self.guest), {})
+
+    def test_a_weakness_found_unseen_kindles_only_those_who_saw_the_caster(self) -> None:
+        # The double stands in for the dice: who noticed the cast.
+        audience = CastAudience(
+            concealed=True,
+            full=[
+                self.finder.sheet_data.primary_persona,
+                self.watcher.sheet_data.primary_persona,
+            ],
+            vague=[self.second.sheet_data.primary_persona],
+            effect_only=[],
+        )
+
+        with patch(
+            "world.magic.services.cast_observation.resolve_cast_audience", return_value=audience
+        ):
+            self.cast_a_reading(reveals_weakness=True)
+
+        self.assertEqual(self.kindled(self.watcher), WEAKNESS_FOUND)
+        self.assertEqual(self.kindled(self.second), {})
+
+    def test_an_insight_in_a_fight_kindles_everyone_in_the_room_alike(self) -> None:
+        InsightTableEntryFactory(
+            target_kind=InsightTargetKind.SELF, prose="{caster} shares a vision with {target}!"
+        )
+        self.watch(self.second)
+
+        self.cast_a_reading(grants_insight=True)
+
+        self.assertShownRow(self.second, "shares a vision with")
+        self.assertEqual(self.kindled(self.watcher), INSIGHT_CAME)
+        self.assertEqual(self.kindled(self.second), INSIGHT_CAME)
+        self.assertEqual(self.kindled(self.finder), {})
+
+    def swear_to_assessing(self) -> None:
+        CharacterCovenantRoleFactory(
+            character_sheet=self.finder.sheet_data,
+            covenant_role=CovenantRoleFactory(enhances_assessment=True),
+            engaged=True,
+        )
+
+    def face_two_foes(self) -> None:
+        encounter = self.fight()
+        CombatParticipantFactory(
+            encounter=encounter,
+            character_sheet=self.finder.sheet_data,
+            status=ParticipantStatus.ACTIVE,
+        )
+        CombatOpponentFactory(encounter=encounter, name="Captain")
+        CombatOpponentFactory(encounter=encounter, name="Sergeant")
+
+    def size_up(self, foe: str) -> None:
+        with force_every_check_outcome(self.success()):
+            self.assertIn(f"The {foe} is", self.told(self.finder, f"consider {foe}"))
+
+    def test_a_vow_that_sizes_up_a_foe_kindles_its_reader_alone(self) -> None:
+        self.give_medita(self.finder)
+        self.swear_to_assessing()
+        self.face_two_foes()
+
+        self.size_up("Captain")
+
+        self.assertEqual(self.kindled(self.finder), FOE_SIZED_UP)
+        self.assertEqual(self.kindled(self.watcher), {})
+
+    def test_an_ordinary_look_and_a_second_look_size_nothing_up(self) -> None:
+        self.give_medita(self.finder)
+        self.face_two_foes()
+
+        self.size_up("Captain")
+        self.assertEqual(self.kindled(self.finder), {})
+
+        # With the vow, the reading already made is told again and is not made anew.
+        self.swear_to_assessing()
+        self.size_up("Captain")
+        self.assertEqual(self.kindled(self.finder), {})
+
+        # A foe read for the first time is.
+        self.size_up("Sergeant")
+        self.assertEqual(self.kindled(self.finder), FOE_SIZED_UP)
+        self.assertEqual(self.kindled(self.watcher), {})
+
+    def parley(self) -> None:
+        """Isolde and Ansel face the Roadside Toughs; Brida looks on from outside the party."""
+        config = StandoffConfig.load()
+        config.read_check_type = CheckTypeFactory()
+        config.terms_check_type = CheckTypeFactory()
+        config.save()
+        toughs = CreatureTemplateFactory(name="Roadside Toughs")
+        CreatureDriveFactory(creature_template=toughs, property=PropertyFactory(name="Greedy"))
+        # A standoff is before the first round.
+        encounter = self.fight(status=RoundStatus.BETWEEN_ROUNDS, round_number=0)
+        for member in (self.finder, self.watcher):
+            CombatParticipantFactory(encounter=encounter, character_sheet=member.sheet_data)
+        CombatOpponentFactory(encounter=encounter, creature_template=toughs, name="a tough")
+        open_standoff(encounter)
+
+    def test_a_group_read_kindles_the_party_and_no_bystander(self) -> None:
+        self.parley()
+
+        with force_check_outcome(self.success()):
+            told = self.told(self.finder, "standoff read Roadside Toughs")
+
+        self.assertIn("You study them", told)
+        self.assertEqual(self.kindled(self.watcher), GROUP_READ)
+        self.assertEqual(self.kindled(self.second), {})
+        self.assertEqual(self.kindled(self.finder), {})
+
+    def test_a_read_that_learns_nothing_kindles_nobody(self) -> None:
+        self.parley()
+
+        with force_check_outcome(CheckOutcomeFactory(name="<read miss>", success_level=-1)):
+            told = self.told(self.finder, "standoff read Roadside Toughs")
+
+        self.assertIn("You learn nothing.", told)
+        self.assertNobodyKindled()
+
+    # -- studying a person -------------------------------------------------------
+
+    def test_a_hidden_condition_studied_out_kindles_the_one_who_found_it(self) -> None:
+        self.give_medita(self.finder)
+        hold = ConditionTemplateFactory(
+            name="<hold>",
+            category=ConditionCategoryFactory(name="<holds>", alters_behavior=True),
+            is_visible_to_others=False,
+            default_duration_type=DurationType.PERMANENT,
+            default_duration_value=0,
+            sight_text="{name} is not wholly their own.",
+        )
+        apply_condition(self.guest, hold)
+
+        with force_every_check_outcome(self.success()):
+            self.assertIn("1. ", self.told(self.finder, "study Corvin"))
+            answer = self.told(self.finder, "study Corvin for 1")
+
+        self.assertIn("Corvin is not wholly their own.", answer)
+        self.assertEqual(self.kindled(self.finder), CONDITION_FOUND)
+        self.assertEqual(self.kindled(self.watcher), {})
+
+    def name_the_mask(self, viewer: ObjectDB, success_level: int) -> tuple[bool, str]:
+        """``viewer`` studies the mask for who is under it, from the web persona menu."""
+        outcome = CheckOutcomeFactory(name=f"<naming {success_level}>", success_level=success_level)
+        mask = Persona.objects.get(name="Grey Fox")
+        with force_every_check_outcome(outcome), self.captureOnCommitCallbacks(execute=True):
+            result = self.web(viewer, "study", target_persona_id=mask.pk, purpose="identity")
+        return result.detail.success, result.detail.message
+
+    def test_a_wrong_name_and_a_right_one_kindle_alike(self) -> None:
+        FunctionaryFactory(room=self.room.room_profile)
+        self.told(self.guest, "persona mask Grey Fox")
+
+        right_flag, right = self.name_the_mask(self.watcher, 5)
+        wrong_flag, wrong = self.name_the_mask(self.second, -3)
+
+        self.assertEqual(right, "That is Corvin.")
+        self.assertRegex(wrong, r"^That is .+\.$")
+        self.assertNotIn("Corvin", wrong)
+        self.assertEqual((right_flag, wrong_flag), (True, True))
+        self.assertEqual(self.kindled(self.watcher), FACE_NAMED)
+        self.assertEqual(self.kindled(self.second), FACE_NAMED)
+        self.assertEqual(self.kindled(self.finder), {})
+
+    def test_a_mask_that_gives_no_name_kindles_nobody(self) -> None:
+        self.told(self.guest, "persona mask Grey Fox")
+
+        _flag, answer = self.name_the_mask(self.watcher, -1)
+
+        self.assertNotIn("That is ", answer)
+        self.assertNobodyKindled()
+
+    # -- clues, rumors and the codex ---------------------------------------------
+
+    def ready_to_search(self) -> None:
+        seed_investigation_check_content()
+        pool = ActionPointPool.get_or_create_for_character(self.finder)
+        pool.current = 200
+        pool.save()
+
+    @override_settings(SEED_SAMPLE_CONTENT=True)  # the Search check is sample content
+    def test_a_clue_found_by_search_kindles_the_searcher_alone(self) -> None:
+        self.give_medita(self.finder)
+        self.ready_to_search()
+        RoomClueFactory(
+            room_profile=self.room.room_profile,
+            clue=ClueFactory(resolution_mode=ClueResolution.RESEARCH),
+            detect_difficulty_level=1,
+        )
+
+        with force_check_outcome(self.success()):
+            told = self.told(self.finder, "search")
+
+        self.assertIn("You uncover something:", told)
+        self.assertEqual(self.kindled(self.finder), CLUE_FOUND)
+        self.assertEqual(self.kindled(self.watcher), {})
+
+    @override_settings(SEED_SAMPLE_CONTENT=True)  # the Search check is sample content
+    def test_someone_hidden_spotted_by_search_kindles_nobody(self) -> None:
+        self.give_medita(self.finder)
+        self.ready_to_search()
+        CheckTypeFactory(name="Stealth")
+        ConditionTemplateFactory(
+            name="Concealed",
+            category=ConditionCategoryFactory(name="Concealed", conceals_from_perception=True),
+        )
+        with force_check_outcome(self.success()):
+            self.told(self.guest, "sneak")
+        self.assertFalse(can_perceive(self.finder, self.guest))
+
+        with force_check_outcome(self.success()):
+            self.told(self.finder, "search")
+
+        self.assertTrue(can_perceive(self.finder, self.guest))
+        self.assertNobodyKindled()
+
+    def test_clues_that_surface_on_walking_in_kindle_the_one_who_walked_in(self) -> None:
+        self.give_medita(self.finder)
+        for _ in range(2):
+            ClueTriggerFactory(
+                room_profile=self.room.room_profile,
+                clue=ClueFactory(resolution_mode=ClueResolution.RESEARCH),
+            )
+        away = self.make_room("The Yard")
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.finder.move_to(away, quiet=True)
+            self.finder.move_to(self.room, quiet=True)
+
+        self.assertEqual(
+            CharacterClue.objects.filter(roster_entry=self.finder.sheet_data.roster_entry).count(),
+            2,
+        )
+        self.assertEqual(self.kindled(self.finder), CLUE_FOUND)
+        self.assertEqual(self.kindled(self.watcher), {})
+
+    @override_settings(SEED_SAMPLE_CONTENT=True)  # the Gossip check's content gates on it
+    def test_a_rumor_overheard_kindles_the_seeker_alone(self) -> None:
+        self.give_medita(self.finder)
+        seed_social_check_content()
+        realm = RealmFactory()
+        SocietyFactory(realm=realm)
+        ward = AreaFactory(name="Low Ward", level=AreaLevel.WARD, realm=realm)
+        profile = self.room.room_profile
+        profile.area = AreaFactory(
+            name="Lantern Street", level=AreaLevel.NEIGHBORHOOD, parent=ward, realm=realm
+        )
+        profile.is_social_hub = True
+        profile.save()
+        CharacterSpecializationValueFactory(
+            character=self.finder.sheet_data,
+            specialization=Specialization.objects.get(
+                name="Gossip", parent_skill__name="Persuasion"
+            ),
+            value=10,
+        )
+        secret = SecretFactory(
+            subject_sheet=self.guest.sheet_data, level=SecretLevel.UNCOMMON_KNOWLEDGE
+        )
+        SecretGossip.objects.create(secret=secret, area=ward, heat=3)
+
+        with force_check_outcome(self.success()):
+            told = self.told(self.finder, "gossip seek")
+
+        self.assertIn("You overhear a rumor", told)
+        self.assertEqual(self.kindled(self.finder), SECRET_LEARNED)
+        self.assertEqual(self.kindled(self.watcher), {})
+
+    def grant(self, character: ObjectDB, effect_type: str, **fields: object) -> None:
+        """A consequence lands on ``character``, as a resolved act applies it."""
+        effect = ConsequenceEffectFactory(effect_type=effect_type, **fields)
+        with self.captureOnCommitCallbacks(execute=True):
+            applied = apply_effect(effect, ResolutionContext(character=character))
+        self.assertTrue(applied.applied, applied.skip_reason)
+
+    def test_a_codex_entry_made_known_kindles_its_learner_alone(self) -> None:
+        self.grant(
+            self.watcher,
+            EffectType.GRANT_CODEX,
+            codex_entry=CodexEntryFactory(),
+            grants_known=True,
+        )
+
+        self.assertEqual(self.kindled(self.watcher), SECRET_LEARNED)
+        self.assertEqual(self.kindled(self.second), {})
+
+    def test_a_secret_or_a_lead_stored_without_telling_kindles_nobody(self) -> None:
+        secret = SecretFactory(subject_sheet=self.guest.sheet_data)
+
+        self.grant(self.watcher, EffectType.GRANT_SECRET, secret=secret)
+        self.grant(
+            self.watcher,
+            EffectType.GRANT_CODEX,
+            codex_entry=CodexEntryFactory(),
+            grants_known=False,
+        )
+
+        self.assertTrue(
+            SecretKnowledge.objects.filter(
+                roster_entry=self.watcher.sheet_data.roster_entry, secret=secret
+            ).exists()
+        )
+        self.assertNobodyKindled()

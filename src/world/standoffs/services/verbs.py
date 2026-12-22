@@ -276,7 +276,13 @@ def standoff_read(
     focus_faction_rule_id: int | None = None,
     focus_property_id: int | None = None,
 ) -> StandoffActionResult:
-    """Read a group: a partial reveals one hidden thing, a success the one looked for."""
+    """Read a group: a partial reveals one hidden thing, a success the one looked for.
+
+    Something revealed kindles every active participant, who all receive it (#5618).
+    """
+    from world.covenants.perks.constants import Situation  # noqa: PLC0415
+    from world.magic.services.kindling_moments import kindle_situation  # noqa: PLC0415
+
     encounter, group = _lock(participant.encounter, group)
     refusal = _refusal(encounter, group, participant.character_sheet)
     if refusal:
@@ -329,6 +335,8 @@ def standoff_read(
     else:
         chosen = [random.choice(hidden)]  # noqa: S311 # NOSONAR game RNG, not crypto
     revealed = [_reveal(group, thing) for thing in chosen]
+    # The reveals travel in the party's payload, so the find is the party's (#5618).
+    kindle_situation([fighter.character_sheet for fighter in participants], Situation.GROUP_READ)
     # A read changes none of a cause's inputs, but every action is a point where the cause
     # is tested: a GM's "hold for one action" is tested again after the next one.
     cause_lines = []

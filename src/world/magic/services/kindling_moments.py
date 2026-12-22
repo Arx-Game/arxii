@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckOutcome
     from world.combat.models import CombatEncounter
+    from world.magic.services.cast_observation import CastAudience
     from world.scenes.models import Scene
 
 
@@ -280,3 +281,16 @@ def sheets_in_fight(encounter: CombatEncounter) -> list[CharacterSheet]:
         for participant in encounter.participants_cached
         if participant.status == ParticipantStatus.ACTIVE
     ]
+
+
+def sheets_sent_fight_line(
+    encounter: CombatEncounter, audience: CastAudience | None
+) -> list[CharacterSheet]:
+    """Who was sent a fight line that names the caster: the fight's room, or for a concealed
+    cast those who saw the caster (``audience.full``).
+
+    The reach of a find a combat cast announces (#5618): a moment reaches those it was told to.
+    """
+    if audience is None or not audience.concealed:
+        return sheets_in_fight(encounter)
+    return [persona.character_sheet for persona in audience.full]
