@@ -1,5 +1,5 @@
 from django.db import connection
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.test.utils import CaptureQueriesContext
 
 from evennia_extensions.factories import AccountFactory
@@ -248,6 +248,28 @@ class OffersForTests(TestCase):
         offers = offers_for(self._draft(), OfferChapter.PERSONALITY)
         assert [o.offer_id for o in offers] == [boon.id, later_boon.id, neutral.id, flaw.id]
         assert [o.cost_per_rank for o in offers] == [10, 15, 0, -10]
+
+    @tag("regression")
+    def test_a_card_renamed_after_it_was_offered_is_listed_under_its_new_name(self):
+        """Regression for #5650. Staff offered Efficient in the personality grid and then
+        renamed the card Meticulous: the grid lists it as Meticulous. A line whose own name
+        staff typed keeps that name whatever the card is called."""
+        card = DistinctionFactory(name="Efficient", cost_per_rank=10)
+        DistinctionOfferFactory(distinction=card, chapter=OfferChapter.PERSONALITY, sort_order=1)
+        worded = DistinctionFactory(name="Wrathful", cost_per_rank=-5)
+        DistinctionOfferFactory(
+            distinction=worded, chapter=OfferChapter.PERSONALITY, name="Quick to anger"
+        )
+        card.name = "Meticulous"
+        card.save()
+        worded.name = "Anger Issues"
+        worded.save()
+
+        offers = offers_for(self._draft(), OfferChapter.PERSONALITY)
+        self.assertEqual(
+            [(o.name, o.distinction_name) for o in offers],
+            [("Meticulous", "Meticulous"), ("Quick to anger", "Anger Issues")],
+        )
 
     def test_first_look_pins_sort_first_and_the_rest_follow_sort_order(self):
         """The draft's Beginning pins a line into the first look (#3709)."""

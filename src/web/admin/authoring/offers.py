@@ -98,7 +98,7 @@ def preview_from_offers(offers: Iterable[DistinctionOffer]) -> PreviewLine | Non
     cost = offer.distinction.cost_per_rank if offer.arrives_as == OfferArrival.CHOICE else 0
     return PreviewLine(
         price=price_text(cost, per_rank=offer.distinction.max_rank > 1),
-        name=offer.name or offer.distinction.name,
+        name=offer.shown_name,
         player_line=offer.player_line,
     )
 
