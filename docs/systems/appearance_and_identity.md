@@ -64,7 +64,8 @@ artist changes persona with an *identical* body; a curse changes the body and
   TEMPORARY anonymous mask, optionally applying a #1110 disguise overlay and switching the worn
   face). Faces: telnet `persona create <name>` / `persona mask <name>` and the web
   `PersonaViewSet` `create-established` / `create-mask` actions. The raw `ModelViewSet` create was
-  removed — these are the only creation surfaces. They create the persona and **nothing else**, so
+  removed — these are the only creation surfaces. A name the sheet already uses is refused with a
+  sentence (`PersonaCreationError`). They create the persona and **nothing else**, so
   the *Privacy invariant* below holds structurally (no descriptor is ever copied from a sibling).
 - **Guise Sheet — the cover's own bio (#1270).** An established/cover persona carries its OWN
   fabricated bio (`Persona.profile → character_sheets.Profile`: concept / quote / personality /

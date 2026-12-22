@@ -292,6 +292,11 @@ def create_persona(
             user_msg = f"You already hold the most established identities allowed ({cap})."
             raise PersonaCreationError(msg, user_message=user_msg)
 
+    if Persona.objects.filter(character_sheet=sheet, name=cleaned_name).exists():
+        msg = f"persona name already used on this sheet: {cleaned_name!r}"
+        user_msg = f"You already have a persona named {cleaned_name}. Choose another name."
+        raise PersonaCreationError(msg, user_message=user_msg)
+
     return Persona.objects.create(
         character_sheet=sheet,
         name=cleaned_name,
