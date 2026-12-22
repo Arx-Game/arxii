@@ -478,7 +478,7 @@ class AHiddenWardGoesOff(_TheHiddenCaster):
 
         for reader in (self.brenna, self.ilse):
             self.assertReads(reader, "The Thorn Ward over Cassian flickers and fails.")
-        self.assertReads(self.cassian, "The Thorn Ward over you does not answer the blow.")
+        self.assertReads(self.cassian, "The Thorn Ward over you does not block the blow.")
         self.assertNeverReads(self.cassian, "Brenna")
         self.assertNeverReads(self.dara, "Brenna", "Thorn Ward")
 
@@ -594,9 +594,7 @@ class AHiddenGuardAnswersABlow(_TheHiddenCaster):
         self.guard()
 
         for reader in (self.brenna, self.ilse):
-            self.assertReads(
-                reader, "Brenna turns the blow aside \N{EM DASH} it goes wide, harming no one."
-            )
+            self.assertReads(reader, "Brenna turns the blow aside.")
         for reader in (self.cassian, self.dara):
             self.assertReads(reader, TURNED_ASIDE)
             self.assertNeverReads(reader, "Brenna")
@@ -655,6 +653,4 @@ class AHiddenGuardAnswersABlow(_TheHiddenCaster):
         self.guard()
 
         for reader in (self.brenna, self.ilse, self.cassian, self.dara):
-            self.assertReads(
-                reader, "Brenna turns the blow aside \N{EM DASH} it goes wide, harming no one."
-            )
+            self.assertReads(reader, "Brenna turns the blow aside.")

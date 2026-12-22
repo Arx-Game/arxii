@@ -126,7 +126,7 @@ class AbsorbPoolHandlerTests(TestCase):
         # combat there is no encounter, so no room line.
         private.assert_called_once()
         self.assertEqual(private.call_args.args[0].pk, bearer.pk)
-        self.assertIn("cannot pay its fee", private.call_args.args[1])
+        self.assertIn("You do not have enough anima.", private.call_args.args[1])
         self.assertIn(instance.condition.name, private.call_args.args[1])
         room.assert_not_called()
 
@@ -146,9 +146,9 @@ class AbsorbPoolHandlerTests(TestCase):
         self.assertEqual(payload.amount, 30)
         by_pk = {c.args[0].pk: c.args[1] for c in private.call_args_list}
         self.assertEqual(set(by_pk), {caster.pk, bearer.pk})
-        self.assertIn("cannot pay its fee", by_pk[caster.pk])
+        self.assertIn("You do not have enough anima.", by_pk[caster.pk])
         self.assertIn(str(bearer), by_pk[caster.pk])
-        self.assertIn("does not answer the blow", by_pk[bearer.pk])
+        self.assertIn("does not block the blow", by_pk[bearer.pk])
         self.assertNotIn("fee", by_pk[bearer.pk])
 
     def test_fizzle_inside_an_encounter_adds_a_room_line(self) -> None:

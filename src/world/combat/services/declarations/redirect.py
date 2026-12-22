@@ -61,7 +61,7 @@ def _redirect_away(
 
     broadcast_action_outcome(
         encounter=encounter,
-        narration=f"{interposer_label} turns the blow aside — it goes wide, harming no one.",
+        narration=f"{interposer_label} turns the blow aside.",
         audience=audience,
         unattributed_narration="The blow turns aside.",
     )
