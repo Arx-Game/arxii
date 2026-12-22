@@ -152,7 +152,14 @@ function markResyncSnapshot(
   dispatch: AppDispatch
 ): void {
   const pending = pendingResync.get(requestId);
-  if (!pending || pending.character !== character || pending.generation !== generation) return;
+  if (!pending) {
+    // The room she asked for came after the wait ended, and no later request is out.
+    if (!Array.from(pendingResync.values()).some((other) => other.character === character)) {
+      dispatch(setRoomStateResyncStatus({ character, status: 'success' }));
+    }
+    return;
+  }
+  if (pending.character !== character || pending.generation !== generation) return;
   pending.snapshotAccepted = true;
   if (typeof kwargs.state_epoch === 'string' && Number.isInteger(kwargs.state_sequence)) {
     pending.snapshotRevision = {
@@ -353,8 +360,9 @@ function handlerFor(msgType: SocketMessageType): IncomingMessageHandler | undefi
           return false;
         }
         const pending = pendingResync.get(kwargs.client_request_id);
+        // An answer after the wait ended is late, not malformed: a slow server sends one.
+        if (!pending) return true;
         if (
-          !pending ||
           pending.character !== character ||
           !pending.snapshotAccepted ||
           !pending.snapshotRevision ||
@@ -395,7 +403,8 @@ function handlerFor(msgType: SocketMessageType): IncomingMessageHandler | undefi
           return false;
         }
         const pending = pendingResync.get(kwargs.client_request_id);
-        if (!pending || pending.character !== character) return false;
+        if (!pending) return true;
+        if (pending.character !== character) return false;
         finishResync(pending, dispatch, 'failure', 'Room state refresh failed. Retry.');
         dispatch(setSessionLifecycle({ character, lifecycleState: 'entry-error' }));
         return true;
