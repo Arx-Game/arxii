@@ -37,17 +37,8 @@ from world.distinctions.factories import DistinctionCategoryFactory, Distinction
 ACCOUNT = "e2e_life_points_account"
 
 
-def _as_a_fresh_process_after_another_seed() -> None:
-    """Leave the database as CI finds it when this seed runs, and the counters as it has them.
-
-    The real-test job runs each seed in a process of its own, after others. So rows with
-    the factories' default names already exist ("TestBeginnings0", "distinction-0", ...)
-    and every factory counts from 0 again. The first version of this seed met exactly
-    that in CI: its Beginnings insert collided with the seats seed's.
-    """
-    account = AccountFactory(username="e2e_family_seats_account")
-    seed_family_seats_spec(username=account.username)
-    DistinctionFactory(cost_per_rank=1)
+def _count_from_zero() -> None:
+    """Start every factory this seed uses at 0, as a new process does."""
     for counted in (
         BeginningsFactory,
         DistinctionCategoryFactory,
@@ -57,6 +48,24 @@ def _as_a_fresh_process_after_another_seed() -> None:
         StartingAreaFactory,
     ):
         counted.reset_sequence(0)
+
+
+def _as_a_fresh_process_after_another_seed() -> None:
+    """Leave the database as CI finds it when this seed runs, and the counters as it has them.
+
+    The real-test job runs each seed in a process of its own, after others. So rows with
+    the factories' default names already exist ("TestBeginnings0", "distinction-0", ...)
+    and every factory counts from 0 again. The first version of this seed met exactly
+    that in CI: its Beginnings insert collided with the seats seed's.
+
+    The seats seed counts from 0 too. Without that, its rows were named by whatever tests
+    the worker had run before, and "TestBeginnings1" collided with this test's own.
+    """
+    _count_from_zero()
+    account = AccountFactory(username="e2e_family_seats_account")
+    seed_family_seats_spec(username=account.username)
+    DistinctionFactory(cost_per_rank=1)
+    _count_from_zero()
 
 
 class LifePointsLiveSeedTests(APITestCase):
