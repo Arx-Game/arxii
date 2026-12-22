@@ -8158,7 +8158,7 @@ Unified modifier system — categories, types, sources, and per-character modifi
     condition's build rate, penalty and fade rate targets; the Condition template list's
     "Create card levers" action). Create only, credited to the operator. Required content row
     `lever-rows` lists the missing rows (mechanics.md, "Lever rows created for staff")
-  - `world/seeds/default_rows/` (#5607, #5609, #5640, #5660) — `default_specs() -> tuple[DefaultSpec, ...]`
+  - `world/seeds/default_rows/` (#5607, #5609, #5640, #5660, #5662) — `default_specs() -> tuple[DefaultSpec, ...]`
     (every listed write, in the order a press makes them), `missing_default_rows() ->
     list[MissingDefaultRow]` and `create_missing_default_rows(groups, *, written_by=None) ->
     DefaultRowsCreated`, which does the writes of the groups staff ticked. `DEFAULT_ROWS` is the part
@@ -8168,9 +8168,12 @@ Unified modifier system — categories, types, sources, and per-character modifi
     kinds (`specs.py`): `RowSpec` creates a missing row, `FillSpec` fills a column that is null or
     blank, `LinkSpec` adds a many-to-many link the row lacks, and `ChangeSpec` changes a listed value
     from its listed old one. The rows are in `first_rows`, `magic_rows`, `named_rows`,
-    `condition_rows`, `play_rows` and `pressure_rows` (surges, Berserk's compulsion, unsettled auras,
-    the settling and retuning rites, #5660), the changed values in `corrections`, and the sentence the page
-    shows beside a group that changes play in `notes.GROUP_NOTES`. `reader.py` works out what is
+    `condition_rows`, `play_rows`, `pressure_rows` (surges, Berserk's compulsion, unsettled auras,
+    the settling and retuning rites, #5660), `people_rows` (sunlight and blood hunger, the Lycan's
+    moon, the check that resists an NPC's social action, #5662) and `system_rows` (covenant levels,
+    honored deeds, standoffs, conjured walls, companion defeat, sizing up a foe, level in magic,
+    #5662). The changed values are in `corrections` (the layered species too, #5662), and the
+    sentence the page shows beside a group that changes play is in `notes.GROUP_NOTES`. `reader.py` works out what is
     missing and `writer.py` does it in one transaction, validated, credited to the operator and
     logged. **Each write is done once**: `DefaultRowRecord` (`world/seeds/models.py`: `key`, the
     list's own key for the write, and `row_id`, the row it was done to) means a row staff renamed is

@@ -715,11 +715,11 @@ PC stays non-lethal (`is_pvp_protected_victim`, narrowed `death_is_permitted`). 
 PC with a contested social template the PC rolls the template's `resist_check_type` and cannot refuse
 unless the category is `refusable_from_npcs` (romantic only).
 
-**Staff content to author.** Set `resist_check_type` on every single-target social ActionTemplate and
-a `consent_category` on each (the `npc-resist-checks` Required content row lists the gaps). Until then
-an NPC cannot use that template on a PC; Seduce is untagged today, so NPCs cannot seduce until staff
-tag it romantic. Grant the Guide role and a `display_name` to each Guide. Regard strengths on the form
-(Mild 300, Strong 700) are example values to tune after play.
+**Staff content.** The default-rows button sets `resist_check_type` to Composure on every
+single-target social ActionTemplate (#5662). A template with no resist check or no
+`consent_category` cannot be used by an NPC on a PC, and the `npc-resist-checks` Required content
+row lists it. To author: grant the Guide role and a `display_name` to each Guide. Regard strengths
+on the form (Mild 300, Strong 700) are example values to tune after play.
 
 **Not built (deliberate).** Languages on the NPC form (they come from species and are read-only); a
 free-text Title field (no title column is modelled; GMs write titles into name or description);

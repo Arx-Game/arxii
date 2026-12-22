@@ -3475,6 +3475,19 @@ def _probe_affinity_conversion_pairs() -> ProbeResult:
     return ProbeResult(present=True)
 
 
+def _probe_rite_of_honors() -> ProbeResult:
+    """A ritual honors a deed (#5662). The probe reads the function the deed page reads."""
+    from world.societies.honors import HONORS_SERVICE_PATH, rite_of_honors  # noqa: PLC0415
+
+    if rite_of_honors() is None:
+        return ProbeResult(
+            present=False,
+            missing=("the Rite of Honors",),
+            detail=f"No ritual has the service path {HONORS_SERVICE_PATH}.",
+        )
+    return ProbeResult(present=True)
+
+
 def _probe_thread_resonance_ritual() -> ProbeResult:
     """A SERVICE ritual moves a thread to another resonance (slice 6 of #4672).
 
@@ -6362,6 +6375,18 @@ def _declarations() -> tuple[ContentDependency, ...]:
                 "deed can grant a title until the curve is filled in."
             ),
             probe=AnyRowProbe(label="LegendLevelCalibration"),
+        ),
+        ContentDependency(
+            key="rite-of-honors",
+            label="Rite of Honors ritual",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/societies/honors.py rite_of_honors(), honor_deed()",
+            consequence=(
+                "Nobody can honor a deed: the deed page refuses everyone and telnet has no "
+                "rite to name, until a ritual on the Ritual admin page runs the honors service."
+            ),
+            probe=CustomProbe(fn=_probe_rite_of_honors),
+            admin_model="Ritual",
         ),
         ContentDependency(
             key="character_creation.beginnings_have_upbringing",

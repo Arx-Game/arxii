@@ -1,5 +1,5 @@
 """The default rows the code reads, created for staff with one press (#5607, #5609, #5640,
-#5660).
+#5660, #5662).
 
 Each row listed here has a name, a key or a tier the code finds it by, or settings the
 authoring guide gives in full. Before #5607 staff typed them into admin by hand.
@@ -39,6 +39,7 @@ from world.seeds.default_rows.first_rows import feeling_links, first_rows
 from world.seeds.default_rows.magic_rows import magic_rows
 from world.seeds.default_rows.named_rows import modifier_categories, named_rows
 from world.seeds.default_rows.notes import GROUP_NOTES
+from world.seeds.default_rows.people_rows import people_rows
 from world.seeds.default_rows.play_rows import play_rows
 from world.seeds.default_rows.pressure_rows import pressure_rows
 from world.seeds.default_rows.reader import (
@@ -48,6 +49,7 @@ from world.seeds.default_rows.reader import (
     pending_writes,
 )
 from world.seeds.default_rows.specs import DefaultSpec
+from world.seeds.default_rows.system_rows import system_rows
 from world.seeds.default_rows.writer import DefaultRowsCreated, press
 
 if TYPE_CHECKING:
@@ -75,6 +77,8 @@ def _specs(facts: Facts) -> tuple[DefaultSpec, ...]:
         *condition_rows(facts),
         *play_rows(facts),
         *pressure_rows(),
+        *people_rows(facts),
+        *system_rows(),
         *feeling_links(),
         *corrections(facts),
     )

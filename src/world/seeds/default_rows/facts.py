@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Collection
 from dataclasses import dataclass
 
+from world.checks.models import CheckType
 from world.classes.models import Path
 from world.conditions.models import DamageType
 from world.covenants.models import CombatStyle, CombatStyleGear
@@ -18,6 +19,10 @@ from world.npc_services.constants import OfferKind
 from world.npc_services.models import NPCServiceOffer, TrainOfferDetails
 from world.npc_services.seeds import ACADEMY_GENERALIST_TRAINER_ROLE_NAME
 from world.progression.models import ClassLevelUnlock
+from world.species.moon_provisioning import (
+    LEGACY_MOON_CONTROL_CHECK_NAME,
+    MOON_CONTROL_CHECK_NAME,
+)
 from world.traits.models import Trait, TraitType
 
 SECOND_LEVEL = 2
@@ -68,6 +73,9 @@ class Facts:
     damage_types: tuple[NamedRow, ...] = ()
     #: Whether some NPC role offers to teach the first anima ritual.
     has_ritual_teacher: bool = False
+    #: The id of the check that holds the moon off. Which of its two names a database has
+    #: depends on when it was made (#4802).
+    moon_check: int | None = None
 
 
 def read_facts() -> Facts:
@@ -120,4 +128,10 @@ def read_facts() -> Facts:
             NamedRow(*row) for row in DamageType.objects.order_by("name").values_list("pk", "name")
         ),
         has_ritual_teacher=NPCServiceOffer.objects.filter(kind=OfferKind.ANIMA_RITUAL).exists(),
+        moon_check=CheckType.objects.filter(
+            name__in=(LEGACY_MOON_CONTROL_CHECK_NAME, MOON_CONTROL_CHECK_NAME)
+        )
+        .order_by("pk")
+        .values_list("pk", flat=True)
+        .first(),
     )

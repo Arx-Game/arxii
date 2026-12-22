@@ -92,7 +92,9 @@ schema, a play-state backfill, then the reveal column swap and the one-owner che
 `RenameModel`/`RenameField`, the reveal kind moves in its own data-only migration). Admin: a
 creature's cause, drives and faction rules are authored on the Standoff Profile Builder
 (`web/admin/standoff_profile/`, below); approaches, terms, config and cause glosses are stock
-admins in `world/standoffs/admin.py`.
+admins in `world/standoffs/admin.py`. The default-rows button makes the first config, five
+approaches, two terms (let us pass, clear off) and the pass and turn conditions, under
+PLACEHOLDER names (#5662).
 
 ## Services
 
@@ -513,6 +515,8 @@ affiliation brings, and the predicate widget for each rule's test.
   the reason, telnet appends "refused: <reason>". The GM view lists what each group speaks
   (`GMGroupView.speaks`). New approaches default to not verbal and templates to no language, so
   the gate does nothing until staff mark approaches verbal and give templates a language.
+  Three of the five approaches the default-rows button makes are verbal (#5662); the threat
+  without words and the display of a technique are not, so they work on a beast.
 - **Authoring.** The Standoff Profile Builder gains the Language field and its grade preview
   marks spoken approaches ("spoken: needs <language>" or "never works, no language"); the
   approach admin shows and filters `is_verbal`; the Placement page shows a named NPC line's

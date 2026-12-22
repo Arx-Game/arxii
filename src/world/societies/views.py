@@ -630,13 +630,16 @@ def _dispatch_rite_of_honors(actor, **kwargs):
     ``world.societies.honors.honor_deed`` directly, mirroring
     ``world.magic.views.RitualPerformView``. Returns the ``ActionResult``; the
     caller maps a failure's ``message`` (already a ``HonorRefused.user_message``,
-    per the action's own catch) to HTTP 400.
+    per the action's own catch) to HTTP 400. With no rite made it refuses in the words the
+    deed page already shows (#5662).
     """
     from actions.definitions.ritual import PerformRitualAction  # noqa: PLC0415
-    from world.magic.models import Ritual  # noqa: PLC0415
-    from world.societies.seeds import RITE_OF_HONORS_NAME  # noqa: PLC0415
+    from actions.types import ActionResult  # noqa: PLC0415
+    from world.societies.honors import HONORS_NOT_CONFIGURED, rite_of_honors  # noqa: PLC0415
 
-    ritual = Ritual.objects.get(name=RITE_OF_HONORS_NAME)
+    ritual = rite_of_honors()
+    if ritual is None:
+        return ActionResult(success=False, message=HONORS_NOT_CONFIGURED)
     return PerformRitualAction().run(actor, ritual=ritual, **kwargs)
 
 

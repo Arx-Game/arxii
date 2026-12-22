@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import json
 
-from django.test import TestCase, override_settings
+from django.test import TestCase, override_settings, tag
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
@@ -200,6 +200,44 @@ class HonorEndpointsTests(APITestCase):
         self.assertEqual(response.data["honorer"]["id"], self.honorer_persona.pk)
         self.assertEqual(response.data["honorer"]["name"], self.honorer_persona.name)
         self.assertEqual(response.data["journal"]["title"], "A Great Deed")
+
+    @tag("regression")
+    def test_a_rite_staff_named_otherwise_still_honors_a_deed(self) -> None:
+        """Regression for #5662. The button found the rite by the name "Rite of Honors" alone."""
+        self.rite.name = "PLACEHOLDER rite of honors"
+        self.rite.save()
+        self._mint_hare(self.honorer_sheet)
+        self._grant_knowledge()
+        self.client.force_authenticate(user=self.honorer_account)
+        response = self.client.post(
+            reverse("societies:deed-honor", args=[self.deed.pk]),
+            {"journal_title": "A Great Deed", "journal_body": "They fought bravely and won."},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.assertEqual(LegendHonor.objects.get().deed_id, self.deed.pk)
+
+    @tag("regression")
+    def test_a_deed_is_refused_and_not_a_crash_while_no_rite_exists(self) -> None:
+        """Regression for #5662. The page offered an honor, and pressing it was a server error."""
+        self.rite.delete()
+        self._mint_hare(self.honorer_sheet)
+        self._grant_knowledge()
+        self.client.force_authenticate(user=self.honorer_account)
+        page = self.client.get(reverse("societies:deed-detail", args=[self.deed.pk]))
+        self.assertFalse(page.data["can_honor"]["allowed"])
+        self.assertEqual(
+            page.data["can_honor"]["reason"],
+            "The Rite of Honors is not configured for your level yet.",
+        )
+        response = self.client.post(
+            reverse("societies:deed-honor", args=[self.deed.pk]),
+            {"journal_title": "A Great Deed", "journal_body": "They fought bravely and won."},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data["detail"], page.data["can_honor"]["reason"])
+        self.assertEqual(LegendHonor.objects.count(), 0)
 
     def test_post_honor_twice_returns_400_and_creates_nothing(self) -> None:
         self._mint_hare(self.honorer_sheet)

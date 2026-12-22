@@ -383,8 +383,8 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
 - **Walls have integrity, gated walls can be crossed, a fallen Rampart opens (#4606, slice 1
   of #4576).** Every conjured wall now carries `PositionEdge.integrity`/`max_integrity`; a
   Barricade's comes from `CONJURED_WALL_BASE_INTEGRITY` plus the cast's power term, and it is
-  gated by an authored "Conjured Barrier" challenge (climb over or smash through, seeded by the
-  `conjured_barrier` Big Button cluster). The walker rule (`edge_blocks_crossing`) reads a
+  gated by an authored "Conjured Barrier" challenge (climb over, seeded by the
+  `conjured_barrier` Big Button cluster and made in production by the default-rows button, #5662). The walker rule (`edge_blocks_crossing`) reads a
   sealed edge whose challenge is resolved as open, so ADR-0109's counterplay finally works:
   before this a sealed, gated edge was blocked absolutely and its climb never listed. A
   Rampart's seals link back to it (`source_rampart`), and its collapse (interception or ward

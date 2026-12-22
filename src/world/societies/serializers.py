@@ -754,9 +754,11 @@ def _compute_can_honor(*, viewer_persona: Persona | None, deed: LegendEntry) -> 
     from world.character_creation.constants import SHROUDWATCH_ACADEMY_NAME  # noqa: PLC0415
     from world.currency.services import count_unredeemed_favor_tokens  # noqa: PLC0415
     from world.societies.honors import (  # noqa: PLC0415
+        HONORS_NOT_CONFIGURED,
         DeedAtCeilingError,
         InsufficientHaresError,
         NoAnchorEventError,
+        rite_of_honors,
     )
     from world.societies.models import LegendLevelCalibration  # noqa: PLC0415
 
@@ -814,10 +816,10 @@ def _compute_can_honor(*, viewer_persona: Persona | None, deed: LegendEntry) -> 
     # reason that has nothing to do with reading a deed. Surfacing the gap is
     # the admin required-content panel's job, not a 500 on a page view.
     calibration = LegendLevelCalibration.objects.filter(level=sheet.current_level).first()
-    if calibration is None:
+    if calibration is None or rite_of_honors() is None:
         return {
             "allowed": False,
-            "reason": "The Rite of Honors is not configured for your level yet.",
+            "reason": HONORS_NOT_CONFIGURED,
             "hares_required": None,
             "value_added": None,
         }

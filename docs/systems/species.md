@@ -336,7 +336,8 @@ has every Human trait and every Vampire trait, and picks from the Human colors.
   on living species and sets `born_layered_base` when the dominant parent is a vampire.
 
 Staff edit the authored Vampire and Dhampir rows in the admin ("Layered species"
-fieldset); no migration writes them.
+fieldset); no migration writes them. The default-rows button sets both once, and allows
+Human as the base for the Peerage of Ariwn (group "Layered species", #5662).
 
 ## Appetites (#2853, ADR-0182)
 
@@ -348,12 +349,17 @@ constants; the economy (regen skip, upkeep, glut, feeding) lives in
 ADR. `ensure_appetite_distinctions` / `ensure_ravenous_condition` /
 `ensure_shade_condition` / `apply_shade_undeath` (factories) are the runtime ensures;
 seeded content routes through `authored_or_sample` in `_seed_appetite_content`
-(Vesperi is the eighth khati subspecies).
+(Vesperi is the eighth khati subspecies). In production the default-rows button makes the
+blood appetite with its upkeep, both sunlight distinctions, and the Minor Gifts through
+which Vampire and Dhampir carry them, under PLACEHOLDER names (group "Sunlight and hunger",
+#5662). It makes neither the essence appetite nor the Shade's.
 
 ## Moon Control & Lycans (#2845, #4802, ADR-4802)
 
 The moon is a *control* pressure, not exposure damage, and since #4802 it is one
 `ControlLossTrigger` row (`fires_on=MOON_PULL`) hung on the **Lycan blood** vulnerability, not code.
+In production the default-rows button makes that condition under a PLACEHOLDER name, with the
+trigger, its five bands and the Minor Gift that gives it (group "The Lycan's moon", #5662).
 `world.species.moon_pull` computes the felt pull (`illumination × sky exposure − radiant
 shade`; NIGHT only; cloud cover rides ADR-0180 shelter rows for free; clothing and magic never
 enter an instinct read) plus `moon_clarity_instance_value` (the battle-form stat multiplier at

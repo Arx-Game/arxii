@@ -7,7 +7,7 @@ Ysmay witnessed Hobb's deed and holds a favor token of the Shroudwatch Academy. 
 
 from __future__ import annotations
 
-from django.test import override_settings
+from django.test import override_settings, tag
 
 from integration_tests.harness import JourneyCase
 from world.character_creation.constants import SHROUDWATCH_ACADEMY_NAME
@@ -30,7 +30,7 @@ from world.societies.seeds import ensure_rite_of_honors_ritual
 class HonoringADeed(JourneyCase):
     def setUp(self) -> None:
         super().setUp()
-        ensure_rite_of_honors_ritual()
+        self.rite = ensure_rite_of_honors_ritual()
         academy = OrganizationFactory(name=SHROUDWATCH_ACADEMY_NAME)
         LegendLevelCalibrationFactory(
             level=0, honor_hares_required=1, honor_value_added=10, deed_title_threshold=100
@@ -106,6 +106,17 @@ class HonoringADeed(JourneyCase):
             self.ysmay, f"ritual Rite of Honors honoree=Hobb deed={self.deed.pk} title=T"
         )
         self.assertIn("Usage: ritual Rite of Honors", told)
+        self.assertEqual(LegendHonor.objects.count(), 0)
+
+    @tag("regression")
+    def test_the_usage_line_names_the_rite_as_staff_named_it(self) -> None:
+        """Regression for #5662. The line told her to type a rite that no longer exists."""
+        self.rite.name = "Words for the Brave"
+        self.rite.save()
+        told = self.telnet(
+            self.ysmay, f"ritual Words for the Brave honoree=Hobb deed={self.deed.pk} title=T"
+        )
+        self.assertIn("Usage: ritual Words for the Brave honoree=<name>", told)
         self.assertEqual(LegendHonor.objects.count(), 0)
 
     def test_an_event_with_a_deed_title_establishes_a_deed_for_the_honoree(self) -> None:
