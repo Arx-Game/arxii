@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from world.forms.types import AppearanceReveal, FindingLine
+    from world.magic.types.aura_picture import AuraReading
     from world.magic.types.perks import PerkSightLine
 
 
@@ -28,13 +29,12 @@ class SightRead:
     ``reveal`` goes to ``resolve_appearance`` and ``scar_oddity_lines``: what the one roll
     turns up, raised by true sight. ``aura``, ``scars`` and ``perks`` are what the viewer's
     sight capabilities read whole; empty when no sight reads them or there is nothing to
-    read. ``aura`` holds the affinities, then what she feels and how deeply (#5617), one line
-    each. ``findings`` are the category lines for hidden things a sense caught, each with an
-    opaque handle a study names.
+    read, and None for the aura (#5642). ``findings`` are the category lines for hidden things
+    a sense caught, each with an opaque handle a study names.
     """
 
     reveal: AppearanceReveal
-    aura: str = ""
+    aura: AuraReading | None = None
     scars: list[SightScarLine] = field(default_factory=list)
     perks: list[PerkSightLine] = field(default_factory=list)
     findings: list[FindingLine] = field(default_factory=list)

@@ -285,7 +285,7 @@ class StudyingAPerson(StudyingScenario):
         self.watch(self.sable)
         with force_every_check_outcome(self.success):
             before = self.look_on_the_web(self.mira, self.sable)
-        self.assertEqual(before["character_look"]["aura"], "")
+        self.assertEqual(before["character_look"]["aura"], None)
         self.assertEqual(before["findings"], [])
         [choice] = before["sights"]
         self.assertEqual(choice["name"], SIGHT_TECHNIQUE)
@@ -302,7 +302,7 @@ class StudyingAPerson(StudyingScenario):
         self.assertIn(f"1. {ENCHANTMENT_LINE}", cast.message)
 
         seen = self.look_on_the_web(self.mira, self.sable)
-        self.assertEqual(seen["character_look"]["aura"], AURA)
+        self.assertEqual(seen["character_look"]["aura"]["words"], AURA)
         self.assertEqual(seen["character_look"]["findings"], [ENCHANTMENT_LINE])
         # Telnet numbers the line, so "study Sable for 1" can name it.
         self.assertIn(f"1. {ENCHANTMENT_LINE}", self.told(self.mira, "look Sable"))
@@ -427,7 +427,7 @@ class StudyingAPerson(StudyingScenario):
             plain = self.look_on_the_web(self.mira, self.hobb)
             self.sight_up()
             veiled = self.look_on_the_web(self.mira, self.hobb)
-        self.assertEqual(veiled["character_look"]["aura"], "")
+        self.assertEqual(veiled["character_look"]["aura"], None)
         self.assertEqual(veiled["character_look"], plain["character_look"])
 
     def test_identify_and_a_study_for_identity_read_the_looks_roll(self) -> None:

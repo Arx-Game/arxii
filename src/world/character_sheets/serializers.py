@@ -140,6 +140,7 @@ from world.magic.models import (
     aura_shares_prefetch,
 )
 from world.magic.models.aura import share_lead_key
+from world.magic.services.aura_picture import aura_picture, picture_data
 from world.magic.services.glimpse import player_can_finish_glimpse
 from world.magic.services.magic_skills import path_magic_skill
 from world.magic.services.moods import mood_words
@@ -1303,6 +1304,7 @@ def _build_magic_aura(character: ObjectDB, *, privileged: bool) -> AuraData | No
         id=aura.pk,
         shares=_aura_share_entries(aura),
         dominant_affinity=_aura_dominant_name(aura),
+        picture=picture_data(aura_picture(aura.character, live=False)),
         glimpse_story=aura.glimpse_story,
         glimpse_state=aura.glimpse_state,
         glimpse_memory=aura.glimpse_memory,
