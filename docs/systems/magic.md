@@ -7538,7 +7538,8 @@ Sundering 4/5." (`picture_lines`). `resonance kindled` uses the same line (`reso
 What is kindled comes from `kindled_resonances_now`, which still queries on every call.
 
 **Drawing.** `frontend/src/magic/auraSwirl.ts` draws it and `AuraPicture.tsx` names the colour under the
-pointer; see `frontend/src/magic/CLAUDE.md`.
+pointer; see `frontend/src/magic/CLAUDE.md`. Creation's strength step draws a wide bloom and a lit rim around
+it (`auraLight`, `AuraSwirl`'s `lit`); a look and the sheet keep that space for a kindled glow.
 
 ### CharacterAura
 

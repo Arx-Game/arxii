@@ -309,7 +309,7 @@ export function StrengthStep({
       </p>
       <div className="strength-balance">
         <div className="strength-plate">
-          <AuraSwirl className="strength-aura" colors={auraColors} />
+          <AuraSwirl className="strength-aura" colors={auraColors} lit />
           {auraName && <p className="strength-named">{auraName}</p>}
           {said && <p className="strength-said">{said}</p>}
         </div>

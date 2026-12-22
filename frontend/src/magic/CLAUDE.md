@@ -73,7 +73,8 @@ must also mock `@/magic/auraQueries`.
   caller. Creation, a look and the sheet all mount it; a new place that shows an aura mounts it too.
 - **A colour is always named.** Mount `AuraPicture`, which names the colour under the pointer, with
   `AuraColorList` or another list of names beside it. Only creation's strength step mounts `AuraSwirl` bare,
-  because its cards are the names.
+  because its cards are the names. It alone passes `lit`, the wide bloom and lit rim creation has had since
+  #5231; anywhere else a kindled glow burns in that space.
 - **What the server does not send stays unknown.** The sheet payload's `picture` is always calm. The live one
   comes from `useCharacterAuras` and is null for anyone but the character's own player, so never work out a
   strength or a Soulfray stage on the client.

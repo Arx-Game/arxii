@@ -51,6 +51,16 @@ export interface AuraSpec {
   damage: number;
   /** An unsettled aura churns and its edge wavers. */
   unsettled: boolean;
+  /** `AuraLight` is laid around the disc, so the canvas adds no light of its own at the edge. */
+  lit?: boolean;
+}
+
+/** The wide light around character creation's aura, which nobody's kindling burns into. */
+export interface AuraLight {
+  bloom: string;
+  rimBorderColor: string;
+  rimBoxShadow: string;
+  rimOpacity: number;
 }
 
 /** Radius of the disc, as a fraction of half the canvas: room is left for flares and pieces. */
@@ -186,6 +196,41 @@ export function auraPaints(colors: readonly AuraColorInput[]): AuraPaint[] {
     const lab = parseOrNeutral(color.hex);
     return { cover: parts[i], heat: heats[i], rgb: oklabToRgb(lab), ...litColors(lab) };
   });
+}
+
+/** A CSS `oklab()` colour with an alpha. */
+function oklabCss([L, A, B]: Oklab, alpha: number): string {
+  return `oklab(${L.toFixed(3)} ${A.toFixed(3)} ${B.toFixed(3)} / ${clamp(alpha, 0, 1).toFixed(2)})`;
+}
+
+/** The rim a dark aura shows against the night plate: its own hue, never dimmer than this. */
+function rimColor([L, A, B]: Oklab): Oklab {
+  const chroma = Math.hypot(A, B);
+  const lifted = chroma > 0 ? Math.max(chroma, 0.11) / chroma : 1;
+  return [Math.max(L, 0.64), A * lifted, B * lifted];
+}
+
+/**
+ * The light of the #5231 demo: the brightest colour blooms outward, and a rim in the darkest
+ * colour's hue shows as the whole aura darkens.
+ */
+export function auraLight(colors: readonly AuraColorInput[]): AuraLight {
+  const whole = colors.reduce((sum, color) => sum + color.share, 0);
+  const parts = colors.map((color) => {
+    const lab = parseOrNeutral(color.hex);
+    const share = whole > 0 ? color.share / whole : 0;
+    return { lab, share, blooms: clamp((lab[0] - 0.3) * 1.15, 0, 0.85) * Math.sqrt(share) };
+  });
+  const brightest = parts.reduce((best, part) => (part.blooms > best.blooms ? part : best));
+  const darkest = parts.reduce((least, part) => (part.lab[0] < least.lab[0] ? part : least));
+  const lightness = parts.reduce((sum, part) => sum + part.lab[0] * part.share, 0);
+  const rim = rimColor(darkest.lab);
+  return {
+    bloom: `radial-gradient(circle closest-side, ${oklabCss(brightest.lab, brightest.blooms)} 55%, transparent 100%)`,
+    rimBorderColor: oklabCss(rim, 1),
+    rimBoxShadow: `0 0 1rem ${oklabCss(rim, 0.9)}, inset 0 0 0.5rem ${oklabCss(rim, 0.5)}`,
+    rimOpacity: Number(clamp((0.5 - lightness) / 0.28, 0, 1).toFixed(2)),
+  };
 }
 
 /** The permutation table every noise lookup reads, shuffled from a fixed seed. */
@@ -525,12 +570,15 @@ function paintBody({ buf, spec, cuts, breath }: Frame, spot: Spot): void {
     const burn = clamp((0.2 * heat + 0.16 * core * heat) * breath, 0, 1);
     mixIn(spot, burn > 0 ? toward(rgb, hot, burn) : rgb, over);
   }
-  const shade = 0.86 + 0.28 * noise(buf.u[at] * 2.4 + 17, buf.v[at] * 2.4 + 41);
+  const flat = spec.lit && spec.paints.length === 1;
+  const shade = flat ? 1 : 0.86 + 0.28 * noise(buf.u[at] * 2.4 + 17, buf.v[at] * 2.4 + 41);
   spot.red *= shade;
   spot.green *= shade;
   spot.blue *= shade;
   if (spot.crack > 0) mixIn(spot, LIP, spot.crack * 0.6);
-  if (spec.damage < 3) mixIn(spot, ground.lift, smooth(DISC - 0.09, DISC - 0.01, spot.r) * 0.45);
+  if (spec.damage < 3 && !spec.lit) {
+    mixIn(spot, ground.lift, smooth(DISC - 0.09, DISC - 0.01, spot.r) * 0.45);
+  }
 }
 
 /** How much of the glow shows over the aura itself, which hides it less as it breaks. */
@@ -549,7 +597,7 @@ function glowAt({ spec, flares, time, breath }: Frame, nx: number, ny: number): 
   GLOW.paint = 0;
   const r = Math.hypot(nx, ny);
   if (flares.length === 0) {
-    if (r > DISC - 0.1 && spec.damage === 0) {
+    if (r > DISC - 0.1 && spec.damage === 0 && !spec.lit) {
       GLOW.amount = (1 - smooth(DISC - 0.02, DISC + 0.13, r)) * 0.28;
     }
     return;

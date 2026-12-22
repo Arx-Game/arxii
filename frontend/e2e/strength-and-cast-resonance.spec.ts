@@ -214,29 +214,6 @@ async function plate(page: Page) {
   });
 }
 
-/** How light the aura's rim is, and the middle value of how light the whole mass is. */
-async function rimLight(page: Page) {
-  return page.locator('.strength-aura canvas').evaluate((canvas: HTMLCanvasElement) => {
-    const { width, height } = canvas;
-    const { data } = canvas.getContext('2d')!.getImageData(0, 0, width, height);
-    const mass: number[] = [];
-    const rim: number[] = [];
-    for (let i = 0; i < data.length; i += 4) {
-      if (data[i + 3] < 250) continue;
-      const light = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-      const x = (((i / 4) % width) / width) * 2 - 1;
-      const y = (Math.floor(i / 4 / width) / height) * 2 - 1;
-      mass.push(light);
-      if (Math.hypot(x, y) > 0.49) rim.push(light);
-    }
-    mass.sort((a, b) => a - b);
-    return {
-      rim: rim.reduce((sum, light) => sum + light, 0) / rim.length,
-      middle: mass[Math.floor(mass.length / 2)],
-    };
-  });
-}
-
 function feelings(page: Page) {
   return page.getByRole('group', { name: FEELING_QUESTION, exact: true });
 }
@@ -514,10 +491,11 @@ test.describe('what gives a character strength', () => {
       darkMass.darkShare,
       `a mostly dark mass, saw ${JSON.stringify(darkMass)}`
     ).toBeGreaterThan(0.5);
-    const { rim, middle } = await rimLight(page);
-    expect(rim, `a lit rim around the dark mass, saw ${rim} over ${middle}`).toBeGreaterThan(
-      middle * 1.5
-    );
+    await expect(step.locator('[data-layer="rim"]')).toBeVisible();
+    const rimOpacity = await step
+      .locator('[data-layer="rim"]')
+      .evaluate((element) => parseFloat(getComputedStyle(element).opacity));
+    expect(rimOpacity, 'the dark mass keeps a lit rim').toBeGreaterThan(0);
     await shot(step, 'built-screen2-abyssal-main.png');
 
     // "Helping them" swaps the side: the Abyssal pick is let go in one write, the eight

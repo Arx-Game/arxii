@@ -3097,8 +3097,6 @@
 .interview .strength-aura {
   max-width: 19rem;
   margin: 0 auto;
-  /* The drawing leaves room for a kindled glow, which nobody has in creation. */
-  transform: scale(1.1);
 }
 /* Written under .strength-plate so they outrank `.entry-prose p`, which the step sits inside
    and which would otherwise color both lines the grey of body prose on the night plate. */

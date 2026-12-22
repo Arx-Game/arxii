@@ -8,7 +8,13 @@
  */
 
 import { useEffect, useMemo, useRef, type CSSProperties, type RefObject } from 'react';
-import { MOST_DAMAGE, auraPaints, drawAura, type AuraColorInput } from '@/magic/auraSwirl';
+import {
+  MOST_DAMAGE,
+  auraLight,
+  auraPaints,
+  drawAura,
+  type AuraColorInput,
+} from '@/magic/auraSwirl';
 import { affinitySlug } from '@/magic/aura';
 
 /** Pixels per side of the drawing buffer. */
@@ -29,6 +35,8 @@ export interface AuraSwirlProps {
   unsettled?: boolean;
   /** Draws the dashed line that marks who the character is. */
   settledRing?: boolean;
+  /** Character creation's look: a wide bloom and a lit rim, with no room kept for a glow. */
+  lit?: boolean;
   /** The affinity unsettling the character, which colours the dashed line. */
   unsettledAffinity?: string;
   className?: string;
@@ -39,6 +47,17 @@ export interface AuraSwirlProps {
 }
 
 const LAYER: CSSProperties = { position: 'absolute', inset: 0, width: '100%', height: '100%' };
+
+/** Leaves the disc the size it is in creation, though the canvas keeps room for flares. */
+const LIT_CANVAS: CSSProperties = { ...LAYER, inset: '-5%', width: '110%', height: '110%' };
+
+const RIM: CSSProperties = {
+  position: 'absolute',
+  inset: '20%',
+  borderRadius: '50%',
+  borderWidth: '2px',
+  borderStyle: 'solid',
+};
 
 const RING: CSSProperties = {
   position: 'absolute',
@@ -64,6 +83,7 @@ export function AuraSwirl({
   soulfrayStage = 0,
   unsettled = false,
   settledRing = false,
+  lit = false,
   unsettledAffinity = '',
   className,
   canvasRef,
@@ -82,9 +102,11 @@ export function AuraSwirl({
       paints: auraPaints(colors),
       damage: Math.min(MOST_DAMAGE, soulfrayStage),
       unsettled,
+      lit,
     }),
-    [colors, soulfrayStage, unsettled]
+    [colors, soulfrayStage, unsettled, lit]
   );
+  const light = useMemo(() => (lit ? auraLight(colors) : null), [lit, colors]);
 
   useEffect(() => {
     const canvas = held.current;
@@ -128,13 +150,32 @@ export function AuraSwirl({
       className={className}
       style={{ position: 'relative', width: '100%', aspectRatio: '1 / 1' }}
     >
+      {light && (
+        <i
+          aria-hidden="true"
+          data-layer="bloom"
+          style={{ ...LAYER, borderRadius: '50%', background: light.bloom }}
+        />
+      )}
       <canvas
         ref={held}
         width={CANVAS_SIZE}
         height={CANVAS_SIZE}
         aria-hidden="true"
-        style={LAYER}
+        style={light ? LIT_CANVAS : LAYER}
       />
+      {light && (
+        <i
+          aria-hidden="true"
+          data-layer="rim"
+          style={{
+            ...RIM,
+            borderColor: light.rimBorderColor,
+            boxShadow: light.rimBoxShadow,
+            opacity: light.rimOpacity,
+          }}
+        />
+      )}
       {settledRing && (
         <i
           aria-hidden="true"
