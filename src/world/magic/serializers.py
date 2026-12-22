@@ -2697,14 +2697,17 @@ class DissolveSerializer(serializers.Serializer):
     relationship_id = serializers.IntegerField()
 
     def validate_relationship_id(self, value: int) -> object:
-        """Resolve the CharacterRelationship, verifying it is an active Soul Tether."""
+        """Resolve an active Soul Tether that the acting character is one side of."""
         from world.relationships.models import CharacterRelationship  # noqa: PLC0415
 
         try:
             rel = CharacterRelationship.objects.get(pk=value)
         except CharacterRelationship.DoesNotExist as exc:
             raise serializers.ValidationError(_ERR_SOUL_TETHER_NOT_FOUND) from exc
-        if not rel.is_soul_tether:
+        if not rel.is_soul_tether or _acting_sheet_of(self).pk not in (
+            rel.source_id,
+            rel.target_id,
+        ):
             raise serializers.ValidationError(_ERR_SOUL_TETHER_NOT_FOUND)
         return rel
 

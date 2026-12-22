@@ -42,24 +42,15 @@ export type PaginatedPendingStageAdvanceOfferList =
 
 export type SoulTetherDetail = components['schemas']['SoulTetherDetail'];
 // The character acting is the tab's own: the request never names it.
-export type DissolveRequest = Omit<components['schemas']['DissolveRequest'], 'actor_sheet_id'>;
+export type DissolveRequest = components['schemas']['DissolveRequest'];
 
-export type SineatingDeclineRequest = Omit<
-  components['schemas']['SineatingDeclineRequest'],
-  'actor_sheet_id'
->;
+export type SineatingDeclineRequest = components['schemas']['SineatingDeclineRequest'];
 
 // RescueRequest maps to the generated SoulTetherRescueRequest component.
-export type RescueRequest = Omit<
-  components['schemas']['SoulTetherRescueRequest'],
-  'actor_sheet_id'
->;
+export type RescueRequest = components['schemas']['SoulTetherRescueRequest'];
 export type RescueOutcome = components['schemas']['RescueOutcome'];
 
-export type StageAdvanceRespondRequest = Omit<
-  components['schemas']['StageAdvanceRespondRequest'],
-  'sineater_sheet_id'
->;
+export type StageAdvanceRespondRequest = components['schemas']['StageAdvanceRespondRequest'];
 export type StageAdvanceBonusResult = components['schemas']['StageAdvanceBonusResult'];
 
 // ---------------------------------------------------------------------------

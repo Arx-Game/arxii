@@ -181,7 +181,7 @@ The `SoulTetherRole` TextChoices (`ABYSSAL` / `CELESTIAL`) are not exposed in th
 schema. Use string comparison rather than importing a local enum.
 
 **Dissolve returns `void`.**
-`POST /api/magic/soul-tether/dissolve/` returns HTTP 200 with no body. The `api.dissolveSoulTether`
+`POST /api/magic/soul-tether/dissolve/` returns HTTP 204 with no body. The `api.dissolveSoulTether`
 function returns `Promise<void>`. The mutation hook `useDissolveSoulTether` has no `data`.
 
 **`units_committed=0` is a decline.**

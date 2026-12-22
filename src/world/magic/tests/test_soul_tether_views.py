@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from django.test import override_settings
+from django.test import override_settings, tag
 from rest_framework.test import APITestCase
 
 # ---------------------------------------------------------------------------
@@ -301,6 +301,21 @@ class SoulTetherDissolveViewTests(APITestCase):
         self.assertEqual(response.status_code, 204, response.content)
         relationship.refresh_from_db()
         self.assertFalse(relationship.is_soul_tether)
+
+    @tag("regression")
+    def test_a_stranger_cannot_dissolve_the_tether(self) -> None:
+        """Regression for #5593. Only the tether's own two characters may end it."""
+        from world.roster.factories import RosterTenureFactory
+
+        _account, _sinner_sheet, relationship = self._form_tether()
+        stranger = RosterTenureFactory()
+        self.client.force_authenticate(user=stranger.player_data.account)
+        response = self._post(
+            {"relationship_id": relationship.pk}, as_sheet=stranger.roster_entry.character_sheet
+        )
+        self.assertEqual(response.status_code, 400, response.content)
+        relationship.refresh_from_db()
+        self.assertTrue(relationship.is_soul_tether)
 
     def test_non_soul_tether_returns_400(self) -> None:
         """Non-soul-tether relationship_id returns 400."""
