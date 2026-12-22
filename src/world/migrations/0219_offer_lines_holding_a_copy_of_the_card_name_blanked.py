@@ -11,8 +11,9 @@ This blanks ``name`` on two kinds of line:
 - A line whose name equals its card's name today. It shows the same words before and after,
   and follows a later rename.
 - Every line in the personality grid. Those lines were all made by the Distinction list's
-  "Offer in the personality grid" action, which types no name, and the owner confirmed on
-  2026-12-22 that no name was typed on one afterwards. A name there that differs from the
+  "Offer in the personality grid" action, which types no name. The owner made them and,
+  asked on 2026-12-22, had never seen the Distinction Builder box where a line's name is
+  typed, so no name was typed on one afterwards. A name there that differs from the
   card's is an old copy left by a rename (the card Efficient, renamed Meticulous), and
   blanking it makes the line show the card's current name.
 
