@@ -462,7 +462,7 @@ def resolve_pc_technique(
         action.effort_level,
     )
 
-    _record_and_broadcast_pc_action(
+    audience = _record_and_broadcast_pc_action(
         participant=participant,
         action=action,
         technique=technique,
@@ -475,7 +475,9 @@ def resolve_pc_technique(
 
     # Earned displays shake the enemy witnesses (#4147); the credit line follows the
     # action's own outcome line.
-    _maybe_apply_spectacle_for_action(participant, technique, combat_result, outcome, health_before)
+    _maybe_apply_spectacle_for_action(
+        participant, technique, combat_result, outcome, health_before, audience=audience
+    )
 
     # Nemesis/toxic-NPC-bond regard hook (#2039): a PC defeating a notable
     # (persona-backed) NPC opponent records a PC_FOILED_NPC_PLAN regard event.

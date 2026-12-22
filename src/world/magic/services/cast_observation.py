@@ -242,6 +242,8 @@ def _roll_cast_audience(
             check_type,
             target_difficulty=difficulty,
             extra_traits=sensing_terms,
+            # #5618: an observer who misses the cast must see nothing of having rolled.
+            silent=True,
         )
         if result.success_level >= CAST_DETECTION_ATTRIBUTION_LEVEL:
             full.append(persona)

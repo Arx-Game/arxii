@@ -49,8 +49,12 @@ def _record_and_broadcast_pc_action(  # noqa: PLR0913
     target: CombatOpponent | None,
     outcome: ActionOutcome,
     combat_result: CombatTechniqueResult | None,
-) -> None:
-    """Record the ACTION-mode Interaction and broadcast the outcome narration."""
+) -> CastAudience:
+    """Record the ACTION-mode Interaction and broadcast the outcome narration.
+
+    Returns who perceived the action. Resolving that rolls for each observer, so anything
+    else this action posts takes it from here (#5618).
+    """
     from world.combat.interaction_services import (  # noqa: PLC0415
         broadcast_action_outcome,
         combat_roll_recorder,
@@ -174,3 +178,4 @@ def _record_and_broadcast_pc_action(  # noqa: PLR0913
         location=participant.encounter.room,
         scene=participant.encounter.scene,
     )
+    return audience

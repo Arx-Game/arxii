@@ -7472,6 +7472,12 @@ concealed through the shared `conceal_action_interaction`, which moved from
 `scenes/cast_services.py` to `world.magic.services.cast_observation` so both paths use
 one implementation.
 
+The audience is resolved by rolling, so it is resolved once per action:
+`_record_and_broadcast_pc_action` returns it, and the spectacle lines that follow a
+concealed cast reach `audience.full` alone (#5618). Each observer's noticing roll is
+`silent=True`, so an observer who misses the cast sees nothing of having rolled: no
+kindling, perk announcement, Legend contribution or spent once-only condition.
+
 **Combat is why the model is an attribution ladder rather than an existence dial.** It is
 the one place where hiding the pose erases something the player has no other way to
 learn: vitals are viewer-scoped (`world/combat/serializers.py`'s `_can_view_vitals`) and

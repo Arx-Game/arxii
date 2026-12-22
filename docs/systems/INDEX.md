@@ -2092,7 +2092,8 @@ descriptor overlay, cosmetic editing, and shapeshift slots.
   See [appearance_and_identity.md](appearance_and_identity.md) and [scenes.md](scenes.md).
 - **Status:** design (slices 1-4); **slice 5 (PC-to-PC identification loop) BUILT,
   #1107** — since #5423 a study for identity (`study` registry action, telnet `identify` an
-  alias of `CmdStudy`, the `PersonaMenu` Study submenu); depends on #1044. **Look now gated the same way as the sheet (#4030,
+  alias of `CmdStudy`, the `PersonaMenu` Study submenu); depends on #1044. A botched study's
+  false name carries the same success flag as a true one (#5618). **Look now gated the same way as the sheet (#4030,
   supersedes the "not wired" note that used to sit against the render-composition row):**
   `identity_revealed_to_viewer` (`world.scenes.persona_display`) is the one reveal rule
   `LookAction`/`CharacterState.get_display_desc` follows (`look`
@@ -9437,7 +9438,8 @@ caster and move, and allied NPCs take heart. Ultimates never fail (ADR-4147).
   `audere_check_level_bonus`, `shake_witnesses` (`magic/audere.py`); `floor_ultimate_check`
   (`magic/services/ultimates.py`). The combat action rider is unguarded, but every spectacle
   line posts after commit (`deliver_spectacle`, `robust=True`); Audere entry and a Crossing
-  also defer the morale write itself.
+  also defer the morale write itself. When a concealed cast earned the display, its lines
+  name the caster, so they reach only those who saw the caster (#5618).
 - **Surfaces:** admin for the three models; Required content entry
   `spectacle-reaction-lines`; the standoff display press and a public `morale_state` on each
   opponent and standoff group.

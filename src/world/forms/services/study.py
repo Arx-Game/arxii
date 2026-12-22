@@ -616,10 +616,10 @@ def _study_identity(
     )
     if first:
         _notice_study(key, target_sheet, kind=StudyKind.IDENTITY, discreet=discreet)
-    return StudyResult(
-        success=outcome.outcome == IdentificationOutcome.SUCCESS,
-        message=outcome.player_message,
-    )
+    # A false name carries the flag a true one does: the web client shows a false flag as an
+    # error, which would tell the player the name is wrong (#5618).
+    named = (IdentificationOutcome.SUCCESS, IdentificationOutcome.BOTCH_FAKE_ID)
+    return StudyResult(success=outcome.outcome in named, message=outcome.player_message)
 
 
 def _empathy_level(value: int) -> Decimal:

@@ -8,6 +8,7 @@ spectacle line posts after commit.
 from __future__ import annotations
 
 from collections import Counter
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from django.db import transaction
@@ -43,6 +44,7 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.combat.models import CombatEncounter, CombatOpponent
     from world.magic.models.techniques import Technique
+    from world.magic.services.cast_observation import CastAudience
 
 
 def raw_hit(*, config: SpectacleConfig, kind: str, success_level: int) -> int:
@@ -375,17 +377,31 @@ def encounter_for_character(character: ObjectDB) -> CombatEncounter | None:  # n
     return source if isinstance(source, CombatEncounter) else None
 
 
-def deliver_spectacle(encounter: CombatEncounter, result: SpectacleResult) -> None:
+def deliver_spectacle(
+    encounter: CombatEncounter,
+    result: SpectacleResult,
+    *,
+    audience: CastAudience | None = None,
+) -> None:
     """Post a spectacle's lines to the encounter room, web and telnet, once committed.
 
     The post waits for the surrounding transaction: the client refetches the encounter on
     the payload and would read pre-commit morale, and a rolled-back round must not have
     announced a shift that never happened.
+
+    ``audience`` is who perceived the cast that earned the display. The lines name the caster,
+    so for a concealed cast they reach ``audience.full`` alone (#5618). ``None``, for a
+    display with no cast, posts to the room.
     """
     from world.combat.interaction_services import broadcast_action_outcome  # noqa: PLC0415
 
+    # No line at all for those who could not attribute the cast: the cast's own
+    # unattributed line has already told them what happened.
+    if audience is not None and audience.concealed:
+        audience = replace(audience, vague=[], effect_only=[])
+
     def _post() -> None:
         for line in result.lines:
-            broadcast_action_outcome(encounter=encounter, narration=line)
+            broadcast_action_outcome(encounter=encounter, narration=line, audience=audience)
 
     transaction.on_commit(_post, robust=True)

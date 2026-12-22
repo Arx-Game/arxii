@@ -12,16 +12,21 @@ from world.combat.types import ActionOutcome, CombatTechniqueResult
 if TYPE_CHECKING:
     from world.combat.models import SpectacleConfig
     from world.magic.models import Technique
+    from world.magic.services.cast_observation import CastAudience
 
 
-def _maybe_apply_spectacle_for_action(
+def _maybe_apply_spectacle_for_action(  # noqa: PLR0913 - one action's facts
     participant: CombatParticipant,
     technique: Technique,
     combat_result: CombatTechniqueResult | None,
     outcome: ActionOutcome,
     health_before: dict[int, int],
+    *,
+    audience: CastAudience,
 ) -> None:
     """Earned displays shake the witnesses (#4147).
+
+    ``audience`` is who perceived this action, as resolved for its outcome line (#5618).
 
     Deliberately unguarded: a failure here is a bug and should fail loudly.
     """
@@ -54,6 +59,7 @@ def _maybe_apply_spectacle_for_action(
         display_name=technique.name,
         success_level=success_level,
         technique=cast_technique,
+        audience=audience,
     )
 
 
@@ -91,13 +97,14 @@ def _devastating_kind(
     return None
 
 
-def _deliver_earned_spectacle(
+def _deliver_earned_spectacle(  # noqa: PLR0913 - one display's facts
     participant: CombatParticipant,
     *,
     kind: str,
     display_name: str,
     success_level: int,
     technique: Technique | None,
+    audience: CastAudience | None = None,
 ) -> None:
     """Shake the witnesses for an earned display and post its lines."""
     from world.combat.spectacle import apply_spectacle, deliver_spectacle  # noqa: PLC0415
@@ -110,4 +117,4 @@ def _deliver_earned_spectacle(
         success_level=success_level,
         technique=technique,
     )
-    deliver_spectacle(participant.encounter, result)
+    deliver_spectacle(participant.encounter, result, audience=audience)

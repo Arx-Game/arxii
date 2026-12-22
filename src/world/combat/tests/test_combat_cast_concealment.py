@@ -16,7 +16,7 @@ from unittest.mock import MagicMock, patch
 from django.test import TestCase, tag
 from evennia.objects.models import ObjectDB
 
-from evennia_extensions.factories import ObjectDBFactory
+from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
 from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
 from world.combat.interaction_services import (
     broadcast_action_outcome,
@@ -24,9 +24,26 @@ from world.combat.interaction_services import (
     render_unattributed_action_narration,
 )
 from world.combat.types import OpponentDamageResult
+from world.covenants.perks.constants import Situation
 from world.magic.constants import TechniqueReach
-from world.magic.factories import TechniqueFactory
-from world.magic.services.cast_observation import CastAudience, conceal_action_interaction
+from world.magic.factories import (
+    CharacterResonanceFactory,
+    KindledStrengthTierFactory,
+    KindlingSituationFactory,
+    ResonanceFactory,
+    TechniqueFactory,
+    ensure_canonical_affinities,
+)
+from world.magic.models import Kindling
+from world.magic.services.cast_observation import (
+    CastAudience,
+    conceal_action_interaction,
+    resolve_cast_audience,
+)
+from world.magic.tests.services.test_cast_observation import (
+    _caster_on_path_with_style,
+    _observer_in_room_with,
+)
 from world.scenes.constants import InteractionMode, InteractionVisibility, ScenePrivacyMode
 from world.scenes.factories import PersonaFactory, SceneFactory
 from world.scenes.interaction_services import narrate_privately, push_interaction
@@ -228,6 +245,44 @@ class ResolveCombatCastAudienceTests(TestCase):
         self.assertIs(audience, expected)
         mock_resolve.assert_called_once()
         self.assertIs(mock_resolve.call_args.kwargs["technique"], technique)
+
+
+class HiddenCastNoticingRollTests(TestCase):
+    """The roll to notice a hidden cast leaves the observer nothing to see (#5618)."""
+
+    @tag("regression")
+    def test_noticing_roll_for_a_hidden_cast_is_silent(self) -> None:
+        """Regression for #5618.
+
+        A long-odds roll kindles a resonance on the roller's panel, so a noticing roll that
+        kindled would tell an observer that something hidden had happened.
+        """
+        _celestial, primal, _abyssal = ensure_canonical_affinities()
+        KindledStrengthTierFactory(rank=1)
+        KindledStrengthTierFactory(rank=2)
+        resonance = ResonanceFactory(name="Watchful", affinity=primal)
+        KindlingSituationFactory(
+            resonance=resonance,
+            situation=Situation.ROLL_AT_LONG_ODDS,
+            threshold_percent=100,
+            strength=2,
+        )
+        caster = _caster_on_path_with_style(cast_concealment=25)
+        room = RoomProfileFactory()
+        caster.location = room.objectdb
+        caster.save()
+        SceneFactory(location=room)
+        observer = _observer_in_room_with(caster)
+        CharacterResonanceFactory(character_sheet=observer.character_sheet, resonance=resonance)
+
+        audience = resolve_cast_audience(
+            caster=caster, technique=TechniqueFactory(reach=TechniqueReach.ANY)
+        )
+
+        self.assertTrue(audience.concealed)
+        self.assertEqual(
+            list(Kindling.objects.filter(character_sheet=observer.character_sheet)), []
+        )
 
 
 class BroadcastActionOutcomeAudienceTests(TestCase):
