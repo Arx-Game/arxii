@@ -11,6 +11,9 @@ revelation, at the starting strengths of the design (1 for a foe sized up, 2 for
 reached as "Faint" and "Strong". The rows have no words of their own, so the panel says the
 moment's name.
 
+The spectacle journeys add Vola, with one row for each of the six kinds of spectacle (1 for
+someone sent flying, 2 for the others; a critical success counts at 10 percent or less).
+
 A find's strength comes from its row and never from the roll, and whoever was told of a find
 who has the resonance is kindled alike. The situation is built once; each test changes one
 piece of it, and the classes hold only primary keys.
@@ -20,13 +23,22 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
+from django.contrib.contenttypes.models import ContentType
 from django.test import override_settings
 from evennia.objects.models import ObjectDB
 from evennia.utils.ansi import strip_ansi
 from evennia.utils.idmapper.models import flush_cache
 
-from actions.constants import ActionBackend
-from actions.factories import ActionTemplateFactory
+from actions.constants import (
+    ActionBackend,
+    ActionCategory as SocialActionCategory,
+    ActionTargetType,
+)
+from actions.factories import (
+    ActionTemplateFactory,
+    ConsequencePoolEntryFactory,
+    ConsequencePoolFactory,
+)
 from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef
 from commands import pending_actions
@@ -41,6 +53,7 @@ from world.checks.factories import (
     CheckTypeFactory,
     CheckTypeTraitFactory,
     ConsequenceEffectFactory,
+    ConsequenceFactory,
 )
 from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME
 from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
@@ -52,16 +65,24 @@ from world.codex.factories import CodexEntryFactory
 from world.combat.constants import ActionCategory, OpponentTier, ParticipantStatus
 from world.combat.factories import (
     CombatEncounterFactory,
+    CombatOpponentActionFactory,
     CombatOpponentFactory,
     CombatParticipantFactory,
     CreatureTemplateFactory,
+    ThreatPoolEntryFactory,
 )
-from world.combat.models import CombatEncounter, PendingSelection
+from world.combat.models import CombatEncounter, PendingSelection, SpectacleConfig
+from world.combat.sent_flying_content import ensure_sent_flying_content
 from world.combat.services import resolve_round
 from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import DurationType
-from world.conditions.factories import ConditionCategoryFactory, ConditionTemplateFactory
+from world.conditions.factories import (
+    ConditionCategoryFactory,
+    ConditionInstanceFactory,
+    ConditionTemplateFactory,
+)
 from world.conditions.services import apply_condition, can_perceive
+from world.consent.factories import SocialConsentCategoryFactory
 from world.covenants.constants import InsightTargetKind
 from world.covenants.factories import (
     CharacterCovenantRoleFactory,
@@ -71,6 +92,7 @@ from world.covenants.factories import (
 )
 from world.covenants.perks.constants import Situation
 from world.fatigue.constants import EffortLevel
+from world.magic.audere import PendingAudereOffer
 from world.magic.constants import TechniqueFunction
 from world.magic.factories import (
     CharacterAnimaFactory,
@@ -79,6 +101,7 @@ from world.magic.factories import (
     EffectTypeFactory,
     KindledStrengthTierFactory,
     KindlingSituationFactory,
+    MishapPoolTierFactory,
     RallyKindlingStrengthFactory,
     ResonanceFactory,
     TechniqueDamageProfileFactory,
@@ -88,12 +111,16 @@ from world.magic.factories import (
 )
 from world.magic.models import Resonance
 from world.magic.services.cast_observation import CastAudience
+from world.magic.tests.audere_test_helpers import build_audere_gate_fixture
+from world.mechanics.constants import EngagementType
 from world.mechanics.effect_handlers import apply_effect
+from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.factories import PropertyFactory
 from world.npc_services.factories import FunctionaryFactory
 from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneFactory
 from world.scenes.models import Persona, Scene
+from world.scenes.tests.cast_test_helpers import grant_technique
 from world.secrets.constants import SecretLevel
 from world.secrets.factories import SecretFactory
 from world.secrets.models import SecretGossip, SecretKnowledge
@@ -111,8 +138,9 @@ from world.traits.factories import (
     StatTraitFactory,
     ensure_level_ladder,
 )
-from world.traits.models import CheckOutcome
+from world.traits.models import CheckOutcome, ResultChart, ResultChartOutcome
 from world.vitals.models import CharacterVitals
+from world.worship.factories import WorshippedBeingFactory
 
 KINDLED = "/api/magic/kindled-resonances/"
 TRIUMPH = "<moment triumph>"
@@ -248,10 +276,6 @@ class PrimalMomentsScenario(JourneyCase):
         for character in (self.finder, self.watcher, self.second, self.guest):
             self.assertEqual(self.kindled(character), {}, character.key)
 
-
-class RevelationKindles(PrimalMomentsScenario):
-    """Each kind of find, and who it reaches."""
-
     # -- a fight ---------------------------------------------------------------
 
     def fight(self, **fields: object) -> CombatEncounter:
@@ -322,6 +346,10 @@ class RevelationKindles(PrimalMomentsScenario):
             self.captureOnCommitCallbacks(execute=True),
         ):
             resolve_round(encounter)
+
+
+class RevelationKindles(PrimalMomentsScenario):
+    """Each kind of find, and who it reaches."""
 
     def test_a_weakness_found_kindles_everyone_in_the_room_alike(self) -> None:
         self.watch(self.watcher)
@@ -637,3 +665,308 @@ class RevelationKindles(PrimalMomentsScenario):
             ).exists()
         )
         self.assertNobodyKindled()
+
+
+#: The design's starting strength of each kind of spectacle.
+SPECTACLES = {
+    Situation.GREAT_DISPLAY: 2,
+    Situation.EXTREME_BOTCH: 2,
+    Situation.UNLIKELY_CRITICAL: 2,
+    Situation.MAGIC_GOT_AWAY: 2,
+    Situation.SOMEONE_SENT_FLYING: 1,
+    Situation.VISION_CAME: 2,
+}
+
+DISPLAY = {"Vola": ("Strong", ["A great display"])}
+BOTCH = {"Vola": ("Strong", ["An extreme botch"])}
+AGAINST_THE_ODDS = {"Vola": ("Strong", ["A critical success against the odds"])}
+GOT_AWAY = {"Vola": ("Strong", ["Magic got away from its caster"])}
+SENT_FLYING = {"Vola": ("Faint", ["Someone was sent flying"])}
+VISION = {"Vola": ("Strong", ["A vision came"])}
+
+CAST_URL = "/api/action-requests/cast/"
+
+
+class SpectacleKindles(PrimalMomentsScenario):
+    """Something huge, chaotic or absurd happened, and everyone it reached is kindled, the
+    one who did it included. Isolde, Ansel and Brida have Vola in their aura, as does Wren,
+    who is elsewhere. Corvin, in the room, does not."""
+
+    away_pk: int
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        _celestial, primal, _abyssal = ensure_canonical_affinities()
+        vola = ResonanceFactory(name="Vola", affinity=primal)
+        for situation, strength in SPECTACLES.items():
+            threshold = 10 if situation == Situation.UNLIKELY_CRITICAL else None
+            KindlingSituationFactory(
+                resonance=vola,
+                situation=situation,
+                strength=strength,
+                threshold_percent=threshold,
+            )
+        yard = cls.make_room("The Yard")
+        away = cls.make_player("Wren", room=yard)
+        for pk in (cls.finder_pk, cls.watcher_pk, cls.second_pk):
+            sheet = ObjectDB.objects.get(pk=pk).sheet_data
+            CharacterResonanceFactory(character_sheet=sheet, resonance=vola)
+        CharacterResonanceFactory(character_sheet=away.sheet_data, resonance=vola)
+        cls.away_pk = away.pk
+        flush_cache()
+
+    @property
+    def away(self) -> ObjectDB:
+        return ObjectDB.objects.get(pk=self.away_pk)
+
+    def spectacle(self, character: ObjectDB) -> dict[str, tuple[str, list[str]]]:
+        """The Vola part of ``character``'s panel; a find would be Medita's, another story."""
+        return {name: row for name, row in self.kindled(character).items() if name == "Vola"}
+
+    def assertKindled(  # noqa: N802 - unittest style
+        self, expected: dict, *characters: ObjectDB
+    ) -> None:
+        for character in characters:
+            self.assertEqual(self.spectacle(character), expected, character.key)
+
+    # -- displays --------------------------------------------------------------
+
+    def test_an_audere_outside_a_fight_kindles_those_present(self) -> None:
+        gate = build_audere_gate_fixture(tier_suffix="spectacle")
+        character = self.finder
+        sheet = character.sheet_data
+        CharacterAnimaFactory(character=sheet, current=50, maximum=50)
+        CharacterEngagement.objects.create(
+            character=sheet,
+            engagement_type=EngagementType.COMBAT,
+            source_content_type=ContentType.objects.get_for_model(ObjectDB),
+            source_id=character.pk,
+        )
+        ConditionInstanceFactory(
+            target=character,
+            condition=gate.soulfray_template,
+            current_stage=gate.soulfray_stage,
+        )
+        PendingAudereOffer.objects.create(
+            character_sheet=sheet,
+            fired_intensity=20,
+            soulfray_stage_order=gate.soulfray_stage.stage_order,
+        )
+
+        told = self.told(self.finder, "accept surge")
+
+        self.assertIn("The surge takes hold.", told)
+        self.assertKindled(DISPLAY, self.finder, self.watcher, self.second)
+        self.assertKindled({}, self.guest, self.away)
+
+    def test_a_display_by_a_hidden_caster_kindles_those_who_noticed_something(self) -> None:
+        config = SpectacleConfig.load()
+        config.critical_technique_min_intensity = 1
+        config.critical_technique_min_success_level = 1
+        config.save()
+        audience = CastAudience(
+            concealed=True,
+            full=[self.finder.sheet_data.primary_persona],
+            vague=[],
+            effect_only=[self.watcher.sheet_data.primary_persona],
+        )
+
+        with patch(
+            "world.magic.services.cast_observation.resolve_cast_audience", return_value=audience
+        ):
+            self.cast_a_reading()
+
+        self.assertKindled(DISPLAY, self.finder, self.watcher)
+        self.assertKindled({}, self.second)
+
+    # -- a hidden cast goes wrong -------------------------------------------------
+
+    def hidden_cast(self, outcome: CheckOutcome, **technique_fields: object) -> None:
+        """Isolde casts on herself; she sees it, Ansel notices only the effect, Brida
+        notices nothing."""
+        sheet = self.finder.sheet_data
+        CharacterAnimaFactory(character=sheet, current=50, maximum=50)
+        CharacterVitals.objects.create(
+            character_sheet=sheet, health=50, max_health=50, base_max_health=50
+        )
+        technique = TechniqueFactory(
+            anima_cost=1,
+            effect_type=EffectTypeFactory(base_power=None),
+            damage_profile=False,
+            action_template=ActionTemplateFactory(),
+            **technique_fields,
+        )
+        grant_technique(sheet.primary_persona, technique)
+        # The double stands in for the dice: who noticed the cast.
+        audience = CastAudience(
+            concealed=True,
+            full=[sheet.primary_persona],
+            vague=[],
+            effect_only=[self.watcher.sheet_data.primary_persona],
+        )
+        self.watch(self.watcher, self.second)
+        with (
+            patch(
+                "world.magic.services.cast_observation.resolve_cast_audience",
+                return_value=audience,
+            ),
+            force_every_check_outcome(outcome),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            response = self.api(self.account_of(self.finder)).post(
+                CAST_URL,
+                {
+                    "scene": self.scene_pk,
+                    "initiator_persona": sheet.primary_persona.pk,
+                    "technique_id": technique.pk,
+                },
+                format="json",
+            )
+        self.assertEqual(response.status_code, 201, response.content)
+
+    def assert_only_the_noticer_is_kindled(self, expected: dict) -> None:
+        self.assertKindled(expected, self.finder, self.watcher)
+        self.assertKindled({}, self.second)
+        for onlooker in (self.watcher, self.second):
+            self.assertNotShownRow(onlooker, "Isolde")
+            self.assertNotIn("Isolde", self.said(onlooker))
+
+    def test_a_hidden_cast_that_botches_kindles_only_those_who_noticed(self) -> None:
+        botch = CheckOutcomeFactory(name="<disaster>", success_level=-2)
+
+        self.hidden_cast(botch, intensity=1, control=40)
+
+        self.assert_only_the_noticer_is_kindled(BOTCH)
+
+    def test_hidden_magic_that_gets_away_kindles_only_those_who_noticed(self) -> None:
+        pool = ConsequencePoolFactory(name="<wild>")
+        ConsequencePoolEntryFactory(
+            pool=pool,
+            consequence=ConsequenceFactory(outcome_tier=self.success(), label="<sparks>"),
+        )
+        MishapPoolTierFactory(min_deficit=1, max_deficit=None, consequence_pool=pool)
+
+        # Far more power than control: the cast mishaps even when its roll succeeds.
+        self.hidden_cast(self.success(), intensity=60, control=1)
+
+        self.assert_only_the_noticer_is_kindled(GOT_AWAY)
+
+    # -- rolls ------------------------------------------------------------------
+
+    @staticmethod
+    def move_band(chart: ResultChart, outcome: CheckOutcome, **ends: int) -> None:
+        band = ResultChartOutcome.objects.get(chart=chart, outcome=outcome)
+        for field, value in ends.items():
+            setattr(band, field, value)
+        band.save(update_fields=list(ends))
+
+    def widen_the_criticals(self) -> None:
+        """A 5 percent critical on the hard charts and a 50 percent one on the easy charts."""
+        critical = CheckOutcome.objects.get(name="Critical Success")
+        for chart in ResultChart.objects.filter(rank_difference__in=(-2, -1)):
+            self.move_band(chart, self.success(), max_roll=95)
+            ResultChartOutcome.objects.create(
+                chart=chart, outcome=critical, min_roll=96, max_roll=100
+            )
+        for chart in ResultChart.objects.filter(rank_difference__in=(1, 2)):
+            self.move_band(chart, self.success(), max_roll=50)
+            self.move_band(chart, critical, min_roll=51)
+        flush_cache()
+        ResultChart.clear_cache()
+
+    def test_only_a_critical_against_the_odds_is_a_spectacle(self) -> None:
+        self.widen_the_criticals()
+        self.addCleanup(ResultChart.clear_cache)
+        CheckTypeFactory(name="Climbing")
+        critical = CheckOutcome.objects.get(name="Critical Success")
+
+        with force_check_outcome(critical):
+            self.told(self.finder, "check Climbing band=trivial")
+        self.assertKindled({}, self.finder, self.watcher, self.second)
+
+        with force_check_outcome(critical):
+            self.told(self.finder, "check Climbing band=harrowing")
+        self.assertKindled(AGAINST_THE_ODDS, self.finder, self.watcher, self.second)
+        self.assertKindled({}, self.guest, self.away)
+
+    def test_a_whispered_botch_kindles_only_those_who_read_its_line(self) -> None:
+        self.seed_social_engagement()
+        template = ActionTemplateFactory(
+            name="Persuade",
+            category=SocialActionCategory.SOCIAL,
+            target_type=ActionTargetType.SINGLE,
+            check_type=CheckTypeFactory(name="<Persuasion>"),
+            consent_category=SocialConsentCategoryFactory(key="antagonism", name="<Antagonism>"),
+        )
+        template.category = SocialActionCategory.SOCIAL
+        template.save(update_fields=["category"])
+        botch = CheckOutcomeFactory(name="<disaster>", success_level=-2)
+        asked = self.api(self.account_of(self.finder)).post(
+            "/api/action-requests/",
+            {
+                "scene": self.scene_pk,
+                "initiator_persona": self.finder.sheet_data.primary_persona.pk,
+                "target_persona": self.watcher.sheet_data.primary_persona.pk,
+                "action_key": "persuade",
+                "delivery": "whisper",
+            },
+            format="json",
+        )
+        self.assertEqual(asked.status_code, 201, asked.content)
+        self.watch(self.second)
+
+        with force_every_check_outcome(botch), self.captureOnCommitCallbacks(execute=True):
+            answered = self.api(self.account_of(self.watcher)).post(
+                f"/api/action-requests/{asked.json()['id']}/respond/",
+                {"decision": "accept"},
+                format="json",
+            )
+
+        self.assertEqual(answered.status_code, 200, answered.content)
+        self.assertNotShownRow(self.second, "attempts to persuade")
+        self.assertKindled(BOTCH, self.finder, self.watcher)
+        self.assertKindled({}, self.second)
+
+    # -- sent flying and visions -----------------------------------------------
+
+    @override_settings(SEED_SAMPLE_CONTENT=True)  # the sent-flying content is sample content
+    def test_someone_sent_flying_kindles_a_bystander_too(self) -> None:
+        ensure_sent_flying_content()
+        sheet = self.finder.sheet_data
+        CharacterVitals.objects.create(
+            character_sheet=sheet, health=1000, max_health=1000, base_max_health=1000
+        )
+        encounter = self.fight()
+        participant = CombatParticipantFactory(
+            encounter=encounter, character_sheet=sheet, status=ParticipantStatus.ACTIVE
+        )
+        ogre = CombatOpponentFactory(encounter=encounter, name="Ogre")
+        blow = CombatOpponentActionFactory(
+            opponent=ogre,
+            round_number=1,
+            threat_entry=ThreatPoolEntryFactory(sends_flying=True),
+        )
+        blow.targets.set([participant])
+        failure = CheckOutcome.objects.get(name="Failure")
+
+        with force_every_check_outcome(failure), self.captureOnCommitCallbacks(execute=True):
+            resolve_round(encounter)
+
+        # Brida and Ansel are not in the fight; they are in the room.
+        self.assertKindled(SENT_FLYING, self.finder, self.watcher, self.second)
+        self.assertKindled({}, self.guest, self.away)
+
+    def test_a_vision_kindles_its_recipient_alone_and_names_no_deity(self) -> None:
+        marrow = self.make_player("Marrow", room=self.away.location)
+        account = self.account_of(marrow)
+        account.is_staff = True
+        account.save(update_fields=["is_staff"])
+        account.permissions.add("Admin")
+        WorshippedBeingFactory(name="The Shepherd", resonance_pool=100)
+
+        told = self.told(marrow, "vision/reveal Ansel from The Shepherd=The road bends.")
+
+        self.assertIn("A vision from The Shepherd reaches Ansel.", told)
+        self.assertKindled(VISION, self.watcher)
+        self.assertKindled({}, self.finder, self.second, self.away)
