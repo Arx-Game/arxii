@@ -555,12 +555,13 @@ names, which kindles the resonance that feeling belongs to and costs fatigue of
 kindles".
 
 Detection is earned, not ambient: a study for mood (`study <name> for mood`, `sense <name>`, the
-Study menu's Mood; `StudyAction` with `purpose="mood"`, #5423) is the only way another character
-learns a mood. It needs a `skills.Specialization` named "Empathy" (value at least 1; "You lack
+Study menu's Mood; `StudyAction` with `purpose="mood"`, #5423) and a look with aura sight up (#5617)
+are the only ways another character learns a mood. The study needs a `skills.Specialization` named "Empathy" (value at least 1; "You lack
 the empathy to read others." otherwise) and reads the look's one roll per scene, raised by the
 Empathy value. A success privately tells the studier "You sense that {name} feels {mood}.", with
-every word she feels joined into one list, or "You sense nothing special." when she feels nothing;
-the target is never notified (SILENT). It reads the words only, never a reason or a depth (#5614).
+every word she feels joined into one list and then a line for each feeling with depth ("Seething:
+depth 3/3."), or "You sense nothing special." when she feels nothing; the target is never notified
+(SILENT). Both ways show the same lines (`sensed_feeling_lines`), and neither shows a reason (#5617).
 
 The mood is exposed on `CharacterSheetSerializer` as `identity.mood`, a list of words — owner/staff
 only, an empty list for every other viewer (mirrors the age-axes leak-table pattern). `MoodOption` is a

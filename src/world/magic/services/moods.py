@@ -12,7 +12,9 @@ on a pose or with ``feel``. Everything she says is a feeling, and a feeling need
   ``free_feeling_key``) until the scene finishes, and nothing is written to the database.
 
 Her mood is never stored. It is every feeling she carries, deepest first (``feelings_felt``,
-``mood_words``): her ``feel`` list, her sheet and a study of her all read that.
+``mood_words``): her ``feel`` list, her sheet, a study of her and a look with aura sight all
+read that. The study and the look show another character the same lines
+(``sensed_feeling_lines``): the words and how deep each runs, never her reason.
 ``declare_mood`` is the one writer: the ``feel`` command, the REST pose and the websocket pose
 all call it. It decides neither a condition (``apply_condition`` does) nor fatigue
 (``apply_fatigue`` does).
@@ -26,6 +28,7 @@ from typing import TYPE_CHECKING, Any
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
+from evennia.utils.utils import iter_to_str
 
 from actions.errors import (
     TARGET_UNAVAILABLE_MESSAGE,
@@ -57,6 +60,9 @@ from world.narrative.line_cooldowns import (
 
 if TYPE_CHECKING:
     from world.scenes.models import Scene
+
+#: What another character reads of her mood, by an Empathy study or with aura sight.
+SENSED_MOOD_LINE = "You sense that {name} feels {mood}."
 
 
 def _refused() -> InputRefused:
@@ -268,6 +274,29 @@ def feelings_felt(sheet: CharacterSheet) -> list[FeelingFelt]:
 def mood_words(sheet: CharacterSheet) -> list[str]:
     """Her mood: the word of every feeling she carries, deepest first. Never stored."""
     return [feeling.name for feeling in feelings_felt(sheet)]
+
+
+def depth_line(feeling: FeelingFelt) -> str:
+    """How deep one feeling runs, as she and anyone who senses it read it. Blank for a free
+    feeling, which has no depth."""
+    if feeling.instance_id is None:
+        return ""
+    return f"{feeling.name}: depth {feeling.depth}/{feeling.cap}."
+
+
+def sensed_feeling_lines(sheet: CharacterSheet, name: str) -> list[str]:
+    """What another character reads of her feelings (#5617): every word in one sentence,
+    deepest first, then the depth of each feeling that has one. Empty when she feels nothing.
+
+    ``name`` is the name of the face she shows. Her reason is never here (owner ruling
+    2026-12-21). The caller decides whether the reading succeeds.
+    """
+    felt = feelings_felt(sheet)
+    if not felt:
+        return []
+    words = iter_to_str([feeling.name.lower() for feeling in felt], endsep=", and")
+    depths = [depth_line(feeling) for feeling in felt]
+    return [SENSED_MOOD_LINE.format(name=name, mood=words), *(line for line in depths if line)]
 
 
 def clear_free_feelings(sheet: CharacterSheet) -> None:

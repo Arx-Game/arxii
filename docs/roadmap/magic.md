@@ -2047,8 +2047,12 @@ first design of this issue made a reach or a mark kindle; that was removed befor
   feeling's condition a Break free mode other than None, a Break free check (Composure) and a Break Free
   row for each roll result (how many levels it eases), and one row for the condition on Calm's removal
   list. All magic content is placeholder, so nothing is seeded.
-- **Not built (by design).** No sight that reads the feeling (a study still reads the words and never a
-  reason), and no rows the game reads by itself beyond a roll at long odds. Each would be its own issue.
+- **Who else can read it (#5617, BUILT 2026-12-21).** Aura sight reads the feeling. A look with it up
+  shows, in the Aura part, every word she feels and the depth of each feeling that has one, and an Empathy
+  study shows the same lines. Before, aura sight read only the split of her affinities and a study read the
+  words with no depth. Neither shows her reason or what is kindled. The look's one roll, her aura veil and
+  her chance to notice the look work as they did.
+- **Not built (by design).** No rows the game reads by itself beyond a roll at long odds (#5618).
 - **Journeys and properties.** `src/integration_tests/test_attested_resonance_journeys.py`
   (`ASetWordAndReasonKindleHerResonance`, `TheFeelCommandDeclaresAFeeling`, `TheFeelingRowReadsHerWords`,
   `EveryFeelingEndsWithTheScene`, `CalmingAFeelingDown`);
