@@ -322,7 +322,7 @@ class _Reading:
                 self.gone.add(spec.key)
             return None
         copied = [(spec.copies.model, spec.copies.lookup)] if spec.copies is not None else []
-        row = self._missing(spec, spec.relations, *copied)
+        row = self._missing(spec, (*spec.relations, *spec.needs), *copied)
         if row is not None and not row.blocked_by:
             self.coming[spec.key] = spec
         return row

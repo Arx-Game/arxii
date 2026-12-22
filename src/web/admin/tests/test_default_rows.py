@@ -53,7 +53,13 @@ from world.checks.modifier_models import ModifierTaper
 from world.classes.factories import PathFactory
 from world.classes.models import Path
 from world.combat.models import OpponentTierTemplate
-from world.conditions.factories import ConditionTemplateFactory, DamageTypeFactory
+from world.conditions.constants import DurationType
+from world.conditions.factories import (
+    ConditionCategoryFactory,
+    ConditionStageFactory,
+    ConditionTemplateFactory,
+    DamageTypeFactory,
+)
 from world.conditions.models import CapabilityType, ConditionTemplate, DamageType
 from world.contributors.models import CreditedContent
 from world.magic.constants import (
@@ -67,7 +73,9 @@ from world.magic.factories import (
     FuryConfigFactory,
     FuryDegreeShareFactory,
     GiftFactory,
+    KindledStrengthTierFactory,
     KindlingSituationFactory,
+    ResonanceChargeStepFactory,
     ResonanceFactory,
     SubstanceFactory,
 )
@@ -80,10 +88,12 @@ from world.magic.models import (
     FuryTier,
     Gift,
     KindledDeedAward,
+    KindledStrengthTier,
     KindlingConfig,
     KindlingSituation,
     LessonOutcomeAward,
     Resonance,
+    ResonanceChargeStep,
     ResonanceCheckAward,
     SineatingOutcomeAward,
     Substance,
@@ -114,6 +124,8 @@ from world.seeds.default_rows.specs import FillSpec, LinkSpec, RowSpec
 from world.seeds.default_rows.writer import _Press
 from world.seeds.models import DefaultRowRecord
 from world.skills.models import Skill
+from world.species.factories import SpeciesFactory
+from world.species.models import Species
 from world.stories.models import RiskCalibration
 from world.traits.factories import CheckOutcomeFactory, StatTraitFactory
 from world.traits.models import CheckOutcome
@@ -124,7 +136,7 @@ PANEL = "admin_ops_required_content"
 #: dropped by accident shows here. The fills are the columns the scenario leaves blank, the
 #: links are the feelings on the conditions it holds, and the changed values are the colors
 #: and affinity numbers it leaves as the game made them.
-ROWS_MADE = 437
+ROWS_MADE = 438
 COLUMNS_FILLED = 9
 LINKS_ADDED = 10
 VALUES_CHANGED = 9
@@ -417,6 +429,73 @@ class StaffPickTheGroups(BeforeAnyPress):
         self.assertEqual(KindledDeedAward.objects.count(), 3)
 
 
+class TheListedValuesOfRowsTheGameMade(BeforeAnyPress):
+    """The issue's table "Values to change once, from a listed old value": each column that
+    still holds the listed old value takes the new one, and any other value stays."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        for name in ("Magical", "Buff"):
+            ConditionCategoryFactory(name=name)
+        strain = ConditionTemplateFactory(
+            name="Tether Strain", category=ConditionCategoryFactory(name="Category 15")
+        )
+        ConditionStageFactory(condition=strain, stage_order=1, rounds_to_next=2)
+        ConditionStageFactory(condition=strain, stage_order=2, rounds_to_next=4)
+        ConditionTemplateFactory(
+            name="Oathbound Resolve", category=ConditionCategoryFactory(name="Category 17")
+        )
+        # Staff filed this one under a category of their own.
+        ConditionTemplateFactory(
+            name="Oathbound Grace", category=ConditionCategoryFactory(name="Mood")
+        )
+        SpeciesFactory(name="Elf")
+        KindledStrengthTierFactory(rank=1)
+        KindledStrengthTierFactory(rank=2, pull_levels=7)
+        for rank in (1, 2):
+            ResonanceChargeStepFactory(rank=rank)
+
+    def test_each_takes_the_new_value_unless_staff_chose_another(self) -> None:
+        self.press(
+            "Factory leftovers", "Kindled strengths", "Charge steps", "Eternal youth", follow=True
+        )
+
+        strain = ConditionTemplate.objects.get(name="Tether Strain")
+        self.assertEqual(strain.default_duration_type, DurationType.UNTIL_CURED)
+        self.assertEqual(strain.category.name, "Magical")
+        self.assertTrue(strain.is_negative)
+        self.assertEqual(
+            list(strain.stages.order_by("stage_order").values_list("rounds_to_next", flat=True)),
+            [None, 4],
+        )
+        resolve = ConditionTemplate.objects.get(name="Oathbound Resolve")
+        self.assertEqual((resolve.category.name, resolve.is_negative), ("Buff", False))
+        self.assertEqual(
+            ConditionTemplate.objects.get(name="Oathbound Grace").category.name, "Mood"
+        )
+        self.assertTrue(Species.objects.get(name="Elf").eternal_youth)
+        self.assertEqual(
+            list(
+                KindledStrengthTier.objects.order_by("rank").values_list(
+                    "min_severity", "pull_levels", "dig_deep_scale_percent", "cast_power"
+                )
+            ),
+            [(1, 5, 10, 1), (2, 7, 25, 3)],
+        )
+        self.assertEqual(
+            list(
+                ResonanceChargeStep.objects.order_by("rank").values_list(
+                    "resist_difficulty_level",
+                    "kindled_strength__rank",
+                    "added_share",
+                    "failure_harm",
+                    "botch_harm",
+                )
+            ),
+            [(1, None, 0, 0, 1), (2, 1, 5, 1, 2)],
+        )
+
+
 class ARowThatExistsIsNeverWrittenTo(BeforeAnyPress):
     def test_a_tier_staff_set_at_another_level_keeps_its_level_and_gets_its_awards(self) -> None:
         listed_before = len(missing_default_rows())
@@ -474,7 +553,8 @@ class ARowThatExistsIsNeverWrittenTo(BeforeAnyPress):
         self,
     ) -> None:
         """The Villainy skill takes over the unattached ``villainy`` bonus row; the press then
-        fails and rolls the skill back, so the cached row must not still name that skill."""
+        fails and rolls the skill back, so the cached row must not still name that skill.
+        The error is not the database's own."""
         stat = ModifierCategoryFactory(name=STAT_CATEGORY_NAME)
         bonus_pk = ModifierTargetFactory(name="villainy", category=stat, target_trait=None).pk
         link = _Press._link
@@ -482,17 +562,37 @@ class ARowThatExistsIsNeverWrittenTo(BeforeAnyPress):
         def fail_on_a_path(press, spec):
             if spec.model is Path:
                 msg = "broken"
-                raise DatabaseError(msg)
+                raise LookupError(msg)
             return link(press, spec)
 
         with (
             patch.object(_Press, "_link", fail_on_a_path),
-            self.assertRaises(DatabaseError),
+            self.assertRaises(LookupError),
         ):
             self.press()
 
         self.assertFalse(Skill.objects.filter(name="Villainy").exists())
         self.assertIsNone(ModifierTarget.objects.get(pk=bonus_pk).target_trait_id)
+
+    def test_a_condition_and_a_pool_the_game_already_read_answer_with_what_the_press_added(
+        self,
+    ) -> None:
+        """Both keep a list for as long as the server runs. A list read before the press would
+        leave Shielded with no trigger, and Taunt with nothing to draw, until a restart."""
+        shielded = ConditionTemplateFactory(name="Shielded")
+        pool = ConsequencePool.objects.create(name="Social: Taunt")
+        self.assertEqual(shielded.reactive_handler.reactive_trigger_definitions, [])
+        self.assertEqual(pool.cached_consequences, [])
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.press()
+
+        (trigger,) = shielded.reactive_handler.reactive_trigger_definitions
+        self.assertEqual(trigger.flow_definition.name, "shielded_halve_damage")
+        self.assertEqual(
+            [draw.label for draw in pool.cached_consequences],
+            ["The taunt falls flat", "It stings, but they shrug it off", "The words cut deep"],
+        )
 
     def test_a_fury_config_that_production_lacks_is_created_naming_berserk(self) -> None:
         FuryConfig.objects.get(pk=1).delete()
@@ -510,12 +610,9 @@ class ARowThatExistsIsNeverWrittenTo(BeforeAnyPress):
         FuryConfig.objects.get(pk=1).delete()
         ConditionTemplate.objects.get(name="Berserk").delete()
 
-        (waiting,) = [
-            r for r in missing_default_rows() if r.spec.model is FuryConfig and r.action == "Create"
-        ]
+        pressed = self.press(follow=True)
 
-        self.assertEqual(waiting.blocked_by, "needs the condition template Berserk row first")
-        self.press()
+        self.assertContains(pressed, "needs the condition template Berserk row first")
         self.assertFalse(FuryConfig.objects.exists())
 
     def test_a_press_that_fails_part_way_leaves_the_cached_rows_as_the_table_has_them(self) -> None:
@@ -956,7 +1053,7 @@ class AfterThePress(AfterOnePress):
         press made it, so the next press meets it as a row staff wrote."""
         # The best result of a tier table comes last in the list and is raised first, because no
         # worse one may pass it.
-        for spec in reversed(DEFAULT_ROWS):
+        for spec in reversed(default_specs()):
             if not isinstance(spec, RowSpec):
                 continue
             row = row_of(spec)
@@ -979,9 +1076,9 @@ class AfterThePress(AfterOnePress):
 
     def delete_all_but_the_last(self) -> None:
         """Delete the row of every spec but the last of its model."""
-        made = [s for s in DEFAULT_ROWS if isinstance(s, RowSpec) and row_of(s) is not None]
-        # What the others point at stays: a row in these tables is found, not rebuilt.
         listed = [spec for spec in default_specs() if isinstance(spec, RowSpec)]
+        made = [spec for spec in listed if row_of(spec) is not None]
+        # What the others point at stays: a row in these tables is found, not rebuilt.
         targets = {relation.model for spec in listed for relation in spec.relations}
         last = {spec.model: spec for spec in made}
         for spec in made:
@@ -1006,7 +1103,7 @@ class AfterThePress(AfterOnePress):
 
         after = snapshot()
         fillable = {
-            (spec.model, spec.column) for spec in DEFAULT_ROWS if isinstance(spec, FillSpec)
+            (spec.model, spec.column) for spec in default_specs() if isinstance(spec, FillSpec)
         }
         for model, rows in before.items():
             for key, row in rows.items():
@@ -1018,7 +1115,7 @@ class AfterThePress(AfterOnePress):
                     self.assertEqual(held, value, f"{model.__name__} {key} {column} was changed")
         self.assertEqual([row for row in missing_default_rows() if not row.blocked_by], [])
         waiting = {row.spec.key for row in missing_default_rows()}
-        for spec in DEFAULT_ROWS:
+        for spec in default_specs():
             if isinstance(spec, RowSpec) and spec.key not in waiting:
                 self.assertIsNotNone(row_of(spec), spec.label)
 

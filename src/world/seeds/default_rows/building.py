@@ -8,7 +8,9 @@ from typing import TYPE_CHECKING
 
 from django.db import models
 
-from world.checks.models import CheckCategory, CheckType, CheckTypeTrait
+from actions.models import ConsequencePool, ConsequencePoolEntry
+from evennia_extensions.cached_property import pop_cached_rows
+from world.checks.models import CheckCategory, CheckType, CheckTypeTrait, Consequence
 from world.mechanics.models import ModifierTarget
 from world.mechanics.services import ensure_skill_target
 from world.seeds.default_rows.specs import (
@@ -158,6 +160,31 @@ def check_trait(
             Relation("trait", model, {"name": trait}),
         ),
     )
+
+
+def pool_entry(group: str, pool: str, label: str) -> RowSpec:
+    """One consequence in its pool."""
+    return RowSpec(
+        group=group,
+        label=f"{label}, in its pool",
+        model=ConsequencePoolEntry,
+        lookup={"pool__name": pool, "consequence__label": label},
+        relations=(
+            Relation("pool", ConsequencePool, {"name": pool}),
+            Relation("consequence", Consequence, {"label": label}),
+        ),
+        after_create=_forget_draws,
+    )
+
+
+def _forget_draws(
+    entry: models.Model, _credit: dict[str, object], _guard: CacheGuard
+) -> list[models.Model]:
+    """Drop the list of draws the entry's pool keeps, and the one of each pool under it."""
+    pool = entry.pool
+    for pk in (pool.pk, *pool.children.values_list("pk", flat=True)):
+        pop_cached_rows(ConsequencePool, pk, "cached_consequences")
+    return []
 
 
 def skill_row(group: str, name: str, category: TraitCategory, *, styleable: bool) -> RowSpec:

@@ -30,7 +30,6 @@ from world.companions.content import BIND_ATTEMPT_CHECK_NAME
 from world.companions.defeat_content import SAVAGED_CONDITION_NAME, SAVAGED_IC_HOURS
 from world.companions.mount_content import MOUNTED_CONDITION_NAME, UNHORSED_CONDITION_NAME
 from world.conditions.constants import DurationType
-from world.conditions.models import ConditionTemplate
 from world.items.constants import (
     ARMOR_SOAK_TARGET_NAME,
     FASHION_PRESENTATION_CHECK_TYPE_NAME,
@@ -63,8 +62,8 @@ from world.seeds.default_rows.building import (
     outcome,
     skill_row,
 )
-from world.seeds.default_rows.condition_building import category, condition, named_by
-from world.seeds.default_rows.specs import DefaultSpec, LinkSpec, Relation, RowSpec
+from world.seeds.default_rows.condition_building import category, condition, named_by, trigger_link
+from world.seeds.default_rows.specs import DefaultSpec, Relation, RowSpec
 from world.skills.models import Skill
 from world.traits.models import TraitCategory
 from world.vitals.constants import OPENS_DREAMSIDE_PROPERTY_NAME
@@ -75,6 +74,9 @@ COMBAT = "Combat"
 #: leftover name, which ``corrections`` changes.
 CONDITION_EFFECT = "Condition Effect"
 LEFTOVER_CONDITION_EFFECT = "PropertyCategory0"
+#: The category of the conditions a character may break free of. The game lets her fight off a
+#: condition only in a category that is self-shakeable or that changes how she behaves.
+STRUGGLE = "Struggle"
 #: Puts off a death until the fight ends.
 DEATH_DEFERRED = "death_deferred"
 
@@ -207,15 +209,7 @@ def _named_conditions() -> list[DefaultSpec]:
             relations=(Relation("flow_definition", FlowDefinition, flow.lookup),),
         ),
         condition(group, SHIELDED_CONDITION_NAME, defensive, rounds=1, is_negative=False),
-        LinkSpec(
-            group=group,
-            label=f"{SHIELDED_CONDITION_NAME}: its trigger",
-            model=ConditionTemplate,
-            lookup={"name": SHIELDED_CONDITION_NAME},
-            target=Relation(
-                "reactive_triggers", TriggerDefinition, {"name": SHIELDED_TRIGGER_NAME}
-            ),
-        ),
+        trigger_link(group, SHIELDED_CONDITION_NAME, SHIELDED_TRIGGER_NAME),
         *(
             named_by(group, VitalsConsequenceConfig, "Vitals settings", column, name)
             for column, name in (
@@ -332,6 +326,7 @@ def _properties_and_targets() -> list[DefaultSpec]:
             CHECK_CATEGORY_NAME,
             Relation("target_check_type", CheckType, stealth),
         ),
+        category(group, STRUGGLE, self_shakeable=True),
         _check_category(group, faith),
         modifier_target(
             group,

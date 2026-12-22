@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from actions.constants import ActionCategory
-from actions.models import ConsequencePool, ConsequencePoolEntry
+from actions.models import ConsequencePool
 from flows.constants import EventName
 from flows.consts import FlowActionChoices
 from flows.models.flows import FlowDefinition, FlowStepDefinition
@@ -26,6 +26,7 @@ from world.conditions.constants import (
     ConditionInteractionOutcome,
     ConditionInteractionTrigger,
     DurationType,
+    FoundationalCapability,
     ResonanceEffectAction,
     SightCapability,
 )
@@ -39,7 +40,6 @@ from world.conditions.models import (
     ConditionResonanceEffect,
     ConditionStage,
     ConditionStruggleBand,
-    ConditionTemplate,
 )
 from world.magic.audere import AudereThreshold
 from world.magic.constants import (
@@ -60,6 +60,7 @@ from world.seeds.default_rows.building import (
     SUCCESS,
     check_type,
     outcome,
+    pool_entry,
 )
 from world.seeds.default_rows.condition_building import (
     by_check,
@@ -73,14 +74,16 @@ from world.seeds.default_rows.condition_building import (
     named_by,
     resistance,
     stage,
+    trigger_link,
 )
 from world.seeds.default_rows.facts import Facts
 from world.seeds.default_rows.first_rows import (
+    ABYSSAL_DAMAGE,
     DAMAGE_TYPES,
     DISMAY_CONDITION_NAME,
     HARMFUL_PROPERTY_NAME,
 )
-from world.seeds.default_rows.named_rows import DEATH_DEFERRED
+from world.seeds.default_rows.named_rows import DEATH_DEFERRED, STRUGGLE
 from world.seeds.default_rows.specs import (
     PLACEHOLDER,
     DefaultSpec,
@@ -95,8 +98,6 @@ WILLPOWER = ("Willpower", MENTAL)
 MELEE = ("Melee Attack", COMBAT)
 RANGED = ("Ranged Attack", COMBAT)
 DEFENSE = ("Physical Defense", COMBAT)
-
-COMMUNICATION = "communication"
 
 #: What the code finds these conditions by, or what the guide's cards call them.
 SIGNED, UNBOUND = "Signed", "Unbound"
@@ -123,7 +124,7 @@ def _new_conditions(facts: Facts) -> list[DefaultSpec]:
         condition(
             group,
             "Drowning",
-            "Control",
+            STRUGGLE,
             relations=(by_check(("Athletics", "Exploration"), "break_free_check_type"),),
             **shaken_off,
         ),
@@ -138,7 +139,7 @@ def _new_conditions(facts: Facts) -> list[DefaultSpec]:
         capability(
             group,
             "Drowning",
-            COMMUNICATION,
+            FoundationalCapability.SPEECH,
             "-3 for each severity",
             value=-3,
             level_tenths=-6,
@@ -321,8 +322,6 @@ def _healing() -> list[DefaultSpec]:
     return specs
 
 
-#: The damage type the harm deals. The step below finds it by this name.
-_HARM_DAMAGE_TYPE = "Abyssal"
 #: A harm condition is spent as it lands, so the trigger answers an Until Used condition only.
 #: The condition's own name is not in the filter, so renaming the condition changes nothing.
 _HARM_FILTER = {
@@ -338,6 +337,9 @@ _HARM_FILTER = {
 #: The casters a charged Abyssal place tests, with the penalty of each of the two stages. The
 #: Celestial one is slightly worse, as the guide asks. The numbers are proposed.
 _PLACES = ((AFFINITY_PRIMAL, -5, -10), (AFFINITY_CELESTIAL, -6, -12))
+#: An Abyssal place corrupts a Primal caster and rejects a Celestial one, and only a place that
+#: corrupts forces a burn.
+_FORCED_INTO = frozenset({AFFINITY_PRIMAL})
 
 
 def _place_conditions() -> list[DefaultSpec]:
@@ -353,15 +355,16 @@ def _place_conditions() -> list[DefaultSpec]:
         ),
         RowSpec(
             group=group,
-            label=f"{flow}: deals {_HARM_DAMAGE_TYPE} damage that never kills",
+            label=f"{flow}: deals {ABYSSAL_DAMAGE} damage that never kills",
             model=FlowStepDefinition,
             lookup={"flow__name": flow, "variable_name": "deal_condition_harm"},
             fields={
                 "action": FlowActionChoices.CALL_SERVICE_FUNCTION,
                 "variable_name": "deal_condition_harm",
-                "parameters": {"payload": "@payload", "damage_type": _HARM_DAMAGE_TYPE},
+                "parameters": {"payload": "@payload", "damage_type": ABYSSAL_DAMAGE},
             },
             relations=(Relation("flow", FlowDefinition, {"name": flow}),),
+            needs=(by_damage(ABYSSAL_DAMAGE),),
         ),
         RowSpec(
             group=group,
@@ -376,15 +379,7 @@ def _place_conditions() -> list[DefaultSpec]:
             relations=(Relation("flow_definition", FlowDefinition, {"name": flow}),),
         ),
         condition(group, HARM, "Magical", lasts=DurationType.UNTIL_USED, rounds=1),
-        LinkSpec(
-            group=group,
-            label=f"{HARM}: its trigger",
-            model=ConditionTemplate,
-            lookup={"name": HARM},
-            target=Relation(
-                "reactive_triggers", TriggerDefinition, {"name": "place_harm_on_condition_applied"}
-            ),
-        ),
+        trigger_link(group, HARM, "place_harm_on_condition_applied"),
     ]
     for affinity, first, second in _PLACES:
         specs += _place_pairing(group, affinity, first, second)
@@ -415,7 +410,7 @@ def _place_pairing(group: str, affinity: str, first: int, second: int) -> list[D
         condition(
             group,
             place,
-            "Magical",
+            STRUGGLE,
             lasts=DurationType.UNTIL_CURED,
             rounds=0,
             can_be_dispelled=False,
@@ -452,7 +447,8 @@ def _place_pairing(group: str, affinity: str, first: int, second: int) -> list[D
         )
         for trigger, result, says in interactions
     ]
-    specs += _forced_burn(group, place, _FORCED_BURN)
+    if affinity in _FORCED_INTO:
+        specs += _forced_burn(group, place, _FORCED_BURN)
     page = f"{affinity} casters in Abyssal places"
     specs += [
         named_by(group, AffinityInteraction, page, column, name, pairing)
@@ -561,7 +557,6 @@ def _soulfray_pools() -> list[DefaultSpec]:
     specs: list[DefaultSpec] = []
     for order in range(1, 6):
         pool = f"{PLACEHOLDER} Soulfray stage {order}"
-        by_pool = Relation("pool", ConsequencePool, {"name": pool})
         specs.append(
             RowSpec(
                 group=group,
@@ -583,13 +578,7 @@ def _soulfray_pools() -> list[DefaultSpec]:
                     fields={"label": label},
                     relations=(outcome(tier),),
                 ),
-                RowSpec(
-                    group=group,
-                    label=f"{label}, in its pool",
-                    model=ConsequencePoolEntry,
-                    lookup={"pool__name": pool, "consequence__label": label},
-                    relations=(by_pool, drawn),
-                ),
+                pool_entry(group, pool, label),
             ]
             if tier in _INFECTION:
                 percent = _INFECTION[tier] + 10 * (order - 1)

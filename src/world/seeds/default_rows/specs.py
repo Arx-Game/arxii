@@ -100,7 +100,8 @@ class RowSpec(_Spec):
     """A row to create: ``fields`` are the columns it is written with, ``relations`` its
     foreign keys, which are found when the row is created.
 
-    ``copies`` names a row whose columns the new row takes. ``or_lookup`` is a second natural
+    ``needs`` are rows the new one names without a foreign key, in a flow step's parameters
+    say. ``copies`` names a row whose columns the new row takes. ``or_lookup`` is a second natural
     key the row may be found under: a pair stored the other way round, or a leftover name a
     ``ChangeSpec`` corrects. ``after_create`` makes the rows that must come with this one and
     returns them; it is given the credit fields the new row got and the press's
@@ -110,6 +111,7 @@ class RowSpec(_Spec):
     action: ClassVar[str] = "Create"
     fields: Mapping[str, object] = field(default_factory=dict)
     relations: tuple[Relation, ...] = ()
+    needs: tuple[Relation, ...] = ()
     copies: Copy | None = None
     or_lookup: Mapping[str, object] | None = None
     after_create: (

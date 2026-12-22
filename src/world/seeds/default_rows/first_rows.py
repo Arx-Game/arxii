@@ -686,9 +686,11 @@ def _path_wiring() -> list[DefaultSpec]:
     return specs
 
 
+ABYSSAL_DAMAGE = "Abyssal"
 #: Fury depths with what each surrenders, how hard its control roll is and its Berserk severity.
 _FURY_TIERS = ((1, 3, 0, 0), (2, 6, 1, 0), (3, 10, 2, 1))
-DAMAGE_TYPES = ("Water", "Blood", "Deathly")
+#: Abyssal is what a place that rejects or corrupts a caster deals (``condition_rows``).
+DAMAGE_TYPES = ("Water", "Blood", "Deathly", ABYSSAL_DAMAGE)
 _MISSION_THEMES = (
     "Oppression",
     "Captivity",

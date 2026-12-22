@@ -6,6 +6,8 @@ from collections.abc import Mapping
 
 from django.db import models
 
+from evennia_extensions.cached_property import pop_cached_rows
+from flows.models.triggers import TriggerDefinition
 from world.checks.models import CheckCategory, CheckType
 from world.conditions.constants import DurationType
 from world.conditions.models import (
@@ -147,6 +149,23 @@ def resistance(
 def capability(group: str, owner: Owner, name: str, says: str, **fields: object) -> RowSpec:
     about = Relation("capability", CapabilityType, {"name": name})
     return effect(group, owner, ConditionCapabilityEffect, about, fields, f"{name} {says}")
+
+
+def trigger_link(group: str, name: str, trigger: str) -> LinkSpec:
+    """The trigger a condition sets up on its bearer."""
+    return LinkSpec(
+        group=group,
+        label=f"{name}: its trigger",
+        model=ConditionTemplate,
+        lookup={"name": name},
+        target=Relation("reactive_triggers", TriggerDefinition, {"name": trigger}),
+        on_link=_forget_triggers,
+    )
+
+
+def _forget_triggers(template: models.Model) -> None:
+    for name in ("reactive_handler", "cached_reactive_triggers"):
+        pop_cached_rows(ConditionTemplate, template.pk, name)
 
 
 def feelings(group: str, name: str, *feelings: str) -> list[LinkSpec]:

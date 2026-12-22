@@ -7,7 +7,6 @@ from actions.models import (
     ActionEnhancement,
     ActionTemplate,
     ConsequencePool,
-    ConsequencePoolEntry,
 )
 from actions.models.effect_configs import RemoveConditionOnCheckConfig
 from world.checks.constants import EffectTarget, EffectType
@@ -30,18 +29,18 @@ from world.seeds.default_rows.building import (
     PARTIAL,
     SUCCESS,
     outcome,
+    pool_entry,
     settings_row,
     skill_row,
     tier_awards,
 )
 from world.seeds.default_rows.condition_building import (
     by_condition,
-    category,
     check_modifier,
     condition,
 )
 from world.seeds.default_rows.facts import SECOND_LEVEL, Facts
-from world.seeds.default_rows.named_rows import modifier_category, modifier_target
+from world.seeds.default_rows.named_rows import STRUGGLE, modifier_category, modifier_target
 from world.seeds.default_rows.specs import (
     PLACEHOLDER,
     DefaultSpec,
@@ -94,20 +93,17 @@ def _consent_group(  # noqa: PLR0913 - one consent group's settings
 
 def _taunt() -> list[DefaultSpec]:
     group = "Taunt"
-    strain = "Social Strain"
     pool = {"name": f"{POOL_PREFIX}: Taunt"}
     by_pool = Relation("consequence_pool", ConsequencePool, pool)
     specs: list[DefaultSpec] = [
         _consent_group(
             group, "taunt", "Taunting", 21, ConsentMode.ALL_BUT_BLACKLIST, parent="antagonism"
         ),
-        # Only a category she can shake off herself may hold a condition that lands at once.
-        category(group, strain, self_shakeable=True),
         *(
             condition(
                 group,
                 name,
-                strain,
+                STRUGGLE,
                 break_free_mode=BreakFreeMode.SELF_INITIATED,
                 relations=(_social_check("Composure", "break_free_check_type"),),
             )
@@ -134,16 +130,7 @@ def _taunt() -> list[DefaultSpec]:
                 fields={"label": label, "weight": weight},
                 relations=(outcome(tier),),
             ),
-            RowSpec(
-                group=group,
-                label=f"{tier}: {label}, in its pool",
-                model=ConsequencePoolEntry,
-                lookup={"pool__name": pool["name"], "consequence__label": label},
-                relations=(
-                    Relation("pool", ConsequencePool, pool),
-                    Relation("consequence", Consequence, drawn),
-                ),
-            ),
+            pool_entry(group, pool["name"], label),
         ]
     specs += [
         RowSpec(

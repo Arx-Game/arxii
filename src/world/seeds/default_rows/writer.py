@@ -21,11 +21,12 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from django.core.exceptions import ValidationError
-from django.db import DatabaseError, models, transaction
+from django.db import models, transaction
 from django.utils import timezone
 
 from core.identity_map import CacheGuard
 from world.contributors.models import CreditedContent
+from world.magic.services.technique_effects import bump_technique_catalog_revision
 from world.mechanics.models import ModifierTarget
 from world.seeds.default_rows.reader import (
     Held,
@@ -170,7 +171,7 @@ class _Press:
     def _create(self, spec: RowSpec) -> bool:
         targets = self._resolve(spec.relations)
         copied = self._copied(spec.copies)
-        if targets is None or copied is None:
+        if targets is None or copied is None or self._resolve(spec.needs) is None:
             return False
         credit = _credit(spec.model, self.written_by)
         instance = spec.model(**spec.fields, **targets, **copied, **credit)
@@ -272,7 +273,6 @@ def _store_records(held: Held) -> None:
         record.save(update_fields=["row_id"])
 
 
-@transaction.atomic
 def press(
     specs: Sequence[DefaultSpec],
     groups: Collection[str],
@@ -300,16 +300,21 @@ def press(
         },
     )
     try:
-        for row in pending_writes(held, specs, groups):
-            if row.spec.group not in groups:
-                continue
-            if row.blocked_by or not pressed.write(row.spec):
-                pressed.done.blocked.append(row)
-        # A second walk finds what the press made done: a listed change to a row it created
-        # with the new value already, say, which must not be written if staff set it back.
-        pending_writes(held, specs)
-        _store_records(held)
-    except (ValidationError, DatabaseError):
+        with transaction.atomic():
+            for row in pending_writes(held, specs, groups):
+                if row.spec.group not in groups:
+                    continue
+                if row.blocked_by or not pressed.write(row.spec):
+                    pressed.done.blocked.append(row)
+            # A second walk finds what the press made done: a listed change to a row it
+            # created with the new value already, say, which must not be written if staff set
+            # it back.
+            pending_writes(held, specs)
+            _store_records(held)
+    except BaseException:
+        # Whatever went wrong, the commit included, the table is as it was.
         pressed.guard.restore()
         raise
+    if pressed.done.changed:
+        bump_technique_catalog_revision()
     return pressed.done
