@@ -18,7 +18,9 @@ Three rules this module owns:
   row, pushed to web sessions and sent to telnet as text, so the live push and the
   scene log carry the same line) unless the moment is hidden by design: a template that
   is not ``is_visible_to_others``, or a bearer or source who is concealed, would be given
-  away by a room line, so the bearer and the source are told privately instead.
+  away by a room line, so the bearer and the source are told privately instead. A condition
+  laid by a hidden cast is told only to those who noticed the cast (#5659); a bearer who did
+  not is told privately, with no name for whoever laid it.
 """
 
 from __future__ import annotations
@@ -38,6 +40,7 @@ if TYPE_CHECKING:
 
     from world.combat.models import CombatEncounter, CombatOpponent
     from world.conditions.models import ConditionInstance, ConditionTemplate
+    from world.magic.services.cast_observation import CastAudience
     from world.scenes.models import Scene
 
 BEARER = "bearer"
@@ -219,7 +222,10 @@ def narrate_reactive_moment(  # noqa: PLR0913 - one moment's names and audience
     the instance (a spent concealing condition no longer conceals once it is gone); left out,
     it is decided here.
     """
-    from world.conditions.serializers import condition_display_name  # noqa: PLC0415
+    from world.magic.services.cast_observation import (  # noqa: PLC0415
+        audience_of_standing_effect,
+        may_read_caster,
+    )
 
     bearer = instance.target
     source = instance.source_character
@@ -228,14 +234,36 @@ def narrate_reactive_moment(  # noqa: PLR0913 - one moment's names and audience
     fight = encounter or _fight_of(bearer, opponent)
     names = _moment_names(people, instance, opponent, bearer_name=bearer_name, attacker=attacker)
 
-    line = fill_reactive_line(authored_line(instance.condition, moment), names)
+    line = _moment_line(instance, moment, names, plain_fallback=plain_fallback)
     if line is None:
-        if not plain_fallback:
-            return
-        line = plain_reactive_line(moment, ward=condition_display_name(instance), names=names)
+        return
     if hidden is None:
         hidden = reactive_moment_hidden(instance)
-    _deliver_moment_line(line, people, fight, hidden=hidden)
+    audience = audience_of_standing_effect(instance)
+    if not may_read_caster(audience, bearer):
+        people = [person for person in people if person.pk != bearer.pk]
+        nameless = {key: name for key, name in names.items() if key != SOURCE}
+        own_line = _moment_line(instance, moment, nameless, plain_fallback=plain_fallback)
+        if own_line is not None and opponent is None:
+            scene = fight.scene if fight is not None else None
+            _tell_privately([bearer], own_line, scene=scene)
+    _deliver_moment_line(line, people, fight, hidden=hidden, audience=audience)
+
+
+def _moment_line(
+    instance: ConditionInstance,
+    moment: ReactiveMoment,
+    names: Mapping[str, str],
+    *,
+    plain_fallback: bool,
+) -> str | None:
+    """The template's authored line filled with ``names``, else the plain one, else None."""
+    from world.conditions.serializers import condition_display_name  # noqa: PLC0415
+
+    line = fill_reactive_line(authored_line(instance.condition, moment), names)
+    if line is None and plain_fallback:
+        return plain_reactive_line(moment, ward=condition_display_name(instance), names=names)
+    return line
 
 
 def _moment_names(
@@ -273,12 +301,16 @@ def _deliver_moment_line(
     fight: CombatEncounter | None,
     *,
     hidden: bool,
+    audience: CastAudience | None,
 ) -> None:
-    """Tell the room of ``fight`` the line, or tell ``people`` privately when hidden or unfought."""
+    """Tell the room of ``fight`` the line, or tell ``people`` privately when hidden or unfought.
+
+    ``audience`` limits the room to those who noticed the hidden cast behind the condition.
+    """
     if fight is not None and not hidden:
         from world.combat.interaction_services import broadcast_action_outcome  # noqa: PLC0415
 
-        broadcast_action_outcome(encounter=fight, narration=line)
+        broadcast_action_outcome(encounter=fight, narration=line, audience=audience)
     else:
         _tell_privately(people, line, scene=fight.scene if fight is not None else None)
 

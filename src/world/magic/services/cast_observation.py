@@ -25,9 +25,14 @@ could perceive today.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 import logging
 from typing import TYPE_CHECKING
+
+from django.utils.functional import cached_property
 
 from world.checks.services import compute_obstacle_rating, perform_check_with_modifiers
 from world.magic.constants import (
@@ -42,6 +47,7 @@ if TYPE_CHECKING:
 
     from world.checks.models import CheckType
     from world.combat.models import CombatRoundAction
+    from world.conditions.models import ConditionInstance
     from world.magic.models import Technique
     from world.scenes.models import Interaction, Persona
 
@@ -73,6 +79,157 @@ class CastAudience:
     effect_only: list[Persona]
 
 
+class CastNotice:
+    """Who noticed one cast, rolled when a line first asks and kept for every line after (#5659).
+
+    A cast can send a line before its own: a vow's bonus is announced while the power is being
+    worked out. Each line that names the caster reads ``audience`` here, so an observer rolls
+    once for one cast, and not at all when no line asks.
+    """
+
+    def __init__(
+        self,
+        caster: ObjectDB,  # noqa: OBJECTDB_PARAM — same caster ``resolve_cast_audience`` takes
+        technique: Technique,
+        *,
+        cast_openly: bool = False,
+    ) -> None:
+        self.caster = caster
+        self.technique = technique
+        self.cast_openly = cast_openly
+
+    @cached_property
+    def audience(self) -> CastAudience:
+        return resolve_cast_audience(
+            caster=self.caster, technique=self.technique, cast_openly=self.cast_openly
+        )
+
+
+#: The cast being resolved right now (#5659); None outside one.
+_CURRENT_CAST: ContextVar[CastNotice | None] = ContextVar("current_cast_notice", default=None)
+
+
+@contextmanager
+def noticing_cast(notice: CastNotice) -> Iterator[None]:
+    """Resolve one cast inside, so a line sent from deep in it can ask who noticed (#5659).
+
+    A cast another one sets off opens its own block, and the outer one is back when it ends.
+    """
+    token = _CURRENT_CAST.set(notice)
+    try:
+        yield
+    finally:
+        _CURRENT_CAST.reset(token)
+
+
+def audience_for_line_about(sheet_ids: set[int], text: str) -> CastAudience | None:
+    """Who may read ``text``, sent while a cast resolves; ``None`` is the whole room (#5659).
+
+    ``sheet_ids`` are the characters the line is about. It is limited when the caster of the
+    hidden cast being resolved is one of them, or when ``text`` holds the name she goes by.
+    """
+    notice = _CURRENT_CAST.get()
+    if notice is None:
+        return None
+    # A character sheet shares its character's primary key.
+    if notice.caster.pk not in sheet_ids:
+        persona = _persona_for(notice.caster)
+        if persona is None or persona.name not in text:
+            return None
+    audience = notice.audience
+    return attributed_only(audience) if audience.concealed else None
+
+
+def audience_of_standing_effect(instance: ConditionInstance) -> CastAudience | None:
+    """Who may read a line that names the caster or the bearer of ``instance`` (#5659).
+
+    ``None`` is the whole room: no technique laid the condition, or its cast was not hidden.
+    Otherwise it is those who noticed the cast that laid it and are still in the room with the
+    bearer, each by the face they show now. Nothing is rolled again: the cast's stored row holds
+    who noticed. The caster always reads the line. She reads it alone when no row was stored: in
+    an ephemeral fight, or for a passive technique, which nobody is shown and nobody can notice.
+    """
+    from world.scenes.constants import InteractionVisibility  # noqa: PLC0415
+
+    caster = instance.source_character or instance.target
+    technique = instance.source_technique
+    if technique is None or not cast_could_be_hidden(caster, technique):
+        return None
+    row = _row_of_laying_cast(instance, caster)
+    if row is not None and row.visibility == InteractionVisibility.DEFAULT:
+        return None
+    noticed = (
+        {receiver.persona.character_sheet_id for receiver in row.cached_receivers}
+        if row is not None
+        else set()
+    )
+    room = instance.target.location
+    here = room.contents if room is not None else []
+    # A character sheet shares its character's primary key.
+    readers = [caster, *(obj for obj in here if obj.pk in noticed and obj.pk != caster.pk)]
+    personas = [persona for reader in readers if (persona := _persona_for(reader)) is not None]
+    return CastAudience(concealed=True, full=personas, vague=[], effect_only=[])
+
+
+def _row_of_laying_cast(
+    instance: ConditionInstance,
+    caster: ObjectDB,  # noqa: OBJECTDB_PARAM — a condition's source may be any character
+) -> Interaction | None:
+    """The stored row of the cast that laid ``instance``, or None when none was stored.
+
+    A cast stores its row just after it lays its conditions, so it is the caster's first row
+    for that technique since the condition was applied, in a fight or in a scene. A passive
+    technique stores none, and a later cast of the same technique is not the one that laid it.
+    """
+    from world.combat.models import CombatRoundAction  # noqa: PLC0415
+    from world.combat.services.damage.passive_techniques import (  # noqa: PLC0415
+        PASSIVE_SOURCE_PREFIX,
+    )
+    from world.scenes.action_models import SceneActionRequest  # noqa: PLC0415
+
+    if instance.source_description.startswith(PASSIVE_SOURCE_PREFIX):
+        return None
+    in_a_fight = (
+        CombatRoundAction.objects.filter(
+            participant__character_sheet_id=caster.pk,
+            focused_action_id=instance.source_technique_id,
+            interaction__timestamp__gte=instance.applied_at,
+        )
+        .select_related("interaction")
+        .order_by("interaction__timestamp")
+        .first()
+    )
+    in_a_scene = (
+        SceneActionRequest.objects.filter(
+            initiator_persona__character_sheet_id=caster.pk,
+            technique_id=instance.source_technique_id,
+            result_interaction__timestamp__gte=instance.applied_at,
+        )
+        .select_related("result_interaction")
+        .order_by("result_interaction__timestamp")
+        .first()
+    )
+    rows = [
+        row
+        for row in (
+            in_a_fight.interaction if in_a_fight is not None else None,
+            in_a_scene.result_interaction if in_a_scene is not None else None,
+        )
+        if row is not None
+    ]
+    return min(rows, key=lambda row: row.timestamp, default=None)
+
+
+def may_read_caster(
+    audience: CastAudience | None,
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM — a ward's bearer may be any character
+) -> bool:
+    """Whether a line sent to ``character`` alone may name the caster ``audience`` is about."""
+    if audience is None or not audience.concealed:
+        return True
+    return any(persona.character_sheet_id == character.pk for persona in audience.full)
+
+
 def attributed_only(audience: CastAudience | None) -> CastAudience | None:
     """``audience`` for a line that names the caster: a concealed cast's reaches ``full`` alone.
 
@@ -101,7 +258,7 @@ def resolved_action_was_hidden(action: CombatRoundAction | None) -> bool:
     technique = action.focused_action if action is not None else None
     if technique is None:
         return True
-    return _concealment_against(action.participant.character_sheet.character, technique) > 0
+    return cast_could_be_hidden(action.participant.character_sheet.character, technique)
 
 
 def audience_of_resolved_action(
@@ -178,6 +335,14 @@ def _concealment_against(
     if technique.reach == TechniqueReach.SAME:
         return 0
     return _concealment_for(caster, technique)
+
+
+def cast_could_be_hidden(
+    caster: ObjectDB,  # noqa: OBJECTDB_PARAM — same caster the public entrypoint takes
+    technique: Technique,
+) -> bool:
+    """Whether ``caster``'s manner of casting hides who worked ``technique``. Rolls nothing."""
+    return _concealment_against(caster, technique) > 0
 
 
 def _detection_check_type() -> CheckType | None:

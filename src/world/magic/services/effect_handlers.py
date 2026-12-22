@@ -172,35 +172,49 @@ def _narrate_reactive_fizzle(
     payer: "ObjectDB",  # noqa: OBJECTDB_PARAM - whichever character the ward bills, per below
 ) -> None:
     """Tell the payer, the bearer (when different) and, in combat, the room that a
-    standing ward did not answer a blow (#3574).
+    standing ward did not block a blow (#3574).
 
-    Private lines say the fee could not be met; the bearer's line never mentions
-    the fee (it is the caster's economy). The room line only exists inside an
+    The payer's private line says the anima ran short; the bearer's line never mentions
+    the cost (it is the caster's economy). The room line only exists inside an
     encounter (``active_combat_engagement_for``): out of combat (Sudden Harm)
     the payer and bearer are the whole audience that matters, and there is no
     scene-persisting room seam outside combat to reuse.
+
+    A ward cast in secret is told only to those who noticed the cast, and its bearer's
+    private line names its caster only when she did (#5659).
     """
     from world.combat.services import (  # noqa: PLC0415
         _broadcast_commitment_line,
         active_combat_engagement_for,
+    )
+    from world.magic.services.cast_observation import (  # noqa: PLC0415
+        audience_of_standing_effect,
+        may_read_caster,
     )
     from world.scenes.interaction_services import narrate_privately  # noqa: PLC0415
 
     bearer = instance.target
     ward = instance.condition.name
     names = presented_names([payer, bearer])
+    audience = audience_of_standing_effect(instance)
     if payer.pk == bearer.pk:
-        narrate_privately(payer, f"Your {ward} does not answer the blow; you cannot pay its fee.")
+        narrate_privately(
+            payer, f"Your {ward} does not block the blow. You do not have enough anima."
+        )
     else:
         narrate_privately(
             payer,
-            f"Your {ward} on {names[bearer.pk]} does not answer the blow; you cannot pay its fee.",
+            f"Your {ward} on {names[bearer.pk]} does not block the blow. "
+            "You do not have enough anima.",
         )
-        narrate_privately(bearer, f"{names[payer.pk]}'s {ward} over you does not answer the blow.")
+        whose = f"{names[payer.pk]}'s" if may_read_caster(audience, bearer) else "The"
+        narrate_privately(bearer, f"{whose} {ward} over you does not block the blow.")
     engagement = active_combat_engagement_for(bearer)
     if engagement is not None:
         _broadcast_commitment_line(
-            engagement.source, f"The {ward} over {names[bearer.pk]} flickers and fails."
+            engagement.source,
+            f"The {ward} over {names[bearer.pk]} flickers and fails.",
+            audience=audience,
         )
 
 

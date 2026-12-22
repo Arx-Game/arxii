@@ -1152,6 +1152,10 @@ def announce_fired_perks(
     how ``interaction_views.py`` hands an already-authored player pose
     straight to ``message_location``.
 
+    **A hidden cast stays hidden (#5659).** While a cast resolves, a line about its caster
+    goes only to those who noticed who cast it, and is stored for them alone
+    (``cast_observation.audience_for_line_about``). Every other line goes to the room.
+
     **Call once per resolution — dedup is a CALL-SITE discipline, not a
     loop-internal one.** Call this from the provider/seam that computed
     ``fired`` (``vow_situational_power_term`` for POWER_BONUS,
@@ -1182,12 +1186,16 @@ def announce_fired_perks(
     if not fired or location is None:
         return
 
-    from world.scenes.constants import InteractionMode  # noqa: PLC0415
+    from world.magic.services.cast_observation import audience_for_line_about  # noqa: PLC0415
+    from world.scenes.constants import InteractionMode, InteractionVisibility  # noqa: PLC0415
     from world.scenes.interaction_services import (  # noqa: PLC0415
         _broadcast_to_location,
         _build_interaction_payload,
+        _send_to_objects,
         create_interaction,
         get_active_scene,
+        outcome_recipients,
+        send_outcome_text_to_non_web,
     )
     from world.scenes.narrator import get_or_create_narrator_persona  # noqa: PLC0415
 
@@ -1214,9 +1222,19 @@ def announce_fired_perks(
         # distinguishable in BOTH the WS payload and the telnet line, not
         # only in the (separately labeled) power/check ledger.
         text = f"{firing.perk.name}: {rendered}"
+        audience = audience_for_line_about({subject.pk, firing.holder.pk}, text)
 
         interaction = create_interaction(
-            persona=narrator, content=text, mode=InteractionMode.OUTCOME, scene=scene
+            persona=narrator,
+            content=text,
+            mode=InteractionMode.OUTCOME,
+            scene=scene,
+            receivers=audience.full if audience is not None else None,
+            visibility=(
+                InteractionVisibility.PERCEIVED_ONLY
+                if audience is not None
+                else InteractionVisibility.DEFAULT
+            ),
         )
         payload = _build_interaction_payload(
             interaction_id=interaction.pk,
@@ -1227,6 +1245,10 @@ def announce_fired_perks(
             scene_id=interaction.scene_id,
             interaction=interaction,
         )
+        if audience is not None:
+            _send_to_objects(outcome_recipients(interaction, location=location), payload)
+            send_outcome_text_to_non_web(interaction, location=location)
+            continue
         _broadcast_to_location(location, payload)
         # Telnet companion (CRITICAL review fix — ruling 1, HARD): deliver
         # directly to `location` via Evennia's own room-broadcast primitive

@@ -499,9 +499,6 @@ from world.combat.services.techniques.audere import (
     _end_audere_kind_and_delete_offers,
     _release_and_delete_withheld_majora_offers,
 )
-from world.combat.services.techniques.cast_audience import (
-    _resolve_combat_cast_audience,
-)
 from world.combat.services.techniques.entrance_moment import (
     _maybe_suggest_entrance_dramatic_moment,
 )
@@ -703,7 +700,6 @@ __all__ = [
     "_resolve_actions",
     "_resolve_charge_movement",
     "_resolve_clashes",
-    "_resolve_combat_cast_audience",
     "_resolve_companion_defeats",
     "_resolve_condition_target",
     "_resolve_declared_challenges",

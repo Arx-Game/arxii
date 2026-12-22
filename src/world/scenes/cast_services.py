@@ -877,39 +877,45 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
         scene_action_request=request,
     )
 
-    result, power_ledger, fury_res = _resolve_cast(
-        technique=technique,
-        character=character,
-        target=target,
-        difficulty=difficulty + (opened.difficulty_shift if opened is not None else 0),
-        context_modifiers=opened.extra_modifiers if opened is not None else 0,
-        outcome_lift=opened.outcome_lift if opened is not None else 0,
-        scene=scene,
-        character_sheet=caster_persona.character_sheet,
-        fury_commitment=fury_commitment,
-        fury_resonance=fury_resonance,
-        cast_pull=cast_pull,
-        confirm_soulfray_risk=confirm_soulfray_risk,
-        apply_variant=not use_base_form,
-        preferred_resonance=preferred_resonance,
-        heal=heal,
-        after_roll=partial(
-            _apply_cast_effects,
-            scene=scene,
-            character=character,
-            caster_persona=caster_persona,
-            target_persona=target_persona,
+    from world.magic.services.cast_observation import CastNotice, noticing_cast  # noqa: PLC0415
+
+    # Who noticed is rolled once: a vow's line, sent while the cast resolves, reads the same
+    # answer as the pose below (#5659).
+    notice = CastNotice(character, technique, cast_openly=request.cast_openly)
+    with noticing_cast(notice):
+        result, power_ledger, fury_res = _resolve_cast(
             technique=technique,
+            character=character,
+            target=target,
+            difficulty=difficulty + (opened.difficulty_shift if opened is not None else 0),
+            context_modifiers=opened.extra_modifiers if opened is not None else 0,
+            outcome_lift=opened.outcome_lift if opened is not None else 0,
+            scene=scene,
+            character_sheet=caster_persona.character_sheet,
+            fury_commitment=fury_commitment,
+            fury_resonance=fury_resonance,
+            cast_pull=cast_pull,
+            confirm_soulfray_risk=confirm_soulfray_risk,
+            apply_variant=not use_base_form,
             preferred_resonance=preferred_resonance,
-            position_params=position_params,
-            soulfray_consented=soulfray_consented,
-            resolved_intensity=resolved_intensity,
-            applied=applied,
-            targets_by_kind=targets_by_kind,
-            vow_effects=vow_effects,
-            chosen_wounds=chosen_wounds,
-        ),
-    )
+            heal=heal,
+            after_roll=partial(
+                _apply_cast_effects,
+                scene=scene,
+                character=character,
+                caster_persona=caster_persona,
+                target_persona=target_persona,
+                technique=technique,
+                preferred_resonance=preferred_resonance,
+                position_params=position_params,
+                soulfray_consented=soulfray_consented,
+                resolved_intensity=resolved_intensity,
+                applied=applied,
+                targets_by_kind=targets_by_kind,
+                vow_effects=vow_effects,
+                chosen_wounds=chosen_wounds,
+            ),
+        )
 
     # Soulfray gate: use_technique returned unconfirmed — propagate without resolving.
     if result is None:
@@ -927,12 +933,7 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
     request.resolved_difficulty = difficulty
     request.save(update_fields=["status", "resolved_at", "resolved_difficulty"])
 
-    from world.magic.services.cast_observation import resolve_cast_audience  # noqa: PLC0415
-
-    audience = resolve_cast_audience(
-        caster=character, technique=technique, cast_openly=request.cast_openly
-    )
-
+    audience = notice.audience
     pose = create_cast_outcome_pose(
         scene=scene,
         caster_persona=caster_persona,

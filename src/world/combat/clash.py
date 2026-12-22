@@ -84,6 +84,7 @@ if TYPE_CHECKING:
     )
     from world.conditions.models import ConditionInstance, ConditionTemplate
     from world.magic.models import Restriction, Technique
+    from world.magic.services.cast_observation import CastNotice
     from world.magic.types.magic_skills import CastCheck
     from world.scenes.models import Interaction
 
@@ -344,8 +345,12 @@ def _record_clash_contribution(  # noqa: PLR0913
     check_result: CheckResult,
     check_outcome: CheckOutcome,
     breakdown: ModifierBreakdown | None,
+    notice: CastNotice,
 ) -> Interaction | None:
-    """Record and push the contribution when the caster has a combat participant."""
+    """Record and push the contribution when the caster has a combat participant.
+
+    A hidden technique's row goes only to those who noticed the caster (#5659).
+    """
     if participant is None:
         return None
 
@@ -354,6 +359,7 @@ def _record_clash_contribution(  # noqa: PLR0913
         create_action_interaction,
     )
     from world.magic.narration import signature_clause  # noqa: PLC0415
+    from world.magic.services.cast_observation import conceal_action_interaction  # noqa: PLC0415
     from world.magic.services.technique_personalization import (  # noqa: PLC0415
         paid_price_snippet,
         technique_display_name,
@@ -382,6 +388,8 @@ def _record_clash_contribution(  # noqa: PLR0913
             summary=str(check_outcome.name)[:255],
             check_result=replace(check_result, chart=None),
         )
+    if notice.audience.concealed:
+        conceal_action_interaction(interaction, notice.audience)
     push_interaction(interaction)
     return interaction
 
@@ -560,32 +568,36 @@ def commit_to_clash(  # noqa: PLR0913, PLR0915
     #    ``lethal`` is threaded from the encounter's risk level (consistent with
     #    ``resolve_combat_technique``) so a non-lethal encounter caps soulfray the
     #    same way through the clash path as through the standard technique path (#1182).
-    technique_use_result = use_technique(
-        character=objectdb,
-        technique=technique,
-        resolve_fn=resolve_fn,
-        targets=targets,
-        confirm_soulfray_risk=True,
-        # Each step of effort adds the same share of a level to the price as to the roll.
-        cost_multiplier=effort_cost_multiplier(effort_level),
-        lethal=clash.encounter.is_lethal,
-        # #5347: the Abyss burned past the safe amount costs only resonance in a fight
-        # nobody can die in.
-        surplus_waived=not clash.encounter.is_lethal,
-        cast_check=cast_check,
-        # #4736: a burn declared with this clash contribution's pull strains it, once.
-        combat_burn_for=PullBurnAction.CLASH,
-        # #2536 Task 4 review fix: thread the live round context (when a
-        # CombatParticipant resolves — see step 0b above) so situational-perk
-        # POWER_BONUS providers can read combat-positioning situations
-        # (AT_RANGE/IN_MELEE/SURROUNDED/...) for clash contributions too, not
-        # only the direct-attack round path. No explicit target concept exists
-        # for a clash contribution in production (see
-        # ``vow_situational_power_term``'s docstring) — target_sheet is not
-        # threaded here. Reuses ``round_ctx`` (built above for the check-side
-        # CHECK_BONUS threading, #2536 Task 5) rather than re-resolving it.
-        situation_ctx=round_ctx,
-    )
+    from world.magic.services.cast_observation import CastNotice, noticing_cast  # noqa: PLC0415
+
+    notice = CastNotice(objectdb, technique)
+    with noticing_cast(notice):
+        technique_use_result = use_technique(
+            character=objectdb,
+            technique=technique,
+            resolve_fn=resolve_fn,
+            targets=targets,
+            confirm_soulfray_risk=True,
+            # Each step of effort adds the same share of a level to the price as to the roll.
+            cost_multiplier=effort_cost_multiplier(effort_level),
+            lethal=clash.encounter.is_lethal,
+            # #5347: the Abyss burned past the safe amount costs only resonance in a fight
+            # nobody can die in.
+            surplus_waived=not clash.encounter.is_lethal,
+            cast_check=cast_check,
+            # #4736: a burn declared with this clash contribution's pull strains it, once.
+            combat_burn_for=PullBurnAction.CLASH,
+            # #2536 Task 4 review fix: thread the live round context (when a
+            # CombatParticipant resolves — see step 0b above) so situational-perk
+            # POWER_BONUS providers can read combat-positioning situations
+            # (AT_RANGE/IN_MELEE/SURROUNDED/...) for clash contributions too, not
+            # only the direct-attack round path. No explicit target concept exists
+            # for a clash contribution in production (see
+            # ``vow_situational_power_term``'s docstring) — target_sheet is not
+            # threaded here. Reuses ``round_ctx`` (built above for the check-side
+            # CHECK_BONUS threading, #2536 Task 5) rather than re-resolving it.
+            situation_ctx=round_ctx,
+        )
 
     # 5. Guard against unconfirmed result (confirm_soulfray_risk=True should
     #    prevent this; guard exists for defensive correctness).
@@ -638,6 +650,7 @@ def commit_to_clash(  # noqa: PLR0913, PLR0915
         check_result,
         check_outcome,
         roll_capture.breakdown,
+        notice,
     )
 
     return ClashContributionResult(

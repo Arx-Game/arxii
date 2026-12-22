@@ -7474,7 +7474,7 @@ Path-derived `TechniqueStyle`, resolved per observer at the moment the cast pose
 a room-wide visible/hidden flag on the Technique or the Interaction. See ADR-0170 for
 the full decision record; this section is the reference for the mechanism.
 
-**Entry point:** `resolve_cast_audience(*, caster, cast_openly=False) ->
+**Entry point:** `resolve_cast_audience(*, caster, technique, cast_openly=False) ->
 CastAudience` (`world/magic/services/cast_observation.py`). `CastAudience` is a frozen
 dataclass: `concealed` (bool), `full` (list of `Persona`), `vague` (list of `Persona`).
 When `concealed` is False, `full`/`vague` are empty and the caller poses to the whole
@@ -7603,9 +7603,34 @@ concealed through the shared `conceal_action_interaction`, which moved from
 `scenes/cast_services.py` to `world.magic.services.cast_observation` so both paths use
 one implementation.
 
-The audience is resolved by rolling, so it is resolved once per action:
-`_record_and_broadcast_pc_action` returns it, and the spectacle lines that follow a
-concealed cast reach `audience.full` alone (#5618). Each observer's noticing roll is
+The audience is resolved by rolling, so it is resolved once per cast and kept in a
+`CastNotice` (`services/cast_observation.py`), which rolls when a line first asks. A combat
+action keeps its own (`CombatRoundAction.cast_notice`), because a guard by technique can
+answer a blow before the guardian's turn. A clash contribution and a scene cast each make one.
+The spectacle lines that follow a concealed cast reach `audience.full` alone (#5618).
+
+**Every later line that names a hidden caster reads the same answer (#5659).**
+
+- **Sent while the cast resolves.** `noticing_cast(notice)` wraps the work, and
+  `audience_for_line_about(sheet_ids, text)` answers who may read a line sent from inside it:
+  `None` for the whole room, else those who noticed. `announce_fired_perks` asks it, so a vow's
+  line about the caster, as subject or holder or named in the text, reaches only them.
+- **A guard by technique.** Its lines take `action.cast_notice.audience`. Those who missed the
+  guardian read that the blow turned aside, or that it slammed into its new target. A guard that
+  fails, or that she pays for with her soul, takes `attributed_only(...)`: they read nothing.
+- **A ward that goes off later.** `audience_of_standing_effect(instance)` finds the row of the
+  cast that laid the condition and reads who noticed from it, with no second roll and no new
+  column. A reader who has left the bearer's room is not told. It limits the reactive moment
+  lines, "gutters out", "bleeds soul" and "flickers and fails". A bearer who missed the cast is
+  told in private what happened to them, and the caster is not named.
+- **The clash panel.** `ClashStateSerializer.contributors` names whoever the scene log names:
+  what a viewer may not read there is merged into one row called "Someone" with no
+  `participant_id`.
+- **No stored row (an ephemeral fight, or a condition a passive technique laid).** Only the caster
+  reads a later line. In the clash panel the scene's GM and staff see the name too.
+
+A new line that can name the caster of a technique must ask one of these before it goes to a
+room. Each observer's noticing roll is
 `silent=True`, so an observer who misses the cast sees nothing of having rolled: no
 kindling, perk announcement, Legend contribution or spent once-only condition.
 

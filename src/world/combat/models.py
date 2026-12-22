@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from world.combat.types import MovementProfile
     from world.companions.models import CompanionOrder
     from world.magic.models import Kindling
+    from world.magic.services.cast_observation import CastNotice
 
 from world.checks.constants import CRITICAL_SUCCESS_TIER_MIN_LEVEL, ModifierSize
 from world.checks.models import OutcomeTierAward
@@ -2105,6 +2106,25 @@ class CombatRoundAction(
         if self.redirect_opponent_target_id and self.redirect_object_target_id:
             msg = "A redirect declaration cannot target both an enemy and an object."
             raise ValidationError(msg)
+
+    @property
+    def cast_notice(self) -> "CastNotice":
+        """Who noticed this action's technique: rolled once, for all of it (#5659).
+
+        A guard by technique can answer a blow before its turn, and more than one. Every line
+        of it reads the same answer. Kept in memory: the cast's stored row keeps it for later
+        rounds. An action declared again with another technique asks again. A contact-range
+        technique, or a caster whose style hides nothing, is never hidden and costs no roll.
+
+        Combat has no ``cast_openly``: a deliberate reveal in a fight is its own surface (#2734).
+        """
+        from world.magic.services.cast_observation import CastNotice  # noqa: PLC0415
+
+        notice = self.__dict__.get("_cast_notice")
+        if notice is None or notice.technique != self.focused_action:
+            notice = CastNotice(self.participant.character_sheet.character, self.focused_action)
+            self.__dict__["_cast_notice"] = notice
+        return notice
 
     def __str__(self) -> str:
         action_name = self.focused_action.name if self.focused_action else "passives only"

@@ -917,7 +917,9 @@ for an effect the template does not have. Names are the presented persona names
 the live push carry the same line) to the bearer's fight. A moment hidden by design is told only
 to the bearer and the source, privately (`narrate_privately`, kept in the fight's own scene when there is one): a template with
 `is_visible_to_others` off, a concealed bearer or source, and any moment outside a fight (a
-once-only condition spent after an out-of-combat roll). `spend_condition_use(narration=...)`
+once-only condition spent after an out-of-combat roll). A moment whose condition a hidden cast
+laid is told to those who noticed that cast (`audience_of_standing_effect`, #5659); a bearer who
+missed it is told in private, and the line does not name the caster. `spend_condition_use(narration=...)`
 takes `SpendNarration`: strike back and grace pass `AUTHORED_ONLY` so a plain "is spent" line
 does not repeat the event they just told, and the one-shot marker adapters pass `NONE`.
 A bearer or source with no sheet (an opponent) is found through its `CombatOpponent` row, which gives both its fight and its combat name (so `{source}` and `{bearer}` name a foe by its combat name, never its object key). Whether a spent line is hidden is decided before the once-only condition is deleted (`reactive_moment_hidden`), so a once-only concealing condition that is being spent is still told privately.

@@ -24,7 +24,6 @@ from world.combat.services.declarations.rally import _resolve_rally, rally_survi
 from world.combat.services.npc.windup import _apply_windup_interception_rider
 from world.combat.services.rounds.maneuvers import _STANDALONE_MANEUVER_RESOLVERS
 from world.combat.services.techniques.allegiance_break import _attempt_allegiance_breaks_for_action
-from world.combat.services.techniques.cast_audience import _resolve_combat_cast_audience
 from world.combat.services.techniques.entrance_moment import _maybe_suggest_entrance_dramatic_moment
 from world.combat.services.techniques.insight import _maybe_produce_insight_for_cast
 from world.combat.services.techniques.intensity import cast_missed, record_miss_intensity
@@ -181,9 +180,6 @@ def _broadcast_fizzle_no_one_in_reach(
         broadcast_action_outcome,
         target_persona_for_round_action,
     )
-    from world.combat.services.techniques.cast_audience import (  # noqa: PLC0415
-        _resolve_combat_cast_audience,
-    )
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
     target_persona = target_persona_for_round_action(action)
@@ -191,7 +187,7 @@ def _broadcast_fizzle_no_one_in_reach(
         encounter=participant.encounter,
         narration=f"{active_persona_for_sheet(participant.character_sheet).name}'s strike "
         "finds no one in reach.",
-        audience=_resolve_combat_cast_audience(participant, action.focused_action),
+        audience=action.cast_notice.audience,
         unattributed_narration="",
         target_personas=[target_persona] if target_persona is not None else None,
     )
@@ -213,9 +209,6 @@ def _broadcast_cast_stopped(
         broadcast_action_outcome,
         target_persona_for_round_action,
     )
-    from world.combat.services.techniques.cast_audience import (  # noqa: PLC0415
-        _resolve_combat_cast_audience,
-    )
     from world.magic.services.technique_personalization import (  # noqa: PLC0415
         technique_display_name,
     )
@@ -230,7 +223,7 @@ def _broadcast_cast_stopped(
             f"{actor}’s {technique_display_name(character, technique)} falters "
             "before it can be cast."
         ),
-        audience=_resolve_combat_cast_audience(participant, technique),
+        audience=action.cast_notice.audience,
         unattributed_narration="",
         target_personas=[target_persona] if target_persona is not None else None,
     )
@@ -389,6 +382,20 @@ def resolve_pc_technique(
         _broadcast_fizzle_no_one_in_reach(participant, action)
         return outcome
 
+    from world.magic.services.cast_observation import noticing_cast  # noqa: PLC0415
+
+    with noticing_cast(action.cast_notice):
+        return _work_technique(participant, action, technique, outcome, offense_check_fn)
+
+
+def _work_technique(
+    participant: CombatParticipant,
+    action: CombatRoundAction,
+    technique: Technique,
+    outcome: ActionOutcome,
+    offense_check_fn: PerformCheckFn | None,
+) -> ActionOutcome:
+    """Work a technique that found its target, and fill ``outcome`` with what it did."""
     target = action.focused_opponent_target
     fatigue_category = action.focused_category or ActionCategory.PHYSICAL
 
@@ -439,9 +446,8 @@ def resolve_pc_technique(
             _broadcast_cast_stopped(participant, action, technique, combat_result)
             return outcome
 
-    # Who perceived this action. Noticing is rolled for each observer, so it is resolved once
-    # and everything the action posts takes it from here (#5618).
-    audience = _resolve_combat_cast_audience(participant, technique)
+    # Who perceived this action; everything the action posts takes it from here (#5618).
+    audience = action.cast_notice.audience
     if combat_result is not None:
         _record_cast_aftermath(
             participant,
