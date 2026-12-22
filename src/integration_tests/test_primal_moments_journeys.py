@@ -92,9 +92,11 @@ from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import DurationType
 from world.conditions.factories import (
     ConditionCategoryFactory,
+    ConditionCheckModifierFactory,
     ConditionInstanceFactory,
     ConditionTemplateFactory,
 )
+from world.conditions.models import ConditionInstance
 from world.conditions.services import apply_condition, can_perceive
 from world.consent.factories import SocialConsentCategoryFactory
 from world.covenants.constants import InsightTargetKind
@@ -143,6 +145,7 @@ from world.quirks.constants import QuirkKind
 from world.quirks.factories import QuirkFactory
 from world.quirks.models import TaggedCheck
 from world.room_features.factories import TrapFactory
+from world.room_features.models import Trap
 from world.scenes.constants import RoundStatus, ScenePrivacyMode
 from world.scenes.factories import (
     SceneFactory,
@@ -684,13 +687,24 @@ class RevelationKindles(PrimalMomentsScenario):
 
     @override_settings(SEED_SAMPLE_CONTENT=True)  # the Search check is sample content
     def test_a_search_that_finds_something_counts_as_the_roll_it_was(self) -> None:
-        """Once she finds what was hidden the roll is no secret, so its long odds kindle her."""
+        """Once she finds what was hidden the roll is no secret: its long odds kindle her, and
+        the once-only help it had is used up."""
         self.ready_to_search()
         TrapFactory(room_profile=self.room.room_profile)
+        steadied = ConditionInstanceFactory(
+            target=self.finder,
+            condition=ConditionTemplateFactory(default_duration_type=DurationType.UNTIL_USED),
+        )
+        ConditionCheckModifierFactory(
+            condition=steadied.condition,
+            check_type=Trap.objects.get().detect_check_type,
+            modifier_value=3,
+        )
 
         told = self.search_at_long_odds(success_level=1)
 
         self.assertIn("You spot a trap:", told)
+        self.assertFalse(ConditionInstance.objects.filter(pk=steadied.pk).exists())
         self.assertEqual(
             self.kindled(self.finder), {"Audax": ("Faint", ["Your Audax is kindled by daring"])}
         )

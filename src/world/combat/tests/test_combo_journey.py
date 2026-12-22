@@ -7,10 +7,12 @@ discovery ceremony fired → combo picker shows learned combo on next round.
 
 from __future__ import annotations
 
+from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.test import TestCase, tag
+from django.utils import timezone
 from evennia.objects.models import ObjectDB
 
 from actions.factories import ActionTemplateFactory
@@ -38,7 +40,13 @@ from world.combat.services import (
     resolve_round,
     upgrade_action_to_combo,
 )
+from world.combat.services.boss.break_bar import assess_break_bar
 from world.combat.test_helpers import seed_damage_levels
+from world.conditions.factories import (
+    ConditionCategoryFactory,
+    ConditionInstanceFactory,
+    ConditionTemplateFactory,
+)
 from world.covenants.factories import CovenantRoleFactory
 from world.fatigue.models import FatiguePool
 from world.magic.factories import (
@@ -415,6 +423,40 @@ class ComboJourneyTests(TestCase):
         self.assertIn(line, feed)
         for name in names:
             self.assertNotIn(name, line)
+
+    @tag("regression")
+    def test_the_wall_breaking_line_leaves_out_whose_effect_outlasts_a_hidden_cast(self) -> None:
+        """Regression for #5618.
+
+        A weakness picked in the round after a hidden cast lands with no cast beside it, so the
+        round's own actions say nothing about whether the room saw who it came from.
+        """
+        self.opponent.break_bar_threshold = 1000
+        self.opponent.break_bar_current = 1000
+        self.opponent.save(update_fields=["break_bar_threshold", "break_bar_current"])
+        self._resolve_combo_with_hidden_casters(0)
+        self.assertNotIn("wall breaks", self._feed("saw_none"))
+        hidden, opened = self.participants
+        ConditionInstanceFactory(
+            target=self.opponent.objectdb,
+            condition=ConditionTemplateFactory(
+                category=ConditionCategoryFactory(alters_behavior=True)
+            ),
+            source_character=hidden.character_sheet.character,
+        )
+        self.encounter.round_started_at = timezone.now() - timedelta(minutes=1)
+        self.encounter.round_number += 1
+        self.encounter.save(update_fields=["round_started_at", "round_number"])
+        self.opponent.break_bar_current = 1
+        self.opponent.save(update_fields=["break_bar_current"])
+
+        assess_break_bar(self.encounter, [])
+
+        self.assertIn(
+            f"{self.opponent.name}'s wall breaks — "
+            f"{opened.character_sheet.primary_persona.name} broke through!",
+            self._feed("saw_none"),
+        )
 
     def test_the_wall_breaking_line_names_every_open_contributor(self) -> None:
         line, _feed, names = self._break_the_wall()

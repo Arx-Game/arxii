@@ -260,33 +260,37 @@ def _broadcast_break_celebration(encounter: CombatEncounter, boss: CombatOpponen
     broadcast_action_outcome(encounter=encounter, narration=narration)
 
 
+# Contributions counted when an effect lands, which can be in a later round than its cast.
+_LANDS_LATER_KINDS = frozenset({BreakContributionKind.DEBUFF, BreakContributionKind.SUPPRESSION})
+
+
 def _break_bar_contributor_labels(contributed: list[tuple[int, int, str]]) -> list[str]:
     """The names of the contributors with at least one contribution the room could see.
 
-    ``contributed`` is ``(participant_id, round_number, kind)`` for each contribution. A
-    contribution comes from that participant's action in that round; one with no cast is open,
-    as is a HOLD, whose clash contribution the room is shown.
+    ``contributed`` is ``(participant_id, round_number, kind)`` for each contribution. A HOLD
+    is open, because the room is shown its clash contribution. A hit comes from the
+    participant's cast that round. A DEBUFF or a SUPPRESSION can land in a later round than
+    its cast, so it is open only from someone who has not cast hidden so far.
     """
     from world.magic.services.cast_observation import resolved_action_was_hidden  # noqa: PLC0415
     from world.scenes.services import persona_names_for_sheets  # noqa: PLC0415
 
     participant_ids = {participant_id for participant_id, _, _ in contributed}
-    actions = {
-        (action.participant_id, action.round_number): action
-        for action in CombatRoundAction.objects.filter(
-            participant_id__in=participant_ids,
-            round_number__in={round_number for _, round_number, _ in contributed},
-        ).select_related("participant__character_sheet__character", "focused_action", "interaction")
-    }
+    casts = CombatRoundAction.objects.filter(
+        participant_id__in=participant_ids, focused_action__isnull=False
+    ).select_related("participant__character_sheet__character", "focused_action", "interaction")
+    hidden_rounds: dict[int, set[int]] = {}
+    for cast in casts:
+        if resolved_action_was_hidden(cast):
+            hidden_rounds.setdefault(cast.participant_id, set()).add(cast.round_number)
     seen: set[int] = set()
     for participant_id, round_number, kind in contributed:
-        action = actions.get((participant_id, round_number))
-        if (
-            kind == BreakContributionKind.HOLD
-            or action is None
-            or action.focused_action is None
-            or not resolved_action_was_hidden(action)
-        ):
+        hidden = hidden_rounds.get(participant_id, set())
+        if kind in _LANDS_LATER_KINDS:
+            was_open = all(hidden_round > round_number for hidden_round in hidden)
+        else:
+            was_open = kind == BreakContributionKind.HOLD or round_number not in hidden
+        if was_open:
             seen.add(participant_id)
     participants = list(
         CombatParticipant.objects.filter(pk__in=seen).select_related("character_sheet__character")

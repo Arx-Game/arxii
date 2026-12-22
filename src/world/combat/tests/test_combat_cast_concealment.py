@@ -71,7 +71,11 @@ from world.magic.tests.services.test_cast_observation import (
 from world.roster.factories import grant_test_tenure
 from world.scenes.constants import InteractionMode, InteractionVisibility, ScenePrivacyMode
 from world.scenes.factories import PersonaFactory, SceneFactory
-from world.scenes.interaction_services import narrate_privately, push_interaction
+from world.scenes.interaction_services import (
+    mark_very_private,
+    narrate_privately,
+    push_interaction,
+)
 from world.scenes.models import Interaction
 from world.scenes.place_models import InteractionReceiver
 
@@ -468,6 +472,22 @@ class HiddenFindAnnouncementTests(TestCase):
             refetched = self._feed(tier)
             self.assertIn("bandit", refetched, tier)
             self.assertNotIn(name, refetched, tier)
+
+    @tag("regression")
+    def test_a_hidden_cast_marked_private_stays_hidden_when_the_weakness_is_picked(self) -> None:
+        """Regression for #5618.
+
+        Marking the cast's line private replaces the visibility that says the cast was hidden.
+        """
+        name, _ = self._cast_unseen(reveals_weakness=True)
+        cast = CombatRoundAction.objects.get(interaction__isnull=False).interaction
+        mark_very_private(cast, self._personas["caster"])
+
+        picked = self._pick_weakness()
+
+        self.assertIn(f"{name} reveals bandit's weakness", picked["caster"])
+        for tier in ("vague", "effect_only"):
+            self.assertNotIn(name, picked[tier], tier)
 
     def test_picking_a_weakness_an_overt_cast_found_is_read_by_the_room(self) -> None:
         name, _ = self._cast_unseen(hidden=False, reveals_weakness=True)

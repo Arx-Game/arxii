@@ -86,17 +86,18 @@ def attributed_only(audience: CastAudience | None) -> CastAudience | None:
 
 
 def resolved_action_was_hidden(action: CombatRoundAction | None) -> bool:
-    """Whether a later line naming the caster of ``action`` has to leave anyone out.
+    """Whether the cast was hidden, so a later line naming its caster is not for everyone.
 
-    Reads the action's stored ACTION row, so nothing is rolled again. With no stored row (an
-    ephemeral fight) it is whether the cast could have been hidden; an unknown ``action``
-    counts as hidden.
+    Reads the action's stored ACTION row, so nothing is rolled again. A hidden cast that
+    everyone noticed still counts, and so does a row somebody marked private, which replaces
+    the mark of a hidden cast. With no stored row (an ephemeral fight) it is whether the cast
+    could have been hidden; an unknown ``action`` counts as hidden.
     """
     from world.scenes.constants import InteractionVisibility  # noqa: PLC0415
 
     interaction = action.interaction if action is not None else None
     if interaction is not None:
-        return interaction.visibility == InteractionVisibility.PERCEIVED_ONLY
+        return interaction.visibility != InteractionVisibility.DEFAULT
     technique = action.focused_action if action is not None else None
     if technique is None:
         return True
@@ -108,19 +109,17 @@ def audience_of_resolved_action(
 ) -> CastAudience | None:
     """Who may read a later line naming the caster of ``action``; ``None`` is the whole room.
 
-    A hidden cast's stored ACTION row names its receivers. With no stored row only
-    ``caster_persona`` is known to have seen the caster.
+    A hidden cast's stored ACTION row names its receivers. ``caster_persona`` always reads the
+    line, and with no stored row reads it alone.
     """
     from world.scenes.models import Persona  # noqa: PLC0415
 
     if not resolved_action_was_hidden(action):
         return None
     interaction = action.interaction if action is not None else None
-    if interaction is None:
-        seen_by = [caster_persona]
-    else:
-        seen_ids = [receiver.persona_id for receiver in interaction.cached_receivers]
-        seen_by = list(Persona.objects.filter(pk__in=seen_ids))
+    receivers = interaction.cached_receivers if interaction is not None else []
+    seen_ids = {caster_persona.pk, *(receiver.persona_id for receiver in receivers)}
+    seen_by = list(Persona.objects.filter(pk__in=seen_ids))
     return CastAudience(concealed=True, full=seen_by, vague=[], effect_only=[])
 
 

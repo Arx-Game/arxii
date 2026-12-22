@@ -265,8 +265,13 @@ def settle_silent_find(character: "ObjectDB", result: "CheckResult") -> None:
 
     A search rolls silently, because a roll made only when something is hidden would tell a
     searcher who missed that it is there. A find is no secret from its finder, so its Legend
-    and its long odds count as for any roll.
+    and its long odds count as for any roll, and it spends the once-only conditions that helped.
     """
+    # Lazy import: world.conditions.services imports this module at load time.
+    from world.conditions.services import spend_contributing_conditions  # noqa: PLC0415
+
+    if result.breakdown is not None:
+        spend_contributing_conditions(result.breakdown)
     _record_legend_contribution(character, result.check_type, result)
     _kindle_long_odds(character, result)
 

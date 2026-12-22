@@ -3386,6 +3386,8 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
     The line for a staggered wind-up is written while the cast resolves, so it takes the cast's own audience.
     The line for a boss's broken wall still goes to the whole room and names only the contributors with a
     contribution the room could see (`resolved_action_was_hidden`); with none it is "<boss>'s wall breaks!".
+    A debuff or a suppressed lieutenant can land a round after its cast, so from someone who has cast hidden
+    in the fight it never counts as seen.
   - **Other rolls** (`record_consequence_outcome`, unless `is_cast`) reach `roll_onlookers`: the receivers
     of a receiver-scoped line, else the room. A scene that stores no line kindles the room
     (`kindle_room_roll`). The record of a challenge attempt carries no line, so it kindles nobody by
