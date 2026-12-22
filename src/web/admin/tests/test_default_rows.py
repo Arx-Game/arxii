@@ -43,14 +43,21 @@ from django.contrib.auth import get_user_model
 from django.db import DatabaseError, models
 from django.test import Client, TestCase, tag
 from django.urls import reverse
+from django.utils.html import escape
 from evennia.utils.idmapper.models import flush_cache
 
-from actions.models import ActionEnhancement, ConsequencePool
+from actions.constants import ActionCategory, ActionTargetType
+from actions.factories import ActionTemplateFactory
+from actions.models import ActionEnhancement, ActionTemplate, ConsequencePool
 from evennia_extensions.factories import RoomProfileFactory
 from flows.models.triggers import TriggerDefinition
 from web.admin.tuning import required_content as rc
 from world.achievements.models import StatDefinition
+from world.areas.positioning.constants import CONJURED_BARRIER_CHALLENGE_NAME
+from world.character_creation.factories import BeginningsFactory
+from world.character_creation.models import Beginnings
 from world.character_sheets.factories import CharacterSheetFactory
+from world.character_sheets.models import CharacterSheet
 from world.checks.constants import ModifierLane
 from world.checks.factories import CheckCategoryFactory, CheckTypeFactory, ConsequenceFactory
 from world.checks.models import Consequence
@@ -58,8 +65,10 @@ from world.checks.modifier_models import ModifierTaper
 from world.classes.factories import PathFactory
 from world.classes.models import Path
 from world.combat.models import OpponentTierTemplate, SurgeTuning
-from world.conditions.constants import CompulsionWant, DurationType
+from world.companions.factories_combat import COMPANION_DEFEAT_POOL_NAME
+from world.conditions.constants import CompulsionWant, ControlLossFiresOn, DurationType
 from world.conditions.factories import (
+    CapabilityTypeFactory,
     ConditionCategoryFactory,
     ConditionStageFactory,
     ConditionTemplateFactory,
@@ -69,10 +78,15 @@ from world.conditions.models import (
     CapabilityType,
     ConditionCheckModifier,
     ConditionTemplate,
+    ControlLossTrigger,
     DamageType,
 )
+from world.consent.factories import SocialConsentCategoryFactory
 from world.contributors.models import CreditedContent
+from world.covenants.models import CovenantLevelThreshold
 from world.covenants.perks.constants import MOMENT_SITUATIONS, Situation
+from world.distinctions.factories import DistinctionCategoryFactory
+from world.distinctions.models import Distinction, DistinctionTag
 from world.magic.constants import (
     AFFINITY_ABYSSAL,
     AFFINITY_CELESTIAL,
@@ -121,17 +135,21 @@ from world.magic.models import (
     Substance,
     SubstanceRelation,
 )
+from world.magic.models.appetites import AppetiteUpkeep
 from world.magic.services.drift_correction import SETTLING_RITE_SERVICE_PATH
 from world.magic.services.kindling_moments import kindle_situation
 from world.magic.services.thread_resonance import thread_resonance_ritual
-from world.mechanics.constants import STAT_CATEGORY_NAME
+from world.mechanics.constants import STAT_CATEGORY_NAME, ResolutionType
 from world.mechanics.factories import (
+    ApplicationFactory,
     ModifierCategoryFactory,
     ModifierTargetFactory,
     PropertyCategoryFactory,
     PropertyFactory,
 )
 from world.mechanics.models import (
+    ChallengeApproach,
+    ChallengeTemplate,
     ModifierTarget,
     Property,
     PropertyCategory,
@@ -156,8 +174,15 @@ from world.seeds.default_rows.specs import FillSpec, LinkSpec, RowSpec
 from world.seeds.default_rows.writer import _Press
 from world.seeds.models import DefaultRowRecord
 from world.skills.models import Skill
+from world.societies.models import LegendLevelCalibration
+from world.species.appetites import AppetiteKind, appetite_for
 from world.species.factories import SpeciesFactory
 from world.species.models import Species
+from world.species.moon_provisioning import LEGACY_MOON_CONTROL_CHECK_NAME
+from world.species.moon_sensitivity import is_moon_bound
+from world.species.services import provision_species_gifts
+from world.species.sun_sensitivity import SunSensitivity, sun_sensitivity_for
+from world.standoffs.models import StandoffApproach, StandoffConfig, StandoffTerms
 from world.stories.models import RiskCalibration
 from world.traits.factories import CheckOutcomeFactory, StatTraitFactory
 from world.traits.models import CheckOutcome
@@ -727,6 +752,257 @@ class TheSettingsBuiltFeaturesLacked(BeforeAnyPress):
             Ritual.objects.get(service_function_path=SETTLING_RITE_SERVICE_PATH), theirs
         )
         self.assertEqual(DriftCorrectionConfig.objects.get().rite, theirs)
+
+
+class TheSettingsElevenFeaturesStillLacked(BeforeAnyPress):
+    """#5662's tables: sunlight and hunger, the moon, covenant levels, honored deeds, standoffs,
+    conjured walls, NPCs' social actions, layered species, companion defeat, sizing up a foe
+    and level in magic.
+
+    The scenario adds what production holds and the rows point at. Each test presses once and
+    then asks the game, through the function play calls, whether the feature now answers.
+    """
+
+    #: The lines of the Required content page these groups clear.
+    CLEARED = frozenset(
+        {
+            "companion-defeat-pool",
+            "conjured-barrier-challenge",
+            "consider-bias-direction-modifier-target",
+            "covenant-level-thresholds",
+            "legend-level-calibration",
+            "level-power-config",
+            "moon-control-loss-trigger",
+            "npc-resist-checks",
+            "standoff-approaches",
+            "standoff-config",
+            "standoff-terms",
+        }
+    )
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        for name, category in (
+            ("Intimidation", "Social"),
+            ("Persuasion", "Social"),
+            ("Seduction", "Social"),
+            ("Deceive", "Social"),
+            ("Composure", "Social"),
+            ("Taunt", "Social"),
+            ("Insight", "Mental"),
+            ("Athletics", "Exploration"),
+            (LEGACY_MOON_CONTROL_CHECK_NAME, "Species"),
+        ):
+            CheckTypeFactory(name=name, category=CheckCategoryFactory(name=category))
+        for name in ("intimidation", "persuasion", "charm", "deception"):
+            CapabilityTypeFactory(name=name)
+        for name in ("menace", "allure"):
+            ModifierTargetFactory(name=name, category=ModifierCategoryFactory(name="roll_modifier"))
+        ModifierCategoryFactory(name="check")
+        ConditionCategoryFactory(name="Social")
+        ApplicationFactory(
+            name="Ascend",
+            capability=CapabilityTypeFactory(name="traversal"),
+            target_property=PropertyFactory(name="elevated"),
+        )
+        DistinctionCategoryFactory(slug="physical", name="Physical")
+        general = SocialConsentCategoryFactory(key="general", name="General")
+        for key, name in (("intimidate", "Intimidate"), ("flirt", "Flirt")):
+            ActionTemplateFactory(
+                key=key,
+                name=name,
+                category=ActionCategory.SOCIAL,
+                target_type=ActionTargetType.SINGLE,
+                consent_category=general,
+            )
+        human = SpeciesFactory(name="Human")
+        vampire = SpeciesFactory(name="Vampire")
+        SpeciesFactory(name="Dhampir", parent=vampire)
+        SpeciesFactory(name="Lycan")
+        BeginningsFactory(name="Peerage of Ariwn")
+        cls.human_pk = human.pk
+        flush_cache()
+
+    def unmet(self) -> set[str]:
+        """The keys of ``CLEARED`` the Required content page still lists as missing."""
+        snapshot = self.client.get(reverse(PANEL)).context["snapshot"]
+        missing = [*snapshot.missing_required, *snapshot.missing_tuning]
+        return self.CLEARED & {row.dependency.key for row in missing}
+
+    def newcomer(self, species: str) -> CharacterSheet:
+        """A character of ``species``, given what character creation gives at the end."""
+        sheet = CharacterSheetFactory(species=Species.objects.get(name=species))
+        ResonanceFactory(name="Vola")
+        provision_species_gifts(sheet, resonances=[Resonance.objects.get(name="Vola")])
+        return sheet
+
+    def test_the_page_warns_first_and_the_required_content_lines_clear(self) -> None:
+        page = self.client.get(reverse(PAGE))
+        for group in (
+            "Sunlight and hunger",
+            "The Lycan's moon",
+            "Covenant levels",
+            "Honored deeds",
+            "Standoffs",
+            "Conjured walls",
+            "NPC social actions",
+            "Companion defeat",
+            "Level in magic",
+            "Layered species",
+        ):
+            self.assertContains(page, escape(GROUP_NOTES[group]))
+        self.assertEqual(self.unmet(), self.CLEARED)
+
+        self.press(follow=True)
+
+        self.assertEqual(self.unmet(), set())
+
+    def test_new_vampires_dhampirs_and_lycans_carry_what_their_kind_does(self) -> None:
+        self.press()
+
+        vampire, dhampir, lycan = map(self.newcomer, ("Vampire", "Dhampir", "Lycan"))
+
+        self.assertEqual(sun_sensitivity_for(vampire), SunSensitivity.BANE)
+        self.assertEqual(sun_sensitivity_for(dhampir), SunSensitivity.ALLERGY)
+        self.assertEqual(sun_sensitivity_for(lycan), SunSensitivity.NONE)
+        self.assertEqual(
+            [appetite_for(sheet) for sheet in (vampire, dhampir, lycan)],
+            [AppetiteKind.BLOOD, AppetiteKind.BLOOD, AppetiteKind.NONE],
+        )
+        self.assertEqual(
+            [is_moon_bound(sheet) for sheet in (vampire, dhampir, lycan)], [False, False, True]
+        )
+        upkeep = AppetiteUpkeep.objects.get()
+        self.assertEqual(
+            (upkeep.distinction.slug, upkeep.period, upkeep.amount, upkeep.floor_percent),
+            ("appetite-blood", "weekly", 1, 10),
+        )
+        trigger = ControlLossTrigger.objects.get(fires_on=ControlLossFiresOn.MOON_PULL)
+        self.assertEqual(trigger.check_type.name, LEGACY_MOON_CONTROL_CHECK_NAME)
+        self.assertEqual((trigger.min_moon_pull, trigger.exempt_from_level), (6, 6))
+        self.assertEqual(
+            [
+                (band.applies.name if band.applies else "", band.forces_form)
+                for band in trigger.bands.order_by("outcome__success_level")
+            ],
+            [("Berserk", True), ("Berserk", True), ("", False), ("", False), ("", False)],
+        )
+
+    def test_a_vampire_sits_on_the_species_they_were_and_a_dhampir_is_born_to_one(self) -> None:
+        self.press()
+
+        vampire, dhampir = (Species.objects.get(name=name) for name in ("Vampire", "Dhampir"))
+        self.assertEqual((vampire.is_layered, vampire.base_from_parent), (True, False))
+        self.assertEqual((dhampir.is_layered, dhampir.base_from_parent), (True, True))
+        self.assertIsNone(dhampir.parent)
+        peerage = Beginnings.objects.get(name="Peerage of Ariwn")
+        self.assertEqual(
+            list(peerage.get_allowed_base_species().values_list("pk", flat=True)), [self.human_pk]
+        )
+
+    def test_an_npc_may_act_on_a_player_who_resists_with_composure(self) -> None:
+        self.press()
+
+        aimed = ActionTemplate.objects.filter(
+            category=ActionCategory.SOCIAL, target_type=ActionTargetType.SINGLE
+        )
+        self.assertEqual(
+            set(aimed.values_list("name", "resist_check_type__name", "consent_category__key")),
+            {
+                ("Intimidate", "Composure", "general"),
+                ("Flirt", "Composure", "general"),
+                ("Settle", "Composure", "general"),
+                ("Taunt", "Composure", "taunt"),
+            },
+        )
+
+    def test_covenants_deeds_standoffs_and_walls_take_the_listed_numbers(self) -> None:
+        self.press()
+
+        self.assertEqual(
+            list(CovenantLevelThreshold.objects.values_list("level", "required_legend")),
+            [
+                (1, 0),
+                (2, 100),
+                (3, 300),
+                (4, 600),
+                (5, 1000),
+                (6, 1500),
+                (7, 2100),
+                (8, 2800),
+                (9, 3600),
+                (10, 4500),
+            ],
+        )
+        honors = {
+            row.level: (row.honor_hares_required, row.honor_value_added, row.deed_title_threshold)
+            for row in LegendLevelCalibration.objects.all()
+        }
+        self.assertEqual(set(honors), set(range(31)))
+        self.assertEqual(honors[0], (1, 10, 100))
+        self.assertEqual(honors[1], (1, 10, 100))
+        self.assertEqual(honors[10], (1, 100, 550))
+        self.assertEqual(
+            list(
+                StandoffApproach.objects.values_list(
+                    "check_type__name", "is_verbal", "damages_morale", "casts_technique"
+                )
+            ),
+            [
+                ("Intimidation", False, True, False),
+                ("Persuasion", True, False, False),
+                ("Seduction", True, False, False),
+                ("Deceive", True, False, False),
+                ("Intimidation", False, True, True),
+            ],
+        )
+        self.assertEqual(
+            list(StandoffTerms.objects.values_list("effect", "critical_effect")),
+            [("pass", "turn"), ("flee", "")],
+        )
+        settings = StandoffConfig.load()
+        self.assertEqual(
+            (settings.read_check_type.name, settings.terms_check_type.name),
+            ("Insight", "Persuasion"),
+        )
+        wall = ChallengeTemplate.objects.get(name=CONJURED_BARRIER_CHALLENGE_NAME)
+        (climb,) = wall.approaches.all()
+        self.assertEqual((climb.application.name, climb.check_type.name), ("Ascend", "Athletics"))
+        (passed,) = wall.challenge_consequences.all()
+        self.assertEqual(
+            (passed.consequence.outcome_tier.name, passed.resolution_type),
+            ("Success", ResolutionType.DESTROY),
+        )
+
+    def test_a_companion_beaten_at_lethal_stakes_draws_one_of_three_fates(self) -> None:
+        self.press()
+
+        pool = ConsequencePool.objects.get(name=COMPANION_DEFEAT_POOL_NAME)
+        self.assertEqual(
+            {(c.label, c.weight, c.character_loss) for c in pool.cached_consequences},
+            {
+                ("companion_recover", 2, False),
+                ("companion_stay_incapacitated", 3, False),
+                ("companion_die", 1, True),
+            },
+        )
+
+    def test_every_name_a_player_reads_says_placeholder(self) -> None:
+        self.press()
+
+        shown = [
+            *Gift.objects.filter(kind=GiftKind.MINOR).values_list("name", flat=True),
+            *Distinction.objects.values_list("name", flat=True),
+            *DistinctionTag.objects.values_list("name", flat=True),
+            *StandoffApproach.objects.values_list("name", flat=True),
+            *StandoffTerms.objects.values_list("name", flat=True),
+            *ChallengeApproach.objects.values_list("display_name", flat=True),
+        ]
+        settings = StandoffConfig.load()
+        shown += [settings.pass_condition.name, settings.turn_condition.name]
+        self.assertEqual(len(shown), 5 + 3 + 3 + 5 + 2 + 1 + 2)
+        self.assertEqual([name for name in shown if not name.startswith("PLACEHOLDER ")], [])
 
 
 class ARowThatExistsIsNeverWrittenTo(BeforeAnyPress):

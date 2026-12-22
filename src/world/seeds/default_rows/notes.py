@@ -71,6 +71,41 @@ GROUP_NOTES: dict[str, str] = {
     ),
     "Intensity tiers": "Casting at higher intensity no longer lowers control.",
     "Flee results": "A flee roll can draw one of its three results.",
+    "Sunlight and hunger": (
+        "A new vampire is harmed by sunlight, and a new dhampir sickened by it. Both must feed: "
+        "rest no longer restores their anima, and hunger takes 1 a week. The names read "
+        "PLACEHOLDER until they are written."
+    ),
+    "The Lycan's moon": (
+        "Under a strong moon, a new lycan below level 6 rolls to stay in control. A failure "
+        "brings on Berserk and the battle form for 3 rounds. The names read PLACEHOLDER until "
+        "they are written."
+    ),
+    "NPC social actions": (
+        "An NPC can use social actions on a player character, who rolls Composure to resist."
+    ),
+    "Covenant levels": "A covenant gains levels from the Legend its members earn, up to level 10.",
+    "Honored deeds": (
+        "A character can spend a Golden Hare to honor a deed, and a great enough deed grants a "
+        "title."
+    ),
+    "Standoffs": (
+        "A fight set to open as a standoff can be talked down before it starts. The approaches, "
+        "the terms and the two conditions read PLACEHOLDER until they are named."
+    ),
+    "Conjured walls": (
+        "A technique can raise a wall, and a character can climb it with Athletics. The climb "
+        "reads PLACEHOLDER until it is named."
+    ),
+    "Companion defeat": (
+        "A companion beaten in an Extreme or Lethal fight has 1 chance in 6 to die and 3 in 6 to "
+        "be Savaged."
+    ),
+    "Level in magic": "Each character level and each technique level adds 1 power to a cast.",
+    "Layered species": (
+        "A player who picks Vampire also picks the species they were before, which is Human for "
+        "the Peerage of Ariwn. A dhampir takes a family slot with a vampire parent."
+    ),
     "Makeover consent": "Players are asked before another character restyles theirs.",
     "Looking": "Looking closely at a character can reveal their hidden details.",
     "Worship awards": "Rites, sacrifices and interventions pay and cost favor.",

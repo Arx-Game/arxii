@@ -1,4 +1,4 @@
-"""The values a press changes once, from a listed old one (#5640).
+"""The values a press changes once, from a listed old one (#5640, #5662).
 
 These are columns that still hold the value the game made the row with, and the factory
 leftovers of #4389. Every change names its old value, and a row that holds anything else is
@@ -11,6 +11,7 @@ from collections.abc import Mapping
 
 from django.db import models
 
+from world.character_creation.models import Beginnings
 from world.conditions.constants import DurationType
 from world.conditions.models import ConditionCategory, ConditionStage, ConditionTemplate
 from world.magic.constants import (
@@ -25,7 +26,14 @@ from world.npc_services.models import TrainOfferDetails
 from world.seeds.default_rows.condition_building import category
 from world.seeds.default_rows.facts import Facts
 from world.seeds.default_rows.named_rows import CONDITION_EFFECT, LEFTOVER_CONDITION_EFFECT
-from world.seeds.default_rows.specs import ChangeSpec, DefaultSpec, FillSpec, Relation, column_name
+from world.seeds.default_rows.specs import (
+    ChangeSpec,
+    DefaultSpec,
+    FillSpec,
+    LinkSpec,
+    Relation,
+    column_name,
+)
 from world.species.models import Species
 
 
@@ -198,6 +206,39 @@ def _charge_steps() -> list[DefaultSpec]:
     return specs
 
 
+def _layered_species() -> list[DefaultSpec]:
+    """What #5612 needs: Vampire and Dhampir sit on a species the character had before."""
+    group = "Layered species"
+    dhampir = {"name": "Dhampir"}
+    return [
+        *_change(group, Species, {"name": "Vampire"}, "Vampire", {"is_layered": (False, True)}),
+        # Together, because only a layered species may be born into its layer.
+        ChangeSpec(
+            group=group,
+            label="Dhampir: layered, and born to a vampire",
+            model=Species,
+            lookup=dhampir,
+            old={"is_layered": False, "base_from_parent": False},
+            new={"is_layered": True, "base_from_parent": True},
+        ),
+        ChangeSpec(
+            group=group,
+            label="Dhampir: no longer a kind of Vampire",
+            model=Species,
+            lookup=dhampir,
+            old={"parent__name": "Vampire"},
+            new={"parent": None},
+        ),
+        LinkSpec(
+            group=group,
+            label="Peerage of Ariwn: Human before undeath",
+            model=Beginnings,
+            lookup={"name": "Peerage of Ariwn"},
+            target=Relation("allowed_base_species", Species, {"name": "Human"}),
+        ),
+    ]
+
+
 _LEFTOVERS = "Factory leftovers"
 _COOLDOWN = "Cooldown"
 _TETHER_STRAIN, _TETHER_ACTIVE = "Tether Strain", "Soul Tether Active"
@@ -277,4 +318,9 @@ def _factory_leftovers() -> list[DefaultSpec]:
 
 def corrections(facts: Facts) -> list[DefaultSpec]:
     """The listed changes, and the blanks of the charge steps that go with one of them."""
-    return [*_magic_values(facts), *_charge_steps(), *_factory_leftovers()]
+    return [
+        *_magic_values(facts),
+        *_charge_steps(),
+        *_layered_species(),
+        *_factory_leftovers(),
+    ]
