@@ -212,6 +212,7 @@ def search_room_traps(character: Character, room_profile: RoomProfile) -> list[T
     from world.checks.services import (  # noqa: PLC0415
         difficulty_points,
         perform_check_with_modifiers,
+        settle_silent_find,
     )
     from world.room_features.models import Trap  # noqa: PLC0415
 
@@ -230,8 +231,10 @@ def search_room_traps(character: Character, room_profile: RoomProfile) -> list[T
             character,
             trap.detect_check_type,
             target_difficulty=difficulty_points(trap.detect_difficulty_level),
+            silent=True,
         )
         if result.outcome is not None and result.outcome.success_level >= 0:
+            settle_silent_find(character, result)
             trap.detected_by.add(sheet)
             detected.append(trap)
     return detected

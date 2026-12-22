@@ -169,6 +169,56 @@ def _kindling() -> list[DefaultSpec]:
     ]
 
 
+#: Each clear moment (#5618) with the resonance it kindles, the strength it starts at and,
+#: where it counts only at small odds, the chance in percent. ``_kindling`` lists the row for
+#: a roll at long odds.
+_MOMENT_ROWS: tuple[tuple[Situation, str, int, int | None], ...] = (
+    (Situation.WEAKNESS_FOUND, "Medita", 2, None),
+    (Situation.INSIGHT_IN_FIGHT, "Medita", 2, None),
+    (Situation.FOE_SIZED_UP, "Medita", 1, None),
+    (Situation.GROUP_READ, "Medita", 2, None),
+    (Situation.HIDDEN_CONDITION_FOUND, "Medita", 2, None),
+    (Situation.MASKED_FACE_NAMED, "Medita", 2, None),
+    (Situation.CLUE_FOUND, "Medita", 2, None),
+    (Situation.SECRET_LEARNED, "Medita", 2, None),
+    (Situation.GREAT_DISPLAY, "Vola", 2, None),
+    (Situation.EXTREME_BOTCH, "Vola", 2, None),
+    (Situation.UNLIKELY_CRITICAL, "Vola", 2, 10),
+    (Situation.MAGIC_GOT_AWAY, "Vola", 2, None),
+    (Situation.SOMEONE_SENT_FLYING, "Vola", 1, None),
+    (Situation.VISION_CAME, "Vola", 2, None),
+    (Situation.GOAL_ROLL, "Civitas", 1, None),
+    (Situation.GOAL_COMPLETED, "Civitas", 2, None),
+    (Situation.LIKE_SUCCEEDED, "Arderi", 1, None),
+    (Situation.TRIED_AGAIN, "Firma", 1, None),
+    (Situation.DUG_DEEP, "Firma", 1, None),
+)
+
+
+def _moment_kindling() -> list[DefaultSpec]:
+    """One row for each clear moment, found by the situation alone.
+
+    A row staff moved to another resonance, gave another strength or switched off counts as
+    present. The reason a player reads stays blank, so the panel names only what kindled the
+    resonance, such as an insight.
+    """
+    return [
+        RowSpec(
+            group="Moment kindling",
+            label=f"{situation.value} on {resonance}",
+            model=KindlingSituation,
+            lookup={"situation": situation},
+            fields={
+                "situation": situation,
+                "strength": strength,
+                **({} if percent is None else {"threshold_percent": percent}),
+            },
+            relations=(Relation("resonance", Resonance, {"name": resonance}),),
+        )
+        for situation, resonance, strength, percent in _MOMENT_ROWS
+    ]
+
+
 def _path_grants(facts: Facts) -> list[DefaultSpec]:
     """One empty grant for each first-stage Path, on each listed Gift no Path grants yet."""
     gifts: list[tuple[str, Mapping[str, object]]] = [
@@ -416,6 +466,7 @@ def magic_rows(facts: Facts) -> list[DefaultSpec]:
     """The magic settings, in the order a press makes them."""
     return [
         *_kindling(),
+        *_moment_kindling(),
         *_path_grants(facts),
         *_thread_perk_points(),
         *_sineating(),

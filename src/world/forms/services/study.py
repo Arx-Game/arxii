@@ -38,6 +38,7 @@ import hashlib
 import random
 from typing import TYPE_CHECKING
 
+from django.db import transaction
 from django.utils import timezone
 
 from world.conditions.constants import SIGHT_CAPABILITY_NAMES
@@ -508,7 +509,9 @@ def study_person(  # noqa: PLR0913 - one entry point for every study of a person
     question; or a finding's handle from a look or a general study. The caller has
     established that the viewer can see the target.
     """
+    from world.covenants.perks.constants import Situation  # noqa: PLC0415
     from world.forms.services.appearance import FaceRead  # noqa: PLC0415
+    from world.magic.services.kindling_moments import kindle_situation  # noqa: PLC0415
 
     face = FaceRead(target_sheet)
     if purpose in PERSON_PURPOSES:
@@ -542,6 +545,12 @@ def study_person(  # noqa: PLR0913 - one entry point for every study of a person
         _notice_study(key, target_sheet, kind=finding.kind, discreet=discreet)
     if not reads(result, viewer_sheet, sight, finding):
         return StudyResult(success=False, message=NOTHING_COMES_CLEAR)
+    # Only the first read of a hidden condition in a scene kindles the viewer (#5618). A study
+    # that read nothing does not use it up.
+    if finding.kind == StudyKind.HIDDEN_CONDITION and _first_study(
+        viewer_sheet, result, f"read:{finding.key}"
+    ):
+        kindle_situation([viewer_sheet], Situation.HIDDEN_CONDITION_FOUND)
     message = _finding_answer(finding, face)
     if tell and _tell_target(finding):
         message = f"{message}\n{TOLD_THEM_LINE.format(name=_shown_name(face))}"
@@ -610,12 +619,18 @@ def _study_identity(
     guess: str | None,
     discreet: bool,
 ) -> StudyResult:
-    """Who is under the face (#1107): Identify, as a purpose of study, on the one roll."""
+    """Who is under the face (#1107): Identify, as a purpose of study, on the one roll.
+
+    A name put to the face kindles the viewer, true or false (#5618). It cannot kindle her for
+    the same face twice: a true name is known from then on, and a false one is not given again.
+    """
+    from world.covenants.perks.constants import Situation  # noqa: PLC0415
     from world.forms.services.identification import (  # noqa: PLC0415
         attempt_identification,
         is_masked_from,
     )
     from world.forms.types import IdentificationOutcome  # noqa: PLC0415
+    from world.magic.services.kindling_moments import kindle_situation  # noqa: PLC0415
 
     if not is_masked_from(viewer_sheet, target_sheet):
         return StudyResult(success=False, message=NO_MASK_LINE)
@@ -624,15 +639,19 @@ def _study_identity(
         return StudyResult(success=False, message=NOTHING_COMES_CLEAR)
     result, _created = face_roll_once(key, target_sheet)
     first = result is not None and _first_study(viewer_sheet, result, f"identity:{key.persona.pk}")
-    outcome = attempt_identification(
-        viewer_sheet.character, target_sheet.character, guess_name=guess, first_study=first
-    )
+    # A true name and a false one read and kindle alike (#5618).
+    named = (IdentificationOutcome.SUCCESS, IdentificationOutcome.BOTCH_FAKE_ID)
+    with transaction.atomic():
+        outcome = attempt_identification(
+            viewer_sheet.character, target_sheet.character, guess_name=guess, first_study=first
+        )
+        if outcome.outcome in named:
+            kindle_situation([viewer_sheet], Situation.MASKED_FACE_NAMED)
     if first:
         _notice_study(key, target_sheet, kind=StudyKind.IDENTITY, discreet=discreet)
-    return StudyResult(
-        success=outcome.outcome == IdentificationOutcome.SUCCESS,
-        message=outcome.player_message,
-    )
+    # A false name carries the flag a true one does: the web client shows a false flag as an
+    # error, which would tell the player the name is wrong (#5618).
+    return StudyResult(success=outcome.outcome in named, message=outcome.player_message)
 
 
 def _empathy_level(value: int) -> Decimal:

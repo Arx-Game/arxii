@@ -12,6 +12,8 @@ distribution.
 from __future__ import annotations
 
 from collections import Counter
+import random
+from unittest.mock import patch
 
 from evennia.utils.test_resources import EvenniaTestCase
 
@@ -218,10 +220,14 @@ class AssetTaskIntelHandlerTests(EvenniaTestCase):
 
         # Draw 40 times (resetting the held clue each time so the pool
         # doesn't exhaust). With weight 3:1, we expect ~30 common / ~10 rare.
-        # Use a loose assertion: common should appear more than half the time.
+        # Use a loose assertion: common should appear more than half the time. The draw is
+        # seeded, because an unseeded one breaks that about once in 1,750 runs. With this
+        # seed a draw that ignored the weights comes out even, 20 to 20, and fails.
         results: list[str] = []
+        rng = random.Random(2306)  # noqa: S311 - a game draw in a test, not crypto
         for _ in range(40):
-            result = dispatch_offer_effect(weighted_offer, self.promoter)
+            with patch("world.checks.outcome_utils.random", rng):
+                result = dispatch_offer_effect(weighted_offer, self.promoter)
             results.append(result.object_label)
             # Clear the granted clue so the next draw is from the full pool.
             CharacterClue.objects.filter(

@@ -14,8 +14,10 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckType
     from world.checks.types import ExtraTraitTerm
+    from world.combat.models import CombatEncounter
     from world.magic.models import KindledStrengthTier, KindlingSituation, Resonance
     from world.missions.models import MissionOption
+    from world.scenes.models import Scene
 
 
 @dataclass(frozen=True)
@@ -44,6 +46,23 @@ class KindlingAct:
     category: str = ""
     check_type: CheckType | None = None
     extra_traits: tuple[ExtraTraitTerm, ...] = ()
+
+
+@dataclass(frozen=True)
+class MomentChange:
+    """What one moment changed on one stored kindling, so it can be taken back (#5618).
+
+    ``owner`` is the scene or the fight the kindling belongs to. ``strength_before`` is None
+    when the moment made the row. The row ids are of the ``KindlingSituation`` the kindling
+    named before and after.
+    """
+
+    owner: Scene | CombatEncounter
+    kindling_id: int
+    strength_before: int | None
+    row_before_id: int | None
+    strength_after: int
+    row_after_id: int | None
 
 
 @dataclass(frozen=True)

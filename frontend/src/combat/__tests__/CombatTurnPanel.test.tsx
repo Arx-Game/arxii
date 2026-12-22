@@ -71,6 +71,8 @@ vi.mock('@/magic/queries', () => ({
     isLoading: false,
   }),
   useApplicablePulls: vi.fn().mockReturnValue({ data: [], isLoading: false }),
+  // KindledResonancesPanel: nothing to show unless a test says so.
+  useKindledResonances: vi.fn().mockReturnValue({ data: undefined, refetch: vi.fn() }),
   // WonOverRows' bind form (closed in these tests).
   useCharacterGifts: vi.fn().mockReturnValue({ data: [], isLoading: false }),
   useTechnique: vi.fn().mockReturnValue({ data: undefined, isLoading: false }),
@@ -135,6 +137,7 @@ vi.mock('../components/ConditionBadge', () => ({
 }));
 
 import * as combatQueries from '@/combat/queries';
+import * as magicQueries from '@/magic/queries';
 import { DEFAULT_PLAY_PREFERENCES, savePlayPreferences } from '@/game/playPreferences';
 import { store } from '@/store/store';
 import { dismissRoulette, enqueueRoulette, setRouletteLanded } from '@/store/rouletteSlice';
@@ -631,6 +634,69 @@ describe('CombatTurnPanel — Phase 8 rail sections', () => {
     toggles.forEach((toggle) => {
       expect(toggle).toHaveAttribute('aria-expanded', 'true');
     });
+  });
+});
+
+describe('CombatTurnPanel: her kindled resonances outside Your Turn (#5618)', () => {
+  const reason = 'Your Medita is kindled by an insight';
+
+  beforeEach(() => {
+    vi.mocked(magicQueries.useKindledResonances).mockReturnValue({
+      data: {
+        results: [
+          {
+            id: 9,
+            name: 'Medita',
+            affinity_name: 'Primal',
+            kindled: true,
+            strength_name: 'Strong',
+            reasons: [reason],
+            waiting_trickle: 0,
+          },
+        ],
+        impulses: [],
+      },
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof magicQueries.useKindledResonances>);
+  });
+
+  afterEach(() => {
+    vi.mocked(magicQueries.useKindledResonances).mockReturnValue({
+      data: undefined,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof magicQueries.useKindledResonances>);
+  });
+
+  it.each([
+    ['someone who watches the fight', { is_participant: false }],
+    [
+      'a fighter before the first round',
+      {
+        round_number: 0,
+        is_participant: true,
+        standoff: {
+          place: '',
+          groups: [],
+          approaches: [],
+          terms: [],
+          angles: [],
+          shared_angles: [],
+          display_techniques: [],
+        },
+      },
+    ],
+    [
+      'a fighter when the fight is over',
+      { status: 'completed', outcome: 'victory', completed_at: '2026-06-12T00:00:00Z' },
+    ],
+  ])('shows them to %s', (_who, encounter) => {
+    mockEncounter(encounter as Parameters<typeof mockEncounter>[0]);
+
+    render(<CombatTurnPanel encounterId={1} characterId={10} characterSheetId={100} />, {
+      wrapper: createWrapper(),
+    });
+
+    expect(screen.getByText(reason)).toBeInTheDocument();
   });
 });
 

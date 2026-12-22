@@ -11,6 +11,7 @@ from world.combat.types import CombatTechniqueResult
 
 if TYPE_CHECKING:
     from world.magic.models import Technique
+    from world.magic.services.cast_observation import CastAudience
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +20,8 @@ def _maybe_produce_insight_for_cast(
     participant: CombatParticipant,
     combat_result: CombatTechniqueResult,
     technique: Technique,
+    *,
+    audience: CastAudience,
 ) -> None:
     """Fire the #2645 Insight rider after a successful combat cast resolution.
 
@@ -42,6 +45,7 @@ def _maybe_produce_insight_for_cast(
             caster_sheet=participant.character_sheet,
             technique=technique,
             resolution_participant=participant,
+            audience=audience,
         )
     except Exception:
         logger.exception(

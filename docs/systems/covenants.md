@@ -208,7 +208,7 @@ modules import combat/checks contexts at function level, never the reverse):
 
 - **`constants.py`** — `Situation`/`PerkEffectKind`/`PerkBeneficiary`/`SituationOriginSide`
   `TextChoices`, plus the `SituationParamSpec`/`SITUATION_PARAM_SPECS` contract (#2623,
-  ADR-0154). `Situation` ships 37 values as of #5347 and #3771 (32 as of #5124, 22 as of #2664, 26 before #5124): slice 1's 9 plus
+  ADR-0154). `Situation` ships 57 values as of #5618: slice 1's 9 plus
   `CHAMPION_DUEL` (Battle wiring, Task 3), `COMBAT_OPENED_FROM_PARLEY`/`AMBUSH_UNDERWAY`
   (origin-marker addition, Task 4), `ALLY_INTERCEPTED_FOR_ME` (declared-guard, Task 5), and
   `ATTACKER_AFFINITY` (defense-side seam, Task 6; originally Abyssal-only, renamed and
@@ -234,12 +234,13 @@ modules import combat/checks contexts at function level, never the reverse):
   an NPC opponent's authored affinity counts. #3771 added `PLACE_CHARGED` (no params), which only a kindling
   row can use: it takes its affinity from the resonance being kindled, so it never holds on a vow
   perk, rung or added effect, and those admin pickers leave it out (`KINDLING_ONLY_SITUATIONS`).
-  #5614 added `ROLL_AT_LONG_ODDS` ("A roll at long odds"; requires `threshold_percent`, and its kindling
-  row requires a `strength`), also kindling only: its evaluator returns False, because the game reads it
-  as each roll lands (`perform_check` calls `kindle_long_odds`, see `magic.md` "Kindled resonances").
-  `threshold_percent` now reads as a floor (1-100) for the aura and health situations and, for this
-  one, the chance of success at or under which a roll counts; before, its help text called it a floor
-  only. `Situation` has 38 values.
+  #5614 added `ROLL_AT_LONG_ODDS` and #5618 added 19 more clear moments (`MOMENT_SITUATIONS`: finds,
+  spectacles, goals, likes, another try and digging deep). All of them are kindling only. Their one evaluator returns
+  False, because the game reads each as it happens (`kindle_situation`, see `magic.md` "Clear moments").
+  `ROLL_AT_LONG_ODDS` and `UNLIKELY_CRITICAL` require `threshold_percent`; the other moments read no
+  params. Every moment row requires a `strength`. `threshold_percent` reads as a floor (1-100) for the
+  aura and health situations, and as the chance at or under which a roll counts for those two moments.
+  `Situation` has 57 values.
   `SITUATION_PARAM_SPECS` (#2623) names, per situation, which of the seven `SituationRequirementMixin`
   columns are ALLOWED and which are REQUIRED — `ATTACKER_AFFINITY` requires `affinity`;
   `ALLY_LOW_HEALTH`/`SURROUNDED`/`TARGET_FAVORABLY_DISPOSED` allow (but don't require) their

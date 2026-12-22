@@ -40,6 +40,7 @@ from world.scenes.name_search import worn_name
 
 if TYPE_CHECKING:
     from world.areas.positioning.models import Position
+    from world.magic.services.cast_observation import CastAudience
 
 
 def _select_windup_targets(  # noqa: PLR0913
@@ -287,6 +288,8 @@ def _apply_windup_interception_rider(
     target: CombatOpponent,
     outcome: ActionOutcome,
     attacker_participant: CombatParticipant,
+    *,
+    audience: CastAudience | None = None,
 ) -> None:
     """A landing PC hit on a winding-up opponent adds downgrades (#2637 design 4).
 
@@ -295,7 +298,7 @@ def _apply_windup_interception_rider(
     Only matches a NOT-YET-MATURED pending row (``resolves_round >=`` the
     current round) — a wind-up maturing THIS round is already resolved and
     deleted before PC actions resolve, so this can only ever reach a future
-    one.
+    one. ``audience`` is who perceived the cast that landed, for the line naming the attacker.
     """
     landed = any(
         isinstance(damage_result, OpponentDamageResult)
@@ -316,4 +319,6 @@ def _apply_windup_interception_rider(
     increment = WINDUP_CALLED_OUT_DOWNGRADE if pending.called_out else WINDUP_BLIND_DOWNGRADE
     pending.downgrades += increment
     pending.save(update_fields=["downgrades"])
-    _broadcast_windup_wreck(pending, worn_name(attacker_participant.character_sheet))
+    _broadcast_windup_wreck(
+        pending, worn_name(attacker_participant.character_sheet), audience=audience
+    )

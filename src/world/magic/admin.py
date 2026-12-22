@@ -4540,7 +4540,8 @@ class ResonanceEnvironmentConfigAdmin(admin.ModelAdmin):
 
 @admin.register(Kindling)
 class KindlingAdmin(PlayRowAdmin):
-    """A kindling a Rally or a GM wrote for the length of a fight or scene (#5124)."""
+    """A kindling a Rally, a GM or a clear moment wrote for the length of a fight or scene
+    (#5124, #5618). ``situation_row`` names the moment's row and is empty for the rest."""
 
     list_display = [
         "id",
@@ -4548,13 +4549,21 @@ class KindlingAdmin(PlayRowAdmin):
         "resonance",
         "strength",
         "source",
+        "situation_row",
         "encounter",
         "scene",
         "kindled_by",
         "created_at",
     ]
     list_filter = ["source", "strength", "resonance"]
-    list_select_related = ["character_sheet", "resonance", "encounter", "scene", "kindled_by"]
+    list_select_related = [
+        "character_sheet",
+        "resonance",
+        "encounter",
+        "scene",
+        "kindled_by",
+        "situation_row__resonance",
+    ]
     raw_id_fields = ["character_sheet", "kindled_by", "scene", "encounter"]
     date_hierarchy = "created_at"
 

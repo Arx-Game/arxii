@@ -1982,14 +1982,15 @@ ADR-0144 and parts of ADR-0248, ADR-0284 and ADR-5066).
 ## A roll at long odds kindles its resonance in any scene (#5614, ADR-5614, BUILT 2026-12-20)
 
 The owner named the eight Primal moments on 2026-12-20 (daring, victory, joy, discovery, fury,
-determination, devotion, spectacle) and ruled that a kindling lasts the whole scene. A pose's
+determination, devotion, spectacle; "discovery" is called revelation since #5618) and ruled that a kindling lasts the whole scene. A pose's
 "Reaching for" row only earns, as it did before; it kindles nothing. The game reads one moment by itself,
-a roll at long odds, and her player says the rest with a declared mood (the entry after this one). Built:
+a roll at long odds, and her player says the rest with a declared mood (the entry after this one). Clear moments
+(the entry at the end of this file) added more. Built:
 
 - **Before.** A character in a scene with no GM was kindled only by a staff row that held for her.
 - **Now.** The new kindling-only situation `ROLL_AT_LONG_ODDS` ("A roll at long odds") carries a chance
   in `threshold_percent` and a strength. `perform_check` reads every roll's chance of success after it
-  lands (`_kindle_long_odds`), and the resonances whose cached long-odds rows reach it are kindled at the
+  lands, and the resonances whose cached long-odds rows reach it are kindled at the
   higher of the row's strength and the Rally table's strength for the result. The reason line is the
   row's `reason_text`, or "A roll at long odds" when blank.
 - **Rules.** One stored row of source `MOMENT` for each character, resonance and scene (or fight), made
@@ -2001,9 +2002,7 @@ a roll at long odds, and her player says the rest with a declared mood (the entr
   "A roll at long odds" row on the resonance Audax, with its threshold percent and strength. With no
   long-odds row no roll kindles anything.
 - **Not built (by design).** No picker on a roll (a picker on a pose was drafted as a second wheel, then
-  replaced by the declared mood below). The game reads no moment other than long odds by itself yet:
-  discovery, spectacle and an unrecorded act still wait. The owner wants the game to read more of them
-  later. Existing kindling rows keep ending with their situation; Celestial and Abyssal resonances are
+  replaced by the declared mood below). The other moments the game reads by itself came with #5618. Existing kindling rows keep ending with their situation; Celestial and Abyssal resonances are
   unchanged.
 - **Journeys and properties.** `src/integration_tests/test_attested_resonance_journeys.py`
   (`ARollAtLongOddsKindlesTheResonanceItReaches`);
@@ -2061,8 +2060,31 @@ first design of this issue made a reach or a mark kindle; that was removed befor
   strength, which gives the kindling away to aura sight on purpose, and the aura comes apart over the five
   Soulfray stages. On the sheet the character's own player sees both; everyone else sees the calm aura.
   Telnet names the same resonances, strengths and stage in words.
-- **Not built (by design).** No rows the game reads by itself beyond a roll at long odds (#5618).
+- **Not built (by design).** No moment the game reads by itself; #5618 added those.
 - **Journeys and properties.** `src/integration_tests/test_attested_resonance_journeys.py`
   (`ASetWordAndReasonKindleHerResonance`, `TheFeelCommandDeclaresAFeeling`, `TheFeelingRowReadsHerWords`,
   `EveryFeelingEndsWithTheScene`, `CalmingAFeelingDown`);
   `src/integration_tests/fuzz/test_mood_declaration_properties.py`.
+
+## Clear moments kindle a Primal resonance by themselves (#5618, ADR-5618, BUILT 2026-12-22)
+
+A kindling that comes with no reason a player can see breaks immersion, so the game reads only plain
+moments. A moment the game misses costs little, because a player can declare the feeling and a GM can
+kindle it. Built:
+
+- **19 moments** for revelation (Medita), spectacle (Vola), victory (Civitas), joy (Arderi) and
+  determination (Firma), beside the roll at long odds (Audax). One writer, `kindle_situation`, and a
+  `Kindling.situation_row` that the panel reads its reason from. The default-rows button writes the rows.
+- **Sharing.** A find reaches everyone who was told of it and kindles them equally. A find's strength never comes
+  from the roll. A character's own striving takes the roll into account, and a failed goal takes back only
+  what that try lit.
+- **The GM's reveal.** "Kindle for everyone here" on the Stage tab, and `stage kindle here=<resonance>`.
+- **Faults fixed with it.** A hidden cast's noticing roll, a hidden display's credit line and a false name
+  for a masked character no longer give themselves away.
+- **Left out.** No moment for fury or devotion; no tool made only for GM reveals; magic that gets away in
+  clashes, social actions, standoffs and battles does not count. That a hidden condition must be identified
+  before it is cured is #5641.
+- **Journeys and properties.** `src/integration_tests/test_primal_moments_journeys.py`;
+  `src/integration_tests/fuzz/test_moment_kindling_properties.py`,
+  `src/integration_tests/fuzz/test_tagged_roll_moment_properties.py`.
+  Reach and strength: `docs/systems/magic.md`, "Clear moments".

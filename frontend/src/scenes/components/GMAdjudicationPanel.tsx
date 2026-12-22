@@ -1155,7 +1155,8 @@ function kindledLabel(row: KindleOptions['kindled'][number] | undefined): string
 
 // "Kindle" (#5124): the GM answers "is her Fury kindled?" with yes, for the rest of the scene.
 // The target is the panel's shared participant picker; the resonances it lists are the ones
-// that character holds, and the strengths are the words staff gave them.
+// that character holds, and the strengths are the words staff gave them. With nobody picked
+// the target is everyone here (#5618): no `target_id` is sent, as for Property mode.
 function StageKindle({
   characterId,
   targetCharacterId,
@@ -1172,15 +1173,13 @@ function StageKindle({
   const [resonanceId, setResonanceId] = useState('');
   const [strength, setStrength] = useState('');
 
+  const targetKwargs = targetCharacterId === null ? {} : { target_id: targetCharacterId };
+
   function load() {
-    if (targetCharacterId === null) {
-      setOptions({ strengths: [], resonances: [], kindled: [] });
-      return;
-    }
     dispatch
       .mutateAsync({
         ref: { backend: 'registry', registry_key: 'gm_list_kindling' },
-        kwargs: { target_id: targetCharacterId },
+        kwargs: targetKwargs,
       })
       .then((result) => {
         const data = (result.data ?? {}) as Partial<KindleOptions>;
@@ -1190,6 +1189,10 @@ function StageKindle({
           kindled: data.kindled ?? [],
         });
         setStrength((current) => current || String(data.strengths?.[0]?.rank ?? ''));
+        // A pick the new target does not hold would stay live behind an empty box.
+        setResonanceId((current) =>
+          data.resonances?.some((entry) => String(entry.id) === current) ? current : ''
+        );
       })
       .catch(() => toast.error('Could not load their resonances.'));
   }
@@ -1202,7 +1205,7 @@ function StageKindle({
       .mutateAsync({
         ref: { backend: 'registry', registry_key: 'stage_kindle' },
         kwargs: {
-          target_id: targetCharacterId,
+          ...targetKwargs,
           resonance: resonanceId,
           ...(strength !== '' ? { strength } : {}),
         },
@@ -1216,9 +1219,6 @@ function StageKindle({
 
   return (
     <div className="space-y-2" data-testid="gm-stage-kindle">
-      {targetCharacterId === null && (
-        <p className="text-xs text-muted-foreground">Pick a character above.</p>
-      )}
       <div className="space-y-1">
         <Label htmlFor="gm-stage-kindle-resonance">Resonance</Label>
         <select
@@ -1254,11 +1254,11 @@ function StageKindle({
         </select>
       </div>
       <Button
-        disabled={dispatch.isPending || targetCharacterId === null || resonanceId === ''}
+        disabled={dispatch.isPending || resonanceId === ''}
         onClick={kindle}
         data-testid="gm-stage-kindle-submit"
       >
-        Kindle
+        {targetCharacterId === null ? 'Kindle for everyone here' : 'Kindle'}
       </Button>
     </div>
   );

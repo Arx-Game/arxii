@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+from functools import partial
 from typing import TYPE_CHECKING
 
 from world.combat.models import CombatOpponent, CombatParticipant, CombatRoundAction
-from world.combat.services.techniques.cast_audience import _resolve_combat_cast_audience
 from world.combat.types import ActionOutcome, CombatTechniqueResult, OpponentDamageResult
 
 if TYPE_CHECKING:
@@ -49,8 +49,13 @@ def _record_and_broadcast_pc_action(  # noqa: PLR0913
     target: CombatOpponent | None,
     outcome: ActionOutcome,
     combat_result: CombatTechniqueResult | None,
+    audience: CastAudience,
 ) -> None:
-    """Record the ACTION-mode Interaction and broadcast the outcome narration."""
+    """Record the ACTION-mode Interaction and broadcast the outcome narration.
+
+    ``audience`` is who perceived the action. Resolving that rolls for each observer, so the
+    caller resolves it once and hands the same one to everything this action posts (#5618).
+    """
     from world.combat.interaction_services import (  # noqa: PLC0415
         broadcast_action_outcome,
         combat_roll_recorder,
@@ -64,8 +69,6 @@ def _record_and_broadcast_pc_action(  # noqa: PLR0913
     from world.combat.services.techniques.kindled_deed import _technique_check  # noqa: PLC0415
     from world.mechanics.reactions import tell_recorded_rolls_to_non_web  # noqa: PLC0415
     from world.scenes.interaction_services import push_interaction  # noqa: PLC0415
-
-    audience = _resolve_combat_cast_audience(participant, technique)
 
     # #3787 Task 5 - who this action was about. focused_ally_target's persona
     # when the declared target was an ally; None for an NPC opponent target (no
@@ -96,7 +99,7 @@ def _record_and_broadcast_pc_action(  # noqa: PLR0913
         # travels with it (live, on a refetch, and as telnet text below).
         cast_roll = _technique_check(combat_result) if combat_result is not None else None
         if cast_roll is not None:
-            combat_roll_recorder(participant.character_sheet, cast_roll)(interaction)
+            combat_roll_recorder(participant.character_sheet, cast_roll, is_cast=True)(interaction)
         _conceal_cast_before_push(interaction, audience)
         push_interaction(interaction)
         tell_recorded_rolls_to_non_web(
@@ -173,4 +176,30 @@ def _record_and_broadcast_pc_action(  # noqa: PLR0913
         audience=audience,
         location=participant.encounter.room,
         scene=participant.encounter.scene,
+    )
+    _kindle_cast_spectacle(participant, combat_result, audience)
+
+
+def _kindle_cast_spectacle(
+    participant: CombatParticipant,
+    combat_result: CombatTechniqueResult | None,
+    audience: CastAudience,
+) -> None:
+    """A botch, a critical against the odds or magic got away: those who noticed the cast
+    are kindled (#5618)."""
+    from world.combat.services.techniques.kindled_deed import _technique_check  # noqa: PLC0415
+    from world.magic.services.kindling_moments import (  # noqa: PLC0415
+        kindle_cast_spectacle,
+        sheets_who_noticed_in_fight,
+    )
+
+    if combat_result is None:
+        return
+    kindle_cast_spectacle(
+        partial(sheets_who_noticed_in_fight, participant.encounter, audience),
+        _technique_check(combat_result),
+        was_mishap=(
+            isinstance(combat_result, CombatTechniqueResult)
+            and combat_result.technique_use_result.was_mishap
+        ),
     )

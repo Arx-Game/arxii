@@ -276,6 +276,7 @@ def _perform_and_broadcast_self_check(  # noqa: PLR0913 - the roll and what ride
     from world.checks.gm_words import gm_word_difficulty  # noqa: PLC0415
     from world.checks.services import perform_check_with_modifiers  # noqa: PLC0415
     from world.checks.text import result_text  # noqa: PLC0415
+    from world.magic.services.kindling_moments import kindle_room_roll  # noqa: PLC0415
     from world.scenes.interaction_services import (  # noqa: PLC0415
         get_active_scene,
         record_interaction,
@@ -317,13 +318,16 @@ def _perform_and_broadcast_self_check(  # noqa: PLR0913 - the roll and what ride
             scene=scene,
         )
         narration = result_text(result, who=persona.name)
-        record_interaction(
+        interaction = record_interaction(
             character=actor,
             content=narration,
             mode=InteractionMode.OUTCOME,
             persona=persona,
             on_created=roll_recorder(actor_sheet, result),
         )
+        # No row came back: the scene is ephemeral, and the room still saw the roll.
+        if interaction is None:
+            kindle_room_roll(actor.location, result)
     else:
         from world.quirks.check_context import (  # noqa: PLC0415
             open_check_context,
@@ -355,6 +359,8 @@ def _perform_and_broadcast_self_check(  # noqa: PLR0913 - the roll and what ride
             settle_check_context(
                 opened, result, interaction=interaction, ephemeral=interaction is None
             )
+            if interaction is None:
+                kindle_room_roll(actor.location, result)
     # On commit, after the invocation's own lines (also delivered on commit).
     transaction.on_commit(lambda: _echo_to_telnet_bystanders(actor, narration))
     return ActionResult(success=True, message="\n".join([*favor_lines, narration]))

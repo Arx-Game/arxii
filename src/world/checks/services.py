@@ -2,6 +2,7 @@
 
 from bisect import bisect_right
 from decimal import Decimal
+from functools import partial
 import logging
 import random
 from typing import TYPE_CHECKING, NamedTuple, cast
@@ -160,10 +161,11 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
             path and is read by nothing in the roll itself. ``None`` (the default) leaves
             ``CheckResult.breakdown`` ``None``.
         silent: (#5403) a roll that must leave no trace the roller or anyone else could
-            read: it records no ``LegendContribution``, awards no development points and
-            announces no vow perk, live or dormant. Perks and outcome guarantees still
-            count on the roll. Through ``perform_check_with_modifiers`` it also spends no
-            once-only condition.
+            read: it records no ``LegendContribution``, awards no development points, kindles
+            nothing for its odds and announces no vow perk, live or dormant. A caller that
+            tells the roller of a success calls :func:`settle_silent_find` (#5618). Perks
+            and outcome guarantees still count on the roll. Through
+            ``perform_check_with_modifiers`` it also spends no once-only condition.
         outcome_lift: (#5381 ruling 36) how many tiers the result is lifted after it lands
             and after the outcome guarantees: 1 when the roller spent a reverie on this
             roll. The result moves to the next ``CheckOutcome`` above it by
@@ -258,6 +260,22 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
     return result
 
 
+def settle_silent_find(character: "ObjectDB", result: "CheckResult") -> None:
+    """Record what a silent roll earned, once it found what was hidden (#5618).
+
+    A search rolls silently, because a roll made only when something is hidden would tell a
+    searcher who missed that it is there. A find is no secret from its finder, so its Legend
+    and its long odds count as for any roll, and it spends the once-only conditions that helped.
+    """
+    # Lazy import: world.conditions.services imports this module at load time.
+    from world.conditions.services import spend_contributing_conditions  # noqa: PLC0415
+
+    if result.breakdown is not None:
+        spend_contributing_conditions(result.breakdown)
+    _record_legend_contribution(character, result.check_type, result)
+    _kindle_long_odds(character, result)
+
+
 def _kindle_long_odds(character: "ObjectDB", result: "CheckResult") -> None:
     """Kindle the resonances a roll at long odds reaches (#5614).
 
@@ -275,10 +293,16 @@ def _kindle_long_odds(character: "ObjectDB", result: "CheckResult") -> None:
     if sheet is None:
         return
 
-    from world.magic.services.kindling import kindle_long_odds  # noqa: PLC0415
+    from world.covenants.perks.constants import Situation  # noqa: PLC0415
+    from world.magic.services.kindling_moments import kindle_situation  # noqa: PLC0415
 
     chance_percent = standing.slid.at_least(SUCCESS_TIER_MIN_LEVEL) * 100
-    kindle_long_odds(sheet, chance_percent, result.outcome)
+    kindle_situation(
+        [sheet],
+        Situation.ROLL_AT_LONG_ODDS,
+        chance_percent=chance_percent,
+        outcome=result.outcome,
+    )
 
 
 def _record_legend_contribution(
@@ -2218,6 +2242,7 @@ def record_consequence_outcome(  # noqa: PLR0913 - consequence resolution needs 
     combat_round: int | None = None,
     combat_roll_kind: str | None = None,
     check_result: CheckResult | None = None,
+    is_cast: bool = False,
 ) -> ConsequenceOutcome:
     """Persist one consequence-resolution event as a ConsequenceOutcome + modifier rows.
 
@@ -2265,6 +2290,10 @@ def record_consequence_outcome(  # noqa: PLR0913 - consequence resolution needs 
         check_result: The rolled result this event records. When given, the row stores its
             rank gap (None when the result has no chart) and its outcome. None stores
             neither.
+        is_cast: True for a cast's own roll, whose caller tells the spectacle to those who
+            noticed the cast (#5618): this function then kindles nobody. Otherwise an
+            extreme botch or an unlikely critical success kindles those the Interaction
+            reaches. A ``challenge_record`` source prints no line, so it kindles nobody.
 
     Returns:
         The newly created ConsequenceOutcome instance.
@@ -2338,7 +2367,26 @@ def record_consequence_outcome(  # noqa: PLR0913 - consequence resolution needs 
             outcome,
         ]
 
+    _kindle_onlookers(source, character_sheet, check_result, is_cast=is_cast)
     return outcome
+
+
+def _kindle_onlookers(
+    source: "Interaction | None",
+    character_sheet: "CharacterSheet",
+    check_result: CheckResult | None,
+    *,
+    is_cast: bool,
+) -> None:
+    """Kindle those ``source`` reaches for a spectacular roll (#5618); a cast tells its own."""
+    if is_cast or source is None or check_result is None:
+        return
+    from world.magic.services.kindling_moments import (  # noqa: PLC0415
+        kindle_roll_spectacle,
+        roll_onlookers,
+    )
+
+    kindle_roll_spectacle(partial(roll_onlookers, source, character_sheet), check_result)
 
 
 def collect_check_modifiers(  # noqa: PLR0913 - keyword-only check params mirror perform_check

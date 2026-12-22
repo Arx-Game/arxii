@@ -21,6 +21,7 @@ from world.forms.services.identification import (
     attempt_identification,
     identification_difficulty,
 )
+from world.forms.services.study import study_person
 from world.forms.types import IdentificationOutcome
 from world.npc_services.factories import FunctionaryFactory, NPCRoleFactory
 from world.npc_services.models import Functionary
@@ -417,6 +418,21 @@ class AttemptIdentificationTests(TestCase):
         }
         self.assertNotIn(result.revealed_name, pc_names)
         self.assertFalse(PersonaDiscovery.objects.exists())
+
+    @tag("regression")
+    def test_a_false_name_answers_as_a_true_one(self):
+        """Regression for #5618.
+
+        The web client shows a failure flag as an error, which told the player the name was
+        false.
+        """
+        role = NPCRoleFactory(name="Gate Clerk")
+        functionary = FunctionaryFactory(role=role, name_override="Old Marta")
+        botch = CheckOutcomeFactory(name="Identification Test Botch", success_level=-2)
+        with force_check_outcome(botch):
+            answer = study_person(self.viewer_sheet, self.target_sheet, purpose="identity")
+        self.assertEqual(answer.message, f"That is {functionary.display_name}.")
+        self.assertTrue(answer.success)
 
     def test_botch_degrades_to_failure_when_no_functionary_exists(self):
         self.assertFalse(Functionary.objects.exists())

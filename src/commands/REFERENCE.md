@@ -894,7 +894,9 @@ read it when working on a specific command. The traps that apply to every comman
 - **Combat and the GM** (#5124): `combat digdeep [<resonance>]` and `combat rally <ally>[=<resonance>]`
   (`combat_maneuvers.py`) name the resonance; `stage kindle <character>=<resonance>[:<strength>]`
   (`gm_props.py`, action `stage_kindle`) kindles a resonance for the scene, gated like the other
-  `stage` verbs. Typed in `integration_tests/test_kindled_dig_deep_and_rally_journeys.py`.
+  `stage` verbs. `stage kindle here=<resonance>[:<strength>]` kindles it for everyone here who has it in
+  their aura (#5618). Typed in `integration_tests/test_kindled_dig_deep_and_rally_journeys.py` and
+  `test_primal_moments_journeys.py`.
 - **`gm_props.py`**: `CmdStage` (`stage`, #2503) — the GM's mid-scene improv, a
   `DispatchCommand` over `StagePropAction`/`StagePropertyAction`
   (`actions/definitions/gm_props.py`): `stage prop <item template name>` materializes a

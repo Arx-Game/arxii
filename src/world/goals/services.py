@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 from django.utils import timezone
 
+from world.covenants.perks.constants import Situation
 from world.goals.constants import (
     DEFAULT_APPLICATIONS_PER_DAY,
     DEFAULT_GOAL_POINT_LIMIT,
@@ -394,11 +395,14 @@ def complete_goal(goal: CharacterGoal) -> GoalCompletion:
     ``completed_at`` on the character's other goals, and a completed goal can be neither
     edited nor deleted, so a month pays once.
 
+    Completing a goal is a moment (#5618): it kindles her victory where she is.
+
     Raises:
         GoalError: the goal is not active.
     """
     from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
     from world.magic.services.gain import account_for_sheet  # noqa: PLC0415
+    from world.magic.services.kindling_moments import kindle_situation  # noqa: PLC0415
     from world.progression.services.awards import award_xp  # noqa: PLC0415
     from world.quirks.models import QuirkConfig  # noqa: PLC0415
 
@@ -442,6 +446,8 @@ def complete_goal(goal: CharacterGoal) -> GoalCompletion:
             )
             xp_awarded = completion_xp
 
+    # Outside the transaction, so only a goal that became completed is a moment.
+    kindle_situation([sheet], Situation.GOAL_COMPLETED)
     return GoalCompletion(goal=goal, xp_awarded=xp_awarded)
 
 

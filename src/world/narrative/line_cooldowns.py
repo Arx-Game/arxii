@@ -30,6 +30,10 @@ finishes. The limit is each character's own; the room's record never names a sec
 A feeling a character's player declared with no reason (a free feeling, #5614) is kept the same
 way under :func:`free_feeling_key`, in the room she said it in, and forgotten when the scene
 finishes. It holds no text she wrote. :meth:`LineCooldowns.waiting` lists them.
+
+A character's failed roll about one of her goals or quirks (#5618) is kept the same way under
+:func:`failed_try_key`, in the room she rolled in, so that her next try there is known to be
+another try. It is her own and that entry's, and the scene's end forgets it.
 """
 
 from __future__ import annotations
@@ -80,6 +84,20 @@ FREE_FEELING_MINUTES = STUDIED_FINDING_MINUTES
 def free_feeling_key(sheet_pk: int, mood_pk: int) -> tuple[str, int, int]:
     """The key one character's free feeling (a mood word said with no reason) waits under."""
     return (FREE_FEELING, sheet_pk, mood_pk)
+
+
+#: The kind of key a failed try at a goal or a quirk waits under (#5618).
+FAILED_TRY = "failed_try"
+#: How long a failed try is remembered in a room when no scene ends it first.
+FAILED_TRY_MINUTES = STUDIED_FINDING_MINUTES
+
+
+def failed_try_key(sheet_pk: int, kind: str, entry_pk: int) -> tuple[str, int, str, int]:
+    """The key one character's failed roll about one entry waits under in a room.
+
+    ``kind`` is ``"goal"`` or ``"quirk"``.
+    """
+    return (FAILED_TRY, sheet_pk, kind, entry_pk)
 
 
 def scar_bearer_key(character_pk: int) -> tuple[str, int]:

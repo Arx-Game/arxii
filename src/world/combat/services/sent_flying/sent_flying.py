@@ -105,6 +105,11 @@ def _trigger_sent_flying(
     from world.combat.sent_flying_content import SENT_FLYING_CONDITION_NAME  # noqa: PLC0415
     from world.conditions.models import ConditionTemplate  # noqa: PLC0415
     from world.conditions.services import apply_condition  # noqa: PLC0415
+    from world.covenants.perks.constants import Situation  # noqa: PLC0415
+    from world.magic.services.kindling_moments import (  # noqa: PLC0415
+        kindle_situation,
+        sheets_in_fight,
+    )
 
     character = participant.character_sheet.character
     try:
@@ -118,6 +123,8 @@ def _trigger_sent_flying(
     participant.sent_flying_damage = damage
     participant.save(update_fields=["sent_flying_damage"])
     _broadcast_sent_flying_launch(participant)
+    # #5618: everyone in the fight was just told.
+    kindle_situation(sheets_in_fight(participant.encounter), Situation.SOMEONE_SENT_FLYING)
 
     catcher = _try_catch_sent_flying(participant)
     if catcher is None:

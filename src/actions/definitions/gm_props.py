@@ -32,7 +32,7 @@ from actions.errors import (
     RefusalReason,
 )
 from actions.inputs.kinds import InputKind, Pair, PairValue, Record, Target
-from actions.inputs.shapes import NamedRow, Present, Shape, best_named
+from actions.inputs.shapes import NamedRow, Present, Shape, best_named, perceives
 from actions.kwarg_parsing import id_kwarg
 from actions.prerequisites import Prerequisite
 from actions.types import ActionResult, PersonInput, TargetType
@@ -330,25 +330,65 @@ class KindledStrength(Shape):
         return None if rank is None else KindledStrengthTier.objects.filter(rank=rank).first()
 
 
-def _held_by(target: object) -> QuerySet[Resonance]:
-    """The resonances the character a ``Present`` value stands for holds."""
-    return Resonance.objects.filter(character_resonances__character_sheet_id=_object_of(target).pk)
+def _everyone_here(actor: ObjectDB) -> list[int]:  # noqa: OBJECTDB_PARAM - the acting GM
+    """The sheet pks "everyone here" means: every played character in the GM's room, hidden or
+    not, except the acting GM's own."""
+    from world.roster.services.npc_lending import played_sheets_in_room  # noqa: PLC0415
+
+    return [sheet.pk for sheet in played_sheets_in_room(actor.location) if sheet.pk != actor.pk]
+
+
+def _sheet_ids(actor: ObjectDB, target: object) -> list[int]:  # noqa: OBJECTDB_PARAM - the GM
+    """Whose resonances the acting GM may be shown: the one character ``target`` stands for, or
+    everyone here when it is the room or left out, less anyone the GM does not perceive.
+
+    The list is what the GM reads and what a refusal names, so a hidden character adds nothing
+    to it. The kindling for everyone here reads ``_everyone_here``, hidden ones included.
+    """
+    found = None if target is None else _object_of(target)
+    if found is None or (actor.location is not None and found.pk == actor.location.pk):
+        sheet_ids = _everyone_here(actor)
+    else:
+        sheet_ids = [found.pk]
+    if actor.location is None:
+        return []
+    seen = {
+        each.pk for each in actor.location.contents if each.pk == actor.pk or perceives(actor, each)
+    }
+    return [pk for pk in sheet_ids if pk in seen]
+
+
+def _held_by(sheet_ids: list[int]) -> QuerySet[Resonance]:
+    """The resonances any of these characters holds, each once, in the resonance model's order."""
+    return (
+        Resonance.objects.filter(character_resonances__character_sheet_id__in=sheet_ids)
+        .order_by("affinity__pk", "name")
+        .distinct()
+    )
 
 
 @dataclass(frozen=True)
 class ResonanceHeldByTarget(Shape):
-    """A resonance the character named before it in the line holds, by name or number."""
+    """A resonance held by whom the line aims at, by name or number: the character named
+    before it, or anyone here the GM perceives for the room or no target.
 
-    def _rows(self, bound: dict[str, Any]) -> list[Resonance]:
-        target = bound.get("target")
-        return [] if target is None else list(_held_by(target).distinct())
+    Inputs are bound before the GM gate runs, so for anyone who may not kindle here every
+    resonance passes. The gate then refuses them with one line, whoever holds what.
+    """
+
+    def _rows(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Resonance]:
+        if not _account_can_gm_room(actor, resolve_account_or_none(actor)):
+            return list(Resonance.objects.all())
+        return list(_held_by(_sheet_ids(actor, bound.get("target"))))
 
     def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
-        return isinstance(value, Resonance) and any(row.pk == value.pk for row in self._rows(bound))
+        return isinstance(value, Resonance) and any(
+            row.pk == value.pk for row in self._rows(actor, bound)
+        )
 
     def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
         typed = text.strip().lstrip("#")
-        rows = self._rows(bound)
+        rows = self._rows(actor, bound)
         if typed.isascii() and typed.isdigit():
             by_number = [row for row in rows if row.pk == int(typed)]
             if by_number:
@@ -356,7 +396,7 @@ class ResonanceHeldByTarget(Shape):
         return best_named(text, rows, lambda each: [each.name])
 
     def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
-        return self._rows(bound)
+        return self._rows(actor, bound)
 
     def lookup_id(self, actor: ObjectDB, raw_id: object, suffix: str = "id") -> object | None:
         pk = id_kwarg(raw_id)
@@ -366,6 +406,10 @@ class ResonanceHeldByTarget(Shape):
 @dataclass
 class KindleResonanceAction(Action):
     """GM improv (#5124): "is her Fury kindled?" "Yes." Kindles it for the rest of the scene.
+
+    With no target, or the room (#5618), it kindles for everyone here: every played character
+    in the room who holds the resonance, except the acting GM's own. That only raises, so a
+    stronger GM kindling stays, and the reply names nobody and gives no count.
 
     Writes a GM ``Kindling`` for the character, resonance and the room's active scene at a
     strength the GM picks (a strength's name or its rank; the weakest when none is named).
@@ -381,7 +425,7 @@ class KindleResonanceAction(Action):
     target_type: TargetType = TargetType.SINGLE
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "target": Target(Present()),
+        "target": Target(Present(room=True), optional=True),
         # The Stage tab sends the two as ``resonance`` and ``strength`` beside ``target_id``.
         "kindle": Pair(
             Record(ResonanceHeldByTarget(), kwarg_for_web="resonance_id", text_keys=("resonance",)),
@@ -402,9 +446,11 @@ class KindleResonanceAction(Action):
         scene = get_active_scene(actor.location) if actor.location is not None else None
         if scene is None:
             return _cannot_now(RefusalReason.NO_SCENE)
-        target = _object_of(kwargs["target"])
-        sheet = CharacterSheet.objects.filter(pk=target.pk).first()
-        if sheet is None or target is actor.location:
+        named = kwargs.get("target")
+        target = actor.location if named is None else _object_of(named)
+        for_everyone = target.pk == actor.location.pk
+        sheet = None if for_everyone else CharacterSheet.objects.filter(pk=target.pk).first()
+        if sheet is None and not for_everyone:
             return ActionResult(success=False, message=TARGET_INVALID_MESSAGE)
         picked: PairValue = kwargs["kindle"]
         resonance = picked.first
@@ -412,21 +458,46 @@ class KindleResonanceAction(Action):
         if tier is None:
             return ActionResult(success=False, message=TARGET_INVALID_MESSAGE)
         gm_sheet = CharacterSheet.objects.filter(pk=actor.pk).first()
-        kindle_by_gm(sheet=sheet, resonance=resonance, tier=tier, scene=scene, gm=gm_sheet)
+        data = {"resonance_id": resonance.pk, "strength": tier.rank}
+        if sheet is None:
+            holders = CharacterSheet.objects.filter(
+                pk__in=_everyone_here(actor), resonances__resonance=resonance
+            )
+            kindle_by_gm(
+                sheets=holders,
+                resonance=resonance,
+                tier=tier,
+                scene=scene,
+                gm=gm_sheet,
+                raise_only=True,
+            )
+            return ActionResult(
+                success=True,
+                message=(
+                    f"{resonance.name} is kindled, {tier.name.lower()}, for everyone here "
+                    "who has it in their aura."
+                ),
+                data=data,
+            )
+        kindle_by_gm(sheets=[sheet], resonance=resonance, tier=tier, scene=scene, gm=gm_sheet)
         shown = (
             shown_names(gm_sheet, [sheet.pk]).get(sheet.pk) if gm_sheet is not None else None
         ) or target.db_key
         return ActionResult(
             success=True,
             message=f"{shown}'s {resonance.name} is kindled, {tier.name.lower()}, for this scene.",
-            data={"resonance_id": resonance.pk, "strength": tier.rank},
+            data=data,
         )
 
 
 @dataclass
 class GMListKindlingAction(Action):
     """The GM Stage tab's Kindle list (#5124): the strengths staff named, the resonances the
-    chosen character holds, and what the GM has kindled for this scene."""
+    chosen character holds, and what the GM has kindled for this scene.
+
+    With no target, or the room (#5618), the resonances are those anyone here the GM perceives
+    holds, names only, and ``kindled`` is empty: it describes one character.
+    """
 
     key: str = "gm_list_kindling"
     name: str = "List Kindling"
@@ -440,19 +511,21 @@ class GMListKindlingAction(Action):
     def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
         from world.magic.constants import KindlingSource  # noqa: PLC0415
         from world.magic.models import KindledStrengthTier, Kindling  # noqa: PLC0415
-        from world.magic.services.kindling import held_resonance_names  # noqa: PLC0415
         from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
         scene = get_active_scene(actor.location) if actor.location is not None else None
         target = _resolve_target_obj(actor, kwargs)
-        if target is None or target is actor.location:
+        if target is None:
             return ActionResult(success=False, message=TARGET_INVALID_MESSAGE)
-        sheet_id = target.pk
+        one_id = None if target is actor.location else target.pk
+        # A web id can name someone hidden; it reads like an id nobody has.
+        if one_id is not None and one_id != actor.pk and not perceives(actor, target):
+            return ActionResult(success=False, message=TARGET_INVALID_MESSAGE)
         strengths = [
             {"rank": tier.rank, "name": tier.name}
             for tier in KindledStrengthTier.objects.order_by("rank")
         ]
-        held = held_resonance_names([sheet_id]).get(sheet_id, [])
+        held = _held_by(_sheet_ids(actor, target))
         kindled = (
             [
                 {
@@ -461,10 +534,10 @@ class GMListKindlingAction(Action):
                     "by_viewer": row.kindled_by_id == actor.pk,
                 }
                 for row in Kindling.objects.filter(
-                    scene=scene, source=KindlingSource.GM, character_sheet_id=sheet_id
+                    scene=scene, source=KindlingSource.GM, character_sheet_id=one_id
                 )
             ]
-            if scene is not None
+            if scene is not None and one_id is not None
             else []
         )
         return ActionResult(
@@ -472,7 +545,7 @@ class GMListKindlingAction(Action):
             message="Strengths: " + ", ".join(row["name"] for row in strengths),
             data={
                 "strengths": strengths,
-                "resonances": [{"id": pk, "name": name} for pk, name in held],
+                "resonances": [{"id": row.pk, "name": row.name} for row in held],
                 "kindled": kindled,
             },
         )

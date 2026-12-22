@@ -41,7 +41,11 @@ from collections import Counter
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from world.covenants.perks.constants import Situation, SituationOriginSide
+from world.covenants.perks.constants import (
+    MOMENT_SITUATIONS,
+    Situation,
+    SituationOriginSide,
+)
 from world.covenants.perks.context import SituationContext, SituationParams
 from world.magic.services.entity_affinity import entity_affinity
 
@@ -1889,8 +1893,11 @@ def place_charged(ctx: SituationContext, params: SituationParams) -> bool:
     return _kindling_holds(Situation.PLACE_CHARGED, ctx, params)
 
 
-@register(Situation.ROLL_AT_LONG_ODDS)
-def roll_at_long_odds(ctx: SituationContext, params: SituationParams) -> bool:  # noqa: ARG001
-    """Never holds here (#5614): a roll at long odds is read as the roll lands, by
-    ``kindle_long_odds``, and is not a state to be found from the scene."""
+def clear_moment(ctx: SituationContext, params: SituationParams) -> bool:  # noqa: ARG001
+    """Never holds here (#5614, #5618): a moment is read as it happens, by
+    ``kindle_situation``, and is not a state to be found from the scene."""
     return False
+
+
+for _moment in MOMENT_SITUATIONS:
+    register(_moment)(clear_moment)

@@ -32,8 +32,10 @@ from world.combat.morale import (
     tier_morale_map,
 )
 from world.combat.types import SpectacleResult, SpectacleShift
+from world.covenants.perks.constants import Situation
 from world.gm.prompt_services import scene_gm_accounts
 from world.magic.audere import audere_check_level_bonus
+from world.magic.services.kindling_moments import kindle_situation, sheets_who_noticed_in_fight
 from world.progression.services.skill_development import get_character_path_level
 from world.scenes.services import active_persona_for_sheet
 
@@ -43,6 +45,7 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.combat.models import CombatEncounter, CombatOpponent
     from world.magic.models.techniques import Technique
+    from world.magic.services.cast_observation import CastAudience
 
 
 def raw_hit(*, config: SpectacleConfig, kind: str, success_level: int) -> int:
@@ -289,11 +292,17 @@ def apply_spectacle(  # noqa: PLR0913 - keyword-only public contract
     success_level: int = 0,
     technique: Technique | None = None,
     witnesses: list[CombatOpponent] | None = None,
+    audience: CastAudience | None = None,
 ) -> SpectacleResult:
     """Shake each witness once per caster and move; hearten allies; build the lines (#4147).
 
     Never broadcasts: the caller delivers ``result.lines`` on its own channel.
+
+    The display also kindles those who saw it (#5618), whether or not it moved anybody's
+    morale. ``audience`` is who perceived the cast that earned it; ``None``, for a display
+    with no cast, is everyone in the fight.
     """
+    kindle_situation(sheets_who_noticed_in_fight(encounter, audience), Situation.GREAT_DISPLAY)
     config = SpectacleConfig.load()
     caster_level = get_character_path_level(caster_sheet.character) + audere_check_level_bonus(
         caster_sheet.character
@@ -375,17 +384,29 @@ def encounter_for_character(character: ObjectDB) -> CombatEncounter | None:  # n
     return source if isinstance(source, CombatEncounter) else None
 
 
-def deliver_spectacle(encounter: CombatEncounter, result: SpectacleResult) -> None:
+def deliver_spectacle(
+    encounter: CombatEncounter,
+    result: SpectacleResult,
+    *,
+    audience: CastAudience | None = None,
+) -> None:
     """Post a spectacle's lines to the encounter room, web and telnet, once committed.
 
     The post waits for the surrounding transaction: the client refetches the encounter on
     the payload and would read pre-commit morale, and a rolled-back round must not have
     announced a shift that never happened.
+
+    ``audience`` is who perceived the cast that earned the display. The lines name the caster,
+    so for a concealed cast they reach ``audience.full`` alone (#5618). ``None``, for a
+    display with no cast, posts to the room.
     """
     from world.combat.interaction_services import broadcast_action_outcome  # noqa: PLC0415
+    from world.magic.services.cast_observation import attributed_only  # noqa: PLC0415
+
+    audience = attributed_only(audience)
 
     def _post() -> None:
         for line in result.lines:
-            broadcast_action_outcome(encounter=encounter, narration=line)
+            broadcast_action_outcome(encounter=encounter, narration=line, audience=audience)
 
     transaction.on_commit(_post, robust=True)

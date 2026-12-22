@@ -957,6 +957,8 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
         location=scene.room,
         scene=scene,
     )
+    # #5618: a spectacle reaches those who noticed the cast, resolved above.
+    _kindle_scene_cast_spectacle(result, audience, scene.room or character.location)
     # #3771: after the pose, which was registered to go out on commit first.
     tell_deferred_place_resists(character, result.technique_result)
 
@@ -991,6 +993,27 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
     )
 
     return result, power_ledger, pose
+
+
+def _kindle_scene_cast_spectacle(
+    result: EnhancedSceneActionResult,
+    audience: CastAudience,
+    room: ObjectDB | None,  # noqa: OBJECTDB_PARAM - the room the pose is heard in
+) -> None:
+    """A botch, a critical against the odds or magic got away: those who noticed the cast
+    are kindled (#5618)."""
+    from world.magic.services.kindling_moments import (  # noqa: PLC0415
+        kindle_cast_spectacle,
+        sheets_who_noticed,
+    )
+
+    main_result = result.action_resolution.main_result
+    technique_result = result.technique_result
+    kindle_cast_spectacle(
+        partial(sheets_who_noticed, audience, room),
+        main_result.check_result if main_result is not None else None,
+        was_mishap=technique_result is not None and technique_result.was_mishap,
+    )
 
 
 def _resolve_hostile_accepted_cast(

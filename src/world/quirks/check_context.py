@@ -15,6 +15,20 @@ reverie on it (ruling 35). Every roll path calls the same pair:
 
 A roll with no context calls neither, and behaves exactly as it did before.
 
+A tagged roll is also a moment that kindles a resonance (#5618), for the roller alone and
+only where she holds a resonance with a row for it (``kindle_situation``):
+
+* **A roll about a goal** (victory) is kindled as the context opens, so a cast already has
+  the power of it. A success raises it to what the result gives, a partial success leaves it,
+  and a failure takes back what this try lit and nothing earned before (ruling 32).
+* **Another try** (determination): a try that follows a failed roll about the same goal or
+  quirk in this room kindles as it opens and stays whatever the result. The failure itself
+  kindles nothing. The room remembers the failure in memory (``LineCooldowns``), per character
+  and per entry, until a success at that entry or the end of the scene.
+* **A like** (joy) is kindled only by a success.
+
+A stopped roll takes back everything opening it lit, and is not remembered as a failure.
+
 The day's budget of goal bonuses is counted from use, never from a ``TaggedCheck`` (the
 owner's ruling of 2026-12-06): ``world.goals.services.use_goal_bonus`` counts one as the
 context opens, whether or not the scene stores anything, and ``release_check_context``
@@ -38,9 +52,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from django.db import transaction
+from django.utils import timezone
 
 from actions.constants import ActionCategory
 from world.checks.constants import FAILURE_TIER_MAX_LEVEL, SUCCESS_TIER_MIN_LEVEL
+from world.covenants.perks.constants import Situation
 from world.goals.constants import GoalStatus
 from world.mechanics.constants import (
     CRASHOUT_CATEGORY_NAME,
@@ -50,6 +66,7 @@ from world.mechanics.constants import (
     TAGGED_CHECK_TIER_STRUGGLE_TARGET_NAME,
 )
 from world.mechanics.levers import lever_total, scale_by_percent
+from world.narrative.line_cooldowns import FAILED_TRY_MINUTES, failed_try_key
 from world.quirks.constants import CRASHOUT_LINE, CRASHOUT_POOL_WORDS, QuirkKind, QuirkStatus
 from world.quirks.models import Quirk, QuirkConfig, StoredCheckContext, TaggedCheck
 from world.quirks.services import earn_reverie, return_reverie, spend_reverie
@@ -67,6 +84,7 @@ if TYPE_CHECKING:
     from world.conditions.models import ConditionTemplate
     from world.goals.models import CharacterGoal
     from world.magic.models import RecordedAct
+    from world.narrative.line_cooldowns import LineCooldowns
     from world.scenes.action_models import SceneActionRequest
     from world.scenes.models import Interaction
 
@@ -206,6 +224,26 @@ def _act_recorded_since(opened: OpenedCheckContext) -> RecordedAct | None:
     )
 
 
+def _entry_keys(
+    sheet: CharacterSheet, goal: CharacterGoal | None, quirk: Quirk | None
+) -> list[tuple[str, int, str, int]]:
+    """The key each tagged entry's failed try waits under in a room (#5618)."""
+    return [
+        failed_try_key(sheet.pk, kind, entry.pk)
+        for kind, entry in (("goal", goal), ("quirk", quirk))
+        if entry is not None
+    ]
+
+
+def _room_cooldowns(sheet: CharacterSheet) -> LineCooldowns | None:
+    """The in-memory record of the room ``sheet``'s character is in, or None."""
+    character = sheet.character
+    room = character.location if character is not None else None
+    if room is None or not hasattr(room, "line_cooldowns"):
+        return None
+    return room.line_cooldowns
+
+
 def open_check_context(
     sheet: CharacterSheet,
     context: CheckContext,
@@ -227,11 +265,23 @@ def open_check_context(
     - A like or a struggle moves the difficulty one band for each tier of its lever.
     - A reverie is taken now, when the roll happens. If the character holds none the roll
       goes ahead without the lift, and the record says no reverie was spent.
+    - Kindles (#5618), before the roll so that the roll's own power has it: another try
+      first, when a tagged entry's failure is remembered here, then the goal. What changed
+      is kept on the result for the settle or the release.
 
     Raises:
         QuirkError: the goal or the quirk is not the roller's own, or is not active.
     """
+    from world.magic.services.kindling_moments import kindle_situation  # noqa: PLC0415
+
     validate_check_context(sheet, context)
+    cooldowns = _room_cooldowns(sheet)
+    now = timezone.now()
+    is_another_try = cooldowns is not None and any(
+        cooldowns.is_waiting(key, now) for key in _entry_keys(sheet, context.goal, context.quirk)
+    )
+    try_again = kindle_situation([sheet], Situation.TRIED_AGAIN) if is_another_try else []
+    goal_lit = kindle_situation([sheet], Situation.GOAL_ROLL) if context.goal else []
     return OpenedCheckContext(
         sheet=sheet,
         check_type=check_type,
@@ -242,6 +292,9 @@ def open_check_context(
         reverie_requested=context.spend_reverie,
         reverie_spent=context.spend_reverie and spend_reverie(sheet),
         last_recorded_act_id=_newest_recorded_act_id(sheet),
+        is_another_try=is_another_try,
+        try_again_moments=tuple(try_again),
+        goal_moments=tuple(goal_lit),
     )
 
 
@@ -468,6 +521,40 @@ def _unsaved_tagged_check(  # noqa: PLR0913 - the settle call's own arguments, p
     )
 
 
+def _settle_moments(opened: OpenedCheckContext, check_result: CheckResult) -> None:
+    """What the roll's final result does to the moments of its tags (#5618).
+
+    The strength of a moment raised here comes from the roll. The failure or success is
+    remembered last, so a settle that raises on the way remembers nothing.
+    """
+    from world.magic.services.kindling_moments import (  # noqa: PLC0415
+        kindle_situation,
+        take_back_moments,
+    )
+
+    sheet = opened.sheet
+    outcome = check_result.outcome
+    level = check_result.success_level
+    if level <= FAILURE_TIER_MAX_LEVEL:
+        take_back_moments(opened.goal_moments)
+    elif level >= SUCCESS_TIER_MIN_LEVEL:
+        if opened.goal is not None:
+            kindle_situation([sheet], Situation.GOAL_ROLL, outcome=outcome)
+        if opened.quirk is not None and opened.quirk.kind == QuirkKind.LIKE:
+            kindle_situation([sheet], Situation.LIKE_SUCCEEDED, outcome=outcome)
+    if opened.is_another_try:
+        kindle_situation([sheet], Situation.TRIED_AGAIN, outcome=outcome)
+
+    cooldowns = _room_cooldowns(sheet)
+    if cooldowns is None:
+        return
+    for key in _entry_keys(sheet, opened.goal, opened.quirk):
+        if level <= FAILURE_TIER_MAX_LEVEL:
+            cooldowns.start(key, timezone.now(), FAILED_TRY_MINUTES)
+        elif level >= SUCCESS_TIER_MIN_LEVEL:
+            cooldowns.forget(key)
+
+
 def settle_check_context(  # noqa: PLR0913 - one keyword per thing a roll path may hold
     opened: OpenedCheckContext,
     check_result: CheckResult,
@@ -496,6 +583,10 @@ def settle_check_context(  # noqa: PLR0913 - one keyword per thing a roll path m
       better (rulings 28, 38 and 40). A goal earns from written progress, never here.
     - Calls ``run_crashout`` when the roll was tagged and the final result is Failure or
       worse.
+    - Settles the moments of a tagged roll (#5618, ``_settle_moments``), in an ephemeral
+      scene too: a failure takes back what the goal lit, a success raises the goal's and
+      kindles a like's, and another try's is raised whatever the result. A Partial Success
+      does none of the first two and leaves the remembered failures as they were.
 
     Returns:
         The row written, or None when nothing was stored.
@@ -520,6 +611,8 @@ def settle_check_context(  # noqa: PLR0913 - one keyword per thing a roll path m
         earn_reverie(sheet, opened.quirk.kind)
     if opened.is_tagged and level <= FAILURE_TIER_MAX_LEVEL:
         run_crashout(sheet, tagged_check, check_result)
+    if opened.is_tagged:
+        _settle_moments(opened, check_result)
     return None if unstored else tagged_check
 
 
@@ -727,10 +820,16 @@ def release_check_context(
 
     A reverie is taken and a goal's bonus is used when the roll happens, so a roll that
     does not happen takes and uses none: the reverie goes back, and so does the use of the
-    day's goal bonus. Nothing else was written by the open. When a stored action is given,
-    the context goes back onto it for the action's next roll.
+    day's goal bonus. What the open kindled is taken back too (#5618), and no failure is
+    remembered. When a stored action is given, the context goes back onto it for the
+    action's next roll.
     """
     from world.goals.services import return_goal_bonus_use  # noqa: PLC0415
+    from world.magic.services.kindling_moments import take_back_moments  # noqa: PLC0415
+
+    # Newest first: the goal's was kindled after the other try's.
+    take_back_moments(opened.goal_moments)
+    take_back_moments(opened.try_again_moments)
 
     if opened.reverie_spent:
         return_reverie(opened.sheet)

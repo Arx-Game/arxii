@@ -22,7 +22,7 @@ on the self-cast benign path), so no @tag("postgres") is needed.
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import TestCase
 from evennia import create_object
@@ -31,6 +31,7 @@ from evennia.utils.idmapper import models as idmapper_models
 from actions.factories import ActionTemplateFactory
 from commands.combat import CmdDeclareTechnique
 from flows.constants import EventName
+from world.checks.test_helpers import recordable_check_double
 from world.magic.factories import BinaryEffectTypeFactory, CharacterAnimaFactory, TechniqueFactory
 from world.scenes.constants import InteractionMode
 from world.scenes.factories import PersonaFactory, SceneFactory
@@ -94,7 +95,7 @@ class NoncombatCastTelnetE2ETests(TestCase):
 
         self._check_patcher = patch(
             "actions.services.perform_check",
-            return_value=MagicMock(
+            return_value=recordable_check_double(
                 success_level=2,
                 outcome=None,
                 outcome_name="Success",

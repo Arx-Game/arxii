@@ -219,7 +219,13 @@ class Situation(models.TextChoices):
       (#3771).
     - ``ROLL_AT_LONG_ODDS`` - a roll the holder made had a chance of success at or under the
       row's ``threshold_percent`` (#5614). Kindling only, and read as the roll lands
-      (``kindle_long_odds``), never by an evaluator, so it holds nowhere else.
+      (``kindle_situation``), never by an evaluator, so it holds nowhere else.
+
+    The rest are the other clear moments (#5618), each named by its label. They are kindling
+    only and read as the moment happens (``kindle_situation``), never by an evaluator. Staff
+    read the label; a player reads the words in ``MOMENTS_BY_WHAT_KINDLED``.
+    ``UNLIKELY_CRITICAL`` counts when the chance was at or under the row's
+    ``threshold_percent``.
     """
 
     AT_RANGE = "at_range", "At Range"
@@ -275,6 +281,63 @@ class Situation(models.TextChoices):
     WOUND_SOURCE_AFFINITY = "wound_source_affinity", "The wound's source affinity is"
     PLACE_CHARGED = "place_charged", "A place charged with it"
     ROLL_AT_LONG_ODDS = "roll_at_long_odds", "A roll at long odds"
+    WEAKNESS_FOUND = "weakness_found", "An enemy's weakness was found"
+    INSIGHT_IN_FIGHT = "insight_in_fight", "An Insight came in a fight"
+    FOE_SIZED_UP = "foe_sized_up", "A foe was sized up by a vow"
+    GROUP_READ = "group_read", "A group was read in a standoff"
+    HIDDEN_CONDITION_FOUND = "hidden_condition_found", "A hidden condition was found"
+    MASKED_FACE_NAMED = "masked_face_named", "A masked face was given a name"
+    CLUE_FOUND = "clue_found", "A clue was found"
+    SECRET_LEARNED = "secret_learned", "A secret or a codex entry was learned"
+    GREAT_DISPLAY = "great_display", "A great display"
+    EXTREME_BOTCH = "extreme_botch", "An extreme botch"
+    UNLIKELY_CRITICAL = "unlikely_critical", "A critical success against the odds"
+    MAGIC_GOT_AWAY = "magic_got_away", "Magic got away from its caster"
+    SOMEONE_SENT_FLYING = "someone_sent_flying", "Someone was sent flying"
+    VISION_CAME = "vision_came", "A vision came"
+    GOAL_ROLL = "goal_roll", "A roll about a goal"
+    GOAL_COMPLETED = "goal_completed", "A goal was completed"
+    LIKE_SUCCEEDED = "like_succeeded", "Success at something liked"
+    TRIED_AGAIN = "tried_again", "Another try after a failure"
+    DUG_DEEP = "dug_deep", "Digging deep"
+
+
+#: The clear moments (#5614, #5618), under what kindled the resonance in the words a player
+#: reads: "Your Medita is kindled by an insight". Each is read as it happens and kindles a stored
+#: ``Kindling``, never found from the scene. The one list of them.
+MOMENTS_BY_WHAT_KINDLED: dict[str, tuple[Situation, ...]] = {
+    "daring": (Situation.ROLL_AT_LONG_ODDS,),
+    "an insight": (
+        Situation.WEAKNESS_FOUND,
+        Situation.INSIGHT_IN_FIGHT,
+        Situation.FOE_SIZED_UP,
+        Situation.GROUP_READ,
+        Situation.HIDDEN_CONDITION_FOUND,
+        Situation.MASKED_FACE_NAMED,
+        Situation.CLUE_FOUND,
+        Situation.SECRET_LEARNED,
+    ),
+    "a spectacle": (
+        Situation.GREAT_DISPLAY,
+        Situation.EXTREME_BOTCH,
+        Situation.UNLIKELY_CRITICAL,
+        Situation.MAGIC_GOT_AWAY,
+        Situation.SOMEONE_SENT_FLYING,
+        Situation.VISION_CAME,
+    ),
+    "a goal": (Situation.GOAL_ROLL, Situation.GOAL_COMPLETED),
+    "joy": (Situation.LIKE_SUCCEEDED,),
+    "determination": (Situation.TRIED_AGAIN, Situation.DUG_DEEP),
+}
+
+#: What kindled the resonance, by moment.
+MOMENT_KINDLED_BY: dict[str, str] = {
+    situation: what
+    for what, situations in MOMENTS_BY_WHAT_KINDLED.items()
+    for situation in situations
+}
+
+MOMENT_SITUATIONS: frozenset[str] = frozenset(MOMENT_KINDLED_BY)
 
 
 class PerkEffectKind(models.TextChoices):
@@ -386,6 +449,13 @@ class SituationParamSpec:
     required: frozenset[str] = frozenset()
 
 
+#: A moment that counts only for a roll whose chance was at or under a percent.
+_ODDS_PARAM_SPEC = SituationParamSpec(
+    allowed=frozenset({"threshold_percent"}),
+    required=frozenset({"threshold_percent"}),
+)
+
+
 #: Per-situation parameter contract. A situation absent here reads NO params;
 #: clean() rejects any authored param it does not read, both directions.
 SITUATION_PARAM_SPECS: dict[str, SituationParamSpec] = {
@@ -433,21 +503,20 @@ SITUATION_PARAM_SPECS: dict[str, SituationParamSpec] = {
     ),
     # The affinity comes from the resonance being kindled, so no row authors one (#3771).
     Situation.PLACE_CHARGED: SituationParamSpec(allowed=frozenset()),
+    # A moment reads no params (#5618), except the two that count only at small odds.
+    **{moment: SituationParamSpec(allowed=frozenset()) for moment in MOMENT_SITUATIONS},
     # The chance of success at or under which a roll counts (#5614).
-    Situation.ROLL_AT_LONG_ODDS: SituationParamSpec(
-        allowed=frozenset({"threshold_percent"}),
-        required=frozenset({"threshold_percent"}),
-    ),
+    Situation.ROLL_AT_LONG_ODDS: _ODDS_PARAM_SPEC,
+    # The chance of a critical success at or under which one counts (#5618).
+    Situation.UNLIKELY_CRITICAL: _ODDS_PARAM_SPEC,
 }
 
 
 #: Situations only a kindling row can use (#3771). ``PLACE_CHARGED`` takes its affinity from
 #: the resonance being kindled, so on a vow perk, rung or added effect it never holds, and
-#: those admin forms do not offer it. ``ROLL_AT_LONG_ODDS`` (#5614) is read as a roll lands,
+#: those admin forms do not offer it. A moment (``MOMENT_SITUATIONS``) is read as it happens,
 #: so it holds nowhere else.
-KINDLING_ONLY_SITUATIONS: frozenset[str] = frozenset(
-    {Situation.PLACE_CHARGED, Situation.ROLL_AT_LONG_ODDS}
-)
+KINDLING_ONLY_SITUATIONS: frozenset[str] = MOMENT_SITUATIONS | {Situation.PLACE_CHARGED}
 
 
 #: Which ``TechniqueFunction`` casts can CREATE each DB-state ``Situation`` (#2640,

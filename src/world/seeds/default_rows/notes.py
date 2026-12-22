@@ -6,6 +6,10 @@ from __future__ import annotations
 #: rows to something has no entry.
 GROUP_NOTES: dict[str, str] = {
     "Kindling": "More situations in play set a character's resonances alight.",
+    "Moment kindling": (
+        "Clear moments, such as a clue found or a goal completed, kindle a Primal resonance by "
+        "themselves."
+    ),
     "Thread perk points": "Every thread gets perk points for its level.",
     "Combat skills": "Ranged, thrown and unarmed attacks add their own skill to the roll.",
     "Sineating": "A Sineater rolls to eat another character's corruption.",

@@ -200,6 +200,7 @@ def _write_scene_line(  # noqa: PLR0913 - one argument per part of the stored ro
     active scene, no persona or no row.
     """
     from actions.definitions.scene_checks import roll_recorder  # noqa: PLC0415
+    from world.magic.services.kindling_moments import kindle_room_roll  # noqa: PLC0415
     from world.mechanics.reactions import tell_room_non_web  # noqa: PLC0415
     from world.scenes.constants import InteractionMode  # noqa: PLC0415
     from world.scenes.interaction_services import (  # noqa: PLC0415
@@ -231,6 +232,7 @@ def _write_scene_line(  # noqa: PLR0913 - one argument per part of the stored ro
     )
     if interaction is None:
         tell_room_non_web(room, [line])
+        kindle_room_roll(room, check_result)
         return None, True
     transaction.on_commit(lambda: send_outcome_text_to_non_web(interaction, location=room))
     return interaction, False

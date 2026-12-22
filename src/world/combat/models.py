@@ -5431,6 +5431,14 @@ class PendingSelection(SharedMemoryModel):
         related_name="pending_selections",
         help_text="The boss opponent this selection targets (weakness reading).",
     )
+    round_action = models.ForeignKey(
+        "arxii.CombatRoundAction",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="The round action whose cast offered this choice; its log row says who saw.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     resolved_at = models.DateTimeField(null=True, blank=True)
 

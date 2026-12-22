@@ -1304,6 +1304,12 @@ class ARollAtLongOddsKindlesTheResonanceItReaches(_Attested):
         self.assertEqual(kindled["Fury"]["strength_name"], "Strong")
         self.assertEqual(kindled["Fury"]["reasons"], ["A long shot"])
 
+        # Staff delete the row while the kindling is live: the panel still answers (#5618).
+        with self.captureOnCommitCallbacks(execute=True):
+            KindlingSituation.objects.get(resonance=self.fury).delete()
+
+        self.assertEqual(self.kindled(self.daven)["Fury"]["reasons"], ["Your Fury is kindled"])
+
 
 MOOD_CHOICES = "/api/magic/mood-choices/"
 SEETHING_TEXT = "Anger held in and kept hot."

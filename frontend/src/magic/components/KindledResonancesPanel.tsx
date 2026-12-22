@@ -5,7 +5,8 @@
  * stay hidden. Under them, the impulses the corruption the character carries stirs (#5177):
  * "Intrusive Thoughts" that only stir, and a "Compulsion" that is costing them rolls while
  * something the resonance cares about is here. Mounted in the scene sidebar and in the combat
- * rail beside Dig deep; renders nothing for a character with no resonance and no impulse.
+ * rail: beside Dig deep on a fighter's turn, and at the top for a watcher, during a standoff
+ * and once the fight is over. Renders nothing for a character with no resonance and no impulse.
  *
  * Wire contract: GET /api/magic/kindled-resonances/ (KindledResonanceViewSet).
  */

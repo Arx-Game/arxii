@@ -1,11 +1,17 @@
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from django.test import SimpleTestCase, TestCase
+from django.contrib.contenttypes.models import ContentType
+from django.test import SimpleTestCase, TestCase, tag
+from evennia.objects.models import ObjectDB
 
-from evennia_extensions.factories import AccountFactory
+from actions.factories import ActionTemplateFactory
+from evennia_extensions.factories import AccountFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import (
+    ActionCategory,
     CombatAllegiance,
     OpponentStatus,
     OpponentTier,
@@ -19,15 +25,20 @@ from world.combat.factories import (
     OpponentTierTemplateFactory,
     SpectacleReactionLineFactory,
 )
-from world.combat.models import SpectacleConfig
+from world.combat.models import CombatEncounter, CombatRoundAction, SpectacleConfig
 from world.combat.morale import OpponentMoraleState
+from world.combat.services import resolve_round
 from world.combat.spectacle import (
     apply_spectacle,
     classify_cast,
     is_devastating,
     spectacle_hit,
 )
-from world.magic.factories import TechniqueFactory
+from world.combat.test_helpers import make_fight, seed_damage_levels
+from world.magic.factories import EffectTypeFactory, TechniqueFactory
+from world.magic.services.cast_observation import CastAudience
+from world.mechanics.constants import EngagementType
+from world.mechanics.factories import CharacterEngagementFactory
 from world.scenes.factories import SceneFactory, SceneGMParticipationFactory
 
 
@@ -488,3 +499,115 @@ class SpectacleCreditLineTests(TestCase):
         self.run_spectacle(kind=SpectacleKind.DEVASTATING_ACTION, witnesses=[lich])
         lich.refresh_from_db()
         self.assertEqual(lich.morale, 69)
+
+
+class HiddenDisplayDeliveryTests(TestCase):
+    """A display earned by a hidden cast is read by those who saw the caster (#5618)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        seed_damage_levels()
+        SpectacleConfig.objects.get_or_create(pk=1)
+        OpponentTierTemplateFactory(has_morale=True)
+
+    @tag("regression")
+    def test_a_hidden_display_names_nobody_to_those_who_missed_the_caster(self):
+        """Regression for #5618.
+
+        The credit line names the caster and the technique, so it may reach only those who
+        saw who cast.
+        """
+        room = ObjectDBFactory(db_key="The Pit", db_typeclass_path="typeclasses.rooms.Room")
+        fight = make_fight(
+            scene=SceneFactory(),
+            room=room,
+            pc_anima=20,
+            opponent_fields={
+                "level": 3,
+                "health": 500,
+                "max_health": 500,
+                "morale": 70,
+                "max_morale": 70,
+                "name": "bandit",
+            },
+        )
+        encounter, caster = fight.encounter, fight.sheet
+        CharacterEngagementFactory(
+            character=caster,
+            engagement_type=EngagementType.COMBAT,
+            source_content_type=ContentType.objects.get_for_model(CombatEncounter),
+            source_id=encounter.pk,
+        )
+        technique = TechniqueFactory(
+            name="Crown of Cinders",
+            effect_type=EffectTypeFactory(name="Attack", base_power=20),
+            action_template=ActionTemplateFactory(check_type=CheckTypeFactory()),
+            is_ultimate=True,
+        )
+        CombatRoundAction.objects.create(
+            participant=fight.participant,
+            round_number=1,
+            focused_category=ActionCategory.PHYSICAL,
+            focused_action=technique,
+            focused_opponent_target=fight.opponent,
+        )
+
+        told = {}
+        personas = {}
+        for tier in ("full", "vague", "effect_only"):
+            sheet = CharacterSheetFactory()
+            personas[tier] = sheet.primary_persona
+            # The identity-map instance the delivery reads.
+            character = ObjectDB.objects.get(pk=sheet.pk)
+            character.location = room
+            character.save()
+            told[tier] = []
+            telnet = SimpleNamespace(protocol_key="telnet")
+            for patcher in (
+                patch.object(character.sessions, "all", return_value=[telnet]),
+                patch.object(
+                    character, "msg", lambda *a, _tier=tier, **kw: told[_tier].append((a, kw))
+                ),
+            ):
+                patcher.start()
+                self.addCleanup(patcher.stop)
+        # The double stands in for the dice: who noticed the cast.
+        audience = CastAudience(
+            concealed=True,
+            full=[caster.primary_persona, personas["full"]],
+            vague=[personas["vague"]],
+            effect_only=[personas["effect_only"]],
+        )
+
+        with (
+            patch("world.combat.spectacle.get_character_path_level", return_value=6),
+            patch(
+                "world.magic.services.cast_observation.resolve_cast_audience",
+                autospec=True,
+                return_value=audience,
+            ) as noticing,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            resolve_round(
+                encounter,
+                offense_check_fn=lambda *_a, **_kw: make_check_result(
+                    2, check_type=CheckTypeFactory()
+                ),
+            )
+
+        def read(tier):
+            lines = []
+            for args, kwargs in told[tier]:
+                lines.extend(str(arg) for arg in args)
+                if "interaction" in kwargs:
+                    lines.append(kwargs["interaction"][1]["content"])
+            return "\n".join(lines)
+
+        noticing.assert_called_once()
+        name = caster.primary_persona.name
+        self.assertIn(f"before {name}'s {technique.name}", read("full"))
+        for tier in ("vague", "effect_only"):
+            self.assertNotIn(name, read(tier), tier)
+            self.assertNotIn(technique.name, read(tier), tier)
+        # The display adds no line of its own for them: the cast's one line, web and telnet.
+        self.assertEqual(read("vague").count("you cannot tell by whom"), 2)

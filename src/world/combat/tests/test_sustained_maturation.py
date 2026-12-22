@@ -771,6 +771,7 @@ class SustainedDeclaringRoundSkipTests(FightSetup, TestCase):
             applied_conditions=[],
             technique_use_result=mock.MagicMock(
                 spec=TechniqueUseResult,
+                was_mishap=False,
                 resolution_result=None,
                 runtime_intensity=0,
                 power_parts=(),

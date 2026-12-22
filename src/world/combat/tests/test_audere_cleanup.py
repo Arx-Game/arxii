@@ -128,9 +128,7 @@ class CleanupAuderaMajoraTeardownTests(TestCase):
         )
         from world.magic.audere_majora import AudereMajoraThreshold
 
-        tier = IntensityTierFactory(
-            name="Major_majora_cleanup_tier", threshold=10, control_modifier=0
-        )
+        tier = IntensityTierFactory(name="Major_majora_cleanup_tier")
         soulfray_t = SoulfrayTemplateFactory()
         ensure_soulfray_config()
         warp_stage = ConditionStageFactory(condition=soulfray_t, stage_order=3, name="Ripping_mcu")
@@ -164,9 +162,7 @@ class CleanupAuderaMajoraTeardownTests(TestCase):
         )
         from world.magic.audere_majora import AudereMajoraThreshold
 
-        tier = IntensityTierFactory(
-            name="Major_majora_withheld_tier", threshold=10, control_modifier=0
-        )
+        tier = IntensityTierFactory(name="Major_majora_withheld_tier")
         soulfray_t = SoulfrayTemplateFactory()
         ensure_soulfray_config()
         warp_stage = ConditionStageFactory(condition=soulfray_t, stage_order=3, name="Ripping_wh")

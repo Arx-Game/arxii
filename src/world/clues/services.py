@@ -377,6 +377,7 @@ def _placement_passes_eligibility(
     return evaluate(placement.eligibility_rule, context_holder[0])
 
 
+@transaction.atomic
 def search_room(
     character: ObjectDB,
     room_profile: RoomProfile,
@@ -387,12 +388,17 @@ def search_room(
     Surfaces and acquires every not-yet-held clue the character spots (a success against
     its ``detect_difficulty_level``); AUTOMATIC clues also grant their target immediately. The
     caller (the Search action) charges AP + fatigue and resolves which check type to use.
+    A search that finds any clue kindles the searcher, once (#5618).
+
     Returns the clues found this search (empty if the searcher has no roster entry).
     """
     from world.checks.services import (  # noqa: PLC0415
         difficulty_points,
         perform_check_with_modifiers,
+        settle_silent_find,
     )
+    from world.covenants.perks.constants import Situation  # noqa: PLC0415
+    from world.magic.services.kindling_moments import kindle_situation  # noqa: PLC0415
 
     roster_entry = _roster_entry_for(character)
     if roster_entry is None:
@@ -415,11 +421,15 @@ def search_room(
             character,
             search_check_type,
             target_difficulty=difficulty_points(placement.detect_difficulty_level),
+            silent=True,
         )
         if result.outcome is None or result.outcome.success_level < 0:
             continue
+        settle_silent_find(character, result)
         find_clue(roster_entry, clue)
         found.append(clue)
+    if found:
+        kindle_situation([roster_entry.character_sheet], Situation.CLUE_FOUND)
     return found
 
 
@@ -508,8 +518,11 @@ def _grant_triggered_clues(
     Shared by the room-entry and item-acquisition trigger paths. Each row exposes ``.clue``
     and ``.eligibility_rule``; the predicate context is built lazily, only when a gated
     trigger is actually hit. Held clues are skipped (idempotent), AUTOMATIC clues resolve
-    their target on the spot, and each grant is announced to the player.
+    their target on the spot, and each grant is announced to the player. Any grant kindles
+    the character, once for the lot (#5618).
     """
+    from world.covenants.perks.constants import Situation  # noqa: PLC0415
+    from world.magic.services.kindling_moments import kindle_situation  # noqa: PLC0415
     from world.predicates.predicates import evaluate  # noqa: PLC0415
 
     held_ids = set(
@@ -517,18 +530,23 @@ def _grant_triggered_clues(
     )
     context = None
     granted: list[Clue] = []
-    for trigger in triggers:
-        clue = trigger.clue
-        if clue.pk in held_ids:
-            continue
-        if trigger.eligibility_rule:
-            if context is None:
-                context = _predicate_context(character)
-            if not evaluate(trigger.eligibility_rule, context):
+    with transaction.atomic():
+        for trigger in triggers:
+            clue = trigger.clue
+            if clue.pk in held_ids:
                 continue
-        find_clue(roster_entry, clue)
+            if trigger.eligibility_rule:
+                if context is None:
+                    context = _predicate_context(character)
+                if not evaluate(trigger.eligibility_rule, context):
+                    continue
+            find_clue(roster_entry, clue)
+            granted.append(clue)
+        if granted:
+            kindle_situation([roster_entry.character_sheet], Situation.CLUE_FOUND)
+    # Told after the block: a failed notice is logged and must not undo or spoil the grant.
+    for clue in granted:
         _notify_clue_found(roster_entry, clue)
-        granted.append(clue)
     return granted
 
 

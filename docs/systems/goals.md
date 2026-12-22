@@ -171,7 +171,7 @@ nothing.
 character completes in a calendar month of real time pays `QuirkConfig.goal_completion_xp`
 (10 by default) through `award_xp`; later completions that month pay none. The month's first is read from
 `completed_at` on the character's other goals, and a completed goal can be neither edited
-nor deleted, so a month pays once.
+nor deleted, so a month pays once. Completing a goal also kindles the character (#5618, `magic.md` "Clear moments").
 
 ### The bonus on a check
 

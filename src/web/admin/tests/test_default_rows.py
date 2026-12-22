@@ -24,7 +24,7 @@ name and one filled field. Press again, and check the edited values are untouche
 
 Two scenarios, each built once in ``setUpTestData``. ``BeforeAnyPress`` holds what staff
 authored before any press, which the press finds and leaves: the three affinities, two
-Abyssal resonances and two Primal ones, conditions, a Path staff wired themselves, a Gift
+Abyssal resonances and six Primal ones, conditions, a Path staff wired themselves, a Gift
 staff renamed, a Gift with a substance of its own, the Fury config, and a superuser; none of
 it is a default row. ``AfterOnePress`` is that plus one press by the superuser, and each of
 its tests varies one piece of the result. Both classes keep only primary keys and flush the
@@ -46,8 +46,10 @@ from django.urls import reverse
 from evennia.utils.idmapper.models import flush_cache
 
 from actions.models import ActionEnhancement, ConsequencePool
+from evennia_extensions.factories import RoomProfileFactory
 from web.admin.tuning import required_content as rc
 from world.achievements.models import StatDefinition
+from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import ModifierLane
 from world.checks.modifier_models import ModifierTaper
 from world.classes.factories import PathFactory
@@ -62,6 +64,7 @@ from world.conditions.factories import (
 )
 from world.conditions.models import CapabilityType, ConditionTemplate, DamageType
 from world.contributors.models import CreditedContent
+from world.covenants.perks.constants import MOMENT_SITUATIONS, Situation
 from world.magic.constants import (
     AFFINITY_ABYSSAL,
     AFFINITY_CELESTIAL,
@@ -70,6 +73,7 @@ from world.magic.constants import (
 )
 from world.magic.factories import (
     AffinityFactory,
+    CharacterResonanceFactory,
     FuryConfigFactory,
     FuryDegreeShareFactory,
     GiftFactory,
@@ -89,6 +93,7 @@ from world.magic.models import (
     Gift,
     KindledDeedAward,
     KindledStrengthTier,
+    Kindling,
     KindlingConfig,
     KindlingSituation,
     LessonOutcomeAward,
@@ -99,6 +104,7 @@ from world.magic.models import (
     Substance,
     SubstanceRelation,
 )
+from world.magic.services.kindling_moments import kindle_situation
 from world.mechanics.constants import STAT_CATEGORY_NAME
 from world.mechanics.factories import (
     ModifierCategoryFactory,
@@ -120,6 +126,7 @@ from world.npc_services.models import (
     NPCServiceOffer,
 )
 from world.quirks.models import QuirkConfig
+from world.scenes.factories import SceneFactory
 from world.seeds.default_rows import (
     DEFAULT_ROWS,
     GROUP_NOTES,
@@ -136,13 +143,35 @@ from world.stories.models import RiskCalibration
 from world.traits.factories import CheckOutcomeFactory, StatTraitFactory
 from world.traits.models import CheckOutcome
 
+#: #5618's table: each clear moment with its resonance, strength and chance in percent.
+MOMENT_ROWS = {
+    "weakness_found": ("Medita", 2, None),
+    "insight_in_fight": ("Medita", 2, None),
+    "foe_sized_up": ("Medita", 1, None),
+    "group_read": ("Medita", 2, None),
+    "hidden_condition_found": ("Medita", 2, None),
+    "masked_face_named": ("Medita", 2, None),
+    "clue_found": ("Medita", 2, None),
+    "secret_learned": ("Medita", 2, None),
+    "great_display": ("Vola", 2, None),
+    "extreme_botch": ("Vola", 2, None),
+    "unlikely_critical": ("Vola", 2, 10),
+    "magic_got_away": ("Vola", 2, None),
+    "someone_sent_flying": ("Vola", 1, None),
+    "vision_came": ("Vola", 2, None),
+    "goal_roll": ("Civitas", 1, None),
+    "goal_completed": ("Civitas", 2, None),
+    "like_succeeded": ("Arderi", 1, None),
+    "tried_again": ("Firma", 1, None),
+    "dug_deep": ("Firma", 1, None),
+}
 PAGE = "admin_default_rows"
 PANEL = "admin_ops_required_content"
 #: What the press does to the authored world in ``BeforeAnyPress``, pinned so a spec added or
 #: dropped by accident shows here. The fills are the columns the scenario leaves blank, the
 #: links are the feelings on the conditions it holds, and the changed values are the colors
 #: and affinity numbers it leaves as the game made them.
-ROWS_MADE = 459
+ROWS_MADE = 460
 COLUMNS_FILLED = 9
 LINKS_ADDED = 10
 VALUES_CHANGED = 9
@@ -1210,6 +1239,124 @@ class AfterThePress(AfterOnePress):
         for spec in default_specs():
             if isinstance(spec, RowSpec) and spec.key not in waiting:
                 self.assertIsNotNone(row_of(spec), spec.label)
+
+
+def moment_rows() -> models.QuerySet[KindlingSituation]:
+    return KindlingSituation.objects.filter(situation__in=MOMENT_ROWS)
+
+
+class TheClearMoments(BeforeAnyPress):
+    """#5618: the press turns the clear moments on, and leaves what staff did with them."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        # The resonances they kindle, beside the Arderi above.
+        primal = Affinity.objects.get(name=AFFINITY_PRIMAL)
+        for name in ("Medita", "Vola", "Civitas", "Firma"):
+            ResonanceFactory(name=name, affinity=primal)
+        flush_cache()
+
+    def test_two_presses_make_one_valid_row_for_each_moment(self) -> None:
+        self.press()
+        self.press()
+
+        rows = list(moment_rows().select_related("resonance"))
+        self.assertEqual(len(rows), 19)
+        self.assertEqual(
+            {
+                row.situation: (row.resonance.name, row.strength, row.threshold_percent)
+                for row in rows
+            },
+            MOMENT_ROWS,
+        )
+        # A moment added to the code later needs a row on the button too.
+        self.assertEqual(set(MOMENT_ROWS), MOMENT_SITUATIONS - {Situation.ROLL_AT_LONG_ODDS})
+        for row in rows:
+            with self.subTest(situation=row.situation):
+                self.assertEqual((row.reason_text, row.is_active), ("", True))
+                row.full_clean()
+
+    def test_staff_read_which_moments_are_off_and_a_change_of_theirs_stands(self) -> None:
+        def probe() -> rc.ProbeResult:
+            (dependency,) = [d for d in rc._declarations() if d.key == "primal-moment-rows"]
+            return dependency.probe.resolve(None)
+
+        labels = {Situation(situation).label for situation in MOMENT_ROWS}
+        self.assertEqual(set(probe().missing), labels)
+
+        self.press()
+        self.assertTrue(probe().present)
+        row = moment_rows().get(situation=Situation.CLUE_FOUND)
+        row.is_active = False
+        row.strength = 3
+        row.save()
+        self.press()
+
+        row.refresh_from_db()
+        self.assertEqual((row.is_active, row.strength), (False, 3))
+        self.assertEqual(probe().missing, (Situation.CLUE_FOUND.label,))
+        self.assertContains(self.client.get(reverse(PANEL)), "No active kindling situation for:")
+
+    def test_a_moment_staff_moved_and_switched_off_is_left_and_gets_no_second_row(self) -> None:
+        theirs = KindlingSituationFactory(
+            resonance=Resonance.objects.get(name="Fera"),
+            situation=Situation.CLUE_FOUND,
+            strength=3,
+            is_active=False,
+            reason_text="Staff words",
+        )
+        before = KindlingSituation.objects.filter(pk=theirs.pk).values().get()
+
+        self.press()
+
+        self.assertEqual(
+            list(KindlingSituation.objects.filter(situation=Situation.CLUE_FOUND).values()),
+            [before],
+        )
+        self.assertEqual(moment_rows().count(), 19)
+
+    def test_a_moment_whose_resonance_is_not_written_waits_for_it(self) -> None:
+        Resonance.objects.get(name="Firma").delete()
+
+        page = self.client.get(reverse(PAGE))
+        report = self.press(follow=True)
+
+        waiting = {
+            row.spec.label: row.blocked_by
+            for row in page.context["missing"]
+            if row.spec.group == "Moment kindling" and row.blocked_by
+        }
+        self.assertEqual(
+            waiting,
+            {
+                "tried_again on Firma": "needs the resonance Firma row first",
+                "dug_deep on Firma": "needs the resonance Firma row first",
+            },
+        )
+        self.assertContains(report, "Not done: Moment kindling, 2 waiting")
+        self.assertFalse(Resonance.objects.filter(name="Firma").exists())
+        self.assertEqual(moment_rows().count(), 17)
+
+    def test_a_moment_kindles_straight_after_the_press(self) -> None:
+        for rank in (1, 2, 3):
+            KindledStrengthTierFactory(rank=rank)
+        medita = Resonance.objects.get(name="Medita")
+        sheet = CharacterSheetFactory()
+        room = RoomProfileFactory()
+        sheet.character.location = room.objectdb
+        SceneFactory(location=room)
+        CharacterResonanceFactory(character_sheet=sheet, resonance=medita)
+        # The server has already read that no moment reaches it.
+        self.assertEqual(medita.cached_moment_rows, [])
+
+        self.press()
+        changes = kindle_situation([sheet], Situation.CLUE_FOUND)
+
+        self.assertEqual([change.strength_after for change in changes], [2])
+        self.assertEqual(
+            list(Kindling.objects.values_list("resonance__name", "strength")), [("Medita", 2)]
+        )
 
 
 class OnlyASuperuserPresses(BeforeAnyPress):

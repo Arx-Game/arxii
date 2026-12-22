@@ -48,7 +48,11 @@ A `Clue` is a pointer defined by three orthogonal things:
   `SearchAction` (`actions/definitions/investigation.py`) charges AP + mental fatigue (via
   the declarative cost on the `Action` base) and calls `search_room`, which rolls the
   seeded **Search** CheckType (Perception+Investigation) against each hidden clue's
-  difficulty and acquires the ones spotted.
+  difficulty and acquires the ones spotted. All three rolls of a search (a clue, a trap, someone
+  hidden) are made only when something is hidden, so each is silent and a miss leaves no sign of
+  it (#5618). A roll that finds something is no secret any more: `settle_silent_find`
+  (`checks/services.py`) records its Legend and its long odds and spends the once-only
+  conditions that helped, as for any roll.
 - **Trigger (passive, room):** `ClueTrigger` anchors a clue to a room; `maybe_grant_clue_triggers`
   fires from `Character.at_post_move` (alongside the mission ROOM_TRIGGER dispatch) and
   grants eligible, not-yet-held clues with no roll — the world reveals it because of who you

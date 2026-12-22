@@ -41,6 +41,7 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.checks.models import CheckType
+    from world.combat.models import CombatRoundAction
     from world.magic.models import Technique
     from world.scenes.models import Interaction, Persona
 
@@ -70,6 +71,56 @@ class CastAudience:
     full: list[Persona]
     vague: list[Persona]
     effect_only: list[Persona]
+
+
+def attributed_only(audience: CastAudience | None) -> CastAudience | None:
+    """``audience`` for a line that names the caster: a concealed cast's reaches ``full`` alone.
+
+    For a line that rides a cast and says who did it. Those who could not attribute the cast get
+    nothing; its own unattributed line has already told them what happened. ``None`` stays
+    ``None``: there was no cast, so the line is the room's.
+    """
+    if audience is None or not audience.concealed:
+        return audience
+    return CastAudience(concealed=True, full=audience.full, vague=[], effect_only=[])
+
+
+def resolved_action_was_hidden(action: CombatRoundAction | None) -> bool:
+    """Whether the cast was hidden, so a later line naming its caster is not for everyone.
+
+    Reads the action's stored ACTION row, so nothing is rolled again. A hidden cast that
+    everyone noticed still counts, and so does a row somebody marked private, which replaces
+    the mark of a hidden cast. With no stored row (an ephemeral fight) it is whether the cast
+    could have been hidden; an unknown ``action`` counts as hidden.
+    """
+    from world.scenes.constants import InteractionVisibility  # noqa: PLC0415
+
+    interaction = action.interaction if action is not None else None
+    if interaction is not None:
+        return interaction.visibility != InteractionVisibility.DEFAULT
+    technique = action.focused_action if action is not None else None
+    if technique is None:
+        return True
+    return _concealment_against(action.participant.character_sheet.character, technique) > 0
+
+
+def audience_of_resolved_action(
+    action: CombatRoundAction | None, caster_persona: Persona
+) -> CastAudience | None:
+    """Who may read a later line naming the caster of ``action``; ``None`` is the whole room.
+
+    A hidden cast's stored ACTION row names its receivers. ``caster_persona`` always reads the
+    line, and with no stored row reads it alone.
+    """
+    from world.scenes.models import Persona  # noqa: PLC0415
+
+    if not resolved_action_was_hidden(action):
+        return None
+    interaction = action.interaction if action is not None else None
+    receivers = interaction.cached_receivers if interaction is not None else []
+    seen_ids = {caster_persona.pk, *(receiver.persona_id for receiver in receivers)}
+    seen_by = list(Persona.objects.filter(pk__in=seen_ids))
+    return CastAudience(concealed=True, full=seen_by, vague=[], effect_only=[])
 
 
 def conceal_action_interaction(action_interaction: Interaction, audience: CastAudience) -> None:
@@ -108,13 +159,25 @@ def _concealment_for(
     whatever Path they did choose, else the caster's Path style. The cast's skill reads
     the same style, so manner and skill never disagree.
 
-    The caller has already ruled out the free, no-query cases (an openly declared cast,
-    a contact-range technique), so this only runs when concealment could still apply.
+    Callers go through ``_concealment_against``, which rules out a contact-range technique
+    first without a query.
     """
     from world.magic.services.casting_style import casting_style  # noqa: PLC0415
 
     style = casting_style(caster, technique)
     return style.cast_concealment if style is not None else 0
+
+
+def _concealment_against(
+    caster: ObjectDB,  # noqa: OBJECTDB_PARAM — same caster the public entrypoint takes
+    technique: Technique,
+) -> int:
+    """``_concealment_for``, and 0 for a contact-range technique, which gives its actor away."""
+    from world.magic.constants import TechniqueReach  # noqa: PLC0415
+
+    if technique.reach == TechniqueReach.SAME:
+        return 0
+    return _concealment_for(caster, technique)
 
 
 def _detection_check_type() -> CheckType | None:
@@ -174,12 +237,10 @@ def resolve_cast_audience(
     ``full`` (``success_level >= CAST_DETECTION_ATTRIBUTION_LEVEL``), ``vague``
     (exactly 1), or ``effect_only``. The caster is always in ``full``.
     """
-    from world.magic.constants import TechniqueReach  # noqa: PLC0415
-
-    if cast_openly or technique.reach == TechniqueReach.SAME:
+    if cast_openly:
         return _unconcealed()
 
-    concealment = _concealment_for(caster, technique)
+    concealment = _concealment_against(caster, technique)
     if concealment <= 0:
         return _unconcealed()
 
@@ -242,6 +303,8 @@ def _roll_cast_audience(
             check_type,
             target_difficulty=difficulty,
             extra_traits=sensing_terms,
+            # #5618: an observer who misses the cast must see nothing of having rolled.
+            silent=True,
         )
         if result.success_level >= CAST_DETECTION_ATTRIBUTION_LEVEL:
             full.append(persona)

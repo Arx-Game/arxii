@@ -24,7 +24,8 @@ class CmdStage(DispatchCommand):
     stage prop makes a prop from an item template. stage property tags an object, or the room
     when none is named. stage present marks a substance present here for this scene and
     stage absent removes that mark. stage kindle kindles a character's resonance for this scene;
-    the strength is its name or rank, the weakest when left out. stage positions lays a position
+    the strength is its name or rank, the weakest when left out. stage kindle here=<resonance>
+    kindles it for everyone here who has it in their aura. stage positions lays a position
     blueprint over the room, and stage situation places authored scenario content in the room.
     """
 

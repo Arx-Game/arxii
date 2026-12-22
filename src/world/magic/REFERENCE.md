@@ -2389,8 +2389,9 @@ bond is one situation among many. Full tour: `docs/systems/magic.md` "Kindled re
   nor an affinity), and `PLACE_CHARGED` from #3771 live in
   `world/covenants/perks/constants.py` with evaluators that call the same finders
   (`KINDLING_EVIDENCE_FINDERS`), so a vow perk and a kindling read one logic. `PLACE_CHARGED`
-  is for kindling rows only (`KINDLING_ONLY_SITUATIONS`), and so is `ROLL_AT_LONG_ODDS` from #5614, whose
-  evaluator returns False because it is read only as a roll lands (below).
+  is for kindling rows only (`KINDLING_ONLY_SITUATIONS`), and so is every clear moment
+  (`MOMENT_SITUATIONS`, #5614 and #5618), whose evaluator returns False because it is read only as it
+  happens (below).
 - **Kinds add (#3771, ADR-3771-C).** The strongest strength of each kind of source counts
   (`_SITUATION_KINDS`, `STORY` for an unlisted situation; a stored row's kind is `Kindling.source`),
   the kinds add, and the sum reads as the highest written tier at or below it. A `MOMENT` row is a kind
@@ -2414,21 +2415,27 @@ bond is one situation among many. Full tour: `docs/systems/magic.md` "Kindled re
   `declare_rally(participant, ally, resonance=)`; a rallier sees whether the ally's resonance is
   kindled, never a strength; a Rally writes one `Kindling` at `RallyKindlingStrength(outcome)`, even when
   the resonance is already kindled, and takes only the social action, `CombatRoundAction.rally_target`).
-  GM: `kindle_by_gm`, action `stage_kindle`, telnet `stage kindle`. A roll's moment (#5614, ADR-5614):
-  `kindle_moments(sheet, strengths)` is the one writer of `MOMENT` rows (scene of her
-  location, else her open fight, else nothing; one row per character, resonance and scope; made at the
-  lowest written rank, raised and never lowered). A pose's Reach or Mark kindles nothing.
+  GM: `kindle_by_gm`, action `stage_kindle`, telnet `stage kindle`. With no target, or the room, it
+  kindles everyone here and only raises (#5618). `_sheet_ids` (`actions/definitions/gm_props.py`) is
+  whose resonances the GM may be shown: never someone the GM does not perceive. Clear moments (#5614, #5618, ADR-5618), all in
+  `services/kindling_moments.py`: a call site says `kindle_situation(sheets, situation, outcome=,
+  chance_percent=)`. `kindle_moments` is the one writer of `MOMENT` rows. It keeps one row per character,
+  resonance and scope (the scene of the character's location, else the open fight, else nothing). It never
+  lowers a row, and an equal moment from another row takes over the reason. `take_back_moments` undoes a
+  moment's own change.
+  Rules for a new call site: a find or a spectacle passes no `outcome`; a line that names a hidden caster
+  reaches `attributed_only(audience)`, a spectacle reaches `sheets_who_noticed`; a cast's own roll is
+  recorded with `is_cast=True`. A pose's Reach or Mark kindles nothing.
   A declared mood (#5614, ADR-5614) kindles through `OWN_FEELING`: `declare_mood`
   (`services/moods.py`, the one writer; doors `SetMoodAction` and a pose's `mood_id`, `mood_reason`,
   `mood_depth`) lays one stack of the word's hidden condition for each level, the cap is the
   condition's `max_stacks`, each level charges `mood_fatigue_cost` at medium effort, and
   `MoodDeclaration` keeps each reason after the scene. Full description: `docs/systems/magic.md`,
   "A declared mood kindles".
-  `kindle_long_odds(sheet, chance_percent, outcome)` is called by `_kindle_long_odds` in
-  `checks/services.py`, which `perform_check` runs beside `_award_check_development`: it reads each held
-  resonance's `Resonance.cached_long_odds_rows` (a `PrunedCachedProperty` that a `KindlingSituation`
-  save or delete pops) and kindles at the higher of the strongest matching row and the table.
-  `_live_reason` reads the long-odds row's `reason_text`, else `LONG_ODDS_REASON`. Earning (#5327): a situation never
+  `perform_check`'s long odds hook in `checks/services.py`, beside `_award_check_development`, is one call
+  site of `kindle_situation`. `_live_reason` reads the `reason_text` of `Kindling.situation_row`; a blank one
+  builds "Your <resonance> is kindled by <what>" from `MOMENT_KINDLED_BY`, and an empty row "Your
+  <resonance> is kindled". Earning (#5327): a situation never
   pays by itself. `award_kindled_deeds` writes one `GainSource.KINDLED_DEED` grant per resonance a
   chosen-deed row reached (`KindledResonance.chosen_tier`), `KindledDeedAward(outcome).amount x
   earn_percent // 100`, in full at once, with `grant_resonance(kindling_situation=)`; every other

@@ -16,6 +16,7 @@ import { useResultHeld } from '@/checks/wheelHold';
 import { isOwnRoll, useViewerPersonaIds } from '@/checks/useViewerPersonaIds';
 import { CompulsionMark } from '@/combat/components/CompulsionBanner';
 import { OwnConditionsPanel } from '@/conditions/components/OwnConditionsPanel';
+import { KindledResonancesPanel } from '@/magic/components/KindledResonancesPanel';
 import { usePlayPreferences } from '@/game/playPreferences';
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
@@ -237,6 +238,7 @@ export function CombatTurnPanel({
       <CompletedEncounter
         encounter={encounter}
         characterId={characterId}
+        characterSheetId={characterSheetId}
         onDismissOutcome={onDismissOutcome}
       />
     );
@@ -363,10 +365,13 @@ export function CombatTurnPanel({
           {isJoining ? 'Joining…' : 'Join Encounter'}
         </button>
       )}
-      {/* #3771 Your Turn lists a fighter's conditions; a watcher, or anyone during a
-          standoff, reaches them here. */}
+      {/* #3771, #5618 Your Turn shows a fighter's conditions and kindled resonances; a
+          watcher, or anyone during a standoff, reaches them here. */}
       {(!isParticipant || encounter.standoff || encounter.standoff_summary) && (
-        <OwnConditionsPanel characterId={characterId} />
+        <>
+          <OwnConditionsPanel characterId={characterId} />
+          <KindledResonancesPanel characterSheetId={characterSheetId} refreshKey={roundNumber} />
+        </>
       )}
       {/* Standoff (#4145): the pre-round card, present only before round 1. */}
       <StandoffCards encounter={encounter} encounterId={encounterId} characterId={characterId} />
@@ -531,10 +536,12 @@ export function CombatTurnPanel({
 function CompletedEncounter({
   encounter,
   characterId,
+  characterSheetId,
   onDismissOutcome,
 }: {
   encounter: EncounterDetail;
   characterId: number;
+  characterSheetId: number;
   onDismissOutcome?: () => void;
 }) {
   // The panel states that the fight ended and how, so it waits for the wheel that decides it.
@@ -562,6 +569,7 @@ function CompletedEncounter({
       </div>
       {/* #3771 No turn is left to list Break Free, and the rail covers the room panel. */}
       <OwnConditionsPanel characterId={characterId} />
+      <KindledResonancesPanel characterSheetId={characterSheetId} />
       <EncounterOutcomeBanner
         outcome={outcome}
         digests={digests}

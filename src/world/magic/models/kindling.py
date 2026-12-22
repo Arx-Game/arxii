@@ -109,7 +109,8 @@ class KindlingSituation(SituationRequirementMixin, SharedMemoryModel):
         blank=True,
         help_text=(
             "The reason a player reads. Blank builds it from the row: the anchor's name, "
-            "the condition's name, or the theme's player text."
+            "the condition's name, or the theme's player text. On a moment row, blank says what "
+            "kindled the resonance, such as an insight or a spectacle."
         ),
     )
 
@@ -154,37 +155,37 @@ class KindlingSituation(SituationRequirementMixin, SharedMemoryModel):
 
     def __init__(self, *args: object, **kwargs: object) -> None:
         super().__init__(*args, **kwargs)
-        self._long_odds_scope = self._current_long_odds_scope()
+        self._moment_rows_scope = self._current_moment_rows_scope()
 
-    def _current_long_odds_scope(self) -> tuple[int | None, int | None]:
+    def _current_moment_rows_scope(self) -> tuple[int | None, int | None]:
         return (self.resonance_id, self.for_affinity_id)
 
-    def _pop_long_odds_rows(self, scope: tuple[int | None, int | None]) -> None:
-        """Clear the long-odds list (#5614) of the resonance, or of every resonance of the
+    def _pop_moment_rows(self, scope: tuple[int | None, int | None]) -> None:
+        """Clear the moment rows list (#5614) of the resonance, or of every resonance of the
         affinity, a row of this scope reaches."""
         from world.magic.models.affinity import Resonance  # noqa: PLC0415
 
         resonance_id, affinity_id = scope
         if resonance_id is not None:
-            pop_cached_rows(Resonance, resonance_id, "cached_long_odds_rows")
+            pop_cached_rows(Resonance, resonance_id, "cached_moment_rows")
         if affinity_id is not None:
             for pk in Resonance.objects.filter(affinity_id=affinity_id).values_list(
                 "pk", flat=True
             ):
-                pop_cached_rows(Resonance, pk, "cached_long_odds_rows")
+                pop_cached_rows(Resonance, pk, "cached_moment_rows")
 
     def save(self, *args: object, **kwargs: object) -> None:
         super().save(*args, **kwargs)
-        before, now = self._long_odds_scope, self._current_long_odds_scope()
-        self._pop_long_odds_rows(now)
+        before, now = self._moment_rows_scope, self._current_moment_rows_scope()
+        self._pop_moment_rows(now)
         if before != now:
-            self._pop_long_odds_rows(before)
-        self._long_odds_scope = now
+            self._pop_moment_rows(before)
+        self._moment_rows_scope = now
 
     def delete(self, *args: object, **kwargs: object) -> tuple[int, dict[str, int]]:
-        scope = self._current_long_odds_scope()
+        scope = self._current_moment_rows_scope()
         result = super().delete(*args, **kwargs)
-        self._pop_long_odds_rows(scope)
+        self._pop_moment_rows(scope)
         return result
 
     def __str__(self) -> str:
@@ -369,7 +370,7 @@ class RallyKindlingStrength(OutcomeTierAward):
 
 
 class Kindling(PopsParentRowsMixin, SharedMemoryModel):
-    """A kindling the scene cannot supply (#5124): a Rally, a GM or a roll at long odds (#5614).
+    """A kindling the scene cannot supply (#5124): a Rally, a GM or a clear moment (#5614).
 
     Ends with its fight or scene (CASCADE), and that fight or scene keeps its own
     (``cached_kindlings``, #5642).
@@ -416,6 +417,14 @@ class Kindling(PopsParentRowsMixin, SharedMemoryModel):
         related_name="+",
         help_text="The ally whose Rally kindled it, or the GM's character.",
     )
+    situation_row = models.ForeignKey(
+        "arxii.KindlingSituation",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+        help_text="The moment row that kindled it, whose reason the player reads.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -445,7 +454,9 @@ def read_kindlings_of(owner: Scene | CombatEncounter) -> list[Kindling]:
     for row in Kindling.get_all_cached_instances():
         if row.__dict__.get(owner_id_field) == owner.pk:
             row.flush_from_cache(force=True)
-    return list(owner.kindlings.select_related("kindled_by", "resonance").order_by("pk"))
+    return list(
+        owner.kindlings.select_related("kindled_by", "resonance", "situation_row").order_by("pk")
+    )
 
 
 class MoodDeclaration(SharedMemoryModel):
