@@ -715,11 +715,11 @@ AERIAL_PROPERTY_NAME = "aerial"  # ObjectProperty tag set on airborne objects
 Barricade marker's `create_obstacle_on_condition`) gives every spell wall integrity
 `CONJURED_WALL_BASE_INTEGRITY` (10) plus the cast's power term (the marker's power-scaled
 `severity`), and gates it with a fresh instance of the authored "Conjured Barrier"
-`ChallengeTemplate` (`CONJURED_BARRIER_CHALLENGE_NAME`; climb over or smash through,
+`ChallengeTemplate` (`CONJURED_BARRIER_CHALLENGE_NAME`; climbed over, or broken by damage,
 ADR-0109), held by the room. `world.areas.positioning.barrier_content
-.ensure_conjured_barrier_content` seeds that template and its two approaches (Climb Over:
-traversal vs elevated; Smash Through: force vs breakable; both on Athletics) through the
-`conjured_barrier` Big Button cluster, and the Required content dashboard lists it. A
+.ensure_conjured_barrier_content` seeds that template and its one approach (Climb Over:
+traversal vs elevated, on Athletics) through the `conjured_barrier` Big Button cluster; in
+production the default-rows button makes both (#5662). The Required content dashboard lists it. A
 success resolves the challenge (DESTROY), which opens the wall through the walker rule.
 The action list shows a sealed, gated edge as "Move to X (blocked: <challenge>)" with the
 challenge's approaches beside it.

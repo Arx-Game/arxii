@@ -825,7 +825,9 @@ beside `check_type`) through the same `perform_check` pipeline above:
   roll.
 - **Content.** A single-target social template with no `resist_check_type` (or no consent
   category) is refused as an NPC action on a PC and listed on the Required content
-  dashboard as `npc-resist-checks` (`web/admin/tuning/required_content.py`).
+  dashboard as `npc-resist-checks` (`web/admin/tuning/required_content.py`). The
+  default-rows button fills a blank one with Composure (#5662), the check every defender
+  resists with (ADR-4720).
 
 The flow around it (consent, resist-only, effort) is in `docs/systems/scenes.md`.
 

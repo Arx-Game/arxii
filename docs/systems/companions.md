@@ -185,8 +185,8 @@ aftermath digest, so the public scene line is the only record there.
 The pool is authored content, not a constant compiled into a factory.
 `world.seeds.clusters._seed_companions` creates the `companion_defeat`
 `ConsequencePool` and resolves the `Savaged` `ConditionTemplate` (via
-`ensure_companion_defeat_conditions`) for a fresh database; in production both are rows
-staff tune in admin. Two `ContentDependency` sentinels in
+`ensure_companion_defeat_conditions`) for a fresh database; in production the default-rows
+button makes both (#5640, #5662) and staff tune them in admin. Two `ContentDependency` sentinels in
 `web/admin/tuning/required_content.py` (`companion-defeat-pool`, `savaged-condition`)
 report either row missing rather than letting a defeat silently become a no-op.
 
