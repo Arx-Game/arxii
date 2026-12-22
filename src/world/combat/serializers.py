@@ -1517,11 +1517,10 @@ class ClashStateSerializer(serializers.ModelSerializer):
         ``participant_id`` for a viewer who may not read that contribution's own row in the
         scene log (#5659, ``_unnamed_contributions``).
 
-        Reads through ``clash.rounds.cached_contributions`` when the
-        EncounterCombatHandler prefetch is in play; falls back to a query
-        otherwise.
         """
         from collections import defaultdict  # noqa: PLC0415
+
+        from world.scenes.services import persona_names_for_sheets  # noqa: PLC0415
 
         totals: dict[int | None, dict[str, object]] = defaultdict(
             lambda: {
@@ -1533,37 +1532,10 @@ class ClashStateSerializer(serializers.ModelSerializer):
             }
         )
 
-        # Walk rounds + contributions. Use cached_rounds/cached_contributions
-        # if the handler-prefetch is in scope; fall back to live query otherwise.
-        if hasattr(obj, "cached_rounds"):
-            rounds = obj.cached_rounds
-        else:
-            from world.combat.models import ClashContribution  # noqa: PLC0415
-
-            rounds = list(
-                obj.rounds.all().prefetch_related(
-                    Prefetch(
-                        "contributions",
-                        queryset=ClashContribution.objects.select_related("character", "technique"),
-                        to_attr="cached_contributions",
-                    ),
-                )
-            )
-        from world.scenes.services import persona_names_for_sheets  # noqa: PLC0415
-
-        contributions = []
-        for clash_round in rounds:
-            if hasattr(clash_round, "cached_contributions"):
-                contributions.append(clash_round.cached_contributions)
-            else:
-                contributions.append(
-                    list(clash_round.contributions.select_related("character", "technique"))
-                )
+        contributions = self._contributions_in_order(obj)
         # The face each contributor wears, never the key (#4802): the encounter hands the
         # roster's names over in context; alone, they are read once for the clash.
-        sheet_ids = {
-            c.character_id for contribs in contributions for c in contribs if c.character_id
-        }
+        sheet_ids = {c.character_id for c in contributions if c.character_id}
         names = self.context.get("participant_names")
         if names is None:
             names = persona_names_for_sheets(sheet_ids)
@@ -1574,25 +1546,53 @@ class ClashStateSerializer(serializers.ModelSerializer):
                     encounter_id=obj.encounter_id, character_sheet_id__in=sheet_ids
                 ).values_list("character_sheet_id", "pk")
             )
-        unnamed = self._unnamed_contributions([c for contribs in contributions for c in contribs])
-        for contribs in contributions:
-            for c in contribs:
-                if c.pk in unnamed:
-                    bucket = totals[None]
-                    bucket["character_name"] = self.UNNAMED_CONTRIBUTOR
-                else:
-                    bucket = totals[c.character_id]
-                    bucket["participant_id"] = seats.get(c.character_id)
-                    bucket["character_name"] = (
-                        names.get(c.character_id, c.character.character.db_key)
-                        if c.character_id
-                        else ""
-                    )
-                # Most-recent action_slot wins (each round may use a different slot).
-                bucket["action_slot"] = c.action_slot
-                bucket["progress_delta"] = int(bucket["progress_delta"]) + c.progress_delta
-                bucket["anima"] = int(bucket["anima"]) + c.anima_committed
+        unnamed = self._unnamed_contributions(contributions)
+        for c in contributions:
+            if c.pk in unnamed:
+                bucket = totals[None]
+                bucket["character_name"] = self.UNNAMED_CONTRIBUTOR
+            else:
+                bucket = totals[c.character_id]
+                bucket["participant_id"] = seats.get(c.character_id)
+                bucket["character_name"] = (
+                    names.get(c.character_id, c.character.character.db_key)
+                    if c.character_id
+                    else ""
+                )
+            # Most-recent action_slot wins (each round may use a different slot).
+            bucket["action_slot"] = c.action_slot
+            bucket["progress_delta"] = int(bucket["progress_delta"]) + c.progress_delta
+            bucket["anima"] = int(bucket["anima"]) + c.anima_committed
         return list(totals.values())
+
+    @staticmethod
+    def _contributions_in_order(clash: Clash) -> list[ClashContribution]:
+        """Every contribution of the clash, round by round.
+
+        Reads ``cached_rounds`` / ``cached_contributions`` when the EncounterCombatHandler
+        prefetch is in play and queries otherwise.
+        """
+        if hasattr(clash, "cached_rounds"):
+            rounds = clash.cached_rounds
+        else:
+            from world.combat.models import ClashContribution  # noqa: PLC0415
+
+            rounds = clash.rounds.all().prefetch_related(
+                Prefetch(
+                    "contributions",
+                    queryset=ClashContribution.objects.select_related("character", "technique"),
+                    to_attr="cached_contributions",
+                ),
+            )
+        contributions: list[ClashContribution] = []
+        for clash_round in rounds:
+            if hasattr(clash_round, "cached_contributions"):
+                contributions.extend(clash_round.cached_contributions)
+            else:
+                contributions.extend(
+                    clash_round.contributions.select_related("character", "technique")
+                )
+        return contributions
 
     #: What the panel calls whoever pushed hidden magic, to a viewer who missed it (#5659).
     UNNAMED_CONTRIBUTOR = "Someone"

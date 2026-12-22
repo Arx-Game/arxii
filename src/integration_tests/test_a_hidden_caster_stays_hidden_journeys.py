@@ -27,6 +27,7 @@ from actions.constants import ActionBackend
 from actions.factories import ActionTemplateFactory
 from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef
+from evennia_extensions.factories import AccountFactory
 from integration_tests.test_reactive_moment_narration_journeys import BRUTE, _TheYardWatched
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import force_every_check_outcome, make_check_result
@@ -59,10 +60,11 @@ from world.magic.factories import (
 from world.magic.models import Technique, TechniqueStyle
 from world.magic.models.anima import CharacterAnima
 from world.scenes.constants import ScenePrivacyMode
-from world.scenes.factories import SceneParticipationFactory
+from world.scenes.factories import SceneGMParticipationFactory, SceneParticipationFactory
 from world.traits.models import CheckOutcome
 
 if TYPE_CHECKING:
+    from evennia.accounts.models import AccountDB
     from evennia.objects.models import ObjectDB
 
     from world.combat.models import Clash
@@ -233,6 +235,34 @@ class AVowBonusOnAHiddenCast(_TheHiddenCaster):
             self.assertNeverReads(reader, "Brenna", "Nightfall Oath")
         self.assertRolledOnce()
 
+    @tag("regression")
+    def test_a_covenant_mates_vow_that_helps_her_keeps_her_name_too(self) -> None:
+        """Regression for #5659. The vow is Cassian's, and its line says whom it helps."""
+        role = CovenantRoleFactory(covenant_type=CovenantType.DURANCE)
+        engage_vow_with_thread(
+            self.cassian.sheet_data,
+            role,
+            covenant=self.brenna.covenant_roles.active_memberships[0].covenant,
+            thread_level=30,
+        )
+        VowSituationalPerkFactory(
+            name="Lantern Oath",
+            covenant_role=role,
+            beneficiary=PerkBeneficiary.COVENANT_ALLIES,
+            effect_kind=PerkEffectKind.POWER_BONUS,
+            magnitude_tenths=10,
+            announce_template="{holder}'s vow lends {subject} its light.",
+        )
+
+        self._brenna_declares(self.whisper)
+        self.play_the_round()
+
+        for reader in (self.brenna, self.ilse):
+            self.assertReads(reader, "Lantern Oath: Cassian's vow lends Brenna its light.")
+        for reader in (self.cassian, self.dara):
+            self.assertNeverReads(reader, "Brenna", "Lantern Oath")
+        self.assertRolledOnce()
+
     def test_an_open_cast_in_a_fight_reads_to_everyone(self) -> None:
         self.cast_openly()
 
@@ -312,7 +342,10 @@ class AHiddenPushInAClash(_TheHiddenCaster):
     def contributors(self, reader: ObjectDB) -> list[tuple[str, bool]]:
         """The clash panel as ``reader``'s player sees it: each name, and whether the row
         points at a fighter."""
-        response = self.api(self.account_of(reader)).get(ENCOUNTER.format(pk=self.encounter.pk))
+        return self.contributors_for(self.account_of(reader))
+
+    def contributors_for(self, account: AccountDB) -> list[tuple[str, bool]]:
+        response = self.api(account).get(ENCOUNTER.format(pk=self.encounter.pk))
         self.assertEqual(response.status_code, 200, response.content)
         (clash,) = response.json()["clashes"]
         return [
@@ -338,7 +371,7 @@ class AHiddenPushInAClash(_TheHiddenCaster):
         self.assertRolledOnce()
 
     def test_a_push_with_no_log_kept_is_named_to_her_alone(self) -> None:
-        """Nothing records who noticed, so the panel tells nobody else."""
+        """Nothing records who noticed, so the panel tells no other player. The GM and staff see."""
         self.keep_no_log()
 
         self.push()
@@ -346,6 +379,10 @@ class AHiddenPushInAClash(_TheHiddenCaster):
         self.assertEqual(self.contributors(self.brenna), [("Brenna", True)])
         for reader in (self.ilse, self.cassian, self.dara):
             self.assertEqual(self.contributors(reader), [("Someone", False)])
+        scene_gm = AccountFactory()
+        SceneGMParticipationFactory(scene=self.encounter.scene, account=scene_gm)
+        for account in (scene_gm, AccountFactory(is_staff=True)):
+            self.assertEqual(self.contributors_for(account), [("Brenna", True)])
 
     def test_an_open_push_reads_to_everyone(self) -> None:
         self.cast_openly()
@@ -478,6 +515,36 @@ class AHiddenWardGoesOff(_TheHiddenCaster):
         self.assertShownRow(self.brenna, "The Thorn Ward over Cassian gutters out.")
         for reader in (self.ilse, self.dara):
             self.assertNotShownRow(reader, "gutters out")
+
+    @tag("regression")
+    def test_a_passive_ward_is_told_to_her_alone(self) -> None:
+        """Regression for #5659. No cast laid it, so nobody could have noticed one."""
+        thorns = ConditionTemplateFactory(
+            name="Thorn Ward",
+            retaliation_damage=5,
+            retaliation_damage_type=DamageTypeFactory(name="Thorn"),
+            retaliation_narration="Thorns lash from {bearer} at {attacker}, as {source} willed.",
+        )
+        TechniqueAppliedConditionFactory(
+            technique=self.whisper, condition=thorns, target_kind="ally"
+        )
+        CombatRoundAction.objects.create(
+            participant=self.brenna_seat,
+            round_number=self.encounter.round_number,
+            social_passive=self.whisper,
+            is_ready=True,
+        )
+        self.play_the_round()
+        self._next_round()
+        self.play_the_round()
+
+        line = f"Thorns lash from Cassian at {BRUTE}, as Brenna willed."
+        self.assertReads(self.brenna, line)
+        self.assertReads(self.cassian, f"Cassian's Thorn Ward strikes {BRUTE} back.")
+        self.assertNeverReads(self.cassian, "Brenna")
+        for reader in (self.ilse, self.dara):
+            self.assertNeverReads(reader, "Brenna", "Thorn")
+        self.assertEqual(self.rolled_to_notice, [])
 
     def test_someone_who_noticed_and_left_is_not_told_of_a_later_round(self) -> None:
         self.lay(upkeep_anima_per_round=2)
