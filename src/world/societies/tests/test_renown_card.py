@@ -225,6 +225,14 @@ class RenownCardEndpointTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.json()["visible_deeds"]), 1)
 
+        # A tab that plays the other character, who is in no society, sees no such deed (#5593).
+        other_tab = self.client.get(
+            f"/api/personas/{bob_persona.pk}/renown-card/",
+            headers={"X-Character-ID": str(other_sheet.pk)},
+        )
+        self.assertEqual(other_tab.status_code, 200)
+        self.assertEqual(other_tab.json()["visible_deeds"], [])
+
     def test_unauthenticated_request_401s(self) -> None:
         _, bob_persona = self._build_account_with_persona("bob6")
         response = self.client.get(f"/api/personas/{bob_persona.pk}/renown-card/")

@@ -8,7 +8,9 @@ Expected values come from ADR-0302 ("two tabs reading as two characters get two 
 from one account", "falls back to the column when absent") and from the maintainer's ruling
 on #5593 that a forged header must never act for a character the account does not play.
 Who an account can act as is the Hall's rule (#2287): played now, on an active roster, and
-not a dead character who has been released.
+not a dead character who has been released. A lent NPC is played by its borrower, and not by
+its owner while it is lent (#4418). Staff act as the characters they play, like anyone else
+(#5593, call 11 of the spec), and may still name any sheet on the anima ritual pages.
 """
 
 from __future__ import annotations
@@ -23,13 +25,16 @@ from evennia_extensions.factories import AccountFactory, CharacterFactory
 from integration_tests.harness import JourneyCase
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
-from world.roster.factories import RosterEntryFactory, RosterTenureFactory
+from world.roster.constants import NPCLoanStatus
+from world.roster.factories import NPCLoanFactory, RosterEntryFactory, RosterTenureFactory
 from world.roster.services.selection import SelectionError
 from world.ships.factories import ShipDetailsFactory
 from world.vitals.constants import CharacterLifeState
 from world.vitals.factories import CharacterVitalsFactory
 
 SHIPS_URL = "/api/ships/ships/"
+JOURNALS_URL = "/api/journals/entries/"
+RITUAL_PICKS_URL = "/api/magic/anima-ritual/resonances/"
 
 
 class TwoTabsTwoCharactersJourney(JourneyCase):
@@ -60,9 +65,9 @@ class TwoTabsTwoCharactersJourney(JourneyCase):
         ).pk
         flush_cache()
 
-    def ships_as(self, character_id: object | None) -> Response:
+    def ships_as(self, character_id: object | None, account: AccountDB | None = None) -> Response:
         """The ships page as one tab asks for it. ``None`` is a tab with no identity yet."""
-        client = self.api(AccountDB.objects.get(pk=self.account_pk))
+        client = self.api(account or AccountDB.objects.get(pk=self.account_pk))
         if character_id is None:
             return client.get(SHIPS_URL)
         return client.get(SHIPS_URL, headers={"X-Character-ID": str(character_id)})
@@ -85,6 +90,56 @@ class TwoTabsTwoCharactersJourney(JourneyCase):
                 response = self.ships_as(character_id)
                 self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
                 self.assertEqual(response.data["detail"], SelectionError.user_message)
+
+    def test_a_journal_is_written_by_the_character_of_its_tab(self) -> None:
+        """Kestrel is the saved selection, so the mistake would be her signing Marlow's page."""
+        client = self.api(AccountDB.objects.get(pk=self.account_pk))
+        written = client.post(
+            JOURNALS_URL,
+            {"title": "Word from the quay", "body": "The cog is loaded.", "is_public": False},
+            format="json",
+            headers={"X-Character-ID": str(self.marlow_pk)},
+        )
+        self.assertEqual(written.status_code, status.HTTP_201_CREATED, written.data)
+
+        for character_id, titles in (
+            (self.marlow_pk, ["Word from the quay"]),
+            (self.kestrel_pk, []),
+        ):
+            with self.subTest(character_id=character_id):
+                own = client.get(
+                    f"{JOURNALS_URL}mine/", headers={"X-Character-ID": str(character_id)}
+                )
+                self.assertEqual(own.status_code, status.HTTP_200_OK)
+                self.assertEqual([entry["title"] for entry in own.data["results"]], titles)
+
+    def test_a_lent_character_acts_for_the_borrower_and_not_for_the_owner(self) -> None:
+        owner = AccountDB.objects.get(pk=self.account_pk)
+        borrower = AccountFactory()
+        NPCLoanFactory(
+            roster_entry=CharacterSheet.objects.get(pk=self.marlow_pk).roster_entry,
+            borrower=borrower,
+            offered_by=owner,
+            status=NPCLoanStatus.ACTIVE,
+        )
+
+        self.assertEqual(
+            self.listed(self.ships_as(self.marlow_pk, borrower)), [self.marlow_ship_pk]
+        )
+        refused = self.ships_as(self.marlow_pk, owner)
+        self.assertEqual(refused.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(refused.data["detail"], SelectionError.user_message)
+
+    def test_staff_act_only_as_a_character_they_play(self) -> None:
+        """Naming a sheet to look at is still open to staff; acting as its character is not."""
+        staff = AccountFactory(is_staff=True)
+
+        refused = self.ships_as(self.kestrel_pk, staff)
+        self.assertEqual(refused.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(refused.data["detail"], SelectionError.user_message)
+
+        picks = self.api(staff).get(RITUAL_PICKS_URL, {"character_sheet": self.kestrel_pk})
+        self.assertEqual(picks.status_code, status.HTTP_200_OK)
 
     def test_an_account_that_plays_nobody_gets_an_empty_list(self) -> None:
         """A new account has no character to act as: list pages load and are empty."""

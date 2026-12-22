@@ -32,7 +32,7 @@ describe('apiFetch content-type handling (2026-07 audit)', () => {
   });
 });
 
-describe("apiFetch names this tab's character (#5593)", () => {
+describe("Regression for #5593: apiFetch names this tab's character", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     mockFetch.mockResolvedValue({ ok: true });

@@ -14,8 +14,9 @@ import {
  * Needs the seed in the PR's Verification section: the account `twotabs` plays Kestrel (a
  * Sloop, 111 coppers) and Marlow (a Cog, 222 coppers); `solo` plays Wren (a Ketch, 333
  * coppers); `newcomer` plays nobody; `tablegm` runs a table with a public invite to Ysolde,
- * whom nobody plays. Nobody has an anima ritual, and each holds the resonances Hollow
- * (Primal) and Ruin (Abyssal). The seed prints the ids this reads from RT_IDS.
+ * whom nobody plays. Kestrel's one asset is Bram the Fence and Marlow's is Old Tilda. Nobody
+ * has an anima ritual, and each holds the resonances Hollow (Primal) and Ruin (Abyssal). The
+ * seed prints the ids this reads from RT_IDS.
  *
  * Every expectation comes from the issue's Verification section, never from what the page
  * happens to print. The ritual test creates Marlow's ritual and the new account's test claims
@@ -154,6 +155,22 @@ test('two tabs play two characters, and a new tab acts as the saved one', async 
   expect(fresh.names).toEqual(['Cog']);
   console.log(`== new tab ships ${JSON.stringify(fresh)}`);
   await shot(tabC, testInfo, '2-new-tab-acts-as-saved-selection.png');
+
+  // No page lists assets, so ask the running server for each tab's list, as apiFetch would.
+  for (const [character, contact] of [
+    [IDS.kestrel, 'Bram the Fence'],
+    [IDS.marlow, 'Old Tilda'],
+  ] as const) {
+    const reply = await tabA.request.get('/api/assets/', {
+      headers: { 'X-Character-ID': String(character) },
+    });
+    expect(reply.status()).toBe(200);
+    const body = await reply.text();
+    console.log(`== assets as ${character}: ${body}`);
+    const others = ['Bram the Fence', 'Old Tilda'].filter((name) => name !== contact);
+    expect(body).toContain(contact);
+    for (const name of others) expect(body).not.toContain(name);
+  }
 
   // A forged header: another account's character, then an id that names nobody.
   for (const forged of [IDS.wren, 999_999]) {
