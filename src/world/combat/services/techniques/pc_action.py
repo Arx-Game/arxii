@@ -442,7 +442,7 @@ def resolve_pc_technique(
     # Who perceived this action. Noticing is rolled for each observer, so it is resolved once
     # and everything the action posts takes it from here (#5618).
     audience = _resolve_combat_cast_audience(participant, technique)
-    if run_pipeline:
+    if combat_result is not None:
         _record_cast_aftermath(
             participant,
             action,

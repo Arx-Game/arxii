@@ -3321,7 +3321,8 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
     under it). `kindle_moments` writes one `MOMENT` kindling for each character, resonance and scope. The
     scope is the active scene of the character's location, else the open fight. With
     neither, or with no `KindledStrengthTier` written, nothing is written. With no moment rows authored,
-    nothing kindles.
+    nothing kindles. `kindle_moments` takes everyone the moment reaches in one call and reads the tiers, the
+    open fights and the stored rows once for all of them.
   - **Only raised.** The strength is at least the lowest written rank. A later moment never lowers it. An
     equal moment asked for by a different row takes over the reason.
   - **Taking back** (`take_back_moments`). Each write returns a `MomentChange`. Undoing one deletes a
@@ -3337,7 +3338,7 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
     from `MOMENT_KINDLED_BY` (`covenants/perks/constants.py`). The line names the feeling and not the
     event. A kindling whose row is empty (staff deleted it, or it is older than the column) reads `Your
     <resonance> is kindled`. The `Situation` labels in the table below are read by staff only, in the
-    admin. The panel reaches its own player, staff and the scene's GM. `gm_list_kindling` filters
+    admin. The panel reaches the character's own player and staff only. `gm_list_kindling` filters
     `source=GM` and shows no moment rows.
   - **The default-rows button** (group "Moment kindling", `_MOMENT_ROWS` in `world/seeds/default_rows.py`)
     writes one row for each of the 19 moments in the table, on Medita (revelation), Vola (spectacle),
@@ -3369,10 +3370,19 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
 | "Another try after a failure" | `quirks/check_context.py` | the roller |
 | "Digging deep" | `combat/dig_deep.py`, after the roll, so it never helps that roll | the one digging deep |
 
+  - **Two things at once.** A cast that is both a spectacle and a mishap is one pass
+    (`kindle_cast_spectacle`): each resonance takes its strongest row and is written once.
+  - **No stale row.** A moment is written inside the act's transaction, so every moment row read or written
+    is dropped from the identity map (`read_uncached`). An act that rolls back leaves nothing behind.
   - **Who a hidden cast reaches.** A find reaches only those who saw the caster (`CastAudience.full`,
     through `attributed_only`). A spectacle reaches the caster and those who noticed that something was
     worked (`full` and `vague`, `sheets_who_noticed`), never those who saw only the effect. A shared
     moment reaches NPC sheets in the room too.
+  - **A later line that names a hidden caster.** A line written after the cast (the weakness a player picked, a
+    team combo's finisher) rolls nothing again. `audience_of_resolved_action`
+    (`services/cast_observation.py`) reads who saw the caster from the stored row of the cast's round action;
+    `PendingSelection.round_action` keeps that action for a weakness pick. An ephemeral fight stores no row,
+    so after a cast that could have been hidden only the caster reads the line (for a combo, the contributors).
   - **Other rolls** (`record_consequence_outcome`, unless `is_cast`) reach `roll_onlookers`: the receivers
     of a receiver-scoped line, else the room. A scene that stores no line kindles the room
     (`kindle_room_roll`). The record of a challenge attempt carries no line, so it kindles nobody by
