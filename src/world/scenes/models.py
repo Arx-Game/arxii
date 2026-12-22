@@ -378,7 +378,8 @@ class Scene(CachedPropertiesMixin, SharedMemoryModel):
             end_scene_place_stages(self)
 
             # #5423: the findings studied here this scene, the challenges attempted once a
-            # scene and the free feelings declared here (#5614) are forgotten (kept in memory).
+            # scene, the free feelings declared here (#5614) and the failed tries at goals and
+            # quirks (#5618) are forgotten (kept in memory).
             self._forget_scene_memory()
 
     def _forget_scene_memory(self) -> None:
@@ -386,6 +387,7 @@ class Scene(CachedPropertiesMixin, SharedMemoryModel):
 
         from world.narrative.line_cooldowns import (  # noqa: PLC0415
             CHALLENGE_ATTEMPT,
+            FAILED_TRY,
             FREE_FEELING,
             STUDIED_FINDING,
         )
@@ -396,6 +398,8 @@ class Scene(CachedPropertiesMixin, SharedMemoryModel):
             room.line_cooldowns.forget_kind(CHALLENGE_ATTEMPT)
             # #5614: every feeling ends with the scene, the free ones included.
             room.line_cooldowns.forget_kind(FREE_FEELING)
+            # #5618: a try in the next scene is a first try.
+            room.line_cooldowns.forget_kind(FAILED_TRY)
 
 
 class SceneClock(SharedMemoryModel):

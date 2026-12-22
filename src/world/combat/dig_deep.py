@@ -28,6 +28,7 @@ from world.combat.surge_rolls import (
     surge_tuning_for,
 )
 from world.combat.types import DigDeepResult
+from world.covenants.perks.constants import Situation
 from world.fatigue.constants import EffortLevel
 from world.fatigue.services import apply_fatigue, get_or_create_fatigue_pool
 from world.mechanics.constants import EngagementType
@@ -150,7 +151,9 @@ def dig_deep(participant: CombatParticipant, resonance: Resonance | None = None)
     tuning. Nothing is spent on a refusal. Otherwise, in one transaction: a free dig deep is
     spent if she holds one, else the configured fatigue is charged (whatever the roll
     gives); the tuning's check is rolled against its ``potency_base``; and the outcome's
-    band is written through ``apply_rolled_surge``.
+    band is written through ``apply_rolled_surge``. After that commits, digging deep is a
+    moment (#5618): it kindles her determination, as strongly as this roll gives, so it
+    never helps the roll that made it.
     """
     encounter = participant.encounter
     if participant.status != ParticipantStatus.ACTIVE or encounter.status != RoundStatus.DECLARING:
@@ -223,6 +226,9 @@ def dig_deep(participant: CombatParticipant, resonance: Resonance | None = None)
                 engagement.control_modifier,
             ) = held
             pool.set_current(config.dig_deep_fatigue_category, held_pool)
+    from world.magic.services.kindling_moments import kindle_situation  # noqa: PLC0415
+
+    kindle_situation([participant.character_sheet], Situation.DUG_DEEP, outcome=result.outcome)
     return DigDeepResult(
         outcome=result.outcome,
         surge_amount=beat.amount if beat is not None else 0,

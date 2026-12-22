@@ -14,6 +14,11 @@ moment's name.
 The spectacle journeys add Vola, with one row for each of the six kinds of spectacle (1 for
 someone sent flying, 2 for the others; a critical success counts at 10 percent or less).
 
+The striving journeys add Civitas (a roll about a goal at 1, a goal completed at 2), Arderi
+(success at something liked, 1) and Firma (another try and digging deep, 1 each), which Isolde
+and Ansel have in their aura. Isolde has a goal, a like and a gift worked in Civitas. Here the
+strength does come from her own roll.
+
 A find's strength comes from its row and never from the roll, and whoever was told of a find
 who has the resonance is kindled alike. The situation is built once; each test changes one
 piece of it, and the classes hold only primary keys.
@@ -44,6 +49,7 @@ from actions.types import ActionRef
 from commands import pending_actions
 from evennia_extensions.factories import RoomProfileFactory
 from integration_tests.harness import JourneyCase
+from integration_tests.test_cast_resonance_journeys import _soulfray_warning_up
 from world.action_points.models import ActionPointPool
 from world.areas.constants import AreaLevel
 from world.areas.factories import AreaFactory
@@ -62,16 +68,24 @@ from world.clues.constants import ClueResolution
 from world.clues.factories import ClueFactory, ClueTriggerFactory, RoomClueFactory
 from world.clues.models import CharacterClue
 from world.codex.factories import CodexEntryFactory
-from world.combat.constants import ActionCategory, OpponentTier, ParticipantStatus
+from world.combat.constants import ActionCategory, OpponentTier, ParticipantStatus, SurgeTriggerKind
 from world.combat.factories import (
     CombatEncounterFactory,
     CombatOpponentActionFactory,
     CombatOpponentFactory,
     CombatParticipantFactory,
     CreatureTemplateFactory,
+    EscalationCurveFactory,
+    SurgeDegreeBandFactory,
+    SurgeTuningFactory,
     ThreatPoolEntryFactory,
 )
-from world.combat.models import CombatEncounter, PendingSelection, SpectacleConfig
+from world.combat.models import (
+    CombatEncounter,
+    CombatRoundAction,
+    PendingSelection,
+    SpectacleConfig,
+)
 from world.combat.sent_flying_content import ensure_sent_flying_content
 from world.combat.services import resolve_round
 from world.combat.test_helpers import seed_damage_levels
@@ -92,6 +106,7 @@ from world.covenants.factories import (
 )
 from world.covenants.perks.constants import Situation
 from world.fatigue.constants import EffortLevel
+from world.goals.factories import CharacterGoalFactory
 from world.magic.audere import PendingAudereOffer
 from world.magic.constants import TechniqueFunction
 from world.magic.factories import (
@@ -99,6 +114,7 @@ from world.magic.factories import (
     CharacterResonanceFactory,
     CharacterTechniqueFactory,
     EffectTypeFactory,
+    GiftFactory,
     KindledStrengthTierFactory,
     KindlingSituationFactory,
     MishapPoolTierFactory,
@@ -110,17 +126,26 @@ from world.magic.factories import (
     ensure_canonical_affinities,
 )
 from world.magic.models import Resonance
+from world.magic.seeds_cast import ensure_technique_cast_content
 from world.magic.services.cast_observation import CastAudience
 from world.magic.tests.audere_test_helpers import build_audere_gate_fixture
 from world.mechanics.constants import EngagementType
 from world.mechanics.effect_handlers import apply_effect
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.factories import PropertyFactory
+from world.mechanics.services import begin_engagement
+from world.narrative.line_cooldowns import FAILED_TRY
 from world.npc_services.factories import FunctionaryFactory
+from world.quirks.constants import QuirkKind
+from world.quirks.factories import QuirkFactory
+from world.quirks.models import TaggedCheck
 from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneFactory
 from world.scenes.models import Persona, Scene
-from world.scenes.tests.cast_test_helpers import grant_technique
+from world.scenes.tests.cast_test_helpers import (
+    grant_technique,
+    make_benign_castable_technique,
+)
 from world.secrets.constants import SecretLevel
 from world.secrets.factories import SecretFactory
 from world.secrets.models import SecretGossip, SecretKnowledge
@@ -970,3 +995,276 @@ class SpectacleKindles(PrimalMomentsScenario):
         self.assertIn("A vision from The Shepherd reaches Ansel.", told)
         self.assertKindled(VISION, self.watcher)
         self.assertKindled({}, self.finder, self.second, self.away)
+
+
+VICTORY_TRIED = ("Faint", ["A roll about a goal"])
+VICTORY_WON = ("Blazing", ["A roll about a goal"])
+GOAL_DONE = ("Strong", ["A goal was completed"])
+JOY = ("Faint", ["Success at something liked"])
+TRIED_AGAIN = ("Faint", ["Another try after a failure"])
+DUG_DEEP = ("Blazing", ["Digging deep"])
+KINDLED_POWER = 7
+CIVITAS_LINE = "kindled cast power"
+
+
+class StrivingKindles(PrimalMomentsScenario):
+    """Rolls about a goal or a like, another try, a finished goal and digging deep."""
+
+    civitas_pk: int
+    goal_pk: int
+    like_pk: int
+    check_pk: int
+    gift_pk: int
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        _celestial, primal, _abyssal = ensure_canonical_affinities()
+        KindledStrengthTierFactory(rank=1, name="Faint", cast_power=KINDLED_POWER)
+        civitas = ResonanceFactory(name="Civitas", affinity=primal)
+        arderi = ResonanceFactory(name="Arderi", affinity=primal)
+        firma = ResonanceFactory(name="Firma", affinity=primal)
+        for resonance, situation, strength in (
+            (civitas, Situation.GOAL_ROLL, 1),
+            (civitas, Situation.GOAL_COMPLETED, 2),
+            (arderi, Situation.LIKE_SUCCEEDED, 1),
+            (firma, Situation.TRIED_AGAIN, 1),
+            (firma, Situation.DUG_DEEP, 1),
+        ):
+            KindlingSituationFactory(resonance=resonance, situation=situation, strength=strength)
+        finder = ObjectDB.objects.get(pk=cls.finder_pk)
+        watcher = ObjectDB.objects.get(pk=cls.watcher_pk)
+        for holder in (finder, watcher):
+            for resonance in (civitas, arderi, firma):
+                CharacterResonanceFactory(character_sheet=holder.sheet_data, resonance=resonance)
+        sheet = finder.sheet_data
+        CharacterAnimaFactory(character=sheet, current=40, maximum=40)
+        CharacterVitals.objects.create(
+            character_sheet=sheet, health=100, max_health=100, base_max_health=100
+        )
+        gift = GiftFactory()
+        gift.resonances.add(civitas)
+        cls.civitas_pk = civitas.pk
+        cls.gift_pk = gift.pk
+        cls.goal_pk = CharacterGoalFactory(character=sheet, title="Take the council seat").pk
+        cls.like_pk = QuirkFactory(character=sheet, kind=QuirkKind.LIKE, name="A good argument").pk
+        cls.check_pk = CheckTypeFactory(name="<Striving check>").pk
+        flush_cache()
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.seed_social_engagement()
+        # The room's memory outlives a test's rollback.
+        self.room.line_cooldowns.forget_kind(FAILED_TRY)
+        accrue = patch("world.scenes.action_services.accrue")
+        accrue.start()
+        self.addCleanup(accrue.stop)
+
+    def roll(self, result: str, **tags: int) -> None:
+        """Isolde rolls a check on herself on the web, forced to ``result``."""
+        with (
+            force_check_outcome(CheckOutcome.objects.get(name=result)),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            dispatched = self.web(
+                self.finder,
+                "scene_self_check",
+                check_type_ref=self.check_pk,
+                difficulty="normal",
+                **tags,
+            )
+        self.assertTrue(dispatched.detail.success, dispatched.detail.message)
+
+    def fail_a_roll(self, **tags: int) -> None:
+        CheckOutcomeFactory(name="Failure", success_level=-1)
+        self.roll("Failure", **tags)
+
+    def cast_on_the_web(self, technique, **fields: object) -> dict:
+        response = self.api(self.account_of(self.finder)).post(
+            "/api/action-requests/cast/",
+            {
+                "scene": self.scene_pk,
+                "initiator_persona": self.finder.sheet_data.primary_persona.pk,
+                "technique_id": technique.pk,
+                **fields,
+            },
+            format="json",
+        )
+        self.assertLess(response.status_code, 300, response.content)
+        return response.json()
+
+    def own_technique(self):
+        technique = make_benign_castable_technique()
+        technique.gift_id = self.gift_pk
+        technique.save()
+        grant_technique(self.finder.sheet_data.primary_persona, technique)
+        return technique
+
+    @staticmethod
+    def kindled_lines(entries: list[dict]) -> list[int]:
+        return [row["amount"] for row in entries if row["source_label"] == CIVITAS_LINE]
+
+    def declare_strike(self) -> tuple[CombatEncounter, CombatRoundAction]:
+        """Isolde declares a strike about her goal at a foe, from the web."""
+        sheet = self.finder.sheet_data
+        strike = TechniqueFactory(
+            name="Ember Lash",
+            gift_id=self.gift_pk,
+            intensity=20,
+            control=40,
+            anima_cost=1,
+            effect_type=EffectTypeFactory(name="Ember Lash effect", base_power=5),
+            action_category=ActionCategory.PHYSICAL,
+            action_template=ensure_technique_cast_content(),
+        )
+        grant_technique(sheet.primary_persona, strike)
+        encounter = self.fight()
+        CombatParticipantFactory(
+            encounter=encounter, character_sheet=sheet, status=ParticipantStatus.ACTIVE
+        )
+        foe = CombatOpponentFactory(encounter=encounter, name="Gristle", health=5000)
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.api(self.account_of(self.finder)).post(
+                f"/api/actions/characters/{self.finder.pk}/dispatch/",
+                {
+                    "ref": {
+                        "backend": "combat",
+                        "technique_id": strike.pk,
+                        "action_slot": "focused",
+                    },
+                    "kwargs": {
+                        "effort_level": "medium",
+                        "focused_opponent_target_id": foe.pk,
+                        "tag_goal_id": self.goal_pk,
+                    },
+                },
+                format="json",
+            )
+        self.assertEqual(response.status_code, 200, response.content)
+        return encounter, CombatRoundAction.objects.get(participant__character_sheet=sheet)
+
+    def resolve_strike(self, encounter: CombatEncounter) -> None:
+        with (
+            force_every_check_outcome(self.success()),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            resolve_round(encounter)
+
+    def test_a_cast_about_a_goal_has_the_power_of_it(self) -> None:
+        technique = self.own_technique()
+        with force_check_outcome(self.success()), self.captureOnCommitCallbacks(execute=True):
+            plain = self.cast_on_the_web(technique)["result"]["power_ledger"]
+        self.assertEqual(self.kindled_lines(plain["entries"]), [])
+
+        with force_check_outcome(self.success()), self.captureOnCommitCallbacks(execute=True):
+            tagged = self.cast_on_the_web(technique, tag_goal_id=self.goal_pk)["result"][
+                "power_ledger"
+            ]
+
+        self.assertEqual(self.kindled_lines(tagged["entries"]), [KINDLED_POWER])
+        self.assertEqual(tagged["total"], plain["total"] + KINDLED_POWER)
+        self.assertEqual(self.kindled(self.finder), {"Civitas": VICTORY_TRIED})
+        self.assertEqual(self.kindled(self.watcher), {})
+
+    def test_a_strike_about_a_goal_has_the_power_of_it(self) -> None:
+        encounter, action = self.declare_strike()
+        # Nothing kindles when it is declared.
+        self.assertEqual(self.kindled(self.finder), {})
+
+        self.resolve_strike(encounter)
+
+        action = CombatRoundAction.objects.get(pk=action.pk)
+        response = self.api(self.account_of(self.finder)).get(
+            "/api/combat/action-outcome-details/",
+            {"action_interaction_ids": str(action.interaction_id)},
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(
+            self.kindled_lines(response.data[0]["power_ledger"]["entries"]), [KINDLED_POWER]
+        )
+        self.assertEqual(self.kindled(self.finder), {"Civitas": VICTORY_TRIED})
+        self.assertEqual(self.kindled(self.watcher), {})
+
+    def test_a_strike_stopped_in_the_round_leaves_the_panel(self) -> None:
+        encounter, _action = self.declare_strike()
+        _soulfray_warning_up(self.finder)
+
+        self.resolve_strike(encounter)
+
+        self.assertFalse(TaggedCheck.objects.exists())
+        self.assertEqual(self.kindled(self.finder), {})
+        # A stopped cast is no failure: her next try is not another try.
+        self.roll("Success", tag_goal_id=self.goal_pk)
+        self.assertEqual(self.kindled(self.finder), {"Civitas": VICTORY_TRIED})
+
+    def test_a_second_try_after_a_failure_kindles_determination(self) -> None:
+        self.fail_a_roll(tag_goal_id=self.goal_pk)
+        self.assertEqual(self.kindled(self.finder), {})
+
+        self.fail_a_roll(tag_goal_id=self.goal_pk)
+
+        self.assertEqual(self.kindled(self.finder), {"Firma": TRIED_AGAIN})
+        self.assertEqual(self.kindled(self.watcher), {})
+
+    def test_a_failure_takes_back_only_its_own_victory(self) -> None:
+        self.roll(TRIUMPH, tag_goal_id=self.goal_pk)
+        self.assertEqual(self.kindled(self.finder), {"Civitas": VICTORY_WON})
+
+        self.fail_a_roll(tag_goal_id=self.goal_pk)
+
+        self.assertEqual(self.kindled(self.finder), {"Civitas": VICTORY_WON})
+        self.assertEqual(self.kindled(self.watcher), {})
+
+    def test_a_new_scene_forgets_the_failure(self) -> None:
+        self.fail_a_roll(tag_goal_id=self.goal_pk)
+        Scene.objects.get(pk=self.scene_pk).finish_scene()
+        SceneFactory(room=self.room, name="The next night")
+
+        self.roll("Success", tag_goal_id=self.goal_pk)
+
+        self.assertEqual(self.kindled(self.finder), {"Civitas": VICTORY_TRIED})
+
+    def test_joy_comes_from_a_success_and_never_from_a_crash_out(self) -> None:
+        self.roll("Success", tag_quirk_id=self.like_pk)
+        self.assertEqual(self.kindled(self.finder), {"Arderi": JOY})
+
+        self.fail_a_roll(tag_quirk_id=self.like_pk)
+
+        self.assertEqual(self.kindled(self.finder), {"Arderi": JOY})
+        self.assertEqual(self.kindled(self.watcher), {})
+
+    def test_a_failed_roll_about_a_like_kindles_no_joy(self) -> None:
+        self.fail_a_roll(tag_quirk_id=self.like_pk)
+
+        self.assertEqual(self.kindled(self.finder), {})
+
+    def test_a_goal_completed_from_telnet_kindles_victory(self) -> None:
+        told = self.told(self.finder, "goal complete Take the council seat")
+
+        self.assertEqual(self.kindled(self.finder), {"Civitas": GOAL_DONE}, told)
+        self.assertEqual(self.kindled(self.watcher), {})
+        # A goal is completed once.
+        self.told(self.finder, "goal complete Take the council seat")
+        self.assertEqual(self.kindled(self.finder), {"Civitas": GOAL_DONE})
+
+    @override_settings(SEED_SAMPLE_CONTENT=True)
+    def test_digging_deep_kindles_as_strongly_as_her_roll(self) -> None:
+        encounter = self.fight(escalation_curve=EscalationCurveFactory(start_round=50))
+        CombatParticipantFactory(
+            encounter=encounter,
+            character_sheet=self.finder.sheet_data,
+            status=ParticipantStatus.ACTIVE,
+        )
+        begin_engagement(self.finder, EngagementType.COMBAT, source=encounter)
+        tuning = SurgeTuningFactory(
+            trigger_kind=SurgeTriggerKind.DUG_DEEP, check_type=CheckTypeFactory()
+        )
+        triumph = CheckOutcome.objects.get(name=TRIUMPH)
+        SurgeDegreeBandFactory(tuning=tuning, outcome=triumph, intensity=2)
+
+        with force_check_outcome(triumph):
+            told = self.told(self.finder, "combat digdeep")
+
+        self.assertIn("You dig deep.", told)
+        self.assertEqual(self.kindled(self.finder), {"Firma": DUG_DEEP})
+        self.assertEqual(self.kindled(self.watcher), {})

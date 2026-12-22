@@ -95,8 +95,19 @@ def _raise_moment(
     )
     kindling.strength = wanted
     kindling.situation_row = situation_row
-    kindling.save(update_fields=["strength", "situation_row"])
+    _save_moment(kindling)
     return change
+
+
+def _save_moment(kindling: Kindling) -> None:
+    """Save a moment's new strength and row, and drop the cached copy.
+
+    A moment is written inside the act's transaction. If the act raises and rolls back, a
+    cached copy would go on showing what the database no longer holds, so the next read
+    loads the row again.
+    """
+    kindling.save(update_fields=["strength", "situation_row"])
+    kindling.flush_from_cache(force=True)
 
 
 def kindle_moments(
@@ -264,7 +275,7 @@ def take_back_moments(changes: Sequence[MomentChange]) -> None:
         kindling.strength = change.strength_before
         # Read the earlier row, so one deleted since leaves the column empty.
         kindling.situation_row = KindlingSituation.objects.filter(pk=change.row_before_id).first()
-        kindling.save(update_fields=["strength", "situation_row"])
+        _save_moment(kindling)
 
 
 def sheets_in_room(room: ObjectDB | None) -> list[CharacterSheet]:  # noqa: OBJECTDB_PARAM

@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckType
     from world.goals.models import CharacterGoal
+    from world.magic.types.kindling import MomentChange
     from world.quirks.models import Quirk
     from world.secrets.entry_visibility import EntryVisibilityError
 
@@ -64,6 +65,12 @@ class OpenedCheckContext:
     #: The id of the roller's newest ``RecordedAct`` when the context opened (0 for none),
     #: so the act the roll itself records can be told from the ones before it.
     last_recorded_act_id: int = 0
+    #: Whether this try follows a failed roll about the same goal or quirk here (#5618).
+    is_another_try: bool = False
+    #: What opening the context changed for that other try, and for the goal, so that a
+    #: stopped roll can put both back and a failed one the goal's.
+    try_again_moments: tuple[MomentChange, ...] = ()
+    goal_moments: tuple[MomentChange, ...] = ()
 
     @property
     def extra_modifiers(self) -> int:
