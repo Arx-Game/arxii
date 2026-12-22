@@ -29,11 +29,11 @@ of one calls ``forget_listed_properties`` after it writes: the admin pages' ``sa
 and the staff builders.
 """
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from evennia_extensions.cached_property import pop_cached_rows
+from evennia_extensions.cached_property import fill_cold_lists, pop_cached_rows
 from world.conditions.handlers import fill_condition_rows
 from world.mechanics.models import ObjectProperty
 
@@ -110,29 +110,11 @@ def _read(
     return readings
 
 
-def _fill_cold(
-    owners: Iterable[Any], name: str, load: Callable[[list[int]], Iterable[tuple[int, Any]]]
-) -> None:
-    """Fill the cached list ``name`` of every owner that has none yet, in one query.
-
-    ``load`` takes the cold owners' pks and yields ``(owner pk, row)`` pairs. An owner with a
-    list keeps it; a list a write dropped is read again, alone, on its next use.
-    """
-    cold = {owner.pk: owner for owner in owners if name not in owner.__dict__}
-    if not cold:
-        return
-    found: dict[int, list[Any]] = {pk: [] for pk in cold}
-    for owner_pk, row in load(list(cold)):
-        found[owner_pk].append(row)
-    for pk, owner in cold.items():
-        setattr(owner, name, found[pk])
-
-
 def _stored(
     holders: Sequence["ObjectDB"],  # noqa: OBJECTDB_PARAM - see read_properties
     only: int | None,
 ) -> list[tuple[int, int, int, bool]]:
-    _fill_cold(
+    fill_cold_lists(
         holders,
         STORED,
         lambda ids: (
@@ -178,7 +160,7 @@ def _persona_tags(
 
     faces = _active_personas(holders)
     through = Persona.properties.through
-    _fill_cold(
+    fill_cold_lists(
         faces.values(),
         LISTED,
         lambda ids: (
@@ -194,11 +176,31 @@ def _persona_tags(
     ]
 
 
-def _condition_grants(
+def conditions_listing(
     holders: Sequence["ObjectDB"],  # noqa: OBJECTDB_PARAM - see read_properties
-    only: int | None,
-) -> list[tuple[int, int, int, bool]]:
-    """Properties the active conditions on each holder list, on the template or its stage."""
+    prop: "Property",
+) -> list["ConditionInstance"]:
+    """The active conditions on the holders whose template or current stage lists ``prop``."""
+    return [
+        instance
+        for found in _active_conditions(holders).values()
+        for instance in found
+        if any(listed.pk == prop.pk for listed in _listed_by(instance))
+    ]
+
+
+def _listed_by(instance: "ConditionInstance") -> list["Property"]:
+    """The properties a condition's template lists, then those its current stage does."""
+    listed = list(instance.condition.cached_properties)
+    if instance.current_stage_id:
+        listed.extend(instance.current_stage.cached_properties)
+    return listed
+
+
+def _active_conditions(
+    holders: Sequence["ObjectDB"],  # noqa: OBJECTDB_PARAM - see read_properties
+) -> dict[int, list["ConditionInstance"]]:
+    """The active conditions on each holder, with every property list they need filled."""
     from world.conditions.models import ConditionStage, ConditionTemplate  # noqa: PLC0415
 
     handlers = [holder.conditions for holder in holders]
@@ -212,7 +214,7 @@ def _condition_grants(
         (ConditionStage, "conditionstage", {i.current_stage for i in held if i.current_stage_id}),
     ):
         through = model.properties.through
-        _fill_cold(
+        fill_cold_lists(
             owners,
             LISTED,
             lambda ids, through=through, key=key: (
@@ -222,16 +224,18 @@ def _condition_grants(
                 )
             ),
         )
-    grants: list[tuple[int, int, int, bool]] = []
-    for holder_pk, found in instances.items():
-        for instance in found:
-            shows = instance.condition.is_visible_to_others
-            listed = list(instance.condition.cached_properties)
-            if instance.current_stage_id:
-                listed.extend(instance.current_stage.cached_properties)
-            grants.extend(
-                (holder_pk, prop.pk, GRANTED_VALUE, shows)
-                for prop in listed
-                if only in (None, prop.pk)
-            )
-    return grants
+    return instances
+
+
+def _condition_grants(
+    holders: Sequence["ObjectDB"],  # noqa: OBJECTDB_PARAM - see read_properties
+    only: int | None,
+) -> list[tuple[int, int, int, bool]]:
+    """Properties the active conditions on each holder list, on the template or its stage."""
+    return [
+        (holder_pk, prop.pk, GRANTED_VALUE, instance.condition.is_visible_to_others)
+        for holder_pk, found in _active_conditions(holders).items()
+        for instance in found
+        for prop in _listed_by(instance)
+        if only in (None, prop.pk)
+    ]

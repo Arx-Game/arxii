@@ -36,6 +36,7 @@ rejects deletion outright instead of falling through to attribute-not-found.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable
 from typing import Any, ClassVar
 
 from django.db import transaction
@@ -50,20 +51,83 @@ from django.utils.functional import cached_property
 _POP_COUNTS: dict[tuple[Any, Any, str], int] = {}
 
 
-def _pop_count(model: type, pk: Any, name: str) -> int:
-    return _POP_COUNTS.get((model._meta.concrete_model, pk, name), 0)  # type: ignore[attr-defined]  # noqa: SLF001
+#: The pops made in a transaction that has not ended, by the same key, oldest first.
+_PENDING_POPS: dict[tuple[Any, Any, str], list[_PendingPop]] = {}
 
 
-def _count_a_pop(model: type, pk: Any, name: str) -> None:
-    key = (model._meta.concrete_model, pk, name)  # type: ignore[attr-defined]  # noqa: SLF001
+class _PendingPop:
+    """One pop made inside a transaction that has not ended yet.
+
+    It is the transaction's commit hook, which pops the list again. When the transaction, or
+    the savepoint the write was in, rolls back instead, Django drops the hook without running
+    it. ``undone`` sees that the hook is gone, so a list read between the write and the
+    rollback is read again and never keeps what the rollback took back (#5642).
+    """
+
+    def __init__(self, key: tuple[Any, Any, str], pop_again: Callable[[], None]) -> None:
+        self._key = key
+        self._pop_again = pop_again
+        self._ran = False
+        self.connection = transaction.get_connection()
+        transaction.on_commit(self)
+        # A rollback cuts hooks off the end of the list, so a hook that is still waiting is
+        # still at the place it was added at.
+        self._place = len(self.connection.run_on_commit) - 1
+
+    def __call__(self) -> None:
+        self._ran = True
+        left = [
+            pop for pop in _PENDING_POPS.get(self._key, []) if pop.connection is not self.connection
+        ]
+        if left:
+            _PENDING_POPS[self._key] = left
+        else:
+            _PENDING_POPS.pop(self._key, None)
+        self._pop_again()
+
+    def undone(self) -> bool:
+        """Whether the write this pop was for has been rolled back."""
+        if self._ran:
+            return False
+        hooks = self.connection.run_on_commit
+        return self._place >= len(hooks) or hooks[self._place][1] is not self
+
+
+def _count_undone_pops(key: tuple[Any, Any, str]) -> None:
+    """Count one more pop when a write that popped this list has been rolled back."""
+    pending = _PENDING_POPS.get(key)
+    if not pending or not pending[-1].undone():
+        return
+    left = [pop for pop in pending if not pop.undone()]
+    if left:
+        _PENDING_POPS[key] = left
+    else:
+        _PENDING_POPS.pop(key, None)
     _POP_COUNTS[key] = _POP_COUNTS.get(key, 0) + 1
 
 
-class PrunedCachedProperty(cached_property):
-    """A cached_property for a list of rows, self-healing against nulled pks.
+def _list_key(model: type, pk: Any, name: str) -> tuple[Any, Any, str]:
+    return (model._meta.concrete_model, pk, name)  # type: ignore[attr-defined]  # noqa: SLF001
 
-    The list is read again after any ``pop_cached_rows`` for its parent, on whichever copy
-    of the parent it lives (``_POP_COUNTS``).
+
+def _pop_count(model: type, pk: Any, name: str) -> int:
+    key = _list_key(model, pk, name)
+    _count_undone_pops(key)
+    return _POP_COUNTS.get(key, 0)
+
+
+def _count_a_pop(model: type, pk: Any, name: str) -> None:
+    key = _list_key(model, pk, name)
+    _POP_COUNTS[key] = _POP_COUNTS.get(key, 0) + 1
+
+
+class PoppedCachedProperty(cached_property):
+    """A cached_property a child row's write drops through ``pop_cached_rows``.
+
+    The value is worked out again after any pop of its name for its parent, on whichever copy
+    of the parent it lives (``_POP_COUNTS``), and after the write behind such a pop is rolled
+    back (``_PendingPop``). Used as it is for a handler that holds rows (an object's
+    ``conditions``); a plain list of rows is a ``PrunedCachedProperty``.
     """
 
     def _stamp_name(self) -> str:
@@ -89,10 +153,38 @@ class PrunedCachedProperty(cached_property):
         if self.name not in instance.__dict__ or instance.__dict__.get(stamp, 0) != pops:
             instance.__dict__[self.name] = self.func(instance)
             instance.__dict__[stamp] = pops
-        rows = instance.__dict__[self.name]
+        return instance.__dict__[self.name]
+
+
+class PrunedCachedProperty(PoppedCachedProperty):
+    """A ``PoppedCachedProperty`` for a list of rows, self-healing against nulled pks."""
+
+    def __get__(self, instance, cls=None):
+        if instance is None:
+            return self
+        rows = super().__get__(instance, cls)
         if not all(row.pk for row in rows):
             rows = instance.__dict__[self.name] = [row for row in rows if row.pk]
         return rows
+
+
+def fill_cold_lists(
+    owners: Iterable[Any], name: str, load: Callable[[list[int]], Iterable[tuple[int, Any]]]
+) -> None:
+    """Fill the kept list ``name`` of every owner that has none yet, in one query.
+
+    For a reader that asks about many owners at once. ``load`` takes the cold owners' pks and
+    yields ``(owner pk, row)`` pairs. An owner with a list keeps it; a list a write dropped is
+    read again, alone, on its next use.
+    """
+    cold = {owner.pk: owner for owner in owners if name not in owner.__dict__}
+    if not cold:
+        return
+    found: dict[int, list[Any]] = {pk: [] for pk in cold}
+    for owner_pk, row in load(list(cold)):
+        found[owner_pk].append(row)
+    for pk, owner in cold.items():
+        setattr(owner, name, found[pk])
 
 
 def pop_cached_rows(model: type, pk: int | None, name: str) -> None:
@@ -113,9 +205,12 @@ def pop_cached_rows(model: type, pk: int | None, name: str) -> None:
         parent.__dict__.pop(name, None)
     # A read between this pop and the write's commit would keep rows from before the
     # write, so inside a transaction the name is popped again on commit, as
-    # ``RelatedCacheClearingMixin`` does.
+    # ``RelatedCacheClearingMixin`` does. A rollback instead is seen by the next read.
     if transaction.get_connection().in_atomic_block:
-        transaction.on_commit(lambda: _pop_again(model, pk, name))
+        key = _list_key(model, pk, name)
+        _count_undone_pops(key)
+        pop = _PendingPop(key, lambda: _pop_again(model, pk, name))
+        _PENDING_POPS.setdefault(key, []).append(pop)
 
 
 def _pop_again(model: type, pk: Any, name: str) -> None:

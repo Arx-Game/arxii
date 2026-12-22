@@ -1234,10 +1234,30 @@ class CharacterSheet(SharedMemoryModel):
         return list(self.persona_discoveries.select_related("persona", "linked_to").order_by("pk"))
 
     @PrunedCachedProperty
-    def cached_soul_tethers(self) -> list:
-        """This character's sides of the soul tethers that join them to another (#5403).
-        Cleared by any ``CharacterRelationship`` save or delete (``PopsParentRowsMixin``)."""
-        return list(self.relationships_as_source.filter(is_soul_tether=True).order_by("pk"))
+    def cached_relationship_sides(self) -> list:
+        """This character's side of every tie, whichever face holds it, ended ones too, oldest
+        first (#5403, #5642). Cleared by any ``CharacterRelationship`` write
+        (``PopsParentRowsMixin``)."""
+        return list(self.relationships_as_source.order_by("pk"))
+
+    @property
+    def soul_tethers(self) -> list:
+        """This character's sides of the soul tethers that join them to another (#5403)."""
+        return [side for side in self.cached_relationship_sides if side.is_soul_tether]
+
+    @PrunedCachedProperty
+    def cached_covenant_role_rows(self) -> list:
+        """Every covenant role this character has held, ended ones too, oldest first (#5642):
+        the rows the ``covenant_roles`` handler reads. Cleared by any
+        ``CharacterCovenantRole`` save or delete (``PopsParentRowsMixin``)."""
+        from world.covenants.models import CharacterCovenantRole  # noqa: PLC0415
+
+        return list(
+            CharacterCovenantRole.objects.filter(character_sheet=self)
+            .select_related("covenant_role", "covenant")
+            .prefetch_related("covenant_role__sub_roles")  # noqa: PREFETCH_STRING
+            .order_by("joined_at")
+        )
 
     @PrunedCachedProperty
     def cached_combat_participations(self) -> list:

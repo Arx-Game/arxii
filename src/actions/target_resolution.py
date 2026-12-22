@@ -129,7 +129,7 @@ def _object_id_answers_for(actor: ObjectDB, target: ObjectDB) -> bool:
     sheet = actor.character_sheet
     if identity_revealed_to_viewer(face, viewer_sheet=sheet):
         return True
-    if sheet is not None and any(row.target_id == target.pk for row in sheet.cached_soul_tethers):
+    if sheet is not None and any(row.target_id == target.pk for row in sheet.soul_tethers):
         return True
     return IsSceneGMPrerequisite().is_met(actor)[0]
 

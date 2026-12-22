@@ -542,7 +542,9 @@ ADR-0213 for the rationale.
   - `anchor_role_in(covenant)` — returns the **stored parent (anchor) role** for the active
     membership in `covenant`, ignoring sub-role resolution. Use this when the consumer must
     key on the thread's `target_covenant_role_id` or the raw membership row.
-  - `invalidate()` — clear the cached assignment list; called by mutator services.
+  - `invalidate()` — drop the kept rows, for a service that changed what they join to. The rows live on
+    `CharacterSheet.cached_covenant_role_rows` (a covenant's on `Covenant.cached_membership_rows`), and any
+    save or delete of a `CharacterCovenantRole` drops both lists by itself (#5642).
 
 ## Key Services
 

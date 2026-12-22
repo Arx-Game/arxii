@@ -588,6 +588,17 @@ class Organization(NaturalKeyMixin, SharedMemoryModel):
             ensure_default_rank_ladder(self)
 
     @PrunedCachedProperty
+    def cached_active_memberships(self) -> "list[OrganizationMembership]":
+        """The memberships of this organization that have not ended, with the face each was
+        made under joined in (#5642). Cleared by any ``OrganizationMembership`` write
+        (``PopsParentRowsMixin``)."""
+        return list(
+            self.memberships.filter(left_at__isnull=True, exiled_at__isnull=True).select_related(
+                "persona"
+            )
+        )
+
+    @PrunedCachedProperty
     def cached_ownership_rows(self) -> list:
         """The locations this organization owns now, loaded once (#2731). Cleared by any
         ``LocationOwnership`` save or delete (``PopsParentRowsMixin``)."""
@@ -838,8 +849,10 @@ class OrganizationMembership(PopsParentRowsMixin, SharedMemoryModel):
     """
 
     # The persona's ``cached_organization_memberships`` list (#5557).
+    # The organization's ``cached_active_memberships`` list (#5642).
     parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
-        ("persona", "cached_organization_memberships")
+        ("persona", "cached_organization_memberships"),
+        ("organization", "cached_active_memberships"),
     ]
 
     organization = models.ForeignKey(

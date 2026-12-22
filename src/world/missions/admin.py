@@ -29,6 +29,7 @@ from world.missions.models import (
     MissionTemplate,
     MissionTheme,
 )
+from world.missions.services.themes import forget_themes
 from world.societies.admin_inlines import MissionAwardNamedOrganizationInline
 
 
@@ -74,6 +75,11 @@ class MissionTemplateAdmin(admin.ModelAdmin):
     autocomplete_fields = ["created_in_era", "report_to_role"]
     filter_horizontal = ["categories", "themes"]
 
+    def save_related(self, request, form, formsets, change: bool) -> None:
+        """Drop the mission's kept themes once the picker has written them (#5642)."""
+        super().save_related(request, form, formsets, change)
+        forget_themes(form.instance)
+
 
 @admin.register(MissionNode)
 class MissionNodeAdmin(admin.ModelAdmin):
@@ -114,6 +120,11 @@ class MissionOptionAdmin(admin.ModelAdmin):
         "opposition_check_type",
     ]
     filter_horizontal = ["themes"]
+
+    def save_related(self, request, form, formsets, change: bool) -> None:
+        """Drop the option's kept themes once the picker has written them (#5642)."""
+        super().save_related(request, form, formsets, change)
+        forget_themes(form.instance)
 
 
 @admin.register(MissionOptionOpponentLine)

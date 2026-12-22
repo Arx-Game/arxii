@@ -19,7 +19,7 @@ from django.utils.functional import cached_property
 from core.managers import ArxSharedMemoryManager, ArxSharedMemoryQuerySet
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
-from evennia_extensions.cached_property import PrunedCachedProperty
+from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 from world.battles.constants import BattleActionKind
 from world.checks.constants import ModifierSize
@@ -302,6 +302,12 @@ class Covenant(SharedMemoryModel):
         self._clean_dormant()
         self._clean_campaign_story()
         self._clean_leader()
+
+    @PrunedCachedProperty
+    def cached_membership_rows(self) -> list[CharacterCovenantRole]:
+        """Every membership of this covenant, ended ones too (#5642): the rows
+        ``member_roster`` reads. Cleared by any ``CharacterCovenantRole`` save or delete."""
+        return list(self.memberships.select_related("character_sheet", "covenant_role"))
 
     @cached_property
     def member_roster(self) -> CovenantMembershipHandler:
@@ -715,7 +721,7 @@ class CovenantRank(SharedMemoryModel):
         return f"{self.name} (tier {self.tier}) — {self.covenant.name}"
 
 
-class CharacterCovenantRole(RelatedCacheClearingMixin, SharedMemoryModel):
+class CharacterCovenantRole(PopsParentRowsMixin, RelatedCacheClearingMixin, SharedMemoryModel):
     """Per-character record of a covenant role assignment.
 
     Slice A §3.3, §3.6. A character may hold the same CovenantRole across
@@ -756,6 +762,13 @@ class CharacterCovenantRole(RelatedCacheClearingMixin, SharedMemoryModel):
     (``CovenantRole.parent_role`` — see the covenants glossary's "Secondary
     Vow" entry).
     """
+
+    # The rows the character's ``covenant_roles`` handler and the covenant's
+    # ``member_roster`` read (#5642).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("character_sheet", "cached_covenant_role_rows"),
+        ("covenant", "cached_membership_rows"),
+    ]
 
     # Joining, leaving, a rank change: each saves this row and must clear the
     # playing account's ``cached_covenant_memberships`` (#3597).

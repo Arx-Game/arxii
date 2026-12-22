@@ -12,10 +12,13 @@ from django.utils import timezone
 from django.utils.functional import cached_property
 
 if TYPE_CHECKING:
+    from world.roster.models.npc_lending import NPCLoan
     from world.roster.models.tenures import RosterTenure
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from evennia_extensions.cached_property import PrunedCachedProperty
+from world.roster.constants import NPCLoanStatus
 from world.roster.managers import RosterEntryManager
 from world.roster.models.choices import ActivityRequirement, CreationProvenance, RosterType
 
@@ -196,6 +199,12 @@ class RosterEntry(SharedMemoryModel):
         ``RosterTenure.Meta.ordering`` rather than being restated at either site.
         """
         return list(self.tenures.all())
+
+    @PrunedCachedProperty
+    def cached_active_loans(self) -> list[NPCLoan]:
+        """The ACTIVE loan of this character, in a list of at most one (#5642). Cleared by any
+        ``NPCLoan`` write (``PopsParentRowsMixin``)."""
+        return list(self.npc_loans.filter(status=NPCLoanStatus.ACTIVE).select_related("borrower"))
 
     def invalidate_tenure_cache(self) -> None:
         """Drop this instance's memoised tenures.

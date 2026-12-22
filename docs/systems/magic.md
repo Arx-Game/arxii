@@ -7534,8 +7534,26 @@ failed roll hide all of it. The reason a player wrote for a feeling is in none o
 **Words.** Telnet `look` prints one line for each colour ("Fury (Primal) - Blazing") and "Soulfray:
 Sundering 4/5." (`picture_lines`). `resonance kindled` uses the same line (`resonance_line`).
 
-**Reads.** Shares, resonances and Soulfray come from the character's handlers and cached relations.
-What is kindled comes from `kindled_resonances_now`, which still queries on every call.
+**Reads.** Looking again costs no query: a second `aura_picture` reads nothing from the database, live
+or calm, in a scene or in a fight. The finished picture is not stored anywhere. Every fact behind it is
+kept in memory by the thing it belongs to, and the write that changes the fact drops that one list, so
+the next look is worked out from the new rows. The facts behind a kindled strength and where each is kept:
+
+| What kindles | Kept on | Dropped by |
+|---|---|---|
+| A Rally, a GM or a roll at long odds | `Scene.cached_kindlings`, `CombatEncounter.cached_kindlings` | any save or delete of a `Kindling` |
+| A feeling, her own or somebody else's | the character's `conditions` handler; her word and reason in `feelings` | any save or delete of a `ConditionInstance`; `declare_mood` |
+| A tie to someone here | `CharacterSheet.cached_relationship_sides`, `character.threads` | any save or delete of a side; `threads.invalidate()` |
+| An organization's or a covenant's members | `Organization.cached_active_memberships`, `Covenant.cached_membership_rows`, `CharacterSheet.cached_covenant_role_rows` | any save or delete of a membership |
+| One player behind both | `RosterEntry.cached_active_loans` and the tenures | any save or delete of an `NPCLoan` |
+| A mission's theme | `MissionTemplate.cached_themes`, `MissionOption.cached_themes` | `forget_themes(owner)`, which every writer of `themes` calls |
+| What she aims at this round | `CombatParticipant.cached_declared_actions` | any save or delete of a `CombatRoundAction` |
+
+A write that is rolled back takes its effect on these lists with it (`PoppedCachedProperty`,
+ADR-0298). One kind of row is outside this: a `KindlingSituation` staff give a covenant vow perk's own
+situation (surrounded, say) asks that perk's evaluator (`world/covenants/perks/evaluators.py`), and in
+a fight many of those still make one to five queries on every look. Outside a fight none do, and no row
+the game ships uses one.
 
 **Drawing.** `frontend/src/magic/auraSwirl.ts` draws it and `AuraPicture.tsx` names the colour under the
 pointer; see `frontend/src/magic/CLAUDE.md`. Creation's strength step draws a wide bloom and a lit rim around

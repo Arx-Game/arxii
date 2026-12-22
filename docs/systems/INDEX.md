@@ -195,7 +195,8 @@
 - **The picture of an aura (#5642, ADR-5642) [BUILT & WIRED]:** `aura_picture(sheet, *, live)`
   (`services/aura_picture.py`) is the one place that works out an aura's colours by resonance, their kindled
   strengths and the Soulfray stage. A look that aura sight read and the character's own player get the live
-  one, every other reader of a sheet the calm one. React `AuraSwirl` draws it and `AuraPicture` names the
+  one, every other reader of a sheet the calm one. A second look makes no query, and any write to what
+  kindles her shows on the next one. React `AuraSwirl` draws it and `AuraPicture` names the
   colour under the pointer. Details: [magic.md](magic.md) "The picture of an aura".
 - **Kindled resonances (#5124) [BUILT & WIRED]:** a resonance is kindled when one of its staff-authored
   `KindlingSituation` rows holds (`models/kindling.py`: set on a `resonance` or once on an `affinity`;
@@ -12290,7 +12291,9 @@ Extensions to Evennia models for additional data storage.
 - **`PrunedCachedProperty`** (`evennia_extensions.cached_property`) — the sanctioned
   `to_attr` target for `Prefetch(to_attr=...)` onto an identity-mapped
   (`SharedMemoryModel`) model; see `evennia_extensions/CACHED_PROPERTY_STANDARD.md`
-  and ADR-0298.
+  and ADR-0298. `PoppedCachedProperty` is the same for a value that is not a list of rows (an object's
+  `conditions` handler). Both are read again after the write that dropped them is rolled back (#5642).
+  `fill_cold_lists(owners, name, load)` fills one kept list on many owners in one query.
 - **Integrates with:** accounts, characters, Evennia core, codex (`CodexEntry.art`),
   character_creation (`StartingArea.crest_art`, `Beginnings.art`)
 - **Source:** `src/evennia_extensions/`
