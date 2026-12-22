@@ -61,11 +61,11 @@ const EXTERNAL_ACTS = [
 ] as const;
 type ExternalActValue = (typeof EXTERNAL_ACTS)[number]['value'];
 /** Acts already true when a run begins: the server allows them on the entry node only (#1035). */
-const DURABLE_ACTS: readonly ExternalActValue[] = [
+const DURABLE_ACTS: ReadonlySet<ExternalActValue> = new Set([
   'thread_woven',
   'covenant_sworn',
   'anima_ritual_learned',
-];
+]);
 
 function CheckTypeSelect({
   id,
@@ -158,7 +158,7 @@ export function AddOptionDialog({
 
   const isTrack = (node.track_successes ?? 0) > 0;
   const kinds = OPTION_KINDS.filter((k) => !isTrack || TRACK_KINDS.includes(k.value));
-  const acts = EXTERNAL_ACTS.filter((a) => node.is_entry || !DURABLE_ACTS.includes(a.value));
+  const acts = EXTERNAL_ACTS.filter((a) => node.is_entry || !DURABLE_ACTS.has(a.value));
   const sheetNumber = Number(oppositionSheet);
   const sheetValid = oppositionSheet !== '' && Number.isInteger(sheetNumber) && sheetNumber > 0;
   const kindReady =

@@ -8221,7 +8221,7 @@ def seed_anima_ritual_teacher_spec(*, username: str) -> AnimaRitualTeacherSeed:
     )
     roles = NPCRole.objects.filter(offers__kind=OfferKind.ANIMA_RITUAL)
     Functionary.objects.filter(role__in=roles).delete()
-    for role in list(roles):
+    for role in roles:
         role.delete()
     ConsequencePool.objects.filter(pk__in=pools).delete()
     Consequence.objects.filter(pk__in=outcomes).delete()
@@ -8238,7 +8238,9 @@ def seed_anima_ritual_teacher_spec(*, username: str) -> AnimaRitualTeacherSeed:
     )
     ResultChart.clear_cache()
 
-    lantern = wren.location
+    # A rerun finds her logged out of the hall she learned in, so she is put back.
+    lantern = ObjectDB.objects.get(db_key=RITUAL_CREATE_SPEC_ROOM)
+    wren.location = lantern
     practice = _attested_room(RITUAL_TEACHER_SPEC_ROOM)
     for room in (lantern, practice):
         profile = room.room_profile

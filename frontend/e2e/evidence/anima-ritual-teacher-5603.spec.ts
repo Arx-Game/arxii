@@ -90,6 +90,17 @@ async function pressDefaultRows(page: Page) {
   }
 }
 
+/** The Required content page's row about the lesson, listed only while something is missing. */
+async function missingTeacherRow(page: Page) {
+  await page.goto('/admin/_ops/');
+  await expect(page.getByRole('heading', { name: 'Required-Content Sentinel' })).toBeVisible({
+    timeout: 60000,
+  });
+  return page
+    .locator('tr.required-content-row--missing')
+    .filter({ hasText: 'An NPC teaches the first anima ritual' });
+}
+
 async function lessonOffers(page: Page): Promise<number> {
   await page.goto('/admin/arxii/npcserviceoffer/?kind__exact=anima_ritual');
   return page.locator('#result_list tbody tr').count();
@@ -135,6 +146,13 @@ test('staff place the teacher and Wren learns her anima ritual from them', async
   await expect(staff.locator('#result_list tbody tr')).toContainText(OFFER);
   await shot(testInfo, '3-renamed-and-pressed-again.png', staff);
 
+  const missing = await missingTeacherRow(staff);
+  await expect(missing).toContainText(
+    'No NPC who teaches the anima ritual stands in a published room'
+  );
+  await missing.scrollIntoViewIfNeeded();
+  await shot(testInfo, '3b-required-content-says-nobody-is-placed.png', staff);
+
   // 4. Placing the NPC sends Wren to them.
   await staff.goto('/staff/world-builder');
   await staff.getByTestId('index-unfiled-room').filter({ hasText: HALL }).click();
@@ -145,6 +163,7 @@ test('staff place the teacher and Wren learns her anima ritual from them', async
   await people.getByRole('button', { name: 'Assign' }).click();
   await expect(people.getByRole('button', { name: 'Remove' })).toBeVisible({ timeout: 15000 });
   await shot(testInfo, '4-staff-place-the-npc.png', staff);
+  await expect(await missingTeacherRow(staff)).toHaveCount(0);
 
   await openMagicTab(wren);
   await expect(wren.getByTestId('anima-ritual-teacher')).toHaveText(
