@@ -1400,7 +1400,9 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
   concealed at all, since contact gives the actor away. Materialised as
   `InteractionReceiver` rows under the `InteractionVisibility.PERCEIVED_ONLY` tier
   (writer + receivers + staff + scene GM; stricter than `VERY_PRIVATE`, which admits no
-  exception). Wired into **both** cast paths — standalone
+  exception). A line sent during a hidden cast, or when a ward laid by one goes off, reads the
+  same answer through `CastNotice`, `noticing_cast`, `audience_for_line_about` and
+  `audience_of_standing_effect` (#5659). Wired into **both** cast paths — standalone
   (`world/scenes/cast_services.py`) and combat
   (`world.combat.services._record_and_broadcast_pc_action`, **not**
   `broadcast_action_outcome`, which has ~15 non-cast callers). See magic.md's "Cast
@@ -1886,7 +1888,8 @@ Persistent states that modify capabilities, checks, and resistances with stage p
   `retaliation_condition` (strike-back; `retaliating_instances`). Each of these moments (and an
   `UNTIL_USED` spend) tells the room an authored `<moment>_narration` line on the template, else a
   plain one: `narrate_reactive_moment`, `fill_reactive_line` in `world/conditions/reactive_narration.py`
-  (#4587; `ReactiveMoment`, `SpendNarration` in `conditions/constants.py`; provoke/guard instances come
+  (#4587; a moment laid by a hidden cast reaches only those who noticed it, #5659;
+  `ReactiveMoment`, `SpendNarration` in `conditions/constants.py`; provoke/guard instances come
   from `provoking_instances_by_target` and `standing_guard_instance`). `UNTIL_USED` conditions end by
   use: `spend_condition_use`, `spend_contributing_conditions`, `spend_conditions_by_id`;
   `condition_contributions` records `condition_instance_id`, and previews never spend. See

@@ -70,6 +70,7 @@ if TYPE_CHECKING:
     from world.conditions.models import DamageType
     from world.covenants.style_fit import StyleFit
     from world.magic.models.anima import CharacterAnima
+    from world.magic.services.cast_observation import CastAudience
     from world.mechanics.models import ChallengeTemplate
 
 
@@ -730,13 +731,16 @@ def _attempt_guardian_interpose(
     )
     amount_before = pre_payload.amount
     if technique_action is not None:
-        attempted = _try_technique_interpose(
-            technique_action,
-            interposer,
-            protected,
-            pre_payload,
-            extra_modifiers=modifiers,
-        )
+        from world.magic.services.cast_observation import noticing_cast  # noqa: PLC0415
+
+        with noticing_cast(technique_action.cast_notice):
+            attempted = _try_technique_interpose(
+                technique_action,
+                interposer,
+                protected,
+                pre_payload,
+                extra_modifiers=modifiers,
+            )
         if not attempted:
             return False
     else:
@@ -1100,12 +1104,16 @@ def _resolve_technique_redirect(
     # Every redirect line names the guardian by the face they present. A character's sheet
     # shares its ObjectDB's pk; an interposer with no sheet falls back to the object's key.
     label = persona_names_for_sheets([interposer.pk]).get(interposer.pk, interposer.db_key)
+    # Those who missed a hidden guard read where the blow went, not who turned it (#5659).
+    audience = action.cast_notice.audience
 
     if opponent is not None:
         if opponent.status == OpponentStatus.ACTIVE:
-            _redirect_to_opponent(encounter, label, opponent, saved, damage_type=damage_type)
+            _redirect_to_opponent(
+                encounter, label, opponent, saved, damage_type=damage_type, audience=audience
+            )
         else:
-            _redirect_away(encounter, label)
+            _redirect_away(encounter, label, audience=audience)
         return
 
     if obj is not None:
@@ -1113,21 +1121,22 @@ def _resolve_technique_redirect(
 
         obj_property = volatile_object_property(obj)
         if obj.db_location_id == encounter.room_id and obj_property is not None:
-            _redirect_to_object(encounter, interposer, label, obj, obj_property)
+            _redirect_to_object(encounter, interposer, label, obj, obj_property, audience=audience)
         else:
-            _redirect_away(encounter, label)
+            _redirect_away(encounter, label, audience=audience)
         return
 
-    _redirect_away(encounter, label)
+    _redirect_away(encounter, label, audience=audience)
 
 
-def _redirect_to_opponent(
+def _redirect_to_opponent(  # noqa: PLR0913 - the blow, where it goes and who saw it turned
     encounter: CombatEncounter,
     interposer_label: str,
     opponent: CombatOpponent,
     saved: int,
     *,
     damage_type: DamageType | None,
+    audience: CastAudience,
 ) -> None:
     """Apply the saved damage to the declared chosen-enemy opponent and broadcast it."""
     from world.combat.interaction_services import broadcast_action_outcome  # noqa: PLC0415
@@ -1135,8 +1144,12 @@ def _redirect_to_opponent(
     _svc.apply_damage_to_opponent(
         opponent, saved, bypass_pre_apply=True, damage_type=damage_type, flat=True
     )
-    narration = f"{interposer_label} hurls the blow back — it slams into {opponent.name}!"
-    broadcast_action_outcome(encounter=encounter, narration=narration)
+    broadcast_action_outcome(
+        encounter=encounter,
+        narration=f"{interposer_label} hurls the blow back — it slams into {opponent.name}!",
+        audience=audience,
+        unattributed_narration=f"The blow turns back and slams into {opponent.name}!",
+    )
 
 
 def dispatch_interpose(  # noqa: PLR0913 - select_best_check_rating extends existing signature

@@ -10,6 +10,7 @@ from world.combat.models import CombatEncounter, CombatOpponent
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
+    from world.magic.services.cast_observation import CastAudience
     from world.mechanics.models import ObjectProperty
 
 
@@ -47,23 +48,33 @@ def _validate_redirect_declaration(
             raise ValueError(msg)
 
 
-def _redirect_away(encounter: CombatEncounter, interposer_label: str) -> None:
+def _redirect_away(
+    encounter: CombatEncounter, interposer_label: str, *, audience: CastAudience
+) -> None:
     """Broadcast the "away" redirect outcome — a silent deflection, no target hit.
 
     ``interposer_label`` is the face the guardian presents (``_resolve_technique_redirect``).
+    ``audience`` is who noticed her cast the guard; everyone else reads the same event with
+    nobody named (#5659).
     """
     from world.combat.interaction_services import broadcast_action_outcome  # noqa: PLC0415
 
-    narration = f"{interposer_label} turns the blow aside — it goes wide, harming no one."
-    broadcast_action_outcome(encounter=encounter, narration=narration)
+    broadcast_action_outcome(
+        encounter=encounter,
+        narration=f"{interposer_label} turns the blow aside — it goes wide, harming no one.",
+        audience=audience,
+        unattributed_narration="The blow turns aside and goes wide, harming no one.",
+    )
 
 
-def _redirect_to_object(
+def _redirect_to_object(  # noqa: PLR0913 - the guardian, the object and who saw it done
     encounter: CombatEncounter,
     interposer: ObjectDB,  # noqa: OBJECTDB_PARAM
     interposer_label: str,
     obj: ObjectDB,  # noqa: OBJECTDB_PARAM
     obj_property: ObjectProperty,
+    *,
+    audience: CastAudience,
 ) -> None:
     """Detonate the declared volatile object through the shared detonation service (#4154).
 
@@ -79,7 +90,7 @@ def _redirect_to_object(
     from world.combat.services.detonation import detonate_volatile_object  # noqa: PLC0415
 
     if position_of(obj) is None:
-        _redirect_away(encounter, interposer_label)
+        _redirect_away(encounter, interposer_label, audience=audience)
         return
 
     # A character's sheet shares its ObjectDB's pk.
@@ -90,4 +101,5 @@ def _redirect_to_object(
         actor_label=interposer_label,
         setter_sheet=CharacterSheet.objects.filter(pk=interposer.pk).first(),
         from_redirect=True,
+        audience=audience,
     )

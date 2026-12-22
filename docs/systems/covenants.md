@@ -368,7 +368,9 @@ a `holder` elsewhere); `location` itself is the one value guaranteed correct (se
 own docstring; a review cycle initially shipped this seam building a caller state from the
 Narrator's own persona, whose location is unrelated to `location` and broke telnet delivery
 silently — never repeat that shape). Each rendered line is `"{perk.name}: {announce_template
-rendered with holder/subject}"`. Called from inside each delivery provider (never from
+rendered with holder/subject}"`. While a hidden cast resolves, a line about its caster goes only
+to those who noticed who cast it, and is stored for them alone (`audience_for_line_about`, #5659;
+see `docs/systems/magic.md` "Cast observation"). Called from inside each delivery provider (never from
 `applicable_perks` itself) exactly once per real resolution — see ADR-0151's "call-site
 discipline" section for the no-double-announce proof.
 

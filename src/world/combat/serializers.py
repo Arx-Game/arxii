@@ -76,7 +76,7 @@ from world.magic.services.sight_reading import (
     scars_the_eye_reads,
 )
 from world.mechanics.meters.serializers import ChallengeMeterSerializer
-from world.scenes.constants import RoundStatus
+from world.scenes.constants import InteractionVisibility, RoundStatus
 from world.scenes.name_search import (
     shown_name,
     worn_name,
@@ -99,6 +99,7 @@ if TYPE_CHECKING:
 
     from web.api.mixins import ActingPersonaMixin
     from world.character_sheets.models import CharacterSheet
+    from world.combat.models import ClashContribution
     from world.combat.types import ComboSlotFill
     from world.mechanics.engagement import CharacterEngagement
     from world.scenes.models import Persona
@@ -1512,13 +1513,17 @@ class ClashStateSerializer(serializers.ModelSerializer):
         rows carry; the sheet id is never sent, since it would tie a mask to the real
         character for every other viewer (#4802, Ruling 49).
 
+        What hidden magic added, whoever added it, is one row named "Someone" with no
+        ``participant_id`` for a viewer who may not read that contribution's own row in the
+        scene log (#5659, ``_unnamed_contributions``).
+
         Reads through ``clash.rounds.cached_contributions`` when the
         EncounterCombatHandler prefetch is in play; falls back to a query
         otherwise.
         """
         from collections import defaultdict  # noqa: PLC0415
 
-        totals: dict[int, dict[str, object]] = defaultdict(
+        totals: dict[int | None, dict[str, object]] = defaultdict(
             lambda: {
                 "participant_id": None,
                 "character_name": "",
@@ -1539,7 +1544,7 @@ class ClashStateSerializer(serializers.ModelSerializer):
                 obj.rounds.all().prefetch_related(
                     Prefetch(
                         "contributions",
-                        queryset=ClashContribution.objects.select_related("character"),
+                        queryset=ClashContribution.objects.select_related("character", "technique"),
                         to_attr="cached_contributions",
                     ),
                 )
@@ -1551,7 +1556,9 @@ class ClashStateSerializer(serializers.ModelSerializer):
             if hasattr(clash_round, "cached_contributions"):
                 contributions.append(clash_round.cached_contributions)
             else:
-                contributions.append(list(clash_round.contributions.select_related("character")))
+                contributions.append(
+                    list(clash_round.contributions.select_related("character", "technique"))
+                )
         # The face each contributor wears, never the key (#4802): the encounter hands the
         # roster's names over in context; alone, they are read once for the clash.
         sheet_ids = {
@@ -1567,20 +1574,68 @@ class ClashStateSerializer(serializers.ModelSerializer):
                     encounter_id=obj.encounter_id, character_sheet_id__in=sheet_ids
                 ).values_list("character_sheet_id", "pk")
             )
+        unnamed = self._unnamed_contributions([c for contribs in contributions for c in contribs])
         for contribs in contributions:
             for c in contribs:
-                bucket = totals[c.character_id]
-                bucket["participant_id"] = seats.get(c.character_id)
-                bucket["character_name"] = (
-                    names.get(c.character_id, c.character.character.db_key)
-                    if c.character_id
-                    else ""
-                )
+                if c.pk in unnamed:
+                    bucket = totals[None]
+                    bucket["character_name"] = self.UNNAMED_CONTRIBUTOR
+                else:
+                    bucket = totals[c.character_id]
+                    bucket["participant_id"] = seats.get(c.character_id)
+                    bucket["character_name"] = (
+                        names.get(c.character_id, c.character.character.db_key)
+                        if c.character_id
+                        else ""
+                    )
                 # Most-recent action_slot wins (each round may use a different slot).
                 bucket["action_slot"] = c.action_slot
                 bucket["progress_delta"] = int(bucket["progress_delta"]) + c.progress_delta
                 bucket["anima"] = int(bucket["anima"]) + c.anima_committed
         return list(totals.values())
+
+    #: What the panel calls whoever pushed hidden magic, to a viewer who missed it (#5659).
+    UNNAMED_CONTRIBUTOR = "Someone"
+
+    def _unnamed_contributions(self, contributions: list[ClashContribution]) -> set[int]:
+        """The pks of the contributions this viewer may not put a name to (#5659).
+
+        A hidden contribution's stored row is readable by those who noticed it, so the panel
+        names whoever the scene log names. With no stored row (an ephemeral fight) one that
+        could have been hidden is named to its own player, the GM and staff alone.
+        """
+        from world.magic.services.cast_observation import cast_could_be_hidden  # noqa: PLC0415
+        from world.scenes.models import Interaction  # noqa: PLC0415
+
+        rows = Interaction.objects.filter(
+            pk__in={c.interaction_id for c in contributions if c.interaction_id is not None}
+        )
+        hidden = set(
+            rows.exclude(visibility=InteractionVisibility.DEFAULT).values_list("pk", flat=True)
+        )
+        if hidden:
+            request = self.context.get("request")
+            viewer = request.user if request is not None else None
+            # A hidden row reaches its receivers by account, so no persona ids are needed.
+            hidden -= set(
+                Interaction.objects.filter(pk__in=hidden)
+                .readable_by(viewer)
+                .values_list("pk", flat=True)
+            )
+        sees_all = bool(self.context.get("is_gm"))  # the scene's GM, or staff
+        own = self.context.get("viewer_character_ids") or frozenset()
+        return {
+            c.pk
+            for c in contributions
+            if c.interaction_id in hidden
+            or (
+                c.interaction_id is None
+                and c.technique is not None
+                and not sees_all
+                and c.character_id not in own
+                and cast_could_be_hidden(c.character.character, c.technique)
+            )
+        }
 
     # Side-favored values surfaced to the frontend.
     SIDE_FAVORED_PC = "PC"
@@ -2478,7 +2533,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
         return ClashStateSerializer(  # type: ignore[return-value]
             obj.clashes_cached,
             many=True,
-            context={"participant_names": names, "participant_ids": seats},
+            context={**self.context, "participant_names": names, "participant_ids": seats},
         ).data
 
     def _participant_personas(self, obj: CombatEncounter) -> dict[int, Persona]:

@@ -26,19 +26,30 @@ def _narrate_upkeep_lapse(inst: ConditionInstance, encounter: CombatEncounter) -
     still resolvable. The payer rule is ``drain_reactive_upkeep``'s own:
     ``source_character`` when set, else the bearer. Room line carries no
     numbers; the private lines say only that the fee could not be met.
+
+    A ward cast in secret is told only to those who noticed the cast, and its bearer's
+    private line names its caster only when she did (#5659).
     """
+    from world.magic.services.cast_observation import (  # noqa: PLC0415
+        audience_of_standing_effect,
+        may_read_caster,
+    )
     from world.scenes.interaction_services import narrate_privately  # noqa: PLC0415
 
     bearer = inst.target
     payer = inst.source_character or bearer
     ward = inst.condition.name
     names = presented_names([payer, bearer])
+    audience = audience_of_standing_effect(inst)
     if payer.pk == bearer.pk:
         narrate_privately(payer, f"You cannot sustain {ward}; it lapses.")
     else:
         narrate_privately(payer, f"You cannot sustain {ward} on {names[bearer.pk]}; it lapses.")
-        narrate_privately(bearer, f"{names[payer.pk]}'s {ward} over you lapses.")
-    _svc._broadcast_commitment_line(encounter, f"The {ward} over {names[bearer.pk]} gutters out.")  # noqa: SLF001 (test patch seam)
+        whose = f"{names[payer.pk]}'s" if may_read_caster(audience, bearer) else "The"
+        narrate_privately(bearer, f"{whose} {ward} over you lapses.")
+    _svc._broadcast_commitment_line(  # noqa: SLF001 (test patch seam)
+        encounter, f"The {ward} over {names[bearer.pk]} gutters out.", audience=audience
+    )
 
 
 def _debit_ally_paid_upkeep(
@@ -91,9 +102,15 @@ def _pay_upkeep(
         lethal=encounter.is_lethal,
     )
     if deficit > 0:
+        from world.magic.services.cast_observation import (  # noqa: PLC0415
+            audience_of_standing_effect,
+        )
+
         names = presented_names([payer, inst.target])
         _svc._broadcast_commitment_line(  # noqa: SLF001 (test patch seam)
-            encounter, f"{names[payer.pk]} bleeds soul to keep the ward on {names[inst.target.pk]}."
+            encounter,
+            f"{names[payer.pk]} bleeds soul to keep the ward on {names[inst.target.pk]}.",
+            audience=audience_of_standing_effect(inst),
         )
 
 

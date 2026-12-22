@@ -320,7 +320,8 @@ provoked foe turning, a grace holding, a once-only condition spent) tells the fi
 authored `<moment>_narration` line from the template, else a plain one, through
 `narrate_reactive_moment` in `world/conditions/reactive_narration.py`, which delivers it with
 `broadcast_action_outcome` (one OUTCOME row, live push and scene log alike). A hidden or
-concealed moment, or one outside a fight, goes to the bearer and the source privately.
+concealed moment, or one outside a fight, goes to the bearer and the source privately. When a
+hidden cast laid the condition, only those who noticed that cast read the line (#5659).
 
 begin_declaration_phase(encounter)  # next round
   ├─ status BETWEEN_ROUNDS → DECLARING; round_number += 1

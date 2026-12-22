@@ -89,6 +89,7 @@ def _settle_technique_interpose_cost(  # noqa: PLR0913 - debit + accrue needs al
         _svc._broadcast_commitment_line(  # noqa: SLF001 (test patch seam)
             encounter,
             f"{_shown(interposer)} tears at their own soul to hold the line over {ally_name}!",
+            audience=action.cast_notice.audience,
         )
 
 
@@ -100,7 +101,8 @@ def _narrate_technique_interpose_fizzle(
 ) -> None:
     """Tell the guardian, then the room, that an unpaid protective technique fizzled (#3574).
 
-    Private line carries the why (anima); the room line never carries a number.
+    Private line carries the why (anima); the room line never carries a number, and when the
+    technique is a hidden one it goes only to those who noticed the guardian (#5659).
     The mechanical no-op shape is unchanged: no roll, no charge, damage proceeds.
     """
     from world.magic.services.technique_personalization import (  # noqa: PLC0415
@@ -118,6 +120,7 @@ def _narrate_technique_interpose_fizzle(
         action.participant.encounter,
         f"{_shown(interposer)} reaches to shield {_shown(protected)}, and the working "
         "fails to catch.",
+        audience=action.cast_notice.audience,
     )
 
 

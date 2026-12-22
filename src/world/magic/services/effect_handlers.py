@@ -179,16 +179,24 @@ def _narrate_reactive_fizzle(
     encounter (``active_combat_engagement_for``): out of combat (Sudden Harm)
     the payer and bearer are the whole audience that matters, and there is no
     scene-persisting room seam outside combat to reuse.
+
+    A ward cast in secret is told only to those who noticed the cast, and its bearer's
+    private line names its caster only when she did (#5659).
     """
     from world.combat.services import (  # noqa: PLC0415
         _broadcast_commitment_line,
         active_combat_engagement_for,
+    )
+    from world.magic.services.cast_observation import (  # noqa: PLC0415
+        audience_of_standing_effect,
+        may_read_caster,
     )
     from world.scenes.interaction_services import narrate_privately  # noqa: PLC0415
 
     bearer = instance.target
     ward = instance.condition.name
     names = presented_names([payer, bearer])
+    audience = audience_of_standing_effect(instance)
     if payer.pk == bearer.pk:
         narrate_privately(payer, f"Your {ward} does not answer the blow; you cannot pay its fee.")
     else:
@@ -196,11 +204,14 @@ def _narrate_reactive_fizzle(
             payer,
             f"Your {ward} on {names[bearer.pk]} does not answer the blow; you cannot pay its fee.",
         )
-        narrate_privately(bearer, f"{names[payer.pk]}'s {ward} over you does not answer the blow.")
+        whose = f"{names[payer.pk]}'s" if may_read_caster(audience, bearer) else "The"
+        narrate_privately(bearer, f"{whose} {ward} over you does not answer the blow.")
     engagement = active_combat_engagement_for(bearer)
     if engagement is not None:
         _broadcast_commitment_line(
-            engagement.source, f"The {ward} over {names[bearer.pk]} flickers and fails."
+            engagement.source,
+            f"The {ward} over {names[bearer.pk]} flickers and fails.",
+            audience=audience,
         )
 
 

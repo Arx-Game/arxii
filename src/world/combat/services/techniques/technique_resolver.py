@@ -1253,9 +1253,6 @@ class CombatTechniqueResolver:
             volatile_target_name,
             volatile_target_of,
         )
-        from world.combat.services.techniques.cast_audience import (  # noqa: PLC0415
-            _resolve_combat_cast_audience,
-        )
         from world.magic.services.technique_personalization import (  # noqa: PLC0415
             technique_display_name,
         )
@@ -1311,7 +1308,7 @@ class CombatTechniqueResolver:
             cast_damage=cast_damage,
             # A concealed caster stays concealed: only who can name them read the
             # attributed line; the lower tiers read the blast with no one named.
-            audience=_resolve_combat_cast_audience(self.participant, self.action.focused_action),
+            audience=self.action.cast_notice.audience,
         )
         return detonation.damage_results
 
