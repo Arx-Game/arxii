@@ -32,7 +32,7 @@ from actions.errors import (
     RefusalReason,
 )
 from actions.inputs.kinds import InputKind, Pair, PairValue, Record, Target
-from actions.inputs.shapes import NamedRow, Present, Shape, best_named
+from actions.inputs.shapes import NamedRow, Present, Shape, best_named, perceives
 from actions.kwarg_parsing import id_kwarg
 from actions.prerequisites import Prerequisite
 from actions.types import ActionResult, PersonInput, TargetType
@@ -339,12 +339,23 @@ def _everyone_here(actor: ObjectDB) -> list[int]:  # noqa: OBJECTDB_PARAM - the 
 
 
 def _sheet_ids(actor: ObjectDB, target: object) -> list[int]:  # noqa: OBJECTDB_PARAM - the GM
-    """Whom a Kindle aims at: the one character ``target`` stands for, or everyone here when it
-    is the room or left out."""
+    """Whose resonances the acting GM may be shown: the one character ``target`` stands for, or
+    everyone here when it is the room or left out, less anyone the GM does not perceive.
+
+    The list is what the GM reads and what a refusal names, so a hidden character adds nothing
+    to it. The kindling for everyone here reads ``_everyone_here``, hidden ones included.
+    """
     found = None if target is None else _object_of(target)
     if found is None or (actor.location is not None and found.pk == actor.location.pk):
-        return _everyone_here(actor)
-    return [found.pk]
+        sheet_ids = _everyone_here(actor)
+    else:
+        sheet_ids = [found.pk]
+    if actor.location is None:
+        return []
+    seen = {
+        each.pk for each in actor.location.contents if each.pk == actor.pk or perceives(actor, each)
+    }
+    return [pk for pk in sheet_ids if pk in seen]
 
 
 def _held_by(sheet_ids: list[int]) -> QuerySet[Resonance]:
@@ -508,6 +519,9 @@ class GMListKindlingAction(Action):
         if target is None:
             return ActionResult(success=False, message=TARGET_INVALID_MESSAGE)
         one_id = None if target is actor.location else target.pk
+        # A web id can name someone hidden; it reads like an id nobody has.
+        if one_id is not None and one_id != actor.pk and not perceives(actor, target):
+            return ActionResult(success=False, message=TARGET_INVALID_MESSAGE)
         strengths = [
             {"rank": tier.rank, "name": tier.name}
             for tier in KindledStrengthTier.objects.order_by("rank")

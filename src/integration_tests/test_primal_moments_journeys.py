@@ -29,7 +29,7 @@ from __future__ import annotations
 from unittest.mock import patch
 
 from django.contrib.contenttypes.models import ContentType
-from django.test import override_settings
+from django.test import override_settings, tag
 from evennia.objects.models import ObjectDB
 from evennia.utils.ansi import strip_ansi
 from evennia.utils.idmapper.models import flush_cache
@@ -140,7 +140,11 @@ from world.quirks.constants import QuirkKind
 from world.quirks.factories import QuirkFactory
 from world.quirks.models import TaggedCheck
 from world.scenes.constants import RoundStatus
-from world.scenes.factories import SceneFactory, SceneGMParticipationFactory
+from world.scenes.factories import (
+    SceneFactory,
+    SceneGMParticipationFactory,
+    SceneOwnerParticipationFactory,
+)
 from world.scenes.models import Persona, Scene
 from world.scenes.tests.cast_test_helpers import (
     grant_technique,
@@ -1353,6 +1357,41 @@ class TheGMsReveal(PrimalMomentsScenario):
 
         self.assertIn("'Fury' not found.", told)
         self.assertNobodyKindled()
+
+    @tag("regression")
+    def test_a_co_owner_reads_nothing_of_a_hidden_characters_aura(self) -> None:
+        """Regression for #5618. The list of resonances for the whole room was read from
+        hidden characters too, so with one hidden there it was that character's aura."""
+        SceneOwnerParticipationFactory(
+            scene=Scene.objects.get(pk=self.scene_pk), account=self.account_of(self.guest)
+        )
+        CharacterResonanceFactory(
+            character_sheet=self.second.sheet_data,
+            resonance=Resonance.objects.get(name="Fury"),
+        )
+        apply_condition(
+            self.second,
+            ConditionTemplateFactory(
+                name="Concealed",
+                category=ConditionCategoryFactory(name="Concealed", conceals_from_perception=True),
+            ),
+        )
+        self.assertFalse(can_perceive(self.guest, self.second))
+
+        listed = self.web(self.guest, "gm_list_kindling")
+
+        self.assertEqual(
+            listed.detail.data["resonances"], [{"id": self.medita_pk, "name": "Medita"}]
+        )
+        told = self.told(self.guest, "stage kindle here=Fury")
+        self.assertIn("'Fury' not found.", told)
+        self.assertEqual(told.count("Fury"), 1, told)
+        named = self.web(self.guest, "gm_list_kindling", target_id=self.second_pk)
+        self.assertFalse(named.detail.success, named.detail.data)
+        # The kindling still reaches the one the list left out.
+        done = self.web(self.guest, "stage_kindle", resonance=str(self.medita_pk), strength="2")
+        self.assertEqual(done.detail.message, self.REPLY.format("strong"))
+        self.assertEqual(self.kindled(self.second), {"Medita": ("Strong", [self.BY_GM])})
 
     def test_a_player_who_is_not_the_gm_learns_nothing_about_who_holds_what(self) -> None:
         """Medita is held here and Fury is not; both are refused with the same line."""
