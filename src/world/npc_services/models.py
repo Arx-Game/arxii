@@ -542,6 +542,7 @@ class NPCServiceOffer(NaturalKeyMixin, SharedMemoryModel):
 
     # Reverse-OneToOne safe accessor (#2386): missing row -> None.
     permit_offer_details_or_none = ReverseOneToOneOrNone("permit_offer_details")
+    anima_ritual_offer_details_or_none = ReverseOneToOneOrNone("anima_ritual_offer_details")
 
     role = models.ForeignKey(
         NPCRole,

@@ -23,13 +23,16 @@ from world.npc_services.constants import OfferKind
 from world.npc_services.types import AnimaRitualTeacher, FirstAnimaRitual
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
+    from django.db.models import QuerySet
     from evennia.accounts.models import AccountDB
 
     from actions.models import ConsequencePool
     from world.character_sheets.models import CharacterSheet
     from world.checks.types import ExtraTraitTerm
     from world.magic.models import Resonance, Ritual
-    from world.npc_services.models import NPCServiceOffer
+    from world.npc_services.models import Functionary, NPCServiceOffer
     from world.skills.models import Skill
     from world.traits.models import Trait
 
@@ -97,21 +100,60 @@ def can_learn_anima_ritual(sheet: CharacterSheet) -> bool:
     )
 
 
-def _offers_open_to(sheet: CharacterSheet) -> dict[int, NPCServiceOffer]:
-    """The teaching offers whose own rule this character passes, by role."""
+def _teaching_offers() -> QuerySet[NPCServiceOffer]:
+    """Every anima ritual offer on a role that is switched on, oldest first."""
     from world.npc_services.models import NPCServiceOffer  # noqa: PLC0415
-    from world.predicates.predicates import CharacterPredicateContext, evaluate  # noqa: PLC0415
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
-    offers = list(
-        NPCServiceOffer.objects.filter(
-            kind=OfferKind.ANIMA_RITUAL,
-            role__is_active=True,
-            anima_ritual_offer_details__isnull=False,
-        )
+    return (
+        NPCServiceOffer.objects.filter(kind=OfferKind.ANIMA_RITUAL, role__is_active=True)
         .select_related("role", "anima_ritual_offer_details__consequence_pool")
         .order_by("pk")
     )
+
+
+def _placements_of(role_ids: Collection[int]) -> list[Functionary]:
+    """The NPCs of these roles a character can go to, placed longest ago first: the
+    placement is switched on and the room is published."""
+    from world.npc_services.models import Functionary  # noqa: PLC0415
+
+    return list(
+        Functionary.objects.filter(
+            is_active=True, role_id__in=role_ids, room__published_at__isnull=False
+        )
+        .select_related("role", "room__objectdb")
+        .order_by("pk")
+    )
+
+
+def anima_ritual_teaching_gaps() -> list[str]:
+    """What stops an NPC teaching the first anima ritual, one line for each, for staff. The
+    panel joins the lines with commas, so none ends with a full stop.
+
+    Reads the same offers and placements ``teacher_for`` does. An offer's own rule is left
+    out, because it is about one character: whoever fails it keeps the sheet's button.
+    """
+    gaps = []
+    ready = set()
+    for offer in _teaching_offers():
+        problems = anima_ritual_offer_problems(offer)
+        details = offer.anima_ritual_offer_details_or_none
+        if details is None:
+            problems.append("The offer has no outcome pool, so nobody is offered the lesson.")
+        else:
+            ready.add(offer.role_id)
+            problems += anima_ritual_pool_problems(details.consequence_pool)
+        gaps += [f"{offer.role.name}: {problem.removesuffix('.')}" for problem in problems]
+    if not _placements_of(ready):
+        gaps.append("No NPC who teaches the anima ritual stands in a published room")
+    return gaps
+
+
+def _offers_open_to(sheet: CharacterSheet) -> dict[int, NPCServiceOffer]:
+    """The teaching offers whose own rule this character passes, by role."""
+    from world.predicates.predicates import CharacterPredicateContext, evaluate  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    offers = list(_teaching_offers().filter(anima_ritual_offer_details__isnull=False))
     if not offers:
         return {}
     context = CharacterPredicateContext(
@@ -133,20 +175,12 @@ def teacher_for(sheet: CharacterSheet, account: AccountDB) -> AnimaRitualTeacher
     ritual with no roll. It is also the answer for a character who has a ritual, for a Story
     NPC, and for a staff account that does not play the character.
     """
-    from world.npc_services.models import Functionary  # noqa: PLC0415
-
     if not can_learn_anima_ritual(sheet) or (account.is_staff and not _plays(account, sheet)):
         return None
     offers = _offers_open_to(sheet)
     if not offers:
         return None
-    placements = list(
-        Functionary.objects.filter(
-            is_active=True, role_id__in=offers, room__published_at__isnull=False
-        )
-        .select_related("role", "room__objectdb")
-        .order_by("pk")
-    )
+    placements = _placements_of(offers.keys())
     if not placements:
         return None
     location = sheet.character.location

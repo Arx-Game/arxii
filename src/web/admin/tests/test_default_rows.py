@@ -716,6 +716,12 @@ class AfterThePress(AfterOnePress):
         for name in names:
             self.assertTrue(name.startswith("PLACEHOLDER"), name)
         self.assertFalse(Functionary.objects.exists())
+        # All that is left for staff to do before she can teach is to place her.
+        teacher = next(dep for dep in rc._declarations() if dep.key == "anima-ritual-teacher")
+        self.assertEqual(
+            teacher.probe.resolve(None).missing,
+            ("No NPC who teaches the anima ritual stands in a published room",),
+        )
 
         for row, column in (
             (offer.role, "name"),

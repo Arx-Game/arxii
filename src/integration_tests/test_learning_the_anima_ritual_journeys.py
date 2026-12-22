@@ -410,6 +410,41 @@ class StaffWriteTheTeacher(_TheTeacherIsPlaced, AdminJourneyCase):
         self.assertIn("Burned out can kill the character.", page)
         self.assertIn("A deep scar gives a Mage Scar that is not cosmetic", page)
 
+    def test_required_content_says_what_stops_the_lesson(self) -> None:
+        """An outcome added to the pool afterwards never passes the offer page's own check, so
+        the panel staff read is what catches it."""
+        self.assertEqual(self.listed_as_missing(), [])
+
+        deadly = ConsequenceFactory(
+            outcome_tier=self.outcomes["Critical Failure"],
+            label="Burned out",
+            character_loss=True,
+        )
+        ConsequencePoolEntryFactory(pool=self.pool, consequence=deadly)
+        self.orrin.is_active = False
+        self.orrin.save()
+
+        self.assertEqual(
+            self.listed_as_missing(),
+            [
+                "Ritual Teacher: Burned out can kill the character",
+                "No NPC who teaches the anima ritual stands in a published room",
+            ],
+        )
+
+    def listed_as_missing(self) -> list[str]:
+        """What the Required content panel says about the lesson; each line is on the page."""
+        panel = self.client.get(reverse("admin_ops_required_content"))
+        rows = [
+            row
+            for row in panel.context["snapshot"].missing_tuning
+            if row.dependency.key == "anima-ritual-teacher"
+        ]
+        lines = [line for row in rows for line in row.result.missing]
+        for line in lines:
+            self.assertContains(panel, line)
+        return lines
+
     def test_an_offer_that_charges_or_hides_the_lesson_is_refused(self) -> None:
         url = reverse("admin:arxii_npcserviceoffer_change", args=[self.offer.pk])
         for field, value, sentence in (
