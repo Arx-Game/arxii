@@ -25,7 +25,7 @@ could perceive today.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 import logging
 from typing import TYPE_CHECKING
 
@@ -82,7 +82,7 @@ def attributed_only(audience: CastAudience | None) -> CastAudience | None:
     """
     if audience is None or not audience.concealed:
         return audience
-    return replace(audience, vague=[], effect_only=[])
+    return CastAudience(concealed=True, full=audience.full, vague=[], effect_only=[])
 
 
 def resolved_action_was_hidden(action: CombatRoundAction | None) -> bool:

@@ -1445,6 +1445,11 @@ class StrivingKindles(PrimalMomentsScenario):
         self.assertEqual(self.kindled(self.finder), {"Arderi": JOY})
         self.assertEqual(self.kindled(self.watcher), {})
 
+        # A failure at it afterwards takes nothing back: the joy was for the success.
+        self.fail_a_roll(tag_quirk_id=self.like_pk)
+
+        self.assertEqual(self.kindled(self.finder), {"Arderi": JOY})
+
     def test_a_failed_roll_about_a_like_kindles_no_joy(self) -> None:
         self.fail_a_roll(tag_quirk_id=self.like_pk)
 

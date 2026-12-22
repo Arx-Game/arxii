@@ -463,15 +463,14 @@ class KindleResonanceAction(Action):
             holders = CharacterSheet.objects.filter(
                 pk__in=_everyone_here(actor), resonances__resonance=resonance
             )
-            for holder in holders:
-                kindle_by_gm(
-                    sheet=holder,
-                    resonance=resonance,
-                    tier=tier,
-                    scene=scene,
-                    gm=gm_sheet,
-                    raise_only=True,
-                )
+            kindle_by_gm(
+                sheets=holders,
+                resonance=resonance,
+                tier=tier,
+                scene=scene,
+                gm=gm_sheet,
+                raise_only=True,
+            )
             return ActionResult(
                 success=True,
                 message=(
@@ -480,7 +479,7 @@ class KindleResonanceAction(Action):
                 ),
                 data=data,
             )
-        kindle_by_gm(sheet=sheet, resonance=resonance, tier=tier, scene=scene, gm=gm_sheet)
+        kindle_by_gm(sheets=[sheet], resonance=resonance, tier=tier, scene=scene, gm=gm_sheet)
         shown = (
             shown_names(gm_sheet, [sheet.pk]).get(sheet.pk) if gm_sheet is not None else None
         ) or target.db_key

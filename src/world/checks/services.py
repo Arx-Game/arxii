@@ -2367,15 +2367,26 @@ def record_consequence_outcome(  # noqa: PLR0913 - consequence resolution needs 
             outcome,
         ]
 
-    if check_result is not None and source is not None and not is_cast:
-        from world.magic.services.kindling_moments import (  # noqa: PLC0415
-            kindle_roll_spectacle,
-            roll_onlookers,
-        )
-
-        kindle_roll_spectacle(partial(roll_onlookers, source, character_sheet), check_result)
-
+    _kindle_onlookers(source, character_sheet, check_result, is_cast=is_cast)
     return outcome
+
+
+def _kindle_onlookers(
+    source: "Interaction | None",
+    character_sheet: "CharacterSheet",
+    check_result: CheckResult | None,
+    *,
+    is_cast: bool,
+) -> None:
+    """Kindle those ``source`` reaches for a spectacular roll (#5618); a cast tells its own."""
+    if is_cast or source is None or check_result is None:
+        return
+    from world.magic.services.kindling_moments import (  # noqa: PLC0415
+        kindle_roll_spectacle,
+        roll_onlookers,
+    )
+
+    kindle_roll_spectacle(partial(roll_onlookers, source, character_sheet), check_result)
 
 
 def collect_check_modifiers(  # noqa: PLR0913 - keyword-only check params mirror perform_check

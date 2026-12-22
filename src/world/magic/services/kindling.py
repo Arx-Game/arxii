@@ -1403,37 +1403,44 @@ def record_rally_kindling(
 
 def kindle_by_gm(  # noqa: PLR0913 - the row's four parts, who set it, and how
     *,
-    sheet: CharacterSheet,
+    sheets: Iterable[CharacterSheet],
     resonance: Resonance,
     tier: KindledStrengthTier,
     scene: Scene,
     gm: CharacterSheet | None,
     raise_only: bool = False,
-) -> Kindling:
-    """A GM kindles ``resonance`` on the character for this scene at the strength ``tier``.
+) -> None:
+    """A GM kindles ``resonance`` on the characters for this scene at the strength ``tier``.
 
     One GM row per character, resonance and scene; kindling it again sets the new strength.
     With ``raise_only`` (a GM kindling everyone here, #5618), a row already as strong or
-    stronger is left alone.
+    stronger is left alone. The rows already there are read once for everyone.
     """
-    existing = Kindling.objects.filter(
-        character_sheet=sheet, resonance=resonance, scene=scene, source=KindlingSource.GM
-    ).first()
-    if existing is not None:
-        if raise_only and existing.strength >= tier.rank:
-            return existing
-        existing.strength = tier.rank
-        existing.kindled_by = gm
-        existing.save(update_fields=["strength", "kindled_by"])
-        return existing
-    return Kindling.objects.create(
-        character_sheet=sheet,
-        resonance=resonance,
-        strength=tier.rank,
-        source=KindlingSource.GM,
-        scene=scene,
-        kindled_by=gm,
-    )
+    sheets = list(sheets)
+    stored = {
+        row.character_sheet_id: row
+        for row in Kindling.objects.filter(
+            character_sheet__in=sheets,
+            resonance=resonance,
+            scene=scene,
+            source=KindlingSource.GM,
+        )
+    }
+    for sheet in sheets:
+        existing = stored.get(sheet.pk)
+        if existing is None:
+            Kindling.objects.create(
+                character_sheet=sheet,
+                resonance=resonance,
+                strength=tier.rank,
+                source=KindlingSource.GM,
+                scene=scene,
+                kindled_by=gm,
+            )
+        elif not raise_only or existing.strength < tier.rank:
+            existing.strength = tier.rank
+            existing.kindled_by = gm
+            existing.save(update_fields=["strength", "kindled_by"])
 
 
 # --- Earning: a deed on a kindling situation --------------------------------------------

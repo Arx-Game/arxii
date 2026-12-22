@@ -124,6 +124,54 @@ def _save_moment(kindling: Kindling) -> None:
     read_uncached([kindling])
 
 
+def _make_moment(  # noqa: PLR0913 - the parts of the row
+    sheet: CharacterSheet,
+    resonance: Resonance,
+    wanted: int,
+    situation_row: KindlingSituation,
+    scene: Scene | None,
+    encounter_id: int | None,
+) -> MomentChange:
+    """Store the first moment of ``resonance`` on ``sheet`` in this scene or fight."""
+    kindling = Kindling.objects.create(
+        character_sheet=sheet,
+        resonance=resonance,
+        strength=wanted,
+        source=KindlingSource.MOMENT,
+        scene=scene,
+        encounter_id=encounter_id,
+        situation_row=situation_row,
+    )
+    read_uncached([kindling])
+    return MomentChange(
+        kindling_id=kindling.pk,
+        strength_before=None,
+        row_before_id=None,
+        strength_after=wanted,
+        row_after_id=situation_row.pk,
+    )
+
+
+def _stored_moments(
+    scopes: Mapping[CharacterSheet, tuple[Scene | None, int | None]],
+    resonances: Iterable[Resonance],
+) -> dict[tuple[int, int, int | None, int | None], Kindling]:
+    """The moment kindlings already in ``scopes``, by sheet, resonance, scene and fight."""
+    rows = read_uncached(
+        Kindling.objects.filter(
+            Q(scene__in=[scene for scene, _ in scopes.values() if scene is not None])
+            | Q(encounter_id__in=[fight for _, fight in scopes.values() if fight is not None]),
+            character_sheet__in=list(scopes),
+            resonance__in=resonances,
+            source=KindlingSource.MOMENT,
+        )
+    )
+    return {
+        (row.character_sheet_id, row.resonance_id, row.scene_id, row.encounter_id): row
+        for row in rows
+    }
+
+
 def kindle_moments(
     moments: Mapping[CharacterSheet, Mapping[Resonance, tuple[int, KindlingSituation]]],
 ) -> list[MomentChange]:
@@ -149,52 +197,19 @@ def kindle_moments(
     scopes = _moment_scopes(moments)
     if not scopes:
         return []
-    existing = {
-        (row.character_sheet_id, row.resonance_id, row.scene_id, row.encounter_id): row
-        for row in read_uncached(
-            Kindling.objects.filter(
-                Q(scene__in=[scene for scene, _ in scopes.values() if scene is not None])
-                | Q(encounter_id__in=[fight for _, fight in scopes.values() if fight is not None]),
-                character_sheet__in=list(scopes),
-                resonance__in={resonance for asked in moments.values() for resonance in asked},
-                source=KindlingSource.MOMENT,
-            )
-        )
-    }
-    changes: list[MomentChange] = []
-    for sheet, asked in moments.items():
-        if sheet not in scopes:
-            continue
-        scene, encounter_id = scopes[sheet]
+    stored = _stored_moments(scopes, {row for asked in moments.values() for row in asked})
+    changes: list[MomentChange | None] = []
+    for sheet, (scene, encounter_id) in scopes.items():
         scene_id = scene.pk if scene is not None else None
-        for resonance, (strength, situation_row) in asked.items():
+        for resonance, (strength, situation_row) in moments[sheet].items():
             wanted = max(lowest, strength)
-            kindling = existing.get((sheet.pk, resonance.pk, scene_id, encounter_id))
-            if kindling is not None:
-                change = _raise_moment(kindling, wanted, situation_row)
-                if change is not None:
-                    changes.append(change)
-                continue
-            kindling = Kindling.objects.create(
-                character_sheet=sheet,
-                resonance=resonance,
-                strength=wanted,
-                source=KindlingSource.MOMENT,
-                scene=scene,
-                encounter_id=encounter_id,
-                situation_row=situation_row,
-            )
-            read_uncached([kindling])
+            kindling = stored.get((sheet.pk, resonance.pk, scene_id, encounter_id))
             changes.append(
-                MomentChange(
-                    kindling_id=kindling.pk,
-                    strength_before=None,
-                    row_before_id=None,
-                    strength_after=wanted,
-                    row_after_id=situation_row.pk,
-                )
+                _raise_moment(kindling, wanted, situation_row)
+                if kindling is not None
+                else _make_moment(sheet, resonance, wanted, situation_row, scene, encounter_id)
             )
-    return changes
+    return [change for change in changes if change is not None]
 
 
 def _moment_table_strength(outcome: CheckOutcome | None) -> int | None:
