@@ -10,13 +10,14 @@ do, and every write is in the admin log under them.
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Sized
 from dataclasses import dataclass, field
 
 from django.contrib import messages
 from django.contrib.admin.models import ADDITION, CHANGE, LogEntry
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
+from django.template.defaultfilters import pluralize
 from django.urls import reverse
 
 from web.admin import arx_admin_site
@@ -69,12 +70,17 @@ def _by_group(rows: list[MissingDefaultRow]) -> list[PageGroup]:
     return list(groups.values())
 
 
+def _count(done: Sized, noun: str) -> str:
+    """How many things a press did, "1 row" or "4 rows"."""
+    return f"{len(done)} {noun}{pluralize(done)}"
+
+
 def _created_message(created: DefaultRowsCreated) -> str:
     groups = ", ".join(f"{group} {count}" for group, count in created.per_group.items())
     return (
-        f"Created {len(created.rows)} rows, filled {len(created.filled)} fields, "
-        f"added {len(created.linked)} links and changed {len(created.changed_values)} "
-        f"values: {groups}."
+        f"Created {_count(created.rows, 'row')}, filled {_count(created.filled, 'field')}, "
+        f"added {_count(created.linked, 'link')} and changed "
+        f"{_count(created.changed_values, 'value')}: {groups}."
     )
 
 

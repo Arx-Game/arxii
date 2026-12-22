@@ -280,3 +280,15 @@
 .form-row.other-boxes {
     font-size: 0.8125rem;
 }
+
+/* Evennia tags an error message "danger" (its MESSAGE_TAGS), a class Django's admin has no
+   style for, so a refusal showed the green check of a success (#5640). */
+ul.messagelist li.danger {
+    background-color: var(--message-error-bg);
+    background-image: url(../img/icon-no.svg);
+}
+
+/* forms.css greys every label, which cannot be read on a module's coloured heading (#5640). */
+.module h2 label {
+    color: inherit;
+}
