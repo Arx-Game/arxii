@@ -338,7 +338,7 @@ class FavorInvocationApiTests(MissionInvocationBase):
         self.sheet = self.character.sheet_data
         entry = RosterEntryFactory(character_sheet=self.sheet)
         tenure = RosterTenureFactory(roster_entry=entry, end_date=None)
-        self.entry_id = entry.pk
+        self.character_header = {"X-Character-ID": str(self.sheet.pk)}
         self.client = APIClient()
         self.client.force_authenticate(tenure.player_data.account)
         make_chosen(self.sheet, self.being, favor=44)
@@ -347,7 +347,7 @@ class FavorInvocationApiTests(MissionInvocationBase):
 
     def test_invocation_options_endpoint(self) -> None:
         response = self.client.get(
-            f"/api/worship/beings/invocation-options/?entry_id={self.entry_id}"
+            "/api/worship/beings/invocation-options/", headers=self.character_header
         )
         self.assertEqual(response.status_code, 200, response.content)
         (ombrin,) = response.json()["beings"]
@@ -378,13 +378,14 @@ class FavorInvocationApiTests(MissionInvocationBase):
             ),
         ):
             response = self.client.post(
-                f"/api/missions/journal/{self.instance.pk}/resolve/?entry_id={self.entry_id}",
+                f"/api/missions/journal/{self.instance.pk}/resolve/",
                 {
                     "option_id": self.option.pk,
                     "invoke_being_id": self.being.pk,
                     "invoke_line": "[player line]",
                 },
                 format="json",
+                headers=self.character_header,
             )
         self.assertEqual(response.status_code, 200, response.content)
         invocation = response.json()["invocation"]
@@ -397,9 +398,10 @@ class FavorInvocationApiTests(MissionInvocationBase):
     def test_resolve_endpoint_refusal_is_a_400_with_the_reason(self) -> None:
         stranger = WorshippedBeingFactory(name="River Spirit")
         response = self.client.post(
-            f"/api/missions/journal/{self.instance.pk}/resolve/?entry_id={self.entry_id}",
+            f"/api/missions/journal/{self.instance.pk}/resolve/",
             {"option_id": self.option.pk, "invoke_being_id": stranger.pk},
             format="json",
+            headers=self.character_header,
         )
         self.assertEqual(response.status_code, 400)
         self.assertIn("You have no favor with River Spirit to call on.", str(response.json()))

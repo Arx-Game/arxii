@@ -8,6 +8,7 @@
  * same as a true one.
  */
 
+import { useBrowsingIdentity } from '@/roster/useBrowsingIdentity';
 import { Loader2 } from 'lucide-react';
 
 import {
@@ -21,8 +22,8 @@ import type { MyCase, PersonaHeatRow } from '../api';
 import { Button } from '@/components/ui/button';
 
 interface Props {
-  /** The viewer's active RosterEntry pk; null when no character is active. */
-  viewerEntryId: number | null;
+  /** The sheet id of the character the page is about (one the viewer plays). */
+  characterSheetId: number;
 }
 
 const TIER_STYLES: Record<string, string> = {
@@ -90,9 +91,9 @@ function TierBadge({ row }: { row: PersonaHeatRow }) {
  * MyCaseCard (#2378) — the captive's own case: evidence progress toward release
  * and the one lever nobody else holds, calling their own trial.
  */
-function MyCaseCard({ viewerEntryId }: { viewerEntryId: number }) {
-  const { data: myCase } = useMyCase(viewerEntryId);
-  const trial = useInitiateTrialMutation(viewerEntryId);
+function MyCaseCard({ characterSheetId }: { characterSheetId: number }) {
+  const { data: myCase } = useMyCase(characterSheetId);
+  const trial = useInitiateTrialMutation();
 
   if (!myCase) return null;
 
@@ -141,18 +142,13 @@ function MyCaseCard({ viewerEntryId }: { viewerEntryId: number }) {
   );
 }
 
-export function CrimeTab({ viewerEntryId }: Props) {
-  const { data: rows, isLoading } = usePersonaHeat(viewerEntryId);
-  const lieLow = useLieLowMutation(viewerEntryId);
-  const bribe = useBribeMutation(viewerEntryId);
-
-  if (viewerEntryId === null) {
-    return (
-      <p className="py-8 text-center text-muted-foreground">
-        No active character to view crime records for.
-      </p>
-    );
-  }
+export function CrimeTab({ characterSheetId }: Props) {
+  const { data: rows, isLoading } = usePersonaHeat(characterSheetId);
+  // The warrants are the sheet's character's. Her case, lying low and a bribe are acts of
+  // the character this tab plays, so they show only on that character's own sheet.
+  const actsHere = useBrowsingIdentity().entry?.character_id === characterSheetId;
+  const lieLow = useLieLowMutation();
+  const bribe = useBribeMutation();
 
   if (isLoading) {
     return (
@@ -165,7 +161,7 @@ export function CrimeTab({ viewerEntryId }: Props) {
   if (!rows || rows.length === 0) {
     return (
       <div className="space-y-3">
-        <MyCaseCard viewerEntryId={viewerEntryId} />
+        {actsHere && <MyCaseCard characterSheetId={characterSheetId} />}
         <p className="py-8 text-center text-muted-foreground" data-testid="crime-empty-state">
           So far as you know, no one is hunting you anywhere.
         </p>
@@ -175,7 +171,7 @@ export function CrimeTab({ viewerEntryId }: Props) {
 
   return (
     <div className="space-y-3">
-      <MyCaseCard viewerEntryId={viewerEntryId} />
+      {actsHere && <MyCaseCard characterSheetId={characterSheetId} />}
       <ul className="space-y-3" data-testid="crime-list">
         {rows.map((row) => (
           <li key={row.id} className="rounded-lg border bg-card p-4" data-testid="crime-row">
@@ -193,26 +189,28 @@ export function CrimeTab({ viewerEntryId }: Props) {
                 Wanted for: {row.alleged_deeds.join(', ')}
               </p>
             )}
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={lieLow.isPending}
-                onClick={() => lieLow.mutate({ areaId: row.area })}
-                title="Go to ground here: heat cools faster, but your rackets miss you. Any IC action here surfaces you."
-              >
-                Lie low
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={bribe.isPending}
-                onClick={() => bribe.mutate({ areaId: row.area })}
-                title="Approach the hunters with coin. Expensive; a botched approach is itself a crime."
-              >
-                Bribe the hunters
-              </Button>
-            </div>
+            {actsHere && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={lieLow.isPending}
+                  onClick={() => lieLow.mutate({ areaId: row.area })}
+                  title="Go to ground here: heat cools faster, but your rackets miss you. Any IC action here surfaces you."
+                >
+                  Lie low
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={bribe.isPending}
+                  onClick={() => bribe.mutate({ areaId: row.area })}
+                  title="Approach the hunters with coin. Expensive; a botched approach is itself a crime."
+                >
+                  Bribe the hunters
+                </Button>
+              </div>
+            )}
             {(lieLow.isError || bribe.isError) && (
               <p className="mt-1 text-sm text-destructive">
                 {[lieLow.error, bribe.error]

@@ -1,7 +1,7 @@
 """API tests for GET /api/locations/comfort/ (#1522).
 
 The per-character comfort read is personal: it requires auth and only serves a character the
-requesting account actually plays.
+tab's own character.
 """
 
 from rest_framework import status
@@ -47,23 +47,23 @@ class ComfortSummaryApiTest(APITestCase):
         )
 
     def test_requires_authentication(self) -> None:
-        response = self.client.get(COMFORT_URL, {"character_id": self.sheet.pk})
+        response = self.client.get(COMFORT_URL)
         assert response.status_code in (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN)
 
-    def test_missing_character_id_is_400(self) -> None:
+    def test_no_acting_character_is_404(self) -> None:
         self.client.force_authenticate(user=self.user)
-        assert self.client.get(COMFORT_URL).status_code == status.HTTP_400_BAD_REQUEST
+        assert self.client.get(COMFORT_URL).status_code == status.HTTP_404_NOT_FOUND
 
-    def test_unowned_character_is_404(self) -> None:
+    def test_unowned_character_is_403(self) -> None:
         other_sheet = CharacterSheetFactory()
         self.client.force_authenticate(user=self.user)
-        response = self.client.get(COMFORT_URL, {"character_id": other_sheet.pk})
-        assert response.status_code == status.HTTP_404_NOT_FOUND
+        response = self.client.get(COMFORT_URL, HTTP_X_CHARACTER_ID=str(other_sheet.pk))
+        assert response.status_code == status.HTTP_403_FORBIDDEN
 
     def test_reports_comfort_band_and_reasons(self) -> None:
         self._make_cold(50)
         self.client.force_authenticate(user=self.user)
-        response = self.client.get(COMFORT_URL, {"character_id": self.sheet.pk})
+        response = self.client.get(COMFORT_URL, HTTP_X_CHARACTER_ID=str(self.sheet.pk))
         assert response.status_code == status.HTTP_200_OK
         assert response.data["discomfort"] == 50
         assert response.data["band"] == "Moderately uncomfortable"
@@ -72,7 +72,7 @@ class ComfortSummaryApiTest(APITestCase):
 
     def test_comfortable_character_reports_empty_reasons(self) -> None:
         self.client.force_authenticate(user=self.user)
-        response = self.client.get(COMFORT_URL, {"character_id": self.sheet.pk})
+        response = self.client.get(COMFORT_URL, HTTP_X_CHARACTER_ID=str(self.sheet.pk))
         assert response.status_code == status.HTTP_200_OK
         assert response.data["discomfort"] == 0
         assert response.data["band"] == "Comfortable"

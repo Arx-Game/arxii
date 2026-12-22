@@ -3,13 +3,14 @@
  * a like or a struggle, and the record of each use of an entry (#5381).
  *
  * `world.quirks.views.QuirkViewSet`, `ReverieViewSet`, `QuirkJournalViewSet` and
- * `TaggedCheckViewSet` resolve the acting character from the `X-Character-ID` header
- * (`web.api.mixins.CharacterContextMixin`), as the goals endpoints do: any character the
- * account plays, so the sheet of a character names that character. Each reads the
+ * `TaggedCheckViewSet` name the character in the `?character_sheet=` query parameter
+ * (`PlaysCatalogSheet`), as the goals endpoints do: any character the account plays, so
+ * the sheet of a character names that character. Each reads the
  * character's own rows and nobody else's. A refusal arrives as a 4xx `{detail}` and is
  * thrown with the server's sentence.
  */
 
+import { aboutSheet } from '@/evennia_replacements/aboutSheet';
 import { apiFetch } from '@/evennia_replacements/api';
 import { readErrorDetail } from '@/lib/errors';
 import { ENTRY_LABELS } from './labels';
@@ -28,13 +29,9 @@ import type {
   UpdateQuirkRequest,
 } from './types';
 
-function characterHeaders(characterId: number): HeadersInit {
-  return { 'X-Character-ID': String(characterId) };
-}
-
 /** Every like and struggle the character holds, whatever its status. */
 export async function fetchMyQuirks(characterId: number): Promise<MyQuirksResponse> {
-  const res = await apiFetch('/api/quirks/my-quirks/', { headers: characterHeaders(characterId) });
+  const res = await apiFetch(aboutSheet('/api/quirks/my-quirks/', characterId));
   if (!res.ok) {
     const { like, struggle } = ENTRY_LABELS;
     await readErrorDetail(res, `Failed to load ${like.manyLower} and ${struggle.manyLower}`);
@@ -44,7 +41,7 @@ export async function fetchMyQuirks(characterId: number): Promise<MyQuirksRespon
 
 /** How many reveries the character holds and the most they may hold. */
 export async function fetchReveries(characterId: number): Promise<Reveries> {
-  const res = await apiFetch('/api/quirks/reveries/', { headers: characterHeaders(characterId) });
+  const res = await apiFetch(aboutSheet('/api/quirks/reveries/', characterId));
   if (!res.ok) await readErrorDetail(res, 'Failed to load reveries');
   return res.json() as Promise<Reveries>;
 }
@@ -63,9 +60,7 @@ export async function fetchQuirkJournals(
   if (filters.page != null) query.set('page', String(filters.page));
   const queryString = query.toString();
   const querySuffix = queryString ? `?${queryString}` : '';
-  const res = await apiFetch(`/api/quirks/journals/${querySuffix}`, {
-    headers: characterHeaders(characterId),
-  });
+  const res = await apiFetch(aboutSheet(`/api/quirks/journals/${querySuffix}`, characterId));
   if (!res.ok) await readErrorDetail(res, 'Failed to load journal entries');
   return res.json() as Promise<QuirkJournalPage>;
 }
@@ -78,9 +73,8 @@ export async function createQuirkJournalEntry(
   characterId: number,
   body: CreateQuirkJournalRequest
 ): Promise<QuirkJournalEntry> {
-  const res = await apiFetch('/api/quirks/journals/', {
+  const res = await apiFetch(aboutSheet('/api/quirks/journals/', characterId), {
     method: 'POST',
-    headers: characterHeaders(characterId),
     body: JSON.stringify(body),
   });
   if (!res.ok) await readErrorDetail(res, 'Failed to save the journal entry');
@@ -89,9 +83,8 @@ export async function createQuirkJournalEntry(
 
 /** Write a new like or struggle (`POST /api/quirks/my-quirks/`). */
 export async function createQuirk(characterId: number, body: CreateQuirkRequest): Promise<Quirk> {
-  const res = await apiFetch('/api/quirks/my-quirks/', {
+  const res = await apiFetch(aboutSheet('/api/quirks/my-quirks/', characterId), {
     method: 'POST',
-    headers: characterHeaders(characterId),
     body: JSON.stringify(body),
   });
   if (!res.ok) await readErrorDetail(res, 'Failed to save');
@@ -107,9 +100,8 @@ export async function updateQuirk(
   quirkId: number,
   body: UpdateQuirkRequest
 ): Promise<Quirk> {
-  const res = await apiFetch(`/api/quirks/my-quirks/${quirkId}/`, {
+  const res = await apiFetch(aboutSheet(`/api/quirks/my-quirks/${quirkId}/`, characterId), {
     method: 'PATCH',
-    headers: characterHeaders(characterId),
     body: JSON.stringify(body),
   });
   if (!res.ok) await readErrorDetail(res, 'Failed to save');
@@ -121,9 +113,8 @@ export async function updateQuirk(
  * a record or a journal entry on it, and its sentence is thrown.
  */
 export async function deleteQuirk(characterId: number, quirkId: number): Promise<void> {
-  const res = await apiFetch(`/api/quirks/my-quirks/${quirkId}/`, {
+  const res = await apiFetch(aboutSheet(`/api/quirks/my-quirks/${quirkId}/`, characterId), {
     method: 'DELETE',
-    headers: characterHeaders(characterId),
   });
   if (!res.ok) await readErrorDetail(res, 'Failed to delete');
 }
@@ -143,9 +134,9 @@ export async function fetchTaggedChecks(
   if (filters.goal != null) query.set('goal', String(filters.goal));
   if (filters.quirk != null) query.set('quirk', String(filters.quirk));
   query.set('page_size', String(RECORD_PAGE_SIZE));
-  const res = await apiFetch(`/api/quirks/tagged-checks/?${query.toString()}`, {
-    headers: characterHeaders(characterId),
-  });
+  const res = await apiFetch(
+    aboutSheet(`/api/quirks/tagged-checks/?${query.toString()}`, characterId)
+  );
   if (!res.ok) await readErrorDetail(res, 'Failed to load the record');
   return res.json() as Promise<TaggedCheckPage>;
 }
@@ -156,11 +147,13 @@ export async function updateTaggedCheckNote(
   taggedCheckId: number,
   note: string
 ): Promise<TaggedCheck> {
-  const res = await apiFetch(`/api/quirks/tagged-checks/${taggedCheckId}/`, {
-    method: 'PATCH',
-    headers: characterHeaders(characterId),
-    body: JSON.stringify({ note }),
-  });
+  const res = await apiFetch(
+    aboutSheet(`/api/quirks/tagged-checks/${taggedCheckId}/`, characterId),
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ note }),
+    }
+  );
   if (!res.ok) await readErrorDetail(res, 'Failed to save the note');
   return res.json() as Promise<TaggedCheck>;
 }

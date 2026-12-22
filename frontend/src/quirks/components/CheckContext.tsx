@@ -35,7 +35,7 @@ const SELECT_CLASS =
   'disabled:cursor-not-allowed disabled:opacity-50';
 
 interface CheckContextProps {
-  /** The active character (the `X-Character-ID` the endpoints read); null shows no entries. */
+  /** The active character (the `?character_sheet=` the endpoints read); null shows no entries. */
   characterId: number | null;
   value: CheckContextDraft;
   onChange: (value: CheckContextDraft) => void;

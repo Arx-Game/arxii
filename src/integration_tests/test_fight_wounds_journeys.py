@@ -672,7 +672,7 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
         mallory.save(update_fields=["status"])
         self.assertEqual(self.wounds_listed_for(self.mallory_pk).status_code, 403)
 
-    def test_the_wound_list_needs_a_patient_and_a_character_header(self) -> None:
+    def test_the_wound_list_needs_a_patient_and_a_character_of_the_players(self) -> None:
         self.garrick_hurt_in_every_round()
         cade = self.healer(self.cade_pk)
         client = self.api(self.account_of(cade))
@@ -683,6 +683,11 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
         no_header = client.get(
             reverse("vitals:wound-list"), {"participant": self.garrick_participant_pk}
         )
+        not_his = client.get(
+            reverse("vitals:wound-list"),
+            {"participant": self.garrick_participant_pk},
+            headers={"X-Character-ID": str(self.garrick().pk)},
+        )
         no_such_participant = client.get(
             reverse("vitals:wound-list"),
             {"participant": self.garrick_participant_pk + 1000},
@@ -690,7 +695,10 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
         )
 
         self.assertEqual(no_patient.status_code, 400)
-        self.assertEqual(no_header.status_code, 403)
+        # With no header the request acts as the saved selection, who is Cade (#5593).
+        self.assertEqual(no_header.status_code, 200, no_header.content)
+        self.assertEqual(no_header.json(), self.wounds_listed_for(self.cade_pk).json())
+        self.assertEqual(not_his.status_code, 403)
         self.assertEqual(no_such_participant.status_code, 403)
 
     # -- the telnet verbs ------------------------------------------------------------

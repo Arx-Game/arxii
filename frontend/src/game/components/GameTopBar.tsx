@@ -224,10 +224,11 @@ export function GameTopBar({
     // nothing durable. A failed select is not blocking: the socket still
     // opens and its `@ic <name>` still names the character (see
     // useSelectCharacterMutation's doc comment on the degraded case).
-    const entryId = characters.find((c) => c.name === name)?.id;
+    const entry = characters.find((c) => c.name === name);
+    const entryId = entry?.id;
     const alreadyConnected = Boolean(sessions[name]?.isConnected);
-    if (entryId !== undefined) {
-      writeTabIdentity(entryId);
+    if (entry !== undefined && entryId !== undefined) {
+      writeTabIdentity(entry);
       dispatch(setBrowsingIdentity(entryId));
     }
     if (sessions[name]) {

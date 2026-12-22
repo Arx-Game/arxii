@@ -16,6 +16,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.viewsets import GenericViewSet, ReadOnlyModelViewSet
 
+from web.api.mixins import ActingPersonaMixin
 from world.character_creation.services import (
     clear_origin_slot,
     set_origin_slot,
@@ -77,7 +78,9 @@ def _spendable_stat_rows(sheet: CharacterSheet, cap: int | None) -> list[dict]:
     ]
 
 
-class CharacterSheetViewSet(StaffSheetRowsMixin, RetrieveModelMixin, GenericViewSet):
+class CharacterSheetViewSet(
+    ActingPersonaMixin, StaffSheetRowsMixin, RetrieveModelMixin, GenericViewSet
+):
     """Read-only detail endpoint for character sheets, keyed by character pk.
 
     Returns character sheet data for a single character. The response
@@ -411,7 +414,9 @@ class CharacterSheetViewSet(StaffSheetRowsMixin, RetrieveModelMixin, GenericView
     def _fresh_payload(self, request: Request, pk: int | None) -> Response:
         """The refreshed sheet payload, read the way GET reads it."""
         sheet = get_character_sheet_queryset().get(pk=pk)
-        return Response(CharacterSheetSerializer(sheet, context={"request": request}).data)
+        return Response(
+            CharacterSheetSerializer(sheet, context={"request": request, "view": self}).data
+        )
 
     @extend_schema(request=StaffEditSerializer, responses={200: CharacterSheetSerializer})
     @action(detail=True, methods=[HTTPMethod.PATCH], url_path="staff-edit")

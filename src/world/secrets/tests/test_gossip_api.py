@@ -32,29 +32,29 @@ class GossipApiTests(APITestCase):
         self.character.save()
         self.secret = SecretFactory(level=SecretLevel.UNCOMMON_KNOWLEDGE, content="A scandal.")
         self.client.force_authenticate(user=self.account)
+        self.client.credentials(HTTP_X_CHARACTER_ID=str(self.entry.character_sheet_id))
 
     @patch("world.secrets.gossip.heat_for", return_value=5)
     @patch("world.secrets.gossip.spreadable_secrets")
     def test_list_returns_spreadable_with_heat(self, mock_spread, _mock_heat) -> None:  # noqa: PT019
         mock_spread.return_value = [self.secret]
-        rows = self.client.get(LIST_URL, {"viewer": self.entry.pk}).data
+        rows = self.client.get(LIST_URL).data
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["id"], self.secret.pk)
         self.assertEqual(rows[0]["content"], "A scandal.")
         self.assertEqual(rows[0]["heat"], 5)
 
-    def test_list_unowned_viewer_is_empty(self) -> None:
+    def test_list_for_an_unowned_character_is_refused(self) -> None:
         other = RosterEntryFactory()  # not owned by self.account
-        self.assertEqual(self.client.get(LIST_URL, {"viewer": other.pk}).data, [])
+        self.client.credentials(HTTP_X_CHARACTER_ID=str(other.character_sheet_id))
+        self.assertEqual(self.client.get(LIST_URL).status_code, 403)
 
     @patch("world.secrets.gossip.seek_gossip")
     def test_seek_dispatches_and_returns_result(self, mock_seek) -> None:
         mock_seek.return_value = GossipResult(
             success=True, heat=0, surfaced_secret_id=self.secret.pk
         )
-        res = self.client.post(
-            ACTION_URL, {"action": "seek", "viewer": self.entry.pk}, format="json"
-        )
+        res = self.client.post(ACTION_URL, {"action": "seek"}, format="json")
         self.assertEqual(res.status_code, 200)
         self.assertTrue(res.data["success"])
         # A successful seek surfaces the overheard rumor's text.
@@ -65,7 +65,7 @@ class GossipApiTests(APITestCase):
         mock_plant.return_value = GossipResult(success=True, heat=2)
         res = self.client.post(
             ACTION_URL,
-            {"action": "plant", "viewer": self.entry.pk, "secret": self.secret.pk},
+            {"action": "plant", "secret": self.secret.pk},
             format="json",
         )
         self.assertEqual(res.status_code, 200)
@@ -77,19 +77,18 @@ class GossipApiTests(APITestCase):
         mock_plant.side_effect = GossipError("x", user_message="You don't have the ear for it.")
         res = self.client.post(
             ACTION_URL,
-            {"action": "plant", "viewer": self.entry.pk, "secret": self.secret.pk},
+            {"action": "plant", "secret": self.secret.pk},
             format="json",
         )
         self.assertEqual(res.status_code, 403)
         self.assertEqual(res.data["detail"], "You don't have the ear for it.")
 
     def test_plant_requires_a_secret(self) -> None:
-        res = self.client.post(
-            ACTION_URL, {"action": "plant", "viewer": self.entry.pk}, format="json"
-        )
+        res = self.client.post(ACTION_URL, {"action": "plant"}, format="json")
         self.assertEqual(res.status_code, 400)
 
-    def test_unowned_viewer_on_action_is_forbidden(self) -> None:
+    def test_action_as_an_unowned_character_is_forbidden(self) -> None:
         other = RosterEntryFactory()
-        res = self.client.post(ACTION_URL, {"action": "seek", "viewer": other.pk}, format="json")
+        self.client.credentials(HTTP_X_CHARACTER_ID=str(other.character_sheet_id))
+        res = self.client.post(ACTION_URL, {"action": "seek"}, format="json")
         self.assertEqual(res.status_code, 403)

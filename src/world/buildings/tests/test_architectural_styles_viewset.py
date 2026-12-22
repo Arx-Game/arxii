@@ -38,40 +38,40 @@ class ArchitecturalStyleViewSetTests(APITestCase):
         )
         self.sheet = sheet
 
-    def _get(self, url="/api/buildings/architectural-styles/", **params):
+    def _get(self, sheet=None, url="/api/buildings/architectural-styles/", **params):
+        """GET as the account, acting as ``sheet``'s character (the tab's ``X-Character-ID``)."""
         self.client.force_authenticate(user=self.account)
-        return self.client.get(url, params)
+        header = {} if sheet is None else {"HTTP_X_CHARACTER_ID": str(sheet.pk)}
+        return self.client.get(url, params, **header)
 
     def test_requires_authentication(self) -> None:
-        response = self.client.get(
-            "/api/buildings/architectural-styles/", {"character_id": self.sheet.pk}
-        )
+        response = self.client.get("/api/buildings/architectural-styles/")
         self.assertIn(
             response.status_code,
             (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN),
         )
 
-    def test_missing_character_id_is_400(self) -> None:
-        self.client.force_authenticate(user=self.account)
-        response = self.client.get("/api/buildings/architectural-styles/")
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-
-    def test_unowned_character_returns_empty(self) -> None:
-        # A character_id not owned by this account: _viewer_persona returns None,
-        # the queryset returns .none() — an empty result list, not a 404.
-        other_sheet = CharacterSheetFactory()
-        response = self._get(character_id=other_sheet.pk)
+    def test_no_acting_character_returns_empty(self) -> None:
+        # No header and no saved selection: the queryset is .none() — an empty result
+        # list, not a 404.
+        response = self._get()
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.json()["results"], [])
 
+    def test_unowned_character_is_refused(self) -> None:
+        # A header naming a character this account does not play is a 403.
+        other_sheet = CharacterSheetFactory()
+        response = self._get(other_sheet)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
     def test_default_styles_visible_to_all(self) -> None:
-        response = self._get(character_id=self.sheet.pk)
+        response = self._get(self.sheet)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         names = {row["name"] for row in response.json()["results"]}
         self.assertIn(DEFAULT_STYLE, names)
 
     def test_throwback_hidden_until_learned(self) -> None:
-        response = self._get(character_id=self.sheet.pk)
+        response = self._get(self.sheet)
         names = {row["name"] for row in response.json()["results"]}
         self.assertNotIn(THROWBACK, names)
 
@@ -83,7 +83,7 @@ class ArchitecturalStyleViewSetTests(APITestCase):
             status=CodexKnowledgeStatus.KNOWN,
         )
 
-        response = self._get(character_id=self.sheet.pk)
+        response = self._get(self.sheet)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         names = {row["name"] for row in response.json()["results"]}
         self.assertIn(THROWBACK, names)
@@ -105,6 +105,6 @@ class ArchitecturalStyleViewSetTests(APITestCase):
         self.throwback.is_active = False
         self.throwback.save(update_fields=["is_active"])
 
-        response = self._get(character_id=self.sheet.pk)
+        response = self._get(self.sheet)
         names = {row["name"] for row in response.json()["results"]}
         self.assertNotIn(THROWBACK, names)

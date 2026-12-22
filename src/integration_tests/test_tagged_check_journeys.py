@@ -709,7 +709,10 @@ class ATagOnAPoseAndTheRecord(_TheLanternWithEntries):
             [tag["name"] for tag in posed.json()["check_context"]["tags"]], [LIKE_NAME]
         )
 
-        record = self.as_ysmay().get("/api/quirks/tagged-checks/", {"quirk": self.like.pk})
+        record = self.as_ysmay().get(
+            "/api/quirks/tagged-checks/",
+            {"quirk": self.like.pk, "character_sheet": self.ysmay.pk},
+        )
 
         self.assertEqual(record.status_code, 200, record.content)
         newest, oldest = record.json()["results"]
@@ -722,7 +725,7 @@ class ATagOnAPoseAndTheRecord(_TheLanternWithEntries):
         self.assertEqual(reveries_held(self.sheet), 1)
 
         noted = self.as_ysmay().patch(
-            f"/api/quirks/tagged-checks/{oldest['id']}/",
+            f"/api/quirks/tagged-checks/{oldest['id']}/?character_sheet={self.ysmay.pk}",
             {"note": "The first time she enjoyed losing."},
             format="json",
         )
@@ -731,10 +734,12 @@ class ATagOnAPoseAndTheRecord(_TheLanternWithEntries):
         self.assertEqual(noted.json()["note"], "The first time she enjoyed losing.")
         # Hobb reads none of it, and cannot write on it.
         hobb = self.api(self.account_of(self.hobb))
-        hobb.credentials(HTTP_X_CHARACTER_ID=str(self.hobb.pk))
-        self.assertEqual(hobb.get("/api/quirks/tagged-checks/").json()["results"], [])
+        about_hobb = f"?character_sheet={self.hobb.pk}"
+        self.assertEqual(hobb.get(f"/api/quirks/tagged-checks/{about_hobb}").json()["results"], [])
         refused = hobb.patch(
-            f"/api/quirks/tagged-checks/{oldest['id']}/", {"note": "Mine."}, format="json"
+            f"/api/quirks/tagged-checks/{oldest['id']}/{about_hobb}",
+            {"note": "Mine."},
+            format="json",
         )
         self.assertEqual(refused.status_code, 404, refused.content)
 

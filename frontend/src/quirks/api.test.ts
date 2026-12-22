@@ -31,11 +31,14 @@ const sent: Sent[] = [];
 
 function answer(body: unknown, init: { ok?: boolean; status?: number } = {}): void {
   vi.mocked(apiFetch).mockImplementation(async (url, options) => {
-    const headers = (options?.headers ?? {}) as Record<string, string>;
+    // The character comes in `?character_sheet=`; record it apart from the rest of the url.
+    const parsed = new URL(String(url), 'http://arx.test');
+    const character = parsed.searchParams.get('character_sheet') ?? undefined;
+    parsed.searchParams.delete('character_sheet');
     sent.push({
-      url: String(url),
+      url: `${parsed.pathname}${parsed.search}`,
       method: options?.method ?? 'GET',
-      character: headers['X-Character-ID'],
+      character,
       body: options?.body ? JSON.parse(String(options.body)) : undefined,
     });
     return {

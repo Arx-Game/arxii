@@ -17,7 +17,7 @@ import { MissiveComposeDialog } from './MissiveComposeDialog';
 interface MissivesSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** This tab's RosterEntry id (the API's `?entry_id=`). */
+  /** This tab's RosterEntry id; it keys the query cache per character. */
   entryId: number;
   /** The acting character (dispatch target). */
   characterId: number;

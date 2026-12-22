@@ -862,7 +862,6 @@ export function ActionDeclarationCard({
     }
 
     return {
-      character_sheet_id: characterSheetId,
       technique_id: actionContext.techniqueId ?? null,
       target_persona_id: targetPersonaId,
       target_object_id: targetObjectId,

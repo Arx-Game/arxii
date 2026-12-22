@@ -128,8 +128,8 @@ function WoundTreatmentGroup({
  * parallel `attemptTreatment`.  The backend creates a pending consent request;
  * the target responds separately.
  *
- * The panel resolves the helper's character ObjectDB pk (for the discovery
- * endpoint's X-Character-ID header) and primary persona id (for the request
+ * The panel resolves the helper's character ObjectDB pk (it splits the
+ * discovery query's cache per character) and primary persona id (for the request
  * body) internally from the active roster entry — mirroring how ActionPanel and
  * PersonaContextMenu resolve these, so the parent only supplies the scene id
  * and target persona id.
@@ -140,8 +140,8 @@ export function TreatActionPanel({ sceneId, targetPersonaId, targetName }: Props
 
   // Resolve the helper's character ObjectDB pk + primary persona from this
   // tab's browsing identity (#3479), the same resolution ActionPanel and
-  // PersonaContextMenu perform.  characterId backs the X-Character-ID header
-  // on the discovery fetch; initiatorPersonaId goes on the action-request body.
+  // PersonaContextMenu perform.  characterId splits the discovery
+  // query's cache per character; initiatorPersonaId goes on the action-request body.
   const { entry: activeEntry } = useBrowsingIdentity();
   const characterId = activeEntry?.character_id ?? null;
   const initiatorPersonaId = actingPersonaId(activeEntry);

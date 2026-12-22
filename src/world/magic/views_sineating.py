@@ -16,6 +16,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from web.api.mixins import ActingPersonaMixin
 from world.character_sheets.models import CharacterSheet
 from world.magic.serializers_sineating import (
     SineatingDeclineSerializer,
@@ -66,11 +67,11 @@ class SineatingOptionViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         return Response(SineatingOptionSerializer(rows, many=True).data)
 
 
-class SineatingDeclineView(APIView):
+class SineatingDeclineView(ActingPersonaMixin, APIView):
     """POST /api/magic/soul-tether/sineating/decline/ turns a waiting plea down.
 
-    Accepts ``{actor_sheet_id, sinner_sheet_id}``; answers ``{"detail": <what the Sinner is
-    told the Sineater did>}``.
+    Accepts ``{sinner_sheet_id}`` from the character the request acts as; answers
+    ``{"detail": <what the Sinner is told the Sineater did>}``.
     """
 
     permission_classes = [IsAuthenticated]
@@ -84,6 +85,8 @@ class SineatingDeclineView(APIView):
         },
     )
     def post(self, request: Request) -> Response:
-        serializer = SineatingDeclineSerializer(data=request.data, context={"request": request})
+        serializer = SineatingDeclineSerializer(
+            data=request.data, context={"request": request, "view": self}
+        )
         serializer.is_valid(raise_exception=True)
         return Response({"detail": serializer.decline()})

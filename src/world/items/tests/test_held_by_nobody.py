@@ -198,13 +198,17 @@ class TouchstoneRespendTests(TestCase):
 
     def test_a_spent_touchstone_cannot_be_offered_again_through_the_web(self) -> None:
         from rest_framework import serializers
+        from rest_framework.request import Request
+        from rest_framework.test import APIRequestFactory
 
         from world.magic.serializers import RitualPerformRequestSerializer
 
         self._perform()
+        # The performer is the character the request's query names.
+        request = Request(APIRequestFactory().post(f"/?character_sheet={self.sheet.pk}"))
         with self.assertRaises(serializers.ValidationError):
-            RitualPerformRequestSerializer().validate(
-                {"character_sheet_id": self.sheet, "components": [self.touchstone]}
+            RitualPerformRequestSerializer(context={"request": request}).validate(
+                {"components": [self.touchstone]}
             )
 
     def test_a_spent_touchstone_does_not_satisfy_a_second_ritual(self) -> None:

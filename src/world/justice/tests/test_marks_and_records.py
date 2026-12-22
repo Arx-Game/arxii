@@ -447,9 +447,11 @@ class WantedRecordsApiTests(JusticeFixtureMixin, TestCase):
         tenure = RosterTenureFactory()
         return tenure.player_data.account, tenure.roster_entry
 
-    def _get(self, account, **params):
+    def _get(self, account, entry=None, **params):
         client = APIClient()
         client.force_authenticate(user=account)
+        if entry is not None:
+            client.credentials(HTTP_X_CHARACTER_ID=str(entry.character_sheet_id))
         query = "&".join(f"{k}={v}" for k, v in params.items())
         return client.get(f"/api/justice/wanted/?{query}")
 
@@ -466,7 +468,7 @@ class WantedRecordsApiTests(JusticeFixtureMixin, TestCase):
             resolved_at=timezone.now(),
         )
 
-        response = self._get(account, area=self.kingdom.pk, viewer=entry.pk)
+        response = self._get(account, entry, area=self.kingdom.pk)
 
         self.assertEqual(response.status_code, 200)
         records = response.data["records"]
@@ -476,7 +478,7 @@ class WantedRecordsApiTests(JusticeFixtureMixin, TestCase):
     def test_wanted_board_records_empty_when_nothing_active(self):
         account, entry = self._pc_entry()
 
-        response = self._get(account, area=self.kingdom.pk, viewer=entry.pk)
+        response = self._get(account, entry, area=self.kingdom.pk)
 
         self.assertEqual(response.data["records"], [])
 
@@ -491,7 +493,8 @@ class MyCaseCountdownFieldsTests(JusticeFixtureMixin, TestCase):
     def _get(self, account, entry):
         client = APIClient()
         client.force_authenticate(user=account)
-        return client.get(f"/api/justice/my-case/?viewer={entry.pk}")
+        client.credentials(HTTP_X_CHARACTER_ID=str(entry.character_sheet_id))
+        return client.get("/api/justice/my-case/")
 
     def test_awaiting_trial_case_carries_blank_sentence_fields(self):
         account, entry = self._pc()

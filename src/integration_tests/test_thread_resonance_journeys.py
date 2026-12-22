@@ -281,13 +281,14 @@ class RetuningAtTheKeyboard(ThreadRetuneCase):
 
 class RetuningThroughTheWebClient(ThreadRetuneCase):
     def post(self, character, data: dict):
-        return self.api(self.account_of(character)).post(PERFORM_URL, data, format="json")
+        return self.api(self.account_of(character)).post(
+            f"{PERFORM_URL}?character_sheet={character.sheet_data.pk}", data, format="json"
+        )
 
     def perform(self, thread: Thread, resonance, components: list[int]):
         return self.post(
             self.ysmay,
             {
-                "character_sheet_id": self.sheet.pk,
                 "ritual_id": self.rite.pk,
                 "kwargs": {"thread_id": thread.pk, "target_resonance": resonance.pk},
                 "components": components,
@@ -316,7 +317,6 @@ class RetuningThroughTheWebClient(ThreadRetuneCase):
         response = self.post(
             self.ysmay,
             {
-                "character_sheet_id": self.sheet.pk,
                 "ritual_id": self.rite.pk,
                 "kwargs": {
                     "thread_id": self.thread.pk,
@@ -338,7 +338,6 @@ class RetuningThroughTheWebClient(ThreadRetuneCase):
                 response = self.post(
                     self.ysmay,
                     {
-                        "character_sheet_id": self.sheet.pk,
                         "ritual_id": self.rite.pk,
                         "kwargs": {
                             "thread_id": self.thread.pk,
@@ -376,7 +375,6 @@ class RetuningThroughTheWebClient(ThreadRetuneCase):
                 response = self.post(
                     self.ysmay,
                     {
-                        "character_sheet_id": self.sheet.pk,
                         "ritual_id": self.rite.pk,
                         "kwargs": kwargs,
                     },
@@ -387,7 +385,6 @@ class RetuningThroughTheWebClient(ThreadRetuneCase):
         response = self.post(
             self.ysmay,
             {
-                "character_sheet_id": self.sheet.pk,
                 "ritual_id": self.rite.pk,
                 "kwargs": {"thread_id": self.thread.pk, "target_resonance": [1]},
             },
@@ -477,7 +474,6 @@ class RetuningThroughTheWebClient(ThreadRetuneCase):
         response = self.post(
             self.ysmay,
             {
-                "character_sheet_id": self.sheet.pk,
                 "ritual_id": self.rite.pk,
                 "kwargs": {"thread_id": self.thread.pk},
             },

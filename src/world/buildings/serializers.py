@@ -15,12 +15,6 @@ from world.buildings.models import ArchitecturalStyle, BuildingKind, ProjectTemp
 from world.locations.constants import LocationRole
 
 
-class CharacterContextRequestSerializer(serializers.Serializer):
-    """``?character_id=`` — the viewer's character (must be the account's own)."""
-
-    character_id = serializers.IntegerField(required=True)
-
-
 class ManagerTenancySerializer(serializers.Serializer):
     """An active tenancy row, as the building owner sees it."""
 

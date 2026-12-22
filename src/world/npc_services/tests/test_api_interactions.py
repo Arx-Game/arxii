@@ -47,7 +47,7 @@ def _patch_puppet(character):
     return patch.object(
         InteractionViewSet,
         "_acting_character",
-        lambda _self, _request: character,
+        lambda _self: character,
     )
 
 
@@ -177,14 +177,14 @@ class EndInteractionTests(TestCase):
 
 
 class EntryIdIdentityTests(TestCase):
-    """#3479 per-tab browsing identity: entry_id in the body names the actor."""
+    """#3479 per-tab browsing identity: the ``X-Character-ID`` header names the actor."""
 
-    def test_start_honors_owned_entry_id_and_rejects_foreign(self) -> None:
+    def test_start_honors_owned_character_header_and_rejects_foreign(self) -> None:
         from world.roster.factories import RosterTenureFactory
 
         account = AccountFactory(username="entry-id-player")
         sheet = CharacterSheetFactory()
-        tenure = RosterTenureFactory(
+        RosterTenureFactory(
             roster_entry__character_sheet__character=sheet.character,
             player_data__account=account,
         )
@@ -197,8 +197,9 @@ class EntryIdIdentityTests(TestCase):
         foreign_tenure = RosterTenureFactory()
         response = client.post(
             START,
-            {"role_id": role.pk, "entry_id": foreign_tenure.roster_entry.pk},
+            {"role_id": role.pk},
             format="json",
+            headers={"X-Character-ID": str(foreign_tenure.roster_entry.character_sheet_id)},
         )
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN, response.data)
 
@@ -206,8 +207,9 @@ class EntryIdIdentityTests(TestCase):
         # the actor on its own.
         response = client.post(
             START,
-            {"role_id": role.pk, "entry_id": tenure.roster_entry.pk},
+            {"role_id": role.pk},
             format="json",
+            headers={"X-Character-ID": str(sheet.character.pk)},
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
 

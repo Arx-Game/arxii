@@ -7,11 +7,11 @@ Covers:
   created with correct xp_spent and teacher; teacher's banked AP reduced.
 - Out-of-Path learner: XP deducted == unlock.xp_cost * unlock.out_of_path_multiplier.
 - XPInsufficient: returns HTTP 400 with user_message.
-- Alt guard (multiple active tenures, no learner_sheet_id): returns HTTP 400.
-- Alt guard (multiple active tenures, valid learner_sheet_id): uses that sheet.
+- Alt guard (multiple active tenures, no acting character): returns HTTP 403.
+- Alt guard (multiple active tenures, acting as one): uses that sheet.
 - Permission: unauthenticated returns 401.
 - Listing: GET /api/magic/teaching-offers/ returns offers with effective_xp_cost_for_viewer.
-- Listing alt-ambiguity: multi-tenure account without learner_sheet_id sees null.
+- Listing alt-ambiguity: multi-tenure account with no acting character sees null.
 """
 
 from __future__ import annotations
@@ -116,7 +116,12 @@ class TeachingOfferAcceptViewTests(APITestCase):
         teacher_pool.save(update_fields=["banked"])
 
         self.client.force_authenticate(user=self.learner_account)
-        response = self.client.post(self._accept_url(self.offer.pk), {}, format="json")
+        response = self.client.post(
+            self._accept_url(self.offer.pk),
+            {},
+            format="json",
+            HTTP_X_CHARACTER_ID=str(self.learner_sheet.pk),
+        )
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
 
@@ -163,7 +168,12 @@ class TeachingOfferAcceptViewTests(APITestCase):
 
         _give_xp(self.learner_account, 500)
         self.client.force_authenticate(user=self.learner_account)
-        response = self.client.post(self._accept_url(offer.pk), {}, format="json")
+        response = self.client.post(
+            self._accept_url(offer.pk),
+            {},
+            format="json",
+            HTTP_X_CHARACTER_ID=str(self.learner_sheet.pk),
+        )
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         self.assertEqual(response.data["xp_spent"], 100)
@@ -183,7 +193,12 @@ class TeachingOfferAcceptViewTests(APITestCase):
         """Learner without enough XP gets HTTP 400 with user_message."""
         _give_xp(self.learner_account, 0)
         self.client.force_authenticate(user=self.learner_account)
-        response = self.client.post(self._accept_url(self.offer.pk), {}, format="json")
+        response = self.client.post(
+            self._accept_url(self.offer.pk),
+            {},
+            format="json",
+            HTTP_X_CHARACTER_ID=str(self.learner_sheet.pk),
+        )
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         # DRF ValidationError from serializer.create → list of ErrorDetail
@@ -199,7 +214,12 @@ class TeachingOfferAcceptViewTests(APITestCase):
         PendingAlterationFactory(character=self.learner_sheet)
 
         self.client.force_authenticate(user=self.learner_account)
-        response = self.client.post(self._accept_url(self.offer.pk), {}, format="json")
+        response = self.client.post(
+            self._accept_url(self.offer.pk),
+            {},
+            format="json",
+            HTTP_X_CHARACTER_ID=str(self.learner_sheet.pk),
+        )
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         # The gate message must appear somewhere in the response
@@ -209,8 +229,8 @@ class TeachingOfferAcceptViewTests(APITestCase):
     # Alt guard — multiple active tenures
     # ------------------------------------------------------------------
 
-    def test_alt_guard_multiple_tenures_no_sheet_id_returns_400(self) -> None:
-        """Account with two active tenures and no learner_sheet_id gets 400."""
+    def test_alt_guard_multiple_tenures_no_acting_character_returns_403(self) -> None:
+        """Account with two active tenures and no acting character is refused."""
         # Create a second tenure for the learner account.
         alt_character = CharacterFactory(db_key="TeachingLearnerAlt")
         alt_sheet = CharacterSheetFactory(character=alt_character)
@@ -220,10 +240,10 @@ class TeachingOfferAcceptViewTests(APITestCase):
         self.client.force_authenticate(user=self.learner_account)
         response = self.client.post(self._accept_url(self.offer.pk), {}, format="json")
 
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_alt_guard_multiple_tenures_with_valid_sheet_id_succeeds(self) -> None:
-        """Account with two active tenures providing learner_sheet_id uses that sheet."""
+        """Account with two active tenures acting as one of them learns on that sheet."""
         # Create a second tenure for a fresh alt account to avoid data coupling between tests.
         alt_account = AccountFactory(username="teaching_alt_account")
         alt_character1 = CharacterFactory(db_key="TeachingAltChar1")
@@ -245,8 +265,9 @@ class TeachingOfferAcceptViewTests(APITestCase):
         self.client.force_authenticate(user=alt_account)
         response = self.client.post(
             self._accept_url(alt_offer.pk),
-            {"learner_sheet_id": alt_sheet1.pk},
+            {},
             format="json",
+            HTTP_X_CHARACTER_ID=str(alt_sheet1.pk),
         )
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
@@ -262,7 +283,12 @@ class TeachingOfferAcceptViewTests(APITestCase):
 
     def test_unauthenticated_returns_401(self) -> None:
         """Unauthenticated request is rejected with 401 or 403."""
-        response = self.client.post(self._accept_url(self.offer.pk), {}, format="json")
+        response = self.client.post(
+            self._accept_url(self.offer.pk),
+            {},
+            format="json",
+            HTTP_X_CHARACTER_ID=str(self.learner_sheet.pk),
+        )
         self.assertIn(
             response.status_code,
             [status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN],
@@ -277,7 +303,7 @@ class TeachingOfferAcceptViewTests(APITestCase):
         self.client.force_authenticate(user=self.learner_account)
         # Ensure only one active tenure for learner at this point in class setup.
         # (Tests using learner_account for alt-guard create alt tenures independently.)
-        response = self.client.get(self._list_url())
+        response = self.client.get(self._list_url(), HTTP_X_CHARACTER_ID=str(self.learner_sheet.pk))
 
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
         # Find the offer we created in setUpTestData
@@ -288,7 +314,7 @@ class TeachingOfferAcceptViewTests(APITestCase):
         self.assertEqual(offer_data["effective_xp_cost_for_viewer"], 100)
 
     def test_listing_alt_ambiguity_returns_null_effective_cost(self) -> None:
-        """Multi-tenure account without learner_sheet_id query param sees null."""
+        """Multi-tenure account with no acting character sees null."""
         multi_account = AccountFactory(username="teaching_multi_tenure")
         char_a = CharacterFactory(db_key="MultiTenureA")
         sheet_a = CharacterSheetFactory(character=char_a)
@@ -335,10 +361,11 @@ class TeachingOfferAcceptViewTests(APITestCase):
         self.client.force_authenticate(user=self.learner_account)
 
         # Warm session/auth caches with a throwaway call.
-        self.client.get(self._list_url())
+        as_learner = str(self.learner_sheet.pk)
+        self.client.get(self._list_url(), HTTP_X_CHARACTER_ID=as_learner)
 
         with CaptureQueriesContext(connection) as ctx:
-            r = self.client.get(self._list_url())
+            r = self.client.get(self._list_url(), HTTP_X_CHARACTER_ID=as_learner)
 
         self.assertEqual(r.status_code, status.HTTP_200_OK)
         self.assertGreaterEqual(len(r.data["results"]), 5)

@@ -10,6 +10,7 @@ from typing import TypedDict
 from django.db.models import Prefetch
 from evennia.accounts.models import AccountDB
 
+from web.api.permissions import acting_entries
 from world.roster.models import (
     ApplicationStatus,
     RosterApplication,
@@ -48,13 +49,18 @@ def build_account_payload_context(account: AccountDB) -> AccountPayloadContext:
           this account in any session.
         - selected_entry: the account's durable character selection (#3412
           state 2.5 substrate — see `PlayerData.selected_entry`), with the
-          same select_related the display fields need, or None if unset.
+          same select_related the display fields need, or None if unset or
+          no longer a character the account can act as.
 
     Single round of queries; serializer methods walk attributes only.
     """
+    # The characters the account can act as (``acting_entries``, #5593): a tab sends one of
+    # these as its ``X-Character-ID``, so the list never holds a character the header
+    # would be refused for (a retired one, an NPC lent away).
+    actable_ids = {entry.pk for entry in acting_entries(account)}
     active_entries = list(
         RosterEntry.objects.for_account(account)
-        .filter(roster__roster_type=RosterType.ACTIVE)
+        .filter(roster__roster_type=RosterType.ACTIVE, pk__in=actable_ids)
         .distinct()
         .select_related(
             "roster",
@@ -101,7 +107,7 @@ def build_account_payload_context(account: AccountDB) -> AccountPayloadContext:
     except (AttributeError, RuntimeError):
         puppeted_character_ids = set()
     selected_entry = None
-    if player_data is not None and player_data.selected_entry_id is not None:
+    if player_data is not None and player_data.selected_entry_id in actable_ids:
         selected_entry = (
             RosterEntry.objects.filter(pk=player_data.selected_entry_id)
             .select_related(

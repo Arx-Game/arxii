@@ -15,6 +15,7 @@ from rest_framework.response import Response
 from actions.constants import ActionBackend
 from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef
+from web.api.mixins import ActingPersonaMixin
 from world.forms.filters import BuildFilterSet
 from world.forms.models import (
     AlternateSelf,
@@ -34,7 +35,6 @@ from world.forms.serializers import (
     ShiftFormRequestSerializer,
 )
 from world.forms.services import get_apparent_form, get_cg_height_bands
-from world.roster.services.selection import selected_character
 from world.scenes.serializers import FacePortraitBodySerializer
 
 
@@ -48,7 +48,7 @@ class FormTraitViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [IsAuthenticated]
 
 
-class CharacterFormViewSet(viewsets.ReadOnlyModelViewSet):
+class CharacterFormViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
     """ViewSet for viewing a character's forms."""
 
     pagination_class = None  # 2026-07 audit: opt out of default paginator (ADR-0138)
@@ -62,11 +62,11 @@ class CharacterFormViewSet(viewsets.ReadOnlyModelViewSet):
             return CharacterForm.objects.none()
         # The selected character's forms (#5288: db_account is empty for a character
         # nobody is logged in as)
-        character = selected_character(self.request.user)
-        if character is None:
+        persona = self.acting_persona
+        if persona is None:
             return CharacterForm.objects.none()
         return (
-            CharacterForm.objects.filter(character_id=character.pk)
+            CharacterForm.objects.filter(character_id=persona.character_sheet_id)
             .select_related("character")
             .prefetch_related(
                 Prefetch(
@@ -80,13 +80,11 @@ class CharacterFormViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=False, methods=["get"])
     def apparent(self, request):
         """Get the apparent form for the user's active character."""
-        from world.roster.services.selection import character_for_request  # noqa: PLC0415
-
-        character = character_for_request(request, entry_id=None)
-        if not character:
+        persona = self.acting_persona
+        if persona is None:
             return Response({"detail": "No active character"}, status=400)
 
-        apparent = get_apparent_form(character)
+        apparent = get_apparent_form(persona.character_sheet.character)
         serializer = ApparentFormSerializer(apparent)
         return Response(serializer.data)
 
@@ -129,6 +127,7 @@ class AlternateSelfPagination(PageNumberPagination):
 
 
 class AlternateSelfViewSet(
+    ActingPersonaMixin,
     mixins.ListModelMixin,
     mixins.RetrieveModelMixin,
     viewsets.GenericViewSet,
@@ -155,10 +154,8 @@ class AlternateSelfViewSet(
         keeping it on itself.
         """
         context = super().get_serializer_context()
-        from world.roster.services.selection import character_for_request  # noqa: PLC0415
-
-        character = character_for_request(self.request, entry_id=None)
-        sheet = character.character_sheet if character is not None else None
+        persona = self.acting_persona
+        sheet = persona.character_sheet if persona is not None else None
         active = sheet.active_alternate_self_or_none if sheet is not None else None
         context["active_alternate_self_id"] = (
             active.alternate_self_id if active is not None else None
@@ -177,16 +174,14 @@ class AlternateSelfViewSet(
                 str(CompulsionForbidden.REVERT_FORM),
             )
             context["compulsion"] = serialize_compulsion_summary(
-                compulsion_summary_for(character, [option])
+                compulsion_summary_for(sheet.character, [option])
             )
         return context
 
     def get_queryset(self):
         """Filter to alternate selves belonging to the played character's sheet."""
-        from world.roster.services.selection import character_for_request  # noqa: PLC0415
-
-        character = character_for_request(self.request, entry_id=None)
-        sheet = character.character_sheet if character is not None else None
+        persona = self.acting_persona
+        sheet = persona.character_sheet if persona is not None else None
         queryset = AlternateSelf.objects.select_related(
             "persona", "persona__thumbnail", "thumbnail", "form", "combat_profile"
         ).prefetch_related("techniques")  # noqa: PREFETCH_STRING
@@ -248,13 +243,11 @@ class AlternateSelfViewSet(
         """#1111 — assume an alternate self owned by the selected character."""
         body = ShiftFormRequestSerializer(data=request.data)
         body.is_valid(raise_exception=True)
-        from world.roster.services.selection import character_for_request  # noqa: PLC0415
-
-        puppet = character_for_request(request, entry_id=None)
-        sheet = puppet.character_sheet if puppet is not None else None
-        if puppet is None or sheet is None:
+        persona = self.acting_persona
+        if persona is None:
             msg = "You must be playing a character to shift forms."
             raise serializers.ValidationError(msg)
+        puppet = persona.character_sheet.character
 
         ref = ActionRef(backend=ActionBackend.REGISTRY, registry_key="shift_form")
         result = dispatch_player_action(
@@ -281,13 +274,11 @@ class AlternateSelfViewSet(
     )
     def revert(self, request: Request) -> Response:
         """#1111 — revert the active alternate self (rolls against a compulsion)."""
-        from world.roster.services.selection import character_for_request  # noqa: PLC0415
-
-        puppet = character_for_request(request, entry_id=None)
-        sheet = puppet.character_sheet if puppet is not None else None
-        if puppet is None or sheet is None:
+        persona = self.acting_persona
+        if persona is None:
             msg = "You must be playing a character to revert forms."
             raise serializers.ValidationError(msg)
+        puppet = persona.character_sheet.character
 
         ref = ActionRef(backend=ActionBackend.REGISTRY, registry_key="revert_form")
         result = dispatch_player_action(puppet, ref, {})

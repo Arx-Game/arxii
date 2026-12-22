@@ -1,4 +1,4 @@
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.core.files.uploadedfile import UploadedFile
@@ -46,6 +46,9 @@ from world.scenes.types import SceneLog
 from world.societies.constants import RenownRisk
 from world.societies.houses.constants import NameDegree, TitleSuffixMode
 
+if TYPE_CHECKING:
+    from web.api.mixins import ActingPersonaMixin
+
 
 def _sheet_linked_persona_ids(personas: list[Persona], context: dict[str, Any]) -> frozenset[int]:
     """The personas whose character this viewer may see linked to them (#4888, #5403).
@@ -57,8 +60,6 @@ def _sheet_linked_persona_ids(personas: list[Persona], context: dict[str, Any]) 
     combat gives a fighter's sheet id, #4802) see it too. The viewer's discoveries are
     read once, from their sheet's cache.
     """
-    from world.relationships.reads import resolve_viewer_sheet  # noqa: PLC0415
-
     everyone = frozenset(persona.pk for persona in personas)
     hiding = [p for p in personas if not identity_revealed_to_viewer(p, viewer_sheet=None)]
     if not hiding:
@@ -74,7 +75,8 @@ def _sheet_linked_persona_ids(personas: list[Persona], context: dict[str, Any]) 
         played = user.played_character_sheet_ids
     except AttributeError:
         played = frozenset()
-    viewer_sheet = resolve_viewer_sheet(request)
+    persona = cast("ActingPersonaMixin", context["view"]).acting_persona
+    viewer_sheet = persona.character_sheet if persona is not None else None
     hidden = {
         persona.pk
         for persona in hiding
@@ -337,7 +339,7 @@ def _read_scene_logs(context: dict[str, Any], scenes: list[Scene]) -> None:
     context["scene_logs"] = logs
     writers = {persona.pk: persona for log in logs.values() for persona in log.personas}
     context["linked_writer_ids"] = _sheet_linked_persona_ids(
-        list(writers.values()), {"request": context.get("request")}
+        list(writers.values()), {"request": context.get("request"), "view": context.get("view")}
     )
 
 
@@ -645,7 +647,11 @@ class SceneDetailSerializer(SceneListSerializer):
 
     def get_personas(self, obj: Scene) -> list[dict]:
         personas = self._personas(obj, only_real_names=False)
-        context = {"request": self.context.get("request"), "scene": obj}
+        context = {
+            "request": self.context.get("request"),
+            "view": self.context.get("view"),
+            "scene": obj,
+        }
         return PersonaSerializer(personas, many=True, context=context).data
 
     def get_participants(self, obj):

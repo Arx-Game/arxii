@@ -8,8 +8,8 @@
  *     coverage/reveal/disguise rules as the look command — see
  *     ``visible_markings_for`` in ``world.forms.services.markings``.
  *
- * Mirrors ``useVisibleWornItems``: observer required for non-staff, hook
- * disabled until both ids are available.
+ * Mirrors ``useVisibleWornItems``: ``observerId`` only splits the cache per
+ * character and gates the hook; the server reads ``X-Character-ID``.
  */
 
 import { useQuery } from '@tanstack/react-query';
@@ -27,7 +27,7 @@ export function useVisibleMarkings(
 ) {
   return useQuery({
     queryKey: visibleMarkingKeys.list(seen ?? null, observerId ?? -1),
-    queryFn: () => listVisibleMarkings(seen as SeenCharacter, observerId as number),
+    queryFn: () => listVisibleMarkings(seen as SeenCharacter),
     enabled: seen != null && observerId != null,
     throwOnError: true,
   });

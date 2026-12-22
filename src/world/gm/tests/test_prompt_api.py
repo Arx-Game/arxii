@@ -23,6 +23,7 @@ from world.magic.factories import (
 from world.magic.models import ResonanceGrant
 from world.magic.models.dramatic_moment import DramaticMomentTag
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
+from world.roster.services.selection import set_selected_entry
 from world.scenes.factories import (
     PersonaFactory,
     SceneFactory,
@@ -132,8 +133,8 @@ class GMPromptApiTest(TestCase):
         narrate.assert_called_once()
 
     def test_narrate_room_links(self):
+        self._gm_character()
         with (
-            mock.patch("world.gm.views.character_for_request", return_value=self._gm_character()),
             mock.patch("world.gm.prompt_services.get_active_scene", return_value=self.scene),
         ):
             resp = self._client(self.gm).post(
@@ -158,8 +159,8 @@ class GMPromptApiTest(TestCase):
             dismiss_gm_prompt(GMPrompt.objects.get(pk=prompt.pk), resolver=None)
             return original_link(prompt, interaction)
 
+        self._gm_character()
         with (
-            mock.patch("world.gm.views.character_for_request", return_value=self._gm_character()),
             mock.patch("world.gm.prompt_services.get_active_scene", return_value=self.scene),
             mock.patch.object(
                 prompt_services, "link_prompt_narration", side_effect=_dismiss_then_link
@@ -197,12 +198,10 @@ class GMPromptApiTest(TestCase):
             moment_type=None,
             success_level=None,
         )
-        char = CharacterSheetFactory().character
-        char.account = untrusted
+        char = self._gm_character(untrusted)
         char.location = room
         char.save()
         with (
-            mock.patch("world.gm.views.character_for_request", return_value=char),
             mock.patch("world.gm.prompt_services.get_active_scene", return_value=self.scene),
         ):
             resp = self._client(untrusted).post(
@@ -323,8 +322,8 @@ class GMPromptApiTest(TestCase):
         )
         elsewhere = CharacterSheetFactory()  # never placed in `room` -- location stays None
         interactions_before = Interaction.objects.count()
+        self._gm_character()
         with (
-            mock.patch("world.gm.views.character_for_request", return_value=self._gm_character()),
             mock.patch("world.gm.prompt_services.get_active_scene", return_value=scene),
         ):
             resp = self._client(self.gm).post(
@@ -356,10 +355,9 @@ class GMPromptApiTest(TestCase):
             moment_type=None,
             success_level=None,
         )
-        gm_character = self._gm_character()  # fresh factory character -- no location set either
+        self._gm_character()  # fresh factory character -- no location set either
         interactions_before = Interaction.objects.count()
         with (
-            mock.patch("world.gm.views.character_for_request", return_value=gm_character),
             mock.patch("world.gm.prompt_services.get_active_scene", return_value=battle_scene),
         ):
             resp = self._client(self.gm).post(
@@ -396,7 +394,6 @@ class GMPromptApiTest(TestCase):
         narrator = self._gm_character()
         narrator.location = room
         with (
-            mock.patch("world.gm.views.character_for_request", return_value=narrator),
             mock.patch("world.gm.prompt_services.get_active_scene", return_value=scene),
         ):
             resp = self._client(self.gm).post(
@@ -424,8 +421,10 @@ class GMPromptApiTest(TestCase):
             GMPromptFilter.objects.get(account=self.gm, group=GMPromptGroup.MIRACLE).enabled
         )
 
-    def _gm_character(self):
-        """A character puppeted by ``self.gm``, with a REAL roster tenure.
+    def _gm_character(self, account=None):
+        """A character puppeted by ``account`` (default ``self.gm``), with a REAL roster tenure.
+
+        The account has it selected, so a request with no ``X-Character-ID`` header acts as it.
 
         ``PemitAction``'s ``MinimumGMLevelPrerequisite`` reads ``actor.active_account``,
         which resolves through a live roster tenure -- NOT the plain ``.account``
@@ -433,15 +432,14 @@ class GMPromptApiTest(TestCase):
         directly, e.g. ``narration_prompt_for``). Mirrors
         ``world.gm.tests.test_prompt_narration.PromptNarrationTest``'s own setup.
         """
+        account = account or self.gm
         sheet = CharacterSheetFactory()
         char = sheet.character
-        char.account = self.gm
+        char.account = account
         entry = RosterEntryFactory(character_sheet=sheet)
-        RosterTenureFactory(
-            roster_entry=entry,
-            player_data=PlayerDataFactory(account=self.gm),
-            end_date=None,
-        )
+        player_data = PlayerDataFactory(account=account)
+        RosterTenureFactory(roster_entry=entry, player_data=player_data, end_date=None)
+        set_selected_entry(player_data, entry)
         return char
 
 

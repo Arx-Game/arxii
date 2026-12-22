@@ -19,79 +19,89 @@ import {
 
 export type { PaginatedPendingReactionWindowList, PendingReactionWindow } from './api';
 
-/** The viewer's own warrant rows — where their active persona is wanted. */
-export function usePersonaHeat(viewerEntryId: number | null) {
+/**
+ * The viewer's own warrant rows — where their active persona is wanted.
+ * Names the character in the request: see `fetchPersonaHeat`.
+ */
+export function usePersonaHeat(characterSheetId: number | null) {
   return useQuery({
-    queryKey: ['justice', 'heat', viewerEntryId],
-    queryFn: () => fetchPersonaHeat(viewerEntryId as number),
-    enabled: viewerEntryId !== null,
+    queryKey: ['justice', 'heat', characterSheetId],
+    queryFn: () => fetchPersonaHeat(characterSheetId as number),
+    enabled: characterSheetId !== null,
   });
 }
 
+/**
+ * The area's wanted board. The server reads the acting character from the request's
+ * character this tab plays; `viewerEntryId` only splits the cache per character.
+ */
 export function useWantedList(areaId: number | null, viewerEntryId?: number | null) {
   return useQuery({
     queryKey: ['justice', 'wanted', areaId, viewerEntryId ?? null],
-    queryFn: () => fetchWantedList(areaId as number, viewerEntryId),
+    queryFn: () => fetchWantedList(areaId as number),
     enabled: areaId != null,
   });
 }
 
-/** The viewer's own awaiting-trial case, if any (#2378). */
+/**
+ * The viewer's own awaiting-trial case, if any (#2378). Disabled without a character;
+ * `viewerEntryId` splits the cache per character and is not sent.
+ */
 export function useMyCase(viewerEntryId: number | null) {
   return useQuery({
     queryKey: ['justice', 'my-case', viewerEntryId],
-    queryFn: () => fetchMyCase(viewerEntryId as number),
+    queryFn: () => fetchMyCase(),
     enabled: viewerEntryId !== null,
   });
 }
 
-export function useSubmitEvidenceMutation(viewerEntryId: number | null) {
+export function useSubmitEvidenceMutation() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ caseId, manufactured }: { caseId: number; manufactured: boolean }) =>
-      postEvidence(viewerEntryId as number, caseId, manufactured),
+      postEvidence(caseId, manufactured),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['justice'] }).catch(() => {});
     },
   });
 }
 
-export function useInitiateTrialMutation(viewerEntryId: number | null) {
+export function useInitiateTrialMutation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ caseId }: { caseId: number }) => postTrial(viewerEntryId as number, caseId),
+    mutationFn: ({ caseId }: { caseId: number }) => postTrial(caseId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['justice'] }).catch(() => {});
     },
   });
 }
 
-export function usePardonMutation(viewerEntryId: number | null) {
+export function usePardonMutation() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ areaId, targetPersonaId }: { areaId: number; targetPersonaId: number }) =>
-      postPardon(viewerEntryId as number, areaId, targetPersonaId),
+      postPardon(areaId, targetPersonaId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['justice'] }).catch(() => {});
     },
   });
 }
 
-export function useLieLowMutation(viewerEntryId: number | null) {
+export function useLieLowMutation() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ areaId, end }: { areaId: number; end?: boolean }) =>
-      postLieLow(viewerEntryId as number, areaId, end ?? false),
+      postLieLow(areaId, end ?? false),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['justice'] }).catch(() => {});
     },
   });
 }
 
-export function useBribeMutation(viewerEntryId: number | null) {
+export function useBribeMutation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ areaId }: { areaId: number }) => postBribe(viewerEntryId as number, areaId),
+    mutationFn: ({ areaId }: { areaId: number }) => postBribe(areaId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['justice'] }).catch(() => {});
     },

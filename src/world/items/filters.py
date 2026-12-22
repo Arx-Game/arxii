@@ -79,7 +79,7 @@ class VisibleMarkingFilter(django_filters.FilterSet):
 
     Mirrors ``VisibleWornItemFilter``: the list is computed from
     ``visible_markings_for``, so this exists for documentation/schema —
-    the ViewSet reads ``character``/``observer`` directly.
+    the ViewSet reads ``character`` directly.
     """
 
     character = django_filters.NumberFilter(field_name="form__character__id")

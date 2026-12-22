@@ -15,6 +15,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useAccount } from '@/store/hooks';
 import { useRosterEntryQuery, useMyRosterEntriesQuery, useWearLook } from '../queries';
 import { useBrowsingIdentity } from '../useBrowsingIdentity';
+import { actingPersonaId } from '../persona';
 import { ApplicationSlot } from '@/components/character';
 import { MessagesSection } from '@/narrative/components/MessagesSection';
 import { FriendButton } from '@/friends/components/FriendButton';
@@ -69,11 +70,11 @@ export function CharacterSheetPage() {
 
   // See the previous revision of this file for why each of these is resolved the way it
   // is — the reasons are unchanged by the redesign.
-  const viewerPersonaId = myEntries?.[0]?.primary_persona_id ?? null;
+  const { entryId: viewerEntryId, entry: viewerEntry } = useBrowsingIdentity();
+  const viewerPersonaId = actingPersonaId(viewerEntry);
   const viewedMyEntry = myEntries?.find((e) => e.id === entryId);
   const viewedPersonaId = viewedMyEntry?.primary_persona_id ?? null;
   const titlesPersonaId = viewedPersonaId ?? sheet?.personas[0]?.id ?? null;
-  const { entryId: viewerEntryId } = useBrowsingIdentity();
   const isActiveCharacter = viewerEntryId === entryId;
 
   // Titles compose into the name on the plate, so the page reads them here rather than
@@ -250,7 +251,6 @@ export function CharacterSheetPage() {
               sheetId={sheetId}
               viewedPersonaId={viewedPersonaId}
               isActiveCharacter={isActiveCharacter}
-              viewerEntryId={viewerEntryId}
               domains={sheet?.domains ?? []}
               keyring={sheet?.keyring ?? []}
             />

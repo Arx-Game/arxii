@@ -417,9 +417,8 @@ class ServingThePact(PactJourneyBase):
         self.fight()
         ConditionInstanceFactory(target=self.corwen, condition=audere)
         client = self.api(self.account_of(self.corwen))
-        query = {"character_sheet_id": self.corwen.sheet_data.pk}
 
-        response = client.get(ULTIMATES_URL, query)
+        response = client.get(ULTIMATES_URL)
 
         self.assertEqual(response.status_code, 200, response.content)
         (group,) = response.json()["reveal"]["groups"]
@@ -428,7 +427,7 @@ class ServingThePact(PactJourneyBase):
         self.assertEqual(card["kind"], UltimateCardKind.CATEGORY)
 
         self.telnet(self.corwen, "pact/renounce Hesk")
-        self.assertIsNone(client.get(ULTIMATES_URL, query).json()["reveal"])
+        self.assertIsNone(client.get(ULTIMATES_URL).json()["reveal"])
 
     def test_she_falls_short_twice_then_serves_then_renounces_and_it_eases_away(self) -> None:
         self.connect_telnet(self.corwen)

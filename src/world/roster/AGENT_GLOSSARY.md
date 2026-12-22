@@ -227,16 +227,27 @@ character (same ambiguity); taken up (retired working label); Playing: Not In
 World (first-pass label, refined same session — "offscreen" is the established
 project word for this).
 
+**Acting persona**:
+The face a web request acts as (#5593, ADR-5593): `self.acting_persona` on a view that
+takes `ActingPersonaMixin` (`src/web/api/mixins.py`). It is the active face of the
+character the browser tab plays, which the tab names in the `X-Character-ID` header that
+`apiFetch` sets on every request; with no header it is the active face of the account's
+Selection. The header must name a character the account can control now, or the request is
+refused. The sheet is `acting_persona.character_sheet`. A character that a page is ABOUT
+(the sheet page showing another of the player's characters) is not the acting persona: it
+is a target, named by `?character_sheet=` and guarded by `PlaysCatalogSheet`.
+_Avoid_: viewer, observer, actor sheet, puppet, "the account's character" (an account
+plays several); a request parameter that names the caller's own character.
+
 **Browsing identity**:
 Which `RosterEntry` THIS browser tab is browsing as (#3479, ADR-0302): a per-tab
 fact in `sessionStorage` (`frontend/src/store/browsingIdentity.ts`), mirrored as
 `gameSlice.browsingEntryId` and read by ambient pages through
 `useBrowsingIdentity()`. Selection (the account column) is the DEFAULT a tab seeds
 from when it has none; an account refetch never overwrites a tab that has one, so
-two tabs can browse as two characters on one account. Player-scoped reads carry it
-explicitly as `entry_id`, resolved server-side by
-`world.roster.services.selection.character_for_request` (own entries only; absent
-falls back to Selection). Distinct from the live-session character (`gameSlice.active`,
+two tabs can browse as two characters on one account. Every request carries it as the
+`X-Character-ID` header that `apiFetch` sets, read server-side as the Acting persona
+(own characters only; absent falls back to Selection). Distinct from the live-session character (`gameSlice.active`,
 the puppet this tab's socket drives), which in-game surfaces and the Gatefold
 redirect (ADR-0247) keep reading. Telnet has no browsing identity; its identity is
 its puppet.

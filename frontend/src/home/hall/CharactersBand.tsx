@@ -127,7 +127,7 @@ export function CharactersBand({ characters }: { characters: MyRosterEntry[] }) 
     // tab's UI (this docked highlight, every ambient page reading
     // useBrowsingIdentity) updates immediately: it must not wait on the
     // select mutation's round trip or the account refetch it triggers.
-    writeTabIdentity(entry.id);
+    writeTabIdentity(entry);
     dispatch(setBrowsingIdentity(entry.id));
     dispatch(hydrateActiveCharacter({ name: entry.name, entryId: entry.id }));
     selectMutation.mutate(entry.id);

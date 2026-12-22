@@ -618,15 +618,14 @@ class SetUpRoute(_PicksWorld):
         owner = sheet.character.db_account
         stranger = self.play(CharacterSheetFactory())
         body = {
-            "character_sheet_id": sheet.pk,
             "primal_resonance_id": self.resonances[primal_key].pk,
             "outward_resonance_id": self.resonances[outward_key].pk,
         }
-        url = "/api/magic/anima-ritual/set-up/"
+        url = f"/api/magic/anima-ritual/set-up/?character_sheet={sheet.pk}"
         client = APIClient()
 
         client.force_authenticate(stranger)
-        self.assertEqual(client.post(url, body, format="json").status_code, 400)
+        self.assertEqual(client.post(url, body, format="json").status_code, 404)
         self.assertEqual(stored_picks(ritual), (None, None))
 
         client.force_authenticate(owner)
@@ -637,7 +636,7 @@ class SetUpRoute(_PicksWorld):
             stored_picks(ritual), (self.resonances[primal_key].pk, self.resonances[outward_key].pk)
         )
 
-        read_url = f"/api/magic/anima-ritual/resonances/?character_sheet_id={sheet.pk}"
+        read_url = f"/api/magic/anima-ritual/resonances/?character_sheet={sheet.pk}"
         read = client.get(read_url)
         self.assertEqual(read.status_code, 200)
         self.assertEqual(read.data["primal_pick"]["id"], self.resonances[primal_key].pk)
@@ -651,7 +650,7 @@ class SetUpRoute(_PicksWorld):
             {"anima_cost", "resonance_cost", "ap_cost", "check_type_name"},
         )
         client.force_authenticate(stranger)
-        self.assertEqual(client.get(read_url).status_code, 400)
+        self.assertEqual(client.get(read_url).status_code, 404)
         client.force_authenticate(owner)
 
         other = {**body, "primal_resonance_id": self.resonances["primal 2"].pk}

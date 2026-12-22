@@ -123,8 +123,8 @@ def embrace_through_the_rite(test, character, resonance):
     client = test.api(test.account_of(character))
     with force_check_outcome(outcomes["Success"]):
         return client.post(
-            RITE,
-            {"character_sheet_id": sheet.pk, "component_ids": [offering.pk]},
+            f"{RITE}?character_sheet={sheet.pk}",
+            {"component_ids": [offering.pk]},
             format="json",
         )
 
@@ -660,9 +660,8 @@ class _TheLoom(JourneyCase):
 
     def imbue(self, resonance, amount: int):
         return self.api(self.account_of(self.ysmay)).post(
-            PERFORM_URL,
+            f"{PERFORM_URL}?character_sheet={self.sheet.pk}",
             {
-                "character_sheet_id": self.sheet.pk,
                 "ritual_id": self.ritual.pk,
                 "kwargs": {
                     "thread_id": self.thread.pk,
@@ -677,8 +676,8 @@ class _TheLoom(JourneyCase):
     def pull_options(self) -> dict[str, dict]:
         """What the Pull threads dialog lists for the thread: one option per paying resonance."""
         response = self.api(self.account_of(self.ysmay)).post(
-            reverse("magic:thread-pull-preview"),
-            {"character_sheet_id": self.sheet.pk, "tier": 1, "thread_ids": [self.thread.pk]},
+            f"{reverse('magic:thread-pull-preview')}?character_sheet={self.sheet.pk}",
+            {"tier": 1, "thread_ids": [self.thread.pk]},
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
@@ -918,9 +917,8 @@ class DisowningOrEmbracing(DriftJourneyCase):
 
         with force_check_outcome(self.outcomes["Success"]):
             done = ysmay_api.post(
-                RITE,
+                f"{RITE}?character_sheet={self.ysmay.sheet_data.pk}",
                 {
-                    "character_sheet_id": self.ysmay.sheet_data.pk,
                     "component_ids": [offering],
                 },
                 format="json",
@@ -988,8 +986,8 @@ class RetuningAThreadOnTheWeb(ThreadRetuneCase):
 
     def dread_perks(self) -> list[int]:
         response = self.api(self.account_of(self.ysmay)).post(
-            reverse("magic:thread-pull-preview"),
-            {"character_sheet_id": self.sheet.pk, "tier": 1, "thread_ids": [self.thread.pk]},
+            f"{reverse('magic:thread-pull-preview')}?character_sheet={self.sheet.pk}",
+            {"tier": 1, "thread_ids": [self.thread.pk]},
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
@@ -1003,9 +1001,8 @@ class RetuningAThreadOnTheWeb(ThreadRetuneCase):
         threads_before = Thread.objects.filter(owner=self.sheet, retired_at__isnull=True).count()
 
         response = self.api(self.account_of(self.ysmay)).post(
-            PERFORM_URL,
+            f"{PERFORM_URL}?character_sheet={self.sheet.pk}",
             {
-                "character_sheet_id": self.sheet.pk,
                 "ritual_id": self.rite.pk,
                 "kwargs": {
                     "thread_id": self.thread.pk,

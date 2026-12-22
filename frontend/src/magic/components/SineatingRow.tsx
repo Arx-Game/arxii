@@ -86,7 +86,7 @@ export function SineatingRow({ characterSheetId, inScene, value, onChange, class
   const onDecline = (option: SineatingOption) => {
     if (characterSheetId === null) return;
     decline.mutate(
-      { actor_sheet_id: characterSheetId, sinner_sheet_id: option.partner_sheet_id },
+      { sinner_sheet_id: option.partner_sheet_id },
       {
         onSuccess: (result) => {
           toast.success(result.detail);

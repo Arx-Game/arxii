@@ -9,9 +9,9 @@ in the future when the frontend needs it.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 import contextlib
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import models
@@ -179,6 +179,7 @@ from world.tarot.models import TarotCard
 from world.traits.models import CharacterTraitValue, TraitType
 
 if TYPE_CHECKING:
+    from web.api.mixins import ActingPersonaMixin
     from world.mechanics.types import BonusGroup
 
 
@@ -608,6 +609,15 @@ def _presented_bio_profile(
     return None
 
 
+def _viewer_sheet(context: Mapping[str, Any]) -> CharacterSheet | None:
+    """The sheet of the character the request acts as, or None (#5593).
+
+    Read from the view in the serializer context, which carries the acting persona.
+    """
+    persona = cast("ActingPersonaMixin", context["view"]).acting_persona
+    return persona.character_sheet if persona is not None else None
+
+
 def _viewer_is_privileged(sheet: CharacterSheet, user: Any) -> bool:
     """Staff, or the viewer's account currently plays this character (#1109).
 
@@ -624,7 +634,9 @@ def _viewer_is_privileged(sheet: CharacterSheet, user: Any) -> bool:
     return current is not None and current.player_data.account_id == user.pk
 
 
-def _viewer_access_level(sheet: CharacterSheet, request: Request | None, privileged: bool) -> int:
+def _viewer_access_level(
+    sheet: CharacterSheet, context: Mapping[str, Any], privileged: bool
+) -> int:
     """The viewer's section-visibility openness (#1271): 2=SELF, 1=FRIENDS, 0=PUBLIC.
 
     Privileged (owner/staff) see everything, and cost nothing: they return above the
@@ -650,31 +662,32 @@ def _viewer_access_level(sheet: CharacterSheet, request: Request | None, privile
     """
     if privileged:
         return 2
+    request = context.get("request")
     if request is None or not request.user.is_authenticated:
         return 0
     gated = tuple(getattr(sheet, field_name) for field_name in sheet.visibility_field_names())
     if SheetVisibility.FRIENDS not in gated:
         return 0  # nothing is FRIENDS-gated → no need to resolve the friends list
-    return 1 if _viewer_is_friend(sheet, request) else 0
+    return 1 if _viewer_is_friend(sheet, context) else 0
 
 
-def _viewer_is_friend(sheet: CharacterSheet, request: Request | None) -> bool:
+def _viewer_is_friend(sheet: CharacterSheet, context: Mapping[str, Any]) -> bool:
     """Has this character's current player friended the face the viewer is showing (#5403)?
 
     The FRIENDS test for both the section tiers above and the Gallery's NSFW veil
     (#4151: a friend sees every picture plain, a stranger sees NSFW ones veiled). The viewer
     is the character they are on, under the face it wears now.
     """
-    from world.relationships.reads import resolve_viewer_sheet  # noqa: PLC0415
     from world.scenes.friend_services import is_friend  # noqa: PLC0415
 
+    request = context.get("request")
     if request is None or not request.user.is_authenticated:
         return False
     roster_entry = sheet.roster_entry_or_none
     current = roster_entry.current_tenure if roster_entry is not None else None
     if current is None:
         return False
-    viewer = resolve_viewer_sheet(request)
+    viewer = _viewer_sheet(context)
     viewer_entry = viewer.roster_entry_or_none if viewer is not None else None
     viewer_tenure = viewer_entry.current_tenure if viewer_entry is not None else None
     if viewer_tenure is None:
@@ -1570,15 +1583,13 @@ def _build_quirks(sheet: CharacterSheet) -> list[QuirkEntry]:
 
 
 def _build_known_for(
-    sheet: CharacterSheet, request: Request | None, *, identity_revealed: bool
+    sheet: CharacterSheet, context: Mapping[str, Any], *, identity_revealed: bool
 ) -> list[KnownForEntry]:
     """``known_for`` for the web sheet: the viewer's character is the one the request
     is on, and ``identity_revealed`` is the sheet's own ``reveal_identity``."""
-    from world.relationships.reads import resolve_viewer_sheet  # noqa: PLC0415
-
     return known_for(
         sheet,
-        viewer_sheet=lambda: resolve_viewer_sheet(request),
+        viewer_sheet=lambda: _viewer_sheet(context),
         identity_revealed=identity_revealed,
     )
 
@@ -2628,13 +2639,13 @@ class CharacterSheetSerializer(serializers.Serializer):
         tie_sides = _active_tie_sides(sheet)
         # Who is looking, as which of their own characters (#3957, #4413): whose audience each
         # tie card takes. A sheet with no ties never reads the viewer's player data.
-        viewer_sheet = _tie_viewer(request, tie_sides)
+        viewer_sheet = _tie_viewer(self.context, tie_sides)
         display_name, reveal_identity = _resolve_page_identity(sheet, face, privileged=privileged)
         # #1271: player-controlled visibility tier per mechanical section. ``access`` is the
         # viewer's openness level (SELF=2 privileged, FRIENDS=1 friends list, PUBLIC=0); a
         # section shows when access meets its tier. Defaults are SELF, so this preserves the
         # #1109 "private by default" behaviour until a player opens a section up.
-        access = _viewer_access_level(sheet, request, privileged)
+        access = _viewer_access_level(sheet, self.context, privileged)
         show_stats = _section_visible(access, sheet.stats_visibility)
         show_skills = _section_visible(access, sheet.skills_visibility)
         show_magic = _section_visible(access, sheet.magic_visibility)
@@ -2693,7 +2704,7 @@ class CharacterSheetSerializer(serializers.Serializer):
             "known_for": (
                 []
                 if privileged
-                else _build_known_for(sheet, request, identity_revealed=reveal_identity)
+                else _build_known_for(sheet, self.context, identity_revealed=reveal_identity)
             ),
             # #3906 — Ties' rail. Standing rides its own tier; covenant roles are
             # public, the way the Titles block beside them has always been, but only
@@ -2720,7 +2731,7 @@ class CharacterSheetSerializer(serializers.Serializer):
             # #5403: the raw aura. Another character's is read only with a sight.
             "theming": _build_theming(sheet) if privileged else ThemingSection(aura=None),
             "profile_picture": _build_profile_picture(sheet, face, true_character),
-            **_build_face_details(sheet, request, privileged, access, true_character),
+            **_build_face_details(sheet, self.context, privileged, access, true_character),
             "plate_ink": sheet.plate_ink,
             # Owner and staff only: what is worn is seen by looking in the room (#5403).
             "worn": _build_worn(sheet) if privileged else [],
@@ -2743,12 +2754,10 @@ class CharacterSheetSerializer(serializers.Serializer):
         }
 
 
-def _tie_viewer(request: Request | None, tie_sides: list[Any]) -> CharacterSheet | None:
+def _tie_viewer(context: Mapping[str, Any], tie_sides: list[Any]) -> CharacterSheet | None:
     """Who is looking, as which of their own characters (#3957, #4413), read only when
     there is a tie to shape."""
-    from world.relationships.reads import resolve_viewer_sheet  # noqa: PLC0415
-
-    return resolve_viewer_sheet(request) if tie_sides else None
+    return _viewer_sheet(context) if tie_sides else None
 
 
 def _owner_only_sections(
@@ -2791,7 +2800,7 @@ def _bonus_and_secret_sections(
 
 def _build_face_details(
     sheet: CharacterSheet,
-    request: Request | None,
+    context: Mapping[str, Any],
     privileged: bool,
     access: int,
     shows_real_face: bool,
@@ -2800,7 +2809,7 @@ def _build_face_details(
     return {
         # A real-face viewer on the friend list can see unveiled Gallery pictures (#4151).
         "viewer_is_friend": shows_real_face
-        and (privileged or access >= 1 or _viewer_is_friend(sheet, request)),
+        and (privileged or access >= 1 or _viewer_is_friend(sheet, context)),
         "current_residence": _build_current_residence(sheet) if shows_real_face else None,
         "looks": _build_looks(sheet) if shows_real_face else [],
     }

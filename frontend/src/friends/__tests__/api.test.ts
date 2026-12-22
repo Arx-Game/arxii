@@ -20,7 +20,7 @@ describe('friends api', () => {
     vi.mocked(apiFetch).mockResolvedValue({ ok: true, json: async () => ({}) } as Response);
 
     await listFriends();
-    await addFriend({ viewer: 1, friend: 2 });
+    await addFriend({ friend: 2 });
     await removeFriend(3);
 
     expect(vi.mocked(apiFetch).mock.calls.map(([url]) => url)).toEqual([LIST, LIST, `${LIST}3/`]);

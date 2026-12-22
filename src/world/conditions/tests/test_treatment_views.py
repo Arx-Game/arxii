@@ -39,7 +39,7 @@ def _give_account_character(account, character) -> None:
 
     Mirrors the helper in ``test_condition_instance_retrieve.py``: a PlayerData
     with a RosterTenure on a RosterEntry whose CharacterSheet points at the
-    character, so the roster ownership check in ``CharacterContextMixin`` passes.
+    character, so the roster ownership check in ``ActingPersonaMixin`` passes.
     """
     player_data = PlayerDataFactory(account=account)
     roster_entry = RosterEntryFactory(character_sheet__character=character)
@@ -166,9 +166,9 @@ class TreatmentCandidateViewTests(TestCase):
         from rest_framework import viewsets
         from rest_framework.permissions import IsAuthenticated
 
-        from web.api.mixins import CharacterContextMixin
+        from web.api.mixins import ActingPersonaMixin
 
-        assert issubclass(TreatmentCandidateViewSet, CharacterContextMixin)
+        assert issubclass(TreatmentCandidateViewSet, ActingPersonaMixin)
         assert issubclass(TreatmentCandidateViewSet, viewsets.ViewSet)
         assert IsAuthenticated in TreatmentCandidateViewSet.permission_classes
 

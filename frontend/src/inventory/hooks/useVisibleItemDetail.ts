@@ -9,9 +9,10 @@
  *     apply), self-look (bypass concealment), or staff (bypass).
  *
  * Used by ``ItemFocusView`` to render the read-only sidebar drill-in for
- * "looking at" someone else's worn item. The observer parameter is
- * required for non-staff; the backend returns 404 when the requester
- * cannot view the item, so an "unavailable" state is rendered.
+ * "looking at" someone else's worn item. ``observerId`` only splits the cache
+ * per character and gates the hook (the server reads ``X-Character-ID``); the
+ * backend returns 404 when the requester cannot view the item, so an
+ * "unavailable" state is rendered.
  */
 
 import { useQuery } from '@tanstack/react-query';
@@ -26,7 +27,7 @@ export const visibleItemDetailKeys = {
 export function useVisibleItemDetail(itemId: number | undefined, observerId: number | undefined) {
   return useQuery({
     queryKey: visibleItemDetailKeys.detail(itemId ?? -1, observerId ?? -1),
-    queryFn: () => getVisibleItemDetail(itemId as number, observerId as number),
+    queryFn: () => getVisibleItemDetail(itemId as number),
     enabled: itemId != null && observerId != null,
     throwOnError: true,
   });

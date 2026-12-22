@@ -14,8 +14,8 @@ class CovenantsViewTestCase(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         # Must be the typeclassed Account (evennia.utils.create.create_account), not a
-        # raw AccountDB row: request.user.cached_covenant_memberships (#3597) lives on
-        # the Account typeclass, and every view in this suite reads it.
+        # raw AccountDB row: every view in this suite reads the acting character, which
+        # only the Account typeclass can answer.
         from evennia_extensions.factories import AccountFactory
 
         cls.user = AccountFactory(username="covtestuser", email="cov@test.com")
@@ -26,8 +26,8 @@ class CovenantsViewTestCase(TestCase):
 
     def tearDown(self) -> None:
         # cls.user is idmapper-shared across every test method in the class; clear
-        # its cached_covenant_memberships so one method's warm read can't leak
-        # into the next (mirrors TreasuryBalanceBatchListTests, #3597).
+        # its cached roster entries so one method's warm read can't leak into the
+        # next (mirrors TreasuryBalanceBatchListTests, #3597).
         self.user.clear_cached_properties()
 
 
@@ -342,27 +342,38 @@ class CovenantViewTests(CovenantsViewTestCase):
     @tag("regression")
     def test_the_list_holds_only_the_acting_characters_covenants(self) -> None:
         """Regression for #5288. The list held the covenants of every character the
-        account plays; it holds the acting character's only."""
+        account plays; it holds the acting character's only, until she leaves."""
         from rest_framework.request import Request
         from rest_framework.test import APIRequestFactory
 
         from world.character_sheets.factories import CharacterSheetFactory
         from world.covenants.factories import CharacterCovenantRoleFactory
+        from world.covenants.services import leave_covenant
         from world.covenants.views import CovenantViewSet
         from world.stories.tests.played_by import play_as
 
         other_sheet = CharacterSheetFactory()
         play_as(self.user, other_sheet, select=False)
-        CharacterCovenantRoleFactory(
+        membership = CharacterCovenantRoleFactory(
             character_sheet=other_sheet,
             covenant=self.cov_no_membership,
             covenant_role=CovenantRoleFactory(covenant_type=self.cov_no_membership.covenant_type),
         )
-        request = Request(APIRequestFactory().get("/api/covenants/covenants/"))
-        request.user = self.user
-        view = CovenantViewSet(request=request)
-        ids = set(view.get_queryset().values_list("pk", flat=True))
-        self.assertEqual(ids, {self.cov_active_member.pk})
+
+        def listed(headers: dict[str, str] | None = None) -> set[int]:
+            raw = APIRequestFactory().get("/api/covenants/covenants/", headers=headers)
+            request = Request(raw)
+            request.user = self.user
+            view = CovenantViewSet(request=request)
+            return set(view.get_queryset().values_list("pk", flat=True))
+
+        self.assertEqual(listed(), {self.cov_active_member.pk})
+
+        # A tab that plays the other character lists hers, and stops once she has left.
+        as_other = {"X-Character-ID": str(other_sheet.pk)}
+        self.assertEqual(listed(as_other), {self.cov_no_membership.pk})
+        leave_covenant(membership=membership)
+        self.assertEqual(listed(as_other), set())
 
     @tag("postgres")  # serializes legend_total → PG materialized view (#758)
     def test_user_sees_only_active_member_covenant(self) -> None:
@@ -1001,13 +1012,19 @@ class CovenantRankViewSetTests(CovenantsViewTestCase):
         client = APIClient()
         client.force_authenticate(user=account)
 
-        response = client.post(
-            "/api/covenants/ranks/",
-            {"covenant": self.cov.pk, "name": "Infiltrator", "tier": 5},
-            format="json",
-        )
+        body = {"covenant": self.cov.pk, "name": "Infiltrator", "tier": 5}
 
+        response = client.post("/api/covenants/ranks/", body, format="json")
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+        # A tab that plays the manager says so in its header, and her rank counts.
+        as_manager = client.post(
+            "/api/covenants/ranks/",
+            body,
+            format="json",
+            headers={"X-Character-ID": str(manager_sheet.pk)},
+        )
+        self.assertEqual(as_manager.status_code, status.HTTP_201_CREATED)
 
     def test_non_manager_cannot_create_rank(self) -> None:
         """A member without can_manage_ranks is denied with 403."""

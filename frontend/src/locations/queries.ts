@@ -29,7 +29,7 @@ export function useMyShipsQuery(options: { enabled?: boolean } = {}) {
 export function usePortalDestinationsQuery(characterId: number | null | undefined) {
   return useQuery({
     queryKey: ['locations', 'portal-destinations', characterId ?? 0],
-    queryFn: () => fetchPortalDestinations(characterId!),
+    queryFn: () => fetchPortalDestinations(),
     enabled: characterId != null,
     staleTime: 15_000,
   });

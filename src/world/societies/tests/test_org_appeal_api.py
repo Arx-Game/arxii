@@ -26,7 +26,7 @@ def _active_primary_persona(*, account):
     ``player_data.account``), not ``roster_entry`` — so creating a tenure does
     not itself invalidate ``RosterEntry.cached_tenures`` (a ``cached_property``).
     Without dropping it explicitly, ``Character.active_account`` (which
-    ``OrgAppealViewSet``'s ``_active_persona_for_request`` walks through) can
+    ``OrgAppealViewSet``'s ``acting_persona`` walks through) can
     read a stale, pre-tenure empty cache. Same trap as
     ``OrgAppealActionTests.test_resolve_action_allows_staff_without_rank``.
     """

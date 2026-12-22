@@ -86,12 +86,11 @@ class GrievanceOptionSerializer(serializers.Serializer):
 class SecretGrievanceSerializer(serializers.Serializer):
     """Input for a secret-victim registering a grievance (#1429).
 
-    Exactly one of ``option`` or ``custom_points`` is supplied; the view resolves the
-    viewing character and enforces victimhood via the service.
+    Exactly one of ``option`` or ``custom_points`` is supplied; the view takes the
+    acting character and enforces victimhood via the service.
     """
 
     secret = serializers.IntegerField()
-    viewer = serializers.IntegerField(help_text="The active (viewing) character's RosterEntry pk.")
     option = serializers.IntegerField(required=False, allow_null=True)
     custom_points = serializers.IntegerField(required=False, allow_null=True, min_value=1)
 
@@ -123,11 +122,9 @@ class GossipResultSerializer(serializers.Serializer):
 
 
 class GossipActionSerializer(serializers.Serializer):
-    """Input for a gossip action: the verb, the active character's RosterEntry pk, and — for
-    plant/suppress — the target secret (#1572)."""
+    """Input for a gossip action: the verb and — for plant/suppress — the target secret (#1572)."""
 
     action = serializers.ChoiceField(choices=GossipAction.choices)
-    viewer = serializers.IntegerField(help_text="The active (viewing) character's RosterEntry pk.")
     secret = serializers.IntegerField(required=False, help_text="Required for plant/suppress.")
 
     def validate(self, attrs: dict) -> dict:

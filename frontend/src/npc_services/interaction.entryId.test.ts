@@ -1,8 +1,6 @@
 /**
- * #3479 Task 5: the NPC interaction client sends the tab's browsing
- * identity as `entry_id` in the request BODY (unlike missions' query param;
- * the npc-services serializers take it as a body field). Null/undefined
- * omits the field so the server falls back to the durable selection.
+ * #5593: the NPC interaction client no longer names the acting character in
+ * the body: `apiFetch` sends the tab's character as `X-Character-ID`.
  */
 import { vi } from 'vitest';
 
@@ -23,32 +21,23 @@ beforeEach(() => {
   apiFetch.mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve({}) });
 });
 
-describe('interaction client entry_id threading (#3479)', () => {
-  it('startInteraction includes entry_id in the body when given', async () => {
-    await startInteraction(12, 5);
+describe('interaction client bodies (#5593)', () => {
+  it('startInteraction sends only the role', async () => {
+    await startInteraction(12);
     expect(apiFetch).toHaveBeenCalledWith(
       '/api/npc-services/interactions/start/',
       expect.anything()
     );
-    expect(sentBody()).toEqual({ role_id: 12, entry_id: 5 });
-  });
-
-  it('startInteraction omits entry_id entirely when null', async () => {
-    await startInteraction(12, null);
     expect(sentBody()).toEqual({ role_id: 12 });
   });
 
-  it('resolveOffer includes entry_id when given, omits when absent', async () => {
-    await resolveOffer(44, 5);
-    expect(sentBody(0)).toEqual({ offer_id: 44, entry_id: 5 });
+  it('resolveOffer sends only the offer', async () => {
     await resolveOffer(44);
-    expect(sentBody(1)).toEqual({ offer_id: 44 });
+    expect(sentBody(0)).toEqual({ offer_id: 44 });
   });
 
-  it('endInteraction sends an entry_id-only body when given, empty when absent', async () => {
-    await endInteraction(5);
-    expect(sentBody(0)).toEqual({ entry_id: 5 });
+  it('endInteraction sends an empty body', async () => {
     await endInteraction();
-    expect(sentBody(1)).toEqual({});
+    expect(sentBody(0)).toEqual({});
   });
 });

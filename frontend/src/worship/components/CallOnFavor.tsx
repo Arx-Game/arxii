@@ -39,8 +39,6 @@ interface CallOnFavorProps {
   /** The choice already made for this check, or null. */
   value: InvocationChoice | null;
   onChange: (choice: InvocationChoice | null) => void;
-  /** The acting character's roster entry; omitted, this tab's browsing identity. */
-  entryId?: number | null;
   disabled?: boolean;
   /**
    * Render the picker in place rather than in a dialog: for a host that is itself a popover,
@@ -162,15 +160,13 @@ function InvocationDifficulty({
 }
 
 function CallOnFavorPicker({
-  entryId,
   onConfirm,
   onClose,
 }: {
-  entryId?: number | null;
   onConfirm: (choice: InvocationChoice) => void;
   onClose: () => void;
 }) {
-  const { data, isLoading, error } = useInvocationOptions({ entryId });
+  const { data, isLoading, error } = useInvocationOptions();
   const beings = useMemo(() => data?.beings ?? [], [data]);
   const invocable = beings.filter((option) => option.can_invoke);
   const [selectedId, setSelectedId] = useState<string>('');
@@ -294,16 +290,10 @@ function CallOnFavorPicker({
  * The control itself: a "Call on favor" button, or, once chosen, what will be invoked with a
  * button to take it back.
  */
-export function CallOnFavor({
-  value,
-  onChange,
-  entryId,
-  disabled,
-  inline = false,
-}: CallOnFavorProps) {
+export function CallOnFavor({ value, onChange, disabled, inline = false }: CallOnFavorProps) {
   const [open, setOpen] = useState(false);
   const picker = open ? (
-    <CallOnFavorPicker entryId={entryId} onConfirm={onChange} onClose={() => setOpen(false)} />
+    <CallOnFavorPicker onConfirm={onChange} onClose={() => setOpen(false)} />
   ) : null;
   return (
     <>

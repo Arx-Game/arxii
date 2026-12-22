@@ -11,7 +11,8 @@ export const magicProgressionKeys = {
 export function useMagicProgression(characterSheetId?: number) {
   return useQuery({
     queryKey: magicProgressionKeys.view(characterSheetId),
-    queryFn: () => api.getMagicProgression(characterSheetId),
+    // The id only splits the cache per character: the request is the tab's own.
+    queryFn: () => api.getMagicProgression(),
     throwOnError: true,
   });
 }

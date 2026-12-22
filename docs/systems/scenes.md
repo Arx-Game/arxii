@@ -183,9 +183,10 @@ identification check. A player on
 Hobb meets as a stranger the mask Maud unmasked, a reminder that Hobb does not know. Staff
 stay universal discoverers (#1279). Callers hand the resolvers the viewer: `obj.character_sheet`
 for a puppet or an actor (`look`, the room listing, give and use-item menus, telnet boards and
-`gm prompts`), and `world.relationships.reads.resolve_viewer_sheet(request)` for a web read
+`gm prompts`), and the sheet of the request's acting persona (`ActingPersonaMixin`, #5593) for a web read
 (the feed's serializer context `viewer_sheet`, the sheet API, board posts, the GM prompt
-queue), which is the account's durable selection, kept in step with the puppet by login and
+queue), which is the tab's character, or with no tab identity the account's durable
+selection, kept in step with the puppet by login and
 `@ic` (`Account.puppet_character_in_session`) and read off `Account.cached_selected_entry`
 (one query per account per process, so the feed's cold budget is one higher and its warm
 floor unchanged). The sheet API asks only when a mask or a tie needs the viewer. A request

@@ -237,11 +237,13 @@ class WantedBoardApiTests(JusticeFixtureMixin, TestCase):
         entry = tenure.roster_entry
         return tenure.player_data.account, entry
 
-    def _get(self, account, **params):
+    def _get(self, account, entry=None, **params):
         from rest_framework.test import APIClient
 
         client = APIClient()
         client.force_authenticate(user=account)
+        if entry is not None:
+            client.credentials(HTTP_X_CHARACTER_ID=str(entry.character_sheet_id))
         query = "&".join(f"{k}={v}" for k, v in params.items())
         return client.get(f"/api/justice/wanted/?{query}")
 
@@ -254,7 +256,7 @@ class WantedBoardApiTests(JusticeFixtureMixin, TestCase):
         case = JusticeCase.objects.create(
             persona=captive, area=self.kingdom, society=self.crown, prosecution_weight=30
         )
-        response = self._get(account, area=self.kingdom.pk, viewer=entry.pk)
+        response = self._get(account, entry, area=self.kingdom.pk)
         self.assertEqual(response.status_code, 200)
         row = response.data["wanted"][0]
         self.assertEqual(row["persona_id"], self.persona.pk)
@@ -277,7 +279,7 @@ class WantedBoardApiTests(JusticeFixtureMixin, TestCase):
             slug=MAGISTRATE_OFFICE,
             holder=entry.character_sheet.primary_persona,
         )
-        response = self._get(account, area=self.kingdom.pk, viewer=entry.pk)
+        response = self._get(account, entry, area=self.kingdom.pk)
         self.assertTrue(response.data["viewer_can_pardon"])
 
     def test_no_viewer_defaults_to_read_only(self):

@@ -309,11 +309,12 @@ class WorkingAnHeirloomIn(JourneyCase):
         _give_object(saddle, self.bracken)
         template = ItemTemplate.objects.get(name="Craftable Dagger")
         client = self.api(self.bracken.db_account)
+        client.credentials(HTTP_X_CHARACTER_ID=str(self.bracken.pk))
         url = "/api/items/crafting/create/"
 
         bad = client.post(
             url,
-            {"template": template.pk, "made_for": 999999, "crafter_sheet_id": self.bracken.pk},
+            {"template": template.pk, "made_for": 999999},
             format="json",
         )
         self.assertEqual(bad.status_code, 400)
@@ -321,11 +322,7 @@ class WorkingAnHeirloomIn(JourneyCase):
         not_held = ItemInstanceFactory(holder_character_sheet=self.abel.sheet_data)
         refused = client.post(
             url,
-            {
-                "template": template.pk,
-                "worked_from": not_held.pk,
-                "crafter_sheet_id": self.bracken.pk,
-            },
+            {"template": template.pk, "worked_from": not_held.pk},
             format="json",
         )
         self.assertEqual(refused.status_code, 400)
@@ -339,7 +336,6 @@ class WorkingAnHeirloomIn(JourneyCase):
                     "custom_name": "Riding Boots",
                     "made_for": self.abel.sheet_data.primary_persona.pk,
                     "worked_from": saddle.pk,
-                    "crafter_sheet_id": self.bracken.pk,
                 },
                 format="json",
             )

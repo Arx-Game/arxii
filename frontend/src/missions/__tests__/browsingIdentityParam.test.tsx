@@ -1,12 +1,11 @@
 /**
- * #3479 Task 5: the player-scoped mission hooks send the tab's browsing
- * identity as an `entry_id` QUERY PARAM (the backend advertises it on every
- * MissionJournalViewSet / MissionBoardViewSet operation, POSTs included).
+ * #5593: the player-scoped mission hooks no longer name the tab's character in
+ * the URL. `apiFetch` sends it as the `X-Character-ID` header, so every read
+ * and write goes to the bare endpoint, whatever the browsing identity is.
  *
  * Mocks the transport (apiFetch) and `useBrowsingIdentity`, exercising the
  * REAL api module through the REAL hooks so the assertion covers the full
- * hook-to-URL path. With no browsing identity (entryId null) the param is
- * omitted entirely, never sent as an empty string (missions 400s on "").
+ * hook-to-URL path.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
@@ -58,68 +57,53 @@ beforeEach(() => {
   useBrowsingIdentity.mockReset();
 });
 
-describe('player mission reads carry entry_id (#3479)', () => {
-  it('useJournal appends ?entry_id when the tab has a browsing identity', async () => {
+describe('player mission reads send no entry_id (#5593)', () => {
+  it('useJournal reads the bare journal URL', async () => {
     identity(5);
-    apiFetch.mockResolvedValue(jsonResponse({ next: null, results: [] }));
-    renderHook(() => useJournal(), { wrapper: wrapper() });
-    await waitFor(() => expect(calledUrls()).toContain('/api/missions/journal/?entry_id=5'));
-  });
-
-  it('useJournal omits the param entirely when entryId is null', async () => {
-    identity(null);
     apiFetch.mockResolvedValue(jsonResponse({ next: null, results: [] }));
     renderHook(() => useJournal(), { wrapper: wrapper() });
     await waitFor(() => expect(calledUrls()).toContain('/api/missions/journal/'));
     expect(calledUrls().some((u) => u.includes('entry_id'))).toBe(false);
   });
 
-  it('usePendingInvites appends ?entry_id', async () => {
+  it('usePendingInvites reads the bare URL', async () => {
     identity(5);
     apiFetch.mockResolvedValue(jsonResponse([]));
     renderHook(() => usePendingInvites(), { wrapper: wrapper() });
-    await waitFor(() =>
-      expect(calledUrls()).toContain('/api/missions/journal/pending-invites/?entry_id=5')
-    );
+    await waitFor(() => expect(calledUrls()).toContain('/api/missions/journal/pending-invites/'));
   });
 
-  it('useOpportunities appends ?entry_id', async () => {
+  it('useOpportunities reads the bare URL', async () => {
     identity(5);
     apiFetch.mockResolvedValue(jsonResponse({ here: [], nearby: [], your_organizations: [] }));
     renderHook(() => useOpportunities(), { wrapper: wrapper() });
-    await waitFor(() =>
-      expect(calledUrls()).toContain('/api/missions/journal/opportunities/?entry_id=5')
-    );
+    await waitFor(() => expect(calledUrls()).toContain('/api/missions/journal/opportunities/'));
   });
 
-  it('useBeat appends ?entry_id', async () => {
+  it('useBeat reads the bare URL', async () => {
     identity(5);
     apiFetch.mockResolvedValue(jsonResponse(null));
     renderHook(() => useBeat(7, 'room'), { wrapper: wrapper() });
-    await waitFor(() => expect(calledUrls()).toContain('/api/missions/journal/7/beat/?entry_id=5'));
+    await waitFor(() => expect(calledUrls()).toContain('/api/missions/journal/7/beat/'));
   });
 
-  it('useGroupBeat appends ?entry_id', async () => {
+  it('useGroupBeat reads the bare URL', async () => {
     identity(5);
     apiFetch.mockResolvedValue(jsonResponse({ group_beat: null, resolved: null }));
     renderHook(() => useGroupBeat(7, 'room'), { wrapper: wrapper() });
-    await waitFor(() =>
-      expect(calledUrls()).toContain('/api/missions/journal/7/group-beat/?entry_id=5')
-    );
+    await waitFor(() => expect(calledUrls()).toContain('/api/missions/journal/7/group-beat/'));
   });
 
-  it('useBoardPostings appends ?entry_id', async () => {
+  it('useBoardPostings reads the bare URL', async () => {
     identity(5);
     apiFetch.mockResolvedValue(jsonResponse({ count: 0, results: [] }));
     renderHook(() => useBoardPostings(31), { wrapper: wrapper() });
-    await waitFor(() =>
-      expect(calledUrls()).toContain('/api/missions/boards/31/postings/?entry_id=5')
-    );
+    await waitFor(() => expect(calledUrls()).toContain('/api/missions/boards/31/postings/'));
   });
 });
 
-describe('player mission mutations carry entry_id (#3479)', () => {
-  it('useResolveBeat POSTs to a ?entry_id URL', async () => {
+describe('player mission mutations send no entry_id (#5593)', () => {
+  it('useResolveBeat POSTs to the bare URL', async () => {
     identity(5);
     apiFetch.mockResolvedValue(
       jsonResponse({
@@ -135,23 +119,15 @@ describe('player mission mutations carry entry_id (#3479)', () => {
     await act(async () => {
       await result.current.mutateAsync({ instanceId: 7, option_id: 31 });
     });
-    expect(calledUrls()).toContain('/api/missions/journal/7/resolve/?entry_id=5');
+    expect(calledUrls()).toContain('/api/missions/journal/7/resolve/');
   });
 
-  it('useTakeBoardPosting POSTs to a ?entry_id URL, bare when null', async () => {
+  it('useTakeBoardPosting POSTs to the bare URL', async () => {
     identity(5);
     apiFetch.mockResolvedValue(jsonResponse({ instance_id: 1, template_id: 2 }));
     const { result } = renderHook(() => useTakeBoardPosting(31), { wrapper: wrapper() });
     await act(async () => {
       await result.current.mutateAsync(2);
-    });
-    expect(calledUrls()).toContain('/api/missions/boards/31/take/?entry_id=5');
-
-    apiFetch.mockClear();
-    identity(null);
-    const { result: bare } = renderHook(() => useTakeBoardPosting(31), { wrapper: wrapper() });
-    await act(async () => {
-      await bare.current.mutateAsync(2);
     });
     expect(calledUrls()).toContain('/api/missions/boards/31/take/');
     expect(calledUrls().some((u) => u.includes('entry_id'))).toBe(false);

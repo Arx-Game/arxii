@@ -9,7 +9,7 @@ stays a mask here too (the three person services in this app's CLAUDE.md).
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from rest_framework.request import Request
 
@@ -19,6 +19,9 @@ from world.scenes.interaction_permissions import get_account_personas
 from world.scenes.models import Persona, Scene
 from world.scenes.persona_display import build_persona_display_map
 from world.scenes.place_models import Place
+
+if TYPE_CHECKING:
+    from world.character_sheets.models import CharacterSheet
 
 EXCERPT_LENGTH = 140
 PARTICIPANT_LIMIT = 4
@@ -53,9 +56,9 @@ class ConversationNames:
     rooms and whisper participants, never one per conversation.
     """
 
-    def __init__(self, request: Request, rows: list[dict[str, Any]]) -> None:
-        from world.relationships.reads import resolve_viewer_sheet  # noqa: PLC0415
-
+    def __init__(
+        self, request: Request, rows: list[dict[str, Any]], *, viewer_sheet: CharacterSheet | None
+    ) -> None:
         scene_ids = {row["scene"] for row in rows if row.get("scene") is not None}
         place_ids = {row["place"] for row in rows if row.get("place") is not None}
         room_ids = {row["room"] for row in rows if row.get("room") is not None}
@@ -83,7 +86,7 @@ class ConversationNames:
         if whisper_ids:
             display = build_persona_display_map(
                 Persona.objects.filter(pk__in=whisper_ids),
-                viewer_sheet=resolve_viewer_sheet(request),
+                viewer_sheet=viewer_sheet,
                 is_staff=bool(request.user.is_staff),
             )
             self._persona_names = {pk: name for pk, (name, _found, _reveal) in display.items()}

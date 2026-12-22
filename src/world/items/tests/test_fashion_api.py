@@ -1,8 +1,8 @@
 """API tests for the fashion presentation + judging endpoints (#514).
 
 Models the endorsement API tests in ``world/magic/tests/test_gain_views.py``:
-the acting sheet (presenter / judge) is resolved from the requesting account's
-active tenure, never supplied by the client. The presentation check is forced
+the acting sheet (presenter / judge) is the tab's own character
+(``X-Character-ID``), never a body field. The presentation check is forced
 deterministic via ``force_check_outcome``.
 """
 
@@ -51,11 +51,16 @@ class FashionPresentationAPITests(APITestCase):
         cls.judge = judge_tenure.roster_entry.character_sheet
         cls.judge_account = account_for_sheet(cls.judge)
 
+    def _act_as(self, account, sheet) -> None:
+        """Sign in as ``account`` on a tab playing ``sheet`` (the ``X-Character-ID`` header)."""
+        self.client.force_authenticate(user=account)
+        self.client.credentials(HTTP_X_CHARACTER_ID=str(sheet.pk))
+
     # -- present_outfit -----------------------------------------------------
 
     def test_present_creates_presentation_for_request_sheet(self) -> None:
         """POST present → 201 + a FashionPresentation for the request user's sheet."""
-        self.client.force_authenticate(user=self.presenter_account)
+        self._act_as(self.presenter_account, self.presenter)
         with force_check_outcome(self.outcome_success):
             response = self.client.post(
                 "/api/items/fashion-presentations/",
@@ -82,7 +87,7 @@ class FashionPresentationAPITests(APITestCase):
         from actions.definitions.fashion import PresentOutfitAction
 
         real_run = PresentOutfitAction.run
-        self.client.force_authenticate(user=self.presenter_account)
+        self._act_as(self.presenter_account, self.presenter)
         with (
             force_check_outcome(self.outcome_success),
             patch.object(
@@ -99,7 +104,7 @@ class FashionPresentationAPITests(APITestCase):
 
     def test_present_does_not_accept_presenter_from_client(self) -> None:
         """A client-supplied presenter is ignored; the request sheet is used."""
-        self.client.force_authenticate(user=self.presenter_account)
+        self._act_as(self.presenter_account, self.presenter)
         with force_check_outcome(self.outcome_success):
             response = self.client.post(
                 "/api/items/fashion-presentations/",
@@ -112,7 +117,7 @@ class FashionPresentationAPITests(APITestCase):
     def test_present_no_host_society_returns_400(self) -> None:
         """An event with no host society → 400 with the friendly message."""
         event = EventFactory(host_society=None)
-        self.client.force_authenticate(user=self.presenter_account)
+        self._act_as(self.presenter_account, self.presenter)
         response = self.client.post(
             "/api/items/fashion-presentations/",
             data={"event": event.pk},
@@ -144,7 +149,7 @@ class FashionPresentationAPITests(APITestCase):
         """POST judge by a different user → 201 + endorsement + acclaim rose."""
         presentation = self._present()
         base = presentation.base_score
-        self.client.force_authenticate(user=self.judge_account)
+        self._act_as(self.judge_account, self.judge)
         response = self.client.post(
             "/api/items/fashion-judgements/",
             data={"presentation": presentation.pk},
@@ -164,7 +169,7 @@ class FashionPresentationAPITests(APITestCase):
     def test_self_judge_returns_400(self) -> None:
         """A presenter judging their own presentation → 400."""
         presentation = self._present()
-        self.client.force_authenticate(user=self.presenter_account)
+        self._act_as(self.presenter_account, self.presenter)
         response = self.client.post(
             "/api/items/fashion-judgements/",
             data={"presentation": presentation.pk},
@@ -197,7 +202,7 @@ class FashionPresentationAPITests(APITestCase):
 
             present_outfit(self.presenter, other_event)
 
-        self.client.force_authenticate(user=self.judge_account)
+        self._act_as(self.judge_account, self.judge)
         response = self.client.get(
             "/api/items/fashion-presentations/",
             data={"event": self.event.pk},

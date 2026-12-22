@@ -39,7 +39,7 @@ from world.species.factories import SpeciesFactory
 KIT_URL = "/api/forms/details-box/kit/"
 KIT_WORN_URL = "/api/forms/details-box/kit/worn/"
 NOT_HER_PERSONA_LINE = "That is not one of your identities."
-NO_ACTOR_LINE = "No active character."
+NOT_HER_CHARACTER_LINE = "That isn't one of your characters."
 PRIMARY_LINE = "A primary persona has no details box."
 NOT_ON_HER_LINE = "That is not on this character."
 ONE_TARGET_LINE = "A hidden feature names one thing."
@@ -271,7 +271,8 @@ class PersonaEditorJourneyTests(_RookWithATail):
         borrowed = self.api(self.account_of(self.wren)).get(
             url, HTTP_X_CHARACTER_ID=str(self.rook.pk)
         )
-        self.assertEqual(borrowed.json()["detail"], NO_ACTOR_LINE)
+        self.assertEqual(borrowed.status_code, 403, borrowed.content)
+        self.assertEqual(borrowed.json()["detail"], NOT_HER_CHARACTER_LINE)
         told = self.web(self.wren, "edit_details_box", persona_id=self.stag.pk, age=99).detail
         self.assertEqual(told.message, NOT_HER_PERSONA_LINE)
 

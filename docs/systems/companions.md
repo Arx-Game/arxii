@@ -195,7 +195,7 @@ report either row missing rather than letting a defeat silently become a no-op.
 `world.companions.views.{CompanionViewSet, CompanionArchetypeViewSet}` —
 mounted at `/api/companions/` (`companions` and `companion-archetypes`
 router routes). Read endpoints are read-only; write endpoints converge on
-`action.run()` via `PuppetActorMixin` (same pattern as `SanctumViewSet`).
+`action.run()` as the request's acting persona (`ActingPersonaMixin`, the same pattern as `SanctumViewSet`).
 
 ### Write endpoints (#1918)
 

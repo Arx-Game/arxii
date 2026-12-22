@@ -5,9 +5,9 @@ import django_filters
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter
 from rest_framework.permissions import IsAuthenticated
-from rest_framework.request import Request
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
+from web.api.mixins import ActingPersonaMixin
 from world.achievements.models import (
     Achievement,
     AchievementReward,
@@ -23,7 +23,7 @@ from world.achievements.serializers import (
 )
 from world.roster.selectors import played_by
 from world.scenes.constants import PersonaType
-from world.scenes.persona_display import sheet_id_for_request
+from world.scenes.persona_display import sheet_id_for_viewer
 from world.stories.pagination import StandardResultsSetPagination
 
 
@@ -56,7 +56,7 @@ class AchievementViewSet(ReadOnlyModelViewSet):
         return AchievementSerializer
 
 
-class CharacterAchievementViewSet(ReadOnlyModelViewSet):
+class CharacterAchievementViewSet(ActingPersonaMixin, ReadOnlyModelViewSet):
     """
     ViewSet for listing character achievements.
 
@@ -101,10 +101,10 @@ class CharacterAchievementViewSet(ReadOnlyModelViewSet):
         Naming the character in the question and the face in the answer says who wore it.
         """
         filtered = super().filter_queryset(queryset)
-        return filtered.exclude(_credited_to_a_face_not_linked(self.request))
+        return filtered.exclude(_credited_to_a_face_not_linked(self))
 
 
-def _credited_to_a_face_not_linked(request: Request) -> Q:
+def _credited_to_a_face_not_linked(view: ActingPersonaMixin) -> Q:
     """The rows whose first discovery names a face this viewer may not link to them."""
     hidden = Q(pk__in=[])
     # At most one discovery an achievement, and only those made under another face.
@@ -114,7 +114,7 @@ def _credited_to_a_face_not_linked(request: Request) -> Q:
     for credit in face_credits:
         face = credit.persona
         sheet_id = face.character_sheet_id
-        if sheet_id_for_request(request, sheet_id=sheet_id, face=face) is None:
+        if sheet_id_for_viewer(view, sheet_id=sheet_id, face=face) is None:
             hidden |= Q(character_sheet_id=sheet_id, achievement_id=credit.discovery.achievement_id)
     return hidden
 

@@ -1,7 +1,7 @@
 """API tests for ``GET /api/items/visible-markings/`` (#2985).
 
-The sibling of the visible-worn endpoint: same character/observer parameters,
-same permission contract (self-look bypass, same-room requirement,
+The sibling of the visible-worn endpoint: same character parameter (the looker is the
+tab's own character), same permission contract (self-look bypass, same-room requirement,
 out-of-scope returns ``[]``), payload computed by ``visible_markings_for``.
 """
 
@@ -76,9 +76,12 @@ class VisibleMarkingsAPITests(TestCase):
         )
         self.client = APIClient()
 
-    def _url(self, observer_pk: int) -> str:
-        return (
-            f"/api/items/visible-markings/?character={self.character_a.pk}&observer={observer_pk}"
+    def _get(self, observer_pk: int, character_pk: int | None = None):
+        """GET the markings of ``character_pk`` (default A) as the tab playing ``observer_pk``."""
+        target = self.character_a.pk if character_pk is None else character_pk
+        return self.client.get(
+            f"/api/items/visible-markings/?character={target}",
+            headers={"X-Character-ID": str(observer_pk)},
         )
 
     def _wear_shirt(self) -> None:
@@ -102,24 +105,22 @@ class VisibleMarkingsAPITests(TestCase):
         template = ConditionTemplateFactory(category=category)
         ConditionInstanceFactory(target=self.character_a, condition=template)
         self.client.force_authenticate(user=self.account_b)
-        response = self.client.get(self._url(self.character_b.pk))
+        response = self._get(self.character_b.pk)
         assert response.status_code == 200
         assert response.json() == []
-        absent = self.client.get(
-            f"/api/items/visible-markings/?character=999999999&observer={self.character_b.pk}"
-        )
+        absent = self._get(self.character_b.pk, character_pk=999999999)
         assert absent.status_code == response.status_code
         assert absent.json() == response.json()
         register_detection(self.character_b.character_sheet, self.character_a)
-        names = {row["name"] for row in self.client.get(self._url(self.character_b.pk)).json()}
+        names = {row["name"] for row in self._get(self.character_b.pk).json()}
         assert "a coiled serpent tattoo" in names
         self.client.force_authenticate(user=self.account_a)
-        names = {row["name"] for row in self.client.get(self._url(self.character_a.pk)).json()}
+        names = {row["name"] for row in self._get(self.character_a.pk).json()}
         assert "a coiled serpent tattoo" in names
 
     def test_same_room_observer_sees_bare_marking(self):
         self.client.force_authenticate(user=self.account_b)
-        response = self.client.get(self._url(self.character_b.pk))
+        response = self._get(self.character_b.pk)
         assert response.status_code == 200
         names = [row["name"] for row in response.json()]
         assert "a coiled serpent tattoo" in names
@@ -127,9 +128,9 @@ class VisibleMarkingsAPITests(TestCase):
     def test_clothing_conceals_from_observer_but_not_self(self):
         self._wear_shirt()
         self.client.force_authenticate(user=self.account_b)
-        assert self.client.get(self._url(self.character_b.pk)).json() == []
+        assert self._get(self.character_b.pk).json() == []
         self.client.force_authenticate(user=self.account_a)
-        names = [row["name"] for row in self.client.get(self._url(self.character_a.pk)).json()]
+        names = [row["name"] for row in self._get(self.character_a.pk).json()]
         assert "a coiled serpent tattoo" in names
 
     def test_different_room_returns_empty(self):
@@ -139,4 +140,4 @@ class VisibleMarkingsAPITests(TestCase):
         )
         self.character_b.location = elsewhere
         self.client.force_authenticate(user=self.account_b)
-        assert self.client.get(self._url(self.character_b.pk)).json() == []
+        assert self._get(self.character_b.pk).json() == []
