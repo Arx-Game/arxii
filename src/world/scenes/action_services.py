@@ -864,7 +864,7 @@ def _continue_persuasion(  # noqa: PLR0913 - the one request a contest continues
     return request
 
 
-def create_action_request(  # noqa: PLR0913, C901 - the one dispatch orchestrator
+def create_action_request(  # noqa: PLR0913 - the one dispatch orchestrator
     *,
     scene: Scene,
     initiator_persona: Persona,
@@ -1063,6 +1063,39 @@ def create_action_request(  # noqa: PLR0913, C901 - the one dispatch orchestrato
     additional = additional_target_personas or []
     for persona in additional:
         SceneActionTarget.objects.create(action_request=request, target_persona=persona)
+    _attach_request_payloads(request, pull, boon, check_context)
+    # #2214: always attempt auto-resolve — a lone NPC primary target (no additional
+    # rows) must resolve too, not just the multi-target case. The result is stashed as
+    # a transient attribute (mirrors interaction_services.py's _active_scene_cache
+    # idiom) rather than changed into create_action_request's return type, which 30+
+    # existing callers across the test suite expect to stay a bare SceneActionRequest.
+    request._auto_resolve_result = _auto_resolve_npc_targets(request)  # noqa: SLF001
+
+    # #1278 — if the initiator is a blocked player reaching the blocker (via any identity), flag
+    # the attempt for staff. The coded block stops the exact pair; circumvention is not code-
+    # prevented (that would leak the alt), so staff review it instead.
+    from world.scenes.block_services import flag_blocked_contact_attempt  # noqa: PLC0415
+
+    for persona in [target_persona, *additional]:
+        if persona is not None:
+            flag_blocked_contact_attempt(
+                initiator_persona=initiator_persona, target_persona=persona, scene=scene
+            )
+    # #5381: while the target has not answered, the interaction this request came with says
+    # that the initiator is trying the action, so its readers read it again.
+    if request.status == ActionRequestStatus.PENDING:
+        from world.scenes.pending_actions import notify_request_interaction_changed  # noqa: PLC0415
+
+        notify_request_interaction_changed(request)
+    return request
+
+
+def _attach_request_payloads(
+    request: SceneActionRequest,
+    pull: CastPullDeclaration | None,
+    boon: BoonAsk | None,
+    check_context: CheckContext | None,
+) -> None:
     # #1919: Persist the pull declaration BEFORE auto-resolving NPC targets so
     # the declaration exists when _charge_social_pull fires during auto-resolve.
     if pull is not None:
@@ -1088,30 +1121,6 @@ def create_action_request(  # noqa: PLR0913, C901 - the one dispatch orchestrato
         from world.quirks.check_context import store_check_context  # noqa: PLC0415
 
         store_check_context(check_context, scene_action_request=request)
-    # #2214: always attempt auto-resolve — a lone NPC primary target (no additional
-    # rows) must resolve too, not just the multi-target case. The result is stashed as
-    # a transient attribute (mirrors interaction_services.py's _active_scene_cache
-    # idiom) rather than changed into create_action_request's return type, which 30+
-    # existing callers across the test suite expect to stay a bare SceneActionRequest.
-    request._auto_resolve_result = _auto_resolve_npc_targets(request)  # noqa: SLF001
-
-    # #1278 — if the initiator is a blocked player reaching the blocker (via any identity), flag
-    # the attempt for staff. The coded block stops the exact pair; circumvention is not code-
-    # prevented (that would leak the alt), so staff review it instead.
-    from world.scenes.block_services import flag_blocked_contact_attempt  # noqa: PLC0415
-
-    for persona in [target_persona, *additional]:
-        if persona is not None:
-            flag_blocked_contact_attempt(
-                initiator_persona=initiator_persona, target_persona=persona, scene=scene
-            )
-    # #5381: while the target has not answered, the interaction this request came with says
-    # that the initiator is trying the action, so its readers read it again.
-    if request.status == ActionRequestStatus.PENDING:
-        from world.scenes.pending_actions import notify_request_interaction_changed  # noqa: PLC0415
-
-        notify_request_interaction_changed(request)
-    return request
 
 
 def _snapshot_kwargs_from_ritual(ritual_id: int) -> dict[str, object]:
@@ -1487,8 +1496,24 @@ def request_is_resist_only(
     return not category.is_refusable_from_npcs()
 
 
+def _lock_persuasion_response(action_request: SceneActionRequest) -> SceneActionRequest:
+    if action_request.action_key == meter_keys.PERSUADE:
+        from world.scenes.persuasion import existing  # noqa: PLC0415
+
+        if action_request.target_persona:
+            existing(
+                action_request.initiator_persona.character_sheet,
+                action_request.target_persona.character_sheet,
+                action_request.scene,
+                None,
+            )
+        action_request = SceneActionRequest.objects.select_for_update().get(pk=action_request.pk)
+        action_request.refresh_from_db()
+    return action_request
+
+
 @transaction.atomic
-def respond_to_action_request(  # noqa: C901
+def respond_to_action_request(
     *,
     action_request: SceneActionRequest,
     decision: str,
@@ -1525,18 +1550,7 @@ def respond_to_action_request(  # noqa: C901
             set (standalone cast requests resolve via the cast pipeline and do not
             require an action_template).
     """
-    if action_request.action_key == meter_keys.PERSUADE:
-        from world.scenes.persuasion import existing  # noqa: PLC0415
-
-        if action_request.target_persona:
-            existing(
-                action_request.initiator_persona.character_sheet,
-                action_request.target_persona.character_sheet,
-                action_request.scene,
-                None,
-            )
-        action_request = SceneActionRequest.objects.select_for_update().get(pk=action_request.pk)
-        action_request.refresh_from_db()
+    action_request = _lock_persuasion_response(action_request)
     if action_request.status != ActionRequestStatus.PENDING:
         return None
     # #5381: an answer takes the "is trying" line off the pose the request went with.
@@ -1995,9 +2009,6 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
     from actions.constants import ActionCategory  # noqa: PLC0415
     from world.checks.services import collect_check_modifiers  # noqa: PLC0415
     from world.fatigue.services import apply_fatigue, get_fatigue_penalty  # noqa: PLC0415
-    from world.npc_services.social_disposition import (  # noqa: PLC0415
-        apply_social_disposition_delta,
-    )
 
     difficulty = _scene_action_difficulty(action_request, difficulty_override)
     action_template = action_request.action_template
@@ -2164,13 +2175,45 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
         action_request.effort_level,
     )
 
-    # Dispatch the action's inherent target effects (e.g. RestoreSense removing a
-    # Berserk condition). The check chain above resolves the action; this is where
-    # data-driven condition effects reach the live player path (#1172).
+    _apply_target_effects(
+        action_request,
+        target_persona,
+        result,
+        attempt,
+        settles_allegiance=action_template.settles_allegiance,
+    )
+
+    result_interaction = _create_result_interaction(
+        action_request=action_request,
+        result=result,
+        target_persona=target_persona,
+        fury_committed=result.fury_committed,
+    )
+    _settle_request_check_context(opened, action_request, result, result_interaction)
+    # #3771: after the result line, which was registered to go out on commit first.
+    tell_deferred_place_resists(character, result.technique_result)
+    return result, result_interaction, difficulty
+
+
+def _apply_target_effects(
+    action_request: SceneActionRequest,
+    target_persona: Persona,
+    result: EnhancedSceneActionResult,
+    attempt: Attempt | None,
+    *,
+    settles_allegiance: bool,
+) -> None:
+    from world.npc_services.social_disposition import (  # noqa: PLC0415
+        apply_social_disposition_delta,
+    )
+
+    character = action_request.initiator_persona.character_sheet.character
+    target_character = target_persona.character_sheet.character
+    # Apply inherent target effects, such as RestoreSense removing Berserk (#1172).
     if attempt is None or attempt.permits("target_effects"):
         _dispatch_action_effects(action_request, character, target_character)
 
-    if action_template.settles_allegiance and result.action_resolution.main_result is not None:
+    if settles_allegiance and result.action_resolution.main_result is not None:
         from world.npc_services.allegiance_outcomes import settle_allegiance  # noqa: PLC0415
 
         settle_allegiance(
@@ -2184,17 +2227,6 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
         result.disposition_message = apply_social_disposition_delta(
             character, target_persona.pk, result.action_resolution
         )
-
-    result_interaction = _create_result_interaction(
-        action_request=action_request,
-        result=result,
-        target_persona=target_persona,
-        fury_committed=result.fury_committed,
-    )
-    _settle_request_check_context(opened, action_request, result, result_interaction)
-    # #3771: after the result line, which was registered to go out on commit first.
-    tell_deferred_place_resists(character, result.technique_result)
-    return result, result_interaction, difficulty
 
 
 def _award_kindled_deeds_for_action(

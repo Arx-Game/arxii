@@ -310,18 +310,9 @@ def _queryset(
     return queryset.order_by("timestamp", "id"), view.get_serializer_context()
 
 
-def _apply_page_cursor(
-    request: Request,
-    queryset: QuerySet,
-    decoded: dict[str, Any] | None,
-    *,
-    newest_first: bool = False,
-) -> tuple[QuerySet, tuple[str, int], bool]:
-    """Apply a validated page cursor and snapshot to an interaction queryset.
-
-    With no cursor a page opens on the oldest rows, or on the newest when
-    ``newest_first`` is set (History, #5482). A ``before`` cursor always walks back.
-    """
+def _snapshot_page(
+    request: Request, queryset: QuerySet, decoded: dict[str, Any] | None
+) -> tuple[QuerySet, tuple[str, int]]:
     if decoded and not decoded.get("legacy"):
         expected_direction = "before" if request.query_params.get("before") else "after"
         if decoded.get("direction") != expected_direction:
@@ -338,6 +329,22 @@ def _apply_page_cursor(
         snapshot = (timezone.now().isoformat(), 2**63 - 1)
         snap_dt = _datetime_param(snapshot[0], "snapshot")
         queryset = queryset.filter(timestamp__lte=snap_dt)
+    return queryset, snapshot
+
+
+def _apply_page_cursor(
+    request: Request,
+    queryset: QuerySet,
+    decoded: dict[str, Any] | None,
+    *,
+    newest_first: bool = False,
+) -> tuple[QuerySet, tuple[str, int], bool]:
+    """Apply a validated page cursor and snapshot to an interaction queryset.
+
+    With no cursor a page opens on the oldest rows, or on the newest when
+    ``newest_first`` is set (History, #5482). A ``before`` cursor always walks back.
+    """
+    queryset, snapshot = _snapshot_page(request, queryset, decoded)
     if not decoded:
         if newest_first:
             return queryset.order_by("-timestamp", "-id"), snapshot, False

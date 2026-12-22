@@ -225,6 +225,11 @@ function AnimaRitualResonances({ characterSheetId }: { characterSheetId: number 
 // Component
 // ---------------------------------------------------------------------------
 
+function ritualSubmitLabel(creating: boolean, pending: boolean) {
+  if (creating) return pending ? 'Creating…' : 'Create';
+  return pending ? 'Saving…' : 'Save';
+}
+
 export function AnimaRitualEditDialog({
   ritual,
   characterSheetId,
@@ -317,9 +322,7 @@ export function AnimaRitualEditDialog({
   }
 
   const pending = mutation.isPending;
-  const idleLabel = creating ? 'Create' : 'Save';
-  const busyLabel = creating ? 'Creating…' : 'Saving…';
-  const submitLabel = pending ? busyLabel : idleLabel;
+  const submitLabel = ritualSubmitLabel(creating, pending);
   const canSubmit = isValid(form, creating) && !pending;
   const errorMessage = mutation.isError
     ? extractErrorMessage(
