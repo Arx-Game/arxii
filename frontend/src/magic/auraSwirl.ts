@@ -566,10 +566,12 @@ function glowAt({ spec, flares, time, breath }: Frame, nx: number, ny: number): 
       noise(cs * 7 + 3, sn * 7 + time * 0.9 + f * 31) * 0.45;
     const reach = (0.07 + 0.115 * heat) * (0.35 + wave);
     // Two glows share the rim between them, each on its own stretch of it.
-    const stretch =
-      flares.length > 1
-        ? smooth(0.38, 0.6, noise(cs * 1.7 + f * 23 + 8, sn * 1.7 + time * 0.12) + (f ? 0.06 : 0))
-        : 1;
+    let stretch = 1;
+    if (flares.length > 1) {
+      const lean = f > 0 ? 0.06 : 0;
+      const drift = noise(cs * 1.7 + f * 23 + 8, sn * 1.7 + time * 0.12);
+      stretch = smooth(0.38, 0.6, drift + lean);
+    }
     const amount =
       (1 - smooth(DISC - 0.05, DISC + reach, r)) * (0.3 + 0.22 * heat) * stretch * inside;
     if (amount > GLOW.amount) {

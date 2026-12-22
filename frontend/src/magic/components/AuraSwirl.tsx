@@ -98,7 +98,7 @@ export function AuraSwirl({
 
     let onScreen = true;
     const watcher = new IntersectionObserver((entries) => {
-      onScreen = entries[entries.length - 1].isIntersecting;
+      onScreen = entries.at(-1)?.isIntersecting ?? onScreen;
     });
     watcher.observe(canvas);
     let handle = 0;
