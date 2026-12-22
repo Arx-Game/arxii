@@ -785,14 +785,19 @@ side effect on a bad result, a bonus on a critical one.
 - **The rows.** An `NPCServiceOffer` of kind `ANIMA_RITUAL` on the NPC's role, with
   `AnimaRitualOfferDetails` (`offer` one-to-one, `consequence_pool` PROTECT). The offer's
   `check_difficulty_level` is how hard the roll is. The offer refuses an action point cost, a
-  cooldown, and a rapport requirement above the role's starting rapport
-  (`anima_ritual_offer_problems`), because the sheet sends everyone with no ritual to it. The
+  cooldown, a Pool draw mode, and a rapport requirement above the role's starting rapport
+  (`anima_ritual_offer_problems`), because the sheet sends everyone with no ritual to it. An offer
+  that breaks one of these later is closed: the NPC does not show it and the sheet keeps its
+  button. The
   details refuse a pool with an outcome that can kill or a Mage Scar that is not cosmetic
   (`anima_ritual_pool_problems`). How mild any other outcome is stays staff's judgment.
 - **Placing the NPC is the switch.** `teacher_for(sheet, account)`
   (`world/npc_services/anima_ritual_teaching.py`) names the NPC she must go to, one in her own room
-  first and then the one placed longest ago, or None. An NPC counts only while its role and
-  placement are active, its room is published and the offer's eligibility rule lets her in. None
+  first and then the one placed longest ago, or None. An NPC counts only while its placement is
+  active, its room is published and it would offer her the lesson if she spoke to it now. That last
+  part is `npc_would_offer` (`world/npc_services/services.py`), the rule the conversation itself
+  uses, so an NPC who dislikes her, is resting after giving her a mission, or whose offer rule
+  leaves her out sends nobody away empty-handed. None
   means the sheet's button makes the ritual with no roll. It is also None for a character with a
   ritual, for a Story NPC (a GM makes its ritual on its sheet), and for a staff account that does
   not play the character.
@@ -804,7 +809,7 @@ side effect on a bad result, a bonus on a critical one.
 - **The roll.** The new ritual's own check (its statistic and skill), plus the magic skill of her
   Path (`path_skill_terms`) and the Primal affinity's skill, Reflection by default. The outward pick
   adds nothing. Nothing reads the result back into the ritual. An outcome that raises is rolled back
-  and logged, and she keeps the ritual. The reply's `message` is the roll's line when no scene or
+  and logged; the roll's line stays, because the room has read it, and she keeps the ritual. The reply's `message` is the roll's line when no scene or
   fight already showed it.
 - **Where the player sees it.** `GET .../resonances/` answers `teacher: {name, room}` or null, and
   the sheet's Magic tab shows "<name> teaches this in <room>." in place of the button. Taking the

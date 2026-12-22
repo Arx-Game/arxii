@@ -16,6 +16,7 @@ a scene they share, in a room both stand in. Later rules in the same module buil
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import timedelta
 from decimal import Decimal
 from fractions import Fraction
 
@@ -109,14 +110,17 @@ from world.magic.services.ritual_bond import ritual_earning_parts
 from world.magic.types.ritual import AttunementResult
 from world.mechanics.factories import CharacterEngagementFactory
 from world.npc_services.anima_ritual_teaching import create_first_ritual, teacher_for
-from world.npc_services.constants import OfferKind
+from world.npc_services.constants import DrawMode, OfferKind
 from world.npc_services.factories import (
     AnimaRitualOfferDetailsFactory,
     FunctionaryFactory,
+    NPCRoleCooldownFactory,
     NPCRoleFactory,
     NPCServiceOfferFactory,
+    NPCStandingFactory,
 )
 from world.npc_services.models import Functionary
+from world.npc_services.services import available_offers, start_interaction
 from world.npc_services.types import FirstAnimaRitual
 from world.progression.factories import CharacterPathHistoryFactory
 from world.progression.seeds import seed_social_engagement_kudos_category
@@ -132,7 +136,7 @@ from world.scenes import action_services
 from world.scenes.action_constants import ActionRequestStatus, ConsentDecision
 from world.scenes.action_models import SceneActionRequest
 from world.scenes.action_services import respond_to_action_request
-from world.scenes.factories import SceneFactory, SceneParticipationFactory
+from world.scenes.factories import PersonaFactory, SceneFactory, SceneParticipationFactory
 from world.scenes.interaction_services import invalidate_active_scene_cache
 from world.scenes.models import Persona, Scene, SceneParticipation
 from world.skills.factories import MagicSkillFactory, SkillFactory
@@ -2106,8 +2110,17 @@ class OneFirstRitual(_AnimaRitualWorld, HypothesisTestCase):
         self.assertEqual(rituals, [created_name] if created_name else [])
 
 
-#: What must hold for the NPC to count as someone who can teach a character (#5603).
-TEACHER_SWITCHES = ("role active", "placed", "room published", "rule passes")
+#: What must hold for the NPC to offer a character the lesson once she speaks to them (#5603).
+OFFER_SWITCHES = (
+    "role active",
+    "rule passes",
+    "does not dislike her",
+    "not resting from her last errand",
+    "lesson is free",
+    "lesson on every visit",
+)
+#: What must hold as well for her to be sent to the NPC.
+TEACHER_SWITCHES = (*OFFER_SWITCHES, "placed", "room published")
 
 
 class LearningTheRitualFromAnNpc(_AnimaRitualWorld, HypothesisTestCase):
@@ -2142,16 +2155,32 @@ class LearningTheRitualFromAnNpc(_AnimaRitualWorld, HypothesisTestCase):
             kind=OfferKind.ANIMA_RITUAL,
             check_difficulty_level=difficulty,
             eligibility_rule=refuses if "rule passes" in off else {},
+            ap_cost=1 if "lesson is free" in off else 0,
+            draw_mode=DrawMode.POOL if "lesson on every visit" in off else DrawMode.MENU,
         )
         AnimaRitualOfferDetailsFactory(offer=offer, consequence_pool=pool)
         room = RoomProfileFactory(published_at=None if "room published" in off else timezone.now())
-        placed = FunctionaryFactory(role=offer.role, room=room, is_active="placed" not in off)
+        placed = FunctionaryFactory(
+            role=offer.role, room=room, is_active="placed" not in off, persona=PersonaFactory()
+        )
         return placed, RoomProfileFactory(published_at=timezone.now())
+
+    def soured(self, sheet: CharacterSheet, placed: Functionary, off: frozenset[str]) -> None:
+        """What has passed between this character and the NPC, for the switches in ``off``."""
+        her = sheet.primary_persona
+        if "does not dislike her" in off:
+            NPCStandingFactory(persona=her, npc_persona=placed.persona, affection=-1)
+        if "not resting from her last errand" in off:
+            NPCRoleCooldownFactory(
+                role=placed.role, persona=her, available_at=timezone.now() + timedelta(days=1)
+            )
 
     @settings(max_examples=40, deadline=None)
     @given(
         off=st.one_of(
-            st.just(frozenset()), st.frozensets(st.sampled_from(TEACHER_SWITCHES), max_size=4)
+            st.just(frozenset()),
+            st.frozensets(st.sampled_from(TEACHER_SWITCHES), min_size=1, max_size=1),
+            st.frozensets(st.sampled_from(TEACHER_SWITCHES), max_size=4),
         ),
         where=st.sampled_from(("with the teacher", "elsewhere", "out of the world")),
         who=st.sampled_from(("player", "story npc", "staff for another player")),
@@ -2175,6 +2204,7 @@ class LearningTheRitualFromAnNpc(_AnimaRitualWorld, HypothesisTestCase):
 
         Given any teacher, any place she stands, any result and any roller:
 
+        - she is sent to an NPC only when that NPC offers her the lesson;
         - the ritual is refused only when a teacher can teach her and she is not with them;
         - otherwise it is made, with the picks she gave whatever the result was;
         - one roll is made exactly when she stands with a teacher who can teach her, at the
@@ -2192,6 +2222,7 @@ class LearningTheRitualFromAnNpc(_AnimaRitualWorld, HypothesisTestCase):
             account = AccountFactory(is_staff=True)
         if has_path:
             CharacterPathHistoryFactory(character=sheet, path=self.path)
+        self.soured(sheet, placed, off)
         stands_in = {"with the teacher": placed.room, "elsewhere": other_room}.get(where)
         sheet.character.location = stands_in.objectdb if stands_in is not None else None
         sheet.character.save()
@@ -2211,6 +2242,17 @@ class LearningTheRitualFromAnNpc(_AnimaRitualWorld, HypothesisTestCase):
             )
 
         self.assertEqual(teacher_for(sheet, account) is not None, taught)
+        spoken_to = start_interaction(
+            role=placed.role,
+            persona=sheet.primary_persona,
+            character=sheet.character,
+            npc_persona=placed.persona,
+        )
+        offered = [row.kind for row in available_offers(spoken_to, pool_count=1)]
+        self.assertEqual(
+            offered,
+            [] if off & set(OFFER_SWITCHES) or who == "story npc" else [OfferKind.ANIMA_RITUAL],
+        )
         with force_check_outcome(self.outcomes[result]) as capture:
             if taught and where != "with the teacher":
                 with self.assertRaises(InputRefused):

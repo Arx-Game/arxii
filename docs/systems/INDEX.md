@@ -5937,7 +5937,8 @@ register as additional kinds.
 - **Learning the anima ritual (#5603, ADR-5603):** `OfferKind.ANIMA_RITUAL` with
   `AnimaRitualOfferDetails` (`offer`, `consequence_pool`). The handler changes nothing: the player
   writes the ritual in the web form. `world/npc_services/anima_ritual_teaching.py` holds the rules:
-  `teacher_for(sheet, account) -> AnimaRitualTeacher | None` (who the sheet sends her to),
+  `teacher_for(sheet, account) -> AnimaRitualTeacher | None` (who the sheet sends her to; it asks
+  `services.npc_would_offer(offer, *, character, npc_persona)`, the conversation's own rule),
   `create_first_ritual(...) -> FirstAnimaRitual` (the one way a first ritual is made from the form;
   it rolls when an NPC taught it), `can_learn_anima_ritual(sheet)`,
   `anima_ritual_offer_problems(offer)`, `anima_ritual_pool_problems(pool)` and

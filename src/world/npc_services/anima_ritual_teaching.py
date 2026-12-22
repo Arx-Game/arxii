@@ -19,7 +19,7 @@ from django.db import transaction
 
 from actions.errors import TARGET_UNAVAILABLE_MESSAGE, InputRefused, RefusalReason
 from world.checks.constants import EffectType
-from world.npc_services.constants import OfferKind
+from world.npc_services.constants import DrawMode, OfferKind
 from world.npc_services.types import AnimaRitualTeacher, FirstAnimaRitual
 
 if TYPE_CHECKING:
@@ -52,6 +52,8 @@ def anima_ritual_offer_problems(offer: NPCServiceOffer) -> list[str]:
         )
     if offer.cooldown is not None:
         problems.append("A character learns one ritual only. Leave the cooldown blank.")
+    if offer.draw_mode != DrawMode.MENU:
+        problems.append("The NPC must offer the lesson every time. Set the draw mode to Menu.")
     return problems
 
 
@@ -120,7 +122,7 @@ def _placements_of(role_ids: Collection[int]) -> list[Functionary]:
         Functionary.objects.filter(
             is_active=True, role_id__in=role_ids, room__published_at__isnull=False
         )
-        .select_related("role", "room__objectdb")
+        .select_related("role", "room__objectdb", "persona")
         .order_by("pk")
     )
 
@@ -148,45 +150,33 @@ def anima_ritual_teaching_gaps() -> list[str]:
     return gaps
 
 
-def _offers_open_to(sheet: CharacterSheet) -> dict[int, NPCServiceOffer]:
-    """The teaching offers whose own rule this character passes, by role."""
-    from world.predicates.predicates import CharacterPredicateContext, evaluate  # noqa: PLC0415
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
-
-    offers = list(_teaching_offers().filter(anima_ritual_offer_details__isnull=False))
-    if not offers:
-        return {}
-    context = CharacterPredicateContext(
-        sheet.character, presented_persona=active_persona_for_sheet(sheet)
-    )
-    open_offers: dict[int, NPCServiceOffer] = {}
-    for offer in offers:
-        if offer.role_id not in open_offers and evaluate(offer.eligibility_rule or {}, context):
-            open_offers[offer.role_id] = offer
-    return open_offers
-
-
 def teacher_for(sheet: CharacterSheet, account: AccountDB) -> AnimaRitualTeacher | None:
     """The NPC ``account`` must take this character to for her first ritual, or None.
 
     An NPC in her own room comes first, then the one placed longest ago. An NPC counts only
-    if she can learn from them: the role and the placement are switched on, the room is
-    published and the offer's rule lets her in. None means the sheet's button makes the
-    ritual with no roll. It is also the answer for a character who has a ritual, for a Story
-    NPC, and for a staff account that does not play the character.
+    if she can learn from them: the placement is switched on, the room is published, and the
+    NPC would offer her the lesson if she spoke to them now (``npc_would_offer``). None means
+    the sheet's button makes the ritual with no roll. It is also the answer for a character
+    who has a ritual, for a Story NPC, and for a staff account that does not play the
+    character.
     """
+    from world.npc_services.services import npc_would_offer  # noqa: PLC0415
+
     if not can_learn_anima_ritual(sheet) or (account.is_staff and not _plays(account, sheet)):
         return None
-    offers = _offers_open_to(sheet)
+    offers: dict[int, list[NPCServiceOffer]] = {}
+    for offer in _teaching_offers():
+        offers.setdefault(offer.role_id, []).append(offer)
     if not offers:
         return None
-    placements = _placements_of(offers.keys())
-    if not placements:
-        return None
-    location = sheet.character.location
-    here = [row for row in placements if location is not None and row.room_id == location.pk]
-    chosen = (here or placements)[0]
-    return AnimaRitualTeacher(functionary=chosen, offer=offers[chosen.role_id], here=bool(here))
+    character = sheet.character
+    location = character.location
+    here_id = location.pk if location is not None else None
+    for npc in sorted(_placements_of(offers.keys()), key=lambda row: row.room_id != here_id):
+        for offer in offers[npc.role_id]:
+            if npc_would_offer(offer, character=character, npc_persona=npc.persona):
+                return AnimaRitualTeacher(functionary=npc, offer=offer, here=npc.room_id == here_id)
+    return None
 
 
 def _plays(account: AccountDB, sheet: CharacterSheet) -> bool:
@@ -262,7 +252,8 @@ def _roll_for_extras(sheet: CharacterSheet, ritual: Ritual, offer: NPCServiceOff
     when no fight or scene showed it.
 
     The ritual is already made and nothing here reaches it, so a roll cannot fail the lesson
-    or change the ritual. An outcome that raises is logged and leaves her with the ritual.
+    or change the ritual. An outcome that raises is undone and logged. The roll itself stays,
+    because the room has already read it, and she keeps the ritual.
     """
     from actions.services import get_effective_consequences  # noqa: PLC0415
     from world.checks.announce import roll_and_announce, unread_roll_line  # noqa: PLC0415
@@ -272,6 +263,7 @@ def _roll_for_extras(sheet: CharacterSheet, ritual: Ritual, offer: NPCServiceOff
 
     character = sheet.character
     pool = offer.anima_ritual_offer_details.consequence_pool
+    line = ""
     try:
         with transaction.atomic():
             pending, announced = roll_and_announce(
@@ -282,8 +274,9 @@ def _roll_for_extras(sheet: CharacterSheet, ritual: Ritual, offer: NPCServiceOff
                 pool=pool,
                 extra_traits=_learning_terms(sheet),
             )
+        line = unread_roll_line(announced)
+        with transaction.atomic():
             apply_resolution(pending, ResolutionContext(character=character, target=character))
     except Exception:  # log-and-continue by design: learning never fails (#5603)
         logger.exception("anima ritual lesson: the roll failed for sheet=%s", sheet.pk)
-        return ""
-    return unread_roll_line(announced)
+    return line

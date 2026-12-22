@@ -164,6 +164,31 @@ def start_interaction(
     )
 
 
+def npc_would_offer(
+    offer: NPCServiceOffer, *, character: Character, npc_persona: Persona | None
+) -> bool:
+    """Whether an NPC of the offer's role would show it to ``character`` if she spoke to them now.
+
+    The rule ``available_offers`` applies once the conversation has started, for a caller that
+    has to send her to the NPC first (#5603). ``npc_persona`` is who the NPC is, or None for a
+    placement nobody has spoken to yet.
+    """
+    from world.scenes.services import persona_for_character  # noqa: PLC0415
+
+    session = start_interaction(
+        role=offer.role,
+        persona=persona_for_character(character),
+        character=character,
+        npc_persona=npc_persona,
+    )
+    return _is_offer_eligible(
+        offer,
+        persona=session.persona,
+        character=character,
+        current_rapport=session.current_rapport,
+    )
+
+
 @dataclass(frozen=True)
 class _EligibilityCache:
     """Pre-computed role-/PC-scoped query results, hoisted out of the offer loop.
@@ -308,14 +333,15 @@ def _kind_gate_passes(
 def _anima_ritual_open(*, offer: NPCServiceOffer, persona: Persona) -> bool:
     """Whether the persona's character can still learn an anima ritual here (#5603).
 
-    False on an authoring error (missing details row), failing closed like the other gates.
+    False on an authoring error (no details row, or an offer that breaks the lesson's rules),
+    failing closed like the other gates. She keeps the sheet's button then.
     """
-    from world.npc_services.anima_ritual_teaching import can_learn_anima_ritual  # noqa: PLC0415
-    from world.npc_services.models import AnimaRitualOfferDetails  # noqa: PLC0415
+    from world.npc_services.anima_ritual_teaching import (  # noqa: PLC0415
+        anima_ritual_offer_problems,
+        can_learn_anima_ritual,
+    )
 
-    try:
-        _ = offer.anima_ritual_offer_details
-    except AnimaRitualOfferDetails.DoesNotExist:
+    if offer.anima_ritual_offer_details_or_none is None or anima_ritual_offer_problems(offer):
         return False
     return can_learn_anima_ritual(persona.character_sheet)
 

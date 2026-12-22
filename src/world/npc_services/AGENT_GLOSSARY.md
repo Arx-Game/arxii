@@ -129,7 +129,7 @@ An NPC placed in a published room whose role has an `OfferKind.ANIMA_RITUAL` off
 `AnimaRitualOfferDetails`. A character with no **Anima ritual** learns her first one from them: the
 player designs the ritual, the ritual is made, and a roll then draws a side effect or a bonus from
 the offer's pool. Placing the NPC turns off the sheet's own create button for every character the
-offer's rule lets in; a Story NPC's sheet keeps it.
+NPC would offer the lesson to; a Story NPC's sheet keeps it.
 _Avoid_: ritual trainer, "teaching offer" (player to player, `magic.TechniqueTeachingOffer`), lesson
 for the ritual itself (a lesson is a weaving or Gift unlock, #4456).
 

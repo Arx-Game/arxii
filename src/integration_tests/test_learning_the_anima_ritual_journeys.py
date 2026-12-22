@@ -12,11 +12,13 @@ placing the NPC turns the sheet's button off for players and keeps it for NPC sh
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, ClassVar
 from unittest import mock
 
 from django.urls import reverse
 from django.utils import timezone
 from evennia.utils.ansi import strip_ansi
+from evennia.utils.idmapper.models import flush_cache
 from rest_framework import status
 
 from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactory
@@ -48,82 +50,113 @@ from world.narrative.models import NarrativeMessageDelivery
 from world.npc_services.constants import OfferKind
 from world.npc_services.factories import NPCRoleFactory, NPCServiceOfferFactory
 from world.npc_services.functionaries import place_functionary
-from world.npc_services.models import AnimaRitualOfferDetails
+from world.npc_services.models import AnimaRitualOfferDetails, NPCStanding
 from world.progression.factories import CharacterPathHistoryFactory
 from world.roster.factories import RosterFactory
 from world.roster.models.choices import RosterType
 from world.skills.factories import MagicSkillFactory, SkillFactory
 from world.traits.constants import CANONICAL_OUTCOME_LEVELS
 from world.traits.factories import StatTraitFactory
+from world.traits.models import CheckOutcome
 from world.traits.services import ensure_canonical_check_outcome
+
+if TYPE_CHECKING:
+    from django.db.models import Model
 
 DEFINE = "/api/magic/anima-ritual/define/"
 RESONANCES = "/api/magic/anima-ritual/resonances/"
 START = "/api/npc-services/interactions/start/"
 NOT_HERE = "That cannot be done now. No Ritual Teacher functionary is here."
+LEARNED = "The candle is yours to light now."
 
 
 class _TheTeacherIsPlaced(JourneyCase):
     """Wren stands in the Practice Hall with Magister Orrin, who can teach her."""
 
-    def setUp(self) -> None:
-        super().setUp()
+    #: The model and key of each row the scenario keeps, by the name a test reads it under.
+    kept: ClassVar[dict[str, tuple[type[Model], int]]] = {}
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
         _celestial, primal, abyssal = ensure_conversion_pairs()
-        self.reflection = MagicSkillFactory(name="Reflection")
-        self.villainy = MagicSkillFactory(name="Villainy")
-        primal.skill = self.reflection
-        primal.save()
-        abyssal.skill = self.villainy
-        abyssal.save()
-        self.hollow = ResonanceFactory(name="Hollow", affinity=primal)
-        self.ruin = ResonanceFactory(name="Ruin", affinity=abyssal)
-        self.willpower = StatTraitFactory(name="willpower")
-        self.ritualism = SkillFactory(name="Ritualism")
-        self.outcomes = {
-            name: ensure_canonical_check_outcome(name) for name in CANONICAL_OUTCOME_LEVELS
-        }
+        for affinity, skill in ((primal, "Reflection"), (abyssal, "Villainy")):
+            affinity.skill = MagicSkillFactory(name=skill)
+            affinity.save()
+        hollow = ResonanceFactory(name="Hollow", affinity=primal)
+        ruin = ResonanceFactory(name="Ruin", affinity=abyssal)
+        outcomes = {name: ensure_canonical_check_outcome(name) for name in CANONICAL_OUTCOME_LEVELS}
 
-        self.hall = self.published_room("The Practice Hall")
-        self.lantern = self.published_room("The Lantern")
-        self.wren = self.newcomer("Wren")
+        hall = cls.published_room("The Practice Hall")
+        lantern = cls.published_room("The Lantern")
 
-        self.pool = ConsequencePoolFactory(name="Learning a ritual")
-        self.bad = ConsequenceFactory(
-            outcome_tier=self.outcomes["Failure"], label="A mark that fades by morning"
+        pool = ConsequencePoolFactory(name="Learning a ritual")
+        bad = ConsequenceFactory(
+            outcome_tier=outcomes["Failure"], label="A mark that fades by morning"
         )
-        ConsequencePoolEntryFactory(pool=self.pool, consequence=self.bad)
+        ConsequencePoolEntryFactory(pool=pool, consequence=bad)
         ConsequenceEffectFactory(
-            consequence=self.bad,
+            consequence=bad,
             effect_type=EffectType.MAGICAL_SCARS,
             condition_severity=1,
             scar_is_cosmetic=True,
         )
-        self.role = NPCRoleFactory(name="Ritual Teacher")
-        self.offer = NPCServiceOfferFactory(
-            role=self.role,
+        role = NPCRoleFactory(name="Ritual Teacher")
+        offer = NPCServiceOfferFactory(
+            role=role,
             kind=OfferKind.ANIMA_RITUAL,
             label="Learn your anima ritual",
             check_difficulty_level=2,
         )
-        self.details = AnimaRitualOfferDetails.objects.create(
-            offer=self.offer, consequence_pool=self.pool
-        )
-        self.orrin = place_functionary(
-            role=self.role, room=self.hall.room_profile, name_override="Magister Orrin"
+        details = AnimaRitualOfferDetails.objects.create(offer=offer, consequence_pool=pool)
+        orrin = place_functionary(role=role, room=hall.room_profile, name_override="Magister Orrin")
+        cls.keep(
+            hollow=hollow,
+            ruin=ruin,
+            willpower=StatTraitFactory(name="willpower"),
+            ritualism=SkillFactory(name="Ritualism"),
+            hall=hall,
+            lantern=lantern,
+            pool=pool,
+            role=role,
+            offer=offer,
+            details=details,
+            orrin=orrin,
+            wren=cls.newcomer("Wren", room=hall, holds=(hollow, ruin)),
         )
 
-    def published_room(self, name: str):
-        room = self.make_room(name)
+    @classmethod
+    def keep(cls, **rows: Model) -> None:
+        """Remember these rows by key. The class holds no instance, and each test reads its own
+        copy, so what one test changes never reaches the next."""
+        kept = {name: (type(row), row.pk) for name, row in rows.items()}
+        cls.kept = {**cls.kept, **kept}
+        flush_cache()
+
+    def setUp(self) -> None:
+        super().setUp()
+        for name, (model, pk) in self.kept.items():
+            setattr(self, name, model.objects.get(pk=pk))
+        self.outcomes = {row.name: row for row in CheckOutcome.objects.all()}
+
+    @classmethod
+    def published_room(cls, name: str):
+        room = cls.make_room(name)
         room.room_profile.published_at = timezone.now()
         room.room_profile.save()
         return room
 
-    def newcomer(self, name: str, *, room=None):
-        """A played character in the hall who holds Hollow and Ruin and has no ritual."""
-        character = self.make_player(name, room=room or self.hall)
-        for held in (self.hollow, self.ruin):
+    @classmethod
+    def newcomer(cls, name: str, *, room, holds):
+        """A played character in ``room`` who holds these resonances and has no ritual."""
+        character = cls.make_player(name, room=room)
+        for held in holds:
             CharacterResonanceFactory(character_sheet=character.sheet_data, resonance=held)
         return character
+
+    def another(self, name: str, *, room=None):
+        """A second newcomer, in the hall unless told otherwise."""
+        return self.newcomer(name, room=room or self.hall, holds=(self.hollow, self.ruin))
 
     def body(self, who) -> dict:
         return {
@@ -170,7 +203,7 @@ class LearningFromTheTeacher(_TheTeacherIsPlaced):
         """TehomCD: "it has no influence over the animal ritual at all"."""
         for name, outcome in self.outcomes.items():
             with self.subTest(result=name):
-                who = self.newcomer(f"Student of {name}")
+                who = self.another(f"Student of {name}")
                 with force_check_outcome(outcome):
                     answer = self.create(who)
                 self.assertEqual(answer.status_code, status.HTTP_201_CREATED, answer.data)
@@ -241,7 +274,10 @@ class LearningFromTheTeacher(_TheTeacherIsPlaced):
         self.assertIsNotNone(get_character_anima_ritual(self.wren))
 
     def test_a_broken_outcome_still_leaves_her_the_ritual(self) -> None:
+        """She reads the roll, since anyone in the room already has, and loses only what the
+        outcome would have done."""
         with (
+            force_check_outcome(self.outcomes["Failure"]),
             mock.patch(
                 "world.checks.consequence_resolution.apply_resolution", side_effect=RuntimeError
             ),
@@ -250,7 +286,8 @@ class LearningFromTheTeacher(_TheTeacherIsPlaced):
             answer = self.create(self.wren)
 
         self.assertEqual(answer.status_code, status.HTTP_201_CREATED, answer.data)
-        self.assertEqual(answer.data["message"], "")
+        self.assertIn("Failure", answer.data["message"])
+        self.assertFalse(PendingAlteration.objects.filter(character=self.wren.sheet_data).exists())
         self.assertIsNotNone(get_character_anima_ritual(self.wren))
 
     def test_the_offer_opens_the_form_and_closes_once_she_has_a_ritual(self) -> None:
@@ -321,7 +358,7 @@ class TheSheetSendsHerToTheTeacher(_TheTeacherIsPlaced):
         }
         for case, (row, field, value) in cases.items():
             with self.subTest(case):
-                who = self.newcomer(f"Student when {case}", room=self.lantern)
+                who = self.another(f"Student when {case}", room=self.lantern)
                 self.assertIsNotNone(self.teacher_shown(who))
                 before = getattr(row, field)
                 setattr(row, field, value)
@@ -332,6 +369,23 @@ class TheSheetSendsHerToTheTeacher(_TheTeacherIsPlaced):
                 setattr(row, field, before)
                 row.save()
 
+    def test_a_teacher_who_turns_her_away_leaves_her_the_button(self) -> None:
+        """Orrin dislikes Wren, so he offers her nothing, and nobody sends her to him."""
+        client = self.api(self.account_of(self.wren))
+        client.post(START, {"role_id": self.role.pk}, format="json")
+        client.post("/api/npc-services/interactions/end/", {}, format="json")
+        self.orrin.refresh_from_db()
+        standing, _ = NPCStanding.objects.get_or_create(
+            persona=self.wren.sheet_data.primary_persona, npc_persona=self.orrin.persona
+        )
+        standing.affection = -5
+        standing.save()
+
+        started = client.post(START, {"role_id": self.role.pk}, format="json")
+
+        self.assertEqual(started.data["available_offers"], [])
+        self.assertMadeWithNoRoll(self.wren)
+
     def test_removing_the_teacher_brings_the_button_back(self) -> None:
         self.orrin.delete()
 
@@ -340,14 +394,14 @@ class TheSheetSendsHerToTheTeacher(_TheTeacherIsPlaced):
     def test_a_story_npcs_sheet_keeps_the_button(self) -> None:
         """TehomCD: "keep it for NPC sheets so a GM could have an anima ritual that involves
         a player"."""
-        hobb = self.newcomer("Hobb", room=self.lantern)
+        hobb = self.another("Hobb", room=self.lantern)
         entry = hobb.sheet_data.roster_entry
         entry.move_to_roster(RosterFactory(roster_type=RosterType.NPC))
 
         self.assertMadeWithNoRoll(hobb)
 
     def test_staff_make_a_players_ritual_with_no_roll_but_learn_their_own(self) -> None:
-        warden = self.newcomer("Warden", room=self.lantern)
+        warden = self.another("Warden", room=self.lantern)
         account = self.account_of(warden)
         account.is_staff = True
         account.save()
@@ -358,31 +412,41 @@ class TheSheetSendsHerToTheTeacher(_TheTeacherIsPlaced):
 
 
 class AMissionStepWaitsForTheRitual(_TheTeacherIsPlaced):
-    def setUp(self) -> None:
-        super().setUp()
-        self.template = MissionTemplateFactory(name="First Lessons")
-        self.step = MissionNodeFactory(template=self.template, key="learn", is_entry=True)
-        self.after = MissionNodeFactory(template=self.template, key="after")
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        template = MissionTemplateFactory(name="First Lessons")
+        step = MissionNodeFactory(template=template, key="learn", is_entry=True)
+        after = MissionNodeFactory(template=template, key="after")
         MissionOptionFactory(
-            node=self.step,
+            node=step,
             order=0,
             option_kind=OptionKind.EXTERNAL_ACT,
             source_kind=OptionSource.AUTHORED,
             required_act=ExternalAct.ANIMA_RITUAL_LEARNED,
-            branch_target=self.after,
+            authored_ic_framing=LEARNED,
+            branch_target=after,
         ).full_clean()
+        cls.keep(template=template, step=step, after=after)
 
-    def assertStepIs(self, mission, node) -> None:  # noqa: N802
+    def assertWaiting(self, mission) -> None:  # noqa: N802
         mission.refresh_from_db()
-        self.assertEqual(mission.current_node, node)
+        self.assertEqual(mission.current_node, self.step)
+        self.assertNotIn(LEARNED, "\n".join(self.notices(self.wren)))
+
+    def assertMovedOn(self, mission) -> None:  # noqa: N802
+        """The mission is on its next step and she read the line staff wrote for this one."""
+        mission.refresh_from_db()
+        self.assertEqual(mission.current_node, self.after)
+        self.assertIn(LEARNED, "\n".join(self.notices(self.wren)))
 
     def test_the_step_moves_on_when_she_learns_her_ritual(self) -> None:
         mission = staff_assign_mission(self.template, self.wren)
-        self.assertStepIs(mission, self.step)
+        self.assertWaiting(mission)
 
         self.create(self.wren)
 
-        self.assertStepIs(mission, self.after)
+        self.assertMovedOn(mission)
 
     def test_the_step_moves_on_when_the_sheet_makes_the_ritual(self) -> None:
         self.orrin.delete()
@@ -390,14 +454,14 @@ class AMissionStepWaitsForTheRitual(_TheTeacherIsPlaced):
 
         self.create(self.wren)
 
-        self.assertStepIs(mission, self.after)
+        self.assertMovedOn(mission)
 
     def test_a_character_who_has_a_ritual_passes_the_step_at_once(self) -> None:
         self.create(self.wren)
 
         mission = staff_assign_mission(self.template, self.wren)
 
-        self.assertStepIs(mission, self.after)
+        self.assertMovedOn(mission)
 
 
 class StaffWriteTheTeacher(_TheTeacherIsPlaced, AdminJourneyCase):
@@ -470,6 +534,7 @@ class StaffWriteTheTeacher(_TheTeacherIsPlaced, AdminJourneyCase):
             ("ap_cost", "5", "The first ritual is free."),
             ("rapport_requirement", "50", "no higher than the role"),
             ("cooldown", "1 00:00:00", "A character learns one ritual only."),
+            ("draw_mode", "pool", "Set the draw mode to Menu."),
         ):
             with self.subTest(field):
                 answer = self.client.post(url, {**self.change_post(url), field: value})
