@@ -4790,12 +4790,20 @@ class AnimaRitualAttunementSerializer(serializers.Serializer):
         return check_type.name if check_type is not None else None
 
 
+class AnimaRitualTeacherSerializer(serializers.Serializer):
+    """Who teaches a first anima ritual, and the room they stand in (#5603)."""
+
+    name = serializers.CharField(read_only=True)
+    room = serializers.CharField(read_only=True)
+
+
 class AnimaRitualChoicesSerializer(serializers.Serializer):
     """The ritual's choices and picks, with the attunement's costs (read-only).
 
     Built over an ``AnimaRitualChoices``. ``primal`` and ``outward`` list the resonances the
     character holds that each slot may take; ``primal_pick`` and ``outward_pick`` are what the
-    ritual carries (null when unset); ``locked`` is true once either is set.
+    ritual carries (null when unset); ``locked`` is true once either is set. ``teacher`` is the
+    NPC the character must go to for a first ritual, null when the sheet can make it (#5603).
     """
 
     primal = AnimaRitualResonanceSerializer(many=True, read_only=True)
@@ -4803,6 +4811,7 @@ class AnimaRitualChoicesSerializer(serializers.Serializer):
     primal_pick = AnimaRitualResonanceSerializer(read_only=True, allow_null=True)
     outward_pick = AnimaRitualResonanceSerializer(read_only=True, allow_null=True)
     locked = serializers.BooleanField(read_only=True)
+    teacher = AnimaRitualTeacherSerializer(read_only=True, allow_null=True)
     attunement = serializers.SerializerMethodField()
 
     @extend_schema_field(AnimaRitualAttunementSerializer)
@@ -4868,10 +4877,15 @@ class AnimaRitualDefineSerializer(serializers.Serializer):
 
 
 class AnimaRitualDefinedSerializer(serializers.Serializer):
-    """Reply to POST /api/magic/anima-ritual/define/: the new ritual's id and name (#5210)."""
+    """Reply to POST /api/magic/anima-ritual/define/: the new ritual's id and name (#5210).
+
+    ``message`` is the line of the roll an NPC's lesson makes (#5603). It is empty when nothing
+    was rolled, and when a scene or a fight already showed the line.
+    """
 
     id = serializers.IntegerField()
     name = serializers.CharField()
+    message = serializers.CharField(allow_blank=True)
 
 
 class AnimaRitualAttuneSerializer(serializers.Serializer):

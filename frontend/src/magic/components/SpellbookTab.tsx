@@ -54,8 +54,7 @@ import { TechniqueProgressPanel } from './TechniqueProgressPanel';
 import { StaffEditable } from '@/character_sheets/components/sheet/StaffEdit';
 import { useStaffEditing } from '@/character_sheets/components/sheet/staffEditContext';
 import { GlimpseEditorDialog } from './glimpse/GlimpseEditorDialog';
-import { AnimaRitualEditDialog } from './AnimaRitualEditDialog';
-import { Button } from '@/components/ui/button';
+import { FirstAnimaRitual } from './FirstAnimaRitual';
 import { AuraReflections } from './AuraReflections';
 import { useCharacterAuras } from '@/magic/auraQueries';
 import { ColorDot } from './AuraColorName';
@@ -276,7 +275,6 @@ export function SpellbookTab({ characterId, isMyCharacter, slot = 'all', payload
   const payload = given ?? query.data;
   const isLoading = !given && query.isLoading;
   const [glimpseDialogOpen, setGlimpseDialogOpen] = useState(false);
-  const [ritualCreateOpen, setRitualCreateOpen] = useState(false);
   // Who the character is and whether they are unsettled are the owner's to see; the
   // sheet payload carries the shares only.
   const { data: ownAuras } = useCharacterAuras(characterId, isMyCharacter);
@@ -412,29 +410,11 @@ export function SpellbookTab({ characterId, isMyCharacter, slot = 'all', payload
         </div>
       )}
 
-      {/* No anima ritual yet: the player creates it here, free and once (#5210), until the
-          Academy step (#5603) takes this over. */}
+      {/* No anima ritual yet: who teaches it (#5603), or the button that makes it (#5210). */}
       {drawsMain && isMyCharacter && magic && !magic.anima_ritual && (
         <div className="refsheet-stack" data-testid="spellbook-anima-ritual-create">
           <Subheading>Anima ritual</Subheading>
-          <div>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setRitualCreateOpen(true)}
-              data-testid="anima-ritual-create-button"
-            >
-              Create anima ritual
-            </Button>
-          </div>
-          {ritualCreateOpen && (
-            <AnimaRitualEditDialog
-              ritual={null}
-              characterSheetId={characterId}
-              open={ritualCreateOpen}
-              onOpenChange={setRitualCreateOpen}
-            />
-          )}
+          <FirstAnimaRitual characterSheetId={characterId} />
         </div>
       )}
 

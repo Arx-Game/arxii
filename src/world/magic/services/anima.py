@@ -497,8 +497,10 @@ def define_anima_ritual(  # noqa: PLR0913 - the player's six picks plus who and 
 ) -> Ritual:
     """Create a character's first anima ritual from the player's own picks, for free (#5210).
 
-    The one writer of a first ritual from a player's choices: the sheet's create button
-    calls it today, and the Academy step (#5603) is meant to call it too. It locks the
+    The one writer of a first ritual from a player's choices. The form reaches it through
+    ``create_first_ritual`` (``world.npc_services.anima_ritual_teaching``), which decides
+    whether an NPC teaches it (#5603). A mission step waiting for her to learn a ritual
+    moves on here, whichever way she learned it. It locks the
     sheet row so two creates racing cannot both pass, refuses a character who already has
     an anima ritual, checks the stat and skill (``validate_anima_check_picks``) and, when
     any resonance is picked, the picks (``check_anima_ritual_picks``). Picks are optional:
@@ -514,6 +516,8 @@ def define_anima_ritual(  # noqa: PLR0913 - the player's six picks plus who and 
     from world.magic.services.anima_ritual_picks import (  # noqa: PLC0415
         check_anima_ritual_picks,
     )
+    from world.missions.constants import ExternalAct  # noqa: PLC0415
+    from world.missions.services.external_acts import notify_external_act  # noqa: PLC0415
 
     # Lock the sheet row: the "already has one" check and the create must not interleave.
     list(CharacterSheet.objects.select_for_update().filter(pk=sheet.pk).values_list("pk"))
@@ -538,6 +542,7 @@ def define_anima_ritual(  # noqa: PLR0913 - the player's six picks plus who and 
     )
     # Both stat and skill are given, so provisioning never takes its no-skill exit.
     assert ritual is not None  # noqa: S101  # type narrowing
+    notify_external_act(sheet, ExternalAct.ANIMA_RITUAL_LEARNED)
     return ritual
 
 

@@ -1378,8 +1378,10 @@ and the Path of Tomes loses the Arcana aspect bonus the old personal check gave 
 **Left open, each in its own issue:**
 - The anima ritual is created after creation. Built (#5210): the owner of a character with no
   ritual creates it from the sheet's Magic tab, free and once (`define_anima_ritual`,
-  `POST /api/magic/anima-ritual/define/`). Not built: the Academy step that teaches it in
-  play, with a roll that adds a side effect or a bonus and never fails (#5603). Until a
+  `POST /api/magic/anima-ritual/define/`). Built (#5603): an NPC who teaches it in play, with a
+  roll that adds a side effect or a bonus and never fails. Once staff place that NPC, the sheet
+  names them and their room in place of the button. Left for staff: the room, the NPC, the
+  outcomes and the tutorial's mission step (`ANIMA_RITUAL_LEARNED`). Until a
   character creates hers, daily regen is her only anima recovery (feeding, for a character with
   an appetite), and her waiting resonance trickles are not harvested.
 - The magic check counts no aspect: "let's not have any of the magic skills sit under these

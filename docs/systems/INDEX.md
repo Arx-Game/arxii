@@ -501,7 +501,8 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `set_up_anima_ritual_resonances`; `/api/magic/anima-ritual/`), the edit of its statistic and skill
     (`change_anima_check`, #5222: rebuilds the character's own check type so the ritual's roll follows;
     refuses a Magic skill with `AnimaCheckChangeError`; since #5394 that check is the ritual's alone and
-    no magic check reads it, and a character has no ritual until she creates one from her sheet, #5210),
+    no magic check reads it, and a character has no ritual until she learns one from an NPC, #5603, or
+    creates one from her sheet, #5210),
     the partner's answer
     (`AnimaRitualPerformance.endorsement`, `answer_anima_ritual`, `lapse_pending_endorsements`,
     `EndorseAnimaRitualAction`; `/api/magic/anima-ritual-endorsements/`; telnet `ritual endorse` and
@@ -527,7 +528,7 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `RitualSessionViewSet`; deep detail in `docs/systems/magic.md`
   - **Mage Scars (renamed from Magical Scars — display-only, §7.2):**
     `MagicalAlterationTemplate`, `PendingAlteration`, `MagicalAlterationEvent`.
-    `PendingAlteration.is_cosmetic` (#4501) marks a reward scar with no drawbacks that never
+    `PendingAlteration.is_cosmetic` (#4501) marks a cosmetic scar with no drawbacks that never
     gates advancement (`has_pending_alterations` skips it); see `docs/systems/magic.md`.
     `marks_body` / `body_region` say where a scar sits, and `CharacterScarLook` keeps a
     character's own spot and sight text (#5403; `set_scar_look`, `/api/magic/mage-scars/`).
@@ -1136,7 +1137,8 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     ritual and points `RitualCheckConfig.check_type` at her per-character check.
     Since #5394 creation and staff Grant magic no longer call it; `define_anima_ritual(sheet, account,
     *, name, description, stat, skill, primal=None, outward=None)` does (#5210), the one writer of a
-    first ritual from a player's picks, behind `POST /api/magic/anima-ritual/define/`.
+    first ritual from a player's picks. `POST /api/magic/anima-ritual/define/` reaches it through
+    `create_first_ritual` (`world/npc_services/anima_ritual_teaching.py`, #5603).
   - Technique morale effect (#4619, ADR-4619-A): `TechniqueMoraleEffect` (one-to-one payload
     row, `Technique.cached_morale_effect`), `TechniqueDraftMoraleEffect` (draft copy), shared
     columns and `compute_morale` on `AbstractMoraleEffect`; `MoraleEffectSpec` /
@@ -3834,7 +3836,8 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
   names every color; see [character_creation.md](character_creation.md) and the Forms
   entry above.
 - **The Path's magic check in creation (#5394, ADR-5394):** creation asks for no Anima Check and
-  finalize writes no anima ritual (the character creates it from her sheet, #5210). The Path card
+  finalize writes no anima ritual (the character learns it from an NPC, #5603, or creates it from
+  her sheet, #5210). The Path card
   names the stats and the skill the Path's magic check rolls (`PathSerializer.stats`, `skill`). The
   Path's skill starts at 10 (`PATH_SKILL_START`; `magic_training.path_skill`, `skill_start`,
   `training_capacity`, `magic_skill_ratings`; `constants.skill_headroom`), the training pool raises it, and
@@ -5924,7 +5927,8 @@ register as additional kinds.
 - **Constants:** `OfferKind` (PERMIT / MISSION / LOAN / COLLECTION / IMPROVEMENT (#930) /
   INFORMANT / CONTACT / PERSONAL_FAVOR / GUARD / FAN / MINOR_ALLY / ASSET_TASK_INTEL /
   ASSET_TASK_COLLECT / TRAIN (#2440) / SETTLE_OBLIGATION (#2428 whole-branch fix) /
-  STYLING / PROFILE_RECORDING (#2632) / CLUE_REVEAL (#3428) / SKILL_COURSE (#4457);
+  STYLING / PROFILE_RECORDING (#2632) / CLUE_REVEAL (#3428) / SKILL_COURSE (#4457) /
+  ANIMA_RITUAL (#5603);
   `RecordedProfileStatus` (COMMISSIONED/RECORDED); future POLITICAL_FAVOR/...),
   `DrawMode` (MENU, POOL).
   `NPCServiceOffer.ap_cost` (#930) charges the resolving character before any effect
@@ -5937,7 +5941,17 @@ register as additional kinds.
   domain-running pair `run_collection` / `run_improvement` (over
   `currency.collect_org_income` / `improve_org_domain`; org resolved via the shared
   `_resolve_authority_org` single-treasury-authority rule), `run_train_offer` (#2440,
-  below), and `run_skill_course_offer` (#4457, below).
+  below), `run_skill_course_offer` (#4457, below), and `run_anima_ritual_offer` (#5603, below).
+- **Learning the anima ritual (#5603, ADR-5603):** `OfferKind.ANIMA_RITUAL` with
+  `AnimaRitualOfferDetails` (`offer`, `consequence_pool`). The handler changes nothing: the player
+  writes the ritual in the web form. `world/npc_services/anima_ritual_teaching.py` holds the rules:
+  `teacher_for(sheet, account) -> AnimaRitualTeacher | None` (who the sheet sends her to; it asks
+  `services.npc_would_offer(offer, *, character, npc_persona)`, the conversation's own rule),
+  `create_first_ritual(...) -> FirstAnimaRitual` (the one way a first ritual is made from the form;
+  it rolls when an NPC taught it), `can_learn_anima_ritual(sheet)`,
+  `anima_ritual_offer_problems(offer)`, `anima_ritual_pool_problems(pool)` and
+  `anima_ritual_teaching_gaps()` (the Required content row `anima-ritual-teacher`). Details:
+  [magic.md](magic.md), "Learning the anima ritual from an NPC".
 - **TRAIN offers — Academy training (#2440):** `NPCRole.teaches_tradition` (nullable FK →
   `magic.Tradition`, `SET_NULL`) scopes which tradition's signature techniques a trainer
   role can teach; `TrainOfferDetails` (1:1 per-offer details — `technique` FK, `learn_ap_cost`,
@@ -6457,11 +6471,11 @@ state is node position + snapshots + already-applied consequences, never a scrat
   an ENCOUNTER option instead of a beat, #3565).
 - **External-Act Beat (#1035, ADR-0112):** `OptionKind.EXTERNAL_ACT` +
   `MissionOption.required_act` (`ExternalAct`: `TECHNIQUE_CAST` / `THREAD_WOVEN` /
-  `COVENANT_SWORN`) — an option presented like any other but never pickable; it resolves when
+  `COVENANT_SWORN` / `ANIMA_RITUAL_LEARNED` (#5603)) — an option presented like any other but never pickable; it resolves when
   `satisfy_external_act(character_sheet, act)` (`world.missions.services.external_acts`) is
   called directly (log-and-continue) from `weave_thread`, `create_covenant`/
-  `induct_member_via_session`, and `use_technique` after each succeeds. Durable acts
-  (`THREAD_WOVEN`/`COVENANT_SWORN`) also fast-forward at `enter_node`; `TECHNIQUE_CAST` never
+  `induct_member_via_session`, `use_technique` and `define_anima_ritual` after each succeeds. Durable acts
+  (`THREAD_WOVEN`/`COVENANT_SWORN`/`ANIMA_RITUAL_LEARNED`) also fast-forward at `enter_node`; `TECHNIQUE_CAST` never
   does. Powers the seeded Tutorial Chain (`world.seeds.game_content.tutorial`, `"tutorial"`
   seed cluster) — seven templates walking a new character through the level-1 loops.
 - **Story beats run on the scenario graph, GM-owned scenarios (#3565):** `StoryScenario`
@@ -8132,7 +8146,8 @@ Unified modifier system — categories, types, sources, and per-character modifi
     list[MissingDefaultRow]` and `create_missing_default_rows(groups, *, written_by=None) ->
     DefaultRowsCreated`, which does the writes of the groups staff ticked. `DEFAULT_ROWS` is the part
     of the list that needs nothing read from the database; `facts.read_facts()` reads the rest (the
-    languages, the stage 1 Paths, the placeholder fighting styles, the level 2 unlocks). Four spec
+    languages, the stage 1 Paths, the placeholder fighting styles, the level 2 unlocks, whether a role
+    already teaches the anima ritual, #5603). Four spec
     kinds (`specs.py`): `RowSpec` creates a missing row, `FillSpec` fills a column that is null or
     blank, `LinkSpec` adds a many-to-many link the row lacks, and `ChangeSpec` changes a listed value
     from its listed old one. The rows are in `first_rows`, `magic_rows`, `named_rows`,

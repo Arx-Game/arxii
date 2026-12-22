@@ -11,12 +11,19 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 
+import { AnimaRitualEditDialog } from '@/magic/components/AnimaRitualEditDialog';
+import { useBrowsingIdentity } from '@/roster/useBrowsingIdentity';
+
 import {
   endInteraction,
   resolveOffer,
   startInteraction,
+  type InteractionOffer,
   type InteractionState,
 } from '../interaction';
+
+/** The offer that hands over to the ritual form: the player designs the ritual there (#5603). */
+const ANIMA_RITUAL_OFFER: InteractionOffer['kind'] = 'anima_ritual';
 
 interface NPCInteractionDialogProps {
   roleId: number;
@@ -32,6 +39,8 @@ interface NPCInteractionDialogProps {
  * The generic summoned-NPC loop (#930): start an interaction with a role,
  * pick from its offer menu, watch results land, done. Backed by the
  * npc_services InteractionViewSet state machine (one in flight per session).
+ *
+ * An anima ritual offer ends the conversation and opens the ritual form in its place.
  */
 export function NPCInteractionDialog({
   roleId,
@@ -42,10 +51,14 @@ export function NPCInteractionDialog({
 }: NPCInteractionDialogProps) {
   const [state, setState] = useState<InteractionState | null>(null);
   const [busy, setBusy] = useState(false);
+  const [writingRitual, setWritingRitual] = useState(false);
+  // The ritual form is for the character this tab plays, the one the NPC is talking to.
+  const { entry } = useBrowsingIdentity();
 
   useEffect(() => {
     if (!open) {
       setState(null);
+      setWritingRitual(false);
       return;
     }
     let cancelled = false;
@@ -74,12 +87,15 @@ export function NPCInteractionDialog({
     onOpenChange(dialogOpen);
   };
 
-  const pick = (offerId: number) => {
+  const pick = (offer: InteractionOffer) => {
     setBusy(true);
-    resolveOffer(offerId)
+    resolveOffer(offer.id)
       .then((fresh) => {
         setState(fresh);
-        if (fresh.last_result_message) {
+        if (offer.kind === ANIMA_RITUAL_OFFER) {
+          // The form says the rest; the message is for a player who has no form.
+          setWritingRitual(true);
+        } else if (fresh.last_result_message) {
           toast.success(fresh.last_result_message);
         }
         if (fresh.closed) {
@@ -89,6 +105,17 @@ export function NPCInteractionDialog({
       .catch((error: Error) => toast.error(error.message))
       .finally(() => setBusy(false));
   };
+
+  if (open && writingRitual && entry) {
+    return (
+      <AnimaRitualEditDialog
+        ritual={null}
+        characterSheetId={entry.character_id}
+        open
+        onOpenChange={close}
+      />
+    );
+  }
 
   return (
     <Dialog open={open} onOpenChange={close}>
@@ -114,8 +141,8 @@ export function NPCInteractionDialog({
                 key={offer.id}
                 variant="outline"
                 className="h-auto flex-wrap justify-between whitespace-normal py-2"
-                disabled={busy}
-                onClick={() => pick(offer.id)}
+                disabled={busy || (offer.kind === ANIMA_RITUAL_OFFER && !entry)}
+                onClick={() => pick(offer)}
               >
                 <span>{offer.label}</span>
                 {offer.is_final && <Badge variant="secondary">concludes</Badge>}

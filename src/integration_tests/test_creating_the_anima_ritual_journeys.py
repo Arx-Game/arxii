@@ -1,8 +1,8 @@
 """Journeys for creating a first anima ritual from the sheet (#5210).
 
-Wren was approved with no anima ritual: character creation makes none (#5394), and until the
-Academy step (#5603) is written the sheet's Magic tab creates it, for free, once. Her aura holds
-Hollow (Primal) and Ruin (Abyssal). The web dialog posts to ``POST
+Wren was approved with no anima ritual: character creation makes none (#5394), and while no NPC
+teaches it (#5603, ``test_learning_the_anima_ritual_journeys``) the sheet's Magic tab creates it,
+for free, once. Her aura holds Hollow (Primal) and Ruin (Abyssal). The web dialog posts to ``POST
 /api/magic/anima-ritual/define/``; the picker reads ``GET /api/magic/anima-ritual/resonances/``,
 which answers before a ritual exists.
 

@@ -80,6 +80,7 @@ const unsetChoices: AnimaRitualChoices = {
   primal_pick: null,
   outward_pick: null,
   locked: false,
+  teacher: null,
   attunement: { anima_cost: 2, resonance_cost: 5, ap_cost: 1, check_type_name: null },
 };
 

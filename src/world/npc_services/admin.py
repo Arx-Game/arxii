@@ -15,6 +15,7 @@ from django.contrib import admin
 from web.admin.help_text import LiteralHelpTextMixin
 from world.admin_utils import OneRowPerFormSet
 from world.npc_services.models import (
+    AnimaRitualOfferDetails,
     ClueRevealOfferDetails,
     CourtGrantOfferDetails,
     DistinctionRegardSeed,
@@ -202,6 +203,16 @@ class StylingOfferDetailsAdmin(admin.ModelAdmin):
     search_fields = ["offer__label", "trait__name", "target_option__name"]
     list_select_related = ["offer", "trait", "target_option"]
     autocomplete_fields = ["offer", "trait", "target_option"]
+
+
+@admin.register(AnimaRitualOfferDetails)
+class AnimaRitualOfferDetailsAdmin(admin.ModelAdmin):
+    """#5603 - what learning a first anima ritual can add, for a kind=ANIMA_RITUAL offer."""
+
+    list_display = ["offer", "consequence_pool"]
+    list_select_related = ["offer__role", "consequence_pool"]
+    search_fields = ["offer__label", "offer__role__name", "consequence_pool__name"]
+    autocomplete_fields = ["offer", "consequence_pool"]
 
 
 @admin.register(ProfileRecordingOfferDetails)

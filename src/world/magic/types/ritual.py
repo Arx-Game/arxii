@@ -12,6 +12,7 @@ if TYPE_CHECKING:
     from world.magic.models import Resonance
     from world.magic.models.anima import AnimaRitualPerformance
     from world.mechanics.models import Property
+    from world.npc_services.types import AnimaRitualTeacher
     from world.traits.models import CheckOutcome
 
 
@@ -46,7 +47,8 @@ class AnimaRitualChoices:
 
     ``primal`` are the Primal resonances she holds and ``outward`` the Celestial or Abyssal
     ones, each by name. ``locked`` is true once either pick is set: changing them then takes
-    an attunement (#5280).
+    an attunement (#5280). ``teacher`` is the NPC she must go to for her first ritual (#5603);
+    None when the sheet's button makes it, and always None once she has one.
     """
 
     primal: tuple[Resonance, ...]
@@ -54,6 +56,7 @@ class AnimaRitualChoices:
     primal_pick: Resonance | None
     outward_pick: Resonance | None
     locked: bool
+    teacher: AnimaRitualTeacher | None = None
 
 
 @dataclass(frozen=True)

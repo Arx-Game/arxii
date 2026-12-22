@@ -115,6 +115,11 @@ vi.mock('@/magic/queries', () => ({
   }),
 }));
 
+// The block for a character with no anima ritual asks who teaches it (#5603): nobody here.
+vi.mock('@/rituals/queries', () => ({
+  useAnimaRitualChoices: () => ({ isPending: false, data: { teacher: null } }),
+}));
+
 // Who the character is and whether they are unsettled come from the aura endpoint;
 // the sheet payload carries the shares only.
 vi.mock('@/magic/auraQueries', () => ({
@@ -863,6 +868,16 @@ describe('SpellbookTab', () => {
     expect(screen.getByText('Composure')).toBeInTheDocument();
     expect(screen.getByText('Silence')).toBeInTheDocument();
     expect(screen.getByText('Dread')).toBeInTheDocument();
+  });
+
+  it('offers the create button to the player of a character with no ritual (#5210)', () => {
+    mockPayload(makeMagic());
+    const { unmount } = renderWithProviders(<SpellbookTab characterId={1} isMyCharacter />);
+    expect(screen.getByTestId('anima-ritual-create-button')).toBeInTheDocument();
+    unmount();
+
+    renderWithProviders(<SpellbookTab characterId={1} isMyCharacter={false} />);
+    expect(screen.queryByTestId('spellbook-anima-ritual-create')).not.toBeInTheDocument();
   });
 
   it('draws no picture for an aura with nothing in it', () => {

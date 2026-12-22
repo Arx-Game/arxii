@@ -241,7 +241,7 @@ class ATrialInTheCrypt(JourneyCase):
         self.assertEqual(learned.origin, AcquisitionOrigin.TRIAL)
         self.assertFalse(TechniqueProgress.objects.filter(character_sheet=self.sheet))
         self.assertIn("enduring a trial, you can now use: Read the Cup", self._notices())
-        self.assertIn("A cosmetic Mage Scar (tier 3) is queued as a reward.", self._notices())
+        self.assertIn("A cosmetic Mage Scar (tier 3) is queued.", self._notices())
         costly = PendingAlteration.objects.get(character=self.sheet, is_cosmetic=False)
         cosmetic = PendingAlteration.objects.get(character=self.sheet, is_cosmetic=True)
         self.assertEqual((costly.tier, cosmetic.tier), (2, 3))

@@ -112,23 +112,15 @@ class TrialRuleTests(TestCase):
             grants_technique_outright=True,
         ).clean()
 
-    def test_a_cosmetic_scar_is_a_reward_for_success_or_better(self) -> None:
-        for tier in (self.partial, self.failure):
-            self.assertRefused(
-                self._effect(
-                    tier,
-                    EffectType.MAGICAL_SCARS,
-                    condition_template=self.condition,
-                    scar_is_cosmetic=True,
-                ),
-                "scar_is_cosmetic",
-            )
-        self._effect(
-            self.success,
-            EffectType.MAGICAL_SCARS,
-            condition_template=self.condition,
-            scar_is_cosmetic=True,
-        ).clean()
+    def test_a_cosmetic_scar_may_follow_any_result(self) -> None:
+        """A bad roll on a lesson leaves one (#5603). The Trial builder keeps its own rule."""
+        for tier in (self.failure, self.partial, self.success):
+            self._effect(
+                tier,
+                EffectType.MAGICAL_SCARS,
+                condition_template=self.condition,
+                scar_is_cosmetic=True,
+            ).clean()
 
     def test_a_mage_scar_names_no_condition_template(self) -> None:
         """The handler reads only the severity, so the Trial builder saves a scar without one."""

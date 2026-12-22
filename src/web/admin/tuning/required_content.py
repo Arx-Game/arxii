@@ -2077,6 +2077,24 @@ def _probe_magic_skill_courses() -> ProbeResult:
     return ProbeResult(present=False, missing=missing, detail=detail)
 
 
+def _probe_anima_ritual_teacher() -> ProbeResult:
+    """An NPC a character can reach teaches the first anima ritual, on staff's rules (#5603).
+
+    Consumer: `world/npc_services/anima_ritual_teaching.py teacher_for()`, which the sheet and
+    the define endpoint ask. `anima_ritual_teaching_gaps()` sits beside it and reads the same
+    offers and placements. It also re-checks each offer and its pool, because an outcome added
+    to the pool later never runs the offer details' own validation.
+    """
+    from world.npc_services.anima_ritual_teaching import (  # noqa: PLC0415
+        anima_ritual_teaching_gaps,
+    )
+
+    missing = tuple(anima_ritual_teaching_gaps())
+    if not missing:
+        return ProbeResult(present=True)
+    return ProbeResult(present=False, missing=missing, detail=f"{len(missing)} to fix.")
+
+
 def _probe_affinity_skills_are_taught() -> ProbeResult:
     """Heroism and Villainy are each taught by a Tradition a new character can pick (#5326).
 
@@ -5832,6 +5850,20 @@ def _declarations() -> tuple[ContentDependency, ...]:
             ),
             probe=CustomProbe(fn=_probe_magic_skill_courses),
             admin_model="SkillCourseOfferDetails",
+        ),
+        ContentDependency(
+            key="anima-ritual-teacher",
+            label="An NPC teaches the first anima ritual",
+            tier=DependencyTier.TUNING,
+            consumer="world/npc_services/anima_ritual_teaching.py teacher_for()",
+            consequence=(
+                "With no NPC placed, a new character creates the ritual on the sheet and no "
+                "roll follows. An offer or outcome listed here breaks a rule of the lesson: "
+                "it is free, it is open to everyone the sheet sends, and nothing it can do "
+                "lasts."
+            ),
+            probe=CustomProbe(fn=_probe_anima_ritual_teacher),
+            admin_model="AnimaRitualOfferDetails",
         ),
         ContentDependency(
             key="affinity-skills-taught",

@@ -74,7 +74,7 @@ Staff author the themes and attach them in the admin; no mission carries one unt
 - **Offer-policy enrichment**: #1020 ✅ shipped — org-reputation folded into the count (`max(npc_standing, org)` when the role fronts an org); Era arc-replace draws active-season offers (`created_in_era` + `percent_replace`) ahead of the general pool, behind explicit chains. Ordering/bands live in `npc_services/constants.py` for playtest retuning.
 - **Tutorial arc / External-Act Beats ✅ shipped (#1035, ADR-0112)**: `OptionKind.EXTERNAL_ACT`
   + `MissionOption.required_act` (an `ExternalAct`: `TECHNIQUE_CAST`/`THREAD_WOVEN`/
-  `COVENANT_SWORN`) — an option presented like any other (authored framing shows) but never
+  `COVENANT_SWORN`/`ANIMA_RITUAL_LEARNED`, the last since #5603) — an option presented like any other (authored framing shows) but never
   pickable; it resolves only when the player performs the named non-mission act.
   `resolve_option` routes it through the same branch path as `BRANCH` (deed `outcome=None`);
   `play.py`'s presentation seam excludes it from the pickable list. `satisfy_external_act
@@ -84,8 +84,9 @@ Staff author the themes and attach them in the admin; no mission carries one unt
   a tutorial-resolution failure can never abort the host act) from `weave_thread`
   (`world.magic.services.threads`, both the ritual and GIFT-weave exits),
   `create_covenant`/`induct_member_via_session` (`world.covenants.services`), and
-  `use_technique` (`world.magic.services.techniques`). Durable acts (`THREAD_WOVEN`/
-  `COVENANT_SWORN`) additionally fast-forward at `enter_node` when already true
+  `use_technique` (`world.magic.services.techniques`), and `define_anima_ritual`
+  (`world.magic.services.anima`). Durable acts (`THREAD_WOVEN`/
+  `COVENANT_SWORN`/`ANIMA_RITUAL_LEARNED`) additionally fast-forward at `enter_node` when already true
   (`fast_forward_external_acts`); `TECHNIQUE_CAST` is transient and never fast-forwards.
   Durable-act options are authored on entry nodes only (a `clean()` guard enforces it).
   Seven-template tutorial chain (T1 "Arrival" → T7 "The Long Dark", seeded by

@@ -113,6 +113,12 @@ from world.mechanics.models import (
     PropertyDurability,
 )
 from world.missions.models import MissionTheme
+from world.npc_services.models import (
+    AnimaRitualOfferDetails,
+    Functionary,
+    NPCRole,
+    NPCServiceOffer,
+)
 from world.quirks.models import QuirkConfig
 from world.seeds.default_rows import (
     DEFAULT_ROWS,
@@ -136,7 +142,7 @@ PANEL = "admin_ops_required_content"
 #: dropped by accident shows here. The fills are the columns the scenario leaves blank, the
 #: links are the feelings on the conditions it holds, and the changed values are the colors
 #: and affinity numbers it leaves as the game made them.
-ROWS_MADE = 447
+ROWS_MADE = 459
 COLUMNS_FILLED = 9
 LINKS_ADDED = 10
 VALUES_CHANGED = 9
@@ -427,6 +433,32 @@ class StaffPickTheGroups(BeforeAnyPress):
 
         self.press("Kindled deed awards", "Check outcomes")
         self.assertEqual(KindledDeedAward.objects.count(), 3)
+
+
+class TheTeacherOfTheAnimaRitual(BeforeAnyPress):
+    """#5603: the role, offer, pool and outcomes the first anima ritual is learned through."""
+
+    GROUP = "Anima ritual teacher"
+
+    def test_her_offer_waits_until_every_outcome_of_the_lesson_can_be_made(self) -> None:
+        self.press(self.GROUP)
+
+        self.assertFalse(NPCServiceOffer.objects.filter(kind="anima_ritual"))
+
+        self.press("Check outcomes", self.GROUP)
+
+        pool = AnimaRitualOfferDetails.objects.get(offer__kind="anima_ritual").consequence_pool
+        self.assertEqual(pool.entries.count(), 3)
+
+    def test_staff_who_wrote_their_own_teacher_get_no_second_one(self) -> None:
+        """#5603: "The rows are matched by offer kind"."""
+        orrin = NPCRole.objects.create(name="Magister Orrin")
+        NPCServiceOffer.objects.create(role=orrin, kind="anima_ritual", label="Learn your ritual")
+
+        self.press()
+
+        self.assertEqual(NPCServiceOffer.objects.get(kind="anima_ritual").role, orrin)
+        self.assertFalse(NPCRole.objects.filter(name__startswith="PLACEHOLDER"))
 
 
 class TheListedValuesOfRowsTheGameMade(BeforeAnyPress):
@@ -886,6 +918,66 @@ class AfterThePress(AfterOnePress):
                 "Deception",
             },
         )
+
+    def test_the_anima_ritual_teacher_comes_with_its_lesson_and_no_npc_is_placed(self) -> None:
+        """#5603: "Critical Failure and Failure each get one outcome with a tier 1 cosmetic Mage
+        Scar. Critical Success gets one outcome with no effect... Every name reads PLACEHOLDER.
+        No NPC is placed, so players see nothing. The rows are matched by offer kind, so
+        renaming them never brings the placeholders back."
+        """
+        details = AnimaRitualOfferDetails.objects.get()
+        offer = details.offer
+        # What staff save in admin passes its own rules as the press left it.
+        offer.full_clean()
+        details.full_clean()
+        self.assertEqual(offer.kind, "anima_ritual")
+        outcomes = {
+            entry.consequence.outcome_tier.name: list(
+                entry.consequence.effects.values_list(
+                    "effect_type", "condition_severity", "scar_is_cosmetic"
+                )
+            )
+            for entry in details.consequence_pool.entries.all()
+        }
+        scar = [("magical_scars", 1, True)]
+        self.assertEqual(
+            outcomes, {"Critical Failure": scar, "Failure": scar, "Critical Success": []}
+        )
+        names = [offer.role.name, offer.label, details.consequence_pool.name]
+        names += details.consequence_pool.entries.values_list("consequence__label", flat=True)
+        for name in names:
+            self.assertTrue(name.startswith("PLACEHOLDER"), name)
+        self.assertFalse(Functionary.objects.exists())
+        # All that is left for staff to do before she can teach is to place her.
+        teacher = next(dep for dep in rc._declarations() if dep.key == "anima-ritual-teacher")
+        self.assertEqual(
+            teacher.probe.resolve(None).missing,
+            ("No NPC who teaches the anima ritual stands in a published room",),
+        )
+
+        for row, column in (
+            (offer.role, "name"),
+            (offer, "label"),
+            (details.consequence_pool, "name"),
+        ):
+            setattr(row, column, f"Staff {column}")
+            row.save()
+        self.press()
+
+        self.assertEqual(NPCRole.objects.get(offers__kind="anima_ritual").name, "Staff name")
+        self.assertEqual(NPCServiceOffer.objects.get(kind="anima_ritual").label, "Staff label")
+        self.assertFalse(NPCRole.objects.filter(name__startswith="PLACEHOLDER"))
+        self.assertFalse(ConsequencePool.objects.filter(name="PLACEHOLDER anima ritual lesson"))
+
+    def test_a_teacher_staff_deleted_stays_deleted(self) -> None:
+        """#5640: "A row the owner deletes stays deleted." Her offer went with her."""
+        NPCRole.objects.get(offers__kind="anima_ritual").delete()
+
+        self.press()
+
+        self.assertFalse(NPCRole.objects.filter(name__startswith="PLACEHOLDER"))
+        self.assertFalse(NPCServiceOffer.objects.filter(kind="anima_ritual"))
+        self.assertFalse(AnimaRitualOfferDetails.objects.exists())
 
     def test_a_fill_or_link_waiting_on_a_missing_row_is_listed_blocked_and_skipped(self) -> None:
         page = self.client.get(reverse(PAGE))

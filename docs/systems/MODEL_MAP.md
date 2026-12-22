@@ -68,6 +68,7 @@
   - situation_guides <- gm.ConsequencePoolGuide
   - crit_item_templates <- items.ItemTemplate
   - traps <- room_features.Trap
+  - anima_ritual_offers <- npc_services.AnimaRitualOfferDetails
   - intervention_for_beings <- worship.WorshippedBeing
   - being_answers <- worship.Answer
   - success_beats <- stories.Beat
@@ -8966,6 +8967,11 @@
 
 ## world.npc_services
 
+### AnimaRitualOfferDetails
+**Foreign Keys:**
+  - offer -> npc_services.NPCServiceOffer [OneToOne]
+  - consequence_pool -> actions.ConsequencePool [FK]
+
 ### ClueRevealOfferDetails
 **Foreign Keys:**
   - offer -> npc_services.NPCServiceOffer [OneToOne]
@@ -9064,6 +9070,7 @@
   - styling_offer_details <- npc_services.StylingOfferDetails
   - profile_recording_offer_details <- npc_services.ProfileRecordingOfferDetails
   - clue_reveal_offer_details <- npc_services.ClueRevealOfferDetails
+  - anima_ritual_offer_details <- npc_services.AnimaRitualOfferDetails
   - mission_risk_acknowledgements <- missions.MissionRiskAcknowledgement
 
 ### NPCStanding
@@ -9186,6 +9193,7 @@
 - `format_offer_price(price: 'OfferPrice') -> 'str' - The trainer-menu line for ``price``, the same words on the web and in telnet (#4457).`
 - `incur_npc_debt(standing: 'NPCStanding', amount: 'int', *, current_affection: 'int', current_missions_completed: 'int') -> 'NPCStanding' - Add ``amount`` to ``standing.debt`` and re-stamp the repayment baseline.`
 - `mission_pool_count(*, role: 'NPCRole', persona: 'Persona', npc_persona: 'Persona | None') -> 'int' - POOL offer count to surface for ``persona`` at this NPC (#726, #1020).`
+- `npc_would_offer(offer: 'NPCServiceOffer', *, character: 'Character', npc_persona: 'Persona | None') -> 'bool' - Whether an NPC of the offer's role would show it to ``character`` if she spoke to them now.`
 - `outstanding_debt(standing: 'NPCStanding', *, current_affection: 'int', current_missions_completed: 'int', affection_divisor: 'int', mission_divisor: 'int') -> 'int' - Derive-on-read: net ``standing.debt`` against progress since the baseline.`
 - `perform_check_with_modifiers(character: 'ObjectDB', check_type: 'CheckType', target_difficulty: int = 0, extra_modifiers: int = 0, effort_level: str | None = None, fatigue_penalty: int = 0, specialization: 'Specialization | None' = None, *, situation_ctx: 'SituationContext | None' = None, level_override: int | None = None, scene: 'Scene | None' = None, extra_contributions: 'list[ModifierContribution] | None' = None, skip_fashion: bool = False, stat_override: str | int | None = None, extra_traits: 'Sequence[ExtraTraitTerm]' = (), silent: bool = False, outcome_lift: int = 0) -> world.checks.types.CheckResult - Run a check with all character modifiers gathered automatically.`
 - `record_petition_outcome(standing: 'NPCStanding', *, succeeded: 'bool', escalation_threshold: 'int') -> 'bool' - Increment/reset ``consecutive_failed_petitions``; report threshold crossing.`

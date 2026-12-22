@@ -325,7 +325,7 @@ def enter_node(instance: MissionInstance, node: MissionNode) -> None:
     reads a possibly-stale cached ``instance.current_node``.
 
     Finally fast-forwards any durable EXTERNAL_ACT option authored on *node*
-    (#1035) — a THREAD_WOVEN/COVENANT_SWORN beat the contract holder's sheet
+    (#1035) — a durable-act beat the contract holder's sheet
     already satisfies auto-resolves with no player action. Local import: this
     module is the one ``resolve_option``/``enter_node`` live in, and
     ``external_acts`` imports both of those at module scope, so importing it
