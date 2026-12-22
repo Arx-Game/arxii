@@ -74,12 +74,17 @@ def _moment_scope(sheet: CharacterSheet) -> tuple[Scene | None, int | None] | No
 def _raise_moment(
     kindling: Kindling, wanted: int, situation_row: KindlingSituation
 ) -> MomentChange | None:
-    """Raise a stored moment to ``wanted`` when that is higher; it is never lowered.
+    """Raise a stored moment to ``wanted``; it is never lowered.
 
-    The strength and the row that gives the reason change together. Returns the change, or
-    None when nothing changed.
+    The strength and the row that gives the reason change together. A moment as strong as the
+    kindling, asked for by a different row, takes the reason over and counts as a change, so
+    that taking back the earlier one leaves it (#5618). The same row again at the same
+    strength, and any weaker moment, write nothing. Returns the change, or None when nothing
+    changed.
     """
-    if wanted <= kindling.strength:
+    if wanted < kindling.strength or (
+        wanted == kindling.strength and situation_row.pk == kindling.situation_row_id
+    ):
         return None
     change = MomentChange(
         kindling_id=kindling.pk,
@@ -104,8 +109,9 @@ def kindle_moments(
     kindlings live where the character is: the active scene of the location, else the open
     fight. With neither, or with no strength tier written at all, nothing is written. One row
     of source ``MOMENT`` is kept per character, resonance and scope. It is made at the larger
-    of the lowest written rank and the strength asked for, and a later moment raises it when
-    that strength is higher and never lowers it.
+    of the lowest written rank and the strength asked for. A later moment raises it when that
+    strength is higher, takes over its reason when another row asks for the same strength, and
+    never lowers it.
 
     The scope and the rows already there are read once, whatever the number of resonances.
     Returns what changed, and nothing for a resonance left as it was.
@@ -236,8 +242,13 @@ def take_back_moments(changes: Sequence[MomentChange]) -> None:
     """Undo what these moments changed, newest first (#5618).
 
     A kindling is touched only while it still has the strength and the row this change gave
-    it, so a later moment's work stays. A kindling the moment made is deleted; a raised one
-    gets its earlier strength and row back.
+    it, so a later moment's work stays. A kindling the moment made is deleted; a raised or
+    taken-over one gets its earlier strength and row back.
+
+    A moment that changed nothing is not remembered, so it cannot hold the kindling up: a
+    weaker one, or the same row again, that lands between a change and its taking back goes
+    with it. A goal lit at 2, then another moment asking for 1 during the same roll, then a
+    failure, loses the 1.
     """
     for change in reversed(changes):
         kindling = Kindling.objects.filter(pk=change.kindling_id).first()
