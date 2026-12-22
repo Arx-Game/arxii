@@ -237,7 +237,8 @@ def _broadcast_break_celebration(encounter: CombatEncounter, boss: CombatOpponen
 
     Mirrors ``render_combo_finisher_narration``'s contributor-naming style.
     ``broadcast_action_outcome`` reaches both channels, web and telnet (#4640). Everyone
-    sees the wall break; a contributor who only ever added to it unseen is not named (#5618).
+    sees the wall break; only a contributor with a contribution the room could see is named
+    (#5618, ``_break_bar_contributor_labels``).
     """
     from world.combat.interaction_services import (  # noqa: PLC0415
         broadcast_action_outcome,
