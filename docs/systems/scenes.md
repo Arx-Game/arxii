@@ -1459,8 +1459,9 @@ Authorization tiers (first match wins):
 2. The actor's controlling account is a staff user (`account.is_staff`).
 3. The actor's controlling account has `is_owner=True` on a `SceneParticipation` row for
    this scene.
-4. The actor's controlling account has `is_gm=True` on one. This is the rule the web's
-   finish and round-mode endpoints use too (`IsSceneGMOrOwnerOrStaff`).
+4. The actor's controlling account has `is_gm=True` on one. The web's finish endpoint
+   admits the same accounts through `IsSceneGMOrOwnerOrStaff`. Its round-mode endpoint runs
+   `SetRoundModeAction`, which calls this helper.
 
 `actor_owns_scene(actor, scene)` is the first three tiers alone. Truncating the poses
 captured before a scene uses it.
