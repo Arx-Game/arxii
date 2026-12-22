@@ -140,7 +140,7 @@ from world.quirks.constants import QuirkKind
 from world.quirks.factories import QuirkFactory
 from world.quirks.models import TaggedCheck
 from world.scenes.constants import RoundStatus
-from world.scenes.factories import SceneFactory
+from world.scenes.factories import SceneFactory, SceneGMParticipationFactory
 from world.scenes.models import Persona, Scene
 from world.scenes.tests.cast_test_helpers import (
     grant_technique,
@@ -1268,3 +1268,107 @@ class StrivingKindles(PrimalMomentsScenario):
         self.assertIn("You dig deep.", told)
         self.assertEqual(self.kindled(self.finder), {"Firma": DUG_DEEP})
         self.assertEqual(self.kindled(self.watcher), {})
+
+
+class TheGMsReveal(PrimalMomentsScenario):
+    """A GM reveals something big and kindles a resonance for everyone here at once.
+
+    Ysmay GMs the scene and has Medita too. Ansel and Brida have it, Isolde and Corvin do not,
+    and Wren has it elsewhere. Fury is held by nobody here.
+    """
+
+    gm_pk: int
+    away_pk: int
+
+    REPLY = "Medita is kindled, {}, for everyone here who has it in their aura."
+    BY_GM = "The GM has kindled it"
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        room = ObjectDB.objects.get(pk=cls.room_pk)
+        gm = cls.make_player("Ysmay", room=room)
+        SceneGMParticipationFactory(
+            scene=Scene.objects.get(pk=cls.scene_pk), account=cls.account_of(gm)
+        )
+        away = cls.make_player("Wren", room=cls.make_room("The Yard"))
+        medita = Resonance.objects.get(pk=cls.medita_pk)
+        for holder in (gm, away):
+            CharacterResonanceFactory(character_sheet=holder.sheet_data, resonance=medita)
+        ResonanceFactory(name="Fury")
+        cls.gm_pk = gm.pk
+        cls.away_pk = away.pk
+        flush_cache()
+
+    @property
+    def gm(self) -> ObjectDB:
+        return ObjectDB.objects.get(pk=self.gm_pk)
+
+    @property
+    def away(self) -> ObjectDB:
+        return ObjectDB.objects.get(pk=self.away_pk)
+
+    def assertRoomKindled(self, word: str) -> None:  # noqa: N802 - unittest style
+        for character in (self.watcher, self.second):
+            self.assertEqual(
+                self.kindled(character), {"Medita": (word, [self.BY_GM])}, character.key
+            )
+        for character in (self.finder, self.guest, self.gm, self.away):
+            self.assertEqual(self.kindled(character), {}, character.key)
+
+    def test_the_form_kindles_everyone_here_who_has_it(self) -> None:
+        listed = self.web(self.gm, "gm_list_kindling")
+        self.assertEqual(
+            listed.detail.data["resonances"], [{"id": self.medita_pk, "name": "Medita"}]
+        )
+
+        done = self.web(self.gm, "stage_kindle", resonance=str(self.medita_pk), strength="2")
+
+        self.assertEqual(done.detail.message, self.REPLY.format("strong"))
+        self.assertRoomKindled("Strong")
+        again = self.web(self.gm, "gm_list_kindling")
+        self.assertEqual(again.detail.data["kindled"], [])
+
+    def test_the_typed_line_kindles_everyone_here_who_has_it(self) -> None:
+        told = self.told(self.gm, "stage kindle here=Medita:Strong")
+
+        self.assertIn(self.REPLY.format("strong"), told)
+        self.assertRoomKindled("Strong")
+
+    def test_a_stronger_kindling_stays_and_one_character_can_still_be_lowered(self) -> None:
+        self.told(self.gm, "stage kindle Ansel=Medita:Blazing")
+
+        self.told(self.gm, "stage kindle here=Medita:Faint")
+
+        self.assertEqual(self.kindled(self.watcher), {"Medita": ("Blazing", [self.BY_GM])})
+        self.assertEqual(self.kindled(self.second), {"Medita": ("Faint", [self.BY_GM])})
+
+        told = self.told(self.gm, "stage kindle Ansel=Medita:Faint")
+
+        self.assertIn("Ansel's Medita is kindled, faint, for this scene.", told)
+        self.assertEqual(self.kindled(self.watcher), {"Medita": ("Faint", [self.BY_GM])})
+
+    def test_nobody_here_holding_it_is_refused_as_for_one_character(self) -> None:
+        told = self.told(self.gm, "stage kindle here=Fury")
+
+        self.assertIn("'Fury' not found.", told)
+        self.assertNobodyKindled()
+
+    def test_a_player_who_is_not_the_gm_learns_nothing_about_who_holds_what(self) -> None:
+        """Medita is held here and Fury is not; both are refused with the same line."""
+        for line in (
+            "stage kindle here=Medita",
+            "stage kindle here=Fury",
+            "stage kindle Ansel=Medita",
+            "stage kindle Ansel=Fury",
+        ):
+            told = self.told(self.guest, line)
+            self.assertIn("You are not able to do that.", told, line)
+            self.assertNotIn("not found", told, line)
+        for kwargs in ({}, {"target_id": self.watcher_pk}):
+            listed = self.web(self.guest, "gm_list_kindling", **kwargs)
+            done = self.web(self.guest, "stage_kindle", resonance=str(self.medita_pk), **kwargs)
+            for refused in (listed, done):
+                self.assertFalse(refused.detail.success)
+                self.assertEqual(refused.detail.message, "You are not able to do that.")
+        self.assertNobodyKindled()
