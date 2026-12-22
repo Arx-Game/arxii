@@ -11,6 +11,7 @@ from world.combat.types import CombatTechniqueResult
 
 if TYPE_CHECKING:
     from world.magic.models import Technique
+    from world.magic.services.cast_observation import CastAudience
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +21,8 @@ def _maybe_create_weakness_selection_for_cast(
     combat_result: CombatTechniqueResult,
     technique: Technique,
     target_opponent: CombatOpponent | None,
+    *,
+    audience: CastAudience,
 ) -> None:
     """Fire the #2665 weakness-reading rider after a successful combat cast.
 
@@ -40,6 +43,7 @@ def _maybe_create_weakness_selection_for_cast(
             technique=technique,
             resolution_participant=participant,
             target_opponent=target_opponent,
+            audience=audience,
         )
     except Exception:
         logger.exception(

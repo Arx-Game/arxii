@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from world.combat.models import CombatOpponent, CombatParticipant, PendingSelection
     from world.covenants.models import CovenantRole, WeaknessPoolEntry
     from world.magic.models import Technique
+    from world.magic.services.cast_observation import CastAudience
 
 
 def maybe_create_weakness_selection(
@@ -33,6 +34,8 @@ def maybe_create_weakness_selection(
     technique: Technique,
     resolution_participant: CombatParticipant,
     target_opponent: CombatOpponent | None,
+    *,
+    audience: CastAudience | None = None,
 ) -> bool:
     """Maybe fire the weakness-reading rider for a resolved combat technique cast.
 
@@ -53,6 +56,9 @@ def maybe_create_weakness_selection(
     ``WeaknessPoolEntry`` rows as options (option id = the entry's
     natural-key ``name``), stamps ``weakness_reading_used=True``,
     announces the reading to the player, and returns True.
+
+    ``audience`` is who perceived the cast. The announcement names the caster, so for a
+    concealed cast it reaches ``audience.full`` alone (#5618).
     """
     from world.combat.constants import OpponentTier  # noqa: PLC0415
     from world.magic.constants import TechniqueFunction  # noqa: PLC0415
@@ -85,6 +91,7 @@ def maybe_create_weakness_selection(
         participant=resolution_participant,
         opponent=target_opponent,
         entries=entries,
+        audience=audience,
     )
 
     resolution_participant.weakness_reading_used = True
@@ -129,6 +136,7 @@ def _create_selection(
     participant: CombatParticipant,
     opponent: CombatOpponent,
     entries: list,
+    audience: CastAudience | None,
 ) -> None:
     """Create a PendingSelection with the pool entries as options."""
     from django.contrib.contenttypes.models import ContentType  # noqa: PLC0415
@@ -149,7 +157,9 @@ def _create_selection(
         source_object_id=opponent.pk,
         target_opponent=opponent,
     )
-    _announce_reading(caster_sheet=caster_sheet, opponent=opponent, entries=entries)
+    _announce_reading(
+        caster_sheet=caster_sheet, opponent=opponent, entries=entries, audience=audience
+    )
 
 
 def _announce_reading(
@@ -157,9 +167,14 @@ def _announce_reading(
     caster_sheet: CharacterSheet,
     opponent: CombatOpponent,
     entries: list,
+    audience: CastAudience | None,
 ) -> None:
-    """Announce the reading to the player (web + telnet)."""
+    """Announce the reading to the player (web + telnet).
+
+    A concealed cast's ``audience.full`` alone reads it (#5618).
+    """
     from world.combat.interaction_services import broadcast_action_outcome  # noqa: PLC0415
+    from world.magic.services.cast_observation import attributed_only  # noqa: PLC0415
 
     caster_name = _character_name(caster_sheet)
     boss_name = opponent.name
@@ -169,7 +184,9 @@ def _announce_reading(
         f"Choose a weakness to actualize:\n{option_list}"
     )
     encounter = opponent.encounter
-    broadcast_action_outcome(encounter=encounter, narration=narration)
+    broadcast_action_outcome(
+        encounter=encounter, narration=narration, audience=attributed_only(audience)
+    )
 
 
 def _character_name(sheet: CharacterSheet) -> str:

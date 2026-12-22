@@ -27,12 +27,15 @@ if TYPE_CHECKING:
     from world.combat.models import CombatParticipant
     from world.covenants.models import CovenantRole, InsightTableEntry
     from world.magic.models import Technique
+    from world.magic.services.cast_observation import CastAudience
 
 
 def maybe_produce_insight(
     caster_sheet: CharacterSheet,
     technique: Technique,
     resolution_participant: CombatParticipant,
+    *,
+    audience: CastAudience | None = None,
 ) -> bool:
     """Maybe fire the Insight rider for a resolved combat technique cast.
 
@@ -49,6 +52,9 @@ def maybe_produce_insight(
     On success: draws a weighted-random active entry, applies its condition
     to the resolved target(s), announces the entry's prose on both channels,
     stamps ``resolution_participant.insight_used = True``, and returns True.
+
+    ``audience`` is who perceived the cast. The announcement names the caster, so for a
+    concealed cast it reaches ``audience.full`` alone (#5618).
     """
     from world.magic.constants import TechniqueFunction  # noqa: PLC0415
     from world.magic.services.technique_functions import functions_of  # noqa: PLC0415
@@ -66,7 +72,9 @@ def maybe_produce_insight(
     if entry is None:
         return False
 
-    _apply_insight(entry, caster_sheet=caster_sheet, participant=resolution_participant)
+    _apply_insight(
+        entry, caster_sheet=caster_sheet, participant=resolution_participant, audience=audience
+    )
 
     resolution_participant.insight_used = True
     resolution_participant.save(update_fields=["insight_used"])
@@ -141,6 +149,7 @@ def _apply_insight(
     *,
     caster_sheet: CharacterSheet,
     participant: CombatParticipant,
+    audience: CastAudience | None,
 ) -> None:
     """Apply the entry's condition to every resolved target, then announce."""
     from world.conditions.services import apply_condition  # noqa: PLC0415
@@ -153,7 +162,13 @@ def _apply_insight(
             condition=entry.condition,
             source_character=caster_character,
         )
-    _announce_insight(entry, caster_sheet=caster_sheet, targets=targets, participant=participant)
+    _announce_insight(
+        entry,
+        caster_sheet=caster_sheet,
+        targets=targets,
+        participant=participant,
+        audience=audience,
+    )
 
 
 def _announce_insight(
@@ -162,13 +177,15 @@ def _announce_insight(
     caster_sheet: CharacterSheet,
     targets: list[CombatParticipant],
     participant: CombatParticipant,
+    audience: CastAudience | None,
 ) -> None:
     """Announce the fired entry's prose on BOTH the web and telnet channels.
 
     ``broadcast_action_outcome`` pushes the web payload and the telnet line both
-    (#4640).
+    (#4640). A concealed cast's ``audience.full`` alone reads it (#5618).
     """
     from world.combat.interaction_services import broadcast_action_outcome  # noqa: PLC0415
+    from world.magic.services.cast_observation import attributed_only  # noqa: PLC0415
 
     caster_name = _character_name(caster_sheet)
     if len(targets) == 1:
@@ -178,4 +195,6 @@ def _announce_insight(
     narration = entry.prose.format(caster=caster_name, target=target_name)
 
     encounter = participant.encounter
-    broadcast_action_outcome(encounter=encounter, narration=narration)
+    broadcast_action_outcome(
+        encounter=encounter, narration=narration, audience=attributed_only(audience)
+    )

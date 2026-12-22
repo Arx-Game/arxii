@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from world.combat.models import CombatOpponent, CombatParticipant, CombatRoundAction
-from world.combat.services.techniques.cast_audience import _resolve_combat_cast_audience
 from world.combat.types import ActionOutcome, CombatTechniqueResult, OpponentDamageResult
 
 if TYPE_CHECKING:
@@ -49,11 +48,12 @@ def _record_and_broadcast_pc_action(  # noqa: PLR0913
     target: CombatOpponent | None,
     outcome: ActionOutcome,
     combat_result: CombatTechniqueResult | None,
-) -> CastAudience:
+    audience: CastAudience,
+) -> None:
     """Record the ACTION-mode Interaction and broadcast the outcome narration.
 
-    Returns who perceived the action. Resolving that rolls for each observer, so anything
-    else this action posts takes it from here (#5618).
+    ``audience`` is who perceived the action. Resolving that rolls for each observer, so the
+    caller resolves it once and hands the same one to everything this action posts (#5618).
     """
     from world.combat.interaction_services import (  # noqa: PLC0415
         broadcast_action_outcome,
@@ -68,8 +68,6 @@ def _record_and_broadcast_pc_action(  # noqa: PLR0913
     from world.combat.services.techniques.kindled_deed import _technique_check  # noqa: PLC0415
     from world.mechanics.reactions import tell_recorded_rolls_to_non_web  # noqa: PLC0415
     from world.scenes.interaction_services import push_interaction  # noqa: PLC0415
-
-    audience = _resolve_combat_cast_audience(participant, technique)
 
     # #3787 Task 5 - who this action was about. focused_ally_target's persona
     # when the declared target was an ally; None for an NPC opponent target (no
@@ -178,4 +176,3 @@ def _record_and_broadcast_pc_action(  # noqa: PLR0913
         location=participant.encounter.room,
         scene=participant.encounter.scene,
     )
-    return audience

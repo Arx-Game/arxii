@@ -24,6 +24,7 @@ from world.combat.services.declarations.rally import _resolve_rally, rally_survi
 from world.combat.services.npc.windup import _apply_windup_interception_rider
 from world.combat.services.rounds.maneuvers import _STANDALONE_MANEUVER_RESOLVERS
 from world.combat.services.techniques.allegiance_break import _attempt_allegiance_breaks_for_action
+from world.combat.services.techniques.cast_audience import _resolve_combat_cast_audience
 from world.combat.services.techniques.entrance_moment import _maybe_suggest_entrance_dramatic_moment
 from world.combat.services.techniques.insight import _maybe_produce_insight_for_cast
 from world.combat.services.techniques.intensity import cast_missed, record_miss_intensity
@@ -50,6 +51,7 @@ if TYPE_CHECKING:
     from world.combat.models import CombatOpponent
     from world.combat.types import CombatTechniqueResolution
     from world.magic.models import Technique
+    from world.magic.services.cast_observation import CastAudience
     from world.magic.types.magic_skills import CastCheck
     from world.quirks.types import OpenedCheckContext
 
@@ -337,12 +339,13 @@ def _record_cast_aftermath(  # noqa: PLR0913 - one cast's result and what it fee
     combat_result: CombatTechniqueResult,
     cast_check: CastCheck | None,
     outcome: ActionOutcome,
+    audience: CastAudience,
 ) -> None:
     """Put a cast that went off into ``outcome`` and feed what it earned or revealed.
 
     The damage it dealt and the opponent it critically hit go into ``outcome``. A miss, the
     deed's award, an entrance's dramatic moment, an insight and a weakness selection follow
-    in that order.
+    in that order. ``audience`` is who perceived the cast, for the two that announce.
     """
     outcome.damage_results.extend(combat_result.damage_results)
     if target is not None and cast_was_critical(combat_result):
@@ -351,8 +354,10 @@ def _record_cast_aftermath(  # noqa: PLR0913 - one cast's result and what it fee
     award_for_technique_cast(participant, action, combat_result, cast_check)
     if action.from_entrance:
         _maybe_suggest_entrance_dramatic_moment(participant, combat_result)
-    _maybe_produce_insight_for_cast(participant, combat_result, technique)
-    _maybe_create_weakness_selection_for_cast(participant, combat_result, technique, target)
+    _maybe_produce_insight_for_cast(participant, combat_result, technique, audience=audience)
+    _maybe_create_weakness_selection_for_cast(
+        participant, combat_result, technique, target, audience=audience
+    )
 
 
 def resolve_pc_technique(
@@ -392,6 +397,7 @@ def resolve_pc_technique(
     combat_result: CombatTechniqueResult | None = None
     # #5381: the player's check context for this action, opened just before its roll.
     opened_context: OpenedCheckContext | None = None
+    cast_check: CastCheck | None = None
 
     # Combo-upgraded actions still run the magic pipeline (the contributor's
     # own technique resolves normally), AND get the combo rider appended.
@@ -432,8 +438,20 @@ def resolve_pc_technique(
             _release_action_check_context(opened_context)
             _broadcast_cast_stopped(participant, action, technique, combat_result)
             return outcome
+
+    # Who perceived this action. Noticing is rolled for each observer, so it is resolved once
+    # and everything the action posts takes it from here (#5618).
+    audience = _resolve_combat_cast_audience(participant, technique)
+    if run_pipeline:
         _record_cast_aftermath(
-            participant, action, technique, target, combat_result, cast_check, outcome
+            participant,
+            action,
+            technique,
+            target,
+            combat_result,
+            cast_check,
+            outcome,
+            audience,
         )
 
     # Combo rider: appended in addition to the pipeline result when the
@@ -462,13 +480,14 @@ def resolve_pc_technique(
         action.effort_level,
     )
 
-    audience = _record_and_broadcast_pc_action(
+    _record_and_broadcast_pc_action(
         participant=participant,
         action=action,
         technique=technique,
         target=target,
         outcome=outcome,
         combat_result=combat_result,
+        audience=audience,
     )
     # #5381: after the log row exists, so the tagged check points at it and at its roll.
     _settle_action_check_context(opened_context, action, combat_result)

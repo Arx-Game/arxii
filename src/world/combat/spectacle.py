@@ -8,7 +8,6 @@ spectacle line posts after commit.
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from django.db import transaction
@@ -394,11 +393,9 @@ def deliver_spectacle(
     display with no cast, posts to the room.
     """
     from world.combat.interaction_services import broadcast_action_outcome  # noqa: PLC0415
+    from world.magic.services.cast_observation import attributed_only  # noqa: PLC0415
 
-    # No line at all for those who could not attribute the cast: the cast's own
-    # unattributed line has already told them what happened.
-    if audience is not None and audience.concealed:
-        audience = replace(audience, vague=[], effect_only=[])
+    audience = attributed_only(audience)
 
     def _post() -> None:
         for line in result.lines:

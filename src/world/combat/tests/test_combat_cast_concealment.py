@@ -11,27 +11,49 @@ failure in this file points at combat's wiring rather than at detection.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from django.test import TestCase, tag
 from evennia.objects.models import ObjectDB
 
+from actions.factories import ActionTemplateFactory
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
-from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
+from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
+from world.combat.constants import ActionCategory, OpponentTier
+from world.combat.factories import (
+    CombatEncounterFactory,
+    CombatParticipantFactory,
+    CreatureTemplateFactory,
+)
 from world.combat.interaction_services import (
     broadcast_action_outcome,
     create_action_interaction,
     render_unattributed_action_narration,
 )
+from world.combat.models import CombatRoundAction
+from world.combat.services import resolve_round
+from world.combat.test_helpers import make_fight, seed_damage_levels
 from world.combat.types import OpponentDamageResult
+from world.covenants.constants import InsightTargetKind
+from world.covenants.factories import (
+    CharacterCovenantRoleFactory,
+    CovenantRoleFactory,
+    InsightTableEntryFactory,
+    WeaknessPoolEntryFactory,
+)
 from world.covenants.perks.constants import Situation
-from world.magic.constants import TechniqueReach
+from world.magic.constants import TechniqueFunction, TechniqueReach
 from world.magic.factories import (
     CharacterResonanceFactory,
+    EffectTypeFactory,
     KindledStrengthTierFactory,
     KindlingSituationFactory,
     ResonanceFactory,
     TechniqueFactory,
+    TechniqueFunctionTagFactory,
     ensure_canonical_affinities,
 )
 from world.magic.models import Kindling
@@ -283,6 +305,131 @@ class HiddenCastNoticingRollTests(TestCase):
         self.assertEqual(
             list(Kindling.objects.filter(character_sheet=observer.character_sheet)), []
         )
+
+
+class HiddenFindAnnouncementTests(TestCase):
+    """What a hidden cast finds out is told to those who saw the caster (#5618)."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        seed_damage_levels()
+
+    def _cast_unseen(self, **role_flags):
+        """Resolve a hidden reading cast under a vow with ``role_flags``; what each tier read."""
+        room = ObjectDBFactory(db_key="The Pit", db_typeclass_path="typeclasses.rooms.Room")
+        template = CreatureTemplateFactory(tier=OpponentTier.BOSS)
+        WeaknessPoolEntryFactory(creature_template=template)
+        InsightTableEntryFactory(
+            target_kind=InsightTargetKind.SELF, prose="{caster} shares a vision with {target}!"
+        )
+        fight = make_fight(
+            scene=SceneFactory(),
+            room=room,
+            pc_anima=20,
+            opponent_fields={
+                "tier": OpponentTier.BOSS,
+                "creature_template": template,
+                "health": 500,
+                "max_health": 500,
+                "name": "bandit",
+            },
+        )
+        caster = fight.sheet
+        CharacterCovenantRoleFactory(
+            character_sheet=caster,
+            covenant_role=CovenantRoleFactory(**role_flags),
+            engaged=True,
+        )
+        technique = TechniqueFactory(
+            effect_type=EffectTypeFactory(name="Attack", base_power=20),
+            action_template=ActionTemplateFactory(check_type=CheckTypeFactory()),
+        )
+        TechniqueFunctionTagFactory(technique=technique, function=TechniqueFunction.PERCEPTION)
+        CombatRoundAction.objects.create(
+            participant=fight.participant,
+            round_number=1,
+            focused_category=ActionCategory.PHYSICAL,
+            focused_action=technique,
+            focused_opponent_target=fight.opponent,
+        )
+
+        told: dict[str, list] = {}
+        personas = {}
+        for tier in ("full", "vague", "effect_only"):
+            sheet = CharacterSheetFactory()
+            personas[tier] = sheet.primary_persona
+            # The identity-map instance the delivery reads.
+            character = ObjectDB.objects.get(pk=sheet.pk)
+            character.location = room
+            character.save()
+            told[tier] = []
+            telnet = SimpleNamespace(protocol_key="telnet")
+            for patcher in (
+                patch.object(character.sessions, "all", return_value=[telnet]),
+                patch.object(
+                    character, "msg", lambda *a, _tier=tier, **kw: told[_tier].append((a, kw))
+                ),
+            ):
+                patcher.start()
+                self.addCleanup(patcher.stop)
+        # The double stands in for the dice: who noticed the cast.
+        audience = CastAudience(
+            concealed=True,
+            full=[caster.primary_persona, personas["full"]],
+            vague=[personas["vague"]],
+            effect_only=[personas["effect_only"]],
+        )
+
+        with patch(_AUDIENCE_TARGET, return_value=audience) as noticing:
+            resolve_round(
+                fight.encounter,
+                offense_check_fn=lambda *_a, **_kw: make_check_result(
+                    2, check_type=CheckTypeFactory()
+                ),
+            )
+
+        # Noticing is rolled for each observer, so the action asks once.
+        noticing.assert_called_once()
+
+        def read(tier: str) -> str:
+            lines = []
+            for args, kwargs in told[tier]:
+                lines.extend(str(arg) for arg in args)
+                if "interaction" in kwargs:
+                    lines.append(kwargs["interaction"][1]["content"])
+            return "\n".join(lines)
+
+        return caster.primary_persona.name, {tier: read(tier) for tier in told}
+
+    @tag("regression")
+    def test_an_insight_from_a_hidden_cast_names_nobody_to_those_who_missed_the_caster(
+        self,
+    ) -> None:
+        """Regression for #5618.
+
+        The Insight line names the caster, so it may reach only those who saw who cast.
+        """
+        name, read = self._cast_unseen(grants_insight=True)
+
+        self.assertIn(f"{name} shares a vision with", read["full"])
+        for tier in ("vague", "effect_only"):
+            self.assertNotIn("shares a vision", read[tier], tier)
+            self.assertNotIn(name, read[tier], tier)
+
+    @tag("regression")
+    def test_a_weakness_read_by_a_hidden_cast_names_nobody_to_those_who_missed_the_caster(
+        self,
+    ) -> None:
+        """Regression for #5618.
+
+        The reading line names the caster, so it may reach only those who saw who cast.
+        """
+        name, read = self._cast_unseen(reveals_weakness=True)
+
+        self.assertIn(f"{name} reads bandit", read["full"])
+        for tier in ("vague", "effect_only"):
+            self.assertNotIn("finding cracks", read[tier], tier)
+            self.assertNotIn(name, read[tier], tier)
 
 
 class BroadcastActionOutcomeAudienceTests(TestCase):

@@ -25,7 +25,7 @@ could perceive today.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import logging
 from typing import TYPE_CHECKING
 
@@ -70,6 +70,18 @@ class CastAudience:
     full: list[Persona]
     vague: list[Persona]
     effect_only: list[Persona]
+
+
+def attributed_only(audience: CastAudience | None) -> CastAudience | None:
+    """``audience`` for a line that names the caster: a concealed cast's reaches ``full`` alone.
+
+    For a line that rides a cast and says who did it. Those who could not attribute the cast get
+    nothing; its own unattributed line has already told them what happened. ``None`` stays
+    ``None``: there was no cast, so the line is the room's.
+    """
+    if audience is None or not audience.concealed:
+        return audience
+    return replace(audience, vague=[], effect_only=[])
 
 
 def conceal_action_interaction(action_interaction: Interaction, audience: CastAudience) -> None:
