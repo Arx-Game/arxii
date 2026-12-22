@@ -164,10 +164,14 @@ from world.seeds.investigation_checks import seed_investigation_check_content
 from world.seeds.social_checks import seed_social_check_content
 from world.skills.factories import CharacterSpecializationValueFactory
 from world.skills.models import Specialization
+from world.societies.constants import RenownRisk
 from world.societies.factories import SocietyFactory
+from world.societies.models import LegendContribution
 from world.standoffs.factories import CreatureDriveFactory
 from world.standoffs.models import StandoffConfig
 from world.standoffs.services.state import open_standoff
+from world.stories.factories import BeatFactory
+from world.stories.models import StakeContractActivation
 from world.traits.factories import (
     CheckOutcomeFactory,
     CheckSystemSetupFactory,
@@ -201,6 +205,7 @@ CONDITION_FOUND = {"Medita": ("Strong", ["Your Medita is kindled by an insight"]
 FACE_NAMED = {"Medita": ("Strong", ["Your Medita is kindled by an insight"])}
 CLUE_FOUND = {"Medita": ("Strong", ["Your Medita is kindled by an insight"])}
 SECRET_LEARNED = {"Medita": ("Strong", ["Your Medita is kindled by an insight"])}
+LONG_ODDS = {"Audax": ("Faint", ["Your Audax is kindled by daring"])}
 
 
 class PrimalMomentsScenario(JourneyCase):
@@ -401,7 +406,11 @@ class RevelationKindles(PrimalMomentsScenario):
         self.assertEqual(self.kindled(self.finder), {})
         self.assertEqual(self.kindled(self.guest), {})
 
-    def test_a_weakness_found_unseen_kindles_only_those_who_saw_the_caster(self) -> None:
+    def test_what_an_unseen_cast_finds_kindles_only_those_who_saw_the_caster(self) -> None:
+        InsightTableEntryFactory(
+            target_kind=InsightTargetKind.SELF, prose="{caster} shares a vision with {target}!"
+        )
+        self.watch(self.watcher)
         # The double stands in for the dice: who noticed the cast.
         audience = CastAudience(
             concealed=True,
@@ -418,8 +427,10 @@ class RevelationKindles(PrimalMomentsScenario):
             autospec=True,
             return_value=audience,
         ):
-            self.cast_a_reading(reveals_weakness=True)
+            self.cast_a_reading(reveals_weakness=True, grants_insight=True)
 
+        self.assertShownRow(self.watcher, "finding cracks")
+        self.assertShownRow(self.watcher, "shares a vision with")
         self.assertEqual(self.kindled(self.watcher), WEAKNESS_FOUND)
         self.assertEqual(self.kindled(self.second), {})
 
@@ -550,12 +561,14 @@ class RevelationKindles(PrimalMomentsScenario):
         self.assertIn("Corvin is not wholly their own.", again)
         self.assertEqual(self.kindled(self.finder), {})
 
-    def name_the_mask(self, viewer: ObjectDB, success_level: int) -> tuple[bool, str]:
+    def name_the_mask(self, viewer: ObjectDB, success_level: int, **guess: str) -> tuple[bool, str]:
         """``viewer`` studies the mask for who is under it, from the web persona menu."""
         outcome = CheckOutcomeFactory(name=f"<naming {success_level}>", success_level=success_level)
         mask = Persona.objects.get(name="Grey Fox")
         with force_every_check_outcome(outcome), self.captureOnCommitCallbacks(execute=True):
-            result = self.web(viewer, "study", target_persona_id=mask.pk, purpose="identity")
+            result = self.web(
+                viewer, "study", target_persona_id=mask.pk, purpose="identity", **guess
+            )
         return result.detail.success, result.detail.message
 
     def test_a_wrong_name_and_a_right_one_kindle_alike(self) -> None:
@@ -572,6 +585,27 @@ class RevelationKindles(PrimalMomentsScenario):
         self.assertEqual(self.kindled(self.watcher), FACE_NAMED)
         self.assertEqual(self.kindled(self.second), FACE_NAMED)
         self.assertEqual(self.kindled(self.finder), {})
+
+        # Neither name kindles again: she knows the one, and the other is not given twice.
+        for kindling in Kindling.objects.all():
+            kindling.delete()
+        self.assertEqual(self.name_the_mask(self.watcher, 5)[1], "You already know this face.")
+        self.assertEqual(
+            self.name_the_mask(self.second, -3)[1], "You can't place who is underneath."
+        )
+        self.assertNobodyKindled()
+
+    def test_a_name_worked_out_on_a_later_study_kindles(self) -> None:
+        self.told(self.guest, "persona mask Grey Fox")
+        _flag, unsure = self.name_the_mask(self.watcher, -1)
+        self.assertEqual(unsure, "You can't place who is underneath.")
+        self.assertNobodyKindled()
+
+        _flag, named = self.name_the_mask(self.watcher, -1, guess="Corvin")
+
+        self.assertEqual(named, "That is Corvin.")
+        self.assertEqual(self.kindled(self.watcher), FACE_NAMED)
+        self.assertEqual(self.kindled(self.second), {})
 
     def test_a_mask_that_gives_no_name_kindles_nobody(self) -> None:
         self.told(self.guest, "persona mask Grey Fox")
@@ -599,24 +633,25 @@ class RevelationKindles(PrimalMomentsScenario):
             detect_difficulty_level=1,
         )
 
-        with force_check_outcome(self.success()):
-            told = self.told(self.finder, "search")
+        told = self.search_at_long_odds(success_level=1)
 
         self.assertIn("You uncover something:", told)
-        self.assertEqual(self.kindled(self.finder), CLUE_FOUND)
+        # Once she finds it the roll is no secret, so its long odds count too.
+        self.assertEqual(self.kindled(self.finder), {**CLUE_FOUND, **LONG_ODDS})
         self.assertEqual(self.kindled(self.watcher), {})
 
     @override_settings(SEED_SAMPLE_CONTENT=True)  # the Search check is sample content
-    def test_someone_hidden_spotted_by_search_kindles_nobody(self) -> None:
+    def test_someone_hidden_spotted_by_search_is_no_revelation(self) -> None:
         self.give_medita(self.finder)
         self.ready_to_search()
         self.hide_corvin()
 
-        with force_check_outcome(self.success()):
-            self.told(self.finder, "search")
+        self.search_at_long_odds(success_level=1)
 
         self.assertTrue(can_perceive(self.finder, self.guest))
-        self.assertNobodyKindled()
+        # Her Medita is not reached; the long odds of the roll that spotted him are.
+        self.assertEqual(self.kindled(self.finder), LONG_ODDS)
+        self.assertEqual(self.kindled(self.watcher), {})
 
     def search_at_long_odds(self, *, success_level: int) -> str:
         """Isolde, whose Audax is kindled by any roll at long odds she sees made, searches."""
@@ -629,8 +664,10 @@ class RevelationKindles(PrimalMomentsScenario):
         )
         CharacterResonanceFactory(character_sheet=self.finder.sheet_data, resonance=audax)
         outcome = CheckOutcomeFactory(name=f"<search {success_level}>", success_level=success_level)
-        with force_every_check_outcome(outcome):
-            return self.told(self.finder, "search")
+        with force_every_check_outcome(outcome) as capture:
+            told = self.told(self.finder, "search")
+        self.assertTrue(capture.calls, "nothing was rolled")
+        return told
 
     def hide_corvin(self) -> None:
         CheckTypeFactory(name="Stealth")
@@ -687,9 +724,20 @@ class RevelationKindles(PrimalMomentsScenario):
 
     @override_settings(SEED_SAMPLE_CONTENT=True)  # the Search check is sample content
     def test_a_search_that_finds_something_counts_as_the_roll_it_was(self) -> None:
-        """Once she finds what was hidden the roll is no secret: its long odds kindle her, and
-        the once-only help it had is used up."""
+        """Once she finds what was hidden the roll is no secret: its long odds kindle her, it
+        counts toward Legend where something is at stake, and its once-only help is used up."""
         self.ready_to_search()
+        beat = BeatFactory()
+        scene = Scene.objects.get(pk=self.scene_pk)
+        scene.running_beat = beat
+        scene.save()
+        StakeContractActivation.objects.create(
+            beat=beat,
+            party_average_level=1,
+            declared_risk=RenownRisk.EXTREME,
+            effective_risk=RenownRisk.EXTREME,
+            is_ready=True,
+        )
         TrapFactory(room_profile=self.room.room_profile)
         steadied = ConditionInstanceFactory(
             target=self.finder,
@@ -706,8 +754,9 @@ class RevelationKindles(PrimalMomentsScenario):
         self.assertIn("You spot a trap:", told)
         self.assertFalse(ConditionInstance.objects.filter(pk=steadied.pk).exists())
         self.assertEqual(
-            self.kindled(self.finder), {"Audax": ("Faint", ["Your Audax is kindled by daring"])}
+            LegendContribution.objects.get().character_sheet_id, self.finder.sheet_data.pk
         )
+        self.assertEqual(self.kindled(self.finder), LONG_ODDS)
 
     def test_clues_that_surface_on_walking_in_kindle_the_one_who_walked_in(self) -> None:
         self.give_medita(self.finder)
@@ -1520,8 +1569,8 @@ class TheGMsReveal(PrimalMomentsScenario):
 
     @tag("regression")
     def test_a_co_owner_reads_nothing_of_a_hidden_characters_aura(self) -> None:
-        """Regression for #5618. The list of resonances for the whole room was read from
-        hidden characters too, so with one hidden there it was that character's aura."""
+        """Regression for #5618. The list for one character answered for someone hidden from
+        the GM who asked, by her id; the new list for the whole room leaves her out as well."""
         SceneOwnerParticipationFactory(
             scene=Scene.objects.get(pk=self.scene_pk), account=self.account_of(self.guest)
         )
@@ -1538,16 +1587,16 @@ class TheGMsReveal(PrimalMomentsScenario):
         )
         self.assertFalse(can_perceive(self.guest, self.second))
 
-        listed = self.web(self.guest, "gm_list_kindling")
+        named = self.web(self.guest, "gm_list_kindling", target_id=self.second_pk)
 
+        self.assertFalse(named.detail.success, named.detail.data)
+        listed = self.web(self.guest, "gm_list_kindling")
         self.assertEqual(
             listed.detail.data["resonances"], [{"id": self.medita_pk, "name": "Medita"}]
         )
         told = self.told(self.guest, "stage kindle here=Fury")
         self.assertIn("'Fury' not found.", told)
         self.assertEqual(told.count("Fury"), 1, told)
-        named = self.web(self.guest, "gm_list_kindling", target_id=self.second_pk)
-        self.assertFalse(named.detail.success, named.detail.data)
         # The kindling still reaches the one the list left out.
         done = self.web(self.guest, "stage_kindle", resonance=str(self.medita_pk), strength="2")
         self.assertEqual(done.detail.message, self.REPLY.format("strong"))

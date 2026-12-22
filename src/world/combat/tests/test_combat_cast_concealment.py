@@ -21,7 +21,7 @@ from actions.factories import ActionTemplateFactory
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
-from world.checks.test_helpers import make_check_result
+from world.checks.test_helpers import force_every_check_outcome, make_check_result
 from world.combat.constants import ActionCategory, OpponentTier
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -78,6 +78,7 @@ from world.scenes.interaction_services import (
 )
 from world.scenes.models import Interaction
 from world.scenes.place_models import InteractionReceiver
+from world.traits.factories import CheckOutcomeFactory
 
 # The module the seam binds the name into, which is what a patch has to target --
 # combat.services does `from ... import resolve_cast_audience` inside the function,
@@ -305,11 +306,13 @@ class HiddenCastNoticingRollTests(TestCase):
         observer = _observer_in_room_with(caster)
         CharacterResonanceFactory(character_sheet=observer.character_sheet, resonance=resonance)
 
-        audience = resolve_cast_audience(
-            caster=caster, technique=TechniqueFactory(reach=TechniqueReach.ANY)
-        )
+        with force_every_check_outcome(CheckOutcomeFactory(success_level=-1)) as capture:
+            audience = resolve_cast_audience(
+                caster=caster, technique=TechniqueFactory(reach=TechniqueReach.ANY)
+            )
 
         self.assertTrue(audience.concealed)
+        self.assertEqual(len(capture.calls), 1)
         self.assertEqual(
             list(Kindling.objects.filter(character_sheet=observer.character_sheet)), []
         )
@@ -489,12 +492,13 @@ class HiddenFindAnnouncementTests(TestCase):
         for tier in ("vague", "effect_only"):
             self.assertNotIn(name, picked[tier], tier)
 
-    def test_picking_a_weakness_an_overt_cast_found_is_read_by_the_room(self) -> None:
-        name, _ = self._cast_unseen(hidden=False, reveals_weakness=True)
+    def test_the_room_reads_what_an_overt_cast_did(self) -> None:
+        name, read = self._cast_unseen(hidden=False, reveals_weakness=True, wind_up=True)
 
         picked = self._pick_weakness()
 
         for tier in ("full", "vague", "effect_only", "caster"):
+            self.assertIn(f"{name}'s strike staggers bandit's wind-up!", read[tier], tier)
             self.assertIn(f"{name} reveals bandit's weakness", picked[tier], tier)
 
     @tag("regression")
@@ -516,12 +520,6 @@ class HiddenFindAnnouncementTests(TestCase):
             refetched = self._feed(tier)
             self.assertIn("bandit", refetched, tier)
             self.assertNotIn(name, refetched, tier)
-
-    def test_a_wind_up_staggered_by_an_overt_cast_is_read_by_the_room(self) -> None:
-        name, read = self._cast_unseen(hidden=False, wind_up=True)
-
-        for tier in ("full", "vague", "effect_only", "caster"):
-            self.assertIn(f"{name}'s strike staggers bandit's wind-up!", read[tier], tier)
 
     @tag("regression")
     def test_an_insight_from_a_hidden_cast_names_nobody_to_those_who_missed_the_caster(

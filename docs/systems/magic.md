@@ -3355,7 +3355,7 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
 | "A foe was sized up by a vow" | `combat/consider.py` `consider_opponent`, only the vow's reading and only when first made | the one who looked |
 | "A group was read in a standoff" | `standoffs/services/verbs.py` `standoff_read`, when something is revealed | every active participant |
 | "A hidden condition was found" | `forms/services/study.py` `study_person`, the first read of a named condition in a scene | the one studying |
-| "A masked face was given a name" | the same file, `_study_identity`, first study, a true or a false name | the one studying |
+| "A masked face was given a name" | the same file, `_study_identity`, a true or a false name | the one studying |
 | "A clue was found" | `clues/services.py` `search_room` and `_grant_triggered_clues` (walking in, picking up an item) | the finder |
 | "A secret or a codex entry was learned" | `secrets/gossip.py` `seek_gossip`; `mechanics/effect_handlers.py` `_grant_codex`, when the entry becomes known | the learner |
 | "A great display" | `combat/spectacle.py` `apply_spectacle`; `audere.py` `shake_witnesses` outside a fight | those who saw it: the fight, or the room outside one |

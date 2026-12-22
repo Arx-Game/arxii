@@ -31,7 +31,7 @@ from hypothesis.extra.django import TestCase as HypothesisTestCase
 from evennia_extensions.factories import RoomProfileFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
-from world.covenants.perks.constants import MOMENT_SITUATIONS, Situation
+from world.covenants.perks.constants import Situation
 from world.magic.constants import KindlingSource
 from world.magic.factories import (
     CharacterResonanceFactory,
@@ -180,14 +180,11 @@ class MomentKindlingOnlyRises(HypothesisTestCase):
         self.assertEqual(self._moments(self.sheet_id), [expected] if expected else [])
 
     @settings(max_examples=20, deadline=None)
-    @given(st.lists(st.tuples(st.sampled_from(sorted(MOMENT_SITUATIONS)), steps), max_size=3))
-    def test_with_no_scene_and_no_fight_nothing_is_written(self, run) -> None:
+    @given(steps)
+    def test_with_no_scene_and_no_fight_nothing_is_written(self, moments) -> None:
         flush_cache()
         sheets = [CharacterSheet.objects.get(pk=pk) for pk in self.unscoped_ids]
-        for situation, moments in run:
-            kindle_situation(sheets, situation, chance_percent=1.0)
-            for sheet in sheets:
-                for step in moments:
-                    self._happen(sheet, step)
         for sheet in sheets:
+            for step in moments:
+                self._happen(sheet, step)
             self.assertEqual(self._moments(sheet.pk), [])

@@ -608,7 +608,8 @@ def _study_identity(
 ) -> StudyResult:
     """Who is under the face (#1107): Identify, as a purpose of study, on the one roll.
 
-    A name put to the face on its first study kindles the viewer, true or false (#5618).
+    A name put to the face kindles the viewer, true or false (#5618). It cannot kindle her for
+    the same face twice: a true name is known from then on, and a false one is not given again.
     """
     from world.covenants.perks.constants import Situation  # noqa: PLC0415
     from world.forms.services.identification import (  # noqa: PLC0415
@@ -631,7 +632,7 @@ def _study_identity(
         outcome = attempt_identification(
             viewer_sheet.character, target_sheet.character, guess_name=guess, first_study=first
         )
-        if first and outcome.outcome in named:
+        if outcome.outcome in named:
             kindle_situation([viewer_sheet], Situation.MASKED_FACE_NAMED)
     if first:
         _notice_study(key, target_sheet, kind=StudyKind.IDENTITY, discreet=discreet)

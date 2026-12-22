@@ -379,12 +379,6 @@ class ComboJourneyTests(TestCase):
             self.assertNotIn(finisher, sent[key], key)
             self.assertNotIn(finisher, self._feed(key), key)
 
-    def test_an_overt_finisher_line_reaches_the_room(self) -> None:
-        sent = self._resolve_combo_with_hidden_casters()
-
-        for key, text in sent.items():
-            self.assertIn(f"unleash {self.combo.name}", text, key)
-
     def _break_the_wall(self, *hidden: int) -> tuple[str, str, list[str]]:
         """Break the boss's wall with the combo, the casts of ``hidden`` contributors concealed.
 
@@ -458,9 +452,10 @@ class ComboJourneyTests(TestCase):
             self._feed("saw_none"),
         )
 
-    def test_the_wall_breaking_line_names_every_open_contributor(self) -> None:
-        line, _feed, names = self._break_the_wall()
+    def test_the_room_reads_who_did_it_when_nobody_hid(self) -> None:
+        line, feed, names = self._break_the_wall()
 
+        self.assertIn(f"unleash {self.combo.name}", feed)
         self.assertIn(" broke through!", line)
         for name in names:
             self.assertIn(name, line)
