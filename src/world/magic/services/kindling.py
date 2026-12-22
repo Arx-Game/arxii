@@ -38,7 +38,7 @@ from django.db.models.expressions import ExpressionWrapper
 
 from actions.constants import ActionCategory
 from world.checks.outcome_tiers import nearest_tier_row
-from world.covenants.perks.constants import Situation
+from world.covenants.perks.constants import MOMENT_KINDLED_BY, Situation
 from world.covenants.perks.context import SituationContext, SituationParams
 from world.covenants.perks.services import SituationCheck
 from world.magic.constants import (
@@ -900,9 +900,11 @@ def _live_reason(kindling: Kindling, viewer: CharacterSheet) -> str:
     if kindling.source == KindlingSource.MOMENT:
         # The row is null for a kindling older than the column, or one staff deleted.
         row = kindling.situation_row
-        if row is None:
-            return "A clear moment"
-        return row.reason_text or row.get_situation_display()
+        if row is not None and row.reason_text:
+            return row.reason_text
+        what = MOMENT_KINDLED_BY.get(row.situation) if row is not None else None
+        kindled = f"Your {kindling.resonance.name} is kindled"
+        return f"{kindled} by {what}" if what else kindled
     return "The GM has kindled it"
 
 

@@ -1307,7 +1307,7 @@ class ARollAtLongOddsKindlesTheResonanceItReaches(_Attested):
         # Staff delete the row while the kindling is live: the panel still answers (#5618).
         KindlingSituation.objects.get(resonance=self.fury).delete()
 
-        self.assertEqual(self.kindled(self.daven)["Fury"]["reasons"], ["A clear moment"])
+        self.assertEqual(self.kindled(self.daven)["Fury"]["reasons"], ["Your Fury is kindled"])
 
 
 MOOD_CHOICES = "/api/magic/mood-choices/"

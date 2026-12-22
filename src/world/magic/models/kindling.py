@@ -103,8 +103,8 @@ class KindlingSituation(SituationRequirementMixin, SharedMemoryModel):
         blank=True,
         help_text=(
             "The reason a player reads. Blank builds it from the row: the anchor's name, "
-            "the condition's name, or the theme's player text. On a moment row, blank shows "
-            "the situation's name."
+            "the condition's name, or the theme's player text. On a moment row, blank says what "
+            "kindled the resonance, such as an insight or a spectacle."
         ),
     )
 

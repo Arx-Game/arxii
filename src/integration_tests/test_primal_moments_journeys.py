@@ -8,8 +8,8 @@ Isolde (who finds things), Ansel, Brida and Corvin stand in The Lantern in one l
 Ansel and Brida have Medita in their aura; Isolde and Corvin do not, and a test that needs
 Isolde kindled gives her Medita first. Medita has one row for each of the eight kinds of
 revelation, at the starting strengths of the design (1 for a foe sized up, 2 for the others),
-reached as "Faint" and "Strong". The rows have no words of their own, so the panel says the
-moment's name.
+reached as "Faint" and "Strong". The rows have no words of their own, so the panel names the
+feeling: "Your Medita is kindled by an insight", whichever find it was.
 
 The spectacle journeys add Vola, with one row for each of the six kinds of spectacle (1 for
 someone sent flying, 2 for the others; a critical success counts at 10 percent or less).
@@ -182,14 +182,14 @@ REVELATIONS = {
     Situation.SECRET_LEARNED: 2,
 }
 
-WEAKNESS_FOUND = {"Medita": ("Strong", ["An enemy's weakness was found"])}
-INSIGHT_CAME = {"Medita": ("Strong", ["An Insight came in a fight"])}
-FOE_SIZED_UP = {"Medita": ("Faint", ["A foe was sized up by a vow"])}
-GROUP_READ = {"Medita": ("Strong", ["A group was read in a standoff"])}
-CONDITION_FOUND = {"Medita": ("Strong", ["A hidden condition was found"])}
-FACE_NAMED = {"Medita": ("Strong", ["A masked face was given a name"])}
-CLUE_FOUND = {"Medita": ("Strong", ["A clue was found"])}
-SECRET_LEARNED = {"Medita": ("Strong", ["A secret or a codex entry was learned"])}
+WEAKNESS_FOUND = {"Medita": ("Strong", ["Your Medita is kindled by an insight"])}
+INSIGHT_CAME = {"Medita": ("Strong", ["Your Medita is kindled by an insight"])}
+FOE_SIZED_UP = {"Medita": ("Faint", ["Your Medita is kindled by an insight"])}
+GROUP_READ = {"Medita": ("Strong", ["Your Medita is kindled by an insight"])}
+CONDITION_FOUND = {"Medita": ("Strong", ["Your Medita is kindled by an insight"])}
+FACE_NAMED = {"Medita": ("Strong", ["Your Medita is kindled by an insight"])}
+CLUE_FOUND = {"Medita": ("Strong", ["Your Medita is kindled by an insight"])}
+SECRET_LEARNED = {"Medita": ("Strong", ["Your Medita is kindled by an insight"])}
 
 
 class PrimalMomentsScenario(JourneyCase):
@@ -702,12 +702,12 @@ SPECTACLES = {
     Situation.VISION_CAME: 2,
 }
 
-DISPLAY = {"Vola": ("Strong", ["A great display"])}
-BOTCH = {"Vola": ("Strong", ["An extreme botch"])}
-AGAINST_THE_ODDS = {"Vola": ("Strong", ["A critical success against the odds"])}
-GOT_AWAY = {"Vola": ("Strong", ["Magic got away from its caster"])}
-SENT_FLYING = {"Vola": ("Faint", ["Someone was sent flying"])}
-VISION = {"Vola": ("Strong", ["A vision came"])}
+DISPLAY = {"Vola": ("Strong", ["Your Vola is kindled by a spectacle"])}
+BOTCH = {"Vola": ("Strong", ["Your Vola is kindled by a spectacle"])}
+AGAINST_THE_ODDS = {"Vola": ("Strong", ["Your Vola is kindled by a spectacle"])}
+GOT_AWAY = {"Vola": ("Strong", ["Your Vola is kindled by a spectacle"])}
+SENT_FLYING = {"Vola": ("Faint", ["Your Vola is kindled by a spectacle"])}
+VISION = {"Vola": ("Strong", ["Your Vola is kindled by a spectacle"])}
 
 CAST_URL = "/api/action-requests/cast/"
 
@@ -997,12 +997,12 @@ class SpectacleKindles(PrimalMomentsScenario):
         self.assertKindled({}, self.finder, self.second, self.away)
 
 
-VICTORY_TRIED = ("Faint", ["A roll about a goal"])
-VICTORY_WON = ("Blazing", ["A roll about a goal"])
-GOAL_DONE = ("Strong", ["A goal was completed"])
-JOY = ("Faint", ["Success at something liked"])
-TRIED_AGAIN = ("Faint", ["Another try after a failure"])
-DUG_DEEP = ("Blazing", ["Digging deep"])
+VICTORY_TRIED = ("Faint", ["Your Civitas is kindled by a goal"])
+VICTORY_WON = ("Blazing", ["Your Civitas is kindled by a goal"])
+GOAL_DONE = ("Strong", ["Your Civitas is kindled by a goal"])
+JOY = ("Faint", ["Your Arderi is kindled by joy"])
+TRIED_AGAIN = ("Faint", ["Your Firma is kindled by determination"])
+DUG_DEEP = ("Blazing", ["Your Firma is kindled by determination"])
 KINDLED_POWER = 7
 CIVITAS_LINE = "kindled cast power"
 

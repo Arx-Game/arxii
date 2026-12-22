@@ -221,30 +221,11 @@ class Situation(models.TextChoices):
       row's ``threshold_percent`` (#5614). Kindling only, and read as the roll lands
       (``kindle_situation``), never by an evaluator, so it holds nowhere else.
 
-    The rest are the other clear moments (#5618). Each is kindling only and read as the moment
-    happens (``kindle_situation``), never by an evaluator. ``MOMENT_SITUATIONS`` lists them
-    with ``ROLL_AT_LONG_ODDS``.
-
-    - ``WEAKNESS_FOUND`` - an enemy's weakness was found.
-    - ``INSIGHT_IN_FIGHT`` - an Insight came in a fight.
-    - ``FOE_SIZED_UP`` - a vow sized up a foe.
-    - ``GROUP_READ`` - a group was read in a standoff.
-    - ``HIDDEN_CONDITION_FOUND`` - a hidden condition was found.
-    - ``MASKED_FACE_NAMED`` - a masked face was given a name.
-    - ``CLUE_FOUND`` - a clue was found.
-    - ``SECRET_LEARNED`` - a secret or a codex entry was learned.
-    - ``GREAT_DISPLAY`` - a great display.
-    - ``EXTREME_BOTCH`` - an extreme botch.
-    - ``UNLIKELY_CRITICAL`` - a critical success whose chance was at or under the row's
-      ``threshold_percent``.
-    - ``MAGIC_GOT_AWAY`` - magic got away from its caster.
-    - ``SOMEONE_SENT_FLYING`` - someone was sent flying.
-    - ``VISION_CAME`` - a vision came.
-    - ``GOAL_ROLL`` - a roll about a goal.
-    - ``GOAL_COMPLETED`` - a goal was completed.
-    - ``LIKE_SUCCEEDED`` - success at something liked.
-    - ``TRIED_AGAIN`` - another try after a failure.
-    - ``DUG_DEEP`` - digging deep.
+    The rest are the other clear moments (#5618), each named by its label. They are kindling
+    only and read as the moment happens (``kindle_situation``), never by an evaluator. Staff
+    read the label; a player reads the words in ``MOMENTS_BY_WHAT_KINDLED``.
+    ``UNLIKELY_CRITICAL`` counts when the chance was at or under the row's
+    ``threshold_percent``.
     """
 
     AT_RANGE = "at_range", "At Range"
@@ -321,11 +302,12 @@ class Situation(models.TextChoices):
     DUG_DEEP = "dug_deep", "Digging deep"
 
 
-#: The clear moments (#5614, #5618): each is read as it happens and kindles a stored
+#: The clear moments (#5614, #5618), under what kindled the resonance in the words a player
+#: reads: "Your Medita is kindled by an insight". Each is read as it happens and kindles a stored
 #: ``Kindling``, never found from the scene. The one list of them.
-MOMENT_SITUATIONS: frozenset[str] = frozenset(
-    {
-        Situation.ROLL_AT_LONG_ODDS,
+MOMENTS_BY_WHAT_KINDLED: dict[str, tuple[Situation, ...]] = {
+    "daring": (Situation.ROLL_AT_LONG_ODDS,),
+    "an insight": (
         Situation.WEAKNESS_FOUND,
         Situation.INSIGHT_IN_FIGHT,
         Situation.FOE_SIZED_UP,
@@ -334,19 +316,28 @@ MOMENT_SITUATIONS: frozenset[str] = frozenset(
         Situation.MASKED_FACE_NAMED,
         Situation.CLUE_FOUND,
         Situation.SECRET_LEARNED,
+    ),
+    "a spectacle": (
         Situation.GREAT_DISPLAY,
         Situation.EXTREME_BOTCH,
         Situation.UNLIKELY_CRITICAL,
         Situation.MAGIC_GOT_AWAY,
         Situation.SOMEONE_SENT_FLYING,
         Situation.VISION_CAME,
-        Situation.GOAL_ROLL,
-        Situation.GOAL_COMPLETED,
-        Situation.LIKE_SUCCEEDED,
-        Situation.TRIED_AGAIN,
-        Situation.DUG_DEEP,
-    }
-)
+    ),
+    "a goal": (Situation.GOAL_ROLL, Situation.GOAL_COMPLETED),
+    "joy": (Situation.LIKE_SUCCEEDED,),
+    "determination": (Situation.TRIED_AGAIN, Situation.DUG_DEEP),
+}
+
+#: What kindled the resonance, by moment.
+MOMENT_KINDLED_BY: dict[str, str] = {
+    situation: what
+    for what, situations in MOMENTS_BY_WHAT_KINDLED.items()
+    for situation in situations
+}
+
+MOMENT_SITUATIONS: frozenset[str] = frozenset(MOMENT_KINDLED_BY)
 
 
 class PerkEffectKind(models.TextChoices):

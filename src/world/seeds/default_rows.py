@@ -44,8 +44,9 @@ whoever made it, the press leaves it alone.
 
 **The clear moments** (#5618) get one kindling row each, found by the situation alone: a
 row staff moved to another resonance, gave another strength or switched off counts as
-present. The reason a player reads stays blank, which shows the situation's name. A moment
-whose resonance staff have not written is listed blocked and made on a later press.
+present. The reason a player reads stays blank, so the panel names only what kindled the
+resonance, such as an insight. A moment whose resonance staff have not written is listed
+blocked and made on a later press.
 
 The Abyssal kindling rows are the one group read from the database: they name the Abyssal
 resonances that exist, so ``default_specs`` builds them each time.
