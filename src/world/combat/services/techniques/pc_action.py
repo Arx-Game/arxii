@@ -356,7 +356,7 @@ def _record_cast_aftermath(  # noqa: PLR0913 - one cast's result and what it fee
         _maybe_suggest_entrance_dramatic_moment(participant, combat_result)
     _maybe_produce_insight_for_cast(participant, combat_result, technique, audience=audience)
     _maybe_create_weakness_selection_for_cast(
-        participant, combat_result, technique, target, audience=audience
+        participant, combat_result, technique, target, action=action, audience=audience
     )
 
 

@@ -23,19 +23,25 @@ from world.scenes.name_search import worn_name
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
-    from world.combat.models import CombatOpponent, CombatParticipant, PendingSelection
+    from world.combat.models import (
+        CombatOpponent,
+        CombatParticipant,
+        CombatRoundAction,
+        PendingSelection,
+    )
     from world.covenants.models import CovenantRole, WeaknessPoolEntry
     from world.magic.models import Technique
     from world.magic.services.cast_observation import CastAudience
 
 
-def maybe_create_weakness_selection(
+def maybe_create_weakness_selection(  # noqa: PLR0913 - one cast and who saw it
     caster_sheet: CharacterSheet,
     technique: Technique,
     resolution_participant: CombatParticipant,
     target_opponent: CombatOpponent | None,
     *,
     audience: CastAudience | None = None,
+    round_action: CombatRoundAction | None = None,
 ) -> bool:
     """Maybe fire the weakness-reading rider for a resolved combat technique cast.
 
@@ -58,7 +64,8 @@ def maybe_create_weakness_selection(
     announces the reading to the player, and returns True.
 
     ``audience`` is who perceived the cast. The announcement names the caster, so for a
-    concealed cast it reaches ``audience.full`` alone (#5618).
+    concealed cast it reaches ``audience.full`` alone (#5618). ``round_action`` is the
+    cast's own action, which the later pick reads its audience from.
     """
     from world.combat.constants import OpponentTier  # noqa: PLC0415
     from world.magic.constants import TechniqueFunction  # noqa: PLC0415
@@ -92,6 +99,7 @@ def maybe_create_weakness_selection(
         opponent=target_opponent,
         entries=entries,
         audience=audience,
+        round_action=round_action,
     )
 
     resolution_participant.weakness_reading_used = True
@@ -130,13 +138,14 @@ def _get_pool_entries(opponent: CombatOpponent) -> list:
     )
 
 
-def _create_selection(
+def _create_selection(  # noqa: PLR0913 - the selection and its announcement
     *,
     caster_sheet: CharacterSheet,
     participant: CombatParticipant,
     opponent: CombatOpponent,
     entries: list,
     audience: CastAudience | None,
+    round_action: CombatRoundAction | None,
 ) -> None:
     """Create a PendingSelection with the pool entries as options."""
     from django.contrib.contenttypes.models import ContentType  # noqa: PLC0415
@@ -156,6 +165,7 @@ def _create_selection(
         source_content_type=ct,
         source_object_id=opponent.pk,
         target_opponent=opponent,
+        round_action=round_action,
     )
     _announce_reading(
         caster_sheet=caster_sheet, opponent=opponent, entries=entries, audience=audience
@@ -258,6 +268,7 @@ def resolve_weakness_selection(
         entry=entry,
         caster_sheet=selection.participant.character_sheet,
         opponent=opponent,
+        round_action=selection.round_action,
     )
     return True
 
@@ -267,13 +278,22 @@ def _announce_actualization(
     entry: WeaknessPoolEntry,
     caster_sheet: CharacterSheet,
     opponent: CombatOpponent,
+    round_action: CombatRoundAction | None,
 ) -> None:
-    """Announce the actualized weakness on both web and telnet channels."""
+    """Announce the actualized weakness on both web and telnet channels.
+
+    The prose names the caster, so after a hidden cast only those who saw them read it.
+    """
     from world.combat.interaction_services import broadcast_action_outcome  # noqa: PLC0415
+    from world.magic.services.cast_observation import (  # noqa: PLC0415
+        audience_of_resolved_action,
+    )
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
     caster_name = _character_name(caster_sheet)
     target_name = opponent.name
     narration = entry.prose.format(caster=caster_name, target=target_name)
 
     encounter = opponent.encounter
-    broadcast_action_outcome(encounter=encounter, narration=narration)
+    audience = audience_of_resolved_action(round_action, active_persona_for_sheet(caster_sheet))
+    broadcast_action_outcome(encounter=encounter, narration=narration, audience=audience)

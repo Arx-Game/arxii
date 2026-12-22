@@ -33,7 +33,7 @@ from world.combat.interaction_services import (
     create_action_interaction,
     render_unattributed_action_narration,
 )
-from world.combat.models import CombatRoundAction
+from world.combat.models import CombatRoundAction, PendingSelection
 from world.combat.services import resolve_round
 from world.combat.test_helpers import make_fight, seed_damage_levels
 from world.combat.types import OpponentDamageResult
@@ -45,6 +45,7 @@ from world.covenants.factories import (
     WeaknessPoolEntryFactory,
 )
 from world.covenants.perks.constants import Situation
+from world.covenants.weakness import resolve_weakness_selection
 from world.magic.constants import TechniqueFunction, TechniqueReach
 from world.magic.factories import (
     CharacterResonanceFactory,
@@ -66,6 +67,7 @@ from world.magic.tests.services.test_cast_observation import (
     _caster_on_path_with_style,
     _observer_in_room_with,
 )
+from world.roster.factories import grant_test_tenure
 from world.scenes.constants import InteractionMode, InteractionVisibility, ScenePrivacyMode
 from world.scenes.factories import PersonaFactory, SceneFactory
 from world.scenes.interaction_services import narrate_privately, push_interaction
@@ -76,6 +78,7 @@ from world.scenes.place_models import InteractionReceiver
 # combat.services does `from ... import resolve_cast_audience` inside the function,
 # so patching the definition site is what intercepts it.
 _AUDIENCE_TARGET = "world.magic.services.cast_observation.resolve_cast_audience"
+_CONCEALMENT_TARGET = "world.magic.services.cast_observation._concealment_for"
 
 
 def _outcome(*, damage: int = 0, defeated: bool = False, wounds: tuple[str, ...] = ()):
@@ -314,16 +317,20 @@ class HiddenFindAnnouncementTests(TestCase):
     def setUpTestData(cls) -> None:
         seed_damage_levels()
 
-    def _cast_unseen(self, **role_flags):
-        """Resolve a hidden reading cast under a vow with ``role_flags``; what each tier read."""
+    def _cast_unseen(self, *, hidden: bool = True, privacy_mode: str = "", **role_flags):
+        """Resolve a reading cast under a vow with ``role_flags``; what each tier read.
+
+        ``hidden`` False makes it an overt cast; ``privacy_mode`` sets the scene's.
+        """
         room = ObjectDBFactory(db_key="The Pit", db_typeclass_path="typeclasses.rooms.Room")
         template = CreatureTemplateFactory(tier=OpponentTier.BOSS)
         WeaknessPoolEntryFactory(creature_template=template)
         InsightTableEntryFactory(
             target_kind=InsightTargetKind.SELF, prose="{caster} shares a vision with {target}!"
         )
+        scene = SceneFactory(**({"privacy_mode": privacy_mode} if privacy_mode else {}))
         fight = make_fight(
-            scene=SceneFactory(),
+            scene=scene,
             room=room,
             pc_anima=20,
             opponent_fields={
@@ -355,9 +362,12 @@ class HiddenFindAnnouncementTests(TestCase):
 
         told: dict[str, list] = {}
         personas = {}
-        for tier in ("full", "vague", "effect_only"):
-            sheet = CharacterSheetFactory()
+        accounts = {}
+        for tier in ("full", "vague", "effect_only", "caster"):
+            sheet = caster if tier == "caster" else CharacterSheetFactory()
             personas[tier] = sheet.primary_persona
+            # Played before the cast, so the rows they are told pin their account.
+            accounts[tier] = grant_test_tenure(sheet).player_data.account
             # The identity-map instance the delivery reads.
             character = ObjectDB.objects.get(pk=sheet.pk)
             character.location = room
@@ -374,13 +384,13 @@ class HiddenFindAnnouncementTests(TestCase):
                 self.addCleanup(patcher.stop)
         # The double stands in for the dice: who noticed the cast.
         audience = CastAudience(
-            concealed=True,
-            full=[caster.primary_persona, personas["full"]],
-            vague=[personas["vague"]],
-            effect_only=[personas["effect_only"]],
+            concealed=hidden,
+            full=[caster.primary_persona, personas["full"]] if hidden else [],
+            vague=[personas["vague"]] if hidden else [],
+            effect_only=[personas["effect_only"]] if hidden else [],
         )
 
-        with patch(_AUDIENCE_TARGET, return_value=audience) as noticing:
+        with patch(_AUDIENCE_TARGET, autospec=True, return_value=audience) as noticing:
             resolve_round(
                 fight.encounter,
                 offense_check_fn=lambda *_a, **_kw: make_check_result(
@@ -399,7 +409,57 @@ class HiddenFindAnnouncementTests(TestCase):
                     lines.append(kwargs["interaction"][1]["content"])
             return "\n".join(lines)
 
+        self._personas, self._told, self._read = personas, told, read
+        self._accounts = accounts
         return caster.primary_persona.name, {tier: read(tier) for tier in told}
+
+    def _pick_weakness(self) -> dict[str, str]:
+        """Pick the weakness the cast found; what each tier read from the pick alone."""
+        for lines in self._told.values():
+            lines.clear()
+        selection = PendingSelection.objects.get()
+        self.assertTrue(resolve_weakness_selection(selection, selection.options_json[0]["id"]))
+        return {tier: self._read(tier) for tier in self._told}
+
+    def _feed(self, tier: str) -> str:
+        """What a refetch of the feed gives the one in ``tier``."""
+        rows = Interaction.objects.visible_to(
+            self._accounts[tier], persona_ids=[self._personas[tier].pk]
+        )
+        return "\n".join(rows.values_list("content", flat=True))
+
+    @tag("regression")
+    def test_picking_a_weakness_a_hidden_cast_found_names_nobody_to_those_who_missed_the_caster(
+        self,
+    ) -> None:
+        """Regression for #5618.
+
+        The line for the picked weakness names the caster, so it may reach only those who saw
+        who cast, the caster among them.
+        """
+        name, cast_read = self._cast_unseen(reveals_weakness=True)
+        for tier in ("vague", "effect_only"):
+            self.assertIn("bandit", cast_read[tier], tier)
+
+        picked = self._pick_weakness()
+
+        line = f"{name} reveals bandit's weakness"
+        for tier in ("full", "caster"):
+            self.assertIn(line, picked[tier], tier)
+        self.assertIn(line, self._feed("full"))
+        for tier in ("vague", "effect_only"):
+            self.assertNotIn(name, picked[tier], tier)
+            refetched = self._feed(tier)
+            self.assertIn("bandit", refetched, tier)
+            self.assertNotIn(name, refetched, tier)
+
+    def test_picking_a_weakness_an_overt_cast_found_is_read_by_the_room(self) -> None:
+        name, _ = self._cast_unseen(hidden=False, reveals_weakness=True)
+
+        picked = self._pick_weakness()
+
+        for tier in ("full", "vague", "effect_only", "caster"):
+            self.assertIn(f"{name} reveals bandit's weakness", picked[tier], tier)
 
     @tag("regression")
     def test_an_insight_from_a_hidden_cast_names_nobody_to_those_who_missed_the_caster(
@@ -624,6 +684,41 @@ class BroadcastActionOutcomeAudienceTests(TestCase):
             )
         )
         self.assertEqual(self._outcomes().count(), 0)
+
+
+class EphemeralWeaknessPickTests(TestCase):
+    """A fight that stores no line keeps no audience for the pick to read (#5618)."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        seed_damage_levels()
+
+    _cast_unseen = HiddenFindAnnouncementTests._cast_unseen
+    _pick_weakness = HiddenFindAnnouncementTests._pick_weakness
+
+    @tag("regression")
+    def test_a_pick_after_a_cast_that_could_hide_reaches_the_caster_alone(self) -> None:
+        """Regression for #5618. Nothing stored says who saw the caster, so only the caster
+        reads the line that names them."""
+        with patch(_CONCEALMENT_TARGET, autospec=True, return_value=25):
+            name, _ = self._cast_unseen(
+                privacy_mode=ScenePrivacyMode.EPHEMERAL, reveals_weakness=True
+            )
+            picked = self._pick_weakness()
+
+        self.assertIn(f"{name} reveals bandit's weakness", picked["caster"])
+        for tier in ("full", "vague", "effect_only"):
+            self.assertNotIn(name, picked[tier], tier)
+
+    def test_a_pick_after_a_cast_that_could_not_hide_is_read_by_the_room(self) -> None:
+        name, _ = self._cast_unseen(
+            hidden=False, privacy_mode=ScenePrivacyMode.EPHEMERAL, reveals_weakness=True
+        )
+
+        picked = self._pick_weakness()
+
+        for tier in ("full", "vague", "effect_only", "caster"):
+            self.assertIn(f"{name} reveals bandit's weakness", picked[tier], tier)
 
 
 class EphemeralFightDeliveryTests(TestCase):
