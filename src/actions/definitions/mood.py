@@ -26,7 +26,12 @@ from actions.inputs.shapes import NamedRow
 from actions.prerequisites import HasCharacterSheetPrerequisite, Prerequisite
 from actions.types import ActionResult, TargetType
 from world.character_sheets.models import MoodOption
-from world.magic.services.moods import clear_free_feelings, declare_mood, feelings_felt
+from world.magic.services.moods import (
+    clear_free_feelings,
+    declare_mood,
+    depth_line,
+    feelings_felt,
+)
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -127,10 +132,9 @@ class ListFeelingsAction(Action):
         words = iter_to_str([feeling.name.lower() for feeling in felt], endsep=", and")
         lines = [f"You feel {words}."]
         for feeling in felt:
-            if feeling.instance_id is None:
-                continue
-            line = f"{feeling.name}: depth {feeling.depth}/{feeling.cap}."
-            lines.append(f"{line} {feeling.reason}" if feeling.reason else line)
+            line = depth_line(feeling)
+            if line:
+                lines.append(f"{line} {feeling.reason}" if feeling.reason else line)
         return ActionResult(success=True, message="\n".join(lines))
 
 

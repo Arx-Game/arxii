@@ -3703,10 +3703,11 @@ Character identity, appearance, demographics, and guise system.
   ends with it. A word alone has no mechanical effect; a word declared with a reason lays a hidden
   condition (`MoodOption.condition`, `fatigue_category`) that kindles a resonance, see `magic.md`'s
   "A declared mood kindles". Owner/
-  staff-only on `CharacterSheetSerializer`'s identity section; any other viewer learns it only
-  through a study for mood (`study` with `purpose="mood"`, telnet `sense`, #5423) — gated on a
-  `skills.Specialization` named "Empathy" and read on the scene's one look roll, raised by the
-  Empathy value (a content gap that fails cleanly until the lore repo authors it). See
+  staff-only on `CharacterSheetSerializer`'s identity section; any other viewer learns it only on the
+  scene's one look roll, in two ways that show the same words and depths: a study for mood (`study`
+  with `purpose="mood"`, telnet `sense`, #5423), gated on a `skills.Specialization` named "Empathy"
+  and raised by its value (a content gap that fails cleanly until the lore repo authors it), and a
+  look with aura sight up (#5617). See
   `character_sheets.md`'s "Mood" section.
 - **API:** `GET /api/character-sheets/{pk}/profile-text-versions/` — the prose-history
   timeline; staff see every version, the current player only those written since their

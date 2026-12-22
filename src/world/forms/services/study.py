@@ -6,8 +6,9 @@ read that same stored roll.
 
 **Findings.** On a person: her aura, scar detail, perks and true nature (a sense reads these
 whole, in the look), a hidden condition (a curse, a compulsion, corruption), an enchantment
-on something she wears, her identity under a mask, and her mood. On a thing: its
-enchantments and its credits. Each finding has a kind (``StudyKind``), the sight capability
+on something she wears, her identity under a mask, and what she feels, which aura sight reads
+in a look (#5617) and Empathy in a study for mood. On a thing: its enchantments and its
+credits. Each finding has a kind (``StudyKind``), the sight capability
 it needs (or none: plain eyes and skill), how many success levels it is concealed by, and
 whether reading it is invasive.
 
@@ -38,7 +39,6 @@ import random
 from typing import TYPE_CHECKING
 
 from django.utils import timezone
-from evennia.utils.utils import iter_to_str
 
 from world.conditions.constants import SIGHT_CAPABILITY_NAMES
 from world.conditions.sight import is_up, sight_levels, sight_values
@@ -86,7 +86,6 @@ NO_EMPATHY_LINE = "You lack the empathy to read others."
 NO_MASK_LINE = "They wear no mask."
 OWN_FACE_LINE = "You wear no mask."
 SETTLED_MOOD_LINE = "You sense nothing special."
-SENSED_MOOD_LINE = "You sense that {name} feels {mood}."
 #: A threat read outside a fight: the face's name and the band ``consider`` reports.
 THREAT_LINE = "{name} is {band}."
 
@@ -261,11 +260,23 @@ def hidden_findings(target_sheet: CharacterSheet, pronouns: PronounsData) -> lis
 # --- The look ---------------------------------------------------------------------------------
 
 
-def _aura_words(target_sheet: CharacterSheet) -> str:
-    from world.magic.services.drift import aura_in_words  # noqa: PLC0415
+def _shown_name(face: FaceRead) -> str:
+    """The name of the face shown, or the character's own where there is none."""
+    return face.persona.name if face.persona is not None else face.sheet.character.key
 
-    words = aura_in_words(target_sheet.aura_or_none)
-    return f"{words}." if words else ""
+
+def _aura_reading(viewer_sheet: CharacterSheet, face: FaceRead) -> str:
+    """What aura sight reads of ``face``, one line each: how much of her aura is each
+    affinity, then what she feels and how deeply (#5617). Her own look leaves the feelings
+    out, because ``feel`` lists them with her reasons."""
+    from world.magic.services.drift import aura_in_words  # noqa: PLC0415
+    from world.magic.services.moods import sensed_feeling_lines  # noqa: PLC0415
+
+    words = aura_in_words(face.sheet.aura_or_none)
+    lines = [f"{words}."] if words else []
+    if viewer_sheet.pk != face.sheet.pk:
+        lines += sensed_feeling_lines(face.sheet, _shown_name(face))
+    return "\n".join(lines)
 
 
 def _scar_lines(face: FaceRead, reveal: AppearanceReveal) -> list[SightScarLine]:
@@ -285,13 +296,13 @@ def _perk_lines(face: FaceRead) -> list:
     return shown_perk_text(persona, persona.name, pronouns=face.pronouns).sight_lines
 
 
-def _everything_read(sight: SightValues, face: FaceRead) -> SightRead:
+def _everything_read(viewer_sheet: CharacterSheet, sight: SightValues, face: FaceRead) -> SightRead:
     """Her own look, or staff's: every detail, and every sense she has up reads whole."""
     from world.forms.services.looks import SEES_EVERYTHING  # noqa: PLC0415
 
     return SightRead(
         reveal=SEES_EVERYTHING,
-        aura=_aura_words(face.sheet) if sight.aura_sight > 0 else "",
+        aura=_aura_reading(viewer_sheet, face) if sight.aura_sight > 0 else "",
         scars=_scar_lines(face, SEES_EVERYTHING) if sight.scar_sight > 0 else [],
         perks=_perk_lines(face) if sight.perk_sight > 0 else [],
     )
@@ -343,8 +354,8 @@ def read_look(viewer_sheet: CharacterSheet, face: FaceRead) -> SightRead:
     """What a look the player chose shows of ``face``, and what her senses read (#5423).
 
     Rolls once, the first time anything here needs a roll: a detail the face hides, or
-    something a sense she has up could read (an aura with something in it, a scar with a
-    line, a perk she shows, a hidden thing on her). With nothing to read there is no roll
+    something a sense she has up could read (an aura with something in it, a feeling, a scar
+    with a line, a perk she shows, a hidden thing on her). With nothing to read there is no roll
     and no row. True sight raises the roll for the hidden details; each other sense raises
     it for its own reading, and the target's aura veil lowers the aura's. When the roll is
     made here and it shows anything, the target may notice (rule 29, 29a).
@@ -352,12 +363,12 @@ def read_look(viewer_sheet: CharacterSheet, face: FaceRead) -> SightRead:
     target_sheet = face.sheet
     sight = sight_values(viewer_sheet)
     if sees_everything(viewer_sheet, target_sheet):
-        return _everything_read(sight, face)
+        return _everything_read(viewer_sheet, sight, face)
     if face.persona is None:
         return SightRead(reveal=NOTHING_REVEALED)
 
     revealable = face.revealable_keys
-    aura = _aura_words(target_sheet) if sight.aura_sight > 0 else ""
+    aura = _aura_reading(viewer_sheet, face) if sight.aura_sight > 0 else ""
     perks = _perk_lines(face) if sight.perk_sight > 0 else []
     hidden = _findable_hidden(viewer_sheet, sight, face)
     if not (revealable or aura or _scars_up(face, sight) or perks or hidden):
@@ -520,8 +531,7 @@ def study_person(  # noqa: PLR0913 - one entry point for every study of a person
         return StudyResult(success=False, message=NOTHING_COMES_CLEAR)
     message = _finding_answer(finding, face)
     if tell and _tell_target(finding):
-        name = face.persona.name if face.persona is not None else target_sheet.character.key
-        message = f"{message}\n{TOLD_THEM_LINE.format(name=name)}"
+        message = f"{message}\n{TOLD_THEM_LINE.format(name=_shown_name(face))}"
     return StudyResult(success=True, message=message)
 
 
@@ -644,7 +654,8 @@ def can_read_mood(viewer_sheet: CharacterSheet) -> bool:
 def _study_mood(
     viewer_sheet: CharacterSheet, target_sheet: CharacterSheet, face: FaceRead
 ) -> StudyResult:
-    """The target's mood (#2994): benign, read on the one roll, raised by Empathy."""
+    """What the target feels and how deeply (#2994, #5617): benign, read on the one roll,
+    raised by Empathy."""
     empathy = _empathy_value(viewer_sheet)
     if empathy <= 0:
         return StudyResult(success=False, message=NO_EMPATHY_LINE)
@@ -657,18 +668,11 @@ def _study_mood(
         or result.success_level + sight_levels(_empathy_level(empathy)) <= READS_ABOVE
     ):
         return StudyResult(success=False, message=NOTHING_COMES_CLEAR)
-    persona = face.persona
-    name = persona.name if persona is not None else target_sheet.character.key
-    from world.magic.services.moods import mood_words  # noqa: PLC0415
+    from world.magic.services.moods import sensed_feeling_lines  # noqa: PLC0415
 
-    # Her mood is every feeling she carries, deepest first (#5614).
-    words = [word.lower() for word in mood_words(target_sheet)]
-    if not words:
-        return StudyResult(success=True, message=SETTLED_MOOD_LINE)
-    return StudyResult(
-        success=True,
-        message=SENSED_MOOD_LINE.format(name=name, mood=iter_to_str(words, endsep=", and")),
-    )
+    # Every feeling she carries, deepest first (#5614).
+    lines = sensed_feeling_lines(target_sheet, _shown_name(face))
+    return StudyResult(success=True, message="\n".join(lines) or SETTLED_MOOD_LINE)
 
 
 def _fight_reading(viewer_sheet: CharacterSheet, target_sheet: CharacterSheet) -> str | None:
@@ -735,11 +739,8 @@ def _study_threat(
         fine=fine,
         chooser=random.Random(result.pk).choice,  # noqa: S311 - a story pick, not security
     )
-    persona = face.persona
-    name = persona.name if persona is not None else target_sheet.character.key
-    return StudyResult(
-        success=True, message=THREAT_LINE.format(name=name, band=band_prose(reported, fine=fine))
-    )
+    band = band_prose(reported, fine=fine)
+    return StudyResult(success=True, message=THREAT_LINE.format(name=_shown_name(face), band=band))
 
 
 # --- Studying a thing -------------------------------------------------------------------------

@@ -83,8 +83,10 @@ Domain-local vocabulary. Cross-cutting terms live in the root
   character (not a `Persona`) since a mask doesn't change how the person
   underneath feels. Own mood is always visible to self and staff (owner/staff
   gate on `CharacterSheetSerializer`'s identity section); any other viewer
-  learns it only through the earned `SenseMoodAction` (`sense_mood`, gated on
-  an Empathy skill specialization + `perform_check` — never ambient). No
+  learns it only by earning it on the scene's one look roll: a study for mood
+  (`study <name> for mood`, which needs the Empathy specialization) or a look
+  with aura sight up (#5617). Both read the words and the depth of each feeling,
+  never her reason. No
   collision with `StanceArchetype` (proclamations, ADR-0178) or `NpcRegard`'s
   declared stance (ADR-0085) — both are directed, numeric-judgment concepts;
   Mood has no target and no numeric value. `MoodOption` is a curated,

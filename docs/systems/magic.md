@@ -3479,8 +3479,11 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
     posts. They are never stored on the `Interaction` and never in a broadcast payload, so another
     player sees the pose and nothing else. The condition is hidden from others (`clean` refuses
     otherwise). The kindled panel is unchanged in who reads it (her player, staff and the scene's GM).
-    A study for mood reads `mood_words` and tells the studier every word ("You sense that <name> feels
-    seething and delighted."), never a reason or a depth. Her sheet's `identity.mood` (a list of words)
+    Another character reads her feelings in two ways (#5617): a study for mood, which needs Empathy, and
+    a look with aura sight up. Both show `sensed_feeling_lines`: every word ("You sense that <name> feels
+    seething and delighted."), then the depth of each feeling that has one ("Seething: depth 3/3."),
+    never her reason and never what is kindled. In a look the lines are part of the aura reading, so a
+    failed roll or her aura veil hides them with the rest of it. Her sheet's `identity.mood` (a list of words)
     is the owner's and staff's; every other viewer gets an empty list.
   - **Staff must author** the words (`MoodOption` rows with a hidden scene-long condition and a fatigue
     kind), the condition's `feeling` property on the resonance, a "Their own feeling" kindling row (blank

@@ -28,7 +28,8 @@ class SightRead:
     ``reveal`` goes to ``resolve_appearance`` and ``scar_oddity_lines``: what the one roll
     turns up, raised by true sight. ``aura``, ``scars`` and ``perks`` are what the viewer's
     sight capabilities read whole; empty when no sight reads them or there is nothing to
-    read. ``findings`` are the category lines for hidden things a sense caught, each with an
+    read. ``aura`` holds the affinities, then what she feels and how deeply (#5617), one line
+    each. ``findings`` are the category lines for hidden things a sense caught, each with an
     opaque handle a study names.
     """
 

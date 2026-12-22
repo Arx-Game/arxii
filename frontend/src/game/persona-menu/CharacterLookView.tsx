@@ -36,7 +36,7 @@ function SightSections({ look }: { look: CharacterLook }) {
       {look.aura && (
         <section className={SIGHT_SECTION}>
           <SectionHeading className="mb-1">Aura</SectionHeading>
-          <p>{look.aura}</p>
+          <p className="whitespace-pre-line">{look.aura}</p>
         </section>
       )}
       {look.scars.length > 0 && (
