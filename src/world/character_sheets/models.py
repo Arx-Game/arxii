@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from world.magic.models.aura import CharacterResonance
     from world.mechanics.models import Property
     from world.scenes.models import Persona
+    from world.vitals.models import CharacterVitals
 
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
@@ -1662,6 +1663,15 @@ class CharacterSheet(SharedMemoryModel):
                 "resonance__affinity"
             )
         )
+
+    @PrunedCachedProperty
+    def cached_vitals(self) -> list[CharacterVitals]:
+        """This character's one health row, or nothing (#5642). Damage and healing fetch the row
+        on their own, so a reader that asks often reads it here: any ``CharacterVitals`` save or
+        delete drops it, on every copy of this sheet (``PopsParentRowsMixin``)."""
+        from world.vitals.models import CharacterVitals  # noqa: PLC0415
+
+        return list(CharacterVitals.objects.filter(character_sheet=self))
 
     @PrunedCachedProperty
     def cached_primary_persona(self) -> list[Persona]:

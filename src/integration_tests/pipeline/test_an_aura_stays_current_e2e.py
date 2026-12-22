@@ -369,6 +369,20 @@ class AnAuraStaysCurrent(TestCase):
         self.assertEqual(gone["Banner"], f"Faint: {organization} is here")
         self.assertNotIn("Banner", self.after(lambda: leave_organization(self.membership)))
 
+    @tag("regression")
+    def test_health_written_on_another_copy(self) -> None:
+        """Regression for #5642. When the server frees memory, the row a blow writes and the one
+        a held character keeps become two copies, and the aura went on reading the kept one."""
+
+        def heal() -> None:
+            CharacterVitals.flush_instance_cache(force=True)
+            row = CharacterVitals.objects.get(character_sheet=self.brann.sheet_data)
+            row.health = 90
+            row.save(update_fields=["health"])
+
+        self.assertEqual(self.aura_twice()["Devotion"], f"Blazing: {TIE_IN_DANGER}")
+        self.assertEqual(self.after(heal)["Devotion"], "Strong: Brann is here")
+
     def test_one_player_behind_both(self) -> None:
         """Lending Brann to Mira's own player ends the danger's hold; taking him back brings
         it again."""

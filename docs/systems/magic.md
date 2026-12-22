@@ -7544,6 +7544,7 @@ the next look is worked out from the new rows. The facts behind a kindled streng
 | A Rally, a GM or a roll at long odds | `Scene.cached_kindlings`, `CombatEncounter.cached_kindlings` | any save or delete of a `Kindling` |
 | A feeling, her own or somebody else's | the character's `conditions` handler; her word and reason in `feelings` | any save or delete of a `ConditionInstance`; `declare_mood` |
 | A tie to someone here | `CharacterSheet.cached_relationship_sides`, `character.threads` | any save or delete of a side; `threads.invalidate()` |
+| Somebody here is badly hurt | `CharacterSheet.cached_vitals` | any save or delete of a `CharacterVitals` |
 | An organization's or a covenant's members | `Organization.cached_active_memberships`, `Covenant.cached_membership_rows`, `CharacterSheet.cached_covenant_role_rows` | any save or delete of a membership |
 | One player behind both | `RosterEntry.cached_active_loans` and the tenures | any save or delete of an `NPCLoan` |
 | A mission's theme | `MissionTemplate.cached_themes`, `MissionOption.cached_themes` | `forget_themes(owner)`, which every writer of `themes` calls |

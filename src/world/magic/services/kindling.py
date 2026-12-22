@@ -43,6 +43,7 @@ from typing import TYPE_CHECKING, cast
 from django.db.models import prefetch_related_objects
 
 from actions.constants import ActionCategory
+from evennia_extensions.cached_property import fill_cold_lists
 from world.checks.outcome_tiers import nearest_tier_row
 from world.covenants.perks.constants import Situation
 from world.covenants.perks.context import SituationContext, SituationParams
@@ -517,13 +518,23 @@ def _in_trouble_ids(ctx: SituationContext, others: frozenset[int]) -> frozenset[
 def _health_of(object_ids: Iterable[int]) -> dict[int, tuple[int, int]]:
     """Sheet id -> ``(health, maximum health)`` for each of the objects that has both a sheet
     and vitals. Both are read for all of them at once the first time, then from the rows."""
+    from world.vitals.models import CharacterVitals  # noqa: PLC0415
+
     bodies = [_body(object_id) for object_id in object_ids]
-    prefetch_related_objects(bodies, "sheet_data__vitals")
+    prefetch_related_objects(bodies, "sheet_data")
     sheets = [sheet for body in bodies if (sheet := body.character_sheet) is not None]
+    fill_cold_lists(
+        sheets,
+        "cached_vitals",
+        lambda ids: (
+            (row.character_sheet_id, row)
+            for row in CharacterVitals.objects.filter(character_sheet_id__in=ids)
+        ),
+    )
     return {
         sheet.pk: (vitals.health, vitals.max_health)
         for sheet in sheets
-        if (vitals := sheet.vitals_or_none) is not None
+        for vitals in sheet.cached_vitals
     }
 
 

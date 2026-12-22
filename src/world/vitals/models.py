@@ -37,7 +37,7 @@ _CONSEQUENCE_POOL_FK = "arxii.ConsequencePool"
 _CHARACTER_SHEET_FK = "arxii.CharacterSheet"
 
 
-class CharacterVitals(SharedMemoryModel):
+class CharacterVitals(PopsParentRowsMixin, SharedMemoryModel):
     """Persistent character mortality and health tracking.
 
     Tracks the character's mortality marker (life_state: alive/dead) and health
@@ -45,6 +45,8 @@ class CharacterVitals(SharedMemoryModel):
     modeled as conditions (Unconscious, Bleeding Out), not vitals fields. Combat
     reads and writes health directly on this model.
     """
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("character_sheet", "cached_vitals")]
 
     character_sheet = models.OneToOneField(
         _CHARACTER_SHEET_FK,
