@@ -545,6 +545,8 @@ ADR-0213 for the rationale.
   - `invalidate()` — drop the kept rows, for a service that changed what they join to. The rows live on
     `CharacterSheet.cached_covenant_role_rows` (a covenant's on `Covenant.cached_membership_rows`), and any
     save or delete of a `CharacterCovenantRole` drops both lists by itself (#5642).
+    A role keeps its sub-roles on `CovenantRole.cached_sub_roles`, dropped by any save or delete of a sub-role,
+    so one that staff add counts at once for everyone who holds its parent.
 
 ## Key Services
 
