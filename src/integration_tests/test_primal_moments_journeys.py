@@ -139,6 +139,7 @@ from world.npc_services.factories import FunctionaryFactory
 from world.quirks.constants import QuirkKind
 from world.quirks.factories import QuirkFactory
 from world.quirks.models import TaggedCheck
+from world.room_features.factories import TrapFactory
 from world.scenes.constants import RoundStatus
 from world.scenes.factories import (
     SceneFactory,
@@ -615,6 +616,51 @@ class RevelationKindles(PrimalMomentsScenario):
 
         self.assertTrue(can_perceive(self.finder, self.guest))
         self.assertNobodyKindled()
+
+    def search_at_long_odds_and_fail(self) -> str:
+        """Isolde, whose Audax is kindled by any roll at long odds she sees made, searches
+        and fails."""
+        audax = ResonanceFactory(name="Audax")
+        KindlingSituationFactory(
+            resonance=audax,
+            situation=Situation.ROLL_AT_LONG_ODDS,
+            strength=1,
+            threshold_percent=100,
+        )
+        CharacterResonanceFactory(character_sheet=self.finder.sheet_data, resonance=audax)
+        failure = CheckOutcomeFactory(name="Failure", success_level=-1)
+        with force_every_check_outcome(failure):
+            return self.told(self.finder, "search")
+
+    @tag("regression")
+    @override_settings(SEED_SAMPLE_CONTENT=True)  # the Search check is sample content
+    def test_a_search_that_misses_a_clue_shows_no_sign_of_a_roll(self) -> None:
+        """Regression for #5618. A failed roll to find a clue kindled the searcher at long
+        odds, and nothing is rolled in a room that hides nothing."""
+        self.ready_to_search()
+        RoomClueFactory(
+            room_profile=self.room.room_profile,
+            clue=ClueFactory(resolution_mode=ClueResolution.RESEARCH),
+            detect_difficulty_level=1,
+        )
+
+        told = self.search_at_long_odds_and_fail()
+
+        self.assertIn("turn up nothing", told)
+        self.assertEqual(self.kindled(self.finder), {})
+
+    @tag("regression")
+    @override_settings(SEED_SAMPLE_CONTENT=True)  # the Search check is sample content
+    def test_a_search_that_misses_a_trap_shows_no_sign_of_a_roll(self) -> None:
+        """Regression for #5618. A failed roll to spot a trap kindled the searcher at long
+        odds, and nothing is rolled in a room that hides nothing."""
+        self.ready_to_search()
+        TrapFactory(room_profile=self.room.room_profile)
+
+        told = self.search_at_long_odds_and_fail()
+
+        self.assertIn("turn up nothing", told)
+        self.assertEqual(self.kindled(self.finder), {})
 
     def test_clues_that_surface_on_walking_in_kindle_the_one_who_walked_in(self) -> None:
         self.give_medita(self.finder)

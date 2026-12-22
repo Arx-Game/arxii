@@ -230,6 +230,9 @@ def search_room_traps(character: Character, room_profile: RoomProfile) -> list[T
             character,
             trap.detect_check_type,
             target_difficulty=difficulty_points(trap.detect_difficulty_level),
+            # #5618: this rolls only when something is hidden, so it must show no sign of
+            # itself to a searcher who misses.
+            silent=True,
         )
         if result.outcome is not None and result.outcome.success_level >= 0:
             trap.detected_by.add(sheet)

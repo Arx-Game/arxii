@@ -420,6 +420,9 @@ def search_room(
             character,
             search_check_type,
             target_difficulty=difficulty_points(placement.detect_difficulty_level),
+            # #5618: this rolls only when something is hidden, so it must show no sign of
+            # itself to a searcher who misses.
+            silent=True,
         )
         if result.outcome is None or result.outcome.success_level < 0:
             continue
