@@ -2098,21 +2098,21 @@ class TestDriftCorrectionConfigProbe(TestCase):
             DriftCorrectionOutcomeShareFactory,
             DriftCorrectionRiteFactory,
         )
-        from world.traits.models import CheckOutcome
+        from world.traits.services import ensure_canonical_check_outcome
 
         config = DriftCorrectionConfigFactory()
         config.rite = DriftCorrectionRiteFactory()
         config.check_type = CheckTypeFactory(name="RC Drift Check")
         config.save()
-        covered = CheckOutcome.objects.create(name="RC Covered", success_level=1)
-        CheckOutcome.objects.create(name="RC Uncovered", success_level=2)
+        covered = ensure_canonical_check_outcome("Success")
+        ensure_canonical_check_outcome("Critical Success")
         DriftCorrectionOutcomeShareFactory(outcome_tier=covered)
         result = _probe_for("drift-correction-config").resolve(None)
         self.assertFalse(result.present)
-        self.assertIn("RC Uncovered", result.missing)
-        self.assertNotIn("RC Covered", result.missing)
-        self.assertIn("No drift correction share for outcome(s): ", result.detail)
-        self.assertIn("RC Uncovered", result.detail)
+        self.assertEqual(result.missing, ("Critical Success",))
+        self.assertEqual(
+            result.detail, "No drift correction share for outcome(s): Critical Success."
+        )
 
     def test_present_when_authored_and_every_tier_has_a_share(self) -> None:
         from world.checks.factories import CheckTypeFactory
@@ -2122,12 +2122,13 @@ class TestDriftCorrectionConfigProbe(TestCase):
             DriftCorrectionRiteFactory,
         )
         from world.traits.models import CheckOutcome
+        from world.traits.services import ensure_canonical_check_outcome
 
         config = DriftCorrectionConfigFactory()
         config.rite = DriftCorrectionRiteFactory()
         config.check_type = CheckTypeFactory(name="RC Drift Check Full")
         config.save()
-        CheckOutcome.objects.create(name="RC Only Tier", success_level=1)
+        ensure_canonical_check_outcome("Success")
         for outcome in CheckOutcome.objects.all():
             DriftCorrectionOutcomeShareFactory(outcome_tier=outcome)
         result = _probe_for("drift-correction-config").resolve(None)
@@ -2144,6 +2145,7 @@ class TestSineatingConfigProbe(TestCase):
         from world.magic.models import SineatingOutcomeAward
         from world.magic.services.soul_tether import get_soul_tether_config
         from world.traits.models import CheckOutcome
+        from world.traits.services import ensure_canonical_check_outcome
 
         result = _probe_for("sineating-config").resolve(None)
         self.assertFalse(result.present)
@@ -2152,13 +2154,12 @@ class TestSineatingConfigProbe(TestCase):
         config = get_soul_tether_config()
         config.sineating_check_type = CheckTypeFactory(name="RC Sineating Check")
         config.save()
-        covered = CheckOutcome.objects.create(name="RC Sineat Covered", success_level=1)
-        CheckOutcome.objects.create(name="RC Sineat Uncovered", success_level=2)
+        covered = ensure_canonical_check_outcome("Success")
+        ensure_canonical_check_outcome("Critical Success")
         SineatingOutcomeAwardFactory(outcome_tier=covered)
         result = _probe_for("sineating-config").resolve(None)
         self.assertFalse(result.present)
-        self.assertIn("RC Sineat Uncovered", result.missing)
-        self.assertNotIn("RC Sineat Covered", result.missing)
+        self.assertEqual(result.missing, ("Critical Success",))
 
         for outcome in CheckOutcome.objects.all():
             SineatingOutcomeAward.objects.get_or_create(

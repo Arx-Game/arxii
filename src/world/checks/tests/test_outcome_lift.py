@@ -15,7 +15,7 @@ expect the new tier above it."
 from itertools import pairwise
 from unittest.mock import MagicMock, patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from actions.constants import Pipeline
 from actions.factories import ActionTemplateFactory
@@ -36,7 +36,7 @@ from world.checks.test_helpers import force_check_outcome, make_check_result
 from world.checks.types import ResolutionContext
 from world.seeds.checks import seed_check_resolution_tables
 from world.traits.constants import CANONICAL_OUTCOME_LEVELS, LIFTED_OUTCOME_LEVELS
-from world.traits.models import CheckOutcome
+from world.traits.models import CheckOutcome, ResultChart, ResultChartOutcome
 from world.traits.services import ensure_canonical_check_outcome
 
 LADDER = (
@@ -318,6 +318,26 @@ class TheNearestLowerTierRule(TestCase):
         names = set(tiers_needing_a_row().values_list("name", flat=True))
 
         assert names == set(CANONICAL_OUTCOME_LEVELS)
+
+    @tag("regression")
+    def test_a_tier_no_roll_lands_on_needs_no_row(self) -> None:
+        """Regression for #5660.
+
+        The issue: "The function now returns the five named results, and any other result a
+        chart can roll. A result that no roll reaches needs no award." A volatile object's
+        "Detonation" goes off with no roll; staff put "Glancing" on a chart.
+        """
+        CheckOutcome.objects.create(name="Detonation", success_level=0)
+        glancing = CheckOutcome.objects.create(name="Glancing", success_level=0)
+        chart = ResultChart.objects.create(rank_difference=40, name="Trivial")
+        for low, high in ((1, 50), (51, 100)):
+            ResultChartOutcome.objects.create(
+                chart=chart, outcome=glancing, min_roll=low, max_roll=high
+            )
+
+        names = list(tiers_needing_a_row().values_list("name", flat=True))
+
+        assert sorted(names) == sorted([*CANONICAL_OUTCOME_LEVELS, "Glancing"])
 
 
 class TheResolverReadsALowerTier(TestCase):

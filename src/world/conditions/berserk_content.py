@@ -15,8 +15,11 @@ Control category so `CharacterSheet.in_control` derives False while raging.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from decimal import Decimal
 from typing import TYPE_CHECKING
+
+from world.conditions.constants import CompulsionForbidden, CompulsionResult, CompulsionWant
 
 if TYPE_CHECKING:
     from world.checks.models import CheckType
@@ -26,6 +29,31 @@ if TYPE_CHECKING:
 BERSERK_SEED_TEMPLATE_NAME = "Berserk"
 CONTROL_CATEGORY_NAME = "Control"
 COMPULSION_RESIST_CHECK_NAME = "Resist compulsion"
+#: Berserk's compulsion (#4802). ``ensure_berserk_compulsion`` and the default-rows button
+#: (#5660) both write these.
+BERSERK_COMPULSION: Mapping[str, object] = {
+    "wants": CompulsionWant.ATTACK_OPPONENT,
+    "base_difficulty_level": 2,
+    "difficulty_per_severity_tenths": 4,
+    "retry_wait_minutes": 5,
+}
+#: What the rage makes harder, each with the tenths of a level it adds to the resist roll.
+BERSERK_FORBIDS = (
+    (CompulsionForbidden.FLEE, 10),
+    (CompulsionForbidden.PARLEY, 10),
+    (CompulsionForbidden.LEAVE, 20),
+    (CompulsionForbidden.REVERT_FORM, 20),
+)
+#: By success level: the result of the resist roll, the penalty on the action, and the change
+#: to control. The failures carry the strained penalty too: a better outcome may never be worse
+#: for the bearer, and the penalty is moot once the compulsion acts in place of the declaration.
+BERSERK_RESIST_BANDS = (
+    (2, CompulsionResult.ACTS_FREELY, 0, 0),
+    (1, CompulsionResult.ACTS_FREELY, 0, 0),
+    (0, CompulsionResult.ACTS_STRAINED, 4, -2),
+    (-1, CompulsionResult.COMPULSION_ACTS, 4, -2),
+    (-2, CompulsionResult.COMPULSION_ACTS, 4, -4),
+)
 
 
 def ensure_berserk_content() -> None:
@@ -208,11 +236,6 @@ def ensure_berserk_compulsion(template: ConditionTemplate) -> Compulsion:
     reverting form each need a resist roll, harder than the base. A compulsion staff
     already authored is returned untouched: its forbidden actions and bands are theirs.
     """
-    from world.conditions.constants import (  # noqa: PLC0415
-        CompulsionForbidden,
-        CompulsionResult,
-        CompulsionWant,
-    )
     from world.conditions.models import (  # noqa: PLC0415
         Compulsion,
         CompulsionForbiddenAction,
@@ -221,35 +244,15 @@ def ensure_berserk_compulsion(template: ConditionTemplate) -> Compulsion:
 
     compulsion, created = Compulsion.objects.get_or_create(
         condition=template,
-        defaults={
-            "wants": CompulsionWant.ATTACK_OPPONENT,
-            "check_type": ensure_compulsion_resist_check_type(),
-            "base_difficulty_level": 2,
-            "difficulty_per_severity_tenths": 4,
-            "retry_wait_minutes": 5,
-        },
+        defaults={**BERSERK_COMPULSION, "check_type": ensure_compulsion_resist_check_type()},
     )
     if not created:
         return compulsion
-    for action, extra in (
-        (CompulsionForbidden.FLEE, 10),
-        (CompulsionForbidden.PARLEY, 10),
-        (CompulsionForbidden.LEAVE, 20),
-        (CompulsionForbidden.REVERT_FORM, 20),
-    ):
+    for action, extra in BERSERK_FORBIDS:
         CompulsionForbiddenAction.objects.get_or_create(
             compulsion=compulsion, action=action, defaults={"extra_difficulty_tenths": extra}
         )
-    # (success_level, result, action_penalty, control_change). The failures carry the
-    # strained penalty too: a better outcome may never be worse for the bearer, and the
-    # penalty is moot once the compulsion acts in place of the declaration.
-    for level, result, penalty, control in (
-        (2, CompulsionResult.ACTS_FREELY, 0, 0),
-        (1, CompulsionResult.ACTS_FREELY, 0, 0),
-        (0, CompulsionResult.ACTS_STRAINED, 4, -2),
-        (-1, CompulsionResult.COMPULSION_ACTS, 4, -2),
-        (-2, CompulsionResult.COMPULSION_ACTS, 4, -4),
-    ):
+    for level, result, penalty, control in BERSERK_RESIST_BANDS:
         CompulsionResistBand.objects.get_or_create(
             compulsion=compulsion,
             outcome=outcome_at_level(level),

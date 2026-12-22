@@ -1,4 +1,5 @@
-"""The default rows the code reads, created for staff with one press (#5607, #5609, #5640).
+"""The default rows the code reads, created for staff with one press (#5607, #5609, #5640,
+#5660).
 
 Each row listed here has a name, a key or a tier the code finds it by, or settings the
 authoring guide gives in full. Before #5607 staff typed them into admin by hand.
@@ -39,6 +40,7 @@ from world.seeds.default_rows.magic_rows import magic_rows
 from world.seeds.default_rows.named_rows import modifier_categories, named_rows
 from world.seeds.default_rows.notes import GROUP_NOTES
 from world.seeds.default_rows.play_rows import play_rows
+from world.seeds.default_rows.pressure_rows import pressure_rows
 from world.seeds.default_rows.reader import (
     CREATED_LOG_PREFIX,
     Held,
@@ -72,6 +74,7 @@ def _specs(facts: Facts) -> tuple[DefaultSpec, ...]:
         *named_rows(),
         *condition_rows(facts),
         *play_rows(facts),
+        *pressure_rows(),
         *feeling_links(),
         *corrections(facts),
     )

@@ -94,6 +94,8 @@ if TYPE_CHECKING:
 
 
 RITE_NOT_READY_MESSAGE = DriftCorrectionNotConfiguredError.user_message
+#: The path a settling rite's ``Ritual`` row runs.
+SETTLING_RITE_SERVICE_PATH = "world.magic.services.drift_correction.perform_settling_rite"
 
 _ONE_HUNDRED = Decimal(100)
 

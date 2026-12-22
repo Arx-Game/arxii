@@ -19,12 +19,12 @@ from world.magic.constants import (
 from world.magic.factories import RitualFactory
 from world.magic.models import Ritual
 from world.magic.service_rituals import SERVICE_RITUAL_FUNCTIONS
+from world.magic.services.drift_correction import SETTLING_RITE_SERVICE_PATH
 from world.magic.services.thread_resonance import THREAD_RESONANCE_SERVICE_PATH
 from world.societies.honors import HONORS_SERVICE_PATH
 
 ADD_URL = "admin:arxii_ritual_add"
 #: A listed service the tests pick: the rite of settling.
-SETTLING_SERVICE_PATH = "world.magic.services.drift_correction.perform_settling_rite"
 RITE_NAME = "Rite of Settling"
 
 
@@ -36,7 +36,7 @@ def _add_form(**fields: str) -> dict:
         "narrative_prose": "The aura quiets.",
         "anima_requirement": "10",
         "participation_rule": "SINGLE_ACTOR",
-        "service_function_path": SETTLING_SERVICE_PATH,
+        "service_function_path": SETTLING_RITE_SERVICE_PATH,
     }
     for prefix in ("requirements", "check_config"):
         data.update(
@@ -62,14 +62,14 @@ class PickingTheServiceInTheAdmin(TestCase):
     def test_staff_make_a_service_rite_by_picking_its_service(self) -> None:
         page = self.client.get(reverse(ADD_URL))
         choices = dict(page.context["adminform"].form.fields["service_function_path"].choices)
-        self.assertEqual(choices[SETTLING_SERVICE_PATH], "Magic: rite of settling")
+        self.assertEqual(choices[SETTLING_RITE_SERVICE_PATH], "Magic: rite of settling")
 
         response = self.client.post(reverse(ADD_URL), _add_form())
 
         self.assertEqual(response.status_code, 302, response.context and response.context["errors"])
         rite = Ritual.objects.get(name=RITE_NAME)
         self.assertEqual(rite.execution_kind, RitualExecutionKind.SERVICE)
-        self.assertEqual(rite.service_function_path, SETTLING_SERVICE_PATH)
+        self.assertEqual(rite.service_function_path, SETTLING_RITE_SERVICE_PATH)
         self.assertEqual(rite.anima_requirement, 10)
 
     def test_an_unregistered_path_is_refused(self) -> None:
@@ -119,6 +119,7 @@ class TheServiceRegistry(TestCase):
 
     def test_the_paths_services_find_their_rites_by_are_listed(self) -> None:
         for path in (
+            SETTLING_RITE_SERVICE_PATH,
             THREAD_RESONANCE_SERVICE_PATH,
             IMBUING_SERVICE_PATH,
             GHOST_TUTOR_SERVICE_PATH,

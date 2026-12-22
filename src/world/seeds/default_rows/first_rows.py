@@ -809,7 +809,7 @@ def first_rows(facts: Facts) -> list[DefaultSpec]:
         "Fury degree shares",
         FuryDegreeShare,
         "intensity_percent",
-        {PARTIAL: 50, SUCCESS: 100, CRITICAL: 150},
+        {CRITICAL_FAILURE: 0, FAILURE: 0, PARTIAL: 50, SUCCESS: 100, CRITICAL: 150},
         "percent",
     )
     rows += settings_row(
