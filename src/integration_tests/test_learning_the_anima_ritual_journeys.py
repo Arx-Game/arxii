@@ -50,7 +50,11 @@ from world.missions.factories import (
 from world.missions.services.run import staff_assign_mission
 from world.narrative.models import NarrativeMessageDelivery
 from world.npc_services.constants import OfferKind
-from world.npc_services.factories import NPCRoleFactory, NPCServiceOfferFactory
+from world.npc_services.factories import (
+    MissionOfferDetailsFactory,
+    NPCRoleFactory,
+    NPCServiceOfferFactory,
+)
 from world.npc_services.functionaries import place_functionary
 from world.npc_services.models import AnimaRitualOfferDetails, NPCStanding
 from world.progression.factories import (
@@ -394,6 +398,27 @@ class TheSheetSendsHerToTheTeacher(_TheTeacherIsPlaced):
 
         started = client.post(START, {"role_id": self.role.pk}, format="json")
 
+        self.assertEqual(started.data["available_offers"], [])
+        self.assertMadeWithNoRoll(self.wren)
+
+    def test_a_teacher_resting_from_her_errand_leaves_her_the_button(self) -> None:
+        """Wren takes an errand from Orrin, and he offers her nothing more for a day."""
+        errand = MissionOfferDetailsFactory(
+            offer=NPCServiceOfferFactory(role=self.role, kind=OfferKind.MISSION, label="An errand"),
+            mission_template=MissionTemplateFactory(name="An errand"),
+        )
+        MissionNodeFactory(template=errand.mission_template, is_entry=True)
+        self.assertIsNotNone(self.teacher_shown(self.wren))
+
+        self.telnet(self.wren, "hire Ritual Teacher")
+        self.assertIn(
+            "Mission 'An errand' accepted.",
+            self.telnet(self.wren, f"hire offer {errand.offer.pk}"),
+        )
+
+        started = self.api(self.account_of(self.wren)).post(
+            START, {"role_id": self.role.pk}, format="json"
+        )
         self.assertEqual(started.data["available_offers"], [])
         self.assertMadeWithNoRoll(self.wren)
 
