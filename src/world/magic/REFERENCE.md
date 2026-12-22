@@ -2427,7 +2427,7 @@ bond is one situation among many. Full tour: `docs/systems/magic.md` "Kindled re
   lowers a row, and an equal moment from another row takes over the reason. `take_back_moments` undoes a
   moment's own change.
   Rules for a new call site: a find or a spectacle passes no `outcome`; a line that names a hidden caster
-  reaches `sheets_sent_fight_line`, a spectacle reaches `sheets_who_noticed`; a cast's own roll is
+  reaches `attributed_only(audience)`, a spectacle reaches `sheets_who_noticed`; a cast's own roll is
   recorded with `is_cast=True`. A pose's Reach or Mark kindles nothing.
   A declared mood (#5614, ADR-5614) kindles through `OWN_FEELING`: `declare_mood`
   (`services/moods.py`, the one writer; doors `SetMoodAction` and a pose's `mood_id`, `mood_reason`,

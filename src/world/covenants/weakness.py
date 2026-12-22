@@ -179,7 +179,7 @@ def _announce_reading(
     from world.magic.services.cast_observation import attributed_only  # noqa: PLC0415
     from world.magic.services.kindling_moments import (  # noqa: PLC0415
         kindle_situation,
-        sheets_sent_fight_line,
+        sheets_who_noticed_in_fight,
     )
 
     caster_name = _character_name(caster_sheet)
@@ -190,10 +190,9 @@ def _announce_reading(
         f"Choose a weakness to actualize:\n{option_list}"
     )
     encounter = opponent.encounter
-    broadcast_action_outcome(
-        encounter=encounter, narration=narration, audience=attributed_only(audience)
-    )
-    kindle_situation(sheets_sent_fight_line(encounter, audience), Situation.WEAKNESS_FOUND)
+    told = attributed_only(audience)
+    broadcast_action_outcome(encounter=encounter, narration=narration, audience=told)
+    kindle_situation(sheets_who_noticed_in_fight(encounter, told), Situation.WEAKNESS_FOUND)
 
 
 def _character_name(sheet: CharacterSheet) -> str:

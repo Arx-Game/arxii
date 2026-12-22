@@ -190,7 +190,7 @@ def _announce_insight(
     from world.magic.services.cast_observation import attributed_only  # noqa: PLC0415
     from world.magic.services.kindling_moments import (  # noqa: PLC0415
         kindle_situation,
-        sheets_sent_fight_line,
+        sheets_who_noticed_in_fight,
     )
 
     caster_name = _character_name(caster_sheet)
@@ -201,7 +201,6 @@ def _announce_insight(
     narration = entry.prose.format(caster=caster_name, target=target_name)
 
     encounter = participant.encounter
-    broadcast_action_outcome(
-        encounter=encounter, narration=narration, audience=attributed_only(audience)
-    )
-    kindle_situation(sheets_sent_fight_line(encounter, audience), Situation.INSIGHT_IN_FIGHT)
+    told = attributed_only(audience)
+    broadcast_action_outcome(encounter=encounter, narration=narration, audience=told)
+    kindle_situation(sheets_who_noticed_in_fight(encounter, told), Situation.INSIGHT_IN_FIGHT)

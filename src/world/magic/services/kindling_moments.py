@@ -313,19 +313,6 @@ def sheets_in_fight(encounter: CombatEncounter) -> list[CharacterSheet]:
     ]
 
 
-def sheets_sent_fight_line(
-    encounter: CombatEncounter, audience: CastAudience | None
-) -> list[CharacterSheet]:
-    """Who was sent a fight line that names the caster: the fight's room, or for a concealed
-    cast those who saw the caster (``audience.full``).
-
-    The reach of a find a combat cast announces (#5618): a moment reaches those it was told to.
-    """
-    if audience is None or not audience.concealed:
-        return sheets_in_fight(encounter)
-    return [persona.character_sheet for persona in audience.full]
-
-
 def sheets_who_noticed(
     audience: CastAudience,
     room: ObjectDB | None,  # noqa: OBJECTDB_PARAM - a room is any object holding others

@@ -213,7 +213,7 @@
   everyone it reaches (ADR-5618; reach table in [magic.md](magic.md) "Clear moments"). Reads (`services/kindling.py`): `kindled_resonances`, `kindled_for`,
   `kindled_resonances_now`, `kindling_context_for`, `kindled_tiers`, `kindled_resonances_for_acts`;
   writes of a moment (`services/kindling_moments.py`): `kindle_situation`, `kindle_moments` (the one writer of
-  rows), `take_back_moments`, and the reach helpers (`sheets_in_fight`, `sheets_sent_fight_line`,
+  rows), `take_back_moments`, and the reach helpers (`sheets_in_fight`, `sheets_who_noticed_in_fight`,
   `sheets_who_noticed`, `roll_onlookers`); `Resonance.cached_moment_rows`; a declared mood (#5614, ADR-5614), which a reach or a mark never does:
   `MoodDeclaration` (`models/kindling.py`: the reason a player wrote and the levels added, kept after the
   scene; written only by `declare_mood`), `MoodOption.condition` and `MoodOption.fatigue_category`

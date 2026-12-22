@@ -3370,7 +3370,7 @@ one situation among many: `docs/adr/adr-5124-furys-anchor-person-became-a-kindle
 | "Digging deep" | `combat/dig_deep.py`, after the roll, so it never helps that roll | the one digging deep |
 
   - **Who a hidden cast reaches.** A find reaches only those who saw the caster (`CastAudience.full`,
-    `sheets_sent_fight_line`). A spectacle reaches the caster and those who noticed that something was
+    through `attributed_only`). A spectacle reaches the caster and those who noticed that something was
     worked (`full` and `vague`, `sheets_who_noticed`), never those who saw only the effect. A shared
     moment reaches NPC sheets in the room too.
   - **Other rolls** (`record_consequence_outcome`, unless `is_cast`) reach `roll_onlookers`: the receivers
