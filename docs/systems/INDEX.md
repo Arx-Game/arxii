@@ -8119,26 +8119,26 @@ Unified modifier system — categories, types, sources, and per-character modifi
     condition's build rate, penalty and fade rate targets; the Condition template list's
     "Create card levers" action). Create only, credited to the operator. Required content row
     `lever-rows` lists the missing rows (mechanics.md, "Lever rows created for staff")
-  - `world/seeds/default_rows.py` (#5607, #5609) — `missing_default_rows() -> list[MissingDefaultRow]`,
-    `create_missing_default_rows(*, written_by=None) -> DefaultRowsCreated`, over `DEFAULT_ROWS`
-    (plus the Abyssal kindling rows `default_specs()` builds from the Abyssal resonances that exist).
-    Three spec kinds: `RowSpec` (create a missing row: check outcomes, opponent tier templates,
-    capability types, modifier tapers (the lane and kinds rule is
-    `world.seeds.modifier_values.taper_kinds_by_lane`), the tier-keyed award tables, config
-    singletons, kindling situations, risk calibrations, stat definitions, properties, the Feelings
-    and Elemental properties, three magic skills and their bonus rows, substances and their
-    relations, a major gift for each substance (found by substance), Fury tiers, the Fury config
-    singleton (made naming Berserk when absent), three damage types,
-    mission themes), `FillSpec` (fill a column that is null or blank: affinity skills, gift
-    substances, resonance feelings, Path arena, the Kindling, Fury and Quirk config conditions) and
-    `LinkSpec` (add a many-to-many link the row lacks: feelings on conditions, a Path's stats up to
-    its stage number). A row is found by its natural key, text compared with its case ignored; a
-    filled value is never changed, a link is never removed, nothing is deleted. A write whose row is
-    missing is listed blocked and skipped. A press does the rest in one transaction, validated,
-    credited to the operator and logged. The superuser page "Create the missing default rows" is
-    `admin_default_rows` (`web/admin/default_rows_views.py`); Required content row `default-rows`.
-    Beside it, `ensure_canonical_check_outcome` and the other `ensure_*` helpers correct a drifted
-    row, so this writer never calls them
+  - `world/seeds/default_rows/` (#5607, #5609, #5640) — `default_specs() -> tuple[DefaultSpec, ...]`
+    (every listed write, in the order a press makes them), `missing_default_rows() ->
+    list[MissingDefaultRow]` and `create_missing_default_rows(groups, *, written_by=None) ->
+    DefaultRowsCreated`, which does the writes of the groups staff ticked. `DEFAULT_ROWS` is the part
+    of the list that needs nothing read from the database; `facts.read_facts()` reads the rest (the
+    languages, the stage 1 Paths, the placeholder fighting styles, the level 2 unlocks). Four spec
+    kinds (`specs.py`): `RowSpec` creates a missing row, `FillSpec` fills a column that is null or
+    blank, `LinkSpec` adds a many-to-many link the row lacks, and `ChangeSpec` changes a listed value
+    from its listed old one. The rows are in `first_rows`, `magic_rows`, `named_rows`,
+    `condition_rows` and `play_rows`, the changed values in `corrections`, and the sentence the page
+    shows beside a group that changes play in `notes.GROUP_NOTES`. `reader.py` works out what is
+    missing and `writer.py` does it in one transaction, validated, credited to the operator and
+    logged. **Each write is done once**: `DefaultRowRecord` (`world/seeds/models.py`: `key`, the
+    list's own key for the write, and `row_id`, the row it was done to) means a row staff renamed is
+    still found, and one they deleted, unlinked, blanked or set back is left alone (ADR-5640). Nothing
+    is deleted and no link is removed. A write whose row is missing is listed blocked, and one that
+    needs a row of a group that is not ticked names that group. The superuser page "Create the missing
+    default rows" is `admin_default_rows` (`web/admin/default_rows_views.py`); Required content row
+    `default-rows`. Beside it, `ensure_canonical_check_outcome` and the other `ensure_*` helpers
+    correct a drifted row, so this writer never calls them
   - `ensure_aspect_target(aspect) -> ModifierTarget | None` (#4827) — the aspect-category target
     (`ModifierTarget.target_aspect`) a card's `+N <aspect>` lands on, created if missing; called by
     `AspectAdmin.save_model` and `world/seeds/levers.py:ensure_aspect_targets`; read by the check
