@@ -88,7 +88,9 @@ def _modifier_lines(template_ids: set[int]) -> list[tuple[int, str]]:
     found = []
     for row in rows:
         if row.value:
-            label = term_label(row.modifier_target.name)
+            # Staff's own words for the target when they wrote any (#5654).
+            target = row.modifier_target
+            label = target.player_words.strip() or term_label(target.name)
             sized = row.has_amount_input or row.scales_with_severity
             found.append((row.condition_id, label if sized else _flat_line(label, row.value)))
     return found

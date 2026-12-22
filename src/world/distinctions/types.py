@@ -96,6 +96,16 @@ def build_distinction_entry(
     )
 
 
+class DistinctionTextField(models.TextChoices):
+    """The texts of a distinction that keep earlier versions (#5654).
+
+    Each value is the column's own name on ``Distinction``.
+    """
+
+    NAME = "name", "Name"
+    DESCRIPTION = "description", "Description"
+
+
 class DistinctionOrigin(models.TextChoices):
     """How a character acquired a distinction.
 

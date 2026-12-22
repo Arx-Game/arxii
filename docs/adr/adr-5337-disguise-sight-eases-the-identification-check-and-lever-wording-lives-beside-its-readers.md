@@ -11,3 +11,5 @@ Two other yes or no effects stay as they are. Niche botch immunity (#4386) stays
 **Consequences.** A character built on a seeing-through distinction now has to roll `identify`, and a strong disguise can beat her. Effects authored at 1 on `disguise_sight` targets ease by 1, which is almost nothing, until staff re-author them.
 
 > Amended (2026-12-11, #5423): identify is now a study for identity on the scene's one look roll, so disguise sight eases that Perception roll instead; the bonus-not-reveal rule stands. See [ADR-5423-A](adr-5423-a-a-sight-is-a-capability-and-study-reads-the-one-roll.md).
+
+> Amended (2026-12-22, #5654): the owner said the 2026-11-28 ruling was about clumsy words reaching players, not about where the words are stored. Staff's own words for a target now live on the row (`ModifierTarget.player_words`) and the words in `levers.py` are what a blank box reads as; the unit stays in code. See [ADR-5654](adr-5654-staff-reword-a-target-on-the-row-and-the-code-keeps-the-fallback.md).

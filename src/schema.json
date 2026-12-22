@@ -14152,6 +14152,120 @@ paths:
               schema:
                 $ref: '#/components/schemas/CustodyClearance'
           description: ''
+  /api/distinctions/card-words/{id}/:
+    get:
+      operationId: distinctions_card_words_retrieve
+      description: |-
+        Staff read and save one card's name and description.
+
+        The read also lists the targets of the card's effects with their words, which the
+        editor saves through ``/api/mechanics/target-words/``. ``PUT`` saves the name and the
+        description. There is deliberately no create, list or destroy action (owner ruling
+        2026-11-29).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Distinction.
+        required: true
+      tags:
+      - distinctions
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CardWords'
+          description: ''
+    put:
+      operationId: distinctions_card_words_update
+      description: |-
+        Staff read and save one card's name and description.
+
+        The read also lists the targets of the card's effects with their words, which the
+        editor saves through ``/api/mechanics/target-words/``. ``PUT`` saves the name and the
+        description. There is deliberately no create, list or destroy action (owner ruling
+        2026-11-29).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Distinction.
+        required: true
+      tags:
+      - distinctions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CardWordsWriteRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CardWords'
+          description: ''
+  /api/distinctions/card-words/{id}/restore/:
+    post:
+      operationId: distinctions_card_words_restore_create
+      description: Put an earlier version back. The text it replaces is kept as a
+        version too.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Distinction.
+        required: true
+      tags:
+      - distinctions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RestoreKeptTextRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CardWords'
+          description: ''
+  /api/distinctions/card-words/{id}/versions/:
+    get:
+      operationId: distinctions_card_words_versions_list
+      description: The texts this row held before each save, newest first.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Distinction.
+        required: true
+      tags:
+      - distinctions
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/KeptTextVersion'
+          description: ''
   /api/distinctions/categories/:
     get:
       operationId: distinctions_categories_list
@@ -28091,6 +28205,116 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SituationTemplateDetail'
+          description: ''
+  /api/mechanics/target-words/{id}/:
+    get:
+      operationId: mechanics_target_words_retrieve
+      description: |-
+        Staff read and save one modifier target's player words and description.
+
+        ``PUT`` saves both texts. There is deliberately no create, list or destroy action
+        (owner ruling 2026-11-29).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this modifier target.
+        required: true
+      tags:
+      - mechanics
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TargetWords'
+          description: ''
+    put:
+      operationId: mechanics_target_words_update
+      description: |-
+        Staff read and save one modifier target's player words and description.
+
+        ``PUT`` saves both texts. There is deliberately no create, list or destroy action
+        (owner ruling 2026-11-29).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this modifier target.
+        required: true
+      tags:
+      - mechanics
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TargetWordsWriteRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TargetWords'
+          description: ''
+  /api/mechanics/target-words/{id}/restore/:
+    post:
+      operationId: mechanics_target_words_restore_create
+      description: Put an earlier version back. The text it replaces is kept as a
+        version too.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this modifier target.
+        required: true
+      tags:
+      - mechanics
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RestoreKeptTextRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TargetWords'
+          description: ''
+  /api/mechanics/target-words/{id}/versions/:
+    get:
+      operationId: mechanics_target_words_versions_list
+      description: The texts this row held before each save, newest first.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this modifier target.
+        required: true
+      tags:
+      - mechanics
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/KeptTextVersion'
           description: ''
   /api/mission-giver-targets/:
     get:
@@ -53593,6 +53817,49 @@ components:
       - name
       - outcomes
       - success_level
+    CardWords:
+      type: object
+      description: |-
+        One card's words as the card editor reads them.
+
+        ``effects`` are the targets of the card's effects, each with its own words; the editor
+        saves those through the target words routes.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+          description: Display name for this distinction.
+        description:
+          type: string
+          readOnly: true
+          description: Description of what this distinction represents.
+        effects:
+          type: array
+          items:
+            $ref: '#/components/schemas/TargetWords'
+          readOnly: true
+      required:
+      - description
+      - effects
+      - id
+      - name
+    CardWordsWriteRequest:
+      type: object
+      description: The new name and description of one card. Never a slug, a cost
+        or another setting.
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        description:
+          type: string
+      required:
+      - description
+      - name
     CastListEntry:
       type: object
       description: |-
@@ -71191,6 +71458,32 @@ components:
       required:
       - id
       - label
+    KeptTextVersion:
+      type: object
+      description: An earlier version of one of a row's texts.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        field:
+          type: string
+          readOnly: true
+        text:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        saved_by:
+          type: string
+          readOnly: true
+      required:
+      - created_at
+      - field
+      - id
+      - saved_by
+      - text
     KeyB77Enum:
       enum:
       - perception
@@ -95019,6 +95312,15 @@ components:
           minimum: 1
       required:
       - version
+    RestoreKeptTextRequest:
+      type: object
+      description: Names the earlier version to put back.
+      properties:
+        version:
+          type: integer
+          minimum: 1
+      required:
+      - version
     RestoreVersionRequest:
       type: object
       description: Names the earlier version to put back.
@@ -103481,6 +103783,69 @@ components:
         * `persona` - Persona
         * `organization` - Organization
         * `society` - Society
+    TargetWords:
+      type: object
+      description: |-
+        One target's words as the card editor reads them.
+
+        ``default_words`` is what the target reads as while ``player_words`` is blank.
+        ``hover_owner`` says whose description a player sees on hover (ruled 2026-10-19): the
+        target's own, or the trait's or aspect's it is bound to, named by ``hover_owner_name``.
+        Only the target's own is saved here; ``hover_text`` is the text a player sees either way.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+          description: Modifier target name
+        player_words:
+          type: string
+          readOnly: true
+          description: The words a player reads for this target on a card and on a
+            sheet. Blank reads as the words in code.
+        default_words:
+          type: string
+          readOnly: true
+        description:
+          type: string
+          readOnly: true
+          description: Description of what this modifier target represents
+        hover_owner:
+          type: string
+          readOnly: true
+        hover_owner_name:
+          type: string
+          readOnly: true
+        hover_text:
+          type: string
+          readOnly: true
+      required:
+      - default_words
+      - description
+      - hover_owner
+      - hover_owner_name
+      - hover_text
+      - id
+      - name
+      - player_words
+    TargetWordsWriteRequest:
+      type: object
+      description: |-
+        The new words for one target. Never a name, a category or another setting.
+
+        ``description`` is left out by a save that does not show it for editing (the hover text
+        of an effect on a statistic, a skill or an aspect belongs to that row), and is then
+        left as it is.
+      properties:
+        player_words:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+      required:
+      - player_words
     TarotCard:
       type: object
       description: Serializer for TarotCard with computed surname fields.

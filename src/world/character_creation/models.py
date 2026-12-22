@@ -2225,18 +2225,26 @@ class CharacterDraft(SharedMemoryModel):
         )
 
     def _append_distinction_costs(self, breakdown: list[CGPointBreakdownEntry]) -> None:
-        """Add each priced distinction from the draft data."""
-        for distinction in self.draft_data.get("distinctions", []):
-            cost = distinction.get("cost", 0)
-            if not cost:
-                continue
-            breakdown.append(
-                {
-                    "category": "distinction",
-                    "item": distinction.get("distinction_name", "Unknown"),
-                    "cost": cost,
-                }
+        """Add each priced distinction from the draft data.
+
+        The line names the card as it stands now (#5654): the pick's own copy of the name
+        is from when it was taken, and staff may have renamed the card since.
+        """
+        from world.distinctions.card_words import current_card_names  # noqa: PLC0415
+
+        priced = [
+            entry for entry in self.draft_data.get("distinctions", []) if entry.get("cost", 0)
+        ]
+        names = current_card_names(priced) if priced else {}
+        breakdown.extend(
+            CGPointBreakdownEntry(
+                category="distinction",
+                item=names.get(distinction.get("distinction_id"))
+                or distinction.get("distinction_name", "Unknown"),
+                cost=distinction["cost"],
             )
+            for distinction in priced
+        )
 
     def striking_feature_rows(self) -> list[DraftStrikingFeature]:
         """The draft's striking features, oldest first (#5283).

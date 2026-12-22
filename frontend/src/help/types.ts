@@ -24,17 +24,21 @@ export interface HelpEntryWrite {
 /** A text a save replaced, kept so it can be put back. */
 export interface TextVersion {
   id: number;
-  /** `text` or `hover` for a help entry; absent for a row of CG copy. */
-  field?: 'text' | 'hover';
+  /** Which of a row's texts this was: `text` or `hover` for a help entry, the column's
+   * name for a card or a modifier target (#5654); absent for a row of CG copy. */
+  field?: string;
   text: string;
   created_at: string;
   saved_by: string;
 }
 
-/** The thing the staff editor is open on: a heading or label, by the words it shows. */
+/** The thing the staff editor is open on: a heading or label, by the words it shows, or
+ * a card (#5654). */
 export interface HelpEditTarget {
-  /** The words on the page. A heading finds its help entry by these. */
+  /** The words on the page. A heading finds its help entry by these; a card shows its name. */
   name: string;
+  /** The card's distinction, when the editor is open on a card and not on a heading. */
+  distinctionId?: number;
   /** The `CGExplanation` key the words come from, when staff can reword them. */
   copyKey?: string;
   /** The key of the paragraph drawn under the heading, when it has one. */

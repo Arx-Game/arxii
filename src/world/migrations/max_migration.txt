@@ -1,1 +1,1 @@
-0221_anima_ritual_offer_details
+0222_target_player_words_and_kept_card_texts

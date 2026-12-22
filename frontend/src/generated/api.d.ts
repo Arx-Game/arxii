@@ -9584,6 +9584,72 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/distinctions/card-words/{id}/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description Staff read and save one card's name and description.
+     *
+     *     The read also lists the targets of the card's effects with their words, which the
+     *     editor saves through ``/api/mechanics/target-words/``. ``PUT`` saves the name and the
+     *     description. There is deliberately no create, list or destroy action (owner ruling
+     *     2026-11-29).
+     */
+    get: operations['distinctions_card_words_retrieve'];
+    /**
+     * @description Staff read and save one card's name and description.
+     *
+     *     The read also lists the targets of the card's effects with their words, which the
+     *     editor saves through ``/api/mechanics/target-words/``. ``PUT`` saves the name and the
+     *     description. There is deliberately no create, list or destroy action (owner ruling
+     *     2026-11-29).
+     */
+    put: operations['distinctions_card_words_update'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/distinctions/card-words/{id}/restore/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** @description Put an earlier version back. The text it replaces is kept as a version too. */
+    post: operations['distinctions_card_words_restore_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/distinctions/card-words/{id}/versions/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description The texts this row held before each save, newest first. */
+    get: operations['distinctions_card_words_versions_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/distinctions/categories/': {
     parameters: {
       query?: never;
@@ -18324,6 +18390,68 @@ export interface paths {
     };
     /** @description List and retrieve situation templates. */
     get: operations['mechanics_situation_templates_retrieve'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/mechanics/target-words/{id}/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description Staff read and save one modifier target's player words and description.
+     *
+     *     ``PUT`` saves both texts. There is deliberately no create, list or destroy action
+     *     (owner ruling 2026-11-29).
+     */
+    get: operations['mechanics_target_words_retrieve'];
+    /**
+     * @description Staff read and save one modifier target's player words and description.
+     *
+     *     ``PUT`` saves both texts. There is deliberately no create, list or destroy action
+     *     (owner ruling 2026-11-29).
+     */
+    put: operations['mechanics_target_words_update'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/mechanics/target-words/{id}/restore/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** @description Put an earlier version back. The text it replaces is kept as a version too. */
+    post: operations['mechanics_target_words_restore_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/mechanics/target-words/{id}/versions/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description The texts this row held before each save, newest first. */
+    get: operations['mechanics_target_words_versions_list'];
     put?: never;
     post?: never;
     delete?: never;
@@ -32268,6 +32396,25 @@ export interface components {
       outcomes: components['schemas']['CardOutcome'][];
     };
     /**
+     * @description One card's words as the card editor reads them.
+     *
+     *     ``effects`` are the targets of the card's effects, each with its own words; the editor
+     *     saves those through the target words routes.
+     */
+    CardWords: {
+      readonly id: number;
+      /** @description Display name for this distinction. */
+      readonly name: string;
+      /** @description Description of what this distinction represents. */
+      readonly description: string;
+      readonly effects: components['schemas']['TargetWords'][];
+    };
+    /** @description The new name and description of one card. Never a slug, a cost or another setting. */
+    CardWordsWriteRequest: {
+      name: string;
+      description: string;
+    };
+    /**
      * @description One row of a scene's cast list (#4418): a named NPC or a crowd, and who plays it.
      *
      *     Serializes ``world.scenes.cast_list_services.CastListEntry``. ``played_by`` is a
@@ -40231,6 +40378,15 @@ export interface components {
     KeepsakeSubjectChoice: {
       readonly id: number;
       readonly label: string;
+    };
+    /** @description An earlier version of one of a row's texts. */
+    KeptTextVersion: {
+      readonly id: number;
+      readonly field: string;
+      readonly text: string;
+      /** Format: date-time */
+      readonly created_at: string;
+      readonly saved_by: string;
     };
     /**
      * @description * `perception` - Perception
@@ -53093,6 +53249,10 @@ export interface components {
       version: number;
     };
     /** @description Names the earlier version to put back. */
+    RestoreKeptTextRequest: {
+      version: number;
+    };
+    /** @description Names the earlier version to put back. */
     RestoreVersionRequest: {
       version: number;
     };
@@ -57028,6 +57188,38 @@ export interface components {
      * @enum {string}
      */
     TargetTypeFedEnum: 'persona' | 'organization' | 'society';
+    /**
+     * @description One target's words as the card editor reads them.
+     *
+     *     ``default_words`` is what the target reads as while ``player_words`` is blank.
+     *     ``hover_owner`` says whose description a player sees on hover (ruled 2026-10-19): the
+     *     target's own, or the trait's or aspect's it is bound to, named by ``hover_owner_name``.
+     *     Only the target's own is saved here; ``hover_text`` is the text a player sees either way.
+     */
+    TargetWords: {
+      readonly id: number;
+      /** @description Modifier target name */
+      readonly name: string;
+      /** @description The words a player reads for this target on a card and on a sheet. Blank reads as the words in code. */
+      readonly player_words: string;
+      readonly default_words: string;
+      /** @description Description of what this modifier target represents */
+      readonly description: string;
+      readonly hover_owner: string;
+      readonly hover_owner_name: string;
+      readonly hover_text: string;
+    };
+    /**
+     * @description The new words for one target. Never a name, a category or another setting.
+     *
+     *     ``description`` is left out by a save that does not show it for editing (the hover text
+     *     of an effect on a statistic, a skill or an aspect belongs to that row), and is then
+     *     left as it is.
+     */
+    TargetWordsWriteRequest: {
+      player_words: string;
+      description?: string;
+    };
     /** @description Serializer for TarotCard with computed surname fields. */
     TarotCard: {
       readonly id: number;
@@ -71669,6 +71861,102 @@ export interface operations {
       };
     };
   };
+  distinctions_card_words_retrieve: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description A unique integer value identifying this Distinction. */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CardWords'];
+        };
+      };
+    };
+  };
+  distinctions_card_words_update: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description A unique integer value identifying this Distinction. */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CardWordsWriteRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CardWords'];
+        };
+      };
+    };
+  };
+  distinctions_card_words_restore_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description A unique integer value identifying this Distinction. */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RestoreKeptTextRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CardWords'];
+        };
+      };
+    };
+  };
+  distinctions_card_words_versions_list: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description A unique integer value identifying this Distinction. */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['KeptTextVersion'][];
+        };
+      };
+    };
+  };
   distinctions_categories_list: {
     parameters: {
       query?: never;
@@ -83251,6 +83539,102 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['SituationTemplateDetail'];
+        };
+      };
+    };
+  };
+  mechanics_target_words_retrieve: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description A unique integer value identifying this modifier target. */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TargetWords'];
+        };
+      };
+    };
+  };
+  mechanics_target_words_update: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description A unique integer value identifying this modifier target. */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TargetWordsWriteRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TargetWords'];
+        };
+      };
+    };
+  };
+  mechanics_target_words_restore_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description A unique integer value identifying this modifier target. */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RestoreKeptTextRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TargetWords'];
+        };
+      };
+    };
+  };
+  mechanics_target_words_versions_list: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description A unique integer value identifying this modifier target. */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['KeptTextVersion'][];
         };
       };
     };

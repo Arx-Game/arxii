@@ -1433,6 +1433,12 @@
   position: relative;
   z-index: 1;
 }
+/* A card's Edit mark (#5654), drawn for staff with the Edit switch on. Above the name's
+   cover, as an effect's button is, so pressing it opens the editor and picks nothing. */
+.interview .stance .help-edit-mark {
+  position: relative;
+  z-index: 1;
+}
 /* A collapsed "make it yours" summary row (#4099 demo-fidelity fix, approved
    demo Screen 1): no pressed-dot concept, so two columns (content, price)
    rather than the three-column pick-stance grid. */

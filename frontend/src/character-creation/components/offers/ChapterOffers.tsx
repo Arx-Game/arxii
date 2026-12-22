@@ -24,6 +24,7 @@
 import { Fragment, useCallback, useId, useMemo, type CSSProperties, type ReactNode } from 'react';
 import { TermButton, TermPopover } from '@/components/term/DefinedTerm';
 import { useTermPopover, type TermPopoverState } from '@/components/term/useTermPopover';
+import { useHelp } from '@/help/helpContext';
 import { useDraftDistinctions, useSyncDistinctions } from '@/hooks/useDistinctions';
 import { cn } from '@/lib/utils';
 import type { DraftDistinctionEntry } from '@/types/distinctions';
@@ -328,6 +329,31 @@ function PickName({
       onClick={onPick}
     >
       {offer.name}
+    </button>
+  );
+}
+
+/**
+ * The Edit mark on a card (#5654), drawn only for staff with the Edit switch on. It opens
+ * the card's words in the staff editor: the name, the description and each effect's words.
+ * It stands beside the name's button, never inside it, and above the cover that button
+ * lays over the card (`cg.css`, `.stance .help-edit-mark`), so pressing it does not pick.
+ */
+function CardEditMark({ offer }: { offer: VisibleOffer }) {
+  const help = useHelp();
+  if (!help?.editing) return null;
+  return (
+    <button
+      type="button"
+      className="help-edit-mark"
+      aria-label={`Edit ${offer.distinction_name}`}
+      aria-pressed={help.editTarget?.distinctionId === offer.distinction_id}
+      onClick={(event) => {
+        event.stopPropagation();
+        help.edit({ name: offer.distinction_name, distinctionId: offer.distinction_id });
+      }}
+    >
+      Edit
     </button>
   );
 }
@@ -849,6 +875,7 @@ export function ChapterOffers({
             ) : (
               offer.name
             )}
+            <CardEditMark offer={offer} />
             {ranked && !offer.held && !pips && (
               <RankControl
                 name={offer.name}
