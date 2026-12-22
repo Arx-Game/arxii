@@ -38,6 +38,8 @@ from world.scenes.models import (
     WindowReaction,
     get_scene_round_defaults_config,
 )
+from world.stories.constants import BeatPredicateType
+from world.stories.factories import BeatFactory, EpisodeSceneFactory
 from world.traits.factories import CheckSystemSetupFactory
 
 # A roll of 95 lands in the top band of every chart CheckSystemSetupFactory builds.
@@ -144,6 +146,21 @@ class RunningAScene(JourneyCase):
         )
         self.web(self.hobb, "start_round")
         self.assertIn("Round mode set to strict.", self.telnet(self.bram, "scene round strict"))
+        set_on_the_web = self.api(self.account_of(self.bram)).post(
+            f"/api/scenes/{scene.pk}/set-round-mode/", {"mode": "open"}, format="json"
+        )
+        self.assertEqual(set_on_the_web.status_code, 200, set_on_the_web.content)
+        self.assertIn("Round 1 (open).", self.telnet(self.bram, "scene"))
+
+        GMProfileFactory(account=self.hobb.db_account)
+        told = self.telnet(self.bram, "scene gm Hobb")
+        self.assertIn("Hobb is now a GM of this scene.", told)
+
+        beat = BeatFactory(predicate_type=BeatPredicateType.OUTCOME_TIER)
+        EpisodeSceneFactory(episode=beat.episode, scene=scene)
+        told = self.telnet(self.bram, f"scene decisive {beat.pk}")
+        self.assertIn("Decisive check marked", told)
+
         self.assertIn("The scene comes to a close.", self.telnet(self.bram, "scene finish"))
         self.assertIsNone(active_scene(self.lantern))
 
