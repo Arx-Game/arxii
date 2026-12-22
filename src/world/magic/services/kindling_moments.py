@@ -13,7 +13,10 @@ act that raised it turns out not to stand.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from functools import partial
 from typing import TYPE_CHECKING
+
+from django.db.models import Q
 
 from world.checks.constants import BOTCH_SUCCESS_LEVEL_MAX, CRITICAL_SUCCESS_TIER_MIN_LEVEL
 from world.checks.outcome_tiers import nearest_tier_row
@@ -39,36 +42,52 @@ if TYPE_CHECKING:
     from world.scenes.models import Interaction, Scene
 
 
-def _active_encounter_id(sheet: CharacterSheet) -> int | None:
-    """The id of the open fight the sheet is an active fighter in, or None."""
+def read_uncached(rows: Iterable[Kindling]) -> list[Kindling]:
+    """Read ``rows`` and drop each from the identity map.
+
+    A moment is written inside the act's transaction. A copy cached there would go on showing
+    what a rollback undoes, so the next read loads the row again.
+    """
+    kindlings = list(rows)
+    for kindling in kindlings:
+        kindling.flush_from_cache(force=True)
+    return kindlings
+
+
+def _moment_scopes(
+    sheets: Iterable[CharacterSheet],
+) -> dict[CharacterSheet, tuple[Scene | None, int | None]]:
+    """Where each sheet's moment kindling lives: the active scene there, else the open fight.
+
+    A sheet's value is (scene, None) or (None, encounter id); a sheet in neither is left out.
+    ``get_active_scene`` keeps its answer on the room, and the fights are read in one query.
+    """
     from world.combat.constants import ParticipantStatus  # noqa: PLC0415
     from world.combat.models import CombatParticipant  # noqa: PLC0415
-
-    return (
-        CombatParticipant.objects.filter(
-            character_sheet=sheet,
-            status=ParticipantStatus.ACTIVE,
-            encounter__completed_at__isnull=True,
-        )
-        .order_by("-encounter_id")
-        .values_list("encounter_id", flat=True)
-        .first()
-    )
-
-
-def _moment_scope(sheet: CharacterSheet) -> tuple[Scene | None, int | None] | None:
-    """Where a moment kindling lives: the active scene of the location, else the open fight.
-
-    Returns (scene, None) or (None, encounter id), or None when the character is in neither.
-    """
     from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
-    character = sheet.character
-    scene = get_active_scene(character.location) if character is not None else None
-    if scene is not None:
-        return scene, None
-    encounter_id = _active_encounter_id(sheet)
-    return (None, encounter_id) if encounter_id is not None else None
+    scopes: dict[CharacterSheet, tuple[Scene | None, int | None]] = {}
+    unstaged: list[CharacterSheet] = []
+    for sheet in sheets:
+        character = sheet.character
+        scene = get_active_scene(character.location) if character is not None else None
+        if scene is None:
+            unstaged.append(sheet)
+        else:
+            scopes[sheet] = (scene, None)
+    if unstaged:
+        # Ascending, so the newest fight is the one the dict keeps.
+        fights = dict(
+            CombatParticipant.objects.filter(
+                character_sheet__in=unstaged,
+                status=ParticipantStatus.ACTIVE,
+                encounter__completed_at__isnull=True,
+            )
+            .order_by("encounter_id")
+            .values_list("character_sheet_id", "encounter_id")
+        )
+        scopes.update({sheet: (None, fights[sheet.pk]) for sheet in unstaged if sheet.pk in fights})
+    return scopes
 
 
 def _raise_moment(
@@ -100,77 +119,81 @@ def _raise_moment(
 
 
 def _save_moment(kindling: Kindling) -> None:
-    """Save a moment's new strength and row, and drop the cached copy.
-
-    A moment is written inside the act's transaction. If the act raises and rolls back, a
-    cached copy would go on showing what the database no longer holds, so the next read
-    loads the row again.
-    """
+    """Save a moment's new strength and row, and drop the cached copy."""
     kindling.save(update_fields=["strength", "situation_row"])
-    kindling.flush_from_cache(force=True)
+    read_uncached([kindling])
 
 
 def kindle_moments(
-    sheet: CharacterSheet,
-    moments: Mapping[Resonance, tuple[int, KindlingSituation]],
+    moments: Mapping[CharacterSheet, Mapping[Resonance, tuple[int, KindlingSituation]]],
 ) -> list[MomentChange]:
-    """Kindle each resonance on the character as a moment (#5614): the one writer of the rows.
+    """Kindle resonances on characters as moments (#5614): the one writer of the rows.
 
-    ``moments`` gives each resonance the strength asked for and the row that asks for it. The
-    kindlings live where the character is: the active scene of the location, else the open
-    fight. With neither, or with no strength tier written at all, nothing is written. One row
-    of source ``MOMENT`` is kept per character, resonance and scope. It is made at the larger
-    of the lowest written rank and the strength asked for. A later moment raises it when that
-    strength is higher, takes over its reason when another row asks for the same strength, and
-    never lowers it.
+    ``moments`` gives each character's resonances the strength asked for and the row that asks
+    for it. A kindling lives where the character is: the active scene of the location, else
+    the open fight. With neither, or with no strength tier written at all, nothing is written.
+    One row of source ``MOMENT`` is kept per character, resonance and scope. It is made at the
+    larger of the lowest written rank and the strength asked for. A later moment raises it when
+    that strength is higher, takes over its reason when another row asks for the same
+    strength, and never lowers it.
 
-    The scope and the rows already there are read once, whatever the number of resonances.
+    The tiers, the fights and the rows already there are each read once for everyone.
     Returns what changed, and nothing for a resonance left as it was.
     """
+    moments = {sheet: asked for sheet, asked in moments.items() if asked}
     if not moments:
         return []
     lowest = KindledStrengthTier.objects.order_by("rank").values_list("rank", flat=True).first()
-    scope = _moment_scope(sheet) if lowest is not None else None
-    if lowest is None or scope is None:
+    if lowest is None:
         return []
-    scene, encounter_id = scope
+    scopes = _moment_scopes(moments)
+    if not scopes:
+        return []
     existing = {
-        kindling.resonance_id: kindling
-        for kindling in Kindling.objects.filter(
-            character_sheet=sheet,
-            resonance__in=list(moments),
-            source=KindlingSource.MOMENT,
-            scene=scene,
-            encounter_id=encounter_id,
+        (row.character_sheet_id, row.resonance_id, row.scene_id, row.encounter_id): row
+        for row in read_uncached(
+            Kindling.objects.filter(
+                Q(scene__in=[scene for scene, _ in scopes.values() if scene is not None])
+                | Q(encounter_id__in=[fight for _, fight in scopes.values() if fight is not None]),
+                character_sheet__in=list(scopes),
+                resonance__in={resonance for asked in moments.values() for resonance in asked},
+                source=KindlingSource.MOMENT,
+            )
         )
     }
     changes: list[MomentChange] = []
-    for resonance, (strength, situation_row) in moments.items():
-        wanted = max(lowest, strength)
-        kindling = existing.get(resonance.pk)
-        if kindling is not None:
-            change = _raise_moment(kindling, wanted, situation_row)
-            if change is not None:
-                changes.append(change)
+    for sheet, asked in moments.items():
+        if sheet not in scopes:
             continue
-        kindling = Kindling.objects.create(
-            character_sheet=sheet,
-            resonance=resonance,
-            strength=wanted,
-            source=KindlingSource.MOMENT,
-            scene=scene,
-            encounter_id=encounter_id,
-            situation_row=situation_row,
-        )
-        changes.append(
-            MomentChange(
-                kindling_id=kindling.pk,
-                strength_before=None,
-                row_before_id=None,
-                strength_after=wanted,
-                row_after_id=situation_row.pk,
+        scene, encounter_id = scopes[sheet]
+        scene_id = scene.pk if scene is not None else None
+        for resonance, (strength, situation_row) in asked.items():
+            wanted = max(lowest, strength)
+            kindling = existing.get((sheet.pk, resonance.pk, scene_id, encounter_id))
+            if kindling is not None:
+                change = _raise_moment(kindling, wanted, situation_row)
+                if change is not None:
+                    changes.append(change)
+                continue
+            kindling = Kindling.objects.create(
+                character_sheet=sheet,
+                resonance=resonance,
+                strength=wanted,
+                source=KindlingSource.MOMENT,
+                scene=scene,
+                encounter_id=encounter_id,
+                situation_row=situation_row,
             )
-        )
+            read_uncached([kindling])
+            changes.append(
+                MomentChange(
+                    kindling_id=kindling.pk,
+                    strength_before=None,
+                    row_before_id=None,
+                    strength_after=wanted,
+                    row_after_id=situation_row.pk,
+                )
+            )
     return changes
 
 
@@ -188,28 +211,50 @@ def _moment_table_strength(outcome: CheckOutcome | None) -> int | None:
 
 
 def _rows_reached(
-    sheet: CharacterSheet, situation: str, chance_percent: float | None
+    sheet: CharacterSheet, happened: Mapping[str, float | None]
 ) -> dict[Resonance, KindlingSituation]:
-    """For each resonance in the aura, the strongest row of ``situation`` that counts.
+    """For each resonance in the aura, the strongest row of what ``happened`` that counts.
 
-    A row with a ``threshold_percent`` counts only for a chance at or under it. The first of
-    the strongest rows wins a tie.
+    ``happened`` gives each situation the chance of its roll, or None. A row with a
+    ``threshold_percent`` counts only for a chance at or under it. The first of the strongest
+    rows wins a tie.
     """
     reached: dict[Resonance, KindlingSituation] = {}
     for held in sheet.cached_resonances:
         resonance = held.resonance
-        rows = [
-            row
-            for row in resonance.cached_moment_rows
-            if row.situation == situation
-            and (
-                row.threshold_percent is None
-                or (chance_percent is not None and chance_percent <= row.threshold_percent)
-            )
-        ]
+        rows = []
+        for row in resonance.cached_moment_rows:
+            if row.situation not in happened:
+                continue
+            chance = happened[row.situation]
+            if row.threshold_percent is None or (
+                chance is not None and chance <= row.threshold_percent
+            ):
+                rows.append(row)
         if rows:
             reached[resonance] = max(rows, key=lambda row: row.strength or 0)
     return reached
+
+
+def _kindle(
+    sheets: Iterable[CharacterSheet],
+    happened: Mapping[str, float | None],
+    outcome: CheckOutcome | None = None,
+) -> list[MomentChange]:
+    """Kindle what the situations that ``happened`` together reach, one write per resonance."""
+    reached = {sheet: rows for sheet in sheets if (rows := _rows_reached(sheet, happened))}
+    if not reached:
+        return []
+    table_strength = _moment_table_strength(outcome) or 0
+    return kindle_moments(
+        {
+            sheet: {
+                resonance: (max(row.strength or 0, table_strength), row)
+                for resonance, row in rows.items()
+            }
+            for sheet, rows in reached.items()
+        }
+    )
 
 
 def kindle_situation(
@@ -229,24 +274,7 @@ def kindle_situation(
     A character none of whose resonances has a row for the situation costs no query once the
     cached lists are warm. A character with no scene and no fight is skipped.
     """
-    changes: list[MomentChange] = []
-    table_strength: int | None = None
-    for sheet in sheets:
-        reached = _rows_reached(sheet, situation, chance_percent)
-        if not reached:
-            continue
-        if table_strength is None:
-            table_strength = _moment_table_strength(outcome) or 0
-        changes.extend(
-            kindle_moments(
-                sheet,
-                {
-                    resonance: (max(row.strength or 0, table_strength), row)
-                    for resonance, row in reached.items()
-                },
-            )
-        )
-    return changes
+    return _kindle(sheets, {situation: chance_percent}, outcome)
 
 
 def take_back_moments(changes: Sequence[MomentChange]) -> None:
@@ -262,7 +290,8 @@ def take_back_moments(changes: Sequence[MomentChange]) -> None:
     failure, loses the 1.
     """
     for change in reversed(changes):
-        kindling = Kindling.objects.filter(pk=change.kindling_id).first()
+        found = read_uncached(Kindling.objects.filter(pk=change.kindling_id))
+        kindling = found[0] if found else None
         if (
             kindling is None
             or kindling.strength != change.strength_after
@@ -281,8 +310,8 @@ def take_back_moments(changes: Sequence[MomentChange]) -> None:
 def sheets_in_room(room: ObjectDB | None) -> list[CharacterSheet]:  # noqa: OBJECTDB_PARAM
     """The sheet of every character in ``room``, played or not. No room, no sheets.
 
-    A room is any game object that holds others, so the parameter is the object itself. One
-    query for the whole room.
+    A room is any game object that holds others, so the parameter is the object itself. No
+    query for an object whose sheet, or lack of one, is already cached on it.
     """
     if room is None:
         return []
@@ -290,14 +319,8 @@ def sheets_in_room(room: ObjectDB | None) -> list[CharacterSheet]:  # noqa: OBJE
 
 
 def _sheets_of(characters: Iterable[ObjectDB]) -> list[CharacterSheet]:
-    """The sheets among these game objects, in one query."""
-    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
-
-    object_ids = [obj.pk for obj in characters]
-    if not object_ids:
-        return []
-    # A sheet's pk is its character's ObjectDB pk.
-    return list(CharacterSheet.objects.filter(pk__in=object_ids))
+    """The sheets among these game objects."""
+    return [sheet for obj in characters if (sheet := obj.character_sheet) is not None]
 
 
 def sheets_in_fight(encounter: CombatEncounter) -> list[CharacterSheet]:
@@ -382,16 +405,17 @@ def spectacle_of_roll(result: CheckResult) -> tuple[str, float | None] | None:
     return Situation.UNLIKELY_CRITICAL, chance_percent
 
 
-def kindle_roll_spectacle(sheets: list[CharacterSheet], result: CheckResult) -> None:
+def kindle_roll_spectacle(reached: Callable[[], list[CharacterSheet]], result: CheckResult) -> None:
     """Kindle those a roll reached, when its result is a spectacle (#5618).
 
-    The strength is the row's alone, as for every moment told to onlookers.
+    ``reached`` is called only for a spectacle. The strength is the row's alone, as for every
+    moment told to onlookers.
     """
     spectacle = spectacle_of_roll(result)
     if spectacle is None:
         return
     situation, chance_percent = spectacle
-    kindle_situation(sheets, situation, chance_percent=chance_percent)
+    kindle_situation(reached(), situation, chance_percent=chance_percent)
 
 
 def kindle_room_roll(
@@ -403,8 +427,7 @@ def kindle_room_roll(
     An ephemeral scene stores no line, so nothing records the roll; those who saw it are
     still kindled, and only the ``Kindling`` rows are written.
     """
-    if spectacle_of_roll(result) is not None:
-        kindle_roll_spectacle(sheets_in_room(room), result)
+    kindle_roll_spectacle(partial(sheets_in_room, room), result)
 
 
 def kindle_cast_spectacle(
@@ -415,14 +438,13 @@ def kindle_cast_spectacle(
 ) -> None:
     """The spectacle a resolved cast made, told to those who noticed the cast (#5618).
 
-    ``noticed`` is read only when there is something to tell: an extreme botch, a critical
-    success, or magic that got away from its caster.
+    ``noticed`` is called only when there is something to tell: an extreme botch, a critical
+    success, or magic that got away from its caster. Two of these at once are one moment, so
+    each resonance takes its strongest row and is written once.
     """
-    spectacle = result is not None and spectacle_of_roll(result) is not None
-    if not (spectacle or was_mishap):
-        return
-    sheets = noticed()
-    if spectacle:
-        kindle_roll_spectacle(sheets, result)
+    spectacle = None if result is None else spectacle_of_roll(result)
+    happened = {} if spectacle is None else dict([spectacle])
     if was_mishap:
-        kindle_situation(sheets, Situation.MAGIC_GOT_AWAY)
+        happened[Situation.MAGIC_GOT_AWAY] = None
+    if happened:
+        _kindle(noticed(), happened)

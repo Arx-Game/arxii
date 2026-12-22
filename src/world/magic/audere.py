@@ -567,13 +567,22 @@ def shake_witnesses(character: ObjectDB, kind: str, *, display_name: str) -> Non
 
 
 def _kindle_display_in_room(character: ObjectDB) -> None:
-    """A great display outside a fight kindles everyone in the room, on commit (#5618)."""
+    """A great display outside a fight kindles everyone in the room, on commit (#5618).
+
+    A concealed character's display is told to nobody, so only they are kindled by it.
+    """
+    from world.conditions.services import is_concealed
     from world.covenants.perks.constants import Situation
     from world.magic.services.kindling_moments import kindle_situation, sheets_in_room
 
     def _kindle() -> None:
         with transaction.atomic():
-            kindle_situation(sheets_in_room(character.location), Situation.GREAT_DISPLAY)
+            sheets = (
+                [character.sheet_data]
+                if is_concealed(character)
+                else sheets_in_room(character.location)
+            )
+            kindle_situation(sheets, Situation.GREAT_DISPLAY)
 
     transaction.on_commit(_kindle, robust=True)
 

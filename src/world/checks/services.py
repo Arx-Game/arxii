@@ -2,6 +2,7 @@
 
 from bisect import bisect_right
 from decimal import Decimal
+from functools import partial
 import logging
 import random
 from typing import TYPE_CHECKING, NamedTuple, cast
@@ -2208,22 +2209,6 @@ def roll_face(
         return None
 
 
-def _kindle_roll_onlookers(
-    source: "Interaction", character_sheet: "CharacterSheet", check_result: CheckResult
-) -> None:
-    """Kindle those who read the roll's line, when the result is a spectacle (#5618)."""
-    from world.magic.services.kindling_moments import (  # noqa: PLC0415
-        kindle_roll_spectacle,
-        roll_onlookers,
-        spectacle_of_roll,
-    )
-
-    # Asked first: finding who read the line costs queries most rolls have no use for.
-    if spectacle_of_roll(check_result) is None:
-        return
-    kindle_roll_spectacle(roll_onlookers(source, character_sheet), check_result)
-
-
 def record_consequence_outcome(  # noqa: PLR0913 - consequence resolution needs all context fields
     character_sheet: "CharacterSheet",
     check_type: "CheckType",
@@ -2366,7 +2351,12 @@ def record_consequence_outcome(  # noqa: PLR0913 - consequence resolution needs 
         ]
 
     if check_result is not None and source is not None and not is_cast:
-        _kindle_roll_onlookers(source, character_sheet, check_result)
+        from world.magic.services.kindling_moments import (  # noqa: PLC0415
+            kindle_roll_spectacle,
+            roll_onlookers,
+        )
+
+        kindle_roll_spectacle(partial(roll_onlookers, source, character_sheet), check_result)
 
     return outcome
 

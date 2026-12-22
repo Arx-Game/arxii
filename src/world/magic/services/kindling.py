@@ -869,6 +869,7 @@ def _live_kindlings(sheet: CharacterSheet) -> list[Kindling]:
 
     from world.combat.constants import ParticipantStatus  # noqa: PLC0415
     from world.combat.models import CombatParticipant  # noqa: PLC0415
+    from world.magic.services.kindling_moments import read_uncached  # noqa: PLC0415
     from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
     encounter_ids = list(
@@ -885,7 +886,7 @@ def _live_kindlings(sheet: CharacterSheet) -> list[Kindling]:
     live = Q(encounter_id__in=encounter_ids)
     if scene is not None:
         live |= Q(scene_id=scene.pk)
-    return list(
+    return read_uncached(
         Kindling.objects.filter(character_sheet=sheet)
         .filter(live)
         .select_related("kindled_by", "resonance", "situation_row")
