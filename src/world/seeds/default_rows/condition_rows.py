@@ -3,8 +3,7 @@
 Nine names are ones the code or the guide already uses. Every other condition is called
 ``PLACEHOLDER`` and a few words saying what it does, for the owner to rename.
 
-A check or resistance row does not grow with a condition's stacks: only damage over time
-does. A stacking condition here therefore has one flat penalty however many stacks it holds.
+The penalties and bonuses on a stacking condition here are what one stack gives.
 """
 
 from __future__ import annotations
@@ -244,15 +243,14 @@ def _new_conditions(facts: Facts) -> list[DefaultSpec]:
 
 def _held_breath(group: str) -> list[DefaultSpec]:
     """How long a character can hold a form that lasts while they hold their breath."""
-    endurance = (ENDURANCE_CHECK_NAME, SURVIVABILITY_CHECK_CATEGORY)
     return [
         check_category(group, SURVIVABILITY_CHECK_CATEGORY),
-        *check_type(group, *endurance, {"stamina": "1.00"}),
+        *check_type(group, ENDURANCE_CHECK_NAME, SURVIVABILITY_CHECK_CATEGORY, {"stamina": "1.00"}),
         *settings_row(
             group,
             BreathHoldConfig,
             "Breath hold settings",
-            relations=(by_check(endurance),),
+            relations=(by_check((ENDURANCE_CHECK_NAME, SURVIVABILITY_CHECK_CATEGORY)),),
         ),
         *tier_awards(
             group,
@@ -286,7 +284,12 @@ def _compulsion() -> list[DefaultSpec]:
     group = "Compulsion"
     resist = (COMPULSION_RESIST_CHECK_NAME, "Species")
     return [
-        *check_type(group, *resist, {"willpower": "1.00", "composure": "0.50"}),
+        *check_type(
+            group,
+            COMPULSION_RESIST_CHECK_NAME,
+            "Species",
+            {"willpower": "1.00", "composure": "0.50"},
+        ),
         condition(
             group,
             COMPULSION,
