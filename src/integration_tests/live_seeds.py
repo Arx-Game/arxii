@@ -8184,7 +8184,8 @@ def seed_anima_ritual_teacher_spec(*, username: str) -> AnimaRitualTeacherSeed:
 
     Every roll is a certain Failure, so the spec sees the side effect. No NPC teaches the ritual
     yet: the spec has staff press the default rows button, name the rows and place the NPC. A
-    second run deletes the teacher, the lesson and what Wren learned, so it starts the same way.
+    second run deletes the teacher, the lesson, what Wren learned and the press's records, which
+    would keep a deleted teacher deleted, so it starts the same way.
     """
     _require_throwaway_database()
     from django.utils import timezone  # noqa: PLC0415
@@ -8202,6 +8203,7 @@ def seed_anima_ritual_teacher_spec(*, username: str) -> AnimaRitualTeacherSeed:
         Functionary,
         NPCRole,
     )
+    from world.seeds.models import DefaultRowRecord  # noqa: PLC0415
     from world.skills.factories import MagicSkillFactory, SkillFactory  # noqa: PLC0415
     from world.traits.factories import (  # noqa: PLC0415
         ResultChartFactory,
@@ -8225,6 +8227,7 @@ def seed_anima_ritual_teacher_spec(*, username: str) -> AnimaRitualTeacherSeed:
         role.delete()
     ConsequencePool.objects.filter(pk__in=pools).delete()
     Consequence.objects.filter(pk__in=outcomes).delete()
+    DefaultRowRecord.objects.all().delete()
 
     _celestial, primal, _abyssal = ensure_conversion_pairs()
     primal.skill = MagicSkillFactory(name="Reflection")

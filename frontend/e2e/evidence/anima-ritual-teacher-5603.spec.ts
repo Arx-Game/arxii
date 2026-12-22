@@ -125,9 +125,10 @@ test('staff place the teacher and Wren learns her anima ritual from them', async
 
   // 2. One press makes the teacher's rows and places nobody.
   const teacherGroup = staff.locator(`input[name=group][value="${TEACHER_GROUP}"]`);
-  await pressDefaultRows(staff, 'Check outcomes');
+  await staff.goto('/admin/_default_rows/');
   await expect(teacherGroup).toBeEnabled();
-  await pressDefaultRows(staff, TEACHER_GROUP);
+  // Her outcomes hang on the check outcomes, which a new database does not have yet.
+  await pressDefaultRows(staff, 'Check outcomes', TEACHER_GROUP);
   await expect(teacherGroup).toHaveCount(0);
   await shot(testInfo, '2-default-rows-pressed.png', staff);
   expect(await lessonOffers(staff)).toBe(1);
