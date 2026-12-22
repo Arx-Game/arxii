@@ -41,6 +41,7 @@ export type PaginatedPendingStageAdvanceOfferList =
 // ---------------------------------------------------------------------------
 
 export type SoulTetherDetail = components['schemas']['SoulTetherDetail'];
+// The character acting is the tab's own: the request never names it.
 export type DissolveRequest = components['schemas']['DissolveRequest'];
 
 export type SineatingDeclineRequest = components['schemas']['SineatingDeclineRequest'];
@@ -89,7 +90,6 @@ export interface WeaveThreadRequest {
   resonance: number;
   target_kind: TargetKind;
   target_id: number;
-  character_sheet_id: number;
   name?: string;
   description?: string;
   /**
@@ -211,8 +211,10 @@ export interface ThreadPerkResult {
 
 export type PullPreviewRequest = Omit<
   components['schemas']['ThreadPullPreviewRequestRequest'],
-  'exclude_gift' | 'scene_id'
+  'exclude_gift' | 'scene_id' | 'character_sheet_id'
 > & {
+  /** The character the pull is for; `previewPull` sends it as `?character_sheet=`. */
+  character_sheet_id: number;
   exclude_gift?: boolean;
   scene_id?: number | null;
 };
@@ -259,7 +261,6 @@ export type PowerPreviewLine = components['schemas']['PowerPreviewLine'];
 // @extend_schema on the backend. Re-export generated shapes.
 // ---------------------------------------------------------------------------
 
-export type AcceptTeachingOfferRequest = components['schemas']['AcceptTeachingOfferRequest'];
 export type AcceptTeachingOfferResponse = components['schemas']['AcceptTeachingOfferResponse'];
 
 // ---------------------------------------------------------------------------
@@ -274,7 +275,7 @@ export type AcceptTeachingOfferResponse = components['schemas']['AcceptTeachingO
 /** Request body for POST /api/magic/applicable-pulls/ */
 export type ApplicablePullsRequest = Omit<
   components['schemas']['ApplicablePullsRequestRequest'],
-  'exclude_gift'
+  'exclude_gift' | 'character_sheet_id'
 > & {
   /** A social action's pull charges no Gift thread, so its picker leaves them out (#5363). */
   exclude_gift?: boolean;
@@ -398,7 +399,13 @@ export type PaginatedDriftConversionOfferList =
 export type SettlingRiteReading = components['schemas']['SettlingRiteReading'];
 export type RiteReflection = components['schemas']['RiteReflection'];
 export type RiteOffering = components['schemas']['RiteOffering'];
-export type SettlingRitePerformRequest = components['schemas']['SettlingRitePerformRequest'];
+export type SettlingRitePerformRequest = Omit<
+  components['schemas']['SettlingRitePerformRequest'],
+  'character_sheet_id'
+> & {
+  /** The character performing; `performSettlingRite` sends it as `?character_sheet=`. */
+  character_sheet_id: number;
+};
 export type SettlingRiteResult = components['schemas']['SettlingRiteResult'];
 
 // ---------------------------------------------------------------------------
@@ -426,7 +433,7 @@ export type AudereOfferResult = components['schemas']['AudereOfferResult'];
 // ---------------------------------------------------------------------------
 // Audere ultimate reveal + choice, #4098 — generated shapes.
 //
-// GET /api/magic/audere/ultimates/?character_sheet_id= and
+// GET /api/magic/audere/ultimates/ and
 // POST /api/magic/audere/ultimates/choose/ are `@extend_schema`-annotated
 // (src/world/magic/views.py), so the generated schema types them cleanly.
 // Re-exported rather than hand-rolled, single source of truth.
@@ -437,7 +444,10 @@ export type UltimateReveal = components['schemas']['UltimateReveal'];
 export type UltimateRevealGroup = components['schemas']['UltimateRevealGroup'];
 export type UltimateRevealCard = components['schemas']['UltimateRevealCard'];
 export type ReadiedUltimate = components['schemas']['ReadiedUltimate'];
-export type ChooseUltimateRequest = components['schemas']['ChooseUltimateRequest'];
+export type ChooseUltimateRequest = Omit<
+  components['schemas']['ChooseUltimateRequest'],
+  'character_sheet_id'
+>;
 
 export type EligiblePath = components['schemas']['EligiblePath'];
 export type PendingAudereMajoraOffer = components['schemas']['PendingAudereMajoraOffer'];

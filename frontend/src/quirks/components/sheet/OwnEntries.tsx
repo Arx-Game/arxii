@@ -24,7 +24,7 @@
  * Goals that are no longer active (inactive, completed, failed, abandoned) stay listed
  * apart, as history; only active goals count toward the total.
  *
- * Every write names the sheet's character in the `X-Character-ID` header, so this is
+ * Every request names the sheet's character in `?character_sheet=`, so this is
  * mounted only on a sheet the viewer plays.
  */
 

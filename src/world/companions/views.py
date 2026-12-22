@@ -1,13 +1,11 @@
 """Companion API views (#672).
 
 Read surface + write endpoints (bind/release/fight/deploy/order/emote) that
-converge on ``action.run()`` via ``PuppetActorMixin`` — the same pattern as
+converge on ``action.run()`` through ``ActingPersonaMixin`` — the same pattern as
 ``SanctumViewSet`` (#1497).
 """
 
 from __future__ import annotations
-
-from typing import TYPE_CHECKING
 
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import status, viewsets
@@ -24,6 +22,7 @@ from actions.definitions.companions import (
     OrderCompanionAction,
     ReleaseCompanionAction,
 )
+from web.api.mixins import ActingPersonaMixin
 from world.companions.filters import CompanionFilterSet
 from world.companions.models import Companion, CompanionArchetype
 from world.companions.serializers import (
@@ -33,12 +32,6 @@ from world.companions.serializers import (
     EmoteActionSerializer,
     OrderActionSerializer,
 )
-from world.magic.views_actor import PuppetActorMixin
-
-if TYPE_CHECKING:
-    from rest_framework.request import Request
-
-    from world.scenes.models import Persona
 
 
 class CompanionPagination(PageNumberPagination):
@@ -49,23 +42,7 @@ class CompanionPagination(PageNumberPagination):
 NO_ACTIVE_CHARACTER_DETAIL = "No active character."
 
 
-def _active_persona_for_request(request: Request) -> Persona | None:
-    """Resolve the request user's ACTIVE persona, or None if unresolvable.
-
-    Mirrors world.ships.views._active_persona_for_request.
-    """
-    from world.roster.services.selection import selected_character  # noqa: PLC0415
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
-
-    if not request.user.is_authenticated:
-        return None
-    character = selected_character(request.user)
-    if character is None:
-        return None
-    return active_persona_for_sheet(character.sheet_data)
-
-
-class CompanionViewSet(PuppetActorMixin, viewsets.ReadOnlyModelViewSet):
+class CompanionViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
     """Read + action endpoints for the player's companion surface.
 
     `list`/`retrieve` return the caller's own active companions (read-only),
@@ -83,7 +60,7 @@ class CompanionViewSet(PuppetActorMixin, viewsets.ReadOnlyModelViewSet):
     filterset_class = CompanionFilterSet
 
     def get_queryset(self):
-        persona = _active_persona_for_request(self.request)
+        persona = self.acting_persona
         if persona is None:
             return Companion.objects.none()
         return Companion.objects.filter(
@@ -93,7 +70,7 @@ class CompanionViewSet(PuppetActorMixin, viewsets.ReadOnlyModelViewSet):
     def get_serializer_context(self):
         """Seed ``actor_location_id`` (#3294) — see ``CompanionSerializer.get_is_present``."""
         context = super().get_serializer_context()
-        persona = _active_persona_for_request(self.request)
+        persona = self.acting_persona
         if persona is not None:
             context["actor_location_id"] = persona.character_sheet.character.db_location_id
         return context
@@ -111,11 +88,12 @@ class CompanionViewSet(PuppetActorMixin, viewsets.ReadOnlyModelViewSet):
         """
         serializer = BindActionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        actor = self._resolve_actor(request)
-        if actor is None:
+        persona = self.acting_persona
+        if persona is None:
             return Response(
                 {"detail": NO_ACTIVE_CHARACTER_DETAIL}, status=status.HTTP_400_BAD_REQUEST
             )
+        actor = persona.character_sheet.character
         result = BindCompanionAction().run(
             actor=actor,
             archetype_id=serializer.validated_data["archetype_id"],
@@ -136,11 +114,12 @@ class CompanionViewSet(PuppetActorMixin, viewsets.ReadOnlyModelViewSet):
         ownership via ``_resolve_owned_companion`` (defense in depth).
         """
         companion = self.get_object()
-        actor = self._resolve_actor(request)
-        if actor is None:
+        persona = self.acting_persona
+        if persona is None:
             return Response(
                 {"detail": NO_ACTIVE_CHARACTER_DETAIL}, status=status.HTTP_400_BAD_REQUEST
             )
+        actor = persona.character_sheet.character
         result = ReleaseCompanionAction().run(actor=actor, companion_id=companion.pk)
         if not result.success:
             return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
@@ -153,11 +132,12 @@ class CompanionViewSet(PuppetActorMixin, viewsets.ReadOnlyModelViewSet):
         Wraps :class:`actions.definitions.companions.CompanionFightAction`.
         """
         companion = self.get_object()
-        actor = self._resolve_actor(request)
-        if actor is None:
+        persona = self.acting_persona
+        if persona is None:
             return Response(
                 {"detail": NO_ACTIVE_CHARACTER_DETAIL}, status=status.HTTP_400_BAD_REQUEST
             )
+        actor = persona.character_sheet.character
         result = CompanionFightAction().run(actor=actor, companion_id=companion.pk)
         if not result.success:
             return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
@@ -170,11 +150,12 @@ class CompanionViewSet(PuppetActorMixin, viewsets.ReadOnlyModelViewSet):
         Wraps :class:`actions.definitions.companions.DeployCompanionAction`.
         """
         companion = self.get_object()
-        actor = self._resolve_actor(request)
-        if actor is None:
+        persona = self.acting_persona
+        if persona is None:
             return Response(
                 {"detail": NO_ACTIVE_CHARACTER_DETAIL}, status=status.HTTP_400_BAD_REQUEST
             )
+        actor = persona.character_sheet.character
         result = DeployCompanionAction().run(actor=actor, companion_id=companion.pk)
         if not result.success:
             return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
@@ -189,11 +170,12 @@ class CompanionViewSet(PuppetActorMixin, viewsets.ReadOnlyModelViewSet):
         serializer = OrderActionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         companion = self.get_object()
-        actor = self._resolve_actor(request)
-        if actor is None:
+        persona = self.acting_persona
+        if persona is None:
             return Response(
                 {"detail": NO_ACTIVE_CHARACTER_DETAIL}, status=status.HTTP_400_BAD_REQUEST
             )
+        actor = persona.character_sheet.character
         result = OrderCompanionAction().run(
             actor=actor,
             companion_id=companion.pk,
@@ -220,11 +202,12 @@ class CompanionViewSet(PuppetActorMixin, viewsets.ReadOnlyModelViewSet):
         serializer = EmoteActionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         companion = self.get_object()
-        actor = self._resolve_actor(request)
-        if actor is None:
+        persona = self.acting_persona
+        if persona is None:
             return Response(
                 {"detail": NO_ACTIVE_CHARACTER_DETAIL}, status=status.HTTP_400_BAD_REQUEST
             )
+        actor = persona.character_sheet.character
         result = CompanionEmoteAction().run(
             actor=actor,
             companion_id=companion.pk,

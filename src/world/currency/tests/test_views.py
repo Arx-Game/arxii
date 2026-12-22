@@ -6,7 +6,15 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory
+from web.api.mixins import ActingPersonaMixin
 from world.scenes.factories import PersonaFactory
+
+
+def _acting_as(persona):
+    """Stand in for the face the request acts as (``ActingPersonaMixin.acting_persona``)."""
+    return mock.patch.object(
+        ActingPersonaMixin, "acting_persona", new_callable=mock.PropertyMock, return_value=persona
+    )
 
 
 class OrgBooksApiTests(TestCase):
@@ -62,7 +70,7 @@ class OrgBooksApiTests(TestCase):
             persona=self.member, organization=self.org, amount=200, reason="war chest"
         )
 
-        with mock.patch("world.currency.views._viewer_persona", return_value=self.member):
+        with _acting_as(self.member):
             response = self._get()
 
         assert response.status_code == 200
@@ -78,17 +86,17 @@ class OrgBooksApiTests(TestCase):
             assert all(isinstance(row["id"], int) for row in data[section])
 
     def test_non_member_denied(self) -> None:
-        with mock.patch("world.currency.views._viewer_persona", return_value=self.outsider):
+        with _acting_as(self.outsider):
             response = self._get()
         assert response.status_code == 403
 
     def test_no_persona_denied(self) -> None:
-        with mock.patch("world.currency.views._viewer_persona", return_value=None):
+        with _acting_as(None):
             response = self._get()
         assert response.status_code == 403
 
     def test_unknown_org_404(self) -> None:
-        with mock.patch("world.currency.views._viewer_persona", return_value=self.member):
+        with _acting_as(self.member):
             response = self._get(org_id=999_999)
         assert response.status_code == 404
 
@@ -108,7 +116,7 @@ class OrgBooksApiTests(TestCase):
         # An org the viewer does NOT belong to must never appear on the shelf.
         OrganizationFactory()
 
-        with mock.patch("world.currency.views._viewer_persona", return_value=self.member):
+        with _acting_as(self.member):
             response = self.client.get("/api/currency/org-books/")
 
         assert response.status_code == 200
@@ -119,7 +127,7 @@ class OrgBooksApiTests(TestCase):
         assert rows[0]["rank_title"] == second_org.get_rank_title(1)
 
     def test_list_without_persona_is_empty(self) -> None:
-        with mock.patch("world.currency.views._viewer_persona", return_value=None):
+        with _acting_as(None):
             response = self.client.get("/api/currency/org-books/")
         assert response.status_code == 200
         assert response.json() == []
@@ -165,7 +173,7 @@ class OrgVaultEventsApiTests(TestCase):
         deposit = self._event(OrgVaultEventKind.DEPOSIT, item=self.item, actor=self.member)
         withdraw = self._event(OrgVaultEventKind.WITHDRAW, item=self.item, actor=self.member)
 
-        with mock.patch("world.currency.views._viewer_persona", return_value=self.member):
+        with _acting_as(self.member):
             response = self._get()
 
         assert response.status_code == 200
@@ -180,17 +188,17 @@ class OrgVaultEventsApiTests(TestCase):
         from world.items.constants import OrgVaultEventKind
 
         self._event(OrgVaultEventKind.DEPOSIT, item=self.item, actor=self.member)
-        with mock.patch("world.currency.views._viewer_persona", return_value=self.outsider):
+        with _acting_as(self.outsider):
             response = self._get()
         assert response.status_code == 403
 
     def test_no_persona_denied(self) -> None:
-        with mock.patch("world.currency.views._viewer_persona", return_value=None):
+        with _acting_as(None):
             response = self._get()
         assert response.status_code == 403
 
     def test_unknown_org_404(self) -> None:
-        with mock.patch("world.currency.views._viewer_persona", return_value=self.member):
+        with _acting_as(self.member):
             response = self._get(org_id=999_999)
         assert response.status_code == 404
 
@@ -200,7 +208,7 @@ class OrgVaultEventsApiTests(TestCase):
         for _ in range(55):
             self._event(OrgVaultEventKind.DEPOSIT, item=self.item, actor=self.member)
 
-        with mock.patch("world.currency.views._viewer_persona", return_value=self.member):
+        with _acting_as(self.member):
             response = self._get()
 
         assert response.status_code == 200
@@ -211,7 +219,7 @@ class OrgVaultEventsApiTests(TestCase):
 
         self._event(OrgVaultEventKind.DEPOSIT, item=None, actor=None)
 
-        with mock.patch("world.currency.views._viewer_persona", return_value=self.member):
+        with _acting_as(self.member):
             response = self._get()
 
         row = response.json()[0]
@@ -275,7 +283,7 @@ class OrgVaultEventsAuditGapTests(TestCase):
             keep_item_ids=[self.kept_item.pk],
         )
 
-        with mock.patch("world.currency.views._viewer_persona", return_value=self.carrier):
+        with _acting_as(self.carrier):
             response = self.client.get(f"/api/currency/org-books/{self.org.pk}/vault-events/")
 
         assert response.status_code == 200

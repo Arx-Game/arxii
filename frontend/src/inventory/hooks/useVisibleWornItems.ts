@@ -12,9 +12,10 @@
  * hide items beneath them) — see ``visible_worn_items_for`` in
  * ``world.items.services.appearance``.
  *
- * The observer parameter is required for non-staff requests; the
- * backend enforces same-room / self-look permissions. The hook is
- * disabled until both ids are available.
+ * ``observerId`` (the tab's own character) is not sent: the server reads the
+ * tab's character from ``X-Character-ID``. It splits the cache per character
+ * and keeps the hook disabled until the tab's character is known; the
+ * backend enforces same-room / self-look permissions.
  */
 
 import { useQuery } from '@tanstack/react-query';
@@ -32,7 +33,7 @@ export function useVisibleWornItems(
 ) {
   return useQuery({
     queryKey: visibleWornKeys.list(seen ?? null, observerId ?? -1),
-    queryFn: () => listVisibleWornItems(seen as SeenCharacter, observerId as number),
+    queryFn: () => listVisibleWornItems(seen as SeenCharacter),
     enabled: seen != null && observerId != null,
     throwOnError: true,
   });

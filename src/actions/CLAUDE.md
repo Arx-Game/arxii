@@ -145,10 +145,9 @@ Consent is the one cause that removes an item without a reason, because a reason
    key to `expected_keys` in `actions/tests/test_base.py`**
    (`ActionRegistryTests.test_all_expected_actions_registered` is an exact-match
    assertion; a new Action without the corresponding key addition fails it).
-   This test lives in CI's backend-shard-3, not necessarily the shard your
-   edited app runs in — running only your new test module passes locally, so
-   run the whole `actions` suite (`arx test actions --sqlite`) after adding an
-   Action or telnet command, not just your new module.
+   Running only your new test module passes locally, so run the whole
+   `actions` suite (`arx test actions --sqlite`) after adding an Action or
+   telnet command, not just your new module.
 
 6. Write its journey (#3657): a test in `integration_tests/` that types the telnet line through the handler or sends the web dispatch (`JourneyCase.telnet` / `.web`) and asserts what the player was told and what the rows hold. A unit test in `tests/` is for a shape no journey can reach (a prerequisite's branch, an effect handler's internals), never a second copy of the player path: the ledger `docs/testing/ledger/actions.csv` records which `tests/` modules were folded into the journeys and removed and a new `tests/test_<verb>.py` that only calls `.run()` down the happy path is the shape that gets removed next. Never patch the room's `msg_contents` to keep a test quiet: `secure` raised on its room line, after setting the policy, behind exactly that patch.
 
@@ -177,7 +176,7 @@ and accepts only the model instance (`isinstance`), never a bare id; the
 
 **The web names a character by the face shown (#5403, ADR-5403-F).** A character's object id is
 also their sheet id, so one sent to or taken from a browser joins a mask to its roster page.
-Never put a character's id in a payload without `sheet_id_for_request` or the persona id. A
+Never put a character's id in a payload without `sheet_id_for_viewer` or the persona id. A
 web dispatch of an action that declares no inputs passes `target_resolution.web_action_kwargs`
 first; telnet does not. An action that declares inputs skips it, and its shapes do that work in
 `bind_inputs`. A new action takes a character through an input, and an input names each key

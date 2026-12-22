@@ -36,7 +36,9 @@ urlpatterns = [
     ),
     path(
         "journals/public/",
-        GoalJournalViewSet.as_view({"get": "public"}),
+        # Routed by hand, so the action's own permission classes are passed here: the
+        # public list names no character.
+        GoalJournalViewSet.as_view({"get": "public"}, **GoalJournalViewSet.public.kwargs),
         name="journals-public",
     ),
 ]

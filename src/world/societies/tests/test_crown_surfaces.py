@@ -1,15 +1,15 @@
 """The crown's player surfaces (#4061 slice 2): actions, the telnet command, the read API."""
 
 from django.test import TestCase
-from evennia.accounts.models import AccountDB
 from rest_framework.test import APIClient
 
 from actions.definitions.crown import CallCrownVoteAction, CastCrownVoteAction
+from evennia_extensions.factories import AccountFactory
 from evennia_extensions.models import PlayerData
 from world.areas.constants import AreaLevel
 from world.areas.factories import AreaFactory
 from world.character_sheets.factories import CharacterSheetFactory
-from world.roster.factories import RosterEntryFactory
+from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.scenes.services import active_persona_for_sheet
 from world.societies.constants import CrownBidStatus
 from world.societies.crown import call_crown_vote
@@ -39,7 +39,8 @@ class CrownSurfaceFixture(TestCase):
         apply_turf_push(self.lesser, self.wards[1], 60)
         swear_fealty(vassal=self.lesser, liege=self.buns, tithe_pct=0)
         apply_turf_push(self.hands, self.wards[2], 60)
-        self.account = AccountDB.objects.create_user("bob", "bob@example.com", "pw-123456")
+        # A real Account: a bare ``AccountDB`` row has none of the account's cached lists.
+        self.account = AccountFactory(username="bob")
         self.sheet = CharacterSheetFactory()
         # The seat sits on the sheet's active persona: what the actions resolve.
         self.bob = active_persona_for_sheet(self.sheet)
@@ -48,7 +49,10 @@ class CrownSurfaceFixture(TestCase):
         self.character.db_account = self.account
         self.character.save()
         entry = RosterEntryFactory(character_sheet=self.sheet)
-        PlayerData.objects.create(account=self.account, selected_entry=entry)
+        player_data = PlayerData.objects.create(account=self.account, selected_entry=entry)
+        # The acting character is the saved selection the account still plays (a tenure).
+        RosterTenureFactory(player_data=player_data, roster_entry=entry)
+        entry.invalidate_tenure_cache()
 
 
 class CrownActionTests(CrownSurfaceFixture):

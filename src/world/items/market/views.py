@@ -5,13 +5,14 @@ Read-only viewsets; all mutations dispatch through the market actions.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import django_filters
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import viewsets
 from rest_framework.permissions import IsAuthenticated
 
+from web.api.mixins import ActingPersonaMixin
 from world.items.market.models import CraftingServiceOffer, MarketSquare
 from world.items.market.serializers import (
     MarketSquareSerializer,
@@ -20,10 +21,6 @@ from world.items.market.serializers import (
 
 if TYPE_CHECKING:
     from django.db.models import QuerySet
-    from evennia.accounts.models import AccountDB
-    from rest_framework.request import Request
-
-    from world.scenes.models import Persona
 
 
 class MarketSquareFilterSet(django_filters.FilterSet):
@@ -34,7 +31,7 @@ class MarketSquareFilterSet(django_filters.FilterSet):
         fields = ["realm"]
 
 
-class MarketSquareViewSet(viewsets.ReadOnlyModelViewSet):
+class MarketSquareViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
     """Browse market squares with their stalls and live listings."""
 
     pagination_class = None  # 2026-07 audit: opt out of default paginator (ADR-0138)
@@ -60,24 +57,7 @@ class ServiceOfferFilterSet(django_filters.FilterSet):
         fields = ["recipe_kind"]
 
 
-def _viewer_persona(request: Request) -> Persona | None:
-    """Active persona for the request account's own character, or None (#2995).
-
-    Fail-closed — mirrors ``_active_persona_for_request`` in ``world.assets.views``.
-    """
-    from world.roster.services.selection import selected_character  # noqa: PLC0415
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
-
-    if not request.user.is_authenticated:
-        return None
-    user = cast("AccountDB", request.user)
-    character = selected_character(user)
-    if character is None:
-        return None
-    return active_persona_for_sheet(character.sheet_data)
-
-
-class ServiceOfferViewSet(viewsets.ReadOnlyModelViewSet):
+class ServiceOfferViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
     """The shop directory: standing craft-as-service offers (visit to use).
 
     Regard-gated (#2995): for a resolvable viewer, an offer is invisible when
@@ -106,7 +86,7 @@ class ServiceOfferViewSet(viewsets.ReadOnlyModelViewSet):
         from world.items.market.services import _regard_gate_passes  # noqa: PLC0415
 
         qs = super().get_queryset()
-        viewer = _viewer_persona(self.request)
+        viewer = self.acting_persona
         if viewer is not None:
             # The refusal floor can bite on ANY offer (crafter_persona is
             # always set), not only min_regard-authored ones — check every

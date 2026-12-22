@@ -15,24 +15,18 @@ export type WeatherConditions = components['schemas']['Conditions'];
  * GET /api/weather/conditions/?room_id={roomId}
  *
  * With `roomId` null the server resolves the acting character's room instead
- * (#3539: the Hall's Time plate has no live session room); `entryId` names
- * the tab's browsing identity (#3479) for that resolution, falling back to
- * the account's durable selection when omitted. The server ignores
- * `entry_id` whenever `room_id` is supplied, so it is only sent on the
- * no-room path. A 404 there is an ordinary answer (no resolvable character,
- * or the character stands nowhere), so it resolves to null rather than
- * throwing (a throw would put React Query into retry/error churn over a
- * non-error).
+ * (#3539: the Hall's Time plate has no live session room): the tab's
+ * character, which `apiFetch` sends as `X-Character-ID` (#5593). A 404 there is an
+ * ordinary answer (no resolvable character, or the character stands nowhere), so it
+ * resolves to null rather than throwing (a throw would put React Query into
+ * retry/error churn over a non-error).
  */
 export async function fetchWeatherConditions(
-  roomId: number | null,
-  entryId?: number | null
+  roomId: number | null
 ): Promise<WeatherConditions | null> {
   let url = '/api/weather/conditions/';
   if (roomId != null) {
     url += `?room_id=${roomId}`;
-  } else if (entryId != null) {
-    url += `?entry_id=${entryId}`;
   }
   const res = await apiFetch(url);
   if (res.status === 404) return null;

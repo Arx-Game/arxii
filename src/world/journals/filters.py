@@ -37,11 +37,9 @@ class JournalFilterBackend(DjangoFilterBackend):
     The stock backend's ``get_filterset_kwargs`` only passes ``data``/``queryset``/``request``
     (see ``django_filters.rest_framework.backends.DjangoFilterBackend``) — no ``view``. The
     ``deceased`` filter (#3287) needs the SAME viewer-resolution path every other
-    ``JournalEntryViewSet`` method uses (``CharacterContextMixin._get_character`` via
-    ``get_character_sheet``), not an independent re-implementation, so that mocking
-    ``JournalEntryViewSet._get_character`` in tests (the established pattern throughout this
-    app's test suite) also governs the FilterSet's resolution — a request-only duplicate
-    silently diverged from that mock and returned an empty corpus.
+    ``JournalEntryViewSet`` method uses (``ActingPersonaMixin.acting_persona`` via
+    ``get_character_sheet``), not an independent re-implementation: a request-only
+    duplicate could name a different character than the view acts as.
     """
 
     def get_filterset_kwargs(

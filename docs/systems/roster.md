@@ -221,14 +221,13 @@ memoized on a view or a request: `cached_roster_entries` (current tenures),
 `cached_selected_entry` (the durable selection with its sheet and character, #4413; what
 `selected_character` reads, cleared by the `PlayerData` save that changes it),
 `cached_persona_ids` (every persona type on those sheets), `cached_codex_knowledge`
-(`roster_entry_id -> entry_id -> CharacterKnowledge`), `cached_covenant_memberships`
-(`covenant_id -> the selected character's active membership`), beside the older `cached_primary_persona_ids`
+(`roster_entry_id -> entry_id -> CharacterKnowledge`), beside the older `cached_primary_persona_ids`
 and `played_character_sheet_ids`. Invalidation is `related_cache_fields`: any
-`RosterTenure` save clears them all; `CharacterCodexKnowledge`, `Persona` and
-`CharacterCovenantRole` each walk `... -> current_tenure -> player_data -> account` on
+`RosterTenure` save clears them all; `CharacterCodexKnowledge` and `Persona`
+each walk `... -> current_tenure -> player_data -> account` on
 save/delete. "Available" (active roster, not retired) stays one definition:
 `PlayerData.get_available_roster_entries()`, which `get_available_characters()` maps over.
-These three `related_cache_fields` walks read `RosterEntry.current_tenure`, which is
+These two `related_cache_fields` walks read `RosterEntry.current_tenure`, which is
 served from `RosterEntry.cached_tenures` (see "Bulk callers must clear up after
 themselves" above), so a bulk tenure fill or mutation that skips
 `invalidate_tenure_cache()` would clear the wrong account's caches (never leak another
@@ -574,14 +573,15 @@ The board and journal feeds did that until #5585.
   `Account.puppet_object` also calls, so puppeting records the selection and login
   puppets it (#3812, ADR-0294; the guarantee runs one way). Response
   mirrors the `/api/user/` payload fragment (`selected_entry_id` + `selected_entry`).
-  **Reads take an explicit id (#3479, ADR-0302):** the player-scoped read sites
-  (`missions` journal/invites/opportunities/beats, `npc_services` interaction
-  start/resolve/end, `weather` conditions) accept an optional `entry_id` (query
-  param on GET, body field on POST) resolved by
-  `selection.character_for_request(request, entry_id=...)`: it must be one of the
-  caller's own current entries (the `set_selected_entry` population; a foreign id is
-  a uniform `PermissionDenied`) and wins over the column; `None` falls back to
-  `selected_character()`. The column is the default, not the only identity.
+  **Every web request names its character in one header (#5593, ADR-5593):** the
+  frontend's request function (`apiFetch`) sends the tab's character as
+  `X-Character-ID`, and a view reads `self.acting_persona`
+  (`ActingPersonaMixin`, `src/web/api/mixins.py`). The character must be one the
+  account can control now (`Account.get_available_roster_entries`; anything else is
+  a uniform `PermissionDenied`) and wins over the column; no header falls back to
+  `selected_character()`. The column is the default, not the only identity. A
+  character a page is about (the sheet page showing another of the player's
+  characters) is named by `?character_sheet=` and guarded by `PlaysCatalogSheet`.
 
 **Filters:** `RosterEntryFilterSet` via DjangoFilterBackend — `gender`, `char_class`, `name`,
 `roster`, and `realm` (#3725: a realm slug, matched on the sheet's true profile

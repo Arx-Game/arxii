@@ -40,6 +40,7 @@ from world.checks.test_helpers import force_check_outcome
 from world.conditions.factories import ConditionInstanceFactory, UnconsciousConditionFactory
 from world.roster.factories import RosterEntryFactory, RosterFactory, RosterTenureFactory
 from world.roster.services.activity import set_lifecycle_state
+from world.roster.services.selection import set_selected_entry
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
 from world.societies.houses.models import EdictKind
 from world.societies.houses.services import create_domain
@@ -49,7 +50,7 @@ from world.traits.factories import CheckOutcomeFactory
 
 def _proclaiming_persona(*, account):
     """Character + sheet + roster tenure wired to ``account`` — the exact
-    shape ``get_account_personas`` needs. Mirrors ``_active_primary_persona``,
+    shape ``acting_persona`` needs (the saved selection). Mirrors ``_active_primary_persona``,
     duplicated per-file across the societies API test modules (no shared
     helper exists yet)."""
     character = CharacterFactory()
@@ -58,6 +59,8 @@ def _proclaiming_persona(*, account):
     entry = RosterEntryFactory(character_sheet=sheet, roster=roster)
     player_data = PlayerData.objects.create(account=account)
     RosterTenureFactory(player_data=player_data, roster_entry=entry)
+    entry.invalidate_tenure_cache()
+    set_selected_entry(player_data, entry)
     return sheet.primary_persona
 
 

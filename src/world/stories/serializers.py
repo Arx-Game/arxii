@@ -1,4 +1,4 @@
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Prefetch
@@ -94,6 +94,9 @@ from world.stories.types import (
     StoryLogBeatEntry,
     StoryLogEpisodeEntry,
 )
+
+if TYPE_CHECKING:
+    from web.api.mixins import ActingPersonaMixin
 
 _STAKES_LOCKED_MESSAGE = "This beat's stakes contract is locked by an open activation."
 _REQUEST_CONTEXT_REQUIRED_MESSAGE = "Request context is required."
@@ -2999,22 +3002,21 @@ class TableBulletinPostSerializer(serializers.ModelSerializer):
         return TableBulletinReplySerializer(reply_list, many=True).data
 
 
-def resolve_own_bulletin_persona(request: Any, supplied: Persona | None) -> Persona:
+def resolve_own_bulletin_persona(request: Any, view: Any, supplied: Persona | None) -> Persona:
     """Return the persona to author a bulletin as, enforcing account ownership.
 
     A GM table is account-scoped, not character-scoped (2026-07 audit): the web
     surface has no in-game persona to pass, so ``supplied`` is normally ``None``
-    and we resolve one of the requester's own personas server-side (the active
-    face of their first character). When a persona IS supplied it must belong to
+    and we use the face the request is acting as (``view.acting_persona``, the
+    ``ActingPersonaMixin`` answer: the tab's character, else the saved selection).
+    When a persona IS supplied it must belong to
     the requesting account — the ownership check the serializer docstrings always
     claimed but never enforced (a foreign persona would previously have posted
     successfully).
     """
-    from world.roster.services.selection import selected_character  # noqa: PLC0415
     from world.scenes.interaction_permissions import get_account_personas  # noqa: PLC0415
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
-    if request is None:
+    if request is None or view is None:
         msg = _REQUEST_CONTEXT_REQUIRED_MESSAGE
         raise serializers.ValidationError(msg)
 
@@ -3029,12 +3031,11 @@ def resolve_own_bulletin_persona(request: Any, supplied: Persona | None) -> Pers
                 raise serializers.ValidationError({"author_persona": msg})
         return supplied
 
-    character = selected_character(request.user)
-    sheet = character.sheet_data if character is not None else None
-    if sheet is None:
+    acting = cast("ActingPersonaMixin", view).acting_persona
+    if acting is None:
         msg = "You have no character to author a bulletin as."
         raise serializers.ValidationError({"author_persona": msg})
-    return active_persona_for_sheet(sheet)
+    return acting
 
 
 class CreateBulletinPostInputSerializer(serializers.Serializer):
@@ -3096,7 +3097,7 @@ class CreateBulletinPostInputSerializer(serializers.Serializer):
             msg = "The selected story is not assigned to this table."
             raise serializers.ValidationError({"story": msg})
         attrs["author_persona"] = resolve_own_bulletin_persona(
-            self.context.get("request"), attrs.get("author_persona")
+            self.context.get("request"), self.context.get("view"), attrs.get("author_persona")
         )
         return attrs
 
@@ -3153,7 +3154,7 @@ class CreateBulletinReplyInputSerializer(serializers.Serializer):
     def validate(self, attrs: Any) -> Any:  # type: ignore[override]
         """Resolve/authorize the author persona (optional → own persona, #audit2)."""
         attrs["author_persona"] = resolve_own_bulletin_persona(
-            self.context.get("request"), attrs.get("author_persona")
+            self.context.get("request"), self.context.get("view"), attrs.get("author_persona")
         )
         return attrs
 

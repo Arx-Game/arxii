@@ -25,6 +25,7 @@ from actions.definitions.npc_services import (
     resolve_npc_offer,
     start_npc_interaction,
 )
+from web.api.mixins import ActingPersonaMixin
 from world.gm.permissions import IsGMOrStaff
 from world.npc_services.filters import (
     ClueRevealOfferDetailsFilterSet,
@@ -84,7 +85,6 @@ from world.npc_services.services import (
     serialize_npc_session_state,
 )
 from world.roster.permissions import IsGMOrGuide
-from world.roster.services.selection import selected_character
 from world.scenes.models import Persona
 
 # Key under which the in-flight interaction state lives in request.session.
@@ -241,7 +241,7 @@ def _rehydrate(request: Request) -> InteractionSession:
     )
 
 
-class InteractionViewSet(viewsets.ViewSet):
+class InteractionViewSet(ActingPersonaMixin, viewsets.ViewSet):
     """Player-facing endpoints driving the NPC-service interaction state machine.
 
     One active interaction per Django session — calling ``start`` while a
@@ -256,29 +256,18 @@ class InteractionViewSet(viewsets.ViewSet):
 
     permission_classes = [IsAuthenticated]
 
-    def _acting_character(self, request: Request):
+    def _acting_character(self):
         """Return the character the caller is acting as, or 400.
 
-        An explicit ``entry_id`` in the request body names the tab's browsing
-        identity (#3479); otherwise the account's durable selection
-        (``PlayerData.selected_entry``, #3412) answers, via
-        ``character_for_request``. See ``missions.views._acting_character``
+        The acting persona names the tab's character (``X-Character-ID``, else the
+        account's durable selection, #3412). See ``missions.views._acting_character``
         for why ``request.user.puppet`` is not usable here (Sentry ARX2-7).
         """
-        from world.roster.services.selection import character_for_request  # noqa: PLC0415
-
-        raw = request.data.get("entry_id")
-        entry_id = None
-        if raw not in (None, ""):
-            try:
-                entry_id = int(raw)
-            except (TypeError, ValueError) as exc:
-                raise ValidationError({"entry_id": "A valid integer is required."}) from exc
-        character = character_for_request(request, entry_id=entry_id)
-        if character is None:
+        persona = self.acting_persona
+        if persona is None:
             msg = "Select a character before starting an NPC interaction."
             raise ValidationError(msg)
-        return character
+        return persona.character_sheet.character
 
     @extend_schema(
         request=InteractionStartRequestSerializer,
@@ -301,7 +290,7 @@ class InteractionViewSet(viewsets.ViewSet):
             )
         body = InteractionStartRequestSerializer(data=request.data)
         body.is_valid(raise_exception=True)
-        character = self._acting_character(request)
+        character = self._acting_character()
 
         result = start_npc_interaction.run(
             actor=character,
@@ -337,7 +326,7 @@ class InteractionViewSet(viewsets.ViewSet):
         body = InteractionResolveRequestSerializer(data=request.data)
         body.is_valid(raise_exception=True)
         session = _rehydrate(request)
-        character = self._acting_character(request)
+        character = self._acting_character()
 
         result = resolve_npc_offer.run(
             actor=character,
@@ -374,7 +363,7 @@ class InteractionViewSet(viewsets.ViewSet):
         body = InteractionEndRequestSerializer(data=request.data)
         body.is_valid(raise_exception=True)
         session = _rehydrate(request)
-        character = self._acting_character(request)
+        character = self._acting_character()
 
         result = end_npc_interaction.run(actor=character, session=session)
         if not result.success:
@@ -384,7 +373,7 @@ class InteractionViewSet(viewsets.ViewSet):
         return Response(serialize_npc_session_state(result.data["session"]))
 
 
-class OfferSummonsViewSet(viewsets.ModelViewSet):
+class OfferSummonsViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     """Directed-offer summonses (#2050).
 
     - GM/staff: create + list all summonses.
@@ -406,14 +395,11 @@ class OfferSummonsViewSet(viewsets.ModelViewSet):
         # GMs see all (they create and manage summonses).
         if user.gm_profile_or_none is not None:
             return qs
-        # Non-staff: scope to the caller's selected sheet via the canonical
-        # resolver (handles AnonymousUser and sessionless accounts).
-        from world.roster.services.selection import character_for_request  # noqa: PLC0415
-
-        character = character_for_request(self.request, entry_id=None)
-        sheet_data = character.character_sheet if character is not None else None
-        if sheet_data is None:
+        # Non-staff: scope to the sheet this tab acts as.
+        persona = self.acting_persona
+        if persona is None:
             return qs.none()
+        sheet_data = persona.character_sheet
         # Private self-view: summonses addressed to any of the caller's
         # personas, so one sent to the primary still lists while the player
         # presents as an alt. No persona resolution, no cross-persona leak —
@@ -474,12 +460,11 @@ class OfferSummonsViewSet(viewsets.ModelViewSet):
         body = SummonsRespondSerializer(data=request.data)
         body.is_valid(raise_exception=True)
 
-        from world.roster.services.selection import character_for_request  # noqa: PLC0415
-
-        puppet = character_for_request(request, entry_id=None)
-        if puppet is None:
+        persona = self.acting_persona
+        if persona is None:
             msg = "No puppeted character — log in and assume a character."
             raise ValidationError(msg)
+        puppet = persona.character_sheet.character
 
         result = respond_to_summons(
             summons,
@@ -501,7 +486,7 @@ class OfferSummonsViewSet(viewsets.ModelViewSet):
         return Response(data)
 
 
-class RecordedProfileViewSet(viewsets.ReadOnlyModelViewSet):
+class RecordedProfileViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
     """A player's Archive profile sittings (#2632).
 
     Lists the caller's own personas' recorded profiles (COMMISSIONED sittings
@@ -523,12 +508,12 @@ class RecordedProfileViewSet(viewsets.ReadOnlyModelViewSet):
         user = self.request.user
         if user.is_staff:
             return qs
-        # The selected character's profiles (#5288: db_account is empty for a character
+        # The acting character's profiles (#5288: db_account is empty for a character
         # nobody is logged in as)
-        character = selected_character(user)
-        if character is None:
+        persona = self.acting_persona
+        if persona is None:
             return qs.none()
-        return qs.filter(persona__character_sheet_id=character.pk)
+        return qs.filter(persona__character_sheet_id=persona.character_sheet_id)
 
     @extend_schema(
         request=RecordedProfileCompleteSerializer,

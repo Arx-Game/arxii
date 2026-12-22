@@ -1361,7 +1361,7 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
   (key `portal_anchor_install`)/`DissolvePortalAnchorAction` (key `portal_anchor_dissolve`,
   owner-gated, no refund); telnet `CmdPortalAnchor` (`portal/install <kind>=<name>` /
   `portal/dissolve [<kind>]`). API: `GET
-  /api/locations/portal-destinations/?character_id=<id>` (`world.locations.views
+  /api/locations/portal-destinations/` (`world.locations.views
   .PortalDestinationsViewSet` — lives in `world.locations`, not `world.magic`, alongside the
   sibling `ComfortViewSet`; see Locations section). Frontend: `PortalsBlock`
   (room-panel). Seed: `ensure_portal_travel_content()` — starter anchors on the
@@ -2103,8 +2103,8 @@ descriptor overlay, cosmetic editing, and shapeshift slots.
   identification check (`forms.services.identification.disguise_sight_ease`, `IdentificationOdds
   .sight_ease`); see `mechanics.md` "Levers". **The viewer is the one character
   being played (#4413, ADR-4413-A):** the resolvers take `viewer_sheet`, the looker's or
-  actor's `character_sheet` on telnet and `relationships.reads.resolve_viewer_sheet(request)`
-  on the web; another character of the same account is a stranger to the mask.
+  actor's `character_sheet` on telnet and the sheet of the request's acting persona
+  (`ActingPersonaMixin`) on the web; another character of the same account is a stranger to the mask.
   `GET /api/actions/characters/<id>/personas/<pid>/menu/`
   (`actions.persona_menu.build_persona_menu`) is the server-composed list behind the
   right-click persona menu (Look, Identify, Challenge, and the scene-only actions), reusing
@@ -2408,8 +2408,8 @@ the list it is in (`PopsParentRowsMixin`). `current_tenants()` and `tenancies_fo
   (telnet `room/aura <resonance>` / `room/aura clear <resonance>`, web `RoomAuraPicker`), gated by
   `IsRoomTenantPrerequisite` (widened #2036 to owner-OR-tenant standing, not a direct tenancy row
   only — same widened gate now used by `SetPrimaryHomeAction` itself).
-- **API:** `GET /api/locations/comfort/?character_id=<id>` (`ComfortViewSet`) — personal comfort
-  readout, tenure-gated; `GET /api/locations/portal-destinations/?character_id=<id>`
+- **API:** `GET /api/locations/comfort/` (`ComfortViewSet`) — personal comfort
+  readout for the acting character (`X-Character-ID`); `GET /api/locations/portal-destinations/`
   (`PortalDestinationsViewSet`, #2222) — every portal-network anchor that character could
   travel to right now (list-only discovery; travel itself dispatches `travel_to` — see the
   Magic section's "Portal travel" entry)
@@ -3444,7 +3444,7 @@ feed table; the service aggregates two awareness M2Ms other apps already own.
   `occurred_at` / `category`), newest first. Merges **deeds** (`societies.LegendEntry` filtered by
   `societies_aware`) + **scandals** (`secrets.Secret` filtered by `societies_exposed`). `category`
   is the authored scandal-category label — the first attached archetype named `*Scandal` (#1806).
-- **Faces:** web `/api/tidings/feed/?viewer=<RosterEntry pk>` (`PublicFeedView`) → React `/tidings`
+- **Faces:** web `/api/tidings/feed/` (`PublicFeedView`, the acting character) → React `/tidings`
   page (`TidingsFeed`); telnet `tidings` / `tidings local` (`CmdTidings`). All converge on the one
   service. (Named *tidings*, not `gossip`/`news`: `gossip` is reserved for level-1-secret access,
   `news` for OOC game news; criers are NPCs.)
@@ -4154,9 +4154,11 @@ Character lifecycle management with web-first applications and player anonymity.
   default, not the only identity. Each browser tab keeps its own `RosterEntry` id in
   `sessionStorage` (`frontend/src/store/browsingIdentity.ts`, mirrored as
   `gameSlice.browsingEntryId`, read through `useBrowsingIdentity()`); the account
-  refetch seeds an empty tab and never overwrites one. Player-scoped reads (missions,
-  NPC interactions, weather) take an explicit `entry_id` resolved by
-  `selection.character_for_request` (own entries only; `None` falls back to the column).
+  refetch seeds an empty tab and never overwrites one. Every web request carries it as the
+  `X-Character-ID` header `apiFetch` sets, and a view reads it as
+  `ActingPersonaMixin.acting_persona` (`src/web/api/mixins.py`, #5593, ADR-5593: own
+  characters only, 403 otherwise; no header falls back to the column). A character a
+  page is about is named by `?character_sheet=` and guarded by `PlaysCatalogSheet`.
 - **The Hall — logged-in home surface (#3412 slice 2, ADR-0245):** `GET
   /api/roster/entries/mine/` annotates `unread_narrative_count` per character (one
   aggregated JOIN/GROUP BY over unacknowledged `NarrativeMessageDelivery` rows, not
@@ -7328,7 +7330,7 @@ companion. Full detail: [companions.md](companions.md).
 - **REST API:** `world.companions.views.{CompanionViewSet,
   CompanionArchetypeViewSet}` — read endpoints are read-only; write endpoints
   (`bind`/`release`/`fight`/`deploy`/`order`/`emote`) converge on
-  `action.run()` via `PuppetActorMixin`, mounted at `/api/companions/`.
+  `action.run()` as the request's acting persona, mounted at `/api/companions/`.
 - **Defeat resolution (#3652, #1873 Decision 4):** `resolve_companion_defeat`
   is now called at both completion seams - `_resolve_companion_defeats`
   (`world.combat.services`, inside `complete_encounter`) and
@@ -7518,9 +7520,9 @@ registering a service strategy + per-kind details model.
     (`check_room_traps_on_entry`/`check_traps_at_position`), which now also messages the
     detector directly (spotted vs triggered) since entry carries no `ActionResult` of its
     own. Read surface: `RoomTrapViewSet` (`views_traps.py`, `GET
-    /api/room-features/traps/?character_id=`) — personal like `ComfortViewSet`/
-    `PortalDestinationsViewSet` (owned-character tenure gate doubles as "present in the
-    room"); lists armed traps that are `is_hidden=False` OR already in the viewer's own
+    /api/room-features/traps/`) — personal like `ComfortViewSet`/
+    `PortalDestinationsViewSet` (the acting character, `X-Character-ID`, doubles as
+    "present in the room"); lists armed traps that are `is_hidden=False` OR already in the viewer's own
     `detected_by` (never another character's detection, never an unarmed trap); serializer
     exposes only `id`/`name`/`is_armed` (no consequence pool, no difficulties). Frontend:
     `TrapsBlock` (`frontend/src/game/components/room-panel/TrapsBlock.tsx`) in `RoomPanel`,
@@ -8119,26 +8121,26 @@ Unified modifier system — categories, types, sources, and per-character modifi
     condition's build rate, penalty and fade rate targets; the Condition template list's
     "Create card levers" action). Create only, credited to the operator. Required content row
     `lever-rows` lists the missing rows (mechanics.md, "Lever rows created for staff")
-  - `world/seeds/default_rows.py` (#5607, #5609) — `missing_default_rows() -> list[MissingDefaultRow]`,
-    `create_missing_default_rows(*, written_by=None) -> DefaultRowsCreated`, over `DEFAULT_ROWS`
-    (plus the Abyssal kindling rows `default_specs()` builds from the Abyssal resonances that exist).
-    Three spec kinds: `RowSpec` (create a missing row: check outcomes, opponent tier templates,
-    capability types, modifier tapers (the lane and kinds rule is
-    `world.seeds.modifier_values.taper_kinds_by_lane`), the tier-keyed award tables, config
-    singletons, kindling situations, risk calibrations, stat definitions, properties, the Feelings
-    and Elemental properties, three magic skills and their bonus rows, substances and their
-    relations, a major gift for each substance (found by substance), Fury tiers, the Fury config
-    singleton (made naming Berserk when absent), three damage types,
-    mission themes), `FillSpec` (fill a column that is null or blank: affinity skills, gift
-    substances, resonance feelings, Path arena, the Kindling, Fury and Quirk config conditions) and
-    `LinkSpec` (add a many-to-many link the row lacks: feelings on conditions, a Path's stats up to
-    its stage number). A row is found by its natural key, text compared with its case ignored; a
-    filled value is never changed, a link is never removed, nothing is deleted. A write whose row is
-    missing is listed blocked and skipped. A press does the rest in one transaction, validated,
-    credited to the operator and logged. The superuser page "Create the missing default rows" is
-    `admin_default_rows` (`web/admin/default_rows_views.py`); Required content row `default-rows`.
-    Beside it, `ensure_canonical_check_outcome` and the other `ensure_*` helpers correct a drifted
-    row, so this writer never calls them
+  - `world/seeds/default_rows/` (#5607, #5609, #5640) — `default_specs() -> tuple[DefaultSpec, ...]`
+    (every listed write, in the order a press makes them), `missing_default_rows() ->
+    list[MissingDefaultRow]` and `create_missing_default_rows(groups, *, written_by=None) ->
+    DefaultRowsCreated`, which does the writes of the groups staff ticked. `DEFAULT_ROWS` is the part
+    of the list that needs nothing read from the database; `facts.read_facts()` reads the rest (the
+    languages, the stage 1 Paths, the placeholder fighting styles, the level 2 unlocks). Four spec
+    kinds (`specs.py`): `RowSpec` creates a missing row, `FillSpec` fills a column that is null or
+    blank, `LinkSpec` adds a many-to-many link the row lacks, and `ChangeSpec` changes a listed value
+    from its listed old one. The rows are in `first_rows`, `magic_rows`, `named_rows`,
+    `condition_rows` and `play_rows`, the changed values in `corrections`, and the sentence the page
+    shows beside a group that changes play in `notes.GROUP_NOTES`. `reader.py` works out what is
+    missing and `writer.py` does it in one transaction, validated, credited to the operator and
+    logged. **Each write is done once**: `DefaultRowRecord` (`world/seeds/models.py`: `key`, the
+    list's own key for the write, and `row_id`, the row it was done to) means a row staff renamed is
+    still found, and one they deleted, unlinked, blanked or set back is left alone (ADR-5640). Nothing
+    is deleted and no link is removed. A write whose row is missing is listed blocked, and one that
+    needs a row of a group that is not ticked names that group. The superuser page "Create the missing
+    default rows" is `admin_default_rows` (`web/admin/default_rows_views.py`); Required content row
+    `default-rows`. Beside it, `ensure_canonical_check_outcome` and the other `ensure_*` helpers
+    correct a drifted row, so this writer never calls them
   - `ensure_aspect_target(aspect) -> ModifierTarget | None` (#4827) — the aspect-category target
     (`ModifierTarget.target_aspect`) a card's `+N <aspect>` lands on, created if missing; called by
     `AspectAdmin.save_model` and `world/seeds/levers.py:ensure_aspect_targets`; read by the check
@@ -12062,7 +12064,7 @@ history, one pooled depth, a tier claimed per side by capstone journal entry and
   the viewer's, and the scene half of the stream goes through
   `Scene.objects.viewable_by(account)`), `labels_by_relationship_id(ids, *,
   open_only=False)` (the batched per-request alternative to a labels prefetch, shared by the
-  telnet reads and magic's crossing helper), `resolve_viewer_sheet`, `entry_id_for`
+  telnet reads and magic's crossing helper), `entry_id_for`
 - **Exceptions:** `TieError` base + `LabelAlreadyDeclaredError`, `LabelEndedError`,
   `AwarenessBackwardError`, `SameTypeShiftError`, `TierNotReachedError`,
   `CapstoneEntryInvalidError`, `AllocationTooLargeError`, `NotYourTieError`;

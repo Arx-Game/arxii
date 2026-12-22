@@ -111,7 +111,35 @@ def existing(
     return contest
 
 
-def prepare(  # noqa: PLR0913, C901
+def _continue_existing_contest(
+    contest: PersuasionContest, request: SceneActionRequest | None, aim: str
+) -> PersuasionContest | None:
+    opening = contest.opening_request
+    if opening and request is None:
+        msg = "Continue through the original consent request."
+        raise ValidationError(msg)
+    if (
+        opening
+        and request
+        and (
+            opening.initiator_persona_id != request.initiator_persona_id
+            or opening.target_persona_id != request.target_persona_id
+            or opening.aim != request.aim
+        )
+    ):
+        msg = "That request has changed."
+        raise ValidationError(msg)
+    if not opening and request:
+        contest.opening_request = request
+        contest.aim = ""
+        contest.save(update_fields=["opening_request", "aim"])
+    elif not opening and aim != contest.aim:
+        close(contest)
+        return None
+    return contest
+
+
+def prepare(  # noqa: PLR0913
     actor: CharacterSheet,
     target: CharacterSheet,
     *,
@@ -145,28 +173,7 @@ def prepare(  # noqa: PLR0913, C901
     encounter = seat.encounter if seat and scene is None else None
     contest = existing(actor, target, scene, encounter)
     if contest:
-        opening = contest.opening_request
-        if opening and request is None:
-            msg = "Continue through the original consent request."
-            raise ValidationError(msg)
-        if (
-            opening
-            and request
-            and (
-                opening.initiator_persona_id != request.initiator_persona_id
-                or opening.target_persona_id != request.target_persona_id
-                or opening.aim != request.aim
-            )
-        ):
-            msg = "That request has changed."
-            raise ValidationError(msg)
-        if not opening and request:
-            contest.opening_request = request
-            contest.aim = ""
-            contest.save(update_fields=["opening_request", "aim"])
-        elif not opening and aim != contest.aim:
-            close(contest)
-            contest = None
+        contest = _continue_existing_contest(contest, request, aim)
     if not contest:
         contest = PersuasionContest.objects.create(
             actor=actor,

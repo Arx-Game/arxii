@@ -11120,6 +11120,10 @@
 - `truths_by_hook(sheet: 'CharacterSheet') -> 'dict[int, list[Secret]]' - The truths under each of a character's hooks, keyed by the hook's pk (#4397).`
 
 
+## world.seeds
+
+### DefaultRowRecord
+
 
 ## world.ships
 

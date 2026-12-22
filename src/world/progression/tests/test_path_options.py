@@ -1,6 +1,6 @@
 """Tests for GET /api/progression/path-options/ (#954)."""
 
-from unittest.mock import patch
+from unittest.mock import PropertyMock, patch
 
 from django.test import TestCase
 from rest_framework import status
@@ -11,8 +11,14 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.classes.factories import PathFactory
 from world.classes.models import PathStage
 from world.progression.factories import CharacterPathHistoryFactory
+from world.scenes.services import active_persona_for_sheet
 
 URL = "/api/progression/path-options/"
+
+
+def _persona_of(character):
+    """What ``acting_persona`` answers for a character: the face it presents now."""
+    return None if character is None else active_persona_for_sheet(character.sheet_data)
 
 
 class PathOptionsTests(TestCase):
@@ -28,9 +34,9 @@ class PathOptionsTests(TestCase):
         self.client = APIClient()
         self.client.force_authenticate(user=self.account)  # type: ignore[arg-type]
 
-    @patch("world.progression.views.PathOptionsView._get_character")
-    def test_returns_current_path_and_options(self, mock_char: object) -> None:
-        mock_char.return_value = self.character
+    @patch("world.progression.views.PathOptionsView.acting_persona", new_callable=PropertyMock)
+    def test_returns_current_path_and_options(self, mock_persona: object) -> None:
+        mock_persona.return_value = _persona_of(self.character)
         CharacterPathHistoryFactory(character=self.sheet, path=self.prospect)
         response = self.client.get(URL)
         assert response.status_code == status.HTTP_200_OK
@@ -38,26 +44,26 @@ class PathOptionsTests(TestCase):
         names = {p["name"] for p in response.data["options"]}
         assert names == {"Potential A", "Potential B"}
 
-    @patch("world.progression.views.PathOptionsView._get_character")
-    def test_terminal_path_returns_empty_options(self, mock_char: object) -> None:
-        mock_char.return_value = self.character
+    @patch("world.progression.views.PathOptionsView.acting_persona", new_callable=PropertyMock)
+    def test_terminal_path_returns_empty_options(self, mock_persona: object) -> None:
+        mock_persona.return_value = _persona_of(self.character)
         CharacterPathHistoryFactory(character=self.sheet, path=self.child_a)
         response = self.client.get(URL)
         assert response.status_code == status.HTTP_200_OK
         assert response.data["current_path"]["name"] == "Potential A"
         assert response.data["options"] == []
 
-    @patch("world.progression.views.PathOptionsView._get_character")
-    def test_no_history_returns_null_current_path(self, mock_char: object) -> None:
-        mock_char.return_value = self.character
+    @patch("world.progression.views.PathOptionsView.acting_persona", new_callable=PropertyMock)
+    def test_no_history_returns_null_current_path(self, mock_persona: object) -> None:
+        mock_persona.return_value = _persona_of(self.character)
         response = self.client.get(URL)
         assert response.status_code == status.HTTP_200_OK
         assert response.data["current_path"] is None
         assert response.data["options"] == []
 
-    @patch("world.progression.views.PathOptionsView._get_character")
-    def test_no_character_returns_404(self, mock_char: object) -> None:
-        mock_char.return_value = None
+    @patch("world.progression.views.PathOptionsView.acting_persona", new_callable=PropertyMock)
+    def test_no_character_returns_404(self, mock_persona: object) -> None:
+        mock_persona.return_value = None
         response = self.client.get(URL)
         assert response.status_code == status.HTTP_404_NOT_FOUND
 

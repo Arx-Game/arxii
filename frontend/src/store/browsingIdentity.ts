@@ -21,6 +21,8 @@ export const TAB_IDENTITY_KEY = 'arx.tabIdentity';
 
 export interface TabIdentity {
   entryId: number;
+  /** The entry's character: what `apiFetch` sends as `X-Character-ID` (#5593). */
+  characterId: number;
   tabId: string;
 }
 
@@ -51,24 +53,37 @@ export function readTabIdentity(): TabIdentity | null {
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== 'object' || parsed === null) return null;
     const candidate = parsed as Partial<TabIdentity>;
-    if (typeof candidate.entryId !== 'number' || typeof candidate.tabId !== 'string') {
+    if (
+      typeof candidate.entryId !== 'number' ||
+      typeof candidate.characterId !== 'number' ||
+      typeof candidate.tabId !== 'string'
+    ) {
+      // Also an identity stored before #5593, which has no character id: the
+      // account query reseeds the tab as it does for a fresh one.
       return null;
     }
-    return { entryId: candidate.entryId, tabId: candidate.tabId };
+    return {
+      entryId: candidate.entryId,
+      characterId: candidate.characterId,
+      tabId: candidate.tabId,
+    };
   } catch {
     return null; // sessionStorage unavailable or unparsable -- best-effort feature.
   }
 }
 
 /**
- * Writes this tab's browsing entry id, minting a `tabId` once and keeping it
- * stable across every later write from the same tab.
+ * Writes this tab's browsing entry and its character, minting a `tabId` once
+ * and keeping it stable across every later write from the same tab.
  */
-export function writeTabIdentity(entryId: number): void {
+export function writeTabIdentity(entry: { id: number; character_id: number }): void {
   try {
     const existing = readTabIdentity();
     const tabId = existing?.tabId ?? mintTabId();
-    sessionStorage.setItem(TAB_IDENTITY_KEY, JSON.stringify({ entryId, tabId }));
+    sessionStorage.setItem(
+      TAB_IDENTITY_KEY,
+      JSON.stringify({ entryId: entry.id, characterId: entry.character_id, tabId })
+    );
   } catch {
     // sessionStorage unavailable -- persistence is best-effort.
   }
@@ -80,4 +95,24 @@ export function clearTabIdentity(): void {
   } catch {
     // sessionStorage unavailable -- nothing to clear.
   }
+}
+
+/**
+ * Forgets this tab's identity unless `account` lists its character (#5593).
+ *
+ * Called where the account arrives from the server, before anything can render
+ * for it: `apiFetch` sends the stored character on every request, and the
+ * server refuses a character the signed-in account cannot act as. A tab that
+ * outlived its session and signed in as someone else would otherwise send the
+ * last account's character on its first requests.
+ */
+export function keepTabIdentityOf(
+  account: { available_characters: { roster_entry_id: number }[] } | null
+): void {
+  const stored = readTabIdentity();
+  if (stored === null) return;
+  const listed = account?.available_characters.some(
+    (character) => character.roster_entry_id === stored.entryId
+  );
+  if (!listed) clearTabIdentity();
 }

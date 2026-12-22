@@ -10,13 +10,12 @@ Affinities and Resonances are proper domain models in the magic app.
 from collections import defaultdict
 from collections.abc import Iterable
 from decimal import Decimal
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, ClassVar, cast
 
 from django.db import transaction
 from drf_spectacular.utils import extend_schema_field
 from evennia.accounts.models import AccountDB
 from rest_framework import serializers
-from rest_framework.exceptions import NotFound
 
 from actions.models import ConsequencePool
 from actions.serializers import TargetSpecSerializer
@@ -24,10 +23,13 @@ from world.character_sheets.models import CharacterSheet
 from world.checks.constants import AUTHORABLE_SIZE_CEILING, ModifierSize
 
 if TYPE_CHECKING:
+    from web.api.mixins import ActingPersonaMixin
     from world.magic.audere import AudereThreshold
     from world.magic.types.drift import DriftReading
     from world.magic.types.threads import ThreadResonanceOption
     from world.scenes.models import Interaction, Persona, Scene
+from web.api.mixins import acting_sheet
+from web.api.permissions import named_sheet
 from world.conditions.line_filler import persona_line_problem
 from world.conditions.models import (
     CapabilityType,
@@ -105,16 +107,24 @@ from world.magic.services.perks import CUSTOM_DESCRIPTION_MAX_LENGTH, CUSTOM_NAM
 from world.magic.types.perks import RefundedPerkText
 from world.magic.types.training import AcceptedTeachingOffer
 from world.roster.models import RosterEntry
-from world.roster.selectors import played_by
 from world.scenes.known_faces import contact_face
 from world.scenes.name_search import worn_name, worn_persona_of_sheet
-from world.scenes.persona_display import sheet_id_for_request
+from world.scenes.persona_display import sheet_id_for_viewer
 from world.vitals.constants import NEVER_TO_FULL_FRACTION
 
 # Error messages — module constants keep tests stable and satisfy STRING_LITERAL.
 _ERR_CHARACTER_SHEET_NOT_OWNED = "character_sheet_id does not belong to the requesting account."
 _ERR_CHARACTER_SHEET_NOT_FOUND = "CharacterSheet not found."
 _SOURCE_RESONANCE_NAME = "resonance.name"
+
+
+def _acting_sheet_of(serializer: serializers.BaseSerializer) -> CharacterSheet:
+    """The sheet of the character the serializer's view acts as (``ActingPersonaMixin``).
+
+    A request that acts as no character is refused with ``PermissionDenied``. The view that
+    builds the serializer by hand passes itself as ``context["view"]``.
+    """
+    return acting_sheet(cast("ActingPersonaMixin", serializer.context["view"]))
 
 
 def _resolve_sheet_pk(value: int) -> CharacterSheet:
@@ -143,47 +153,18 @@ def _resolve_scene_pk(value: int) -> object:
         raise serializers.ValidationError(_ERR_SCENE_NOT_FOUND) from exc
 
 
-def _resolve_account_sheet(
-    sheet_id: int,
-    request,
-    *,
-    exception_class: type[Exception] = serializers.ValidationError,
-) -> CharacterSheet:
+def _resolve_account_sheet(sheet_id: int, request) -> CharacterSheet:
     """Resolve ``sheet_id`` to a CharacterSheet owned by ``request.user``.
 
-    Staff bypass the ownership check. Raises ``exception_class`` on lookup miss or
-    ownership violation. Every pre-existing caller keeps the default
-    ``serializers.ValidationError`` (400, two distinct messages — not-found vs
-    not-owned).
-
-    #4098 fix round 1: the two ultimate serializers pass ``exception_class=NotFound``
-    instead — there, ownership is a permission (404), not a validation error (400): a
-    foreign account's sheet and a missing sheet must read identically, so the
-    not-owned branch raises the SAME ``_ERR_CHARACTER_SHEET_NOT_FOUND`` body a
-    ``NotFound`` caller gets on lookup miss, never revealing whether a sheet with
-    that id exists at all. (Final review item 10 merged the former
-    ``_resolve_account_sheet_or_404`` near-duplicate into this parameter.)
+    Staff bypass the ownership check. A sheet that does not exist and one the account does
+    not own are both a ``serializers.ValidationError`` (400), each with its own message.
     """
-    try:
-        sheet = CharacterSheet.objects.get(pk=sheet_id)
-    except CharacterSheet.DoesNotExist as exc:
-        raise exception_class(_ERR_CHARACTER_SHEET_NOT_FOUND) from exc
-
+    sheet = _resolve_sheet_pk(sheet_id)
     user = request.user if request is not None else None
     if user is not None and user.is_staff:
         return sheet
-
-    not_owned_message = (
-        _ERR_CHARACTER_SHEET_NOT_OWNED
-        if exception_class is serializers.ValidationError
-        else _ERR_CHARACTER_SHEET_NOT_FOUND
-    )
-    if user is None:
-        raise exception_class(not_owned_message)
-
-    owned_ids = set(RosterEntry.objects.for_account(user).character_ids())
-    if sheet.pk not in owned_ids:
-        raise exception_class(not_owned_message)
+    if user is None or sheet.pk not in set(RosterEntry.objects.for_account(user).character_ids()):
+        raise serializers.ValidationError(_ERR_CHARACTER_SHEET_NOT_OWNED)
     return sheet
 
 
@@ -1241,11 +1222,9 @@ class ThreadSerializer(serializers.ModelSerializer):
     """Serializer for Thread records (Spec A §4.5).
 
     Read: returns level / developed_points / resonance detail for display.
-    Write: accepts target_kind + target_id + resonance + character_sheet_id to
-    weave a new thread; target_id is resolved to the typed FK via ``create``
-    which delegates to ``weave_thread``. ``character_sheet_id`` must identify
-    a CharacterSheet on an active roster tenure belonging to the requesting
-    account (staff may pass any sheet).
+    Write: accepts target_kind + target_id + resonance to weave a new thread for the
+    character the request acts as; target_id is resolved to the typed FK via ``create``
+    which delegates to ``weave_thread``.
 
     Read-only computed fields (SerializerMethodFields):
     - level_cap: the character-level cap (compute_level_cap)
@@ -1269,7 +1248,6 @@ class ThreadSerializer(serializers.ModelSerializer):
     # of that type. Same identifier convention as the relationship write serializers:
     # a Persona pk, and the side is the one about exactly that face (#5403).
     target_persona_id = serializers.IntegerField(write_only=True, required=False, allow_null=True)
-    character_sheet_id = serializers.IntegerField(write_only=True, required=True)
     name = serializers.CharField(required=False, allow_blank=True, default="")
     # The name a player calls the thread by (#5123): its own name, else its anchor's, so a
     # Gift thread (minted with no name) reads as its Gift. The same text telnet prints.
@@ -1292,7 +1270,6 @@ class ThreadSerializer(serializers.ModelSerializer):
             "target_trait_id",
             "target_technique_id",
             "target_persona_id",
-            "character_sheet_id",
             "name",
             "display_name",
             "description",
@@ -1369,22 +1346,15 @@ class ThreadSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(msg)
         return value
 
-    def validate_character_sheet_id(self, value: int) -> CharacterSheet:
-        """Resolve + ownership-check the caller-supplied character_sheet_id."""
-        request = self.context.get("request")
-        return _resolve_account_sheet(value, request)
-
     def validate(self, attrs: dict) -> dict:
         """Resolve target_id → a target model instance matching target_kind."""
         target_kind = attrs.get("target_kind")
         target_id = attrs.get("target_id")
         if target_kind is None or target_id is None:
             return attrs
-        # ``character_sheet_id`` is already resolved to a CharacterSheet instance by
-        # validate_character_sheet_id (field-level validators run before this
-        # object-level validate()). Required to scope the RELATIONSHIP_TRACK/
+        # The character the request acts as. Required to scope the RELATIONSHIP_TRACK/
         # RELATIONSHIP_CAPSTONE lookup below to the requester's own rows (#2033).
-        character_sheet = attrs.get("character_sheet_id")
+        character_sheet = _acting_sheet_of(self)
         partner_face = None
         if target_kind == TargetKind.RELATIONSHIP_TRACK:
             partner_face = self._resolve_partner_face(attrs.get("target_persona_id"))
@@ -1511,9 +1481,7 @@ class ThreadSerializer(serializers.ModelSerializer):
         """
         from actions.definitions.threads import WeaveThreadAction  # noqa: PLC0415
 
-        # character_sheet_id was replaced by the CharacterSheet instance in
-        # validate_character_sheet_id — pop it before building kwargs.
-        character_sheet = validated_data.pop("character_sheet_id")
+        character_sheet = _acting_sheet_of(self)
         target = validated_data.pop("_target")
         validated_data.pop("target_id", None)
         validated_data.pop("target_persona_id", None)
@@ -1805,74 +1773,33 @@ class ThreadWeavingTeachingOfferSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
-    def _get_viewer_sheets(self, request) -> list:
-        """Return the viewer's active CharacterSheets, cached on the request object.
-
-        Called once per list response — caches the result on ``request`` so that
-        N rows do not trigger N tenant-resolution queries.
-        """
-        cache_attr = "_cached_viewer_sheets"  # noqa: STRING_LITERAL
-        if not hasattr(request, cache_attr):
-            setattr(
-                request,
-                cache_attr,
-                list(CharacterSheet.objects.filter(played_by(request.user, ""))),
-            )
-        return getattr(request, cache_attr)
-
     def get_effective_xp_cost_for_viewer(self, obj: ThreadWeavingTeachingOffer) -> int | None:
         """Compute the Path-multiplied XP cost for the requesting learner.
 
-        Returns the integer cost when the viewer has exactly one active tenure
-        OR provides a ``learner_sheet_id`` query param to disambiguate.
-        Returns ``None`` for ambiguous (multi-tenure, no key) or no-tenure cases.
-
-        Uses ``_get_viewer_sheets`` so the tenant-resolution query fires only once
-        per list response, not once per row.
+        The learner is the character the request acts as (the view's ``acting_persona``).
+        Returns ``None`` when the request acts as no character.
         """
         from world.magic.services.threads import compute_thread_weaving_xp_cost  # noqa: PLC0415
 
-        request = self.context.get("request")
-        if request is None:
+        view = self.context.get("view")
+        if view is None:
             return None
-
-        sheets = self._get_viewer_sheets(request)
-        if not sheets:
+        persona = cast("ActingPersonaMixin", view).acting_persona
+        if persona is None:
             return None
-        if len(sheets) == 1:
-            learner = sheets[0]
-        else:
-            # Multi-tenure: require explicit learner_sheet_id query param.
-            requested_pk = request.query_params.get(  # noqa: STRING_LITERAL
-                "learner_sheet_id"
-            )
-            if requested_pk is None:
-                return None
-            try:
-                learner = next(s for s in sheets if s.pk == int(requested_pk))
-            except (StopIteration, ValueError):
-                return None
-
-        return compute_thread_weaving_xp_cost(obj.unlock, learner)
+        return compute_thread_weaving_xp_cost(obj.unlock, persona.character_sheet)
 
 
 class AcceptTeachingOfferSerializer(serializers.Serializer):
     """Serializer for accepting a ThreadWeavingTeachingOffer (Spec A §6.1).
 
-    Optional ``learner_sheet_id`` disambiguates the learner when the requesting
-    account has multiple active tenures (alt-guard).  The view provides the
-    offer instance via serializer context as ``"offer"``.
+    The learner is the character the request acts as. The view provides the offer instance
+    and itself via serializer context as ``"offer"`` and ``"view"``.
     """
 
-    learner_sheet_id = serializers.IntegerField(required=False, allow_null=True)
-
     def validate(self, attrs: dict) -> dict:  # type: ignore[override]
-        """Resolve the learner sheet using the alt-guard helper."""
-        from world.magic.services.auth import _resolve_actor_sheet  # noqa: PLC0415
-
-        request = self.context["request"]
-        learner = _resolve_actor_sheet(request, body_key="learner_sheet_id")  # noqa: STRING_LITERAL
-        attrs["learner"] = learner
+        """Resolve the learner sheet from the character the request acts as."""
+        attrs["learner"] = _acting_sheet_of(self)
         return attrs
 
     def create(self, validated_data: dict) -> AcceptedTeachingOffer:  # type: ignore[override]
@@ -1912,14 +1839,12 @@ class PurchaseGiftUnlockRequestSerializer(serializers.Serializer):
 
     gift_unlock_id = serializers.IntegerField()
     teacher_tenure_id = serializers.IntegerField(required=False, allow_null=True)
-    learner_sheet_id = serializers.IntegerField(required=False, allow_null=True)
 
 
 class AcceptTechniqueOfferRequestSerializer(serializers.Serializer):
     """Request shape for POST /api/magic/technique-offers/accept/."""
 
     offer_id = serializers.IntegerField()
-    learner_sheet_id = serializers.IntegerField(required=False, allow_null=True)
 
 
 # ---------------------------------------------------------------------------
@@ -1968,11 +1893,9 @@ class BurnPartRequestSerializer(serializers.Serializer):
 class ThreadPullPreviewRequestSerializer(serializers.Serializer):
     """Request serializer for POST /api/magic/thread-pull-preview/.
 
-    ``character_sheet_id`` is required and must identify a CharacterSheet the
-    requesting account owns (staff may pass any sheet).
+    The character the pull is for is named by ``?character_sheet=`` (``PlaysCatalogSheet``).
     """
 
-    character_sheet_id = serializers.IntegerField(required=True)
     tier = serializers.IntegerField(required=True, min_value=1, max_value=3)
     # The threads may mix resonances; each is paid from its own (#5066).
     thread_ids = serializers.ListField(
@@ -2000,11 +1923,6 @@ class ThreadPullPreviewRequestSerializer(serializers.Serializer):
     # #4736: the technique the pull rides. When given, the response's ``burn`` carries
     # the burn ceiling and the strain value of one burned point.
     technique_id = serializers.IntegerField(required=False, allow_null=True)
-
-    def validate_character_sheet_id(self, value: int) -> CharacterSheet:
-        """Resolve + ownership-check the caller-supplied character_sheet_id."""
-        request = self.context.get("request")
-        return _resolve_account_sheet(value, request)
 
     def validate_burn_parts(self, value: list[dict]) -> list[dict]:
         """Refuse a resonance named twice: a burn has one part per resonance."""
@@ -2207,6 +2125,7 @@ _SAFE_KWARG_TYPES: tuple[type, ...] = (int, str, bool)
 class RitualPerformRequestSerializer(serializers.Serializer):
     """Request serializer for POST /api/magic/rituals/perform/.
 
+    The character performing is named by ``?character_sheet=`` (``PlaysCatalogSheet``).
     ``kwargs`` carries ritual-specific parameters forwarded to the dispatched
     service function or flow. To keep the surface safe we only accept
     primitive values (``int | str | bool | None``) — authored rituals are
@@ -2214,7 +2133,6 @@ class RitualPerformRequestSerializer(serializers.Serializer):
     those primitive keys.
     """
 
-    character_sheet_id = serializers.IntegerField(required=True)
     ritual_id = serializers.PrimaryKeyRelatedField(
         queryset=Ritual.objects.all(),
         required=True,
@@ -2229,11 +2147,6 @@ class RitualPerformRequestSerializer(serializers.Serializer):
         required=False,
         default=list,
     )
-
-    def validate_character_sheet_id(self, value: int) -> CharacterSheet:
-        """Resolve + ownership-check the caller-supplied character_sheet_id."""
-        request = self.context.get("request")
-        return _resolve_account_sheet(value, request)
 
     def validate_kwargs(self, value: dict) -> dict:
         """Restrict kwargs values to primitive types (int | str | bool | None)."""
@@ -2267,7 +2180,7 @@ class RitualPerformRequestSerializer(serializers.Serializer):
         ``holder_character_sheet`` (#684), mirroring the ownership check in
         ``views_sanctum.py``'s ``SanctumViewSet.install``.
         """
-        actor = attrs.get("character_sheet_id")
+        actor = named_sheet(self.context["request"])
         self._validate_imbuing_payer(attrs, actor)
         instances = attrs.get("components") or []
         if actor is not None and instances:
@@ -2317,13 +2230,13 @@ class _EndorsementFacesMixin:
 
     def to_representation(self, instance: EndorsementBase) -> dict:
         data = super().to_representation(instance)
-        request = self.context.get("request")
-        data["endorsee_sheet"] = sheet_id_for_request(
-            request, sheet_id=instance.endorsee_sheet_id, face=instance.persona_snapshot
+        view = self.context.get("view")
+        data["endorsee_sheet"] = sheet_id_for_viewer(
+            view, sheet_id=instance.endorsee_sheet_id, face=instance.persona_snapshot
         )
         # A row from before the endorser's face was recorded names them to nobody else.
-        data["endorser_sheet"] = sheet_id_for_request(
-            request, sheet_id=instance.endorser_sheet_id, face=instance.endorser_persona
+        data["endorser_sheet"] = sheet_id_for_viewer(
+            view, sheet_id=instance.endorser_sheet_id, face=instance.endorser_persona
         )
         return data
 
@@ -2722,18 +2635,13 @@ class SoulTetherDetailSerializer(serializers.Serializer):
 class SoulTetherRescueSerializer(serializers.Serializer):
     """Write serializer for the rescue ritual (Spec B §9).
 
-    The Sineater performs the ritual on the Sinner. Both must be in the same scene.
+    The Sineater, the character the request acts as, performs the ritual on the Sinner. Both
+    must be in the same scene.
     """
 
-    actor_sheet_id = serializers.IntegerField()
     sinner_sheet_id = serializers.IntegerField()
     resonance_id = serializers.IntegerField()
     scene_id = serializers.IntegerField()
-
-    def validate_actor_sheet_id(self, value: int) -> CharacterSheet:
-        """Resolve Sineater sheet with ownership check."""
-        request = self.context.get("request")
-        return _resolve_account_sheet(value, request)
 
     def validate_sinner_sheet_id(self, value: int) -> CharacterSheet:
         """Resolve Sinner sheet."""
@@ -2754,7 +2662,7 @@ class SoulTetherRescueSerializer(serializers.Serializer):
 
         try:
             return perform_soul_tether_rescue(
-                sineater_sheet=validated_data["actor_sheet_id"],
+                sineater_sheet=_acting_sheet_of(self),
                 sinner_sheet=validated_data["sinner_sheet_id"],
                 resonance=validated_data["resonance_id"],
                 components=[],
@@ -2782,27 +2690,24 @@ class RescueOutcomeSerializer(serializers.Serializer):
 class DissolveSerializer(serializers.Serializer):
     """Write serializer for dissolving a Soul Tether (Spec B §13).
 
-    Either party may dissolve; ``actor_sheet_id`` is validated for ownership.
+    Either party may dissolve, as the character the request acts as.
     ``relationship_id`` is the PK of *either* directional CharacterRelationship row.
     """
 
-    actor_sheet_id = serializers.IntegerField()
     relationship_id = serializers.IntegerField()
 
-    def validate_actor_sheet_id(self, value: int) -> CharacterSheet:
-        """Resolve actor sheet with ownership check."""
-        request = self.context.get("request")
-        return _resolve_account_sheet(value, request)
-
     def validate_relationship_id(self, value: int) -> object:
-        """Resolve the CharacterRelationship, verifying it is an active Soul Tether."""
+        """Resolve an active Soul Tether that the acting character is one side of."""
         from world.relationships.models import CharacterRelationship  # noqa: PLC0415
 
         try:
             rel = CharacterRelationship.objects.get(pk=value)
         except CharacterRelationship.DoesNotExist as exc:
             raise serializers.ValidationError(_ERR_SOUL_TETHER_NOT_FOUND) from exc
-        if not rel.is_soul_tether:
+        if not rel.is_soul_tether or _acting_sheet_of(self).pk not in (
+            rel.source_id,
+            rel.target_id,
+        ):
             raise serializers.ValidationError(_ERR_SOUL_TETHER_NOT_FOUND)
         return rel
 
@@ -2816,7 +2721,7 @@ class DissolveSerializer(serializers.Serializer):
         from world.magic.services.soul_tether import dissolve_soul_tether  # noqa: PLC0415
 
         relationship = validated_data["relationship_id"]
-        actor_sheet: CharacterSheet = validated_data["actor_sheet_id"]
+        actor_sheet = _acting_sheet_of(self)
         try:
             dissolve_soul_tether(
                 relationship_id=relationship.pk,
@@ -2906,18 +2811,13 @@ class StageAdvanceRespondSerializer(serializers.Serializer):
     """Write serializer for the Sineater's response to a stage-advance prompt (Spec B §8.1).
 
     The pending offer row is the canonical source of truth for resonance, max units,
-    and expiry — the caller only needs to identify the pair and supply their choice.
+    and expiry — the caller names the Sinner and supplies their choice; the Sineater is the
+    character the request acts as.
     ``units_committed=0`` means decline.
     """
 
     sinner_sheet_id = serializers.IntegerField()
-    sineater_sheet_id = serializers.IntegerField()
     units_committed = serializers.IntegerField(min_value=0)
-
-    def validate_sineater_sheet_id(self, value: int) -> CharacterSheet:
-        """Resolve + ownership-check: caller must be the Sineater."""
-        request = self.context.get("request")
-        return _resolve_account_sheet(value, request)
 
     def validate_sinner_sheet_id(self, value: int) -> CharacterSheet:
         """Resolve sinner sheet."""
@@ -2937,7 +2837,7 @@ class StageAdvanceRespondSerializer(serializers.Serializer):
         try:
             return resolve_stage_advance_prompt_from_db(
                 sinner_sheet=validated_data["sinner_sheet_id"],
-                sineater_sheet=validated_data["sineater_sheet_id"],
+                sineater_sheet=_acting_sheet_of(self),
                 units_committed=validated_data["units_committed"],
             )
         except SoulTetherError as exc:
@@ -3158,36 +3058,17 @@ class AudereUltimateStateSerializer(serializers.Serializer):
     deferred_death_text = serializers.CharField(allow_blank=True)
 
 
-class AudereUltimateQuerySerializer(serializers.Serializer):
-    character_sheet_id = serializers.IntegerField()
-
-    def validate_character_sheet_id(self, value: int):
-        from rest_framework.exceptions import NotFound  # noqa: PLC0415
-
-        # #4098 fix round 1: ownership is a permission (404), not a validation
-        # error (400) — a foreign sheet must read identically to a missing one.
-        return _resolve_account_sheet(value, self.context.get("request"), exception_class=NotFound)
-
-
 class ChooseUltimateSerializer(serializers.Serializer):
-    character_sheet_id = serializers.IntegerField()
+    """The character choosing is the one the request acts as."""
+
     choice_key = serializers.CharField(max_length=80)
-
-    def validate_character_sheet_id(self, value: int):
-        from rest_framework.exceptions import NotFound  # noqa: PLC0415
-
-        # #4098 fix round 1: ownership is a permission (404), not a validation
-        # error (400) — a foreign sheet must read identically to a missing one.
-        return _resolve_account_sheet(value, self.context.get("request"), exception_class=NotFound)
 
     def create(self, validated_data: dict):
         from world.magic.exceptions import UltimateChoiceError  # noqa: PLC0415
         from world.magic.services.ultimates import choose_ultimate  # noqa: PLC0415
 
         try:
-            return choose_ultimate(
-                validated_data["character_sheet_id"], validated_data["choice_key"]
-            )
+            return choose_ultimate(_acting_sheet_of(self), validated_data["choice_key"])
         except UltimateChoiceError as exc:
             raise serializers.ValidationError(exc.user_message) from exc
 
@@ -3595,11 +3476,11 @@ class AcceptTeachingOfferResponseSerializer(serializers.Serializer):
 # =============================================================================
 
 
-def _shown_sheet_id(request: object, sheet: CharacterSheet | None) -> int | None:
+def _shown_sheet_id(view: object, sheet: CharacterSheet | None) -> int | None:
     """``sheet``'s id when the viewer may link the face it wears to it (#5403)."""
     if sheet is None:
         return None
-    return sheet_id_for_request(request, sheet_id=sheet.pk, face=worn_persona_of_sheet(sheet))
+    return sheet_id_for_viewer(view, sheet_id=sheet.pk, face=worn_persona_of_sheet(sheet))
 
 
 def _initiator_row(session: RitualSession) -> RitualSessionParticipant | None:
@@ -3628,8 +3509,8 @@ class RitualSessionParticipantSummarySerializer(serializers.Serializer):
     @extend_schema_field(serializers.IntegerField(allow_null=True))
     def get_character_sheet_id(self, obj: object) -> int | None:
         """Null for a viewer who may not link the row's face to the character (#5403)."""
-        return sheet_id_for_request(
-            self.context.get("request"), sheet_id=obj.character_sheet_id, face=obj.persona
+        return sheet_id_for_viewer(
+            self.context.get("view"), sheet_id=obj.character_sheet_id, face=obj.persona
         )
 
     def get_character_name(self, obj: object) -> str:
@@ -3752,9 +3633,9 @@ class RitualSessionDetailSerializer(serializers.ModelSerializer):
     def get_initiator_id(self, obj: object) -> int | None:
         row = _initiator_row(obj)
         if row is None:
-            return _shown_sheet_id(self.context.get("request"), obj.initiator)
-        return sheet_id_for_request(
-            self.context.get("request"), sheet_id=obj.initiator_id, face=row.persona
+            return _shown_sheet_id(self.context.get("view"), obj.initiator)
+        return sheet_id_for_viewer(
+            self.context.get("view"), sheet_id=obj.initiator_id, face=row.persona
         )
 
     def get_initiator_name(self, obj: object) -> str:
@@ -4029,23 +3910,16 @@ class RitualSessionContributeSerializer(serializers.Serializer):
 class ApplicablePullsRequestSerializer(serializers.Serializer):
     """Request serializer for POST /api/magic/applicable-pulls/.
 
-    ``character_sheet_id`` is required and must identify a CharacterSheet the
-    requesting account owns (staff may pass any sheet). All other fields are
+    The threads read are the character the request acts as. Every field is
     optional context that narrows which threads are applicable.
     """
 
-    character_sheet_id = serializers.IntegerField()
     technique_id = serializers.IntegerField(required=False, allow_null=True)
     effect_type_id = serializers.IntegerField(required=False, allow_null=True)
     target_persona_id = serializers.IntegerField(required=False, allow_null=True)
     scene_id = serializers.IntegerField(required=False, allow_null=True)
     # #5363: a social action's pull charges no Gift thread, so its picker does not offer one.
     exclude_gift = serializers.BooleanField(required=False, default=False)
-
-    def validate_character_sheet_id(self, value: int) -> CharacterSheet:
-        """Resolve + ownership-check the caller-supplied character_sheet_id."""
-        request = self.context.get("request")
-        return _resolve_account_sheet(value, request)
 
 
 class ThreadApplicabilitySerializer(serializers.Serializer):
@@ -4702,41 +4576,20 @@ class SettlingRiteReadingSerializer(serializers.Serializer):
     check_name = serializers.CharField(allow_blank=True)
 
 
-class _OwnSheetSerializer(serializers.Serializer):
-    """Resolves a character sheet id the caller plays, else 404 (never another's)."""
-
-    def _own_sheet(self, sheet_id: int) -> CharacterSheet:
-        own = RosterEntry.objects.for_account(self.context["request"].user).character_ids()
-        sheet = CharacterSheet.objects.filter(pk=sheet_id, pk__in=own).first()
-        if sheet is None:
-            msg = "You have no such character."
-            raise NotFound(msg)
-        return sheet
-
-
-class SettlingRiteReadQuerySerializer(_OwnSheetSerializer):
-    """Query shape for GET /api/magic/settling-rite/."""
-
-    character_sheet = serializers.IntegerField()
-
-    def validate(self, attrs: dict) -> dict:
-        return {"sheet": self._own_sheet(attrs["character_sheet"])}
-
-
-class SettlingRitePerformSerializer(_OwnSheetSerializer):
+class SettlingRitePerformSerializer(serializers.Serializer):
     """Request shape for POST /api/magic/settling-rite/.
 
-    ``validate`` resolves the caller's own character and the offered items, each of which must
-    be held by that character (a foreign or stray pk is a 400, never passed on).
+    The character is named by ``?character_sheet=``, as on the read. ``validate`` resolves the
+    offered items, each of which must be held by that character (a foreign or stray pk is a
+    400, never passed on).
     """
 
-    character_sheet_id = serializers.IntegerField()
     component_ids = serializers.ListField(
         child=serializers.IntegerField(), required=False, default=list
     )
 
     def validate(self, attrs: dict) -> dict:
-        sheet = self._own_sheet(attrs["character_sheet_id"])
+        sheet = named_sheet(self.context["request"])
         wanted = list(dict.fromkeys(attrs["component_ids"]))
         held = {
             item.pk: item
@@ -4925,28 +4778,14 @@ class AnimaRitualChoicesSerializer(serializers.Serializer):
         return AnimaRitualAttunementSerializer(config).data
 
 
-class AnimaRitualChoicesQuerySerializer(serializers.Serializer):
-    """Query shape for GET /api/magic/anima-ritual/resonances/.
-
-    ``character_sheet_id`` is resolved the way a ritual perform resolves it: the requester
-    must play that character (staff may name any).
-    """
-
-    character_sheet_id = serializers.IntegerField()
-
-    def validate_character_sheet_id(self, value: int) -> CharacterSheet:
-        return _resolve_account_sheet(value, self.context.get("request"))
-
-
 class AnimaRitualSetUpSerializer(serializers.Serializer):
     """Request shape for POST /api/magic/anima-ritual/set-up/.
 
-    ``character_sheet_id`` is resolved the way a ritual perform resolves it: the requester must
-    play that character (staff may name any). Each pick is a resonance id or null, and the
-    service decides whether the picks are held and of the right affinity.
+    ``?character_sheet=`` names whose ritual it is (``PlaysCatalogSheet``). Each pick is a
+    resonance id or null, and the service decides whether the picks are held and of the right
+    affinity.
     """
 
-    character_sheet_id = serializers.IntegerField()
     primal_resonance_id = serializers.PrimaryKeyRelatedField(
         queryset=Resonance.objects.select_related("affinity"), allow_null=True, required=False
     )
@@ -4954,20 +4793,15 @@ class AnimaRitualSetUpSerializer(serializers.Serializer):
         queryset=Resonance.objects.select_related("affinity"), allow_null=True, required=False
     )
 
-    def validate_character_sheet_id(self, value: int) -> CharacterSheet:
-        return _resolve_account_sheet(value, self.context.get("request"))
-
 
 class AnimaRitualDefineSerializer(serializers.Serializer):
     """Request shape for POST /api/magic/anima-ritual/define/ (#5210).
 
-    ``character_sheet_id`` must name a character the requester plays (staff may name any);
-    any other answers 404, the same as a sheet that does not exist. ``stat_id`` and
+    ``?character_sheet=`` names whose ritual it is (``PlaysCatalogSheet``). ``stat_id`` and
     ``skill_id`` resolve to their rows here; ``define_anima_ritual`` decides whether they are
     a statistic and a skill outside Magic, and whether the resonance picks are held.
     """
 
-    character_sheet_id = serializers.IntegerField()
     name = serializers.CharField(max_length=120)
     description = serializers.CharField(max_length=2000)
     stat_id = serializers.IntegerField()
@@ -4978,9 +4812,6 @@ class AnimaRitualDefineSerializer(serializers.Serializer):
     outward_resonance_id = serializers.PrimaryKeyRelatedField(
         queryset=Resonance.objects.select_related("affinity"), allow_null=True, required=False
     )
-
-    def validate_character_sheet_id(self, value: int) -> CharacterSheet:
-        return _resolve_account_sheet(value, self.context.get("request"), exception_class=NotFound)
 
     def validate_stat_id(self, value: int) -> object:
         from world.traits.models import Trait  # noqa: PLC0415
@@ -5011,22 +4842,17 @@ class AnimaRitualDefinedSerializer(serializers.Serializer):
 class AnimaRitualAttuneSerializer(serializers.Serializer):
     """Request shape for POST /api/magic/anima-ritual/attune/.
 
-    ``character_sheet_id`` is resolved the way a ritual perform resolves it: the requester must
-    play that character (staff may name any). Both picks are required, each a resonance id or
-    null (null clears that slot), because an attunement writes both. The service decides whether
-    they are held, of the right affinity and paid for.
+    ``?character_sheet=`` names whose ritual it is (``PlaysCatalogSheet``). Both picks are
+    required, each a resonance id or null (null clears that slot), because an attunement writes
+    both. The service decides whether they are held, of the right affinity and paid for.
     """
 
-    character_sheet_id = serializers.IntegerField()
     primal_resonance_id = serializers.PrimaryKeyRelatedField(
         queryset=Resonance.objects.select_related("affinity"), allow_null=True
     )
     outward_resonance_id = serializers.PrimaryKeyRelatedField(
         queryset=Resonance.objects.select_related("affinity"), allow_null=True
     )
-
-    def validate_character_sheet_id(self, value: int) -> CharacterSheet:
-        return _resolve_account_sheet(value, self.context.get("request"))
 
 
 class AnimaRitualAttunedSerializer(serializers.Serializer):

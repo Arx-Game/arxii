@@ -87,11 +87,7 @@ class ListRandomSceneTargetsTests(RandomSceneViewTestCase):
 
     def test_list_excludes_other_users(self) -> None:
         """Does not include targets from other users."""
-        other_user = AccountDB.objects.create_user(
-            username="rs_other_list",
-            email="rs_other_list@test.com",
-            password="testpass123",
-        )
+        other_user = AccountFactory(username="rs_other_list")
         other_persona, _other_entry, _ = _make_active_character()
         RandomSceneTarget.objects.create(
             account=other_user,
@@ -185,11 +181,7 @@ class ClaimRandomSceneTests(RandomSceneViewTestCase):
 
     def test_claim_other_users_target_returns_400(self) -> None:
         """Cannot claim another user's target."""
-        other_user = AccountDB.objects.create_user(
-            username="rs_other_claim",
-            email="rs_other_claim@test.com",
-            password="testpass123",
-        )
+        other_user = AccountFactory(username="rs_other_claim")
         other_persona, _other_entry, _ = _make_active_character()
         other_target = RandomSceneTarget.objects.create(
             account=other_user,
@@ -210,11 +202,7 @@ class ClaimRandomSceneTests(RandomSceneViewTestCase):
 
     def test_claim_no_active_character_returns_400(self) -> None:
         """Returns 400 when the account has no active roster character."""
-        no_char_user = AccountDB.objects.create_user(
-            username="no_char_rs_claim",
-            email="no_char_rs_claim@test.com",
-            password="testpass123",
-        )
+        no_char_user = AccountFactory(username="no_char_rs_claim")
         self.client.force_authenticate(user=no_char_user)
         response = self.client.post(f"/api/progression/random-scenes/{self.target.pk}/claim/")
         assert response.status_code == status.HTTP_400_BAD_REQUEST
@@ -267,11 +255,7 @@ class RerollRandomSceneTests(RandomSceneViewTestCase):
 
     def test_reroll_other_users_target_returns_404(self) -> None:
         """Cannot reroll another user's target."""
-        other_user = AccountDB.objects.create_user(
-            username="rs_other_reroll",
-            email="rs_other_reroll@test.com",
-            password="testpass123",
-        )
+        other_user = AccountFactory(username="rs_other_reroll")
         other_persona, _other_entry, _ = _make_active_character()
         other_target = RandomSceneTarget.objects.create(
             account=other_user,

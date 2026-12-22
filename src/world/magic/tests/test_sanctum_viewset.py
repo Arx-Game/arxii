@@ -5,8 +5,8 @@ Exercises each `@action` the way the web frontend hits it:
   • failure → 400 ``{"detail": <user_message>}``
   • no-puppet → 400 ``{"detail": "No active character."}``
 
-Uses ``force_authenticate`` + a ``SimpleNamespace`` puppet-bearing user mirroring
-``world/relationships/tests/test_update_viewset.py``.  Business logic is mocked via
+Signs in a real account that plays the character (a tenure and a saved selection), so the
+view reads its acting character as it does for a browser.  Business logic is mocked via
 the Action class — those paths are exercised by ``test_sanctum_*.py`` and
 ``test_actions_sanctum*.py``.
 """
@@ -148,7 +148,7 @@ class SanctumActorIsTheSelectedCharacterTests(SanctumViewSetTestBase):
     def test_logged_out_selected_character_can_act(self) -> None:
         """Regression for #5288. A held character not logged in is still the actor.
 
-        ``_resolve_actor`` once required ``sheet.character.db_account_id`` to equal the
+        the actor lookup once required ``sheet.character.db_account_id`` to equal the
         user, so every sanctum write answered "No active character." until the player
         logged in as the character.
         """
@@ -174,16 +174,16 @@ class SanctumActorIsTheSelectedCharacterTests(SanctumViewSetTestBase):
         from types import SimpleNamespace
 
         from world.magic.serializers_sanctum import SanctumDetailsSerializer
-        from world.magic.views_sanctum import _active_persona_for_request
         from world.scenes.services import active_persona_for_sheet
 
         second = CharacterFactory()
         second_sheet = CharacterSheetFactory(character=second)
         account = self._account_playing(self.character, second, selected=second)
-        request = SimpleNamespace(user=account)
+        view = SanctumViewSet()
+        view.request = SimpleNamespace(user=account, headers={})
 
-        persona = _active_persona_for_request(request)
-        viewer = SanctumDetailsSerializer(context={"request": request})._viewer_character_sheet()
+        persona = view.acting_persona
+        viewer = SanctumDetailsSerializer(context={"view": view})._viewer_character_sheet()
 
         self.assertEqual(persona, active_persona_for_sheet(second_sheet))
         self.assertEqual(viewer, second_sheet)

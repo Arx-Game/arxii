@@ -38,19 +38,14 @@ export const worshipKeys = {
 
 /**
  * The Call on favor picker's data (#4333). Fetched when the picker opens; uses left change
- * with every invocation, so it is never cached for long. `entryId` names the character acting
- * (the scene's active character); omitted, this tab's browsing identity answers, as the
- * mission journal does.
+ * with every invocation, so it is never cached for long. The server answers for this tab's
+ * character (`X-Character-ID`); the tab's browsing identity keys the cache.
  */
-export function useInvocationOptions({
-  entryId,
-  enabled = true,
-}: { entryId?: number | null; enabled?: boolean } = {}) {
+export function useInvocationOptions({ enabled = true }: { enabled?: boolean } = {}) {
   const browsing = useBrowsingIdentity();
-  const actingEntryId = entryId === undefined ? browsing.entryId : entryId;
   return useQuery({
-    queryKey: worshipKeys.invocationOptions(actingEntryId),
-    queryFn: () => fetchInvocationOptions(actingEntryId),
+    queryKey: worshipKeys.invocationOptions(browsing.entryId),
+    queryFn: () => fetchInvocationOptions(),
     enabled,
     staleTime: 0,
   });
@@ -125,7 +120,7 @@ export function useServiceTerms(
   const entryId = sheetId != null ? null : browsing.entryId;
   return useQuery({
     queryKey: [...worshipKeys.serviceTerms(beingId ?? 0, entryId), sheetId ?? null],
-    queryFn: () => fetchServiceTerms(beingId as number, { sheetId, entryId }),
+    queryFn: () => fetchServiceTerms(beingId as number, { sheetId }),
     enabled: enabled && beingId != null && beingId > 0,
   });
 }
@@ -135,15 +130,13 @@ export function useServiceTerms(
  * `roomId` keys the cache to the room, so moving refetches.
  */
 export function useHolySites({
-  entryId,
   roomId,
   enabled = true,
-}: { entryId?: number | null; roomId?: number | null; enabled?: boolean } = {}) {
+}: { roomId?: number | null; enabled?: boolean } = {}) {
   const browsing = useBrowsingIdentity();
-  const actingEntryId = entryId === undefined ? browsing.entryId : entryId;
   return useQuery({
-    queryKey: worshipKeys.holySites(actingEntryId, roomId),
-    queryFn: () => fetchHolySites(actingEntryId),
+    queryKey: worshipKeys.holySites(browsing.entryId, roomId),
+    queryFn: () => fetchHolySites(),
     enabled,
   });
 }

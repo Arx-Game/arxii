@@ -276,7 +276,6 @@ describe('useCastPullSelection', () => {
       const wrapper = createWrapper();
       const { result } = renderHook(() => useCastPullSelection(baseParams), { wrapper });
       expect(result.current.pullsContext).toEqual({
-        character_sheet_id: 7,
         technique_id: 42,
         target_persona_id: null,
         scene_id: 99,
@@ -537,7 +536,6 @@ describe('useCastPullSelection', () => {
       const wrapper = createWrapper();
       const { result } = renderHook(() => useCastPullSelection(socialParams), { wrapper });
       expect(result.current.pullsContext).toEqual({
-        character_sheet_id: baseParams.characterId,
         target_persona_id: baseParams.castTargetPersonaId,
         scene_id: Number(baseParams.sceneId),
         exclude_gift: true,

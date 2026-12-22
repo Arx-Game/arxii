@@ -40,7 +40,7 @@ Clean resolution: `git checkout --theirs docs/systems/MODEL_MAP.md` (in a rebase
 
 `sync-with-main.sh`'s `potentially_impacted_issues` for MODEL_MAP are usually just "another open branch touched the same generated file" title-matches, not real semantic conflicts — don't comment on them.
 
-Run the regen command from the **worktree root**, not `cd src && uv run ...` — the latter creates a stray `src/.venv` that breaks the `shard-coverage` pre-commit hook (see the `running-tests` skill).
+Run the regen command from the **worktree root**, not `cd src && uv run ...` — the latter creates a stray `src/.venv`.
 
 ## Search Strategy
 

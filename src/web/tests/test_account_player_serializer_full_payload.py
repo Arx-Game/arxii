@@ -7,6 +7,7 @@ from django.test.utils import CaptureQueriesContext
 from evennia_extensions.factories import AccountFactory, CharacterFactory
 from evennia_extensions.models import PlayerData
 from web.api.payload_helpers import build_account_payload_context
+from web.api.permissions import acting_entries
 from web.api.serializers import AccountPlayerSerializer
 from world.character_sheets.factories import CharacterSheetFactory
 from world.roster.factories import (
@@ -18,6 +19,7 @@ from world.roster.models import ApplicationStatus, RosterApplication, RosterType
 from world.roster.services.selection import set_selected_entry
 from world.scenes.constants import PersonaType
 from world.scenes.models import Persona
+from world.vitals.factories import CharacterVitalsFactory
 
 
 class AccountPlayerSerializerFullPayloadTests(TestCase):
@@ -151,6 +153,8 @@ class AccountPayloadQueryCountTests(TestCase):
         )
         entry = RosterEntryFactory(character_sheet=sheet, roster=self.active_roster)
         RosterTenureFactory(player_data=account.player_data, roster_entry=entry)
+        # Character creation gives every sheet its vitals row; the acting rule reads it.
+        CharacterVitalsFactory(character_sheet=sheet)
         # Place the character in a real Room so last_location actually fires
         # the FK access path (and the query-count test catches a stale
         # select_related chain).
@@ -169,6 +173,10 @@ class AccountPayloadQueryCountTests(TestCase):
         # Each measurement uses a separate account to keep state isolated.
         account_one = AccountFactory()
         self._add_character(account=account_one, key="Bob")
+        # Who the account can act as (``acting_entries``, #5593) is read off rows cached on
+        # the account. Its first read per process costs one tenure lookup per character;
+        # read it here, so the count below is the payload's own.
+        acting_entries(account_one)
         with CaptureQueriesContext(connection) as ctx_one:
             data_one = AccountPlayerSerializer(
                 account_one,
@@ -180,6 +188,7 @@ class AccountPayloadQueryCountTests(TestCase):
         account_five = AccountFactory()
         for i in range(5):
             self._add_character(account=account_five, key=f"Char{i}")
+        acting_entries(account_five)
         with CaptureQueriesContext(connection) as ctx_five:
             data_five = AccountPlayerSerializer(
                 account_five,

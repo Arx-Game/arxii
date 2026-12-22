@@ -119,26 +119,26 @@ function useRefreshAnimaRitual() {
   };
 }
 
-export function useDefineAnimaRitual() {
+export function useDefineAnimaRitual(characterSheetId: number) {
   const refresh = useRefreshAnimaRitual();
   return useMutation({
-    mutationFn: (body: api.AnimaRitualDefineBody) => api.defineAnimaRitual(body),
+    mutationFn: (body: api.AnimaRitualDefineBody) => api.defineAnimaRitual(characterSheetId, body),
     onSuccess: refresh,
   });
 }
 
-export function useSetUpAnimaRitual() {
+export function useSetUpAnimaRitual(characterSheetId: number) {
   const refresh = useRefreshAnimaRitual();
   return useMutation({
-    mutationFn: (body: AnimaRitualPicksBody) => api.setUpAnimaRitual(body),
+    mutationFn: (body: AnimaRitualPicksBody) => api.setUpAnimaRitual(characterSheetId, body),
     onSuccess: refresh,
   });
 }
 
-export function useAttuneAnimaRitual() {
+export function useAttuneAnimaRitual(characterSheetId: number) {
   const refresh = useRefreshAnimaRitual();
   return useMutation({
-    mutationFn: (body: AnimaRitualPicksBody) => api.attuneAnimaRitual(body),
+    mutationFn: (body: AnimaRitualPicksBody) => api.attuneAnimaRitual(characterSheetId, body),
     onSuccess: refresh,
   });
 }

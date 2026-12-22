@@ -1,17 +1,14 @@
 """Tests for goals API views."""
 
-from unittest.mock import MagicMock, patch
-
 from django.test import TestCase, tag
 from rest_framework import status
 from rest_framework.test import APIClient
 
-from evennia_extensions.factories import AccountFactory, CharacterFactory
+from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.goals.constants import GOAL_COMPLETION_XP_MESSAGE, GoalStatus
 from world.goals.factories import CharacterGoalFactory, GoalJournalFactory
 from world.goals.models import CharacterGoal
-from world.goals.views import CharacterContextMixin
 from world.mechanics.constants import (
     GOAL_POINTS_CATEGORY_NAME,
     GOAL_POINTS_PER_GOAL_LIMIT_TARGET_NAME,
@@ -19,68 +16,6 @@ from world.mechanics.constants import (
 )
 from world.mechanics.test_helpers import grant_lever
 from world.stories.tests.played_by import play_as
-
-
-class CharacterContextMixinTests(TestCase):
-    """Tests for CharacterContextMixin header-based character retrieval."""
-
-    @classmethod
-    def setUpTestData(cls):
-        """Set up test data."""
-        cls.user = AccountFactory()
-        cls.sheet = CharacterSheetFactory()
-        cls.character = cls.sheet.character
-        cls.other_character = CharacterFactory()
-
-    def setUp(self):
-        """Set up mixin instance and mock request."""
-        self.mixin = CharacterContextMixin()
-        self.request = MagicMock()
-        self.request.user = self.user
-
-    def test_missing_header_returns_none(self):
-        """Returns None when X-Character-ID header is missing."""
-        self.request.headers = {}
-        result = self.mixin._get_character(self.request)
-        assert result is None
-
-    def test_invalid_header_returns_none(self):
-        """Returns None when X-Character-ID is not a valid integer."""
-        self.request.headers = {"X-Character-ID": "not-a-number"}
-        self.request.user.get_available_characters = MagicMock(return_value=[])
-        result = self.mixin._get_character(self.request)
-        assert result is None
-
-    def test_empty_header_returns_none(self):
-        """Returns None when X-Character-ID is empty string."""
-        self.request.headers = {"X-Character-ID": ""}
-        result = self.mixin._get_character(self.request)
-        assert result is None
-
-    def test_character_not_owned_returns_none(self):
-        """Returns None when character is not in user's available characters."""
-        self.request.headers = {"X-Character-ID": str(self.other_character.id)}
-        # User only has access to self.character, not other_character
-        self.request.user.get_available_characters = MagicMock(return_value=[self.character])
-        result = self.mixin._get_character(self.request)
-        assert result is None
-
-    def test_owned_character_returned(self):
-        """Returns character when ID matches an owned character."""
-        self.request.headers = {"X-Character-ID": str(self.character.id)}
-        self.request.user.get_available_characters = MagicMock(return_value=[self.character])
-        result = self.mixin._get_character(self.request)
-        assert result == self.character
-
-    def test_multiple_characters_finds_correct_one(self):
-        """Returns correct character from multiple available characters."""
-        third_character = CharacterFactory()
-        self.request.headers = {"X-Character-ID": str(self.other_character.id)}
-        self.request.user.get_available_characters = MagicMock(
-            return_value=[self.character, self.other_character, third_character]
-        )
-        result = self.mixin._get_character(self.request)
-        assert result == self.other_character
 
 
 class CharacterGoalViewSetTests(TestCase):
@@ -93,15 +28,12 @@ class CharacterGoalViewSetTests(TestCase):
         play_as(self.user, self.sheet)
         self.client = APIClient()
         self.client.force_authenticate(user=self.user)
-        patcher = patch(
-            "world.goals.views.CharacterGoalViewSet._get_character",
-            return_value=self.character,
-        )
-        self.get_character = patcher.start()
-        self.addCleanup(patcher.stop)
+        self.query = f"?character_sheet={self.sheet.pk}"
 
     def _update(self, goals: list[dict]):
-        return self.client.post("/api/goals/my-goals/update/", {"goals": goals}, format="json")
+        return self.client.post(
+            f"/api/goals/my-goals/update/{self.query}", {"goals": goals}, format="json"
+        )
 
     def test_list_counts_active_goals_against_the_characters_numbers(self):
         """Used points are the active goals'; the total and the limit are the character's."""
@@ -112,7 +44,7 @@ class CharacterGoalViewSetTests(TestCase):
             self.sheet, GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_PER_GOAL_LIMIT_TARGET_NAME, -10
         )
 
-        response = self.client.get("/api/goals/my-goals/")
+        response = self.client.get(f"/api/goals/my-goals/{self.query}")
 
         assert response.status_code == status.HTTP_200_OK
         assert len(response.data["goals"]) == 2
@@ -122,13 +54,18 @@ class CharacterGoalViewSetTests(TestCase):
         assert response.data["point_limit"] == 20
         assert "revision" not in response.data
 
-    def test_list_goals_no_character(self):
-        """Returns 404 when user has no character."""
-        self.get_character.return_value = None
-        response = self.client.get("/api/goals/my-goals/")
+    def test_list_goals_names_a_character_the_account_does_not_play(self):
+        """A sheet the requester may not play reads as absent, not as someone's goals."""
+        stranger = CharacterSheetFactory()
+
+        response = self.client.get(f"/api/goals/my-goals/?character_sheet={stranger.pk}")
 
         assert response.status_code == status.HTTP_404_NOT_FOUND
-        assert "No character found" in response.data["detail"]
+
+    def test_list_goals_without_a_character_sheet_is_refused(self):
+        response = self.client.get("/api/goals/my-goals/")
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
 
     def test_update_all_creates_goals(self):
         response = self._update(
@@ -178,14 +115,14 @@ class CharacterGoalViewSetTests(TestCase):
         first = CharacterGoalFactory(character=self.sheet, points=10)
         second = CharacterGoalFactory(character=self.sheet, points=10)
 
-        response = self.client.post(f"/api/goals/my-goals/{first.pk}/complete/")
+        response = self.client.post(f"/api/goals/my-goals/{first.pk}/complete/{self.query}")
 
         assert response.status_code == status.HTTP_200_OK, response.data
         assert response.data["detail"] == GOAL_COMPLETION_XP_MESSAGE.format(xp=10)
         assert response.data["xp_awarded"] == 10
         assert response.data["points_used"] == 10
 
-        response = self.client.post(f"/api/goals/my-goals/{second.pk}/complete/")
+        response = self.client.post(f"/api/goals/my-goals/{second.pk}/complete/{self.query}")
 
         assert response.status_code == status.HTTP_200_OK
         assert response.data["xp_awarded"] == 0
@@ -194,7 +131,7 @@ class CharacterGoalViewSetTests(TestCase):
     def test_another_characters_goal_cannot_be_completed(self):
         other = CharacterGoalFactory()
 
-        response = self.client.post(f"/api/goals/my-goals/{other.pk}/complete/")
+        response = self.client.post(f"/api/goals/my-goals/{other.pk}/complete/{self.query}")
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert CharacterGoal.objects.get(pk=other.pk).status == GoalStatus.ACTIVE
@@ -202,7 +139,7 @@ class CharacterGoalViewSetTests(TestCase):
     def test_unauthenticated_access_denied(self):
         """Unauthenticated users cannot access character goals."""
         self.client.force_authenticate(user=None)
-        response = self.client.get("/api/goals/my-goals/")
+        response = self.client.get(f"/api/goals/my-goals/{self.query}")
         assert response.status_code in (
             status.HTTP_401_UNAUTHORIZED,
             status.HTTP_403_FORBIDDEN,
@@ -228,24 +165,21 @@ class GoalJournalViewSetTests(TestCase):
         """Set up test client."""
         self.client = APIClient()
         self.client.force_authenticate(user=self.user)
+        self.query = f"?character_sheet={self.sheet.pk}"
 
-    @patch("world.goals.views.GoalJournalViewSet._get_character")
-    def test_list_journals(self, mock_get_char):
+    def test_list_journals(self):
         """Can list character's journal entries."""
-        mock_get_char.return_value = self.character
         GoalJournalFactory(character=self.sheet, title="My Journal")
         GoalJournalFactory(character=self.other_sheet, title="Other Journal")
 
-        response = self.client.get("/api/goals/journals/")
+        response = self.client.get(f"/api/goals/journals/{self.query}")
 
         assert response.status_code == status.HTTP_200_OK
         assert len(response.data) == 1
         assert response.data[0]["title"] == "My Journal"
 
-    @patch("world.goals.views.GoalJournalViewSet._get_character")
-    def test_create_journal(self, mock_get_char):
+    def test_create_journal(self):
         """Can create a new journal entry."""
-        mock_get_char.return_value = self.character
         data = {
             "goal": self.goal.id,
             "title": "New Entry",
@@ -253,7 +187,7 @@ class GoalJournalViewSetTests(TestCase):
             "is_public": False,
         }
         response = self.client.post(
-            "/api/goals/journals/",
+            f"/api/goals/journals/{self.query}",
             data,
             format="json",
         )
@@ -264,28 +198,24 @@ class GoalJournalViewSetTests(TestCase):
         assert response.data["goal_title"] == "Become Count"
         assert response.data["xp_awarded"] == 1
 
-    @patch("world.goals.views.GoalJournalViewSet._get_character")
-    def test_create_journal_on_another_characters_goal_is_refused(self, mock_get_char):
-        mock_get_char.return_value = self.character
+    def test_create_journal_on_another_characters_goal_is_refused(self):
         other_goal = CharacterGoalFactory(character=self.other_sheet)
         response = self.client.post(
-            "/api/goals/journals/",
+            f"/api/goals/journals/{self.query}",
             {"goal": other_goal.id, "title": "Not mine", "content": "..."},
             format="json",
         )
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
 
-    @patch("world.goals.views.GoalJournalViewSet._get_character")
-    def test_create_journal_without_goal(self, mock_get_char):
+    def test_create_journal_without_goal(self):
         """Can create journal without naming a goal."""
-        mock_get_char.return_value = self.character
         data = {
             "title": "General Thoughts",
             "content": "Some reflections",
         }
         response = self.client.post(
-            "/api/goals/journals/",
+            f"/api/goals/journals/{self.query}",
             data,
             format="json",
         )
@@ -345,11 +275,9 @@ class GoalJournalViewSetTests(TestCase):
         assert len(results) == 1
         assert results[0]["title"] == "Mine"
 
-    @patch("world.goals.views.GoalJournalViewSet._get_character")
-    def test_list_journals_no_character(self, mock_get_char):
-        """Returns 404 when user has no character."""
-        mock_get_char.return_value = None
-        response = self.client.get("/api/goals/journals/")
+    def test_list_journals_names_a_character_the_account_does_not_play(self):
+        """A sheet the requester may not play reads as absent."""
+        response = self.client.get(f"/api/goals/journals/?character_sheet={self.other_sheet.pk}")
 
         assert response.status_code == status.HTTP_404_NOT_FOUND
 

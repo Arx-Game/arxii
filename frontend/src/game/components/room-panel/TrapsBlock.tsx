@@ -3,7 +3,7 @@
  * can currently see, with a Disarm affordance.
  *
  * Reads `useRoomTrapsQuery` (`src/room_features/queries.ts`), which hits
- * `GET /api/room-features/traps/?character_id=` — already leak-safe server
+ * `GET /api/room-features/traps/` — already leak-safe server
  * side (armed, plus not-hidden or already detected by this character; see
  * `RoomTrapViewSet`) — this component adds no filtering of its own and
  * renders nothing when the query is disabled or the list is empty (mirrors

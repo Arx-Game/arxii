@@ -29,8 +29,8 @@ from world.roster.factories import (
 
 def _make_user(username: str, *, is_staff: bool = False) -> object:
     # Must be the typeclassed Account (evennia.utils.create.create_account), not a
-    # raw AccountDB row: request.user.cached_covenant_memberships (#3597) lives on
-    # the Account typeclass, and every view in this suite reads it.
+    # raw AccountDB row: every view in this suite reads the acting character, which
+    # only the Account typeclass can answer.
     from evennia_extensions.factories import AccountFactory
 
     return AccountFactory(username=username, email=f"{username}@test.com", is_staff=is_staff)

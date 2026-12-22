@@ -116,7 +116,7 @@ function isValid(form: FormState, creating: boolean): boolean {
  */
 function AnimaRitualResonances({ characterSheetId }: { characterSheetId: number }) {
   const { data: choices, isError, error } = useAnimaRitualChoices(characterSheetId);
-  const setUp = useSetUpAnimaRitual();
+  const setUp = useSetUpAnimaRitual(characterSheetId);
   const [primalId, setPrimalId] = useState<number | null>(null);
   // undefined until she picks: the outward slot starts with nothing selected, "None" included.
   const [outwardId, setOutwardId] = useState<number | null | undefined>(undefined);
@@ -209,7 +209,6 @@ function AnimaRitualResonances({ characterSheetId }: { characterSheetId: number 
         disabled={(primalId === null && !outwardId) || setUp.isPending}
         onClick={() =>
           setUp.mutate({
-            character_sheet_id: characterSheetId,
             primal_resonance_id: primalId,
             outward_resonance_id: outwardId ?? null,
           })
@@ -226,6 +225,11 @@ function AnimaRitualResonances({ characterSheetId }: { characterSheetId: number 
 // Component
 // ---------------------------------------------------------------------------
 
+function ritualSubmitLabel(creating: boolean, pending: boolean) {
+  if (creating) return pending ? 'Creating…' : 'Create';
+  return pending ? 'Saving…' : 'Save';
+}
+
 export function AnimaRitualEditDialog({
   ritual,
   characterSheetId,
@@ -240,7 +244,7 @@ export function AnimaRitualEditDialog({
   const [outwardId, setOutwardId] = useState<number | null | undefined>(undefined);
 
   const patchMutation = usePatchRitual();
-  const defineMutation = useDefineAnimaRitual();
+  const defineMutation = useDefineAnimaRitual(characterSheetId);
   const mutation = creating ? defineMutation : patchMutation;
   const { data: choices } = useAnimaRitualChoices(characterSheetId);
   const { data: statDefinitions } = useStatDefinitions();
@@ -286,7 +290,6 @@ export function AnimaRitualEditDialog({
     if (ritual === null) {
       defineMutation.mutate(
         {
-          character_sheet_id: characterSheetId,
           name: form.name.trim(),
           description: form.description.trim(),
           stat_id: statId,
@@ -319,9 +322,7 @@ export function AnimaRitualEditDialog({
   }
 
   const pending = mutation.isPending;
-  const idleLabel = creating ? 'Create' : 'Save';
-  const busyLabel = creating ? 'Creating…' : 'Saving…';
-  const submitLabel = pending ? busyLabel : idleLabel;
+  const submitLabel = ritualSubmitLabel(creating, pending);
   const canSubmit = isValid(form, creating) && !pending;
   const errorMessage = mutation.isError
     ? extractErrorMessage(

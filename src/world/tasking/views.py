@@ -19,6 +19,7 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 
+from web.api.mixins import ActingPersonaMixin
 from world.tasking.filters import (
     OrgRosterFilterSet,
     OrgTaskFilterSet,
@@ -26,7 +27,7 @@ from world.tasking.filters import (
     TaskTemplateFilterSet,
 )
 from world.tasking.models import OrgTask, TaskOutcomeRoute, TaskTemplate
-from world.tasking.permissions import IsOrgLeaderForCreate, active_persona_for_request
+from world.tasking.permissions import IsOrgLeaderForCreate
 from world.tasking.serializers import (
     OrgTaskCreateSerializer,
     OrgTaskSerializer,
@@ -66,7 +67,7 @@ class TaskOutcomeRouteViewSet(viewsets.ModelViewSet):
     filterset_class = TaskOutcomeRouteFilterSet
 
 
-class OrgRosterViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
+class OrgRosterViewSet(ActingPersonaMixin, mixins.ListModelMixin, viewsets.GenericViewSet):
     """The org's held agents (#2820 phase 2) — the board's Roster panel.
 
     Visibility mirrors the task board: active members plus parent-org
@@ -88,7 +89,7 @@ class OrgRosterViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         from world.societies.models import OrganizationMembership  # noqa: PLC0415
         from world.societies.office_services import overseen_org_ids  # noqa: PLC0415
 
-        persona = active_persona_for_request(self.request)
+        persona = self.acting_persona
         if persona is None:
             return NPCAsset.objects.none()
         member_org_ids = OrganizationMembership.objects.filter(
@@ -101,6 +102,7 @@ class OrgRosterViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
 
 
 class ListenerPostViewSet(
+    ActingPersonaMixin,
     mixins.CreateModelMixin,
     mixins.ListModelMixin,
     mixins.RetrieveModelMixin,
@@ -128,7 +130,7 @@ class ListenerPostViewSet(
         from world.societies.office_services import overseen_org_ids  # noqa: PLC0415
         from world.tasking.models import ListenerPost  # noqa: PLC0415
 
-        persona = active_persona_for_request(self.request)
+        persona = self.acting_persona
         if persona is None:
             return ListenerPost.objects.none()
         member_org_ids = OrganizationMembership.objects.filter(
@@ -150,7 +152,7 @@ class ListenerPostViewSet(
         from world.tasking.models import ListenerPost  # noqa: PLC0415
         from world.tasking.serializers import ListenerPostCreateSerializer  # noqa: PLC0415
 
-        persona = active_persona_for_request(request)
+        persona = self.acting_persona
         if persona is None:
             return Response({"detail": _NO_ACTIVE_CHARACTER}, status=status.HTTP_400_BAD_REQUEST)
         payload = ListenerPostCreateSerializer(data=request.data)
@@ -175,7 +177,7 @@ class ListenerPostViewSet(
         from actions.registry import get_action  # noqa: PLC0415
 
         post = self.get_object()
-        persona = active_persona_for_request(request)
+        persona = self.acting_persona
         if persona is None:
             return Response({"detail": _NO_ACTIVE_CHARACTER}, status=status.HTTP_400_BAD_REQUEST)
         result = get_action("collect_harvest").run(
@@ -186,7 +188,7 @@ class ListenerPostViewSet(
         return Response({"detail": result.message})
 
 
-class CounterplayViewSet(viewsets.ViewSet):
+class CounterplayViewSet(ActingPersonaMixin, viewsets.ViewSet):
     """Spy-vs-spy verbs (#2820 phase 4), all requiring the actor's presence.
 
     Offensive moves against a PC-run network route through the antagonism
@@ -201,7 +203,7 @@ class CounterplayViewSet(viewsets.ViewSet):
         """Run a counterplay action as the requester's character (ADR-0001)."""
         from actions.registry import get_action  # noqa: PLC0415
 
-        persona = active_persona_for_request(request)
+        persona = self.acting_persona
         if persona is None:
             return Response({"detail": _NO_ACTIVE_CHARACTER}, status=status.HTTP_400_BAD_REQUEST)
         result = get_action(action_key).run(persona.character_sheet.character, **kwargs)
@@ -252,6 +254,7 @@ class CounterplayViewSet(viewsets.ViewSet):
 
 
 class OrgTaskViewSet(
+    ActingPersonaMixin,
     mixins.CreateModelMixin,
     mixins.ListModelMixin,
     mixins.RetrieveModelMixin,
@@ -265,7 +268,7 @@ class OrgTaskViewSet(
     filterset_class = OrgTaskFilterSet
 
     def get_queryset(self):
-        persona = active_persona_for_request(self.request)
+        persona = self.acting_persona
         if persona is None:
             return OrgTask.objects.none()
         from django.db.models import Q  # noqa: PLC0415
@@ -307,7 +310,7 @@ class OrgTaskViewSet(
         """Issue a task — dispatched through IssueOrgTaskAction (ADR-0001)."""
         from actions.registry import get_action  # noqa: PLC0415
 
-        persona = active_persona_for_request(request)
+        persona = self.acting_persona
         payload = OrgTaskCreateSerializer(data=request.data)
         payload.is_valid(raise_exception=True)
         data = payload.validated_data
@@ -337,7 +340,7 @@ class OrgTaskViewSet(
         from actions.registry import get_action  # noqa: PLC0415
 
         task = self.get_object()
-        persona = active_persona_for_request(request)
+        persona = self.acting_persona
         if persona is None:
             return Response({"detail": _NO_ACTIVE_CHARACTER}, status=status.HTTP_400_BAD_REQUEST)
         result = get_action("accept_org_task").run(
@@ -356,7 +359,7 @@ class OrgTaskViewSet(
         from actions.registry import get_action  # noqa: PLC0415
 
         task = self.get_object()
-        persona = active_persona_for_request(request)
+        persona = self.acting_persona
         if persona is None:
             return Response(
                 {"detail": _NO_ACTIVE_CHARACTER},

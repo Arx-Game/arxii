@@ -2,9 +2,9 @@
 
 Read-only: returns the ``SecretKnowledge`` the **active viewing character** holds (newest first),
 filterable by ``subject`` (a CharacterSheet pk) for one person's tab. IC knowledge is scoped to
-the active character the caller passes (``viewer`` = a RosterEntry pk), **never** the account —
-``for_account`` confines it to the caller's own characters so the param can't reach another
-account's knowledge. Locked partial-knowledge layers render as "Unknown" in the serializer.
+the tab's own character (``acting_persona``, #5593), **never** the account; no request parameter
+names it, so a caller can't reach another account's knowledge. Locked partial-knowledge layers
+render as "Unknown" in the serializer.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 from django.core.exceptions import ValidationError
 from django.db.models import BooleanField, Exists, ExpressionWrapper, OuterRef
 from django_filters.rest_framework import DjangoFilterBackend
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import extend_schema
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.generics import ListAPIView
@@ -25,8 +25,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
+from web.api.mixins import ActingPersonaMixin
 from world.relationships.models import GrievanceOption
-from world.roster.models import RosterEntry
 from world.secrets.constants import GossipAction
 from world.secrets.filters import KnownSecretFilter
 from world.secrets.models import Secret, SecretCategory, SecretKnowledge
@@ -46,6 +46,16 @@ if TYPE_CHECKING:
     from django.db.models import QuerySet
     from rest_framework.request import Request
 
+    from world.roster.models import RosterEntry
+    from world.scenes.models import Persona
+
+
+def _roster_entry_of(persona: Persona | None) -> RosterEntry | None:
+    """The roster entry of the acting persona's character, or None with no character."""
+    if persona is None:
+        return None
+    return persona.character_sheet.roster_entry_or_none
+
 
 class SecretsPagination(PageNumberPagination):
     page_size = 50
@@ -57,7 +67,7 @@ class AuthoredSecretPagination(PageNumberPagination):
     page_size = 20
 
 
-class KnownSecretViewSet(ReadOnlyModelViewSet):
+class KnownSecretViewSet(ActingPersonaMixin, ReadOnlyModelViewSet):
     """A viewer's known secrets — the data behind the profile secret tab (#1334)."""
 
     serializer_class = KnownSecretSerializer
@@ -67,7 +77,7 @@ class KnownSecretViewSet(ReadOnlyModelViewSet):
     filterset_class = KnownSecretFilter
 
     def get_queryset(self) -> QuerySet[SecretKnowledge]:
-        viewer = self._viewer_entry()
+        viewer = _roster_entry_of(self.acting_persona)
         if viewer is None:
             return SecretKnowledge.objects.none()
         # Shared with the telnet sheet/secret section (`known_secrets_for`); the `subject` FilterSet
@@ -89,19 +99,6 @@ class KnownSecretViewSet(ReadOnlyModelViewSet):
         return known_secrets_for(viewer).annotate(
             can_grieve=ExpressionWrapper(is_victim & ~already_grieved, output_field=BooleanField())
         )
-
-    def _viewer_entry(self) -> RosterEntry | None:
-        """The active (viewing) character, validated as owned by the requester (#1334).
-
-        IC knowledge scopes to the active character, never the account: the caller passes which of
-        their characters is viewing (``viewer`` = a RosterEntry pk); ``for_account`` confines the
-        lookup to their own, so the param can never reach another account's knowledge. No (or an
-        unowned) ``viewer`` → no secrets, rather than an account-wide aggregate.
-        """
-        raw = self.request.query_params.get("viewer")  # noqa: use_filterset — auth scope, not a filter
-        if not raw or not raw.isdigit():
-            return None
-        return RosterEntry.objects.for_account(self.request.user).filter(pk=int(raw)).first()
 
 
 class AuthoredSecretViewSet(
@@ -159,12 +156,12 @@ class GrievanceOptionListView(ListAPIView):
         return GrievanceOption.objects.filter(is_active=True)
 
 
-class SecretGrievanceView(APIView):
+class SecretGrievanceView(ActingPersonaMixin, APIView):
     """A secret's victim registers a grievance against its subject (#1429).
 
     The web face of the persona-victim prompt; converges on the same
     ``register_secret_grievance`` service the telnet ``+grievance`` command calls. The viewing
-    character (``viewer`` = a RosterEntry pk) is validated as owned by the requester, and the
+    character is the tab's own (``acting_persona``), and the
     service enforces that they are an entitled victim who has learned the secret.
     """
 
@@ -175,7 +172,7 @@ class SecretGrievanceView(APIView):
         data.is_valid(raise_exception=True)
         payload = data.validated_data
 
-        viewer = RosterEntry.objects.for_account(request.user).filter(pk=payload["viewer"]).first()
+        viewer = _roster_entry_of(self.acting_persona)
         if viewer is None:
             return Response(
                 {"detail": "No such active character."}, status=status.HTTP_403_FORBIDDEN
@@ -202,27 +199,21 @@ class SecretGrievanceView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class GossipListView(APIView):
+class GossipListView(ActingPersonaMixin, APIView):
     """The Level-1 secrets the viewing character could spread + their heat in this region (#1572).
 
-    The web face of bare ``gossip`` (the telnet list). IC-scoped: ``viewer`` is a RosterEntry pk
-    validated by ``for_account``; no/unowned viewer → an empty list. Heat is read for the
+    The web face of bare ``gossip`` (the telnet list). IC-scoped to the tab's own character
+    (``acting_persona``); no character → an empty list. Heat is read for the
     character's current room's region (0 when the character is roomless).
     """
 
     permission_classes = [IsAuthenticated]
 
-    @extend_schema(
-        parameters=[OpenApiParameter("viewer", int, description="Viewer's RosterEntry pk.")],
-        responses=GossipSecretSerializer(many=True),
-    )
+    @extend_schema(responses=GossipSecretSerializer(many=True))
     def get(self, request: Request) -> Response:
         from world.secrets.gossip import heat_for, spreadable_secrets  # noqa: PLC0415
 
-        raw = request.query_params.get("viewer")  # noqa: use_filterset — auth scope, not a filter
-        if not raw or not raw.isdigit():
-            return Response([])
-        viewer = RosterEntry.objects.for_account(request.user).filter(pk=int(raw)).first()
+        viewer = _roster_entry_of(self.acting_persona)
         if viewer is None:
             return Response([])
         character = viewer.character_sheet.character
@@ -238,12 +229,13 @@ class GossipListView(APIView):
         return Response(GossipSecretSerializer(rows, many=True).data)
 
 
-class GossipActionView(APIView):
+class GossipActionView(ActingPersonaMixin, APIView):
     """Plant / seek / suppress gossip at a social hub (#1572) — the web face of ``CmdGossip``.
 
-    Converges on the same ``world.secrets.gossip`` services the telnet command calls. ``viewer`` is
-    validated by ``for_account``; the services enforce the Gossip-skill + social-hub gates and raise
-    ``GossipError`` (surfaced as its ``user_message``, never ``str(exc)``).
+    Converges on the same ``world.secrets.gossip`` services the telnet command calls. The acting
+    character is the tab's own (``acting_persona``); the services enforce the Gossip-skill +
+    social-hub gates and raise ``GossipError`` (surfaced as its ``user_message``, never
+    ``str(exc)``).
     """
 
     permission_classes = [IsAuthenticated]
@@ -261,7 +253,7 @@ class GossipActionView(APIView):
         data.is_valid(raise_exception=True)
         payload = data.validated_data
 
-        viewer = RosterEntry.objects.for_account(request.user).filter(pk=payload["viewer"]).first()
+        viewer = _roster_entry_of(self.acting_persona)
         if viewer is None:
             return Response(
                 {"detail": "No such active character."}, status=status.HTTP_403_FORBIDDEN

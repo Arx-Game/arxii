@@ -464,9 +464,8 @@ class BurningResonanceOnTheWeb(_BurningResonance):
         thread = self.thread_for(ysmay, resonance, balance=8)
 
         response = self.api(self.account_of(ysmay)).post(
-            "/api/magic/thread-pull-preview/",
+            f"/api/magic/thread-pull-preview/?character_sheet={ysmay.sheet_data.pk}",
             {
-                "character_sheet_id": ysmay.sheet_data.pk,
                 "resonance_id": resonance.pk,
                 "tier": 1,
                 "thread_ids": [thread.pk],
@@ -499,9 +498,8 @@ class BurningResonanceOnTheWeb(_BurningResonance):
 
         def preview(resonance, thread) -> dict:
             response = client.post(
-                "/api/magic/thread-pull-preview/",
+                f"/api/magic/thread-pull-preview/?character_sheet={ysmay.sheet_data.pk}",
                 {
-                    "character_sheet_id": ysmay.sheet_data.pk,
                     "resonance_id": resonance.pk,
                     "tier": 1,
                     "thread_ids": [thread.pk],
@@ -527,9 +525,8 @@ class BurningResonanceOnTheWeb(_BurningResonance):
         stranger = TechniqueFactory(gift=GiftFactory(), intensity=90)
 
         response = self.api(self.account_of(ysmay)).post(
-            "/api/magic/thread-pull-preview/",
+            f"/api/magic/thread-pull-preview/?character_sheet={ysmay.sheet_data.pk}",
             {
-                "character_sheet_id": ysmay.sheet_data.pk,
                 "resonance_id": resonance.pk,
                 "tier": 1,
                 "thread_ids": [thread.pk],

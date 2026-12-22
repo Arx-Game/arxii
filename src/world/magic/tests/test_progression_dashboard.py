@@ -346,7 +346,7 @@ class MagicProgressionViewAuthTests(APITestCase):
 
 
 class MagicProgressionViewTests(APITestCase):
-    """Tests for GET /api/magic/progression/?character_sheet_id=<pk>."""
+    """Tests for GET /api/magic/progression/ as the acting character."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -358,7 +358,10 @@ class MagicProgressionViewTests(APITestCase):
     def test_returns_six_stages(self):
         """Authenticated GET returns 200 with stages list of length 6."""
         self.client.force_authenticate(user=self.account)
-        response = self.client.get(_PROGRESSION_URL, {"character_sheet_id": self.sheet.pk})
+        response = self.client.get(
+            _PROGRESSION_URL,
+            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
+        )
         assert response.status_code == status.HTTP_200_OK, response.data
         stages = response.data["stages"]
         assert len(stages) == 6
@@ -378,7 +381,10 @@ class MagicProgressionViewTests(APITestCase):
         )
 
         self.client.force_authenticate(user=self.account)
-        response = self.client.get(_PROGRESSION_URL, {"character_sheet_id": self.sheet.pk})
+        response = self.client.get(
+            _PROGRESSION_URL,
+            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
+        )
         assert response.status_code == status.HTTP_200_OK, response.data
 
         stages = response.data["stages"]

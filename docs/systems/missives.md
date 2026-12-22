@@ -161,8 +161,8 @@ against what the character carries (exact name, else a single partial match).
 ## REST (`/api/missives/`, read-only)
 
 `MissiveViewSet` (list, retrieve, `unread-count`), `IsAuthenticated`, page size 20 (max 50
-via `page_size`). The acting character is the request's selected roster entry
-(`?entry_id=`, #3479); a request that plays nobody gets an empty list. Writes go through
+via `page_size`). The acting character is the request's acting persona
+(`ActingPersonaMixin`, #5593); a request that plays nobody gets an empty list. Writes go through
 `POST /api/actions/characters/<id>/dispatch/`, not this API.
 
 - `GET /api/missives/?direction=received|sent&unread=true|false` - newest first.

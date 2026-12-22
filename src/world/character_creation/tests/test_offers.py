@@ -1,8 +1,9 @@
 from django.db import connection
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.test.utils import CaptureQueriesContext
 
 from evennia_extensions.factories import AccountFactory
+from web.admin.authoring.offers import preview_from_offers
 from world.character_creation.constants import (
     _UNKNOWN_CHAPTERS_LOGGED,
     FinalTouchesPrompt,
@@ -33,6 +34,7 @@ from world.character_creation.offers import (
     slate_state,
     visible_offers,
 )
+from world.character_creation.serializers import _offer_row
 from world.distinctions.factories import DistinctionFactory
 from world.magic.constants import GlimpseMemory, GlimpseTagAxis
 from world.magic.factories import GlimpseTagFactory, TraditionFactory
@@ -248,6 +250,45 @@ class OffersForTests(TestCase):
         offers = offers_for(self._draft(), OfferChapter.PERSONALITY)
         assert [o.offer_id for o in offers] == [boon.id, later_boon.id, neutral.id, flaw.id]
         assert [o.cost_per_rank for o in offers] == [10, 15, 0, -10]
+
+    @tag("regression")
+    def test_a_card_renamed_after_it_was_offered_is_listed_under_its_new_name(self):
+        """Regression for #5650. Staff offered Efficient in the personality grid and then
+        renamed the card Meticulous: the grid lists it as Meticulous. A line whose own name
+        staff typed keeps that name whatever the card is called."""
+        card = DistinctionFactory(name="Efficient", cost_per_rank=10)
+        DistinctionOfferFactory(distinction=card, chapter=OfferChapter.PERSONALITY, sort_order=1)
+        worded = DistinctionFactory(name="Wrathful", cost_per_rank=-5)
+        DistinctionOfferFactory(
+            distinction=worded, chapter=OfferChapter.PERSONALITY, name="Quick to anger"
+        )
+        card.name = "Meticulous"
+        card.save()
+        worded.name = "Anger Issues"
+        worded.save()
+
+        offers = offers_for(self._draft(), OfferChapter.PERSONALITY)
+        self.assertEqual(
+            [(o.name, o.distinction_name) for o in offers],
+            [("Meticulous", "Meticulous"), ("Quick to anger", "Anger Issues")],
+        )
+
+    @tag("regression")
+    def test_a_renamed_card_reads_its_new_name_on_the_other_three_readers(self):
+        """Regression for #5650. The Glimpse card list, the offer rows of an answer and the
+        admin preview each show the card's new name for a line offered before the rename."""
+        storm = GlimpseTagFactory(name="Storm")
+        card = DistinctionFactory(name="Stormborn")
+        line = DistinctionOfferFactory(
+            distinction=card, chapter=OfferChapter.GLIMPSE, glimpse_tag=storm
+        )
+        card.name = "Tempest-Touched"
+        card.save()
+
+        draft = self._draft(glimpse_tag_ids=[storm.id])
+        self.assertEqual([c.name for c in glimpse_cards(draft)], ["Tempest-Touched"])
+        self.assertEqual(_offer_row(line, with_arrival=False)["name"], "Tempest-Touched")
+        self.assertEqual(preview_from_offers([line]).name, "Tempest-Touched")
 
     def test_first_look_pins_sort_first_and_the_rest_follow_sort_order(self):
         """The draft's Beginning pins a line into the first look (#3709)."""

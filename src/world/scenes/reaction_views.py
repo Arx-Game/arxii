@@ -13,6 +13,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from web.api.mixins import ActingPersonaMixin
 from web.api.pagination import DefaultPagination
 from world.scenes.constants import ReactionWindowKind
 from world.scenes.interaction_permissions import get_account_personas
@@ -25,7 +26,6 @@ from world.scenes.reaction_services import (
     react_to_interaction,
     react_to_window,
 )
-from world.scenes.services import active_persona_for_sheet
 
 
 class WindowReactInputSerializer(serializers.Serializer):
@@ -77,7 +77,7 @@ def _pending_paginated_response() -> serializers.Serializer:
     )
 
 
-class ReactionWindowViewSet(viewsets.GenericViewSet):
+class ReactionWindowViewSet(ActingPersonaMixin, viewsets.GenericViewSet):
     """POST /reaction-windows/{pk}/react/, plus GET /reaction-windows/pending/.
 
     Most reads ride the interaction feed (windows serialize inline on their
@@ -231,15 +231,12 @@ class ReactionWindowViewSet(viewsets.GenericViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        from world.roster.services.selection import selected_character  # noqa: PLC0415
-
-        character = selected_character(request.user)
-        if character is None:
+        persona = self.acting_persona
+        if persona is None:
             return Response(
                 {"detail": "Select a character to view pending reactions."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        persona = active_persona_for_sheet(character.sheet_data)
 
         try:
             config = get_reaction_kind(kind)

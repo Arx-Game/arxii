@@ -41,10 +41,7 @@ export function GossipPanel({ viewerId }: { viewerId: number | null }) {
     <Stack>
       <Ledger>What you could put about, here and now.</Ledger>
       <div className="refsheet-doors">
-        <QuietDoor
-          disabled={action.isPending}
-          onClick={() => action.mutate({ action: 'seek', viewer: viewerId })}
-        >
+        <QuietDoor disabled={action.isPending} onClick={() => action.mutate({ action: 'seek' })}>
           Listen for gossip
         </QuietDoor>
       </div>
@@ -71,17 +68,13 @@ export function GossipPanel({ viewerId }: { viewerId: number | null }) {
               <div className="refsheet-doors">
                 <QuietDoor
                   disabled={action.isPending}
-                  onClick={() =>
-                    action.mutate({ action: 'plant', viewer: viewerId, secret: secret.id })
-                  }
+                  onClick={() => action.mutate({ action: 'plant', secret: secret.id })}
                 >
                   Spread
                 </QuietDoor>
                 <QuietDoor
                   disabled={action.isPending}
-                  onClick={() =>
-                    action.mutate({ action: 'suppress', viewer: viewerId, secret: secret.id })
-                  }
+                  onClick={() => action.mutate({ action: 'suppress', secret: secret.id })}
                 >
                   Quiet
                 </QuietDoor>

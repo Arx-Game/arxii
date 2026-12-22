@@ -222,7 +222,7 @@ class EverySelfWithUltimatesIsABondCard(_AudereSelfJourney):
         self.watch(self.character)
         client = self.api(self.account_of(self.character))
 
-        state = client.get(_ULTIMATES_URL, {"character_sheet_id": self.sheet.pk})
+        state = client.get(_ULTIMATES_URL)
 
         self.assertEqual(state.status_code, status.HTTP_200_OK, state.content)
         groups = state.json()["reveal"]["groups"]
@@ -236,7 +236,7 @@ class EverySelfWithUltimatesIsABondCard(_AudereSelfJourney):
         with self.captureOnCommitCallbacks(execute=True):
             chosen = client.post(
                 _CHOOSE_URL,
-                {"character_sheet_id": self.sheet.pk, "choice_key": card["choice_key"]},
+                {"choice_key": card["choice_key"]},
                 format="json",
             )
 
@@ -260,9 +260,7 @@ class EverySelfWithUltimatesIsABondCard(_AudereSelfJourney):
         self.assertIn("(undiscovered; bond: Wren of the Ash)", listing)
         self.assertIn("(undiscovered; bond: an alternate self)", listing)
         self.assertNotIn("bond: )", listing)
-        state = self.api(self.account_of(self.character)).get(
-            _ULTIMATES_URL, {"character_sheet_id": self.sheet.pk}
-        )
+        state = self.api(self.account_of(self.character)).get(_ULTIMATES_URL)
         self.assertEqual(
             sorted(g["alternate_self_name"] for g in state.json()["reveal"]["groups"]),
             ["Wren of the Ash", "an alternate self"],

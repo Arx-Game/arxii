@@ -19,7 +19,7 @@ export const roomTrapKeys = {
 export function useRoomTrapsQuery(characterId: number | null | undefined) {
   return useQuery({
     queryKey: roomTrapKeys.forCharacter(characterId ?? 0),
-    queryFn: () => fetchRoomTraps(characterId!),
+    queryFn: () => fetchRoomTraps(),
     enabled: characterId != null,
     staleTime: 5_000,
   });

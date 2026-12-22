@@ -109,7 +109,7 @@ describe('TreatActionPanel', () => {
       expect(screen.getByText('Staunch Bleeding')).toBeInTheDocument();
     });
     expect(screen.getByText(/on Bleeding/)).toBeInTheDocument();
-    expect(fetchTreatmentCandidates).toHaveBeenCalledWith(100, 42);
+    expect(fetchTreatmentCandidates).toHaveBeenCalledWith(100);
   });
 
   it('clicking Offer calls createActionRequest with the right action_key and ids', async () => {

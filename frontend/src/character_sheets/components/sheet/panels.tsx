@@ -127,7 +127,6 @@ export function TiesPanel({
             entryCharacterId={sheetId}
             viewerPersonaId={viewerPersonaId}
             isMyCharacter={isMyCharacter}
-            viewedEntryId={entryId}
             standing={standing}
           />
         </Stack>
@@ -307,14 +306,12 @@ export function EstatePanel({
   sheetId,
   viewedPersonaId,
   isActiveCharacter,
-  viewerEntryId,
   domains,
   keyring,
 }: {
   sheetId: number;
   viewedPersonaId: number | null;
   isActiveCharacter: boolean;
-  viewerEntryId: number | null;
   /** Land the character's organizations hold. Empty for most characters (#3901). */
   domains: CharacterSheetDomain[];
   /** Every place they may walk into, and on whose authority (#3902). Owner-only. */
@@ -332,7 +329,7 @@ export function EstatePanel({
         <LiveCarriedBlock sheetId={sheetId} />
         <Stack>
           <Heading>The law</Heading>
-          <CrimeTab viewerEntryId={viewerEntryId} />
+          <CrimeTab characterSheetId={sheetId} />
         </Stack>
       </div>
       <div className="refsheet-columns-even">

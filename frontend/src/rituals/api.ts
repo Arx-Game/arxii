@@ -10,6 +10,7 @@
  * Uses apiFetch from @/evennia_replacements/api.
  */
 
+import { aboutSheet } from '@/evennia_replacements/aboutSheet';
 import { apiFetch } from '@/evennia_replacements/api';
 import { readErrorDetail, throwApiError } from '@/lib/errors';
 import type {
@@ -139,26 +140,28 @@ const ANIMA_RITUAL_URL = '/api/magic/anima-ritual';
 const ANIMA_ENDORSEMENTS_URL = '/api/magic/anima-ritual-endorsements';
 
 /**
- * GET /api/magic/anima-ritual/resonances/?character_sheet_id=<id>
- * The resonances she holds for each pick, the picks now, whether they are locked, and what
- * attuning costs.
+ * GET /api/magic/anima-ritual/resonances/?character_sheet=<id>
+ * The resonances the named character holds for each pick, the picks now, whether they are
+ * locked, and what attuning costs. Every call here names the character the ritual belongs to:
+ * the sheet page that creates one may be about another character than the one this tab plays.
  */
 export async function fetchAnimaRitualChoices(
   characterSheetId: number
 ): Promise<AnimaRitualChoices> {
-  const res = await apiFetch(
-    `${ANIMA_RITUAL_URL}/resonances/?character_sheet_id=${characterSheetId}`
-  );
+  const res = await apiFetch(aboutSheet(`${ANIMA_RITUAL_URL}/resonances/`, characterSheetId));
   if (!res.ok) await throwApiError(res, 'Failed to load your ritual resonances');
   return res.json() as Promise<AnimaRitualChoices>;
 }
 
 /**
- * POST /api/magic/anima-ritual/define/ - creates a first anima ritual for free, once (#5210).
- * A refusal is a 400 whose `detail` is a plain sentence.
+ * POST /api/magic/anima-ritual/define/?character_sheet=<id> - creates a first anima ritual for
+ * free, once (#5210). A refusal is a 400 whose `detail` is a plain sentence.
  */
-export async function defineAnimaRitual(body: AnimaRitualDefineBody): Promise<AnimaRitualDefined> {
-  const res = await apiFetch(`${ANIMA_RITUAL_URL}/define/`, {
+export async function defineAnimaRitual(
+  characterSheetId: number,
+  body: AnimaRitualDefineBody
+): Promise<AnimaRitualDefined> {
+  const res = await apiFetch(aboutSheet(`${ANIMA_RITUAL_URL}/define/`, characterSheetId), {
     method: 'POST',
     headers: jsonHeaders(),
     body: JSON.stringify(body),
@@ -167,9 +170,12 @@ export async function defineAnimaRitual(body: AnimaRitualDefineBody): Promise<An
   return res.json() as Promise<AnimaRitualDefined>;
 }
 
-/** POST /api/magic/anima-ritual/set-up/ - writes both picks for free, once. */
-export async function setUpAnimaRitual(body: AnimaRitualPicksBody): Promise<AnimaRitualChoices> {
-  const res = await apiFetch(`${ANIMA_RITUAL_URL}/set-up/`, {
+/** POST /api/magic/anima-ritual/set-up/?character_sheet=<id> - writes both picks free, once. */
+export async function setUpAnimaRitual(
+  characterSheetId: number,
+  body: AnimaRitualPicksBody
+): Promise<AnimaRitualChoices> {
+  const res = await apiFetch(aboutSheet(`${ANIMA_RITUAL_URL}/set-up/`, characterSheetId), {
     method: 'POST',
     headers: jsonHeaders(),
     body: JSON.stringify(body),
@@ -179,11 +185,15 @@ export async function setUpAnimaRitual(body: AnimaRitualPicksBody): Promise<Anim
 }
 
 /**
- * POST /api/magic/anima-ritual/attune/ - pays to change the picks. A refusal is a 400 whose
- * `detail` is a plain sentence, which `throwApiError` carries as the error message.
+ * POST /api/magic/anima-ritual/attune/?character_sheet=<id> - pays to change the picks. A
+ * refusal is a 400 whose `detail` is a plain sentence, which `throwApiError` carries as the
+ * error message.
  */
-export async function attuneAnimaRitual(body: AnimaRitualPicksBody): Promise<AnimaRitualAttuned> {
-  const res = await apiFetch(`${ANIMA_RITUAL_URL}/attune/`, {
+export async function attuneAnimaRitual(
+  characterSheetId: number,
+  body: AnimaRitualPicksBody
+): Promise<AnimaRitualAttuned> {
+  const res = await apiFetch(aboutSheet(`${ANIMA_RITUAL_URL}/attune/`, characterSheetId), {
     method: 'POST',
     headers: jsonHeaders(),
     body: JSON.stringify(body),
@@ -236,18 +246,20 @@ export async function getRitual(id: number): Promise<Ritual> {
 // ---------------------------------------------------------------------------
 
 /**
- * POST /api/magic/rituals/perform/
- * Dispatches a ritual with the supplied character sheet and kwargs.
+ * POST /api/magic/rituals/perform/?character_sheet=<id>
+ * Dispatches a ritual for the character the body names (a thread's owner on its page, else
+ * the tab's character), with the supplied kwargs. The character goes in the query.
  *
  * On error, parses the response body for a typed `detail` message from the backend
  * and throws it as an Error.message. Falls back to a generic message if the response
  * is not JSON or has no detail field.
  */
 export async function performRitual(body: PerformRitualRequest): Promise<PerformRitualResponse> {
-  const res = await apiFetch(`${RITUALS_URL}/perform/`, {
+  const { character_sheet_id: characterSheetId, ...rest } = body;
+  const res = await apiFetch(aboutSheet(`${RITUALS_URL}/perform/`, characterSheetId), {
     method: 'POST',
     headers: jsonHeaders(),
-    body: JSON.stringify(body),
+    body: JSON.stringify(rest),
   });
 
   if (!res.ok) await throwApiError(res, 'Failed to perform ritual');

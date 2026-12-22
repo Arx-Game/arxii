@@ -16,7 +16,7 @@ not in a table of their own.
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime
 import json
 from typing import Any
@@ -163,6 +163,12 @@ def with_values(
             for item, (row_form, changed) in zip(under, inline_forms, strict=True):
                 item[_VALUES] = _values_of(row_form, changed)
     return message
+
+
+def change_record(changes: Iterable[FieldChange]) -> list[dict[str, Any]]:
+    """A change record for a row no form saved: the fields it changed, with their values."""
+    values = [asdict(change) for change in changes]
+    return [{_CHANGED: {"fields": [value[_FIELD] for value in values], _VALUES: values}}]
 
 
 def recorded_changes(change_message: str) -> list[ChangeGroup]:

@@ -87,6 +87,7 @@ import world.room_features.models
 import world.roster.models
 import world.scenes.models
 import world.secrets.models
+import world.seeds.models
 import world.ships.models
 import world.skills.models
 import world.societies.models

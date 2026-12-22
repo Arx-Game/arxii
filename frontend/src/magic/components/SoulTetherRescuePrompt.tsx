@@ -25,13 +25,12 @@ import type { PendingStageAdvanceOffer } from '@/magic/types';
 
 interface OfferRowProps {
   offer: PendingStageAdvanceOffer;
-  sineaterSheetId: number;
   isPending: boolean;
-  onConfirm: (offer: PendingStageAdvanceOffer, sineaterSheetId: number) => void;
-  onDecline: (offer: PendingStageAdvanceOffer, sineaterSheetId: number) => void;
+  onConfirm: (offer: PendingStageAdvanceOffer) => void;
+  onDecline: (offer: PendingStageAdvanceOffer) => void;
 }
 
-function OfferRow({ offer, sineaterSheetId, isPending, onConfirm, onDecline }: OfferRowProps) {
+function OfferRow({ offer, isPending, onConfirm, onDecline }: OfferRowProps) {
   return (
     <div className="flex items-start gap-3 rounded-md border border-amber-500/50 bg-amber-950/30 px-4 py-3">
       <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
@@ -51,7 +50,7 @@ function OfferRow({ offer, sineaterSheetId, isPending, onConfirm, onDecline }: O
         <Button
           size="sm"
           variant="outline"
-          onClick={() => onDecline(offer, sineaterSheetId)}
+          onClick={() => onDecline(offer)}
           disabled={isPending}
           className="border-amber-700 text-amber-300 hover:bg-amber-900/50"
         >
@@ -60,7 +59,7 @@ function OfferRow({ offer, sineaterSheetId, isPending, onConfirm, onDecline }: O
         </Button>
         <Button
           size="sm"
-          onClick={() => onConfirm(offer, sineaterSheetId)}
+          onClick={() => onConfirm(offer)}
           disabled={isPending}
           className="bg-amber-700 text-white hover:bg-amber-600"
         >
@@ -91,21 +90,19 @@ export function SoulTetherRescuePrompt() {
 
   if (!sineaterSheetId || offers.length === 0) return null;
 
-  function handleConfirm(offer: PendingStageAdvanceOffer, sheetId: number) {
+  function handleConfirm(offer: PendingStageAdvanceOffer) {
     // TODO(soul-tether-ui-v2): UI says "up to X units" but Confirm always commits the
     // max. A slider (1..commit_units_max) would honor the implication. v1 ships always-max
     // per the plan's minimum scope.
     respond.mutate({
       sinner_sheet_id: offer.sinner_sheet_id,
-      sineater_sheet_id: sheetId,
       units_committed: offer.commit_units_max,
     });
   }
 
-  function handleDecline(offer: PendingStageAdvanceOffer, sheetId: number) {
+  function handleDecline(offer: PendingStageAdvanceOffer) {
     respond.mutate({
       sinner_sheet_id: offer.sinner_sheet_id,
-      sineater_sheet_id: sheetId,
       units_committed: 0,
     });
   }
@@ -116,7 +113,6 @@ export function SoulTetherRescuePrompt() {
         <OfferRow
           key={offer.id}
           offer={offer}
-          sineaterSheetId={sineaterSheetId}
           isPending={respond.isPending}
           onConfirm={handleConfirm}
           onDecline={handleDecline}

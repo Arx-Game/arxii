@@ -13,15 +13,6 @@ from rest_framework import serializers
 from world.locations.character_comfort import CharacterComfortSummary
 
 
-class ComfortRequestSerializer(serializers.Serializer):
-    """Query-param validation for the comfort read — a required character id.
-
-    ``character_id`` is the character's ObjectDB pk (== CharacterSheet pk by construction).
-    """
-
-    character_id = serializers.IntegerField()
-
-
 class CharacterComfortSerializer(serializers.Serializer):
     """Read-only per-character comfort readout (mirrors ``CharacterComfortSummary``).
 
@@ -39,16 +30,6 @@ class CharacterComfortSerializer(serializers.Serializer):
 
     def get_felt(self, obj: CharacterComfortSummary) -> dict[str, int]:
         return {axis.value: value for axis, value in obj.felt.items()}
-
-
-class PortalDestinationsRequestSerializer(serializers.Serializer):
-    """Query-param validation for the portal-destinations read — a required character id.
-
-    Mirrors ``ComfortRequestSerializer``: ``character_id`` is the character's ObjectDB pk
-    (== ``CharacterSheet`` pk by construction).
-    """
-
-    character_id = serializers.IntegerField()
 
 
 class PortalDestinationSerializer(serializers.Serializer):

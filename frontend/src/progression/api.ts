@@ -39,8 +39,7 @@ export async function claimKudosForXP(
 
 // ---------------------------------------------------------------------------
 // Unlock shop (#3045) — GET /api/progression/unlocks/, POST .../purchase/.
-// Character is resolved server-side via the requester's puppeted character
-// (ProgressionUnlockViewSet._resolve_puppet_sheet) — no X-Character-ID header.
+// The character is the one this tab plays, read server-side from the request.
 // ---------------------------------------------------------------------------
 
 export async function fetchProgressionUnlocks(
@@ -65,7 +64,7 @@ export async function purchaseProgressionUnlock(
 
 // ---------------------------------------------------------------------------
 // Durance readiness hub (#3045) — GET .../durance/status/, POST .../durance/convene/.
-// Same puppet-resolution as the unlock shop; no X-Character-ID header.
+// The character is the one this tab plays, as in the unlock shop.
 // ---------------------------------------------------------------------------
 
 export async function fetchDuranceStatus(): Promise<DuranceStatus> {

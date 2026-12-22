@@ -7,16 +7,11 @@ type WoundPage = components['schemas']['PaginatedWoundSummaryList'];
 /**
  * The wounds of one character a heal can name (#5436), major first.
  * GET /api/vitals/wounds/?participant=<combat participant id> (the fight payload hides every
- * other participant's sheet id, so the patient is named by the participant row); the viewer's own character rides the
- * `X-Character-ID` header.
+ * other participant's sheet id, so the patient is named by the participant row); the server reads the viewer
+ * from the character this tab plays.
  */
-export async function fetchWounds(
-  participantId: number,
-  viewerCharacterId: number
-): Promise<WoundPage> {
-  const res = await apiFetch(`/api/vitals/wounds/?participant=${participantId}`, {
-    headers: { 'X-Character-ID': String(viewerCharacterId) },
-  });
+export async function fetchWounds(participantId: number): Promise<WoundPage> {
+  const res = await apiFetch(`/api/vitals/wounds/?participant=${participantId}`);
   if (!res.ok) throw new Error('Failed to load wounds');
   return res.json() as Promise<WoundPage>;
 }
@@ -32,7 +27,7 @@ export function useWounds(
 ) {
   return useQuery({
     queryKey: ['vitals', 'wounds', participantId, viewerCharacterId, round],
-    queryFn: () => fetchWounds(participantId as number, viewerCharacterId),
+    queryFn: () => fetchWounds(participantId as number),
     enabled: participantId !== null && viewerCharacterId > 0,
     staleTime: 5_000,
   });

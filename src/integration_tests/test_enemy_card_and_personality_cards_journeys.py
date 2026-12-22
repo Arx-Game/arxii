@@ -222,3 +222,21 @@ class ThePersonalityCardsOnFinalTouches(FinalizationTestMixin, JourneyCase):
         character = finalize_character(self.draft, add_to_roster=True)
         held = CharacterDistinction.objects.filter(character=character.sheet_data)
         self.assertEqual([row.distinction.name for row in held], ["Indolent"])
+
+    def test_a_card_renamed_after_it_was_offered_is_listed_under_its_new_name(self) -> None:
+        """#5650: staff offered Indolent in the grid and renamed the card afterwards. The
+        grid titles it with the new name, and the card's own name under the title is the
+        same, so the page prints no second name."""
+        self.indolent.name = "Gloriously Idle"
+        self.indolent.save()
+
+        response = self.client.get(PERSONALITY_URL.format(pk=self.draft.pk))
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(
+            [(line["name"], line["distinction_name"]) for line in response.json()["offers"]],
+            [
+                ("Gloriously Idle", "Gloriously Idle"),
+                ("Bookish", "Bookish"),
+                ("Cowardly", "Cowardly"),
+            ],
+        )

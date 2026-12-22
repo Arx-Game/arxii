@@ -244,7 +244,6 @@ describe('CharacterCardDrawer', () => {
       expect(screen.getByText(/this face isn't on the public roster/i)).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: /\+ friend alice/i }));
       expect(mutate).toHaveBeenCalledWith({
-        viewer: 7,
         friend: undefined,
         friendPersona: PERSONA.id,
         allCharacters: false,

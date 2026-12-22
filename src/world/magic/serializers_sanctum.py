@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, cast
+
 from rest_framework import serializers
 
 from world.magic.models import SanctumDetails, SanctumPendingPayout, Thread
 from world.magic.services.sanctum_lvm import sum_homecoming_value
+
+if TYPE_CHECKING:
+    from web.api.mixins import ActingPersonaMixin
 
 
 class SanctumDetailsSerializer(serializers.ModelSerializer):
@@ -52,15 +57,11 @@ class SanctumDetailsSerializer(serializers.ModelSerializer):
         viewer_sheet = self.context.get("viewer_character_sheet")
         if viewer_sheet is not None:
             return viewer_sheet
-        request = self.context.get("request")
-        if request is None or not request.user.is_authenticated:
+        view = self.context.get("view")
+        if view is None:
             return None
-        from world.roster.services.selection import selected_character  # noqa: PLC0415
-
-        character = selected_character(request.user)
-        if character is None:
-            return None
-        return character.sheet_data
+        persona = cast("ActingPersonaMixin", view).acting_persona
+        return persona.character_sheet if persona else None
 
     def _pending_payout(self, obj: SanctumDetails):
         sheet = self._viewer_character_sheet()
@@ -129,7 +130,7 @@ class SanctifyActionSerializer(serializers.Serializer):
         here: the serializer has no reliable way to determine "the actor for
         this specific request" (a per-request puppet, not account-wide
         roster state). That check lives in ``SanctumViewSet.install``, right
-        alongside the same ``_resolve_actor`` every other check in that view
+        alongside the same ``acting_persona`` every other check in that view
         already trusts.
         """
         from world.items.models import ItemInstance  # noqa: PLC0415
