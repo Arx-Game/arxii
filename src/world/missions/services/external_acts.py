@@ -22,7 +22,12 @@ import logging
 from django.db import transaction
 
 from world.character_sheets.models import CharacterSheet
-from world.missions.constants import ExternalAct, MissionStatus, OptionKind
+from world.missions.constants import (
+    DURABLE_EXTERNAL_ACTS,
+    ExternalAct,
+    MissionStatus,
+    OptionKind,
+)
 from world.missions.models import (
     MissionDeedRecord,
     MissionInstance,
@@ -37,10 +42,6 @@ from world.narrative.constants import NarrativeCategory
 from world.narrative.services import send_narrative_message
 
 logger = logging.getLogger(__name__)
-
-_DURABLE_ACTS = frozenset(
-    {ExternalAct.THREAD_WOVEN, ExternalAct.COVENANT_SWORN, ExternalAct.ANIMA_RITUAL_LEARNED}
-)
 
 
 def _sheet_satisfies_durable_act(character_sheet: CharacterSheet, act: str) -> bool:
@@ -159,7 +160,7 @@ def fast_forward_external_acts(instance: MissionInstance, node: MissionNode) -> 
 
     Called at the end of ``enter_node``. When the contract-holder's sheet
     already durably satisfies a durable-act option on *node*
-    (``_DURABLE_ACTS`` — TECHNIQUE_CAST is transient and NEVER fast-forwards;
+    (``DURABLE_EXTERNAL_ACTS`` — TECHNIQUE_CAST is transient and NEVER fast-forwards;
     a fresh cast is the point), resolves it immediately via ``resolve_option``
     on the contract holder's behalf and sends the actor-only acknowledging
     STORY text via ``_send_actor_story`` (approved spec: e.g. "the mentor
@@ -182,7 +183,7 @@ def fast_forward_external_acts(instance: MissionInstance, node: MissionNode) -> 
     sheet = holder.character
     option = node.options.filter(
         option_kind=OptionKind.EXTERNAL_ACT,
-        required_act__in=_DURABLE_ACTS,
+        required_act__in=DURABLE_EXTERNAL_ACTS,
     ).first()
     if option is None or not _sheet_satisfies_durable_act(sheet, option.required_act):
         return

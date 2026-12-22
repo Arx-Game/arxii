@@ -169,6 +169,14 @@ class ExternalAct(models.TextChoices):
     ANIMA_RITUAL_LEARNED = "anima_ritual_learned", "Anima Ritual Learned"
 
 
+#: The acts that can already be true when a run begins, so the option resolves on entry. One
+#: may only be authored on an entry node (``MissionOption.clean``): ``fast_forward_external_acts``
+#: runs from ``enter_node`` on the run's true entry, and a later node never re-checks.
+DURABLE_EXTERNAL_ACTS = frozenset(
+    {ExternalAct.THREAD_WOVEN, ExternalAct.COVENANT_SWORN, ExternalAct.ANIMA_RITUAL_LEARNED}
+)
+
+
 class OptionSource(models.TextChoices):
     """Where a :class:`~world.missions.models.MissionOption` comes from.
 

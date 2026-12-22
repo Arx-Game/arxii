@@ -34,9 +34,8 @@ from collections import deque
 
 from django.db import transaction
 
-from world.missions.constants import MissionVisibility
+from world.missions.constants import DURABLE_EXTERNAL_ACTS, MissionVisibility
 from world.missions.models import (
-    _DURABLE_EXTERNAL_ACTS,
     MissionNode,
     MissionNodeSupportOption,
     MissionOption,
@@ -291,7 +290,7 @@ def _copy_options_routes_rewards(
     """
     _copy_track_targets(source_node, new_node, node_map)
     for source_option in source_node.options.all():
-        if source_option.required_act in _DURABLE_EXTERNAL_ACTS and not new_node.is_entry:
+        if source_option.required_act in DURABLE_EXTERNAL_ACTS and not new_node.is_entry:
             # Only an entry step may hold a "wove a thread" or "swore to a covenant"
             # choice, and a copy of a step is not one, so the copy leaves it out.
             continue

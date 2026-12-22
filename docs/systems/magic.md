@@ -796,9 +796,8 @@ side effect on a bad result, a bonus on a critical one.
   first and then the one placed longest ago, or None. An NPC counts only while its placement is
   active, its room is published and it would offer her the lesson if she spoke to it now. That last
   part is `npc_would_offer` (`world/npc_services/services.py`), the rule the conversation itself
-  uses, so an NPC who dislikes her, is resting after giving her a mission, or whose offer rule
-  leaves her out sends nobody away empty-handed. None
-  means the sheet's button makes the ritual with no roll. It is also None for a character with a
+  uses, so an NPC who dislikes her, whose role is cooling down after a mission, or whose offer rule
+  leaves her out does not count. None means the sheet's button makes the ritual with no roll. It is also None for a character with a
   ritual, for a Story NPC (a GM makes its ritual on its sheet), and for a staff account that does
   not play the character.
 - **One way to make it.** `create_first_ritual(sheet, account, *, name, description, stat, skill,

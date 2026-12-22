@@ -30,6 +30,7 @@ from evennia_extensions.cached_property import PopsParentRowsMixin
 from world.combat.constants import RiskLevel
 from world.contributors.models import CreditedContent
 from world.missions.constants import (
+    DURABLE_EXTERNAL_ACTS,
     LEGEND_REWARD_MIN_TIER,
     MAX_PERCENT_REPLACE,
     ArcScope,
@@ -73,17 +74,6 @@ CHARACTER_SHEET_MODEL = "arxii.CharacterSheet"
 CHECK_TYPE_MODEL = "arxii.CheckType"
 CHECK_OUTCOME_MODEL = "arxii.CheckOutcome"
 NPC_SERVICE_OFFER_MODEL = "arxii.NPCServiceOffer"
-
-# #1035 — the durable (non-transient) ExternalAct members. Mirrors
-# ``world.missions.services.external_acts._DURABLE_ACTS`` — duplicated here
-# rather than imported (models.py must not import the services layer) since
-# it is a row-level MissionOption.clean() invariant: a durable-act option may
-# only be authored on an entry node (fast_forward_external_acts only runs
-# from enter_node on the run's true entry; a mid-run node advance never
-# re-checks durable state, so a non-entry durable-act option can never fire).
-_DURABLE_EXTERNAL_ACTS = frozenset(
-    {ExternalAct.THREAD_WOVEN, ExternalAct.COVENANT_SWORN, ExternalAct.ANIMA_RITUAL_LEARNED}
-)
 
 # Shared choices for a terminal beat outcome (#3568): MissionOptionRoute.beat_outcome
 # and MissionNode's two track_*_beat_outcome fields all record the same two values.
@@ -819,7 +809,7 @@ class MissionOption(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         return errors
 
     def _durable_act_entry_node_error(self) -> str | None:
-        """EXTERNAL_ACT durable acts (``_DURABLE_EXTERNAL_ACTS``) require an entry node.
+        """EXTERNAL_ACT durable acts (``DURABLE_EXTERNAL_ACTS``) require an entry node.
 
         ``fast_forward_external_acts`` only fires from ``enter_node`` on the
         run's true entry (#1035) — a mid-run node advance never re-checks
@@ -827,7 +817,7 @@ class MissionOption(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         fast-forward.
         """
         if (
-            self.required_act in _DURABLE_EXTERNAL_ACTS
+            self.required_act in DURABLE_EXTERNAL_ACTS
             and self.node_id is not None
             and not self.node.is_entry
         ):
