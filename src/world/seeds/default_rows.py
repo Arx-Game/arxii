@@ -42,6 +42,11 @@ config. ``get_corruption_config`` creates it at the model's default of 50 the fi
 is read, and the press sets 60 only while no row at pk 1 exists yet. Once the row exists,
 whoever made it, the press leaves it alone.
 
+**The clear moments** (#5618) get one kindling row each, found by the situation alone: a
+row staff moved to another resonance, gave another strength or switched off counts as
+present. The reason a player reads stays blank, which shows the situation's name. A moment
+whose resonance staff have not written is listed blocked and made on a later press.
+
 The Abyssal kindling rows are the one group read from the database: they name the Abyssal
 resonances that exist, so ``default_specs`` builds them each time.
 """
@@ -262,8 +267,9 @@ class MissingDefaultRow:
     def waits_on_content(self) -> bool:
         """A fill or a link that waits on a row staff have not written yet.
 
-        A row to create is the press's own work, so its missing target is a defect in the
-        list. A fill or link points at content the owner authors (a condition, a Path), and
+        A row to create is the press's own work, so the Required content line lists it even
+        while its target is missing (a moment's resonance, the Abyssal affinity). A fill or
+        link points at content the owner authors (a condition, a Path), and
         is done on the press after the row exists.
         """
         return bool(self.blocked_by) and not isinstance(self.spec, RowSpec)
@@ -469,6 +475,50 @@ def _kindling_situations() -> list[RowSpec]:
             fields={"situation": Situation.PLACE_CHARGED},
             relations=(abyssal,),
         ),
+    ]
+
+
+#: Each clear moment (#5618) with the resonance it kindles, the strength it starts at and,
+#: where it counts only at small odds, the chance in percent. ``ROLL_AT_LONG_ODDS`` has no
+#: row here.
+_MOMENT_ROWS: tuple[tuple[Situation, str, int, int | None], ...] = (
+    (Situation.WEAKNESS_FOUND, "Medita", 2, None),
+    (Situation.INSIGHT_IN_FIGHT, "Medita", 2, None),
+    (Situation.FOE_SIZED_UP, "Medita", 1, None),
+    (Situation.GROUP_READ, "Medita", 2, None),
+    (Situation.HIDDEN_CONDITION_FOUND, "Medita", 2, None),
+    (Situation.MASKED_FACE_NAMED, "Medita", 2, None),
+    (Situation.CLUE_FOUND, "Medita", 2, None),
+    (Situation.SECRET_LEARNED, "Medita", 2, None),
+    (Situation.GREAT_DISPLAY, "Vola", 2, None),
+    (Situation.EXTREME_BOTCH, "Vola", 2, None),
+    (Situation.UNLIKELY_CRITICAL, "Vola", 2, 10),
+    (Situation.MAGIC_GOT_AWAY, "Vola", 2, None),
+    (Situation.SOMEONE_SENT_FLYING, "Vola", 1, None),
+    (Situation.VISION_CAME, "Vola", 2, None),
+    (Situation.GOAL_ROLL, "Civitas", 1, None),
+    (Situation.GOAL_COMPLETED, "Civitas", 2, None),
+    (Situation.LIKE_SUCCEEDED, "Arderi", 1, None),
+    (Situation.TRIED_AGAIN, "Firma", 1, None),
+    (Situation.DUG_DEEP, "Firma", 1, None),
+)
+
+
+def _moment_kindling() -> list[RowSpec]:
+    return [
+        RowSpec(
+            group="Moment kindling",
+            label=f"{situation.value} on {resonance}",
+            model=KindlingSituation,
+            lookup={"situation": situation},
+            fields={
+                "situation": situation,
+                "strength": strength,
+                **({} if percent is None else {"threshold_percent": percent}),
+            },
+            relations=(Relation("resonance", Resonance, {"name": resonance}),),
+        )
+        for situation, resonance, strength, percent in _MOMENT_ROWS
     ]
 
 
@@ -1120,6 +1170,7 @@ def _build_default_rows(abyssal_resonances: Sequence[str] = ()) -> tuple[Default
         )
     ]
     rows += _kindling_situations()
+    rows += _moment_kindling()
     rows.append(
         RowSpec(
             group="Aura power config",

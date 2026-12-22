@@ -3107,6 +3107,37 @@ def _probe_place_harm_condition() -> ProbeResult:
     )
 
 
+def _probe_primal_moment_rows() -> ProbeResult:
+    """Every clear moment has an active kindling row (#5618).
+
+    Consumer: `world/magic/services/kindling_moments.py kindle_situation()`, which kindles
+    only what an active row names. `ROLL_AT_LONG_ODDS` is not one of these: it is not
+    among the rows #5618 added.
+    """
+    from world.covenants.perks.constants import MOMENT_SITUATIONS, Situation  # noqa: PLC0415
+    from world.magic.models import KindlingSituation  # noqa: PLC0415
+
+    moments = MOMENT_SITUATIONS - {Situation.ROLL_AT_LONG_ODDS}
+    active = set(
+        KindlingSituation.objects.filter(situation__in=moments, is_active=True).values_list(
+            "situation", flat=True
+        )
+    )
+    # In the order the choices are declared, so the list reads the same every time.
+    missing = tuple(
+        str(situation.label)
+        for situation in Situation
+        if situation in moments and situation not in active
+    )
+    if not missing:
+        return ProbeResult(present=True)
+    return ProbeResult(
+        present=False,
+        missing=missing,
+        detail=f"No active kindling situation for: {', '.join(missing)}.",
+    )
+
+
 def _probe_drift_correction_config() -> ProbeResult:
     """The drift correction rite has a rite, a check type, and a share for every tier (#4733).
 
@@ -7456,6 +7487,18 @@ def _declarations() -> tuple[ContentDependency, ...]:
             ),
             probe=CustomProbe(fn=_probe_place_harm_condition),
             admin_model="AffinityInteraction",
+        ),
+        ContentDependency(
+            key="primal-moment-rows",
+            label="A kindling situation for each clear moment",
+            tier=DependencyTier.TUNING,
+            consumer="world/magic/services/kindling_moments.py kindle_situation()",
+            consequence=(
+                "The moments listed kindle nothing: a player whose character lives for that "
+                "feeling gets no kindling from them."
+            ),
+            probe=CustomProbe(fn=_probe_primal_moment_rows),
+            admin_model="Resonance",
         ),
         ContentDependency(
             key="beginnings-ritual-grants",
