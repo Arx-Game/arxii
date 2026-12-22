@@ -217,7 +217,7 @@ PANEL = "admin_ops_required_content"
 #: and affinity numbers it leaves as the game made them.
 ROWS_MADE = 541
 COLUMNS_FILLED = 9
-LINKS_ADDED = 10
+LINKS_ADDED = 11
 VALUES_CHANGED = 9
 #: Some of the groups the scenario leaves waiting, each for a row staff have not written:
 #: conditions, three Gifts, a resonance, four Paths, the Dismay condition, the Magic check

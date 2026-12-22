@@ -141,6 +141,15 @@ def _sunlight_and_hunger() -> list[DefaultSpec]:
     specs: list[DefaultSpec] = []
     for drawback in (_BANE, _ALLERGY, _HUNGER):
         specs += _drawback(group, drawback)
+    specs.append(
+        LinkSpec(
+            group=group,
+            label="Nobody holds the sunlight bane and the sunlight allergy together",
+            model=Distinction,
+            lookup={"slug": _BANE.slug},
+            target=Relation("mutually_exclusive_with", Distinction, {"slug": _ALLERGY.slug}),
+        )
+    )
     blood = {"slug": _HUNGER.slug}
     specs.append(
         RowSpec(

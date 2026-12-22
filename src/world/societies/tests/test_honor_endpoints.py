@@ -226,6 +226,10 @@ class HonorEndpointsTests(APITestCase):
         self.client.force_authenticate(user=self.honorer_account)
         page = self.client.get(reverse("societies:deed-detail", args=[self.deed.pk]))
         self.assertFalse(page.data["can_honor"]["allowed"])
+        self.assertEqual(
+            page.data["can_honor"]["reason"],
+            "The Rite of Honors is not configured for your level yet.",
+        )
         response = self.client.post(
             reverse("societies:deed-honor", args=[self.deed.pk]),
             {"journal_title": "A Great Deed", "journal_body": "They fought bravely and won."},
