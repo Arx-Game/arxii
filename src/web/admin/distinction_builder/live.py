@@ -13,7 +13,7 @@ from world.character_creation.constants import OfferChapter
 from world.character_creation.models import Beginnings, DistinctionOffer
 from world.distinctions.models import CharacterDistinction, Distinction, DistinctionEffect
 from world.mechanics.constants import ReadsAs
-from world.mechanics.levers import lever_line, lever_reading
+from world.mechanics.levers import lever_line, lever_reading, target_words
 from world.mechanics.models import ModifierTarget
 
 #: The placeholder marker `_placeholder_check` watches for - never typed by a
@@ -31,7 +31,7 @@ def effect_reads(effect: DistinctionEffect) -> str:
     if reading is not None and effect.value_per_rank is not None:
         line = lever_line(reading, [effect.value_per_rank])
         return line if reading.reads_as == ReadsAs.YES_OR_NO else f"{line} per rank"
-    name = effect.target.name if reading is None else reading.words
+    name = target_words(effect.target, effect.target.name)
     if effect.value_per_rank is not None:
         return f"{effect.value_per_rank:+d} {name} per rank"
     if effect.grants_immunity_to_negative:

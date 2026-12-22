@@ -33,7 +33,7 @@ from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME
 from world.checks.test_helpers import force_every_check_outcome
 from world.classes.factories import CharacterClassFactory
 from world.classes.services import set_primary_class_level
-from world.conditions.factories import ConditionTemplateFactory
+from world.conditions.factories import ConditionModifierEffectFactory, ConditionTemplateFactory
 from world.magic.factories import (
     BinaryEffectTypeFactory,
     CharacterAnimaFactory,
@@ -50,6 +50,7 @@ from world.magic.factories import (
 from world.magic.models import ThreadLevelUnlock
 from world.magic.models.perks import ThreadPerkConfig, ThreadPerkHolding
 from world.magic.models.techniques import ConditionTargetKind
+from world.mechanics.factories import ModifierTargetFactory
 from world.scenes.factories import SceneFactory
 from world.scenes.interaction_services import invalidate_active_scene_cache
 from world.scenes.tests.cast_test_helpers import grant_technique
@@ -420,6 +421,30 @@ class TheListForALevelTwentyTwoThreadTests(ThreadPerkJourneyCase):
         self.assertEqual(resonant["resonance_points_have"], 12)
         self.assertFalse(resonant["can_buy"])
         self.assertEqual(resonant["resonance"]["name"], "Warmth")
+
+    def test_a_perk_line_reads_staffs_words_for_what_it_changes(self) -> None:
+        """The line of a perk whose condition changes a modifier target (#5654).
+
+        It names the target as the code spells it until staff write words for it.
+        """
+        target = ModifierTargetFactory(name="steady_hands")
+        steadied = ConditionTemplateFactory(name="Steadied")
+        ConditionModifierEffectFactory(condition=steadied, modifier_target=target, value=2)
+        self.perk_one.condition_template = steadied
+        self.perk_one.save()
+
+        def line() -> list[str]:
+            (row,) = [
+                row for row in self.read_list()["available"] if row["staff_name"] == "<perk one>"
+            ]
+            return row["effects"]
+
+        self.assertEqual(line(), ["steady hands +2"])
+
+        target.player_words = "a steady hand"
+        target.save()
+
+        self.assertEqual(line(), ["a steady hand +2"])
 
     def test_the_points_run_out_and_the_shortfall_is_stated(self) -> None:
         self.assertTrue(self.buy_on_web(self.perk_two).success)

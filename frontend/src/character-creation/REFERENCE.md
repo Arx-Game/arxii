@@ -633,6 +633,18 @@ so a caller prints its own words for a group's key and wraps them in `HelpWord`.
 
 ## A card is a box picked by its name (#5206)
 
+## Staff reword a card where it is shown (#5654)
+
+With the Edit switch on (`HelpEditSwitch`, staff only), every card `ChapterOffers` draws
+carries an Edit mark (`CardEditMark`, a `button.help-edit-mark` beside the name's button,
+above the card's cover: `.interview .stance .help-edit-mark` in `cg.css`). It opens
+`CardWordsEditor` (`@/help/CardWordsEditor`) in the help panel on the card's distinction:
+its name, its description, and each effect's words and hover text. An effect's words are its
+modifier target's, so rewording one rewords every card with that effect. The editor reloads
+the page's offers, the Review stage's sheet and the draft's picks after a save. An offer
+line's own name and line (what a list-layout card shows under its name) are not in it.
+Details: `docs/systems/help.md`.
+
 ## The Glimpse's cards follow a save (#5292)
 
 A Glimpse answer or memory state gives and takes cards on the server with the draft

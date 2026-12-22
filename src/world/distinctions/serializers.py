@@ -16,7 +16,7 @@ from world.distinctions.models import (
     DistinctionTag,
 )
 from world.mechanics.constants import PERCENT_CATEGORY_NAMES, STAT_CATEGORY_NAME
-from world.mechanics.levers import lever_line, lever_reading
+from world.mechanics.levers import lever_line, lever_reading, target_words
 from world.mechanics.types import LeverReading
 
 # =============================================================================
@@ -89,7 +89,7 @@ def _generate_effect_text(effect: DistinctionEffect) -> str:
     reading = lever_reading(effect.target)
     if reading is not None and (effect.scaling_values or effect.value_per_rank is not None):
         return _lever_effect_text(effect, reading)
-    target_name = effect.target.name if reading is None else reading.words
+    target_name = target_words(effect.target, effect.target.name)
 
     if effect.modifier_size is not None and effect.target.target_check_type_id is not None:
         sign = "+" if effect.get_value_at_rank(1) >= 0 else "-"

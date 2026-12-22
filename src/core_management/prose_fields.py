@@ -152,6 +152,9 @@ NON_PROSE_TEXT_FIELDS = frozenset(
         "name_override",
         "name_pattern",
         "notes",
+        # #5654: a modifier target's short label on a card line ("income"), blank on
+        # purpose when the words in code serve; a display identifier, not prose.
+        "player_words",
         "position_name",
         "position_name_b",
         "ref",

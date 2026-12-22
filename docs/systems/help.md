@@ -86,6 +86,13 @@ actions staff-only, and `CGCopyViewSet` is staff-only for every method. The page
 only decides what is drawn. `OnlyStaffSaveTests` walks both routers, so a route added later
 without the gate fails it.
 
+The card editor (#5654) saves through two more route sets, `/api/distinctions/card-words/` and
+`/api/mechanics/target-words/`, both `web.api.kept_text_views.KeptTextViewSet`: staff only for
+reads and writes, text fields only, no create and no destroy. `OnlyStaffTouchTheEditor`
+(`integration_tests/test_card_words_journeys.py`) walks those two routers the same way. See
+`distinctions.md` "Rewording a card from the web" and `mechanics.md` "Rewording a target from
+the web".
+
 ## Admin
 
 `world/help/admin.py` replaces Evennia's registration of `HelpEntry` with a subclass whose
@@ -121,6 +128,14 @@ page deletes its versions with it.
   entry (the help entry alone for a label fixed in the code). A save that empties or changes
   existing text asks first and shows what was there. Each field lists its earlier versions
   with Restore. There is no delete control and no lock or category field.
+- `CardWordsEditor` (#5654): staff only. With the switch on, each card `ChapterOffers` draws
+  carries an Edit mark (`CardEditMark`) that opens this editor in the same panel
+  (`HelpEditTarget.distinctionId`): the card's name and description, and for each effect the
+  words on its line and its hover text. An effect's words box left empty reads as the words in
+  code, shown as its placeholder. The hover text of an effect on a statistic, a skill or an
+  aspect is shown disabled and labelled with the row that owns it. The ask-before-replace
+  step and the version lists are the heading editor's. A save reloads the page's offers, the
+  Review stage's sheet and the draft's picks. Its calls are in `cardWordsApi.ts`.
 - `HelpText`: draws a text as plain paragraphs. Help text is staff-written and shown to every
   player, so it is only ever rendered as text nodes.
 
