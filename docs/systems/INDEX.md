@@ -232,7 +232,8 @@
   replaced `fury_anchor`), Dig deep and Rally by resonance (`dig_deep(participant, resonance=)`,
   `declare_rally(..., resonance=)`, `CombatRoundAction.rally_resonance`, `record_rally_kindling`), GM
   `kindle_by_gm` (action `stage_kindle`, `gm_list_kindling`; telnet `stage kindle`; with no target or the room it
-  kindles for everyone here and only raises, #5618). Earning:
+  kindles for everyone here and only raises, #5618; the list and the refusals name only resonances of
+  characters the GM perceives, and a hidden character who has the resonance is kindled all the same). Earning:
   `award_kindled_deeds` pays only an authored choice (a mission option's theme, `CHOSEN_DEED_SITUATIONS`), in full at once, as `GainSource.KINDLED_DEED` grants (`ResonanceGrant.source_kindling_situation`, and `deed_label`, what the character did in her own words, from `KindlingAct.label`), whether or not the resonance is in her aura (never a Primal one she lacks); every other situation only suggests (#5327, ADR-5327). A mission option's `feeds` shows what its theme pays.
   Marking (#5327, `services/marking.py`, `models/recorded_act.py`): every other act that has an award row is written
   down as a `RecordedAct` with `RecordedActSuggestion` rows; a pose or journal entry that names a resonance and

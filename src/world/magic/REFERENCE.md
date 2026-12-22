@@ -2420,7 +2420,8 @@ bond is one situation among many. Full tour: `docs/systems/magic.md` "Kindled re
   kindled, never a strength; a Rally writes one `Kindling` at `RallyKindlingStrength(outcome)`, even when
   the resonance is already kindled, and takes only the social action, `CombatRoundAction.rally_target`).
   GM: `kindle_by_gm`, action `stage_kindle`, telnet `stage kindle`. With no target, or the room, it
-  kindles everyone here and only raises (#5618). Clear moments (#5614, #5618, ADR-5618), all in
+  kindles everyone here and only raises (#5618). `_sheet_ids` (`actions/definitions/gm_props.py`) is
+  whose resonances the GM may be shown: never someone the GM does not perceive. Clear moments (#5614, #5618, ADR-5618), all in
   `services/kindling_moments.py`: a call site says `kindle_situation(sheets, situation, outcome=,
   chance_percent=)`. `kindle_moments` is the one writer of `MOMENT` rows. It keeps one row per character,
   resonance and scope (the scene of the character's location, else the open fight, else nothing). It never
