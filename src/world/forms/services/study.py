@@ -528,12 +528,13 @@ def study_person(  # noqa: PLR0913 - one entry point for every study of a person
     finding = _named_finding(result, viewer_sheet, sight, hidden, purpose)
     if finding is None:
         return StudyResult(success=False, message=NOTHING_COMES_CLEAR)
-    if _first_study(viewer_sheet, result, finding.key) and finding.invasive:
+    first = _first_study(viewer_sheet, result, finding.key)
+    if first and finding.invasive:
         _notice_study(key, target_sheet, kind=finding.kind, discreet=discreet)
     if not reads(result, viewer_sheet, sight, finding):
         return StudyResult(success=False, message=NOTHING_COMES_CLEAR)
-    if finding.kind == StudyKind.HIDDEN_CONDITION:
-        # A moment only raises, so a repeat read this scene changes nothing (#5618).
+    # Only the first study of a hidden condition kindles the viewer (#5618).
+    if first and finding.kind == StudyKind.HIDDEN_CONDITION:
         kindle_situation([viewer_sheet], Situation.HIDDEN_CONDITION_FOUND)
     message = _finding_answer(finding, face)
     if tell and _tell_target(finding):

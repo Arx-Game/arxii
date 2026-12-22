@@ -125,7 +125,7 @@ from world.magic.factories import (
     TechniqueFunctionTagFactory,
     ensure_canonical_affinities,
 )
-from world.magic.models import Resonance
+from world.magic.models import Kindling, Resonance
 from world.magic.seeds_cast import ensure_technique_cast_content
 from world.magic.services.cast_observation import CastAudience
 from world.magic.tests.audere_test_helpers import build_audere_gate_fixture
@@ -531,6 +531,15 @@ class RevelationKindles(PrimalMomentsScenario):
         self.assertIn("Corvin is not wholly their own.", answer)
         self.assertEqual(self.kindled(self.finder), CONDITION_FOUND)
         self.assertEqual(self.kindled(self.watcher), {})
+
+        # Only the first study of it kindles: with that kindling gone, another read of the
+        # same condition brings nothing back.
+        for kindling in Kindling.objects.all():
+            kindling.delete()
+        again = self.told(self.finder, "study Corvin for 1")
+
+        self.assertIn("Corvin is not wholly their own.", again)
+        self.assertEqual(self.kindled(self.finder), {})
 
     def name_the_mask(self, viewer: ObjectDB, success_level: int) -> tuple[bool, str]:
         """``viewer`` studies the mask for who is under it, from the web persona menu."""
