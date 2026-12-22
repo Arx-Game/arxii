@@ -51,12 +51,13 @@ GROUP_NOTES: dict[str, str] = {
     ),
     "Calm": "Restore to Sense lifts Berserk and the conditions Taunt and Intimidate leave.",
     "Surges": (
-        "In a fight, characters can dig deep, a Rally raises the ally's intensity, and a taunt or "
-        "a hurt ally can raise the character's own."
+        "In a fight that has an escalation curve, characters can dig deep, a Rally raises the "
+        "ally's intensity, and a taunt or a hurt ally can raise the character's own."
     ),
     "Berserk": (
         "A Berserk character is driven to attack and rolls to do anything else in a fight. "
-        "Fleeing and parleying are harder."
+        "Fleeing and parleying are harder. Outside a fight, a moon-bound character who is Berserk "
+        "attacks an NPC in the scene."
     ),
     "Unsettled auras": (
         "A character whose aura has grown past who they are rolls to keep focus on each cast. A "

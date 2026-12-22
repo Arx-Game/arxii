@@ -5179,7 +5179,7 @@ of it lives in `world/magic/services/drift.py` and the `DriftConfig` singleton
   (5: points past that per severity step; `mire_allowance_percent` was removed in #5177),
   `own_side_tolerance_percent` (15, #5231: the own-side range, below), plus `focus_base_difficulty_level`,
   `focus_difficulty_per_step_tenths`, and two designations by FK, `focus_check_type` and
-  `conflict_condition`. Either designation unset means the check does not run; the Required
+  `conflict_condition`, both set by the default-rows button where blank (#5660). Either designation unset means the check does not run; the Required
   content dashboard probes list both, require the conflict condition's category to be
   `self_shakeable` and its `break_free_mode` not to be NONE (the field's default; breakfree,
   rally and the tick skip a NONE condition), and require the condition to carry at least one
@@ -6755,7 +6755,8 @@ aura as a picture and in words, with the settled line (#5642, "The picture of an
 
 **Authoring and tuning.** Staff author `DriftCorrectionConfig` (including `disown_deed_percent`), one
 `DriftCorrectionOutcomeShare` per outcome tier, the rite's `RitualComponentRequirement` rows and
-the Fall and Redemption pair multipliers in admin; offers and caps are read-only there. Until
+the Fall and Redemption pair multipliers in admin; the default-rows button makes a first set with
+the rite named PLACEHOLDER (#5660), all but the pair multipliers; offers and caps are read-only there. Until
 the rite and check type are set and every tier has a share, the rite refuses ("not set up yet")
 though offers still open; the `drift-correction-config` Required content probe reports it.
 Staff also set each affinity's range before Unsettled and step width on its Affinity page (blank uses the
@@ -6862,7 +6863,8 @@ A thread holds several resonances on its `ThreadResonance` rows (a cumulative am
 thread at its cap cannot change its mix by imbuing. A player moves part of one row to another by
 performing the retune rite: the SERVICE `Ritual` whose `service_function_path` is
 `THREAD_RESONANCE_SERVICE_PATH` (`world.magic.services.thread_resonance.change_thread_resonance`).
-Staff author the row and its `RitualComponentRequirement` rows; code finds it with
+Staff author the row and its `RitualComponentRequirement` rows, and the default-rows button makes
+both under a PLACEHOLDER name when no rite runs that path (#5660); code finds it with
 `thread_resonance_ritual()` (first by pk), the way the Rite of Honors is found by
 `HONORS_SERVICE_PATH`. No roll.
 

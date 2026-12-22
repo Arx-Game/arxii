@@ -588,8 +588,9 @@ class TheSettingsBuiltFeaturesLacked(BeforeAnyPress):
     that cost control.
     """
 
-    def setUp(self) -> None:
-        super().setUp()
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
         for name, category in (
             ("Rally", "Social"),
             ("Composure", "Social"),
@@ -616,10 +617,16 @@ class TheSettingsBuiltFeaturesLacked(BeforeAnyPress):
                 label=label,
                 outcome_tier=CheckOutcomeFactory(name=leftover, success_level=level),
             )
+        flush_cache()
 
     def test_one_press_gives_each_the_values_the_issue_lists(self) -> None:
-        self.press(follow=True)
+        page = self.client.get(reverse(PAGE))
+        for group in ("Berserk", "Settling rite", "Intensity tiers", "Flee results"):
+            self.assertContains(page, GROUP_NOTES[group])
 
+        pressed = self.press(follow=True)
+
+        self.assertContains(pressed, "Surges 24, Berserk 13, Unsettled auras 3")
         surges = {
             tuning.trigger_kind: (
                 tuning.check_type.name,

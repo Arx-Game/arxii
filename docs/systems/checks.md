@@ -425,7 +425,7 @@ that leaves Critical Success out on purpose still gives a Critical Success nothi
 | `nearest_tier_row(rows, outcome, tier_field="outcome_tier")` | Reads a table: the tier's own row with the one query an exact lookup makes, then the nearest lower success tier's for a tier above Critical Success. |
 | `tier_read_by(outcome, tiers)` | The same rule over tiers held in memory. |
 | `level_read_by(success_level, levels)` | The same rule for a table keyed on the bare `success_level`. |
-| `tiers_needing_a_row()` | The tiers a "this table covers every result" check asks about: Critical Success and below. |
+| `tiers_needing_a_row()` | The tiers a "this table covers every result" check asks about: the five named tiers, and any other tier up to Critical Success that a result chart lists. A result nothing rolls (a volatile object's "Detonation") needs no row (#5660). |
 
 The rule is applied where a lifted result can land or where a check demands a row for every
 tier: `select_consequence_from_result` and `should_spin`, mission routes

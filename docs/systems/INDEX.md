@@ -8155,7 +8155,7 @@ Unified modifier system — categories, types, sources, and per-character modifi
     condition's build rate, penalty and fade rate targets; the Condition template list's
     "Create card levers" action). Create only, credited to the operator. Required content row
     `lever-rows` lists the missing rows (mechanics.md, "Lever rows created for staff")
-  - `world/seeds/default_rows/` (#5607, #5609, #5640) — `default_specs() -> tuple[DefaultSpec, ...]`
+  - `world/seeds/default_rows/` (#5607, #5609, #5640, #5660) — `default_specs() -> tuple[DefaultSpec, ...]`
     (every listed write, in the order a press makes them), `missing_default_rows() ->
     list[MissingDefaultRow]` and `create_missing_default_rows(groups, *, written_by=None) ->
     DefaultRowsCreated`, which does the writes of the groups staff ticked. `DEFAULT_ROWS` is the part
@@ -8165,7 +8165,8 @@ Unified modifier system — categories, types, sources, and per-character modifi
     kinds (`specs.py`): `RowSpec` creates a missing row, `FillSpec` fills a column that is null or
     blank, `LinkSpec` adds a many-to-many link the row lacks, and `ChangeSpec` changes a listed value
     from its listed old one. The rows are in `first_rows`, `magic_rows`, `named_rows`,
-    `condition_rows` and `play_rows`, the changed values in `corrections`, and the sentence the page
+    `condition_rows`, `play_rows` and `pressure_rows` (surges, Berserk's compulsion, unsettled auras,
+    the settling and retuning rites, #5660), the changed values in `corrections`, and the sentence the page
     shows beside a group that changes play in `notes.GROUP_NOTES`. `reader.py` works out what is
     missing and `writer.py` does it in one transaction, validated, credited to the operator and
     logged. **Each write is done once**: `DefaultRowRecord` (`world/seeds/models.py`: `key`, the
@@ -9875,8 +9876,8 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   and `apply_relationship_escalation_spike` qualifies the owner on `target_companion`;
   `DramaticSurgeRecord.subject_companion` is the dedup subject. The peril leg never fires
   for a companion (no opponent peril band).
-- **Digging deep (#4738, slice 2 of #4727) [BUILT & WIRED, INERT UNTIL STAFF AUTHOR A
-  `DUG_DEEP` `SurgeTuning`]:** `combat digdeep` / `combat_dig_deep` (`DigDeepAction`) /
+- **Digging deep (#4738, slice 2 of #4727) [BUILT & WIRED, INERT UNTIL A `DUG_DEEP`
+  `SurgeTuning` EXISTS, which the default-rows button makes, #5660]:** `combat digdeep` / `combat_dig_deep` (`DigDeepAction`) /
   `POST /api/combat/<id>/dig-deep/` runs `world/combat/dig_deep.dig_deep`: an immediate act,
   once per round, in a declaring round with a COMBAT engagement and an escalation curve. The
   once-a-round gate is `CharacterEngagement.last_dug_deep_round` (== the round number),
@@ -9894,8 +9895,9 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   carries `dig_deep` (`DigDeepOffer`: free dig deeps, `given_by` (the giver's persona name),
   `dug_deep_this_round`, fatigue pool, cost) to its owner only; the
   combat panel's `DigDeep` button reads it. Journeys: `test_dig_deep_journeys`.
-- **Surrendering control to Fury (#4738 part B) [BUILT & WIRED, INERT UNTIL STAFF SET
-  `StrainConfig.intensity_per_control_surrendered` AND `FuryDegreeShare` ROWS]:**
+- **Surrendering control to Fury (#4738 part B) [BUILT & WIRED, INERT UNTIL
+  `StrainConfig.intensity_per_control_surrendered` IS SET AND `FuryDegreeShare` ROWS EXIST; the
+  default-rows button does both, #5660]:**
   `world/magic/services/fury.py` `FuryCast` (from `fury_cast_for`, driven by
   `use_technique(fury=)` after its Soulfray gate; `withdraw()` on a PRE_CAST cancel, `settle()`
   for the message and Berserk) rolls the control check, then
@@ -9925,8 +9927,8 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   from `ConditionStage.intensity_per_round`; not rolled, so its per-round record has a
   `repeat_round` and no `outcome`, the one exception the `surge_rolled_has_round_and_outcome`
   constraint allows). **All four rolled kinds are
-  off until staff author a `SurgeTuning` row per kind with bands** (no data migration seeds
-  them; the Required content `surge-tuning` probe, `_probe_surge_tuning`, names each kind
+  off until a `SurgeTuning` row per kind with bands exists** (the default-rows button makes
+  all four, #5660; the Required content `surge-tuning` probe, `_probe_surge_tuning`, names each kind
   with no row and every stored band set that breaks the monotonic rule). The hurt-ally surge
   also needs the staff-authored `escalation_ally_hurt_spike` flow and
   `escalation_spike_on_damage` trigger definition rows (`wire_escalation_content` looks them
