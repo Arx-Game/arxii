@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 
 NO_SHEET = "You have no character sheet."
 NO_RESONANCES = "You hold no resonances."
+NOT_KINDLED = "Not kindled"
 
 
 def kindled_lines(
@@ -32,14 +33,13 @@ def kindled_lines(
     """One block per resonance: name and affinity, its state, then why it is kindled. A
     resonance whose days have piled up a trickle (``waiting``, resonance id to amount) says
     how much waits for the next anima ritual (#5308), as the web panel does."""
+    from world.magic.services.aura_picture import resonance_line  # noqa: PLC0415
+
     lines: list[str] = []
     for row in rows:
-        head = f"|w{row.resonance.name}|n ({row.resonance.affinity.name})"
-        if row.tier is None:
-            lines.append(f"{head} - Not kindled")
-        else:
-            strength = row.tier.name
-            lines.append(f"{head} - {strength[:1].upper()}{strength[1:]}")
+        state = row.tier.name if row.tier is not None else NOT_KINDLED
+        lines.append(resonance_line(row.resonance.name, row.resonance.affinity.name, state))
+        if row.tier is not None:
             lines.extend(f"  {reason}" for reason in row.reasons)
         trickle = waiting.get(row.resonance.pk, 0) if waiting else 0
         if trickle > 0:

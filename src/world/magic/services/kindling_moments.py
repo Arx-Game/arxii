@@ -16,8 +16,6 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from functools import partial
 from typing import TYPE_CHECKING
 
-from django.db.models import Q
-
 from world.checks.constants import BOTCH_SUCCESS_LEVEL_MAX, CRITICAL_SUCCESS_TIER_MIN_LEVEL
 from world.checks.outcome_tiers import nearest_tier_row
 from world.covenants.perks.constants import Situation
@@ -42,56 +40,47 @@ if TYPE_CHECKING:
     from world.scenes.models import Interaction, Scene
 
 
-def read_uncached(rows: Iterable[Kindling]) -> list[Kindling]:
-    """Read ``rows`` and drop each from the identity map.
-
-    A moment is written inside the act's transaction. A copy cached there would go on showing
-    what a rollback undoes, so the next read loads the row again.
-    """
-    kindlings = list(rows)
-    for kindling in kindlings:
-        kindling.flush_from_cache(force=True)
-    return kindlings
-
-
 def _moment_scopes(
     sheets: Iterable[CharacterSheet],
-) -> dict[CharacterSheet, tuple[Scene | None, int | None]]:
+) -> dict[CharacterSheet, Scene | CombatEncounter]:
     """Where each sheet's moment kindling lives: the active scene there, else the open fight.
 
-    A sheet's value is (scene, None) or (None, encounter id); a sheet in neither is left out.
-    ``get_active_scene`` keeps its answer on the room, and the fights are read in one query.
+    A sheet in neither is left out. ``get_active_scene`` keeps its answer on the room, and the
+    fights are read in one query.
     """
     from world.combat.constants import ParticipantStatus  # noqa: PLC0415
     from world.combat.models import CombatParticipant  # noqa: PLC0415
     from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
-    scopes: dict[CharacterSheet, tuple[Scene | None, int | None]] = {}
-    unstaged: list[CharacterSheet] = []
+    scopes: dict[CharacterSheet, Scene | CombatEncounter] = {}
+    unstaged: dict[int, CharacterSheet] = {}
     for sheet in sheets:
         character = sheet.character
         scene = get_active_scene(character.location) if character is not None else None
         if scene is None:
-            unstaged.append(sheet)
+            unstaged[sheet.pk] = sheet
         else:
-            scopes[sheet] = (scene, None)
+            scopes[sheet] = scene
     if unstaged:
-        # Ascending, so the newest fight is the one the dict keeps.
-        fights = dict(
+        fights = (
             CombatParticipant.objects.filter(
                 character_sheet__in=unstaged,
                 status=ParticipantStatus.ACTIVE,
                 encounter__completed_at__isnull=True,
             )
+            .select_related("encounter")
             .order_by("encounter_id")
-            .values_list("character_sheet_id", "encounter_id")
         )
-        scopes.update({sheet: (None, fights[sheet.pk]) for sheet in unstaged if sheet.pk in fights})
+        # Ascending, so the newest fight is the one the dict keeps.
+        scopes.update({unstaged[row.character_sheet_id]: row.encounter for row in fights})
     return scopes
 
 
 def _raise_moment(
-    kindling: Kindling, wanted: int, situation_row: KindlingSituation
+    owner: Scene | CombatEncounter,
+    kindling: Kindling,
+    wanted: int,
+    situation_row: KindlingSituation,
 ) -> MomentChange | None:
     """Raise a stored moment to ``wanted``; it is never lowered.
 
@@ -106,6 +95,7 @@ def _raise_moment(
     ):
         return None
     change = MomentChange(
+        owner=owner,
         kindling_id=kindling.pk,
         strength_before=kindling.strength,
         row_before_id=kindling.situation_row_id,
@@ -119,31 +109,30 @@ def _raise_moment(
 
 
 def _save_moment(kindling: Kindling) -> None:
-    """Save a moment's new strength and row, and drop the cached copy."""
+    """Save a moment's new strength and row."""
     kindling.save(update_fields=["strength", "situation_row"])
-    read_uncached([kindling])
 
 
-def _make_moment(  # noqa: PLR0913 - the parts of the row
+def _make_moment(
+    owner: Scene | CombatEncounter,
     sheet: CharacterSheet,
     resonance: Resonance,
     wanted: int,
     situation_row: KindlingSituation,
-    scene: Scene | None,
-    encounter_id: int | None,
 ) -> MomentChange:
     """Store the first moment of ``resonance`` on ``sheet`` in this scene or fight."""
+    from world.scenes.models import Scene  # noqa: PLC0415
+
     kindling = Kindling.objects.create(
         character_sheet=sheet,
         resonance=resonance,
         strength=wanted,
         source=KindlingSource.MOMENT,
-        scene=scene,
-        encounter_id=encounter_id,
         situation_row=situation_row,
+        **{"scene" if isinstance(owner, Scene) else "encounter": owner},
     )
-    read_uncached([kindling])
     return MomentChange(
+        owner=owner,
         kindling_id=kindling.pk,
         strength_before=None,
         row_before_id=None,
@@ -152,23 +141,16 @@ def _make_moment(  # noqa: PLR0913 - the parts of the row
     )
 
 
-def _stored_moments(
-    scopes: Mapping[CharacterSheet, tuple[Scene | None, int | None]],
-    resonances: Iterable[Resonance],
-) -> dict[tuple[int, int, int | None, int | None], Kindling]:
-    """The moment kindlings already in ``scopes``, by sheet, resonance, scene and fight."""
-    rows = read_uncached(
-        Kindling.objects.filter(
-            Q(scene__in=[scene for scene, _ in scopes.values() if scene is not None])
-            | Q(encounter_id__in=[fight for _, fight in scopes.values() if fight is not None]),
-            character_sheet__in=list(scopes),
-            resonance__in=resonances,
-            source=KindlingSource.MOMENT,
-        )
-    )
+def _stored_moments(sheet: CharacterSheet, owner: Scene | CombatEncounter) -> dict[int, Kindling]:
+    """The moment kindlings the sheet already has in this scene or fight, by resonance id.
+
+    Read from the list the scene or fight keeps (``cached_kindlings``). A write drops that list
+    and so does a rollback, so an act that was undone never shows here (#5642).
+    """
     return {
-        (row.character_sheet_id, row.resonance_id, row.scene_id, row.encounter_id): row
-        for row in rows
+        row.resonance_id: row
+        for row in owner.cached_kindlings
+        if row.character_sheet_id == sheet.pk and row.source == KindlingSource.MOMENT
     }
 
 
@@ -185,7 +167,8 @@ def kindle_moments(
     that strength is higher, takes over its reason when another row asks for the same
     strength, and never lowers it.
 
-    The tiers, the fights and the rows already there are each read once for everyone.
+    The tiers and the fights are read once for everyone, and the rows already there once for
+    each scene or fight.
     Returns what changed, and nothing for a resonance left as it was.
     """
     moments = {sheet: asked for sheet, asked in moments.items() if asked}
@@ -197,17 +180,17 @@ def kindle_moments(
     scopes = _moment_scopes(moments)
     if not scopes:
         return []
-    stored = _stored_moments(scopes, {row for asked in moments.values() for row in asked})
+    # Everyone's rows first: each write below drops the list they are read from.
+    stored = {sheet: _stored_moments(sheet, owner) for sheet, owner in scopes.items()}
     changes: list[MomentChange | None] = []
-    for sheet, (scene, encounter_id) in scopes.items():
-        scene_id = scene.pk if scene is not None else None
+    for sheet, owner in scopes.items():
         for resonance, (strength, situation_row) in moments[sheet].items():
             wanted = max(lowest, strength)
-            kindling = stored.get((sheet.pk, resonance.pk, scene_id, encounter_id))
+            kindling = stored[sheet].get(resonance.pk)
             changes.append(
-                _raise_moment(kindling, wanted, situation_row)
+                _raise_moment(owner, kindling, wanted, situation_row)
                 if kindling is not None
-                else _make_moment(sheet, resonance, wanted, situation_row, scene, encounter_id)
+                else _make_moment(owner, sheet, resonance, wanted, situation_row)
             )
     return [change for change in changes if change is not None]
 
@@ -305,8 +288,9 @@ def take_back_moments(changes: Sequence[MomentChange]) -> None:
     failure, loses the 1.
     """
     for change in reversed(changes):
-        found = read_uncached(Kindling.objects.filter(pk=change.kindling_id))
-        kindling = found[0] if found else None
+        kindling = next(
+            (row for row in change.owner.cached_kindlings if row.pk == change.kindling_id), None
+        )
         if (
             kindling is None
             or kindling.strength != change.strength_after

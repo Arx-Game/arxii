@@ -42,7 +42,7 @@ export function useMissiveAddresseeSearch(term: string, enabledOpt = true) {
 export function useMissivesQuery(entryId: number | null, page: number, enabled = true) {
   return useQuery({
     queryKey: missiveKeys.list(entryId ?? -1, page),
-    queryFn: () => fetchMissives(entryId as number, page),
+    queryFn: () => fetchMissives(page),
     enabled: enabled && entryId != null,
   });
 }
@@ -51,7 +51,7 @@ export function useMissivesQuery(entryId: number | null, page: number, enabled =
 export function useMissiveUnreadCount(entryId: number | null) {
   const { data } = useQuery({
     queryKey: missiveKeys.unreadCount(entryId ?? -1),
-    queryFn: () => fetchMissiveUnreadCount(entryId as number),
+    queryFn: () => fetchMissiveUnreadCount(),
     enabled: entryId != null,
   });
   return data ?? 0;

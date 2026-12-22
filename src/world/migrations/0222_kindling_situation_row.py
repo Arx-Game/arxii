@@ -5,9 +5,7 @@ import django.db.models.deletion
 
 
 class Migration(migrations.Migration):
-    dependencies = [
-        ("arxii", "0219_offer_lines_holding_a_copy_of_the_card_name_blanked"),
-    ]
+    dependencies = [("arxii", "0221_anima_ritual_offer_details")]
 
     operations = [
         migrations.AddField(

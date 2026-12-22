@@ -30,15 +30,15 @@ interface PaginatedPortalDestinations {
 }
 
 /**
- * Fetch every anchor the given character could portal-travel to right now
- * (#2222 Task 5). Rides `GET /api/locations/portal-destinations/?character_id=`
- * (Task 4), which already applies the full leak-safe visibility contract
+ * Fetch every anchor the acting character could portal-travel to right now
+ * (#2222 Task 5). Rides `GET /api/locations/portal-destinations/` (Task 4; the server reads
+ * the tab's `X-Character-ID`), which already applies the full leak-safe visibility contract
  * server-side — this client does no filtering of its own. Paginated
  * (page_size 50); the room-sidebar list is expected to be small, so this
  * reads only the first page.
  */
-export async function fetchPortalDestinations(characterId: number): Promise<PortalDestination[]> {
-  const res = await apiFetch(`/api/locations/portal-destinations/?character_id=${characterId}`);
+export async function fetchPortalDestinations(): Promise<PortalDestination[]> {
+  const res = await apiFetch('/api/locations/portal-destinations/');
   if (!res.ok) throw new Error('Failed to load portal destinations');
   const data = (await res.json()) as PaginatedPortalDestinations;
   return data.results;

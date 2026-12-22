@@ -131,8 +131,8 @@ and manifestation as its skill."
 
 Owed on production (in #5341): set the stat of each of the five starting Paths in admin. Until
 then the Required content dashboard lists them, and a magic check on that Path rolls without a
-stat. Built: a player creates her anima ritual from the sheet's Magic tab (#5210). Not built:
-the Academy step that teaches it in play (#5603), and the rest of the trimmed Magic stage (#5204). The roll itself is in `docs/roadmap/magic.md`,
+stat. Built: a player creates her anima ritual from the sheet's Magic tab (#5210), or learns it
+from an NPC once staff place one (#5603). Not built: the rest of the trimmed Magic stage (#5204). The roll itself is in `docs/roadmap/magic.md`,
 "The magic check rolls the Path's stats and skill"; details in
 `docs/systems/character_creation.md` and ADR-5394.
 

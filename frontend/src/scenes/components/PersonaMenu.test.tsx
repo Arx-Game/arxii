@@ -378,7 +378,7 @@ describe('PersonaMenu', () => {
       wearing: '',
       markings: '',
       extras: [],
-      aura: '',
+      aura: null,
       scars: [],
       perks: [],
     };
@@ -451,7 +451,7 @@ describe('PersonaMenu', () => {
       wearing: '',
       markings: '',
       extras: [],
-      aura: '',
+      aura: null,
       scars: [],
       perks: [],
     };

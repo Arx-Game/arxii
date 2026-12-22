@@ -17,22 +17,22 @@ universal discoverers (#1279). How a persona's name renders to that viewer:
   discovery reveals a face.
 
 Callers hand the resolvers the viewing character's sheet: ``obj.character_sheet`` for a
-puppet or an actor, ``world.relationships.reads.resolve_viewer_sheet`` for a web request (the
-account's durable selection, which login and ``@ic`` keep in step with the puppet).
+puppet or an actor, ``view.acting_persona.character_sheet`` for a web request (the character
+this browser tab plays, ``ActingPersonaMixin``).
 
-``build_persona_display_map`` resolves a whole page of personas in O(1) discovery queries, so
-the interaction feed stays query-bounded.
+``build_persona_display_map`` resolves a whole page of personas from the viewer's own kept
+discoveries (``CharacterSheet.cached_persona_discoveries``), so the interaction feed stays
+query-bounded and a repeat costs nothing (#5642).
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from django.db.models import Q
 import inflect
 
 from world.scenes.constants import PersonaType
-from world.scenes.models import Persona, PersonaDiscovery
+from world.scenes.models import Persona
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Sequence
@@ -125,15 +125,12 @@ def _build_revealed_map(
     fake_ids: list[int],
     viewer_sheet: CharacterSheet | None,
 ) -> dict[int, Persona]:
-    """The viewer's own PersonaDiscovery rows, as a map of fake persona pk → revealed persona."""
+    """The viewer's own discoveries, as a map of fake persona pk → revealed persona. No query
+    once her sheet has them."""
     if not fake_ids or viewer_sheet is None:
         return {}
-    rows = PersonaDiscovery.objects.filter(
-        Q(persona_id__in=fake_ids) | Q(linked_to_id__in=fake_ids),
-        discovered_by=viewer_sheet,
-    ).select_related("persona", "linked_to")
     revealed: dict[int, Persona] = {}
-    for discovery in rows:
+    for discovery in viewer_sheet.cached_persona_discoveries:
         if discovery.persona_id in fake_ids:
             revealed[discovery.persona_id] = discovery.linked_to
         if discovery.linked_to_id in fake_ids:
@@ -207,9 +204,9 @@ def build_persona_display_map(
     """Map each persona's pk -> ``(display_name, is_discovered, reveal_allowed)`` (#1109, #2378).
 
     ``viewer_sheet`` is the one character doing the looking (#4413); None is a viewer who
-    plays nobody (a stranger to every mask). One discovery query covers every anonymous,
-    non-owned persona in ``personas``. Owned and named-public personas resolve to their real
-    name with no query. When ``is_staff`` is True, the discovery query is skipped entirely —
+    plays nobody (a stranger to every mask). An anonymous, non-owned persona is looked up in
+    the discoveries the viewer's sheet keeps. Owned and named-public personas resolve to
+    their real name. When ``is_staff`` is True no discovery is read:
     staff are universal discoverers (#1279). ``reveal_allowed`` (see
     ``_resolve_single_display``) is the shared per-viewer identity-reveal predicate — reuse it
     instead of re-deriving reveal logic for any other identity-linked field.
@@ -328,25 +325,27 @@ def identity_revealed_to_viewer(
     return _knows_who_wears(persona, viewer_sheet)
 
 
-def sheet_id_for_request(request: Any, *, sheet_id: int, face: Persona | None) -> int | None:
-    """``sheet_id`` when this request's viewer may link ``face`` to it, else None (#5403).
+def sheet_id_for_viewer(view: Any, *, sheet_id: int, face: Persona | None) -> int | None:
+    """``sheet_id`` when this view's viewer may link ``face`` to it, else None (#5403).
 
-    For a payload that carries a record's character beside the face it was made with. A
-    PRIMARY face is linked for everyone. The account that plays the character and staff get
-    the id for any face; anyone else only when ``identity_revealed_to_viewer`` allows. No
-    face (a removed mask) hides it from them.
+    ``view`` is the DRF view the request came through (an ``ActingPersonaMixin`` view), or
+    None when there is none: then only what everyone may see. For a payload that carries a
+    record's character beside the face it was made with. A PRIMARY face is linked for
+    everyone. The account that plays the character and staff get the id for any face; anyone
+    else only when ``identity_revealed_to_viewer`` allows, read as the character this tab
+    acts as (``view.acting_persona``). No face (a removed mask) hides it from them.
     """
-    from world.relationships.reads import resolve_viewer_sheet  # noqa: PLC0415
-
     if face is not None and identity_revealed_to_viewer(face, viewer_sheet=None):
         return sheet_id
-    user = request.user if request is not None else None
+    user = view.request.user if view is not None else None
     if user is None or not user.is_authenticated:
         return None
     if user.is_staff or sheet_id in user.played_character_sheet_ids:
         return sheet_id
-    if face is None or not identity_revealed_to_viewer(
-        face, viewer_sheet=resolve_viewer_sheet(request)
-    ):
+    if face is None:
+        return None
+    acting = view.acting_persona
+    viewer_sheet = acting.character_sheet if acting is not None else None
+    if not identity_revealed_to_viewer(face, viewer_sheet=viewer_sheet):
         return None
     return sheet_id

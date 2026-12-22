@@ -6,7 +6,7 @@ privacy invariant (#1109): a freshly created persona starts with a blank descrip
 copied from a sibling face.
 """
 
-from django.test import TestCase, override_settings
+from django.test import TestCase, override_settings, tag
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from evennia_extensions.factories import AccountFactory
@@ -212,6 +212,18 @@ class CreatePersonaEndpointTests(TestCase):
         mask = Persona.objects.get(character_sheet=self.sheet, name="A Masked Figure")
         assert mask.persona_type == PersonaType.TEMPORARY
         assert mask.is_fake_name is True
+
+    @tag("regression")
+    def test_a_name_already_in_use_is_refused(self):
+        """Regression for #5642. A second mask with the same name raised a database error."""
+        url = "/api/scenes/personas/create-mask/"
+        self._post("create_mask", url, {"name": "Grey Fox"}, puppet=self.character)
+        again = self._post("create_mask", url, {"name": "Grey Fox"}, puppet=self.character)
+        self.assertEqual(again.status_code, 400, again.data)
+        self.assertEqual(
+            [str(line) for line in again.data],
+            ["You already have a persona named Grey Fox. Choose another name."],
+        )
 
     @override_settings(MAX_ESTABLISHED_PERSONAS_PER_SHEET=0)
     def test_cap_returns_400_for_non_staff(self):

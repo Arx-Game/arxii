@@ -16,6 +16,7 @@ a scene they share, in a room both stand in. Later rules in the same module buil
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import timedelta
 from decimal import Decimal
 from fractions import Fraction
 
@@ -29,13 +30,23 @@ from rest_framework.test import APIClient
 
 from actions.constants import ActionCategory
 from actions.definitions.ritual import PerformRitualAction
+from actions.errors import InputRefused
+from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactory
 from evennia_extensions.factories import AccountFactory, RoomProfileFactory
+from evennia_extensions.models import RoomProfile
 from world.action_points.models import ActionPointPool
 from world.character_creation.magic_writer import MagicPicks, WeightedResonance
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
-from world.checks.factories import CheckTypeFactory
+from world.checks.constants import EffectType
+from world.checks.factories import (
+    CheckTypeFactory,
+    ConsequenceEffectFactory,
+    ConsequenceFactory,
+)
+from world.checks.services import difficulty_points
 from world.checks.test_helpers import force_check_outcome
+from world.classes.factories import PathFactory
 from world.conditions.factories import SoulfrayTemplateFactory
 from world.conditions.models import ConditionInstance, ConditionTemplate
 from world.fatigue.services import get_or_create_fatigue_pool
@@ -55,6 +66,7 @@ from world.magic.factories import (
     CharacterResonanceFactory,
     ResonanceFactory,
     SoulfrayConfigFactory,
+    TechniqueStyleFactory,
     ensure_conversion_pairs,
     ensure_soulfray_config,
 )
@@ -64,6 +76,7 @@ from world.magic.models import (
     CharacterAnima,
     CharacterAura,
     CharacterResonance,
+    PendingAlteration,
     Resonance,
     ResonanceGrant,
     Ritual,
@@ -72,6 +85,7 @@ from world.magic.models import (
 from world.magic.models.kindling import AnimaRitualResonanceAward
 from world.magic.models.soulfray import AnimaRitualBudgetAward
 from world.magic.serializers import AnimaRitualEndorsementSerializer
+from world.magic.services import has_pending_alterations
 from world.magic.services.anima import (
     ALREADY_HAS_ANIMA_RITUAL,
     anima_ritual_open_in_scene,
@@ -95,6 +109,20 @@ from world.magic.services.anima_ritual_picks import (
 from world.magic.services.ritual_bond import ritual_earning_parts
 from world.magic.types.ritual import AttunementResult
 from world.mechanics.factories import CharacterEngagementFactory
+from world.npc_services.anima_ritual_teaching import create_first_ritual, teacher_for
+from world.npc_services.constants import DrawMode, OfferKind
+from world.npc_services.factories import (
+    AnimaRitualOfferDetailsFactory,
+    FunctionaryFactory,
+    NPCRoleCooldownFactory,
+    NPCRoleFactory,
+    NPCServiceOfferFactory,
+    NPCStandingFactory,
+)
+from world.npc_services.models import Functionary
+from world.npc_services.services import available_offers, start_interaction
+from world.npc_services.types import FirstAnimaRitual
+from world.progression.factories import CharacterPathHistoryFactory
 from world.progression.seeds import seed_social_engagement_kudos_category
 from world.roster.constants import NPCLoanStatus
 from world.roster.factories import (
@@ -108,7 +136,7 @@ from world.scenes import action_services
 from world.scenes.action_constants import ActionRequestStatus, ConsentDecision
 from world.scenes.action_models import SceneActionRequest
 from world.scenes.action_services import respond_to_action_request
-from world.scenes.factories import SceneFactory, SceneParticipationFactory
+from world.scenes.factories import PersonaFactory, SceneFactory, SceneParticipationFactory
 from world.scenes.interaction_services import invalidate_active_scene_cache
 from world.scenes.models import Persona, Scene, SceneParticipation
 from world.skills.factories import MagicSkillFactory, SkillFactory
@@ -618,15 +646,14 @@ class SetUpRoute(_PicksWorld):
         owner = sheet.character.db_account
         stranger = self.play(CharacterSheetFactory())
         body = {
-            "character_sheet_id": sheet.pk,
             "primal_resonance_id": self.resonances[primal_key].pk,
             "outward_resonance_id": self.resonances[outward_key].pk,
         }
-        url = "/api/magic/anima-ritual/set-up/"
+        url = f"/api/magic/anima-ritual/set-up/?character_sheet={sheet.pk}"
         client = APIClient()
 
         client.force_authenticate(stranger)
-        self.assertEqual(client.post(url, body, format="json").status_code, 400)
+        self.assertEqual(client.post(url, body, format="json").status_code, 404)
         self.assertEqual(stored_picks(ritual), (None, None))
 
         client.force_authenticate(owner)
@@ -637,7 +664,7 @@ class SetUpRoute(_PicksWorld):
             stored_picks(ritual), (self.resonances[primal_key].pk, self.resonances[outward_key].pk)
         )
 
-        read_url = f"/api/magic/anima-ritual/resonances/?character_sheet_id={sheet.pk}"
+        read_url = f"/api/magic/anima-ritual/resonances/?character_sheet={sheet.pk}"
         read = client.get(read_url)
         self.assertEqual(read.status_code, 200)
         self.assertEqual(read.data["primal_pick"]["id"], self.resonances[primal_key].pk)
@@ -651,7 +678,7 @@ class SetUpRoute(_PicksWorld):
             {"anima_cost", "resonance_cost", "ap_cost", "check_type_name"},
         )
         client.force_authenticate(stranger)
-        self.assertEqual(client.get(read_url).status_code, 400)
+        self.assertEqual(client.get(read_url).status_code, 404)
         client.force_authenticate(owner)
 
         other = {**body, "primal_resonance_id": self.resonances["primal 2"].pk}
@@ -2080,3 +2107,174 @@ class OneFirstRitual(_AnimaRitualWorld, HypothesisTestCase):
 
         rituals = list(character_scene_action_rituals(sheet.pk).values_list("name", flat=True))
         self.assertEqual(rituals, [created_name] if created_name else [])
+
+
+#: What must hold for the NPC to offer a character the lesson once she speaks to them (#5603).
+OFFER_SWITCHES = (
+    "role active",
+    "rule passes",
+    "does not dislike her",
+    "not resting from her last errand",
+    "lesson is free",
+    "lesson on every visit",
+)
+#: What must hold as well for her to be sent to the NPC.
+TEACHER_SWITCHES = (*OFFER_SWITCHES, "placed", "room published")
+
+
+class LearningTheRitualFromAnNpc(_AnimaRitualWorld, HypothesisTestCase):
+    """An NPC who can teach a character takes over from the sheet's button (#5603)."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        cls.reflection = MagicSkillFactory(name="Reflection")
+        cls.outward_skill = MagicSkillFactory(name="Villainy")
+        for affinity, skill in ((cls.primal, cls.reflection), (cls.abyssal, cls.outward_skill)):
+            affinity.skill = skill
+            affinity.save()
+        cls.path_skill = MagicSkillFactory(name="Weaving the Weft")
+        cls.path = PathFactory(style=TechniqueStyleFactory(name="Weaving", skill=cls.path_skill))
+
+    def teacher(self, off: frozenset[str], difficulty: int) -> tuple[Functionary, RoomProfile]:
+        """An NPC who teaches the ritual, with the switches in ``off`` turned off, and a
+        second published room to stand in instead. A Failure leaves a tier 1 cosmetic scar."""
+        pool = ConsequencePoolFactory()
+        scar = ConsequenceFactory(outcome_tier=self.outcomes["Failure"])
+        ConsequencePoolEntryFactory(pool=pool, consequence=scar)
+        ConsequenceEffectFactory(
+            consequence=scar,
+            effect_type=EffectType.MAGICAL_SCARS,
+            condition_severity=1,
+            scar_is_cosmetic=True,
+        )
+        refuses = {"leaf": "min_character_level", "params": {"level": 30}}
+        offer = NPCServiceOfferFactory(
+            role=NPCRoleFactory(is_active="role active" not in off),
+            kind=OfferKind.ANIMA_RITUAL,
+            check_difficulty_level=difficulty,
+            eligibility_rule=refuses if "rule passes" in off else {},
+            ap_cost=1 if "lesson is free" in off else 0,
+            draw_mode=DrawMode.POOL if "lesson on every visit" in off else DrawMode.MENU,
+        )
+        AnimaRitualOfferDetailsFactory(offer=offer, consequence_pool=pool)
+        room = RoomProfileFactory(published_at=None if "room published" in off else timezone.now())
+        placed = FunctionaryFactory(
+            role=offer.role, room=room, is_active="placed" not in off, persona=PersonaFactory()
+        )
+        return placed, RoomProfileFactory(published_at=timezone.now())
+
+    def soured(self, sheet: CharacterSheet, placed: Functionary, off: frozenset[str]) -> None:
+        """What has passed between this character and the NPC, for the switches in ``off``."""
+        her = sheet.primary_persona
+        if "does not dislike her" in off:
+            NPCStandingFactory(persona=her, npc_persona=placed.persona, affection=-1)
+        if "not resting from her last errand" in off:
+            NPCRoleCooldownFactory(
+                role=placed.role, persona=her, available_at=timezone.now() + timedelta(days=1)
+            )
+
+    @settings(max_examples=40, deadline=None)
+    @given(
+        off=st.one_of(
+            st.just(frozenset()),
+            st.frozensets(st.sampled_from(TEACHER_SWITCHES), min_size=1, max_size=1),
+            st.frozensets(st.sampled_from(TEACHER_SWITCHES), max_size=4),
+        ),
+        where=st.sampled_from(("with the teacher", "elsewhere", "out of the world")),
+        who=st.sampled_from(("player", "story npc", "staff for another player")),
+        result=st.sampled_from(sorted(CANONICAL_OUTCOME_LEVELS)),
+        has_path=st.booleans(),
+        difficulty=st.integers(0, 6),
+    )
+    def test_the_npc_decides_where_and_whether_to_roll_and_never_the_ritual(  # noqa: PLR0913
+        self,
+        off: frozenset[str],
+        where: str,
+        who: str,
+        result: str,
+        has_path: bool,
+        difficulty: int,
+    ) -> None:
+        """TehomCD (#5603), on the roll: "it has no influence over the animal ritual at all",
+        and on what it counts: "their path skill and reflection". The approved spec: an NPC
+        counts only if this character can learn from them, a Story NPC keeps the sheet's
+        button, and so does staff acting for a character they do not play.
+
+        Given any teacher, any place she stands, any result and any roller:
+
+        - she is sent to an NPC only when that NPC offers her the lesson;
+        - the ritual is refused only when a teacher can teach her and she is not with them;
+        - otherwise it is made, with the picks she gave whatever the result was;
+        - one roll is made exactly when she stands with a teacher who can teach her, at the
+          offer's difficulty, adding her Path's skill (when she has one) and Reflection;
+        - a scar is queued only by that roll, on a Failure, and it is cosmetic.
+        """
+        placed, other_room = self.teacher(off, difficulty)
+        sheet = CharacterSheetFactory()
+        for key in ("primal 1", "abyssal 1"):
+            CharacterResonanceFactory(character_sheet=sheet, resonance=self.resonances[key])
+        account = self.play(sheet)
+        if who == "story npc":
+            sheet.roster_entry.move_to_roster(RosterFactory(roster_type=RosterType.NPC))
+        elif who == "staff for another player":
+            account = AccountFactory(is_staff=True)
+        if has_path:
+            CharacterPathHistoryFactory(character=sheet, path=self.path)
+        self.soured(sheet, placed, off)
+        stands_in = {"with the teacher": placed.room, "elsewhere": other_room}.get(where)
+        sheet.character.location = stands_in.objectdb if stands_in is not None else None
+        sheet.character.save()
+        taught = not off and who == "player"
+        name = f"Rite {sheet.pk}"
+
+        def create() -> FirstAnimaRitual:
+            return create_first_ritual(
+                sheet,
+                account,
+                name=name,
+                description="A candle and a confession.",
+                stat=self.stat,
+                skill=self.skill,
+                primal=self.resonances["primal 1"],
+                outward=self.resonances["abyssal 1"],
+            )
+
+        self.assertEqual(teacher_for(sheet, account) is not None, taught)
+        spoken_to = start_interaction(
+            role=placed.role,
+            persona=sheet.primary_persona,
+            character=sheet.character,
+            npc_persona=placed.persona,
+        )
+        offered = [row.kind for row in available_offers(spoken_to, pool_count=1)]
+        self.assertEqual(
+            offered,
+            [] if off & set(OFFER_SWITCHES) or who == "story npc" else [OfferKind.ANIMA_RITUAL],
+        )
+        with force_check_outcome(self.outcomes[result]) as capture:
+            if taught and where != "with the teacher":
+                with self.assertRaises(InputRefused):
+                    create()
+                self.assertIsNone(get_character_anima_ritual(sheet.character))
+                self.assertEqual(capture.calls, [])
+                return
+            made = create().ritual
+
+        self.assertEqual(get_character_anima_ritual(sheet.character), made)
+        config = made.check_config
+        self.assertEqual(
+            (made.name, config.stat, config.skill, config.primal_resonance),
+            (name, self.stat, self.skill, self.resonances["primal 1"]),
+        )
+        self.assertEqual(config.outward_resonance, self.resonances["abyssal 1"])
+        self.assertEqual(len(capture.calls), 1 if taught else 0)
+        if taught:
+            (roll,) = capture.calls
+            expected = {self.reflection.pk} | ({self.path_skill.pk} if has_path else set())
+            self.assertEqual({term.trait.pk for term in roll.extra_traits}, expected)
+            self.assertEqual(roll.target_difficulty, difficulty_points(difficulty))
+        scars = list(PendingAlteration.objects.filter(character=sheet))
+        self.assertEqual(len(scars), 1 if taught and result == "Failure" else 0)
+        self.assertTrue(all(scar.is_cosmetic and scar.tier == 1 for scar in scars))
+        self.assertFalse(has_pending_alterations(sheet))

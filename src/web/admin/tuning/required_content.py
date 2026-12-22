@@ -15,6 +15,7 @@ the consequence a player or staff member experiences when the row is absent.
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
@@ -1552,28 +1553,24 @@ def _probe_lever_rows() -> ProbeResult:
 def _probe_default_rows() -> ProbeResult:
     """Every default row the code reads has its row (#5607, #5609).
 
-    Consumer: each reader of the rows in `world/seeds/default_rows.py DEFAULT_ROWS`, a row
+    Consumer: each reader of the rows in `world/seeds/default_rows/ DEFAULT_ROWS`, a row
     found by a name, key or tier the code names. A missing one makes its reader fall back,
-    read 0 or refuse. The page this links to creates the missing rows, fills blank columns
-    and adds missing links, and never changes a value that is filled in. A fill or link that
-    waits on content staff have not written (a condition not authored yet) is not listed:
-    the page names it, and the next press does it once the row exists.
+    read 0 or refuse. The page this links to does the groups staff tick: it creates missing
+    rows, fills blank columns, adds missing links and changes a listed old value once. A
+    write that waits on content staff have not written (a Path not authored yet) is not
+    listed: the page names it, and the next press does it once the row exists.
     """
     from django.urls import reverse  # noqa: PLC0415
 
     from world.seeds.default_rows import missing_default_rows  # noqa: PLC0415
 
-    missing = tuple(
-        f"{row.spec.group} / {row.spec.label}"
-        for row in missing_default_rows()
-        if not row.waits_on_content
-    )
-    if not missing:
+    groups = Counter(row.spec.group for row in missing_default_rows() if not row.blocked_by)
+    if not groups:
         return ProbeResult(present=True)
     return ProbeResult(
         present=False,
-        missing=missing,
-        detail=f"{len(missing)} default row(s) are missing.",
+        missing=tuple(f"{group}: {count}" for group, count in groups.items()),
+        detail=f"{groups.total()} default row(s) are missing.",
         admin_url=reverse("admin_default_rows"),
     )
 
@@ -2078,6 +2075,24 @@ def _probe_magic_skill_courses() -> ProbeResult:
         return ProbeResult(present=True)
     detail = f"{len(missing)} Magic skill(s) have no Academy course."
     return ProbeResult(present=False, missing=missing, detail=detail)
+
+
+def _probe_anima_ritual_teacher() -> ProbeResult:
+    """An NPC a character can reach teaches the first anima ritual, on staff's rules (#5603).
+
+    Consumer: `world/npc_services/anima_ritual_teaching.py teacher_for()`, which the sheet and
+    the define endpoint ask. `anima_ritual_teaching_gaps()` sits beside it and reads the same
+    offers and placements. It also re-checks each offer and its pool, because an outcome added
+    to the pool later never runs the offer details' own validation.
+    """
+    from world.npc_services.anima_ritual_teaching import (  # noqa: PLC0415
+        anima_ritual_teaching_gaps,
+    )
+
+    missing = tuple(anima_ritual_teaching_gaps())
+    if not missing:
+        return ProbeResult(present=True)
+    return ProbeResult(present=False, missing=missing, detail=f"{len(missing)} to fix.")
 
 
 def _probe_affinity_skills_are_taught() -> ProbeResult:
@@ -5684,7 +5699,7 @@ def _declarations() -> tuple[ContentDependency, ...]:
             key="resonance-colours",
             label="Resonances have a colour picked",
             tier=DependencyTier.TUNING,
-            consumer="frontend/src/magic/components/AuraSwirl.tsx, the Gift stage's strength step",
+            consumer="frontend/src/magic/components/AuraSwirl.tsx: creation, the sheet and a look",
             consequence=(
                 "A resonance still on the default grey is drawn grey in the aura swirl "
                 "and on its creation card, so it cannot be told from another grey one."
@@ -5866,6 +5881,20 @@ def _declarations() -> tuple[ContentDependency, ...]:
             ),
             probe=CustomProbe(fn=_probe_magic_skill_courses),
             admin_model="SkillCourseOfferDetails",
+        ),
+        ContentDependency(
+            key="anima-ritual-teacher",
+            label="An NPC teaches the first anima ritual",
+            tier=DependencyTier.TUNING,
+            consumer="world/npc_services/anima_ritual_teaching.py teacher_for()",
+            consequence=(
+                "With no NPC placed, a new character creates the ritual on the sheet and no "
+                "roll follows. An offer or outcome listed here breaks a rule of the lesson: "
+                "it is free, it is open to everyone the sheet sends, and nothing it can do "
+                "lasts."
+            ),
+            probe=CustomProbe(fn=_probe_anima_ritual_teacher),
+            admin_model="AnimaRitualOfferDetails",
         ),
         ContentDependency(
             key="affinity-skills-taught",
@@ -7300,11 +7329,11 @@ def _declarations() -> tuple[ContentDependency, ...]:
             key="default-rows",
             label="Default rows the code reads",
             tier=DependencyTier.TUNING,
-            consumer="world/seeds/default_rows.py DEFAULT_ROWS",
+            consumer="world/seeds/default_rows/ DEFAULT_ROWS",
             consequence=(
                 "A row the code finds by name, key or tier is absent, so its reader falls back, "
-                "reads 0 or refuses. The linked page creates the missing rows and leaves every "
-                "row that exists as it is."
+                "reads 0 or refuses. The linked page makes the groups you tick, and does each "
+                "listed write once."
             ),
             probe=CustomProbe(fn=_probe_default_rows),
             admin_model="CheckOutcome",

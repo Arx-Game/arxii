@@ -14,6 +14,7 @@ from rest_framework.response import Response
 from actions.constants import ActionBackend
 from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef
+from web.api.mixins import ActingPersonaMixin
 from world.action_points.models import ActionPointConfig
 from world.skills.filters import SkillFilter, SpecializationFilter
 from world.skills.mentoring import answerable_allocation_ids, mentoring_for_account
@@ -162,7 +163,7 @@ class SkillPointBudgetViewSet(viewsets.ReadOnlyModelViewSet):
         return Response(serializer.data)
 
 
-class TrainingAllocationViewSet(viewsets.ViewSet):
+class TrainingAllocationViewSet(ActingPersonaMixin, viewsets.ViewSet):
     """Manage weekly training allocations for the active character.
 
     All writes dispatch through ``ManageTrainingAction`` (key ``manage_training``)
@@ -173,23 +174,21 @@ class TrainingAllocationViewSet(viewsets.ViewSet):
     pagination_class = None  # Character-scoped list; small enough to return in full
     filter_backends = []  # No additional filtering on this character-scoped endpoint
 
-    def _active_puppet(self, request):
-        """Return the played character, or raise a validation error if absent.
+    def _active_puppet(self):
+        """Return the acting character, or raise a validation error if absent.
 
         Never ``request.user.puppet``: under ``MULTISESSION_MODE = 3`` that
         property is a list, not a single object (see
         ``missions.views._acting_character``), which is how this endpoint
         500'd in production with ``AttributeError: 'list' object has no
         attribute 'pk'`` (#3935, same class as Sentry ARX2-7).
-        ``character_for_request`` reads the account's durable selection
-        instead.
+        ``acting_persona`` reads the tab's character header, then the
+        account's durable selection.
         """
-        from world.roster.services.selection import character_for_request  # noqa: PLC0415
-
-        puppet = character_for_request(request, entry_id=None)
-        if puppet is None:
+        persona = self.acting_persona
+        if persona is None:
             raise serializers.ValidationError(_NO_PUPPET_MESSAGE)
-        return puppet
+        return persona.character_sheet.character
 
     _MISSING_PK_MESSAGE = "A training allocation id is required."
 
@@ -207,7 +206,7 @@ class TrainingAllocationViewSet(viewsets.ViewSet):
     @extend_schema(responses={200: TrainingAllocationListSerializer})
     def list(self, request, *args, **kwargs):
         """Return all allocations for the active character plus remaining budget."""
-        puppet = self._active_puppet(request)
+        puppet = self._active_puppet()
         allocations = list(
             TrainingAllocation.objects.filter(character_id=puppet.pk)
             .select_related(
@@ -243,7 +242,7 @@ class TrainingAllocationViewSet(viewsets.ViewSet):
     )
     def create(self, request):
         """Create a new training allocation for the active character."""
-        puppet = self._active_puppet(request)
+        puppet = self._active_puppet()
         serializer = ManageTrainingAddSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
@@ -268,7 +267,7 @@ class TrainingAllocationViewSet(viewsets.ViewSet):
     )
     def partial_update(self, request, pk=None):
         """Update an existing training allocation owned by the active character."""
-        puppet = self._active_puppet(request)
+        puppet = self._active_puppet()
         serializer = ManageTrainingUpdateSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
 
@@ -298,7 +297,7 @@ class TrainingAllocationViewSet(viewsets.ViewSet):
     @extend_schema(responses={204: None})
     def destroy(self, request, pk=None):
         """Remove a training allocation owned by the active character."""
-        puppet = self._active_puppet(request)
+        puppet = self._active_puppet()
         kwargs = {
             "operation": _OPERATION_REMOVE,
             "allocation_id": self._allocation_id(pk),

@@ -141,13 +141,14 @@ class AuraPayloadTests(_CharacterWithResonances):
         self.assertEqual(response.data["unsettled_affinity_name"], self.abyssal.name)
 
     def test_each_aura_reads_its_resonances_once(self) -> None:
+        """The drift reading and the picture (#5642) share one read of what she holds."""
         self._primal_character_who_has_grown_abyssal()
         table = CharacterResonance._meta.db_table
         with CaptureQueriesContext(connection) as queries:
             response = self.client.get(self._aura_url())
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
-        reads = sum(1 for q in queries.captured_queries if f'"{table}"' in q["sql"])
-        self.assertEqual(reads, 1)
+        reads = [q for q in queries.captured_queries if f'FROM "{table}"' in q["sql"]]
+        self.assertEqual(len(reads), 1)
 
     def test_a_settled_aura_says_nothing_of_it(self) -> None:
         aura = CharacterAuraFactory(character=self.sheet)
@@ -184,8 +185,8 @@ class PreviewPayloadTests(_CharacterWithResonances):
         )
 
         response = self.client.post(
-            reverse("magic:thread-pull-preview"),
-            {"character_sheet_id": self.sheet.pk, "tier": 1, "thread_ids": [thread.pk]},
+            f"{reverse('magic:thread-pull-preview')}?character_sheet={self.sheet.pk}",
+            {"tier": 1, "thread_ids": [thread.pk]},
             format="json",
         )
 
@@ -227,8 +228,8 @@ class PreviewPayloadTests(_CharacterWithResonances):
         )
 
         response = self.client.post(
-            reverse("magic:thread-pull-preview"),
-            {"character_sheet_id": self.sheet.pk, "tier": 1, "thread_ids": [thread.pk]},
+            f"{reverse('magic:thread-pull-preview')}?character_sheet={self.sheet.pk}",
+            {"tier": 1, "thread_ids": [thread.pk]},
             format="json",
         )
 
@@ -393,9 +394,8 @@ class PreviewPayloadTests(_CharacterWithResonances):
 class ImbuePayerTests(_CharacterWithResonances):
     def _imbue(self, **kwargs):
         return self.client.post(
-            reverse("magic:ritual-perform"),
+            f"{reverse('magic:ritual-perform')}?character_sheet={self.sheet.pk}",
             {
-                "character_sheet_id": self.sheet.pk,
                 "ritual_id": self.ritual.pk,
                 "kwargs": kwargs,
                 "components": [],

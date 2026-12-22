@@ -80,6 +80,7 @@ const unsetChoices: AnimaRitualChoices = {
   primal_pick: null,
   outward_pick: null,
   locked: false,
+  teacher: null,
   attunement: { anima_cost: 2, resonance_cost: 5, ap_cost: 1, check_type_name: null },
 };
 
@@ -415,8 +416,8 @@ describe('AnimaRitualEditDialog', () => {
     expect(setButton).toBeEnabled();
     await userEvent.click(setButton);
 
+    expect(ritualQueries.useSetUpAnimaRitual).toHaveBeenCalledWith(12);
     expect(mockSetUp).toHaveBeenCalledWith({
-      character_sheet_id: 12,
       primal_resonance_id: 2,
       outward_resonance_id: 4,
     });
@@ -474,8 +475,9 @@ describe('AnimaRitualEditDialog', () => {
     );
     await userEvent.click(attuneButton);
 
+    expect(ritualQueries.useAttuneAnimaRitual).toHaveBeenCalledWith(12);
     expect(mockAttune).toHaveBeenCalledWith(
-      { character_sheet_id: 12, primal_resonance_id: 2, outward_resonance_id: 3 },
+      { primal_resonance_id: 2, outward_resonance_id: 3 },
       expect.any(Object)
     );
   });
@@ -545,7 +547,7 @@ describe('AnimaRitualEditDialog', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Mercy' }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Attune' }));
     expect(mockAttune).toHaveBeenCalledWith(
-      { character_sheet_id: 12, primal_resonance_id: 1, outward_resonance_id: 4 },
+      { primal_resonance_id: 1, outward_resonance_id: 4 },
       expect.any(Object)
     );
 
@@ -577,9 +579,10 @@ describe('AnimaRitualEditDialog', () => {
     expect(create).toBeEnabled();
     await userEvent.click(create);
 
+    // The request names the character the dialog is about, not the one the tab plays (#5593).
+    expect(ritualQueries.useDefineAnimaRitual).toHaveBeenCalledWith(12);
     expect(mockDefine).toHaveBeenCalledWith(
       {
-        character_sheet_id: 12,
         name: 'The Lantern Vigil',
         description: 'A candle through the night.',
         stat_id: 1,

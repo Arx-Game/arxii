@@ -44,7 +44,6 @@ function renderEstate(domains: CharacterSheetDomain[], keyring: CharacterSheetKe
           sheetId={42}
           viewedPersonaId={9}
           isActiveCharacter
-          viewerEntryId={1}
           domains={domains}
           keyring={keyring}
         />

@@ -112,7 +112,7 @@ class ThreadPerkJourneyCase(JourneyCase):
 
     def read_list(self) -> dict:
         response = self.api(self.account_of(self.ysmay)).get(
-            LIST_URL, {"thread": self.thread.pk}, HTTP_X_CHARACTER_ID=str(self.ysmay.pk)
+            LIST_URL, {"thread": self.thread.pk, "character_sheet": self.ysmay.pk}
         )
         self.assertEqual(response.status_code, 200, response.content)
         return response.json()
@@ -296,10 +296,9 @@ class RefundIsRefusedInASceneTests(ThreadPerkJourneyCase):
         telnet = self.telnet(self.ysmay, "threads perk refund Strand = <perk one>")
         self.assertIn(IN_A_SCENE_LINE, telnet)
         api = self.api(self.account_of(self.ysmay)).post(
-            f"{LIST_URL}{holding.pk}/refund/",
+            f"{LIST_URL}{holding.pk}/refund/?character_sheet={self.ysmay.pk}",
             {},
             format="json",
-            HTTP_X_CHARACTER_ID=str(self.ysmay.pk),
         )
         self.assertEqual(api.status_code, 400)
         self.assertEqual(api.json(), {"detail": IN_A_SCENE_LINE})
@@ -395,10 +394,9 @@ class RefundThenRebuyBringsTheTextBackTests(ThreadPerkJourneyCase):
         )
 
         bought = self.api(self.account_of(self.ysmay)).post(
-            BUY_URL,
+            f"{BUY_URL}?character_sheet={self.ysmay.pk}",
             {"thread": self.thread.pk, "perk": self.perk_one.pk, "custom_description": ""},
             format="json",
-            HTTP_X_CHARACTER_ID=str(self.ysmay.pk),
         )
 
         self.assertEqual(bought.status_code, 201, bought.content)
@@ -438,16 +436,15 @@ class TheListForALevelTwentyTwoThreadTests(ThreadPerkJourneyCase):
 
     def test_a_name_over_the_limit_is_a_field_error_and_a_hidden_perk_is_refused(self) -> None:
         client = self.api(self.account_of(self.ysmay))
-        header = {"HTTP_X_CHARACTER_ID": str(self.ysmay.pk)}
+        buy = f"{BUY_URL}?character_sheet={self.ysmay.pk}"
 
         long_name = client.post(
-            BUY_URL,
+            buy,
             {"thread": self.thread.pk, "perk": self.perk_one.pk, "custom_name": "x" * 81},
             format="json",
-            **header,
         )
         hidden = client.post(
-            BUY_URL, {"thread": self.thread.pk, "perk": self.perk_high.pk}, format="json", **header
+            buy, {"thread": self.thread.pk, "perk": self.perk_high.pk}, format="json"
         )
 
         self.assertEqual(long_name.status_code, 400)
@@ -460,14 +457,14 @@ class TheListForALevelTwentyTwoThreadTests(ThreadPerkJourneyCase):
         stranger = self.make_player("Hobb", room=self.room)
 
         response = self.api(self.account_of(stranger)).get(
-            LIST_URL, {"thread": self.thread.pk}, HTTP_X_CHARACTER_ID=str(stranger.pk)
+            LIST_URL, {"thread": self.thread.pk, "character_sheet": stranger.pk}
         )
 
         self.assertEqual(response.status_code, 404)
 
     def test_a_list_that_names_no_thread_is_refused(self) -> None:
         response = self.api(self.account_of(self.ysmay)).get(
-            LIST_URL, HTTP_X_CHARACTER_ID=str(self.ysmay.pk)
+            LIST_URL, {"character_sheet": self.ysmay.pk}
         )
 
         self.assertEqual(response.status_code, 400)
@@ -659,9 +656,9 @@ class APerkShowsOnAFaceTests(ThreadPerkJourneyCase):
             "custom_look_text": "{name} {finds} <typed>.",
         }
 
-        preview = client.post(
-            PREVIEW_URL, body, format="json", HTTP_X_CHARACTER_ID=str(self.ysmay.pk)
-        )
+        preview_url = f"{PREVIEW_URL}?character_sheet={self.ysmay.pk}"
+
+        preview = client.post(preview_url, body, format="json")
 
         self.assertEqual(preview.status_code, 200, preview.content)
         name = self.face.name
@@ -674,10 +671,9 @@ class APerkShowsOnAFaceTests(ThreadPerkJourneyCase):
             },
         )
         hidden = client.post(
-            PREVIEW_URL,
+            preview_url,
             {"thread": self.thread.pk, "perk": self.perk_high.pk},
             format="json",
-            HTTP_X_CHARACTER_ID=str(self.ysmay.pk),
         )
         self.assertEqual(hidden.status_code, 400)
         self.assertEqual(hidden.json(), {"detail": "This perk does not fit this thread."})

@@ -1425,9 +1425,8 @@ def target_is_boss(ctx: SituationContext, params: SituationParams) -> bool:  # n
     count: the tier is the authored designation, never inferred from health or
     name.
 
-    Data source, verified: ``CombatRoundAction`` (``world/combat/models.py``)
-    with ``select_related("focused_opponent_target")``. One query, the
-    ``enemy_held_by_ally`` subject-action read. Reads ``resolution``; False
+    Data source, verified: the ``CombatRoundAction`` rows the participant keeps
+    (``_subject_focused_opponent``). Reads ``resolution``; False
     outside combat or when the subject declared no opponent target. No params
     (absent from ``SITUATION_PARAM_SPECS``).
     """
@@ -1436,19 +1435,9 @@ def target_is_boss(ctx: SituationContext, params: SituationParams) -> bool:  # n
         return False
 
     from world.combat.constants import OpponentTier  # noqa: PLC0415
-    from world.combat.models import CombatRoundAction  # noqa: PLC0415
 
-    subject_action = (
-        CombatRoundAction.objects.filter(
-            participant=participant,
-            round_number=participant.encounter.round_number,
-        )
-        .select_related("focused_opponent_target")
-        .first()
-    )
-    if subject_action is None or subject_action.focused_opponent_target is None:
-        return False
-    return subject_action.focused_opponent_target.tier == OpponentTier.BOSS
+    opponent = _subject_focused_opponent(participant)
+    return opponent is not None and opponent.tier == OpponentTier.BOSS
 
 
 @register(Situation.BARRIER_CONTESTED)
@@ -1667,23 +1656,18 @@ def _target_marked_by_ally_marker(
 def _subject_focused_opponent(participant: CombatParticipant) -> CombatOpponent | None:
     """The opponent the SUBJECT declared as this round's focused target, or None.
 
-    Same read as ``target_is_boss``: the subject's ``CombatRoundAction`` for the
-    encounter's current ``round_number``, with the opponent ``select_related``.
-    One query.
+    Reads the subject's declared actions, which the participant keeps, for the
+    encounter's current ``round_number``. No query once they are loaded.
     """
-    from world.combat.models import CombatRoundAction  # noqa: PLC0415
-
-    subject_action = (
-        CombatRoundAction.objects.filter(
-            participant=participant,
-            round_number=participant.encounter.round_number,
-        )
-        .select_related("focused_opponent_target")
-        .first()
+    round_number = participant.encounter.round_number
+    return next(
+        (
+            action.focused_opponent_target
+            for action in participant.cached_declared_actions
+            if action.round_number == round_number
+        ),
+        None,
     )
-    if subject_action is None:
-        return None
-    return subject_action.focused_opponent_target
 
 
 def _target_bearer_id(ctx: SituationContext) -> int | None:

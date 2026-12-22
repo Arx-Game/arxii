@@ -24,7 +24,6 @@ TypeScript types for the magic module.
 - `PaginatedPendingStageAdvanceOfferList`
 - `CrossXPLockRequest` — `{ boundary_level: number }` (generated via `@extend_schema`)
 - `CrossXPLockResponse` — `{ thread_id, unlocked_level, xp_spent }` (generated via `@extend_schema`)
-- `AcceptTeachingOfferRequest` — `{ learner_sheet_id? }` (generated via `@extend_schema`)
 - `AcceptTeachingOfferResponse` — `{ id, unlock_id, xp_spent }` (generated via `@extend_schema`)
 - `ResonanceBalance` — `{ resonance_id, balance, lifetime_earned, flavor_text }` (generated)
 - `NearXPLockProspect` — `{ thread_id, boundary_level, xp_cost, dev_points_to_boundary }` (generated)
@@ -59,7 +58,7 @@ emits real components; re-exported instead of hand-rolled so they can't drift):
 - `SoulTetherDetail` — `components['schemas']['SoulTetherDetail']` — response for
   `GET /api/magic/soul-tether/{relationship_id}/`
 - `DissolveRequest` — `components['schemas']['DissolveRequest']`
-- `SineatingDeclineRequest` — `components['schemas']['SineatingDeclineRequest']` (`{ actor_sheet_id, sinner_sheet_id }`)
+- `SineatingDeclineRequest` — `components['schemas']['SineatingDeclineRequest']` (`{ sinner_sheet_id }`; the actor is the tab's own character)
 - `RescueRequest` — `components['schemas']['SoulTetherRescueRequest']`
 - `RescueOutcome` — `components['schemas']['RescueOutcome']`
 - `StageAdvanceRespondRequest` — `components['schemas']['StageAdvanceRespondRequest']` (units_committed=0 declines)
@@ -143,7 +142,7 @@ resonance_name, cost, balance, affordable, effects, level_read}`, the effects be
   payer's own on that thread (never summed across threads) and `level_read` the thread
   level they were read at (#5123)
 
-**Thread perks (#4458):** every call sends `X-Character-ID` (the thread's owner), except the held read.
+**Thread perks (#4458):** every call sends `?character_sheet=<id>` (the thread's owner), except the held read.
 
 - `getThreadPerks(threadId, characterSheetId)` — GET `/api/magic/thread-perks/?thread=<id>` → `ThreadPerkList` (one object, not paginated)
 - `getHeldPerks(characterSheetId)` — GET `/api/magic/thread-perks/held/?character_sheet=<id>` → `HeldThreadPerks[]` (an account that may play the sheet)
@@ -154,7 +153,7 @@ resonance_name, cost, balance, affordable, effects, level_read}`, the effects be
 
 **Teaching offer mutations:**
 
-- `acceptTeachingOffer(offerId, body?)` — POST `/api/magic/teaching-offers/{id}/accept/` → `AcceptTeachingOfferResponse`
+- `acceptTeachingOffer(offerId)` — POST `/api/magic/teaching-offers/{id}/accept/` → `AcceptTeachingOfferResponse`
 
 **Soul Tether mutations:**
 
@@ -166,13 +165,13 @@ resonance_name, cost, balance, affordable, effects, level_read}`, the effects be
 
 **PathIntent reads (progression, #954):**
 
-- `getPathIntent(characterId)` — GET `/api/progression/path-intent/` (`X-Character-ID` header) → `PathIntentResponse`
-- `getNextPathOptions(characterId)` — GET `/api/progression/path-options/` (`X-Character-ID` header) → `PathOptions`
+- `getPathIntent(characterId)` — GET `/api/progression/path-intent/` (`?character_sheet=<id>`) → `PathIntentResponse`
+- `getNextPathOptions(characterId)` — GET `/api/progression/path-options/` (`?character_sheet=<id>`) → `PathOptions`
 
 **PathIntent mutations (progression, #954):**
 
-- `putPathIntent(characterId, pathId)` — PUT `/api/progression/path-intent/` (`X-Character-ID` header), body `{ path_id }` → `PathIntentResponse` (declare intent)
-- `deletePathIntent(characterId)` — DELETE `/api/progression/path-intent/` (`X-Character-ID` header) → `void` (clear intent)
+- `putPathIntent(characterId, pathId)` — PUT `/api/progression/path-intent/` (`?character_sheet=<id>`), body `{ path_id }` → `PathIntentResponse` (declare intent)
+- `deletePathIntent(characterId)` — DELETE `/api/progression/path-intent/` (`?character_sheet=<id>`) → `void` (clear intent)
 
 **Test helper:**
 
@@ -191,13 +190,13 @@ dicts instead. `GET /api/items/styles/` IS a generated `ReadOnlyModelViewSet`
 (`items` app), so `PaginatedStyleList`/`StyleCatalogEntry` are re-exported cleanly.
 
 - `getMotifStyleBindings(characterId)` — GET `/api/magic/motif-styles/`
-  (`X-Character-ID` header) → `MotifStyleBindingsResponse` (`{ bindings: MotifStyleBinding[] }`)
+  (`?character_sheet=<id>`) → `MotifStyleBindingsResponse` (`{ bindings: MotifStyleBinding[] }`)
 - `bindMotifStyle(characterId, body)` — POST `/api/magic/motif-styles/bind/`
-  (`X-Character-ID` header), body `{ style_id, resonance_id }`. 400s (audacity cap
+  (`?character_sheet=<id>`), body `{ style_id, resonance_id }`. 400s (audacity cap
   exceeded, unclaimed resonance, unknown style) carry a `{detail}` string via
   `readErrorDetail`.
 - `unbindMotifStyle(characterId, body)` — POST `/api/magic/motif-styles/unbind/`
-  (`X-Character-ID` header), body `{ style_id }`. 400 (style not bound) carries a
+  (`?character_sheet=<id>`), body `{ style_id }`. 400 (style not bound) carries a
   `{detail}` string.
 - `getStyleCatalog()` — GET `/api/items/styles/` → `PaginatedStyleList`. Paginated
   (page_size=50, `ItemTemplatePagination`); the bind form only fetches the first
@@ -251,17 +250,17 @@ React Query hooks with a `magicKeys` query key factory.
   after any dispatch carrying `pull_thread_ids`, and so does a `combat_encounter_state` frame
   (an automatic defensive pull). `ThreadPullPicker` re-asks its payer previews when a balance
   changes.
-- `useThreadHubSummary(characterSheetId?)` — optional alt-guard param
+- `useThreadHubSummary(characterSheetId?)` — the character named (a thread's owner on its page); disabled until given
 - `useTeachingOffers()`
 - `usePathIntent(characterId)` — GET `/api/progression/path-intent/`; disabled when `characterId ≤ 0`
 - `useNextPathOptions(characterId)` — GET `/api/progression/path-options/`; returns `PathOptions`
   (current path + active next-stage children); disabled when `characterId ≤ 0`
 - `useMotifStyleBindings(characterId)` — GET `/api/magic/motif-styles/`
-  (`X-Character-ID` header); the given character's current Style bindings; disabled
+  (`?character_sheet=<id>`); the given character's current Style bindings; disabled
   when `characterId ≤ 0`
 - `useStyleCatalog()` — GET `/api/items/styles/`; the Style catalog for the bind form's picker
 - `useTechniqueProgress(characterId)` — GET `/api/magic/technique-progress/`
-  (`X-Character-ID` header); the given character's in-progress training meters;
+  (`?character_sheet=<id>`); the given character's in-progress training meters;
   disabled when `characterId ≤ 0`
 
 **Thread perk hooks (#4458):** `useThreadPerks(threadId, characterSheetId)` and
@@ -295,15 +294,15 @@ writes, re-reading `heldPerks(sheetId)` and `threadPerksAll()`. `useMageScars()`
   invalidates `thread(id)`, `threadHubSummary`, `characterResonanceList`
 - `useCrossXPLock()` — takes `{ threadId, body }`;
   invalidates `thread(id)`, `threadHubSummary`
-- `useAcceptTeachingOffer()` — takes `{ offerId, body? }`;
+- `useAcceptTeachingOffer()` — takes `{ offerId }`;
   invalidates `teachingOffers`, `threadHubSummary`
 - `useDeclarePathIntent()` — takes `{ characterId, pathId }`; calls `api.putPathIntent`;
   invalidates `pathIntent(characterId)` on success
 - `useClearPathIntent()` — takes `characterId`; calls `api.deletePathIntent`;
   invalidates `pathIntent(characterId)` on success
 - `useBindMotifStyle(characterSheetId)` / `useUnbindMotifStyle(characterSheetId)` — call
-  `api.bindMotifStyle`/`api.unbindMotifStyle` with `characterSheetId` (backs the
-  `X-Character-ID` header, scoping the mutation to that character); both invalidate
+  `api.bindMotifStyle`/`api.unbindMotifStyle` with `characterSheetId` (becomes
+  `?character_sheet=<id>`, scoping the mutation to that character); both invalidate
   `motifStyleBindings(characterSheetId)` plus the character-sheet query
   (`['character-sheets', characterSheetId]`, per `character_sheets/queries.ts`'
   `useCharacterSheetQuery`) — the sheet's `magic.motif.resonances[*].styles` mirrors
@@ -321,13 +320,12 @@ writes, re-reading `heldPerks(sheetId)` and `threadPerksAll()`. `useMageScars()`
 **Technique progress meters (#2739):**
 
 - `getTechniqueProgress(characterId)` — GET `/api/magic/technique-progress/`
-  (`X-Character-ID` header) → `TechniqueProgressMeter[]` (bare array — the
+  (`?character_sheet=<id>`) → `TechniqueProgressMeter[]` (bare array — the
   view's `list` returns `Response(serializer.data)` directly, no pagination
   class). Wire contract: `TechniqueProgressViewSet`
   (`src/world/magic/views_technique_progress.py`).
 - `trainTechnique(characterId, techniqueId, body?)` — POST
-  `/api/magic/technique-progress/{technique_id}/train/` (`X-Character-ID`
-  header), body `TrainTechniqueRequest` (`{ap_to_invest?}`) → `TrainTechniqueResult`.
+  `/api/magic/technique-progress/{technique_id}/train/` (`?character_sheet=<id>`), body `TrainTechniqueRequest` (`{ap_to_invest?}`) → `TrainTechniqueResult`.
   `techniqueId` is the `Technique` pk (matching `TrainTechniqueAction`'s own
   kwarg), not the `TechniqueProgress` row's pk. 400s (no meter, weekly cap hit,
   can't afford the AP, stale meter) carry a `{detail}` string via `readErrorDetail`.
@@ -437,42 +435,41 @@ that mounts it saves the choices with its own Save. Renders nothing with no held
 Teaching-offer inbox at `/threads/teaching`. Lists incoming `ThreadWeavingTeachingOffer`
 rows via `TeachingOfferCard`; each card opens `AcceptOfferDialog` to pay XP and accept.
 
-### `aura.ts`, `auraQueries.ts`, `components/AuraHalo.tsx` (#5123)
+### `auraQueries.ts` (#5123)
 
-("Mostly primal, a third abyssal."), `affinitySlug` and `haloGradient(segments)` (the
-conic gradient over the `--aura-*` tokens in `character_sheets/sheet.css`). `auraQueries.ts` holds
-`useCharacterAuras(characterId | null, enabled)` (GET `/api/magic/character-auras/[?character=]`,
-the owner's own auras with `settled_percent`, `unsettled`, `unsettled_line`). The aura carries no Mire
-(#5177): the Mire is corruption a Sineater carries for each Sinner, shown on the Soul Tether panel.
-The accept endpoint and `useAcceptAura` are gone (#5124): nothing settles without a reflection.
-optional `settled` (a dashed ring of who they are), `unsettled` and `unsettledLine` (restless halo,
-the Unsettled status and the ruled line in place of the split sentence), `size 'full' | 'mini'`,
-`sentence` and `children`; it imports `sheet.css` itself so the creation page gets the colours,
-and renders nothing without shares. The sheet payload carries no settled or unsettled data: the
-settled ring and the Unsettled status show to the owner only (`isMyCharacter`,
-read from `useCharacterAuras`); everyone else sees the halo and the words. Mounted by
-`SpellbookTab` (its reflections card carries the "Settle your aura" button, #5124) and by the Gift stage's resonance
-step in character creation until #5231, when that step began drawing its aura with `AuraSwirl`
-(below) and `ResonanceWeights.tsx` was removed; `AuraHalo` stays on the character sheet.
+The aura carries no Mire (#5177): the Mire is corruption a Sineater carries for each Sinner, shown on the
+Soul Tether panel. The accept endpoint and `useAcceptAura` are gone (#5124): nothing settles without a
+reflection.
 
-### `components/AffinityExplanation.tsx` (#5293)
-
-Wraps the sheet's `AuraHalo` (`SpellbookTab`) in a hover card that names each affinity the
-aura holds, with the description staff wrote on the Affinity row (`useAffinities` from
-`@/character-creation/queries`, `GET /api/magic/affinities/`). The trigger is an unstyled
-button around the halo, named by the halo's own words, so it opens on hover or keyboard
-focus. An affinity with a blank description is left out; with none left the halo is drawn
-
-### `auraSwirl.ts`, `components/AuraSwirl.tsx` (#5231)
+### `auraSwirl.ts`, `components/AuraSwirl.tsx` (#5231, #5642)
 
 An aura drawn as one swirling mass in which each colour covers its share and the colours do not
-blend, ported from the approved creation demo. `auraSwirl.ts` holds the pure drawing: `hexToOklch`,
-`lift`, `ramp`, `noise`, `cloud`, `swirlThreshold` (the quantile that gives each colour its share),
-`drawMass` and `massFrame`. `AuraSwirl` takes `primaryHex`, `secondaryHex` (null draws one colour),
-`secondShare` (0 to 1) and `className`; a colour the server sent that is not `#RRGGBB` draws neutral
-grey (`#8C8C8C`, the colour a resonance starts with), the swirl keeps its phase across redraws, and
-it animates only while the page is visible and draws one still frame under reduced motion. Only the
-Gift stage of character creation mounts it (`StrengthStep`); the sheet keeps `AuraHalo`.
+blend, ported from the approved demos. `auraSwirl.ts` holds the pure drawing:
+
+- `auraPaints(colors)` turns `{ hex, share, glow }` into paints. A colour the server sent that is not
+  `#RRGGBB` draws neutral grey (`NEUTRAL_HEX`, the colour a resonance starts with). A glowing colour takes
+  up more of the aura and the calm ones give way in proportion, keeping at least a third of their share
+  between them.
+- `drawAura(canvas, { paints, damage, unsettled }, time)` draws one frame. A glow brightens its colour and
+  sends tongues of it past the edge. `damage` runs from 0 to `MOST_DAMAGE` (5): cracks, then gaps, then
+  pieces adrift.
+- `colorAt(canvas, fx, fy)` answers which colour the last frame drew at a point, or null.
+
+`AuraSwirl` takes `colors`, `soulfrayStage`, `unsettled`, `settledRing` (the dashed line that marks who the
+character is, tinted by `unsettledAffinity`), `className`, `canvasRef` and `onFrame`. It draws only while
+it is on screen in a visible tab, spends at most a third of the page's time drawing, keeps its phase
+across redraws, and draws one still frame under reduced motion.
+
+### `auraPicture.ts`, `components/AuraPicture.tsx`, `AuraColorName.tsx`, `SheetAura.tsx` (#5642)
+
+`auraPicture.ts` holds the server's shape (`AuraPicture`, `AuraColor`), `swirlColors` and `soulfrayLine`
+("Soulfray: Sundering 4/5."). `AuraPicture` puts a card by the pointer with the name, affinity and strength
+of the colour under it; a touch leaves the card up until the next touch or a scroll. With `descriptions`
+(what staff wrote on each Affinity row, #5293) the card also carries them, and the picture is a button the
+keyboard reaches: focus opens a card that lists every resonance. `AuraColorName.tsx` has the dot, one named
+row and the list; `KindledChip` is the strength word, shared with "Your resonances". `SheetAura` is mounted
+by `SpellbookTab`, whose Resonances list carries the same dots; `CharacterLookView` mounts the picture and
+the list in the Aura part of a look.
 
 ### `components/CastResonancePicker.tsx` (#5231)
 
@@ -863,8 +860,8 @@ Clear calls `deletePathIntent(characterId)` and shows "declared" badge.
 Card rendered in `SpellbookTab.tsx` (#1446, this module), own-view only,
 below the read-only Motif card. Lists the current `MotifStyleBinding`s of the
 character named by `characterSheetId` (passed to `useMotifStyleBindings`, plus
-`useBindMotifStyle`/`useUnbindMotifStyle` — all three thread it into the
-`X-Character-ID` header so the panel reads/writes THAT character's bindings even
+`useBindMotifStyle`/`useUnbindMotifStyle` — all three thread it into
+`?character_sheet=<id>` so the panel reads/writes THAT character's bindings even
 when it isn't the account's active puppet, #2030 review fix) grouped by resonance
 (`data-testid="motif-style-group-{resonance_id}"`), each with an "Unbind" button
 (`useUnbindMotifStyle`). A bind form (native `<select>`s — a style from
@@ -886,8 +883,8 @@ with an "Untie <name>" button, and a `FacetPicker` (no `canCreate`) excluding th
 tied. Reads `useMotifStyleBindings(characterSheetId).data.facet_bindings`
 (`MotifFacetBinding`), `useCharacterResonances`, `useFacets` (`@/character-creation/queries`);
 writes through `useSetMotifFacet(characterSheetId)` (`{facet_id, resonance_id, tie}` →
-`api.setMotifFacet`, POST `motif-styles/bind-facet/` or `unbind-facet/` with the
-`X-Character-ID` header; invalidates the bindings and the character sheet). A refusal's
+`api.setMotifFacet`, POST `motif-styles/bind-facet/` or `unbind-facet/` with
+`?character_sheet=<id>`; invalidates the bindings and the character sheet). A refusal's
 `detail` shows verbatim (`role="alert"`). Tests: `components/MotifFacetPanel.test.tsx`.
 
 ### `components/MotifStylePanel.test.tsx` (#2030)
@@ -963,7 +960,7 @@ gate and its strip are gone.
 'resonance' | 'burden'), title ("Disown your Domination", "Absolve the Mire you carry for Ysmay"), where ('"The collar" · journal' / 'Pose in The Quarry'), from_line ('from your journal,
 "The collar"'), excerpt, effect_line }`; an offering is `{ item_id, name, mode ('material' | 'facet' |
 'keepsake'), resonance_name, focus_bonus }`. Owner only (404 for anyone else's character).
-- `performSettlingRite({ character_sheet_id, component_ids })` - POST the same URL ->
+- `performSettlingRite({ character_sheet_id, component_ids })` (the id goes in `?character_sheet=`) - POST the same URL ->
   `SettlingRiteResult` `{ outcome_name, success_level, focus_bonus, lines[] }`. A refusal is 400 `{detail}`
   (no reflection waiting, no qualifying offering, an item not carried, the rite not set up), thrown by
   `readErrorDetail` so the dialog shows `error.message`.

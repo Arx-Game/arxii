@@ -9,10 +9,10 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from actions.definitions.collect_food import CollectFoodAction
-from world.roster.services.selection import selected_character
+from web.api.mixins import ActingPersonaMixin
 
 
-class CollectFoodView(APIView):
+class CollectFoodView(ActingPersonaMixin, APIView):
     """Collect food from a Field into its domain's stockpile.
 
     Web dispatch of ``CollectFoodAction``: the body names the Field feature by
@@ -23,13 +23,13 @@ class CollectFoodView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request: Request) -> Response:
-        current_character = selected_character(request.user)
-        if not current_character:
+        persona = self.acting_persona
+        if persona is None:
             return Response({"detail": "No active character."}, status=status.HTTP_404_NOT_FOUND)
 
         field_instance_id = request.data.get("field_instance_id")
         result = CollectFoodAction().run(
-            actor=current_character, field_instance_id=field_instance_id
+            actor=persona.character_sheet.character, field_instance_id=field_instance_id
         )
         if not result.success:
             return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)

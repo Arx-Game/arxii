@@ -5885,11 +5885,10 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * @description A catalog check at a GM word, as one of the requester's own characters would roll it
-     *     (#5373).
+     * @description A catalog check at a GM word, as the character this tab plays would roll it (#5373).
      *
-     *     The query is validated by ``CheckCardQuerySerializer``, which holds ``character_id`` to the
-     *     characters the requester plays. It writes nothing and rolls nothing.
+     *     The query is validated by ``CheckCardQuerySerializer``, which reads that character from
+     *     the view's ``acting_persona``. It writes nothing and rolls nothing.
      */
     get: operations['checks_card_retrieve'];
     put?: never;
@@ -6112,12 +6111,10 @@ export interface paths {
      *
      *     Open to any authenticated player -- unlike ``CheckTypeViewSet`` (GM-only,
      *     staff-authored rows only), this is the "easy to find is the feature"
-     *     discovery surface every player's own self-check roll picker uses. An
-     *     optional ``character_id`` query param, when it resolves to a character the
-     *     requesting account currently plays (validated the same way
-     *     ``CanCreatePersonaInScene`` validates ownership), additionally surfaces
-     *     that character's own synthesized magic ``CheckType`` row -- never another
-     *     character's (``catalog_queryset``'s existing owner_sheet scope).
+     *     discovery surface every player's own self-check roll picker uses. The
+     *     tab's own character (``acting_persona``, #5593), when there is one,
+     *     additionally surfaces that character's own synthesized magic ``CheckType``
+     *     row -- never another character's (``catalog_queryset``'s existing owner_sheet scope).
      */
     get: operations['checks_player_check_types_list'];
     put?: never;
@@ -6140,12 +6137,10 @@ export interface paths {
      *
      *     Open to any authenticated player -- unlike ``CheckTypeViewSet`` (GM-only,
      *     staff-authored rows only), this is the "easy to find is the feature"
-     *     discovery surface every player's own self-check roll picker uses. An
-     *     optional ``character_id`` query param, when it resolves to a character the
-     *     requesting account currently plays (validated the same way
-     *     ``CanCreatePersonaInScene`` validates ownership), additionally surfaces
-     *     that character's own synthesized magic ``CheckType`` row -- never another
-     *     character's (``catalog_queryset``'s existing owner_sheet scope).
+     *     discovery surface every player's own self-check roll picker uses. The
+     *     tab's own character (``acting_persona``, #5593), when there is one,
+     *     additionally surfaces that character's own synthesized magic ``CheckType``
+     *     row -- never another character's (``catalog_queryset``'s existing owner_sheet scope).
      */
     get: operations['checks_player_check_types_retrieve'];
     put?: never;
@@ -6904,18 +6899,16 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * @description Player self-joins the encounter as the specified character.
+     * @description Player self-joins the encounter as the character the request acts as.
      *
-     *     Requires an explicit ``character_sheet_id`` in the request body;
-     *     never auto-selects a character. The chosen sheet must belong to
-     *     an active roster tenure for the requesting user.
+     *     There is no request body: the character is the tab's own
+     *     (``acting_persona``), a character the account may play. A request that
+     *     acts as no character is refused with 403.
      *
-     *     **No staff bypass on the ownership check.** Staff users who want
-     *     to put a character into an encounter use the GM-side
-     *     ``add_participant`` action — which lets them name any
-     *     character_sheet without an ownership requirement. ``join`` is the
-     *     self-service "act as my own character" entry point, and the
-     *     ownership check applies to staff identically to players.
+     *     **No staff bypass.** Staff users who want to put a character into an
+     *     encounter use the GM-side ``add_participant`` action, which names any
+     *     character_sheet. ``join`` is the self-service "act as my own
+     *     character" entry point and applies to staff identically to players.
      */
     post: operations['combat_join_create'];
     delete?: never;
@@ -9148,7 +9141,7 @@ export interface paths {
      * @description GET /api/covenants/roles/sphinx/?role=<id-or-slug>
      *
      *     The Sphinx of Black Quartz's verdict (#2640) on the character the request
-     *     acts as (the account's selected character) taking up ``role``'s vow.
+     *     acts as (the tab's character) taking up ``role``'s vow.
      *     Self-character only, read-only — the Sphinx never gates, it informs.
      */
     get: operations['covenants_roles_sphinx_retrieve'];
@@ -14415,7 +14408,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description The viewer's own pursuit picture — where they're wanted, and for what. */
+    /** @description The pursuit picture of a character the viewer plays — where they're wanted, and for what. */
     get: operations['justice_heat_list'];
     put?: never;
     post?: never;
@@ -14432,7 +14425,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description The viewer's own pursuit picture — where they're wanted, and for what. */
+    /** @description The pursuit picture of a character the viewer plays — where they're wanted, and for what. */
     get: operations['justice_heat_retrieve'];
     put?: never;
     post?: never;
@@ -14467,7 +14460,7 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * @description GET /api/justice/my-case/?viewer= — the captive's own case picture (#2378).
+     * @description GET /api/justice/my-case/ — the captive's own case picture (#2378).
      *
      *     Surfaces the open case, or — once tried — the case behind a still-active
      *     sentence, so the Task 8 frontend can render a countdown from
@@ -14511,7 +14504,7 @@ export interface paths {
      *
      *     Deliberately public-to-authenticated: crossing the wanted floor ends
      *     self-only visibility for those tiers. Tier + presented name + crime kinds;
-     *     never raw values. An optional ``viewer`` adds two viewer-facing extras:
+     *     never raw values. The acting character adds two viewer-facing extras:
      *     ``viewer_can_pardon`` (the lord's-grant control gate, #1826) and the
      *     ``held`` list of awaiting-trial captives here (being held for trial is a
      *     public record — the discovery seam for the help-the-accused loop, #2378).
@@ -14535,7 +14528,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description GET /summary/?character_id=<id> — how uncomfortable that character is, and why. */
+    /** @description GET /summary/ — how uncomfortable the acting character is, and why. */
     get: operations['locations_comfort_retrieve'];
     put?: never;
     post?: never;
@@ -14553,7 +14546,7 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * @description GET /?character_id=<id> — every anchor that character could portal-travel to now.
+     * @description GET / — every anchor the acting character could portal-travel to now.
      *
      *     Rides ``world.magic.services.portal_travel.portal_destinations`` unmodified — the
      *     service already applies the full leak-safe visibility contract (anchor kinds narrowed
@@ -14710,28 +14703,28 @@ export interface paths {
      *     (#5280).
      *
      *     A ViewSet of its own, never part of ``RitualViewSet``: that is a ``ModelViewSet`` whose
-     *     ``create`` would let any player write a ritual. Here a player can only name her own
-     *     character, and the one write goes through ``set_up_anima_ritual_resonances``.
+     *     ``create`` would let any player write a ritual. Every route names the character the ritual
+     *     belongs to with ``?character_sheet=<id>`` (#5593), because the sheet page that creates one
+     *     may be about another of the player's characters than the one the tab plays.
+     *     ``PlaysCatalogSheet`` refuses one the requester may not play (404); staff may name any.
      *
-     *     GET  /api/magic/anima-ritual/resonances/?character_sheet_id=<id>
+     *     GET  /api/magic/anima-ritual/resonances/
      *         The Primal and the Celestial or Abyssal resonances she holds, the picks the ritual
      *         carries, whether they are locked, and what attuning costs. With no ritual yet the picks
-     *         are empty, so the create dialog can offer what she holds (#5210).
-     *     POST /api/magic/anima-ritual/define/  {character_sheet_id, name, description, stat_id,
-     *         skill_id, primal_resonance_id?, outward_resonance_id?}
-     *         Creates her first anima ritual for free, through ``define_anima_ritual`` (#5210).
-     *         Replies 201 ``{id, name}``; a refusal is a 400 ``{detail}``, and a character she does
-     *         not play is a 404.
-     *     POST /api/magic/anima-ritual/set-up/  {character_sheet_id, primal_resonance_id,
-     *         outward_resonance_id}
+     *         are empty, so the create dialog can offer what she holds (#5210). ``teacher`` names the
+     *         NPC and room she must go to for her first ritual, or is null (#5603).
+     *     POST /api/magic/anima-ritual/define/  {name, description, stat_id, skill_id,
+     *         primal_resonance_id?, outward_resonance_id?}
+     *         Creates her first anima ritual for free, through ``create_first_ritual`` (#5210,
+     *         #5603). When an NPC teaches it she must stand in the NPC's room, and a roll follows.
+     *         Replies 201 ``{id, name, message}``; a refusal is a 400 ``{detail}``.
+     *     POST /api/magic/anima-ritual/set-up/  {primal_resonance_id, outward_resonance_id}
      *         Writes both picks for free, once. A refusal is a 400 ``{detail}``.
-     *     POST /api/magic/anima-ritual/attune/  {character_sheet_id, primal_resonance_id,
-     *         outward_resonance_id}
+     *     POST /api/magic/anima-ritual/attune/  {primal_resonance_id, outward_resonance_id}
      *         Pays to change the picks after the first setup, through ``AttuneAnimaRitualAction``.
      *         Replies ``{choices, message, changed}``; a refusal is a 400 ``{detail}``.
      *
-     *     The query serializers are the filter (they require and resolve the one character), and the
-     *     ``GET`` returns one object, so ``pagination_class`` is ``None``.
+     *     The ``GET`` returns one object, so ``pagination_class`` is ``None``.
      */
     get: operations['magic_anima_ritual_resonances_retrieve'];
     put?: never;
@@ -14756,28 +14749,28 @@ export interface paths {
      *     (#5280).
      *
      *     A ViewSet of its own, never part of ``RitualViewSet``: that is a ``ModelViewSet`` whose
-     *     ``create`` would let any player write a ritual. Here a player can only name her own
-     *     character, and the one write goes through ``set_up_anima_ritual_resonances``.
+     *     ``create`` would let any player write a ritual. Every route names the character the ritual
+     *     belongs to with ``?character_sheet=<id>`` (#5593), because the sheet page that creates one
+     *     may be about another of the player's characters than the one the tab plays.
+     *     ``PlaysCatalogSheet`` refuses one the requester may not play (404); staff may name any.
      *
-     *     GET  /api/magic/anima-ritual/resonances/?character_sheet_id=<id>
+     *     GET  /api/magic/anima-ritual/resonances/
      *         The Primal and the Celestial or Abyssal resonances she holds, the picks the ritual
      *         carries, whether they are locked, and what attuning costs. With no ritual yet the picks
-     *         are empty, so the create dialog can offer what she holds (#5210).
-     *     POST /api/magic/anima-ritual/define/  {character_sheet_id, name, description, stat_id,
-     *         skill_id, primal_resonance_id?, outward_resonance_id?}
-     *         Creates her first anima ritual for free, through ``define_anima_ritual`` (#5210).
-     *         Replies 201 ``{id, name}``; a refusal is a 400 ``{detail}``, and a character she does
-     *         not play is a 404.
-     *     POST /api/magic/anima-ritual/set-up/  {character_sheet_id, primal_resonance_id,
-     *         outward_resonance_id}
+     *         are empty, so the create dialog can offer what she holds (#5210). ``teacher`` names the
+     *         NPC and room she must go to for her first ritual, or is null (#5603).
+     *     POST /api/magic/anima-ritual/define/  {name, description, stat_id, skill_id,
+     *         primal_resonance_id?, outward_resonance_id?}
+     *         Creates her first anima ritual for free, through ``create_first_ritual`` (#5210,
+     *         #5603). When an NPC teaches it she must stand in the NPC's room, and a roll follows.
+     *         Replies 201 ``{id, name, message}``; a refusal is a 400 ``{detail}``.
+     *     POST /api/magic/anima-ritual/set-up/  {primal_resonance_id, outward_resonance_id}
      *         Writes both picks for free, once. A refusal is a 400 ``{detail}``.
-     *     POST /api/magic/anima-ritual/attune/  {character_sheet_id, primal_resonance_id,
-     *         outward_resonance_id}
+     *     POST /api/magic/anima-ritual/attune/  {primal_resonance_id, outward_resonance_id}
      *         Pays to change the picks after the first setup, through ``AttuneAnimaRitualAction``.
      *         Replies ``{choices, message, changed}``; a refusal is a 400 ``{detail}``.
      *
-     *     The query serializers are the filter (they require and resolve the one character), and the
-     *     ``GET`` returns one object, so ``pagination_class`` is ``None``.
+     *     The ``GET`` returns one object, so ``pagination_class`` is ``None``.
      */
     post: operations['magic_anima_ritual_set_up_create'];
     delete?: never;
@@ -14943,7 +14936,7 @@ export interface paths {
     /**
      * @description The owner's Audere state: open reveal, readied pick, deferred-death line (#4098).
      *
-     *     GET /api/magic/audere/ultimates/?character_sheet_id=<id>
+     *     GET /api/magic/audere/ultimates/ reads the character the request acts as.
      */
     get: operations['magic_audere_ultimates_retrieve'];
     put?: never;
@@ -14963,7 +14956,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** @description POST /api/magic/audere/ultimates/choose/  {character_sheet_id, choice_key} */
+    /** @description POST /api/magic/audere/ultimates/choose/  {choice_key}, as the acting character. */
     post: operations['magic_audere_ultimates_choose_create'];
     delete?: never;
     options?: never;
@@ -15947,7 +15940,7 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * @description List, bind, and unbind the acting character's Motif style bindings and facets.
+     * @description List, bind, and unbind a character's Motif style bindings and facets.
      *
      *     ``list`` runs :class:`ListMotifStylesAction` (styles and facets, #5021).
      *     ``bind-facet``/``unbind-facet`` resolve the ``Facet`` and ``Resonance`` rows and
@@ -15956,15 +15949,11 @@ export interface paths {
      *     the ``Style`` (and, for ``bind``, the ``Resonance``) catalog rows, then
      *     dispatch :class:`BindMotifStyleAction` / :class:`UnbindMotifStyleAction`.
      *
-     *     Character scoping (#2030 review fix): a request carrying an
-     *     ``X-Character-ID`` header is scoped to *that* character — validated as
-     *     owned by the requesting account via ``CharacterContextMixin`` (the same
-     *     header/ownership contract ``PathIntentViewSet``/``CharacterGoalViewSet``
-     *     use) — so viewing a non-puppeted alt's sheet reads/writes that alt's
-     *     bindings instead of silently acting as the currently puppeted character.
-     *     A header naming a character the account doesn't own is rejected outright
-     *     (404) rather than falling back to the puppet. No header at all preserves
-     *     the original behavior: resolve the caller's active puppet.
+     *     Character scoping (#2030 review fix, #5593): the spellbook shows on the character sheet
+     *     page, which can be about another of the player's characters than the one the tab plays,
+     *     so every route names the character with ``?character_sheet=<id>`` and
+     *     ``PlaysCatalogSheet`` refuses one the requester may not play (404) or a malformed id
+     *     (400).
      */
     get: operations['magic_motif_styles_retrieve'];
     put?: never;
@@ -15985,7 +15974,7 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * @description List, bind, and unbind the acting character's Motif style bindings and facets.
+     * @description List, bind, and unbind a character's Motif style bindings and facets.
      *
      *     ``list`` runs :class:`ListMotifStylesAction` (styles and facets, #5021).
      *     ``bind-facet``/``unbind-facet`` resolve the ``Facet`` and ``Resonance`` rows and
@@ -15994,15 +15983,11 @@ export interface paths {
      *     the ``Style`` (and, for ``bind``, the ``Resonance``) catalog rows, then
      *     dispatch :class:`BindMotifStyleAction` / :class:`UnbindMotifStyleAction`.
      *
-     *     Character scoping (#2030 review fix): a request carrying an
-     *     ``X-Character-ID`` header is scoped to *that* character — validated as
-     *     owned by the requesting account via ``CharacterContextMixin`` (the same
-     *     header/ownership contract ``PathIntentViewSet``/``CharacterGoalViewSet``
-     *     use) — so viewing a non-puppeted alt's sheet reads/writes that alt's
-     *     bindings instead of silently acting as the currently puppeted character.
-     *     A header naming a character the account doesn't own is rejected outright
-     *     (404) rather than falling back to the puppet. No header at all preserves
-     *     the original behavior: resolve the caller's active puppet.
+     *     Character scoping (#2030 review fix, #5593): the spellbook shows on the character sheet
+     *     page, which can be about another of the player's characters than the one the tab plays,
+     *     so every route names the character with ``?character_sheet=<id>`` and
+     *     ``PlaysCatalogSheet`` refuses one the requester may not play (404) or a malformed id
+     *     (400).
      */
     post: operations['magic_motif_styles_bind_create'];
     delete?: never;
@@ -16038,7 +16023,7 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * @description List, bind, and unbind the acting character's Motif style bindings and facets.
+     * @description List, bind, and unbind a character's Motif style bindings and facets.
      *
      *     ``list`` runs :class:`ListMotifStylesAction` (styles and facets, #5021).
      *     ``bind-facet``/``unbind-facet`` resolve the ``Facet`` and ``Resonance`` rows and
@@ -16047,15 +16032,11 @@ export interface paths {
      *     the ``Style`` (and, for ``bind``, the ``Resonance``) catalog rows, then
      *     dispatch :class:`BindMotifStyleAction` / :class:`UnbindMotifStyleAction`.
      *
-     *     Character scoping (#2030 review fix): a request carrying an
-     *     ``X-Character-ID`` header is scoped to *that* character — validated as
-     *     owned by the requesting account via ``CharacterContextMixin`` (the same
-     *     header/ownership contract ``PathIntentViewSet``/``CharacterGoalViewSet``
-     *     use) — so viewing a non-puppeted alt's sheet reads/writes that alt's
-     *     bindings instead of silently acting as the currently puppeted character.
-     *     A header naming a character the account doesn't own is rejected outright
-     *     (404) rather than falling back to the puppet. No header at all preserves
-     *     the original behavior: resolve the caller's active puppet.
+     *     Character scoping (#2030 review fix, #5593): the spellbook shows on the character sheet
+     *     page, which can be about another of the player's characters than the one the tab plays,
+     *     so every route names the character with ``?character_sheet=<id>`` and
+     *     ``PlaysCatalogSheet`` refuses one the requester may not play (404) or a malformed id
+     *     (400).
      */
     post: operations['magic_motif_styles_unbind_create'];
     delete?: never;
@@ -17146,7 +17127,7 @@ export interface paths {
      *     GET  /api/magic/settling-rite/?character_sheet=<id>
      *         The character's waiting reflections, the carried items that count as the offering,
      *         and whether the rite is set up. Only the character's own player may read it.
-     *     POST /api/magic/settling-rite/  {character_sheet_id, component_ids}
+     *     POST /api/magic/settling-rite/?character_sheet=<id>  {component_ids}
      *         Dispatches ``PerformSettlingRiteAction`` for that character: one offering, one roll,
      *         every waiting reflection. A refusal is a 400 ``{detail}``.
      */
@@ -17240,8 +17221,8 @@ export interface paths {
     /**
      * @description POST /api/magic/soul-tether/sineating/decline/ turns a waiting plea down.
      *
-     *     Accepts ``{actor_sheet_id, sinner_sheet_id}``; answers ``{"detail": <what the Sinner is
-     *     told the Sineater did>}``.
+     *     Accepts ``{sinner_sheet_id}`` from the character the request acts as; answers
+     *     ``{"detail": <what the Sinner is told the Sineater did>}``.
      */
     post: operations['magic_soul_tether_sineating_decline_create'];
     delete?: never;
@@ -17513,9 +17494,7 @@ export interface paths {
      *
      *     POST /api/magic/teaching-offers/{id}/accept/
      *
-     *     The requesting account must have at least one active tenure.  If the
-     *     account has multiple active tenures the body must include
-     *     ``learner_sheet_id`` to identify which character is learning.
+     *     The learner is the character the request acts as.
      */
     post: operations['magic_teaching_offers_accept_create'];
     delete?: never;
@@ -17559,11 +17538,9 @@ export interface paths {
      *     meter yet cleanly surfaces the action's own "you aren't training that"
      *     failure as a 400 rather than a router-level 404.
      *
-     *     Character scoping mirrors ``MotifStyleViewSet`` (#2030): an
-     *     ``X-Character-ID`` header, once validated as owned via
-     *     ``CharacterContextMixin``, takes precedence over the caller's active
-     *     puppet; no header falls back to the puppet (400 if none); a header
-     *     naming an unowned character 404s rather than silently falling back.
+     *     Character scoping mirrors ``MotifStyleViewSet`` (#2030, #5593): every route names the
+     *     character the page is about with ``?character_sheet=<id>``, and ``PlaysCatalogSheet``
+     *     refuses a malformed id (400) and a character the requester may not play (404).
      */
     get: operations['magic_technique_progress_retrieve'];
     put?: never;
@@ -17594,11 +17571,9 @@ export interface paths {
      *     meter yet cleanly surfaces the action's own "you aren't training that"
      *     failure as a 400 rather than a router-level 404.
      *
-     *     Character scoping mirrors ``MotifStyleViewSet`` (#2030): an
-     *     ``X-Character-ID`` header, once validated as owned via
-     *     ``CharacterContextMixin``, takes precedence over the caller's active
-     *     puppet; no header falls back to the puppet (400 if none); a header
-     *     naming an unowned character 404s rather than silently falling back.
+     *     Character scoping mirrors ``MotifStyleViewSet`` (#2030, #5593): every route names the
+     *     character the page is about with ``?character_sheet=<id>``, and ``PlaysCatalogSheet``
+     *     refuses a malformed id (400) and a character the requester may not play (404).
      */
     post: operations['magic_technique_progress_train_create'];
     delete?: never;
@@ -17735,7 +17710,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description Return the Thread Hub summary for the acting character. */
+    /** @description Return the Thread Hub summary for the character ``?character_sheet=`` names. */
     get: operations['magic_thread_hub_summary_retrieve'];
     put?: never;
     post?: never;
@@ -17755,16 +17730,17 @@ export interface paths {
     /**
      * @description A thread's perk screen and what a player does on it (#4458, #5403).
      *
-     *     ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
-     *     character's own thread). ``held`` reads every held perk across one character's live threads
-     *     (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
+     *     Every route names the character the screen is about with ``?character_sheet=<id>`` (the
+     *     thread's owner on its page), and ``PlaysCatalogSheet`` refuses one the requester may not
+     *     play. ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``,
+     *     the character's own thread). ``held`` reads every held perk across that character's live
+     *     threads. ``buy``, ``refund`` and ``rename`` dispatch the
      *     thread perk actions, and a refusal is a 400 carrying the error's own line. ``show`` switches a
      *     held perk on or off for a persona the same way, and ``preview`` reads how typed texts would
      *     look on the persona worn now.
      *
      *     Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
-     *     the whole sheet at once in a constant number of queries. The acting character is the
-     *     ``X-Character-ID`` header's character, else the account's puppet.
+     *     the whole sheet at once in a constant number of queries.
      */
     get: operations['magic_thread_perks_list'];
     put?: never;
@@ -17787,16 +17763,17 @@ export interface paths {
     /**
      * @description A thread's perk screen and what a player does on it (#4458, #5403).
      *
-     *     ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
-     *     character's own thread). ``held`` reads every held perk across one character's live threads
-     *     (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
+     *     Every route names the character the screen is about with ``?character_sheet=<id>`` (the
+     *     thread's owner on its page), and ``PlaysCatalogSheet`` refuses one the requester may not
+     *     play. ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``,
+     *     the character's own thread). ``held`` reads every held perk across that character's live
+     *     threads. ``buy``, ``refund`` and ``rename`` dispatch the
      *     thread perk actions, and a refusal is a 400 carrying the error's own line. ``show`` switches a
      *     held perk on or off for a persona the same way, and ``preview`` reads how typed texts would
      *     look on the persona worn now.
      *
      *     Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
-     *     the whole sheet at once in a constant number of queries. The acting character is the
-     *     ``X-Character-ID`` header's character, else the account's puppet.
+     *     the whole sheet at once in a constant number of queries.
      */
     post: operations['magic_thread_perks_refund_create'];
     delete?: never;
@@ -17817,16 +17794,17 @@ export interface paths {
     /**
      * @description A thread's perk screen and what a player does on it (#4458, #5403).
      *
-     *     ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
-     *     character's own thread). ``held`` reads every held perk across one character's live threads
-     *     (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
+     *     Every route names the character the screen is about with ``?character_sheet=<id>`` (the
+     *     thread's owner on its page), and ``PlaysCatalogSheet`` refuses one the requester may not
+     *     play. ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``,
+     *     the character's own thread). ``held`` reads every held perk across that character's live
+     *     threads. ``buy``, ``refund`` and ``rename`` dispatch the
      *     thread perk actions, and a refusal is a 400 carrying the error's own line. ``show`` switches a
      *     held perk on or off for a persona the same way, and ``preview`` reads how typed texts would
      *     look on the persona worn now.
      *
      *     Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
-     *     the whole sheet at once in a constant number of queries. The acting character is the
-     *     ``X-Character-ID`` header's character, else the account's puppet.
+     *     the whole sheet at once in a constant number of queries.
      */
     post: operations['magic_thread_perks_rename_create'];
     delete?: never;
@@ -17847,16 +17825,17 @@ export interface paths {
     /**
      * @description A thread's perk screen and what a player does on it (#4458, #5403).
      *
-     *     ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
-     *     character's own thread). ``held`` reads every held perk across one character's live threads
-     *     (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
+     *     Every route names the character the screen is about with ``?character_sheet=<id>`` (the
+     *     thread's owner on its page), and ``PlaysCatalogSheet`` refuses one the requester may not
+     *     play. ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``,
+     *     the character's own thread). ``held`` reads every held perk across that character's live
+     *     threads. ``buy``, ``refund`` and ``rename`` dispatch the
      *     thread perk actions, and a refusal is a 400 carrying the error's own line. ``show`` switches a
      *     held perk on or off for a persona the same way, and ``preview`` reads how typed texts would
      *     look on the persona worn now.
      *
      *     Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
-     *     the whole sheet at once in a constant number of queries. The acting character is the
-     *     ``X-Character-ID`` header's character, else the account's puppet.
+     *     the whole sheet at once in a constant number of queries.
      */
     post: operations['magic_thread_perks_show_create'];
     delete?: never;
@@ -17877,16 +17856,17 @@ export interface paths {
     /**
      * @description A thread's perk screen and what a player does on it (#4458, #5403).
      *
-     *     ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
-     *     character's own thread). ``held`` reads every held perk across one character's live threads
-     *     (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
+     *     Every route names the character the screen is about with ``?character_sheet=<id>`` (the
+     *     thread's owner on its page), and ``PlaysCatalogSheet`` refuses one the requester may not
+     *     play. ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``,
+     *     the character's own thread). ``held`` reads every held perk across that character's live
+     *     threads. ``buy``, ``refund`` and ``rename`` dispatch the
      *     thread perk actions, and a refusal is a 400 carrying the error's own line. ``show`` switches a
      *     held perk on or off for a persona the same way, and ``preview`` reads how typed texts would
      *     look on the persona worn now.
      *
      *     Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
-     *     the whole sheet at once in a constant number of queries. The acting character is the
-     *     ``X-Character-ID`` header's character, else the account's puppet.
+     *     the whole sheet at once in a constant number of queries.
      */
     post: operations['magic_thread_perks_buy_create'];
     delete?: never;
@@ -17905,16 +17885,17 @@ export interface paths {
     /**
      * @description A thread's perk screen and what a player does on it (#4458, #5403).
      *
-     *     ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``, the
-     *     character's own thread). ``held`` reads every held perk across one character's live threads
-     *     (``?character_sheet=<id>``, owner only). ``buy``, ``refund`` and ``rename`` dispatch the
+     *     Every route names the character the screen is about with ``?character_sheet=<id>`` (the
+     *     thread's owner on its page), and ``PlaysCatalogSheet`` refuses one the requester may not
+     *     play. ``list`` reads one thread's points, held perks and offered perks (``?thread=<id>``,
+     *     the character's own thread). ``held`` reads every held perk across that character's live
+     *     threads. ``buy``, ``refund`` and ``rename`` dispatch the
      *     thread perk actions, and a refusal is a 400 carrying the error's own line. ``show`` switches a
      *     held perk on or off for a persona the same way, and ``preview`` reads how typed texts would
      *     look on the persona worn now.
      *
      *     Neither read is paginated: ``list`` answers one object about one thread, and ``held`` answers
-     *     the whole sheet at once in a constant number of queries. The acting character is the
-     *     ``X-Character-ID`` header's character, else the account's puppet.
+     *     the whole sheet at once in a constant number of queries.
      */
     get: operations['magic_thread_perks_held_list'];
     put?: never;
@@ -17974,9 +17955,8 @@ export interface paths {
      *
      *     list / retrieve: returns threads the requesting account owns (staff can
      *     see all), excluding soft-retired rows.
-     *     create: delegates to the serializer, which calls ``weave_thread``. The
-     *     caller MUST supply ``character_sheet_id`` identifying which owned sheet
-     *     to weave the thread for — no implicit first-sheet selection.
+     *     create: delegates to the serializer, which calls ``weave_thread`` for the
+     *     character the request acts as (``acting_persona``).
      *     destroy: soft-retire — sets ``retired_at`` rather than deleting the row,
      *     so historical references remain.
      */
@@ -17999,9 +17979,8 @@ export interface paths {
      *
      *     list / retrieve: returns threads the requesting account owns (staff can
      *     see all), excluding soft-retired rows.
-     *     create: delegates to the serializer, which calls ``weave_thread``. The
-     *     caller MUST supply ``character_sheet_id`` identifying which owned sheet
-     *     to weave the thread for — no implicit first-sheet selection.
+     *     create: delegates to the serializer, which calls ``weave_thread`` for the
+     *     character the request acts as (``acting_persona``).
      *     destroy: soft-retire — sets ``retired_at`` rather than deleting the row,
      *     so historical references remain.
      */
@@ -18011,9 +17990,8 @@ export interface paths {
      *
      *     list / retrieve: returns threads the requesting account owns (staff can
      *     see all), excluding soft-retired rows.
-     *     create: delegates to the serializer, which calls ``weave_thread``. The
-     *     caller MUST supply ``character_sheet_id`` identifying which owned sheet
-     *     to weave the thread for — no implicit first-sheet selection.
+     *     create: delegates to the serializer, which calls ``weave_thread`` for the
+     *     character the request acts as (``acting_persona``).
      *     destroy: soft-retire — sets ``retired_at`` rather than deleting the row,
      *     so historical references remain.
      */
@@ -18034,9 +18012,8 @@ export interface paths {
      *
      *     list / retrieve: returns threads the requesting account owns (staff can
      *     see all), excluding soft-retired rows.
-     *     create: delegates to the serializer, which calls ``weave_thread``. The
-     *     caller MUST supply ``character_sheet_id`` identifying which owned sheet
-     *     to weave the thread for — no implicit first-sheet selection.
+     *     create: delegates to the serializer, which calls ``weave_thread`` for the
+     *     character the request acts as (``acting_persona``).
      *     destroy: soft-retire — sets ``retired_at`` rather than deleting the row,
      *     so historical references remain.
      */
@@ -20719,10 +20696,9 @@ export interface paths {
      *     of: fame tier label, deeds the viewer's societies have heard
      *     about, reputation rows for the viewer's societies.
      *
-     *     The viewer is resolved from ``request.user``. The optional
-     *     ``viewer_persona`` query param disambiguates among the
-     *     requester's own personas; a pk that doesn't belong to the
-     *     requester 403s.
+     *     The viewer is the face the requesting tab's character presents now
+     *     (``acting_persona``); a request that plays no character gets the
+     *     anonymous view.
      */
     get: operations['personas_renown_card_retrieve'];
     put?: never;
@@ -21877,7 +21853,8 @@ export interface paths {
      * @description GET /path-options/ — the calling character's current path + selectable next paths.
      *
      *     Transition-generic (not Audere-specific): the same options drive the level-3
-     *     pick and future path switches. Character resolved via the X-Character-ID header.
+     *     pick and future path switches. The character is the one this tab plays
+     *     (``ActingPersonaMixin.acting_persona``).
      */
     get: operations['progression_path_options_retrieve'];
     put?: never;
@@ -22138,8 +22115,8 @@ export interface paths {
      *     An entry is a goal journal entry (there is one journal), so it counts against the
      *     same weekly XP cap and ``is_public`` decides who else reads it, through the public
      *     journal list (``/api/goals/journals/public/``), which names no quirk. This list is the
-     *     writer's own: the X-Character-ID header says which of the account's characters it is,
-     *     and nobody reads another character's here. The write runs the action telnet's
+     *     writer's own: the ``character_sheet`` query parameter says which of the account's
+     *     characters it is, and nobody reads another character's here. The write runs the action telnet's
      *     ``goal log`` runs.
      */
     get: operations['quirks_journals_list'];
@@ -22227,13 +22204,13 @@ export interface paths {
      * @description The record of a character's entries: each time a goal, a like or a struggle was named
      *     on a roll or on an interaction (#5381 ruling 16).
      *
-     *     - list: the active character's record, newest first. ``?goal=`` or ``?quirk=`` gives
+     *     - list: the named character's record, newest first. ``?goal=`` or ``?quirk=`` gives
      *       the record of one entry.
      *     - retrieve: one use
      *     - partial_update: write the player's note on one of their own uses
      *
-     *     A player reads their active character's record (the X-Character-ID header says which
-     *     character). Staff read any character's (``?character=`` narrows to one sheet), except
+     *     A player reads the record of the character the ``character_sheet`` query parameter
+     *     names. Staff read any character's (``?character=`` narrows to one sheet), except
      *     what was recorded on a very private interaction, or on one its writer has since
      *     deleted: those are the player's alone. Nobody else reads a record at all, and only
      *     the player writes the note.
@@ -22258,13 +22235,13 @@ export interface paths {
      * @description The record of a character's entries: each time a goal, a like or a struggle was named
      *     on a roll or on an interaction (#5381 ruling 16).
      *
-     *     - list: the active character's record, newest first. ``?goal=`` or ``?quirk=`` gives
+     *     - list: the named character's record, newest first. ``?goal=`` or ``?quirk=`` gives
      *       the record of one entry.
      *     - retrieve: one use
      *     - partial_update: write the player's note on one of their own uses
      *
-     *     A player reads their active character's record (the X-Character-ID header says which
-     *     character). Staff read any character's (``?character=`` narrows to one sheet), except
+     *     A player reads the record of the character the ``character_sheet`` query parameter
+     *     names. Staff read any character's (``?character=`` narrows to one sheet), except
      *     what was recorded on a very private interaction, or on one its writer has since
      *     deleted: those are the player's alone. Nobody else reads a record at all, and only
      *     the player writes the note.
@@ -23014,7 +22991,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description GET /?character_id=<id> — armed traps that character can currently see. */
+    /** @description GET / — armed traps the acting character can currently see. */
     get: operations['room_features_traps_list'];
     put?: never;
     post?: never;
@@ -24533,8 +24510,8 @@ export interface paths {
     /**
      * @description The Level-1 secrets the viewing character could spread + their heat in this region (#1572).
      *
-     *     The web face of bare ``gossip`` (the telnet list). IC-scoped: ``viewer`` is a RosterEntry pk
-     *     validated by ``for_account``; no/unowned viewer → an empty list. Heat is read for the
+     *     The web face of bare ``gossip`` (the telnet list). IC-scoped to the tab's own character
+     *     (``acting_persona``); no character → an empty list. Heat is read for the
      *     character's current room's region (0 when the character is roomless).
      */
     get: operations['secrets_gossip_list'];
@@ -24558,9 +24535,10 @@ export interface paths {
     /**
      * @description Plant / seek / suppress gossip at a social hub (#1572) — the web face of ``CmdGossip``.
      *
-     *     Converges on the same ``world.secrets.gossip`` services the telnet command calls. ``viewer`` is
-     *     validated by ``for_account``; the services enforce the Gossip-skill + social-hub gates and raise
-     *     ``GossipError`` (surfaced as its ``user_message``, never ``str(exc)``).
+     *     Converges on the same ``world.secrets.gossip`` services the telnet command calls. The acting
+     *     character is the tab's own (``acting_persona``); the services enforce the Gossip-skill +
+     *     social-hub gates and raise ``GossipError`` (surfaced as its ``user_message``, never
+     *     ``str(exc)``).
      */
     post: operations['secrets_gossip_action_create'];
     delete?: never;
@@ -24583,7 +24561,7 @@ export interface paths {
      *
      *     The web face of the persona-victim prompt; converges on the same
      *     ``register_secret_grievance`` service the telnet ``+grievance`` command calls. The viewing
-     *     character (``viewer`` = a RosterEntry pk) is validated as owned by the requester, and the
+     *     character is the tab's own (``acting_persona``), and the
      *     service enforces that they are an entitled victim who has learned the secret.
      */
     post: operations['secrets_grievance_create'];
@@ -29581,16 +29559,6 @@ export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
     /**
-     * @description Serializer for accepting a ThreadWeavingTeachingOffer (Spec A §6.1).
-     *
-     *     Optional ``learner_sheet_id`` disambiguates the learner when the requesting
-     *     account has multiple active tenures (alt-guard).  The view provides the
-     *     offer instance via serializer context as ``"offer"``.
-     */
-    AcceptTeachingOfferRequest: {
-      learner_sheet_id?: number | null;
-    };
-    /**
      * @description Response shape for ThreadWeavingTeachingOfferViewSet.accept (Spec A §6.1).
      *
      *     Returned by POST /api/magic/teaching-offers/{id}/accept/ on success.
@@ -29605,7 +29573,6 @@ export interface components {
     /** @description Request shape for POST /api/magic/technique-offers/accept/. */
     AcceptTechniqueOfferRequestRequest: {
       offer_id: number;
-      learner_sheet_id?: number | null;
     };
     AcceptTechniqueOfferResponse: {
       offer_id: number;
@@ -30264,13 +30231,11 @@ export interface components {
     /**
      * @description Request shape for POST /api/magic/anima-ritual/attune/.
      *
-     *     ``character_sheet_id`` is resolved the way a ritual perform resolves it: the requester must
-     *     play that character (staff may name any). Both picks are required, each a resonance id or
-     *     null (null clears that slot), because an attunement writes both. The service decides whether
-     *     they are held, of the right affinity and paid for.
+     *     ``?character_sheet=`` names whose ritual it is (``PlaysCatalogSheet``). Both picks are
+     *     required, each a resonance id or null (null clears that slot), because an attunement writes
+     *     both. The service decides whether they are held, of the right affinity and paid for.
      */
     AnimaRitualAttuneRequest: {
-      character_sheet_id: number;
       primal_resonance_id: number | null;
       outward_resonance_id: number | null;
     };
@@ -30299,7 +30264,8 @@ export interface components {
      *
      *     Built over an ``AnimaRitualChoices``. ``primal`` and ``outward`` list the resonances the
      *     character holds that each slot may take; ``primal_pick`` and ``outward_pick`` are what the
-     *     ritual carries (null when unset); ``locked`` is true once either is set.
+     *     ritual carries (null when unset); ``locked`` is true once either is set. ``teacher`` is the
+     *     NPC the character must go to for a first ritual, null when the sheet can make it (#5603).
      */
     AnimaRitualChoices: {
       readonly primal: components['schemas']['AnimaRitualResonance'][];
@@ -30307,18 +30273,17 @@ export interface components {
       readonly primal_pick: components['schemas']['AnimaRitualResonance'] | null;
       readonly outward_pick: components['schemas']['AnimaRitualResonance'] | null;
       readonly locked: boolean;
+      readonly teacher: components['schemas']['AnimaRitualTeacher'] | null;
       readonly attunement: components['schemas']['AnimaRitualAttunement'];
     };
     /**
      * @description Request shape for POST /api/magic/anima-ritual/define/ (#5210).
      *
-     *     ``character_sheet_id`` must name a character the requester plays (staff may name any);
-     *     any other answers 404, the same as a sheet that does not exist. ``stat_id`` and
+     *     ``?character_sheet=`` names whose ritual it is (``PlaysCatalogSheet``). ``stat_id`` and
      *     ``skill_id`` resolve to their rows here; ``define_anima_ritual`` decides whether they are
      *     a statistic and a skill outside Magic, and whether the resonance picks are held.
      */
     AnimaRitualDefineRequest: {
-      character_sheet_id: number;
       name: string;
       description: string;
       stat_id: number;
@@ -30326,10 +30291,16 @@ export interface components {
       primal_resonance_id?: number | null;
       outward_resonance_id?: number | null;
     };
-    /** @description Reply to POST /api/magic/anima-ritual/define/: the new ritual's id and name (#5210). */
+    /**
+     * @description Reply to POST /api/magic/anima-ritual/define/: the new ritual's id and name (#5210).
+     *
+     *     ``message`` is the line of the roll an NPC's lesson makes (#5603). It is empty when nothing
+     *     was rolled, and when a scene or a fight already showed the line.
+     */
     AnimaRitualDefined: {
       id: number;
       name: string;
+      message: string;
     };
     /**
      * @description A ritual that reached for the requester's character and waits for their answer.
@@ -30354,14 +30325,18 @@ export interface components {
     /**
      * @description Request shape for POST /api/magic/anima-ritual/set-up/.
      *
-     *     ``character_sheet_id`` is resolved the way a ritual perform resolves it: the requester must
-     *     play that character (staff may name any). Each pick is a resonance id or null, and the
-     *     service decides whether the picks are held and of the right affinity.
+     *     ``?character_sheet=`` names whose ritual it is (``PlaysCatalogSheet``). Each pick is a
+     *     resonance id or null, and the service decides whether the picks are held and of the right
+     *     affinity.
      */
     AnimaRitualSetUpRequest: {
-      character_sheet_id: number;
       primal_resonance_id?: number | null;
       outward_resonance_id?: number | null;
+    };
+    /** @description Who teaches a first anima ritual, and the room they stand in (#5603). */
+    AnimaRitualTeacher: {
+      readonly name: string;
+      readonly room: string;
     };
     /** @description ``{loan_id, accept}``. */
     AnswerRequest: {
@@ -30371,12 +30346,10 @@ export interface components {
     /**
      * @description Request serializer for POST /api/magic/applicable-pulls/.
      *
-     *     ``character_sheet_id`` is required and must identify a CharacterSheet the
-     *     requesting account owns (staff may pass any sheet). All other fields are
+     *     The threads read are the character the request acts as. Every field is
      *     optional context that narrows which threads are applicable.
      */
     ApplicablePullsRequestRequest: {
-      character_sheet_id: number;
       technique_id?: number | null;
       effect_type_id?: number | null;
       target_persona_id?: number | null;
@@ -30546,6 +30519,24 @@ export interface components {
      * @enum {string}
      */
     AudienceEnum: 'owner' | 'other_side' | 'third_party' | 'staff';
+    /** @description One resonance in the picture of an aura (``AuraColorData``). */
+    AuraColor: {
+      name: string;
+      affinity_name: string;
+      color_hex: string;
+      /** Format: double */
+      percent: number;
+      strength: number;
+      strength_name: string;
+    };
+    /** @description The picture of an aura (``AuraPictureData``), for the API schema. */
+    AuraPicture: {
+      colors: components['schemas']['AuraColor'][];
+      strengths: number;
+      soulfray_stage: number;
+      soulfray_stages: number;
+      soulfray_name: string;
+    };
     /** @description Staff authoring shape for Secret (#3266). Provenance is fixed server-side. */
     AuthoredSecret: {
       readonly id: number;
@@ -32906,6 +32897,7 @@ export interface components {
        *     The one embracing it ("You become more ...", ``accept_aura_change``) names.
        */
       readonly unsettled_affinity_name: string;
+      readonly picture: components['schemas']['AuraPicture'] | null;
       /**
        * @description Deferral/progress state of the Glimpse (#2427). Cache of prose+tag truth — maintained by world.magic.services.glimpse, never written directly.
        *
@@ -33497,8 +33489,8 @@ export interface components {
       readonly id: number;
       readonly name: string;
     };
+    /** @description The character choosing is the one the request acts as. */
     ChooseUltimateRequest: {
-      character_sheet_id: number;
       choice_key: string;
     };
     /** @description One aspect definition's picked option(s), as the claim body sends them. */
@@ -35380,11 +35372,10 @@ export interface components {
     /**
      * @description Write serializer for dissolving a Soul Tether (Spec B §13).
      *
-     *     Either party may dissolve; ``actor_sheet_id`` is validated for ownership.
+     *     Either party may dissolve, as the character the request acts as.
      *     ``relationship_id`` is the PK of *either* directional CharacterRelationship row.
      */
     DissolveRequest: {
-      actor_sheet_id: number;
       relationship_id: number;
     };
     /** @description Serializer for DistinctionCategory lookup records. */
@@ -37412,26 +37403,26 @@ export interface components {
       readonly created_at: string;
     };
     /**
-     * @description Add a friend: the friending character, and either a face or a roster character.
+     * @description Add a friend: either a face or a roster character. The friending character is the one
+     *     the request acts as (``ActingPersonaMixin``), so the request does not name it.
      *
-     *     ``viewer`` / ``friend`` are ``RosterEntry`` pks; ``friend`` names that character's own face.
-     *     ``friend_persona`` is a face the player was shown (#5403).
+     *     ``friend`` is a ``RosterEntry`` pk and names that character's own face. ``friend_persona``
+     *     is a face the player was shown (#5403).
      */
     FriendshipCreate: {
-      viewer: number;
       friend?: number;
       friend_persona?: number;
       /** @default false */
       all_characters: boolean;
     };
     /**
-     * @description Add a friend: the friending character, and either a face or a roster character.
+     * @description Add a friend: either a face or a roster character. The friending character is the one
+     *     the request acts as (``ActingPersonaMixin``), so the request does not name it.
      *
-     *     ``viewer`` / ``friend`` are ``RosterEntry`` pks; ``friend`` names that character's own face.
-     *     ``friend_persona`` is a face the player was shown (#5403).
+     *     ``friend`` is a ``RosterEntry`` pk and names that character's own face. ``friend_persona``
+     *     is a face the player was shown (#5403).
      */
     FriendshipCreateRequest: {
-      viewer: number;
       friend?: number;
       friend_persona?: number;
       /** @default false */
@@ -38416,14 +38407,9 @@ export interface components {
      * @enum {string}
      */
     GossipActionActionEnum: 'plant' | 'seek' | 'suppress';
-    /**
-     * @description Input for a gossip action: the verb, the active character's RosterEntry pk, and — for
-     *     plant/suppress — the target secret (#1572).
-     */
+    /** @description Input for a gossip action: the verb and — for plant/suppress — the target secret (#1572). */
     GossipActionRequest: {
       action: components['schemas']['GossipActionActionEnum'];
-      /** @description The active (viewing) character's RosterEntry pk. */
-      viewer: number;
       /** @description Required for plant/suppress. */
       secret?: number;
     };
@@ -39528,11 +39514,6 @@ export interface components {
       readonly entry_endorsed_by_me: boolean;
       readonly receivers: components['schemas']['InteractionReceiver'][];
     };
-    /** @description POST /api/npc-services/interactions/end/ body (#3479). */
-    InteractionEndRequestRequest: {
-      /** @description Optional (#3479): RosterEntry id of one of the caller's own characters to act as, instead of the account's durable selection. 403 for an id that is not the caller's own. */
-      entry_id?: number | null;
-    };
     InteractionFavorite: {
       readonly id: number;
       /** @description The bookmarked interaction */
@@ -39893,14 +39874,10 @@ export interface components {
       offer_id: number;
       /** @default false */
       acknowledge_risk: boolean;
-      /** @description Optional (#3479): RosterEntry id of one of the caller's own characters to act as, instead of the account's durable selection. 403 for an id that is not the caller's own. */
-      entry_id?: number | null;
     };
     /** @description POST /api/npc-services/interactions/start/ body. */
     InteractionStartRequestRequest: {
       role_id: number;
-      /** @description Optional (#3479): RosterEntry id of one of the caller's own characters to act as, instead of the account's durable selection. 403 for an id that is not the caller's own. */
-      entry_id?: number | null;
       /** @description Optional — pass for class-2+ named NPCs whose standing should be loaded and persisted. Omit / null for class-1 nameless functionaries. */
       npc_persona_id?: number | null;
     };
@@ -41542,6 +41519,7 @@ export interface components {
        *     * `technique_cast` - Technique Cast
        *     * `thread_woven` - Thread Woven
        *     * `covenant_sworn` - Covenant Sworn
+       *     * `anima_ritual_learned` - Anima Ritual Learned
        */
       required_act?: components['schemas']['RequiredActEnum'] | components['schemas']['BlankEnum'];
     };
@@ -41677,6 +41655,7 @@ export interface components {
        *     * `technique_cast` - Technique Cast
        *     * `thread_woven` - Thread Woven
        *     * `covenant_sworn` - Covenant Sworn
+       *     * `anima_ritual_learned` - Anima Ritual Learned
        */
       required_act?: components['schemas']['RequiredActEnum'] | components['schemas']['BlankEnum'];
     };
@@ -42752,6 +42731,7 @@ export interface components {
        *     * `profile_recording` - Profile Recording
        *     * `clue_reveal` - Clue Reveal
        *     * `skill_course` - Skill Course
+       *     * `anima_ritual` - Anima Ritual
        */
       kind: components['schemas']['NPCServiceOfferKindEnum'];
       /** @description UI display text for the menu option. */
@@ -42777,7 +42757,7 @@ export interface components {
       cooldown?: string | null;
       /** @description Optional: if set, non-final actions roll `perform_check` against this check type and `check_difficulty_level`. Success → `rapport_delta_success`; failure → `rapport_delta_failure`. Final actions ignore this — the effect IS the payoff. */
       check_type?: number | null;
-      /** @description Target difficulty passed to `perform_check` when `check_type` is set. Meaningless when `check_type` is null. Authored as a level (0 = no difficulty): the roll meets that level's baseline. */
+      /** @description Target difficulty passed to `perform_check` when `check_type` is set. Meaningless when `check_type` is null, except on an Anima Ritual offer, which rolls the new ritual's own check at this level. Authored as a level (0 = no difficulty): the roll meets that level's baseline. */
       check_difficulty_level?: number;
     };
     /**
@@ -42801,6 +42781,7 @@ export interface components {
      *     * `profile_recording` - Profile Recording
      *     * `clue_reveal` - Clue Reveal
      *     * `skill_course` - Skill Course
+     *     * `anima_ritual` - Anima Ritual
      * @enum {string}
      */
     NPCServiceOfferKindEnum:
@@ -42823,7 +42804,8 @@ export interface components {
       | 'styling'
       | 'profile_recording'
       | 'clue_reveal'
-      | 'skill_course';
+      | 'skill_course'
+      | 'anima_ritual';
     NPCServiceOfferRequest: {
       role: number;
       /**
@@ -42849,6 +42831,7 @@ export interface components {
        *     * `profile_recording` - Profile Recording
        *     * `clue_reveal` - Clue Reveal
        *     * `skill_course` - Skill Course
+       *     * `anima_ritual` - Anima Ritual
        */
       kind: components['schemas']['NPCServiceOfferKindEnum'];
       /** @description UI display text for the menu option. */
@@ -42874,7 +42857,7 @@ export interface components {
       cooldown?: string | null;
       /** @description Optional: if set, non-final actions roll `perform_check` against this check type and `check_difficulty_level`. Success → `rapport_delta_success`; failure → `rapport_delta_failure`. Final actions ignore this — the effect IS the payoff. */
       check_type?: number | null;
-      /** @description Target difficulty passed to `perform_check` when `check_type` is set. Meaningless when `check_type` is null. Authored as a level (0 = no difficulty): the roll meets that level's baseline. */
+      /** @description Target difficulty passed to `perform_check` when `check_type` is set. Meaningless when `check_type` is null, except on an Anima Ritual offer, which rolls the new ritual's own check at this level. Authored as a level (0 = no difficulty): the roll meets that level's baseline. */
       check_difficulty_level?: number;
     };
     /**
@@ -49050,6 +49033,7 @@ export interface components {
        *     * `technique_cast` - Technique Cast
        *     * `thread_woven` - Thread Woven
        *     * `covenant_sworn` - Covenant Sworn
+       *     * `anima_ritual_learned` - Anima Ritual Learned
        */
       required_act?: components['schemas']['RequiredActEnum'] | components['schemas']['BlankEnum'];
     };
@@ -49286,6 +49270,7 @@ export interface components {
        *     * `profile_recording` - Profile Recording
        *     * `clue_reveal` - Clue Reveal
        *     * `skill_course` - Skill Course
+       *     * `anima_ritual` - Anima Ritual
        */
       kind?: components['schemas']['NPCServiceOfferKindEnum'];
       /** @description UI display text for the menu option. */
@@ -49311,7 +49296,7 @@ export interface components {
       cooldown?: string | null;
       /** @description Optional: if set, non-final actions roll `perform_check` against this check type and `check_difficulty_level`. Success → `rapport_delta_success`; failure → `rapport_delta_failure`. Final actions ignore this — the effect IS the payoff. */
       check_type?: number | null;
-      /** @description Target difficulty passed to `perform_check` when `check_type` is set. Meaningless when `check_type` is null. Authored as a level (0 = no difficulty): the roll meets that level's baseline. */
+      /** @description Target difficulty passed to `perform_check` when `check_type` is set. Meaningless when `check_type` is null, except on an Anima Ritual offer, which rolls the new ritual's own check at this level. Authored as a level (0 = no difficulty): the roll meets that level's baseline. */
       check_difficulty_level?: number;
     };
     /**
@@ -50120,11 +50105,9 @@ export interface components {
      * @description Serializer for Thread records (Spec A §4.5).
      *
      *     Read: returns level / developed_points / resonance detail for display.
-     *     Write: accepts target_kind + target_id + resonance + character_sheet_id to
-     *     weave a new thread; target_id is resolved to the typed FK via ``create``
-     *     which delegates to ``weave_thread``. ``character_sheet_id`` must identify
-     *     a CharacterSheet on an active roster tenure belonging to the requesting
-     *     account (staff may pass any sheet).
+     *     Write: accepts target_kind + target_id + resonance to weave a new thread for the
+     *     character the request acts as; target_id is resolved to the typed FK via ``create``
+     *     which delegates to ``weave_thread``.
      *
      *     Read-only computed fields (SerializerMethodFields):
      *     - level_cap: the character-level cap (compute_level_cap)
@@ -50151,7 +50134,6 @@ export interface components {
       target_kind?: components['schemas']['ThreadTargetKindEnum'];
       target_id?: number;
       target_persona_id?: number | null;
-      character_sheet_id?: number;
       /** @default  */
       name: string;
       /** @default  */
@@ -52157,7 +52139,6 @@ export interface components {
     PurchaseGiftUnlockRequestRequest: {
       gift_unlock_id: number;
       teacher_tenure_id?: number | null;
-      learner_sheet_id?: number | null;
     };
     PurchaseGiftUnlockResponse: {
       gift_unlock_id: number;
@@ -52845,9 +52826,10 @@ export interface components {
      * @description * `technique_cast` - Technique Cast
      *     * `thread_woven` - Thread Woven
      *     * `covenant_sworn` - Covenant Sworn
+     *     * `anima_ritual_learned` - Anima Ritual Learned
      * @enum {string}
      */
-    RequiredActEnum: 'technique_cast' | 'thread_woven' | 'covenant_sworn';
+    RequiredActEnum: 'technique_cast' | 'thread_woven' | 'covenant_sworn' | 'anima_ritual_learned';
     /**
      * @description * `unsatisfied` - Unsatisfied
      *     * `success` - Success
@@ -54403,11 +54385,11 @@ export interface components {
     /**
      * @description Request shape for POST /api/magic/settling-rite/.
      *
-     *     ``validate`` resolves the caller's own character and the offered items, each of which must
-     *     be held by that character (a foreign or stray pk is a 400, never passed on).
+     *     The character is named by ``?character_sheet=``, as on the read. ``validate`` resolves the
+     *     offered items, each of which must be held by that character (a foreign or stray pk is a
+     *     400, never passed on).
      */
     SettlingRitePerformRequest: {
-      character_sheet_id: number;
       component_ids?: number[];
     };
     /** @description What the rite of settling would take and ask for (read-only). */
@@ -54537,9 +54519,13 @@ export interface components {
       readonly prose_noun: string;
       readonly exposes_beneath: boolean;
     };
-    /** @description A Sineater turns down the plea a Sinner has waiting for them (#5177). */
+    /**
+     * @description A Sineater turns down the plea a Sinner has waiting for them (#5177).
+     *
+     *     The Sineater is the character the request acts as (``context["view"]``), an NPC a GM
+     *     runs included.
+     */
     SineatingDeclineRequest: {
-      actor_sheet_id: number;
       sinner_sheet_id: number;
     };
     SineatingDeclineResult: {
@@ -54830,10 +54816,10 @@ export interface components {
     /**
      * @description Write serializer for the rescue ritual (Spec B §9).
      *
-     *     The Sineater performs the ritual on the Sinner. Both must be in the same scene.
+     *     The Sineater, the character the request acts as, performs the ritual on the Sinner. Both
+     *     must be in the same scene.
      */
     SoulTetherRescueRequest: {
-      actor_sheet_id: number;
       sinner_sheet_id: number;
       resonance_id: number;
       scene_id: number;
@@ -55307,12 +55293,12 @@ export interface components {
      * @description Write serializer for the Sineater's response to a stage-advance prompt (Spec B §8.1).
      *
      *     The pending offer row is the canonical source of truth for resonance, max units,
-     *     and expiry — the caller only needs to identify the pair and supply their choice.
+     *     and expiry — the caller names the Sinner and supplies their choice; the Sineater is the
+     *     character the request acts as.
      *     ``units_committed=0`` means decline.
      */
     StageAdvanceRespondRequest: {
       sinner_sheet_id: number;
-      sineater_sheet_id: number;
       units_committed: number;
     };
     /**
@@ -57557,11 +57543,9 @@ export interface components {
      * @description Serializer for Thread records (Spec A §4.5).
      *
      *     Read: returns level / developed_points / resonance detail for display.
-     *     Write: accepts target_kind + target_id + resonance + character_sheet_id to
-     *     weave a new thread; target_id is resolved to the typed FK via ``create``
-     *     which delegates to ``weave_thread``. ``character_sheet_id`` must identify
-     *     a CharacterSheet on an active roster tenure belonging to the requesting
-     *     account (staff may pass any sheet).
+     *     Write: accepts target_kind + target_id + resonance to weave a new thread for the
+     *     character the request acts as; target_id is resolved to the typed FK via ``create``
+     *     which delegates to ``weave_thread``.
      *
      *     Read-only computed fields (SerializerMethodFields):
      *     - level_cap: the character-level cap (compute_level_cap)
@@ -57707,11 +57691,9 @@ export interface components {
     /**
      * @description Request serializer for POST /api/magic/thread-pull-preview/.
      *
-     *     ``character_sheet_id`` is required and must identify a CharacterSheet the
-     *     requesting account owns (staff may pass any sheet).
+     *     The character the pull is for is named by ``?character_sheet=`` (``PlaysCatalogSheet``).
      */
     ThreadPullPreviewRequestRequest: {
-      character_sheet_id: number;
       tier: number;
       thread_ids: number[];
       burn_parts?: components['schemas']['BurnPartRequestRequest'][];
@@ -57746,11 +57728,9 @@ export interface components {
      * @description Serializer for Thread records (Spec A §4.5).
      *
      *     Read: returns level / developed_points / resonance detail for display.
-     *     Write: accepts target_kind + target_id + resonance + character_sheet_id to
-     *     weave a new thread; target_id is resolved to the typed FK via ``create``
-     *     which delegates to ``weave_thread``. ``character_sheet_id`` must identify
-     *     a CharacterSheet on an active roster tenure belonging to the requesting
-     *     account (staff may pass any sheet).
+     *     Write: accepts target_kind + target_id + resonance to weave a new thread for the
+     *     character the request acts as; target_id is resolved to the typed FK via ``create``
+     *     which delegates to ``weave_thread``.
      *
      *     Read-only computed fields (SerializerMethodFields):
      *     - level_cap: the character-level cap (compute_level_cap)
@@ -57777,7 +57757,6 @@ export interface components {
       target_kind: components['schemas']['ThreadTargetKindEnum'];
       target_id: number;
       target_persona_id?: number | null;
-      character_sheet_id: number;
       /** @default  */
       name: string;
       /** @default  */
@@ -57863,12 +57842,8 @@ export interface components {
       /**
        * @description Compute the Path-multiplied XP cost for the requesting learner.
        *
-       *     Returns the integer cost when the viewer has exactly one active tenure
-       *     OR provides a ``learner_sheet_id`` query param to disambiguate.
-       *     Returns ``None`` for ambiguous (multi-tenure, no key) or no-tenure cases.
-       *
-       *     Uses ``_get_viewer_sheets`` so the tenant-resolution query fires only once
-       *     per list response, not once per row.
+       *     The learner is the character the request acts as (the view's ``acting_persona``).
+       *     Returns ``None`` when the request acts as no character.
        */
       readonly effective_xp_cost_for_viewer: number | null;
       /** @description Teacher's narrative pitch for this offer. */
@@ -62832,9 +62807,7 @@ export interface operations {
   };
   buildings_architectural_styles_list: {
     parameters: {
-      query: {
-        /** @description ObjectDB id of the viewing character (must be your own). */
-        character_id: number;
+      query?: {
         /** @description A page number within the paginated result set. */
         page?: number;
         /** @description A search term. */
@@ -62858,13 +62831,11 @@ export interface operations {
   };
   buildings_architectural_styles_retrieve: {
     parameters: {
-      query: {
-        /** @description ObjectDB id of the viewing character (must be your own). */
-        character_id: number;
-      };
+      query?: never;
       header?: never;
       path: {
-        id: string;
+        /** @description A unique integer value identifying this architectural style. */
+        id: number;
       };
       cookie?: never;
     };
@@ -62974,10 +62945,7 @@ export interface operations {
   };
   buildings_manager_retrieve: {
     parameters: {
-      query: {
-        /** @description ObjectDB id of the viewing character (must be your own). */
-        character_id: number;
-      };
+      query?: never;
       header?: never;
       path: {
         id: string;
@@ -62998,10 +62966,7 @@ export interface operations {
   };
   buildings_manager_for_room_retrieve: {
     parameters: {
-      query: {
-        /** @description ObjectDB id of the viewing character (must be your own). */
-        character_id: number;
-      };
+      query?: never;
       header?: never;
       path: {
         room_id: string;
@@ -63022,10 +62987,7 @@ export interface operations {
   };
   buildings_manager_room_comfort_retrieve: {
     parameters: {
-      query: {
-        /** @description ObjectDB id of the viewing character (must be your own). */
-        character_id: number;
-      };
+      query?: never;
       header?: never;
       path: {
         room_id: string;
@@ -67345,7 +67307,6 @@ export interface operations {
   checks_card_retrieve: {
     parameters: {
       query: {
-        character_id: number;
         check_type: number;
         /**
          * @description * `trivial` - Trivial
@@ -70754,6 +70715,13 @@ export interface operations {
   covenants_covenants_list: {
     parameters: {
       query?: {
+        /**
+         * @description * `durance` - Covenant of the Durance
+         *     * `battle` - Covenant of Battle
+         *     * `court` - Covenant of the Court
+         */
+        covenant_type?: 'battle' | 'court' | 'durance';
+        is_active?: boolean;
         /** @description A page number within the paginated result set. */
         page?: number;
       };
@@ -70778,7 +70746,8 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        id: string;
+        /** @description A unique integer value identifying this covenant. */
+        id: number;
       };
       cookie?: never;
     };
@@ -70799,7 +70768,8 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        id: string;
+        /** @description A unique integer value identifying this covenant. */
+        id: number;
       };
       cookie?: never;
     };
@@ -70820,7 +70790,8 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        id: string;
+        /** @description A unique integer value identifying this covenant. */
+        id: number;
       };
       cookie?: never;
     };
@@ -74591,7 +74562,7 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody: {
+    requestBody?: {
       content: {
         'application/json': components['schemas']['FriendshipCreateRequest'];
       };
@@ -78726,8 +78697,9 @@ export interface operations {
   };
   justice_heat_list: {
     parameters: {
-      query?: {
+      query: {
         area?: number;
+        character_sheet: number;
         /** @description A page number within the paginated result set. */
         page?: number;
       };
@@ -78749,7 +78721,9 @@ export interface operations {
   };
   justice_heat_retrieve: {
     parameters: {
-      query?: never;
+      query: {
+        character_sheet: number;
+      };
       header?: never;
       path: {
         /** @description A unique integer value identifying this Persona heat. */
@@ -78843,10 +78817,7 @@ export interface operations {
   };
   locations_comfort_retrieve: {
     parameters: {
-      query: {
-        /** @description ObjectDB id of the character to read comfort for (must be your own). */
-        character_id: number;
-      };
+      query?: never;
       header?: never;
       path?: never;
       cookie?: never;
@@ -78865,9 +78836,7 @@ export interface operations {
   };
   locations_portal_destinations_list: {
     parameters: {
-      query: {
-        /** @description ObjectDB id of the character to read destinations for (must be your own). */
-        character_id: number;
+      query?: {
         /** @description A page number within the paginated result set. */
         page?: number;
         /** @description Number of results to return per page. */
@@ -78982,7 +78951,9 @@ export interface operations {
   };
   magic_anima_ritual_attune_create: {
     parameters: {
-      query?: never;
+      query: {
+        character_sheet: number;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -79005,7 +78976,9 @@ export interface operations {
   };
   magic_anima_ritual_define_create: {
     parameters: {
-      query?: never;
+      query: {
+        character_sheet: number;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -79029,7 +79002,7 @@ export interface operations {
   magic_anima_ritual_resonances_retrieve: {
     parameters: {
       query: {
-        character_sheet_id: number;
+        character_sheet: number;
       };
       header?: never;
       path?: never;
@@ -79049,12 +79022,14 @@ export interface operations {
   };
   magic_anima_ritual_set_up_create: {
     parameters: {
-      query?: never;
+      query: {
+        character_sheet: number;
+      };
       header?: never;
       path?: never;
       cookie?: never;
     };
-    requestBody: {
+    requestBody?: {
       content: {
         'application/json': components['schemas']['AnimaRitualSetUpRequest'];
       };
@@ -79077,7 +79052,7 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody: {
+    requestBody?: {
       content: {
         'application/json': components['schemas']['ApplicablePullsRequestRequest'];
       };
@@ -79231,9 +79206,7 @@ export interface operations {
   };
   magic_audere_ultimates_retrieve: {
     parameters: {
-      query: {
-        character_sheet_id: number;
-      };
+      query?: never;
       header?: never;
       path?: never;
       cookie?: never;
@@ -81454,7 +81427,9 @@ export interface operations {
   };
   magic_rituals_perform_create: {
     parameters: {
-      query?: never;
+      query: {
+        character_sheet: number;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -81878,12 +81853,14 @@ export interface operations {
   };
   magic_settling_rite_create: {
     parameters: {
-      query?: never;
+      query: {
+        character_sheet: number;
+      };
       header?: never;
       path?: never;
       cookie?: never;
     };
-    requestBody: {
+    requestBody?: {
       content: {
         'application/json': components['schemas']['SettlingRitePerformRequest'];
       };
@@ -82268,11 +82245,7 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: {
-      content: {
-        'application/json': components['schemas']['AcceptTeachingOfferRequest'];
-      };
-    };
+    requestBody?: never;
     responses: {
       201: {
         headers: {
@@ -82539,7 +82512,9 @@ export interface operations {
   };
   magic_thread_hub_summary_retrieve: {
     parameters: {
-      query?: never;
+      query: {
+        character_sheet: number;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -82559,6 +82534,7 @@ export interface operations {
   magic_thread_perks_list: {
     parameters: {
       query: {
+        character_sheet: number;
         thread: number;
       };
       header?: never;
@@ -82579,7 +82555,9 @@ export interface operations {
   };
   magic_thread_perks_refund_create: {
     parameters: {
-      query?: never;
+      query: {
+        character_sheet: number;
+      };
       header?: never;
       path: {
         /** @description A unique integer value identifying this thread. */
@@ -82603,7 +82581,9 @@ export interface operations {
   };
   magic_thread_perks_rename_create: {
     parameters: {
-      query?: never;
+      query: {
+        character_sheet: number;
+      };
       header?: never;
       path: {
         /** @description A unique integer value identifying this thread. */
@@ -82631,7 +82611,9 @@ export interface operations {
   };
   magic_thread_perks_show_create: {
     parameters: {
-      query?: never;
+      query: {
+        character_sheet: number;
+      };
       header?: never;
       path: {
         /** @description A unique integer value identifying this thread. */
@@ -82659,7 +82641,9 @@ export interface operations {
   };
   magic_thread_perks_buy_create: {
     parameters: {
-      query?: never;
+      query: {
+        character_sheet: number;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -82705,7 +82689,9 @@ export interface operations {
   };
   magic_thread_perks_preview_create: {
     parameters: {
-      query?: never;
+      query: {
+        character_sheet: number;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -82728,7 +82714,9 @@ export interface operations {
   };
   magic_thread_pull_preview_create: {
     parameters: {
-      query?: never;
+      query: {
+        character_sheet: number;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -83287,10 +83275,7 @@ export interface operations {
   };
   missions_boards_postings_retrieve: {
     parameters: {
-      query?: {
-        /** @description RosterEntry id of one of the caller's own characters to act as, instead of the account's durable selection (per-tab browsing identity, #3479). 403 for an id that is not the caller's own. */
-        entry_id?: number;
-      };
+      query?: never;
       header?: never;
       path: {
         id: string;
@@ -83318,10 +83303,7 @@ export interface operations {
   };
   missions_boards_take_create: {
     parameters: {
-      query?: {
-        /** @description RosterEntry id of one of the caller's own characters to act as, instead of the account's durable selection (per-tab browsing identity, #3479). 403 for an id that is not the caller's own. */
-        entry_id?: number;
-      };
+      query?: never;
       header?: never;
       path: {
         id: string;
@@ -83619,10 +83601,7 @@ export interface operations {
   };
   missions_journal_list: {
     parameters: {
-      query?: {
-        /** @description RosterEntry id of one of the caller's own characters to act as, instead of the account's durable selection (per-tab browsing identity, #3479). 403 for an id that is not the caller's own. */
-        entry_id?: number;
-      };
+      query?: never;
       header?: never;
       path?: never;
       cookie?: never;
@@ -83641,10 +83620,7 @@ export interface operations {
   };
   missions_journal_abandon_create: {
     parameters: {
-      query?: {
-        /** @description RosterEntry id of one of the caller's own characters to act as, instead of the account's durable selection (per-tab browsing identity, #3479). 403 for an id that is not the caller's own. */
-        entry_id?: number;
-      };
+      query?: never;
       header?: never;
       path: {
         id: string;
@@ -83679,10 +83655,7 @@ export interface operations {
   };
   missions_journal_beat_retrieve: {
     parameters: {
-      query?: {
-        /** @description RosterEntry id of one of the caller's own characters to act as, instead of the account's durable selection (per-tab browsing identity, #3479). 403 for an id that is not the caller's own. */
-        entry_id?: number;
-      };
+      query?: never;
       header?: never;
       path: {
         id: string;
@@ -83710,10 +83683,7 @@ export interface operations {
   };
   missions_journal_group_beat_retrieve: {
     parameters: {
-      query?: {
-        /** @description RosterEntry id of one of the caller's own characters to act as, instead of the account's durable selection (per-tab browsing identity, #3479). 403 for an id that is not the caller's own. */
-        entry_id?: number;
-      };
+      query?: never;
       header?: never;
       path: {
         id: string;
@@ -83748,10 +83718,7 @@ export interface operations {
   };
   missions_journal_group_pick_create: {
     parameters: {
-      query?: {
-        /** @description RosterEntry id of one of the caller's own characters to act as, instead of the account's durable selection (per-tab browsing identity, #3479). 403 for an id that is not the caller's own. */
-        entry_id?: number;
-      };
+      query?: never;
       header?: never;
       path: {
         id: string;
@@ -83790,10 +83757,7 @@ export interface operations {
   };
   missions_journal_group_vote_create: {
     parameters: {
-      query?: {
-        /** @description RosterEntry id of one of the caller's own characters to act as, instead of the account's durable selection (per-tab browsing identity, #3479). 403 for an id that is not the caller's own. */
-        entry_id?: number;
-      };
+      query?: never;
       header?: never;
       path: {
         id: string;
@@ -83832,10 +83796,7 @@ export interface operations {
   };
   missions_journal_invite_create: {
     parameters: {
-      query?: {
-        /** @description RosterEntry id of one of the caller's own characters to act as, instead of the account's durable selection (per-tab browsing identity, #3479). 403 for an id that is not the caller's own. */
-        entry_id?: number;
-      };
+      query?: never;
       header?: never;
       path: {
         id: string;
@@ -83874,10 +83835,7 @@ export interface operations {
   };
   missions_journal_report_create: {
     parameters: {
-      query?: {
-        /** @description RosterEntry id of one of the caller's own characters to act as, instead of the account's durable selection (per-tab browsing identity, #3479). 403 for an id that is not the caller's own. */
-        entry_id?: number;
-      };
+      query?: never;
       header?: never;
       path: {
         id: string;
@@ -83916,10 +83874,7 @@ export interface operations {
   };
   missions_journal_resolve_create: {
     parameters: {
-      query?: {
-        /** @description RosterEntry id of one of the caller's own characters to act as, instead of the account's durable selection (per-tab browsing identity, #3479). 403 for an id that is not the caller's own. */
-        entry_id?: number;
-      };
+      query?: never;
       header?: never;
       path: {
         id: string;
@@ -83958,10 +83913,7 @@ export interface operations {
   };
   missions_journal_support_create: {
     parameters: {
-      query?: {
-        /** @description RosterEntry id of one of the caller's own characters to act as, instead of the account's durable selection (per-tab browsing identity, #3479). 403 for an id that is not the caller's own. */
-        entry_id?: number;
-      };
+      query?: never;
       header?: never;
       path: {
         id: string;
@@ -84000,10 +83952,7 @@ export interface operations {
   };
   missions_journal_tale_create: {
     parameters: {
-      query?: {
-        /** @description RosterEntry id of one of the caller's own characters to act as, instead of the account's durable selection (per-tab browsing identity, #3479). 403 for an id that is not the caller's own. */
-        entry_id?: number;
-      };
+      query?: never;
       header?: never;
       path: {
         id: string;
@@ -84041,10 +83990,7 @@ export interface operations {
   };
   missions_journal_opportunities_retrieve: {
     parameters: {
-      query?: {
-        /** @description RosterEntry id of one of the caller's own characters to act as, instead of the account's durable selection (per-tab browsing identity, #3479). 403 for an id that is not the caller's own. */
-        entry_id?: number;
-      };
+      query?: never;
       header?: never;
       path?: never;
       cookie?: never;
@@ -84063,10 +84009,7 @@ export interface operations {
   };
   missions_journal_pending_invites_list: {
     parameters: {
-      query?: {
-        /** @description RosterEntry id of one of the caller's own characters to act as, instead of the account's durable selection (per-tab browsing identity, #3479). 403 for an id that is not the caller's own. */
-        entry_id?: number;
-      };
+      query?: never;
       header?: never;
       path?: never;
       cookie?: never;
@@ -84085,10 +84028,7 @@ export interface operations {
   };
   missions_journal_respond_create: {
     parameters: {
-      query?: {
-        /** @description RosterEntry id of one of the caller's own characters to act as, instead of the account's durable selection (per-tab browsing identity, #3479). 403 for an id that is not the caller's own. */
-        entry_id?: number;
-      };
+      query?: never;
       header?: never;
       path?: never;
       cookie?: never;
@@ -85196,8 +85136,6 @@ export interface operations {
          *     * `sent` - Sent
          */
         direction?: 'received' | 'sent';
-        /** @description The roster entry this tab acts as (#3479). */
-        entry_id?: number;
         /** @description A page number within the paginated result set. */
         page?: number;
         /** @description Number of results to return per page. */
@@ -85222,10 +85160,7 @@ export interface operations {
   };
   missives_retrieve: {
     parameters: {
-      query?: {
-        /** @description The roster entry this tab acts as (#3479). */
-        entry_id?: number;
-      };
+      query?: never;
       header?: never;
       path: {
         /** @description A unique integer value identifying this missive. */
@@ -85253,8 +85188,6 @@ export interface operations {
          *     * `sent` - Sent
          */
         direction?: 'received' | 'sent';
-        /** @description The roster entry this tab acts as (#3479). */
-        entry_id?: number;
         /** @description Part of the name; at least two characters. */
         search: string;
         unread?: string;
@@ -85277,10 +85210,7 @@ export interface operations {
   };
   missives_unread_count_retrieve: {
     parameters: {
-      query?: {
-        /** @description The roster entry this tab acts as (#3479). */
-        entry_id?: number;
-      };
+      query?: never;
       header?: never;
       path?: never;
       cookie?: never;
@@ -85911,11 +85841,7 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody?: {
-      content: {
-        'application/json': components['schemas']['InteractionEndRequestRequest'];
-      };
-    };
+    requestBody?: never;
     responses: {
       200: {
         headers: {
@@ -87778,10 +87704,7 @@ export interface operations {
   };
   personas_renown_card_retrieve: {
     parameters: {
-      query?: {
-        /** @description PK of the viewer's currently-presented persona. Drives deeds + reputation filtering. Omit for the anonymous view (tier label only). */
-        viewer_persona?: number;
-      };
+      query?: never;
       header?: never;
       path: {
         /** @description A unique integer value identifying this persona. */
@@ -89340,7 +89263,9 @@ export interface operations {
   };
   progression_path_intent_retrieve: {
     parameters: {
-      query?: never;
+      query: {
+        character_sheet: number;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -89358,7 +89283,9 @@ export interface operations {
   };
   progression_path_intent_update: {
     parameters: {
-      query?: never;
+      query: {
+        character_sheet: number;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -89376,7 +89303,9 @@ export interface operations {
   };
   progression_path_intent_destroy: {
     parameters: {
-      query?: never;
+      query: {
+        character_sheet: number;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -89712,7 +89641,9 @@ export interface operations {
   };
   quirks_journals_list: {
     parameters: {
-      query?: {
+      query: {
+        /** @description The sheet id of the character the page is about; one the requester may play. */
+        character_sheet: number;
         /**
          * @description A like or a struggle.
          *
@@ -89744,7 +89675,10 @@ export interface operations {
   };
   quirks_journals_create: {
     parameters: {
-      query?: never;
+      query: {
+        /** @description The sheet id of the character the page is about; one the requester may play. */
+        character_sheet: number;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -89767,7 +89701,10 @@ export interface operations {
   };
   quirks_my_quirks_list: {
     parameters: {
-      query?: never;
+      query: {
+        /** @description The sheet id of the character the page is about; one the requester may play. */
+        character_sheet: number;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -89786,7 +89723,10 @@ export interface operations {
   };
   quirks_my_quirks_create: {
     parameters: {
-      query?: never;
+      query: {
+        /** @description The sheet id of the character the page is about; one the requester may play. */
+        character_sheet: number;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -89809,7 +89749,10 @@ export interface operations {
   };
   quirks_my_quirks_destroy: {
     parameters: {
-      query?: never;
+      query: {
+        /** @description The sheet id of the character the page is about; one the requester may play. */
+        character_sheet: number;
+      };
       header?: never;
       path: {
         id: number;
@@ -89829,7 +89772,10 @@ export interface operations {
   };
   quirks_my_quirks_partial_update: {
     parameters: {
-      query?: never;
+      query: {
+        /** @description The sheet id of the character the page is about; one the requester may play. */
+        character_sheet: number;
+      };
       header?: never;
       path: {
         id: number;
@@ -89854,7 +89800,10 @@ export interface operations {
   };
   quirks_reveries_list: {
     parameters: {
-      query?: never;
+      query: {
+        /** @description The sheet id of the character the page is about; one the requester may play. */
+        character_sheet: number;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -89873,8 +89822,10 @@ export interface operations {
   };
   quirks_tagged_checks_list: {
     parameters: {
-      query?: {
+      query: {
         character?: number;
+        /** @description The sheet id of the character the page is about; one the requester may play. */
+        character_sheet: number;
         goal?: number;
         /** @description A page number within the paginated result set. */
         page?: number;
@@ -89900,7 +89851,10 @@ export interface operations {
   };
   quirks_tagged_checks_retrieve: {
     parameters: {
-      query?: never;
+      query: {
+        /** @description The sheet id of the character the page is about; one the requester may play. */
+        character_sheet: number;
+      };
       header?: never;
       path: {
         id: number;
@@ -89921,7 +89875,10 @@ export interface operations {
   };
   quirks_tagged_checks_partial_update: {
     parameters: {
-      query?: never;
+      query: {
+        /** @description The sheet id of the character the page is about; one the requester may play. */
+        character_sheet: number;
+      };
       header?: never;
       path: {
         id: number;
@@ -90932,10 +90889,7 @@ export interface operations {
   };
   room_features_traps_list: {
     parameters: {
-      query: {
-        /** @description ObjectDB id of the character to read visible room traps for (must be your own). */
-        character_id: number;
-      };
+      query?: never;
       header?: never;
       path?: never;
       cookie?: never;
@@ -93060,10 +93014,7 @@ export interface operations {
   };
   secrets_gossip_list: {
     parameters: {
-      query?: {
-        /** @description Viewer's RosterEntry pk. */
-        viewer?: number;
-      };
+      query?: never;
       header?: never;
       path?: never;
       cookie?: never;
@@ -97852,10 +97803,7 @@ export interface operations {
   };
   tidings_feed_list: {
     parameters: {
-      query: {
-        /** @description RosterEntry pk of the active viewing character (the caller's own). */
-        viewer: number;
-      };
+      query?: never;
       header?: never;
       path?: never;
       cookie?: never;
@@ -98560,9 +98508,7 @@ export interface operations {
   weather_conditions_retrieve: {
     parameters: {
       query?: {
-        /** @description RosterEntry id of one of the caller's own characters to read for instead of the account's durable selection (per-tab browsing identity, #3479). 403 for an id that is not the caller's own. */
-        entry_id?: number;
-        /** @description ObjectDB id of the room to read conditions for. Omitted, the caller's selected character's current room is used (404 when there is no selection or the character is nowhere). */
+        /** @description ObjectDB id of the room to read conditions for. Omitted, the current room of the character the request acts as is used (404 when it acts as none or the character is nowhere). */
         room_id?: number;
       };
       header?: never;
@@ -99197,10 +99143,8 @@ export interface operations {
   worship_beings_service_terms_retrieve: {
     parameters: {
       query?: {
-        /** @description A sheet the requester plays (the sheet page); wins over entry_id. */
+        /** @description A sheet the requester plays (the sheet page); used over the tab's. */
         character_sheet?: number;
-        /** @description The roster entry this tab acts as (#3479). */
-        entry_id?: number;
       };
       header?: never;
       path: {
@@ -99224,8 +99168,6 @@ export interface operations {
   worship_beings_holy_site_list: {
     parameters: {
       query?: {
-        /** @description The roster entry this tab acts as (#3479). */
-        entry_id?: number;
         /** @description A page number within the paginated result set. */
         page?: number;
         /** @description Number of results to return per page. */
@@ -99252,10 +99194,7 @@ export interface operations {
   };
   worship_beings_invocation_options_retrieve: {
     parameters: {
-      query?: {
-        /** @description The roster entry this tab acts as (#3479). */
-        entry_id?: number;
-      };
+      query?: never;
       header?: never;
       path?: never;
       cookie?: never;

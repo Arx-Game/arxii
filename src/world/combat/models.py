@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     from world.combat.handlers import EncounterCombatHandler
     from world.combat.types import MovementProfile
     from world.companions.models import CompanionOrder
+    from world.magic.models import Kindling
 
 from world.checks.constants import CRITICAL_SUCCESS_TIER_MIN_LEVEL, ModifierSize
 from world.checks.models import OutcomeTierAward
@@ -332,6 +333,14 @@ class CombatEncounter(AbstractRound):
     def clashes_cached(self) -> list["Clash"]:
         """This encounter's ACTIVE clashes."""
         return list(clash_payload_queryset().filter(encounter=self))
+
+    @PrunedCachedProperty
+    def cached_kindlings(self) -> list["Kindling"]:
+        """The Rally, GM and moment kindlings of this fight, on everyone in it (#5642). Cleared
+        by any ``Kindling`` save or delete, and by a rollback that takes one back."""
+        from world.magic.models.kindling import read_kindlings_of  # noqa: PLC0415
+
+        return read_kindlings_of(self)
 
     @PrunedCachedProperty
     def engagement_locks_cached(self) -> list["EngagementLock"]:
@@ -1731,6 +1740,13 @@ class CombatParticipant(PopsParentRowsMixin, EncounterPayloadRowMixin, SharedMem
             return f"{self.character_sheet} ({self.covenant_role.name})"
         return f"{self.character_sheet}"
 
+    @PrunedCachedProperty
+    def cached_declared_actions(self) -> list["CombatRoundAction"]:
+        """What this fighter declared, across every round (#5642). The reader picks the round,
+        so the list outlives a round's end. Cleared by any ``CombatRoundAction`` save or
+        delete (``PopsParentRowsMixin``)."""
+        return list(self.round_actions.select_related("focused_opponent_target"))
+
 
 class VowAddedEffectFiring(SharedMemoryModel):
     """One combat firing of a limited-frequency ``VowAddedEffect`` (#4581).
@@ -1768,7 +1784,9 @@ class VowAddedEffectFiring(SharedMemoryModel):
         return f"{self.participant} fired effect {self.effect_id} in round {self.round_number}"
 
 
-class CombatRoundAction(RelatedCacheClearingMixin, CommittingDeclaration, SharedMemoryModel):
+class CombatRoundAction(
+    PopsParentRowsMixin, RelatedCacheClearingMixin, CommittingDeclaration, SharedMemoryModel
+):
     """A PC's declared actions for a round.
 
     ``related_cache_fields = ["interaction"]`` is the PRIMARY invalidation for
@@ -1778,6 +1796,11 @@ class CombatRoundAction(RelatedCacheClearingMixin, CommittingDeclaration, Shared
     too many to mutate individually (#3816 Decision 5), so every save routes
     through ``RelatedCacheClearingMixin`` instead.
     """
+
+    # The participant's ``cached_declared_actions`` list (#5642).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("participant", "cached_declared_actions")
+    ]
 
     related_cache_fields: ClassVar[list[str]] = ["interaction"]
     #: Interaction.cached_round_actions filters solely via the interaction FK

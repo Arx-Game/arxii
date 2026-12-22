@@ -7,6 +7,13 @@ it for this fight or scene (a live ``Kindling``; a moment, #5614, is written by
 never stored, the way vow perk situations are. Code compares only a strength's ``rank``; the
 word players read is the ``KindledStrengthTier.name`` staff wrote.
 
+Every read here comes from a list or a row kept in memory by its owner (the sheet's threads
+and resonances, a character's condition rows, a fight's roster, a scene's ``cached_kindlings``)
+and dropped by whatever writes it. So asking again costs no query, and the answer is always
+the current one: nothing here is remembered on its own and nothing needs clearing (#5642). A
+new finder keeps to that. The one exception is a row on a vow perk situation that is not one
+of the nine below: its covenants evaluator reads the database, as it does for a perk.
+
 Each row runs through the covenants ``SituationCheck``, so every vow situation works as a
 kindling row unchanged. The nine kindling situations (``THREAD_ANCHOR_PRESENT``,
 ``OWN_FEELING``, ``SHARED_FEELING``, ``TARGET_IN_STATE_THEY_CAUSED``, ``SOMEONE_IN_TROUBLE``,
@@ -33,10 +40,10 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, cast
 
-from django.db.models import F, FloatField
-from django.db.models.expressions import ExpressionWrapper
+from django.db.models import prefetch_related_objects
 
 from actions.constants import ActionCategory
+from evennia_extensions.cached_property import fill_cold_lists
 from world.checks.outcome_tiers import nearest_tier_row
 from world.covenants.perks.constants import MOMENT_KINDLED_BY, Situation
 from world.covenants.perks.context import SituationContext, SituationParams
@@ -71,6 +78,8 @@ from world.traits.constants import TraitType
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
+    from evennia.objects.models import ObjectDB
+
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckType
     from world.checks.types import ExtraTraitTerm
@@ -80,6 +89,7 @@ if TYPE_CHECKING:
     from world.magic.types.resonance_checks import GainBonus
     from world.missions.models import MissionInstance
     from world.scenes.models import Scene
+    from world.societies.models import Organization
     from world.traits.models import CheckOutcome, Trait
 
 #: The act kinds that feed a thread anchor: an act aimed at the person.
@@ -142,6 +152,14 @@ class _Presence:
     in_fight: bool
 
 
+def _body(object_id: int) -> ObjectDB:
+    """The game object with this id. A character's sheet id is its object's id, and everyone
+    a finder asks about is here, so the identity map already holds them."""
+    from evennia.objects.models import ObjectDB  # noqa: PLC0415
+
+    return ObjectDB.objects.get(pk=object_id)
+
+
 def _presence(ctx: SituationContext) -> _Presence:
     """The holder's room contents plus, in a fight, its active roster and its opponents.
 
@@ -150,7 +168,6 @@ def _presence(ctx: SituationContext) -> _Presence:
     and, for a story NPC, by its persona's sheet id.
     """
     from world.combat.constants import OpponentStatus, ParticipantStatus  # noqa: PLC0415
-    from world.combat.models import CombatOpponent, CombatParticipant  # noqa: PLC0415
     from world.conditions.services import concealed_from  # noqa: PLC0415
     from world.covenants.perks.evaluators import _resolution_participant  # noqa: PLC0415
 
@@ -165,14 +182,17 @@ def _presence(ctx: SituationContext) -> _Presence:
     opponents: set[int] = set()
     if participant is not None:
         everyone.update(
-            CombatParticipant.objects.filter(
-                encounter_id=participant.encounter_id, status=ParticipantStatus.ACTIVE
-            ).values_list("character_sheet_id", flat=True)
+            row.character_sheet_id
+            for row in participant.encounter.participants_cached
+            if row.status == ParticipantStatus.ACTIVE
         )
-        for objectdb_id, persona_sheet_id in CombatOpponent.objects.filter(
-            encounter_id=participant.encounter_id, status=OpponentStatus.ACTIVE
-        ).values_list("objectdb_id", "persona__character_sheet_id"):
-            opponents.update(i for i in (objectdb_id, persona_sheet_id) if i is not None)
+        for opponent in participant.encounter.opponents_cached:
+            if opponent.status != OpponentStatus.ACTIVE:
+                continue
+            if opponent.objectdb_id is not None:
+                opponents.add(opponent.objectdb_id)
+            if opponent.persona is not None:
+                opponents.add(opponent.persona.character_sheet_id)
         everyone.update(opponents)
     return _Presence(
         everyone=frozenset(everyone),
@@ -198,9 +218,9 @@ def shown_names(
     the map.
     """
     from world.scenes.persona_display import build_persona_display_map  # noqa: PLC0415
-    from world.scenes.services import personas_for_sheets  # noqa: PLC0415
+    from world.scenes.services import worn_faces  # noqa: PLC0415
 
-    personas = personas_for_sheets(sheet_ids)
+    personas = worn_faces(sheet_ids)
     if not personas:
         return {}
     display = build_persona_display_map(personas.values(), viewer_sheet=viewer, is_staff=is_staff)
@@ -225,21 +245,15 @@ def thread_anchor_evidence(
     act = ctx.act
     if act is not None and (act.kind not in _ANCHOR_FEEDING_ACTS or act.target is None):
         return []
-    threads = list(
-        Thread.objects.filter(
-            owner=ctx.holder,
-            retired_at__isnull=True,
-            target_kind__in=(
-                TargetKind.RELATIONSHIP_TRACK,
-                TargetKind.RELATIONSHIP_CAPSTONE,
-                TargetKind.ORGANIZATION,
-            ),
-        ).select_related(
-            "target_relationship__target",
-            "target_capstone__relationship__target",
-            "target_organization",
-        )
-    )
+    character = ctx.holder.character
+    if character is None:
+        return []
+    threads = [
+        thread
+        for thread in character.threads.all()
+        if thread.target_kind in _PERSON_THREAD_KINDS
+        or thread.target_kind == TargetKind.ORGANIZATION
+    ]
     if not threads:
         return []
     presence = presence or _presence(ctx)
@@ -270,7 +284,7 @@ def _anchor_hit(
         organization = thread.target_organization
         if organization is None:
             return None
-        members = _member_sheet_ids(organization.pk, pool)
+        members = _member_sheet_ids(organization, pool)
         if not members or (aimed_at is not None and aimed_at not in members):
             return None
         return None, organization.name, 0
@@ -299,18 +313,12 @@ def _anchor_reason(name: str, enemies_only: bool) -> str:
     return f"{name} stands against you here" if enemies_only else f"{name} is here"
 
 
-def _member_sheet_ids(organization_id: int, pool: frozenset[int]) -> frozenset[int]:
-    """Sheet ids among ``pool`` of the organization's active members."""
-    from world.societies.models import OrganizationMembership  # noqa: PLC0415
-
-    return frozenset(
-        OrganizationMembership.objects.filter(
-            organization_id=organization_id,
-            left_at__isnull=True,
-            exiled_at__isnull=True,
-            persona__character_sheet_id__in=pool,
-        ).values_list("persona__character_sheet_id", flat=True)
-    )
+def _member_sheet_ids(organization: Organization, pool: frozenset[int]) -> frozenset[int]:
+    """Sheet ids among ``pool`` of the organization's active members, whatever face joined."""
+    return pool & {
+        membership.persona.character_sheet_id
+        for membership in organization.cached_active_memberships
+    }
 
 
 def _feeling_instances(
@@ -323,22 +331,19 @@ def _feeling_instances(
     drops conditions whose template is hidden from others (``is_visible_to_others``), for
     reads of other people's conditions.
     """
-    from world.conditions.models import ConditionInstance  # noqa: PLC0415
-    from world.covenants.perks.evaluators import _carries_property_q  # noqa: PLC0415
+    from world.mechanics.property_reader import conditions_listing  # noqa: PLC0415
 
     if params.condition_property is None:
         return []
-    instances = (
-        ConditionInstance.objects.filter(
-            _carries_property_q(params.condition_property), target_id__in=list(object_ids)
-        )
-        .select_related("condition", "current_stage", "target")
-        .distinct()
-    )
     floor = params.count_threshold or 0
-    if visible_only:
-        instances = instances.filter(condition__is_visible_to_others=True)
-    return [i for i in instances if i.effective_severity >= floor]
+    bodies = [_body(object_id) for object_id in sorted(object_ids)]
+    return [
+        instance
+        for instance in conditions_listing(bodies, params.condition_property)
+        if instance.resolved_at is None
+        and instance.effective_severity >= floor
+        and (instance.condition.is_visible_to_others or not visible_only)
+    ]
 
 
 def declarations_into(
@@ -350,8 +355,8 @@ def declarations_into(
     condition, and it was written at or after the instance began (an older one belongs to a
     feeling that ended with an earlier scene). An instance she never declared into, such as one
     a GM laid, is left out. The declarations are read in one query. This is the one rule for
-    "this feeling is hers"; her cached feeling handler (``character.feelings``) keeps the
-    answer, and the kindled panel's reason line reads it here.
+    "this feeling is hers"; her feeling handler (``character.feelings``) keeps the answer, and
+    every other reader asks the handler.
     """
     from world.magic.models import MoodDeclaration  # noqa: PLC0415
 
@@ -386,16 +391,16 @@ def declarations_into(
 def _feeling_reasons(sheet: CharacterSheet, instances: list[ConditionInstance]) -> dict[int, str]:
     """Instance id -> the line a player reads for a feeling condition she carries (#5614).
 
-    Her word and her latest reason when she declared into the instance (``declarations_into``).
-    Else the condition's name and the note its giver wrote (``source_description``, a GM's). An
-    instance with neither is left out.
+    Her word and her latest reason when she declared into the instance (her feeling handler
+    keeps both). Else the condition's name and the note its giver wrote
+    (``source_description``, a GM's). An instance with neither is left out.
     """
-    declared = declarations_into(sheet.pk, instances)
+    named = sheet.character.feelings.named()
     reasons: dict[int, str] = {}
     for instance in instances:
-        written = declared.get(instance.pk)
-        if written is not None:
-            reasons[instance.pk] = f"{written.mood.name}: {written.reason}"
+        word, reason = named.get(instance.pk, ("", ""))
+        if reason:
+            reasons[instance.pk] = f"{word}: {reason}"
         elif instance.source_description:
             reasons[instance.pk] = f"{instance.condition.name}: {instance.source_description}"
     return reasons
@@ -469,7 +474,9 @@ def target_in_state_evidence(
     ]
     if not caused:
         return []
-    name = shown_names(ctx.holder, [bearer_id]).get(bearer_id) or caused[0].target.db_key
+    body = _body(bearer_id)
+    names = shown_names(ctx.holder, [bearer_id]) if body.character_sheet is not None else {}
+    name = names.get(bearer_id) or body.db_key
     return [
         KindlingEvidence(
             reason=f"You left {name} in the grip of {instance.condition.name}",
@@ -499,21 +506,39 @@ def someone_in_trouble_evidence(
 
 
 def _in_trouble_ids(ctx: SituationContext, others: frozenset[int]) -> frozenset[int]:
-    """The sheet ids among ``others`` who are in peril, badly hurt or held (three queries)."""
+    """The sheet ids among ``others`` who are in peril, badly hurt or held."""
+    hurt = frozenset(
+        sheet_id
+        for sheet_id, (health, max_health) in _health_of(others).items()
+        if max_health > 0 and health < max_health * _BADLY_HURT_FRACTION
+    )
+    return hurt | _in_peril(others) | _held(ctx, others)
+
+
+def _health_of(object_ids: Iterable[int]) -> dict[int, tuple[int, int]]:
+    """Sheet id -> ``(health, maximum health)`` for each of the objects that has both a sheet
+    and vitals. Both are read for all of them at once the first time, then from the rows."""
     from world.vitals.models import CharacterVitals  # noqa: PLC0415
 
-    hurt = CharacterVitals.objects.filter(character_sheet_id__in=others, max_health__gt=0).filter(
-        health__lt=ExpressionWrapper(F("max_health") * _BADLY_HURT_FRACTION, FloatField())
+    bodies = [_body(object_id) for object_id in object_ids]
+    prefetch_related_objects(bodies, "sheet_data")
+    sheets = [sheet for body in bodies if (sheet := body.character_sheet) is not None]
+    fill_cold_lists(
+        sheets,
+        "cached_vitals",
+        lambda ids: (
+            (row.character_sheet_id, row)
+            for row in CharacterVitals.objects.filter(character_sheet_id__in=ids)
+        ),
     )
-    return (
-        frozenset(hurt.values_list("character_sheet_id", flat=True))
-        | _in_peril(others)
-        | _held(ctx, others)
-    )
+    return {
+        sheet.pk: (vitals.health, vitals.max_health)
+        for sheet in sheets
+        for vitals in sheet.cached_vitals
+    }
 
 
 def _in_peril(others: frozenset[int]) -> frozenset[int]:
-    from world.conditions.models import ConditionInstance  # noqa: PLC0415
     from world.vitals.peril_designations import (  # noqa: PLC0415
         bleed_out_condition_id,
         plummeting_condition_id,
@@ -525,12 +550,12 @@ def _in_peril(others: frozenset[int]) -> frozenset[int]:
     if not condition_ids:
         return frozenset()
     return frozenset(
-        ConditionInstance.objects.filter(
-            condition_id__in=condition_ids,
-            target_id__in=others,
-            resolved_at__isnull=True,
-            is_suppressed=False,
-        ).values_list("target_id", flat=True)
+        object_id
+        for object_id in others
+        if any(
+            row.condition_id in condition_ids and row.resolved_at is None
+            for row in _body(object_id).conditions.current()
+        )
     )
 
 
@@ -542,21 +567,18 @@ def _held(ctx: SituationContext, others: frozenset[int]) -> frozenset[int]:
     is helping them break free, not held.
     """
     from world.combat.constants import ClashFlavor, ClashStatus, LockPcRole  # noqa: PLC0415
-    from world.combat.models import Clash  # noqa: PLC0415
     from world.covenants.perks.evaluators import _resolution_participant  # noqa: PLC0415
 
     participant = _resolution_participant(ctx.resolution)
     if participant is None:
         return frozenset()
-    return frozenset(
-        Clash.objects.filter(
-            encounter_id=participant.encounter_id,
-            flavor=ClashFlavor.LOCK,
-            lock_pc_role=LockPcRole.ESCAPING,
-            status=ClashStatus.ACTIVE,
-            initiator_id__in=others,
-        ).values_list("initiator_id", flat=True)
-    )
+    return others & {
+        clash.initiator_id
+        for clash in participant.encounter.clashes_cached
+        if clash.flavor == ClashFlavor.LOCK
+        and clash.lock_pc_role == LockPcRole.ESCAPING
+        and clash.status == ClashStatus.ACTIVE
+    }
 
 
 def thread_tie_in_danger_evidence(
@@ -592,15 +614,12 @@ def thread_tie_in_danger_evidence(
     ]
     if not hits:
         return []
-    from world.roster.services.npc_lending import current_player_ids  # noqa: PLC0415
+    from world.roster.services.npc_lending import played_by_one_account  # noqa: PLC0415
 
-    people = frozenset(sheet_id for _, sheet_id, _ in hits)
-    players = current_player_ids({ctx.holder.pk, *people})
-    holder_player = players[ctx.holder.pk]
     people = frozenset(
         sheet_id
-        for sheet_id in people
-        if holder_player is None or players[sheet_id] != holder_player
+        for sheet_id in {sheet_id for _, sheet_id, _ in hits}
+        if not played_by_one_account(ctx.holder, _body(sheet_id).sheet_data)
     )
     in_danger = _in_trouble_ids(ctx, people) if people else frozenset()
     return [
@@ -632,9 +651,6 @@ def covenant_in_bad_shape_evidence(
     aggregate health of covenant members present is below a threshold), that should be another
     situation and can kindle the resonance of your covenant thread".
     """
-    from world.covenants.models import CharacterCovenantRole  # noqa: PLC0415
-    from world.vitals.models import CharacterVitals  # noqa: PLC0415
-
     character = ctx.holder.character
     if character is None or params.threshold_percent is None:
         return []
@@ -646,32 +662,22 @@ def covenant_in_bad_shape_evidence(
     }
     if not role_threads:
         return []
-    held_roles = dict(
-        CharacterCovenantRole.objects.filter(
-            character_sheet=ctx.holder, left_at__isnull=True
-        ).values_list("covenant_id", "covenant_role_id")
-    )
-    covenants = {c: r for c, r in held_roles.items() if r in role_threads}
-    if not covenants:
+    held = [
+        membership
+        for membership in character.covenant_roles.active_memberships
+        if membership.covenant_role_id in role_threads
+    ]
+    if not held:
         return []
+    covenants = {membership.covenant_id: membership.covenant_role_id for membership in held}
     here = (presence or _presence(ctx)).everyone
-    members = list(
-        CharacterCovenantRole.objects.filter(
-            covenant_id__in=covenants, left_at__isnull=True, character_sheet_id__in=here
-        ).values_list("covenant_id", "character_sheet_id")
-    )
-    vitals = {
-        sheet_id: (health, max_health)
-        for sheet_id, health, max_health in CharacterVitals.objects.filter(
-            character_sheet_id__in={sheet_id for _, sheet_id in members}
-        ).values_list("character_sheet_id", "health", "max_health")
-    }
-    totals: dict[int, list[int]] = {}
-    for covenant_id, sheet_id in members:
-        if sheet_id in vitals:
-            total = totals.setdefault(covenant_id, [0, 0])
-            total[0] += vitals[sheet_id][0]
-            total[1] += vitals[sheet_id][1]
+    totals: dict[int, tuple[int, int]] = {}
+    for membership in held:
+        members = {
+            row.character_sheet_id for row in membership.covenant.member_roster.active_memberships
+        }
+        health = _health_of(members & here).values()
+        totals[membership.covenant_id] = (sum(h for h, _ in health), sum(m for _, m in health))
     return [
         KindlingEvidence(
             reason="The covenant members here are in bad shape together.",
@@ -694,9 +700,9 @@ def mission_theme_evidence(
         return []
     if ctx.act is not None:
         option = ctx.act.mission_option
-        carries = option is not None and option.themes.filter(pk=theme.pk).exists()
+        carries = option is not None and theme in option.cached_themes
     else:
-        carries = ctx.mission.template.themes.filter(pk=theme.pk).exists()
+        carries = theme in ctx.mission.template.cached_themes
     return [KindlingEvidence(reason=theme.player_text or theme.name)] if carries else []
 
 
@@ -799,7 +805,8 @@ def _row_contribution(
     scored = [(rank, item) for rank, item in scored if rank in by_rank]
     if not scored:
         return None
-    scored.sort(key=lambda pair: -pair[0])
+    # Equal reasons go by name: the rows behind them come in whatever order the database gives.
+    scored.sort(key=lambda pair: (-pair[0], pair[1].reason))
     reasons = (row.reason_text,) if row.reason_text else tuple(item.reason for _, item in scored)
     return _Contribution(
         rank=scored[0][0],
@@ -865,32 +872,23 @@ class _Evaluation:
 
 def _live_kindlings(sheet: CharacterSheet) -> list[Kindling]:
     """Rally, GM and moment kindlings for the sheet's active fight or its active scene."""
-    from django.db.models import Q  # noqa: PLC0415
-
-    from world.combat.constants import ParticipantStatus  # noqa: PLC0415
-    from world.combat.models import CombatParticipant  # noqa: PLC0415
-    from world.magic.services.kindling_moments import read_uncached  # noqa: PLC0415
     from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
-    encounter_ids = list(
-        CombatParticipant.objects.filter(
-            character_sheet=sheet,
-            status=ParticipantStatus.ACTIVE,
-            encounter__completed_at__isnull=True,
-        ).values_list("encounter_id", flat=True)
-    )
+    owners: list[CombatEncounter | Scene] = [
+        row.encounter
+        for row in sheet.cached_combat_participations
+        if row.encounter.completed_at is None
+    ]
     character = sheet.character
     scene = get_active_scene(character.location) if character is not None else None
-    if not encounter_ids and scene is None:
-        return []
-    live = Q(encounter_id__in=encounter_ids)
     if scene is not None:
-        live |= Q(scene_id=scene.pk)
-    return read_uncached(
-        Kindling.objects.filter(character_sheet=sheet)
-        .filter(live)
-        .select_related("kindled_by", "resonance", "situation_row")
-    )
+        owners.append(scene)
+    return [
+        kindling
+        for owner in owners
+        for kindling in owner.cached_kindlings
+        if kindling.character_sheet_id == sheet.pk
+    ]
 
 
 def _live_reason(kindling: Kindling, viewer: CharacterSheet) -> str:
@@ -912,17 +910,36 @@ def _live_reason(kindling: Kindling, viewer: CharacterSheet) -> str:
 # --- Public API -----------------------------------------------------------------------
 
 
+def _in_model_order(resonances: Iterable[Resonance]) -> list[Resonance]:
+    """The resonances in their model's own order: affinity, then name."""
+    return sorted(resonances, key=lambda resonance: (resonance.affinity.name, resonance.name))
+
+
+def _held_resonances(sheet: CharacterSheet) -> list[Resonance]:
+    """The resonances the sheet has a ``CharacterResonance`` row for."""
+    return _in_model_order(held.resonance for held in sheet.cached_resonances)
+
+
+def _active_situations() -> list[KindlingSituation]:
+    """Every active kindling row, in the model's own order. The table is kept whole."""
+    rows = KindlingSituation.objects.cached_all(
+        "condition_property", "mission_theme", "resonance__affinity"
+    )
+    return sorted(
+        (row for row in rows if row.is_active), key=lambda row: (row.display_order, row.pk)
+    )
+
+
 def _named_unheld_resonances(held_ids: set[int]) -> list[Resonance]:
     """Each Celestial or Abyssal resonance an active row names directly that she does not hold.
 
     Never a Primal one: Primal is what she feels, so it kindles only for its holder (#5327).
     """
-    return list(
-        Resonance.objects.filter(kindling_situations__is_active=True)
-        .exclude(pk__in=held_ids)
-        .exclude(affinity__name=AFFINITY_PRIMAL)
-        .select_related("affinity", "feeling")
-        .distinct()
+    named = {row.resonance for row in _active_situations() if row.resonance is not None}
+    return _in_model_order(
+        resonance
+        for resonance in named
+        if resonance.pk not in held_ids and resonance.affinity.name != AFFINITY_PRIMAL
     )
 
 
@@ -955,11 +972,7 @@ def kindled_resonances(
     so it feeds held resonances only. Only the earn path and the mission preview ask for
     this; the panel and the casts read held resonances only.
     """
-    resonances = list(
-        Resonance.objects.filter(character_resonances__character_sheet=sheet).select_related(
-            "affinity", "feeling"
-        )
-    )
+    resonances = _held_resonances(sheet)
     unheld_ids: frozenset[int] = frozenset()
     if include_named_unheld:
         named = _named_unheld_resonances({resonance.pk for resonance in resonances})
@@ -990,13 +1003,15 @@ class KindlingContext:
 def active_mission_for(sheet: CharacterSheet) -> MissionInstance | None:
     """The newest ACTIVE ``MissionInstance`` the sheet takes part in, or None."""
     from world.missions.constants import MissionStatus  # noqa: PLC0415
-    from world.missions.models import MissionInstance  # noqa: PLC0415
 
-    return (
-        MissionInstance.objects.filter(status=MissionStatus.ACTIVE, participants__character=sheet)
-        .select_related("template")
-        .order_by("-pk")
-        .first()
+    return max(
+        (
+            row.instance
+            for row in sheet.cached_mission_participations
+            if row.instance.status == MissionStatus.ACTIVE
+        ),
+        key=lambda instance: instance.pk,
+        default=None,
     )
 
 
@@ -1116,11 +1131,7 @@ def kindled_resonances_for_acts(
 ) -> list[list[KindledResonance]]:
     """``kindled_resonances`` once per act, reading the strengths, rows and Rally and GM
     kindlings once for all of them (a beat with many options asks this once)."""
-    resonances = list(
-        Resonance.objects.filter(character_resonances__character_sheet=sheet).select_related(
-            "affinity", "feeling"
-        )
-    )
+    resonances = _held_resonances(sheet)
     unheld_ids: frozenset[int] = frozenset()
     if include_named_unheld:
         named = _named_unheld_resonances({resonance.pk for resonance in resonances})
@@ -1140,21 +1151,19 @@ def _evaluate_acts(  # noqa: PLR0913 - the shared reads plus which resonances ar
     mission: MissionInstance | None,
     direct_only: frozenset[int] = frozenset(),
 ) -> list[list[KindledResonance]]:
-    from django.db.models import Q  # noqa: PLC0415
-
     if not resonances:
         return [[] for _ in acts]
-    tiers = list(KindledStrengthTier.objects.all())
+    tiers = sorted(KindledStrengthTier.objects.cached_all(), key=lambda tier: tier.rank)
     by_rank = {tier.rank: tier for tier in tiers}
-    rows = list(
-        KindlingSituation.objects.filter(is_active=True)
-        .filter(
-            Q(resonance__in=resonances)
-            | Q(for_affinity_id__in={r.affinity_id for r in resonances})
-            | Q(situation__in=THREAD_KINDLING_SITUATIONS)
-        )
-        .select_related("condition_property", "mission_theme", "affinity")
-    )
+    wanted = {resonance.pk for resonance in resonances}
+    affinities = {resonance.affinity_id for resonance in resonances}
+    rows = [
+        row
+        for row in _active_situations()
+        if row.resonance_id in wanted
+        or row.for_affinity_id in affinities
+        or row.situation in THREAD_KINDLING_SITUATIONS
+    ]
     live = _live_kindlings(sheet)
     # Who is here does not depend on the act, so it is read once for all of them.
     presence = (
@@ -1419,12 +1428,8 @@ def kindle_by_gm(  # noqa: PLR0913 - the row's four parts, who set it, and how
     sheets = list(sheets)
     stored = {
         row.character_sheet_id: row
-        for row in Kindling.objects.filter(
-            character_sheet__in=sheets,
-            resonance=resonance,
-            scene=scene,
-            source=KindlingSource.GM,
-        )
+        for row in scene.cached_kindlings
+        if row.resonance_id == resonance.pk and row.source == KindlingSource.GM
     }
     for sheet in sheets:
         existing = stored.get(sheet.pk)

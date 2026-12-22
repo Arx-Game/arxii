@@ -13,20 +13,15 @@
 
 import { useEffect, useRef } from 'react';
 import { cn } from '@/lib/utils';
-import { kindledLabel, kindledWord } from '@/magic/kindled';
 import { useKindledResonances } from '@/magic/queries';
 import type { Impulse, KindledResonance } from '@/magic/types';
+import { KindledChip } from './KindledChip';
 
 interface Props {
   /** CharacterSheet pk (shared with the character ObjectDB pk) of the acting character. */
   characterSheetId: number;
   /** A value that changes when the situation moves (the combat round); re-reads on change. */
   refreshKey?: number | null;
-}
-
-/** "Blazing" when a situation kindles it (a strength word is always sent), else "Not kindled". */
-function stateLabel(row: KindledResonance): string {
-  return row.strength_name ? kindledWord(row.strength_name) : 'Not kindled';
 }
 
 function ResonanceRow({ row }: { row: KindledResonance }) {
@@ -43,24 +38,19 @@ function ResonanceRow({ row }: { row: KindledResonance }) {
           <span className="text-sm font-medium">{row.name}</span>{' '}
           <span className="text-xs text-muted-foreground">{row.affinity_name}</span>
         </span>
-        <span
-          className={cn(
-            'text-xs',
-            row.kindled
-              ? 'inline-flex items-center gap-1.5 rounded-full bg-orange-100 px-2 py-px font-semibold text-orange-700 dark:bg-orange-950 dark:text-orange-300'
-              : 'text-muted-foreground'
-          )}
-          data-testid={`kindled-resonance-state-${row.id}`}
-          aria-label={row.strength_name ? kindledLabel(row.strength_name) : undefined}
-        >
-          {row.kindled && (
-            <span
-              aria-hidden="true"
-              className="size-[7px] rounded-full bg-orange-600 dark:bg-orange-400"
-            />
-          )}
-          {stateLabel(row)}
-        </span>
+        {row.strength_name ? (
+          <KindledChip
+            strength={row.strength_name}
+            data-testid={`kindled-resonance-state-${row.id}`}
+          />
+        ) : (
+          <span
+            className="text-xs text-muted-foreground"
+            data-testid={`kindled-resonance-state-${row.id}`}
+          >
+            Not kindled
+          </span>
+        )}
       </div>
       {row.waiting_trickle > 0 && (
         <p className="text-xs font-medium" data-testid={`kindled-resonance-trickle-${row.id}`}>

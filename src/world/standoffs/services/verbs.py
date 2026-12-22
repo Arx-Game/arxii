@@ -735,7 +735,7 @@ def _selection_hint(group: StandoffGroup, sheet: CharacterSheet) -> str:
 
 @flush_cache_on_error(lambda participant, *_, **__: participant.encounter)
 @transaction.atomic
-def standoff_press(  # noqa: C901
+def standoff_press(
     participant: CombatParticipant,
     group: StandoffGroup,
     approach: StandoffApproach,
@@ -786,23 +786,19 @@ def standoff_press(  # noqa: C901
     if not movement.allowed:
         msg = "The press is no longer available."
         raise ValueError(msg)
-    # A gesture or a display is not words (#4373).
-    message = "Your words do not move them." if approach.is_verbal else "It does not move them."
-    morale_line = ""
-    if meter_keys.APPROACH in movement.effects:
-        _lay_approach_conditions(approach, members, sheet)
-        display_line = (
-            None
-            if use is None or technique is None
-            else _display_morale_line(encounter, sheet, technique, use, tier, members)
-        )
-        morale_line = display_line or ""
-        if approach.damages_morale and display_line is None:
-            morale_line = _press_morale_damage(group, sheet, members, tier)
-        message = _press_terms_message(group, hits)
-    elif meter_keys.EMBOLDEN in movement.effects:
-        _embolden_on_botch(group, config)
-        message = "It goes badly; they grow bolder."
+    message, morale_line = _press_effects(
+        movement.effects,
+        encounter,
+        group,
+        sheet,
+        approach,
+        technique,
+        use,
+        tier,
+        members,
+        hits,
+        config,
+    )
     refused = meter_keys.REFUSAL in movement.effects
     if refused:
         message += " They refuse your offer."
@@ -815,17 +811,8 @@ def standoff_press(  # noqa: C901
         after_action=True,
     )
     group.refresh_from_db()
-    if not fight_started and group.state in LIVE_GROUP_STATES:
-        bar = project(group, STANDOFF, group.progress)
-        message += f" {bar['lower_label']} {bar['value']} {bar['upper_label']}."
-        if (
-            meter_keys.AGREEMENT in movement.effects
-            and result.outcome is not None
-            and group.progress == bar["high"]
-        ):
-            group.winning_outcome = result.outcome
-            group.save(update_fields=["winning_outcome"])
-            message += " " + _selection_hint(group, sheet)
+    if not fight_started:
+        message += _press_progress_line(group, sheet, movement.effects, result.outcome)
     return StandoffActionResult(
         success=tier >= 1,
         message=f"{_word(tier)}. {message}",
@@ -837,6 +824,60 @@ def standoff_press(  # noqa: C901
         check_result=result,
         check_breakdown=press_breakdown,
     )
+
+
+def _press_progress_line(
+    group: StandoffGroup,
+    sheet: CharacterSheet,
+    effects: tuple[str, ...],
+    outcome: CheckOutcome | None,
+) -> str:
+    message = ""
+    if group.state in LIVE_GROUP_STATES:
+        bar = project(group, STANDOFF, group.progress)
+        message = f" {bar['lower_label']} {bar['value']} {bar['upper_label']}."
+        if (
+            meter_keys.AGREEMENT in effects
+            and outcome is not None
+            and group.progress == bar["high"]
+        ):
+            group.winning_outcome = outcome
+            group.save(update_fields=["winning_outcome"])
+            message += " " + _selection_hint(group, sheet)
+    return message
+
+
+def _press_effects(  # noqa: PLR0913
+    effects: tuple[str, ...],
+    encounter: CombatEncounter,
+    group: StandoffGroup,
+    sheet: CharacterSheet,
+    approach: StandoffApproach,
+    technique: Technique | None,
+    use: TechniqueUseResult | None,
+    tier: int,
+    members: list[CombatOpponent],
+    hits: list[tuple[GroupDrive, DriveHit]],
+    config: StandoffConfig,
+) -> tuple[str, str]:
+    # A gesture or a display is not words (#4373).
+    message = "Your words do not move them." if approach.is_verbal else "It does not move them."
+    morale_line = ""
+    if meter_keys.APPROACH in effects:
+        _lay_approach_conditions(approach, members, sheet)
+        display_line = (
+            None
+            if use is None or technique is None
+            else _display_morale_line(encounter, sheet, technique, use, tier, members)
+        )
+        morale_line = display_line or ""
+        if approach.damages_morale and display_line is None:
+            morale_line = _press_morale_damage(group, sheet, members, tier)
+        message = _press_terms_message(group, hits)
+    elif meter_keys.EMBOLDEN in effects:
+        _embolden_on_botch(group, config)
+        message = "It goes badly; they grow bolder."
+    return message, morale_line
 
 
 def _morale_shift_line(

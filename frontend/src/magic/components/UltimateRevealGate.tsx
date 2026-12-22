@@ -112,10 +112,7 @@ export function UltimateRevealGate({
             if (!next) choose.reset();
           }}
           onChoose={(choiceKey) => {
-            choose.mutate(
-              { character_sheet_id: characterSheetId, choice_key: choiceKey },
-              { onSuccess: (r) => setChosen(r) }
-            );
+            choose.mutate({ choice_key: choiceKey }, { onSuccess: (r) => setChosen(r) });
           }}
           isPending={choose.isPending}
           errorMessage={

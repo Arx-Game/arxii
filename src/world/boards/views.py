@@ -9,6 +9,8 @@ board).
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from django.db.models import Q, QuerySet
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import mixins, viewsets
@@ -17,6 +19,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from web.api.mixins import ActingPersonaMixin
 from world.boards.filters import BoardFilterSet, BoardPostFilterSet
 from world.boards.models import Board, BoardPost
 from world.boards.serializers import BoardPostSerializer, BoardSerializer
@@ -24,7 +27,9 @@ from world.boards.services import (
     exclude_blocked_and_muted_board_authors,
     visible_posts_for_board,
 )
-from world.tasking.permissions import active_persona_for_request
+
+if TYPE_CHECKING:
+    from world.scenes.models import Persona
 
 
 class BoardPagination(PageNumberPagination):
@@ -33,10 +38,9 @@ class BoardPagination(PageNumberPagination):
     max_page_size = 50
 
 
-def _visible_board_ids(request: Request) -> QuerySet[int] | list[int]:
-    """Board ids the requesting account may read: every LOCATION board, plus
-    ORG boards for organizations the requester's active persona belongs to."""
-    persona = active_persona_for_request(request)
+def _visible_board_ids(persona: Persona | None) -> QuerySet[int] | list[int]:
+    """Board ids the acting persona may read: every LOCATION board, plus
+    ORG boards for organizations that persona belongs to."""
     location_boards = Q(room_profile__isnull=False)
     if persona is None:
         return Board.objects.filter(location_boards).values_list("pk", flat=True)
@@ -52,7 +56,7 @@ def _visible_board_ids(request: Request) -> QuerySet[int] | list[int]:
     return Board.objects.filter(location_boards | org_boards).values_list("pk", flat=True)
 
 
-class BoardViewSet(viewsets.ReadOnlyModelViewSet):
+class BoardViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
     """Read-only board metadata: list/retrieve.
 
     LOCATION boards are visible to everyone; ORG boards only to active members.
@@ -65,12 +69,17 @@ class BoardViewSet(viewsets.ReadOnlyModelViewSet):
     pagination_class = BoardPagination
 
     def get_queryset(self) -> QuerySet[Board]:
-        return Board.objects.filter(pk__in=_visible_board_ids(self.request)).select_related(
+        return Board.objects.filter(pk__in=_visible_board_ids(self.acting_persona)).select_related(
             "room_profile", "organization"
         )
 
 
-class BoardPostViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
+class BoardPostViewSet(
+    ActingPersonaMixin,
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    viewsets.GenericViewSet,
+):
     """Read-only board posts: list/retrieve. Writes dispatch through Actions."""
 
     serializer_class = BoardPostSerializer
@@ -82,7 +91,7 @@ class BoardPostViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewset
     def get_queryset(self) -> QuerySet[BoardPost]:
         return (
             BoardPost.objects.active()
-            .filter(board_id__in=_visible_board_ids(self.request))
+            .filter(board_id__in=_visible_board_ids(self.acting_persona))
             .select_related("board", "author_persona")
             .order_by("-created_at")
         )
@@ -99,7 +108,9 @@ class BoardPostViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewset
         # filtering the same base queryset.
         board_id = request.query_params.get("board")  # noqa: USE_FILTERSET
         if board_id is not None:
-            board = Board.objects.filter(pk=board_id, pk__in=_visible_board_ids(request)).first()
+            board = Board.objects.filter(
+                pk=board_id, pk__in=_visible_board_ids(self.acting_persona)
+            ).first()
             # A non-visible (or nonexistent) board resolves to an empty queryset —
             # flows through the same pagination path as every other list, rather
             # than short-circuiting to a bare list that breaks the paginated

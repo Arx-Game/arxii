@@ -319,7 +319,7 @@ class TreatConditionActionViewTests(TestCase):
 
         Builds a treatment requiring a bond and a Thread owned by the helper.
         get_treatment_candidates anchors the thread to the target via
-        _thread_anchors_to_character (patched True), so the candidate carries a
+        _thread_anchors_to_character (patched), so the candidate carries a
         real bond_thread. The POST body sends a DIFFERENT bond_thread_id — the
         client-supplied id MUST be ignored; the request uses the candidate's
         thread, proving provenance cannot be forged.
@@ -335,10 +335,11 @@ class TreatConditionActionViewTests(TestCase):
             requires_bond=True,
             scene_required=True,
         )
-        matched_thread = ThreadFactory(owner=self.helper_sheet)
-
         # A different thread's id in the POST body; the view must ignore it.
         decoy_thread = ThreadFactory(owner=self.helper_sheet)
+        matched_thread = ThreadFactory(owner=self.helper_sheet)
+        # Only this one is anchored to the patient: the lookup reads the threads in no set order.
+        mock_thread_anchors.side_effect = lambda thread, _sheet: thread.pk == matched_thread.pk
         payload = self._treat_payload(
             treatment_id=bond_treatment.pk,
             bond_thread_id=decoy_thread.pk,

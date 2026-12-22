@@ -543,7 +543,11 @@ ADR-0213 for the rationale.
   - `anchor_role_in(covenant)` — returns the **stored parent (anchor) role** for the active
     membership in `covenant`, ignoring sub-role resolution. Use this when the consumer must
     key on the thread's `target_covenant_role_id` or the raw membership row.
-  - `invalidate()` — clear the cached assignment list; called by mutator services.
+  - `invalidate()` — drop the kept rows, for a service that changed what they join to. The rows live on
+    `CharacterSheet.cached_covenant_role_rows` (a covenant's on `Covenant.cached_membership_rows`), and any
+    save or delete of a `CharacterCovenantRole` drops both lists by itself (#5642).
+    A role keeps its sub-roles on `CovenantRole.cached_sub_roles`, dropped by any save or delete of a sub-role,
+    so one that staff add counts at once for everyone who holds its parent.
 
 ## Key Services
 
@@ -1037,12 +1041,13 @@ client can never name someone else's membership from the wire. Shared by telnet
 `CharacterCovenantRoleSerializer` exposes `standing` on the membership payload;
 `CovenantSerializer.get_treasury_balance` exposes a member-gated `treasury_balance` field
 (non-members see `null`) via the shared `_resolve_viewer_membership` helper, which reads
-`Account.cached_covenant_memberships` (#3597), which holds only the selected (acting)
-character's active memberships, so `viewer_capabilities`, kick and rank authority and the
+`acting_memberships(view)` (`covenants/permissions.py`, #5593): the active memberships of the
+character the request acts as, off her cached role handler (`character.covenant_roles`), so
+`viewer_capabilities`, kick and rank authority and the
 treasury balance are the acting character's alone and a second character on the account in the
 same covenant lends nothing (#5288). The covenant list (`/api/covenants/covenants/`, and so
 its detail and `stand_down` actions) holds the acting character's covenants only, read off the
-same cache; staff see every covenant. The list endpoint passes its page aggregates
+same memberships; staff see every covenant. The list endpoint passes its page aggregates
 and treasury balances to the serializer as explicit context. The frontend
 renders a Minor Member badge and the `TreasuryPanel` deposit/withdraw controls; a rejected
 dispatch (e.g. a rank-unauthorized withdrawal) surfaces through `dispatchTreasuryResult`,

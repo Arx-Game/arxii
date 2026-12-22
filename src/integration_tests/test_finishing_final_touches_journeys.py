@@ -156,9 +156,9 @@ class FinishingFinalTouches(FinalizationTestMixin, JourneyCase):
         )
 
         # The sheet's sections read and write through her own endpoints, named by the
-        # character in the header.
-        headers = {"X-Character-ID": str(character_id)}
-        quirks = self.player.get(QUIRKS, headers=headers)
+        # character the page is about.
+        about = {"character_sheet": character_id}
+        quirks = self.player.get(QUIRKS, about)
         self.assertEqual(quirks.status_code, 200, quirks.content)
         self.assertEqual(
             [(quirk["kind"], quirk["name"]) for quirk in quirks.json()["quirks"]],
@@ -168,7 +168,7 @@ class FinishingFinalTouches(FinalizationTestMixin, JourneyCase):
                 ("struggle", "Being told to wait"),
             ],
         )
-        goals = self.player.get(GOALS, headers=headers)
+        goals = self.player.get(GOALS, about)
         self.assertEqual(goals.status_code, 200, goals.content)
         self.assertEqual(
             [(goal["title"], goal["description"]) for goal in goals.json()["goals"]],

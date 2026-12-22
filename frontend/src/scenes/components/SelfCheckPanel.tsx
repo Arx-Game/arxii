@@ -160,8 +160,9 @@ export function SelfCheckPanel({ className, sceneId }: SelfCheckPanelProps) {
   );
   const { data: words = [] } = useDifficultyWords();
   const { data: card } = useCheckCard(
-    { check_type: checkTypeId ?? 0, difficulty, character_id: characterId ?? 0, scene: sceneId },
-    checkTypeId !== null && characterId !== null
+    { check_type: checkTypeId ?? 0, difficulty, scene: sceneId },
+    characterId,
+    checkTypeId !== null
   );
   const dispatch = useDispatchPlayerAction(characterId ?? 0);
 
@@ -260,12 +261,7 @@ export function SelfCheckPanel({ className, sceneId }: SelfCheckPanelProps) {
           ) : (
             rollButton
           )}
-          <CallOnFavor
-            value={invocation}
-            onChange={setInvocation}
-            entryId={activeEntry?.id ?? null}
-            disabled={dispatch.isPending}
-          />
+          <CallOnFavor value={invocation} onChange={setInvocation} disabled={dispatch.isPending} />
         </div>
         {search.trim() !== '' && checkTypes.length === 0 && (
           <ProposeCheckForm characterId={characterId} initialName={search} />

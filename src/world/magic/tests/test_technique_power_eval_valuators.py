@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from unittest import mock
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from flows.constants import EventName
 from flows.consts import FlowActionChoices
@@ -197,6 +197,43 @@ class TeamDamagePercentLaneTests(TechniquePowerEvalValuatorTestCase):
         self.assertEqual(len(buff_rows), 1)
         self.assertAlmostEqual(buff_rows[0].value, expected_value, places=6)
         self.assertEqual(buff_rows[0].provenance, ValuationProvenance.FORMULA)
+
+
+@tag("regression")
+class PricingTheStacksATechniqueGives(TechniquePowerEvalValuatorTestCase):
+    """A technique that gives 3 stacks is priced for 3 (#5647)."""
+
+    def _price(self, target, value: int, *, stack_count: int, scales: bool) -> float:
+        """What a buff worth ``value`` a stack is priced at when it gives ``stack_count``."""
+        technique = self._technique()
+        condition = ConditionTemplateFactory(default_duration_value=3, max_stacks=3)
+        ConditionModifierEffectFactory(
+            condition=condition,
+            modifier_target=target,
+            value=value,
+            scales_with_severity=scales,
+        )
+        TechniqueAppliedConditionFactory(
+            technique=technique,
+            condition=condition,
+            target_kind=ConditionTargetKind.SELF,
+            stack_count=stack_count,
+        )
+        reference = ReferenceFrame(outgoing_dpr=20.0, incoming_dpr=15.0, source_label="test")
+        report = evaluate_technique(technique, EvalContext(level=10), reference)
+        (buff,) = [v for v in report.valuations if v.kind == _KIND_BUFF]
+        return buff.value
+
+    def test_three_stacks_are_priced_as_three_times_the_effect(self) -> None:
+        """Regression for #5647. The price was the same for 1 stack and for 3."""
+        swordplay = ModifierTargetFactory(name="PricedSwordplay")
+        three_stacks = self._price(swordplay, 5, stack_count=3, scales=False)
+        self.assertEqual(three_stacks, self._price(swordplay, 15, stack_count=1, scales=False))
+        self.assertGreater(three_stacks, self._price(swordplay, 5, stack_count=1, scales=False))
+
+        lane = TeamDamagePercentTargetFactory()
+        one_stack = self._price(lane, 1, stack_count=1, scales=True)
+        self.assertAlmostEqual(self._price(lane, 1, stack_count=3, scales=True), one_stack * 3)
 
 
 class HardControlTests(TechniquePowerEvalValuatorTestCase):

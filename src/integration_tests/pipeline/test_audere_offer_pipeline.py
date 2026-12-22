@@ -133,6 +133,8 @@ class TestAudereOfferPipeline(APITestCase):
         # Step 2 — the owning account sees the offer with the live advisory
         # ------------------------------------------------------------------
         self.client.force_authenticate(user=self.account)
+        # The tab plays this character; the respond endpoint reads it from the header.
+        self.client.credentials(HTTP_X_CHARACTER_ID=str(self.sheet.pk))
         response = self.client.get(_PENDING_URL)
         self.assertEqual(response.status_code, 200, response.content)
         rows = [row for row in response.data["results"] if row["id"] == offer.pk]

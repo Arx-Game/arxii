@@ -183,29 +183,6 @@ def depth_breakdown(side: CharacterRelationship, audience: str) -> DepthBreakdow
     return _depth_breakdown_from(side, side.reverse, audience)
 
 
-def resolve_viewer_sheet(request: Any) -> CharacterSheet | None:
-    """The caller's currently selected character's sheet, or None (plays nobody) (#3957).
-
-    "Who is looking, as which of their own characters": shared by the tie API
-    (``CharacterRelationshipViewSet``), the character sheet's Ties cast (``_build_ties``) and,
-    since #4413, every web read of the persona reveal rule (``world.scenes.persona_display``:
-    the sheet's presented identity, the interaction feed, board authors, GM prompt subjects).
-    The selection is the account's durable one, which login and ``@ic`` keep in step with the
-    puppet (``Account.puppet_character_in_session``).
-    """
-    if request is None:
-        return None
-    from world.roster.services.selection import character_for_request  # noqa: PLC0415
-
-    actor = character_for_request(request, entry_id=None)
-    if actor is None:
-        return None
-    try:
-        return actor.sheet_data
-    except ObjectDoesNotExist:
-        return None
-
-
 def entry_id_for(sheet: CharacterSheet | None) -> int | None:
     """The sheet's ``RosterEntry`` pk, or None (no roster row, e.g. a test/NPC sheet) (#3957).
 

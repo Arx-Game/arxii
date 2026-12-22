@@ -56,6 +56,7 @@ from world.forms.services.looks import (
     target_may_notice,
 )
 from world.forms.types import NOTHING_REVEALED, AppearanceReveal, FindingLine, StudyResult
+from world.magic.types.aura_picture import AuraReading
 from world.magic.types.sight import SightRead, SightScarLine
 from world.scenes.action_constants import DifficultyChoice
 
@@ -266,18 +267,28 @@ def _shown_name(face: FaceRead) -> str:
     return face.persona.name if face.persona is not None else face.sheet.character.key
 
 
-def _aura_reading(viewer_sheet: CharacterSheet, face: FaceRead) -> str:
-    """What aura sight reads of ``face``, one line each: how much of her aura is each
-    affinity, then what she feels and how deeply (#5617). Her own look leaves the feelings
-    out, because ``feel`` lists them with her reasons."""
+def _aura_reading(viewer_sheet: CharacterSheet, face: FaceRead) -> AuraReading | None:
+    """What aura sight reads of ``face``: how much of her aura is each affinity, the picture of
+    the aura with every resonance named, and what she feels and how deeply (#5617, #5642).
+    None when there is nothing to read, so the look does not roll for it.
+
+    The picture shows what is kindled now and how far Soulfray has gone; giving that away is
+    the point (owner ruling 2026-12-22). A mask hides none of it, an aura veil all of it. Her
+    own look leaves the feelings out, because ``feel`` lists them with her reasons."""
+    from world.magic.services.aura_picture import aura_picture  # noqa: PLC0415
     from world.magic.services.drift import aura_in_words  # noqa: PLC0415
     from world.magic.services.moods import sensed_feeling_lines  # noqa: PLC0415
 
     words = aura_in_words(face.sheet.aura_or_none)
-    lines = [f"{words}."] if words else []
+    feelings: list[str] = []
     if viewer_sheet.pk != face.sheet.pk:
-        lines += sensed_feeling_lines(face.sheet, _shown_name(face))
-    return "\n".join(lines)
+        feelings = sensed_feeling_lines(face.sheet, _shown_name(face))
+    picture = aura_picture(face.sheet, live=True)
+    if not (words or feelings or picture):
+        return None
+    return AuraReading(
+        words=f"{words}." if words else "", feelings=tuple(feelings), picture=picture
+    )
 
 
 def _scar_lines(face: FaceRead, reveal: AppearanceReveal) -> list[SightScarLine]:
@@ -303,7 +314,7 @@ def _everything_read(viewer_sheet: CharacterSheet, sight: SightValues, face: Fac
 
     return SightRead(
         reveal=SEES_EVERYTHING,
-        aura=_aura_reading(viewer_sheet, face) if sight.aura_sight > 0 else "",
+        aura=_aura_reading(viewer_sheet, face) if sight.aura_sight > 0 else None,
         scars=_scar_lines(face, SEES_EVERYTHING) if sight.scar_sight > 0 else [],
         perks=_perk_lines(face) if sight.perk_sight > 0 else [],
     )
@@ -320,12 +331,14 @@ def _findable_hidden(
     ]
 
 
-def _aura_past_veil(aura: str, level: int, sight: SightValues, target_sheet: CharacterSheet) -> str:
-    """The aura reading if the roll and aura sight beat the target's aura veil, else blank."""
-    if not aura:
-        return ""
+def _aura_past_veil(
+    aura: AuraReading | None, level: int, sight: SightValues, target_sheet: CharacterSheet
+) -> AuraReading | None:
+    """The aura reading if the roll and aura sight beat the target's aura veil, else None."""
+    if aura is None:
+        return None
     veil = sight_levels(sight_values(target_sheet).aura_veil)
-    return aura if level + sight_levels(sight.aura_sight) - veil > READS_ABOVE else ""
+    return aura if level + sight_levels(sight.aura_sight) - veil > READS_ABOVE else None
 
 
 def _scars_up(face: FaceRead, sight: SightValues) -> bool:
@@ -369,7 +382,7 @@ def read_look(viewer_sheet: CharacterSheet, face: FaceRead) -> SightRead:
         return SightRead(reveal=NOTHING_REVEALED)
 
     revealable = face.revealable_keys
-    aura = _aura_reading(viewer_sheet, face) if sight.aura_sight > 0 else ""
+    aura = _aura_reading(viewer_sheet, face) if sight.aura_sight > 0 else None
     perks = _perk_lines(face) if sight.perk_sight > 0 else []
     hidden = _findable_hidden(viewer_sheet, sight, face)
     if not (revealable or aura or _scars_up(face, sight) or perks or hidden):

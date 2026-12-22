@@ -1024,8 +1024,8 @@ def _announce_queued_scar(sheet: "CharacterSheet", tier: int, *, cosmetic: bool)
 
     if cosmetic:
         body = (
-            f"A cosmetic Mage Scar (tier {tier}) is queued as a reward. Describe it when you "
-            "like; it does not hold back advancement."
+            f"A cosmetic Mage Scar (tier {tier}) is queued. Describe it when you like; it "
+            "does not hold back advancement."
         )
     else:
         body = (

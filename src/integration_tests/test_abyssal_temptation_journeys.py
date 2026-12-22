@@ -756,8 +756,8 @@ class TheKindledPull(JourneyCase):
     def options(self) -> dict[str, dict]:
         """What the Pull threads dialog lists for the thread: one option per paying resonance."""
         response = self.api(self.account_of(self.ysmay)).post(
-            reverse(PREVIEW_URL),
-            {"character_sheet_id": self.sheet.pk, "tier": 1, "thread_ids": [self.thread.pk]},
+            f"{reverse(PREVIEW_URL)}?character_sheet={self.sheet.pk}",
+            {"tier": 1, "thread_ids": [self.thread.pk]},
             format="json",
         )
         self.assertEqual(response.status_code, 200, response.content)

@@ -81,6 +81,12 @@ def path_magic_skill(path: Path | None) -> Skill | None:
     return skill if skill is not None and skill.is_active else None
 
 
+def path_skill_terms(path: Path | None) -> tuple[ExtraTraitTerm, ...]:
+    """The Path's own magic skill as the one extra term a roll carries, or none (#5603)."""
+    term = _skill_term(path_magic_skill(path))
+    return (term,) if term is not None else ()
+
+
 def _skill_for_path(technique: Technique, path: Path | None) -> Skill | None:
     """The skill a technique adds for a caster whose current Path is ``path``.
 

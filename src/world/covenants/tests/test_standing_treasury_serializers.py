@@ -60,18 +60,20 @@ class TreasuryBalanceFieldTests(TestCase):
         cls.membership = CharacterCovenantRoleFactory(character_sheet=sheet, covenant=cls.covenant)
         cls.non_member_account = AccountFactory()
 
-    def _request_for(self, account):
-        factory = APIRequestFactory()
-        request = factory.get("/")
+    def _context_for(self, account):
+        """The context the viewset gives its serializer: the request and the view."""
+        from world.covenants.views import CovenantViewSet
+
+        request = APIRequestFactory().get("/")
         request.user = account
-        return request
+        return {"request": request, "view": CovenantViewSet(request=request)}
 
     def test_member_sees_integer_balance(self) -> None:
         treasury = covenant_treasury(self.covenant)
         treasury.balance = 250
         treasury.save(update_fields=["balance"])
 
-        serializer = CovenantSerializer(context={"request": self._request_for(self.member_account)})
+        serializer = CovenantSerializer(context=self._context_for(self.member_account))
         self.assertEqual(serializer.get_treasury_balance(self.covenant), 250)
 
     def test_non_member_sees_null(self) -> None:
@@ -79,9 +81,7 @@ class TreasuryBalanceFieldTests(TestCase):
         treasury.balance = 250
         treasury.save(update_fields=["balance"])
 
-        serializer = CovenantSerializer(
-            context={"request": self._request_for(self.non_member_account)}
-        )
+        serializer = CovenantSerializer(context=self._context_for(self.non_member_account))
         self.assertIsNone(serializer.get_treasury_balance(self.covenant))
 
     def test_unauthenticated_viewer_sees_null(self) -> None:
@@ -134,11 +134,13 @@ class TreasuryBalanceBatchListTests(TestCase):
     def tearDown(self) -> None:
         self.member_account.clear_cached_properties()
 
-    def _request_for(self, account):
-        factory = APIRequestFactory()
-        request = factory.get("/")
+    def _context_for(self, account):
+        """The context the viewset gives its serializer: the request and the view."""
+        from world.covenants.views import CovenantViewSet
+
+        request = APIRequestFactory().get("/")
         request.user = account
-        return request
+        return {"request": request, "view": CovenantViewSet(request=request)}
 
     def test_covenant_treasury_balances_bulk_fetch_is_one_query(self) -> None:
         from world.covenants.views import CovenantViewSet
@@ -190,14 +192,14 @@ class TreasuryBalanceBatchListTests(TestCase):
         balances = CovenantViewSet._covenant_treasury_balances(covenants)
 
         context = {
-            "request": self._request_for(self.member_account),
+            **self._context_for(self.member_account),
             "covenant_treasury_balances": balances,
         }
         serializer = CovenantSerializer(context=context)
 
-        # Viewer membership comes from the Account cache (#3597): warm it, then the
-        # three balance reads cost nothing at all.
-        self.member_account.cached_covenant_memberships  # noqa: B018
+        # Viewer membership comes from the acting character's cached roles: warm them,
+        # then the three balance reads cost nothing at all.
+        serializer.get_treasury_balance(self.covenant_with_balance)
         with self.assertNumQueries(0):
             result_with_balance = serializer.get_treasury_balance(self.covenant_with_balance)
             result_no_row = serializer.get_treasury_balance(self.covenant_no_treasury_row)
@@ -237,7 +239,7 @@ class TreasuryBalanceBatchListTests(TestCase):
         a single detail fetch."""
         from world.currency.models import OrganizationTreasury
 
-        serializer = CovenantSerializer(context={"request": self._request_for(self.member_account)})
+        serializer = CovenantSerializer(context=self._context_for(self.member_account))
 
         result = serializer.get_treasury_balance(self.covenant_no_treasury_row)
 

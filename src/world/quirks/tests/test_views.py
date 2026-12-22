@@ -1,7 +1,7 @@
 """The quirks endpoints, and the visibility fields on the goals endpoints (#5381).
 
 Runs on the SQLite tier: the journeys that cover the same requests are PostgreSQL-only.
-The character is named by the ``X-Character-ID`` header and checked against the
+The character is named by the ``character_sheet`` query parameter and checked against the
 account's own roster tenures, with nothing patched.
 """
 
@@ -29,13 +29,13 @@ class QuirkEndpoints(TestCase):
         play_as(self.account, self.sheet)
         self.client = APIClient()
         self.client.force_authenticate(user=self.account)
-        self.headers = {"X-Character-ID": str(self.sheet.character.pk)}
+        self.query = f"?character_sheet={self.sheet.pk}"
 
     def _post(self, **data: object):
-        return self.client.post(URL, data, format="json", headers=self.headers)
+        return self.client.post(f"{URL}{self.query}", data, format="json")
 
     def _patch(self, quirk_id: int, **data: object):
-        return self.client.patch(f"{URL}{quirk_id}/", data, format="json", headers=self.headers)
+        return self.client.patch(f"{URL}{quirk_id}/{self.query}", data, format="json")
 
     def test_a_like_is_written_listed_changed_and_deleted(self) -> None:
         created = self._post(kind="like", name="Being admired", description="A room that turns.")
@@ -63,7 +63,7 @@ class QuirkEndpoints(TestCase):
         )
         quirk_id = created.data["id"]
 
-        listed = self.client.get(URL, headers=self.headers)
+        listed = self.client.get(f"{URL}{self.query}")
         self.assertEqual([row["id"] for row in listed.data["quirks"]], [quirk_id])
 
         changed = self._patch(quirk_id, name="Being adored", status="hidden")
@@ -73,12 +73,12 @@ class QuirkEndpoints(TestCase):
         self.assertEqual(changed.data["description"], "A room that turns.")
 
         # The player's own list still holds a hidden quirk, and can be narrowed.
-        hidden = self.client.get(URL, {"status": "hidden"}, headers=self.headers)
+        hidden = self.client.get(f"{URL}{self.query}&status=hidden")
         self.assertEqual(len(hidden.data["quirks"]), 1)
-        active = self.client.get(URL, {"status": "active"}, headers=self.headers)
+        active = self.client.get(f"{URL}{self.query}&status=active")
         self.assertEqual(active.data["quirks"], [])
 
-        deleted = self.client.delete(f"{URL}{quirk_id}/", headers=self.headers)
+        deleted = self.client.delete(f"{URL}{quirk_id}/{self.query}")
         self.assertEqual(deleted.status_code, status.HTTP_204_NO_CONTENT)
         self.assertFalse(Quirk.objects.exists())
 
@@ -128,7 +128,7 @@ class QuirkEndpoints(TestCase):
         theirs = QuirkFactory(kind=QuirkKind.STRUGGLE, name="Theirs")
         for response in (
             self._patch(theirs.pk, name="Mine now"),
-            self.client.delete(f"{URL}{theirs.pk}/", headers=self.headers),
+            self.client.delete(f"{URL}{theirs.pk}/{self.query}"),
         ):
             self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
             self.assertEqual(response.data["detail"], "No such like or struggle found.")
@@ -138,17 +138,15 @@ class QuirkEndpoints(TestCase):
     def test_a_character_the_account_does_not_play_is_refused(self) -> None:
         other = CharacterSheetFactory()
         QuirkFactory(character=other)
-        headers = {"X-Character-ID": str(other.character.pk)}
-        self.assertEqual(
-            self.client.get(URL, headers=headers).status_code, status.HTTP_404_NOT_FOUND
-        )
+        theirs = f"?character_sheet={other.pk}"
+        self.assertEqual(self.client.get(f"{URL}{theirs}").status_code, status.HTTP_404_NOT_FOUND)
         response = self.client.post(
-            URL, {"kind": "like", "name": "Planted"}, format="json", headers=headers
+            f"{URL}{theirs}", {"kind": "like", "name": "Planted"}, format="json"
         )
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
         self.assertEqual(Quirk.objects.filter(character=other).count(), 1)
         self.assertEqual(
-            APIClient().get(URL, headers=self.headers).status_code, status.HTTP_403_FORBIDDEN
+            APIClient().get(f"{URL}{self.query}").status_code, status.HTTP_403_FORBIDDEN
         )
 
 
@@ -159,11 +157,11 @@ class GoalVisibilityOnTheGoalsEndpoints(TestCase):
         play_as(self.account, self.sheet)
         self.client = APIClient()
         self.client.force_authenticate(user=self.account)
-        self.headers = {"X-Character-ID": str(self.sheet.character.pk)}
+        self.query = f"?character_sheet={self.sheet.pk}"
 
     def _update(self, goals: list[dict]):
         return self.client.post(
-            "/api/goals/my-goals/update/", {"goals": goals}, format="json", headers=self.headers
+            f"/api/goals/my-goals/update/{self.query}", {"goals": goals}, format="json"
         )
 
     def test_a_goal_carries_who_can_see_it(self) -> None:
@@ -191,7 +189,7 @@ class GoalVisibilityOnTheGoalsEndpoints(TestCase):
             (row["visibility"], row["public_reach"], row["secret_level"]),
             ("public", "rumor", SecretLevel.UNCOMMON_KNOWLEDGE),
         )
-        listed = self.client.get("/api/goals/my-goals/", headers=self.headers)
+        listed = self.client.get(f"/api/goals/my-goals/{self.query}")
         self.assertEqual(listed.data["goals"][0]["secret_level"], SecretLevel.UNCOMMON_KNOWLEDGE)
 
         # A save that says nothing about visibility keeps the rumor.

@@ -68,8 +68,6 @@ function Harness({
 
 beforeEach(() => {
   saved = [];
-  // jsdom has no canvas: the aura draws nothing, the step still renders.
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
 });
 
 describe('StrengthStep', () => {

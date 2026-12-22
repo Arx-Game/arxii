@@ -17,9 +17,10 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from web.api.mixins import ActingPersonaMixin
 from world.realms.models import Realm
 from world.roster.models import Family, FamilyKind, Kinsperson, UnionKind
-from world.roster.views.family_views import _viewer_entry
+from world.roster.views.family_views import acting_viewer_entry
 from world.societies.houses.almanach_pages import (
     family_document,
     front_rolls,
@@ -133,7 +134,7 @@ class AlmanachRealmViewSet(viewsets.ReadOnlyModelViewSet):
         return Response(RealmCharterSerializer(payload).data)
 
 
-class AlmanachHouseViewSet(viewsets.ReadOnlyModelViewSet):
+class AlmanachHouseViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
     """List/retrieve houses (orgs with a family), plus each house's full
     Almanach document (``/document/``)."""
 
@@ -155,7 +156,7 @@ class AlmanachHouseViewSet(viewsets.ReadOnlyModelViewSet):
         # read, and that call's visibility contract is exactly this one
         # (world/roster/services/kinship.py's _viewer_knows isinstance-checks
         # for RosterEntry/OMNISCIENT, never a CharacterSheet).
-        viewer = _viewer_entry(request)
+        viewer = acting_viewer_entry(request, self.acting_persona)
         payload = document_for_house(house, viewer=viewer, staff=request.user.is_staff)
         return Response(HouseDocumentSerializer(payload).data)
 
@@ -213,7 +214,7 @@ class AlmanachTitleViewSet(viewsets.ReadOnlyModelViewSet):
         return Response(RungDocumentSerializer(rung_document(self.get_object())).data)
 
 
-class AlmanachFamilyViewSet(viewsets.ReadOnlyModelViewSet):
+class AlmanachFamilyViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
     """List/retrieve families, plus each family's page (``/document/``): the
     family half of the house document, which works with no organization."""
 
@@ -228,7 +229,7 @@ class AlmanachFamilyViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=True, methods=["get"], url_path="document")
     def document(self, request, pk=None):
         """GET /api/almanach/families/{id}/document/"""
-        viewer = _viewer_entry(request)
+        viewer = acting_viewer_entry(request, self.acting_persona)
         payload = family_document(self.get_object(), viewer=viewer, staff=request.user.is_staff)
         return Response(FamilyDocumentSerializer(payload).data)
 

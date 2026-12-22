@@ -53,7 +53,7 @@ const LOOK = {
       wearing: 'a Ward Charm',
       markings: [],
       extras: [],
-      aura: 'Her aura burns with a steady, banked defiance.',
+      aura: { words: 'Primal (most), Abyssal (a fifth).', picture: null, feelings: [] },
       scars: [],
       perks: [],
       findings: [LINE],

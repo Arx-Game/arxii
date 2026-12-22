@@ -1,32 +1,26 @@
-"""Emit one deterministic slice of an app's test modules as Django test labels.
+"""Split every backend test module into CI shards of about equal run time.
 
-CI splits oversized apps (world.magic is a whole shard by itself) below the
-app level. A static module list in ci.yml would rot silently: a new test
-module added to the app but not to either list would simply never run. This
-script makes the split safe by construction — every invocation re-discovers
-the app's `test_*.py` modules from disk, partitions them deterministically,
-and asserts the parts are a disjoint, complete cover of the discovered set
-before printing anything.
+    python3 tools/split_test_labels.py --plan plan/ --of 12 --times times/
+    python3 tools/split_test_labels.py --part 1 --of 12 --times times/
 
-Usage (from the repo root):
+``--plan`` writes ``shard-1.txt`` to ``shard-12.txt`` (the dotted labels of each
+shard, ready to pass to ``arx test``) and ``shard-count``. CI runs it once, then
+every shard reads its own file, so the shards cannot disagree about the split.
+``--part`` prints a single shard, for a local look.
 
-    uv run python tools/split_test_labels.py world.magic --part 1 --of 2
-
-prints space-separated dotted labels (`world.magic.tests.test_ritual ...`)
-for part 1 of a 2-way split, suitable for passing straight to `arx test`.
-Both parts run the same code against the same checkout, so they compute the
-same partition; part N is stable for a given tree state.
-
-Modules are weighted by their `def test_` count and greedily assigned
-(heaviest first) to the currently lightest part, so parts are balanced by
-approximate runtime, not module count. A module whose tests are all
-inherited from a mixin counts 0 but is still assigned — completeness never
-depends on the weight heuristic.
+There is no list of apps or timings to maintain. Each run re-discovers the modules
+under ``src/`` and checks that the shards hold each one exactly once, so a new test
+module cannot be left out of CI. ``--times`` names a directory of the
+``class-times.tsv`` files CI uploads from every shard (``gh run download <run-id>
+-p 'class-times-*' -D times``); the shards are balanced on those seconds. A module
+with no timing is estimated from its ``def test_`` count, and a missing or stale
+timing only unbalances the shards.
 """
 
 from __future__ import annotations
 
 import argparse
+from collections import defaultdict
 from pathlib import Path
 import re
 import sys
@@ -34,9 +28,14 @@ from typing import NoReturn
 
 SRC_DIR = Path(__file__).resolve().parent.parent / "src"
 
-MIN_PARTS = 2
+#: These match ``test*.py`` and hold no tests: the test runner, the test settings,
+#: and the settings shim for spawned workers.
+CONFIG_DIR = SRC_DIR / "server" / "conf"
+SETTINGS_SHIM = SRC_DIR / "test_settings.py"
 
-_TEST_DEF_RE = re.compile(r"^\s*def test_", re.MULTILINE)
+SECONDS_PER_UNTIMED_TEST = 0.25
+
+_TEST_DEF_RE = re.compile(r"^\s*(?:async )?def test_", re.MULTILINE)
 
 
 def _fail(message: str) -> NoReturn:
@@ -44,59 +43,99 @@ def _fail(message: str) -> NoReturn:
     sys.exit(1)
 
 
-def discover_test_modules(app_label: str) -> dict[str, int]:
-    """Map each of the app's test modules (dotted label) to its test count."""
-    app_dir = SRC_DIR / Path(*app_label.split("."))
-    if not app_dir.is_dir():
-        _fail(f"app directory not found: {app_dir}")
+def discover_test_modules() -> dict[str, int]:
+    """Map each test module (dotted label) to its ``def test_`` count.
+
+    The file pattern is Django's own, ``test*.py``, so a split run covers what a
+    run of the whole tree would.
+    """
     modules: dict[str, int] = {}
-    for path in sorted(app_dir.rglob("test_*.py")):
-        if "__pycache__" in path.parts:
+    for path in sorted(SRC_DIR.rglob("test*.py")):
+        parts = path.relative_to(SRC_DIR).parts
+        if (
+            path.parent == CONFIG_DIR
+            or path == SETTINGS_SHIM
+            or any(p.startswith(".") or p == "node_modules" for p in parts)
+        ):
             continue
         label = ".".join(path.relative_to(SRC_DIR).with_suffix("").parts)
         modules[label] = len(_TEST_DEF_RE.findall(path.read_text(encoding="utf-8")))
     if not modules:
-        _fail(f"no test_*.py modules found under {app_dir}")
+        _fail(f"no test modules found under {SRC_DIR}")
     return modules
 
 
-def partition(modules: dict[str, int], parts: int) -> list[list[str]]:
-    """Greedily balance modules into `parts` bins by descending test count."""
-    bins: list[dict] = [{"weight": 0, "labels": []} for _ in range(parts)]
-    for label, weight in sorted(modules.items(), key=lambda kv: (-kv[1], kv[0])):
-        # min() is stable: ties go to the lowest-index bin, keeping the
-        # partition deterministic across both shards' invocations.
-        target = min(bins, key=lambda b: b["weight"])
-        target["weight"] += weight
-        target["labels"].append(label)
-    return [sorted(b["labels"]) for b in bins]
+def load_timings(directory: Path | None, known: set[str]) -> dict[str, float]:
+    """Sum the seconds of each known module from the ``class-times.tsv`` files below ``directory``.
+
+    A line that does not parse is skipped: timings only steer the balance, so a bad
+    one must never stop a run.
+    """
+    seconds: defaultdict[str, float] = defaultdict(float)
+    if directory is None:
+        return {}
+    for path in sorted(directory.rglob("class-times.tsv")):
+        for line in path.read_text(encoding="utf-8").splitlines():
+            module, _, rest = line.partition("\t")
+            try:
+                spent = float(rest.rpartition("\t")[2])
+            except ValueError:
+                continue
+            if module in known and spent >= 0:
+                seconds[module] += spent
+    return dict(seconds)
+
+
+def partition(weights: dict[str, float], parts: int) -> list[list[str]]:
+    """Assign the heaviest module first, each to the lightest shard so far."""
+    bins: list[list[str]] = [[] for _ in range(parts)]
+    totals = [0.0] * parts
+    for label, weight in sorted(weights.items(), key=lambda kv: (-kv[1], kv[0])):
+        lightest = totals.index(min(totals))
+        totals[lightest] += weight
+        bins[lightest].append(label)
+    return [sorted(labels) for labels in bins]
+
+
+def split(modules: dict[str, int], timings: dict[str, float], parts: int) -> list[list[str]]:
+    """Return ``parts`` shards that hold every module exactly once."""
+    shards = partition(
+        {
+            label: timings.get(label, count * SECONDS_PER_UNTIMED_TEST)
+            for label, count in modules.items()
+        },
+        parts,
+    )
+    if sorted(label for shard in shards for label in shard) != sorted(modules) or not all(shards):
+        _fail("the shards are not a complete, non-overlapping cover of the test modules")
+    return shards
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("app", help="App label to split, e.g. world.magic")
-    parser.add_argument("--part", type=int, required=True, help="1-indexed part to emit")
-    parser.add_argument("--of", type=int, required=True, dest="parts", help="Total parts")
+    parser.add_argument("--of", type=int, dest="parts", required=True, help="Total shards")
+    parser.add_argument("--part", type=int, help="1-indexed shard to print")
+    parser.add_argument("--plan", type=Path, help="Directory to write every shard's labels to")
+    parser.add_argument("--times", type=Path, help="Directory of downloaded class-times files")
     args = parser.parse_args()
 
-    if args.parts < MIN_PARTS:
-        parser.error("--of must be at least 2 (use the plain app label otherwise)")
-    if not 1 <= args.part <= args.parts:
-        parser.error(f"--part must be in 1..{args.parts}")
+    if (args.part is None) == (args.plan is None):
+        parser.error("give exactly one of --part and --plan")
+    if args.parts < 1 or (args.part is not None and not 1 <= args.part <= args.parts):
+        parser.error("need 1 <= part <= of")
 
-    modules = discover_test_modules(args.app)
-    if len(modules) < args.parts:
-        _fail(f"{args.app} has only {len(modules)} test modules; cannot split {args.parts} ways")
-    parts = partition(modules, args.parts)
+    modules = discover_test_modules()
+    timings = load_timings(args.times, set(modules))
+    shards = split(modules, timings, args.parts)
+    print(f"{len(timings)} of {len(modules)} modules timed", file=sys.stderr)
 
-    # Guard: the parts must be a disjoint, complete cover of what's on disk,
-    # with no empty part. If any of this fails, emit nothing and fail the job
-    # rather than silently running a subset.
-    flat = [label for part in parts for label in part]
-    if sorted(flat) != sorted(modules) or any(not part for part in parts):
-        _fail("partition is not a disjoint complete cover")
-
-    print(" ".join(parts[args.part - 1]))
+    if args.part is not None:
+        print(" ".join(shards[args.part - 1]))
+        return 0
+    args.plan.mkdir(parents=True, exist_ok=True)
+    for number, labels in enumerate(shards, start=1):
+        (args.plan / f"shard-{number}.txt").write_text(" ".join(labels) + "\n", encoding="utf-8")
+    (args.plan / "shard-count").write_text(f"{args.parts}\n", encoding="utf-8")
     return 0
 
 

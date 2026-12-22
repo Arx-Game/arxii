@@ -40,6 +40,7 @@ from world.magic.services.kindling import kindled_for, kindled_resonances
 from world.magic.types.kindling import KindlingAct
 from world.mechanics.factories import PropertyFactory
 from world.missions.factories import MissionInstanceFactory, MissionThemeFactory
+from world.missions.services.themes import forget_themes
 from world.relationships.factories import deepen_side_to_tier
 from world.scenes.constants import PersonaType
 from world.scenes.factories import PersonaFactory
@@ -388,6 +389,7 @@ class MissionThemeTests(_Case):
         act = KindlingAct(kind=KindlingActKind.MISSION_OPTION, mission_option=option)
         self.assertIsNone(self._kindled(mission=self.mission, act=act).tier)
         option.themes.add(self.theme)
+        forget_themes(option)
         self.assertEqual(self._kindled(mission=self.mission, act=act).tier.rank, 1)
 
 
@@ -601,6 +603,7 @@ class QueryCountTests(TestCase):
         return len(queries)
 
     def test_two_resonances_and_six_cost_the_same_queries(self) -> None:
+        self._count(1)  # The small tables a call keeps whole are read once, by the first call.
         self.assertEqual(self._count(2), self._count(6))
 
 

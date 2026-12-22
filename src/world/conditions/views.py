@@ -21,7 +21,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from flows.models.triggers import TriggerDefinition
-from web.api.mixins import CharacterContextMixin
+from web.api.mixins import ActingPersonaMixin
 from world.checks.exceptions import ModifierConfigError, log_missing_row
 from world.conditions.constants import TARGET_EFFECT_ALTERATION, TENTHS_PER_LEVEL
 from world.conditions.filters import ObservedConditionFilter, OwnConditionFilter
@@ -55,11 +55,14 @@ from world.conditions.serializers import (
 from world.conditions.services import (
     can_perceive,
     capability_value_at_level,
+    check_value_table,
+    condition_penalty_percent,
     get_active_conditions,
     get_aggro_priority,
     get_treatment_candidates,
     get_turn_order_modifier,
     scaled_capability_effect_tenths,
+    scaled_check_modifier,
     scaled_resistance_value,
 )
 from world.conditions.types import CapabilitySummary, EffectLookups
@@ -295,6 +298,7 @@ def _aggregate_capability_effects(lookups: EffectLookups) -> CapabilitySummary:
 def _aggregate_check_modifiers(lookups: EffectLookups) -> dict[str, int]:
     """Batch query check modifiers and aggregate by check type name."""
     result: dict[str, int] = {}
+    value_table = check_value_table(lookups.instance_by_condition.values())
     for mod in (
         ConditionCheckModifier.objects.filter(lookups.effect_filter)
         .filter(Q(check_type__isnull=False) | Q(check_category__isnull=False))
@@ -303,13 +307,10 @@ def _aggregate_check_modifiers(lookups: EffectLookups) -> dict[str, int]:
         inst = _resolve_instance(mod, lookups)
         if not inst:
             continue
-        modifier_value = mod.modifier_value
-        # effective_severity already folds in the stage multiplier: if/elif, as in
-        # _check_modifier_for_target, never both.
-        if mod.scales_with_severity:
-            modifier_value = modifier_value * inst.effective_severity
-        elif inst.current_stage:
-            modifier_value = int(modifier_value * inst.current_stage.severity_multiplier)
+        # The same rule a roll reads (#5647).
+        modifier_value, _vow_part = scaled_check_modifier(
+            inst, mod, value_table, condition_penalty_percent(inst.target, inst.condition)
+        )
         check_name = (
             f"{mod.check_category.name} (category)"
             if mod.check_category_id
@@ -358,7 +359,7 @@ def _own_feeling_context(
     }
 
 
-class CharacterConditionsViewSet(CharacterContextMixin, viewsets.ViewSet):
+class CharacterConditionsViewSet(ActingPersonaMixin, viewsets.ViewSet):
     """
     ViewSet for managing a character's active conditions.
 
@@ -367,7 +368,7 @@ class CharacterConditionsViewSet(CharacterContextMixin, viewsets.ViewSet):
     - summary: Get conditions with all aggregated effects
     - observed: Get conditions visible to observers
 
-    Requires X-Character-ID header to identify which character to operate on.
+    Operates on the character this tab plays (``acting_persona``).
     Conditions are applied via game logic, not directly through this API.
     """
 
@@ -380,12 +381,13 @@ class CharacterConditionsViewSet(CharacterContextMixin, viewsets.ViewSet):
         Returns the conditions on the character that they know of (``is_aware``),
         sorted by display priority.
         """
-        character = self._get_character(request)
-        if not character:
+        persona = self.acting_persona
+        if persona is None:
             return Response(
                 {"detail": _NO_CHARACTER_FOUND_DETAIL},
                 status=status.HTTP_404_NOT_FOUND,
             )
+        character = persona.character_sheet.character
 
         # ``awaiting_consent=true`` lists the nudges held for her answer, which the plain
         # list hides because a held nudge is suppressed (#5347).
@@ -421,12 +423,13 @@ class CharacterConditionsViewSet(CharacterContextMixin, viewsets.ViewSet):
         resistances, turn order, and aggro. This is the primary endpoint
         for the character sheet conditions tab.
         """
-        character = self._get_character(request)
-        if not character:
+        persona = self.acting_persona
+        if persona is None:
             return Response(
                 {"detail": _NO_CHARACTER_FOUND_DETAIL},
                 status=status.HTTP_404_NOT_FOUND,
             )
+        character = persona.character_sheet.character
 
         conditions = list(
             get_active_conditions(character)
@@ -470,10 +473,13 @@ class CharacterConditionsViewSet(CharacterContextMixin, viewsets.ViewSet):
         """The character ``observed`` asks about, by their own number or else by a face."""
         from actions.target_resolution import resolve_persona_pk_to_character  # noqa: PLC0415
 
-        if target_id:
-            return self._get_character_by_id(target_id)
-        face_of = resolve_persona_pk_to_character(int(persona_id))
-        return None if face_of is None else self._get_character_by_id(face_of.pk)
+        if not target_id:
+            return resolve_persona_pk_to_character(int(persona_id))
+        try:
+            # A pk ``get`` is answered by the identity map when the row is loaded.
+            return ObjectDB.objects.get(pk=target_id)
+        except ObjectDB.DoesNotExist:
+            return None
 
     @action(detail=False, methods=["get"])
     def observed(self, request: Request) -> Response:
@@ -507,7 +513,8 @@ class CharacterConditionsViewSet(CharacterContextMixin, viewsets.ViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        viewer = self._get_character(request)
+        viewer_persona = self.acting_persona
+        viewer = None if viewer_persona is None else viewer_persona.character_sheet.character
         target = self._observed_target(target_id, persona_id)
         owned = target is not None and target.pk in {
             character.pk for character in request.user.get_available_characters()
@@ -615,7 +622,7 @@ class ConditionInstanceViewSet(mixins.RetrieveModelMixin, viewsets.GenericViewSe
 
 
 def _bearer_of(
-    request: Request,
+    view: "TreatmentCandidateViewSet",
     character: ObjectDB,  # noqa: OBJECTDB_PARAM
     face: "Persona",
     *,
@@ -627,20 +634,20 @@ def _bearer_of(
     elsewhere, named by that face alone.
     """
     from actions.target_resolution import web_ids_of  # noqa: PLC0415
-    from world.scenes.persona_display import sheet_id_for_request  # noqa: PLC0415
+    from world.scenes.persona_display import sheet_id_for_viewer  # noqa: PLC0415
 
     if here:
         bearer_id, _ = web_ids_of(character, face.character_sheet.character)
         return {"character_id": bearer_id}
-    bearer_id = sheet_id_for_request(request, sheet_id=face.character_sheet_id, face=face)
+    bearer_id = sheet_id_for_viewer(view, sheet_id=face.character_sheet_id, face=face)
     return {"character_id": bearer_id, "character_name": face.name}
 
 
-class TreatmentCandidateViewSet(CharacterContextMixin, viewsets.ViewSet):
+class TreatmentCandidateViewSet(ActingPersonaMixin, viewsets.ViewSet):
     """Read-only discovery endpoint: treatments a character may offer a target.
 
     Mirrors the telnet ``treat`` command's listing path: resolves the helper
-    via the ``X-Character-ID`` header, resolves the active scene at the
+    as the tab's acting character, resolves the active scene at the
     helper's location, and delegates the candidate enumeration to
     ``get_treatment_candidates`` (the same service function the command uses).
     The consent gate handles authorization; anyone present in a scene may
@@ -672,12 +679,13 @@ class TreatmentCandidateViewSet(CharacterContextMixin, viewsets.ViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        character = self._get_character(request)
-        if not character:
+        persona = self.acting_persona
+        if persona is None:
             return Response(
                 {"detail": _NO_CHARACTER_FOUND_DETAIL},
                 status=status.HTTP_404_NOT_FOUND,
             )
+        character = persona.character_sheet.character
 
         from world.scenes.known_faces import contact_face  # noqa: PLC0415
 
@@ -717,7 +725,7 @@ class TreatmentCandidateViewSet(CharacterContextMixin, viewsets.ViewSet):
         )
 
         # A scar names its bearer: only a viewer cleared for the face reads their sheet (#5403).
-        bearer = _bearer_of(request, character, target_persona, here=here)
+        bearer = _bearer_of(self, character, target_persona, here=here)
 
         serialized: list[dict[str, object]] = []
         for candidate in candidates:

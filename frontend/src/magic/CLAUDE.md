@@ -27,22 +27,20 @@ dicts instead. `GET /api/items/styles/` IS a generated `ReadOnlyModelViewSet`
 (`items` app), so `PaginatedStyleList`/`StyleCatalogEntry` are re-exported cleanly.
 
 **Cross-character scoping (#2030 review fix):** all three functions take a
-`characterId` and send it as the `X-Character-ID` header — same mechanism as
+`characterId` and send it as `?character_sheet=<id>` — same mechanism as
 `getPathIntent`/`putPathIntent` below. The backend (`MotifStyleViewSet`) resolves
-that header (validated as owned via `CharacterContextMixin`) ahead of the caller's
-active puppet, so viewing a non-puppeted alt's sheet reads/writes THAT alt's
-bindings, not the puppet's. Falls back to the active puppet when the header is
-omitted; a header naming an unowned character 404s rather than silently acting
-as the puppet.
+that query (a character the requester may play, `PlaysCatalogSheet`), never the tab's
+own, so viewing a non-puppeted alt's sheet reads/writes THAT alt's bindings. A missing
+`character_sheet` is a 400 and an unplayable one a 404.
 
 - `getMotifStyleBindings(characterId)` — GET `/api/magic/motif-styles/`
-  (`X-Character-ID` header) → `MotifStyleBindingsResponse` (`{ bindings: MotifStyleBinding[] }`)
+  (`?character_sheet=<id>`) → `MotifStyleBindingsResponse` (`{ bindings: MotifStyleBinding[] }`)
 - `bindMotifStyle(characterId, body)` — POST `/api/magic/motif-styles/bind/`
-  (`X-Character-ID` header), body `{ style_id, resonance_id }`. 400s (audacity cap
+  (`?character_sheet=<id>`), body `{ style_id, resonance_id }`. 400s (audacity cap
   exceeded, unclaimed resonance, unknown style) carry a `{detail}` string via
   `readErrorDetail`.
 - `unbindMotifStyle(characterId, body)` — POST `/api/magic/motif-styles/unbind/`
-  (`X-Character-ID` header), body `{ style_id }`. 400 (style not bound) carries a
+  (`?character_sheet=<id>`), body `{ style_id }`. 400 (style not bound) carries a
   `{detail}` string.
 - `getStyleCatalog()` — GET `/api/items/styles/` → `PaginatedStyleList`. Paginated
   (page_size=50, `ItemTemplatePagination`); the bind form only fetches the first
@@ -55,33 +53,34 @@ as the puppet.
 **Note:** `previewPull` is NOT a hook — it's a plain `api.previewPull(body)` async function.
 Pull previews are user-driven and ephemeral; components should debounce calls manually.
 
-### `aura.ts`, `auraQueries.ts`, `components/AuraHalo.tsx` (#5123)
+### `aura.ts` and `auraQueries.ts` (#5123)
 
-The aura in words and as a halo. `aura.ts` is the one place an aura's figures become language
+`aura.ts` is the one place an aura's figures become language
 (never a number to a player): `shareInWords(share, total)` (the backend `share_in_words`
 thresholds in `world/magic/services/drift.py`, so every surface reads alike), `auraSentence(shares)`
-("Mostly primal, a third abyssal."), `affinitySlug` and `haloGradient(segments)` (the
-conic gradient over the `--aura-*` tokens in `character_sheets/sheet.css`). `auraQueries.ts` holds
+("Mostly primal, a third abyssal.") and `affinitySlug`. `auraQueries.ts` holds
 `useCharacterAuras(characterId | null, enabled)` (GET `/api/magic/character-auras/[?character=]`,
-the owner's own auras with `settled_percent`, `unsettled`, `unsettled_line`). The aura carries no Mire
-(#5177): the Mire is corruption a Sineater carries for each Sinner, shown on the Soul Tether panel.
-The accept endpoint and `useAcceptAura` are gone (#5124): nothing settles without a reflection.
-They live apart from `api.ts` and `queries.ts`, so a test that mocks `@/magic/queries` wholesale
-must also mock `@/magic/auraQueries`. `AuraHalo` replaces the old `AuraStrip`: props `shares`,
-optional `settled` (a dashed ring of who they are), `unsettled` and `unsettledLine` (restless halo,
-the Unsettled status and the ruled line in place of the split sentence), `size 'full' | 'mini'`,
-`sentence` and `children`; it imports `sheet.css` itself so the creation page gets the colours,
-and renders nothing without shares.
+the owner's own auras with `settled_percent`, `unsettled`, `unsettled_line` and the live `picture`). It
+reads again whenever the sheet opens and every 30 seconds after, as "Your resonances" does, so the two
+agree. They live apart from `api.ts` and `queries.ts`, so a test that mocks `@/magic/queries` wholesale
+must also mock `@/magic/auraQueries`.
 
-### `components/AffinityExplanation.tsx` (#5293)
+### The picture of an aura (#5231, #5642, ADR-5642)
 
-Wraps the sheet's `AuraHalo` (`SpellbookTab`) in a hover card that names each affinity the
-aura holds, with the description staff wrote on the Affinity row (`useAffinities` from
-`@/character-creation/queries`, `GET /api/magic/affinities/`). The trigger is an unstyled
-button around the halo, named by the halo's own words, so it opens on hover or keyboard
-focus. An affinity with a blank description is left out; with none left the halo is drawn
-bare, with no trigger. A test that mocks `@/character-creation/queries` wholesale and
-renders `SpellbookTab` must give it `useAffinities`.
+- **One drawing.** `auraSwirl.ts` is pure (`auraPaints`, `drawAura`, `colorAt`) and `AuraSwirl` is its only
+  caller. Creation, a look and the sheet all mount it; a new place that shows an aura mounts it too.
+- **A colour is always named.** Mount `AuraPicture`, which names the colour under the pointer, with
+  `AuraColorList` or another list of names beside it. Only creation's strength step mounts `AuraSwirl` bare,
+  because its cards are the names. It alone passes `lit`, the wide bloom and lit rim creation has had since
+  #5231; anywhere else a kindled glow burns in that space.
+- **What the server does not send stays unknown.** The sheet payload's `picture` is always calm. The live one
+  comes from `useCharacterAuras` and is null for anyone but the character's own player, so never work out a
+  strength or a Soulfray stage on the client.
+- `SheetAura` is the sheet's: the picture, the sentence, the "Unsettled" status and the Soulfray line. It adds
+  the affinity descriptions to the card (`useAffinities`), so a test that mocks
+  `@/character-creation/queries` wholesale and renders `SpellbookTab` must give it `useAffinities`.
+- jsdom has no canvas, so the shared test setup answers `getContext` with null and nothing is drawn. A test
+  that reads pixels stubs its own context (`AuraPicture.test.tsx`).
 
 ### `components/CastResonancePicker.tsx` (#5231)
 
@@ -183,7 +182,7 @@ The `SoulTetherRole` TextChoices (`ABYSSAL` / `CELESTIAL`) are not exposed in th
 schema. Use string comparison rather than importing a local enum.
 
 **Dissolve returns `void`.**
-`POST /api/magic/soul-tether/dissolve/` returns HTTP 200 with no body. The `api.dissolveSoulTether`
+`POST /api/magic/soul-tether/dissolve/` returns HTTP 204 with no body. The `api.dissolveSoulTether`
 function returns `Promise<void>`. The mutation hook `useDissolveSoulTether` has no `data`.
 
 **`units_committed=0` is a decline.**

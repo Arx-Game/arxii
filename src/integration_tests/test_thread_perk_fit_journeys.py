@@ -94,7 +94,7 @@ def write_perk_points() -> None:
 def read_list(case: JourneyCase, character: ObjectDB, thread: Thread) -> dict:
     """The perk screen of ``thread`` as the web client reads it for ``character``."""
     response = case.api(case.account_of(character)).get(
-        LIST_URL, {"thread": thread.pk}, HTTP_X_CHARACTER_ID=str(character.pk)
+        LIST_URL, {"thread": thread.pk, "character_sheet": character.pk}
     )
     case.assertEqual(response.status_code, 200, response.content)
     return response.json()
@@ -144,10 +144,9 @@ class AnAchievementPerkIsHiddenUntilSheHoldsTheAchievementTests(JourneyCase):
         self.assertNotIn("<achievement perk>", self.telnet(self.ysmay, "threads perks Strand"))
 
         refused = self.api(self.account_of(self.ysmay)).post(
-            BUY_URL,
+            f"{BUY_URL}?character_sheet={self.ysmay.pk}",
             {"thread": self.thread.pk, "perk": self.gated_perk.pk},
             format="json",
-            HTTP_X_CHARACTER_ID=str(self.ysmay.pk),
         )
         self.assertEqual(refused.status_code, 400)
         self.assertEqual(refused.json(), {"detail": HIDDEN_PERK_LINE.format(self.gated_perk.pk)})

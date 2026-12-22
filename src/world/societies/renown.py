@@ -20,7 +20,7 @@ the per-row decay functions defined here.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 import logging
 from typing import TYPE_CHECKING
 
@@ -457,7 +457,6 @@ class _AwardInputs:
     persona: Persona
     fame_awarded: int
     prestige_awarded: int
-    legend_awarded: int
     archetype_list: list
     aware_realm_ids: tuple[int, ...]
     overrides: dict
@@ -526,7 +525,6 @@ def _resolve_award_inputs(  # noqa: PLR0913
         persona=persona,
         fame_awarded=fame_awarded,
         prestige_awarded=prestige_awarded,
-        legend_awarded=0,
         declared_risk=risk,
         settled_risk=settled_risk,
         structurally_perilous=structurally_perilous,
@@ -688,7 +686,9 @@ def _settle_legend_entry(
     return entry.pk, entry.base_value
 
 
-def _apply_org_flows(inputs: _AwardInputs) -> tuple[tuple[int, ...], tuple[int, ...]]:
+def _apply_org_flows(
+    inputs: _AwardInputs, legend_value: int
+) -> tuple[tuple[int, ...], tuple[int, ...]]:
     """Route a deed's deltas into the persona's orgs.
 
     Returns ``(org_inflow_org_ids, covenant_legend_inflow_org_ids)``.
@@ -702,14 +702,12 @@ def _apply_org_flows(inputs: _AwardInputs) -> tuple[tuple[int, ...], tuple[int, 
                 inputs.persona,
                 prestige_delta=inputs.prestige_awarded,
                 fame_delta=inputs.fame_awarded,
-                legend_delta=inputs.legend_awarded,
+                legend_delta=legend_value,
             ),
             (),
         )
-    if inputs.legend_awarded > 0:
-        return (), apply_body_covenant_legend_inflow(
-            inputs.persona, legend_delta=inputs.legend_awarded
-        )
+    if legend_value > 0:
+        return (), apply_body_covenant_legend_inflow(inputs.persona, legend_delta=legend_value)
     return (), ()
 
 
@@ -772,13 +770,12 @@ def _apply_renown_award(  # noqa: PLR0913
     aware_society_ids, reputation_deltas = _apply_archetype_reputation(inputs)
     named_organization_deltas = _apply_named_organization_reputation(inputs)
     legend_entry_id, legend_value = _settle_legend_entry(inputs, aware_society_ids)
-    inputs = replace(inputs, legend_awarded=legend_value)
-    org_inflow_org_ids, covenant_legend_inflow_org_ids = _apply_org_flows(inputs)
+    org_inflow_org_ids, covenant_legend_inflow_org_ids = _apply_org_flows(inputs, legend_value)
     return RenownAwardResult(
         persona_id=persona.pk,
         fame_awarded=inputs.fame_awarded,
         prestige_awarded=inputs.prestige_awarded,
-        legend_awarded=inputs.legend_awarded,
+        legend_awarded=legend_value,
         fame_tier_changed=fame_tier_changed,
         legend_entry_id=legend_entry_id,
         aware_society_ids=tuple(aware_society_ids),

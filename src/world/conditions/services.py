@@ -1177,7 +1177,10 @@ def _create_instance(
     params: _ApplyConditionParams,
     interaction_results: InteractionResult,
 ) -> ApplyConditionResult:
-    """Create a new condition instance, at the template's first stage when it has stages."""
+    """Create a new condition instance, at the template's first stage when it has stages.
+
+    It starts with the stacks the application gives, up to the template's maximum (#5647).
+    """
     rounds = _rounds_for_application(template, params)
     rounds_remaining = rounds if template.default_duration_type == DurationType.ROUNDS else None
 
@@ -1196,11 +1199,12 @@ def _create_instance(
         else None
     )
 
+    stacks = min(params.stack_count, template.max_stacks)
     instance = ConditionInstance.objects.create(
         target=params.target,
         condition=template,
         severity=params.severity,
-        stacks=1,
+        stacks=stacks,
         rounds_remaining=rounds_remaining,
         expires_at=expires_at,
         current_stage=first_stage,
@@ -1221,7 +1225,7 @@ def _create_instance(
     return ApplyConditionResult(
         success=True,
         instance=instance,
-        stacks_added=1,
+        stacks_added=stacks,
         message=f"{template.name} applied",
         removed_conditions=interaction_results.removed,
         applied_conditions=interaction_results.applied,
@@ -1341,8 +1345,9 @@ def _handle_stacking(
     params: _ApplyConditionParams,
     interaction_results: InteractionResult,
 ) -> ApplyConditionResult:
-    """Handle stacking for an existing condition instance."""
-    existing.stacks += params.stack_count
+    """Add an application's stacks to an existing instance, up to the template's maximum."""
+    stacks_added = min(params.stack_count, template.max_stacks - existing.stacks)
+    existing.stacks += stacks_added
     if params.cast_success_level is not None:
         existing.cast_success_level = params.cast_success_level
 
@@ -1367,7 +1372,7 @@ def _handle_stacking(
     return ApplyConditionResult(
         success=True,
         instance=existing,
-        stacks_added=params.stack_count,
+        stacks_added=stacks_added,
         message=f"{template.name} stacked to {existing.stacks}",
         removed_conditions=interaction_results.removed,
         applied_conditions=interaction_results.applied,
@@ -1400,8 +1405,9 @@ def _handle_refresh(
     if params.cast_success_level is not None:
         existing.cast_success_level = params.cast_success_level
     if replaces_sight:
-        # Nothing stacked or sized carries over; _stamp_modifier_sizing writes the new cast's.
-        existing.stacks = 1
+        # Nothing stacked or sized carries over: the stacks are the new cast's, and
+        # _stamp_modifier_sizing writes its size.
+        existing.stacks = min(params.stack_count, template.max_stacks)
         existing.modifier_level = None
         existing.modifier_size = None
         existing.modifier_vow_level = None
@@ -2708,14 +2714,15 @@ def scaled_capability_effect_tenths(
     ``severity_multiplier``. This precedence (severity branch wins; stage multiplier is the
     elif, never both) mirrors ``get_condition_modifier_total`` exactly: ``effective_severity``
     already folds the stage multiplier in, so applying both would double-count. Do not "fix"
-    the elif into an if.
+    the elif into an if. The result counts once for each of the instance's ``effect_stacks``
+    (#5647).
     """
     modifier = effect.level_tenths
     if effect.scales_with_severity:
-        return int(modifier * instance.effective_severity)
-    if instance.current_stage:
-        return int(modifier * instance.current_stage.severity_multiplier)
-    return modifier
+        modifier = int(modifier * instance.effective_severity)
+    elif instance.current_stage:
+        modifier = int(modifier * instance.current_stage.severity_multiplier)
+    return modifier * instance.effect_stacks
 
 
 def get_capability_status(
@@ -2806,15 +2813,17 @@ def scaled_condition_effect_value(
     by its current stage's ``severity_multiplier``. An effect with a derived-amount input
     (#4878) is ``value`` per step of that input on the condition's bearer instead, and
     neither severity nor stage scales it. ``inputs`` carries what only the caller knows, the
-    soak of the opponent a technique damage hit lands on (#4892).
+    soak of the opponent a technique damage hit lands on (#4892). Every kind counts once for
+    each of the instance's ``effect_stacks`` (#5647).
     """
+    value = effect.value
     if effect.has_amount_input:
-        return derived_amount(_bearer_sheet(instance), effect, effect.value, inputs)
-    if effect.scales_with_severity:
-        return int(effect.value * instance.effective_severity)
-    if instance.current_stage:
-        return int(effect.value * instance.current_stage.severity_multiplier)
-    return effect.value
+        value = derived_amount(_bearer_sheet(instance), effect, effect.value, inputs)
+    elif effect.scales_with_severity:
+        value = int(effect.value * instance.effective_severity)
+    elif instance.current_stage:
+        value = int(effect.value * instance.current_stage.severity_multiplier)
+    return value * instance.effect_stacks
 
 
 def _bearer_sheet(instance: ConditionInstance) -> "CharacterSheet | None":
@@ -2837,10 +2846,12 @@ def scaled_resistance_value(
     ``scaled_condition_effect_value`` there is no stage-multiplier fallback: stage
     resistance rows are authored per stage as flat numbers (Abyssal Taint's Radiant
     -30 at Marked, -50 at Consumed), so multiplying them again would double-count.
+    Every row counts once for each of the instance's ``effect_stacks`` (#5647).
     """
+    value = modifier.modifier_value
     if modifier.scales_with_severity:
-        return int(modifier.modifier_value * instance.effective_severity)
-    return modifier.modifier_value
+        value = int(value * instance.effective_severity)
+    return value * instance.effect_stacks
 
 
 def scaled_outgoing_damage(
@@ -2869,11 +2880,13 @@ def scaled_damage_dealt_percent(
     """One ConditionDamageDealtModifier's percent on one active instance (#4742).
 
     Same rule as ``scaled_resistance_value``: the severity flag multiplies by effective
-    severity; otherwise the row is flat (stage rows are authored per stage).
+    severity; otherwise the row is flat (stage rows are authored per stage). Every row
+    counts once for each of the instance's ``effect_stacks`` (#5647).
     """
+    percent = modifier.modifier_percent
     if modifier.scales_with_severity:
-        return int(modifier.modifier_percent * instance.effective_severity)
-    return modifier.modifier_percent
+        percent = int(percent * instance.effective_severity)
+    return percent * instance.effect_stacks
 
 
 def get_condition_modifier_total(
@@ -3572,14 +3585,15 @@ def _priced_sized_modifier(
     path and the stat lane): the value table's number at the buff's level and size
     (``_sized_modifier_value``) plus the caster's vow size step
     (``_vow_step_value``), which is also returned as the ``vow_part`` a
-    ``ModifierBreakdown`` never tapers. None (keep the flat authored value) when the
-    modifier is unsized or no table row covers it.
+    ``ModifierBreakdown`` never tapers. Both count once for each of the instance's
+    ``effect_stacks`` (#5647). None (keep the flat authored value) when the modifier is
+    unsized or no table row covers it.
     """
     sized = _sized_modifier_value(instance, authored_value, value_table)
     if sized is None or value_table is None:
         return None
     step = _vow_step_value(instance, authored_value, value_table)
-    return sized + step, step
+    return (sized + step) * instance.effect_stacks, step * instance.effect_stacks
 
 
 #: The cast being rolled right now (#3771); None outside a cast's own roll.
@@ -3710,30 +3724,17 @@ def _check_modifier_for_target(
     if active_instances is None or _lazily_expired(active_instances):
         active_instances = get_active_conditions(target)
 
-    # #4594: a sized instance (a technique buff with a resolved level) reads the value
-    # table instead of its flat authored values. Loaded once, only when needed.
-    value_table = None
-    if any(_is_sized(instance) for instance in active_instances):
-        value_table = load_value_table(ModifierLane.CHECK)
-
+    value_table = check_value_table(active_instances)
     withheld = _withheld_place_conditions(target.pk) if active_instances else frozenset()
 
     for instance in active_instances:
         if instance.condition_id in withheld:
             continue
         mods = _instance_check_modifiers(instance, check_type)
-        # #5381: the bearer's penalty percent for this condition scales each penalty it
-        # gives her (a card that halves, doubles or lifts them). Read once per instance,
-        # and only for an instance that reaches this check; 0 for a bearer with no sheet.
-        penalty_percent = (
-            _bearer_condition_percent(
-                target, CONDITION_PENALTY_PERCENT_CATEGORY_NAME, instance.condition
-            )
-            if mods
-            else 0
-        )
+        # Read once per instance, and only for an instance that reaches this check.
+        penalty_percent = condition_penalty_percent(target, instance.condition) if mods else 0
         for mod in mods:
-            modifier_value, vow_part = _scaled_check_modifier(
+            modifier_value, vow_part = scaled_check_modifier(
                 instance, mod, value_table, penalty_percent
             )
             result.total_modifier += modifier_value
@@ -3742,13 +3743,39 @@ def _check_modifier_for_target(
     return result
 
 
-def _scaled_check_modifier(
+def check_value_table(instances: "Iterable[ConditionInstance]") -> ValueTable | None:
+    """The check lane's value table when one of ``instances`` is sized, else None (#4594).
+
+    A sized instance (a technique buff with a resolved level) reads the table instead of its
+    flat authored values, so the table is loaded once and only when one is there.
+    """
+    if any(_is_sized(instance) for instance in instances):
+        return load_value_table(ModifierLane.CHECK)
+    return None
+
+
+def condition_penalty_percent(
+    target: "ObjectDB",  # noqa: OBJECTDB_PARAM - an opponent's body has no sheet
+    condition: ConditionTemplate,
+) -> int:
+    """How much the bearer's cards scale each check penalty ``condition`` gives (#5381).
+
+    A card can halve, double or lift them. 0 for a bearer with no sheet.
+    """
+    return _bearer_condition_percent(target, CONDITION_PENALTY_PERCENT_CATEGORY_NAME, condition)
+
+
+def scaled_check_modifier(
     instance: ConditionInstance,
     mod: "ConditionCheckModifier",
     value_table: ValueTable | None,
     penalty_percent: int,
 ) -> tuple[int, int]:
-    """One check-modifier row's value for ``instance`` and its untapered vow part."""
+    """One check-modifier row's value for ``instance`` and its untapered vow part.
+
+    The one rule a roll and the conditions summary share. The value counts once for each of
+    the instance's ``effect_stacks`` (#5647).
+    """
     modifier_value = mod.modifier_value
     vow_part = 0
     priced = _priced_sized_modifier(instance, mod.modifier_value, value_table)
@@ -3762,10 +3789,12 @@ def _scaled_check_modifier(
         # value is never scaled again by severity or stage. #4747: it carries
         # the caster's vow size step, kept apart as the untapered vow part.
         modifier_value, vow_part = priced
-    elif mod.scales_with_severity:
-        modifier_value = int(modifier_value * instance.effective_severity)
-    elif instance.current_stage:
-        modifier_value = int(modifier_value * instance.current_stage.severity_multiplier)
+    else:
+        if mod.scales_with_severity:
+            modifier_value = int(modifier_value * instance.effective_severity)
+        elif instance.current_stage:
+            modifier_value = int(modifier_value * instance.current_stage.severity_multiplier)
+        modifier_value *= instance.effect_stacks
 
     # A card's penalty percent lessens or deepens a penalty and never touches a
     # bonus; a total of -100 or lower leaves no penalty and never a bonus.
@@ -4299,13 +4328,8 @@ def _process_duration_and_progression(
         if instance.rounds_remaining is not None:
             instance.rounds_remaining -= 1
             if instance.rounds_remaining <= 0:
-                if instance.condition.is_clash_lock:
-                    effects = []
-                    severity_meters.move(instance, "expire", effects=effects)
-                    if meter_keys.RELEASE not in effects:
-                        instance.rounds_remaining = None
-                        instance.save(update_fields=["rounds_remaining"])
-                        continue
+                if _lock_stays_after_expiry(instance):
+                    continue
                 result.expired_conditions.append(instance)
                 expired_condition = instance.condition
                 instance.delete()
@@ -4324,6 +4348,18 @@ def _process_duration_and_progression(
     for instance in entered:
         _fire_stage_entry_triggers(instance)
         tell_stage_reached(instance)
+
+
+def _lock_stays_after_expiry(instance: ConditionInstance) -> bool:
+    if not instance.condition.is_clash_lock:
+        return False
+    effects = []
+    severity_meters.move(instance, "expire", effects=effects)
+    if meter_keys.RELEASE in effects:
+        return False
+    instance.rounds_remaining = None
+    instance.save(update_fields=["rounds_remaining"])
+    return True
 
 
 def _get_next_stage(instance: ConditionInstance) -> ConditionStage | None:

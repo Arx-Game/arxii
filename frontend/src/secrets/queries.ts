@@ -27,12 +27,13 @@ export const secretKeys = {
   grievanceOptions: ['secrets', 'grievance-options'] as const,
 };
 
-/** Secrets the active viewing character (`viewerId`) knows about `subjectId`. Disabled until
- * there's an active character — IC knowledge is per character, never account-wide. */
+/** Secrets the active viewing character knows about `subjectId`. Disabled until there's an
+ * active character — IC knowledge is per character, never account-wide. `viewerId` splits the
+ * cache per character and is not sent; the server reads `X-Character-ID`. */
 export function useKnownSecretsQuery(subjectId: number, viewerId: number | null) {
   return useQuery({
     queryKey: secretKeys.known(subjectId, viewerId ?? 0),
-    queryFn: () => listKnownSecrets(subjectId, viewerId as number),
+    queryFn: () => listKnownSecrets(subjectId),
     enabled: Number.isFinite(subjectId) && viewerId != null,
   });
 }
@@ -62,11 +63,12 @@ export const gossipKeys = {
 };
 
 /** The active character's spreadable gossip + regional heat. Disabled until there's an active
- * character — gossip is per character (and location-bound), never account-wide (#1572). */
+ * character — gossip is per character (and location-bound), never account-wide (#1572).
+ * `viewerId` splits the cache per character and is not sent. */
 export function useGossipQuery(viewerId: number | null) {
   return useQuery({
     queryKey: gossipKeys.list(viewerId ?? 0),
-    queryFn: () => listGossip(viewerId as number),
+    queryFn: () => listGossip(),
     enabled: viewerId != null,
   });
 }

@@ -14,7 +14,7 @@ is unsettled and Ruin is what did it. Hand-worked from the shipped thresholds (t
 
 The second half walks the spec's Verification flows (creation, imbue and pull, unsettled,
 atone and accept, retune) through the REST API and the web dispatch seam. The
-creation intro text, the halo drawing and the dialogs are the frontend's (vitest covers
+creation intro text, the drawn aura and the dialogs are the frontend's (vitest covers
 them); what the browser is told about them is read here as the API payload they draw from.
 """
 
@@ -123,8 +123,8 @@ def embrace_through_the_rite(test, character, resonance):
     client = test.api(test.account_of(character))
     with force_check_outcome(outcomes["Success"]):
         return client.post(
-            RITE,
-            {"character_sheet_id": sheet.pk, "component_ids": [offering.pk]},
+            f"{RITE}?character_sheet={sheet.pk}",
+            {"component_ids": [offering.pk]},
             format="json",
         )
 
@@ -496,7 +496,7 @@ def _share_rows(payload: dict) -> dict[str, tuple[Decimal, Decimal]]:
 
 
 def _aura_payload(client, character) -> dict:
-    """The one aura row the REST list returns for ``character`` (what the sheet's halo draws)."""
+    """The one aura row the REST list returns for ``character`` (what her own sheet draws)."""
     response = client.get(f"{AURAS}?character={character.pk}")
     assert response.status_code == status.HTTP_200_OK, response.content
     (row,) = response.json()
@@ -508,7 +508,7 @@ class CreatingACharacterWithSeveralResonances(FinalizationTestMixin, JourneyCase
 
     Hand-worked from the shipped creation numbers (10 points, 10 lifetime per point): the
     picks seed 70 Fury and 30 Domination lifetime, so the aura is Primal 70 and Abyssal 30,
-    and she begins settled exactly there. The spec's halo reads "a third abyssal" for 30
+    and she begins settled exactly there. The spec's aura reads "a third abyssal" for 30
     percent. No balance is granted by the seed.
     """
 
@@ -545,7 +545,7 @@ class CreatingACharacterWithSeveralResonances(FinalizationTestMixin, JourneyCase
         self.assertEqual(added.status_code, status.HTTP_200_OK, added.content)
         return ObjectDB.objects.get(pk=added.json()["character_id"])
 
-    def test_the_halo_the_resonances_and_the_gift_thread_all_follow_the_picks(self) -> None:
+    def test_the_aura_the_resonances_and_the_gift_thread_all_follow_the_picks(self) -> None:
         character = self._finalized_with([(self.fury, 7), (self.domination, 3)])
         client = self.api(self.staff)
 
@@ -558,7 +558,7 @@ class CreatingACharacterWithSeveralResonances(FinalizationTestMixin, JourneyCase
         self.assertEqual(payload["dominant_affinity"], "Primal")
         self.assertIs(payload["unsettled"], False)
         self.assertEqual(payload["unsettled_line"], "")
-        # What she reads of it: the aura verb says the same shares in words (the halo's own
+        # What she reads of it: the aura verb says the same shares in words (the sheet's own
         # sentence, "Mostly primal, a third abyssal", is drawn by the sheet from these).
         told = strip_ansi(self.telnet(character, "aura"))
         self.assertIn("Primal (most)", told)
@@ -660,9 +660,8 @@ class _TheLoom(JourneyCase):
 
     def imbue(self, resonance, amount: int):
         return self.api(self.account_of(self.ysmay)).post(
-            PERFORM_URL,
+            f"{PERFORM_URL}?character_sheet={self.sheet.pk}",
             {
-                "character_sheet_id": self.sheet.pk,
                 "ritual_id": self.ritual.pk,
                 "kwargs": {
                     "thread_id": self.thread.pk,
@@ -677,8 +676,8 @@ class _TheLoom(JourneyCase):
     def pull_options(self) -> dict[str, dict]:
         """What the Pull threads dialog lists for the thread: one option per paying resonance."""
         response = self.api(self.account_of(self.ysmay)).post(
-            reverse("magic:thread-pull-preview"),
-            {"character_sheet_id": self.sheet.pk, "tier": 1, "thread_ids": [self.thread.pk]},
+            f"{reverse('magic:thread-pull-preview')}?character_sheet={self.sheet.pk}",
+            {"tier": 1, "thread_ids": [self.thread.pk]},
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
@@ -918,9 +917,8 @@ class DisowningOrEmbracing(DriftJourneyCase):
 
         with force_check_outcome(self.outcomes["Success"]):
             done = ysmay_api.post(
-                RITE,
+                f"{RITE}?character_sheet={self.ysmay.sheet_data.pk}",
                 {
-                    "character_sheet_id": self.ysmay.sheet_data.pk,
                     "component_ids": [offering],
                 },
                 format="json",
@@ -988,8 +986,8 @@ class RetuningAThreadOnTheWeb(ThreadRetuneCase):
 
     def dread_perks(self) -> list[int]:
         response = self.api(self.account_of(self.ysmay)).post(
-            reverse("magic:thread-pull-preview"),
-            {"character_sheet_id": self.sheet.pk, "tier": 1, "thread_ids": [self.thread.pk]},
+            f"{reverse('magic:thread-pull-preview')}?character_sheet={self.sheet.pk}",
+            {"tier": 1, "thread_ids": [self.thread.pk]},
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
@@ -1003,9 +1001,8 @@ class RetuningAThreadOnTheWeb(ThreadRetuneCase):
         threads_before = Thread.objects.filter(owner=self.sheet, retired_at__isnull=True).count()
 
         response = self.api(self.account_of(self.ysmay)).post(
-            PERFORM_URL,
+            f"{PERFORM_URL}?character_sheet={self.sheet.pk}",
             {
-                "character_sheet_id": self.sheet.pk,
                 "ritual_id": self.rite.pk,
                 "kwargs": {
                     "thread_id": self.thread.pk,

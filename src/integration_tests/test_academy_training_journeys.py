@@ -247,7 +247,9 @@ class TrainingAtTheAcademy(JourneyCase):
 
     def _meter_rows(self, learner) -> dict:
         """The learner's technique meters as the progress list serves them, by technique."""
-        response = self.api(self.account_of(learner)).get("/api/magic/technique-progress/")
+        response = self.api(self.account_of(learner)).get(
+            "/api/magic/technique-progress/", {"character_sheet": learner.pk}
+        )
         self.assertEqual(response.status_code, 200, response.data)
         return {row["technique_id"]: row for row in response.data}
 

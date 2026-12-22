@@ -53,7 +53,7 @@ export function useLoanEndFallback(
     const next = fallbackEntry(characters);
     if (!next) return;
     last.current = { id: next.id, name: next.name };
-    writeTabIdentity(next.id);
+    writeTabIdentity(next);
     dispatch(setBrowsingIdentity(next.id));
     if (hasSession(next.name)) {
       dispatch(setActiveSession(next.name));

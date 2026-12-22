@@ -12,6 +12,7 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from web.api.mixins import ActingPersonaMixin
 from world.roster.selectors import played_by
 from world.societies.filters import (
     DeedFilter,
@@ -61,30 +62,11 @@ _OFFER_RESPONSE_ACCEPT = "accept"
 _OFFER_RESPONSE_DECLINE = "decline"
 
 
-def _active_persona_for_request(request):
-    """Resolve the request user's ACTIVE persona, or None.
-
-    Small local mirror of ``world.tasking.permissions.active_persona_for_request``
-    (kept in-app rather than cross-imported from ``tasking`` — a private
-    per-file helper is the established pattern here, see e.g. `_actor_persona`
-    duplicated across `actions/definitions/*.py`).
-    """
-    from world.roster.services.selection import selected_character  # noqa: PLC0415
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
-
-    if not request.user.is_authenticated:
-        return None
-    character = selected_character(request.user)
-    if character is None:
-        return None
-    return active_persona_for_sheet(character.sheet_data)
-
-
 class SocietiesPagination(PageNumberPagination):
     page_size = 50
 
 
-class OrganizationViewSet(viewsets.ReadOnlyModelViewSet):
+class OrganizationViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
     """List/retrieve organizations the requester is an active member of.
 
     Covenants (organizations with a related ``covenant`` row) are excluded.
@@ -196,8 +178,6 @@ class OrganizationViewSet(viewsets.ReadOnlyModelViewSet):
         """
         from django.shortcuts import get_object_or_404  # noqa: PLC0415
 
-        from world.scenes.interaction_permissions import get_account_personas  # noqa: PLC0415
-        from world.scenes.models import Persona  # noqa: PLC0415
         from world.societies.dossier_services import build_dossier  # noqa: PLC0415
         from world.societies.serializers import OrgDossierSerializer  # noqa: PLC0415
 
@@ -208,7 +188,7 @@ class OrganizationViewSet(viewsets.ReadOnlyModelViewSet):
             pk=pk,
             covenant__isnull=True,
         )
-        viewer = Persona.objects.filter(pk__in=get_account_personas(request)).first()
+        viewer = self.acting_persona
         payload = build_dossier(organization, viewer=viewer)
         return Response(OrgDossierSerializer(payload).data)
 
@@ -223,7 +203,7 @@ class OrganizationViewSet(viewsets.ReadOnlyModelViewSet):
         return Response(PublicFeedItemSerializer(items, many=True).data)
 
 
-class ProclamationViewSet(viewsets.ReadOnlyModelViewSet):
+class ProclamationViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
     """Public record of proclamations (#2842) + the issue door.
 
     List/retrieve are public to authenticated players (proclamations are
@@ -260,8 +240,6 @@ class ProclamationViewSet(viewsets.ReadOnlyModelViewSet):
         layer's own leadership/domain-authority checks ever run.
         """
         from actions.definitions.organizations import IssueProclamationAction  # noqa: PLC0415
-        from world.scenes.interaction_permissions import get_account_personas  # noqa: PLC0415
-        from world.scenes.models import Persona  # noqa: PLC0415
         from world.societies.serializers import (  # noqa: PLC0415
             ProclamationCreateSerializer,
             ProclamationSerializer,
@@ -270,7 +248,7 @@ class ProclamationViewSet(viewsets.ReadOnlyModelViewSet):
         payload = ProclamationCreateSerializer(data=request.data)
         payload.is_valid(raise_exception=True)
         data = payload.validated_data
-        persona = Persona.objects.filter(pk__in=get_account_personas(request)).first()
+        persona = self.acting_persona
         if persona is None:
             return Response({"detail": _NO_ACTIVE_PERSONA_MESSAGE}, status=400)
         actor = persona.character_sheet.character
@@ -494,6 +472,7 @@ class StandingDeclarationViewSet(viewsets.ReadOnlyModelViewSet):
 
 
 class OrgAppealViewSet(
+    ActingPersonaMixin,
     mixins.CreateModelMixin,
     mixins.ListModelMixin,
     mixins.RetrieveModelMixin,
@@ -559,7 +538,7 @@ class OrgAppealViewSet(
         """Lodge an appeal — dispatched through LodgeAppealAction (ADR-0001)."""
         from actions.registry import get_action  # noqa: PLC0415
 
-        persona = _active_persona_for_request(request)
+        persona = self.acting_persona
         if persona is None:
             return Response({"detail": _NO_ACTIVE_PERSONA_MESSAGE}, status=400)
 
@@ -584,7 +563,7 @@ class OrgAppealViewSet(
         from actions.registry import get_action  # noqa: PLC0415
 
         appeal = self.get_object()
-        persona = _active_persona_for_request(request)
+        persona = self.acting_persona
         if persona is None:
             return Response({"detail": _NO_ACTIVE_PERSONA_MESSAGE}, status=400)
 
@@ -606,7 +585,7 @@ class OrgAppealViewSet(
         from actions.registry import get_action  # noqa: PLC0415
 
         appeal = self.get_object()
-        persona = _active_persona_for_request(request)
+        persona = self.acting_persona
         if persona is None:
             return Response({"detail": _NO_ACTIVE_PERSONA_MESSAGE}, status=400)
 
@@ -630,7 +609,7 @@ class OrgAppealViewSet(
         from actions.registry import get_action  # noqa: PLC0415
 
         appeal = self.get_object()
-        persona = _active_persona_for_request(request)
+        persona = self.acting_persona
         if persona is None:
             return Response({"detail": _NO_ACTIVE_PERSONA_MESSAGE}, status=400)
 
@@ -661,7 +640,7 @@ def _dispatch_rite_of_honors(actor, **kwargs):
     return PerformRitualAction().run(actor, ritual=ritual, **kwargs)
 
 
-class DeedViewSet(viewsets.ReadOnlyModelViewSet):
+class DeedViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
     """List/retrieve deeds (``LegendEntry``) + the ``honor`` action (#3466 Task 9).
 
     Deeds are public legend, like ``ProclamationViewSet`` — any authenticated
@@ -687,7 +666,7 @@ class DeedViewSet(viewsets.ReadOnlyModelViewSet):
 
     def get_serializer_context(self):
         context = super().get_serializer_context()
-        context["viewer_persona"] = _active_persona_for_request(self.request)
+        context["viewer_persona"] = self.acting_persona
         return context
 
     @action(detail=True, methods=[HTTPMethod.POST])
@@ -699,7 +678,7 @@ class DeedViewSet(viewsets.ReadOnlyModelViewSet):
         "pick one" selection here.
         """
         deed = self.get_object()
-        persona = _active_persona_for_request(request)
+        persona = self.acting_persona
         if persona is None:
             return Response({"detail": _NO_ACTIVE_PERSONA_MESSAGE}, status=400)
 
@@ -723,7 +702,7 @@ class DeedViewSet(viewsets.ReadOnlyModelViewSet):
         return Response(LegendHonorSerializer(honor).data, status=201)
 
 
-class LegendEventViewSet(viewsets.ReadOnlyModelViewSet):
+class LegendEventViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
     """List/retrieve legend events + the ``establish`` action (#3466 Task 9).
 
     Public read, like ``DeedViewSet`` — an event is the shared anchor a deed's
@@ -749,7 +728,7 @@ class LegendEventViewSet(viewsets.ReadOnlyModelViewSet):
         a default participant.
         """
         event = self.get_object()
-        persona = _active_persona_for_request(request)
+        persona = self.acting_persona
         if persona is None:
             return Response({"detail": _NO_ACTIVE_PERSONA_MESSAGE}, status=400)
 

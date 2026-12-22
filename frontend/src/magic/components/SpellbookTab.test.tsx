@@ -115,6 +115,11 @@ vi.mock('@/magic/queries', () => ({
   }),
 }));
 
+// The block for a character with no anima ritual asks who teaches it (#5603): nobody here.
+vi.mock('@/rituals/queries', () => ({
+  useAnimaRitualChoices: () => ({ isPending: false, data: { teacher: null } }),
+}));
+
 // Who the character is and whether they are unsettled come from the aura endpoint;
 // the sheet payload carries the shares only.
 vi.mock('@/magic/auraQueries', () => ({
@@ -133,6 +138,7 @@ import * as queries from '@/character_sheets/queries';
 import * as magicQueries from '@/magic/queries';
 import * as auraQueries from '@/magic/auraQueries';
 import type { CharacterAura } from '@/magic/auraQueries';
+import type { AuraPicture } from '@/magic/auraPicture';
 import * as cgQueries from '@/character-creation/queries';
 
 function mockMotifStyleQueries() {
@@ -263,6 +269,45 @@ function mockPayload(
   } as unknown as ReturnType<typeof queries.useCharacterSheetQuery>);
 }
 
+/** The calm picture: Fury and Joy are Primal, Malice Abyssal and Mercy Celestial. */
+function makePicture(overrides: Partial<AuraPicture> = {}): AuraPicture {
+  const color = (name: string, affinity_name: string, color_hex: string, percent: number) => ({
+    name,
+    affinity_name,
+    color_hex,
+    percent,
+    strength: 0,
+    strength_name: '',
+  });
+  return {
+    colors: [
+      color('Fury', 'Primal', '#D23B2A', 50),
+      color('Joy', 'Primal', '#E6C55A', 20),
+      color('Malice', 'Abyssal', '#5B2A6F', 20),
+      color('Mercy', 'Celestial', '#E8D48A', 10),
+    ],
+    strengths: 0,
+    soulfray_stage: 0,
+    soulfray_stages: 0,
+    soulfray_name: '',
+    ...overrides,
+  };
+}
+
+/** The same aura as its own player reads it: Fury kindled, and Soulfray at its fourth stage. */
+function makeLivePicture(): AuraPicture {
+  const calm = makePicture();
+  return makePicture({
+    colors: calm.colors.map((row) =>
+      row.name === 'Fury' ? { ...row, strength: 3, strength_name: 'blazing' } : row
+    ),
+    strengths: 3,
+    soulfray_stage: 4,
+    soulfray_stages: 5,
+    soulfray_name: 'Sundering',
+  });
+}
+
 function makeAura(overrides: Partial<CharacterSheetAura> = {}): CharacterSheetAura {
   return {
     id: 42,
@@ -272,6 +317,7 @@ function makeAura(overrides: Partial<CharacterSheetAura> = {}): CharacterSheetAu
       { affinity_id: 1, affinity_name: 'Celestial', percent: 10 },
     ],
     dominant_affinity: 'Primal',
+    picture: makePicture(),
     glimpse_story: 'A candle guttered and did not go out.',
     glimpse_state: 'COMPLETE',
     glimpse_memory: 'remembered',
@@ -330,6 +376,7 @@ function makeOwnAura(overrides: Partial<CharacterAura> = {}): CharacterAura {
     unsettled: false,
     unsettled_line: '',
     unsettled_affinity_name: '',
+    picture: makePicture(),
     glimpse_state: 'COMPLETE',
     updated_at: '2026-11-14T00:00:00Z',
     ...overrides,
@@ -421,8 +468,8 @@ describe('SpellbookTab', () => {
     expect(screen.queryByText(/70/)).not.toBeInTheDocument();
   });
 
-  it('draws the aura as a halo and says the split in words (#5123)', () => {
-    // The halo carries the proportions and the sentence says them; the figures never
+  it('draws the aura as a picture and says the split in words (#5123, #5642)', () => {
+    // The picture carries the proportions and the sentence says them; the figures never
     // reach the page.
     mockPayload(
       makeMagic({
@@ -438,71 +485,99 @@ describe('SpellbookTab', () => {
     );
     renderWithProviders(<SpellbookTab characterId={1} isMyCharacter={false} />);
 
-    const halo = screen.getByTestId('aura-halo');
-    expect(halo).toHaveAttribute('data-affinities', 'abyssal primal celestial');
-    expect(within(halo).getByTestId('aura-halo-sentence')).toHaveTextContent(
+    expect(screen.getByTestId('aura-picture').querySelector('canvas')).toBeInTheDocument();
+    expect(screen.getByTestId('sheet-aura-sentence')).toHaveTextContent(
       'Half abyssal, a third primal, a fifth celestial.'
     );
     expect(screen.queryByText(/20|30|50/)).not.toBeInTheDocument();
-    // A viewer who is not the owner sees no settled ring and no Settle button.
-    expect(screen.queryByTestId('aura-halo-ring')).not.toBeInTheDocument();
+    // A viewer who is not the owner sees no dashed line and no Settle button.
+    expect(screen.queryByTestId('aura-settled-ring')).not.toBeInTheDocument();
     expect(screen.queryByTestId('settle-aura-button')).not.toBeInTheDocument();
   });
 
-  it('explains each affinity the aura holds when the reader hovers over it', async () => {
+  it('says the split alone for a character with no resonance to draw (#5642)', () => {
+    mockPayload(makeMagic({ aura: makeAura({ picture: null }) }));
+    renderWithProviders(<SpellbookTab characterId={1} isMyCharacter={false} />);
+    expect(screen.queryByTestId('aura-picture')).not.toBeInTheDocument();
+    expect(screen.getByTestId('sheet-aura-sentence')).toHaveTextContent('Mostly primal');
+  });
+
+  it('lists every resonance with its affinity described when the keyboard reaches the aura', () => {
     // Regression for #5293: staff write each affinity's description and no screen showed it.
     vi.mocked(cgQueries.useAffinities).mockReturnValue({
       data: [
-        { id: 1, name: 'Celestial', description: 'What you give to others.' },
-        { id: 2, name: 'Primal', description: 'What you feel.' },
-        { id: 3, name: 'Abyssal', description: '' },
+        { id: 1, name: 'Celestial', description: '' },
+        { id: 2, name: 'Primal', description: ' What you feel. ' },
+        { id: 3, name: 'Abyssal', description: 'What you take from others.' },
+        { id: 4, name: 'Umbral', description: 'Nobody holds this.' },
       ],
     } as unknown as ReturnType<typeof cgQueries.useAffinities>);
-    mockPayload(
-      makeMagic({
-        aura: makeAura({
-          shares: [
-            { affinity_id: 2, affinity_name: 'Primal', percent: 70 },
-            { affinity_id: 3, affinity_name: 'Abyssal', percent: 30 },
-            { affinity_id: 1, affinity_name: 'Celestial', percent: 0 },
-          ],
-          dominant_affinity: 'Primal',
-        }),
-      })
-    );
+    mockPayload(makeMagic());
     renderWithProviders(<SpellbookTab characterId={1} isMyCharacter={false} />);
 
-    const trigger = screen.getByTestId('aura-affinity-trigger');
-    expect(within(trigger).getByTestId('aura-halo')).toBeInTheDocument();
-    act(() => trigger.focus());
-    const card = await screen.findByTestId('aura-affinity-explanation');
-    // Primal is held and described; Abyssal is held with no words; Celestial is not held.
-    expect(card).toHaveTextContent('What you feel.');
-    expect(card).not.toHaveTextContent('Abyssal');
-    expect(card).not.toHaveTextContent('What you give to others.');
+    act(() => screen.getByRole('button', { name: 'Aura' }).focus());
+    const card = screen.getByTestId('aura-card');
+    expect(card).toHaveTextContent(
+      'FuryPrimalJoyPrimalWhat you feel.MaliceAbyssalWhat you take from others.MercyCelestial'
+    );
+    expect(card).not.toHaveTextContent('Nobody holds this.');
+
+    act(() => screen.getByRole('button', { name: 'Aura' }).blur());
+    expect(screen.queryByTestId('aura-card')).not.toBeInTheDocument();
   });
 
-  it('draws the aura bare while no affinity it holds has a description (#5293)', () => {
+  it('is a plain picture while no affinity it holds has a description (#5293)', () => {
     vi.mocked(cgQueries.useAffinities).mockReturnValue({
       data: [{ id: 2, name: 'Primal', description: '   ' }],
     } as unknown as ReturnType<typeof cgQueries.useAffinities>);
     mockPayload(makeMagic());
     renderWithProviders(<SpellbookTab characterId={1} isMyCharacter={false} />);
-    expect(screen.queryByTestId('aura-affinity-trigger')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Aura' })).not.toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Aura' })).toBeInTheDocument();
   });
 
-  it('draws the dashed settled ring for the owner (#5123)', () => {
+  it('shows what is kindled and the Soulfray stage to their own player (#5642)', () => {
+    mockPayload(makeMagic({ resonances: [{ name: 'Fury', balance: 4, lifetime_earned: 12 }] }));
+    mockOwnAuras([makeOwnAura({ picture: makeLivePicture() })]);
+    renderWithProviders(<SpellbookTab characterId={1} isMyCharacter />);
+
+    const row = screen.getByTestId('resonance-balance');
+    expect(row).toHaveTextContent('Fury4 of 12 ever earnedBlazing');
+    expect(within(row).getByTestId('aura-color-dot')).toHaveStyle({ backgroundColor: '#D23B2A' });
+    expect(screen.getByTestId('sheet-aura-soulfray')).toHaveTextContent('Soulfray: Sundering 4/5.');
+  });
+
+  it('shows everyone else the calm picture, with its colours and no strength (#5642)', () => {
+    mockPayload(
+      makeMagic({
+        resonances: [
+          { name: 'Fury', balance: 4, lifetime_earned: 12 },
+          { name: 'Unearned', balance: 0, lifetime_earned: 0 },
+        ],
+      })
+    );
+    // Left in the cache from when this reader played the character.
+    mockOwnAuras([makeOwnAura({ picture: makeLivePicture() })]);
+    renderWithProviders(<SpellbookTab characterId={1} isMyCharacter={false} />);
+
+    const [fury, unearned] = screen.getAllByTestId('resonance-balance');
+    expect(fury).toHaveTextContent(/^Fury4 of 12 ever earned$/);
+    expect(within(fury).getByTestId('aura-color-dot')).toBeInTheDocument();
+    // It covers none of the aura, so there is no colour to match it to.
+    expect(within(unearned).queryByTestId('aura-color-dot')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('sheet-aura-soulfray')).not.toBeInTheDocument();
+  });
+
+  it('draws the dashed settled line for the owner (#5123)', () => {
     mockPayload(makeMagic());
     mockOwnAuras([makeOwnAura()]);
     renderWithProviders(<SpellbookTab characterId={1} isMyCharacter />);
 
-    // One thin neutral dashed ring, not an arc per settled affinity in its own colour.
-    const ring = screen.getByTestId('aura-halo-ring');
-    expect(ring).toBeInTheDocument();
-    expect(ring.childElementCount).toBe(0);
-    expect(ring.querySelector('svg, circle')).toBeNull();
-    expect(ring).not.toHaveAttribute('style');
-    expect(screen.queryByTestId('aura-halo-status')).not.toBeInTheDocument();
+    // One thin neutral line, in no affinity's colour.
+    const ring = screen.getByTestId('aura-settled-ring');
+    expect(ring.getAttribute('style')).toContain('dashed');
+    expect(ring.getAttribute('style')).not.toContain('--aura-');
+    expect(screen.queryByTestId('sheet-aura-status')).not.toBeInTheDocument();
     expect(screen.queryByTestId('settle-aura-button')).not.toBeInTheDocument();
   });
 
@@ -514,10 +589,10 @@ describe('SpellbookTab', () => {
     ]);
     renderWithProviders(<SpellbookTab characterId={1} isMyCharacter />);
 
-    expect(screen.getByTestId('aura-halo-status')).toHaveTextContent('Unsettled');
-    expect(screen.getByTestId('aura-halo-sentence')).toHaveTextContent(line);
-    // The ring is tinted in the glow of the affinity that is unsettling them (as in the demo).
-    expect(screen.getByTestId('aura-halo-ring').getAttribute('style')).toContain(
+    expect(screen.getByTestId('sheet-aura-status')).toHaveTextContent('Unsettled');
+    expect(screen.getByTestId('sheet-aura-sentence')).toHaveTextContent(line);
+    // The line is tinted in the glow of the affinity that is unsettling them (as in the demo).
+    expect(screen.getByTestId('aura-settled-ring').getAttribute('style')).toContain(
       '--aura-abyssal-glow'
     );
     // Nothing settles without a reflection behind it: no button, no card.
@@ -659,15 +734,16 @@ describe('SpellbookTab', () => {
     mockOwnAuras([makeOwnAura()]);
     renderWithProviders(<SpellbookTab characterId={1} isMyCharacter />);
 
-    expect(screen.getByTestId('aura-halo')).toHaveAttribute('data-affinities', 'celestial abyssal');
-    expect(screen.queryByTestId('aura-halo-mire-key')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('aura-halo-mire-line')).not.toBeInTheDocument();
-    expect(screen.getByTestId('aura-halo-sentence')).toHaveTextContent(
+    expect(screen.getByTestId('sheet-aura')).not.toHaveTextContent('Mire');
+    expect(screen.getByTestId('sheet-aura-sentence')).toHaveTextContent(
       /^Half celestial, half abyssal\.$/
     );
   });
 
-  it('sets the sentence in italics and the ring as one neutral dashed line (#5123)', () => {
+  it('has a sheet.css rule for every aura class it draws (#5123, #5642)', () => {
+    mockPayload(makeMagic({ resonances: [{ name: 'Fury', balance: 4, lifetime_earned: 12 }] }));
+    mockOwnAuras([makeOwnAura({ unsettled: true, unsettled_line: 'Unsettled line.' })]);
+    const { container } = renderWithProviders(<SpellbookTab characterId={1} isMyCharacter />);
     const css = readFileSync(
       path.resolve(
         path.dirname(fileURLToPath(import.meta.url)),
@@ -678,36 +754,19 @@ describe('SpellbookTab', () => {
       ),
       'utf8'
     );
-    const rule = (selector: string) =>
-      css.match(new RegExp(`${selector.replace('.', '\\.')} \\{([^}]*)\\}`))?.[1] ?? '';
-    expect(rule('.aura-halo-sentence')).toContain('font-style: italic');
-    expect(rule('.aura-halo-ring')).toContain('1.5px dashed hsl(var(--muted-foreground))');
-    // The old ring took each settled affinity's own colour from the aura tokens.
-    expect(rule('.aura-halo-ring')).not.toContain('--aura-');
+    const drawn = new Set<string>();
+    container.querySelectorAll('[class]').forEach((node) => {
+      node.classList.forEach((name) => {
+        if (name.startsWith('sheet-aura')) drawn.add(name);
+      });
+    });
+
+    expect(drawn.size).toBeGreaterThan(5);
+    for (const name of drawn) expect(css).toContain(`.${name} {`);
     // The Settle dialog portals out of .refsheet, so it carries the sheet's rust itself.
     expect(css).toMatch(
       /:root:not\(\[data-realm\]\) \.aura-settle-dialog \{\s*--primary: 10 60% 34%/
     );
-  });
-
-  it('has a sheet.css rule for every aura halo class it draws', () => {
-    mockPayload(makeMagic());
-    mockOwnAuras([makeOwnAura({ unsettled: true, unsettled_line: 'Unsettled line.' })]);
-    const { container } = renderWithProviders(<SpellbookTab characterId={1} isMyCharacter />);
-    const here = path.dirname(fileURLToPath(import.meta.url));
-    const css = readFileSync(
-      path.resolve(here, '..', '..', 'character_sheets', 'sheet.css'),
-      'utf8'
-    );
-    const drawn = new Set<string>();
-    container.querySelectorAll('[class]').forEach((node) => {
-      node.classList.forEach((name) => {
-        if (name.startsWith('aura-halo')) drawn.add(name);
-      });
-    });
-
-    expect(drawn.size).toBeGreaterThan(4);
-    for (const name of drawn) expect(css).toContain(`.${name}`);
   });
 
   // #5394: the magic check rolls the Path's stat and skill, and the sheet says which.
@@ -811,10 +870,22 @@ describe('SpellbookTab', () => {
     expect(screen.getByText('Dread')).toBeInTheDocument();
   });
 
-  it('draws no halo for an aura with nothing in it', () => {
-    mockPayload(makeMagic({ aura: makeAura({ shares: [], dominant_affinity: '' }) }));
+  it('offers the create button to the player of a character with no ritual (#5210)', () => {
+    mockPayload(makeMagic());
+    const { unmount } = renderWithProviders(<SpellbookTab characterId={1} isMyCharacter />);
+    expect(screen.getByTestId('anima-ritual-create-button')).toBeInTheDocument();
+    unmount();
+
     renderWithProviders(<SpellbookTab characterId={1} isMyCharacter={false} />);
-    expect(screen.queryByTestId('aura-halo')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('spellbook-anima-ritual-create')).not.toBeInTheDocument();
+  });
+
+  it('draws no picture for an aura with nothing in it', () => {
+    mockPayload(
+      makeMagic({ aura: makeAura({ shares: [], dominant_affinity: '', picture: null }) })
+    );
+    renderWithProviders(<SpellbookTab characterId={1} isMyCharacter={false} />);
+    expect(screen.queryByTestId('sheet-aura')).not.toBeInTheDocument();
   });
 
   it('renders resonance balances (#3042)', () => {

@@ -107,9 +107,7 @@ describe('SineatingRow', () => {
     await user.click(await screen.findByTestId('sineating-option-perform-10'));
     await user.click(screen.getByTestId('sineating-decline-10'));
 
-    await waitFor(() =>
-      expect(api.declineSineating).toHaveBeenCalledWith({ actor_sheet_id: 7, sinner_sheet_id: 10 })
-    );
+    await waitFor(() => expect(api.declineSineating).toHaveBeenCalledWith({ sinner_sheet_id: 10 }));
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("You decline Ysmay's plea."));
     expect(latest).toEqual(NO_SINEATING);
   });

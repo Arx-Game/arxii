@@ -34,6 +34,8 @@ vi.mock('@/roster/queries', () => ({
   }),
   // #4321: the world menu's Disconnect Character reads this; not exercised here.
   useDisconnectEverywhereMutation: () => ({ mutate: vi.fn(), isPending: false }),
+  // The weather widget in the bar reads the tab's character (useBrowsingIdentity).
+  useMyRosterEntriesQuery: () => ({ data: [] }),
 }));
 
 import { GameTopBar } from './GameTopBar';

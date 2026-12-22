@@ -409,8 +409,7 @@ class CompletingAGoal(JourneyCase):
         # The second completion of the month, from the web: completed, and it pays nothing.
         debt = self._goal("Pay the debt")
         response = self.api(self.account_of(self.ysmay)).post(
-            f"/api/goals/my-goals/{debt.pk}/complete/",
-            headers={"X-Character-ID": str(self.ysmay.pk)},
+            f"/api/goals/my-goals/{debt.pk}/complete/?character_sheet={self.ysmay.pk}",
         )
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data["xp_awarded"], 0)

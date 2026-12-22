@@ -1,8 +1,8 @@
 """Journeys for creating a first anima ritual from the sheet (#5210).
 
-Wren was approved with no anima ritual: character creation makes none (#5394), and until the
-Academy step (#5603) is written the sheet's Magic tab creates it, for free, once. Her aura holds
-Hollow (Primal) and Ruin (Abyssal). The web dialog posts to ``POST
+Wren was approved with no anima ritual: character creation makes none (#5394), and while no NPC
+teaches it (#5603, ``test_learning_the_anima_ritual_journeys``) the sheet's Magic tab creates it,
+for free, once. Her aura holds Hollow (Primal) and Ruin (Abyssal). The web dialog posts to ``POST
 /api/magic/anima-ritual/define/``; the picker reads ``GET /api/magic/anima-ritual/resonances/``,
 which answers before a ritual exists.
 
@@ -53,9 +53,12 @@ class CreatingTheAnimaRitualFromTheSheet(JourneyCase):
         self.weaving = MagicSkillFactory(name="Weaving the Weft")
         self.client = self.api(self.account_of(self.wren))
 
+    def about_wren(self, url: str) -> str:
+        """The sheet page names the character it is about, whoever the tab plays (#5593)."""
+        return f"{url}?character_sheet={self.sheet.pk}"
+
     def body(self, **changes) -> dict:
         body = {
-            "character_sheet_id": self.sheet.pk,
             "name": "The Lantern Vigil",
             "description": "Wren keeps a candle lit through the night and speaks her losses to it.",
             "stat_id": self.willpower.pk,
@@ -73,13 +76,13 @@ class CreatingTheAnimaRitualFromTheSheet(JourneyCase):
 
     def test_a_character_with_no_ritual_creates_one_for_free(self) -> None:
         self.assertIsNone(self.sheet_ritual())
-        choices = self.client.get(RESONANCES, {"character_sheet_id": self.sheet.pk})
+        choices = self.client.get(self.about_wren(RESONANCES))
         self.assertEqual(choices.status_code, status.HTTP_200_OK, choices.data)
         self.assertEqual([row["name"] for row in choices.data["primal"]], ["Hollow"])
         self.assertEqual([row["name"] for row in choices.data["outward"]], ["Ruin"])
         self.assertFalse(choices.data["locked"])
 
-        answer = self.client.post(DEFINE, self.body(), format="json")
+        answer = self.client.post(self.about_wren(DEFINE), self.body(), format="json")
 
         self.assertEqual(answer.status_code, status.HTTP_201_CREATED, answer.data)
         self.assertEqual(answer.data["name"], "The Lantern Vigil")
@@ -95,30 +98,32 @@ class CreatingTheAnimaRitualFromTheSheet(JourneyCase):
                 ),
             },
         )
-        locked = self.client.get(RESONANCES, {"character_sheet_id": self.sheet.pk})
+        locked = self.client.get(self.about_wren(RESONANCES))
         self.assertTrue(locked.data["locked"])
 
     def test_the_resonances_can_wait_for_the_free_setup(self) -> None:
         answer = self.client.post(
-            DEFINE,
+            self.about_wren(DEFINE),
             self.body(primal_resonance_id=None, outward_resonance_id=None),
             format="json",
         )
 
         self.assertEqual(answer.status_code, status.HTTP_201_CREATED, answer.data)
         setup = self.client.post(
-            "/api/magic/anima-ritual/set-up/",
-            {"character_sheet_id": self.sheet.pk, "primal_resonance_id": self.hollow.pk},
+            self.about_wren("/api/magic/anima-ritual/set-up/"),
+            {"primal_resonance_id": self.hollow.pk},
             format="json",
         )
         self.assertEqual(setup.status_code, status.HTTP_200_OK, setup.data)
         self.assertEqual(self.sheet_ritual()["primal_resonance"], "Hollow")
 
     def test_a_second_ritual_is_refused_and_the_first_is_kept(self) -> None:
-        self.client.post(DEFINE, self.body(), format="json")
+        self.client.post(self.about_wren(DEFINE), self.body(), format="json")
         first = get_character_anima_ritual(self.wren)
 
-        again = self.client.post(DEFINE, self.body(name="Another Rite"), format="json")
+        again = self.client.post(
+            self.about_wren(DEFINE), self.body(name="Another Rite"), format="json"
+        )
 
         self.assertEqual(again.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(again.data["detail"], ALREADY_HAS_ANIMA_RITUAL)
@@ -140,7 +145,7 @@ class CreatingTheAnimaRitualFromTheSheet(JourneyCase):
         }
         for case, (body, sentence) in refusals.items():
             with self.subTest(case):
-                answer = self.client.post(DEFINE, body, format="json")
+                answer = self.client.post(self.about_wren(DEFINE), body, format="json")
                 self.assertEqual(answer.status_code, status.HTTP_400_BAD_REQUEST, answer.data)
                 if sentence is not None:
                     self.assertEqual(answer.data["detail"], sentence)
@@ -149,7 +154,9 @@ class CreatingTheAnimaRitualFromTheSheet(JourneyCase):
     def test_someone_elses_character_is_not_found(self) -> None:
         stranger = self.make_player("Hobb", room=self.wren.location)
 
-        answer = self.api(self.account_of(stranger)).post(DEFINE, self.body(), format="json")
+        answer = self.api(self.account_of(stranger)).post(
+            self.about_wren(DEFINE), self.body(), format="json"
+        )
 
         self.assertEqual(answer.status_code, status.HTTP_404_NOT_FOUND)
         self.assertIsNone(get_character_anima_ritual(self.wren))

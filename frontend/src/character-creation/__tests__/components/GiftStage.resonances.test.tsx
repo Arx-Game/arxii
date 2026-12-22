@@ -54,8 +54,6 @@ const served = [
 ];
 
 beforeEach(() => {
-  // jsdom has no canvas: the aura draws nothing, the step still renders.
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   vi.mocked(apiFetch).mockImplementation(async (url: string) =>
     url === '/api/magic/resonances/'
       ? ({ ok: true, json: () => Promise.resolve(served) } as Response)

@@ -89,7 +89,7 @@ function syncAccountState(
 
   const entry = account?.selected_entry ?? null;
   if (entry) {
-    writeTabIdentity(entry.id);
+    writeTabIdentity(entry);
     dispatch(setBrowsingIdentity(entry.id));
   } else {
     dispatch(clearBrowsingIdentity());

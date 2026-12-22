@@ -125,6 +125,67 @@ function SceneToolsRegion({
   );
 }
 
+function useSceneEncounterRail(sceneIdNum: number) {
+  const {
+    data: encounterListItem,
+    encounters: activeEncounterList = [],
+    isLoading: encounterLoading,
+  } = useEncounterForScene(sceneIdNum);
+  const [selectedEncounterId, setSelectedEncounterId] = useState(0);
+  useEffect(() => {
+    if (selectedEncounterId > 0 && activeEncounterList.some((e) => e.id === selectedEncounterId))
+      return;
+    setSelectedEncounterId(activeEncounterList[0]?.id ?? encounterListItem?.id ?? 0);
+  }, [activeEncounterList, encounterListItem?.id, selectedEncounterId]);
+  const selectedEncounter =
+    activeEncounterList.find((e) => e.id === selectedEncounterId) ?? encounterListItem;
+  const hasActiveEncounter = !encounterLoading && selectedEncounter != null;
+  const encounterId = selectedEncounter?.id ?? 0;
+  // The scene's active-encounter list poll drops a completed encounter within
+  // 15s (useEncounterForScene), but the outcome banner and aftermath digest
+  // have to outlive that drop until the player dismisses them, otherwise the
+  // rail vanishes out from under whoever is still reading it (#3551).
+  // lingeringEncounterId remembers the last real encounterId and keeps the
+  // rail mounted on it until CombatRail's onDismissOutcome fires.
+  const [lingeringEncounterId, setLingeringEncounterId] = useState(0);
+  // Dismissing the outcome banner before the poll drops the completed encounter
+  // (hasActiveEncounter still true) must hide the rail immediately rather than
+  // waiting up to 15s for the next poll (#3551 minor 4): the rail shows only
+  // while railEncounterId hasn't been dismissed; a new encounter gets a new id,
+  // so it reappears on its own.
+  const [dismissedEncounterId, setDismissedEncounterId] = useState(0);
+  // A route change (e.g. /scenes/1 -> /scenes/2) re-renders SceneDetailPage in
+  // place rather than remounting it (no `key` on the route), so scene 1's
+  // lingering/dismissed encounter state would otherwise survive onto scene 2's
+  // rail (#3551 important 1). One effect, keyed on both scene and encounter id,
+  // so the scene-change reset and the fresh-encounter set can never race: on a
+  // scene change the lingering/dismissed ids reset first, then (same pass) pick
+  // up the new scene's own active encounter if it already has one.
+  const prevSceneIdRef = useRef(sceneIdNum);
+  useEffect(() => {
+    if (prevSceneIdRef.current !== sceneIdNum) {
+      prevSceneIdRef.current = sceneIdNum;
+      setLingeringEncounterId(encounterId > 0 ? encounterId : 0);
+      setDismissedEncounterId(0);
+      return;
+    }
+    if (encounterId > 0) {
+      setLingeringEncounterId(encounterId);
+    }
+  }, [sceneIdNum, encounterId]);
+  return {
+    activeEncounterList,
+    setSelectedEncounterId,
+    encounterId,
+    hasActiveEncounter,
+    encounterLoading,
+    lingeringEncounterId,
+    setLingeringEncounterId,
+    dismissedEncounterId,
+    setDismissedEncounterId,
+  };
+}
+
 export function SceneDetailPage() {
   const { id = '' } = useParams();
   const { data: scene, refetch } = useQuery<SceneDetail>({
@@ -177,52 +238,16 @@ export function SceneDetailPage() {
   // single column otherwise.
   const sceneIdNum = id ? Number(id) : 0;
   const {
-    data: encounterListItem,
-    encounters: activeEncounterList = [],
-    isLoading: encounterLoading,
-  } = useEncounterForScene(sceneIdNum);
-  const [selectedEncounterId, setSelectedEncounterId] = useState(0);
-  useEffect(() => {
-    if (selectedEncounterId > 0 && activeEncounterList.some((e) => e.id === selectedEncounterId))
-      return;
-    setSelectedEncounterId(activeEncounterList[0]?.id ?? encounterListItem?.id ?? 0);
-  }, [activeEncounterList, encounterListItem?.id, selectedEncounterId]);
-  const selectedEncounter =
-    activeEncounterList.find((e) => e.id === selectedEncounterId) ?? encounterListItem;
-  const hasActiveEncounter = !encounterLoading && selectedEncounter != null;
-  const encounterId = selectedEncounter?.id ?? 0;
-  // The scene's active-encounter list poll drops a completed encounter within
-  // 15s (useEncounterForScene), but the outcome banner and aftermath digest
-  // have to outlive that drop until the player dismisses them, otherwise the
-  // rail vanishes out from under whoever is still reading it (#3551).
-  // lingeringEncounterId remembers the last real encounterId and keeps the
-  // rail mounted on it until CombatRail's onDismissOutcome fires.
-  const [lingeringEncounterId, setLingeringEncounterId] = useState(0);
-  // Dismissing the outcome banner before the poll drops the completed encounter
-  // (hasActiveEncounter still true) must hide the rail immediately rather than
-  // waiting up to 15s for the next poll (#3551 minor 4): the rail shows only
-  // while railEncounterId hasn't been dismissed; a new encounter gets a new id,
-  // so it reappears on its own.
-  const [dismissedEncounterId, setDismissedEncounterId] = useState(0);
-  // A route change (e.g. /scenes/1 -> /scenes/2) re-renders SceneDetailPage in
-  // place rather than remounting it (no `key` on the route), so scene 1's
-  // lingering/dismissed encounter state would otherwise survive onto scene 2's
-  // rail (#3551 important 1). One effect, keyed on both scene and encounter id,
-  // so the scene-change reset and the fresh-encounter set can never race: on a
-  // scene change the lingering/dismissed ids reset first, then (same pass) pick
-  // up the new scene's own active encounter if it already has one.
-  const prevSceneIdRef = useRef(sceneIdNum);
-  useEffect(() => {
-    if (prevSceneIdRef.current !== sceneIdNum) {
-      prevSceneIdRef.current = sceneIdNum;
-      setLingeringEncounterId(encounterId > 0 ? encounterId : 0);
-      setDismissedEncounterId(0);
-      return;
-    }
-    if (encounterId > 0) {
-      setLingeringEncounterId(encounterId);
-    }
-  }, [sceneIdNum, encounterId]);
+    activeEncounterList,
+    setSelectedEncounterId,
+    encounterId,
+    hasActiveEncounter,
+    encounterLoading,
+    lingeringEncounterId,
+    setLingeringEncounterId,
+    dismissedEncounterId,
+    setDismissedEncounterId,
+  } = useSceneEncounterRail(sceneIdNum);
   const railEncounterId = encounterId || lingeringEncounterId;
   const showCombatRail = railEncounterId > 0 && railEncounterId !== dismissedEncounterId;
   const encounterChooser = (

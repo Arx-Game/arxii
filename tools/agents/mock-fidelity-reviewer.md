@@ -179,6 +179,16 @@ rule in a file is not a gate; you are the gate.
   for a check that fails loudly when that run fails. For a command passed through
   `ssh`, read it as the remote shell receives it: one quoted string, or every space
   inside an argument is a new word.
+- **A test account that lacks a row every real account has.** `AccountFactory()` makes
+  no `PlayerData`; registration always does. `GMInviteClaimSerializer.validate` only
+  ran its earlier-application lookup `if player_data is not None`, so the test's account
+  skipped the one branch that was broken (it filtered `RosterApplication.character`, a
+  `CharacterSheet` key, with the character's game object) and every real account got a
+  500 when claiming a table invite (found on #5593's live pass; the line dated from
+  #391). When the code under test branches on a row the sign-up path always writes
+  (`PlayerData`, a verified `EmailAddress`, a vitals row character creation makes), ask
+  for one test whose account or character has that row, made the way production makes
+  it.
 
 ## How to report
 

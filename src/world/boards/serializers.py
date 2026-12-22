@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, cast
+
 from rest_framework import serializers
 
 from world.boards.models import Board, BoardPost
+
+if TYPE_CHECKING:
+    from web.api.mixins import ActingPersonaMixin
 
 
 class BoardSerializer(serializers.ModelSerializer):
@@ -49,13 +54,14 @@ class BoardPostSerializer(serializers.ModelSerializer):
         ]
 
     def get_author_display(self, obj: BoardPost) -> str:
-        from world.relationships.reads import resolve_viewer_sheet  # noqa: PLC0415
         from world.scenes.persona_display import resolve_display_for_viewer  # noqa: PLC0415
 
+        persona = cast("ActingPersonaMixin", self.context["view"]).acting_persona
+        viewer_sheet = persona.character_sheet if persona is not None else None
         request = self.context.get("request")
         user = request.user if request is not None else None
         is_staff = bool(user is not None and user.is_authenticated and user.is_staff)
         name, _ = resolve_display_for_viewer(
-            obj.author_persona, viewer_sheet=resolve_viewer_sheet(request), is_staff=is_staff
+            obj.author_persona, viewer_sheet=viewer_sheet, is_staff=is_staff
         )
         return name

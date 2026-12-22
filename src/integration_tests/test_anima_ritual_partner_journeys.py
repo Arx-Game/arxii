@@ -20,6 +20,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 from django.test import override_settings, tag
+from django.utils import timezone
 from rest_framework import status
 
 from actions.constants import ActionCategory
@@ -57,6 +58,7 @@ from world.magic.models.soulfray import AnimaRitualBudgetAward
 from world.magic.services.gain import get_resonance_gain_config, waiting_trickles
 from world.magic.services.ritual_bond import harvest_trickles
 from world.magic.types.resonance_checks import NO_GAIN_BONUS
+from world.npc_services.factories import AnimaRitualOfferDetailsFactory, FunctionaryFactory
 from world.roster.factories import RosterFactory
 from world.roster.models.choices import RosterType
 from world.scenes.action_constants import ActionRequestStatus
@@ -430,9 +432,8 @@ class AskingWithARitualMadeOnTheSheet(AskingThroughTheWeb):
         super().setUp()
         self.ritual.delete()
         made = self.api(self.account_of(self.mara)).post(
-            "/api/magic/anima-ritual/define/",
+            f"/api/magic/anima-ritual/define/?character_sheet={self.mara.sheet_data.pk}",
             {
-                "character_sheet_id": self.mara.sheet_data.pk,
                 "name": "The Lantern Vigil",
                 "description": "Mara speaks her losses to a candle and a friend.",
                 "stat_id": StatTraitFactory(name="willpower").pk,
@@ -448,6 +449,45 @@ class AskingWithARitualMadeOnTheSheet(AskingThroughTheWeb):
 
 ENDORSEMENTS = "/api/magic/anima-ritual-endorsements/"
 NOT_WAITING = "That ritual is not waiting for your answer."
+
+
+class AStoryNpcWithARitualMadeOnItsSheet(_RitualWithAPartner):
+    """#5603: Mara is a Story NPC a GM plays, and Magister Orrin teaches players their ritual.
+
+    TehomCD, 2026-12-21: "keep it for NPC sheets so a GM could have an anima ritual that
+    involves a player".
+    """
+
+    def test_the_gm_makes_it_with_no_roll_and_performs_it_with_a_player(self) -> None:
+        self.ritual.delete()
+        self.mara.sheet_data.roster_entry.move_to_roster(RosterFactory(roster_type=RosterType.NPC))
+        hall = RoomProfileFactory(published_at=timezone.now())
+        offer = AnimaRitualOfferDetailsFactory().offer
+        FunctionaryFactory(role=offer.role, room=hall)
+
+        with force_check_outcome(self.success) as capture:
+            made = self.api(self.account_of(self.mara)).post(
+                f"/api/magic/anima-ritual/define/?character_sheet={self.mara.sheet_data.pk}",
+                {
+                    "name": "The Drowned Choir",
+                    "description": "Mara hums until someone hums back.",
+                    "stat_id": StatTraitFactory(name="willpower").pk,
+                    "skill_id": SkillFactory(name="Ritualism").pk,
+                    "primal_resonance_id": self.primal_resonance.pk,
+                    "outward_resonance_id": self.resonance.pk,
+                },
+                format="json",
+            )
+        self.assertEqual(made.status_code, status.HTTP_201_CREATED, made.content)
+        self.assertEqual(capture.calls, [])
+
+        self.assertIn("You ask Tobin to take part in your ritual.", self.ask())
+        self.agree()
+
+        self.assertTold(self.tobin, "Mara's ritual leaves you wearier.")
+        performance = AnimaRitualPerformance.objects.get()
+        self.assertEqual(performance.ritual_id, made.json()["id"])
+        self.assertEqual(performance.target_character, self.tobin.sheet_data)
 
 
 class _AnAskedPartner(_RitualWithAPartner):

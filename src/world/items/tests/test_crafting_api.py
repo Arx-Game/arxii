@@ -451,6 +451,11 @@ class CraftingQuoteSerializerStationStatusTests(TestCase):
 class ItemCreateBrowseAndQuoteTests(CraftingApiTestCase):
     """GET /api/items/crafting/create/recipes/ + /quote/ (#2240)."""
 
+    def setUp(self) -> None:
+        super().setUp()
+        # The tab's own character, as the web client's ``apiFetch`` sends it.
+        self.client.credentials(HTTP_X_CHARACTER_ID=str(self.owner_sheet.pk))
+
     def _craftable_template(self):
         from world.items.models import ItemTemplate
 

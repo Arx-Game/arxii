@@ -39,9 +39,11 @@ import type {
   CharacterSheetAura,
   CharacterSheetMagicCheck,
   CharacterSheetPayload,
+  CharacterSheetResonanceBalance,
   CharacterSheetTechnique,
 } from '@/character_sheets/api';
 import { capitalize } from '@/character-creation/utils';
+import type { AuraColor } from '@/magic/auraPicture';
 import { priceCostParts } from '@/magic/priceCost';
 import type { TechniqueForm } from '@/magic/types';
 import { MotifFacetPanel } from './MotifFacetPanel';
@@ -52,12 +54,12 @@ import { TechniqueProgressPanel } from './TechniqueProgressPanel';
 import { StaffEditable } from '@/character_sheets/components/sheet/StaffEdit';
 import { useStaffEditing } from '@/character_sheets/components/sheet/staffEditContext';
 import { GlimpseEditorDialog } from './glimpse/GlimpseEditorDialog';
-import { AnimaRitualEditDialog } from './AnimaRitualEditDialog';
-import { Button } from '@/components/ui/button';
-import { AuraHalo } from './AuraHalo';
+import { FirstAnimaRitual } from './FirstAnimaRitual';
 import { AuraReflections } from './AuraReflections';
 import { useCharacterAuras } from '@/magic/auraQueries';
-import { AffinityExplanation } from './AffinityExplanation';
+import { ColorDot } from './AuraColorName';
+import { KindledChip } from './KindledChip';
+import { SheetAura } from './SheetAura';
 
 interface Props {
   /** CharacterSheet pk (shared with the character ObjectDB pk). */
@@ -240,17 +242,44 @@ function glimpseStateLine(aura: CharacterSheetAura): string {
   return 'You have not looked into your own aura yet.';
 }
 
+/** One resonance the character holds: its colour in the aura, its strength while it is
+ *  kindled, and its balance. One that covers none of the aura has no colour to show. */
+function ResonanceBalance({
+  resonance,
+  color,
+}: {
+  resonance: CharacterSheetResonanceBalance;
+  color: AuraColor | undefined;
+}) {
+  return (
+    <div style={{ display: 'contents' }} data-testid="resonance-balance">
+      <dt className="sheet-aura-named">
+        {color && <ColorDot hex={color.color_hex} />}
+        {resonance.name}
+      </dt>
+      <dd>
+        {`${resonance.balance} of ${resonance.lifetime_earned} ever earned`}
+        {color?.strength_name && (
+          <span className="ml-2">
+            <KindledChip strength={color.strength_name} />
+          </span>
+        )}
+      </dd>
+    </div>
+  );
+}
+
 export function SpellbookTab({ characterId, isMyCharacter, slot = 'all', payload: given }: Props) {
   // Id 0 disables the query, so a caller that hands over its payload asks for nothing.
   const query = useCharacterSheetQuery(given ? 0 : characterId);
   const payload = given ?? query.data;
   const isLoading = !given && query.isLoading;
   const [glimpseDialogOpen, setGlimpseDialogOpen] = useState(false);
-  const [ritualCreateOpen, setRitualCreateOpen] = useState(false);
   // Who the character is and whether they are unsettled are the owner's to see; the
   // sheet payload carries the shares only.
   const { data: ownAuras } = useCharacterAuras(characterId, isMyCharacter);
-  const ownAura = ownAuras?.find((row) => row.character === characterId) ?? null;
+  // A query that is switched off still hands back what it fetched before.
+  const ownAura = (isMyCharacter && ownAuras?.find((row) => row.character === characterId)) || null;
   const staffEditing = useStaffEditing();
   const staffRow = useStaffRowMutation(characterId);
 
@@ -259,6 +288,7 @@ export function SpellbookTab({ characterId, isMyCharacter, slot = 'all', payload
   }
 
   const magic = payload?.magic ?? null;
+  const picture = ownAura?.picture ?? magic?.aura?.picture ?? null;
   const drawsMain = slot !== 'rail';
   const drawsRail = slot !== 'main';
   const checkLine = magicCheckLine(magic?.magic_check);
@@ -346,14 +376,11 @@ export function SpellbookTab({ characterId, isMyCharacter, slot = 'all', payload
           <Subheading>Resonances</Subheading>
           <dl className="refsheet-glance">
             {magic.resonances.map((resonance) => (
-              <div
+              <ResonanceBalance
                 key={resonance.name}
-                style={{ display: 'contents' }}
-                data-testid="resonance-balance"
-              >
-                <dt>{resonance.name}</dt>
-                <dd>{`${resonance.balance} of ${resonance.lifetime_earned} ever earned`}</dd>
-              </div>
+                resonance={resonance}
+                color={picture?.colors.find((color) => color.name === resonance.name)}
+              />
             ))}
           </dl>
         </div>
@@ -383,29 +410,11 @@ export function SpellbookTab({ characterId, isMyCharacter, slot = 'all', payload
         </div>
       )}
 
-      {/* No anima ritual yet: the player creates it here, free and once (#5210), until the
-          Academy step (#5603) takes this over. */}
+      {/* No anima ritual yet: who teaches it (#5603), or the button that makes it (#5210). */}
       {drawsMain && isMyCharacter && magic && !magic.anima_ritual && (
         <div className="refsheet-stack" data-testid="spellbook-anima-ritual-create">
           <Subheading>Anima ritual</Subheading>
-          <div>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setRitualCreateOpen(true)}
-              data-testid="anima-ritual-create-button"
-            >
-              Create anima ritual
-            </Button>
-          </div>
-          {ritualCreateOpen && (
-            <AnimaRitualEditDialog
-              ritual={null}
-              characterSheetId={characterId}
-              open={ritualCreateOpen}
-              onOpenChange={setRitualCreateOpen}
-            />
-          )}
+          <FirstAnimaRitual characterSheetId={characterId} />
         </div>
       )}
 
@@ -464,28 +473,11 @@ export function SpellbookTab({ characterId, isMyCharacter, slot = 'all', payload
       {drawsRail && magic?.aura && (
         <div className="refsheet-stack" data-testid="spellbook-aura">
           <Subheading>Aura</Subheading>
-          {/* The halo is proportional, never labelled with its figures: the shares size
-              its stretches and the sentence beside it says the split in words. The magic
-              app's narrative-not-numerical rule is why the numbers stay off the page. */}
+          {/* The picture is proportional and never labelled with its figures, and the
+              sentence beside it says the split in words: the magic app's narrative, not
+              numerical, rule keeps the numbers off the page. */}
           {magic.aura.shares.some((share) => share.percent > 0) ? (
-            <AffinityExplanation
-              names={magic.aura.shares
-                .filter((share) => share.percent > 0)
-                .map((share) => share.affinity_name)}
-            >
-              <AuraHalo
-                shares={magic.aura.shares.map((share) => ({
-                  name: share.affinity_name,
-                  percent: share.percent,
-                }))}
-                settled={
-                  ownAura?.shares.some((share) => Number(share.settled_percent) > 0) ?? false
-                }
-                unsettled={ownAura?.unsettled ?? false}
-                unsettledLine={ownAura?.unsettled_line ?? ''}
-                unsettledAffinity={ownAura?.unsettled_affinity_name ?? ''}
-              />
-            </AffinityExplanation>
+            <SheetAura aura={magic.aura} ownAura={ownAura} />
           ) : (
             magic.aura.dominant_affinity && (
               <Ledger>{`It reads as ${magic.aura.dominant_affinity.toLowerCase()}.`}</Ledger>

@@ -26,6 +26,11 @@ vi.mock('../queries', () => ({
   useBribeMutation: vi.fn(),
 }));
 
+// The tab plays the character whose sheet is shown (sheet 7), so her case and acts show.
+vi.mock('@/roster/useBrowsingIdentity', () => ({
+  useBrowsingIdentity: () => ({ entryId: 3, name: 'Kestrel', entry: { id: 3, character_id: 7 } }),
+}));
+
 import * as justiceQueries from '../queries';
 
 const baseCase: MyCase = {
@@ -88,7 +93,7 @@ describe('MyCaseCard sentence countdown', () => {
 
   it('renders nothing extra pre-verdict (blank sentence_kind)', () => {
     setupMocks({ myCase: baseCase });
-    renderWithProviders(<CrimeTab viewerEntryId={7} />);
+    renderWithProviders(<CrimeTab characterSheetId={7} />);
 
     expect(screen.getByTestId('my-case-card')).toBeInTheDocument();
     expect(screen.queryByTestId('sentence-countdown')).not.toBeInTheDocument();
@@ -106,7 +111,7 @@ describe('MyCaseCard sentence countdown', () => {
         sentence_ends_at: '2026-08-29T00:00:00Z',
       },
     });
-    renderWithProviders(<CrimeTab viewerEntryId={7} />);
+    renderWithProviders(<CrimeTab characterSheetId={7} />);
 
     expect(screen.getByTestId('sentence-countdown')).toHaveTextContent('Serving: 3 days remain');
     expect(screen.queryByText('Stand trial now')).not.toBeInTheDocument();
@@ -121,7 +126,7 @@ describe('MyCaseCard sentence countdown', () => {
         sentence_ends_at: '2026-09-25T00:00:00Z',
       },
     });
-    renderWithProviders(<CrimeTab viewerEntryId={7} />);
+    renderWithProviders(<CrimeTab characterSheetId={7} />);
 
     expect(screen.getByTestId('sentence-countdown')).toHaveTextContent('Exiled until');
   });
@@ -134,7 +139,7 @@ describe('MyCaseCard sentence countdown', () => {
         terminal_due_at: '2026-08-29T00:00:00Z',
       },
     });
-    renderWithProviders(<CrimeTab viewerEntryId={7} />);
+    renderWithProviders(<CrimeTab characterSheetId={7} />);
 
     expect(screen.getByTestId('terminal-countdown')).toHaveTextContent('3 days');
     expect(screen.queryByTestId('sentence-countdown')).not.toBeInTheDocument();
@@ -142,7 +147,7 @@ describe('MyCaseCard sentence countdown', () => {
 
   it('renders nothing when the viewer has no open/active case', () => {
     setupMocks({ myCase: null });
-    renderWithProviders(<CrimeTab viewerEntryId={7} />);
+    renderWithProviders(<CrimeTab characterSheetId={7} />);
 
     expect(screen.queryByTestId('my-case-card')).not.toBeInTheDocument();
   });

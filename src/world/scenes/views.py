@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, cast
 from django.db.models import Count, QuerySet
 from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import extend_schema
 from evennia.accounts.models import AccountDB
 from rest_framework import mixins, permissions, serializers, status, viewsets
 from rest_framework.decorators import action
@@ -19,6 +19,7 @@ from rest_framework.serializers import BaseSerializer
 
 from actions.errors import NOT_IN_ROOM_MESSAGE
 from evennia_extensions.models import PlayerData
+from web.api.mixins import ActingPersonaMixin
 from world.roster.selectors import played_by
 from world.scenes.constants import SceneAction, ScenePrivacyMode
 from world.scenes.filters import (
@@ -92,7 +93,7 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
 
 
-class SceneViewSet(viewsets.ModelViewSet):
+class SceneViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     """
     ViewSet for managing scenes
     """
@@ -147,13 +148,13 @@ class SceneViewSet(viewsets.ModelViewSet):
         """
         from actions.definitions.scenes import StartSceneAction  # noqa: PLC0415
         from world.magic.exceptions import ProtagonismLockedError  # noqa: PLC0415
-        from world.roster.services.selection import selected_character  # noqa: PLC0415
 
-        actor = selected_character(self.request.user)
-        if actor is None:
+        persona = self.acting_persona
+        if persona is None:
             raise serializers.ValidationError(
                 {"detail": "You must be playing a character to start a scene."},
             )
+        actor = persona.character_sheet.character
         if actor.sheet_data.is_protagonism_locked:
             raise ProtagonismLockedError
 
@@ -296,15 +297,15 @@ class SceneViewSet(viewsets.ModelViewSet):
         telnet and web converge on the same ``action.run()`` seam.
         """
         from actions.definitions.rounds import SetRoundModeAction  # noqa: PLC0415
-        from world.roster.services.selection import selected_character  # noqa: PLC0415
 
         scene = self.get_object()
         serializer = SetRoundModeRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        actor = selected_character(request.user)
-        if actor is None:
+        persona = self.acting_persona
+        if persona is None:
             return Response({"detail": "No active character."}, status=status.HTTP_400_BAD_REQUEST)
+        actor = persona.character_sheet.character
 
         result = SetRoundModeAction().run(actor=actor, **serializer.validated_data)
         if not result.success:
@@ -346,15 +347,15 @@ class SceneViewSet(viewsets.ModelViewSet):
         still be standing in the scene's room (see the action's docstring).
         """
         from actions.definitions.scenes import TruncatePrecaptureAction  # noqa: PLC0415
-        from world.roster.services.selection import selected_character  # noqa: PLC0415
 
         scene = self.get_object()
         serializer = TruncatePrecaptureRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        actor = selected_character(request.user)
-        if actor is None:
+        persona = self.acting_persona
+        if persona is None:
             return Response({"detail": "No active character."}, status=status.HTTP_400_BAD_REQUEST)
+        actor = persona.character_sheet.character
 
         result = TruncatePrecaptureAction().run(
             actor=actor,
@@ -622,6 +623,7 @@ class SceneViewSet(viewsets.ModelViewSet):
 
 
 class PersonaViewSet(
+    ActingPersonaMixin,
     mixins.ListModelMixin,
     mixins.RetrieveModelMixin,
     viewsets.GenericViewSet,
@@ -677,11 +679,8 @@ class PersonaViewSet(
         """
         body = SetActivePersonaRequestSerializer(data=request.data)
         body.is_valid(raise_exception=True)
-        from world.roster.services.selection import character_for_request  # noqa: PLC0415
-
-        puppet = character_for_request(request, entry_id=None)
-        sheet = puppet.character_sheet if puppet is not None else None
-        if puppet is None or sheet is None:
+        acting = self.acting_persona
+        if acting is None:
             msg = "You must be playing a character to switch identities."
             # #3412 task 2 — dict payload so DRF's exception handler emits
             # {"detail": msg} (400) instead of a bare [msg] list. A plain
@@ -695,6 +694,7 @@ class PersonaViewSet(
         from actions.player_interface import dispatch_player_action  # noqa: PLC0415
         from actions.types import ActionRef  # noqa: PLC0415
 
+        puppet = acting.character_sheet.character
         ref = ActionRef(backend=ActionBackend.REGISTRY, registry_key="set_active_persona")
         result = dispatch_player_action(
             puppet, ref, {"persona_id": body.validated_data["persona_id"]}
@@ -712,16 +712,13 @@ class PersonaViewSet(
             ).data
         )
 
-    def _played_sheet(self, request: Request) -> "CharacterSheet":
-        """The selected character's sheet, or raise a uniform validation error (#1127)."""
-        from world.roster.services.selection import character_for_request  # noqa: PLC0415
-
-        character = character_for_request(request, entry_id=None)
-        sheet = character.character_sheet if character is not None else None
-        if sheet is None:
+    def _played_sheet(self) -> "CharacterSheet":
+        """The acting character's sheet, or raise a uniform validation error (#1127)."""
+        persona = self.acting_persona
+        if persona is None:
             msg = "You must be playing a character to create an identity."
             raise serializers.ValidationError(msg)
-        return sheet
+        return persona.character_sheet
 
     @extend_schema(
         request=SetNameDisplayRequestSerializer,
@@ -742,7 +739,7 @@ class PersonaViewSet(
         """
         body = SetNameDisplayRequestSerializer(data=request.data)
         body.is_valid(raise_exception=True)
-        sheet = self._played_sheet(request)
+        sheet = self._played_sheet()
         persona = self.get_queryset().filter(pk=pk, character_sheet=sheet).first()
         if persona is None:
             msg = "That is not one of your identities."
@@ -750,7 +747,7 @@ class PersonaViewSet(
         persona.name_degree = body.validated_data["name_degree"]
         persona.title_suffix = body.validated_data["title_suffix"]
         persona.save(update_fields=["name_degree", "title_suffix"])
-        return Response(PersonaSerializer(persona, context={"request": request}).data)
+        return Response(PersonaSerializer(persona, context={"request": request, "view": self}).data)
 
     @extend_schema(
         request=CreateEstablishedPersonaRequestSerializer,
@@ -773,7 +770,7 @@ class PersonaViewSet(
 
         body = CreateEstablishedPersonaRequestSerializer(data=request.data)
         body.is_valid(raise_exception=True)
-        sheet = self._played_sheet(request)
+        sheet = self._played_sheet()
         try:
             persona = create_persona(
                 sheet,
@@ -784,7 +781,7 @@ class PersonaViewSet(
         except PersonaCreationError as exc:
             raise serializers.ValidationError(exc.user_message) from exc
         return Response(
-            PersonaSerializer(persona, context={"request": request}).data,
+            PersonaSerializer(persona, context={"request": request, "view": self}).data,
             status=status.HTTP_201_CREATED,
         )
 
@@ -805,13 +802,13 @@ class PersonaViewSet(
 
         body = CreateMaskRequestSerializer(data=request.data)
         body.is_valid(raise_exception=True)
-        sheet = self._played_sheet(request)
+        sheet = self._played_sheet()
         try:
             mask = create_mask(sheet, name=body.validated_data["name"])
         except PersonaCreationError as exc:
             raise serializers.ValidationError(exc.user_message) from exc
         return Response(
-            PersonaSerializer(mask, context={"request": request}).data,
+            PersonaSerializer(mask, context={"request": request, "view": self}).data,
             status=status.HTTP_201_CREATED,
         )
 
@@ -839,7 +836,7 @@ class PersonaViewSet(
 
         body = SetPersonaProfileRequestSerializer(data=request.data)
         body.is_valid(raise_exception=True)
-        sheet = self._played_sheet(request)
+        sheet = self._played_sheet()
         persona = Persona.objects.filter(
             pk=body.validated_data["persona_id"], character_sheet=sheet
         ).first()
@@ -857,7 +854,8 @@ class PersonaViewSet(
         except GuiseProfileError as exc:
             raise serializers.ValidationError(exc.user_message) from exc
         return Response(
-            PersonaSerializer(persona, context={"request": request}).data, status=status.HTTP_200_OK
+            PersonaSerializer(persona, context={"request": request, "view": self}).data,
+            status=status.HTTP_200_OK,
         )
 
     def _own_persona(self, request: Request, persona_id: int) -> Persona:
@@ -865,7 +863,7 @@ class PersonaViewSet(
 
         A foreign id and an unknown id are indistinguishable, so existence never leaks.
         """
-        sheet = self._played_sheet(request)
+        sheet = self._played_sheet()
         persona = Persona.objects.filter(pk=persona_id, character_sheet=sheet).first()
         if persona is None:
             msg = "That is not one of your identities."
@@ -898,7 +896,7 @@ class PersonaViewSet(
             set_persona_description(persona, body.validated_data["description"])
         except FaceError as exc:
             raise serializers.ValidationError({"detail": exc.user_message}) from exc
-        return Response(PersonaSerializer(persona, context={"request": request}).data)
+        return Response(PersonaSerializer(persona, context={"request": request, "view": self}).data)
 
     @extend_schema(
         request={
@@ -937,7 +935,7 @@ class PersonaViewSet(
             )
         except FaceError as exc:
             raise serializers.ValidationError({"detail": exc.user_message}) from exc
-        return Response(PersonaSerializer(persona, context={"request": request}).data)
+        return Response(PersonaSerializer(persona, context={"request": request, "view": self}).data)
 
     @extend_schema(responses=FacePortraitChoiceSerializer(many=True), tags=["personas"])
     @action(
@@ -1197,23 +1195,7 @@ class PersonaViewSet(
         story = LegendDeedStory.objects.select_related("author").get(pk=detail.data["story_id"])
         return Response(DeedStorySerializer(story).data, status=status.HTTP_201_CREATED)
 
-    @extend_schema(
-        responses=RenownCardSerializer,
-        tags=["personas"],
-        parameters=[
-            OpenApiParameter(
-                name="viewer_persona",
-                type=int,
-                location=OpenApiParameter.QUERY,
-                required=False,
-                description=(
-                    "PK of the viewer's currently-presented persona. Drives "
-                    "deeds + reputation filtering. Omit for the anonymous "
-                    "view (tier label only)."
-                ),
-            ),
-        ],
-    )
+    @extend_schema(responses=RenownCardSerializer, tags=["personas"])
     @action(detail=True, methods=[HTTPMethod.GET], url_path="renown-card")
     def renown_card(self, request: Request, pk: int | None = None) -> Response:
         """#744 — Limited renown view of this persona for a foreign viewer.
@@ -1222,22 +1204,12 @@ class PersonaViewSet(
         of: fame tier label, deeds the viewer's societies have heard
         about, reputation rows for the viewer's societies.
 
-        The viewer is resolved from ``request.user``. The optional
-        ``viewer_persona`` query param disambiguates among the
-        requester's own personas; a pk that doesn't belong to the
-        requester 403s.
+        The viewer is the face the requesting tab's character presents now
+        (``acting_persona``); a request that plays no character gets the
+        anonymous view.
         """
         target = self.get_object()
-        try:
-            viewer_persona = _resolve_request_viewer_persona(request)
-        except _BadViewerPersona as exc:
-            return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
-        except _ForbiddenViewerPersona:
-            return Response(
-                {"detail": "viewer_persona must belong to the requesting account."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        payload = build_renown_card_payload(target, viewer_persona=viewer_persona)
+        payload = build_renown_card_payload(target, viewer_persona=self.acting_persona)
         serializer = RenownCardSerializer(payload)
         return Response(serializer.data)
 
@@ -1248,61 +1220,6 @@ class PersonaViewSet(
         if self.action in {"renown", "renown_card"}:
             return [permissions.IsAuthenticated()]
         return [permission() for permission in self.permission_classes]
-
-
-class _BadViewerPersona(Exception):
-    """The viewer_persona query param could not be parsed or resolved.
-
-    Carries an explicit ``user_message`` for the API response so we
-    never round-trip ``str(exc)`` (would leak the formatted call site
-    + traceback context per CodeQL's "Information exposure through an
-    exception" rule).
-    """
-
-    def __init__(self, user_message: str) -> None:
-        super().__init__(user_message)
-        self.user_message = user_message
-
-
-class _ForbiddenViewerPersona(Exception):
-    """The viewer_persona pk exists but doesn't belong to the requesting account."""
-
-
-def _resolve_request_viewer_persona(request: Request) -> Persona | None:
-    """Resolve the viewer's persona from request.user (+ optional pk hint).
-
-    Behaviour:
-    * Unauthenticated → ``None`` (anonymous view).
-    * Explicit ``viewer_persona`` query pk → must resolve to a Persona
-      whose character is currently tenured by the requesting account,
-      else 400/403.
-    * No query pk → the face the selected character is presenting now, else ``None`` (#5288:
-      never the alphabetically first persona of every character the account plays).
-    """
-    if not request.user.is_authenticated:
-        return None
-    viewer_pk_raw = request.query_params.get("viewer_persona")  # noqa: USE_FILTERSET
-    own_persona_qs = Persona.objects.filter(played_by(request.user)).distinct()
-    if viewer_pk_raw is not None:
-        try:
-            viewer_pk = int(viewer_pk_raw)
-        except ValueError as exc:
-            msg = "viewer_persona must be an integer."
-            raise _BadViewerPersona(msg) from exc
-        if not Persona.objects.filter(pk=viewer_pk).exists():
-            msg = f"viewer_persona {viewer_pk} does not exist."
-            raise _BadViewerPersona(msg)
-        try:
-            return own_persona_qs.get(pk=viewer_pk)
-        except Persona.DoesNotExist as exc:
-            raise _ForbiddenViewerPersona from exc
-    from world.roster.services.selection import selected_character  # noqa: PLC0415
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
-
-    character = selected_character(request.user)
-    if character is None:
-        return None
-    return active_persona_for_sheet(character.sheet_data)
 
 
 class SceneSummaryRevisionViewSet(viewsets.ModelViewSet):

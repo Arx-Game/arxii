@@ -41,6 +41,7 @@ from world.magic.constants import (
     ResonanceValence,
     TargetKind,
 )
+from world.magic.exceptions import TechniqueNotCastable
 from world.magic.factories import (
     AffinityFactory,
     AffinityInteractionFactory,
@@ -174,7 +175,7 @@ class TestRequestTechniqueCastValidation(TestCase):
             damage_profile=False,
         )
         grant_technique(self.initiator, technique)
-        with self.assertRaises(ValidationError):
+        with self.assertRaises(TechniqueNotCastable):
             request_technique_cast(
                 scene=self.scene,
                 initiator_persona=self.initiator,

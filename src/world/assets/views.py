@@ -16,6 +16,7 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from web.api.mixins import ActingPersonaMixin
 from world.assets.filters import NPCAssetFilter
 from world.assets.models import NPCAsset
 from world.assets.serializers import NPCAssetSerializer
@@ -23,27 +24,12 @@ from world.assets.serializers import NPCAssetSerializer
 if TYPE_CHECKING:
     from rest_framework.request import Request
 
-    from world.scenes.models import Persona
-
 
 class NPCAssetPagination(PageNumberPagination):
     page_size = 50
 
 
-def _active_persona_for_request(request: Request) -> Persona | None:
-    """Resolve the request user's ACTIVE persona, or None if unresolvable."""
-    from world.roster.services.selection import selected_character  # noqa: PLC0415
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
-
-    if not request.user.is_authenticated:
-        return None
-    character = selected_character(request.user)
-    if character is None:
-        return None
-    return active_persona_for_sheet(character.sheet_data)
-
-
-class NPCAssetViewSet(viewsets.ReadOnlyModelViewSet):
+class NPCAssetViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
     """Read endpoints for the player's own promoted assets + introduce action.
 
     Also backs the stakes-editor ASSET subject picker (#3561, `?name=`
@@ -70,7 +56,7 @@ class NPCAssetViewSet(viewsets.ReadOnlyModelViewSet):
         if user.is_staff:
             return base
 
-        persona = _active_persona_for_request(self.request)
+        persona = self.acting_persona
         own_q = Q(promoter_persona=persona) if persona is not None else Q(pk__in=[])
 
         gm_profile = user.gm_profile_or_none
@@ -99,7 +85,7 @@ class NPCAssetViewSet(viewsets.ReadOnlyModelViewSet):
         """Pull your recruited agent out of their public job (#2827 phase 3)."""
         from world.assets.services import ExtractionError, extract_asset  # noqa: PLC0415
 
-        persona = _active_persona_for_request(request)
+        persona = self.acting_persona
         asset = NPCAsset.objects.filter(pk=pk).first()
         if persona is None or asset is None:
             return Response({"detail": "No such agent."}, status=status.HTTP_400_BAD_REQUEST)
@@ -124,7 +110,7 @@ class NPCAssetViewSet(viewsets.ReadOnlyModelViewSet):
         from world.assets.services import OrgTransferError, transfer_asset_to_org  # noqa: PLC0415
         from world.societies.models import Organization, OrganizationMembership  # noqa: PLC0415
 
-        persona = _active_persona_for_request(request)
+        persona = self.acting_persona
         asset = NPCAsset.objects.filter(pk=pk).first()
         if persona is None or asset is None or asset.promoter_persona_id != persona.pk:
             return Response(
@@ -168,9 +154,8 @@ class NPCAssetViewSet(viewsets.ReadOnlyModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        from world.roster.services.selection import character_for_request  # noqa: PLC0415
-
-        puppet = character_for_request(request, entry_id=None)
+        persona = self.acting_persona
+        puppet = persona.character_sheet.character if persona is not None else None
         if puppet is None:
             return Response(
                 {"detail": "No puppeted character."},

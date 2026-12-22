@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import timedelta
+from decimal import Decimal
 import json
 import re
 import traceback
@@ -43,7 +44,13 @@ from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME
 from world.checks.test_helpers import force_every_check_outcome
 from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
 from world.conditions.constants import DurationType as ConditionDurationType
-from world.conditions.factories import ConditionCategoryFactory, ConditionTemplateFactory
+from world.conditions.factories import (
+    ConditionCategoryFactory,
+    ConditionInstanceFactory,
+    ConditionStageFactory,
+    ConditionTemplateFactory,
+    SoulfrayTemplateFactory,
+)
 from world.conditions.models import ConditionInstance, ConditionInstanceDetection
 from world.conditions.services import apply_condition, register_detection, remove_condition
 from world.forms.constants import MarkingKind
@@ -79,17 +86,24 @@ from world.items.factories import (
 )
 from world.items.models import EquippedItem
 from world.items.services.equip import unequip_item
+from world.magic.constants import GainSource
 from world.magic.factories import (
+    CharacterAuraFactory,
+    CharacterResonanceFactory,
     CharacterTechniqueFactory,
     MagicalAlterationTemplateFactory,
+    ResonanceFactory,
     TechniqueAppliedConditionFactory,
     TechniqueFactory,
     ThreadFactory,
     ThreadPerkFactory,
     ThreadPerkHoldingFactory,
+    ensure_soulfray_config,
 )
+from world.magic.models import Affinity
 from world.magic.models.techniques import ConditionTargetKind
 from world.magic.services.perks import set_perk_shown
+from world.magic.services.resonance import grant_resonance
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.roster.services.selection import set_selected_entry
 from world.scenes.factories import SceneFactory
@@ -129,14 +143,14 @@ class _Recorder:
             if "/src/" in frame.filename and "integration_tests" not in frame.filename
         ]
         match = re.search(r'FROM "(\w+)"', sql)
-        self.queries.append((match.group(1) if match else sql[:60], frames[-5:]))
+        self.queries.append((match.group(1) if match else sql[:60], frames))
         return execute(sql, params, many, context)
 
     def report(self) -> str:
         lines = []
         for table, frames in self.queries:
             lines.append(table)
-            lines.extend(f"    {frame}" for frame in reversed(frames))
+            lines.extend(f"    {frame}" for frame in reversed(frames[-5:]))
         return "\n".join(lines)
 
 
@@ -236,6 +250,34 @@ class _TheLantern(TestCase):
         HiddenFeature.objects.create(box=self.box, scar_template=self.scar, how="<how>")
         # Making a mask puts it on; Rook starts the scene bare-faced.
         set_active_persona(self.sheet, self.sheet.primary_persona)
+
+    def give_an_aura(self) -> None:
+        """Rook's aura, with two resonances in it and Soulfray, and Wren's sight for it."""
+        CharacterAuraFactory(
+            character=self.sheet,
+            celestial=Decimal(0),
+            primal=Decimal("75.00"),
+            abyssal=Decimal("25.00"),
+        )
+        primal, abyssal = (Affinity.objects.get(name=name) for name in ("Primal", "Abyssal"))
+        for name, affinity, earned in (("<devotion>", primal, 30), ("<malice>", abyssal, 10)):
+            CharacterResonanceFactory(
+                character_sheet=self.sheet,
+                resonance=ResonanceFactory(name=name, affinity=affinity),
+                lifetime_earned=earned,
+            )
+        self.soulfray = SoulfrayTemplateFactory()
+        ensure_soulfray_config()
+        self.stages = [
+            ConditionStageFactory(
+                condition=self.soulfray, stage_order=order, name=f"<tear {order}>"
+            )
+            for order in (1, 2)
+        ]
+        self.fray = ConditionInstanceFactory(
+            target=self.rook, condition=self.soulfray, current_stage=self.stages[0]
+        )
+        apply_condition(self.wren, ConditionTemplateFactory(name="<sight>", sight_reads_aura=True))
 
     # -- the seams ----------------------------------------------------------------------
 
@@ -369,6 +411,20 @@ class LookingTwiceScene(_TheLantern):
             self.assertTrue(look["findings"], "the sense should read the enchantment")
             self.assert_repeats_are_free(self.wren, "a sense reads an enchantment")
 
+    def test_a_viewer_whose_sight_reads_an_aura(self) -> None:
+        """#5642: a repeat look at an aura reads nothing, masked or not, what is kindled in it
+        included. ``test_an_aura_stays_current_e2e`` has every kind of kindling."""
+        self.give_an_aura()
+        with force_every_check_outcome(self.success):
+            for persona in (self.sheet.primary_persona, self.mask):
+                set_active_persona(self.sheet, persona)
+                seen = self.web(self.wren, "look")
+                self.assertEqual(
+                    [color["name"] for color in seen["aura"]["picture"]["colors"]],
+                    ["<devotion>", "<malice>"],
+                )
+                self.assert_repeats_are_free(self.wren, f"aura sight reads {persona}")
+
     @tag("regression")
     def test_a_viewer_who_knows_a_sight_technique(self) -> None:
         """Regression for #5403. Each repeat look read the Perception check type again."""
@@ -468,6 +524,25 @@ class WritesShowOnTheNextLook(_TheLantern):
         self.look(viewer)
         write()
         return self.look(viewer)
+
+    def test_the_aura_gains_a_resonance_and_soulfray_deepens(self) -> None:
+        self.give_an_aura()
+        first = self.look()
+        self.assertIn("Soulfray: <tear 1> 1/2.", first)
+        self.assertNotIn("<fury>", first)
+
+        fury = ResonanceFactory(name="<fury>", affinity=Affinity.objects.get(name="Primal"))
+        after = self.warm_then(
+            lambda: grant_resonance(self.sheet, fury, 10, source=GainSource.STAFF_GRANT)
+        )
+        self.assertIn("<fury> (Primal)", after)
+
+        def deepen() -> None:
+            self.fray.current_stage = self.stages[1]
+            self.fray.save(update_fields=["current_stage"])
+
+        self.assertIn("Soulfray: <tear 2> 2/2.", self.warm_then(deepen))
+        self.assertNotIn("Soulfray", self.warm_then(self.fray.delete))
 
     def test_equipping_and_unequipping(self) -> None:
         self.assertIn(f"{GARMENT}0", self.look())

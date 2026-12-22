@@ -189,17 +189,20 @@ class AttuningByTelnet(_MarasRitual):
 
 
 class AttuningOnTheWeb(_MarasRitual):
+    def about_mara(self) -> str:
+        """The dialog names the character whose ritual it changes (#5593)."""
+        return f"{ATTUNE}?character_sheet={self.mara.sheet_data.pk}"
+
     def post(self, primal, outward, *, outcome=None):
         body = {
-            "character_sheet_id": self.mara.sheet_data.pk,
             "primal_resonance_id": primal.pk if primal else None,
             "outward_resonance_id": outward.pk if outward else None,
         }
         client = self.api(self.account_of(self.mara))
         if outcome is None:
-            return client.post(ATTUNE, body, format="json")
+            return client.post(self.about_mara(), body, format="json")
         with force_check_outcome(outcome):
-            return client.post(ATTUNE, body, format="json")
+            return client.post(self.about_mara(), body, format="json")
 
     def test_a_paid_attunement_replies_with_the_new_choices(self) -> None:
         answer = self.post(self.marrow, self.dawn, outcome=self.success)
@@ -235,14 +238,13 @@ class AttuningOnTheWeb(_MarasRitual):
     def test_someone_elses_character_cannot_be_attuned(self) -> None:
         stranger = self.make_player("Stranger", room=self.mara.location)
         body = {
-            "character_sheet_id": self.mara.sheet_data.pk,
             "primal_resonance_id": self.marrow.pk,
             "outward_resonance_id": self.dawn.pk,
         }
 
-        answer = self.api(self.account_of(stranger)).post(ATTUNE, body, format="json")
+        answer = self.api(self.account_of(stranger)).post(self.about_mara(), body, format="json")
 
-        self.assertEqual(answer.status_code, status.HTTP_400_BAD_REQUEST, answer.content)
+        self.assertEqual(answer.status_code, status.HTTP_404_NOT_FOUND, answer.content)
         self.assert_nothing_spent()
 
 

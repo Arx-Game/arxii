@@ -31,8 +31,8 @@ _WRITES = {
 PLAYER_WRITABLE: dict[str, str] = {
     "ThreadViewSet": (
         "A player weaves and retires their own threads (frontend/src/magic/api.ts:467): "
-        "IsThreadOwner on the row, and the write serializer resolves character_sheet_id "
-        "against the requester (_resolve_account_sheet)."
+        "IsThreadOwner on the row, and the write serializer weaves "
+        "for the acting persona (the X-Character-ID tab, ``acting_sheet``)."
     ),
     "RitualViewSet": (
         "PATCH only (http_method_names), gated per row by IsRitualAuthorOrStaff: an author "

@@ -18,7 +18,7 @@ check (``action.run()`` called directly, bypassing the web layer entirely).
 
 from __future__ import annotations
 
-from unittest.mock import patch
+from unittest.mock import PropertyMock, patch
 
 from django.test import TestCase
 from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
@@ -39,7 +39,13 @@ from world.roster.services.activity import set_lifecycle_state
 from world.roster.services.selection import set_selected_entry
 from world.scenes.constants import PersonaType
 from world.scenes.factories import PersonaFactory
+from world.scenes.services import active_persona_for_sheet
 from world.scenes.views import PersonaViewSet
+
+
+def _persona_of(character):
+    """What ``acting_persona`` answers for a character: the face it presents now."""
+    return None if character is None else active_persona_for_sheet(character.sheet_data)
 
 
 class SetActivePersonaOffscreenGateTests(TestCase):
@@ -142,8 +148,9 @@ class OffscreenGatePayloadShapeTests(TestCase):
             patch("world.journals.services.award_xp"),
             patch("world.journals.services.increment_stat"),
             patch(
-                "world.journals.views.JournalEntryViewSet._get_character",
-                return_value=self.character,
+                "world.journals.views.JournalEntryViewSet.acting_persona",
+                new_callable=PropertyMock,
+                return_value=_persona_of(self.character),
             ),
         ):
             response = client.post(
@@ -156,15 +163,12 @@ class OffscreenGatePayloadShapeTests(TestCase):
     def test_goal_update_all_payload_shape(self) -> None:
         client = APIClient()
         client.force_authenticate(user=self.user)
-        with patch(
-            "world.goals.views.CharacterGoalViewSet._get_character",
-            return_value=self.character,
-        ):
-            response = client.post(
-                "/api/goals/my-goals/update/",
-                {"goals": [{"title": "Grow rich", "points": 5}]},
-                format="json",
-            )
+        # The goals page names the character it is about in the query string.
+        response = client.post(
+            f"/api/goals/my-goals/update/?character_sheet={self.sheet.pk}",
+            {"goals": [{"title": "Grow rich", "points": 5}]},
+            format="json",
+        )
         self._assert_uniform_captured_refusal(response)
 
     def test_persona_set_active_payload_shape(self) -> None:

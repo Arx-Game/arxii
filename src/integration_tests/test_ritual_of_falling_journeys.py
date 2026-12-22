@@ -88,9 +88,8 @@ class FallingThroughTheWebClient(_AFalling):
 
     def _post(self, affinity_id: int):
         return self.api(self.account_of(self.ysmay)).post(
-            PERFORM_URL,
+            f"{PERFORM_URL}?character_sheet={self.sheet.pk}",
             {
-                "character_sheet_id": self.sheet.pk,
                 "ritual_id": self.ritual.pk,
                 "kwargs": {"target_affinity": affinity_id},
             },

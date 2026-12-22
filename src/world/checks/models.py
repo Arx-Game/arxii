@@ -718,8 +718,9 @@ class ConsequenceEffect(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         default=False,
         db_default=False,
         help_text=(
-            "MAGICAL_SCARS: queue a cosmetic Mage Scar (a reward: no drawbacks, no wait on "
-            "advancement). Success and Critical Success only. Never counts as a cost."
+            "MAGICAL_SCARS: queue a cosmetic Mage Scar (no drawbacks, no wait on advancement). "
+            "Never counts as a cost. Allowed on any result, except that a trial gives one only "
+            "at Success or Critical Success."
         ),
     )
 

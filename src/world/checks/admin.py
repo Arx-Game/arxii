@@ -203,7 +203,7 @@ class ConsequenceEffectAdmin(admin.ModelAdmin):
                     "description": (
                         "grants_known makes a codex entry KNOWN (Success and above). "
                         "Technique training trains or grants a technique; the cosmetic scar "
-                        "flag makes a reward scar that is never a cost."
+                        "flag makes a scar with no drawbacks that is never a cost."
                     ),
                 },
             ),

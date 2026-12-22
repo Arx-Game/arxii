@@ -485,7 +485,6 @@ export function WeaveThreadWizard({
         target_kind: state.selectedKind,
         target_id: state.selectedAnchorId,
         resonance: state.selectedResonanceId,
-        character_sheet_id: characterSheetId,
         name: state.name || undefined,
         description: state.description || undefined,
         ...(isRelationshipTrack ? { target_persona_id: state.selectedPartnerPersonaId! } : {}),

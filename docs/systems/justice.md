@@ -162,8 +162,8 @@ deeds accept `crime_kinds=` on `create_solo_deed` / `create_legend_event`.
 - Safe-now relief line on movement (`Character.at_post_move`) when dropping from
   ≥ HEAT_IS_ON to SAFE.
 - `sheet/crime` telnet section + web **Crime** tab (own sheet only) over
-  `GET /api/justice/heat/?viewer=<roster-entry>` (`PersonaHeatViewSet` — owner
-  validated via `for_account`, scoped via `active_persona_for_sheet`, tiers only).
+  `GET /api/justice/heat/?character_sheet=<sheet>` (`PersonaHeatViewSet` — the sheet
+  the page is about, guarded by `PlaysCatalogSheet`, scoped via `active_persona_for_sheet`, tiers only).
   `PersonaHeatSerializer` also exposes `society` (id) so the web Reputation tab
   can join heat against its own org/society standing rows client-side (#1446).
 - `CharacterCrimeNote` (#4846) has no player surface at all: staff and GMs read it in the

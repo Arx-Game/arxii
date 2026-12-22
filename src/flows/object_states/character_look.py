@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.forms.services.appearance import FaceRead
     from world.forms.types import AppearanceReveal, BoxLine
+    from world.magic.types.aura_picture import AuraReading
     from world.magic.types.perks import PerkSightLine
     from world.magic.types.sight import SightScarLine
 
@@ -59,7 +60,7 @@ class CharacterLookParts:
     wearing: str = ""
     markings: list[OddityLine] = field(default_factory=list)
     extras: list[str] = field(default_factory=list)
-    aura: str = ""
+    aura: AuraReading | None = None
     scars: list[SightScarLine] = field(default_factory=list)
     perks: list[PerkSightLine] = field(default_factory=list)
     findings: list[str] = field(default_factory=list)
@@ -115,8 +116,8 @@ def _sight_text(line: str) -> str:
 
 def _sight_sections(parts: CharacterLookParts) -> list[str]:
     lines: list[str] = []
-    if parts.aura:
-        lines += [_heading(AURA_HEADING), parts.aura]
+    if parts.aura is not None:
+        lines += _aura_section(parts.aura)
     if parts.scars:
         lines += _scar_section(parts.scars)
     if parts.perks:
@@ -124,6 +125,14 @@ def _sight_sections(parts: CharacterLookParts) -> list[str]:
     # Numbered, so telnet can name one: ``study <name> for <n>`` (#5423).
     lines += [f"{number}. {text}" for number, text in enumerate(parts.findings, start=1)]
     return lines
+
+
+def _aura_section(aura: AuraReading) -> list[str]:
+    """The affinities, each resonance and the Soulfray stage, then what she feels (#5642)."""
+    from world.magic.services.aura_picture import picture_lines  # noqa: PLC0415
+
+    pictured = picture_lines(aura.picture) if aura.picture is not None else []
+    return [_heading(AURA_HEADING), aura.words, *pictured, *aura.feelings]
 
 
 def _scar_section(scars: list[SightScarLine]) -> list[str]:
