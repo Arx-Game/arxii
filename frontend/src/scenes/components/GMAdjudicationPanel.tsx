@@ -1189,6 +1189,10 @@ function StageKindle({
           kindled: data.kindled ?? [],
         });
         setStrength((current) => current || String(data.strengths?.[0]?.rank ?? ''));
+        // A pick the new target does not hold would stay live behind an empty box.
+        setResonanceId((current) =>
+          data.resonances?.some((entry) => String(entry.id) === current) ? current : ''
+        );
       })
       .catch(() => toast.error('Could not load their resonances.'));
   }

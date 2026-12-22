@@ -546,6 +546,31 @@ test('Stage tab in Kindle mode lists their resonances and dispatches stage_kindl
   );
 });
 
+test('A resonance the new target does not hold is no longer picked in Kindle mode (#5618)', async () => {
+  const user = userEvent.setup();
+  const listed = (resonances: { id: number; name: string }[]) => ({
+    backend: 'registry',
+    deferred: false,
+    success: true,
+    message: 'listed',
+    data: { strengths: [{ rank: 1, name: 'Faint' }], resonances, kindled: [] },
+  });
+  mutateAsync.mockResolvedValueOnce(listed([{ id: 9, name: 'Fury' }]));
+  render(<GMAdjudicationPanel scene={makeScene()} />);
+  await user.selectOptions(screen.getByTestId('gm-adjudication-target-select'), '55');
+  await user.click(screen.getByTestId('gm-tab-stage'));
+  await user.selectOptions(screen.getByTestId('gm-stage-mode-select'), 'kindle');
+  await screen.findByText('Fury');
+  await user.selectOptions(screen.getByTestId('gm-stage-kindle-resonance'), '9');
+  expect(screen.getByTestId('gm-stage-kindle-submit')).toBeEnabled();
+
+  mutateAsync.mockResolvedValueOnce(listed([{ id: 4, name: 'Calm' }]));
+  await user.selectOptions(screen.getByTestId('gm-adjudication-target-select'), '');
+
+  await screen.findByText('Calm');
+  expect(screen.getByTestId('gm-stage-kindle-submit')).toBeDisabled();
+});
+
 test('Kindle mode with nobody picked kindles for everyone here (#5618)', async () => {
   const user = userEvent.setup();
   mutateAsync.mockClear();
