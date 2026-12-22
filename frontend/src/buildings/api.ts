@@ -58,11 +58,9 @@ export function fetchBuildingKinds(search?: string): Promise<PaginatedBuildingKi
 export function fetchArchitecturalStyles(
   search?: string
 ): Promise<PaginatedArchitecturalStyleList> {
-  const params = new URLSearchParams();
-  if (search) params.set('search', search);
-  const query = params.toString();
+  const params = search ? `?search=${encodeURIComponent(search)}` : '';
   return getJson(
-    `/api/buildings/architectural-styles/${query ? `?${query}` : ''}`,
+    `/api/buildings/architectural-styles/${params}`,
     'Failed to load architectural styles.'
   );
 }
