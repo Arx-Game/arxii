@@ -25,6 +25,7 @@ from world.checks.constants import AUTHORABLE_SIZE_CEILING, ModifierSize
 if TYPE_CHECKING:
     from web.api.mixins import ActingPersonaMixin
     from world.magic.audere import AudereThreshold
+    from world.magic.types.aura_picture import AuraPictureData
     from world.magic.types.drift import DriftReading
     from world.magic.types.threads import ThreadResonanceOption
     from world.scenes.models import Interaction, Persona, Scene
@@ -609,6 +610,27 @@ def aura_drift_readings(auras: list[CharacterAura]) -> "dict[int, DriftReading]"
     return {aura.pk: drift_for(aura.character) for aura in auras}
 
 
+class AuraColorSerializer(serializers.Serializer):
+    """One resonance in the picture of an aura (``AuraColorData``)."""
+
+    name = serializers.CharField()
+    affinity_name = serializers.CharField()
+    color_hex = serializers.CharField()
+    percent = serializers.FloatField()
+    strength = serializers.IntegerField()
+    strength_name = serializers.CharField(allow_blank=True)
+
+
+class AuraPictureSerializer(serializers.Serializer):
+    """The picture of an aura (``AuraPictureData``), for the API schema."""
+
+    colors = AuraColorSerializer(many=True)
+    strengths = serializers.IntegerField()
+    soulfray_stage = serializers.IntegerField()
+    soulfray_stages = serializers.IntegerField()
+    soulfray_name = serializers.CharField(allow_blank=True)
+
+
 class CharacterAuraSerializer(serializers.ModelSerializer):
     """Serializer for CharacterAura records."""
 
@@ -619,6 +641,8 @@ class CharacterAuraSerializer(serializers.ModelSerializer):
     unsettled = serializers.SerializerMethodField()
     unsettled_line = serializers.SerializerMethodField()
     unsettled_affinity_name = serializers.SerializerMethodField()
+    # #5642: the live picture, with what is kindled now and how far Soulfray has gone.
+    picture = serializers.SerializerMethodField()
 
     class Meta:
         model = CharacterAura
@@ -631,6 +655,7 @@ class CharacterAuraSerializer(serializers.ModelSerializer):
             "unsettled",
             "unsettled_line",
             "unsettled_affinity_name",
+            "picture",
             "glimpse_state",
             "updated_at",
         ]
@@ -642,6 +667,7 @@ class CharacterAuraSerializer(serializers.ModelSerializer):
             "unsettled",
             "unsettled_line",
             "unsettled_affinity_name",
+            "picture",
             "glimpse_state",
             "updated_at",
         ]
@@ -656,6 +682,15 @@ class CharacterAuraSerializer(serializers.ModelSerializer):
 
         reading = self.context.get("drift_readings", {}).get(obj.pk)
         return reading if reading is not None else drift_for(obj.character)
+
+    @extend_schema_field(AuraPictureSerializer(allow_null=True))
+    def get_picture(self, obj: CharacterAura) -> "AuraPictureData | None":
+        """The live picture, for the character's own player alone.
+
+        The view puts it in ``context["aura_pictures"]`` (aura pk to picture) for the auras
+        the caller plays. Anyone else, staff included, reads null here.
+        """
+        return self.context.get("aura_pictures", {}).get(obj.pk)
 
     def get_unsettled(self, obj: CharacterAura) -> bool:
         """True when an affinity other than the main one has grown past who they are."""
@@ -4755,12 +4790,20 @@ class AnimaRitualAttunementSerializer(serializers.Serializer):
         return check_type.name if check_type is not None else None
 
 
+class AnimaRitualTeacherSerializer(serializers.Serializer):
+    """Who teaches a first anima ritual, and the room they stand in (#5603)."""
+
+    name = serializers.CharField(read_only=True)
+    room = serializers.CharField(read_only=True)
+
+
 class AnimaRitualChoicesSerializer(serializers.Serializer):
     """The ritual's choices and picks, with the attunement's costs (read-only).
 
     Built over an ``AnimaRitualChoices``. ``primal`` and ``outward`` list the resonances the
     character holds that each slot may take; ``primal_pick`` and ``outward_pick`` are what the
-    ritual carries (null when unset); ``locked`` is true once either is set.
+    ritual carries (null when unset); ``locked`` is true once either is set. ``teacher`` is the
+    NPC the character must go to for a first ritual, null when the sheet can make it (#5603).
     """
 
     primal = AnimaRitualResonanceSerializer(many=True, read_only=True)
@@ -4768,6 +4811,7 @@ class AnimaRitualChoicesSerializer(serializers.Serializer):
     primal_pick = AnimaRitualResonanceSerializer(read_only=True, allow_null=True)
     outward_pick = AnimaRitualResonanceSerializer(read_only=True, allow_null=True)
     locked = serializers.BooleanField(read_only=True)
+    teacher = AnimaRitualTeacherSerializer(read_only=True, allow_null=True)
     attunement = serializers.SerializerMethodField()
 
     @extend_schema_field(AnimaRitualAttunementSerializer)
@@ -4833,10 +4877,15 @@ class AnimaRitualDefineSerializer(serializers.Serializer):
 
 
 class AnimaRitualDefinedSerializer(serializers.Serializer):
-    """Reply to POST /api/magic/anima-ritual/define/: the new ritual's id and name (#5210)."""
+    """Reply to POST /api/magic/anima-ritual/define/: the new ritual's id and name (#5210).
+
+    ``message`` is the line of the roll an NPC's lesson makes (#5603). It is empty when nothing
+    was rolled, and when a scene or a fight already showed the line.
+    """
 
     id = serializers.IntegerField()
     name = serializers.CharField()
+    message = serializers.CharField(allow_blank=True)
 
 
 class AnimaRitualAttuneSerializer(serializers.Serializer):

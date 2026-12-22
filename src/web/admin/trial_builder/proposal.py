@@ -4,9 +4,10 @@
 ``Consequence`` with its unsaved ``ConsequenceEffect`` rows. Every rule that refuses a trial
 row is slice 1's: ``ConsequenceEffect.clean`` (field and tier rules, through
 ``checks.trial_rules.effect_trial_errors``), ``Consequence.clean`` (a reason for a free row) and
-``Consequence.trial_rule_errors`` (the cost rule over the whole set). This module only asks
-them; the page's live check and the save both come through here, so there is one copy of the
-rules and the save refuses exactly what the rail showed.
+``Consequence.trial_rule_errors`` (the cost rule over the whole set). This module asks them
+and adds one of its own (a cosmetic scar only at Success or better). The page's live check and
+the save both come through here, so there is one copy of the rules and the save refuses
+exactly what the rail showed.
 """
 
 from __future__ import annotations
@@ -129,16 +130,21 @@ def _effects(
     return [effect for effect in slots if effect is not None]
 
 
-def _input_errors(data: dict[str, object]) -> list[str]:
-    """What the page itself needs that no model rule can say: a number beside a choice."""
+def _input_errors(form: TierForm) -> list[str]:
+    """What the page itself needs that no model rule can say: a number beside a choice, and
+    that a trial gives a cosmetic scar only at Success or better."""
+    data = form.cleaned_data
     errors = []
     cost = data.get("cost_kind") or COST_NONE
     if cost != COST_NONE and not data.get("cost_severity"):
         errors.append("Give the cost's tier or severity.")
     if cost == COST_CONDITION and not data.get("cost_template"):
         errors.append("Pick the condition template for the staged condition.")
-    if (data.get("reward_kind") or "") == REWARD_COSMETIC and not data.get("reward_tier"):
-        errors.append("Give the cosmetic scar's tier.")
+    if (data.get("reward_kind") or "") == REWARD_COSMETIC:
+        if not data.get("reward_tier"):
+            errors.append("Give the cosmetic scar's tier.")
+        if not form.can_reward:
+            errors.append("A cosmetic Mage Scar is a reward for Success or better.")
     return errors
 
 
@@ -195,7 +201,7 @@ def build(
             deliberately_free=bool(data.get("deliberately_free")),
             free_reason=(data.get("free_reason") or "").strip(),
         )
-        errors = _input_errors(data)
+        errors = _input_errors(form)
         effects = _effects(consequence, data, header, errors)
         errors.extend(_model_errors(consequence, effects, route))
         proposals.append(

@@ -19,7 +19,7 @@ from django.utils.functional import cached_property
 from core.managers import ArxSharedMemoryManager, ArxSharedMemoryQuerySet
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
-from evennia_extensions.cached_property import PrunedCachedProperty
+from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 from world.battles.constants import BattleActionKind
 from world.checks.constants import ModifierSize
@@ -303,6 +303,12 @@ class Covenant(SharedMemoryModel):
         self._clean_campaign_story()
         self._clean_leader()
 
+    @PrunedCachedProperty
+    def cached_membership_rows(self) -> list[CharacterCovenantRole]:
+        """Every membership of this covenant, ended ones too (#5642): the rows
+        ``member_roster`` reads. Cleared by any ``CharacterCovenantRole`` save or delete."""
+        return list(self.memberships.select_related("character_sheet", "covenant_role"))
+
     @cached_property
     def member_roster(self) -> CovenantMembershipHandler:
         from world.covenants.handlers import CovenantMembershipHandler  # noqa: PLC0415
@@ -318,7 +324,13 @@ class CovenantRoleManager(NaturalKeyManager):
     """Manager for CovenantRole with natural key support."""
 
 
-class CovenantRole(NaturalKeyMixin, AbstractSpecializedVariant, CreditedContent, SharedMemoryModel):
+class CovenantRole(
+    PopsParentRowsMixin,
+    NaturalKeyMixin,
+    AbstractSpecializedVariant,
+    CreditedContent,
+    SharedMemoryModel,
+):
     """A role that a character can hold within a covenant.
 
     Lookup table — staff-authored, cached via SharedMemoryModel.
@@ -481,12 +493,12 @@ class CovenantRole(NaturalKeyMixin, AbstractSpecializedVariant, CreditedContent,
 
     objects = CovenantRoleManager()
 
-    @cached_property
-    def cached_sub_roles(self) -> list:
-        """Sub-roles for this role. Supports Prefetch(to_attr=).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("parent_role", "cached_sub_roles")]
 
-        To invalidate: ``del instance.cached_sub_roles``.
-        """
+    @PrunedCachedProperty
+    def cached_sub_roles(self) -> list:
+        """Sub-roles for this role. Supports Prefetch(to_attr=). Cleared by any save or delete
+        of a sub-role (``PopsParentRowsMixin``)."""
         return list(self.sub_roles.all())
 
     def blend_weight_for(self, axis: str) -> Decimal:
@@ -715,7 +727,7 @@ class CovenantRank(SharedMemoryModel):
         return f"{self.name} (tier {self.tier}) — {self.covenant.name}"
 
 
-class CharacterCovenantRole(SharedMemoryModel):
+class CharacterCovenantRole(PopsParentRowsMixin, SharedMemoryModel):
     """Per-character record of a covenant role assignment.
 
     Slice A §3.3, §3.6. A character may hold the same CovenantRole across
@@ -756,6 +768,13 @@ class CharacterCovenantRole(SharedMemoryModel):
     (``CovenantRole.parent_role`` — see the covenants glossary's "Secondary
     Vow" entry).
     """
+
+    # The rows the character's ``covenant_roles`` handler and the covenant's
+    # ``member_roster`` read (#5642).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("character_sheet", "cached_covenant_role_rows"),
+        ("covenant", "cached_membership_rows"),
+    ]
 
     character_sheet = models.ForeignKey(
         CHARACTER_SHEET_MODEL,

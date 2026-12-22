@@ -1997,6 +1997,7 @@ def _aura(
     from world.magic.models import CharacterAuraShare  # noqa: PLC0415
     from world.magic.models.aura import share_lead_key  # noqa: PLC0415
     from world.magic.services.aura import rounded_aura_shares  # noqa: PLC0415
+    from world.magic.services.aura_picture import picture_data, picture_from  # noqa: PLC0415
     from world.magic.services.glimpse import glimpse_left_to_write  # noqa: PLC0415
     from world.magic.types import AffinityShare  # noqa: PLC0415
 
@@ -2051,6 +2052,9 @@ def _aura(
             for share in shares
         ],
         dominant_affinity=shares[0].affinity.name if shares else "",
+        picture=picture_data(
+            picture_from({share.affinity_id: share.percent for share in shares}, seeds)
+        ),
         glimpse_story=story,
         glimpse_state=state,
         glimpse_memory=memory,

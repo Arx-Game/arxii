@@ -7,7 +7,7 @@ import django.db.models.deletion
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0220_default_row_record"),
+        ("arxii", "0221_anima_ritual_offer_details"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

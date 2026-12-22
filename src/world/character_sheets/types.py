@@ -10,6 +10,7 @@ from typing import TypedDict
 from django.db import models
 
 from world.covenants.style_profile import GearKindLabel
+from world.magic.types.aura_picture import AuraPictureData
 from world.magic.types.technique_effects import (
     TechniqueEffectPayload,
     TechniqueFormPayload,
@@ -340,6 +341,9 @@ class AuraData(TypedDict):
     id: int
     shares: list[AuraShareEntry]
     dominant_affinity: str
+    #: The calm picture whoever reads the sheet (#5642): what is kindled and Soulfray are on
+    #: the owner's own aura endpoint alone. None with no resonance to draw.
+    picture: AuraPictureData | None
     glimpse_story: str
     glimpse_state: str
     #: ``GlimpseMemory`` as the character holds it (#5292): remembered, blacked out

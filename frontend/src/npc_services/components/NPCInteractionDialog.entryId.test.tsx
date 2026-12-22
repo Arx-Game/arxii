@@ -15,6 +15,11 @@ vi.mock('../interaction', () => ({
   endInteraction: (...args: unknown[]) => endInteraction(...args),
 }));
 
+// The dialog reads the tab's character only to open the ritual form for her (#5603).
+vi.mock('@/roster/useBrowsingIdentity', () => ({
+  useBrowsingIdentity: () => ({ entryId: 5, name: 'Wren', entry: { character_id: 77 } }),
+}));
+
 import { NPCInteractionDialog } from './NPCInteractionDialog';
 
 const OPEN_STATE = {

@@ -25,10 +25,12 @@ from world.npc_services.constants import OfferKind
 from world.npc_services.types import CourseTerms
 
 if TYPE_CHECKING:
+    from typeclasses.characters import Character
     from world.character_sheets.models import CharacterSheet
     from world.currency.models import FavorTokenDetails
     from world.magic.models import Technique
     from world.npc_services.models import (
+        Functionary,
         NPCRole,
         NPCServiceOffer,
         SkillCourseEnrollment,
@@ -1181,6 +1183,22 @@ def _run_course_session(  # noqa: PLR0913 - one session's inputs, all already re
 OFFER_EFFECT_HANDLERS[OfferKind.SKILL_COURSE.value] = run_skill_course_offer
 
 
+def _npc_serving(
+    offer: NPCServiceOffer, character: Character | None
+) -> tuple[Functionary | None, str]:
+    """The NPC of the offer's role in ``character``'s room, and the name she knows them by.
+
+    With no such NPC beside her (an interaction with a role from anywhere) there is only the
+    role's name.
+    """
+    from world.npc_services.functionaries import functionaries_in_location  # noqa: PLC0415
+
+    if character is None:
+        return None, offer.role.name
+    functionary = functionaries_in_location(character.location).filter(role=offer.role).first()
+    return functionary, functionary.display_name if functionary is not None else offer.role.name
+
+
 def run_styling_offer(offer: NPCServiceOffer, persona: Persona) -> EffectResult:
     """STYLING effect handler (#2632): an NPC stylist restyles one trait.
 
@@ -1194,7 +1212,6 @@ def run_styling_offer(offer: NPCServiceOffer, persona: Persona) -> EffectResult:
 
     from world.currency.services import get_or_create_purse, transfer  # noqa: PLC0415
     from world.forms.services import NonCosmeticTraitError, change_appearance  # noqa: PLC0415
-    from world.npc_services.functionaries import functionaries_in_location  # noqa: PLC0415
 
     details = offer.styling_offer_details
     sheet = persona.character_sheet
@@ -1203,11 +1220,7 @@ def run_styling_offer(offer: NPCServiceOffer, persona: Persona) -> EffectResult:
     # this role, when one exists ("Alphonso the Stylist"); a global/roleless
     # interaction falls back to the role's name. Also anchors per-functionary
     # reaction lines (#2632).
-    functionary = None
-    character = sheet.character if sheet is not None else None
-    if character is not None and character.location is not None:
-        functionary = functionaries_in_location(character.location).filter(role=offer.role).first()
-    stylist_label = functionary.display_name if functionary is not None else offer.role.name
+    functionary, stylist_label = _npc_serving(offer, sheet.character if sheet is not None else None)
 
     try:
         transfer(
@@ -1338,7 +1351,6 @@ def run_clue_reveal_offer(offer: NPCServiceOffer, persona: Persona) -> EffectRes
     """
     from world.checks.services import perform_check  # noqa: PLC0415
     from world.clues.services import acquire_clue, grant_clue_target  # noqa: PLC0415
-    from world.npc_services.functionaries import functionaries_in_location  # noqa: PLC0415
 
     details = offer.clue_reveal_offer_details
     clue = details.clue
@@ -1355,13 +1367,7 @@ def run_clue_reveal_offer(offer: NPCServiceOffer, persona: Persona) -> EffectRes
         )
     character = sheet.character
 
-    # The placement actually serving the finder, mirroring run_styling_offer's
-    # functionary resolution -- falls back to the role's name when no placed
-    # Functionary is co-located (a global/roleless interaction).
-    functionary = None
-    if character.location is not None:
-        functionary = functionaries_in_location(character.location).filter(role=offer.role).first()
-    npc_label = functionary.display_name if functionary is not None else offer.role.name
+    _functionary, npc_label = _npc_serving(offer, character)
 
     if offer.check_type is not None:
         check_result = perform_check(
@@ -1402,3 +1408,21 @@ def run_clue_reveal_offer(offer: NPCServiceOffer, persona: Persona) -> EffectRes
 
 
 OFFER_EFFECT_HANDLERS[OfferKind.CLUE_REVEAL.value] = run_clue_reveal_offer
+
+
+def run_anima_ritual_offer(offer: NPCServiceOffer, persona: Persona) -> EffectResult:
+    """ANIMA_RITUAL handler (#5603): the NPC is ready to teach. Changes nothing.
+
+    The player designs the ritual in the web form, which opens when this resolves. Its save
+    makes the ritual and rolls (``anima_ritual_teaching.create_first_ritual``). The message is
+    what a player without the form reads.
+    """
+    _functionary, name = _npc_serving(offer, persona.character_sheet.character)
+    return EffectResult(
+        kind=OfferKind.ANIMA_RITUAL.value,
+        message=f"{name} is ready to teach you. Talk to them on the web to write your ritual.",
+        payload={"offer_pk": offer.pk},
+    )
+
+
+OFFER_EFFECT_HANDLERS[OfferKind.ANIMA_RITUAL.value] = run_anima_ritual_offer

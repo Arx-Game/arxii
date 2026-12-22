@@ -1,7 +1,7 @@
 /**
  * AuraReflections (#5124, Screen 6 of the approved demo): the aura card's reflections.
  *
- * Under the halo, for the owner only: the reflections written since the last rite of settling
+ * Under the aura, for the owner only: the reflections written since the last rite of settling
  * ("Your reflections", each with the writing that carries it), one "Settle your aura" button
  * that opens the rite, shown only while a reflection waits, and "Not yet reflected on": the
  * kindled deeds no reflection names, with the open chance to atone when one is open. Renders

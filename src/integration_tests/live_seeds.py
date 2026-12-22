@@ -8164,6 +8164,109 @@ def seed_anima_ritual_create_spec(*, username: str) -> AnimaRitualCreateSeed:
 
 
 @dataclass(frozen=True)
+class AnimaRitualTeacherSeed:
+    """What `frontend/e2e/evidence/anima-ritual-teacher-5603.spec.ts` reads back."""
+
+    character_id: int
+    stat_id: int
+    skill_id: int
+    staff_username: str
+    staff_password: str
+
+
+#: The room the #5603 spec has staff put the teacher in. Invented for the test.
+RITUAL_TEACHER_SPEC_ROOM = "The Practice Hall"
+RITUAL_TEACHER_SPEC_BUILDER = "Warden Ashby"
+
+
+def seed_anima_ritual_teacher_spec(*, username: str) -> AnimaRitualTeacherSeed:
+    """Wren of the #5210 spec, the empty Practice Hall next door, and a staff account (#5603).
+
+    Every roll is a certain Failure, so the spec sees the side effect. No NPC teaches the ritual
+    yet: the spec has staff press the default rows button, name the rows and place the NPC. A
+    second run deletes the teacher, the lesson, what Wren learned and the press's records, which
+    would keep a deleted teacher deleted, so it starts the same way.
+    """
+    _require_throwaway_database()
+    from django.utils import timezone  # noqa: PLC0415
+    from evennia.accounts.models import AccountDB  # noqa: PLC0415
+    from evennia.objects.models import ObjectDB  # noqa: PLC0415
+    from evennia.utils import create  # noqa: PLC0415
+
+    from actions.models import ConsequencePool  # noqa: PLC0415
+    from world.checks.models import Consequence  # noqa: PLC0415
+    from world.magic.factories import ensure_conversion_pairs  # noqa: PLC0415
+    from world.magic.models import PendingAlteration  # noqa: PLC0415
+    from world.npc_services.constants import OfferKind  # noqa: PLC0415
+    from world.npc_services.models import (  # noqa: PLC0415
+        AnimaRitualOfferDetails,
+        Functionary,
+        NPCRole,
+    )
+    from world.seeds.models import DefaultRowRecord  # noqa: PLC0415
+    from world.skills.factories import MagicSkillFactory, SkillFactory  # noqa: PLC0415
+    from world.traits.factories import (  # noqa: PLC0415
+        ResultChartFactory,
+        ResultChartOutcomeFactory,
+        StatTraitFactory,
+        ensure_level_ladder,
+    )
+    from world.traits.models import ResultChart, ResultChartOutcome  # noqa: PLC0415
+    from world.traits.services import ensure_canonical_check_outcome  # noqa: PLC0415
+
+    seed = seed_anima_ritual_create_spec(username=username)
+    wren = ObjectDB.objects.get(pk=seed.character_id)
+    PendingAlteration.objects.filter(character=wren.character_sheet).delete()
+    pools = list(AnimaRitualOfferDetails.objects.values_list("consequence_pool_id", flat=True))
+    outcomes = list(
+        Consequence.objects.filter(pool_entries__pool__in=pools).values_list("pk", flat=True)
+    )
+    roles = NPCRole.objects.filter(offers__kind=OfferKind.ANIMA_RITUAL)
+    Functionary.objects.filter(role__in=roles).delete()
+    for role in roles:
+        role.delete()
+    ConsequencePool.objects.filter(pk__in=pools).delete()
+    Consequence.objects.filter(pk__in=outcomes).delete()
+    DefaultRowRecord.objects.all().delete()
+
+    _celestial, primal, _abyssal = ensure_conversion_pairs()
+    primal.skill = MagicSkillFactory(name="Reflection")
+    primal.save()
+    ensure_level_ladder()
+    ResultChartOutcome.objects.all().delete()
+    ResultChart.objects.all().delete()
+    chart = ResultChartFactory(rank_difference=0, name="Certain Failure")
+    ResultChartOutcomeFactory(
+        chart=chart, outcome=ensure_canonical_check_outcome("Failure"), min_roll=1, max_roll=100
+    )
+    ResultChart.clear_cache()
+
+    # A rerun finds her logged out of the hall she learned in, so she is put back.
+    lantern = ObjectDB.objects.get(db_key=RITUAL_CREATE_SPEC_ROOM)
+    wren.location = lantern
+    practice = _attested_room(RITUAL_TEACHER_SPEC_ROOM)
+    for room in (lantern, practice):
+        profile = room.room_profile
+        profile.published_at = profile.published_at or timezone.now()
+        profile.save()
+    for key, here, there in (("practice", lantern, practice), ("lantern", practice, lantern)):
+        if not ObjectDB.objects.filter(db_key=key, db_location=here).exists():
+            create.create_object(
+                "typeclasses.exits.Exit", key=key, location=here, destination=there
+            )
+
+    staff, password = _teaching_staff_account()
+    _played_character(AccountDB.objects.get(pk=staff.pk), RITUAL_TEACHER_SPEC_BUILDER, practice)
+    return AnimaRitualTeacherSeed(
+        character_id=seed.character_id,
+        stat_id=StatTraitFactory(name="willpower").pk,
+        skill_id=SkillFactory(name="Ritualism").pk,
+        staff_username=TEACHING_STAFF,
+        staff_password=password,
+    )
+
+
+@dataclass(frozen=True)
 class ColorCustomizeSeed:
     """What `frontend/e2e/evidence/color-customize-5611.spec.ts` reads back (#5611)."""
 

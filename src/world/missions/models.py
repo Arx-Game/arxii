@@ -26,10 +26,14 @@ from django.utils import timezone
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
-from evennia_extensions.cached_property import PopsParentRowsMixin
+from evennia_extensions.cached_property import (
+    PopsParentRowsMixin,
+    PrunedCachedProperty,
+)
 from world.combat.constants import RiskLevel
 from world.contributors.models import CreditedContent
 from world.missions.constants import (
+    DURABLE_EXTERNAL_ACTS,
     LEGEND_REWARD_MIN_TIER,
     MAX_PERCENT_REPLACE,
     ArcScope,
@@ -73,15 +77,6 @@ CHARACTER_SHEET_MODEL = "arxii.CharacterSheet"
 CHECK_TYPE_MODEL = "arxii.CheckType"
 CHECK_OUTCOME_MODEL = "arxii.CheckOutcome"
 NPC_SERVICE_OFFER_MODEL = "arxii.NPCServiceOffer"
-
-# #1035 — the durable (non-transient) ExternalAct members. Mirrors
-# ``world.missions.services.external_acts._DURABLE_ACTS`` — duplicated here
-# rather than imported (models.py must not import the services layer) since
-# it is a row-level MissionOption.clean() invariant: a durable-act option may
-# only be authored on an entry node (fast_forward_external_acts only runs
-# from enter_node on the run's true entry; a mid-run node advance never
-# re-checks durable state, so a non-entry durable-act option can never fire).
-_DURABLE_EXTERNAL_ACTS = frozenset({ExternalAct.THREAD_WOVEN, ExternalAct.COVENANT_SWORN})
 
 # Shared choices for a terminal beat outcome (#3568): MissionOptionRoute.beat_outcome
 # and MissionNode's two track_*_beat_outcome fields all record the same two values.
@@ -277,6 +272,12 @@ class MissionTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             "that earns."
         ),
     )
+
+    @PrunedCachedProperty
+    def cached_themes(self) -> list[MissionTheme]:
+        """What this mission is about (#5642). A many-to-many write calls no ``save()``, so
+        each writer of ``themes`` calls ``world.missions.services.themes.forget_themes``."""
+        return list(self.themes.all())
 
     @staticmethod
     def validate_invariants(
@@ -817,7 +818,7 @@ class MissionOption(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         return errors
 
     def _durable_act_entry_node_error(self) -> str | None:
-        """EXTERNAL_ACT durable acts (THREAD_WOVEN/COVENANT_SWORN) require an entry node.
+        """EXTERNAL_ACT durable acts (``DURABLE_EXTERNAL_ACTS``) require an entry node.
 
         ``fast_forward_external_acts`` only fires from ``enter_node`` on the
         run's true entry (#1035) — a mid-run node advance never re-checks
@@ -825,13 +826,13 @@ class MissionOption(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         fast-forward.
         """
         if (
-            self.required_act in _DURABLE_EXTERNAL_ACTS
+            self.required_act in DURABLE_EXTERNAL_ACTS
             and self.node_id is not None
             and not self.node.is_entry
         ):
             return (
-                "Durable external acts (THREAD_WOVEN/COVENANT_SWORN) may only be "
-                "authored on entry nodes (#1035) — fast_forward_external_acts only "
+                "Durable external acts (THREAD_WOVEN/COVENANT_SWORN/ANIMA_RITUAL_LEARNED) "
+                "may only be authored on entry nodes (#1035) — fast_forward_external_acts only "
                 "fires from enter_node on the run's entry; a mid-run node advance "
                 "never re-checks durable state, so an option authored on a "
                 "non-entry node could never fast-forward."
@@ -956,6 +957,11 @@ class MissionOption(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         errors.update(self._opposition_field_errors())
         errors.update(self._track_node_kind_errors())
         return errors
+
+    @PrunedCachedProperty
+    def cached_themes(self) -> list[MissionTheme]:
+        """What taking this option is about (#5642); written as ``MissionTemplate``'s is."""
+        return list(self.themes.all())
 
     def clean(self) -> None:
         super().clean()

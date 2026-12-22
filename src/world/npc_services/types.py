@@ -3,6 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from world.magic.models import Ritual
+    from world.npc_services.models import Functionary, NPCServiceOffer
 
 
 @dataclass(frozen=True)
@@ -24,6 +29,35 @@ class AllegianceBreakResult:
     pressure: int
     broke: bool
     ending: AllegianceEnding | None
+
+
+@dataclass(frozen=True)
+class AnimaRitualTeacher:
+    """The NPC a character can learn their first anima ritual from (#5603).
+
+    ``here`` is true when the NPC stands in the character's own room.
+    """
+
+    functionary: Functionary
+    offer: NPCServiceOffer
+    here: bool
+
+    @property
+    def name(self) -> str:
+        """The name the room panel lists the NPC under."""
+        return self.functionary.display_name
+
+    @property
+    def room(self) -> str:
+        return self.functionary.room.objectdb.db_key
+
+
+@dataclass(frozen=True)
+class FirstAnimaRitual:
+    """A character's new anima ritual, and the roll's line when nothing else showed it (#5603)."""
+
+    ritual: Ritual
+    message: str = ""
 
 
 @dataclass(frozen=True)

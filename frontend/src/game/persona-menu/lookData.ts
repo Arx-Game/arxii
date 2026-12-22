@@ -5,6 +5,7 @@
  * (#5423). All are absent for a room or an object.
  */
 
+import type { AuraPicture } from '@/magic/auraPicture';
 import type { SoulfrayWarningData } from '@/scenes/actionTypes';
 
 export interface LookBoxLine {
@@ -21,6 +22,16 @@ export interface LookOddity {
   revealed: boolean;
 }
 
+/** An aura as a look read it. */
+export interface AuraReading {
+  /** How the aura splits between the affinities. */
+  words: string;
+  /** Null for a character with no resonance in their aura. */
+  picture: AuraPicture | null;
+  /** What they feel, and how deeply, one line each. */
+  feelings: string[];
+}
+
 export interface CharacterLook {
   box: LookBoxLine[];
   oddities: LookOddity[];
@@ -32,8 +43,8 @@ export interface CharacterLook {
   wearing: string;
   markings: LookOddity[];
   extras: string[];
-  /** What aura sight reads, one line each: the affinities, then what they feel and how deeply. */
-  aura: string;
+  /** What aura sight read (#5642); null when it read nothing. */
+  aura: AuraReading | null;
   scars: { eye_line: string; sight_line: string }[];
   perks: { name: string; line: string }[];
   /** The category line of each hidden thing a sense caught, in the order a study numbers them. */

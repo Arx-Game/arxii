@@ -79,6 +79,11 @@ if (typeof window.PointerEvent === 'undefined') {
   window.PointerEvent = PointerEventPolyfill;
 }
 
+// jsdom has no canvas and says so on every call. With no context a drawing draws nothing and
+// the component around it still renders. A test that reads pixels stubs its own (#5642).
+HTMLCanvasElement.prototype.getContext = (() =>
+  null) as typeof HTMLCanvasElement.prototype.getContext;
+
 // Mock framer-motion to disable animations in tests
 vi.mock('framer-motion', async () => {
   const actual = await vi.importActual('framer-motion');

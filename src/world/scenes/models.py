@@ -59,7 +59,7 @@ if TYPE_CHECKING:
     from world.combat.models import CombatRoundAction
     from world.forms.models import DetailsBox
     from world.gm.models import GMPromptNarration
-    from world.magic.models import PoseEndorsement, PoseResonanceReach, RecordedAct
+    from world.magic.models import Kindling, PoseEndorsement, PoseResonanceReach, RecordedAct
     from world.magic.models.dramatic_moment import DramaticMomentTag
     from world.quirks.models import TaggedCheck
     from world.scenes.legend_murmur_handler import PersonaLegendMurmurHandler
@@ -185,6 +185,14 @@ class Scene(CachedPropertiesMixin, SharedMemoryModel):
     def participations_cached(self) -> list[SceneParticipation]:
         """Return participations for this scene, cached."""
         return list(self.participations.select_related("account"))
+
+    @PrunedCachedProperty
+    def cached_kindlings(self) -> list[Kindling]:
+        """The Rally, GM and moment kindlings of this scene, on everyone in it (#5642). Cleared
+        by any ``Kindling`` save or delete, and by a rollback that takes one back."""
+        from world.magic.models.kindling import read_kindlings_of  # noqa: PLC0415
+
+        return read_kindlings_of(self)
 
     @property
     def persona_handler(self) -> ScenePersonaHandler:

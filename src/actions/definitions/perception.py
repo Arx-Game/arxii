@@ -39,6 +39,7 @@ if TYPE_CHECKING:
     from typeclasses.types import ArxTypeclass
     from world.character_sheets.models import CharacterSheet
     from world.items.models import ItemInstance
+    from world.magic.types.aura_picture import AuraReading
 
 LOOK_NOT_VISIBLE_MESSAGE = CANNOT_SEE_THEM_MESSAGE
 #: The chip beside a sight's name when the sight raises Perception while it lasts.
@@ -138,6 +139,17 @@ def _dreamside_target(actor: ObjectDB, target: ObjectDB) -> ObjectDB:
     return dreamspace_for(sheet) or target
 
 
+def _aura_data(aura: AuraReading) -> dict[str, Any]:
+    """What aura sight read, as the web reads it (#5642)."""
+    from world.magic.services.aura_picture import picture_data  # noqa: PLC0415
+
+    return {
+        "words": aura.words,
+        "picture": picture_data(aura.picture),
+        "feelings": list(aura.feelings),
+    }
+
+
 def _character_look_data(parts: CharacterLookParts) -> dict[str, Any]:
     """The parts of a look or glance as the web reads them. No detail keys are sent."""
     return {
@@ -155,7 +167,7 @@ def _character_look_data(parts: CharacterLookParts) -> dict[str, Any]:
             {"text": marking.text, "revealed": marking.revealed} for marking in parts.markings
         ],
         "extras": list(parts.extras),
-        "aura": parts.aura,
+        "aura": _aura_data(parts.aura) if parts.aura is not None else None,
         "scars": [
             {"eye_line": scar.eye_line, "sight_line": scar.sight_line} for scar in parts.scars
         ],

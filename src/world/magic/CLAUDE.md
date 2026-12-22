@@ -62,12 +62,13 @@ a failure `ActionResult` whose `message` the web view maps to HTTP 400/403.
 Character creation and staff Grant magic make no ritual. The magic writer's `_anima` step
 (`world.character_creation.magic_writer`) makes the `CharacterAnima` row and the fatigue pool
 and recomputes maximum anima, and nothing else. A player creates her first ritual from her
-sheet's Magic tab, free and once (#5210), through `define_anima_ritual` (`services/anima.py`),
+sheet's Magic tab (#5210) or from the NPC who teaches it (#5603), free and once, through `define_anima_ritual` (`services/anima.py`),
 the one writer of a first ritual from a player's picks: it locks the sheet, refuses a second
 ritual, checks the stat, skill and resonance picks and calls `provision_player_anima_ritual`,
 which creates the `Ritual` row (SCENE_ACTION), its `RitualCheckConfig` sidecar (stat, skill,
 primal_resonance, outward_resonance, check_type) and the `CharacterRitualKnowledge` row. The
-Academy step that will lead a new character to it (#5603) calls `define_anima_ritual` too.
+web form goes through `create_first_ritual` (`world/npc_services/anima_ritual_teaching.py`), which
+decides whether an NPC teaches her and rolls when one does.
 Rules for code in this area:
 
 - Never assume a character has an anima ritual. `get_character_anima_ritual` returns None for
@@ -86,7 +87,7 @@ Rules for code in this area:
   `CharacterRitualKnowledge` row for (`provision_player_anima_ritual` writes it beside the ritual), never one her player's
   account authored, so two characters one player plays each have their own, and a character nobody
   is logged in as still has hers (#5280). The telnet name lookup, the sheet's magic section and the
-  edit permission (`IsRitualAuthorOrStaff`: a player acting as the character who knows it, `known_ritual_ids_for_request`; the Rituals list
+  edit permission (`IsRitualAuthorOrStaff`: a player acting as the character who knows it, `known_ritual_ids_for_persona`; the Rituals list
   shows the selected character's anima ritual only) read the same row. `author_account` only records who created it (the content export skips such rows).
 
 **Anima/severity budget per outcome tier (#1207):** `anima._budget_for_outcome` reads
@@ -604,7 +605,10 @@ and marks"; flow and diagrams: `docs/architecture/resonance-gain.md` §14.
   - **A witness is never shown what is in someone's aura.** The Endorse menu on a pose that named no
     resonance lists every resonance, the same for every pose, and the pick waits for the poser. Entrance
     and outfit endorsements still list the aura's resonances (`get_endorsable_resonances`); do not copy
-    that list onto a pose.
+    that list onto a pose. The one exception is a look whose roll read the aura (#5642, ADR-5642):
+    `aura_picture(sheet, live=True)` names every resonance, how strongly each is kindled and the Soulfray
+    stage. Only that look and the character's own player may ask for `live=True`; a sheet read by anyone
+    else, staff included, takes `live=False`, and a feeling's written reason is never in either.
   - **A new gain source goes in exactly one classifying set of each kind** (`constants.py`, guarded by
     `test_deed_classification.py`): accelerated or not, deed or not, rate-scaled or exempt, and one of the
     three bonus sets. `MARKED_ACT` is non-accelerated, a deed, rate-scaled, bonus-rolled and

@@ -2260,6 +2260,9 @@ the values a new row was left with by the code that made it. The list is the pac
   `LogEntry` change on the row (a changed value with its before and after, `change_values.py`).
   Created rows are credited to the operator where the model carries a credit; a row that existed
   keeps its own.
+- **The anima ritual teacher** (#5603) - an NPC role with its offer, outcome pool and outcomes. The
+  group is not listed once any role offers the lesson, so staff who wrote their own teacher get no
+  second one. No NPC is placed, so players see nothing until staff place one.
 - **Required content** - the `default-rows` row (tuning tier) names each group with how many writes
   it lacks and links to the page. A write waiting on content staff have not written is left off it.
 - **Adding a row** - put a spec in the file for its kind of row, after the specs whose rows it needs,

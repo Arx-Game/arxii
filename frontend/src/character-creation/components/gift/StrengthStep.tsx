@@ -10,7 +10,7 @@
  * holding every point. The server owns the rule; `resonanceWeights.ts` keeps this in step.
  */
 
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { NEUTRAL_HEX } from '@/magic/auraSwirl';
 import { AuraSwirl } from '@/magic/components/AuraSwirl';
 import type { Affinity, CGExplanations, Resonance, ResonanceWeightPick } from '../../types';
@@ -239,6 +239,16 @@ export function StrengthStep({
   // the neutral grey when neither is.
   const primaryHex = feeling?.color_hex ?? outward?.color_hex ?? NEUTRAL_HEX;
   const secondaryHex = balanced ? outward.color_hex : null;
+  const auraColors = useMemo(
+    () =>
+      secondaryHex
+        ? [
+            { hex: primaryHex, share: budget - outwardPoints },
+            { hex: secondaryHex, share: outwardPoints },
+          ]
+        : [{ hex: primaryHex, share: 1 }],
+    [primaryHex, secondaryHex, budget, outwardPoints]
+  );
 
   return (
     <div className="strength-step">
@@ -299,12 +309,7 @@ export function StrengthStep({
       </p>
       <div className="strength-balance">
         <div className="strength-plate">
-          <AuraSwirl
-            className="strength-aura"
-            primaryHex={primaryHex}
-            secondaryHex={secondaryHex}
-            secondShare={outwardPoints / budget}
-          />
+          <AuraSwirl className="strength-aura" colors={auraColors} lit />
           {auraName && <p className="strength-named">{auraName}</p>}
           {said && <p className="strength-said">{said}</p>}
         </div>

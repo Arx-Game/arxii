@@ -54,9 +54,7 @@ class EquipItemTests(TestCase):
 
     def test_handler_cache_invalidated_after_equip(self) -> None:
         # Warm the cache with an empty load.
-        handler = self.character.equipped_items
-        _ = list(handler)
-        self.assertIsNotNone(handler._cached)
+        self.assertEqual(list(self.character.equipped_items), [])
 
         equip_item(
             character_sheet=self.sheet,
@@ -65,10 +63,8 @@ class EquipItemTests(TestCase):
             equipment_layer=EquipmentLayer.BASE,
         )
 
-        # Cache should have been cleared by the service.
-        self.assertIsNone(handler._cached)
-        # Re-iterating loads the new row.
-        items = list(handler)
+        # The next read loads the new row.
+        items = list(self.character.equipped_items)
         self.assertEqual(len(items), 1)
         self.assertEqual(items[0].item_instance_id, self.item.pk)
 
@@ -155,11 +151,10 @@ class UnequipItemTests(TestCase):
             equipment_layer=EquipmentLayer.BASE,
         )
         # Warm the cache.
-        handler = self.character.equipped_items
-        handler.invalidate()
-        _ = list(handler)
-        self.assertIsNotNone(handler._cached)
+        self.assertIn(equipped, list(self.character.equipped_items))
+        unequipped_pk = equipped.pk
 
         unequip_item(equipped_item=equipped)
 
-        self.assertIsNone(handler._cached)
+        left = [row.pk for row in self.character.equipped_items]
+        self.assertNotIn(unequipped_pk, left)

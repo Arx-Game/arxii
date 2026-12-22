@@ -1,4 +1,5 @@
-"""Rows a part of play waits on: taunt, worship, looking, languages, level 2, styles (#5640)."""
+"""Rows a part of play waits on: taunt, worship, looking, languages, level 2, styles (#5640),
+and the NPC who teaches the first anima ritual (#5603)."""
 
 from __future__ import annotations
 
@@ -22,10 +23,14 @@ from world.covenants.constants import DefenseStyle
 from world.covenants.models import CombatStyle, CombatStyleGear
 from world.forms.models import LookOutcomeAward
 from world.items.constants import GearArchetype
+from world.npc_services.constants import OfferKind
+from world.npc_services.models import AnimaRitualOfferDetails, NPCRole, NPCServiceOffer
 from world.progression.models import ClassLevelUnlock, ClassXPCost, XPCostChart, XPCostEntry
 from world.progression.models.unlocks import LegendRequirement
 from world.seeds.default_rows.building import (
     CRITICAL,
+    CRITICAL_FAILURE,
+    FAILURE,
     PARTIAL,
     SUCCESS,
     outcome,
@@ -386,6 +391,97 @@ def _styles(facts: Facts) -> list[DefaultSpec]:
     return specs
 
 
+def _anima_ritual_teacher(facts: Facts) -> list[DefaultSpec]:
+    """The NPC role that teaches the first anima ritual, with its offer, pool and outcomes.
+
+    A failed roll leaves a cosmetic Mage Scar of the lowest tier, which holds nothing back. A
+    critical success gets an outcome with no effect: the bonus is staff's to choose. The offer
+    comes last, so no lesson is offered while an outcome still waits on its tier. No NPC is
+    placed: that is what players would see. Nothing is listed once a role offers the lesson,
+    so staff who wrote their own teacher get no second one.
+    """
+    if facts.has_ritual_teacher:
+        return []
+    group = "Anima ritual teacher"
+    role = {"name": f"{PLACEHOLDER} anima ritual teacher"}
+    pool = {"name": f"{PLACEHOLDER} anima ritual lesson"}
+    offer = {"role__name": role["name"], "kind": OfferKind.ANIMA_RITUAL}
+    labels = {
+        tier: f"{PLACEHOLDER} lesson: {tier}" for tier in (CRITICAL_FAILURE, FAILURE, CRITICAL)
+    }
+    specs: list[DefaultSpec] = [
+        RowSpec(
+            group=group,
+            label=f"{role['name']} (NPC role)",
+            model=NPCRole,
+            lookup=role,
+            fields=role,
+        ),
+        RowSpec(
+            group=group,
+            label=f"{pool['name']} (consequence pool)",
+            model=ConsequencePool,
+            lookup=pool,
+            fields=pool,
+        ),
+    ]
+    for tier, label in labels.items():
+        specs += [
+            RowSpec(
+                group=group,
+                label=f"{label} (consequence)",
+                model=Consequence,
+                lookup={"label": label},
+                fields={"label": label},
+                relations=(outcome(tier),),
+            ),
+            pool_entry(group, pool["name"], label),
+        ]
+    specs += [
+        RowSpec(
+            group=group,
+            label=f"{labels[tier]} leaves a cosmetic Mage Scar",
+            model=ConsequenceEffect,
+            lookup={"consequence__label": labels[tier], "effect_type": EffectType.MAGICAL_SCARS},
+            fields={
+                "effect_type": EffectType.MAGICAL_SCARS,
+                "condition_severity": 1,
+                "scar_is_cosmetic": True,
+            },
+            relations=(Relation("consequence", Consequence, {"label": labels[tier]}),),
+        )
+        for tier in (CRITICAL_FAILURE, FAILURE)
+    ]
+    specs += [
+        RowSpec(
+            group=group,
+            label="The teacher's offer",
+            model=NPCServiceOffer,
+            lookup=offer,
+            fields={
+                "kind": OfferKind.ANIMA_RITUAL,
+                "label": f"{PLACEHOLDER} learn an anima ritual",
+                "check_difficulty_level": 1,
+            },
+            relations=(Relation("role", NPCRole, role),),
+            needs=tuple(
+                Relation("consequence", Consequence, {"label": label}) for label in labels.values()
+            ),
+        ),
+        RowSpec(
+            group=group,
+            label="The offer draws from the lesson's pool",
+            model=AnimaRitualOfferDetails,
+            lookup={f"offer__{column}": value for column, value in offer.items()},
+            relations=(
+                Relation("offer", NPCServiceOffer, offer),
+                Relation("consequence_pool", ConsequencePool, pool),
+            ),
+        ),
+    ]
+    return specs
+
+
 def play_rows(facts: Facts) -> list[DefaultSpec]:
     return [
         *_taunt(),
@@ -404,4 +500,5 @@ def play_rows(facts: Facts) -> list[DefaultSpec]:
         *_languages(facts),
         *_level_2(facts),
         *_styles(facts),
+        *_anima_ritual_teacher(facts),
     ]

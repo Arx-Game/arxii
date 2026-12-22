@@ -4,7 +4,9 @@
  * With a ritual it submits via PATCH to /api/magic/rituals/{id}/ (usePatchRitual). With
  * `ritual={null}` it creates the character's first anima ritual for free, once, via POST
  * /api/magic/anima-ritual/define/ (useDefineAnimaRitual, #5210): the name, description,
- * statistic, skill and the two resonance picks, all in one form. The Anima Check is
+ * statistic, skill and the two resonance picks, all in one form. An NPC's lesson opens the same
+ * form, and the server rolls when it saves (#5603): the roll's line is shown when no scene
+ * already showed it. The Anima Check is
  * two dropdowns, a statistic and a skill, listed by name from the same endpoints
  * character creation reads (useStatDefinitions, useSkills). Magic skills are not
  * offered: a magical roll adds those itself, and the server refuses one (#5222).
@@ -13,6 +15,7 @@
  */
 
 import { useMemo, useState } from 'react';
+import { toast } from 'sonner';
 import {
   Dialog,
   DialogContent,
@@ -280,11 +283,9 @@ export function AnimaRitualEditDialog({
     const skillId = parseInt(form.skill_id, 10);
     const difficulty = parseInt(form.target_difficulty_level, 10);
     const specializationId = form.specialization_id ? parseInt(form.specialization_id, 10) : null;
-    const done = {
-      onSuccess: () => {
-        handleOpenChange(false);
-        onSuccess?.();
-      },
+    const finish = () => {
+      handleOpenChange(false);
+      onSuccess?.();
     };
 
     if (ritual === null) {
@@ -297,7 +298,12 @@ export function AnimaRitualEditDialog({
           primal_resonance_id: primalId,
           outward_resonance_id: outwardId ?? null,
         },
-        done
+        {
+          onSuccess: (made) => {
+            if (made.message) toast(made.message);
+            finish();
+          },
+        }
       );
       return;
     }
@@ -317,7 +323,7 @@ export function AnimaRitualEditDialog({
           },
         },
       },
-      done
+      { onSuccess: finish }
     );
   }
 

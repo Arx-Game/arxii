@@ -11,6 +11,7 @@ hold.
 from __future__ import annotations
 
 from decimal import Decimal
+from typing import ClassVar
 
 from evennia.objects.models import ObjectDB
 from evennia.utils.ansi import strip_ansi
@@ -23,6 +24,7 @@ from evennia_extensions.factories import CharacterFactory
 from evennia_extensions.models import PlayerData
 from integration_tests.harness import JourneyCase
 from world.character_sheets.factories import CharacterSheetFactory, MoodOptionFactory
+from world.character_sheets.types import SheetVisibility
 from world.checks.factories import CheckTypeFactory
 from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME
 from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
@@ -37,13 +39,27 @@ from world.conditions.factories import (
     ConditionCapabilityEffectFactory,
     ConditionInstanceFactory,
     ConditionModifierEffectFactory,
+    ConditionStageFactory,
     ConditionTemplateFactory,
+    SoulfrayTemplateFactory,
     UnconsciousConditionFactory,
 )
 from world.conditions.models import CapabilityType, ConditionTemplate
 from world.conditions.services import apply_condition, expire_scene_scoped_conditions
-from world.magic.factories import CharacterAuraFactory, KindlingConfigFactory
+from world.covenants.perks.constants import Situation
+from world.magic.factories import (
+    AffinityFactory,
+    CharacterAuraFactory,
+    CharacterResonanceFactory,
+    KindledStrengthTierFactory,
+    KindlingConfigFactory,
+    KindlingSituationFactory,
+    ResonanceFactory,
+    ensure_soulfray_config,
+)
+from world.magic.models import KindledStrengthTier
 from world.magic.services.moods import mood_words
+from world.mechanics.factories import PropertyFactory
 from world.mechanics.models import ModifierTarget
 from world.progression.factories import DevelopmentPointsFactory
 from world.progression.models import TraitRatingUnlock
@@ -59,6 +75,7 @@ from world.scenes.interaction_services import invalidate_active_scene_cache
 from world.scenes.models import Interaction, Mute
 from world.scenes.mute_services import set_mute
 from world.scenes.scene_admin_services import finish_scene_full
+from world.scenes.services import active_persona_for_sheet
 from world.seeds.checks import seed_check_resolution_tables
 from world.skills.factories import CharacterSpecializationValueFactory, SpecializationFactory
 from world.species.factories import (
@@ -250,17 +267,25 @@ class FeelingAndSensing(JourneyCase):
 
 
 class SensingHowDeeplySheFeels(JourneyCase):
-    """What another character reads of a feeling and its depth (#5617).
+    """What another character reads of a feeling and its depth (#5617), and of the aura under it
+    (#5642).
 
-    Ysmay is seething to a depth of 2 out of 3, with a reason, and weary, with none. Wren can
-    put aura sight up and Hobb has Empathy. All three stand in The Lantern while a scene runs.
-    Built once; each test changes one piece, and the class holds only primary keys.
+    Ysmay is seething to a depth of 2 out of 3, with a reason, and weary, with none. Her aura
+    holds Devotion, Fury and Malice, and seething kindles her Fury. Wren can put aura sight up
+    and Hobb has Empathy. All three stand in The Lantern while a scene runs. Built once; each
+    test changes one piece, and the class holds only primary keys.
     """
 
     WHY = "He struck her in front of the whole room."
     SPLIT = "Primal (most), Abyssal (a fifth)."
     FELT = "You sense that Ysmay feels seething and weary."
     DEPTH = "Seething: depth 2/3."
+    #: Primal is 75% of her aura, earned 60 to 15; Abyssal is the other 25%.
+    CALM: ClassVar[list[dict]] = [
+        {"name": "Devotion", "affinity_name": "Primal", "color_hex": "#AA3366", "percent": 60.0},
+        {"name": "Malice", "affinity_name": "Abyssal", "color_hex": "#331144", "percent": 25.0},
+        {"name": "Fury", "affinity_name": "Primal", "color_hex": "#CC2200", "percent": 15.0},
+    ]
 
     ysmay_pk: int
     wren_pk: int
@@ -276,16 +301,17 @@ class SensingHowDeeplySheFeels(JourneyCase):
             CapabilityTypeFactory(name=name, innate_level_tenths=0)
         CheckTypeFactory(name=PERCEPTION_CHECK_TYPE_NAME)
         KindlingConfigFactory(mood_fatigue_cost=1)
+        seething = ConditionTemplateFactory(
+            name="<seething>",
+            default_duration_type=DurationType.SCENE,
+            max_stacks=3,
+            stack_behavior=StackBehavior.INTENSITY,
+            is_visible_to_others=False,
+        )
         MoodOptionFactory(
             name="Seething",
             sort_order=1,
-            condition=ConditionTemplateFactory(
-                name="<seething>",
-                default_duration_type=DurationType.SCENE,
-                max_stacks=3,
-                stack_behavior=StackBehavior.INTENSITY,
-                is_visible_to_others=False,
-            ),
+            condition=seething,
             fatigue_category=ActionCategory.MENTAL,
         )
         MoodOptionFactory(name="Weary", sort_order=2)
@@ -304,6 +330,7 @@ class SensingHowDeeplySheFeels(JourneyCase):
             primal=Decimal("75.00"),
             abyssal=Decimal("25.00"),
         )
+        cls.fill_her_aura(ysmay, seething)
         CharacterSpecializationValueFactory(
             character=hobb.sheet_data,
             specialization=SpecializationFactory(name="Empathy"),
@@ -313,10 +340,53 @@ class SensingHowDeeplySheFeels(JourneyCase):
         cls.sight_pk = sight.pk
         flush_cache()
 
+    @classmethod
+    def fill_her_aura(cls, ysmay: ObjectDB, seething: ConditionTemplate) -> None:
+        """Her three resonances, and staff's rows that let seething kindle her Fury."""
+        anger = PropertyFactory(name="<anger>")
+        seething.properties.add(anger)
+        KindledStrengthTier.objects.all().delete()
+        for rank, name in ((1, "faint"), (2, "strong"), (3, "blazing")):
+            KindledStrengthTierFactory(rank=rank, name=name, min_severity=rank)
+        for row, earned in zip(cls.CALM, (60, 25, 15), strict=True):
+            resonance = ResonanceFactory(
+                name=row["name"],
+                affinity=AffinityFactory(name=row["affinity_name"]),
+                color_hex=row["color_hex"],
+                feeling=anger if row["name"] == "Fury" else None,
+            )
+            CharacterResonanceFactory(
+                character_sheet=ysmay.sheet_data, resonance=resonance, lifetime_earned=earned
+            )
+            if row["name"] == "Fury":
+                KindlingSituationFactory(
+                    resonance=resonance, situation=Situation.OWN_FEELING, strength=None
+                )
+
     def setUp(self) -> None:
         super().setUp()
         invalidate_active_scene_cache(self.ysmay.location)
         self.success = CheckOutcome.objects.get(name="Success")
+
+    def colors(self, *, fury: tuple[int, str] = (0, "")) -> list[dict]:
+        """Her aura as the web draws it, with Fury at this kindled strength."""
+        plain = {"strength": 0, "strength_name": ""}
+        glowing = {"strength": fury[0], "strength_name": fury[1]}
+        return [{**row, **(glowing if row["name"] == "Fury" else plain)} for row in self.CALM]
+
+    def fray(self, stage: int) -> None:
+        """Put Ysmay at this stage of a five-stage Soulfray."""
+        template = SoulfrayTemplateFactory()
+        ensure_soulfray_config()
+        stages = [
+            ConditionStageFactory(condition=template, stage_order=order, name=name)
+            for order, name in enumerate(
+                ("Fraying", "Tearing", "Ripping", "Sundering", "Unravelling"), start=1
+            )
+        ]
+        ConditionInstanceFactory(
+            target=self.ysmay, condition=template, current_stage=stages[stage - 1]
+        )
 
     @property
     def ysmay(self) -> ObjectDB:
@@ -341,9 +411,10 @@ class SensingHowDeeplySheFeels(JourneyCase):
         with force_every_check_outcome(self.success):
             return strip_ansi(self.telnet(character, line))
 
-    def aura_read_by(self, viewer: ObjectDB, outcome: str = "Success") -> str:
-        """The Aura part of a web look at Ysmay, with any roll it makes forced to ``outcome``."""
-        persona = self.ysmay.sheet_data.primary_persona
+    def aura_read_by(self, viewer: ObjectDB, outcome: str = "Success") -> dict | None:
+        """The aura in a web look at the face Ysmay wears, with any roll the look makes forced
+        to ``outcome``. Her reason is never anywhere in the answer."""
+        persona = active_persona_for_sheet(self.ysmay.sheet_data)
         with force_every_check_outcome(CheckOutcome.objects.get(name=outcome)):
             seen = self.web(viewer, "look", target_persona_id=persona.pk).detail
         self.assertTrue(seen.success, seen.message)
@@ -352,30 +423,73 @@ class SensingHowDeeplySheFeels(JourneyCase):
 
     def test_a_look_with_aura_sight_reads_what_she_feels_and_how_deeply(self) -> None:
         self.feels()
-        self.assertEqual(self.aura_read_by(self.wren), "")
+        self.assertIsNone(self.aura_read_by(self.wren))
 
         self.sight_up(self.wren)
-        whole = f"{self.SPLIT}\n{self.FELT}\n{self.DEPTH}"
-        self.assertEqual(self.aura_read_by(self.wren), whole)
+        aura = self.aura_read_by(self.wren)
+        self.assertEqual(aura["words"], self.SPLIT)
+        self.assertEqual(aura["feelings"], [self.FELT, self.DEPTH])
+        self.assertEqual(aura["picture"]["colors"], self.colors(fury=(2, "strong")))
+        self.assertEqual(aura["picture"]["strengths"], 3)
+
         told = self.told(self.wren, "look Ysmay")
-        self.assertIn(whole, told)
+        lines = [
+            "Aura",
+            self.SPLIT,
+            "Devotion (Primal)",
+            "Malice (Abyssal)",
+            "Fury (Primal) - Strong",
+            self.FELT,
+            self.DEPTH,
+        ]
+        self.assertIn("\n".join(lines), told)
         self.assertNotIn(self.WHY, told)
 
         # What she feels since reads on the same roll: a new one would fail and read nothing.
         self.telnet(self.ysmay, f"feel Seething because {self.WHY}")
-        self.assertIn("Seething: depth 3/3.", self.aura_read_by(self.wren, outcome="Failure"))
+        deeper = self.aura_read_by(self.wren, outcome="Failure")
+        self.assertIn("Seething: depth 3/3.", deeper["feelings"])
+        self.assertEqual(deeper["picture"]["colors"], self.colors(fury=(3, "blazing")))
+
+    def test_soulfray_shows_in_her_aura_by_its_stage(self) -> None:
+        self.sight_up(self.wren)
+        calm = self.aura_read_by(self.wren)["picture"]
+        self.assertEqual(calm["colors"], self.colors())
+        self.assertEqual((calm["soulfray_stage"], calm["soulfray_name"]), (0, ""))
+        self.assertNotIn("Soulfray", self.told(self.wren, "look Ysmay"))
+
+        self.fray(4)
+        torn = self.aura_read_by(self.wren)["picture"]
+        self.assertEqual(
+            (torn["soulfray_stage"], torn["soulfray_stages"], torn["soulfray_name"]),
+            (4, 5, "Sundering"),
+        )
+        self.assertIn("Soulfray: Sundering 4/5.", self.told(self.wren, "look Ysmay"))
+
+    def test_a_mask_hides_none_of_her_aura(self) -> None:
+        self.feels()
+        self.sight_up(self.wren)
+        self.telnet(self.ysmay, "persona mask Grey Fox")
+        aura = self.aura_read_by(self.wren)
+        self.assertEqual(aura["picture"]["colors"], self.colors(fury=(2, "strong")))
+        self.assertNotIn("Ysmay", str(aura))
+        self.assertIn("Fury (Primal) - Strong", self.told(self.wren, "look Grey Fox"))
 
     def test_a_failed_roll_reads_neither_her_aura_nor_what_she_feels(self) -> None:
         self.feels()
+        self.fray(2)
         self.sight_up(self.wren)
-        self.assertEqual(self.aura_read_by(self.wren, outcome="Failure"), "")
+        self.assertIsNone(self.aura_read_by(self.wren, outcome="Failure"))
         # The scene's one roll stands, so looking again reads no more.
-        self.assertEqual(self.aura_read_by(self.wren), "")
+        self.assertIsNone(self.aura_read_by(self.wren))
+        told = self.told(self.wren, "look Ysmay")
+        for hidden in ("Aura", "Fury", "Soulfray", "Tearing"):
+            self.assertNotIn(hidden, told)
 
     def test_a_veil_hides_what_she_feels_with_the_rest_of_her_aura(self) -> None:
         self.feels()
         self.sight_up(self.wren)
-        self.assertIn(self.DEPTH, self.aura_read_by(self.wren))
+        self.assertIn(self.DEPTH, self.aura_read_by(self.wren)["feelings"])
 
         veil = ConditionTemplateFactory(name="<veil>", is_visible_to_others=False)
         ConditionCapabilityEffectFactory(
@@ -384,16 +498,47 @@ class SensingHowDeeplySheFeels(JourneyCase):
             level_tenths=50,
         )
         apply_condition(self.ysmay, veil)
-        self.assertEqual(self.aura_read_by(self.wren), "")
+        self.assertIsNone(self.aura_read_by(self.wren))
         told = self.told(self.wren, "look Ysmay")
         self.assertIn("Ysmay", told)
-        self.assertNotIn("seething", told.lower())
+        for hidden in ("seething", "fury", "devotion"):
+            self.assertNotIn(hidden, told.lower())
 
     def test_her_own_look_leaves_out_what_feel_already_lists(self) -> None:
         self.feels()
         self.sight_up(self.ysmay)
-        self.assertEqual(self.aura_read_by(self.ysmay), self.SPLIT)
+        aura = self.aura_read_by(self.ysmay)
+        self.assertEqual((aura["words"], aura["feelings"]), (self.SPLIT, []))
+        self.assertEqual(aura["picture"]["colors"], self.colors(fury=(2, "strong")))
         self.assertIn(f"{self.DEPTH} {self.WHY}", self.told(self.ysmay, "feel"))
+
+    def test_only_her_own_player_sees_the_glow_and_the_damage_on_her_sheet(self) -> None:
+        self.feels()
+        self.fray(3)
+        sheet = self.ysmay.sheet_data
+        sheet.magic_visibility = SheetVisibility.PUBLIC
+        sheet.save(update_fields=["magic_visibility"])
+        staff = self.account_of(self.make_player("Warden", room=self.ysmay.location))
+        staff.is_staff = True
+        staff.save(update_fields=["is_staff"])
+        hers, wrens = self.account_of(self.ysmay), self.account_of(self.wren)
+
+        # The sheet is calm for everyone who opens it, her own player included.
+        for account in (hers, wrens, staff):
+            page = self.api(account).get(f"/api/character-sheets/{sheet.pk}/")
+            picture = page.json()["magic"]["aura"]["picture"]
+            self.assertEqual(picture["colors"], self.colors())
+            self.assertEqual((picture["soulfray_stage"], picture["soulfray_name"]), (0, ""))
+            self.assertNotIn("Ripping", str(picture))
+
+        # The live picture is her player's alone.
+        url = f"/api/magic/character-auras/?character={sheet.pk}"
+        [mine] = self.api(hers).get(url).json()
+        self.assertEqual(mine["picture"]["colors"], self.colors(fury=(2, "strong")))
+        self.assertEqual(mine["picture"]["soulfray_name"], "Ripping")
+        self.assertEqual(self.api(wrens).get(url).json(), [])
+        [seen_by_staff] = self.api(staff).get(url).json()
+        self.assertIsNone(seen_by_staff["picture"])
 
     def test_empathy_reads_the_depth_and_never_the_reason(self) -> None:
         self.feels()

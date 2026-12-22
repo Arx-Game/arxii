@@ -93,7 +93,7 @@ term is chosen and the rest are listed under `_Avoid_`.
 - [species](src/world/species/AGENT_GLOSSARY.md) - also the #5612 layered species terms: layered species, base species ("Life Before Undeath"), born into the layer (ADR-5612)
 - [missions](src/world/missions/AGENT_GLOSSARY.md), incl. MissionTheme (#5124) and Mission level (#5405)
 - [journals](src/world/journals/AGENT_GLOSSARY.md)
-- [npc_services](src/world/npc_services/AGENT_GLOSSARY.md), incl. the #2827 tier-ladder terms
+- [npc_services](src/world/npc_services/AGENT_GLOSSARY.md), incl. the #2827 tier-ladder terms and the anima ritual teacher (#5603)
   and a pointer to where the #4091 allegiance terms actually live (combat and conditions, above); and (#4457, ADR-4457-A)
   Skill course / Course enrollment (_Avoid_: remedial training, TRAIN offer for a course)
 - [tasking](src/world/tasking/AGENT_GLOSSARY.md)

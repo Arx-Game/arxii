@@ -68,6 +68,7 @@
   - situation_guides <- gm.ConsequencePoolGuide
   - crit_item_templates <- items.ItemTemplate
   - traps <- room_features.Trap
+  - anima_ritual_offers <- npc_services.AnimaRitualOfferDetails
   - intervention_for_beings <- worship.WorshippedBeing
   - being_answers <- worship.Answer
   - success_beats <- stories.Beat
@@ -3678,12 +3679,14 @@
 - `capability_points_from_innate(character_sheet: 'CharacterSheet', capability: world.conditions.models.CapabilityType, *, action_ctx: 'PullActionContext | None' = None) -> int - How many check points the capability stands above (or below) its innate level (#5350).`
 - `capability_value_at_level(level: decimal.Decimal) -> int - A capability level read as check points on the CHECK curve (#5350).`
 - `caster_opposition(instance: world.conditions.models.ConditionInstance, check_type: world.checks.models.CheckType) -> int - What the caster adds to the difficulty of reading, rallying against or breaking a hold.`
+- `check_value_table(instances: 'Iterable[ConditionInstance]') -> world.checks.modifier_values.ValueTable | None - The check lane's value table when one of ``instances`` is sized, else None (#4594).`
 - `clear_all_conditions(target: 'ObjectDB', *, only_negative: bool = False, only_category: 'ConditionCategory | None' = None) -> int - Remove all conditions from a target.`
 - `compute_obstacle_rating(character: 'ObjectDB', check_type: 'CheckType', *, extra_modifiers: int = 0, level_override: int | None = None, stat_override: str | int | None = None) -> int - What a character who is the obstacle counts for on *check_type*, her full total (#5093).`
 - `concealed_from(actor_sheet: 'CharacterSheet | None', target_ids: collections.abc.Iterable[int]) -> frozenset[int] - The ids among ``target_ids`` that ``actor_sheet`` cannot perceive, free on a repeat.`
 - `condition_capability_contributions(character_sheet: 'CharacterSheet') -> list[world.conditions.types.ConditionCapabilityContribution] - What each active condition adds to each capability, with its marks (#5066).`
 - `condition_contributions(character_sheet: 'CharacterSheet', check_type: world.checks.models.CheckType, active_instances: 'Sequence[ConditionInstance] | None' = None) -> list[world.checks.types.ModifierContribution] - Adapt get_check_modifier's breakdown into a list of ModifierContribution.`
 - `condition_modifier_totals_by_sheet(sheet_ids: collections.abc.Iterable[int], modifier_target: 'ModifierTarget') -> dict[int, int] - Batched ``get_condition_modifier_total`` across many sheets (#4090).`
+- `condition_penalty_percent(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate) -> int - How much the bearer's cards scale each check penalty ``condition`` gives (#5381).`
 - `condition_target_contributions(character_sheet: 'CharacterSheet', modifier_target: 'ModifierTarget', *, lane: str, inputs: world.mechanics.derived_amounts.DerivedInputs | None = None) -> list[world.checks.types.ModifierContribution] - One CONDITION contribution per active ConditionModifierEffect on a target (#4726).`
 - `condition_template_named(name: str) -> world.conditions.models.ConditionTemplate | None - The condition template called ``name``, or None when no such template exists.`
 - `contributing_condition_ids(breakdown: world.checks.types.ModifierBreakdown) -> tuple[int, ...] - The condition instances whose nonzero term is in ``breakdown``, in pk order (#4584).`
@@ -3775,6 +3778,7 @@
 - `round_half_up(value: 'Decimal') -> 'int' - ``value`` to a whole number, halves away from zero (so -1.5 is -2, signed alike).`
 - `scale_by_percent(base: 'int', percent: 'int', *, floor: 'int' = 0) -> 'int' - ``base`` scaled by ``100 + percent`` percent, whole units, never below ``floor``.`
 - `scaled_capability_effect_tenths(effect: world.conditions.models.ConditionCapabilityEffect, instance: world.conditions.models.ConditionInstance) -> int - One capability effect's tenths of a level on one active instance (#5350).`
+- `scaled_check_modifier(instance: world.conditions.models.ConditionInstance, mod: 'ConditionCheckModifier', value_table: world.checks.modifier_values.ValueTable | None, penalty_percent: int) -> tuple[int, int] - One check-modifier row's value for ``instance`` and its untapered vow part.`
 - `scaled_condition_effect_value(effect: world.conditions.models.ConditionModifierEffect, instance: world.conditions.models.ConditionInstance, inputs: world.mechanics.derived_amounts.DerivedInputs | None = None) -> int - One ConditionModifierEffect's contribution on one active instance (#4090).`
 - `scaled_damage_dealt_percent(modifier: 'ConditionDamageDealtModifier', instance: world.conditions.models.ConditionInstance) -> int - One ConditionDamageDealtModifier's percent on one active instance (#4742).`
 - `scaled_outgoing_damage(attacker: 'ObjectDB | None', amount: int, damage_type: 'DamageType | None') -> int - *amount* after the attacker's own ConditionDamageDealtModifier rows (#4742).`
@@ -8975,6 +8979,11 @@
 
 ## world.npc_services
 
+### AnimaRitualOfferDetails
+**Foreign Keys:**
+  - offer -> npc_services.NPCServiceOffer [OneToOne]
+  - consequence_pool -> actions.ConsequencePool [FK]
+
 ### ClueRevealOfferDetails
 **Foreign Keys:**
   - offer -> npc_services.NPCServiceOffer [OneToOne]
@@ -9073,6 +9082,7 @@
   - styling_offer_details <- npc_services.StylingOfferDetails
   - profile_recording_offer_details <- npc_services.ProfileRecordingOfferDetails
   - clue_reveal_offer_details <- npc_services.ClueRevealOfferDetails
+  - anima_ritual_offer_details <- npc_services.AnimaRitualOfferDetails
   - mission_risk_acknowledgements <- missions.MissionRiskAcknowledgement
 
 ### NPCStanding
@@ -9195,6 +9205,7 @@
 - `format_offer_price(price: 'OfferPrice') -> 'str' - The trainer-menu line for ``price``, the same words on the web and in telnet (#4457).`
 - `incur_npc_debt(standing: 'NPCStanding', amount: 'int', *, current_affection: 'int', current_missions_completed: 'int') -> 'NPCStanding' - Add ``amount`` to ``standing.debt`` and re-stamp the repayment baseline.`
 - `mission_pool_count(*, role: 'NPCRole', persona: 'Persona', npc_persona: 'Persona | None') -> 'int' - POOL offer count to surface for ``persona`` at this NPC (#726, #1020).`
+- `npc_would_offer(offer: 'NPCServiceOffer', *, character: 'Character', npc_persona: 'Persona | None') -> 'bool' - Whether an NPC of the offer's role would show it to ``character`` if she spoke to them now.`
 - `outstanding_debt(standing: 'NPCStanding', *, current_affection: 'int', current_missions_completed: 'int', affection_divisor: 'int', mission_divisor: 'int') -> 'int' - Derive-on-read: net ``standing.debt`` against progress since the baseline.`
 - `perform_check_with_modifiers(character: 'ObjectDB', check_type: 'CheckType', target_difficulty: int = 0, extra_modifiers: int = 0, effort_level: str | None = None, fatigue_penalty: int = 0, specialization: 'Specialization | None' = None, *, situation_ctx: 'SituationContext | None' = None, level_override: int | None = None, scene: 'Scene | None' = None, extra_contributions: 'list[ModifierContribution] | None' = None, skip_fashion: bool = False, stat_override: str | int | None = None, extra_traits: 'Sequence[ExtraTraitTerm]' = (), silent: bool = False, outcome_lift: int = 0) -> world.checks.types.CheckResult - Run a check with all character modifiers gathered automatically.`
 - `record_petition_outcome(standing: 'NPCStanding', *, succeeded: 'bool', escalation_threshold: 'int') -> 'bool' - Increment/reset ``consecutive_failed_petitions``; report threshold crossing.`
@@ -11027,6 +11038,7 @@
 - `set_active_persona(sheet: 'CharacterSheet', persona: 'Persona') -> 'None' - Set the character's active face (#981) — the ONLY mutator.`
 - `set_persona_profile(persona: 'Persona', *, concept: 'str | None' = None, quote: 'str | None' = None, background: 'str | None' = None, edited_by: 'AccountDB | None' = None) -> 'Profile' - Author the fabricated bio a non-primary persona presents — its **Guise Sheet** (#1270).`
 - `sheet_is_in_scene(sheet: 'CharacterSheet', scene: 'Scene') -> 'bool' - Whether ``sheet`` is part of ``scene``: she posed in it, or her player joined it.`
+- `worn_faces(sheet_ids: 'Iterable[int]') -> 'dict[int, Persona]' - ``active_persona_for_sheet`` for many sheets, by sheet id, from memory (#5642).`
 
 
 ## world.secrets

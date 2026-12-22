@@ -201,11 +201,7 @@ def drift_for(sheet: CharacterSheet) -> DriftReading:
     step_percent = _unsettled_numbers(main, cfg)[1]
     lean = _lean_of(aura) if main.name == AFFINITY_PRIMAL else None
     settled_shares = {share.affinity_id: share.settled_percent for share in aura.cached_shares}
-    rows = list(
-        CharacterResonance.objects.filter(character_sheet=sheet).select_related(
-            "resonance__affinity"
-        )
-    )
+    rows = sheet.cached_resonances
     total_lifetime = sum(row.lifetime_earned for row in rows)
     lifetime_by_affinity: dict[int, int] = {}
     for row in rows:

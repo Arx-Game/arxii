@@ -54,6 +54,7 @@ CONFIG_TABLE_MODELS = (
     "CourtGrantOfferDetails",
     "StylingOfferDetails",
     "ProfileRecordingOfferDetails",
+    "AnimaRitualOfferDetails",
     "NameCulture",
     "NameCultureEntry",
     "PersonalityTrait",

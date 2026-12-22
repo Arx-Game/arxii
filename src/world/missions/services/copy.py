@@ -34,9 +34,8 @@ from collections import deque
 
 from django.db import transaction
 
-from world.missions.constants import MissionVisibility
+from world.missions.constants import DURABLE_EXTERNAL_ACTS, MissionVisibility
 from world.missions.models import (
-    _DURABLE_EXTERNAL_ACTS,
     MissionNode,
     MissionNodeSupportOption,
     MissionOption,
@@ -47,6 +46,7 @@ from world.missions.models import (
     MissionRenownAward,
     MissionTemplate,
 )
+from world.missions.services.themes import forget_themes
 from world.standoffs.models import OpponentLineDrive, OpponentLineFactionRuleSuppression
 
 
@@ -156,6 +156,7 @@ def _copy_option_into(
     )
     new_option.locations.set(source_option.locations.all())
     new_option.themes.set(source_option.themes.all())
+    forget_themes(new_option)
     _copy_opponent_lines_into(new_option, source_option)
     return new_option
 
@@ -291,7 +292,7 @@ def _copy_options_routes_rewards(
     """
     _copy_track_targets(source_node, new_node, node_map)
     for source_option in source_node.options.all():
-        if source_option.required_act in _DURABLE_EXTERNAL_ACTS and not new_node.is_entry:
+        if source_option.required_act in DURABLE_EXTERNAL_ACTS and not new_node.is_entry:
             # Only an entry step may hold a "wove a thread" or "swore to a covenant"
             # choice, and a copy of a step is not one, so the copy leaves it out.
             continue
@@ -369,6 +370,7 @@ def copy_template(source: MissionTemplate, *, new_name: str | None = None) -> Mi
         new_template = MissionTemplate.objects.create(name=final_name, **fields)
     new_template.categories.set(source.categories.all())
     new_template.themes.set(source.themes.all())
+    forget_themes(new_template)
     # Prefetch the full graph in one shot so the two-pass iteration below
     # fires a constant number of queries regardless of template size.
     # Bare-string prefetch is acceptable here — source-side bulk read,

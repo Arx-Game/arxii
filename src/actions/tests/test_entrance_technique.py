@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
-from django.test import override_settings
+from django.test import override_settings, tag
 
 from actions.definitions.social import EntranceAction
 from actions.factories import ActionTemplateFactory
@@ -247,6 +247,19 @@ class EntranceTechniqueActionTests(CastScenarioMixin):
         self.assertTrue(
             GMPrompt.objects.filter(character_sheet=self.caster.character_sheet).exists()
         )
+
+    @tag("regression")
+    def test_an_entrance_with_a_technique_that_cannot_be_cast_is_refused(self) -> None:
+        """Regression for #5647. The entrance raised a ValidationError nothing caught."""
+        technique = make_benign_castable_technique()
+        technique.action_template = None
+        technique.save()
+        grant_technique(self.caster, technique)
+
+        result = EntranceAction().execute(self._actor(), None, technique_id=technique.pk)
+
+        self.assertFalse(result.success)
+        self.assertEqual(result.message, "That cannot be done now.")
 
     # -------------------------------------------------------------------------
     # A fizzled (SL 0) resolution runs no hooks.

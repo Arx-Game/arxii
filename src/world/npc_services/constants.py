@@ -47,6 +47,10 @@ class OfferKind(models.TextChoices):
     # rolls a check to develop one skill; see
     # world.npc_services.effects.run_skill_course_offer.
     SKILL_COURSE = "skill_course", "Skill Course"
+    # #5603 — an NPC teaches a character their first anima ritual. The offer opens the
+    # ritual form; the form's save makes the ritual and rolls for a side effect or a bonus;
+    # see world.npc_services.anima_ritual_teaching.
+    ANIMA_RITUAL = "anima_ritual", "Anima Ritual"
     # Future kinds: marriage/attunement.
 
 

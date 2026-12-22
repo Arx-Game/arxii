@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING, Self, Union
 from django.utils.functional import cached_property
 
 from core.descriptors import ReverseOneToOneOrNone
-from evennia_extensions.cached_property import PrunedCachedProperty
+from evennia_extensions.cached_property import PoppedCachedProperty, PrunedCachedProperty
 from flows.object_states.base_state import BaseState
 from flows.scene_data_manager import SceneDataManager
 from flows.trigger_handler import TriggerHandler
@@ -47,7 +47,7 @@ class ObjectParent:
         """Populate-once cache of active triggers for this object."""
         return TriggerHandler(owner=self)
 
-    @cached_property
+    @PoppedCachedProperty
     def conditions(self: Union[Self, "DefaultObject"]):
         """Populate-once cache of active ConditionInstance rows for this object.
 
@@ -55,7 +55,7 @@ class ObjectParent:
         first access and serves subsequent reads query-free.  Character overrides
         this with CharacterConditionHandler (adds resistance_modifier).
 
-        Invalidated by condition mutation services (apply_condition, etc.).
+        Dropped by every ``ConditionInstance`` write (``parent_cached_rows``).
         """
         from world.conditions.handlers import ConditionHandler
 

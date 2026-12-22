@@ -14,7 +14,8 @@ from world.classes.models import Path
 from world.conditions.models import DamageType
 from world.covenants.models import CombatStyle, CombatStyleGear
 from world.magic.models import PathGiftGrant, Resonance
-from world.npc_services.models import TrainOfferDetails
+from world.npc_services.constants import OfferKind
+from world.npc_services.models import NPCServiceOffer, TrainOfferDetails
 from world.npc_services.seeds import ACADEMY_GENERALIST_TRAINER_ROLE_NAME
 from world.progression.models import ClassLevelUnlock
 from world.traits.models import Trait, TraitType
@@ -65,6 +66,8 @@ class Facts:
     level_2_unlocks: tuple[Level2Unlock, ...] = ()
     academy_lessons: tuple[NamedRow, ...] = ()
     damage_types: tuple[NamedRow, ...] = ()
+    #: Whether some NPC role offers to teach the first anima ritual.
+    has_ritual_teacher: bool = False
 
 
 def read_facts() -> Facts:
@@ -116,4 +119,5 @@ def read_facts() -> Facts:
         damage_types=tuple(
             NamedRow(*row) for row in DamageType.objects.order_by("name").values_list("pk", "name")
         ),
+        has_ritual_teacher=NPCServiceOffer.objects.filter(kind=OfferKind.ANIMA_RITUAL).exists(),
     )

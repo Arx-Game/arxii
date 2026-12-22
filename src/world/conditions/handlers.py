@@ -23,6 +23,7 @@ ConditionTemplateReactiveHandler — per-template handler for reactive infrastru
 from __future__ import annotations
 
 from collections import defaultdict
+from itertools import count
 from typing import TYPE_CHECKING, Any
 
 from django.db.models import Prefetch
@@ -43,6 +44,10 @@ if TYPE_CHECKING:
     from typeclasses.characters import Character
     from world.achievements.models import ConditionStatRule
     from world.conditions.models import ConditionTemplate, DamageType
+
+
+#: Numbers every set of rows any handler has held (``ConditionHandler.version``).
+_VERSIONS = count(1)
 
 
 def is_active_at(row: ConditionInstance, now: datetime) -> bool:
@@ -99,10 +104,11 @@ class ConditionHandler:
 
     def __init__(self, owner: Any) -> None:
         self._owner = owner
-        #: Counts the times the rows were dropped. A reader that caches something worked out
-        #: from the rows (a character's feelings, #5614) keeps the number it saw and works it
-        #: out again when the number has moved.
-        self.version = 0
+        #: A number no other handler and no earlier set of rows has had. A reader that caches
+        #: something worked out from the rows (a character's feelings, #5614) keeps the number
+        #: it saw and works it out again when the number is another. A write replaces the whole
+        #: handler (``parent_cached_rows``), so a count of its own would start again (#5642).
+        self.version = next(_VERSIONS)
 
     @staticmethod
     def _canonical_rows_qs(owner: Any) -> Any:
@@ -199,7 +205,7 @@ class ConditionHandler:
         writer that goes through the model reaches it.
         """
         self.__dict__.pop("_rows", None)
-        self.version += 1
+        self.version = next(_VERSIONS)
 
 
 def fill_condition_rows(handlers: list[ConditionHandler]) -> None:

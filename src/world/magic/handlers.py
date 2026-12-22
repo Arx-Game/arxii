@@ -908,22 +908,17 @@ class CharacterFeelingHandler:
 class CharacterResonanceHandler:
     """Handler for a character's CharacterResonance rows (Spec A §3.7).
 
-    Cached ``{resonance_pk: CharacterResonance}`` dict for O(1) balance and
-    lifetime lookups. Empty dict when the character has earned no resonances.
+    Reads ``CharacterSheet.cached_resonances``, the one copy of the rows, which every
+    save and delete of a row clears. Until #5642 this handler kept a second copy that a
+    gain never cleared, so a new resonance was missing from the sheet's list.
     """
 
     def __init__(self, character: Character) -> None:
         self.character = character
 
-    @cached_property
+    @property
     def _by_resonance(self) -> dict[int, CharacterResonance]:
-        sheet = self.character.sheet_data
-        return {
-            cr.resonance_id: cr
-            for cr in CharacterResonance.objects.filter(character_sheet=sheet).select_related(
-                "resonance__affinity"
-            )
-        }
+        return {cr.resonance_id: cr for cr in self.character.sheet_data.cached_resonances}
 
     def all(self) -> list[CharacterResonance]:
         """Return all CharacterResonance rows for this character."""
@@ -957,7 +952,6 @@ class CharacterResonanceHandler:
             )
             if created and cached is not None:
                 sheet.cached_resonances = [*cached, cr]
-            self._by_resonance[resonance.pk] = cr
         return cr
 
     def most_recently_earned(self) -> CharacterResonance | None:
@@ -973,8 +967,8 @@ class CharacterResonanceHandler:
         return max(rows, key=lambda cr: (cr.lifetime_earned, cr.pk))
 
     def invalidate(self) -> None:
-        """Clear the cached resonance dict. Called by mutation services."""
-        self.__dict__.pop("_by_resonance", None)
+        """Drop the sheet's cached rows, for a service that rolled its writes back."""
+        self.character.sheet_data.__dict__.pop("cached_resonances", None)
 
 
 class CharacterTechniqueHandler:
