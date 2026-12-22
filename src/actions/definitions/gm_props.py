@@ -370,7 +370,7 @@ def _held_by(sheet_ids: list[int]) -> QuerySet[Resonance]:
 @dataclass(frozen=True)
 class ResonanceHeldByTarget(Shape):
     """A resonance held by whom the line aims at, by name or number: the character named
-    before it, or anyone here for the room or no target.
+    before it, or anyone here the GM perceives for the room or no target.
 
     Inputs are bound before the GM gate runs, so for anyone who may not kindle here every
     resonance passes. The gate then refuses them with one line, whoever holds what.
@@ -496,8 +496,8 @@ class GMListKindlingAction(Action):
     """The GM Stage tab's Kindle list (#5124): the strengths staff named, the resonances the
     chosen character holds, and what the GM has kindled for this scene.
 
-    With no target, or the room (#5618), the resonances are those anyone here holds, names
-    only, and ``kindled`` is empty: it describes one character.
+    With no target, or the room (#5618), the resonances are those anyone here the GM perceives
+    holds, names only, and ``kindled`` is empty: it describes one character.
     """
 
     key: str = "gm_list_kindling"
