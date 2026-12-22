@@ -26,6 +26,8 @@ from world.checks.factories import ConsequenceEffectFactory, ConsequenceFactory
 from world.checks.services import difficulty_points
 from world.checks.test_helpers import force_check_outcome
 from world.classes.factories import PathFactory
+from world.conditions.factories import ConditionTemplateFactory
+from world.conditions.services import has_condition
 from world.magic.factories import (
     CharacterResonanceFactory,
     ResonanceFactory,
@@ -220,6 +222,23 @@ class LearningFromTheTeacher(_TheTeacherIsPlaced):
             self.notices(self.wren),
         )
         enforce_advancement_gate(self.wren.sheet_data)
+
+    def test_a_critical_success_gives_what_staff_wrote_for_it(self) -> None:
+        steady = ConditionTemplateFactory(name="Steady Hands")
+        gift = ConsequenceFactory(
+            outcome_tier=self.outcomes["Critical Success"], label="Her hands stop shaking"
+        )
+        ConsequencePoolEntryFactory(pool=self.pool, consequence=gift)
+        ConsequenceEffectFactory(
+            consequence=gift, effect_type=EffectType.APPLY_CONDITION, condition_template=steady
+        )
+
+        with force_check_outcome(self.outcomes["Critical Success"]):
+            answer = self.create(self.wren)
+
+        self.assertIn("Her hands stop shaking", answer.data["message"])
+        self.assertTrue(has_condition(self.wren, steady))
+        self.assertIsNotNone(get_character_anima_ritual(self.wren))
 
     def test_a_broken_outcome_still_leaves_her_the_ritual(self) -> None:
         with (

@@ -25,4 +25,8 @@ weave/covenant events appears (i.e., a caller who isn't satisfied by a direct
 service call) — then a proper event is worth the machinery it wasn't worth building
 for one.
 
+Amended by #5603: `ANIMA_RITUAL_LEARNED` is a fourth act, reported by `define_anima_ritual` and
+durable like a woven thread, so a step that waits for it passes at once for a character who
+already has a ritual.
+
 > Status: accepted · Source: issue #1035

@@ -2229,7 +2229,8 @@ risk calibrations and the rest of `world.seeds.default_rows.DEFAULT_ROWS`), and 
 by-name wiring the authoring guide asks for: the feelings and their conditions, the three magic
 skills, substances and their gifts, resonance feelings, Abyssal kindling, Path arenas and stats,
 Fury tiers, the Fury config row (made naming Berserk when absent, only filled when it exists),
-the Berserk and Dismay conditions, three damage types and six mission themes.
+the Berserk and Dismay conditions, three damage types, six mission themes, and the NPC role that
+teaches the first anima ritual with its offer, outcome pool and outcomes (#5603).
 
 - **Page** - **"Create the missing default rows"**, superuser-only, at `_default_rows/`
   (`admin_default_rows`, `web/admin/default_rows_views.py`, template `admin/default_rows.html`,
@@ -2246,6 +2247,7 @@ the Berserk and Dismay conditions, three damage types and six mission themes.
   The one write beside a created row is `is_styleable` on the bonus row a new skill makes
   (`ensure_skill_target`), and only on a row the press itself created. A Gift is found by the
   substance it holds, never by name, so a gift the owner renamed does not bring its old name back.
+  The anima ritual teacher is found by the kind of its offer, for the same reason; no NPC is placed.
   Required text is `PLACEHOLDER`, text that may be blank stays blank, and no prose is written.
 - **Blocked** - a write whose row or target is missing is listed with what it waits on and
   skipped (a feeling's link to a condition not written yet, a Dismay fill with no Dismay). It is

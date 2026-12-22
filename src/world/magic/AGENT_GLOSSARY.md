@@ -469,7 +469,7 @@ glossary. Two text fields on the scar, `entry_line` and `own_entry_line`. A play
 resolving her scar from scratch; staff write them on the scar's admin page.
 
 **Cosmetic Mage Scar**:
-A Mage Scar with no drawbacks that does not hold back advancement (`PendingAlteration.is_cosmetic`, #4501). A trial's Success or Critical Success route may queue one as a reward (`ConsequenceEffect.scar_is_cosmetic`). The player still writes it and others see it as they see any scar, but its resolution must leave every magnitude at 0 (a library pick must be a drawback-free entry), `has_pending_alterations` ignores it, and it merges only with another cosmetic scar. It is never a cost. Not the same as tier 1, **Cosmetic Touch**, the smallest tier of an ordinary Mage Scar, which keeps its label and still gates advancement.
+A Mage Scar with no drawbacks that does not hold back advancement (`PendingAlteration.is_cosmetic`, #4501). Any outcome may queue one (`ConsequenceEffect.scar_is_cosmetic`): a trial gives one as a reward, at Success or Critical Success only, and a badly learned **Anima ritual** can leave one (#5603). The player still writes it and others see it as they see any scar, but its resolution must leave every magnitude at 0 (a library pick must be a drawback-free entry), `has_pending_alterations` ignores it, and it merges only with another cosmetic scar. It is never a cost. Not the same as tier 1, **Cosmetic Touch**, the smallest tier of an ordinary Mage Scar, which keeps its label and still gates advancement.
 _Avoid_: reward scar, free scar, cosmetic alteration (as the player-facing name).
 
 **Soul Tether**:
@@ -503,7 +503,7 @@ _Avoid_: custom vision, override text, patron text (patron variant is a narrower
 pre-existing layer underneath this one).
 
 **Anima ritual** (#5280):
-A character's personal ritual, a scene with a partner that is never performed alone. It rolls a check, recovers anima and eases Soulfray on a success (Partial Success and above), and grows up to two resonances in her aura: a Primal one for how it feels to her and a Celestial or Abyssal one for how it reaches the partner, split by the two affinities' settled shares. Anyone who plays it is asked for a partner; an NPC partner needs a GM. _Avoid_: solo ritual, the anima refill.
+A character's personal ritual, a scene with a partner that is never performed alone. It rolls a check, recovers anima and eases Soulfray on a success (Partial Success and above), and grows up to two resonances in her aura: a Primal one for how it feels to her and a Celestial or Abyssal one for how it reaches the partner, split by the two affinities' settled shares. Anyone who plays it is asked for a partner; an NPC partner needs a GM. A character learns her first from an NPC once staff place one (**Anima ritual teacher**, `world/npc_services/AGENT_GLOSSARY.md`), and creates it on her sheet until then. _Avoid_: solo ritual, the anima refill.
 
 **Endorsement (of a ritual)** (#5280):
 A player partner's answer to an **Anima ritual** that reached for their resonance: Endorse grows the performer's outward resonance by the held part, Withhold grants nothing, and an unanswered question lapses when the scene finishes. After a failed roll an endorsement grants `AnimaConfig.failed_endorsement_percent` of the outward part of the Success tier's award. Not a `PoseEndorsement`. `AnimaRitualPerformance.endorsement` holds where it stands. _Avoid_: consent (that is the partner's agreeing to take part, before the roll), approval.

@@ -68,6 +68,7 @@
   - situation_guides <- gm.ConsequencePoolGuide
   - crit_item_templates <- items.ItemTemplate
   - traps <- room_features.Trap
+  - anima_ritual_offers <- npc_services.AnimaRitualOfferDetails
   - intervention_for_beings <- worship.WorshippedBeing
   - being_answers <- worship.Answer
   - success_beats <- stories.Beat
@@ -8963,6 +8964,11 @@
 
 ## world.npc_services
 
+### AnimaRitualOfferDetails
+**Foreign Keys:**
+  - offer -> npc_services.NPCServiceOffer [OneToOne]
+  - consequence_pool -> actions.ConsequencePool [FK]
+
 ### ClueRevealOfferDetails
 **Foreign Keys:**
   - offer -> npc_services.NPCServiceOffer [OneToOne]
@@ -9061,6 +9067,7 @@
   - styling_offer_details <- npc_services.StylingOfferDetails
   - profile_recording_offer_details <- npc_services.ProfileRecordingOfferDetails
   - clue_reveal_offer_details <- npc_services.ClueRevealOfferDetails
+  - anima_ritual_offer_details <- npc_services.AnimaRitualOfferDetails
   - mission_risk_acknowledgements <- missions.MissionRiskAcknowledgement
 
 ### NPCStanding

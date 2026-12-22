@@ -685,7 +685,7 @@ request resolved with no effect and no payment.
 
 *The ritual's check follows the edit (#5222).* The ritual rolls the character's own check type, never the config's `stat` and `skill` columns, so the edit goes through `change_anima_check` to make that check type name the new pair. The Anima Check is now only this: the stat and skill of the anima ritual's own roll. No magic check reads it (#5394). `validate_anima_check_picks` refuses a Magic-category skill because the ritual's roll adds the Magic skills staff mapped to `MagicActivity.ANIMA_RITUAL` as terms of its own.
 
-*No ritual at creation (#5394).* Character creation and the staff Grant magic form ask for no stat, skill or ritual name, and neither makes a ritual. The magic writer's `_anima` step creates the `CharacterAnima` row and the fatigue pool and recomputes maximum anima, and nothing else. A character creates her ritual after creation, from her own sheet's Magic tab, free and once (#5210; the Academy step that will lead her there is #5603). Until she does, every door into the ritual refuses her or shows nothing: `check_partner_ritual` refuses, the free setup answers 404 "You have no anima ritual to set up.", `ritual anima` answers that she does not know how to perform it, the persona menu hides the item, and the sheet's `anima_ritual` is null. She can still spend anima. Daily regen (`AnimaConfig.daily_regen_amount`; feeding, for a character with an appetite) is her only anima recovery, and her waiting resonance trickles are not harvested.
+*No ritual at creation (#5394).* Character creation and the staff Grant magic form ask for no stat, skill or ritual name, and neither makes a ritual. The magic writer's `_anima` step creates the `CharacterAnima` row and the fatigue pool and recomputes maximum anima, and nothing else. A character creates her ritual after creation, free and once: from the NPC who teaches it when staff placed one she can learn from (#5603, "Learning the anima ritual from an NPC" below), otherwise from her own sheet's Magic tab (#5210). Until she does, every door into the ritual refuses her or shows nothing: `check_partner_ritual` refuses, the free setup answers 404 "You have no anima ritual to set up.", `ritual anima` answers that she does not know how to perform it, the persona menu hides the item, and the sheet's `anima_ritual` is null. She can still spend anima. Daily regen (`AnimaConfig.daily_regen_amount`; feeding, for a character with an appetite) is her only anima recovery, and her waiting resonance trickles are not harvested.
 
 *Two picks.* `RitualCheckConfig` carries `primal_resonance` (a Primal resonance: how the ritual feels to
 her) and `outward_resonance` (a Celestial or Abyssal one: the part of the award her partner decides by endorsing), each
@@ -766,10 +766,10 @@ empty picks before a ritual exists), `POST /api/magic/anima-ritual/set-up/` is t
 and optional picks, through `define_anima_ritual`, which refuses a second ritual with "This character
 already has an anima ritual. Edit it from the Rituals page." (`AnimaRitualDefineError`), a Magic skill or a
 non-statistic (`AnimaCheckChangeError`) and an unheld or wrong-affinity pick (`AnimaRitualPickError`),
-and replies 201 `{id, name}`; a character the requester does not play is a 404. All three live on
+and replies 201 `{id, name, message}`; a character the requester does not play is a 404. All three live on
 `AnimaRitualSetupViewSet`, a ViewSet of its own so a player can write nothing else. The sheet's
 Magic tab shows "Create anima ritual" to the owner of a character with no ritual, which opens
-`AnimaRitualEditDialog` with `ritual={null}`. Journey:
+`AnimaRitualEditDialog` with `ritual={null}`, unless an NPC teaches her (`FirstAnimaRitual`). Journey:
 `src/integration_tests/test_creating_the_anima_ritual_journeys.py`; property `OneFirstRitual`. Web: the Rituals page's `AnimaRitualEditDialog`,
 `AnimaRitualAttuneDialog` and `AnimaRitualPillPicker`. Journeys:
 `src/integration_tests/test_performing_the_anima_ritual_journeys.py`,
@@ -777,9 +777,53 @@ Magic tab shows "Create anima ritual" to the owner of a character with no ritual
 `src/integration_tests/fuzz/test_anima_ritual_properties.py`. The first design of the partner ritual
 (#5181) is amended by ADR-5280.
 
+**Learning the anima ritual from an NPC (#5603, ADR-5603).** Staff can place an NPC who teaches a
+character her first anima ritual. The player designs the ritual in the same form the sheet uses, the
+ritual is made whatever happens next, and then a roll draws one outcome from the offer's pool: a
+side effect on a bad result, a bonus on a critical one.
+
+- **The rows.** An `NPCServiceOffer` of kind `ANIMA_RITUAL` on the NPC's role, with
+  `AnimaRitualOfferDetails` (`offer` one-to-one, `consequence_pool` PROTECT). The offer's
+  `check_difficulty_level` is how hard the roll is. The offer refuses an action point cost, a
+  cooldown, and a rapport requirement above the role's starting rapport
+  (`anima_ritual_offer_problems`), because the sheet sends everyone with no ritual to it. The
+  details refuse a pool with an outcome that can kill or a Mage Scar that is not cosmetic
+  (`anima_ritual_pool_problems`). How mild any other outcome is stays staff's judgment.
+- **Placing the NPC is the switch.** `teacher_for(sheet, account)`
+  (`world/npc_services/anima_ritual_teaching.py`) names the NPC she must go to, one in her own room
+  first and then the one placed longest ago, or None. An NPC counts only while its role and
+  placement are active, its room is published and the offer's eligibility rule lets her in. None
+  means the sheet's button makes the ritual with no roll. It is also None for a character with a
+  ritual, for a Story NPC (a GM makes its ritual on its sheet), and for a staff account that does
+  not play the character.
+- **One way to make it.** `create_first_ritual(sheet, account, *, name, description, stat, skill,
+  primal, outward) -> FirstAnimaRitual` is what `define/` calls. With no teacher it makes the ritual
+  and nothing is rolled. With a teacher in another room it raises the shared `NO_FUNCTIONARY`
+  refusal and makes nothing. With the teacher in her room it makes the ritual through
+  `define_anima_ritual` and then rolls.
+- **The roll.** The new ritual's own check (its statistic and skill), plus the magic skill of her
+  Path (`path_skill_terms`) and the Primal affinity's skill, Reflection by default. The outward pick
+  adds nothing. Nothing reads the result back into the ritual. An outcome that raises is rolled back
+  and logged, and she keeps the ritual. The reply's `message` is the roll's line when no scene or
+  fight already showed it.
+- **Where the player sees it.** `GET .../resonances/` answers `teacher: {name, room}` or null, and
+  the sheet's Magic tab shows "<name> teaches this in <room>." in place of the button. Taking the
+  offer in `NPCInteractionDialog` ends the conversation and opens the form. On telnet the offer
+  (`run_anima_ritual_offer`) says the ritual is written on the web.
+- **The tutorial.** `define_anima_ritual` reports the durable act `ExternalAct.ANIMA_RITUAL_LEARNED`,
+  so a mission step can wait for the ritual. It counts from the sheet too, and passes at once for a
+  character who already has one.
+- **Content.** The default rows page makes the role, offer, pool and three outcomes under
+  `PLACEHOLDER` names and places no NPC. The Required content row `anima-ritual-teacher`
+  (`anima_ritual_teaching_gaps`) says when no NPC can be reached and when an offer or outcome breaks
+  the rules above, one added to the pool later included.
+
+Journeys: `src/integration_tests/test_learning_the_anima_ritual_journeys.py`; property
+`LearningTheRitualFromAnNpc`.
+
 **Anima ritual name collisions are resolved silently, not surfaced (#2724).**
-Since #5394 creation no longer calls `provision_player_anima_ritual`, so this guard waits
-for the onboarding step of #5210, its next caller. `Ritual.name` is `unique=True`, and when
+Since #5394 creation no longer calls `provision_player_anima_ritual`; `define_anima_ritual` is
+the caller this guard protects. `Ritual.name` is `unique=True`, and when
 creation gave every ritual the name `"<first name>'s Anima Ritual"`, two characters
 sharing a first name raised `IntegrityError` and rolled back the entire CG
 finalization. `_uniquify_ritual_name(base)` (`services/anima.py`) appends `" (2)"`,
@@ -1113,6 +1157,7 @@ The Required content dashboard has these rows (`required_content.py`; all TUNING
 | `affinity-skills-taught` | Heroism and Villainy (the skills of the Celestial and Abyssal affinities, when linked) that no Tradition creation can reach ticks on `taught_skills`: a tick counts only when the Tradition is active and on some Beginning's slate (`traditions_offered_in_creation()`) and the skill is active (#5326) | `tradition_teaches()` |
 | `governed-skills-taught` | Governed skills (an affinity's skill, a fighting style's skill) that no active Tradition teaches: a style with no active Tradition in `taught_by`, an unticked Heroism or Villainy, an affinity skill whose affinity is not one of the three names; with no active Tradition at all every governed skill, Reflection included (#5326) | `TeachingContext.teaches()` |
 | `courses-taught-by-their-tradition` | `SKILL_COURSE` offers on an active role whose Tradition does not teach the course's skill, each row `offer: role, skill`; it also finds a course whose Tradition's ticks staff later removed (#5326) | `_refuse_closed_course()` |
+| `anima-ritual-teacher` | That no NPC who teaches the first anima ritual stands in a published room, and each offer or outcome that breaks the lesson's rules (it is free, open to everyone the sheet sends, and nothing it does lasts) (#5603) | `teacher_for()` |
 | `path-suggestions-name-magic-skills` | `PathSkillSuggestion` rows naming a Magic skill (CG cannot take them) | `PathSkillSuggestionViewSet` |
 
 **Frontend.** The Gift stage has its own training step after the Resonance step, shown once both
@@ -4032,16 +4077,18 @@ them; a telnet value runs to the next `key=`, so it may hold spaces. The form's 
 "Entry line" and "Entry line for the bearer". After resolving, staff change or clear the text as
 plain fields on the scar's admin page.
 
-**Cosmetic Mage Scars (#4501, spec #4343).** `PendingAlteration.is_cosmetic` marks a reward scar:
-no drawbacks and no wait on advancement. A trial's Success or Critical Success route queues one
-through `MAGICAL_SCARS` with `ConsequenceEffect.scar_is_cosmetic`; the handler passes it to
+**Cosmetic Mage Scars (#4501, spec #4343).** `PendingAlteration.is_cosmetic` marks a scar with
+no drawbacks and no wait on advancement. Any outcome can queue one through `MAGICAL_SCARS` with
+`ConsequenceEffect.scar_is_cosmetic` (#5603): a trial gives one as a reward, at Success or
+Critical Success only, which the Trial builder enforces, and a badly learned anima ritual can
+leave one. The handler passes it to
 `create_pending_alteration(..., is_cosmetic=)`. Rules, all in `world/magic/services/alterations.py`:
 `has_pending_alterations` (so `enforce_advancement_gate`, the XP dashboard and every spend site)
 ignores cosmetic rows; `validate_alteration_resolution(..., is_cosmetic=)` requires every
 magnitude and the weakness damage type to be 0 on the scratch path and accepts only a
 drawback-free library entry (three magnitudes 0 and no `ConditionOrStageEffect` row on its
 condition) on the library path; the same-scene merge in `create_pending_alteration` pairs only
-scars of the same `is_cosmetic`, so a reward never raises a cost's tier. The serializer returns
+scars of the same `is_cosmetic`, so a cosmetic one never raises a cost's tier. The serializer returns
 zeroed drawback caps for a cosmetic row, which hides the form's magnitude pickers; the site
 banner and the XP page's gate alert skip it. It is never a trial's cost. Not tier 1 "Cosmetic
 Touch", which still gates advancement.
