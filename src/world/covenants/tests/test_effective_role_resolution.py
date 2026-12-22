@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.utils import timezone
 
 from world.covenants.factories import (
@@ -51,6 +51,22 @@ class ResolveEffectiveRoleTests(TestCase):
         # Invalidate thread handler so fresh load sees the new/updated thread
         self.character.threads.invalidate()
         return t
+
+    @tag("regression")
+    def test_a_sub_role_staff_add_later_counts_at_once(self) -> None:
+        """Regression for #5642. A role kept its first list of sub-roles until a restart."""
+        self._make_thread(level=20)
+        self.character.covenant_roles.currently_engaged_roles()
+        self.assertEqual(
+            resolve_effective_role(character=self.character, role=self.parent_role),
+            self.parent_role,
+        )
+        added = SubroleCovenantRoleFactory(
+            parent_role=self.parent_role, resonance=self.resonance, unlock_thread_level=10
+        )
+        self.assertEqual(
+            resolve_effective_role(character=self.character, role=self.parent_role), added
+        )
 
     def test_below_unlock_threshold_returns_parent(self) -> None:
         """Thread level 20 < unlock_thread_level 30 → resolve returns parent."""

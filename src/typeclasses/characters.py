@@ -19,6 +19,7 @@ from evennia.objects.objects import DefaultCharacter
 
 from commands.utils import commands_frame
 from core.wire_options import LifecycleEvent, TextFrameOption, TextFrameType
+from evennia_extensions.cached_property import PoppedCachedProperty
 from flows.constants import EventName
 from flows.emit import emit_event
 from flows.events.payloads import AttackLandedPayload, MovedPayload, MovePreDepartPayload
@@ -284,7 +285,7 @@ class Character(ObjectParent, DefaultCharacter):
 
         return CharacterTechniqueHandler(self)
 
-    @cached_property
+    @PoppedCachedProperty
     def conditions(self):
         """Handler for this character's active ConditionInstance rows."""
         from world.conditions.handlers import CharacterConditionHandler
@@ -298,7 +299,7 @@ class Character(ObjectParent, DefaultCharacter):
 
         return CharacterCompanionHandler(self)
 
-    @cached_property
+    @PoppedCachedProperty
     def equipped_items(self):
         """Cached handler for this character's equipped items and their facets (Spec D §3.3)."""
         from world.items.handlers import CharacterEquipmentHandler

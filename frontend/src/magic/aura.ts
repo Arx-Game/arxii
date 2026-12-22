@@ -1,10 +1,8 @@
 /**
- * The aura in words and in colour (#5123).
+ * The aura in words (#5123).
  *
  * The magic app's standing rule is that player-facing data is narrative rather than
- * numerical, so this is the one place the figures of an aura turn into language. The
- * sheet's halo, the Settle your aura dialog and the character creation preview all read
- * their sentences and their colours from here.
+ * numerical, so this is the one place the figures of an aura turn into language.
  */
 
 /** One affinity's share of an aura. `percent` is on any scale; only the proportions matter. */
@@ -62,33 +60,4 @@ export function auraSentence(shares: AuraShareInput[]): string {
     phrase(shareInWords(row.percent, total), row.name, index === 0)
   );
   return `${capitalise(parts.join(', '))}.`;
-}
-
-/** One coloured stretch of a halo, in the order drawn. */
-export interface HaloSegment {
-  /** The affinity's slug (`affinitySlug`). */
-  slug: string;
-  percent: number;
-}
-
-/**
- * A `conic-gradient` for the halo: one stretch per segment, sized by its share, each
- * opening on its own glow so the edges read as light rather than as a chart. The colours
- * are the `--aura-*` tokens in `character_sheets/sheet.css`.
- */
-export function haloGradient(segments: HaloSegment[]): string {
-  const held = segments.filter((segment) => segment.percent > 0);
-  const total = held.reduce((sum, segment) => sum + segment.percent, 0);
-  if (total <= 0) return 'none';
-  let start = 0;
-  const stops = held.map((segment) => {
-    const end = start + (segment.percent / total) * 100;
-    const colour = `var(--aura-${segment.slug}, var(--aura-other))`;
-    const glow = `var(--aura-${segment.slug}-glow, var(--aura-other))`;
-    const solid = Math.min(end, start + 3);
-    const stop = `${glow} ${start.toFixed(2)}%, ${colour} ${solid.toFixed(2)}% ${end.toFixed(2)}%`;
-    start = end;
-    return stop;
-  });
-  return `conic-gradient(from -90deg, ${stops.join(', ')})`;
 }

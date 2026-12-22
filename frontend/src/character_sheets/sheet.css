@@ -971,10 +971,9 @@
   padding-left: 0.875rem;
 }
 
-/* The aura, as a halo (#5123). The grounds are literals rather than theme tokens for the
+/* The aura's colours by affinity (#5123). They are literals rather than theme tokens for the
    same reason the plate's are: this is a drawing of one character's magic, and it must
-   read the same to every reader on either set of lights. They sit on :root so the
-   character creation preview, which draws the same halo, reaches them too. */
+   read the same to every reader on either set of lights. */
 :root {
   --aura-celestial: #e6c55a;
   --aura-celestial-glow: #fff1b8;
@@ -989,101 +988,38 @@
   --aura-warn: hsl(32 80% 62%);
 }
 
-.aura-halo-wrap {
+/* The aura on the sheet (#5642): the picture on a night plate, whatever lights the page is
+   read by, and its words beside it. */
+.sheet-aura {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: 8.75rem minmax(0, 1fr);
   gap: 1.1rem;
   align-items: center;
 }
-.aura-halo-wrap-mini {
-  display: flex;
-  gap: 0.6rem;
-  align-items: center;
-}
 @media (max-width: 480px) {
-  .aura-halo-wrap {
-    grid-template-columns: 1fr;
+  .sheet-aura {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
-.aura-halo {
-  position: relative;
-  width: 8.25rem;
-  height: 8.25rem;
+.sheet-aura-plate {
+  width: 8.75rem;
   border-radius: 50%;
-  filter: saturate(1.05);
-  flex: none;
+  overflow: hidden;
+  background: #0e1116;
 }
-.aura-halo-mini {
-  width: 2.75rem;
-  height: 2.75rem;
+.sheet-aura-calm {
+  transform: scale(1.32);
 }
-.aura-halo-disc {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-}
-.aura-halo-disc::after {
-  content: '';
-  position: absolute;
-  inset: 1.125rem;
-  border-radius: 50%;
-  background: hsl(var(--background));
-  box-shadow: inset 0 0 1.1rem hsl(var(--foreground) / 0.25);
-}
-.aura-halo-mini .aura-halo-disc::after {
-  inset: 0.45rem;
-  box-shadow: none;
-}
-/* Who the character is: one thin neutral dashed ring just outside the halo. The halo
-   growing past it is what unsettled means. While unsettled the ring is tinted inline in the
-   glow of the affinity that is unsettling the character (AuraHalo). */
-.aura-halo-ring {
-  position: absolute;
-  inset: -0.375rem;
-  border-radius: 50%;
-  border: 1.5px dashed hsl(var(--muted-foreground));
-  opacity: 0.55;
-  pointer-events: none;
-}
-.aura-halo-unsettled .aura-halo-ring {
-  opacity: 0.9;
-}
-.aura-halo-unsettled {
-  animation: aura-halo-flicker 2.6s ease-in-out infinite;
-}
-@keyframes aura-halo-flicker {
-  0%,
-  100% {
-    filter: saturate(1.05) brightness(1);
-  }
-  50% {
-    filter: saturate(1.4) brightness(1.12);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .aura-halo-unsettled {
-    animation: none;
-  }
-}
-.aura-halo-words {
+.sheet-aura-words {
   display: grid;
   gap: 0.4rem;
   justify-items: start;
 }
-.aura-halo-sentence {
+.sheet-aura-sentence {
   margin: 0;
   font-style: italic;
 }
-/* The word "Your aura" over the sentence, small caps like the demo's label. */
-.aura-halo-label {
-  font-family: var(--sheet-sans);
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: hsl(var(--muted-foreground));
-}
-.aura-halo-status {
+.sheet-aura-status {
   display: inline-flex;
   align-items: center;
   border: 1px solid var(--aura-warn);
@@ -1093,6 +1029,11 @@
   font-family: var(--sheet-sans);
   font-size: 0.78rem;
   font-weight: 600;
+}
+.sheet-aura-named {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 /* The Settle your aura dialog and the Pull Threads dialog portal out of `.refsheet`, so the
    rust the sheet falls back on for a visitor with no realm (see the top of this file) does

@@ -1040,11 +1040,14 @@ def bond_depths(
 
     A side counts between the face the helper wears and the face ``helped`` shows
     (``helped_face``, else the one worn now), or a face the helper has discovered is the
-    same person (#5403). One query for the sides.
+    same person (#5403). The sides are the ones each helper's sheet keeps, read for all of
+    them in one query the first time (#5642).
 
     ``fuels_escalation_only`` keeps only sides carrying a live label whose type fuels
-    escalation spikes, the escalation curve's own qualifying rule.
+    escalation spikes, the escalation curve's own qualifying rule. It reads the labels each
+    time.
     """
+    from evennia_extensions.cached_property import fill_cold_lists
     from world.character_sheets.models import CharacterSheet
     from world.relationships.faces import presented_face
     from world.scenes.services import faces_known_as
@@ -1056,25 +1059,41 @@ def bond_depths(
     helped_face = helped_face or presented_face(helped)
     if helped_face is None:
         return {}
-    counted: dict[int, set[int]] = {}
-    for helper in map(as_sheet, helpers):
+    helpers = [as_sheet(helper) for helper in helpers]
+    fill_cold_lists(
+        helpers,
+        "cached_relationship_sides",
+        lambda pks: (
+            (side.source_id, side)
+            for side in CharacterRelationship.objects.filter(source_id__in=pks).order_by("pk")
+        ),
+    )
+    sides: list[CharacterRelationship] = []
+    for helper in helpers:
         face = presented_face(helper)
-        if face is not None:
-            counted[face.pk] = faces_known_as(helper, helped_face)
-    sides = CharacterRelationship.objects.filter(
-        source_persona_id__in=counted, target_id=helped.pk, is_active=True
-    )
-    if fuels_escalation_only:
-        sides = sides.filter(
-            labels__ended_at__isnull=True, labels__type__fuels_escalation_spikes=True
+        if face is None:
+            continue
+        known = faces_known_as(helper, helped_face)
+        sides.extend(
+            side
+            for side in helper.cached_relationship_sides
+            if side.is_active
+            and side.target_id == helped.pk
+            and side.source_persona_id == face.pk
+            and side.target_persona_id in known
         )
+    if fuels_escalation_only and sides:
+        fuelled = set(
+            CharacterRelationship.objects.filter(
+                pk__in=[side.pk for side in sides],
+                labels__ended_at__isnull=True,
+                labels__type__fuels_escalation_spikes=True,
+            ).values_list("pk", flat=True)
+        )
+        sides = [side for side in sides if side.pk in fuelled]
     depth_by_sheet: dict[int, int] = {}
-    rows = sides.annotate(_depth=F("scene_depth") + F("invested_depth")).values_list(
-        "source_id", "source_persona_id", "target_persona_id", "_depth"
-    )
-    for source_id, source_face_id, target_face_id, depth in rows:
-        if target_face_id in counted[source_face_id]:
-            depth_by_sheet[source_id] = max(depth, depth_by_sheet.get(source_id, 0))
+    for side in sides:
+        depth_by_sheet[side.source_id] = max(side.depth, depth_by_sheet.get(side.source_id, 0))
     return depth_by_sheet
 
 
@@ -1095,7 +1114,11 @@ def tier_reached_at_depth(depth: int) -> int:
     The kindling read of a thread's anchor turns the bond's depth into a tier with this, so a
     deeper bond kindles more strongly (#5354).
     """
-    tier = (
-        RelationshipTier.objects.filter(depth_threshold__lte=depth).order_by("-tier_number").first()
+    return max(
+        (
+            tier.tier_number
+            for tier in RelationshipTier.objects.cached_all()
+            if tier.depth_threshold <= depth
+        ),
+        default=0,
     )
-    return tier.tier_number if tier is not None else 0

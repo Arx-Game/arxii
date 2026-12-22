@@ -237,6 +237,7 @@ from world.magic.services import (
     preview_resonance_pull,
 )
 from world.magic.services.alterations import editable_scars, scar_looks_for
+from world.magic.services.aura_picture import aura_picture, picture_data
 from world.magic.services.gain import (
     accept_pose_proposal,
     change_pose_endorsement,
@@ -746,13 +747,22 @@ class CharacterAuraViewSet(viewsets.ModelViewSet):
         )
 
     def get_serializer(self, *args, **kwargs):
-        """Hand the serializer every aura's drift reading, each read once (ADR-0260)."""
+        """Hand the serializer every aura's drift reading, each read once (ADR-0260), and the
+        live picture of each aura the caller may play now, so not one lent away (#5642)."""
         instance = args[0] if args else kwargs.get("instance")
         if instance is not None:
             auras = list(instance) if kwargs.get("many") else [instance]
+            played = set(
+                RosterEntry.objects.playable_by(cast(AccountDB, self.request.user)).character_ids()
+            )
             kwargs["context"] = {
                 **self.get_serializer_context(),
                 "drift_readings": aura_drift_readings(auras),
+                "aura_pictures": {
+                    aura.pk: picture_data(aura_picture(aura.character, live=True))
+                    for aura in auras
+                    if aura.character_id in played
+                },
             }
         return super().get_serializer(*args, **kwargs)
 

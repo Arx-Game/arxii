@@ -848,6 +848,8 @@ test.describe('what gives a character strength', () => {
       await page.goto('/characters/create');
       await openFinishedStep(page, `${seed.feeling_name}, ${seed.outward_name}`);
       await expect(page.locator('.strength-aura canvas')).toBeVisible();
+      // It moves only while it is on screen.
+      await page.locator('.strength-aura').scrollIntoViewIfNeeded();
       await page.waitForTimeout(500);
       const first = await sample(page);
       await page.waitForTimeout(1000);

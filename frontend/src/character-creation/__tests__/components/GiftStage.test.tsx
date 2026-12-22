@@ -91,8 +91,6 @@ beforeEach(() => {
   combatStyles = [];
   techniqueOptions = [];
   updateDraftMutate.mockReset();
-  // jsdom has no canvas: the aura draws nothing, the step still renders.
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
 });
 
 describe('GiftStage (folio)', () => {

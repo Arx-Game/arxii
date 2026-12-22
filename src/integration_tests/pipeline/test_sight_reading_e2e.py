@@ -126,7 +126,7 @@ class SightReadingTests(TestCase):
         # whatever reads here is the sight's doing.
         look_key(self.viewer, self.target).store(0)
         plain = read_look(self.viewer, FaceRead(self.target))
-        self.assertEqual((plain.aura, plain.scars), ("", []))
+        self.assertEqual((plain.aura, plain.scars), (None, []))
 
         self._cast_sight()
         self.assertEqual(
@@ -135,7 +135,7 @@ class SightReadingTests(TestCase):
         )
 
         read = read_look(self.viewer, FaceRead(self.target))
-        self.assertEqual(read.aura, "Primal (most), Abyssal (a fifth).")
+        self.assertEqual(read.aura.words, "Primal (most), Abyssal (a fifth).")
         self.assertEqual(
             read.scars,
             [

@@ -20,19 +20,19 @@ Callers hand the resolvers the viewing character's sheet: ``obj.character_sheet`
 puppet or an actor, ``view.acting_persona.character_sheet`` for a web request (the character
 this browser tab plays, ``ActingPersonaMixin``).
 
-``build_persona_display_map`` resolves a whole page of personas in O(1) discovery queries, so
-the interaction feed stays query-bounded.
+``build_persona_display_map`` resolves a whole page of personas from the viewer's own kept
+discoveries (``CharacterSheet.cached_persona_discoveries``), so the interaction feed stays
+query-bounded and a repeat costs nothing (#5642).
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from django.db.models import Q
 import inflect
 
 from world.scenes.constants import PersonaType
-from world.scenes.models import Persona, PersonaDiscovery
+from world.scenes.models import Persona
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Sequence
@@ -125,15 +125,12 @@ def _build_revealed_map(
     fake_ids: list[int],
     viewer_sheet: CharacterSheet | None,
 ) -> dict[int, Persona]:
-    """The viewer's own PersonaDiscovery rows, as a map of fake persona pk → revealed persona."""
+    """The viewer's own discoveries, as a map of fake persona pk → revealed persona. No query
+    once her sheet has them."""
     if not fake_ids or viewer_sheet is None:
         return {}
-    rows = PersonaDiscovery.objects.filter(
-        Q(persona_id__in=fake_ids) | Q(linked_to_id__in=fake_ids),
-        discovered_by=viewer_sheet,
-    ).select_related("persona", "linked_to")
     revealed: dict[int, Persona] = {}
-    for discovery in rows:
+    for discovery in viewer_sheet.cached_persona_discoveries:
         if discovery.persona_id in fake_ids:
             revealed[discovery.persona_id] = discovery.linked_to
         if discovery.linked_to_id in fake_ids:
@@ -207,9 +204,9 @@ def build_persona_display_map(
     """Map each persona's pk -> ``(display_name, is_discovered, reveal_allowed)`` (#1109, #2378).
 
     ``viewer_sheet`` is the one character doing the looking (#4413); None is a viewer who
-    plays nobody (a stranger to every mask). One discovery query covers every anonymous,
-    non-owned persona in ``personas``. Owned and named-public personas resolve to their real
-    name with no query. When ``is_staff`` is True, the discovery query is skipped entirely —
+    plays nobody (a stranger to every mask). An anonymous, non-owned persona is looked up in
+    the discoveries the viewer's sheet keeps. Owned and named-public personas resolve to
+    their real name. When ``is_staff`` is True no discovery is read:
     staff are universal discoverers (#1279). ``reveal_allowed`` (see
     ``_resolve_single_display``) is the shared per-viewer identity-reveal predicate — reuse it
     instead of re-deriving reveal logic for any other identity-linked field.

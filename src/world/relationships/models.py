@@ -187,7 +187,7 @@ class CharacterRelationship(PopsParentRowsMixin, SharedMemoryModel):
     own paragraph. Labels hang off ``labels``.
     """
 
-    parent_cached_rows = [("source", "cached_soul_tethers")]
+    parent_cached_rows = [("source", "cached_relationship_sides")]
 
     source = models.ForeignKey(
         CHARACTER_SHEET_MODEL, on_delete=models.CASCADE, related_name="relationships_as_source"

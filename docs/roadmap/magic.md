@@ -1563,7 +1563,8 @@ A mixed character is the normal case. Built, as one PR:
   several resonances with a live halo in words; `provision_magic` seeds lifetime (a
   `CHARACTER_CREATION` ledger row) so a new character reads exactly settled. The 80/20
   `starting_aura_shares` is gone.
-- **Surfaces.** The sheet's `AuraHalo` (settled line and Unsettled status; its Mire band went in #5177) and its
+- **Surfaces.** The sheet's aura (settled line and Unsettled status; its Mire band went in #5177 and its ring
+  became the swirl in #5642) and its
   reflections card with `SettleAuraDialog` (#5124), telnet `aura` / `aura settle <offering>`.
 - **Removed:** `DriftConfig.threshold_percent`, `threshold_floor`, `severity_step`,
   `off_aura_pull_steps`, `AffinityInteraction.conflict_weight`, `provision_additional_gift_thread`,
@@ -1712,7 +1713,7 @@ others gives her strength. Built as one PR (one migration, eight columns, no tab
   a stored list that breaks the rule shows nothing chosen. `ResonanceWeights.tsx` is gone. Staff's Grant magic is unchanged.
 - **Journeys:** `integration_tests/test_strength_in_creation_journeys.py`, `test_cast_resonance_journeys.py`,
   `test_abyssal_temptation_journeys.py`.
-- **Not built (by decision):** the character sheet's aura keeps `AuraHalo` (only creation gets the swirl); two characters
+- **Not built (by decision):** two characters
   serving as each other's Sineater. Staff must author each resonance's colour, Abyssal's kindled boost and earn rate, and each
   kindled strength's `cast_power`; the starting values are grey, 100, 0.
 
@@ -2052,8 +2053,14 @@ first design of this issue made a reach or a mark kindle; that was removed befor
 - **Who else can read it (#5617, BUILT 2026-12-21).** Aura sight reads the feeling. A look with it up
   shows, in the Aura part, every word she feels and the depth of each feeling that has one, and an Empathy
   study shows the same lines. Before, aura sight read only the split of her affinities and a study read the
-  words with no depth. Neither shows her reason or what is kindled. The look's one roll, her aura veil and
+  words with no depth. Neither shows her reason. The look's one roll, her aura veil and
   her chance to notice the look work as they did.
+- **The aura as a picture (#5642, BUILT 2026-12-22, ADR-5642).** The swirl from character creation now
+  shows in a look that aura sight read, and it replaced the ring on the character sheet. Each colour is
+  named in a list and under the pointer. A kindled resonance glows, brightens and spreads with its
+  strength, which gives the kindling away to aura sight on purpose, and the aura comes apart over the five
+  Soulfray stages. On the sheet the character's own player sees both; everyone else sees the calm aura.
+  Telnet names the same resonances, strengths and stage in words.
 - **Not built (by design).** No rows the game reads by itself beyond a roll at long odds (#5618).
 - **Journeys and properties.** `src/integration_tests/test_attested_resonance_journeys.py`
   (`ASetWordAndReasonKindleHerResonance`, `TheFeelCommandDeclaresAFeeling`, `TheFeelingRowReadsHerWords`,

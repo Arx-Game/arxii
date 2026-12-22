@@ -605,7 +605,10 @@ and marks"; flow and diagrams: `docs/architecture/resonance-gain.md` §14.
   - **A witness is never shown what is in someone's aura.** The Endorse menu on a pose that named no
     resonance lists every resonance, the same for every pose, and the pick waits for the poser. Entrance
     and outfit endorsements still list the aura's resonances (`get_endorsable_resonances`); do not copy
-    that list onto a pose.
+    that list onto a pose. The one exception is a look whose roll read the aura (#5642, ADR-5642):
+    `aura_picture(sheet, live=True)` names every resonance, how strongly each is kindled and the Soulfray
+    stage. Only that look and the character's own player may ask for `live=True`; a sheet read by anyone
+    else, staff included, takes `live=False`, and a feeling's written reason is never in either.
   - **A new gain source goes in exactly one classifying set of each kind** (`constants.py`, guarded by
     `test_deed_classification.py`): accelerated or not, deed or not, rate-scaled or exempt, and one of the
     three bonus sets. `MARKED_ACT` is non-accelerated, a deed, rate-scaled, bonus-rolled and

@@ -6,6 +6,9 @@ One of the three magical sources — Celestial, Primal, or Abyssal — modeled a
 **Aura**:
 A character's soul-state expressed as a percentage share per Affinity, one `CharacterAuraShare` row per affinity, constrained to sum to 100. Its presence is the derived gate for whether a character can work magic at all. The shares are the character's lifetime resonance by affinity (`recompute_aura`); who the character IS is a separate per-affinity figure, the **Settled share**. Shown to players in words ("mostly primal, a third abyssal"), never as numbers.
 
+**Aura picture** (#5642):
+How an aura looks to a character with aura sight and on a character sheet (`aura_picture`): each resonance in its own colour, covering its share and named. The **live** picture also shows how strongly each is kindled and how far Soulfray has gone, and is for a look that read the aura and the character's own player. The **calm** picture shows neither, and is what every other reader of a sheet gets. _Avoid_: halo and ring (both named the drawing it replaced), swirl for anything but the drawing itself.
+
 **Acting aura**:
 The aura a character acts with right now: 100% of the worn alternate self's resonance affinity when it has one, otherwise her true aura. Casts (alignment, and the affinity the cast works in), places of power, defilement and covenant attacker affinity read it; the Fall, the Soul Tether gate and the sheet display keep the true aura. Looked up with `acting_aura(sheet)`. _Avoid_: effective aura, mask aura.
 

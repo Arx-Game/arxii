@@ -135,6 +135,42 @@ def persona_names_for_sheets(sheet_ids: Iterable[int]) -> dict[int, str]:
     return {sheet_id: persona.name for sheet_id, persona in personas_for_sheets(sheet_ids).items()}
 
 
+#: The name ``CharacterSheet`` keeps a character's own face under, once read.
+PRIMARY_FACE = "primary_persona"
+
+
+def worn_faces(sheet_ids: Iterable[int]) -> dict[int, Persona]:
+    """``active_persona_for_sheet`` for many sheets, by sheet id, from memory (#5642).
+
+    A sheet's face is kept on the sheet, so asking again costs no query; the sheets and faces
+    not in memory yet are read together. Use ``personas_for_sheets`` for a caller that also
+    shows each face's thumbnail. A sheet with neither an active nor a PRIMARY persona is
+    absent from the map.
+    """
+    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+
+    sheets = {pk: CharacterSheet.get_cached_instance(pk) for pk in sheet_ids if pk is not None}
+    unread = [pk for pk, sheet in sheets.items() if sheet is None]
+    if unread:
+        sheets.update(CharacterSheet.objects.in_bulk(unread))
+    known = [sheet for sheet in sheets.values() if sheet is not None]
+    faceless = [
+        sheet
+        for sheet in known
+        if sheet.active_persona_id is None and PRIMARY_FACE not in sheet.__dict__
+    ]
+    if faceless:
+        found = personas_for_sheets(sheet.pk for sheet in faceless)
+        for sheet in faceless:
+            if sheet.pk in found:
+                sheet.__dict__[PRIMARY_FACE] = found[sheet.pk]
+    return {
+        sheet.pk: active_persona_for_sheet(sheet)
+        for sheet in known
+        if sheet.active_persona_id is not None or PRIMARY_FACE in sheet.__dict__
+    }
+
+
 def personas_for_sheets(sheet_ids: Iterable[int]) -> dict[int, Persona]:
     """Batched ``active_persona_for_sheet``: the face each sheet presents, two queries.
 
@@ -255,6 +291,11 @@ def create_persona(
             msg = f"established-persona cap reached ({existing}/{cap})"
             user_msg = f"You already hold the most established identities allowed ({cap})."
             raise PersonaCreationError(msg, user_message=user_msg)
+
+    if Persona.objects.filter(character_sheet=sheet, name=cleaned_name).exists():
+        msg = f"persona name already used on this sheet: {cleaned_name!r}"
+        user_msg = f"You already have a persona named {cleaned_name}. Choose another name."
+        raise PersonaCreationError(msg, user_message=user_msg)
 
     return Persona.objects.create(
         character_sheet=sheet,

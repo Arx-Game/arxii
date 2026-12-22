@@ -412,7 +412,7 @@ class CastSightJourneyTests(_LookCase):
     def test_a_sight_cast_with_a_study_stays_up_for_every_look(self) -> None:
         with force_every_check_outcome(self.success):
             before = self.look_on_the_web()
-        self.assertEqual(before["character_look"]["aura"], "")
+        self.assertEqual(before["character_look"]["aura"], None)
         [choice] = before["sights"]
         self.assertEqual(choice["name"], SIGHT_TECHNIQUE)
         self.assertEqual(choice["chips"], [SIGHT_TECHNIQUE])
@@ -425,7 +425,7 @@ class CastSightJourneyTests(_LookCase):
 
         # The look reads the scene's one roll with the sight up, and rolls nothing new.
         seen = self.look_on_the_web()["character_look"]
-        self.assertEqual(seen["aura"], AURA)
+        self.assertEqual(seen["aura"]["words"], AURA)
         self.assertEqual(
             seen["scars"], [{"eye_line": SCAR_EYE, "sight_line": f"Stag Mask {SCAR_SIGHT}"}]
         )
@@ -451,13 +451,13 @@ class CastSightJourneyTests(_LookCase):
         )
         # Nothing was cast or charged while the question stands.
         self.assertEqual(CharacterAnima.objects.get(character=sheet).current, 20)
-        self.assertEqual(self.look_on_the_web()["character_look"]["aura"], "")
+        self.assertEqual(self.look_on_the_web()["character_look"]["aura"], None)
 
         accepted = self.study_with(choice["technique_id"], confirm_soulfray_risk=True)
 
         self.assertIn(RESOLVES_LINE, accepted.message)
         self.assertTrue(accepted.data["sight_applied"])
-        self.assertEqual(self.look_on_the_web()["character_look"]["aura"], AURA)
+        self.assertEqual(self.look_on_the_web()["character_look"]["aura"]["words"], AURA)
         # The accepted cast is not left waiting to be cast a second time. The anti-spam
         # memory is cleared first, so a cast still waiting would resolve here.
         pending_actions._LAST_ACTED.clear()
