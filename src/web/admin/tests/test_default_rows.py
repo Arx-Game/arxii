@@ -215,7 +215,7 @@ PANEL = "admin_ops_required_content"
 #: dropped by accident shows here. The fills are the columns the scenario leaves blank, the
 #: links are the feelings on the conditions it holds, and the changed values are the colors
 #: and affinity numbers it leaves as the game made them.
-ROWS_MADE = 474
+ROWS_MADE = 540
 COLUMNS_FILLED = 9
 LINKS_ADDED = 10
 VALUES_CHANGED = 9
@@ -807,6 +807,7 @@ class TheSettingsElevenFeaturesStillLacked(BeforeAnyPress):
             target_property=PropertyFactory(name="elevated"),
         )
         DistinctionCategoryFactory(slug="physical", name="Physical")
+        SocialConsentCategoryFactory(key="antagonism", name="All Antagonism")
         general = SocialConsentCategoryFactory(key="general", name="General")
         for key, name in (("intimidate", "Intimidate"), ("flirt", "Flirt")):
             ActionTemplateFactory(
