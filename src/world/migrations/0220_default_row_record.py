@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0218_beginnings_allowed_base_species_and_more"),
+        ("arxii", "0219_offer_lines_holding_a_copy_of_the_card_name_blanked"),
     ]
 
     operations = [
