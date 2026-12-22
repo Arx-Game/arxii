@@ -7616,7 +7616,8 @@ The spectacle lines that follow a concealed cast reach `audience.full` alone (#5
   `None` for the whole room, else those who noticed. `announce_fired_perks` asks it, so a vow's
   line about the caster, as subject or holder or named in the text, reaches only them.
 - **A guard by technique.** Its lines take `action.cast_notice.audience`. Those who missed the
-  guardian read that the blow turned aside, or that it slammed into its new target.
+  guardian read that the blow turned aside, or that it slammed into its new target. A guard that
+  fails, or that she pays for with her soul, takes `attributed_only(...)`: they read nothing.
 - **A ward that goes off later.** `audience_of_standing_effect(instance)` finds the row of the
   cast that laid the condition and reads who noticed from it, with no second roll and no new
   column. A reader who has left the bearer's room is not told. It limits the reactive moment
@@ -7625,8 +7626,8 @@ The spectacle lines that follow a concealed cast reach `audience.full` alone (#5
 - **The clash panel.** `ClashStateSerializer.contributors` names whoever the scene log names:
   what a viewer may not read there is merged into one row called "Someone" with no
   `participant_id`.
-- **No stored row (an ephemeral fight).** Only the caster reads a later line. In the clash panel
-  the scene's GM and staff see the name too.
+- **No stored row (an ephemeral fight, or a condition a passive technique laid).** Only the caster
+  reads a later line. In the clash panel the scene's GM and staff see the name too.
 
 A new line that can name the caster of a technique must ask one of these before it goes to a
 room. Each observer's noticing roll is
