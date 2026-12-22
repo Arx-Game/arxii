@@ -30,14 +30,16 @@ from world.checks.test_helpers import force_check_outcome
 from world.classes.factories import PathFactory
 from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.services import has_condition
+from world.magic.constants import GiftKind
 from world.magic.factories import (
     CharacterResonanceFactory,
+    GiftFactory,
+    GiftUnlockFactory,
     ResonanceFactory,
     TechniqueStyleFactory,
     ensure_conversion_pairs,
 )
 from world.magic.models import PendingAlteration
-from world.magic.services.alterations import enforce_advancement_gate
 from world.magic.services.anima import get_character_anima_ritual
 from world.missions.constants import ExternalAct, OptionKind, OptionSource
 from world.missions.factories import (
@@ -51,7 +53,10 @@ from world.npc_services.constants import OfferKind
 from world.npc_services.factories import NPCRoleFactory, NPCServiceOfferFactory
 from world.npc_services.functionaries import place_functionary
 from world.npc_services.models import AnimaRitualOfferDetails, NPCStanding
-from world.progression.factories import CharacterPathHistoryFactory
+from world.progression.factories import (
+    CharacterPathHistoryFactory,
+    ExperiencePointsDataFactory,
+)
 from world.roster.factories import RosterFactory
 from world.roster.models.choices import RosterType
 from world.skills.factories import MagicSkillFactory, SkillFactory
@@ -254,7 +259,13 @@ class LearningFromTheTeacher(_TheTeacherIsPlaced):
             "hold back advancement.",
             self.notices(self.wren),
         )
-        enforce_advancement_gate(self.wren.sheet_data)
+        unlock = GiftUnlockFactory(gift=GiftFactory(name="Sight", kind=GiftKind.MINOR), xp_cost=25)
+        ExperiencePointsDataFactory(
+            account=self.account_of(self.wren), total_earned=30, total_spent=0
+        )
+        self.assertIn(
+            "Unlocked Sight for 25 XP.", self.telnet(self.wren, f"learn gift {unlock.pk}")
+        )
 
     def test_a_critical_success_gives_what_staff_wrote_for_it(self) -> None:
         steady = ConditionTemplateFactory(name="Steady Hands")
