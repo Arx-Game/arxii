@@ -1,18 +1,20 @@
-"""Fuzz: a roll at long odds kindles a moment that only rises (#5614).
+"""Fuzz: a clear moment kindles a resonance, and a later one only raises it (#5614, #5618).
 
-The owner's rulings, from the issue:
+The owner's rulings, from the issues:
 
-    4. A kindling lasts the whole scene, as a GM's kindling does. "I think duration should be
-    identical for everyone. It just might intensify"
+    #5614 ruling 4. A kindling lasts the whole scene, as a GM's kindling does. "I think
+    duration should be identical for everyone. It just might intensify"
 
-    12. A roll at long odds is a "Moment" source. The stronger of the reads counts and they do
-    not add to each other.
+    #5614 ruling 12. A roll at long odds is a "Moment" source. The stronger of the reads counts
+    and they do not add to each other.
 
-Over any run of rolls in one scene, the character keeps ONE moment kindling for the
-resonance. Its strength never goes down and equals the strongest strength any roll gave. A roll
-at or under the long-odds row's percent gives the higher of the row's strength and the table's
-strength for its result (the row's strength alone when the table has no row for it); a roll
-above it kindles nothing.
+Over any run of moments in one scene, the character keeps ONE moment kindling for the
+resonance. Its strength never goes down and equals the strongest strength any moment gave, and
+it names the row of the first moment that reached that strength, which is where the player's
+reason is read from (#5618). A moment gives the higher of its row's strength and the table's
+strength for the roll's result (the row's strength alone when the table has no row for it). A
+moment whose row sets a percent counts only for a chance at or under it. With no active scene
+and no fight, a moment writes nothing.
 """
 
 from __future__ import annotations
@@ -24,7 +26,7 @@ from hypothesis.extra.django import TestCase as HypothesisTestCase
 from evennia_extensions.factories import RoomProfileFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
-from world.covenants.perks.constants import Situation
+from world.covenants.perks.constants import MOMENT_SITUATIONS, Situation
 from world.magic.constants import KindlingSource
 from world.magic.factories import (
     CharacterResonanceFactory,
@@ -34,33 +36,39 @@ from world.magic.factories import (
     ResonanceFactory,
     ensure_canonical_affinities,
 )
-from world.magic.models import Kindling
-from world.magic.services.kindling import kindle_long_odds
+from world.magic.models import Kindling, KindlingSituation
+from world.magic.services.kindling_moments import kindle_situation
 from world.scenes.factories import SceneFactory
 from world.traits.factories import CheckOutcomeFactory
 from world.traits.models import CheckOutcome
 
 LONG_ODDS_PERCENT = 40
-LONG_ODDS_STRENGTH = 2
 #: The success levels of the roll results; the table has a row for each but the first two.
 LEVELS = (-2, -1, 1, 2)
 #: What the table gives for the results that have a row (success level to strength).
 TABLE = {1: 2, 2: 4}
+#: The two moments that reach the resonance; only the first one's row sets a percent.
+MOMENTS = (Situation.ROLL_AT_LONG_ODDS, Situation.WEAKNESS_FOUND)
 
-#: One step: a roll the game reads, as (success level, chance of success in percent).
-odds = st.tuples(st.sampled_from(LEVELS), st.integers(1, 100))
-steps = st.lists(odds, min_size=1, max_size=12)
+#: One step: (which moment, its row's strength, the result level, the chance in percent).
+moment = st.tuples(
+    st.sampled_from(MOMENTS),
+    st.integers(1, 4),
+    st.sampled_from(LEVELS),
+    st.integers(1, 100),
+)
+steps = st.lists(moment, min_size=1, max_size=12)
 
 
-def _given(level: int, chance: int) -> int | None:
-    """The strength this roll gives by the rule, or None when it kindles nothing."""
-    if chance > LONG_ODDS_PERCENT:
+def _given(situation: str, strength: int, level: int, chance: int) -> int | None:
+    """The strength this moment gives by the rule, or None when it kindles nothing."""
+    if situation == Situation.ROLL_AT_LONG_ODDS and chance > LONG_ODDS_PERCENT:
         return None
-    return max(LONG_ODDS_STRENGTH, TABLE.get(level) or 0)
+    return max(strength, TABLE.get(level) or 0)
 
 
 class MomentKindlingOnlyRises(HypothesisTestCase):
-    """One scene, one resonance in her aura, one long-odds row, a table with two rows."""
+    """One resonance in her aura, two moment rows, a table with two rows."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -69,16 +77,27 @@ class MomentKindlingOnlyRises(HypothesisTestCase):
             KindledStrengthTierFactory(rank=rank)
         resonance = ResonanceFactory(name="Moment Fortitude", affinity=primal)
         sheet = CharacterSheetFactory()
-        CharacterResonanceFactory(character_sheet=sheet, resonance=resonance)
         room = RoomProfileFactory()
         sheet.character.location = room.objectdb
         SceneFactory(location=room)
-        KindlingSituationFactory(
-            resonance=resonance,
-            situation=Situation.ROLL_AT_LONG_ODDS,
-            threshold_percent=LONG_ODDS_PERCENT,
-            strength=LONG_ODDS_STRENGTH,
-        )
+        # One character in a room with no scene, and one who is nowhere.
+        unstaged = CharacterSheetFactory()
+        unstaged.character.location = RoomProfileFactory().objectdb
+        nowhere = CharacterSheetFactory()
+        nowhere.character.location = None
+        for holder in (sheet, unstaged, nowhere):
+            CharacterResonanceFactory(character_sheet=holder, resonance=resonance)
+        cls.row_ids = {
+            situation: KindlingSituationFactory(
+                resonance=resonance,
+                situation=situation,
+                threshold_percent=(
+                    LONG_ODDS_PERCENT if situation == Situation.ROLL_AT_LONG_ODDS else None
+                ),
+                strength=1,
+            ).pk
+            for situation in MOMENTS
+        }
         cls.outcome_ids = {}
         for level in LEVELS:
             outcome = CheckOutcomeFactory(name=f"Moment result {level}", success_level=level)
@@ -86,29 +105,53 @@ class MomentKindlingOnlyRises(HypothesisTestCase):
             if level in TABLE:
                 RallyKindlingStrengthFactory(outcome_tier=outcome, strength=TABLE[level])
         cls.sheet_id = sheet.pk
+        cls.unscoped_ids = (unstaged.pk, nowhere.pk)
         cls.resonance_id = resonance.pk
         flush_cache()
 
+    def _moments(self, sheet_id: int) -> list[tuple[int, int | None]]:
+        return list(
+            Kindling.objects.filter(
+                character_sheet_id=sheet_id,
+                resonance_id=self.resonance_id,
+                source=KindlingSource.MOMENT,
+            ).values_list("strength", "situation_row_id")
+        )
+
+    def _happen(self, sheet: CharacterSheet, step: tuple[str, int, int, int]) -> None:
+        situation, strength, level, chance = step
+        row = KindlingSituation.objects.get(pk=self.row_ids[situation])
+        row.strength = strength
+        row.save()
+        kindle_situation(
+            [sheet],
+            situation,
+            outcome=CheckOutcome.objects.get(pk=self.outcome_ids[level]),
+            chance_percent=float(chance),
+        )
+
     @settings(max_examples=40, deadline=None)
     @given(steps)
-    def test_the_strength_never_drops_and_is_the_strongest_step(self, run) -> None:
+    def test_the_strongest_moment_so_far_gives_the_strength_and_the_reason(self, run) -> None:
         flush_cache()
         sheet = CharacterSheet.objects.get(pk=self.sheet_id)
-        strongest: int | None = None
-        for level, chance in run:
-            outcome = CheckOutcome.objects.get(pk=self.outcome_ids[level])
-            kindle_long_odds(sheet, float(chance), outcome)
-            given = _given(level, chance)
-            if given is not None:
-                strongest = given if strongest is None else max(strongest, given)
-            rows = list(
-                Kindling.objects.filter(
-                    character_sheet_id=self.sheet_id,
-                    resonance_id=self.resonance_id,
-                    source=KindlingSource.MOMENT,
-                ).values_list("strength", flat=True)
-            )
-            if strongest is None:
-                self.assertEqual(rows, [])
-                continue
-            self.assertEqual(rows, [strongest])
+        strongest: tuple[int, int] | None = None
+        for step in run:
+            self._happen(sheet, step)
+            given_strength = _given(*step)
+            if given_strength is not None and (strongest is None or given_strength > strongest[0]):
+                strongest = (given_strength, self.row_ids[step[0]])
+            self.assertEqual(self._moments(self.sheet_id), [strongest] if strongest else [])
+
+    @settings(max_examples=20, deadline=None)
+    @given(st.lists(st.tuples(st.sampled_from(sorted(MOMENT_SITUATIONS)), steps), max_size=3))
+    def test_with_no_scene_and_no_fight_nothing_is_written(self, run) -> None:
+        flush_cache()
+        sheets = [CharacterSheet.objects.get(pk=pk) for pk in self.unscoped_ids]
+        for situation, moments in run:
+            kindle_situation(sheets, situation, chance_percent=1.0)
+            for sheet in sheets:
+                for step in moments:
+                    self._happen(sheet, step)
+        for sheet in sheets:
+            self.assertEqual(self._moments(sheet.pk), [])

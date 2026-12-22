@@ -1,9 +1,9 @@
 """Kindled resonances (#5124): which of a character's resonances the situation kindles now.
 
 A resonance is *kindled* while a situation authored on it (a ``KindlingSituation`` row on the
-resonance, or on its affinity) holds, or while a Rally, a GM or a roll at long odds has named
-it for this fight or scene (a live ``Kindling``; a roll's moment, #5614, is written by
-``kindle_long_odds``). Everything is computed on demand and
+resonance, or on its affinity) holds, or while a Rally, a GM or a clear moment has named
+it for this fight or scene (a live ``Kindling``; a moment, #5614, is written by
+``world.magic.services.kindling_moments``). Everything else is computed on demand and
 never stored, the way vow perk situations are. Code compares only a strength's ``rank``; the
 word players read is the ``KindledStrengthTier.name`` staff wrote.
 
@@ -29,7 +29,7 @@ this act feed it"; the finders read it where the spec's "act that earns it" colu
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, cast
 
@@ -888,12 +888,8 @@ def _live_kindlings(sheet: CharacterSheet) -> list[Kindling]:
     return list(
         Kindling.objects.filter(character_sheet=sheet)
         .filter(live)
-        .select_related("kindled_by", "resonance")
+        .select_related("kindled_by", "resonance", "situation_row")
     )
-
-
-#: What a player reads for a moment a roll at long odds kindled, when no row has text.
-LONG_ODDS_REASON = "A roll at long odds"
 
 
 def _live_reason(kindling: Kindling, viewer: CharacterSheet) -> str:
@@ -902,11 +898,11 @@ def _live_reason(kindling: Kindling, viewer: CharacterSheet) -> str:
         name = shown_names(viewer, [by_id]).get(by_id) if by_id is not None else None
         return f"{name} rallied you" if name else "An ally rallied you"
     if kindling.source == KindlingSource.MOMENT:
-        # No query: the long-odds rows are a list cached on the resonance.
-        for row in kindling.resonance.cached_long_odds_rows:
-            if row.reason_text:
-                return row.reason_text
-        return LONG_ODDS_REASON
+        # The row is null for a kindling older than the column, or one staff deleted.
+        row = kindling.situation_row
+        if row is None:
+            return "A clear moment"
+        return row.reason_text or row.get_situation_display()
     return "The GM has kindled it"
 
 
@@ -1429,139 +1425,6 @@ def kindle_by_gm(
         source=KindlingSource.GM,
         scene=scene,
         kindled_by=gm,
-    )
-
-
-def _active_encounter_id(sheet: CharacterSheet) -> int | None:
-    """The id of the open fight the sheet is an active fighter in, or None."""
-    from world.combat.constants import ParticipantStatus  # noqa: PLC0415
-    from world.combat.models import CombatParticipant  # noqa: PLC0415
-
-    return (
-        CombatParticipant.objects.filter(
-            character_sheet=sheet,
-            status=ParticipantStatus.ACTIVE,
-            encounter__completed_at__isnull=True,
-        )
-        .order_by("-encounter_id")
-        .values_list("encounter_id", flat=True)
-        .first()
-    )
-
-
-def _moment_scope(sheet: CharacterSheet) -> tuple[Scene | None, int | None] | None:
-    """Where a moment kindling lives: the active scene of her location, else her open fight.
-
-    Returns (scene, None) or (None, encounter id), or None when she is in neither.
-    """
-    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
-
-    character = sheet.character
-    scene = get_active_scene(character.location) if character is not None else None
-    if scene is not None:
-        return scene, None
-    encounter_id = _active_encounter_id(sheet)
-    return (None, encounter_id) if encounter_id is not None else None
-
-
-def _raise_moment(row: Kindling, wanted: int) -> None:
-    """Raise a stored moment to ``wanted`` when that is higher; it is never lowered."""
-    if wanted > row.strength:
-        row.strength = wanted
-        row.save(update_fields=["strength"])
-
-
-def kindle_moments(
-    sheet: CharacterSheet,
-    strengths: Mapping[Resonance, int | None],
-) -> list[Kindling]:
-    """Kindle each resonance on the character as a moment (#5614): the one writer of the rows.
-
-    ``strengths`` gives each resonance the strength asked for, or None for the lowest. The
-    kindlings live where the character is: the active scene of her location, else her open
-    fight. With neither, or with no strength tier written at all, nothing is written and the
-    list is empty. One row of source ``MOMENT`` is kept per character, resonance and scope. It
-    is made at the larger of the lowest written rank and the strength asked for, and a later
-    call raises it when that strength is higher and never lowers it.
-
-    The scope and the rows already there are read once, whatever the number of resonances.
-    """
-    if not strengths:
-        return []
-    lowest = KindledStrengthTier.objects.order_by("rank").values_list("rank", flat=True).first()
-    scope = _moment_scope(sheet) if lowest is not None else None
-    if lowest is None or scope is None:
-        return []
-    scene, encounter_id = scope
-    existing = {
-        row.resonance_id: row
-        for row in Kindling.objects.filter(
-            character_sheet=sheet,
-            resonance__in=list(strengths),
-            source=KindlingSource.MOMENT,
-            scene=scene,
-            encounter_id=encounter_id,
-        )
-    }
-    kindled: list[Kindling] = []
-    for resonance, strength in strengths.items():
-        wanted = max(lowest, strength or lowest)
-        row = existing.get(resonance.pk)
-        if row is None:
-            row = Kindling.objects.create(
-                character_sheet=sheet,
-                resonance=resonance,
-                strength=wanted,
-                source=KindlingSource.MOMENT,
-                scene=scene,
-                encounter_id=encounter_id,
-            )
-        else:
-            _raise_moment(row, wanted)
-        kindled.append(row)
-    return kindled
-
-
-def _moment_table_strength(outcome: CheckOutcome | None) -> int | None:
-    """What a roll's result gives in the Rally strength table, or None when it has no row.
-
-    A result with no row of its own gives None, so it kindles at the lowest rank: the tier
-    rule (``nearest_tier_row``) reads a lower row only for a tier above Critical Success.
-    """
-    if outcome is None:
-        return None
-    row = nearest_tier_row(RallyKindlingStrength.objects.all(), outcome)
-    return row.strength if row is not None else None
-
-
-def kindle_long_odds(
-    sheet: CharacterSheet, chance_percent: float, outcome: CheckOutcome | None
-) -> list[Kindling]:
-    """Kindle the resonances a roll at long odds reaches (#5614).
-
-    ``chance_percent`` is the roll's chance of success, 0 to 100. For each resonance in her
-    aura, the active long-odds rows that reach it and whose ``threshold_percent`` is at or
-    above the chance count. When any do, the resonance is kindled at the higher of the
-    strongest such row's ``strength`` and what the result gives in the Rally table. No query
-    runs when no row reaches any resonance, and the reads do not grow with the number of
-    resonances reached.
-    """
-    reached: dict[Resonance, int] = {}
-    for held in sheet.cached_resonances:
-        resonance = held.resonance
-        strengths = [
-            row.strength or 0
-            for row in resonance.cached_long_odds_rows
-            if row.threshold_percent is not None and row.threshold_percent >= chance_percent
-        ]
-        if strengths:
-            reached[resonance] = max(strengths)
-    if not reached:
-        return []
-    table_strength = _moment_table_strength(outcome) or 0
-    return kindle_moments(
-        sheet,
-        {resonance: max(strength, table_strength) for resonance, strength in reached.items()},
     )
 
 

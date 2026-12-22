@@ -47,6 +47,21 @@ class KindlingAct:
 
 
 @dataclass(frozen=True)
+class MomentChange:
+    """What one moment changed on one stored kindling, so it can be taken back (#5618).
+
+    ``strength_before`` is None when the moment made the row. The row ids are of the
+    ``KindlingSituation`` the kindling named before and after.
+    """
+
+    kindling_id: int
+    strength_before: int | None
+    row_before_id: int | None
+    strength_after: int
+    row_after_id: int | None
+
+
+@dataclass(frozen=True)
 class KindlingEvidence:
     """One thing that made a situation hold, with what a strength comes from.
 

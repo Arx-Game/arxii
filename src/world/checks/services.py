@@ -275,10 +275,16 @@ def _kindle_long_odds(character: "ObjectDB", result: "CheckResult") -> None:
     if sheet is None:
         return
 
-    from world.magic.services.kindling import kindle_long_odds  # noqa: PLC0415
+    from world.covenants.perks.constants import Situation  # noqa: PLC0415
+    from world.magic.services.kindling_moments import kindle_situation  # noqa: PLC0415
 
     chance_percent = standing.slid.at_least(SUCCESS_TIER_MIN_LEVEL) * 100
-    kindle_long_odds(sheet, chance_percent, result.outcome)
+    kindle_situation(
+        [sheet],
+        Situation.ROLL_AT_LONG_ODDS,
+        chance_percent=chance_percent,
+        outcome=result.outcome,
+    )
 
 
 def _record_legend_contribution(

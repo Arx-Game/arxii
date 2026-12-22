@@ -350,22 +350,22 @@ class Resonance(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         return list(self.properties.all())
 
     @PrunedCachedProperty
-    def cached_long_odds_rows(self) -> list:
-        """The active "roll at long odds" kindling rows that reach this resonance (#5614).
+    def cached_moment_rows(self) -> list:
+        """The active kindling rows of the clear moments that reach this resonance (#5614).
 
-        Rows that name it and rows that cover its affinity, in the rows' own order. A
-        ``KindlingSituation`` save or delete pops the list, so a roll reads it with no query
-        once it is warm.
+        Rows that name it and rows that cover its affinity, in the rows' own order, for every
+        situation in ``MOMENT_SITUATIONS``. A ``KindlingSituation`` save or delete pops the
+        list, so a moment reads it with no query once it is warm.
         """
         from django.db.models import Q  # noqa: PLC0415
 
-        from world.covenants.perks.constants import Situation  # noqa: PLC0415
+        from world.covenants.perks.constants import MOMENT_SITUATIONS  # noqa: PLC0415
         from world.magic.models.kindling import KindlingSituation  # noqa: PLC0415
 
         return list(
             KindlingSituation.objects.filter(
                 Q(resonance_id=self.pk) | Q(for_affinity_id=self.affinity_id),
-                situation=Situation.ROLL_AT_LONG_ODDS,
+                situation__in=MOMENT_SITUATIONS,
                 is_active=True,
             )
         )
