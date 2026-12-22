@@ -72,6 +72,7 @@ const EXTERNAL_ACTS = [
   { value: 'technique_cast', label: 'Technique Cast' },
   { value: 'thread_woven', label: 'Thread Woven' },
   { value: 'covenant_sworn', label: 'Covenant Sworn' },
+  { value: 'anima_ritual_learned', label: 'Anima Ritual Learned' },
 ] as const;
 const RISK_LEVELS = ['low', 'moderate', 'high', 'extreme', 'lethal'] as const;
 

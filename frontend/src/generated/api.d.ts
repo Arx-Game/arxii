@@ -14716,12 +14716,14 @@ export interface paths {
      *     GET  /api/magic/anima-ritual/resonances/?character_sheet_id=<id>
      *         The Primal and the Celestial or Abyssal resonances she holds, the picks the ritual
      *         carries, whether they are locked, and what attuning costs. With no ritual yet the picks
-     *         are empty, so the create dialog can offer what she holds (#5210).
+     *         are empty, so the create dialog can offer what she holds (#5210). ``teacher`` names the
+     *         NPC and room she must go to for her first ritual, or is null (#5603).
      *     POST /api/magic/anima-ritual/define/  {character_sheet_id, name, description, stat_id,
      *         skill_id, primal_resonance_id?, outward_resonance_id?}
-     *         Creates her first anima ritual for free, through ``define_anima_ritual`` (#5210).
-     *         Replies 201 ``{id, name}``; a refusal is a 400 ``{detail}``, and a character she does
-     *         not play is a 404.
+     *         Creates her first anima ritual for free, through ``create_first_ritual`` (#5210,
+     *         #5603). When an NPC teaches it she must stand in the NPC's room, and a roll follows.
+     *         Replies 201 ``{id, name, message}``; a refusal is a 400 ``{detail}``, and a character
+     *         she does not play is a 404.
      *     POST /api/magic/anima-ritual/set-up/  {character_sheet_id, primal_resonance_id,
      *         outward_resonance_id}
      *         Writes both picks for free, once. A refusal is a 400 ``{detail}``.
@@ -14762,12 +14764,14 @@ export interface paths {
      *     GET  /api/magic/anima-ritual/resonances/?character_sheet_id=<id>
      *         The Primal and the Celestial or Abyssal resonances she holds, the picks the ritual
      *         carries, whether they are locked, and what attuning costs. With no ritual yet the picks
-     *         are empty, so the create dialog can offer what she holds (#5210).
+     *         are empty, so the create dialog can offer what she holds (#5210). ``teacher`` names the
+     *         NPC and room she must go to for her first ritual, or is null (#5603).
      *     POST /api/magic/anima-ritual/define/  {character_sheet_id, name, description, stat_id,
      *         skill_id, primal_resonance_id?, outward_resonance_id?}
-     *         Creates her first anima ritual for free, through ``define_anima_ritual`` (#5210).
-     *         Replies 201 ``{id, name}``; a refusal is a 400 ``{detail}``, and a character she does
-     *         not play is a 404.
+     *         Creates her first anima ritual for free, through ``create_first_ritual`` (#5210,
+     *         #5603). When an NPC teaches it she must stand in the NPC's room, and a roll follows.
+     *         Replies 201 ``{id, name, message}``; a refusal is a 400 ``{detail}``, and a character
+     *         she does not play is a 404.
      *     POST /api/magic/anima-ritual/set-up/  {character_sheet_id, primal_resonance_id,
      *         outward_resonance_id}
      *         Writes both picks for free, once. A refusal is a 400 ``{detail}``.
@@ -30299,7 +30303,8 @@ export interface components {
      *
      *     Built over an ``AnimaRitualChoices``. ``primal`` and ``outward`` list the resonances the
      *     character holds that each slot may take; ``primal_pick`` and ``outward_pick`` are what the
-     *     ritual carries (null when unset); ``locked`` is true once either is set.
+     *     ritual carries (null when unset); ``locked`` is true once either is set. ``teacher`` is the
+     *     NPC the character must go to for a first ritual, null when the sheet can make it (#5603).
      */
     AnimaRitualChoices: {
       readonly primal: components['schemas']['AnimaRitualResonance'][];
@@ -30307,6 +30312,7 @@ export interface components {
       readonly primal_pick: components['schemas']['AnimaRitualResonance'] | null;
       readonly outward_pick: components['schemas']['AnimaRitualResonance'] | null;
       readonly locked: boolean;
+      readonly teacher: components['schemas']['AnimaRitualTeacher'] | null;
       readonly attunement: components['schemas']['AnimaRitualAttunement'];
     };
     /**
@@ -30326,10 +30332,16 @@ export interface components {
       primal_resonance_id?: number | null;
       outward_resonance_id?: number | null;
     };
-    /** @description Reply to POST /api/magic/anima-ritual/define/: the new ritual's id and name (#5210). */
+    /**
+     * @description Reply to POST /api/magic/anima-ritual/define/: the new ritual's id and name (#5210).
+     *
+     *     ``message`` is the line of the roll an NPC's lesson makes (#5603). It is empty when nothing
+     *     was rolled, and when a scene or a fight already showed the line.
+     */
     AnimaRitualDefined: {
       id: number;
       name: string;
+      message: string;
     };
     /**
      * @description A ritual that reached for the requester's character and waits for their answer.
@@ -30362,6 +30374,11 @@ export interface components {
       character_sheet_id: number;
       primal_resonance_id?: number | null;
       outward_resonance_id?: number | null;
+    };
+    /** @description Who teaches a first anima ritual, and the room they stand in (#5603). */
+    AnimaRitualTeacher: {
+      readonly name: string;
+      readonly room: string;
     };
     /** @description ``{loan_id, accept}``. */
     AnswerRequest: {
@@ -41542,6 +41559,7 @@ export interface components {
        *     * `technique_cast` - Technique Cast
        *     * `thread_woven` - Thread Woven
        *     * `covenant_sworn` - Covenant Sworn
+       *     * `anima_ritual_learned` - Anima Ritual Learned
        */
       required_act?: components['schemas']['RequiredActEnum'] | components['schemas']['BlankEnum'];
     };
@@ -41677,6 +41695,7 @@ export interface components {
        *     * `technique_cast` - Technique Cast
        *     * `thread_woven` - Thread Woven
        *     * `covenant_sworn` - Covenant Sworn
+       *     * `anima_ritual_learned` - Anima Ritual Learned
        */
       required_act?: components['schemas']['RequiredActEnum'] | components['schemas']['BlankEnum'];
     };
@@ -42752,6 +42771,7 @@ export interface components {
        *     * `profile_recording` - Profile Recording
        *     * `clue_reveal` - Clue Reveal
        *     * `skill_course` - Skill Course
+       *     * `anima_ritual` - Anima Ritual
        */
       kind: components['schemas']['NPCServiceOfferKindEnum'];
       /** @description UI display text for the menu option. */
@@ -42777,7 +42797,7 @@ export interface components {
       cooldown?: string | null;
       /** @description Optional: if set, non-final actions roll `perform_check` against this check type and `check_difficulty_level`. Success → `rapport_delta_success`; failure → `rapport_delta_failure`. Final actions ignore this — the effect IS the payoff. */
       check_type?: number | null;
-      /** @description Target difficulty passed to `perform_check` when `check_type` is set. Meaningless when `check_type` is null. Authored as a level (0 = no difficulty): the roll meets that level's baseline. */
+      /** @description Target difficulty passed to `perform_check` when `check_type` is set. Meaningless when `check_type` is null, except on an Anima Ritual offer, which rolls the new ritual's own check at this level. Authored as a level (0 = no difficulty): the roll meets that level's baseline. */
       check_difficulty_level?: number;
     };
     /**
@@ -42801,6 +42821,7 @@ export interface components {
      *     * `profile_recording` - Profile Recording
      *     * `clue_reveal` - Clue Reveal
      *     * `skill_course` - Skill Course
+     *     * `anima_ritual` - Anima Ritual
      * @enum {string}
      */
     NPCServiceOfferKindEnum:
@@ -42823,7 +42844,8 @@ export interface components {
       | 'styling'
       | 'profile_recording'
       | 'clue_reveal'
-      | 'skill_course';
+      | 'skill_course'
+      | 'anima_ritual';
     NPCServiceOfferRequest: {
       role: number;
       /**
@@ -42849,6 +42871,7 @@ export interface components {
        *     * `profile_recording` - Profile Recording
        *     * `clue_reveal` - Clue Reveal
        *     * `skill_course` - Skill Course
+       *     * `anima_ritual` - Anima Ritual
        */
       kind: components['schemas']['NPCServiceOfferKindEnum'];
       /** @description UI display text for the menu option. */
@@ -42874,7 +42897,7 @@ export interface components {
       cooldown?: string | null;
       /** @description Optional: if set, non-final actions roll `perform_check` against this check type and `check_difficulty_level`. Success → `rapport_delta_success`; failure → `rapport_delta_failure`. Final actions ignore this — the effect IS the payoff. */
       check_type?: number | null;
-      /** @description Target difficulty passed to `perform_check` when `check_type` is set. Meaningless when `check_type` is null. Authored as a level (0 = no difficulty): the roll meets that level's baseline. */
+      /** @description Target difficulty passed to `perform_check` when `check_type` is set. Meaningless when `check_type` is null, except on an Anima Ritual offer, which rolls the new ritual's own check at this level. Authored as a level (0 = no difficulty): the roll meets that level's baseline. */
       check_difficulty_level?: number;
     };
     /**
@@ -49050,6 +49073,7 @@ export interface components {
        *     * `technique_cast` - Technique Cast
        *     * `thread_woven` - Thread Woven
        *     * `covenant_sworn` - Covenant Sworn
+       *     * `anima_ritual_learned` - Anima Ritual Learned
        */
       required_act?: components['schemas']['RequiredActEnum'] | components['schemas']['BlankEnum'];
     };
@@ -49286,6 +49310,7 @@ export interface components {
        *     * `profile_recording` - Profile Recording
        *     * `clue_reveal` - Clue Reveal
        *     * `skill_course` - Skill Course
+       *     * `anima_ritual` - Anima Ritual
        */
       kind?: components['schemas']['NPCServiceOfferKindEnum'];
       /** @description UI display text for the menu option. */
@@ -49311,7 +49336,7 @@ export interface components {
       cooldown?: string | null;
       /** @description Optional: if set, non-final actions roll `perform_check` against this check type and `check_difficulty_level`. Success → `rapport_delta_success`; failure → `rapport_delta_failure`. Final actions ignore this — the effect IS the payoff. */
       check_type?: number | null;
-      /** @description Target difficulty passed to `perform_check` when `check_type` is set. Meaningless when `check_type` is null. Authored as a level (0 = no difficulty): the roll meets that level's baseline. */
+      /** @description Target difficulty passed to `perform_check` when `check_type` is set. Meaningless when `check_type` is null, except on an Anima Ritual offer, which rolls the new ritual's own check at this level. Authored as a level (0 = no difficulty): the roll meets that level's baseline. */
       check_difficulty_level?: number;
     };
     /**
@@ -52845,9 +52870,10 @@ export interface components {
      * @description * `technique_cast` - Technique Cast
      *     * `thread_woven` - Thread Woven
      *     * `covenant_sworn` - Covenant Sworn
+     *     * `anima_ritual_learned` - Anima Ritual Learned
      * @enum {string}
      */
-    RequiredActEnum: 'technique_cast' | 'thread_woven' | 'covenant_sworn';
+    RequiredActEnum: 'technique_cast' | 'thread_woven' | 'covenant_sworn' | 'anima_ritual_learned';
     /**
      * @description * `unsatisfied` - Unsatisfied
      *     * `success` - Success

@@ -57,10 +57,15 @@ const EXTERNAL_ACTS = [
   { value: 'technique_cast', label: 'Technique Cast' },
   { value: 'thread_woven', label: 'Thread Woven' },
   { value: 'covenant_sworn', label: 'Covenant Sworn' },
+  { value: 'anima_ritual_learned', label: 'Anima Ritual Learned' },
 ] as const;
 type ExternalActValue = (typeof EXTERNAL_ACTS)[number]['value'];
 /** Acts already true when a run begins: the server allows them on the entry node only (#1035). */
-const DURABLE_ACTS: readonly ExternalActValue[] = ['thread_woven', 'covenant_sworn'];
+const DURABLE_ACTS: readonly ExternalActValue[] = [
+  'thread_woven',
+  'covenant_sworn',
+  'anima_ritual_learned',
+];
 
 function CheckTypeSelect({
   id,
