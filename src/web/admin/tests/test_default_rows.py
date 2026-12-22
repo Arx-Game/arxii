@@ -51,18 +51,25 @@ from web.admin.tuning import required_content as rc
 from world.achievements.models import StatDefinition
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import ModifierLane
+from world.checks.factories import CheckCategoryFactory, CheckTypeFactory, ConsequenceFactory
+from world.checks.models import Consequence
 from world.checks.modifier_models import ModifierTaper
 from world.classes.factories import PathFactory
 from world.classes.models import Path
-from world.combat.models import OpponentTierTemplate
-from world.conditions.constants import DurationType
+from world.combat.models import OpponentTierTemplate, SurgeTuning
+from world.conditions.constants import CompulsionWant, DurationType
 from world.conditions.factories import (
     ConditionCategoryFactory,
     ConditionStageFactory,
     ConditionTemplateFactory,
     DamageTypeFactory,
 )
-from world.conditions.models import CapabilityType, ConditionTemplate, DamageType
+from world.conditions.models import (
+    CapabilityType,
+    ConditionCheckModifier,
+    ConditionTemplate,
+    DamageType,
+)
 from world.contributors.models import CreditedContent
 from world.covenants.perks.constants import MOMENT_SITUATIONS, Situation
 from world.magic.constants import (
@@ -70,6 +77,7 @@ from world.magic.constants import (
     AFFINITY_CELESTIAL,
     AFFINITY_PRIMAL,
     GiftKind,
+    RitualExecutionKind,
 )
 from world.magic.factories import (
     AffinityFactory,
@@ -77,20 +85,26 @@ from world.magic.factories import (
     FuryConfigFactory,
     FuryDegreeShareFactory,
     GiftFactory,
+    IntensityTierFactory,
     KindledStrengthTierFactory,
     KindlingSituationFactory,
     ResonanceChargeStepFactory,
     ResonanceFactory,
+    RitualFactory,
     SubstanceFactory,
 )
 from world.magic.models import (
     Affinity,
     AuraPowerConfig,
     CorruptionConfig,
+    DriftConfig,
+    DriftCorrectionConfig,
+    DriftCorrectionOutcomeShare,
     FuryConfig,
     FuryDegreeShare,
     FuryTier,
     Gift,
+    IntensityTier,
     KindledDeedAward,
     KindledStrengthTier,
     Kindling,
@@ -100,11 +114,15 @@ from world.magic.models import (
     Resonance,
     ResonanceChargeStep,
     ResonanceCheckAward,
+    Ritual,
+    RitualComponentRequirement,
     SineatingOutcomeAward,
     Substance,
     SubstanceRelation,
 )
+from world.magic.services.drift_correction import SETTLING_RITE_SERVICE_PATH
 from world.magic.services.kindling_moments import kindle_situation
+from world.magic.services.thread_resonance import thread_resonance_ritual
 from world.mechanics.constants import STAT_CATEGORY_NAME
 from world.mechanics.factories import (
     ModifierCategoryFactory,
@@ -171,7 +189,7 @@ PANEL = "admin_ops_required_content"
 #: dropped by accident shows here. The fills are the columns the scenario leaves blank, the
 #: links are the feelings on the conditions it holds, and the changed values are the colors
 #: and affinity numbers it leaves as the game made them.
-ROWS_MADE = 460
+ROWS_MADE = 471
 COLUMNS_FILLED = 9
 LINKS_ADDED = 10
 VALUES_CHANGED = 9
@@ -241,9 +259,14 @@ def different_value(model: type[models.Model], column: str, value: object) -> ob
 
 
 #: Columns the database or the model's manager reads to find the row, so an edit to another
-#: value would not save (the check constraints of a Gift and an enhancement) or would hide the
-#: row (a skill's type).
-NOT_EDITED = {(Gift, "kind"), (Skill, "trait_type"), (ActionEnhancement, "source_type")}
+#: value would not save (the check constraints of a Gift, an enhancement and a ritual) or would
+#: hide the row (a skill's type).
+NOT_EDITED = {
+    (Gift, "kind"),
+    (Skill, "trait_type"),
+    (ActionEnhancement, "source_type"),
+    (Ritual, "execution_kind"),
+}
 
 
 class BeforeAnyPress(TestCase):
@@ -557,6 +580,142 @@ class TheListedValuesOfRowsTheGameMade(BeforeAnyPress):
         )
 
 
+class TheSettingsBuiltFeaturesLacked(BeforeAnyPress):
+    """#5660's tables: what surges, Berserk, an unsettled aura and the two rites still needed.
+
+    The scenario adds the checks and categories production holds, a Berserk in the category
+    production has it in, the flee results on the leftover tiers, and the two intensity tiers
+    that cost control.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        for name, category in (
+            ("Rally", "Social"),
+            ("Composure", "Social"),
+            ("Parley", "Social"),
+            ("Willpower", "Mental"),
+            ("Concentration", "Mental"),
+            ("flee", "Combat"),
+            ("Technique Cast", "Magic"),
+        ):
+            CheckTypeFactory(name=name, category=CheckCategoryFactory(name=category))
+        CheckCategoryFactory(name="Species")
+        ConditionCategoryFactory(name="Madness", alters_behavior=True)
+        berserk = ConditionTemplate.objects.get(name="Berserk")
+        berserk.category = ConditionCategoryFactory(name="Emotional")
+        berserk.save()
+        for name, threshold, control in (("Minor", 5, 0), ("Moderate", 10, -2), ("Major", 15, -4)):
+            IntensityTierFactory(name=name, threshold=threshold, control_modifier=control)
+        for label, leftover, level in (
+            ("Winded escape", "flee_partial", -1),
+            ("Cornered", "flee_failure", -2),
+            ("Stumbled badly", "flee_botch", -3),
+        ):
+            ConsequenceFactory(
+                label=label,
+                outcome_tier=CheckOutcomeFactory(name=leftover, success_level=level),
+            )
+
+    def test_one_press_gives_each_the_values_the_issue_lists(self) -> None:
+        self.press(follow=True)
+
+        surges = {
+            tuning.trigger_kind: (
+                tuning.check_type.name,
+                tuning.potency_base,
+                [
+                    (band.intensity, band.control_change)
+                    for band in tuning.bands.order_by("outcome__success_level")
+                ],
+            )
+            for tuning in SurgeTuning.objects.all()
+        }
+        self.assertEqual(
+            surges,
+            {
+                "rallied": ("Rally", 0, [(0, 0), (0, 0), (1, 0), (3, 0), (5, 0)]),
+                "taunt_received": ("Composure", 0, [(1, -3), (1, -2), (2, -1), (3, 0), (5, 0)]),
+                "ally_hurt": ("Willpower", 18, [(1, -3), (1, -2), (2, -1), (4, 0), (6, 0)]),
+                "dug_deep": ("Willpower", 18, [(0, -2), (0, -1), (2, 0), (4, 0), (6, 0)]),
+            },
+        )
+        berserk = ConditionTemplate.objects.get(name="Berserk")
+        self.assertEqual(berserk.category.name, "Madness")
+        self.assertEqual(
+            (berserk.compulsion.wants, berserk.compulsion.check_type.name),
+            (CompulsionWant.ATTACK_OPPONENT, "Resist compulsion"),
+        )
+        self.assertEqual(berserk.compulsion.bands.count(), 5)
+        self.assertEqual(berserk.compulsion.forbidden.count(), 4)
+        self.assertEqual(
+            set(
+                ConditionCheckModifier.objects.filter(condition=berserk).values_list(
+                    "check_type__name", "modifier_value", "scales_with_severity"
+                )
+            ),
+            {("flee", -1, True), ("Parley", -1, True)},
+        )
+        drift = DriftConfig.objects.get()
+        self.assertEqual(drift.focus_check_type.name, "Concentration")
+        self.assertEqual(drift.conflict_condition.name, "Resonance Conflict")
+        self.assertEqual(drift.conflict_condition.default_duration_type, DurationType.SCENE)
+        settling = DriftCorrectionConfig.objects.get()
+        self.assertEqual(
+            (settling.rite.name, settling.check_type.name, settling.check_difficulty_level),
+            ("PLACEHOLDER settling rite", "Willpower", 1),
+        )
+        self.assertEqual(
+            list(
+                DriftCorrectionOutcomeShare.objects.order_by(
+                    "outcome_tier__success_level"
+                ).values_list("converted_share", flat=True)
+            ),
+            [Decimal(share) for share in ("0.00", "0.25", "0.50", "0.75", "1.00")],
+        )
+        self.assertEqual(thread_resonance_ritual().name, "PLACEHOLDER retuning rite")
+        self.assertEqual(
+            set(
+                RitualComponentRequirement.objects.values_list(
+                    "ritual__name", "matches_target_resonance", "quantity"
+                )
+            ),
+            {("PLACEHOLDER settling rite", True, 1), ("PLACEHOLDER retuning rite", True, 1)},
+        )
+        # The tier at 15 holds a value of staff's own, so it stays.
+        self.assertEqual(
+            list(IntensityTier.objects.values_list("threshold", "control_modifier")),
+            [(5, 0), (10, 0), (15, -4)],
+        )
+        self.assertEqual(
+            dict(
+                Consequence.objects.filter(
+                    label__in=["Winded escape", "Cornered", "Stumbled badly"]
+                ).values_list("label", "outcome_tier__name")
+            ),
+            {
+                "Winded escape": "Partial Success",
+                "Cornered": "Failure",
+                "Stumbled badly": "Critical Failure",
+            },
+        )
+
+    def test_a_rite_staff_already_made_gets_no_second_one(self) -> None:
+        theirs = RitualFactory(
+            name="Rite of the Still Water",
+            execution_kind=RitualExecutionKind.SERVICE,
+            service_function_path=SETTLING_RITE_SERVICE_PATH,
+            flow=None,
+        )
+
+        self.press(follow=True)
+
+        self.assertEqual(
+            Ritual.objects.get(service_function_path=SETTLING_RITE_SERVICE_PATH), theirs
+        )
+        self.assertEqual(DriftCorrectionConfig.objects.get().rite, theirs)
+
+
 class ARowThatExistsIsNeverWrittenTo(BeforeAnyPress):
     def test_a_tier_staff_set_at_another_level_keeps_its_level_and_gets_its_awards(self) -> None:
         listed_before = len(missing_default_rows())
@@ -745,7 +904,13 @@ class AfterThePress(AfterOnePress):
         )
         self.assertEqual(
             by_tier(FuryDegreeShare, "intensity_percent"),
-            {"Partial Success": 50, "Success": 100, "Critical Success": 150},
+            {
+                "Critical Failure": 0,
+                "Failure": 0,
+                "Partial Success": 50,
+                "Success": 100,
+                "Critical Success": 150,
+            },
         )
         self.assertEqual(
             by_tier(SineatingOutcomeAward, "earned_share"),

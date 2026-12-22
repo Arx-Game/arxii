@@ -15,7 +15,10 @@ GROUP_NOTES: dict[str, str] = {
     "Sineating": "A Sineater rolls to eat another character's corruption.",
     "Bonus rolls": "Every resonance gain and every thread pull rolls for a bonus.",
     "Weekly marks": "After the first 25 resonance from marks in a week, further marks pay less.",
-    "Strain": "A character who stokes a cast rolls Strain, and a poor roll reaches less of it.",
+    "Strain": (
+        "A character who stokes a cast rolls Strain, and a poor roll reaches less of it. Giving "
+        "in to Fury adds intensity for the control it costs."
+    ),
     "Holds": (
         "A charmed or calmed character may break free when the one holding them attacks, and "
         "Settle appears as a social action."
@@ -47,6 +50,27 @@ GROUP_NOTES: dict[str, str] = {
         "reads PLACEHOLDER until it is renamed."
     ),
     "Calm": "Restore to Sense lifts Berserk and the conditions Taunt and Intimidate leave.",
+    "Surges": (
+        "In a fight, characters can dig deep, a Rally raises the ally's intensity, and a taunt or "
+        "a hurt ally can raise the character's own."
+    ),
+    "Berserk": (
+        "A Berserk character is driven to attack and rolls to do anything else in a fight. "
+        "Fleeing and parleying are harder."
+    ),
+    "Unsettled auras": (
+        "A character whose aura has grown past who they are rolls to keep focus on each cast. A "
+        "failed roll makes their casts harder until the scene ends."
+    ),
+    "Settling rite": (
+        "Players can perform the settling rite. Its name reads PLACEHOLDER until it is written."
+    ),
+    "Retuning rite": (
+        "Players can move a thread to another resonance. The rite's name reads PLACEHOLDER until "
+        "it is written."
+    ),
+    "Intensity tiers": "Casting at higher intensity no longer lowers control.",
+    "Flee results": "A flee roll can draw one of its three results.",
     "Makeover consent": "Players are asked before another character restyles theirs.",
     "Looking": "Looking closely at a character can reveal their hidden details.",
     "Worship awards": "Rites, sacrifices and interventions pay and cost favor.",

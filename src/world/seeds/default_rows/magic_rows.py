@@ -6,6 +6,7 @@ The numbers the owner has not ruled on are starting points; the issue lists whic
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from decimal import Decimal
 
 from django.db import models
 
@@ -322,6 +323,7 @@ def _strain() -> list[DefaultSpec]:
             group,
             StrainConfig,
             "Strain settings",
+            fields={"intensity_per_control_surrendered": Decimal("1.50")},
             relations=(_check("strain_check_type", "Strain"),),
         ),
         *tier_awards(

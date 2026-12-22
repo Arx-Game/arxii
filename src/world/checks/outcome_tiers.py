@@ -27,12 +27,14 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
+from django.db.models import Exists, OuterRef, Q
+
 from world.traits.constants import (
     CANONICAL_OUTCOME_LEVELS,
     LIFTED_OUTCOME_LEVELS,
     TOP_OUTCOME_LEVEL,
 )
-from world.traits.models import CheckOutcome
+from world.traits.models import CheckOutcome, ResultChartOutcome
 
 if TYPE_CHECKING:
     from django.db.models import Model, QuerySet
@@ -153,9 +155,16 @@ def nearest_tier_row[M: Model](
 
 
 def tiers_needing_a_row() -> QuerySet[CheckOutcome]:
-    """Every tier a table keyed on a tier must hold a row for: Critical Success and below.
+    """Every tier a table keyed on a tier must hold a row for: those a roll can land on, up to
+    Critical Success.
 
-    A check that a table "covers every result" asks about these. A tier above Critical
-    Success is left out, because it reads a lower tier's row when it has none of its own.
+    A check that a table "covers every result" asks about these. A roll lands on the five
+    named tiers and on any tier a chart lists. Another row in the table is a result nothing
+    rolls, such as a volatile object's "Detonation" (#5660). A tier above Critical Success
+    is left out too, because it reads a lower tier's row when it has none of its own.
     """
-    return CheckOutcome.objects.filter(success_level__lte=TOP_ROLLED_OUTCOME_LEVEL)
+    on_a_chart = ResultChartOutcome.objects.filter(outcome=OuterRef("pk"))
+    return CheckOutcome.objects.filter(
+        Q(name__in=CANONICAL_OUTCOME_LEVELS) | Exists(on_a_chart),
+        success_level__lte=TOP_ROLLED_OUTCOME_LEVEL,
+    )
