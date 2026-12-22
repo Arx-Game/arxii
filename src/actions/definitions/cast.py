@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.definitions.cast_inputs import CAST_INPUTS, cast_engine_kwargs
+from actions.errors import TARGET_UNAVAILABLE_MESSAGE
 from actions.inputs.kinds import InputKind
 from actions.types import ActionResult, TargetType
 
@@ -191,7 +192,6 @@ class CastTechniqueAction(Action):
             whatever the roll; ``data["sight_applied"]`` says whether it put a sight up on
             the caster (#5403).
         """
-        from world.magic.models import Technique  # noqa: PLC0415
         from world.scenes.cast_services import request_technique_cast  # noqa: PLC0415
         from world.scenes.known_faces import known_persona  # noqa: PLC0415
         from world.scenes.models import Scene  # noqa: PLC0415
@@ -207,10 +207,9 @@ class CastTechniqueAction(Action):
 
         initiator = persona_for_character(actor)
 
-        try:
-            technique = Technique.objects.get(pk=technique_id)
-        except Technique.DoesNotExist:
-            return ActionResult(success=False, message="Technique not found.")
+        technique, technique_refusal = self._named_technique(technique_id)
+        if technique is None:
+            return ActionResult(success=False, message=technique_refusal)
 
         target: Persona | None = None
         if target_persona_id is not None:
@@ -306,6 +305,21 @@ class CastTechniqueAction(Action):
         if character_for_web_ref(actor, object_id=persona.character_sheet_id) is not None:
             return None
         return ActionDispatchError(ActionDispatchError.TARGET_INVALID).user_message
+
+    @staticmethod
+    def _named_technique(technique_id: int) -> tuple[Technique | None, str | None]:
+        """The technique being cast, or None and why it cannot be.
+
+        One that staff have not given a cast template has no roll to make.
+        """
+        from world.magic.models import Technique  # noqa: PLC0415
+
+        technique = Technique.objects.filter(pk=technique_id).first()
+        if technique is None:
+            return None, "Technique not found."
+        if technique.action_template_id is None:
+            return None, TARGET_UNAVAILABLE_MESSAGE
+        return technique, None
 
     @staticmethod
     def _named_resonance(

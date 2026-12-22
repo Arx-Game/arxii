@@ -127,8 +127,8 @@ class StacksMakeAConditionStronger(TestCase):
 
         self.assertEqual(self._worth(), ONE_STACK)
 
-    def test_the_conditions_panel_shows_what_the_roll_uses(self) -> None:
-        """Regression for #5647. The panel worked out a check penalty without its stacks."""
+    def test_the_conditions_summary_gives_what_the_roll_uses(self) -> None:
+        """Regression for #5647. The summary worked out a check penalty without its stacks."""
         self._land(3)
 
         rows = list(ConditionInstance.objects.filter(target_id=self.sheet_pk))

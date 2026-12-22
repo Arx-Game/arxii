@@ -3772,7 +3772,7 @@ def scaled_check_modifier(
 ) -> tuple[int, int]:
     """One check-modifier row's value for ``instance`` and its untapered vow part.
 
-    The one rule a roll and the conditions panel share. The value counts once for each of
+    The one rule a roll and the conditions summary share. The value counts once for each of
     the instance's ``effect_stacks`` (#5647).
     """
     modifier_value = mod.modifier_value

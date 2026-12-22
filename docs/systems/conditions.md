@@ -244,8 +244,9 @@ effect row above counts once for each stack: three stacks of a -5 penalty are -1
 
 - **Who reads it:** `scaled_check_modifier`, `scaled_resistance_value`,
   `scaled_capability_effect_tenths`, `scaled_condition_effect_value` and
-  `scaled_damage_dealt_percent`. The conditions panel (`conditions/views.py`) calls the same
-  functions as the rolls, so it shows the number a roll uses.
+  `scaled_damage_dealt_percent`. The summary at `GET /api/conditions/character/summary/`
+  calls the same functions as the rolls, so it gives the number a roll uses. No screen shows
+  that summary yet; the player's own list shows each condition's stack count.
 - **Sized buffs:** the value-table number and the caster's vow step both count once for each
   stack.
 - **Severity and stages:** each stack multiplies the number that severity or the stage already
