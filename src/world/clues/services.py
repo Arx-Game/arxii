@@ -395,6 +395,7 @@ def search_room(
     from world.checks.services import (  # noqa: PLC0415
         difficulty_points,
         perform_check_with_modifiers,
+        settle_silent_find,
     )
     from world.covenants.perks.constants import Situation  # noqa: PLC0415
     from world.magic.services.kindling_moments import kindle_situation  # noqa: PLC0415
@@ -420,12 +421,11 @@ def search_room(
             character,
             search_check_type,
             target_difficulty=difficulty_points(placement.detect_difficulty_level),
-            # #5618: this rolls only when something is hidden, so it must show no sign of
-            # itself to a searcher who misses.
             silent=True,
         )
         if result.outcome is None or result.outcome.success_level < 0:
             continue
+        settle_silent_find(character, result)
         find_clue(roster_entry, clue)
         found.append(clue)
     if found:

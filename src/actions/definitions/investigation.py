@@ -201,7 +201,7 @@ class SearchAction(Action):
         """Roll the same Search check against every concealed character present,
         registering detection on success (#1225). Per-observer: does not affect
         other characters' ability to perceive the same target."""
-        from world.checks.services import perform_check  # noqa: PLC0415
+        from world.checks.services import perform_check, settle_silent_find  # noqa: PLC0415
         from world.conditions.services import (  # noqa: PLC0415
             active_concealments,
             can_perceive,
@@ -222,8 +222,10 @@ class SearchAction(Action):
                 actor,
                 search_check,
                 target_difficulty=_concealed_difficulty(candidate, concealments, search_check),
+                silent=True,
             )
             if result.outcome is not None and result.outcome.success_level >= 0:
+                settle_silent_find(actor, result)
                 register_detection(actor_sheet, candidate)
                 detected_any = True
         if detected_any and hasattr(actor, "send_room_state"):

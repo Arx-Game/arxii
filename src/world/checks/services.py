@@ -161,10 +161,11 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
             path and is read by nothing in the roll itself. ``None`` (the default) leaves
             ``CheckResult.breakdown`` ``None``.
         silent: (#5403) a roll that must leave no trace the roller or anyone else could
-            read: it records no ``LegendContribution``, awards no development points and
-            announces no vow perk, live or dormant. Perks and outcome guarantees still
-            count on the roll. Through ``perform_check_with_modifiers`` it also spends no
-            once-only condition.
+            read: it records no ``LegendContribution``, awards no development points, kindles
+            nothing for its odds and announces no vow perk, live or dormant. A caller that
+            tells the roller of a success calls :func:`settle_silent_find` (#5618). Perks
+            and outcome guarantees still count on the roll. Through
+            ``perform_check_with_modifiers`` it also spends no once-only condition.
         outcome_lift: (#5381 ruling 36) how many tiers the result is lifted after it lands
             and after the outcome guarantees: 1 when the roller spent a reverie on this
             roll. The result moves to the next ``CheckOutcome`` above it by
@@ -257,6 +258,17 @@ def perform_check(  # noqa: PLR0913 - optional effort/fatigue params extend exis
         _record_legend_contribution(character, check_type, result)
         _kindle_long_odds(character, result)
     return result
+
+
+def settle_silent_find(character: "ObjectDB", result: "CheckResult") -> None:
+    """Record what a silent roll earned, once it found what was hidden (#5618).
+
+    A search rolls silently, because a roll made only when something is hidden would tell a
+    searcher who missed that it is there. A find is no secret from its finder, so its Legend
+    and its long odds count as for any roll.
+    """
+    _record_legend_contribution(character, result.check_type, result)
+    _kindle_long_odds(character, result)
 
 
 def _kindle_long_odds(character: "ObjectDB", result: "CheckResult") -> None:

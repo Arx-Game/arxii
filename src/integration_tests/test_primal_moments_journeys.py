@@ -607,14 +607,7 @@ class RevelationKindles(PrimalMomentsScenario):
     def test_someone_hidden_spotted_by_search_kindles_nobody(self) -> None:
         self.give_medita(self.finder)
         self.ready_to_search()
-        CheckTypeFactory(name="Stealth")
-        ConditionTemplateFactory(
-            name="Concealed",
-            category=ConditionCategoryFactory(name="Concealed", conceals_from_perception=True),
-        )
-        with force_check_outcome(self.success()):
-            self.told(self.guest, "sneak")
-        self.assertFalse(can_perceive(self.finder, self.guest))
+        self.hide_corvin()
 
         with force_check_outcome(self.success()):
             self.told(self.finder, "search")
@@ -622,9 +615,8 @@ class RevelationKindles(PrimalMomentsScenario):
         self.assertTrue(can_perceive(self.finder, self.guest))
         self.assertNobodyKindled()
 
-    def search_at_long_odds_and_fail(self) -> str:
-        """Isolde, whose Audax is kindled by any roll at long odds she sees made, searches
-        and fails."""
+    def search_at_long_odds(self, *, success_level: int) -> str:
+        """Isolde, whose Audax is kindled by any roll at long odds she sees made, searches."""
         audax = ResonanceFactory(name="Audax")
         KindlingSituationFactory(
             resonance=audax,
@@ -633,9 +625,19 @@ class RevelationKindles(PrimalMomentsScenario):
             threshold_percent=100,
         )
         CharacterResonanceFactory(character_sheet=self.finder.sheet_data, resonance=audax)
-        failure = CheckOutcomeFactory(name="Failure", success_level=-1)
-        with force_every_check_outcome(failure):
+        outcome = CheckOutcomeFactory(name=f"<search {success_level}>", success_level=success_level)
+        with force_every_check_outcome(outcome):
             return self.told(self.finder, "search")
+
+    def hide_corvin(self) -> None:
+        CheckTypeFactory(name="Stealth")
+        ConditionTemplateFactory(
+            name="Concealed",
+            category=ConditionCategoryFactory(name="Concealed", conceals_from_perception=True),
+        )
+        with force_check_outcome(self.success()):
+            self.told(self.guest, "sneak")
+        self.assertFalse(can_perceive(self.finder, self.guest))
 
     @tag("regression")
     @override_settings(SEED_SAMPLE_CONTENT=True)  # the Search check is sample content
@@ -649,7 +651,7 @@ class RevelationKindles(PrimalMomentsScenario):
             detect_difficulty_level=1,
         )
 
-        told = self.search_at_long_odds_and_fail()
+        told = self.search_at_long_odds(success_level=-1)
 
         self.assertIn("turn up nothing", told)
         self.assertEqual(self.kindled(self.finder), {})
@@ -662,10 +664,36 @@ class RevelationKindles(PrimalMomentsScenario):
         self.ready_to_search()
         TrapFactory(room_profile=self.room.room_profile)
 
-        told = self.search_at_long_odds_and_fail()
+        told = self.search_at_long_odds(success_level=-1)
 
         self.assertIn("turn up nothing", told)
         self.assertEqual(self.kindled(self.finder), {})
+
+    @tag("regression")
+    @override_settings(SEED_SAMPLE_CONTENT=True)  # the Search check is sample content
+    def test_a_search_that_misses_someone_hidden_shows_no_sign_of_a_roll(self) -> None:
+        """Regression for #5618. A failed roll to spot someone hidden kindled the searcher at
+        long odds, and nothing is rolled in a room where nobody hides."""
+        self.ready_to_search()
+        self.hide_corvin()
+
+        told = self.search_at_long_odds(success_level=-1)
+
+        self.assertIn("turn up nothing", told)
+        self.assertEqual(self.kindled(self.finder), {})
+
+    @override_settings(SEED_SAMPLE_CONTENT=True)  # the Search check is sample content
+    def test_a_search_that_finds_something_counts_as_the_roll_it_was(self) -> None:
+        """Once she finds what was hidden the roll is no secret, so its long odds kindle her."""
+        self.ready_to_search()
+        TrapFactory(room_profile=self.room.room_profile)
+
+        told = self.search_at_long_odds(success_level=1)
+
+        self.assertIn("You spot a trap:", told)
+        self.assertEqual(
+            self.kindled(self.finder), {"Audax": ("Faint", ["Your Audax is kindled by daring"])}
+        )
 
     def test_clues_that_surface_on_walking_in_kindle_the_one_who_walked_in(self) -> None:
         self.give_medita(self.finder)
