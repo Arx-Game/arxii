@@ -43,7 +43,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.distinctions.factories import CharacterDistinctionFactory, DistinctionFactory
@@ -86,6 +86,18 @@ class GrantResonanceWarmedCacheTests(TestCase):
             cached = sheet.cached_resonances
         self.assertEqual(len(cached), 1)
         self.assertEqual(cached[0].balance, 10)
+
+    @tag("regression")
+    def test_a_newly_gained_resonance_reaches_a_handler_already_read(self) -> None:
+        """Regression for #5642. ``character.resonances`` held its own copy of the rows and
+        ``grant_resonance`` refreshed only the sheet's, so a resonance gained in play was
+        missing from the character sheet's Resonances list until the character left memory."""
+        sheet = CharacterSheetFactory()
+        resonance = ResonanceFactory()
+        self.assertEqual(sheet.character.resonances.all(), [])
+        grant_resonance(sheet, resonance, 10, source=GainSource.STAFF_GRANT)
+        self.assertEqual([row.resonance for row in sheet.character.resonances.all()], [resonance])
+        self.assertEqual(sheet.character.resonances.lifetime(resonance), 10)
 
     def test_grant_resonance_on_existing_row_leaves_warmed_cache_length_unchanged(self) -> None:
         """No new row is created, so the cache must never grow past 1 entry.

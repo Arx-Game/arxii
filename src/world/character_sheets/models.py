@@ -1639,7 +1639,9 @@ class CharacterSheet(SharedMemoryModel):
         from world.magic.models import CharacterResonance  # noqa: PLC0415
 
         return list(
-            CharacterResonance.objects.filter(character_sheet=self).select_related("resonance")
+            CharacterResonance.objects.filter(character_sheet=self).select_related(
+                "resonance__affinity"
+            )
         )
 
     @PrunedCachedProperty
