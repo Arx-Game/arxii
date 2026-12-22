@@ -2,7 +2,7 @@
  * The ink an affinity is written in (#5280, the approved demo's Primal, Abyssal and Celestial
  * colours): a Tailwind text pair for light and dark, chosen to reach 4.5:1 on the background
  * and muted grounds of every realm in both modes. A resonance of an unknown affinity gets no
- * colour. The `--aura-*` tokens are literals for the halo and load only with the character
+ * colour. The `--aura-*` tokens are literals for the drawn aura and load only with the character
  * sheet's stylesheet, so they are not used here.
  */
 const AFFINITY_INK: Record<string, string> = {

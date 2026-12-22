@@ -49912,6 +49912,52 @@ components:
         * `other_side` - Other side
         * `third_party` - Third party
         * `staff` - Staff
+    AuraColor:
+      type: object
+      description: One resonance in the picture of an aura (``AuraColorData``).
+      properties:
+        name:
+          type: string
+        affinity_name:
+          type: string
+        color_hex:
+          type: string
+        percent:
+          type: number
+          format: double
+        strength:
+          type: integer
+        strength_name:
+          type: string
+      required:
+      - affinity_name
+      - color_hex
+      - name
+      - percent
+      - strength
+      - strength_name
+    AuraPicture:
+      type: object
+      description: The picture of an aura (``AuraPictureData``), for the API schema.
+      properties:
+        colors:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuraColor'
+        strengths:
+          type: integer
+        soulfray_stage:
+          type: integer
+        soulfray_stages:
+          type: integer
+        soulfray_name:
+          type: string
+      required:
+      - colors
+      - soulfray_name
+      - soulfray_stage
+      - soulfray_stages
+      - strengths
     AuthoredSecret:
       type: object
       description: Staff authoring shape for Secret (#3266). Provenance is fixed server-side.
@@ -54969,6 +55015,11 @@ components:
 
             The one embracing it ("You become more ...", ``accept_aura_change``) names.
           readOnly: true
+        picture:
+          allOf:
+          - $ref: '#/components/schemas/AuraPicture'
+          nullable: true
+          readOnly: true
         glimpse_state:
           allOf:
           - $ref: '#/components/schemas/GlimpseStateEnum'
@@ -54989,6 +55040,7 @@ components:
       - dominant_affinity_display
       - glimpse_state
       - id
+      - picture
       - shares
       - unsettled
       - unsettled_affinity_name

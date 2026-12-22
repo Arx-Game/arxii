@@ -26,7 +26,10 @@ from django.utils import timezone
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
-from evennia_extensions.cached_property import PopsParentRowsMixin
+from evennia_extensions.cached_property import (
+    PopsParentRowsMixin,
+    PrunedCachedProperty,
+)
 from world.combat.constants import RiskLevel
 from world.contributors.models import CreditedContent
 from world.missions.constants import (
@@ -277,6 +280,12 @@ class MissionTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             "that earns."
         ),
     )
+
+    @PrunedCachedProperty
+    def cached_themes(self) -> list[MissionTheme]:
+        """What this mission is about (#5642). A many-to-many write calls no ``save()``, so
+        each writer of ``themes`` calls ``world.missions.services.themes.forget_themes``."""
+        return list(self.themes.all())
 
     @staticmethod
     def validate_invariants(
@@ -956,6 +965,11 @@ class MissionOption(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         errors.update(self._opposition_field_errors())
         errors.update(self._track_node_kind_errors())
         return errors
+
+    @PrunedCachedProperty
+    def cached_themes(self) -> list[MissionTheme]:
+        """What taking this option is about (#5642); written as ``MissionTemplate``'s is."""
+        return list(self.themes.all())
 
     def clean(self) -> None:
         super().clean()

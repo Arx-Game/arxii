@@ -13,6 +13,8 @@ a larger Dig deep surge, a larger earn). Players never see these numbers.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, ClassVar
+
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
@@ -21,12 +23,16 @@ from django.db.models import Q
 from core.managers import ArxSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
-from evennia_extensions.cached_property import pop_cached_rows
+from evennia_extensions.cached_property import PopsParentRowsMixin, pop_cached_rows
 from world.checks.constants import ModifierSize
 from world.checks.models import OutcomeTierAward
 from world.covenants.models import SituationRequirementMixin
 from world.covenants.perks.constants import Situation
 from world.magic.constants import KindlingSource
+
+if TYPE_CHECKING:
+    from world.combat.models import CombatEncounter
+    from world.scenes.models import Scene
 
 #: The situations that can supply a strength themselves: a thread anchor or a thread tie in
 #: danger through its bond tier, a feeling through its condition's severity, a charged place
@@ -362,11 +368,17 @@ class RallyKindlingStrength(OutcomeTierAward):
         return f"{self.outcome_tier.name}: kindles at strength {self.strength}"
 
 
-class Kindling(SharedMemoryModel):
+class Kindling(PopsParentRowsMixin, SharedMemoryModel):
     """A kindling the scene cannot supply (#5124): a Rally, a GM or a roll at long odds (#5614).
 
-    Ends with its fight or scene (CASCADE).
+    Ends with its fight or scene (CASCADE), and that fight or scene keeps its own
+    (``cached_kindlings``, #5642).
     """
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("scene", "cached_kindlings"),
+        ("encounter", "cached_kindlings"),
+    ]
 
     character_sheet = models.ForeignKey(
         "arxii.CharacterSheet",
@@ -419,6 +431,21 @@ class Kindling(SharedMemoryModel):
 
     def __str__(self) -> str:
         return f"Kindling(sheet={self.character_sheet_id}, resonance={self.resonance_id})"
+
+
+def read_kindlings_of(owner: Scene | CombatEncounter) -> list[Kindling]:
+    """The kindlings of one scene or fight, read from the database: what its
+    ``cached_kindlings`` keeps (#5642).
+
+    An act writes a kindling inside its own transaction. The identity map would hand back the
+    row as the act changed it even after the act was rolled back, so its copies are dropped
+    first and every row is loaded as it is stored.
+    """
+    owner_id_field = owner.kindlings.field.attname
+    for row in Kindling.get_all_cached_instances():
+        if row.__dict__.get(owner_id_field) == owner.pk:
+            row.flush_from_cache(force=True)
+    return list(owner.kindlings.select_related("kindled_by", "resonance").order_by("pk"))
 
 
 class MoodDeclaration(SharedMemoryModel):

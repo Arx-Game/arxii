@@ -53,3 +53,11 @@ batches once then never refreshes, ADR-0263's original finding). See
 targeted write-side helper is `evennia_extensions.cached_property.pop_cached_rows`
 (#4784, which converted the combat encounter's payload lists, the bestiary's
 phase list and the sheet's payload personas to this shape).
+
+**A rolled-back write (#5642).** A write inside a transaction drops the list, and a read
+before the transaction ends fills it again with rows that may never be stored. The pop
+therefore leaves its commit hook in the transaction. When the block or savepoint rolls back,
+Django throws the hook away unrun, and the next read sees that it is gone and reads the
+database again. No caller clears anything by hand after a rollback for these lists. The same
+holds for a handler kept with `PoppedCachedProperty`, the parent class, which drops the check
+for nulled ids that only a list of rows needs.

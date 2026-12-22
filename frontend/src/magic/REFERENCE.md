@@ -435,42 +435,41 @@ that mounts it saves the choices with its own Save. Renders nothing with no held
 Teaching-offer inbox at `/threads/teaching`. Lists incoming `ThreadWeavingTeachingOffer`
 rows via `TeachingOfferCard`; each card opens `AcceptOfferDialog` to pay XP and accept.
 
-### `aura.ts`, `auraQueries.ts`, `components/AuraHalo.tsx` (#5123)
+### `auraQueries.ts` (#5123)
 
-("Mostly primal, a third abyssal."), `affinitySlug` and `haloGradient(segments)` (the
-conic gradient over the `--aura-*` tokens in `character_sheets/sheet.css`). `auraQueries.ts` holds
-`useCharacterAuras(characterId | null, enabled)` (GET `/api/magic/character-auras/[?character=]`,
-the owner's own auras with `settled_percent`, `unsettled`, `unsettled_line`). The aura carries no Mire
-(#5177): the Mire is corruption a Sineater carries for each Sinner, shown on the Soul Tether panel.
-The accept endpoint and `useAcceptAura` are gone (#5124): nothing settles without a reflection.
-optional `settled` (a dashed ring of who they are), `unsettled` and `unsettledLine` (restless halo,
-the Unsettled status and the ruled line in place of the split sentence), `size 'full' | 'mini'`,
-`sentence` and `children`; it imports `sheet.css` itself so the creation page gets the colours,
-and renders nothing without shares. The sheet payload carries no settled or unsettled data: the
-settled ring and the Unsettled status show to the owner only (`isMyCharacter`,
-read from `useCharacterAuras`); everyone else sees the halo and the words. Mounted by
-`SpellbookTab` (its reflections card carries the "Settle your aura" button, #5124) and by the Gift stage's resonance
-step in character creation until #5231, when that step began drawing its aura with `AuraSwirl`
-(below) and `ResonanceWeights.tsx` was removed; `AuraHalo` stays on the character sheet.
+The aura carries no Mire (#5177): the Mire is corruption a Sineater carries for each Sinner, shown on the
+Soul Tether panel. The accept endpoint and `useAcceptAura` are gone (#5124): nothing settles without a
+reflection.
 
-### `components/AffinityExplanation.tsx` (#5293)
-
-Wraps the sheet's `AuraHalo` (`SpellbookTab`) in a hover card that names each affinity the
-aura holds, with the description staff wrote on the Affinity row (`useAffinities` from
-`@/character-creation/queries`, `GET /api/magic/affinities/`). The trigger is an unstyled
-button around the halo, named by the halo's own words, so it opens on hover or keyboard
-focus. An affinity with a blank description is left out; with none left the halo is drawn
-
-### `auraSwirl.ts`, `components/AuraSwirl.tsx` (#5231)
+### `auraSwirl.ts`, `components/AuraSwirl.tsx` (#5231, #5642)
 
 An aura drawn as one swirling mass in which each colour covers its share and the colours do not
-blend, ported from the approved creation demo. `auraSwirl.ts` holds the pure drawing: `hexToOklch`,
-`lift`, `ramp`, `noise`, `cloud`, `swirlThreshold` (the quantile that gives each colour its share),
-`drawMass` and `massFrame`. `AuraSwirl` takes `primaryHex`, `secondaryHex` (null draws one colour),
-`secondShare` (0 to 1) and `className`; a colour the server sent that is not `#RRGGBB` draws neutral
-grey (`#8C8C8C`, the colour a resonance starts with), the swirl keeps its phase across redraws, and
-it animates only while the page is visible and draws one still frame under reduced motion. Only the
-Gift stage of character creation mounts it (`StrengthStep`); the sheet keeps `AuraHalo`.
+blend, ported from the approved demos. `auraSwirl.ts` holds the pure drawing:
+
+- `auraPaints(colors)` turns `{ hex, share, glow }` into paints. A colour the server sent that is not
+  `#RRGGBB` draws neutral grey (`NEUTRAL_HEX`, the colour a resonance starts with). A glowing colour takes
+  up more of the aura and the calm ones give way in proportion, keeping at least a third of their share
+  between them.
+- `drawAura(canvas, { paints, damage, unsettled }, time)` draws one frame. A glow brightens its colour and
+  sends tongues of it past the edge. `damage` runs from 0 to `MOST_DAMAGE` (5): cracks, then gaps, then
+  pieces adrift.
+- `colorAt(canvas, fx, fy)` answers which colour the last frame drew at a point, or null.
+
+`AuraSwirl` takes `colors`, `soulfrayStage`, `unsettled`, `settledRing` (the dashed line that marks who the
+character is, tinted by `unsettledAffinity`), `className`, `canvasRef` and `onFrame`. It draws only while
+it is on screen in a visible tab, spends at most a third of the page's time drawing, keeps its phase
+across redraws, and draws one still frame under reduced motion.
+
+### `auraPicture.ts`, `components/AuraPicture.tsx`, `AuraColorName.tsx`, `SheetAura.tsx` (#5642)
+
+`auraPicture.ts` holds the server's shape (`AuraPicture`, `AuraColor`), `swirlColors` and `soulfrayLine`
+("Soulfray: Sundering 4/5."). `AuraPicture` puts a card by the pointer with the name, affinity and strength
+of the colour under it; a touch leaves the card up until the next touch or a scroll. With `descriptions`
+(what staff wrote on each Affinity row, #5293) the card also carries them, and the picture is a button the
+keyboard reaches: focus opens a card that lists every resonance. `AuraColorName.tsx` has the dot, one named
+row and the list; `KindledChip` is the strength word, shared with "Your resonances". `SheetAura` is mounted
+by `SpellbookTab`, whose Resonances list carries the same dots; `CharacterLookView` mounts the picture and
+the list in the Aura part of a look.
 
 ### `components/CastResonancePicker.tsx` (#5231)
 

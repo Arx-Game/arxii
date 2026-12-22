@@ -61,10 +61,11 @@ class LookWithACastSightTests(TestCase):
         return sheet
 
     def _look(self, target) -> str:
-        """Look at ``target``; return the aura line the look read."""
+        """Look at ``target``; return the affinity words the look read, blank for none."""
         result = LookAction().run(self.viewer.character, target=target.character)
         self.assertTrue(result.success, result.message)
-        return result.data["character_look"]["aura"]
+        aura = result.data["character_look"]["aura"]
+        return aura["words"] if aura else ""
 
     @tag("regression")
     def test_a_look_at_yourself_reads_the_sight_and_leaves_it_up(self) -> None:

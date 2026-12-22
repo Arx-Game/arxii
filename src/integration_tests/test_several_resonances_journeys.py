@@ -14,7 +14,7 @@ is unsettled and Ruin is what did it. Hand-worked from the shipped thresholds (t
 
 The second half walks the spec's Verification flows (creation, imbue and pull, unsettled,
 atone and accept, retune) through the REST API and the web dispatch seam. The
-creation intro text, the halo drawing and the dialogs are the frontend's (vitest covers
+creation intro text, the drawn aura and the dialogs are the frontend's (vitest covers
 them); what the browser is told about them is read here as the API payload they draw from.
 """
 
@@ -496,7 +496,7 @@ def _share_rows(payload: dict) -> dict[str, tuple[Decimal, Decimal]]:
 
 
 def _aura_payload(client, character) -> dict:
-    """The one aura row the REST list returns for ``character`` (what the sheet's halo draws)."""
+    """The one aura row the REST list returns for ``character`` (what her own sheet draws)."""
     response = client.get(f"{AURAS}?character={character.pk}")
     assert response.status_code == status.HTTP_200_OK, response.content
     (row,) = response.json()
@@ -508,7 +508,7 @@ class CreatingACharacterWithSeveralResonances(FinalizationTestMixin, JourneyCase
 
     Hand-worked from the shipped creation numbers (10 points, 10 lifetime per point): the
     picks seed 70 Fury and 30 Domination lifetime, so the aura is Primal 70 and Abyssal 30,
-    and she begins settled exactly there. The spec's halo reads "a third abyssal" for 30
+    and she begins settled exactly there. The spec's aura reads "a third abyssal" for 30
     percent. No balance is granted by the seed.
     """
 
@@ -545,7 +545,7 @@ class CreatingACharacterWithSeveralResonances(FinalizationTestMixin, JourneyCase
         self.assertEqual(added.status_code, status.HTTP_200_OK, added.content)
         return ObjectDB.objects.get(pk=added.json()["character_id"])
 
-    def test_the_halo_the_resonances_and_the_gift_thread_all_follow_the_picks(self) -> None:
+    def test_the_aura_the_resonances_and_the_gift_thread_all_follow_the_picks(self) -> None:
         character = self._finalized_with([(self.fury, 7), (self.domination, 3)])
         client = self.api(self.staff)
 
@@ -558,7 +558,7 @@ class CreatingACharacterWithSeveralResonances(FinalizationTestMixin, JourneyCase
         self.assertEqual(payload["dominant_affinity"], "Primal")
         self.assertIs(payload["unsettled"], False)
         self.assertEqual(payload["unsettled_line"], "")
-        # What she reads of it: the aura verb says the same shares in words (the halo's own
+        # What she reads of it: the aura verb says the same shares in words (the sheet's own
         # sentence, "Mostly primal, a third abyssal", is drawn by the sheet from these).
         told = strip_ansi(self.telnet(character, "aura"))
         self.assertIn("Primal (most)", told)

@@ -102,7 +102,7 @@ describe('LookDialog', () => {
         wearing: '',
         markings: [],
         extras: [],
-        aura: '<aura reading>',
+        aura: { words: '<aura reading>', picture: null, feelings: [] },
         scars: [],
         perks: [],
       },

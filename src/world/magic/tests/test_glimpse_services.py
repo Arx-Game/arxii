@@ -85,7 +85,6 @@ class SetGlimpseTagsTests(TestCase):
         assert self.aura.glimpse_state == GlimpseState.NOT_STARTED
 
 
-@axis_takes_several(GlimpseTagAxis.REFLECTION)
 class StandAloneTagTests(TestCase):
     """A tag that stands alone is the only tag of its axis (#5193).
 
@@ -109,6 +108,9 @@ class StandAloneTagTests(TestCase):
             sort_order=3,
             stands_alone=True,
         )
+
+    def setUp(self):
+        self.enterContext(axis_takes_several(GlimpseTagAxis.REFLECTION))
 
     def test_a_tag_does_not_stand_alone_unless_staff_say_so(self):
         assert self.majestic.stands_alone is False

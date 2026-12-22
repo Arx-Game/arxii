@@ -16,28 +16,17 @@ if TYPE_CHECKING:
 class CharacterCovenantRoleHandler:
     """Cached handler for a character's covenant role assignments.
 
-    Returns active and historical assignments. Mutators (assign_covenant_role,
-    end_covenant_role) invalidate explicitly via ``handler.invalidate()``.
+    Returns active and historical assignments, read from
+    ``CharacterSheet.cached_covenant_role_rows``, the one copy of the rows, which every save
+    and delete of a row clears (#5642).
     """
 
     def __init__(self, character: Character) -> None:
         self._character = character
-        self._cached: list[CharacterCovenantRole] | None = None
 
     @property
     def _rows(self) -> list[CharacterCovenantRole]:
-        if self._cached is None:
-            from world.covenants.models import CharacterCovenantRole  # noqa: PLC0415
-
-            sheet = self._character.sheet_data
-            qs = (
-                CharacterCovenantRole.objects.filter(character_sheet=sheet)
-                .select_related("covenant_role", "covenant")
-                .prefetch_related("covenant_role__sub_roles")  # noqa: PREFETCH_STRING
-                .order_by("joined_at")
-            )
-            self._cached = list(qs)
-        return self._cached
+        return self._character.sheet_data.cached_covenant_role_rows
 
     def has_ever_held(self, role: CovenantRole) -> bool:
         """Return True if the character has ever held ``role`` (active or ended)."""
@@ -197,8 +186,8 @@ class CharacterCovenantRoleHandler:
         return None
 
     def invalidate(self) -> None:
-        """Clear the cached assignment list. Called by mutation services."""
-        self._cached = None
+        """Drop the kept rows, for a service that changed what they join to."""
+        self._character.sheet_data.__dict__.pop("cached_covenant_role_rows", None)
 
 
 class CovenantMembershipHandler:
@@ -206,23 +195,16 @@ class CovenantMembershipHandler:
 
     Per project SharedMemoryModel discipline: services and serializers route
     membership lookups through this handler, never via .filter() on the
-    related manager.
+    related manager. It reads ``Covenant.cached_membership_rows``, the one copy of
+    the rows, which every save and delete of a row clears (#5642).
     """
 
     def __init__(self, covenant: Covenant) -> None:
         self._covenant = covenant
-        self._cached: list[CharacterCovenantRole] | None = None
 
     @property
     def _rows(self) -> list[CharacterCovenantRole]:
-        if self._cached is None:
-            self._cached = list(
-                self._covenant.memberships.select_related(
-                    "character_sheet",
-                    "covenant_role",
-                )
-            )
-        return self._cached
+        return self._covenant.cached_membership_rows
 
     @property
     def active_memberships(self) -> list[CharacterCovenantRole]:
@@ -233,7 +215,8 @@ class CovenantMembershipHandler:
         return [m.character_sheet for m in self.active_memberships]
 
     def invalidate(self) -> None:
-        self._cached = None
+        """Drop the kept rows, for a service that changed what they join to."""
+        self._covenant.__dict__.pop("cached_membership_rows", None)
 
 
 def can_engage_membership(membership: CharacterCovenantRole) -> bool:

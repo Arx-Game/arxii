@@ -94,12 +94,8 @@ def _holds(entry: RosterEntry, account: AccountDB) -> bool:
 
 
 def active_loan_for(entry: RosterEntry) -> NPCLoan | None:
-    """The ACTIVE loan of ``entry``, or None (at most one by constraint)."""
-    return (
-        NPCLoan.objects.filter(roster_entry=entry, status=NPCLoanStatus.ACTIVE)
-        .select_related("borrower")
-        .first()
-    )
+    """The ACTIVE loan of ``entry``, or None (at most one by constraint). Kept on the entry."""
+    return next(iter(entry.cached_active_loans), None)
 
 
 def current_player_of(sheet: CharacterSheet) -> AccountDB | None:

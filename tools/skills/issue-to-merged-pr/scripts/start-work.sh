@@ -144,10 +144,13 @@ elif wt_branch_in_place; then
   WORKTREE_PATH="$MAIN_WT"
   echo "NOTE: solo machine: checked out $BRANCH in the main working tree ($MAIN_WT); no worktree created." >&2
 else
-  LOCATION=".claude/worktrees"
+  # From the main checkout, wherever this runs: a relative path nests the new worktree
+  # inside the one it was started from (#5642).
+  MAIN_WT=$(wt_main_path)
+  LOCATION="$MAIN_WT/.claude/worktrees"
   mkdir -p "$LOCATION"
   # Verify ignored (worktree skill mandates this). .claude is in .gitignore:87.
-  git check-ignore -q "$LOCATION" || {
+  git -C "$MAIN_WT" check-ignore -q "$LOCATION" || {
     echo "ERROR: $LOCATION is not gitignored — refusing to create a worktree there." >&2
     echo "Add it to .gitignore first." >&2
     exit 1

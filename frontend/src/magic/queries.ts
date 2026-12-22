@@ -22,6 +22,7 @@ import { useAppSelector } from '@/store/hooks';
 import { readAgain } from '@/lib/readAgain';
 import { combatKeys } from '@/combat/queries';
 import { auraKeys } from './auraQueries';
+import { KINDLED_RESONANCES_REFETCH_MS } from './kindled';
 import { characterSheetKey } from '@/character_sheets/queries';
 import { characterVitalsKey } from '@/vitals/vitalsQueries';
 import { availableActionsKeys } from '@/scenes/actionQueries';
@@ -1237,9 +1238,6 @@ export function useResonanceCatalog() {
     staleTime: 300_000,
   });
 }
-
-/** How often the panel re-reads what is kindled; it changes as a scene or a fight moves. */
-const KINDLED_RESONANCES_REFETCH_MS = 30_000;
 
 /**
  * Every character's kindled-resonances reading, re-read (a deed was earned, a room change), and

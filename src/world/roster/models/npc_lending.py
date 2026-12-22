@@ -12,6 +12,7 @@ from django.db import models
 from django.db.models import Q
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
+from evennia_extensions.cached_property import PopsParentRowsMixin
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 from world.roster.constants import NPCBorrowAudience, NPCLendPolicy, NPCLoanStatus
 
@@ -56,8 +57,11 @@ class StoryNPCSettings(SharedMemoryModel):
         return f"StoryNPCSettings({self.roster_entry_id})"
 
 
-class NPCLoan(RelatedCacheClearingMixin, SharedMemoryModel):
+class NPCLoan(PopsParentRowsMixin, RelatedCacheClearingMixin, SharedMemoryModel):
     """One loan of a major NPC to a borrowing account."""
+
+    # The entry's ``cached_active_loans`` list (#5642).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("roster_entry", "cached_active_loans")]
 
     # Clear the borrower's and the holder's account and PlayerData caches when a loan
     # changes: Account.cached_roster_entries and PlayerData.cached_npc_loans both read it.

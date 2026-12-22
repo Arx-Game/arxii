@@ -13,3 +13,6 @@ export function kindledWord(strength: string): string {
 export function kindledLabel(strength: string): string {
   return `Kindled ${kindledWord(strength)}`;
 }
+
+/** How often a screen re-reads what is kindled; it changes as a scene or a fight moves. */
+export const KINDLED_RESONANCES_REFETCH_MS = 30_000;

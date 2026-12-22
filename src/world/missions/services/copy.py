@@ -47,6 +47,7 @@ from world.missions.models import (
     MissionRenownAward,
     MissionTemplate,
 )
+from world.missions.services.themes import forget_themes
 from world.standoffs.models import OpponentLineDrive, OpponentLineFactionRuleSuppression
 
 
@@ -156,6 +157,7 @@ def _copy_option_into(
     )
     new_option.locations.set(source_option.locations.all())
     new_option.themes.set(source_option.themes.all())
+    forget_themes(new_option)
     _copy_opponent_lines_into(new_option, source_option)
     return new_option
 
@@ -369,6 +371,7 @@ def copy_template(source: MissionTemplate, *, new_name: str | None = None) -> Mi
         new_template = MissionTemplate.objects.create(name=final_name, **fields)
     new_template.categories.set(source.categories.all())
     new_template.themes.set(source.themes.all())
+    forget_themes(new_template)
     # Prefetch the full graph in one shot so the two-pass iteration below
     # fires a constant number of queries regardless of template size.
     # Bare-string prefetch is acceptable here — source-side bulk read,

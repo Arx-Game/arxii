@@ -14,6 +14,7 @@ import { apiFetch } from '@/evennia_replacements/api';
 import { throwApiError } from '@/lib/errors';
 import type { components } from '@/generated/api';
 import type { EntryVisibilityFields } from '@/goals/types';
+import type { AuraPicture } from '@/magic/auraPicture';
 import type { EntryKind } from '@/quirks/labels';
 import type { QuirkKind } from '@/quirks/types';
 import type {
@@ -113,6 +114,8 @@ export interface CharacterSheetAura {
   shares: CharacterSheetAuraShare[];
   /** The dominant affinity's name; blank before the aura holds any share. */
   dominant_affinity: string;
+  /** The calm picture (#5642), the same for every reader; null with no resonance to draw. */
+  picture: AuraPicture | null;
   glimpse_story: string;
   glimpse_state: 'NOT_STARTED' | 'TAGS_ONLY' | 'COMPLETE';
   /** How much of the Glimpse the character remembers (#5292). */
