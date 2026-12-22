@@ -146,8 +146,8 @@ def audience_of_standing_effect(instance: ConditionInstance) -> CastAudience | N
     ``None`` is the whole room: no technique laid the condition, or its cast was not hidden.
     Otherwise it is those who noticed the cast that laid it and are still in the room with the
     bearer, each by the face they show now. Nothing is rolled again: the cast's stored row holds
-    who noticed. The caster always reads the line, and with no stored row (an ephemeral fight)
-    reads it alone.
+    who noticed. The caster always reads the line. She reads it alone when no row was stored: in
+    an ephemeral fight, or for a passive technique, which nobody is shown and nobody can notice.
     """
     from world.scenes.constants import InteractionVisibility  # noqa: PLC0415
 
@@ -178,11 +178,17 @@ def _row_of_laying_cast(
     """The stored row of the cast that laid ``instance``, or None when none was stored.
 
     A cast stores its row just after it lays its conditions, so it is the caster's first row
-    for that technique since the condition was applied, in a fight or in a scene.
+    for that technique since the condition was applied, in a fight or in a scene. A passive
+    technique stores none, and a later cast of the same technique is not the one that laid it.
     """
     from world.combat.models import CombatRoundAction  # noqa: PLC0415
+    from world.combat.services.damage.passive_techniques import (  # noqa: PLC0415
+        PASSIVE_SOURCE_PREFIX,
+    )
     from world.scenes.action_models import SceneActionRequest  # noqa: PLC0415
 
+    if instance.source_description.startswith(PASSIVE_SOURCE_PREFIX):
+        return None
     in_a_fight = (
         CombatRoundAction.objects.filter(
             participant__character_sheet_id=caster.pk,

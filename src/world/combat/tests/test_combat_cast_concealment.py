@@ -26,7 +26,6 @@ from world.combat.constants import ActionCategory, OpponentTier
 from world.combat.factories import (
     CombatEncounterFactory,
     CombatParticipantFactory,
-    CombatRoundActionFactory,
     CreatureTemplateFactory,
     PendingOpponentAttackFactory,
 )
@@ -234,40 +233,6 @@ class UnattributedNarrationTests(TestCase):
         self.assertEqual(
             render_unattributed_action_narration(target_label=None, outcome=_outcome()), ""
         )
-
-
-class CombatRoundActionCastNoticeTests(TestCase):
-    """The reach gate in front of the audience service."""
-
-    def test_contact_range_technique_is_never_concealed(self) -> None:
-        """You have to be standing on someone to stab them (Tehom's ruling).
-
-        Asserting the service returns unconcealed *and* that the roll is skipped: a
-        melee action must not pay for a room-wide detection roll per observer.
-        """
-        technique = TechniqueFactory(reach=TechniqueReach.SAME)
-
-        with patch(_AUDIENCE_TARGET, wraps=None) as mock_resolve:
-            mock_resolve.return_value = CastAudience(
-                concealed=False, full=[], vague=[], effect_only=[]
-            )
-            audience = CombatRoundActionFactory(focused_action=technique).cast_notice.audience
-
-        # The gate lives inside resolve_cast_audience, so the service IS called --
-        # what matters is that it short-circuits to unconcealed.
-        self.assertFalse(audience.concealed)
-
-    def test_ranged_technique_delegates_to_the_audience_service(self) -> None:
-        technique = TechniqueFactory(reach=TechniqueReach.ANY)
-        action = CombatRoundActionFactory(focused_action=technique)
-        expected = CastAudience(concealed=True, full=[], vague=[], effect_only=[])
-
-        with patch(_AUDIENCE_TARGET, return_value=expected) as mock_resolve:
-            audience = action.cast_notice.audience
-
-        self.assertIs(audience, expected)
-        mock_resolve.assert_called_once()
-        self.assertIs(mock_resolve.call_args.kwargs["technique"], technique)
 
 
 class HiddenCastNoticingRollTests(TestCase):

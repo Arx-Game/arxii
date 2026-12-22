@@ -81,6 +81,8 @@ def _settle_technique_interpose_cost(  # noqa: PLR0913 - debit + accrue needs al
         lethal=encounter.is_lethal,
     )
     if deficit > 0:
+        from world.magic.services.cast_observation import attributed_only  # noqa: PLC0415
+
         ally_name = (
             worn_name(action.focused_ally_target.character_sheet)
             if action.focused_ally_target_id
@@ -89,7 +91,7 @@ def _settle_technique_interpose_cost(  # noqa: PLR0913 - debit + accrue needs al
         _svc._broadcast_commitment_line(  # noqa: SLF001 (test patch seam)
             encounter,
             f"{_shown(interposer)} tears at their own soul to hold the line over {ally_name}!",
-            audience=action.cast_notice.audience,
+            audience=attributed_only(action.cast_notice.audience),
         )
 
 
@@ -105,6 +107,7 @@ def _narrate_technique_interpose_fizzle(
     technique is a hidden one it goes only to those who noticed the guardian (#5659).
     The mechanical no-op shape is unchanged: no roll, no charge, damage proceeds.
     """
+    from world.magic.services.cast_observation import attributed_only  # noqa: PLC0415
     from world.magic.services.technique_personalization import (  # noqa: PLC0415
         technique_display_name,
     )
@@ -120,7 +123,7 @@ def _narrate_technique_interpose_fizzle(
         action.participant.encounter,
         f"{_shown(interposer)} reaches to shield {_shown(protected)}, and the working "
         "fails to catch.",
-        audience=action.cast_notice.audience,
+        audience=attributed_only(action.cast_notice.audience),
     )
 
 

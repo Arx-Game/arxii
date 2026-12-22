@@ -10,9 +10,10 @@ The rule is the owner's (2026-12-22): vow bonuses, a push in a clash, and wards 
 name a hidden caster, or the bearer of her hidden ward, only to those who noticed her cast.
 Brenna always reads her own lines, and an open cast reads as it always has.
 
-The dice of noticing are the one thing scripted: Ilse sees the caster, everyone else sees
-nothing of her. The script also counts the rolls, because who noticed is rolled once for each
-cast, and a ward that goes off rounds later uses that same answer.
+The dice of noticing are the one thing scripted: Ilse sees the caster, Dara sees that magic was
+worked but not by whom, and Cassian sees only what happened. The script also counts the rolls,
+because who noticed is rolled once for each cast, and a ward that goes off rounds later uses
+that same answer.
 """
 
 from __future__ import annotations
@@ -70,9 +71,12 @@ if TYPE_CHECKING:
 INTERACTIONS = "/api/interactions/"
 ENCOUNTER = "/api/combat/{pk}/"
 CAST = "/api/action-requests/cast/"
-#: A roll that names the caster, and one that sees nothing of her.
+#: A roll that names the caster, one that sees magic but not whose, and one that sees neither.
 SEES_THE_CASTER = 3
+SEES_MAGIC = 1
 SEES_NOTHING = 0
+VAGUE = "Something is being worked here"
+TURNED_ASIDE = "The blow turns aside and goes wide, harming no one"
 POWER_LINE = "Nightfall Oath: Brenna's vow feeds the working."
 ROLL_LINE = "Steady Oath: Brenna's vow steadies her hand."
 
@@ -106,7 +110,8 @@ class _TheHiddenCaster(_TheYardWatched):
 
     def _notices(self, observer: ObjectDB, *_args: object, **_kwargs: object):
         self.rolled_to_notice.append(observer.key)
-        return make_check_result(SEES_THE_CASTER if observer == self.ilse else SEES_NOTHING)
+        seen = {"Ilse": SEES_THE_CASTER, "Dara": SEES_MAGIC}
+        return make_check_result(seen.get(observer.key, SEES_NOTHING))
 
     def hidden_technique(self, name: str) -> Technique:
         """A technique Brenna knows, worked from afar in her hidden style."""
@@ -193,6 +198,11 @@ class _TheHiddenCaster(_TheYardWatched):
                 magnitude_tenths=10,
                 announce_template=line,
             )
+
+    def empty_brennas_anima(self) -> None:
+        pool = CharacterAnima.objects.get(character=self.brenna.sheet_data)
+        pool.current = 0
+        pool.save(update_fields=["current"])
 
     def assertRolledOnce(self) -> None:  # noqa: N802
         """Each of the three who might have noticed rolled one time."""
@@ -358,8 +368,11 @@ class AHiddenWardGoesOff(_TheHiddenCaster):
         self.brenna_seat.dodge_into_soulfray = False
         self.brenna_seat.save(update_fields=["dodge_into_soulfray"])
 
-    def lay(self, **ward: object) -> ConditionTemplate:
-        """Brenna casts the ward on Cassian in the first round."""
+    def lay(self, *, with_her_soul: bool = False, **ward: object) -> ConditionTemplate:
+        """Brenna casts the ward on Cassian in the first round.
+
+        ``with_her_soul`` is her answer to the Soulfray check-in: keep it up past her anima.
+        """
         template = ConditionTemplateFactory(name="Thorn Ward", **ward)
         TechniqueAppliedConditionFactory(
             technique=self.whisper, condition=template, target_kind="ally"
@@ -372,6 +385,7 @@ class AHiddenWardGoesOff(_TheHiddenCaster):
             {
                 "effort_level": EffortLevel.MEDIUM,
                 "focused_ally_target_id": self.cassian_seat.pk,
+                "confirm_soulfray_risk": with_her_soul,
             },
         )
         self.assertTrue(declared.deferred, declared)
@@ -379,11 +393,6 @@ class AHiddenWardGoesOff(_TheHiddenCaster):
         self.assertTrue(self._has(self.cassian, template))
         self._next_round()
         return template
-
-    def empty_brennas_anima(self) -> None:
-        pool = CharacterAnima.objects.get(character=self.brenna.sheet_data)
-        pool.current = 0
-        pool.save(update_fields=["current"])
 
     @tag("regression")
     def test_a_ward_that_strikes_back_names_its_bearer_only_to_those_who_noticed(self) -> None:
@@ -435,6 +444,19 @@ class AHiddenWardGoesOff(_TheHiddenCaster):
         self.assertReads(self.cassian, "The Thorn Ward over you does not answer the blow.")
         self.assertNeverReads(self.cassian, "Brenna")
         self.assertNeverReads(self.dara, "Brenna", "Thorn Ward")
+
+    @tag("regression")
+    def test_a_ward_kept_up_with_her_soul_names_her_only_to_those_who_noticed(self) -> None:
+        """Regression for #5659. The others saw nothing happen, so they are told nothing."""
+        self.lay(with_her_soul=True, upkeep_anima_per_round=2)
+        self.empty_brennas_anima()
+        self.play_the_round()
+
+        for reader in (self.brenna, self.ilse):
+            self.assertReads(reader, "Brenna bleeds soul to keep the ward on Cassian.")
+        for reader in (self.cassian, self.dara):
+            self.assertNeverReads(reader, "Brenna")
+        self.assertRolledOnce()
 
     def test_an_open_ward_reads_to_everyone(self) -> None:
         self.cast_openly()
@@ -509,7 +531,7 @@ class AHiddenGuardAnswersABlow(_TheHiddenCaster):
                 reader, "Brenna turns the blow aside \N{EM DASH} it goes wide, harming no one."
             )
         for reader in (self.cassian, self.dara):
-            self.assertReads(reader, "The blow turns aside and goes wide, harming no one.")
+            self.assertReads(reader, TURNED_ASIDE)
             self.assertNeverReads(reader, "Brenna")
         self.assertRolledOnce()
 
@@ -529,10 +551,8 @@ class AHiddenGuardAnswersABlow(_TheHiddenCaster):
 
     @tag("regression")
     def test_a_guard_she_cannot_pay_for_names_her_only_to_those_who_noticed(self) -> None:
-        """Regression for #5659."""
-        pool = CharacterAnima.objects.get(character=self.brenna.sheet_data)
-        pool.current = 0
-        pool.save(update_fields=["current"])
+        """Regression for #5659. The others saw nothing happen, so they are told nothing."""
+        self.empty_brennas_anima()
 
         self.guard()
 
@@ -542,6 +562,25 @@ class AHiddenGuardAnswersABlow(_TheHiddenCaster):
             )
         for reader in (self.cassian, self.dara):
             self.assertNeverReads(reader, "Brenna")
+        # Dara reads once, from the cast itself, that magic was worked. The failed guard adds
+        # nothing.
+        self.assertEqual(len(self.shown_rows(self.dara, VAGUE)), 1)
+
+    @tag("regression")
+    def test_a_guard_paid_with_her_soul_names_her_only_to_those_who_noticed(self) -> None:
+        """Regression for #5659."""
+        self.empty_brennas_anima()
+
+        self.guard(confirm_soulfray_risk=True)
+
+        for reader in (self.brenna, self.ilse):
+            self.assertReads(
+                reader, "Brenna tears at their own soul to hold the line over Cassian!"
+            )
+        for reader in (self.cassian, self.dara):
+            self.assertReads(reader, TURNED_ASIDE)
+            self.assertNeverReads(reader, "Brenna")
+        self.assertRolledOnce()
 
     def test_an_open_guard_reads_to_everyone(self) -> None:
         self.cast_openly()

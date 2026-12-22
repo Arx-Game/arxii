@@ -1613,16 +1613,16 @@ class ClashStateSerializer(serializers.ModelSerializer):
         hidden = set(
             rows.exclude(visibility=InteractionVisibility.DEFAULT).values_list("pk", flat=True)
         )
+        request = self.context.get("request")
+        viewer = request.user if request is not None else None
         if hidden:
-            request = self.context.get("request")
-            viewer = request.user if request is not None else None
             # A hidden row reaches its receivers by account, so no persona ids are needed.
             hidden -= set(
                 Interaction.objects.filter(pk__in=hidden)
                 .readable_by(viewer)
                 .values_list("pk", flat=True)
             )
-        sees_all = bool(self.context.get("is_gm"))  # the scene's GM, or staff
+        sees_all = self.context.get("is_gm") or (viewer is not None and viewer.is_staff)
         own = self.context.get("viewer_character_ids") or frozenset()
         return {
             c.pk
