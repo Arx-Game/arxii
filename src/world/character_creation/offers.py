@@ -1110,7 +1110,7 @@ def offers_for(draft: CharacterDraft, chapter: OfferChapter) -> list[VisibleOffe
             VisibleOffer(
                 offer_id=offer.id,
                 distinction_id=dist.id,
-                name=offer.name,
+                name=offer.shown_name,
                 distinction_name=dist.name,
                 distinction_description=dist.description,
                 player_line=offer.player_line,
@@ -1194,7 +1194,7 @@ def glimpse_cards(draft: CharacterDraft) -> list[GlimpseCard]:
     cards = [
         GlimpseCard(
             distinction_id=offer.distinction_id,
-            name=offer.name or offer.distinction.name,
+            name=offer.shown_name,
             axis=offer.glimpse_tag.axis if offer.glimpse_tag_id is not None else "",
         )
         for offer in visible_offers(draft).values()
