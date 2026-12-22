@@ -7,7 +7,11 @@ discovery ceremony fired → combo picker shows learned combo on next round.
 
 from __future__ import annotations
 
-from django.test import TestCase
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from django.test import TestCase, tag
+from evennia.objects.models import ObjectDB
 
 from actions.factories import ActionTemplateFactory
 from world.achievements.factories import AchievementFactory
@@ -43,9 +47,11 @@ from world.magic.factories import (
     GiftFactory,
     TechniqueFactory,
 )
+from world.magic.services.cast_observation import CastAudience
 from world.mechanics.factories import CharacterEngagementFactory
 from world.roster.factories import grant_test_tenure
 from world.scenes.constants import RoundStatus
+from world.scenes.models import Interaction
 from world.vitals.models import CharacterVitals
 
 
@@ -264,3 +270,109 @@ class ComboJourneyTests(TestCase):
                 character_sheet=self.participants[0].character_sheet,
             ).exists()
         )
+
+    def _resolve_combo_with_hidden_casters(self, *hidden: int) -> dict:
+        """Resolve the combo with the casts of ``hidden`` contributors concealed.
+
+        ``saw_first`` saw only the first contributor's caster, ``saw_all`` every hidden one and
+        ``saw_none`` neither. Returns what each of them and each contributor was sent.
+        """
+        room = self.encounter.room
+        contributors = [p.character_sheet.primary_persona for p in self.participants]
+        watchers = {
+            key: CharacterSheetFactory().primary_persona
+            for key in ("saw_all", "saw_first", "saw_none")
+        }
+        people = {**watchers, "first": contributors[0], "second": contributors[1]}
+        sent: dict[str, list[str]] = {key: [] for key in people}
+        # Played before the fight, so the rows they are told pin their account.
+        self.accounts = {
+            key: grant_test_tenure(persona.character_sheet).player_data.account
+            for key, persona in watchers.items()
+        }
+        telnet = SimpleNamespace(protocol_key="telnet")
+        for key, persona in people.items():
+            # The identity-map instance the delivery reads.
+            character = ObjectDB.objects.get(pk=persona.character_sheet_id)
+            character.location = room
+            character.save()
+            for patcher in (
+                patch.object(character.sessions, "all", return_value=[telnet]),
+                patch.object(
+                    character,
+                    "msg",
+                    lambda *a, _key=key, **_kw: sent[_key].extend(str(arg) for arg in a),
+                ),
+            ):
+                patcher.start()
+                self.addCleanup(patcher.stop)
+
+        def notice(*, caster, **_kwargs) -> CastAudience:
+            index = next(
+                (i for i, p in enumerate(self.participants) if p.character_sheet_id == caster.pk)
+            )
+            if index not in hidden:
+                return CastAudience(concealed=False, full=[], vague=[], effect_only=[])
+            saw = [contributors[index], watchers["saw_all"]]
+            if index == 0:
+                saw.append(watchers["saw_first"])
+            missed = [w for w in watchers.values() if w not in saw]
+            return CastAudience(concealed=True, full=saw, vague=[], effect_only=missed)
+
+        for action in self.actions:
+            upgrade_action_to_combo(action, self.combo)
+        with patch(
+            "world.magic.services.cast_observation.resolve_cast_audience",
+            autospec=True,
+            side_effect=notice,
+        ):
+            resolve_round(self.encounter, offense_check_fn=_landing_attack)
+
+        self.watchers = watchers
+        return {key: "\n".join(lines) for key, lines in sent.items()}
+
+    def _feed(self, key: str) -> str:
+        """What a refetch of the feed gives the watcher ``key``."""
+        rows = Interaction.objects.visible_to(
+            self.accounts[key], persona_ids=[self.watchers[key].pk]
+        )
+        return "\n".join(rows.values_list("content", flat=True))
+
+    @tag("regression")
+    def test_a_finisher_line_names_a_hidden_contributor_only_to_those_who_saw_them(self) -> None:
+        """Regression for #5618.
+
+        The finisher line names every contributor, so with a hidden one it reaches those who saw
+        that caster and the contributors.
+        """
+        sent = self._resolve_combo_with_hidden_casters(0)
+
+        finisher = f"unleash {self.combo.name}"
+        hidden_name = self.participants[0].character_sheet.primary_persona.name
+        for key in ("saw_all", "saw_first", "first", "second"):
+            self.assertIn(finisher, sent[key], key)
+        self.assertIn(finisher, self._feed("saw_all"))
+        # They read the hidden cast's unattributed line, then nothing naming its caster.
+        for text in (sent["saw_none"], self._feed("saw_none")):
+            self.assertIn("is struck", text)
+            self.assertNotIn(finisher, text)
+            self.assertNotIn(hidden_name, text)
+
+    @tag("regression")
+    def test_a_finisher_with_two_hidden_contributors_needs_both_seen(self) -> None:
+        """Regression for #5618. Seeing one hidden caster is not seeing the other."""
+        sent = self._resolve_combo_with_hidden_casters(0, 1)
+
+        finisher = f"unleash {self.combo.name}"
+        for key in ("saw_all", "first", "second"):
+            self.assertIn(finisher, sent[key], key)
+        for key in ("saw_first", "saw_none"):
+            self.assertIn("is struck", sent[key], key)
+            self.assertNotIn(finisher, sent[key], key)
+            self.assertNotIn(finisher, self._feed(key), key)
+
+    def test_an_overt_finisher_line_reaches_the_room(self) -> None:
+        sent = self._resolve_combo_with_hidden_casters()
+
+        for key, text in sent.items():
+            self.assertIn(f"unleash {self.combo.name}", text, key)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from typing import TYPE_CHECKING
 
 from django.db.models import F, Sum
 
@@ -17,6 +18,10 @@ from world.combat.models import (
     ComboLearning,
 )
 from world.combat.types import ActionOutcome
+
+if TYPE_CHECKING:
+    from world.magic.services.cast_observation import CastAudience
+    from world.scenes.models import Persona
 
 # ---------------------------------------------------------------------------
 # Combo post-resolution: fused narration + discovery + use-count
@@ -52,9 +57,8 @@ def _broadcast_combo_finisher_narration(
 ) -> None:
     """Broadcast the joint finisher narration for one multi-contributor combo group.
 
-    Extracted from ``_process_combo_outcomes`` (S3776) — same target-label
-    lookup and narration/broadcast calls, same behavior, just named on its
-    own.
+    The line names every contributor, so with a hidden cast among them it reaches only those
+    ``_combo_line_audience`` gives (#5618).
     """
     from world.combat.interaction_services import (  # noqa: PLC0415
         broadcast_action_outcome,
@@ -71,11 +75,14 @@ def _broadcast_combo_finisher_narration(
     total_damage = sum(dr.damage_dealt for outcome, _ in group for dr in outcome.damage_results)
     # Determine target label from the first outcome's action.
     target_label = None
-    for _outcome, participant in group:
-        action = CombatRoundAction.objects.filter(
+    actions = [
+        CombatRoundAction.objects.filter(
             participant=participant,
             round_number=round_number,
         ).first()
+        for _outcome, participant in group
+    ]
+    for action in actions:
         if action and action.focused_opponent_target_id:
             target_label = action.focused_opponent_target.name
             break
@@ -88,7 +95,41 @@ def _broadcast_combo_finisher_narration(
         total_damage=total_damage,
         signature_clause=signature_clause,
     )
-    broadcast_action_outcome(encounter=encounter, narration=narration)
+    broadcast_action_outcome(
+        encounter=encounter,
+        narration=narration,
+        audience=_combo_line_audience(group, actions),
+    )
+
+
+def _combo_line_audience(
+    group: list[tuple[ActionOutcome, CombatParticipant]],
+    actions: list[CombatRoundAction | None],
+) -> CastAudience | None:
+    """Who may read a line naming every contributor; ``None`` is the whole room.
+
+    With a hidden cast among them: those who saw every hidden caster, and the contributors,
+    who already know each other from the combo picker.
+    """
+    from world.magic.services.cast_observation import (  # noqa: PLC0415
+        CastAudience,
+        audience_of_resolved_action,
+    )
+    from world.scenes.services import personas_for_sheets  # noqa: PLC0415
+
+    personas = personas_for_sheets([p.character_sheet_id for _, p in group])
+    hidden: list[set[Persona]] = []
+    for (_outcome, participant), action in zip(group, actions, strict=True):
+        persona = personas.get(participant.character_sheet_id)
+        if persona is None:
+            continue
+        audience = audience_of_resolved_action(action, persona)
+        if audience is not None:
+            hidden.append(set(audience.full))
+    if not hidden:
+        return None
+    readers = set.intersection(*hidden) | set(personas.values())
+    return CastAudience(concealed=True, full=list(readers), vague=[], effect_only=[])
 
 
 def _advance_set_ups(action_outcomes: list[ActionOutcome]) -> None:
