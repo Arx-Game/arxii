@@ -63,7 +63,7 @@ def _redirect_away(
         encounter=encounter,
         narration=f"{interposer_label} turns the blow aside — it goes wide, harming no one.",
         audience=audience,
-        unattributed_narration="The blow turns aside and goes wide, harming no one.",
+        unattributed_narration="The blow turns aside.",
     )
 
 
