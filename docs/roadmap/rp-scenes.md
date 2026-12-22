@@ -151,7 +151,8 @@ GM and co-owner tooling for scene lifecycle and round-mode adjustment, delivered
   `False` on base characters; `True` on `GMCharacter` / `StaffCharacter`
   (`typeclasses/gm_characters.py`).
 - **Permission helper** `actor_can_administer_scene(actor, scene)` (`scene_admin_services.py`):
-  grants GM/Staff characters unconditional access; staff accounts and co-owners follow.
+  grants GM/Staff characters unconditional access; staff accounts, co-owners and the scene's
+  GM follow. `actor_owns_scene` leaves the scene's GM out.
 - **Service functions** (`scene_admin_services.py`): `resolve_actor_account`,
   `add_present_as_co_owners`, `finish_scene_full` (extracted from the viewset).
 - **`set_scene_round_mode`** (`round_services.py`) + `RoundModeError`: applies mode/knob

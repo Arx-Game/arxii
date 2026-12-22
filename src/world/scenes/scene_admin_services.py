@@ -1,7 +1,8 @@
 """Scene administration permission helpers.
 
-Five public surfaces:
+Six public surfaces:
   - ``actor_can_administer_scene`` — permission gate for admin actions.
+  - ``actor_owns_scene`` — the narrower gate, without the scene's GM.
   - ``resolve_actor_account`` — controlling account for a character actor.
   - ``add_present_as_co_owners`` — co-ownership grant for all present PCs.
   - ``enroll_present_table_gms`` — auto is_gm grant for a present table-owning GM (#2113).
@@ -34,8 +35,8 @@ def resolve_actor_account(actor: ObjectDB) -> AccountDB | None:
     return actor.active_account
 
 
-def actor_can_administer_scene(actor: ObjectDB, scene: Scene) -> bool:
-    """Return True if ``actor`` may administer ``scene``.
+def actor_owns_scene(actor: ObjectDB, scene: Scene) -> bool:
+    """Return True if ``actor`` may do what only a scene's owner or staff may.
 
     Authorization tiers (first match wins):
     1. ``actor.is_story_runner`` — GM/Staff characters gate as True with no
@@ -52,6 +53,11 @@ def actor_can_administer_scene(actor: ObjectDB, scene: Scene) -> bool:
     if account.is_staff:
         return True
     return scene.is_owner(account)
+
+
+def actor_can_administer_scene(actor: ObjectDB, scene: Scene) -> bool:
+    """Return True if ``actor`` may run ``scene``: whoever owns it (above), or its GM."""
+    return actor_owns_scene(actor, scene) or scene.is_gm(resolve_actor_account(actor))
 
 
 def add_present_as_co_owners(scene: Scene, room: ObjectDB) -> None:
