@@ -1852,7 +1852,7 @@ heuristic would be a second silent guess. Instead:
   state. A capability grant clears the flag since #5503: a grant is what one cast does
   (ADR-5503).
 - `technique_is_not_castable_standalone(technique)` (#3682) — the technique carries no
-  `action_template`, so `request_technique_cast` refuses it ("not castable standalone")
+  `action_template`, so `request_technique_cast` refuses it with `TechniqueNotCastable` ("That cannot be done now.", #5647)
   and `castable_technique_links_for_sheet` filters it out of both the web and telnet cast
   lists, while `get_technique_options` still offers it as a valid CG pick and
   `compute_magic_errors` still accepts it. **A fact, not a verdict** — whether a technique

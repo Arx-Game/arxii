@@ -260,8 +260,10 @@ effect row above counts once for each stack: three stacks of a -5 penalty are -1
   (`TechniqueAppliedCondition.stack_count`), and every application stops at `max_stacks`.
 - **Botch immunity** (`get_condition_modifier_total(..., unscaled=True)`) ignores stacks,
   because it is either on or off.
-- **Prices:** `de_valuation.modifier_effect_shift` and `dot_per_round` price the stacks one
-  application gives, up to `max_stacks`.
+- **Prices:** `de_valuation.modifier_effect_shift`, `dot_per_round` and the team damage
+  percent (`technique_power_eval._team_lane_valuation`) price the stacks one application
+  gives, up to `max_stacks`.
+- **A sight cast again** (#5403) takes the new cast's stacks in place of the old ones.
 
 #### DoT tick timing (`DamageTickTiming`) — #1762
 

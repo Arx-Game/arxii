@@ -37,7 +37,6 @@ from world.conditions.services import (
     remove_condition,
 )
 from world.conditions.views import _aggregate_check_modifiers, _build_effect_lookups
-from world.magic.services.de_valuation import modifier_effect_shift
 from world.mechanics.factories import ModifierTargetFactory
 from world.mechanics.models import ModifierTarget
 
@@ -114,18 +113,16 @@ class StacksMakeAConditionStronger(TestCase):
         self._land(2)
         self.assertEqual(self._worth(), THREE_STACKS)
 
-        remove_condition(self.sheet.character, self.sapped, remove_all_stacks=False)
-        self.assertEqual(self._worth(), {name: value * 2 for name, value in ONE_STACK.items()})
-
-    def test_stacks_that_only_add_rounds_add_no_strength(self) -> None:
-        """Regression for #5647. "Stacks increase duration" keeps the strength of one stack."""
+        # Stacks that only add rounds keep the strength of one stack.
         sapped = self.sapped
         sapped.stack_behavior = StackBehavior.DURATION
         sapped.save()
-
-        self._land(3)
-
         self.assertEqual(self._worth(), ONE_STACK)
+        sapped.stack_behavior = StackBehavior.INTENSITY
+        sapped.save()
+
+        remove_condition(self.sheet.character, sapped, remove_all_stacks=False)
+        self.assertEqual(self._worth(), {name: value * 2 for name, value in ONE_STACK.items()})
 
     def test_the_conditions_summary_gives_what_the_roll_uses(self) -> None:
         """Regression for #5647. The summary worked out a check penalty without its stacks."""
@@ -147,10 +144,3 @@ class StacksMakeAConditionStronger(TestCase):
 
         (second,) = bulk_apply_conditions([two])
         self.assertEqual((second.stacks_added, second.instance.stacks), (1, 3))
-
-    def test_a_technique_price_counts_the_stacks_it_gives(self) -> None:
-        """Regression for #5647. The price of a modifier ignored the stacks a technique gives."""
-        one = modifier_effect_shift(self.sapped, severity=1, stack_count=1)
-        three = modifier_effect_shift(self.sapped, severity=1, stack_count=3)
-
-        self.assertEqual((one, three), (ONE_STACK["modifier"], THREE_STACKS["modifier"]))

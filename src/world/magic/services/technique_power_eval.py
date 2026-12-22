@@ -281,7 +281,9 @@ def _team_lane_valuation(
     ENEMY: the same bounded lane debuffing the target's own output, priced against
     ``reference.incoming_dpr`` (damage the caster prevents by landing it).
     """
-    percent = _team_lane_percent(power, context)
+    stacks = row.condition.effect_stacks_at(min(row.stack_count, row.condition.max_stacks))
+    # #5647: every stack adds its percent, and the lane's cap holds the total as it does in play.
+    percent = min(TEAM_BUFF_LANE_CAP_PERCENT, _team_lane_percent(power, context) * stacks)
     is_enemy = row.target_kind == ConditionTargetKind.ENEMY
     dpr = reference.incoming_dpr if is_enemy else reference.outgoing_dpr
     value = (percent / 100.0) * dpr * duration

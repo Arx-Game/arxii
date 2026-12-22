@@ -1405,8 +1405,9 @@ def _handle_refresh(
     if params.cast_success_level is not None:
         existing.cast_success_level = params.cast_success_level
     if replaces_sight:
-        # Nothing stacked or sized carries over; _stamp_modifier_sizing writes the new cast's.
-        existing.stacks = 1
+        # Nothing stacked or sized carries over: the stacks are the new cast's, and
+        # _stamp_modifier_sizing writes its size.
+        existing.stacks = min(params.stack_count, template.max_stacks)
         existing.modifier_level = None
         existing.modifier_size = None
         existing.modifier_vow_level = None

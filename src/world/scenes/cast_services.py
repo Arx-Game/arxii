@@ -37,6 +37,7 @@ from world.combat.cast_seed import (
 )
 from world.combat.services import acknowledge_encounter_risk
 from world.conditions.sight import is_sight
+from world.magic.exceptions import TechniqueNotCastable
 from world.magic.models.techniques import CharacterTechnique, ConditionTargetKind
 from world.magic.narration import render_cast_outcome_narration
 from world.magic.services.condition_application import (
@@ -1287,9 +1288,9 @@ def request_technique_cast(  # noqa: PLR0913
         A CastResult whose populated payload depends on the routing branch taken.
 
     Raises:
-        ValidationError: If the caster does not know the technique, the
-            technique has no action template (not castable standalone), or a
-            pull is declared on a hostile cast.
+        ValidationError: If the caster does not know the technique, or a pull is
+            declared on a hostile cast.
+        TechniqueNotCastable: If the technique has no action template.
         InvalidCastTarget: If ``supplied_personas`` is provided for a hostile
             FILTERED_GROUP technique (a deferred path).
     """
@@ -1313,8 +1314,7 @@ def request_technique_cast(  # noqa: PLR0913
         )
 
     if not technique.action_template_id:
-        msg = "Technique is not castable standalone (no action template)."
-        raise ValidationError(msg)
+        raise TechniqueNotCastable
 
     validate_cast_target(
         technique=technique,
