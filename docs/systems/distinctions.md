@@ -519,6 +519,25 @@ CharacterDistinction.objects.filter(
 - `exclude_variants` - Hide variant children (show only parents)
 - `draft_id` - Add lock status based on draft's distinctions
 
+### Rewording a card from the web (#5654)
+- `GET /api/distinctions/card-words/{id}/` - Staff only. The card's `name` and `description`,
+  and `effects`: the modifier target of each effect, once, in the card's order, with its words
+  (`mechanics.target_words_serializers.TargetWordsSerializer`)
+- `PUT /api/distinctions/card-words/{id}/` - Staff only. Saves `name` and `description` and
+  nothing else (`card_words.save_card_words`). A blank name is refused
+- `GET /api/distinctions/card-words/{id}/versions/` - The names and descriptions a save
+  replaced (`DistinctionTextVersion`), newest first
+- `POST /api/distinctions/card-words/{id}/restore/` - Puts one back (`{"version": id}`)
+
+There is no create, list or destroy. `Distinction.save` keeps a replaced name or description
+whoever writes it (the admin page, the Distinction Builder, a shell); the service records it
+first with the account that saved. A draft's pick stores a copy of the card's name from when
+it was taken, so the three readers that print a pick look the name up as it stands now
+(`card_words.current_card_names`): the draft's list of picks (`views._entries`), the
+creation points line (`CharacterDraft._append_distinction_costs`) and the age-scaled list
+(`offers.age_scaled_points_spent`). An effect's words are saved through
+`/api/mechanics/target-words/` (`mechanics.md`). The editor is `CardWordsEditor` (`help.md`).
+
 ### Draft Distinctions
 
 Every CG add/swap/sync goes through an offer gate (#3675): the request must carry the

@@ -320,6 +320,16 @@ PERCENT_CATEGORY_NAMES: frozenset[str] = frozenset(
 )
 
 
+class TargetTextField(models.TextChoices):
+    """The texts of a modifier target that keep earlier versions (#5654).
+
+    Each value is the column's own name on ``ModifierTarget``.
+    """
+
+    PLAYER_WORDS = "player_words", "Player words"
+    DESCRIPTION = "description", "Description"
+
+
 class ReadsAs(models.TextChoices):
     """How a player reads a modifier target's number (#5337).
 

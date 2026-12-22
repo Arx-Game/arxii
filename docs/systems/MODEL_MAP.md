@@ -4443,6 +4443,7 @@
   - purse_drain <- currency.DistinctionPurseDrain
   - starting_grant <- currency.DistinctionStartingGrant
   - variants <- distinctions.Distinction
+  - text_versions <- distinctions.DistinctionTextVersion
   - effects <- distinctions.DistinctionEffect
   - crashout_conditions <- distinctions.DistinctionCrashoutCondition
   - social_fatigue_presence_rule <- distinctions.SocialFatiguePresenceRule
@@ -4489,6 +4490,11 @@
 ### DistinctionTag
 **Pointed to by:**
   - distinctions <- distinctions.Distinction
+
+### DistinctionTextVersion
+**Foreign Keys:**
+  - saved_by -> evennia.AccountDB [FK] (nullable)
+  - distinction -> distinctions.Distinction [FK]
 
 ### SheetUpdateRequest
 **Foreign Keys:**
@@ -8296,6 +8302,7 @@
 **Pointed to by:**
   - reward_definitions <- achievements.RewardDefinition
   - conditionmodifiereffect_set <- conditions.ConditionModifierEffect
+  - text_versions <- mechanics.ModifierTargetTextVersion
   - character_modifiers <- mechanics.CharacterModifier
   - codex_entry <- codex.CodexEntry
   - covenant_level_bonuses <- covenants.CovenantLevelBonus
@@ -8312,6 +8319,11 @@
   - accent_archetype_allowances <- items.AccentArchetypeAllowance
   - refinement_projects <- items.ItemRefinementDetails
   - gated_by_conditions <- relationships.RelationshipCondition
+
+### ModifierTargetTextVersion
+**Foreign Keys:**
+  - saved_by -> evennia.AccountDB [FK] (nullable)
+  - target -> mechanics.ModifierTarget [FK]
 
 ### ObjectDamage
 **Foreign Keys:**

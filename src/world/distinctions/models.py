@@ -6,6 +6,7 @@ defining characteristics (merits/flaws equivalent):
 - DistinctionCategory: Categories for organizing distinctions
 - DistinctionTag: Tags for filtering and search
 - Distinction: Individual advantages/disadvantages
+- DistinctionTextVersion: A name or description a save replaced (#5654)
 - DistinctionEffect: Mechanical effects of distinctions
 - DistinctionEffectRankSize: The size a sized effect has from one rank up (#4660)
 - DistinctionCrashoutCondition: A condition a card builds on its holder on a crashout (#5381)
@@ -24,6 +25,7 @@ from django.db import models
 from django.utils.functional import cached_property
 
 from core.descriptors import ReverseOneToOneOrNone
+from core.kept_text import KeptTextVersion, keep_replaced_texts
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from evennia_extensions.cached_property import PrunedCachedProperty, pop_cached_rows
@@ -38,6 +40,7 @@ from world.checks.constants import (
 from world.contributors.models import CreditedContent
 from world.distinctions.types import (
     DistinctionOrigin,
+    DistinctionTextField,
     OtherStatus,
     SheetUpdateRequestStatus,
     SheetUpdateRequestType,
@@ -299,6 +302,18 @@ class Distinction(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     def __str__(self) -> str:
         return self.name
 
+    def save(self, *args: object, **kwargs: object) -> None:
+        """Keep the name or description this save replaces (#5654).
+
+        Done here so that every writer is covered: the card editor on the web, the admin
+        page, the Distinction Builder and a shell. The editor records the replaced text
+        itself first, with the account that saved.
+        """
+        keep_replaced_texts(
+            self, DistinctionTextVersion, DistinctionTextField.values, kwargs.get("update_fields")
+        )
+        super().save(*args, **kwargs)
+
     @property
     def is_variant_parent(self) -> bool:
         """Check if this distinction has variants (computed from related objects)."""
@@ -417,6 +432,34 @@ class Distinction(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             QuerySet of mutually exclusive distinctions.
         """
         return self.mutually_exclusive_with.all()
+
+
+class DistinctionTextVersion(KeptTextVersion, SharedMemoryModel):
+    """A name or description a distinction held before a save replaced it (#5654).
+
+    Written by ``Distinction.save``, and first by
+    ``world.distinctions.card_words.save_card_words`` so the row names the account.
+    """
+
+    PARENT = "distinction"
+
+    distinction = models.ForeignKey(
+        Distinction,
+        on_delete=models.CASCADE,
+        related_name="text_versions",
+    )
+    field = models.CharField(
+        max_length=20,
+        choices=DistinctionTextField.choices,
+        help_text="Which of the distinction's texts this was.",
+    )
+
+    class Meta(KeptTextVersion.Meta):
+        verbose_name = "Distinction text version"
+        verbose_name_plural = "Distinction text versions"
+
+    def __str__(self) -> str:
+        return f"{self.get_field_display()} of {self.distinction.slug} @ {self.created_at:%Y-%m-%d}"
 
 
 class DistinctionEffect(NaturalKeyMixin, CreditedContent, DerivedAmountMixin, SharedMemoryModel):

@@ -16,6 +16,7 @@ from django.db import models
 from django.utils import timezone
 from django.utils.functional import cached_property
 
+from core.kept_text import KeptTextVersion, keep_replaced_texts
 from core.managers import ArxSharedMemoryManager, ArxSharedMemoryQuerySet
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
@@ -54,6 +55,7 @@ from world.mechanics.constants import (
     ManeuverEffectKey,
     PropertyHolder,
     ResolutionType,
+    TargetTextField,
     WayOfPerceiving,
 )
 from world.scenes.action_constants import (
@@ -139,6 +141,15 @@ class ModifierTarget(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     description = models.TextField(
         blank=True,
         help_text="Description of what this modifier target represents",
+    )
+    player_words = models.CharField(
+        max_length=200,
+        blank=True,
+        default="",
+        help_text=(
+            "The words a player reads for this target on a card and on a sheet. Blank "
+            "reads as the words in code."
+        ),
     )
     display_order = models.PositiveIntegerField(
         default=0,
@@ -947,7 +958,18 @@ class ModifierTarget(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         )
 
     def save(self, *args: object, **kwargs: object) -> None:
-        """Invalidate the target caches when a mutation can change them."""
+        """Keep the texts this save replaces, and invalidate the target caches.
+
+        The player words and the description are kept here (#5654) so that every writer is
+        covered: the card editor on the web, the admin page and a shell. The editor records
+        the replaced text itself first, with the account that saved.
+        """
+        keep_replaced_texts(
+            self,
+            ModifierTargetTextVersion,
+            TargetTextField.values,
+            kwargs.get("update_fields"),
+        )
         touches = self._touches_target_caches()
         super().save(*args, **kwargs)
         if touches or self._points_at_cached_field():
@@ -963,6 +985,35 @@ class ModifierTarget(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
 # A test that authors a botch-immunity target would otherwise leave it in these class-level
 # caches after its rows roll back, and every later roll in that worker reads the stale target.
 register_test_cache_flusher(ModifierTarget.clear_trait_cache)
+
+
+class ModifierTargetTextVersion(KeptTextVersion, SharedMemoryModel):
+    """A text a modifier target held before a save replaced it (#5654).
+
+    Kept for the player words and the description, the two texts staff reword from a card
+    on the web. Written by ``ModifierTarget.save``, and first by
+    ``world.mechanics.target_words.save_target_words`` so the row names the account.
+    """
+
+    PARENT = "target"
+
+    target = models.ForeignKey(
+        ModifierTarget,
+        on_delete=models.CASCADE,
+        related_name="text_versions",
+    )
+    field = models.CharField(
+        max_length=20,
+        choices=TargetTextField.choices,
+        help_text="Which of the target's texts this was.",
+    )
+
+    class Meta(KeptTextVersion.Meta):
+        verbose_name = "Modifier target text version"
+        verbose_name_plural = "Modifier target text versions"
+
+    def __str__(self) -> str:
+        return f"{self.get_field_display()} of {self.target.name} @ {self.created_at:%Y-%m-%d}"
 
 
 class ModifierSource(SharedMemoryModel):

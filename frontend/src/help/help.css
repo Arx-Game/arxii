@@ -242,3 +242,15 @@
   font-size: 0.8125rem;
   color: hsl(var(--destructive));
 }
+/* One effect's boxes in a card's editor (#5654), set off from the card's own. */
+.help-effect {
+  min-width: 0;
+  margin: 1rem 0 0;
+  padding: 0.2rem 0 0;
+  border: 0;
+  border-top: 1px solid hsl(var(--border));
+}
+.help-editor textarea:disabled {
+  color: hsl(var(--muted-foreground));
+  resize: none;
+}

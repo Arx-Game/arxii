@@ -3114,7 +3114,15 @@ never holds them (ADR-5346).
 - **API:** `/api/help/entries/` (read: signed in; write: staff; no delete) and the staff-only
   `/api/character-creation/copy/{key}/`.
 - **Frontend:** `frontend/src/help/`: `HelpProvider`, `HelpWord`, `HelpPanelSlot`,
-  `HelpEditSwitch`, `HelpEditor`.
+  `HelpEditSwitch`, `HelpEditor`, `CardWordsEditor`.
+- **Rewording a card from the web (#5654, ADR-5654):** with the Edit switch on, a card on a
+  character creation page opens `CardWordsEditor`: its name and description
+  (`world.distinctions.card_words.save_card_words`, `/api/distinctions/card-words/{id}/`) and
+  each effect's words and hover text (`world.mechanics.target_words.save_target_words`,
+  `/api/mechanics/target-words/{id}/`; `ModifierTarget.player_words`, read through
+  `world.mechanics.levers.target_words`). Staff only, text only, no delete; replaced texts are
+  kept in `DistinctionTextVersion` and `ModifierTargetTextVersion`
+  (`core.kept_text.KeptTextVersion`, `web.api.kept_text_views.KeptTextViewSet`).
 - **Details:** `docs/systems/help.md`
 
 ### Investigation & Discovery

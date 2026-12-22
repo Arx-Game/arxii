@@ -173,21 +173,20 @@ def _entries(draft: CharacterDraft) -> list[dict]:
 
     Each entry also carries ``max_rank``, the most ranks its card can take (#5203), read
     from the card itself and never stored: Review leaves the rank off a one-rank card.
+    ``distinction_name`` is the card's name as it stands now (#5654): a pick stores a copy
+    of the name, and a card renamed afterwards read under its old name on Review.
     """
     stored = draft.draft_data.get("distinctions", [])
     cards = Distinction.objects.in_bulk([entry.get("distinction_id") for entry in stored])
-    return [
-        {
-            **{key: [] for key in _ENTRY_LISTS},
-            **entry,
-            "max_rank": (
-                cards[entry["distinction_id"]].max_rank
-                if entry.get("distinction_id") in cards
-                else entry.get("rank", 1)
-            ),
-        }
-        for entry in stored
-    ]
+    entries = []
+    for entry in stored:
+        card = cards.get(entry.get("distinction_id"))
+        shown = {**{key: [] for key in _ENTRY_LISTS}, **entry}
+        shown["max_rank"] = card.max_rank if card else entry.get("rank", 1)
+        if card:
+            shown["distinction_name"] = card.name
+        entries.append(shown)
+    return entries
 
 
 @extend_schema(tags=["distinctions"])

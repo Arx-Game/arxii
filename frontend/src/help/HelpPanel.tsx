@@ -1,5 +1,6 @@
 /**
- * What the help panel shows (#5346): the open entry, or the staff editor.
+ * What the help panel shows (#5346): the open entry, or the staff editor. The editor is
+ * `HelpEditor` for a heading or label and `CardWordsEditor` for a card (#5654).
  *
  * One body, drawn in two places: at the top of a page's own side panel where the page
  * has one (`HelpPanelSlot`), and in a sheet from the screen edge everywhere else.
@@ -8,6 +9,7 @@
 import { useEffect } from 'react';
 import { Switch } from '@/components/ui/switch';
 import { useStaffEditMode } from '@/character_sheets/staffEditMode';
+import { CardWordsEditor } from './CardWordsEditor';
 import { HelpEditor } from './HelpEditor';
 import { HelpText } from './HelpText';
 import { useHelp } from './helpContext';
@@ -36,6 +38,10 @@ export function HelpPanelBody() {
   if (!help) return null;
   if (help.editing && help.editTarget) {
     const target = help.editTarget;
+    // A card has an editor of its own (#5654): its name, its description and its effects.
+    if (target.distinctionId !== undefined) {
+      return <CardWordsEditor key={`card-${target.distinctionId}`} target={target} />;
+    }
     return <HelpEditor key={target.copyKey ?? target.name} target={target} />;
   }
   if (help.openEntryId !== null) return <HelpEntryCard id={help.openEntryId} />;

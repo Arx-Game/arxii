@@ -59,11 +59,17 @@ from world.character_creation.types import (
 )
 from world.character_sheets.types import EnemyDegree
 from world.classes.models import Aspect, Path
+from world.distinctions.card_words import current_card_names
 from world.distinctions.models import Distinction, DistinctionEffect
 from world.distinctions.types import DraftDistinctionEntry, build_distinction_entry
 from world.magic.constants import GLIMPSE_AXIS_ORDER, GLIMPSE_CARD_AXES, GlimpseMemory
 from world.mechanics.constants import ReadsAs
-from world.mechanics.levers import LEVER_READING_RELATIONS, lever_reading, reads_as_for
+from world.mechanics.levers import (
+    LEVER_READING_RELATIONS,
+    lever_reading,
+    reads_as_for,
+    target_words,
+)
 from world.mechanics.terms import term_definition, term_label
 from world.societies.models import Organization, OrganizationType
 
@@ -494,10 +500,23 @@ def age_scaled_points_spent(draft: CharacterDraft) -> list[tuple[str, int]]:
             pk__in=offer_ids, beat__picks_scale_with_age=True
         ).values_list("pk", flat=True)
     )
-    return [
-        (str(entry.get("distinction_name") or entry.get("distinction_id")), int(entry["rank"]))
+    spent = [
+        entry
         for entry in entries
         if any(offer_id in scaled for offer_id in entry.get("offer_ids", []))
+    ]
+    # The card's name as it stands now: the pick's own copy is from when it was taken.
+    names = current_card_names(spent)
+    return [
+        (
+            str(
+                names.get(entry.get("distinction_id"))
+                or entry.get("distinction_name")
+                or entry.get("distinction_id")
+            ),
+            int(entry["rank"]),
+        )
+        for entry in spent
     ]
 
 
@@ -969,7 +988,7 @@ def _effect_word(effect: DistinctionEffect) -> str:
     reading = lever_reading(effect.target)
     if reading is not None and reading.reads_as == ReadsAs.YES_OR_NO:
         return reading.words
-    words = effect.target.name.replace("_", " ") if reading is None else reading.words
+    words = target_words(effect.target, effect.target.name.replace("_", " "))
     name = words.strip().capitalize()
     if effect.grants_immunity_to_negative:
         return f"Immune to negative {name}"
@@ -990,12 +1009,11 @@ def effect_terms(effects: list[DistinctionEffect]) -> tuple[OfferEffectTerm, ...
 
 
 def _effect_term(effect: DistinctionEffect) -> OfferEffectTerm:
-    reading = lever_reading(effect.target)
     reads_as = reads_as_for(effect.target)
     no_number = effect.grants_immunity_to_negative or reads_as == ReadsAs.YES_OR_NO
     return OfferEffectTerm(
         target=effect.target.name,
-        label=term_label(effect.target.name) if reading is None else reading.words,
+        label=target_words(effect.target, term_label(effect.target.name)),
         value=None if no_number else _effect_value(effect),
         immune=effect.grants_immunity_to_negative,
         reads_as=reads_as,
@@ -1030,9 +1048,9 @@ def terms_for(offers: Iterable[VisibleOffer]) -> list[OfferTerm]:
 
 
 def _term_words(target: ModifierTarget) -> str:
-    """A term's words: ``lever_reading``'s for a lever or botch immunity target (#5337)."""
-    reading = lever_reading(target)
-    return term_label(target.name) if reading is None else reading.words
+    """A term's words: staff's own, or the code's for a lever or botch immunity target
+    (``target_words``, #5337 and #5654)."""
+    return target_words(target, term_label(target.name))
 
 
 def effect_line(effects: list[DistinctionEffect]) -> str:

@@ -38,9 +38,9 @@ from world.mechanics.constants import (
 from world.mechanics.derived_amounts import DerivedInputs
 from world.mechanics.levers import (
     LEVER_READING_RELATIONS,
-    lever_reading,
     lever_words,
     reads_as_for,
+    target_words,
 )
 from world.mechanics.models import CharacterModifier, ModifierTarget
 from world.mechanics.services import (
@@ -292,10 +292,9 @@ def _bonus_row(  # noqa: PLR0913 - one target's holdings, its equipment, and the
     ]
     sources.extend(flat for flat in flat_shown if privileged or not flat.secret)
     sources.extend(equipment)
-    reading = lever_reading(target)
     return BonusRow(
         target_name=target.name,
-        label=term_label(target.name) if reading is None else reading.words,
+        label=target_words(target, term_label(target.name)),
         definition=term_definition(target),
         total=total,
         sources=tuple(sources),

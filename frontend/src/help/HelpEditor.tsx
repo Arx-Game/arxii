@@ -60,7 +60,7 @@ function replacedBy(before: Words, after: Words, target: HelpEditTarget): Replac
     .map(([key, label]) => ({ label, was: before[key] }));
 }
 
-function VersionList({
+export function VersionList({
   versions,
   onRestore,
   busy,

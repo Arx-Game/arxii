@@ -308,22 +308,61 @@ def lever_words(category_name: str, target_name: str) -> str:
     """The words a player reads for one lever in ``LEVER_TARGETS``, by its two names.
 
     For a line that names a lever where no ``ModifierTarget`` row is in hand: the share of
-    a bonus a gear percent adds (#5381) is listed under its lever's own words.
+    a bonus a gear percent adds (#5381) is listed under its lever's own words. Staff's own
+    words for the target win (#5654); finding them is one query, so call this only for a
+    line that is being written.
     """
-    return _READINGS[(category_name, target_name)].words
+    from world.mechanics.models import ModifierTarget  # noqa: PLC0415
+
+    own = (
+        ModifierTarget.objects.filter(category__name=category_name, name=target_name)
+        .values_list("player_words", flat=True)
+        .first()
+    )
+    return (own or "").strip() or _READINGS[(category_name, target_name)].words
 
 
-def lever_reading(target: ModifierTarget) -> LeverReading | None:
-    """How a player reads ``target`` (#5337), or None when its own name reads well.
-
-    Select ``LEVER_READING_RELATIONS`` on a target read in a loop.
-    """
+def _code_reading(target: ModifierTarget) -> LeverReading | None:
+    """The reading the code gives ``target``, before staff's own words are looked at."""
     category_name = target.category.name
     if category_name == BOTCH_IMMUNITY_CATEGORY_NAME:
         scope = target.target_scope_check_type or target.target_check_category
         scope_name = scope.name if scope is not None else target.name
         return LeverReading(_BOTCH_IMMUNITY_WORDS.format(scope=scope_name), ReadsAs.YES_OR_NO)
     return _READINGS.get((category_name, target.name))
+
+
+def lever_reading(target: ModifierTarget) -> LeverReading | None:
+    """How a player reads ``target`` (#5337), or None when it is not a lever.
+
+    The words are staff's own when the target has any (``ModifierTarget.player_words``,
+    #5654) and the code's otherwise; the unit is always the code's. Select
+    ``LEVER_READING_RELATIONS`` on a target read in a loop.
+    """
+    reading = _code_reading(target)
+    own = target.player_words.strip()
+    if reading is None or not own:
+        return reading
+    return LeverReading(own, reading.reads_as)
+
+
+def default_words(target: ModifierTarget, plain: str) -> str:
+    """What ``target`` reads as while its player words are blank: a lever's words from code,
+    else ``plain``. The card editor shows it beside the box (#5654)."""
+    reading = _code_reading(target)
+    return plain if reading is None else reading.words
+
+
+def target_words(target: ModifierTarget, plain: str) -> str:
+    """The words a player reads for ``target`` (#5654).
+
+    Staff's own words when the target has any (``ModifierTarget.player_words``), else a
+    lever's words from code, else ``plain``: the caller's own spelling of the target's name
+    (a card's line lowercases it, the distinctions list does not). Every place that shows a
+    target to a player asks here or asks ``lever_reading``, so one edit rewords them all.
+    Select ``LEVER_READING_RELATIONS`` on a target read in a loop.
+    """
+    return target.player_words.strip() or default_words(target, plain)
 
 
 def reads_as_for(target: ModifierTarget) -> str:
