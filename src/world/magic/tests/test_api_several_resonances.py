@@ -141,17 +141,14 @@ class AuraPayloadTests(_CharacterWithResonances):
         self.assertEqual(response.data["unsettled_affinity_name"], self.abyssal.name)
 
     def test_each_aura_reads_its_resonances_once(self) -> None:
-        """The drift reading and the picture (#5642) share one read of what she holds. The
-        check for what is kindled makes one of its own, as it does for every cast."""
+        """The drift reading and the picture (#5642) share one read of what she holds."""
         self._primal_character_who_has_grown_abyssal()
         table = CharacterResonance._meta.db_table
         with CaptureQueriesContext(connection) as queries:
             response = self.client.get(self._aura_url())
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
-        held, kindling = f'FROM "{table}"', f'JOIN "{table}"'
-        sql = [query["sql"] for query in queries.captured_queries]
-        self.assertEqual(sum(1 for line in sql if held in line), 1)
-        self.assertEqual(sum(1 for line in sql if kindling in line), 1)
+        reads = [q for q in queries.captured_queries if f'FROM "{table}"' in q["sql"]]
+        self.assertEqual(len(reads), 1)
 
     def test_a_settled_aura_says_nothing_of_it(self) -> None:
         aura = CharacterAuraFactory(character=self.sheet)

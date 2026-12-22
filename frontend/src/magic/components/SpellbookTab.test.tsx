@@ -551,6 +551,8 @@ describe('SpellbookTab', () => {
         ],
       })
     );
+    // Left in the cache from when this reader played the character.
+    mockOwnAuras([makeOwnAura({ picture: makeLivePicture() })]);
     renderWithProviders(<SpellbookTab characterId={1} isMyCharacter={false} />);
 
     const [fury, unearned] = screen.getAllByTestId('resonance-balance');

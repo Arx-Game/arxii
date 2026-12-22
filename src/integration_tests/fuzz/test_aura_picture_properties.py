@@ -85,18 +85,21 @@ class AuraPictureProperties(HypothesisTestCase):
                 self.assertAlmostEqual(drawn, float(percent), delta=ROUNDING)
 
     @given(weights=affinity_weights, amounts=earned_amounts)
-    def test_more_earned_never_covers_less(
+    def test_an_affinity_is_split_by_what_each_resonance_earned(
         self, weights: list[int], amounts: list[int | None]
     ) -> None:
         held = self._held(amounts)
         picture = picture_from(self._percents(weights), held)
         drawn = {c.name: c.percent for c in picture.colors} if picture else {}
-        for one, one_amount in held:
-            for other, other_amount in held:
-                if one.affinity_id == other.affinity_id and one_amount >= other_amount:
-                    self.assertGreaterEqual(drawn.get(one.name, 0), drawn.get(other.name, 0))
-                    if one_amount > 0 and other_amount == 0:
-                        self.assertNotIn(other.name, drawn)
+        for affinity_id in {resonance.affinity_id for resonance, _amount in held}:
+            rows = [(r.name, amount) for r, amount in held if r.affinity_id == affinity_id]
+            covered = sum(drawn.get(name, 0) for name, _amount in rows)
+            total = sum(amount for _name, amount in rows)
+            for name, amount in rows:
+                part = amount / total if total else 1 / len(rows)
+                self.assertAlmostEqual(drawn.get(name, 0), covered * part, delta=ROUNDING)
+                if total and not amount:
+                    self.assertNotIn(name, drawn)
 
     @given(weights=affinity_weights, amounts=earned_amounts, index=held_index)
     def test_a_kindled_resonance_is_always_in_the_picture(
