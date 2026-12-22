@@ -132,8 +132,8 @@ class TheRitualNeverRunsAlone(_AnAnimaRitual):
 
         with force_check_outcome(self.success):
             response = client.post(
-                PERFORM_URL,
-                {"character_sheet_id": self.sheet.pk, "ritual_id": self.ritual.pk},
+                f"{PERFORM_URL}?character_sheet={self.sheet.pk}",
+                {"ritual_id": self.ritual.pk},
                 format="json",
             )
 
@@ -152,8 +152,8 @@ class AnotherPlayersRitual(_AnAnimaRitual):
         self.assertIn("'Hobb's Anima Ritual' not found.", told)
         client = self.api(self.account_of(self.ysmay))
         response = client.post(
-            PERFORM_URL,
-            {"character_sheet_id": self.sheet.pk, "ritual_id": hobbs.pk},
+            f"{PERFORM_URL}?character_sheet={self.sheet.pk}",
+            {"ritual_id": hobbs.pk},
             format="json",
         )
         self.assertEqual(response.status_code, 400)

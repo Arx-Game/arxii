@@ -727,7 +727,7 @@ class CovenantRank(SharedMemoryModel):
         return f"{self.name} (tier {self.tier}) — {self.covenant.name}"
 
 
-class CharacterCovenantRole(PopsParentRowsMixin, RelatedCacheClearingMixin, SharedMemoryModel):
+class CharacterCovenantRole(PopsParentRowsMixin, SharedMemoryModel):
     """Per-character record of a covenant role assignment.
 
     Slice A §3.3, §3.6. A character may hold the same CovenantRole across
@@ -774,12 +774,6 @@ class CharacterCovenantRole(PopsParentRowsMixin, RelatedCacheClearingMixin, Shar
     parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
         ("character_sheet", "cached_covenant_role_rows"),
         ("covenant", "cached_membership_rows"),
-    ]
-
-    # Joining, leaving, a rank change: each saves this row and must clear the
-    # playing account's ``cached_covenant_memberships`` (#3597).
-    related_cache_fields: ClassVar[list[str]] = [
-        "character_sheet.roster_entry.current_tenure.player_data.account"
     ]
 
     character_sheet = models.ForeignKey(

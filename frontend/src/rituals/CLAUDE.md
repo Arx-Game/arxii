@@ -19,7 +19,8 @@ TypeScript types for the rituals feature.
 - `RitualWithSchema` — `Ritual` with `input_schema` typed as `RitualInputSchema | null`
   instead of `unknown`; use this when rendering the perform form
 - `PerformRitualRequest` — body for `POST /api/magic/rituals/perform/`
-  (`ritual_id`, `character_sheet_id`, `kwargs`, optional `components`)
+  (`ritual_id`, `kwargs`, optional `components`); the type's `character_sheet_id` is sent
+  as `?character_sheet=<id>`, never in the body
 - `PerformRitualResponse` — response shape from `perform/`
 
 ### `api.ts`
@@ -59,7 +60,7 @@ Unit tests for the query hooks. Uses vi.fn mocks of `api.*` (no msw).
 
 - **Backend:** `world.magic` — `Ritual` model, `RitualViewSet`, `RitualPerformView`
 - **Serializer body shape:** `RitualPerformRequestSerializer`
-  (`ritual_id`, `character_sheet_id`, `kwargs`, `components`)
+  (`ritual_id`, `kwargs`, `components`); the performer is `?character_sheet=<id>`
 - **Consumers:** `RitualForm` (Task 2.4), `RitualPerformDialog` (Task 2.5),
   `RitualsListPage` (Task 2.6)
 

@@ -72,7 +72,7 @@ export function useJournalEntries(filters: JournalEntryListFilters = {}, markVis
     queryFn: () => {
       const stamp = markVisitOnce && !stamped.current;
       stamped.current = true;
-      return api.listJournalEntries(characterId, stamp ? { ...filters, mark_visit: 1 } : filters);
+      return api.listJournalEntries(stamp ? { ...filters, mark_visit: 1 } : filters);
     },
   });
 }
@@ -82,7 +82,7 @@ export function useMyJournalEntries(page = 1) {
   const characterId = useActiveCharacterId();
   return useQuery({
     queryKey: journalsKeys.mine(page, characterId),
-    queryFn: () => api.listMyJournalEntries(characterId, { page }),
+    queryFn: () => api.listMyJournalEntries({ page }),
     enabled: characterId !== null,
   });
 }
@@ -92,7 +92,7 @@ export function useJournalEntry(id: number | null, enabled = true) {
   const characterId = useActiveCharacterId();
   return useQuery({
     queryKey: journalsKeys.detail(id ?? -1, characterId),
-    queryFn: () => api.getJournalEntry(characterId, id as number),
+    queryFn: () => api.getJournalEntry(id as number),
     enabled: enabled && id != null,
   });
 }
@@ -104,9 +104,8 @@ export function useJournalEntry(id: number | null, enabled = true) {
  */
 export function useCreateJournalEntry() {
   const queryClient = useQueryClient();
-  const characterId = useActiveCharacterId();
   return useMutation({
-    mutationFn: (body: CreateJournalEntryRequest) => api.createJournalEntry(characterId, body),
+    mutationFn: (body: CreateJournalEntryRequest) => api.createJournalEntry(body),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: journalsKeys.lists() }).catch(() => {});
       queryClient.invalidateQueries({ queryKey: journalsKeys.all }).catch(() => {});
@@ -124,10 +123,9 @@ export function useCreateJournalEntry() {
  */
 export function useRespondToJournal() {
   const queryClient = useQueryClient();
-  const characterId = useActiveCharacterId();
   return useMutation({
     mutationFn: ({ entryId, body }: { entryId: number; body: RespondToJournalRequest }) =>
-      api.respondToJournal(characterId, entryId, body),
+      api.respondToJournal(entryId, body),
     onSuccess: (_data, { entryId }) => {
       queryClient.invalidateQueries({ queryKey: journalsKeys.detail(entryId) }).catch(() => {});
       queryClient.invalidateQueries({ queryKey: journalsKeys.lists() }).catch(() => {});
@@ -145,10 +143,9 @@ export function useRespondToJournal() {
  */
 export function useEditJournalEntry() {
   const queryClient = useQueryClient();
-  const characterId = useActiveCharacterId();
   return useMutation({
     mutationFn: ({ entryId, body }: { entryId: number; body: EditJournalEntryRequest }) =>
-      api.editJournalEntry(characterId, entryId, body),
+      api.editJournalEntry(entryId, body),
     onSuccess: (_data, { entryId }) => {
       queryClient.invalidateQueries({ queryKey: journalsKeys.detail(entryId) }).catch(() => {});
       queryClient.invalidateQueries({ queryKey: journalsKeys.lists() }).catch(() => {});
@@ -166,7 +163,7 @@ export function useJournalSettings() {
   const characterId = useActiveCharacterId();
   return useQuery({
     queryKey: journalsKeys.settings(characterId),
-    queryFn: () => api.getJournalSettings(characterId),
+    queryFn: () => api.getJournalSettings(),
     enabled: characterId !== null,
   });
 }
@@ -177,9 +174,8 @@ export function useJournalSettings() {
  */
 export function usePatchJournalSettings() {
   const queryClient = useQueryClient();
-  const characterId = useActiveCharacterId();
   return useMutation({
-    mutationFn: (body: PatchJournalSettingsRequest) => api.patchJournalSettings(characterId, body),
+    mutationFn: (body: PatchJournalSettingsRequest) => api.patchJournalSettings(body),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: journalsKeys.settings() }).catch(() => {});
     },

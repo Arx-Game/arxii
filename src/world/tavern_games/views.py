@@ -20,6 +20,7 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from web.api.mixins import ActingPersonaMixin
 from world.tavern_games.filters import GameSessionFilterSet, TavernGameFilterSet
 from world.tavern_games.models import GameSeat, GameSession, TavernGame
 from world.tavern_games.serializers import GameSessionSerializer, TavernGameSerializer
@@ -56,23 +57,6 @@ def _fetch_session_with_seats(pk: int) -> GameSession:
     )
 
 
-def _active_character(request: Request):
-    """The requesting account's active-persona character, or None (#3292).
-
-    Mirrors ``PlaceViewSet.join``/``.leave``: resolve every persona the
-    account owns, then hand ``.run()`` the underlying ObjectDB character so
-    the action itself resolves the active persona.
-    """
-    from world.scenes.interaction_permissions import get_account_personas  # noqa: PLC0415
-    from world.scenes.models import Persona  # noqa: PLC0415
-
-    persona_ids = get_account_personas(request)
-    persona = Persona.objects.filter(pk__in=persona_ids).select_related("character_sheet").first()
-    if persona is None:
-        return None
-    return persona.character_sheet.character
-
-
 class TavernGameViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
     """Read-only catalog of curated coin-stakes games."""
 
@@ -83,7 +67,9 @@ class TavernGameViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewse
     filterset_class = TavernGameFilterSet
 
 
-class GameSessionViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
+class GameSessionViewSet(
+    ActingPersonaMixin, mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet
+):
     """Read state; every write routes through the matching REGISTRY action."""
 
     queryset = GameSession.objects.select_related("game", "place", "opened_by").prefetch_related(
@@ -95,22 +81,22 @@ class GameSessionViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, views
     filter_backends = [DjangoFilterBackend]
     filterset_class = GameSessionFilterSet
 
-    def _dispatch(self, action_key: str, request: Request, **kwargs: object):
-        """Run ``action_key`` as the account's active character.
+    def _dispatch(self, action_key: str, **kwargs: object):
+        """Run ``action_key`` as the request's acting character.
 
         Returns ``(error_response, None)`` when no persona could be resolved,
         else ``(None, result)`` with the action's ``ActionResult``.
         """
         from actions.registry import get_action  # noqa: PLC0415
 
-        character = _active_character(request)
-        if character is None:
+        persona = self.acting_persona
+        if persona is None:
             error = Response(
                 {"detail": "No personas found for your account."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
             return error, None
-        result = get_action(action_key).run(actor=character, **kwargs)
+        result = get_action(action_key).run(actor=persona.character_sheet.character, **kwargs)
         return None, result
 
     @action(detail=False, methods=[HTTPMethod.POST], url_path="open")
@@ -126,9 +112,7 @@ class GameSessionViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, views
                 {"detail": "place, game, and ante are all required."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        error, result = self._dispatch(
-            "tavern_game_open", request, place=place, game=game, ante=ante
-        )
+        error, result = self._dispatch("tavern_game_open", place=place, game=game, ante=ante)
         if error is not None:
             return error
         if not result.success:
@@ -139,7 +123,7 @@ class GameSessionViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, views
     @action(detail=True, methods=[HTTPMethod.POST], url_path="join")
     def join(self, request: Request, pk: int | None = None) -> Response:
         session = self.get_object()
-        error, result = self._dispatch("tavern_game_join", request, session=session)
+        error, result = self._dispatch("tavern_game_join", session=session)
         if error is not None:
             return error
         if not result.success:
@@ -150,7 +134,7 @@ class GameSessionViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, views
     @action(detail=True, methods=[HTTPMethod.POST], url_path="roll")
     def roll(self, request: Request, pk: int | None = None) -> Response:
         session = self.get_object()
-        error, result = self._dispatch("tavern_game_roll", request, session=session)
+        error, result = self._dispatch("tavern_game_roll", session=session)
         if error is not None:
             return error
         if not result.success:
@@ -161,7 +145,7 @@ class GameSessionViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, views
     @action(detail=True, methods=[HTTPMethod.POST], url_path="leave")
     def leave(self, request: Request, pk: int | None = None) -> Response:
         session = self.get_object()
-        error, result = self._dispatch("tavern_game_leave", request, session=session)
+        error, result = self._dispatch("tavern_game_leave", session=session)
         if error is not None:
             return error
         if not result.success:

@@ -875,13 +875,13 @@ class PledgeApiTests(PledgeTestBase):
 
     def test_pledge_types_and_service_terms(self) -> None:
         client = self._client()
-        entry = self.tenure.roster_entry_id
+        header = {"X-Character-ID": str(self.tenure.roster_entry.character_sheet_id)}
 
         pledges = client.get(f"/api/worship/pledges/?being={self.being.pk}").json()["results"]
         terms = client.get(
-            f"/api/worship/beings/{self.being.pk}/service-terms/?entry_id={entry}"
+            f"/api/worship/beings/{self.being.pk}/service-terms/", headers=header
         ).json()
-        sites = client.get(f"/api/worship/beings/holy-site/?entry_id={entry}").json()
+        sites = client.get("/api/worship/beings/holy-site/", headers=header).json()
 
         self.assertEqual([row["id"] for row in pledges], [self.pledge.pk])
         self.assertEqual(pledges[0]["closing_rite_name"], "Ombrin's rite")

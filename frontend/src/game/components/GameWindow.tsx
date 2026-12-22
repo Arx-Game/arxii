@@ -862,9 +862,10 @@ export function GameWindow({
     // ADR-0294), and puppeting records the selection anyway, so this is the
     // same fact landed a moment earlier. GameTopBar.handleSelectCharacter
     // carries the long form of this rule.
-    const entryId = characters.find((c) => c.name === name)?.id;
-    if (entryId !== undefined) {
-      writeTabIdentity(entryId);
+    const entry = characters.find((c) => c.name === name);
+    const entryId = entry?.id;
+    if (entry !== undefined && entryId !== undefined) {
+      writeTabIdentity(entry);
       dispatch(setBrowsingIdentity(entryId));
     }
     dispatch(setActiveSession(name));

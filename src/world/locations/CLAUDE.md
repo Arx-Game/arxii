@@ -80,21 +80,21 @@ targets (`COMFORT_MITIGATION_TARGET_NAMES`, e.g. `cold_mitigation`), read via `g
 lazily — one-way dependency.) Magnitudes/bands/targets are PLACEHOLDER (seed the targets for
 spells/conditions to write to).
 
-**API + React widget (#1522).** `GET /api/locations/comfort/?character_id=<id>`
+**API + React widget (#1522).** `GET /api/locations/comfort/`
 (`world.locations.views.ComfortViewSet`, `CharacterComfortSerializer`) → the `CharacterComfort`
 schema (`band`, `band_index`, `discomfort`, `reasons`, `injury`, `felt` map). Comfort is
-**personal**, so the endpoint only serves a character the requesting account plays
-(`RosterEntry.objects.for_account` tenure gate; unowned/unknown → 404). The frontend
+**personal**, so the endpoint only serves the tab's own character (`acting_persona`, #5593;
+no character → 404, a character the account doesn't play → 403). The frontend
 `ComfortWidget` (`frontend/src/comfort/`) takes the active character id from the `GameTopBar`,
 queries it via React Query, and renders a compact band glance (reasons in the tooltip) **only when
 something is biting** — it stays silent while the character is comfortable, so a cozy room isn't
 cluttered. Mirrors the weather widget's read pattern (`world/weather/CLAUDE.md`).
 
-**Portal-destinations API (#2222).** `GET /api/locations/portal-destinations/?character_id=<id>`
+**Portal-destinations API (#2222).** `GET /api/locations/portal-destinations/`
 (`PortalDestinationsViewSet`, `PortalDestinationSerializer`, list-only, paginated) — every
 `world.magic` `PortalAnchor` the character could portal-travel to right now. Lives here
 (not `world.magic`) as the sibling of `ComfortViewSet` above — same personal, tenure-gated
-shape (only serves a character the requesting account plays). Rides
+shape (only serves the tab's own character). Rides
 `world.magic.services.portal_travel.portal_destinations()` unmodified; this view adds no
 filtering of its own. Discovery only — travel itself dispatches the pre-existing `travel_to`
 registry action, unchanged by this endpoint. See `docs/systems/magic.md`'s "Portal travel"

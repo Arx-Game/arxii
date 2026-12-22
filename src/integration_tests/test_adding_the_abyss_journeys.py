@@ -139,9 +139,8 @@ class _TheAbyssInACast(_BurningResonance):
     def preview(self, character, thread, burn_parts: list[dict]) -> dict:
         """The pull panel's read, through the REST endpoint the web client calls."""
         response = self.api(self.account_of(character)).post(
-            "/api/magic/thread-pull-preview/",
+            f"/api/magic/thread-pull-preview/?character_sheet={character.sheet_data.pk}",
             {
-                "character_sheet_id": character.sheet_data.pk,
                 "tier": 1,
                 "thread_ids": [thread.pk],
                 "technique_id": self.technique.pk,

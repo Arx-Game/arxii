@@ -1,16 +1,14 @@
 """The persona and kit disguise details editor over REST (#5403).
 
 A read and a write for one of the acting character's personas, the same for the persona its
-worn kit disguise is worn as, and which persona that is. The acting character is the
-``X-Character-ID`` header's character when the account plays it, else the account's selected
-character. Every id is scoped to that character's sheet by
+worn kit disguise is worn as, and which persona that is. The acting character is the one this
+tab plays (``ActingPersonaMixin.acting_persona``). Every id is scoped to that character's sheet by
 ``world.forms.services.details_editor``; the write goes through the ``edit_details_box``
 action.
 """
 
 from __future__ import annotations
 
-from django.core.exceptions import ObjectDoesNotExist
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
@@ -20,7 +18,7 @@ from rest_framework.views import APIView
 
 from actions.definitions.details_box import EditDetailsBoxAction
 from core_management.permissions import is_staff_observer
-from web.api.mixins import CharacterContextMixin
+from web.api.mixins import ActingPersonaMixin
 from world.forms.editor_serializers import (
     DetailsEditorSerializer,
     DetailsEditSerializer,
@@ -32,28 +30,21 @@ from world.forms.services.details_editor import (
     read_details_editor,
     worn_kit_persona,
 )
-from world.magic.views_actor import PuppetActorMixin
 
 NO_ACTING_CHARACTER = "No active character."
 
 
-class _DetailsBoxView(CharacterContextMixin, PuppetActorMixin, APIView):
+class _DetailsBoxView(ActingPersonaMixin, APIView):
     """GET and POST of one details editor; ``persona_id`` is None for the worn kit."""
 
     permission_classes = [IsAuthenticated]
 
     def _actor_and_sheet(self, request: Request):
         """The acting character and its sheet, or ``(None, None)``."""
-        if request.headers.get("X-Character-ID"):
-            actor = self._get_character(request)
-        else:
-            actor = self._resolve_actor(request)
-        if actor is None:
+        persona = self.acting_persona
+        if persona is None:
             return None, None
-        try:
-            return actor, actor.sheet_data
-        except (AttributeError, ObjectDoesNotExist):
-            return None, None
+        return persona.character_sheet.character, persona.character_sheet
 
     def _read(self, actor, sheet, persona_id: int | None) -> Response:
         try:

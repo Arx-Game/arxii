@@ -64,10 +64,11 @@ class LikesStrugglesAndRumors(JourneyCase):
     def _as_kathryn(self, method: str, url: str = QUIRKS, **data: object):
         client = self.api(self.account_of(self.kathryn))
         send = getattr(client, method)
-        headers = {"X-Character-ID": str(self.kathryn.pk)}
+        # The sheet page names the character the entries are about.
+        url = f"{url}{'&' if '?' in url else '?'}character_sheet={self.kathryn.pk}"
         if method in {"get", "delete"}:
-            return send(url, headers=headers)
-        return send(url, data, format="json", headers=headers)
+            return send(url)
+        return send(url, data, format="json")
 
     def _sheet(self, viewer) -> dict:
         response = self.api(self.account_of(viewer)).get(

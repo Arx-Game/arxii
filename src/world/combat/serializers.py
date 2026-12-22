@@ -76,7 +76,6 @@ from world.magic.services.sight_reading import (
     scars_the_eye_reads,
 )
 from world.mechanics.meters.serializers import ChallengeMeterSerializer
-from world.relationships.reads import resolve_viewer_sheet
 from world.scenes.constants import RoundStatus
 from world.scenes.name_search import (
     shown_name,
@@ -84,7 +83,7 @@ from world.scenes.name_search import (
     worn_persona,
     worn_persona_of_sheet,
 )
-from world.scenes.persona_display import sheet_id_for_request
+from world.scenes.persona_display import sheet_id_for_viewer
 from world.standoffs.serializers import (
     GMStandoffViewSerializer,
     StandoffSummarySerializer,
@@ -98,6 +97,7 @@ if TYPE_CHECKING:
 
     from evennia.objects.models import ObjectDB
 
+    from web.api.mixins import ActingPersonaMixin
     from world.character_sheets.models import CharacterSheet
     from world.combat.types import ComboSlotFill
     from world.mechanics.engagement import CharacterEngagement
@@ -264,7 +264,8 @@ def _web_target_ids(
 
     The one rule is ``web_ids_of``; the scene's GM and staff always get the object id.
     """
-    sheet = resolve_viewer_sheet(context.get("request"))
+    persona = cast("ActingPersonaMixin", context["view"]).acting_persona
+    sheet = persona.character_sheet if persona is not None else None
     object_id, persona_id = web_ids_of(None if sheet is None else sheet.character, obj)
     if object_id is None and context.get("is_gm", False):
         object_id = obj.pk
@@ -1615,8 +1616,8 @@ class DuelWinnerSerializer(serializers.Serializer):
 
     @extend_schema_field(serializers.IntegerField(allow_null=True))
     def get_id(self, obj: CharacterSheet) -> int | None:
-        return sheet_id_for_request(
-            self.context.get("request"), sheet_id=obj.pk, face=worn_persona_of_sheet(obj)
+        return sheet_id_for_viewer(
+            self.context.get("view"), sheet_id=obj.pk, face=worn_persona_of_sheet(obj)
         )
 
     def get_name(self, obj: object) -> str:
@@ -1698,7 +1699,7 @@ class DuelChallengeSerializer(serializers.ModelSerializer):
         A row with no stored face (made before it was recorded) reads the face worn now.
         """
         face = face or worn_persona_of_sheet(sheet)
-        sheet_id = sheet_id_for_request(self.context.get("request"), sheet_id=sheet.pk, face=face)
+        sheet_id = sheet_id_for_viewer(self.context.get("view"), sheet_id=sheet.pk, face=face)
         return {"id": sheet_id, "name": face.name if face is not None else sheet.character.db_key}
 
 
@@ -2842,17 +2843,6 @@ class ProposeLethalDuelSerializer(serializers.Serializer):
     opponent_name = serializers.CharField(max_length=200)
     tier = serializers.ChoiceField(choices=[(t, t) for t in SIGNIFICANT_NPC_TIERS])
     threat_pool_id = serializers.IntegerField(min_value=1)
-
-
-class JoinEncounterSerializer(serializers.Serializer):
-    """Write serializer for a player self-joining an encounter.
-
-    Requires explicit ``character_sheet_id`` — never auto-selects which
-    of the user's characters joins. The view validates that the chosen
-    sheet belongs to one of the user's active tenures.
-    """
-
-    character_sheet_id = serializers.IntegerField(min_value=1)
 
 
 class CoverSerializer(serializers.Serializer):

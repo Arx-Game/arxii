@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from rest_framework import serializers
 
 if TYPE_CHECKING:
+    from web.api.mixins import ActingPersonaMixin
     from world.projects.models import Project
 
 from world.areas.serializers import WorldBuilderAreaManagerSerializer, WorldBuilderRoomSerializer
@@ -49,7 +50,7 @@ from world.roster.services.activity import ReservedForCreatorError
 from world.roster.services.slots import SlotsFullError
 from world.scenes.action_constants import DifficultyChoice
 from world.scenes.models import Persona
-from world.scenes.persona_display import sheet_id_for_request
+from world.scenes.persona_display import sheet_id_for_viewer
 from world.secrets.models import Secret
 from world.societies.constants import RenownRisk
 
@@ -467,7 +468,7 @@ class GMTableMembershipSerializer(serializers.ModelSerializer):
         sheet_id = obj.persona.character_sheet_id
         if request is not None and obj.table.gm.account_id == request.user.pk:
             return sheet_id
-        return sheet_id_for_request(request, sheet_id=sheet_id, face=obj.persona)
+        return sheet_id_for_viewer(self.context.get("view"), sheet_id=sheet_id, face=obj.persona)
 
 
 class GMRosterInviteSerializer(serializers.ModelSerializer):
@@ -610,10 +611,9 @@ class GMInviteClaimSerializer(serializers.Serializer):
         except PlayerData.DoesNotExist:
             player_data = None
         if player_data is not None:
-            character = invite.roster_entry.character_sheet.character
             existing = RosterApplication.objects.filter(
                 player_data=player_data,
-                character=character,
+                character=invite.roster_entry.character_sheet,
             ).first()
             if existing is not None and existing.status != ApplicationStatus.PENDING:
                 msg = (
@@ -1114,11 +1114,11 @@ class GMPromptSerializer(serializers.ModelSerializer):
             rows = [self.instance]
         else:
             rows = []
-        from world.relationships.reads import resolve_viewer_sheet  # noqa: PLC0415
-
+        persona = cast("ActingPersonaMixin", self.context["view"]).acting_persona
+        viewer_sheet = persona.character_sheet if persona is not None else None
         request = self.context.get("request")
         account = request.user if request is not None else None
-        names = prompt_subject_names(rows, account, viewer_sheet=resolve_viewer_sheet(request))
+        names = prompt_subject_names(rows, account, viewer_sheet=viewer_sheet)
         self.context["_gm_prompt_subject_names"] = names
         return names
 

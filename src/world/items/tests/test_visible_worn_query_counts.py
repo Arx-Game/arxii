@@ -198,14 +198,12 @@ class VisibleWornListEndpointQueryCountTests(_SharedSetupMixin, TestCase):
         wearer's cached rows.
         """
         self.client.force_authenticate(user=self.account_b)
-        url = (
-            f"/api/items/visible-worn/?character={self.character_a.pk}"
-            f"&observer={self.character_b.pk}"
-        )
-        self.client.get(url)
+        url = f"/api/items/visible-worn/?character={self.character_a.pk}"
+        header = {"X-Character-ID": str(self.character_b.pk)}
+        self.client.get(url, headers=header)
 
         with self.assertNumQueries(1):
-            response = self.client.get(url)
+            response = self.client.get(url, headers=header)
         self.assertEqual(response.status_code, 200)
 
 
@@ -251,12 +249,13 @@ class VisibleItemDetailQueryCountTests(_SharedSetupMixin, TestCase):
         coat = next(item for item in self.items if item.template.name == "QCCoat")
 
         self.client.force_authenticate(user=self.account_b)
-        url = f"/api/items/visible-item-detail/{coat.pk}/?observer={self.character_b.pk}"
+        url = f"/api/items/visible-item-detail/{coat.pk}/"
+        header = {"X-Character-ID": str(self.character_b.pk)}
         # Warm-up call (loads session, equipment handlers for observable chars).
-        self.client.get(url)
+        self.client.get(url, headers=header)
 
         # Two detail reads plus three steal-consent reads; the worn scope is cached.
         # Missing theft category short-circuits consent; do not add a query.
         with self.assertNumQueries(5):
-            response = self.client.get(url)
+            response = self.client.get(url, headers=header)
         self.assertEqual(response.status_code, 200)

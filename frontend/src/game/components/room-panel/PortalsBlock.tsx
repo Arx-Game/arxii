@@ -4,7 +4,7 @@
  *
  * Reads `usePortalDestinationsQuery` (`src/locations/queries.ts`), which is
  * disabled without a character id and hits
- * `GET /api/locations/portal-destinations/?character_id=` (Task 4). That
+ * `GET /api/locations/portal-destinations/` (Task 4). That
  * endpoint already applies the full leak-safe visibility contract server
  * side (kinds narrowed to the character's known travel techniques; a locked
  * anchor visible only with owner/tenant standing; the current room's own

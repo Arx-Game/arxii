@@ -94,7 +94,6 @@ describe('UltimateRevealGate', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Choose' }));
     await waitFor(() =>
       expect(api.chooseUltimate).toHaveBeenCalledWith({
-        character_sheet_id: 3,
         choice_key: 'category:owned:2:sword',
       })
     );

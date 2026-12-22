@@ -60,14 +60,18 @@ game's actual `MULTISESSION_MODE`.
    (`.pk`, `.character_sheet`, `.name`), an `is None` / falsy check that
    assumes a scalar, or passed to something typed for one object? If so, this
    is the defect shape.
-3. **Check whether the established fix pattern is used instead.**
-   `world.roster.services.selection.character_for_request` (entry_id-aware)
-   or `selected_character` (no entry_id) read the account's durable selection
-   (`PlayerData.selected_entry`, #3412) and need no live session at all — this
-   is what `missions/views.py`, `npc_services/views.py`, and (post-#3935)
-   `skills/views.py` do. A new call site that reimplements its own
-   `request.user.puppet` read instead of routing through one of these is the
-   thing to flag, not a matter of style — it reintroduces exactly this bug.
+3. **Check whether the established fix pattern is used instead.** A view reads
+   `self.acting_persona` from `ActingPersonaMixin` (`src/web/api/mixins.py`,
+   #5593, ADR-5593): the character the browser tab names in `X-Character-ID`, or
+   the account's saved selection when the tab names none. The character is
+   `acting_persona.character_sheet.character`, and `acting_sheet(view)` refuses a
+   request that acts as nobody. A permission class reads `view.acting_persona`,
+   and a serializer reads it from the view in its context. A service function
+   that receives only an account reads
+   `world.roster.services.selection.selected_character` (#3412). Neither needs a
+   live session. A new call site that reads `request.user.puppet` for itself
+   instead of using one of these is the thing to flag, not a matter of style: it
+   reintroduces exactly this bug.
 4. **Check the test covering the new code.** A test that authenticates with a
    `SimpleNamespace`/`Mock` carrying `puppet=<object>` (rather than a real
    `Account` with a `PlayerData.selected_entry`, per
@@ -85,5 +89,5 @@ equivalent), and state what breaks: which attribute access raises
 `AttributeError` under `MULTISESSION_MODE = 3`, or why the covering test
 cannot detect it. "Uses `request.user.puppet`" alone is not a finding — say
 which attribute access or `None` check on it is wrong, or that the diff
-correctly routes through `character_for_request`/`selected_character` and
+correctly routes through `acting_persona`/`selected_character` and
 there is nothing to flag.

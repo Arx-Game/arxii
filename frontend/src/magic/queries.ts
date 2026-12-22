@@ -27,7 +27,6 @@ import { characterSheetKey } from '@/character_sheets/queries';
 import { characterVitalsKey } from '@/vitals/vitalsQueries';
 import { availableActionsKeys } from '@/scenes/actionQueries';
 import type {
-  AcceptTeachingOfferRequest,
   AlterationResolvePayload,
   ApplicablePullsRequest,
   AudereRespondRequest,
@@ -341,13 +340,14 @@ export function useRespondToStageAdvance() {
 // ---------------------------------------------------------------------------
 
 /**
- * Fetch the Thread Hub summary for the acting character.
- * Pass characterSheetId for alt-guard disambiguation.
+ * Fetch the Thread Hub summary for the character named (a thread's owner on its page, else
+ * the tab's character). Disabled until the character is known.
  */
 export function useThreadHubSummary(characterSheetId?: number) {
   return useQuery({
     queryKey: magicKeys.threadHubSummary(characterSheetId),
-    queryFn: () => api.getThreadHubSummary(characterSheetId),
+    queryFn: () => api.getThreadHubSummary(characterSheetId ?? 0),
+    enabled: characterSheetId != null,
     throwOnError: true,
   });
 }
@@ -556,8 +556,7 @@ export function useTechnique(id: number | undefined) {
 export function useAcceptTeachingOffer() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ offerId, body }: { offerId: number; body?: AcceptTeachingOfferRequest }) =>
-      api.acceptTeachingOffer(offerId, body),
+    mutationFn: ({ offerId }: { offerId: number }) => api.acceptTeachingOffer(offerId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: magicKeys.teachingOffers() }).catch(() => {});
       qc.invalidateQueries({
@@ -747,7 +746,8 @@ export function useRespondToAudere(characterId: number, encounterId: number) {
 export function useAudereUltimates(characterSheetId: number, enabled: boolean) {
   return useQuery({
     queryKey: magicKeys.audereUltimates(characterSheetId),
-    queryFn: () => api.getAudereUltimates(characterSheetId),
+    // The character is the tab's own; the id only splits the cache per character.
+    queryFn: () => api.getAudereUltimates(),
     refetchInterval: 5_000,
     enabled: enabled && characterSheetId > 0,
   });
@@ -1011,7 +1011,7 @@ export function useClearPathIntent() {
 export function useNextPathOptions(characterId: number) {
   return useQuery({
     queryKey: magicKeys.pathOptions(characterId),
-    queryFn: () => api.getNextPathOptions(characterId),
+    queryFn: () => api.getNextPathOptions(),
     enabled: characterId > 0,
   });
 }
@@ -1039,8 +1039,8 @@ export function useStyleCatalog() {
 
 /**
  * Bind a Style to one of the given character's claimed resonances
- * (`characterSheetId` backs the `X-Character-ID` header, scoping the mutation
- * to that character rather than the caller's active puppet).
+ * (`characterSheetId` becomes `?character_sheet=`, scoping the mutation
+ * to that character rather than the one this tab plays).
  *
  * On success invalidates the bindings list and the character sheet query
  * (`['character-sheets', characterSheetId]`, per character_sheets/queries.ts'
@@ -1166,7 +1166,7 @@ export function useTechniqueProgress(characterId: number) {
 
 /**
  * Run one training session against a technique's meter for the given
- * character (`characterSheetId` backs the `X-Character-ID` header, same
+ * character (`characterSheetId` becomes `?character_sheet=`, same
  * scoping convention as `useBindMotifStyle`).
  *
  * On success invalidates the meter list so the refetched progress/teacher/

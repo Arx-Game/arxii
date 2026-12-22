@@ -464,18 +464,17 @@ export function useDeleteGiver() {
 // ---------------------------------------------------------------------------
 // #885 player journal/beat hooks.
 //
-// Every player-scoped hook below acts as the tab's browsing identity (#3479):
-// `useBrowsingIdentity().entryId` rides along as an `entry_id` query param.
-// Null (no identity hydrated) omits the param, so the server falls back to
-// the account's durable selection. A retired-mid-session id 403s by design:
-// no client-side fallback; the server answers.
+// Every player-scoped hook below acts as the tab's character: `apiFetch` sends
+// it as `X-Character-ID` (#5593), and the server falls back to the account's
+// durable selection when the tab has none. The read hooks keep the browsing
+// identity in their query key so a switch of character refetches.
 // ---------------------------------------------------------------------------
 
 export function useJournal(): UseQueryResult<PaginatedResponse<JournalEntry>> {
   const { entryId } = useBrowsingIdentity();
   return useQuery({
     queryKey: missionKeys.journalFor(entryId),
-    queryFn: () => listJournal(entryId),
+    queryFn: () => listJournal(),
   });
 }
 
@@ -484,7 +483,7 @@ export function usePendingInvites(): UseQueryResult<PendingMissionInvite[]> {
   const { entryId } = useBrowsingIdentity();
   return useQuery({
     queryKey: missionKeys.pendingInvitesFor(entryId),
-    queryFn: () => listPendingInvites(entryId),
+    queryFn: () => listPendingInvites(),
     refetchInterval: 15_000,
   });
 }
@@ -493,7 +492,7 @@ export function useOpportunities() {
   const { entryId } = useBrowsingIdentity();
   return useQuery({
     queryKey: missionKeys.opportunitiesFor(entryId),
-    queryFn: () => getOpportunities(entryId),
+    queryFn: () => getOpportunities(),
   });
 }
 
@@ -509,7 +508,7 @@ export function useBeat(
   const { entryId } = useBrowsingIdentity();
   return useQuery({
     queryKey: missionKeys.beat(instanceId ?? 0, roomKey, entryId),
-    queryFn: () => getBeat(instanceId as number, entryId),
+    queryFn: () => getBeat(instanceId as number),
     enabled: instanceId !== undefined,
     // Liveness (2026-07 audit): a beat can be resolved by another participant
     // or fast-forwarded by an external act — nothing pushes that, so poll
@@ -520,7 +519,6 @@ export function useBeat(
 
 export function useResolveBeat() {
   const qc = useQueryClient();
-  const { entryId } = useBrowsingIdentity();
   return useMutation({
     mutationFn: ({
       instanceId,
@@ -538,20 +536,16 @@ export function useResolveBeat() {
       invoke_being_id?: number | null;
       invoke_line?: string;
     } & CheckContextFields) =>
-      resolveBeat(
-        instanceId,
-        {
-          option_id,
-          approach_id,
-          invoke_being_id,
-          invoke_line,
-          // The context of the step's roll (#5381).
-          tag_goal_id,
-          tag_quirk_id,
-          spend_reverie,
-        },
-        entryId
-      ),
+      resolveBeat(instanceId, {
+        option_id,
+        approach_id,
+        invoke_being_id,
+        invoke_line,
+        // The context of the step's roll (#5381).
+        tag_goal_id,
+        tag_quirk_id,
+        spend_reverie,
+      }),
     onSuccess: () => {
       // Position, deeds, status, and liveness all changed; an invocation spent a use.
       // A roll may have spent a reverie or earned one (#5381).
@@ -565,10 +559,9 @@ export function useResolveBeat() {
 
 export function useTellTale() {
   const qc = useQueryClient();
-  const { entryId } = useBrowsingIdentity();
   return useMutation({
     mutationFn: ({ instanceId, text }: { instanceId: number; text: string }) =>
-      tellTale(instanceId, text, entryId),
+      tellTale(instanceId, text),
     onSuccess: () => qc.invalidateQueries({ queryKey: missionKeys.journal() }).catch(() => {}),
   });
 }
@@ -576,10 +569,9 @@ export function useTellTale() {
 /** Report a RESOLVED run's outcome to its report-to Functionary (#1753/#3040). */
 export function useReportMission() {
   const qc = useQueryClient();
-  const { entryId } = useBrowsingIdentity();
   return useMutation({
     mutationFn: ({ instanceId, style }: { instanceId: number; style: ReportStyle }) =>
-      reportMission(instanceId, style, entryId),
+      reportMission(instanceId, style),
     onSuccess: () => qc.invalidateQueries({ queryKey: missionKeys.journal() }).catch(() => {}),
   });
 }
@@ -592,7 +584,7 @@ export function useBoardPostings(boardObjectId: number | null) {
   const { entryId } = useBrowsingIdentity();
   return useQuery({
     queryKey: missionKeys.boardPostingsFor(boardObjectId ?? 0, entryId),
-    queryFn: () => getBoardPostings(boardObjectId as number, entryId),
+    queryFn: () => getBoardPostings(boardObjectId as number),
     enabled: boardObjectId != null,
   });
 }
@@ -600,9 +592,8 @@ export function useBoardPostings(boardObjectId: number | null) {
 /** Take a posting off a notice board — re-runs eligibility server-side (#2044/#3044). */
 export function useTakeBoardPosting(boardObjectId: number) {
   const qc = useQueryClient();
-  const { entryId } = useBrowsingIdentity();
   return useMutation({
-    mutationFn: (templateId: number) => takeBoardPosting(boardObjectId, templateId, entryId),
+    mutationFn: (templateId: number) => takeBoardPosting(boardObjectId, templateId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: missionKeys.boardPostings(boardObjectId) }).catch(() => {});
       qc.invalidateQueries({ queryKey: missionKeys.journal() }).catch(() => {});
@@ -621,7 +612,7 @@ export function useGroupBeat(
   const { entryId } = useBrowsingIdentity();
   return useQuery({
     queryKey: missionKeys.groupBeat(instanceId ?? 0, roomKey, entryId),
-    queryFn: () => getGroupBeat(instanceId as number, entryId),
+    queryFn: () => getGroupBeat(instanceId as number),
     enabled: instanceId !== undefined,
     // Liveness (2026-07 audit): group ballots are inherently multiplayer —
     // without a poll, participant B never saw A's vote land, and the
@@ -633,7 +624,6 @@ export function useGroupBeat(
 
 export function useSubmitGroupPick() {
   const qc = useQueryClient();
-  const { entryId } = useBrowsingIdentity();
   return useMutation({
     mutationFn: ({
       instanceId,
@@ -647,12 +637,7 @@ export function useSubmitGroupPick() {
       approach_id?: number | null;
       invoke_being_id?: number | null;
       invoke_line?: string;
-    }) =>
-      submitGroupPick(
-        instanceId,
-        { option_id, approach_id, invoke_being_id, invoke_line },
-        entryId
-      ),
+    }) => submitGroupPick(instanceId, { option_id, approach_id, invoke_being_id, invoke_line }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: [...missionKeys.all, 'group-beat'] }).catch(() => {});
       qc.invalidateQueries({ queryKey: missionKeys.journal() }).catch(() => {});
@@ -662,10 +647,9 @@ export function useSubmitGroupPick() {
 
 export function useCastGroupVote() {
   const qc = useQueryClient();
-  const { entryId } = useBrowsingIdentity();
   return useMutation({
     mutationFn: ({ instanceId, option_id }: { instanceId: number; option_id: number }) =>
-      castGroupVote(instanceId, { option_id }, entryId),
+      castGroupVote(instanceId, { option_id }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: [...missionKeys.all, 'group-beat'] }).catch(() => {});
       qc.invalidateQueries({ queryKey: missionKeys.journal() }).catch(() => {});
@@ -675,7 +659,6 @@ export function useCastGroupVote() {
 
 export function useInviteToMission() {
   const qc = useQueryClient();
-  const { entryId } = useBrowsingIdentity();
   return useMutation({
     mutationFn: ({
       instanceId,
@@ -683,7 +666,7 @@ export function useInviteToMission() {
     }: {
       instanceId: number;
       invitee_persona_id: number;
-    }) => inviteToMission(instanceId, { invitee_persona_id }, entryId),
+    }) => inviteToMission(instanceId, { invitee_persona_id }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: missionKeys.journal() }).catch(() => {});
       qc.invalidateQueries({ queryKey: missionKeys.pendingInvites() }).catch(() => {});
@@ -693,10 +676,9 @@ export function useInviteToMission() {
 
 export function useRespondToMissionInvite() {
   const qc = useQueryClient();
-  const { entryId } = useBrowsingIdentity();
   return useMutation({
     mutationFn: (body: { invite_id: number; response: 'accept' | 'decline' }) =>
-      respondToMissionInvite(body, entryId),
+      respondToMissionInvite(body),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: missionKeys.journal() }).catch(() => {});
       qc.invalidateQueries({ queryKey: missionKeys.pendingInvites() }).catch(() => {});

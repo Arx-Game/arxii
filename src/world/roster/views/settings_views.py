@@ -16,9 +16,9 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from web.api.mixins import ActingPersonaMixin
 from world.roster.serializers.settings import VisibilitySettingsSerializer
 from world.roster.services.display import set_appear_offline
-from world.roster.services.selection import selected_character
 
 if TYPE_CHECKING:
     from rest_framework.request import Request
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from world.roster.models import RosterTenure
 
 
-class VisibilitySettingsView(APIView):
+class VisibilitySettingsView(ActingPersonaMixin, APIView):
     """GET / PATCH the active character's own visibility prefs (#1484).
 
     ``GET  /api/roster/visibility-settings/``  → current ``appear_offline``.
@@ -39,10 +39,10 @@ class VisibilitySettingsView(APIView):
 
     permission_classes = [IsAuthenticated]
 
-    def _current_tenure(self, request: Request) -> RosterTenure:
-        """The selected character's current tenure, or raise a uniform validation error."""
-        character = selected_character(request.user)
-        entry = character.sheet_data.roster_entry_or_none if character is not None else None
+    def _current_tenure(self) -> RosterTenure:
+        """The acting character's current tenure, or raise a uniform validation error."""
+        persona = self.acting_persona
+        entry = persona.character_sheet.roster_entry_or_none if persona is not None else None
         tenure = entry.current_tenure if entry is not None else None
         if tenure is None:
             msg = "You must be playing a character to change its visibility."
@@ -52,7 +52,7 @@ class VisibilitySettingsView(APIView):
     @extend_schema(responses=VisibilitySettingsSerializer, tags=["roster"])
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         """Return the active character's current ``appear_offline`` value."""
-        tenure = self._current_tenure(request)
+        tenure = self._current_tenure()
         settings_obj = tenure.display_settings_or_none
         appear_offline = bool(settings_obj.appear_offline) if settings_obj is not None else False
         return Response(VisibilitySettingsSerializer({"appear_offline": appear_offline}).data)
@@ -66,7 +66,7 @@ class VisibilitySettingsView(APIView):
         """Set the active character's ``appear_offline`` (quiet/hidden mode)."""
         body = VisibilitySettingsSerializer(data=request.data)
         body.is_valid(raise_exception=True)
-        tenure = self._current_tenure(request)
+        tenure = self._current_tenure()
         value = set_appear_offline(tenure=tenure, value=body.validated_data["appear_offline"])
         return Response(
             VisibilitySettingsSerializer({"appear_offline": value}).data,

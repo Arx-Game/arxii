@@ -12,7 +12,7 @@ frontend needs it).
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from django.db.models import Q, QuerySet
 from django_filters.rest_framework import DjangoFilterBackend
@@ -20,12 +20,14 @@ from rest_framework import viewsets
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import BasePermission, IsAuthenticated
 
+from web.api.mixins import ActingPersonaMixin
 from world.ships.filters import ShipDetailsFilterSet
 from world.ships.models import ShipDetails, ShipType
 from world.ships.serializers import ShipDetailsSerializer, ShipTypeSerializer
 
 if TYPE_CHECKING:
     from rest_framework.request import Request
+    from rest_framework.views import APIView
 
     from world.scenes.models import Persona
 
@@ -34,26 +36,6 @@ class ShipPagination(PageNumberPagination):
     """Pagination for the "my ships" list — mirrors ``ItemTemplatePagination``."""
 
     page_size = 50
-
-
-def _active_persona_for_request(request: Request) -> Persona | None:
-    """Resolve the request user's ACTIVE persona, or ``None`` if unresolvable.
-
-    Mirrors ``world.magic.views_sanctum._active_persona_for_request`` — ships
-    are persona-scoped for the same alt-separation reason (see
-    `feedback_account_fk_wrong_for_ic_items`). Returns ``None`` instead of
-    raising when the account has no active roster entry, so an unauthenticated
-    or character-less caller simply sees an empty list rather than a 400.
-    """
-    from world.roster.services.selection import selected_character  # noqa: PLC0415
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
-
-    if not request.user.is_authenticated:
-        return None
-    character = selected_character(request.user)
-    if character is None:
-        return None
-    return active_persona_for_sheet(character.sheet_data)
 
 
 def _covenant_owned_ship_ids(persona: Persona) -> list[int]:
@@ -97,8 +79,8 @@ class ShipPermission(BasePermission):
     def has_permission(self, request: Request, view: object) -> bool:
         return bool(request.user and request.user.is_authenticated)
 
-    def has_object_permission(self, request: Request, view: object, obj: ShipDetails) -> bool:
-        persona = _active_persona_for_request(request)
+    def has_object_permission(self, request: Request, view: APIView, obj: ShipDetails) -> bool:
+        persona = cast("ShipViewSet", view).acting_persona
         if persona is None:
             return False
         if obj.building.owner_persona_id == persona.pk:
@@ -106,7 +88,7 @@ class ShipPermission(BasePermission):
         return obj.pk in _covenant_owned_ship_ids(persona)
 
 
-class ShipViewSet(viewsets.ReadOnlyModelViewSet):
+class ShipViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
     """Read endpoints for the player's "My Ships" surface."""
 
     serializer_class = ShipDetailsSerializer
@@ -116,7 +98,7 @@ class ShipViewSet(viewsets.ReadOnlyModelViewSet):
     filterset_class = ShipDetailsFilterSet
 
     def get_queryset(self) -> QuerySet[ShipDetails]:
-        persona = _active_persona_for_request(self.request)
+        persona = self.acting_persona
         if persona is None:
             return ShipDetails.objects.none()
         covenant_owned_ids = _covenant_owned_ship_ids(persona)

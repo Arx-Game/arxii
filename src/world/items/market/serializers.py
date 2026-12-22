@@ -7,7 +7,7 @@ writes. The shop directory advertises services without remote execution
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, cast
 
 from rest_framework import serializers
 
@@ -20,25 +20,7 @@ from world.items.market.models import (
 )
 
 if TYPE_CHECKING:
-    from world.scenes.models import Persona
-
-
-def _viewer_persona(context: dict[str, Any]) -> Persona | None:
-    """Active persona for the request account's own character, or None (#2995).
-
-    Fail-closed (no request / not authenticated / no roster tenure all return
-    None) — mirrors ``_active_persona_for_request`` in ``world.assets.views``.
-    """
-    from world.roster.services.selection import selected_character  # noqa: PLC0415
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
-
-    request = context.get("request")
-    if request is None or not request.user.is_authenticated:
-        return None
-    character = selected_character(request.user)
-    if character is None:
-        return None
-    return active_persona_for_sheet(character.sheet_data)
+    from web.api.mixins import ActingPersonaMixin
 
 
 class StockListingSerializer(serializers.ModelSerializer):
@@ -100,7 +82,7 @@ class MarketStallSerializer(serializers.ModelSerializer):
         if obj.shopkeeper_persona_id is not None:
             from world.items.market.services import _regard_gate_passes  # noqa: PLC0415
 
-            viewer = _viewer_persona(self.context)
+            viewer = cast("ActingPersonaMixin", self.context["view"]).acting_persona
             if viewer is None:
                 rows = [row for row in rows if row.min_regard is None]
             else:

@@ -48,7 +48,7 @@ class PoseEndorsementViewTests(APITestCase):
     def test_create_happy_path(self) -> None:
         from world.magic.models import PoseEndorsement
 
-        _, _, _, interaction, resonance, account = self._endorser_scenario()
+        endorser, _, _, interaction, resonance, account = self._endorser_scenario()
         self.client.force_authenticate(user=account)
 
         response = self.client.post(
@@ -58,6 +58,7 @@ class PoseEndorsementViewTests(APITestCase):
                 "resonance": resonance.pk,
             },
             format="json",
+            HTTP_X_CHARACTER_ID=str(endorser.pk),
         )
         self.assertEqual(response.status_code, 201, response.content)
         self.assertEqual(PoseEndorsement.objects.count(), 1)
@@ -66,7 +67,7 @@ class PoseEndorsementViewTests(APITestCase):
         """Whisper interaction should return 400 with user_message."""
         from world.scenes.constants import InteractionMode
 
-        _, _, _, interaction, resonance, account = self._endorser_scenario()
+        endorser, _, _, interaction, resonance, account = self._endorser_scenario()
         interaction.mode = InteractionMode.WHISPER
         interaction.save(update_fields=["mode"])
         self.client.force_authenticate(user=account)
@@ -78,6 +79,7 @@ class PoseEndorsementViewTests(APITestCase):
                 "resonance": resonance.pk,
             },
             format="json",
+            HTTP_X_CHARACTER_ID=str(endorser.pk),
         )
         self.assertEqual(response.status_code, 400)
 
@@ -168,7 +170,7 @@ class SceneEntryEndorsementViewTests(APITestCase):
     def test_create_happy_path(self) -> None:
         from world.magic.models import SceneEntryEndorsement
 
-        _, endorsee, scene, resonance, account = self._scenario()
+        endorser, endorsee, scene, resonance, account = self._scenario()
         self.client.force_authenticate(user=account)
 
         response = self.client.post(
@@ -179,6 +181,7 @@ class SceneEntryEndorsementViewTests(APITestCase):
                 "resonance": resonance.pk,
             },
             format="json",
+            HTTP_X_CHARACTER_ID=str(endorser.pk),
         )
         self.assertEqual(response.status_code, 201, response.content)
         self.assertEqual(SceneEntryEndorsement.objects.count(), 1)
@@ -186,7 +189,7 @@ class SceneEntryEndorsementViewTests(APITestCase):
     def test_create_missing_entry_pose_returns_400(self) -> None:
         from world.scenes.models import Interaction
 
-        _, endorsee, scene, resonance, account = self._scenario()
+        endorser, endorsee, scene, resonance, account = self._scenario()
         # Nuke the entry pose
         Interaction.objects.filter(scene=scene).delete()
         self.client.force_authenticate(user=account)
@@ -199,6 +202,7 @@ class SceneEntryEndorsementViewTests(APITestCase):
                 "resonance": resonance.pk,
             },
             format="json",
+            HTTP_X_CHARACTER_ID=str(endorser.pk),
         )
         self.assertEqual(response.status_code, 400)
 
@@ -424,13 +428,14 @@ class StylePresentationEndorsementViewTests(APITestCase):
     def test_create_happy_path_returns_201_and_fires_grant(self) -> None:
         from world.magic.models import CharacterResonance, StylePresentationEndorsement
 
-        _endorser, endorsee, scene, resonance, account = self._build_scenario()
+        endorser, endorsee, scene, resonance, account = self._build_scenario()
         self.client.force_authenticate(user=account)
 
         response = self.client.post(
             "/api/magic/style-presentation-endorsements/",
             data={"endorsee_sheet": endorsee.pk, "scene": scene.pk, "resonance": resonance.pk},
             format="json",
+            HTTP_X_CHARACTER_ID=str(endorser.pk),
         )
         self.assertEqual(response.status_code, 201, response.content)
         self.assertEqual(StylePresentationEndorsement.objects.count(), 1)
@@ -439,7 +444,7 @@ class StylePresentationEndorsementViewTests(APITestCase):
 
     def test_create_ineligible_private_non_participant_returns_400(self) -> None:
         """Private scene non-participant → 400 with validation detail."""
-        _endorser, endorsee, _scene, resonance, account = self._build_scenario(private_scene=False)
+        endorser, endorsee, _scene, resonance, account = self._build_scenario(private_scene=False)
         # Make the scene private without adding endorser as participant.
         from world.scenes.constants import ScenePrivacyMode
         from world.scenes.factories import SceneFactory
@@ -455,6 +460,7 @@ class StylePresentationEndorsementViewTests(APITestCase):
                 "resonance": resonance.pk,
             },
             format="json",
+            HTTP_X_CHARACTER_ID=str(endorser.pk),
         )
         self.assertEqual(response.status_code, 400)
         self.assertIn("detail", response.json())
@@ -488,6 +494,7 @@ class StylePresentationEndorsementViewTests(APITestCase):
                 "resonance": resonance.pk,
             },
             format="json",
+            HTTP_X_CHARACTER_ID=str(endorser_sheet.pk),
         )
         self.assertEqual(response.status_code, 400)
 

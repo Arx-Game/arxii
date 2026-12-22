@@ -416,12 +416,7 @@ export function RoomPanel({
         viewerPersonaId={viewerPersonaId}
         viewerInScene={scene?.viewer_entered ?? null}
       />
-      <HolySiteBlock
-        characterId={characterId}
-        viewerEntryId={viewerEntryId}
-        roomId={room.id}
-        others={prayerTargets}
-      />
+      <HolySiteBlock characterId={characterId} roomId={room.id} others={prayerTargets} />
       {characterId != null && prayerTargets.length > 0 && (
         <div className="border-b px-3 py-2">
           <PrayDialog

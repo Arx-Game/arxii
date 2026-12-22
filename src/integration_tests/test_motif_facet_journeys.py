@@ -213,17 +213,19 @@ class AFacetedItemBecomesAnOffering(_FacetCase):
 
 class TyingAFacetFromTheBrowser(_FacetCase):
     def client_for_ysmay(self):
-        client = self.api(self.account_of(self.ysmay))
-        client.credentials(HTTP_X_CHARACTER_ID=str(self.ysmay.pk))
-        return client
+        return self.api(self.account_of(self.ysmay))
+
+    def page(self, url: str) -> str:
+        """The spellbook route, naming the character the sheet page is about."""
+        return f"{url}?character_sheet={self.sheet.pk}"
 
     def test_bind_list_and_unbind_over_rest(self) -> None:
         client = self.client_for_ysmay()
         body = {"facet_id": self.wolf.pk, "resonance_id": self.wildfire.pk}
 
-        bound = client.post(BIND_FACET_URL, body, format="json")
+        bound = client.post(self.page(BIND_FACET_URL), body, format="json")
         self.assertEqual(bound.status_code, 200, bound.content)
-        listed = client.get(LIST_URL).json()
+        listed = client.get(self.page(LIST_URL)).json()
         self.assertEqual(
             listed["facet_bindings"],
             [
@@ -238,22 +240,24 @@ class TyingAFacetFromTheBrowser(_FacetCase):
         sheet_motif = client.get(f"/api/character-sheets/{self.sheet.pk}/").json()["magic"]
         self.assertIn("Wolf", str(sheet_motif))
 
-        unbound = client.post(UNBIND_FACET_URL, body, format="json")
+        unbound = client.post(self.page(UNBIND_FACET_URL), body, format="json")
         self.assertEqual(unbound.status_code, 200, unbound.content)
-        self.assertEqual(client.get(LIST_URL).json()["facet_bindings"], [])
+        self.assertEqual(client.get(self.page(LIST_URL)).json()["facet_bindings"], [])
 
     def test_refusals_are_clean_400s(self) -> None:
         client = self.client_for_ysmay()
 
         unclaimed = client.post(
-            BIND_FACET_URL,
+            self.page(BIND_FACET_URL),
             {"facet_id": self.wolf.pk, "resonance_id": self.tidewater.pk},
             format="json",
         )
         self.assertEqual(unclaimed.status_code, 400)
         self.assertEqual(unclaimed.json()["detail"], "You have not claimed that resonance.")
         no_facet = client.post(
-            BIND_FACET_URL, {"facet_id": 999999, "resonance_id": self.wildfire.pk}, format="json"
+            self.page(BIND_FACET_URL),
+            {"facet_id": 999999, "resonance_id": self.wildfire.pk},
+            format="json",
         )
         self.assertEqual(no_facet.status_code, 400)
         self.assertEqual(no_facet.json()["detail"], "No such facet.")
@@ -262,10 +266,9 @@ class TyingAFacetFromTheBrowser(_FacetCase):
     def test_another_players_character_is_out_of_reach(self) -> None:
         hobb = self.make_player("Hobb", room=self.room)
         client = self.api(self.account_of(hobb))
-        client.credentials(HTTP_X_CHARACTER_ID=str(self.ysmay.pk))
 
         response = client.post(
-            BIND_FACET_URL,
+            self.page(BIND_FACET_URL),
             {"facet_id": self.wolf.pk, "resonance_id": self.wildfire.pk},
             format="json",
         )

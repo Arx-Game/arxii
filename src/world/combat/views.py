@@ -27,6 +27,7 @@ from actions.constants import ActionBackend
 from actions.errors import ActionDispatchError
 from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef, ActionResult, DispatchResult
+from web.api.mixins import ActingPersonaMixin
 from world.areas.positioning.models import Position
 from world.character_sheets.models import CharacterSheet
 from world.combat.constants import (
@@ -82,7 +83,6 @@ from world.combat.serializers import (
     EncounterSettingsSerializer,
     EscalationCurveSerializer,
     InterposeSerializer,
-    JoinEncounterSerializer,
     OpponentDefaultsResponseSerializer,
     OpponentStatBlockSerializer,
     OpponentTargetSerializer,
@@ -179,7 +179,7 @@ def _resonance_kwargs(serializer: Serializer) -> dict[str, int]:
     return {"resonance_id": resonance_id} if resonance_id is not None else {}
 
 
-class DuelChallengeViewSet(ReadOnlyModelViewSet):
+class DuelChallengeViewSet(ActingPersonaMixin, ReadOnlyModelViewSet):
     """Read-only inbox of the requesting player's PENDING duel challenges (#1180).
 
     Lists every PENDING ``DuelChallenge`` where the caller plays either the
@@ -477,7 +477,7 @@ class EscalationCurveViewSet(ReadOnlyModelViewSet):
     pagination_class = StandardResultsSetPagination
 
 
-class CombatEncounterViewSet(ModelViewSet):
+class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
     """ViewSet for combat encounter lifecycle and player actions."""
 
     filter_backends = [DjangoFilterBackend]
@@ -1044,7 +1044,7 @@ class CombatEncounterViewSet(ModelViewSet):
         action_obj = self._current_round_action(participant, encounter)
         if not action_obj:
             return Response(None)
-        context = {"request": request}
+        context = {"request": request, "view": self}
         return Response(RoundActionSerializer(action_obj, context=context).data)
 
     @extend_schema(responses={200: RoundComboSerializer(many=True)})
@@ -1118,29 +1118,25 @@ class CombatEncounterViewSet(ModelViewSet):
 
     @action(detail=True, methods=[HTTPMethod.POST])
     def join(self, request: Request, pk: int | None = None) -> Response:
-        """Player self-joins the encounter as the specified character.
+        """Player self-joins the encounter as the character the request acts as.
 
-        Requires an explicit ``character_sheet_id`` in the request body;
-        never auto-selects a character. The chosen sheet must belong to
-        an active roster tenure for the requesting user.
+        There is no request body: the character is the tab's own
+        (``acting_persona``), a character the account may play. A request that
+        acts as no character is refused with 403.
 
-        **No staff bypass on the ownership check.** Staff users who want
-        to put a character into an encounter use the GM-side
-        ``add_participant`` action — which lets them name any
-        character_sheet without an ownership requirement. ``join`` is the
-        self-service "act as my own character" entry point, and the
-        ownership check applies to staff identically to players.
+        **No staff bypass.** Staff users who want to put a character into an
+        encounter use the GM-side ``add_participant`` action, which names any
+        character_sheet. ``join`` is the self-service "act as my own
+        character" entry point and applies to staff identically to players.
         """
         encounter = self.get_object()
-        serializer = JoinEncounterSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        sheet_pk = serializer.validated_data["character_sheet_id"]
-        if sheet_pk not in self._viewer_character_ids(request):
+        persona = self.acting_persona
+        if persona is None:
             return Response(
                 {"detail": _ERR_CHARACTER_NOT_YOURS},
                 status=status.HTTP_403_FORBIDDEN,
             )
-        sheet = get_object_or_404(CharacterSheet, pk=sheet_pk)
+        sheet = persona.character_sheet
         result = self._dispatch_combat_action(
             sheet.character,
             "combat_join",
@@ -1617,7 +1613,7 @@ class CombatEncounterViewSet(ModelViewSet):
         and nested serializers read from this context — zero redundant
         queries.
         """
-        context: dict = {"request": request}
+        context: dict = {"request": request, "view": self}
         context["viewer_character_ids"] = self._viewer_character_ids(request)
 
         is_gm = False

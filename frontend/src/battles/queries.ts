@@ -36,7 +36,7 @@ export function useBattleForSceneQuery(sceneId: number | null | undefined) {
   return useQuery({
     queryKey: battleKeys.forScene(sceneId ?? 0, characterId),
     queryFn: async () => {
-      const data = await fetchBattlesForScene(sceneId!, characterId);
+      const data = await fetchBattlesForScene(sceneId!);
       return data.results[0] ?? null;
     },
     enabled: sceneId != null,
@@ -48,7 +48,7 @@ export function useBattleDetailQuery(battleId: number | null | undefined) {
   const characterId = useActiveCharacterId();
   return useQuery({
     queryKey: battleKeys.detail(battleId ?? 0, characterId),
-    queryFn: () => fetchBattleDetail(battleId!, characterId),
+    queryFn: () => fetchBattleDetail(battleId!),
     enabled: battleId != null,
     // Staging is multi-GM: poll so another GM's changes appear without a reload (#2423).
     refetchInterval: 10_000,

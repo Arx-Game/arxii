@@ -20,6 +20,7 @@ from rest_framework.response import Response
 from rest_framework.viewsets import GenericViewSet
 
 from evennia_extensions.models import PlayerData
+from web.api.mixins import ActingPersonaMixin, acting_sheet
 from world.scenes.friend_serializers import FriendshipCreateSerializer, FriendshipSerializer
 from world.scenes.friend_services import add_friend, add_friend_all_characters
 from world.scenes.models import Friendship
@@ -33,6 +34,7 @@ class FriendsPagination(PageNumberPagination):
 
 
 class FriendshipViewSet(
+    ActingPersonaMixin,
     mixins.ListModelMixin,
     mixins.CreateModelMixin,
     mixins.DestroyModelMixin,
@@ -63,7 +65,9 @@ class FriendshipViewSet(
         friend_tenure = (
             player_tenure_behind(face) if face is not None else data["friend"].current_tenure
         )
-        viewer_tenure = data["viewer"].current_tenure
+        # The friending character is the one this tab plays.
+        viewer_entry = acting_sheet(self).roster_entry_or_none
+        viewer_tenure = None if viewer_entry is None else viewer_entry.current_tenure
         if friend_tenure is None or viewer_tenure is None:
             raise serializers.ValidationError(_NO_ACTIVE_TENURE)
         try:

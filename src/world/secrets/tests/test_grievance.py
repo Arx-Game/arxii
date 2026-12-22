@@ -102,6 +102,7 @@ class SecretGrievanceAPITests(TestCase):
         self.option = GrievanceOptionFactory(label="Furious Revelation")
         self.client = APIClient()
         self.client.force_authenticate(user=self.account)
+        self.client.credentials(HTTP_X_CHARACTER_ID=str(self.entry.character_sheet_id))
 
     def test_options_list(self) -> None:
         response = self.client.get("/api/secrets/grievance-options/")
@@ -111,7 +112,7 @@ class SecretGrievanceAPITests(TestCase):
     def test_submit_applies_the_grievance(self) -> None:
         response = self.client.post(
             "/api/secrets/grievance/",
-            {"secret": self.secret.pk, "viewer": self.entry.pk, "option": self.option.pk},
+            {"secret": self.secret.pk, "option": self.option.pk},
             format="json",
         )
         assert response.status_code == 204
@@ -127,10 +128,11 @@ class SecretGrievanceAPITests(TestCase):
         )
         client = APIClient()
         client.force_authenticate(user=other_account)
+        client.credentials(HTTP_X_CHARACTER_ID=str(other_entry.character_sheet_id))
 
         response = client.post(
             "/api/secrets/grievance/",
-            {"secret": self.secret.pk, "viewer": other_entry.pk, "option": self.option.pk},
+            {"secret": self.secret.pk, "option": self.option.pk},
             format="json",
         )
         assert response.status_code == 403

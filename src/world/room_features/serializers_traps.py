@@ -30,14 +30,3 @@ class TrapSerializer(serializers.ModelSerializer):
         model = Trap
         fields = ["id", "name", "is_armed"]
         read_only_fields = fields
-
-
-class RoomTrapRequestSerializer(serializers.Serializer):
-    """Query-param validation for the trap read — a required character id.
-
-    Mirrors ``PortalDestinationsRequestSerializer``/``ComfortRequestSerializer``:
-    ``character_id`` is the character's ObjectDB pk (== ``CharacterSheet`` pk by
-    construction).
-    """
-
-    character_id = serializers.IntegerField()

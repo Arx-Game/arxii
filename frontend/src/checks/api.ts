@@ -22,16 +22,12 @@ async function throwOnBadResponse(res: Response, fallbackMessage: string): Promi
 
 /**
  * The player-facing check catalog browse (GET /api/checks/player-check-types/).
- * `characterId`, when given, additionally surfaces that character's own
- * synthesized magic CheckType row (never another character's).
+ * The acting character (the one this tab plays), when there is one, additionally
+ * surfaces its own synthesized magic CheckType row (never another character's).
  */
-export async function getPlayerCheckTypeCatalog(
-  search?: string,
-  characterId?: number | null
-): Promise<PlayerCheckTypeEntry[]> {
+export async function getPlayerCheckTypeCatalog(search?: string): Promise<PlayerCheckTypeEntry[]> {
   const params = new URLSearchParams({ page_size: '50' });
   if (search) params.set('search', search);
-  if (characterId != null) params.set('character_id', String(characterId));
   const res = await apiFetch(`/api/checks/player-check-types/?${params.toString()}`);
   await throwOnBadResponse(res, 'Failed to load the check catalog');
   const data = (await res.json()) as { results?: PlayerCheckTypeEntry[] };
@@ -51,7 +47,6 @@ export async function fetchMyCheckCalls(): Promise<CheckCallTargetEntry[]> {
 export interface CheckCardParams {
   check_type: number;
   difficulty: string;
-  character_id: number;
   scene?: number;
 }
 
@@ -63,12 +58,14 @@ export interface CheckCallPreviewParams {
   targets: number[];
 }
 
-/** GET /api/checks/card/: what a roll can do before it is made. */
+/**
+ * GET /api/checks/card/: what a roll can do before it is made, for the character this tab
+ * plays (`apiFetch` sends it).
+ */
 export async function fetchCheckCard(params: CheckCardParams): Promise<CheckCardData> {
   const query = new URLSearchParams({
     check_type: String(params.check_type),
     difficulty: params.difficulty,
-    character_id: String(params.character_id),
   });
   if (params.scene !== undefined) query.set('scene', String(params.scene));
   const res = await apiFetch(`/api/checks/card/?${query.toString()}`);

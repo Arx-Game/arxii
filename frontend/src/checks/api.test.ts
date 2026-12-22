@@ -24,22 +24,20 @@ describe('check reads', () => {
     vi.mocked(apiFetch).mockReset();
   });
 
-  it('reads a check card with the check, word and character', async () => {
+  it('reads a check card with the check and word, and no character of its own', async () => {
     answer({});
 
-    await fetchCheckCard({ check_type: 7, difficulty: 'hard', character_id: 18 });
+    await fetchCheckCard({ check_type: 7, difficulty: 'hard' });
 
-    expect(requested).toEqual(['/api/checks/card/?check_type=7&difficulty=hard&character_id=18']);
+    expect(requested).toEqual(['/api/checks/card/?check_type=7&difficulty=hard']);
   });
 
   it('adds the scene to a check card read in a scene', async () => {
     answer({});
 
-    await fetchCheckCard({ check_type: 7, difficulty: 'hard', character_id: 18, scene: 3 });
+    await fetchCheckCard({ check_type: 7, difficulty: 'hard', scene: 3 });
 
-    expect(requested).toEqual([
-      '/api/checks/card/?check_type=7&difficulty=hard&character_id=18&scene=3',
-    ]);
+    expect(requested).toEqual(['/api/checks/card/?check_type=7&difficulty=hard&scene=3']);
   });
 
   it('reads a call preview with the scene and one targets value for each roller', async () => {

@@ -218,10 +218,11 @@ layer *or* the secret leaves it unplaced. The frontend `SecretsTab` (a tab on
 fires when the tab is opened.
 
 > **IC scope invariant:** IC knowledge scopes to the **active character**, never the account.
-> `KnownSecretViewSet` scopes to the single `viewer` RosterEntry the caller passes, validated
-> via `RosterEntry.objects.for_account` (so the param can't reach another account's knowledge);
-> no/unowned `viewer` → no secrets. The frontend resolves the active character from
-> `state.game.active`. An alt knowing a secret never surfaces it while you play a different face.
+> `KnownSecretViewSet` scopes to the tab's own character (`ActingPersonaMixin.acting_persona`,
+> read from the `X-Character-ID` header, else the saved selection; #5593), so no request
+> parameter can reach another account's knowledge; no acting character → no secrets, and a
+> header naming a character the account doesn't play is a 403. The gossip and grievance
+> endpoints read the acting character the same way. An alt knowing a secret never surfaces it while you play a different face.
 
 ### Telnet — `sheet/secret`
 

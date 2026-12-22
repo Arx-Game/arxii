@@ -36,7 +36,6 @@ export function FriendButton({
         className="rounded border px-3 py-1 text-sm hover:bg-accent disabled:opacity-50"
         onClick={() =>
           add.mutate({
-            viewer: viewerEntryId,
             friend: targetEntryId,
             friendPersona: targetPersonaId,
             allCharacters,

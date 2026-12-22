@@ -40,7 +40,7 @@ export function refreshPlaceState(queryClient: QueryClient): void {
 export function useOwnConditions(characterId: number) {
   return useQuery({
     queryKey: ownConditionsKey(characterId),
-    queryFn: () => fetchOwnConditions(characterId),
+    queryFn: () => fetchOwnConditions(),
     enabled: characterId > 0,
     refetchInterval: OWN_CONDITIONS_REFETCH_MS,
   });
@@ -72,15 +72,15 @@ export function useDamageTypes() {
 /**
  * Fetch treatments the helper may offer a target persona (#1486).
  * Disabled when either id is null: targetPersonaId (no target chosen) or
- * characterId (no active character resolved for the X-Character-ID header).
+ * characterId (no active character for the tab).
  */
 export function useTreatmentCandidates(targetPersonaId: number | null, characterId: number | null) {
   return useQuery({
-    // characterId is IN the key (2026-07 audit): the fetch sends it as the
-    // X-Character-ID header, so an account switching active characters was
-    // served the previous character's cached candidates for the same target.
+    // characterId is IN the key (2026-07 audit): the server reads the tab's character, so an
+    // account switching active characters was served the previous character's cached
+    // candidates for the same target.
     queryKey: ['conditions', 'treatment-candidates', targetPersonaId, characterId],
-    queryFn: () => fetchTreatmentCandidates(targetPersonaId as number, characterId as number),
+    queryFn: () => fetchTreatmentCandidates(targetPersonaId as number),
     enabled: targetPersonaId != null && characterId != null,
   });
 }
@@ -97,7 +97,7 @@ export function awaitingConsentKey(characterId: number | null) {
 export function useAwaitingConsentConditions(characterId: number | null) {
   return useQuery({
     queryKey: awaitingConsentKey(characterId),
-    queryFn: () => fetchAwaitingConsentConditions(characterId as number),
+    queryFn: () => fetchAwaitingConsentConditions(),
     enabled: characterId != null && characterId > 0,
     refetchInterval: 5_000,
   });

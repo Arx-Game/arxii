@@ -77,7 +77,7 @@ class CompanionArchetypeViewSetTests(APITestCase):
 # ===========================================================================
 # Write endpoints — bind / release / fight / deploy (#1918)
 #
-# Each endpoint converges on action.run() via PuppetActorMixin, mirroring
+# Each endpoint converges on action.run() from the view's acting persona, mirroring
 # SanctumViewSet's HTTP contract: success → 200/201 with result.data; failure
 # → 400 {"detail": result.message}; no-puppet → 400 {"detail": "No active character."}.
 # The Actions are mocked so these tests exercise the view wiring, not the

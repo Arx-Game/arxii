@@ -17,8 +17,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from world.scenes.interaction_permissions import get_account_personas
-from world.scenes.models import Persona
+from web.api.mixins import ActingPersonaMixin
 from world.scenes.speaker_queue_models import SpeakerQueue, SpeakerQueueEntry
 from world.scenes.speaker_queue_services import get_active_queue, queue_entries
 
@@ -61,7 +60,7 @@ class SpeakerQueueSerializer(serializers.ModelSerializer):
         return SpeakerQueueEntrySerializer(queue_entries(obj), many=True).data
 
 
-class SpeakerQueueViewSet(viewsets.ReadOnlyModelViewSet):
+class SpeakerQueueViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
     """Read-only ViewSet with action endpoints for speaker queue mutations."""
 
     pagination_class = None  # 2026-07 audit: opt out of default paginator (ADR-0138)
@@ -80,7 +79,7 @@ class SpeakerQueueViewSet(viewsets.ReadOnlyModelViewSet):
         """Open a speaker queue in the caller's room."""
         from actions.definitions.speaker_queue import OpenSpeakerQueueAction  # noqa: PLC0415
 
-        character = self._get_character(request)
+        character = self._get_character()
         if character is None:
             return Response(
                 {"detail": "No character found for your account."},
@@ -99,7 +98,7 @@ class SpeakerQueueViewSet(viewsets.ReadOnlyModelViewSet):
     def close_queue(self, request: Request, pk: int | None = None) -> Response:
         from actions.definitions.speaker_queue import CloseSpeakerQueueAction  # noqa: PLC0415
 
-        character = self._get_character(request)
+        character = self._get_character()
         if character is None:
             return Response(
                 {"detail": _NO_CHARACTER_FOUND},
@@ -114,7 +113,7 @@ class SpeakerQueueViewSet(viewsets.ReadOnlyModelViewSet):
     def join_queue(self, request: Request, pk: int | None = None) -> Response:
         from actions.definitions.speaker_queue import JoinSpeakerQueueAction  # noqa: PLC0415
 
-        character = self._get_character(request)
+        character = self._get_character()
         if character is None:
             return Response(
                 {"detail": _NO_CHARACTER_FOUND},
@@ -130,7 +129,7 @@ class SpeakerQueueViewSet(viewsets.ReadOnlyModelViewSet):
     def leave_queue(self, request: Request, pk: int | None = None) -> Response:
         from actions.definitions.speaker_queue import LeaveSpeakerQueueAction  # noqa: PLC0415
 
-        character = self._get_character(request)
+        character = self._get_character()
         if character is None:
             return Response(
                 {"detail": _NO_CHARACTER_FOUND},
@@ -145,7 +144,7 @@ class SpeakerQueueViewSet(viewsets.ReadOnlyModelViewSet):
     def advance_queue(self, request: Request, pk: int | None = None) -> Response:
         from actions.definitions.speaker_queue import AdvanceSpeakerQueueAction  # noqa: PLC0415
 
-        character = self._get_character(request)
+        character = self._get_character()
         if character is None:
             return Response(
                 {"detail": _NO_CHARACTER_FOUND},
@@ -167,7 +166,7 @@ class SpeakerQueueViewSet(viewsets.ReadOnlyModelViewSet):
                 {"detail": "Skip whom?"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        character = self._get_character(request)
+        character = self._get_character()
         if character is None:
             return Response(
                 {"detail": _NO_CHARACTER_FOUND},
@@ -179,14 +178,9 @@ class SpeakerQueueViewSet(viewsets.ReadOnlyModelViewSet):
         queue = get_active_queue(character.location)
         return Response(SpeakerQueueSerializer(queue).data, status=status.HTTP_200_OK)
 
-    def _get_character(self, request: Request) -> Any:
-        """Resolve the caller's character from their account personas."""
-        persona_ids = get_account_personas(request)
-        persona = (
-            Persona.objects.filter(pk__in=persona_ids)
-            .select_related("character_sheet__character")
-            .first()
-        )
+    def _get_character(self) -> Any:
+        """The acting character, or ``None`` when the request plays none."""
+        persona = self.acting_persona
         if persona is None:
             return None
         return persona.character_sheet.character

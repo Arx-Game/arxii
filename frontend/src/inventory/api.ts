@@ -241,18 +241,13 @@ function seenQuery(seen: SeenCharacter): string {
 }
 
 /**
- * Fetch the visible-worn list for a target character, observed by the
- * caller's currently active character (``observerId``).
+ * Fetch the visible-worn list for a target character, observed by the tab's
+ * own character (the ``X-Character-ID`` header ``apiFetch`` sends).
  *
- * The backend requires ``observer`` for non-staff: it identifies which
- * of the user's characters is doing the looking. Same-room and
- * self-look bypass rules are enforced server-side.
+ * Same-room and self-look bypass rules are enforced server-side.
  */
-export async function listVisibleWornItems(
-  seen: SeenCharacter,
-  observerId: number
-): Promise<VisibleWornItem[]> {
-  const res = await apiFetch(`${BASE_URL}/visible-worn/?${seenQuery(seen)}&observer=${observerId}`);
+export async function listVisibleWornItems(seen: SeenCharacter): Promise<VisibleWornItem[]> {
+  const res = await apiFetch(`${BASE_URL}/visible-worn/?${seenQuery(seen)}`);
   if (!res.ok) {
     throw new Error(await readError(res, 'Failed to load visible worn items'));
   }
@@ -263,15 +258,10 @@ export async function listVisibleWornItems(
 
 /**
  * Fetch the visible body markings for a target character (#2985) — the
- * sibling of the visible-worn list, same observer/permission contract.
+ * sibling of the visible-worn list, same looker/permission contract.
  */
-export async function listVisibleMarkings(
-  seen: SeenCharacter,
-  observerId: number
-): Promise<VisibleMarking[]> {
-  const res = await apiFetch(
-    `${BASE_URL}/visible-markings/?${seenQuery(seen)}&observer=${observerId}`
-  );
+export async function listVisibleMarkings(seen: SeenCharacter): Promise<VisibleMarking[]> {
+  const res = await apiFetch(`${BASE_URL}/visible-markings/?${seenQuery(seen)}`);
   if (!res.ok) {
     throw new Error(await readError(res, 'Failed to load visible markings'));
   }
@@ -282,15 +272,12 @@ export async function listVisibleMarkings(
 /**
  * Fetch the full ItemInstance shape for a visibly worn item.
  *
- * The backend permission check requires ``observer`` for non-staff: the
- * observer must belong to the requesting account, and either match the
+ * The backend permission check looks as the tab's own character
+ * (``X-Character-ID``) for non-staff: it must either match the
  * wearing character (self-look) or share a room with them.
  */
-export async function getVisibleItemDetail(
-  itemId: number,
-  observerId: number
-): Promise<ItemInstance> {
-  const res = await apiFetch(`${BASE_URL}/visible-item-detail/${itemId}/?observer=${observerId}`);
+export async function getVisibleItemDetail(itemId: number): Promise<ItemInstance> {
+  const res = await apiFetch(`${BASE_URL}/visible-item-detail/${itemId}/`);
   if (!res.ok) {
     throw new Error(await readError(res, 'Failed to load item details'));
   }

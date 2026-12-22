@@ -49,6 +49,11 @@ DATABASES = {
 
 if DATABASES["default"]["ENGINE"] == "django.db.backends.postgresql":
     DATABASES["default"]["ENGINE"] = "server.db.postgresql"
+    # JIT off for every connection. Postgres compiles a statement to machine code when
+    # its estimated cost passes 100,000, and joins into the partitioned Interaction
+    # table pass it on an almost empty database. Compiling then costs 30-45 s for a
+    # query that runs in milliseconds. The game's queries are all short.
+    DATABASES["default"].setdefault("OPTIONS", {})["options"] = "-c jit=off"
 
 # ORDER IS LOAD-BEARING (#2885, #3812). Django's get_commands() walks
 # `reversed(apps.get_app_configs())` calling dict.update(), so for a command

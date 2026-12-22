@@ -2,7 +2,7 @@
  * PathIntentCard — shows the character's current Path and lets them declare the
  * next Path they're pursuing (or clear a declaration). The Path they choose is
  * pre-selected at their next crossing. Player-facing copy never names the
- * crossing mechanic. Requires a characterId for the X-Character-ID header.
+ * crossing mechanic. Takes the sheet id of the character the page is about.
  */
 
 import { useState } from 'react';

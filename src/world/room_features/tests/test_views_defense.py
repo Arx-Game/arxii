@@ -56,6 +56,7 @@ class DefenseApiTestCase(TestCase):
 
         self.client = APIClient()
         self.client.force_authenticate(user=self.owner)
+        self.client.credentials(HTTP_X_CHARACTER_ID=str(self.owner_sheet.pk))
 
 
 class DefenseInstallTests(DefenseApiTestCase):

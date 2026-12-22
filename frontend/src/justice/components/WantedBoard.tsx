@@ -45,8 +45,8 @@ function formatDate(iso: string): string {
 
 export function WantedBoard({ areaId, viewerEntryId }: Props) {
   const { data, isLoading } = useWantedList(areaId, viewerEntryId);
-  const pardon = usePardonMutation(viewerEntryId);
-  const evidence = useSubmitEvidenceMutation(viewerEntryId);
+  const pardon = usePardonMutation();
+  const evidence = useSubmitEvidenceMutation();
   const [evidenceFor, setEvidenceFor] = useState<number | null>(null);
 
   if (isLoading) {

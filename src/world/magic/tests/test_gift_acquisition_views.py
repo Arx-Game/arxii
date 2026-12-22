@@ -82,7 +82,12 @@ class PurchaseGiftUnlockViewTests(APITestCase):
         _give_xp(self.account, 100)
         self.client.force_authenticate(user=self.account)
 
-        response = self.client.post(self._url(), {"gift_unlock_id": self.unlock.pk}, format="json")
+        response = self.client.post(
+            self._url(),
+            {"gift_unlock_id": self.unlock.pk},
+            format="json",
+            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
+        )
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         self.assertTrue(
@@ -93,7 +98,12 @@ class PurchaseGiftUnlockViewTests(APITestCase):
         _give_xp(self.account, 0)
         self.client.force_authenticate(user=self.account)
 
-        response = self.client.post(self._url(), {"gift_unlock_id": self.unlock.pk}, format="json")
+        response = self.client.post(
+            self._url(),
+            {"gift_unlock_id": self.unlock.pk},
+            format="json",
+            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
+        )
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
@@ -141,7 +151,12 @@ class AcceptTechniqueOfferViewTests(APITestCase):
         teacher_ap.save()
         self.client.force_authenticate(user=self.account)
 
-        response = self.client.post(self._url(), {"offer_id": self.offer.pk}, format="json")
+        response = self.client.post(
+            self._url(),
+            {"offer_id": self.offer.pk},
+            format="json",
+            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
+        )
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertFalse(
@@ -164,7 +179,12 @@ class AcceptTechniqueOfferViewTests(APITestCase):
         CharacterGiftUnlock.objects.create(character=self.sheet, unlock=gift_unlock, xp_spent=10)
 
         self.client.force_authenticate(user=self.account)
-        response = self.client.post(self._url(), {"offer_id": self.offer.pk}, format="json")
+        response = self.client.post(
+            self._url(),
+            {"offer_id": self.offer.pk},
+            format="json",
+            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
+        )
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         # Meter created, not CharacterTechnique (#2711)

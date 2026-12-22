@@ -103,7 +103,6 @@ describe('ReputationTab', () => {
         entryCharacterId={1}
         viewerPersonaId={1}
         isMyCharacter
-        viewedEntryId={1}
         standing={{
           memberships: [
             {
@@ -136,7 +135,6 @@ describe('ReputationTab', () => {
         entryCharacterId={1}
         viewerPersonaId={1}
         isMyCharacter
-        viewedEntryId={1}
         standing={{
           memberships: [],
           reputations: [
@@ -173,7 +171,6 @@ describe('ReputationTab', () => {
         entryCharacterId={1}
         viewerPersonaId={1}
         isMyCharacter
-        viewedEntryId={1}
         standing={{
           memberships: [
             {
@@ -222,7 +219,6 @@ describe('ReputationTab', () => {
         entryCharacterId={1}
         viewerPersonaId={1}
         isMyCharacter
-        viewedEntryId={1}
         standing={NO_STANDING}
       />
     );
@@ -238,7 +234,6 @@ describe('ReputationTab', () => {
         entryCharacterId={1}
         viewerPersonaId={5}
         isMyCharacter={false}
-        viewedEntryId={null}
         standing={{
           memberships: [
             {
@@ -271,7 +266,6 @@ describe('ReputationTab', () => {
         entryCharacterId={1}
         viewerPersonaId={1}
         isMyCharacter
-        viewedEntryId={1}
         standing={NO_STANDING}
       />
     );
@@ -287,7 +281,6 @@ describe('ReputationTab', () => {
         entryCharacterId={1}
         viewerPersonaId={1}
         isMyCharacter
-        viewedEntryId={1}
         standing={{
           memberships: [],
           reputations: [
@@ -312,7 +305,6 @@ describe('ReputationTab', () => {
         entryCharacterId={1}
         viewerPersonaId={1}
         isMyCharacter
-        viewedEntryId={1}
         standing={NO_STANDING}
       />
     );

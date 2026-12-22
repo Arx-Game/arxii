@@ -40,7 +40,7 @@ export function AnimaRitualAttuneDialog({
   const [primalId, setPrimalId] = useState<number | null>(choices.primal_pick?.id ?? null);
   const [outwardId, setOutwardId] = useState<number | null>(choices.outward_pick?.id ?? null);
   const [notice, setNotice] = useState<string | null>(null);
-  const attune = useAttuneAnimaRitual();
+  const attune = useAttuneAnimaRitual(characterSheetId);
 
   const currentPrimalId = choices.primal_pick?.id ?? null;
   const currentOutwardId = choices.outward_pick?.id ?? null;
@@ -73,7 +73,6 @@ export function AnimaRitualAttuneDialog({
     setNotice(null);
     attune.mutate(
       {
-        character_sheet_id: characterSheetId,
         primal_resonance_id: primalId,
         outward_resonance_id: outwardId,
       },

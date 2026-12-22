@@ -12,11 +12,11 @@ import type { components } from '@/generated/api';
 export type CharacterComfort = components['schemas']['CharacterComfort'];
 
 /**
- * Fetch the per-character comfort readout.
- * GET /api/locations/comfort/?character_id={characterId}
+ * Fetch the acting character's comfort readout (the server reads the tab's `X-Character-ID`).
+ * GET /api/locations/comfort/
  */
-export async function fetchCharacterComfort(characterId: number): Promise<CharacterComfort> {
-  const res = await apiFetch(`/api/locations/comfort/?character_id=${characterId}`);
+export async function fetchCharacterComfort(): Promise<CharacterComfort> {
+  const res = await apiFetch('/api/locations/comfort/');
   if (!res.ok) throw new Error('Failed to load comfort');
   return res.json() as Promise<CharacterComfort>;
 }

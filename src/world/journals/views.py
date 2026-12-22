@@ -15,7 +15,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from actions.registry import get_action
-from web.api.mixins import CharacterContextMixin
+from web.api.mixins import ActingPersonaMixin
 from world.character_sheets.models import CharacterSheet
 from world.journals.filters import JournalEntryFilter, JournalFilterBackend
 from world.journals.models import JournalEntry, JournalTag
@@ -82,7 +82,7 @@ def _reader_context(request: Request, sheet: CharacterSheet | None) -> dict:
     return {"viewer_sheet": sheet, "is_staff": request.user.is_staff}
 
 
-class JournalEntryViewSet(CharacterContextMixin, viewsets.GenericViewSet):
+class JournalEntryViewSet(ActingPersonaMixin, viewsets.GenericViewSet):
     """
     ViewSet for journal entries.
 
@@ -127,16 +127,11 @@ class JournalEntryViewSet(CharacterContextMixin, viewsets.GenericViewSet):
         """Get the CharacterSheet for the requesting user's character.
 
         Public (not ``_``-prefixed, #3287) so ``JournalEntryFilter.filter_deceased`` can
-        call it via ``self.view`` — the same viewer-resolution path (and the same
-        ``_get_character`` mock point) every other method on this ViewSet uses.
+        call it via ``self.view`` — the same viewer-resolution path (``acting_persona``)
+        every other method on this ViewSet uses.
         """
-        character = self._get_character(request)
-        if not character:
-            return None
-        try:
-            return character.sheet_data
-        except CharacterSheet.DoesNotExist:
-            return None
+        persona = self.acting_persona
+        return None if persona is None else persona.character_sheet
 
     def get_queryset(self) -> QuerySet[JournalEntry]:
         """The visibility queryset ``filter_queryset()`` (writer/about/kind/... ) builds on.
@@ -331,12 +326,13 @@ class JournalEntryViewSet(CharacterContextMixin, viewsets.GenericViewSet):
 
     def create(self, request: Request) -> Response:
         """Create a new journal entry."""
-        character = self._get_character(request)
-        if not character:
+        persona = self.acting_persona
+        if persona is None:
             return Response(
                 {"detail": _NO_CHARACTER_DETAIL},
                 status=status.HTTP_404_NOT_FOUND,
             )
+        character = persona.character_sheet.character
 
         serializer = JournalEntryCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -380,12 +376,13 @@ class JournalEntryViewSet(CharacterContextMixin, viewsets.GenericViewSet):
 
     def partial_update(self, request: Request, pk: str | None = None) -> Response:
         """Edit an existing journal entry (owner only)."""
-        character = self._get_character(request)
-        if not character:
+        persona = self.acting_persona
+        if persona is None:
             return Response(
                 {"detail": _NO_CHARACTER_DETAIL},
                 status=status.HTTP_404_NOT_FOUND,
             )
+        character = persona.character_sheet.character
 
         try:
             sheet = character.sheet_data
@@ -442,12 +439,13 @@ class JournalEntryViewSet(CharacterContextMixin, viewsets.GenericViewSet):
     @action(detail=True, methods=["post"])
     def respond(self, request: Request, pk: str | None = None) -> Response:
         """Create a praise or retort response to a journal entry."""
-        character = self._get_character(request)
-        if not character:
+        persona = self.acting_persona
+        if persona is None:
             return Response(
                 {"detail": _NO_CHARACTER_DETAIL},
                 status=status.HTTP_404_NOT_FOUND,
             )
+        character = persona.character_sheet.character
 
         try:
             sheet = character.sheet_data
@@ -513,7 +511,8 @@ class JournalEntryViewSet(CharacterContextMixin, viewsets.GenericViewSet):
         serializer = JournalSettingsSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        character = self._get_character(request)
+        persona = self.acting_persona
+        character = None if persona is None else persona.character_sheet.character
         if _DISPOSITION_FIELD in serializer.validated_data:
             result = get_action("set_journal_disposition").run(
                 actor=character,

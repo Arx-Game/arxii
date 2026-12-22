@@ -51,11 +51,3 @@ new object each call), so a warning is a red test under either reporter; the def
 reporter just shows the message in full. For the full frontend gate: `pnpm exec vitest run`,
 `pnpm typecheck`, `pnpm lint`, `pnpm build` (the build's `tsc -b` project-reference mode
 type-checks test files that `typecheck`/vitest miss).
-
-## Stray `src/.venv` breaks `shard-coverage`
-
-**Symptom:** the `shard-coverage` pre-commit hook fails, listing `.venv.*` dotted names as "backend apps not in any CI shard."
-
-If any command was ever run as `cd src && uv run ...` (including the MODEL_MAP regen command, `uv run python tools/introspect_models.py`), `uv` creates a venv inside `src/`, and the hook rglobs its site-packages as unsharded Django apps.
-
-**Fix:** `rm -rf src/.venv` (gitignored, safe) and always run `uv`/`just`/`arx` from the **worktree root**.

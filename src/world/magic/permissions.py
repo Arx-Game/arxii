@@ -1,6 +1,6 @@
 """Permission classes for the magic API."""
 
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 from evennia.accounts.models import AccountDB
 from rest_framework.permissions import SAFE_METHODS, BasePermission
@@ -8,10 +8,14 @@ from rest_framework.request import Request
 from rest_framework.views import APIView
 from rest_framework.viewsets import GenericViewSet
 
+from web.api.mixins import ActingPersonaMixin
 from world.magic.constants import RitualExecutionKind
 from world.magic.models import AnimaRitualPerformance, Ritual, Thread
 from world.magic.models.sessions import RitualSession
 from world.roster.models import RosterEntry
+
+if TYPE_CHECKING:
+    from world.scenes.models import Persona
 
 
 def _active_sheet_ids_for_user(user: object) -> set[int]:
@@ -25,24 +29,24 @@ def _active_sheet_ids_for_user(user: object) -> set[int]:
     return set(RosterEntry.objects.for_account(account).character_ids())
 
 
-def known_ritual_ids_for_request(request: Request) -> set[int]:
+def known_ritual_ids_for_persona(user: object, persona: "Persona | None") -> set[int]:
     """Return the ids of the anima rituals the character the request acts as knows (#5280).
 
     The anima ritual is in character and belongs to the character who knows it, so what a
     player may see or edit of it is read through ``CharacterRitualKnowledge`` on the character
-    she is browsing as (``character_for_request``), never through the account that authored it
-    and never through every character the account plays. No selected character knows none,
-    and neither does a selected character the player no longer plays (a tenure that ended
-    leaves the selection behind): this is the tenure permission boundary, so the account's
-    current tenures are read here on purpose.
+    she is browsing as (the view's ``acting_persona``), never through the account that
+    authored it and never through every character the account plays. No acting character
+    knows none, and neither does a selected character the player no longer plays (a tenure
+    that ended leaves the selection behind): this is the tenure permission boundary, so the
+    account's current tenures are read here on purpose.
     """
     from world.magic.services.anima import character_scene_action_rituals  # noqa: PLC0415
-    from world.roster.services.selection import character_for_request  # noqa: PLC0415
 
-    character = character_for_request(request, entry_id=None)
-    if character is None or character.pk not in _active_sheet_ids_for_user(request.user):
+    if persona is None or persona.character_sheet_id not in _active_sheet_ids_for_user(user):
         return set()
-    return set(character_scene_action_rituals(character.pk).values_list("pk", flat=True))
+    return set(
+        character_scene_action_rituals(persona.character_sheet_id).values_list("pk", flat=True)
+    )
 
 
 def can_edit_ritual(user: object, ritual: Ritual, *, known_ritual_ids: set[int]) -> bool:
@@ -81,8 +85,11 @@ class IsRitualAuthorOrStaff(BasePermission):
     def has_object_permission(self, request: Request, view: APIView, obj: object) -> bool:
         if request.method in SAFE_METHODS:
             return True
+        persona = cast(ActingPersonaMixin, view).acting_persona
         return can_edit_ritual(
-            request.user, obj, known_ritual_ids=known_ritual_ids_for_request(request)
+            request.user,
+            obj,
+            known_ritual_ids=known_ritual_ids_for_persona(request.user, persona),
         )
 
 

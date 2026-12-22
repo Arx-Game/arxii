@@ -39,7 +39,10 @@ class InvocationCardSceneRegressionTests(TestCase):
         client = APIClient()
         client.force_authenticate(user=account)
 
-        response = client.get("/api/worship/beings/invocation-options/", {"entry_id": entry.pk})
+        response = client.get(
+            "/api/worship/beings/invocation-options/",
+            headers={"X-Character-ID": str(sheet.pk)},
+        )
 
         self.assertEqual(response.status_code, 200, response.content[:400])
         (option,) = response.json()["beings"]

@@ -2,22 +2,23 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from rest_framework.permissions import BasePermission
 
-from web.api.mixins import CharacterContextMixin
 from world.vitals.wounds import shares_scene_or_fight
 
 if TYPE_CHECKING:
     from rest_framework.request import Request
     from rest_framework.views import APIView
 
+    from web.api.mixins import ActingPersonaMixin
 
-class SharesSceneOrFightWithPatient(CharacterContextMixin, BasePermission):
+
+class SharesSceneOrFightWithPatient(BasePermission):
     """The requesting character may read the wounds of the ``participant`` the query names.
 
-    The requester is the character the ``X-Character-ID`` header names (one the account plays).
+    The requester is the character the view acts as (``ActingPersonaMixin.acting_persona``).
     A wound listing is open to the people at the table: the patient, a character in the same
     unfinished fight, and a character in a room with an active scene the patient is in
     (#5436). The query names the patient by combat participant, because the fight payload
@@ -33,9 +34,10 @@ class SharesSceneOrFightWithPatient(CharacterContextMixin, BasePermission):
     def has_permission(self, request: Request, view: APIView) -> bool:
         if not request.user or not request.user.is_authenticated:
             return False
-        character = self._get_character(request)
-        if character is None:
+        persona = cast("ActingPersonaMixin", view).acting_persona
+        if persona is None:
             return False
+        character = persona.character_sheet.character
         raw = request.query_params.get("participant")  # noqa: USE_FILTERSET - the patient id
         if raw is None:
             return True

@@ -1,5 +1,8 @@
 # CI shards balanced by measured runtime; oversized apps split via generated module labels
 
+> **Superseded by ADR-5636:** the hand-kept app matrix and its coverage hook are gone. Every
+> test module is now split into shards from disk.
+
 The backend CI shard matrix (8 shards as of 2026-07-17, up from 6) is balanced by
 **estimated runtime** — fresh per-app `def test_` counts × the measured sec/test ratio of
 the shard each app last ran in — not by raw test count; count-balancing left equal-count

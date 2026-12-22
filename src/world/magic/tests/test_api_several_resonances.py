@@ -185,8 +185,8 @@ class PreviewPayloadTests(_CharacterWithResonances):
         )
 
         response = self.client.post(
-            reverse("magic:thread-pull-preview"),
-            {"character_sheet_id": self.sheet.pk, "tier": 1, "thread_ids": [thread.pk]},
+            f"{reverse('magic:thread-pull-preview')}?character_sheet={self.sheet.pk}",
+            {"tier": 1, "thread_ids": [thread.pk]},
             format="json",
         )
 
@@ -228,8 +228,8 @@ class PreviewPayloadTests(_CharacterWithResonances):
         )
 
         response = self.client.post(
-            reverse("magic:thread-pull-preview"),
-            {"character_sheet_id": self.sheet.pk, "tier": 1, "thread_ids": [thread.pk]},
+            f"{reverse('magic:thread-pull-preview')}?character_sheet={self.sheet.pk}",
+            {"tier": 1, "thread_ids": [thread.pk]},
             format="json",
         )
 
@@ -394,9 +394,8 @@ class PreviewPayloadTests(_CharacterWithResonances):
 class ImbuePayerTests(_CharacterWithResonances):
     def _imbue(self, **kwargs):
         return self.client.post(
-            reverse("magic:ritual-perform"),
+            f"{reverse('magic:ritual-perform')}?character_sheet={self.sheet.pk}",
             {
-                "character_sheet_id": self.sheet.pk,
                 "ritual_id": self.ritual.pk,
                 "kwargs": kwargs,
                 "components": [],

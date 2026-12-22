@@ -254,11 +254,9 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
         client = self.api(self.account_of(self.bob))
         header = {"HTTP_X_CHARACTER_ID": str(self.bob.pk)}
         for path in ("visible-worn", "visible-markings"):
-            url = f"/api/items/{path}/?observer={self.bob.pk}"
-            self.assertEqual(client.get(f"{url}&character={self.alice.pk}").json(), [])
-        shown = client.get(
-            f"/api/items/visible-worn/?observer={self.bob.pk}&persona={self.mask.pk}"
-        ).json()
+            url = f"/api/items/{path}/?character={self.alice.pk}"
+            self.assertEqual(client.get(url, **header).json(), [])
+        shown = client.get(f"/api/items/visible-worn/?persona={self.mask.pk}", **header).json()
         self.assertEqual([row["id"] for row in shown], [worn.pk])
         observed = "/api/conditions/character/observed/"
         by_number = client.get(f"{observed}?target_id={self.alice.pk}", **header)

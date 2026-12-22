@@ -66,7 +66,7 @@ def _give_account_character(account, character) -> None:
     ``test_treatment_action_views.py``: a PlayerData with a RosterTenure on a
     RosterEntry whose CharacterSheet points at the character, so both the
     account-based ``get_account_personas`` and the ``X-Character-ID``-based
-    ``CharacterContextMixin`` ownership checks pass.
+    ``ActingPersonaMixin`` ownership checks pass.
     """
     player_data = PlayerDataFactory(account=account)
     roster_entry = RosterEntryFactory(character_sheet__character=character)
