@@ -221,8 +221,9 @@ export function auraLight(colors: readonly AuraColorInput[]): AuraLight {
     const share = whole > 0 ? color.share / whole : 0;
     return { lab, share, blooms: clamp((lab[0] - 0.3) * 1.15, 0, 0.85) * Math.sqrt(share) };
   });
-  const brightest = parts.reduce((best, part) => (part.blooms > best.blooms ? part : best));
-  const darkest = parts.reduce((least, part) => (part.lab[0] < least.lab[0] ? part : least));
+  const [first] = parts;
+  const brightest = parts.reduce((best, part) => (part.blooms > best.blooms ? part : best), first);
+  const darkest = parts.reduce((least, part) => (part.lab[0] < least.lab[0] ? part : least), first);
   const lightness = parts.reduce((sum, part) => sum + part.lab[0] * part.share, 0);
   const rim = rimColor(darkest.lab);
   return {
