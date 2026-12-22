@@ -31,6 +31,8 @@ from world.conditions.constants import (
     SightCapability,
 )
 from world.conditions.models import (
+    BreathHoldConfig,
+    BreathHoldDurationAward,
     Compulsion,
     ConditionConditionInteraction,
     ConditionDamageDealtModifier,
@@ -58,9 +60,12 @@ from world.seeds.default_rows.building import (
     FAILURE,
     PARTIAL,
     SUCCESS,
+    check_category,
     check_type,
     outcome,
     pool_entry,
+    settings_row,
+    tier_awards,
 )
 from world.seeds.default_rows.condition_building import (
     by_check,
@@ -92,6 +97,8 @@ from world.seeds.default_rows.specs import (
     Relation,
     RowSpec,
 )
+from world.vitals.constants import ENDURANCE_CHECK_NAME, SURVIVABILITY_CHECK_CATEGORY
+from world.vitals.seeds import BREATH_HOLD_ROUNDS_BY_OUTCOME
 
 COMBAT, SOCIAL, MENTAL, MAGIC, PHYSICAL = "Combat", "Social", "Mental", "Magic", "Physical"
 WILLPOWER = ("Willpower", MENTAL)
@@ -228,9 +235,32 @@ def _new_conditions(facts: Facts) -> list[DefaultSpec]:
         resistance(group, STACKING_RAGE, PHYSICAL, 1),
         condition(group, INTANGIBLE_FORM, "Incorporeal", is_negative=False, holds_breath=True),
         resistance(group, INTANGIBLE_FORM, PHYSICAL, 3),
+        *_held_breath(group),
         *feelings(group, STACKING_DEBUFF, "enthralled", HARMFUL_PROPERTY_NAME),
         *feelings(group, CLASH_LOCK, "bound", HARMFUL_PROPERTY_NAME),
         *feelings(group, STACKING_RAGE, "furious"),
+    ]
+
+
+def _held_breath(group: str) -> list[DefaultSpec]:
+    """How long a character can hold a form that lasts while they hold their breath."""
+    endurance = (ENDURANCE_CHECK_NAME, SURVIVABILITY_CHECK_CATEGORY)
+    return [
+        check_category(group, SURVIVABILITY_CHECK_CATEGORY),
+        *check_type(group, *endurance, {"stamina": "1.00"}),
+        *settings_row(
+            group,
+            BreathHoldConfig,
+            "Breath hold settings",
+            relations=(by_check(endurance),),
+        ),
+        *tier_awards(
+            group,
+            BreathHoldDurationAward,
+            "rounds",
+            BREATH_HOLD_ROUNDS_BY_OUTCOME,
+            "rounds of held breath",
+        ),
     ]
 
 

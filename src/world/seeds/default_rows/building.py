@@ -113,6 +113,16 @@ def settings_row(
     return specs
 
 
+def check_category(group: str, name: str) -> RowSpec:
+    return RowSpec(
+        group=group,
+        label=f"{name} (check category)",
+        model=CheckCategory,
+        lookup={"name": name},
+        fields={"name": name},
+    )
+
+
 def check_type(
     group: str, name: str, category: str, weights: Mapping[str, str], *, skill: str = ""
 ) -> list[DefaultSpec]:

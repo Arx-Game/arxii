@@ -57,6 +57,7 @@ from world.seeds.default_rows.building import (
     CRITICAL_FAILURE,
     FAILURE,
     SUCCESS,
+    check_category,
     check_trait,
     check_type,
     outcome,
@@ -100,16 +101,6 @@ def _combat_skills() -> list[DefaultSpec]:
     ]
 
 
-def _check_category(group: str, name: str) -> RowSpec:
-    return RowSpec(
-        group=group,
-        label=f"{name} (check category)",
-        model=CheckCategory,
-        lookup={"name": name},
-        fields={"name": name},
-    )
-
-
 def modifier_category(group: str, name: str) -> RowSpec:
     """A category modifier targets are filed under."""
     return RowSpec(
@@ -147,7 +138,7 @@ def _named_checks() -> list[DefaultSpec]:
             CHECK_CATEGORY_NAME,
             Relation("target_check_type", CheckType, fashion),
         ),
-        _check_category(group, binding),
+        check_category(group, binding),
         *check_type(group, BIND_ATTEMPT_CHECK_NAME, binding, {"presence": "1.00"}),
         *check_type(group, TECHNIQUE_TRAINING_CHECK_TYPE_NAME, "Magic", {"intellect": "1.00"}),
     ]
@@ -327,7 +318,7 @@ def _properties_and_targets() -> list[DefaultSpec]:
             Relation("target_check_type", CheckType, stealth),
         ),
         category(group, STRUGGLE, self_shakeable=True),
-        _check_category(group, faith),
+        check_category(group, faith),
         modifier_target(
             group,
             "faith",
