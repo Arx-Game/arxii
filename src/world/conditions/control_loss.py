@@ -802,6 +802,7 @@ def tell_roll_outside_round(
     plain message and the roller hears ``own``.
     """
     from actions.definitions.scene_checks import roll_recorder  # noqa: PLC0415
+    from world.magic.services.kindling_moments import kindle_room_roll  # noqa: PLC0415
     from world.scenes.constants import InteractionMode  # noqa: PLC0415
     from world.scenes.interaction_services import (  # noqa: PLC0415
         get_active_scene,
@@ -821,13 +822,16 @@ def tell_roll_outside_round(
         if own is not None:
             character.msg(colored(own))
         return
-    record_interaction(
+    interaction = record_interaction(
         character=character,
         content=seen,
         mode=InteractionMode.OUTCOME,
         scene=scene,
         on_created=roll_recorder(sheet, result),
     )
+    # No row in an active scene: it is ephemeral, and the room still saw the roll.
+    if interaction is None:
+        kindle_room_roll(room, result)
     for obj in room.contents:
         text = own if obj.pk == character.pk else seen
         sessions = non_web_sessions(obj)

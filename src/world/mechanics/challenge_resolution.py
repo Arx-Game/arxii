@@ -580,6 +580,7 @@ def _write_roll_interaction(  # noqa: PLR0913 - keyword-only roll context
     if room is None:
         return None
     from actions.definitions.scene_checks import roll_recorder  # noqa: PLC0415
+    from world.magic.services.kindling_moments import kindle_room_roll  # noqa: PLC0415
     from world.scenes.constants import InteractionMode, ScenePrivacyMode  # noqa: PLC0415
     from world.scenes.interaction_services import (  # noqa: PLC0415
         get_active_scene,
@@ -619,6 +620,7 @@ def _write_roll_interaction(  # noqa: PLR0913 - keyword-only roll context
         # An ephemeral scene: the text that would have been the row goes to the room's
         # telnet sessions, the roll's own line first when the row would have read as narration.
         tell_room_non_web(room, [line] if content == line else [line, content], exclude=[character])
+        kindle_room_roll(room, check_result)
         return None
     if outcome_text is not None:
         # The row reads as narration, so telnet is sent the roll's own line ahead of it.

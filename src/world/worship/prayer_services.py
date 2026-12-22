@@ -375,6 +375,8 @@ def send_vision(  # noqa: PLR0913 - the attachments are keyword-only and each op
     """
     from world.clues.constants import ClueTargetKind  # noqa: PLC0415
     from world.clues.services import find_clue  # noqa: PLC0415
+    from world.covenants.perks.constants import Situation  # noqa: PLC0415
+    from world.magic.services.kindling_moments import kindle_situation  # noqa: PLC0415
     from world.stories.models import StoryParticipation  # noqa: PLC0415
     from world.worship.services import spend_worship_pool  # noqa: PLC0415
 
@@ -420,6 +422,8 @@ def send_vision(  # noqa: PLR0913 - the attachments are keyword-only and each op
         )
         if clue is not None and roster_entry is not None:
             find_clue(roster_entry, clue)
+        # #5618: the recipient alone; the reason names no being.
+        kindle_situation([recipient], Situation.VISION_CAME)
     message = send_narrative_message(
         recipients=[recipient],
         body=_vision_text(being, prose, reveal_source=reveal_source, footnotes=footnotes),

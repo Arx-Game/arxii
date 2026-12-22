@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import partial
 from typing import TYPE_CHECKING
 
 from world.combat.models import CombatOpponent, CombatParticipant, CombatRoundAction
@@ -98,7 +99,7 @@ def _record_and_broadcast_pc_action(  # noqa: PLR0913
         # travels with it (live, on a refetch, and as telnet text below).
         cast_roll = _technique_check(combat_result) if combat_result is not None else None
         if cast_roll is not None:
-            combat_roll_recorder(participant.character_sheet, cast_roll)(interaction)
+            combat_roll_recorder(participant.character_sheet, cast_roll, is_cast=True)(interaction)
         _conceal_cast_before_push(interaction, audience)
         push_interaction(interaction)
         tell_recorded_rolls_to_non_web(
@@ -175,4 +176,30 @@ def _record_and_broadcast_pc_action(  # noqa: PLR0913
         audience=audience,
         location=participant.encounter.room,
         scene=participant.encounter.scene,
+    )
+    _kindle_cast_spectacle(participant, combat_result, audience)
+
+
+def _kindle_cast_spectacle(
+    participant: CombatParticipant,
+    combat_result: CombatTechniqueResult | None,
+    audience: CastAudience,
+) -> None:
+    """A botch, a critical against the odds or magic got away: those who noticed the cast
+    are kindled (#5618)."""
+    from world.combat.services.techniques.kindled_deed import _technique_check  # noqa: PLC0415
+    from world.magic.services.kindling_moments import (  # noqa: PLC0415
+        kindle_cast_spectacle,
+        sheets_who_noticed_in_fight,
+    )
+
+    if combat_result is None:
+        return
+    kindle_cast_spectacle(
+        partial(sheets_who_noticed_in_fight, participant.encounter, audience),
+        _technique_check(combat_result),
+        was_mishap=(
+            isinstance(combat_result, CombatTechniqueResult)
+            and combat_result.technique_use_result.was_mishap
+        ),
     )

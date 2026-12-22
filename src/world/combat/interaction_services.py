@@ -803,6 +803,7 @@ def combat_roll_recorder(
     *,
     breakdown: ModifierBreakdown | None = None,
     tell_in: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM - the room the line is told in
+    is_cast: bool = False,
 ) -> Callable[[Interaction], None]:
     """An ``on_created`` callback that records ``result`` against the round's Interaction.
 
@@ -815,6 +816,9 @@ def combat_roll_recorder(
     ``tell_in`` is the room to tell: once recorded, the roll's line goes to the telnet
     sessions the row reaches there, now, so it arrives ahead of the row's own text. Leave it
     out for a row whose text already carries the roll's line.
+
+    ``is_cast`` marks a cast's own roll, whose caller tells its spectacle to those who noticed
+    the cast (#5618).
     """
 
     def record(interaction: Interaction) -> None:
@@ -831,6 +835,7 @@ def combat_roll_recorder(
             combat_interaction=interaction,
             summary=interaction.content[:255],
             check_result=result,
+            is_cast=is_cast,
         )
         if tell_in is not None:
             tell_recorded_rolls_to_non_web(interaction, location=tell_in, immediate=True)

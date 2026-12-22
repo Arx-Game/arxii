@@ -2208,6 +2208,22 @@ def roll_face(
         return None
 
 
+def _kindle_roll_onlookers(
+    source: "Interaction", character_sheet: "CharacterSheet", check_result: CheckResult
+) -> None:
+    """Kindle those who read the roll's line, when the result is a spectacle (#5618)."""
+    from world.magic.services.kindling_moments import (  # noqa: PLC0415
+        kindle_roll_spectacle,
+        roll_onlookers,
+        spectacle_of_roll,
+    )
+
+    # Asked first: finding who read the line costs queries most rolls have no use for.
+    if spectacle_of_roll(check_result) is None:
+        return
+    kindle_roll_spectacle(roll_onlookers(source, character_sheet), check_result)
+
+
 def record_consequence_outcome(  # noqa: PLR0913 - consequence resolution needs all context fields
     character_sheet: "CharacterSheet",
     check_type: "CheckType",
@@ -2224,6 +2240,7 @@ def record_consequence_outcome(  # noqa: PLR0913 - consequence resolution needs 
     combat_round: int | None = None,
     combat_roll_kind: str | None = None,
     check_result: CheckResult | None = None,
+    is_cast: bool = False,
 ) -> ConsequenceOutcome:
     """Persist one consequence-resolution event as a ConsequenceOutcome + modifier rows.
 
@@ -2271,6 +2288,10 @@ def record_consequence_outcome(  # noqa: PLR0913 - consequence resolution needs 
         check_result: The rolled result this event records. When given, the row stores its
             rank gap (None when the result has no chart) and its outcome. None stores
             neither.
+        is_cast: True for a cast's own roll, whose caller tells the spectacle to those who
+            noticed the cast (#5618): this function then kindles nobody. Otherwise an
+            extreme botch or an unlikely critical success kindles those the Interaction
+            reaches. A ``challenge_record`` source prints no line, so it kindles nobody.
 
     Returns:
         The newly created ConsequenceOutcome instance.
@@ -2343,6 +2364,9 @@ def record_consequence_outcome(  # noqa: PLR0913 - consequence resolution needs 
             *action_interaction.cached_action_check_outcomes,
             outcome,
         ]
+
+    if check_result is not None and source is not None and not is_cast:
+        _kindle_roll_onlookers(source, character_sheet, check_result)
 
     return outcome
 

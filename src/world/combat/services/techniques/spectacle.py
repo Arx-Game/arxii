@@ -116,5 +116,6 @@ def _deliver_earned_spectacle(  # noqa: PLR0913 - one display's facts
         display_name=display_name,
         success_level=success_level,
         technique=technique,
+        audience=audience,
     )
     deliver_spectacle(participant.encounter, result, audience=audience)

@@ -32,8 +32,10 @@ from world.combat.morale import (
     tier_morale_map,
 )
 from world.combat.types import SpectacleResult, SpectacleShift
+from world.covenants.perks.constants import Situation
 from world.gm.prompt_services import scene_gm_accounts
 from world.magic.audere import audere_check_level_bonus
+from world.magic.services.kindling_moments import kindle_situation, sheets_who_noticed_in_fight
 from world.progression.services.skill_development import get_character_path_level
 from world.scenes.services import active_persona_for_sheet
 
@@ -290,11 +292,17 @@ def apply_spectacle(  # noqa: PLR0913 - keyword-only public contract
     success_level: int = 0,
     technique: Technique | None = None,
     witnesses: list[CombatOpponent] | None = None,
+    audience: CastAudience | None = None,
 ) -> SpectacleResult:
     """Shake each witness once per caster and move; hearten allies; build the lines (#4147).
 
     Never broadcasts: the caller delivers ``result.lines`` on its own channel.
+
+    The display also kindles those who saw it (#5618), whether or not it moved anybody's
+    morale. ``audience`` is who perceived the cast that earned it; ``None``, for a display
+    with no cast, is everyone in the fight.
     """
+    kindle_situation(sheets_who_noticed_in_fight(encounter, audience), Situation.GREAT_DISPLAY)
     config = SpectacleConfig.load()
     caster_level = get_character_path_level(caster_sheet.character) + audere_check_level_bonus(
         caster_sheet.character

@@ -533,7 +533,9 @@ def offer_audere(character: ObjectDB, *, accept: bool) -> AudereOfferResult:
 def shake_witnesses(character: ObjectDB, kind: str, *, display_name: str) -> None:
     """Shake the enemy witnesses of a display in the character's encounter (#4147).
 
-    Deferred to commit. A no-op for a character with no sheet or no combat engagement.
+    Deferred to commit. A no-op for a character with no sheet. Outside a combat engagement
+    there is nobody to shake, and the display kindles everyone in the character's room
+    (#5618).
     """
     from world.combat.spectacle import (
         apply_spectacle,
@@ -542,8 +544,11 @@ def shake_witnesses(character: ObjectDB, kind: str, *, display_name: str) -> Non
     )
 
     sheet = character.character_sheet
+    if sheet is None:
+        return
     encounter = encounter_for_character(character)
-    if sheet is None or encounter is None:
+    if encounter is None:
+        _kindle_display_in_room(character)
         return
 
     def _shake() -> None:
@@ -559,6 +564,18 @@ def shake_witnesses(character: ObjectDB, kind: str, *, display_name: str) -> Non
     # Only once the acceptance/crossing has committed, so a rolled-back one posts nothing;
     # robust=True logs a failure here without undoing what already committed.
     transaction.on_commit(_shake, robust=True)
+
+
+def _kindle_display_in_room(character: ObjectDB) -> None:
+    """A great display outside a fight kindles everyone in the room, on commit (#5618)."""
+    from world.covenants.perks.constants import Situation
+    from world.magic.services.kindling_moments import kindle_situation, sheets_in_room
+
+    def _kindle() -> None:
+        with transaction.atomic():
+            kindle_situation(sheets_in_room(character.location), Situation.GREAT_DISPLAY)
+
+    transaction.on_commit(_kindle, robust=True)
 
 
 def _announce_surge(character: ObjectDB, threshold: AudereThreshold) -> None:

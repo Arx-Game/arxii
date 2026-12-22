@@ -12,10 +12,12 @@ act that raised it turns out not to stand.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING
 
+from world.checks.constants import BOTCH_SUCCESS_LEVEL_MAX, CRITICAL_SUCCESS_TIER_MIN_LEVEL
 from world.checks.outcome_tiers import nearest_tier_row
+from world.covenants.perks.constants import Situation
 from world.magic.constants import KindlingSource
 from world.magic.models import (
     KindledStrengthTier,
@@ -31,9 +33,10 @@ if TYPE_CHECKING:
 
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckOutcome
+    from world.checks.types import CheckResult
     from world.combat.models import CombatEncounter
     from world.magic.services.cast_observation import CastAudience
-    from world.scenes.models import Scene
+    from world.scenes.models import Interaction, Scene
 
 
 def _active_encounter_id(sheet: CharacterSheet) -> int | None:
@@ -259,15 +262,20 @@ def sheets_in_room(room: ObjectDB | None) -> list[CharacterSheet]:  # noqa: OBJE
     A room is any game object that holds others, so the parameter is the object itself. One
     query for the whole room.
     """
-    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
-
     if room is None:
         return []
-    occupant_ids = [occupant.pk for occupant in room.contents]
-    if not occupant_ids:
+    return _sheets_of(room.contents)
+
+
+def _sheets_of(characters: Iterable[ObjectDB]) -> list[CharacterSheet]:
+    """The sheets among these game objects, in one query."""
+    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+
+    object_ids = [obj.pk for obj in characters]
+    if not object_ids:
         return []
     # A sheet's pk is its character's ObjectDB pk.
-    return list(CharacterSheet.objects.filter(pk__in=occupant_ids))
+    return list(CharacterSheet.objects.filter(pk__in=object_ids))
 
 
 def sheets_in_fight(encounter: CombatEncounter) -> list[CharacterSheet]:
@@ -294,3 +302,117 @@ def sheets_sent_fight_line(
     if audience is None or not audience.concealed:
         return sheets_in_fight(encounter)
     return [persona.character_sheet for persona in audience.full]
+
+
+def sheets_who_noticed(
+    audience: CastAudience,
+    room: ObjectDB | None,  # noqa: OBJECTDB_PARAM - a room is any object holding others
+) -> list[CharacterSheet]:
+    """Who noticed anything of a cast (#5618): the reach of the spectacle it made.
+
+    An overt cast is noticed by everyone in ``room``. A concealed one by everyone in any of
+    the three tiers, who saw the effect whether or not they could say who worked it; the
+    caster is in ``audience.full``.
+    """
+    if not audience.concealed:
+        return sheets_in_room(room)
+    personas = [*audience.full, *audience.vague, *audience.effect_only]
+    return list({p.character_sheet_id: p.character_sheet for p in personas}.values())
+
+
+def sheets_who_noticed_in_fight(
+    encounter: CombatEncounter, audience: CastAudience | None
+) -> list[CharacterSheet]:
+    """``sheets_who_noticed`` for a fight: an overt act, or one with no cast (``None``), is
+    noticed by everyone in the fight."""
+    if audience is not None and audience.concealed:
+        return sheets_who_noticed(audience, encounter.room)
+    return sheets_in_fight(encounter)
+
+
+def roll_onlookers(interaction: Interaction, roller: CharacterSheet) -> list[CharacterSheet]:
+    """Whoever the line a roll is recorded on reached (#5618).
+
+    A receiver-scoped line (a whisper, table talk, a perceived-only row) reaches its writer
+    and receivers. Any other line reaches the room of its scene, or the roller's room when
+    there is no scene room. A row that is never stored answers the same way.
+    """
+    from world.scenes.interaction_services import (  # noqa: PLC0415
+        _delivery_audience,
+        _query_receivers,
+    )
+
+    receiver_ids, receiver_characters = _query_receivers(interaction)
+    _scoped, audience = _delivery_audience(
+        interaction, receiver_characters=receiver_characters, receiver_ids=receiver_ids
+    )
+    if audience is not None:
+        return _sheets_of(audience)
+    room = interaction.scene.room if interaction.scene_id is not None else None
+    if room is None:
+        room = roller.character.location
+    return sheets_in_room(room)
+
+
+def spectacle_of_roll(result: CheckResult) -> tuple[str, float | None] | None:
+    """The spectacle a roll's result is, with the roll's chance of it, or None (#5618).
+
+    An extreme botch needs no chance. A critical success comes with its chance, 0 to 100,
+    read off the slid chart the roll used, for the row's ``threshold_percent`` to judge; a
+    result with no chart has no chance and is no spectacle.
+    """
+    if result.success_level <= BOTCH_SUCCESS_LEVEL_MAX:
+        return Situation.EXTREME_BOTCH, None
+    if result.success_level < CRITICAL_SUCCESS_TIER_MIN_LEVEL:
+        return None
+    standing = result.standing
+    if standing is None or not standing.slid.bands:
+        return None
+    chance_percent = standing.slid.at_least(CRITICAL_SUCCESS_TIER_MIN_LEVEL) * 100
+    return Situation.UNLIKELY_CRITICAL, chance_percent
+
+
+def kindle_roll_spectacle(sheets: list[CharacterSheet], result: CheckResult) -> None:
+    """Kindle those a roll reached, when its result is a spectacle (#5618).
+
+    The strength is the row's alone, as for every moment told to onlookers.
+    """
+    spectacle = spectacle_of_roll(result)
+    if spectacle is None:
+        return
+    situation, chance_percent = spectacle
+    kindle_situation(sheets, situation, chance_percent=chance_percent)
+
+
+def kindle_room_roll(
+    room: ObjectDB | None,  # noqa: OBJECTDB_PARAM - a room is any object holding others
+    result: CheckResult,
+) -> None:
+    """``kindle_roll_spectacle`` for a line told to a room that no row holds (#5618).
+
+    An ephemeral scene stores no line, so nothing records the roll; those who saw it are
+    still kindled, and only the ``Kindling`` rows are written.
+    """
+    if spectacle_of_roll(result) is not None:
+        kindle_roll_spectacle(sheets_in_room(room), result)
+
+
+def kindle_cast_spectacle(
+    noticed: Callable[[], list[CharacterSheet]],
+    result: CheckResult | None,
+    *,
+    was_mishap: bool,
+) -> None:
+    """The spectacle a resolved cast made, told to those who noticed the cast (#5618).
+
+    ``noticed`` is read only when there is something to tell: an extreme botch, a critical
+    success, or magic that got away from its caster.
+    """
+    spectacle = result is not None and spectacle_of_roll(result) is not None
+    if not (spectacle or was_mishap):
+        return
+    sheets = noticed()
+    if spectacle:
+        kindle_roll_spectacle(sheets, result)
+    if was_mishap:
+        kindle_situation(sheets, Situation.MAGIC_GOT_AWAY)
