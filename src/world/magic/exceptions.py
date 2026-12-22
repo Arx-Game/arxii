@@ -721,6 +721,16 @@ class GiftNotOwned(MagicError):
     user_message = "You do not know that gift."
 
 
+class TechniqueNotCastable(MagicError):
+    """Raised when a cast names a technique with no cast template (#5647).
+
+    Staff have not given it one yet, so it has no roll to make. A ``MagicError``, so every
+    way of casting refuses it with this line.
+    """
+
+    user_message = "That cannot be done now."
+
+
 class TechniqueNotOwned(MagicError):
     """Raised when weaving a TECHNIQUE thread on a technique the
     character does not know (no CharacterTechnique row)."""

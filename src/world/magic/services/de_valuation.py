@@ -248,6 +248,9 @@ def dot_per_round(
     technique valuation's float expectation) — both are the same "how severe" axis,
     just sourced differently by the two callers.
 
+    ``stack_count`` is what the application gives; a condition never holds more than its
+    ``max_stacks``, so no more are priced (#5647).
+
     Queries ``ConditionDamageOverTime.objects.filter(condition=condition)``
     (condition-level rows only — stage-specific DoT rows are not walked, a
     deliberate best-guess simplification inherited unchanged from the original
@@ -261,15 +264,18 @@ def dot_per_round(
     if not dot_rows:
         return None
 
+    stacks = min(stack_count, condition.max_stacks)
     return sum(
         dot.base_damage
         * (severity if dot.scales_with_severity else 1)
-        * (stack_count if dot.scales_with_stacks else 1)
+        * (stacks if dot.scales_with_stacks else 1)
         for dot in dot_rows
     )
 
 
-def modifier_effect_shift(condition: ConditionTemplate, *, severity: float) -> float | None:
+def modifier_effect_shift(
+    condition: ConditionTemplate, *, severity: float, stack_count: int = 1
+) -> float | None:
     """Total non-team-lane ``ConditionModifierEffect`` shift for *condition* at *severity*
     (#3390, extracted from ``technique_power_eval._generic_modifier_valuation``'s per-band
     sum core).
@@ -282,7 +288,8 @@ def modifier_effect_shift(condition: ConditionTemplate, *, severity: float) -> f
     a bonus on the 1-100 combat roll, and a fluency bonus is not one. Returns ``None``
     when the condition carries no such (non-team-lane, non-language) row, else
     ``sum(effect.value * severity if effect.scales_with_severity else effect.value for
-    effect in effects)``.
+    effect in effects)``, counted once for each stack the application gives, up to
+    ``max_stacks`` (#5647; once in all when the condition's stacks only add rounds).
     """
     from world.conditions.models import ConditionModifierEffect  # noqa: PLC0415
     from world.mechanics.constants import TEAM_DAMAGE_PERCENT_TARGET_NAME  # noqa: PLC0415
@@ -296,7 +303,8 @@ def modifier_effect_shift(condition: ConditionTemplate, *, severity: float) -> f
     if not effects:
         return None
 
-    return sum(
+    stacks = condition.effect_stacks_at(min(stack_count, condition.max_stacks))
+    return stacks * sum(
         (effect.value * severity if effect.scales_with_severity else effect.value)
         for effect in effects
     )
