@@ -2308,11 +2308,12 @@
 - `perform_check(character: 'ObjectDB', check_type: 'CheckType', target_difficulty: int = 0, extra_modifiers: int = 0, effort_level: str | None = None, fatigue_penalty: int = 0, specialization: 'Specialization | None' = None, *, situation_ctx: 'SituationContext | None' = None, level_override: int | None = None, stat_override: str | int | None = None, extra_traits: 'Sequence[ExtraTraitTerm]' = (), breakdown: 'ModifierBreakdown | None' = None, silent: bool = False, outcome_lift: int = 0) -> world.checks.types.CheckResult - Main check resolution function.`
 - `perform_check_with_modifiers(character: 'ObjectDB', check_type: 'CheckType', target_difficulty: int = 0, extra_modifiers: int = 0, effort_level: str | None = None, fatigue_penalty: int = 0, specialization: 'Specialization | None' = None, *, situation_ctx: 'SituationContext | None' = None, level_override: int | None = None, scene: 'Scene | None' = None, extra_contributions: 'list[ModifierContribution] | None' = None, skip_fashion: bool = False, stat_override: str | int | None = None, extra_traits: 'Sequence[ExtraTraitTerm]' = (), silent: bool = False, outcome_lift: int = 0) -> world.checks.types.CheckResult - Run a check with all character modifiers gathered automatically.`
 - `preview_check_difficulty(character: 'ObjectDB', check_type: 'CheckType', target_difficulty: int = 0, extra_modifiers: int = 0, *, stat_override: str | int | None = None, extra_traits: 'Sequence[ExtraTraitTerm]' = ()) -> int - Preview the rank difference for a check without rolling.`
-- `record_consequence_outcome(character_sheet: 'CharacterSheet', check_type: 'CheckType', pool, selected_consequence: 'Consequence | None', breakdown: world.checks.types.ModifierBreakdown, *, combat_interaction: 'Interaction | None' = None, challenge_record: 'CharacterChallengeRecord | None' = None, action_interaction: 'Interaction | None' = None, summary: str = '', skill_rating: int | None = None, snapshot: 'RollSnapshot | None' = None, combat_round: int | None = None, combat_roll_kind: str | None = None, check_result: world.checks.types.CheckResult | None = None) -> world.checks.outcome_models.ConsequenceOutcome - Persist one consequence-resolution event as a ConsequenceOutcome + modifier rows.`
+- `record_consequence_outcome(character_sheet: 'CharacterSheet', check_type: 'CheckType', pool, selected_consequence: 'Consequence | None', breakdown: world.checks.types.ModifierBreakdown, *, combat_interaction: 'Interaction | None' = None, challenge_record: 'CharacterChallengeRecord | None' = None, action_interaction: 'Interaction | None' = None, summary: str = '', skill_rating: int | None = None, snapshot: 'RollSnapshot | None' = None, combat_round: int | None = None, combat_roll_kind: str | None = None, check_result: world.checks.types.CheckResult | None = None, is_cast: bool = False) -> world.checks.outcome_models.ConsequenceOutcome - Persist one consequence-resolution event as a ConsequenceOutcome + modifier rows.`
 - `recorded_rank_gap(check_result: world.checks.types.CheckResult | None) -> int | None - The rank gap a roll stores: the result's whole difference when it rolled on a chart.`
 - `resolve_standing(roller_points: 'int', target_points: 'int', *, ranks: 'Sequence[RankStep] | None' = None, roller_rank_shift: 'int' = 0) -> 'CheckStanding' - Band positions, the slide and the chart for one check, without rolling.`
 - `roll_face(character_sheet: 'CharacterSheet', interaction: 'Interaction | None') -> 'Persona | None' - The face ``character_sheet`` rolls under on ``interaction``, read at the time of asking.`
 - `round_half_up(value: 'Decimal') -> 'int' - ``value`` to a whole number, halves away from zero (so -1.5 is -2, signed alike).`
+- `settle_silent_find(character: 'ObjectDB', result: 'CheckResult') -> None - Record what a silent roll earned, once it found what was hidden (#5618).`
 - `social_rank_shift(character: 'ObjectDB', check_type: 'CheckType') -> int - Whole ranks a card adds to the ROLLER's rank on a social check (#5381 call 102).`
 
 
@@ -2981,6 +2982,7 @@
   - encounter -> combat.CombatEncounter [FK]
   - source_content_type -> django.ContentType [FK] (nullable)
   - target_opponent -> combat.CombatOpponent [FK] (nullable)
+  - round_action -> combat.CombatRoundAction [FK] (nullable)
 
 ### ResistanceProfile
 **Pointed to by:**
@@ -6949,6 +6951,7 @@
   - encounter -> combat.CombatEncounter [FK] (nullable)
   - scene -> scenes.Scene [FK] (nullable)
   - kindled_by -> character_sheets.CharacterSheet [FK] (nullable)
+  - situation_row -> magic.KindlingSituation [FK] (nullable)
 
 ### KindlingConfig
 **Foreign Keys:**
