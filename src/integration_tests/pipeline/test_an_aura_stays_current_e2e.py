@@ -436,9 +436,9 @@ class AnAuraStaysCurrent(TestCase):
     def test_what_a_gm_or_a_rally_kindles(self) -> None:
         spite = self.resonances["Spite"]
 
-        def by_gm(rank: int) -> Kindling:
-            return kindle_by_gm(
-                sheet=self.sheet,
+        def by_gm(rank: int) -> None:
+            kindle_by_gm(
+                sheets=[self.sheet],
                 resonance=spite,
                 tier=self.tiers[rank],
                 scene=self.scene,
@@ -516,7 +516,7 @@ class AnAuraStaysCurrent(TestCase):
         took back, so an act that was stopped would have left its kindling in the aura."""
         spite = self.resonances["Spite"]
         kindle_by_gm(
-            sheet=self.sheet,
+            sheets=[self.sheet],
             resonance=spite,
             tier=self.tiers[1],
             scene=self.scene,
@@ -534,7 +534,7 @@ class AnAuraStaysCurrent(TestCase):
 
         stopped(
             lambda: kindle_by_gm(
-                sheet=self.sheet,
+                sheets=[self.sheet],
                 resonance=spite,
                 tier=self.tiers[2],
                 scene=self.scene,
