@@ -22,6 +22,11 @@ non-lethal; NPC lethality stays). A reader that wants the character's sheet asks
 for it (`source_character.character_sheet`, `None` for a mook), which is what the readers
 already do.
 
+**Changed by ADR-5664.** `death_is_permitted` no longer refuses a missing source, so a mook with a
+nulled source could still kill. The field stays an `ObjectDB` key all the same: harm with no source
+cannot kill a character whose player is not connected and names nobody, and a mook's harm must do
+neither.
+
 *Rejected:* retargeting and giving mooks a sheet so the field has something to point at. A
 sheet is a character's whole record (vitals, persona, roster tenure); minting one per
 ephemeral body would make the roster and every sheet-scoped query carry disposable rows for

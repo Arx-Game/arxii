@@ -1196,7 +1196,7 @@ edges that would block ground movement.
 | `teardown_aerial_layer(room)` | Delete all AERIAL positions in the room (cascades edges + occupancy); called when the last airborne occupant lands |
 | `enter_aerial(objectdb)` | Move `objectdb` to the AERIAL twin above its current ground position; materializes the layer if needed, and draws a twin (a vertical edge plus aerial edges over neighbours whose edge does not block flight) for a ground position staged after the layer was built (#4663, `_aerial_twin`); sets the `"aerial"` `ObjectProperty` on the object |
 | `leave_aerial(objectdb)` | Return `objectdb` to its `elevation_anchor` ground position; clears the `"aerial"` property; tears down the layer when no AERIAL node retains occupants. The voluntary, soft landing |
-| `ground_flier(objectdb, *, allow_catch=True) -> int \| None` | `plummet.py`, #4608. Knock a flier out of the air: no-op unless it stands on an AERIAL position; clears the `"aerial"` property and hands it to `begin_plummet` from there, so it falls (catch window for a character with someone present; `allow_catch=False`, a combat opponent, lands at once). Returns the impact damage when the fall resolved in the call. `REMOVE_FLIGHT` calls it; for an opponent the handler applies the returned damage to its health (`apply_damage_to_opponent`, fall damage type, no source, soak bypassed) |
+| `ground_flier(objectdb, *, allow_catch=True) -> int \| None` | `plummet.py`, #4608. Knock a flier out of the air: no-op unless it stands on an AERIAL position; clears the `"aerial"` property and hands it to `begin_plummet` from there, so it falls (catch window for a character with someone present; `allow_catch=False`, a combat opponent, lands at once). Returns the impact damage when the fall resolved in the call. `REMOVE_FLIGHT` calls it; for an opponent the handler applies the returned damage to its health (`apply_damage_to_opponent`, fall damage type, soak bypassed) |
 
 The `"aerial"` `Property` (value=1) is the runtime tag: while present, `objectdb` is
 airborne.  `AerialPropertyFactory` in `src/world/mechanics/factories.py` provides the
@@ -1246,12 +1246,15 @@ the Plummeting condition it walks one `elevation_anchor` level down via `force_m
 and accumulates depth on the `Plummeting` `ConditionInstance.severity` (one per round — the
 standard severity→consequence scaling). The round the target lands on solid ground (the new
 position's `elevation_anchor is None`) `_apply_fall_impact` fires: `damage = severity *
-settings.FALL_IMPACT_PER_LEVEL` (env-backed config, default 5). It **debits the faller's
-`CharacterVitals.health` by that damage first** (the same order as `_apply_round_tick_damage`
+settings.FALL_IMPACT_PER_LEVEL` (env-backed config, default 5). It **takes that damage off the
+faller's health first, through `take_damage`** (the same order as `_apply_round_tick_damage`
 / combat's `_apply_damage` — `process_damage_consequences` resolves wound/death/knockout
 tiers but does not itself debit health), then routes the same magnitude through
 `process_damage_consequences` with the `Fall` `DamageType` (null pools → config-default
-survivability). Both steps no-op gracefully for a faller without a `CharacterVitals` row. `end_plummet(faller, *, caught=False)` then removes the Plummeting condition
+survivability). Both steps no-op gracefully for a faller without a `CharacterVitals` row. A fall
+can kill (#5664, ADR-5664). It stops at 1 health when the faller's player is not connected, or when
+the faller could act and took no action in the round they land: the round passes those ids as
+`advance_plummet(targets, *, spared=frozenset())`. `end_plummet(faller, *, caught=False)` then removes the Plummeting condition
 and deactivates the bound catch `ChallengeInstance`. `caught` is **not inert** — it selects
 the terminal room narration via `_narrate_plummet_end` (relieved safe-landing line when
 `caught=True`, grim impact line when `caught=False`), so the catch path (no impact) reads
@@ -1287,9 +1290,10 @@ translates the graded outcome through `resolve_catch(faller, catcher, resolution
 the descent **always advances** — it must never be paused mid-air waiting for "who is menacing
 you":
 
-- `resolve_scene_round` exempts plummeting participants (`_plummeting_character_ids`) from the
-  #1480 AFK own-peril skip, so the descent advances on every END tick regardless of who drove
-  the round;
+- `resolve_scene_round` leaves a conscious faller who did not declare out of the main tick (the
+  #1480 AFK own-peril skip), so their other peril holds, and advances their descent on its own
+  (`_plummeting_character_ids`). The descent therefore advances every round regardless of who drove
+  it;
 - `world.vitals.peril_resolution.acute_peril_condition_ids()` (the HOLD/ABANDONMENT
   classification) is **BLEED_OUT only** — a plummeting victim is never a "held downed victim,"
   is never `abandoned_since_round`-marked, and is never resolved through an abandonment
@@ -1298,7 +1302,9 @@ you":
   **or** Plummeting so the round keeps ticking the descent until impact;
 - when a departure removes the last potential catcher, `Room.at_object_leave` calls
   `resolve_unattended_plummets(room, departing=)`, which descends any now-unattended faller to
-  the floor + impact immediately (the gravity counterpart to `resolve_solo_abandoned_victims`,
+  the floor + impact immediately. Whether that faller took an action, and so may die, is read from
+  the fight's round when they are in one (`idle_participant_character_ids`), otherwise from the room's
+  scene round (the gravity counterpart to `resolve_solo_abandoned_victims`,
   which handles bleed-out via the abandonment pool). An impact-caused bleed-out then follows the
   normal bleed-out hold/abandonment rules — only the fall itself is exempt.
 

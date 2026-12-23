@@ -94,7 +94,7 @@
 
 ### Service Functions
 - `advance_resolution(pending: 'PendingActionResolution', context: 'ResolutionContext', player_decision: 'str | None' = None) -> 'PendingActionResolution' - Resume a paused pipeline after player decision.`
-- `apply_resolution(pending: 'PendingResolution', context: 'ResolutionContext') -> 'list[AppliedEffect]' - Apply all effects from the selected consequence.`
+- `apply_resolution(pending: 'PendingResolution', context: 'ResolutionContext', *, deals_lethal_hit: 'bool' = True) -> 'list[AppliedEffect]' - Apply all effects from the selected consequence.`
 - `contributing_condition_ids(breakdown: world.checks.types.ModifierBreakdown) -> tuple[int, ...] - The condition instances whose nonzero term is in ``breakdown``, in pk order (#4584).`
 - `gate_consequences(template: 'ActionTemplate') -> 'list[WeightedConsequence]' - The consequences of a GATED template's gate pools; none for any other pipeline.`
 - `get_effective_consequences(pool: 'ConsequencePool') -> 'list[WeightedConsequence]' - Resolve pool inheritance into a flat list of weighted consequences.`
@@ -102,7 +102,7 @@
 - `mirrored_outcome(outcome: 'CheckOutcome') -> 'CheckOutcome | None' - The outcome on the other side of a resisted roll (#4418).`
 - `perform_check(character: 'ObjectDB', check_type: 'CheckType', target_difficulty: int = 0, extra_modifiers: int = 0, effort_level: str | None = None, fatigue_penalty: int = 0, specialization: 'Specialization | None' = None, *, situation_ctx: 'SituationContext | None' = None, level_override: int | None = None, stat_override: str | int | None = None, extra_traits: 'Sequence[ExtraTraitTerm]' = (), breakdown: 'ModifierBreakdown | None' = None, silent: bool = False, outcome_lift: int = 0) -> world.checks.types.CheckResult - Main check resolution function.`
 - `resolve_scene_action(*, character: 'ObjectDB', action_template: 'ActionTemplate | None', action_key: 'str', difficulty: 'int') -> 'SceneActionResult' - Resolve a scene-based action check using an ActionTemplate.`
-- `select_consequence_from_result(character: 'ObjectDB', check_result: 'CheckResult', consequences: 'Sequence[Consequence | WeightedConsequence]') -> 'PendingResolution' - Select the consequence a roll's success level lands on, from ``consequences``.`
+- `select_consequence_from_result(character: 'ObjectDB', check_result: 'CheckResult', consequences: 'Sequence[Consequence | WeightedConsequence]', *, harms_body: 'bool' = False) -> 'PendingResolution' - Select the consequence a roll's success level lands on, from ``consequences``.`
 - `spend_conditions_by_id(instance_ids: collections.abc.Iterable[int]) -> None - Spend the once-only conditions among ``instance_ids`` with one query (#4584).`
 - `spend_contributing_conditions(breakdown: world.checks.types.ModifierBreakdown) -> None - Spend every once-only condition whose nonzero term helped a real roll (#4584).`
 - `spend_or_defer_condition_uses(pending: 'PendingActionResolution', breakdown: 'ModifierBreakdown') -> 'None' - Spend the once-only terms of ``breakdown`` if ``pending`` rolled its main check (#4584).`
@@ -3658,7 +3658,7 @@
 - `advance_condition_severity(instance: world.conditions.models.ConditionInstance, amount: int, *, apply_build_rate: bool = True, event: str = 'build') -> world.conditions.types.SeverityAdvanceResult - Increment a condition's severity and advance stage if threshold crossed.`
 - `advance_condition_stage(*, payload: object, condition_name: str) -> int | None - Advance the bearer's condition by one stage *now*, on this event (#3416).`
 - `aggro_priority_by_target(targets: collections.abc.Iterable['ObjectDB']) -> dict[int, int] - Total aggro priority per target from active draws_aggro conditions (#4572).`
-- `apply_condition(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, severity: int = 1, duration_rounds: int | None = None, source_character: 'ObjectDB | None' = None, source_technique: 'Technique | None' = None, source_description: str = '', source_item: 'ItemInstance | None' = None, discovery_fallback: 'ObjectDB | None' = None, apply_build_rate: bool = True) -> world.conditions.types.ApplyConditionResult - Apply a condition to a target, handling stacking and interactions.`
+- `apply_condition(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, severity: int = 1, duration_rounds: int | None = None, source_character: 'ObjectDB | None' = None, source_technique: 'Technique | None' = None, source_description: str = '', source_item: 'ItemInstance | None' = None, discovery_fallback: 'ObjectDB | None' = None, apply_build_rate: bool = True, source_persona: 'Persona | None' = None) -> world.conditions.types.ApplyConditionResult - Apply a condition to a target, handling stacking and interactions.`
 - `apply_condition_by_name(*, payload: object, condition_name: str) -> None - Apply a named condition to the character carried by the event payload.`
 - `apply_condition_once(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate) -> None - Apply ``condition`` to ``target`` unless an unresolved instance of it is already there.`
 - `apply_stage_entry_aftermath(payload: flows.events.payloads.ConditionStageChangedPayload) -> None - On ascending stage changes, apply the stage's on_entry_conditions.`
@@ -3674,6 +3674,7 @@
 - `breathes_it(target: 'ObjectDB', template: world.conditions.models.ConditionTemplate) -> bool - Whether *target* breathes what a held-breath condition holds out (#5350).`
 - `bulk_apply_conditions(applications: list[world.conditions.types.BulkConditionApplication], *, source_character: 'ObjectDB | None' = None, source_technique: 'Technique | None' = None, source_description: str = '', soulfray_consented: bool = False, cast_applied: set[tuple[int, int]] | None = None) -> list[world.conditions.types.ApplyConditionResult] - Apply multiple conditions in a single transaction with batched queries.`
 - `can_break_free(instance: world.conditions.models.ConditionInstance) -> bool - Whether its bearer's Break Free would roll against ``instance`` (#3771).`
+- `can_end_in_death(template: world.conditions.models.ConditionTemplate) -> bool - Whether the condition can kill its bearer, so its source matters (#5664).`
 - `can_perceive(actor: 'ObjectDB', target: 'ObjectDB') -> bool - Whether *actor* can perceive *target*.`
 - `capability_level_from_conditions(target: 'ObjectDB', capability: world.conditions.models.CapabilityType) -> decimal.Decimal - An object's capability level from its innate level and its active conditions (#5350).`
 - `capability_level_from_points(capability: world.conditions.models.CapabilityType, points: int) -> decimal.Decimal - A capability's level: its innate level plus the level ``points`` reach, floored at 0.`
@@ -3682,6 +3683,7 @@
 - `capability_value_at_level(level: decimal.Decimal) -> int - A capability level read as check points on the CHECK curve (#5350).`
 - `caster_opposition(instance: world.conditions.models.ConditionInstance, check_type: world.checks.models.CheckType) -> int - What the caster adds to the difficulty of reading, rallying against or breaking a hold.`
 - `check_value_table(instances: 'Iterable[ConditionInstance]') -> world.checks.modifier_values.ValueTable | None - The check lane's value table when one of ``instances`` is sized, else None (#4594).`
+- `claim_as_source(instance: world.conditions.models.ConditionInstance, source_character: 'ObjectDB | None', *, source_technique: 'Technique | None' = None, source_persona: 'Persona | None' = None) -> bool - Name a player's character who tops up a condition that can kill (#5664).`
 - `clear_all_conditions(target: 'ObjectDB', *, only_negative: bool = False, only_category: 'ConditionCategory | None' = None) -> int - Remove all conditions from a target.`
 - `compute_obstacle_rating(character: 'ObjectDB', check_type: 'CheckType', *, extra_modifiers: int = 0, level_override: int | None = None, stat_override: str | int | None = None) -> int - What a character who is the obstacle counts for on *check_type*, her full total (#5093).`
 - `concealed_from(actor_sheet: 'CharacterSheet | None', target_ids: collections.abc.Iterable[int]) -> frozenset[int] - The ids among ``target_ids`` that ``actor_sheet`` cannot perceive, free on a repeat.`
@@ -3692,7 +3694,6 @@
 - `condition_target_contributions(character_sheet: 'CharacterSheet', modifier_target: 'ModifierTarget', *, lane: str, inputs: world.mechanics.derived_amounts.DerivedInputs | None = None) -> list[world.checks.types.ModifierContribution] - One CONDITION contribution per active ConditionModifierEffect on a target (#4726).`
 - `condition_template_named(name: str) -> world.conditions.models.ConditionTemplate | None - The condition template called ``name``, or None when no such template exists.`
 - `contributing_condition_ids(breakdown: world.checks.types.ModifierBreakdown) -> tuple[int, ...] - The condition instances whose nonzero term is in ``breakdown``, in pk order (#4584).`
-- `damages_over_rounds(template: world.conditions.models.ConditionTemplate) -> bool - Whether the condition, or one of its stages, deals damage in the round tick (#5664).`
 - `deal_condition_harm(*, payload: object, damage_type: str) -> None - Deal the applied condition's severity as damage that never kills (#3771).`
 - `decay_all_conditions_tick() -> world.conditions.types.DecayTickSummary - Scheduler entry point. Decays all opt-in conditions by one tick.`
 - `decay_at_fade_rate(amount: int, percent: int) -> int - A positive daily fade of ``amount`` at a fade rate of ``percent`` more or less (#5579).`
@@ -3745,6 +3746,7 @@
 - `knockout_preventing_instance(target: 'ObjectDB') -> world.conditions.models.ConditionInstance | None - The bearer's oldest active, unsuppressed ``prevents_knockout`` instance, or None (#4584).`
 - `level_opposition(check_type: 'CheckType', *, level: int, character: 'ObjectDB | None' = None) -> int - Difficulty an opposing NPC of *level* adds to *check_type* (#2707, #5093).`
 - `levels_to_points(levels: 'Decimal', *, holder_level: 'int') -> 'int' - ``levels`` read as check points from the holder's level, rounded half up.`
+- `load_baselines(lane: 'str' = ModifierLane.CHECK) -> 'BaselineTable' - ``lane``'s ``ModifierLevelBaseline`` rows, cached until written.`
 - `load_taper_rules(lane: 'str' = ModifierLane.CHECK) -> 'dict[str, TaperRule]' - ``lane``'s taper rules by source kind, cached until written. Empty means no taper.`
 - `load_value_table(lane: 'str' = ModifierLane.CHECK) -> 'ValueTable' - ``lane``'s overrides, size fractions and level baselines (each cached until written).`
 - `loss_of_self_terms(template: world.conditions.models.ConditionTemplate) -> 'tuple[ExtraTraitTerm, ...]' - The skills a resist or break-free roll adds for ``template``, usually none.`
@@ -8477,7 +8479,7 @@
 - `delete_distinction_modifiers(character_distinction: 'CharacterDistinction') -> 'int' - Delete all modifier records for a distinction.`
 - `derived_amount(sheet: 'CharacterSheet | None', row: 'DerivedAmountMixin', per_step: 'int', inputs: 'DerivedInputs | None' = None) -> 'int' - ``per_step`` times the input's whole steps for ``sheet``, held at the row's cap.`
 - `describe_challenge_check(character: 'ObjectDB', approach: 'ChallengeApproach', template: 'ChallengeTemplate', points: 'int', capability_source: 'CapabilitySource', instance: 'ChallengeInstance | None' = None, *, location: 'ObjectDB | None' = None, extra_modifiers: 'int' = 0, loads: 'ChallengeCardLoads | None' = None) -> 'CheckCard' - The check card for a challenge approach, read on the chart its roll will be read on.`
-- `describe_check(character: 'ObjectDB', check_type: 'CheckType', target_difficulty: 'int | None', consequences: 'Sequence[WeightedConsequence]' = (), *, extra_modifiers: 'int' = 0, effort_level: 'str | None' = None, fatigue_penalty: 'int' = 0, specialization: 'Specialization | None' = None, level_override: 'int | None' = None, stat_override: 'str | int | None' = None, scene: 'Scene | None' = None, extra_contributions: 'list[ModifierContribution] | None' = None, skip_fashion: 'bool' = False, extra_traits: 'Sequence[ExtraTraitTerm]' = (), situation_ctx: 'SituationContext | None' = None, breakdown: 'ModifierBreakdown | None' = None, viewer_is_staff: 'bool' = False, value_table: 'ValueTable | None' = None, hidden_ids: 'frozenset[int] | None' = None, earlier_rows: 'Sequence[WeightedConsequence]' = (), active_conditions: 'Sequence[ConditionInstance] | None' = None) -> 'CheckCard' - The card for a check before it is rolled.`
+- `describe_check(character: 'ObjectDB', check_type: 'CheckType', target_difficulty: 'int | None', consequences: 'Sequence[WeightedConsequence]' = (), *, extra_modifiers: 'int' = 0, effort_level: 'str | None' = None, fatigue_penalty: 'int' = 0, specialization: 'Specialization | None' = None, level_override: 'int | None' = None, stat_override: 'str | int | None' = None, scene: 'Scene | None' = None, extra_contributions: 'list[ModifierContribution] | None' = None, skip_fashion: 'bool' = False, extra_traits: 'Sequence[ExtraTraitTerm]' = (), situation_ctx: 'SituationContext | None' = None, breakdown: 'ModifierBreakdown | None' = None, viewer_is_staff: 'bool' = False, value_table: 'ValueTable | None' = None, hidden_ids: 'frozenset[int] | None' = None, killing_ids: 'frozenset[int] | None' = None, has_target: 'bool' = False, earlier_rows: 'Sequence[WeightedConsequence]' = (), active_conditions: 'Sequence[ConditionInstance] | None' = None) -> 'CheckCard' - The card for a check before it is rolled.`
 - `difficulty_points(level: int, tables: world.checks.services.DifficultyTables | None = None) -> int - An authored standalone difficulty level as the points a check rolls against (#5093).`
 - `distinction_effect_value(effect: 'DistinctionEffect', *, rank: 'int', value: 'int', level: 'int | None', value_table: 'ValueTable | None', derived_reader: 'DerivedAmountReader') -> 'tuple[int, tuple[int, int] | None]' - One held effect's base value, and its table (value, size) when it was sized (#5206).`
 - `end_engagement(character: 'ObjectDB', engagement_type: 'str', *, source: 'object') -> 'None' - Delete the character's engagement iff it matches type AND source.`
@@ -8499,6 +8501,7 @@
 - `holder_level_of(sheet: 'CharacterSheet') -> 'int' - The level a sheet's boosts are read at: its current level, at least 1.`
 - `item_capability_values(character: 'ObjectDB') -> 'dict[int, int]' - The best item value per capability pk she carries (#4445): the agency oracle's item`
 - `item_mundane_stat_for_target(item: 'ItemInstance', target: 'ModifierTarget') -> 'int' - Mundane combat stat an equipped item contributes to ``target`` (#985, §5.6).`
+- `killing_consequence_ids(character: 'ObjectDB', rows: 'Sequence[WeightedConsequence]', *, has_target: 'bool' = False) -> 'frozenset[int]' - The ids of the ``rows`` that could kill ``character``, the roller (#5664).`
 - `levels_to_points(levels: 'Decimal', *, holder_level: 'int') -> 'int' - ``levels`` read as check points from the holder's level, rounded half up.`
 - `load_baselines(lane: 'str' = ModifierLane.CHECK) -> 'BaselineTable' - ``lane``'s ``ModifierLevelBaseline`` rows, cached until written.`
 - `load_challenge_cards(pairs: 'Sequence[tuple[ChallengeApproach, ChallengeTemplate]]', *, extra_modifiers: 'int' = 0) -> 'ChallengeCardLoads' - The shared loads for the cards of ``pairs`` (each approach with its template).`
@@ -12242,7 +12245,7 @@
 
 ### Service Functions
 - `advance_condition_severity(instance: world.conditions.models.ConditionInstance, amount: int, *, apply_build_rate: bool = True, event: str = 'build') -> world.conditions.types.SeverityAdvanceResult - Increment a condition's severity and advance stage if threshold crossed.`
-- `apply_condition(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, severity: int = 1, duration_rounds: int | None = None, source_character: 'ObjectDB | None' = None, source_technique: 'Technique | None' = None, source_description: str = '', source_item: 'ItemInstance | None' = None, discovery_fallback: 'ObjectDB | None' = None, apply_build_rate: bool = True) -> world.conditions.types.ApplyConditionResult - Apply a condition to a target, handling stacking and interactions.`
+- `apply_condition(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, severity: int = 1, duration_rounds: int | None = None, source_character: 'ObjectDB | None' = None, source_technique: 'Technique | None' = None, source_description: str = '', source_item: 'ItemInstance | None' = None, discovery_fallback: 'ObjectDB | None' = None, apply_build_rate: bool = True, source_persona: 'Persona | None' = None) -> world.conditions.types.ApplyConditionResult - Apply a condition to a target, handling stacking and interactions.`
 - `apply_condition_once(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate) -> None - Apply ``condition`` to ``target`` unless an unresolved instance of it is already there.`
 - `decay_condition_severity(instance: world.conditions.models.ConditionInstance, amount: int, *, _skip_corruption_sync: bool = False, event: str = 'decay') -> world.conditions.types.SeverityDecayResult - Inverse of advance_condition_severity. Walks stage down if threshold crossed.`
 - `ensure_round_for_acute_condition(character_sheet: 'CharacterSheet') -> 'SceneRound | None' - Ensure an active scene round exists for the character's room and enrol all present`
@@ -13176,7 +13179,7 @@
 - `spend_condition_use(instance: world.conditions.models.ConditionInstance, *, narration: world.conditions.constants.SpendNarration = SpendNarration.FULL) -> bool - End a once-only (``UNTIL_USED``) condition because it was just used (#4584).`
 - `spend_contributing_conditions(breakdown: world.checks.types.ModifierBreakdown) -> None - Spend every once-only condition whose nonzero term helped a real roll (#4584).`
 - `take_damage(vitals: 'CharacterVitals', amount: 'int') -> 'DamageTaken' - Lower a character's health by a blow of ``amount``; every source of damage calls this.`
-- `tick_round_for_targets(targets: 'Iterable[ObjectDB]', *, timing: "Literal['start', 'end']" = 'end') -> 'None' - Apply one round's worth of per-target effects for a set of targets.`
+- `tick_round_for_targets(targets: 'Iterable[ObjectDB]', *, timing: "Literal['start', 'end']" = 'end', spared: 'frozenset[int]' = frozenset(), peril_held: 'frozenset[int]' = frozenset()) -> 'None' - Apply one round's worth of per-target effects for a set of targets.`
 - `unconscious_instance(character_sheet: 'CharacterSheet | None') -> 'ConditionInstance | None' - Return the character's active Unconscious ConditionInstance, if any.`
 
 

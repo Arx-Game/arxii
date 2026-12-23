@@ -642,7 +642,7 @@ per-technique via the FK. Key surfaces:
 | `resolve_cast_check(character, technique)` | `services/magic_skills.py` | The one resolver every magic check calls (#4450, #5394): returns a `CastCheck(check_type, extra_traits)` or None. It reads the caster's current Path once. With a Path, `check_type` is the shared "Magic Check" and `extra_traits` holds the technique skill term first, when one resolves, then one term for each of the Path's stats in name order. With no Path, `check_type` is the technique's action template check and `extra_traits` holds the technique skill term. None when the caster has no Path and the technique has no template. `resolve_cast_check_for_path(technique, path)` is the same rule with the Path already read |
 | `get_character_anima_ritual(character)` | `services/anima.py` | Retrieves the character's personal SCENE_ACTION `Ritual` (their anima ritual): the one her roster entry knows, never her account's (#5280) |
 | `character_scene_action_rituals(character_id)` | `services/anima.py` | The SCENE_ACTION rituals a character knows through `CharacterRitualKnowledge` (#5280); the one query every anima-ritual reader filters |
-| `apply_anima_ritual_outcome(...)` | `services/anima.py` | Applies a rolled outcome of the anima ritual: Soulfray eased first, then anima by `AnimaRitualBudgetAward` tier, for a roll that `ritual_succeeded` (Partial Success and above); a Failure or Critical Failure recovers nothing. Reached by `resolve_ritual_request` (the partner ritual) through `apply_ritual_to_request`. The solo `perform_anima_ritual` is gone (#5280) |
+| `apply_anima_ritual_outcome(...)` | `services/anima.py` | Applies a rolled outcome of the anima ritual. The `AnimaRitualBudgetAward` row of the tier is a percent of maximum anima, rounded up (#5664; seeded 100, 50 and 25). It eases Soulfray first, at `SoulfrayConfig.ritual_severity_cost_per_point` (seeded 8) for each point of severity, and what is left restores anima. This is for a roll that `ritual_succeeded` (Partial Success and above); a Failure or Critical Failure recovers nothing. Reached by `resolve_ritual_request` (the partner ritual) through `apply_ritual_to_request`. The solo `perform_anima_ritual` is gone (#5280) |
 | `provision_player_anima_ritual(...)` | `services/anima.py` | Creates a player's SCENE_ACTION `Ritual`, its `RitualCheckConfig` (pointed at her per-character check type) and her `CharacterRitualKnowledge` row. [BUILT, NOT WIRED] since #5394: creation and staff Grant magic no longer call it, and the onboarding step that will (#5210) is not built. Tests and the anima ritual journeys call it to stand a ritual up |
 | `change_anima_check(config, *, stat=None, skill=None)` | `services/anima.py` | The edit of an anima ritual's statistic and skill (#5222). It changes the ritual's own roll and no magic check (#5394). Sets them on the config, then, when the config's check type belongs to a character (`owner_sheet` set), rebuilds it through `ensure_character_magic_check_type` and removes its old STAT and SKILL trait rows, so it keeps exactly one of each (new rows at weight 1.00, a kept row and the Arcana aspect untouched). A config on a shared, authored check type has only its columns updated. Raises `AnimaCheckChangeError` (carries `field`, `user_message`) for a Magic-category skill (`magic_category_skills()`, the lookup creation uses) or a trait that is not a STAT. Reached by `PATCH /api/magic/rituals/<id>/` through `RitualPatchSerializer`, which turns the error into a 400 on `check_config.skill_id` or `stat_id`; the endpoint no longer accepts `check_type_id` |
 | `ensure_technique_catalog_content()` | `seeds_cast.py` | Idempotent seed: curated catalog of consequence-pool flavors (children of the base pool) + matching ActionTemplates |
@@ -685,7 +685,7 @@ request resolved with no effect and no payment.
 
 *The ritual's check follows the edit (#5222).* The ritual rolls the character's own check type, never the config's `stat` and `skill` columns, so the edit goes through `change_anima_check` to make that check type name the new pair. The Anima Check is now only this: the stat and skill of the anima ritual's own roll. No magic check reads it (#5394). `validate_anima_check_picks` refuses a Magic-category skill because the ritual's roll adds the Magic skills staff mapped to `MagicActivity.ANIMA_RITUAL` as terms of its own.
 
-*No ritual at creation (#5394).* Character creation and the staff Grant magic form ask for no stat, skill or ritual name, and neither makes a ritual. The magic writer's `_anima` step creates the `CharacterAnima` row and the fatigue pool and recomputes maximum anima, and nothing else. A character creates her ritual after creation, free and once: from the NPC who teaches it when staff placed one she can learn from (#5603, "Learning the anima ritual from an NPC" below), otherwise from her own sheet's Magic tab (#5210). Until she does, every door into the ritual refuses her or shows nothing: `check_partner_ritual` refuses, the free setup answers 404 "You have no anima ritual to set up.", `ritual anima` answers that she does not know how to perform it, the persona menu hides the item, and the sheet's `anima_ritual` is null. She can still spend anima. Daily regen (`AnimaConfig.daily_regen_percent`; feeding, for a character with an appetite) is her only anima recovery, and her waiting resonance trickles are not harvested.
+*No ritual at creation (#5394).* Character creation and the staff Grant magic form ask for no stat, skill or ritual name, and neither makes a ritual. The magic writer's `_anima` step creates the `CharacterAnima` row and the fatigue pool and recomputes maximum anima, fills a new pool to its maximum (#5664), and does nothing else. A character creates her ritual after creation, free and once: from the NPC who teaches it when staff placed one she can learn from (#5603, "Learning the anima ritual from an NPC" below), otherwise from her own sheet's Magic tab (#5210). Until she does, every door into the ritual refuses her or shows nothing: `check_partner_ritual` refuses, the free setup answers 404 "You have no anima ritual to set up.", `ritual anima` answers that she does not know how to perform it, the persona menu hides the item, and the sheet's `anima_ritual` is null. She can still spend anima. Daily regen (`AnimaConfig.daily_regen_percent`; feeding, for a character with an appetite) is her only anima recovery, and her waiting resonance trickles are not harvested.
 
 *Two picks.* `RitualCheckConfig` carries `primal_resonance` (a Primal resonance: how the ritual feels to
 her) and `outward_resonance` (a Celestial or Abyssal one: the part of the award her partner decides by endorsing), each
@@ -2530,13 +2530,53 @@ decision and the `client_hosted` dispatch discovery.
 Rituals are the home of generalized magic — there is deliberately **no Gifted-gate in the
 ritual framework**; the price is the gate. Anima itself is a level-scaled economy: maximum
 = `AnimaConfig.level_zero_maximum` (10) at level 0, else the `anima_pool` lane's level baseline
-(100 × level as seeded; #5093 moved `maximum_per_level` into `ModifierLevelBaseline` rows)
+(`ModifierLevelBaseline` rows, #5093). Since #5664 the seeded pool climbs steeply and each new
+tier starts from a higher floor: 100, 150, 300, 400 and 500 at levels 1 to 5, 1,000 at level 6,
+5,000 at 11, 25,000 at 16 and 100,000 at 21 (`ANIMA_POOL_BY_LEVEL`, `world/seeds/modifier_values.py`)
 (recomputed on both level-write spines — `apply_class_level_advance` and
 `set_primary_class_level` — plus CG finalize, via `recompute_max_anima`). Daily regen is
-`AnimaConfig.daily_regen_percent` (1) percent of the maximum, rounded up; appetite holders never regen naturally (their
+`AnimaConfig.daily_regen_percent` (1) percent of the maximum, rounded up; the same tick first
+recalculates every maximum, so a staff edit of a level's row reaches everyone within a day (a
+character with no class level keeps the maximum on the row). Appetite holders never regen naturally (their
 delta is the `AppetiteUpkeep` drain — blood daily −1 floor ceil(10%), shade daily −1 floor
 0, essence 0). `deduct_anima` draws `glut` first (#2853's documented-but-inert rule, now
-real).
+real). Raising a maximum never fills it and lowering one lowers `current` to it. While Audere
+holds, a new level's maximum goes to `pre_audere_maximum`, which Audere restores when it ends. In
+an old-age dying window (`CharacterVitals.aging_death_ic_deadline` set; `anima_is_lost`) the
+maximum, `current` and `glut` are 0, and no recovery, feeding or Audere bonus gives any back.
+
+Anima is also what stands between a character and a killing blow: see "Anima against lethal
+damage" below.
+
+### Anima against lethal damage (#5664, ADR-5664) [BUILT & WIRED]
+
+Lethal damage is damage that would take health below 0. `world.vitals.health.take_damage` lowers
+health to 0 first and hands the rest to `block_lethal_damage(sheet, lethal_damage)`
+(`services/anima_block.py`), its only caller. The character rolls the magic check of their current
+Path (`get_magic_check_type` with the Path's stat and skill terms) against the difficulty of the
+death check. Nobody chooses to roll, and an unconscious character rolls too.
+
+- **The result decides how much is blocked and what it costs.** `LethalDamageAnimaAward`
+  (`models/soulfray.py`, one row per `CheckOutcome`, edited in admin) holds `percent_blocked` and
+  `anima_per_ten_blocked`. The seeded rows:
+
+  | Result | Blocks | Anima per 10 blocked |
+  |---|---|---|
+  | Critical Success | 100% | 2 |
+  | Success | 100% | 5 |
+  | Partial Success | 100% | 10 |
+  | Failure | 50% | 10 |
+  | Critical Failure | nothing | nothing |
+
+- **Never more than they have.** A character who cannot pay for the whole amount spends all the
+  anima they hold (`glut` counts and goes first) and blocks as much as that buys.
+- **What gets through** takes health below 0 and leads to the death check. When nothing gets
+  through there is no death check. Injury and knockout read the whole blow either way.
+- **No roll** with no anima, in a duel between players, for an enemy without a sheet, for harm that
+  stops above 0 (`lethal=False`, chronic damage), or while no award row exists. The Required content
+  dashboard lists the missing rows, and the default rows button adds them.
+- **Nothing else happens on the roll.** It cannot cause Soulfray, a mishap or a death.
+- The character alone reads the roll and "Your anima blocks 8 damage. Cost: 4 anima."
 
 - **`Ritual.anima_requirement`** (0 = folk rite) is powered by a pool of
   `RitualAnimaContribution` rows (`models/ritual_pool.py` — audit rows that outlive their

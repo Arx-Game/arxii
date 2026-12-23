@@ -521,8 +521,8 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
   - **Ritual anima pools / blood economy (#3001, ADR-0205):**
     `Ritual.anima_requirement`, `RitualAnimaContribution` (audit; outlives its
     session), `AnimaConfig` (`daily_regen_percent` of the maximum, `level_zero_maximum` /
-    the `anima_pool` lane's baseline = 10 / 100×level (#5093) via `recompute_max_anima` on both
-    level-write spines, `death_harvest_multiplier` ×20). Services
+    the `anima_pool` lane's baseline (#5093), a steep table with a new floor at each tier
+    (#5664), via `recompute_max_anima` on both level-write spines and the daily tick, `death_harvest_multiplier` ×20). Services
     (`services/ritual_pool.py`): `contribute_channel/prick/gash/sacrifice`,
     `pool_total`, `resolve_pool_gate` (deficit-bumped check; fizzle consumes the
     pool — `RitualFizzledError`), `ritual_visible_to` (hedge_accessible wired as
@@ -5056,6 +5056,13 @@ without one stands at the threshold (marked in the Here panel, not addressable r
       rescuer is present. After the END tick, `_resolve_abandonment_grace` resolves any victim whose
       `round_number − abandoned_since_round ≥ SceneRoundDefaultsConfig.abandonment_grace_rounds` via
       `world.vitals.services.resolve_abandonment`; a resolved peril lets the danger round auto-end.
+    - `advance_scene_round(scene_round, *, acted_by=None)` and
+      `advance_scene_round_for_action(scene_round, *, acted_by=None)` — the OPEN/POSE_ORDER tick.
+      `acted_by` is whose action drives it. A dying participant who did not act is left out of the
+      whole tick unless a hostile party drove the round, and a conscious faller who did not act
+      lands at 1 health (#5664).
+    - `idle_character_ids(scene_round, acted_by=None)` — participants who could act and took no
+      action this round; `resolve_scene_round` spares them in a fall too.
     - `resolve_solo_abandoned_victims(room, *, departing=None)` (#1479 Task 8) — when a departure
       removes the last potential rescuer, any still-downed victim's fate resolves immediately via
       `resolve_abandonment`; wired into `typeclasses.rooms.Room.at_object_leave`. `departing` is
@@ -5081,8 +5088,9 @@ without one stands at the threshold (marked in the Here panel, not addressable r
     maneuver, for one-shot ambush/trap damage rather than a recurring hazard tick:**
     - `PendingSuddenHarm` (`models.py`) — one-shot damage payload held pending a reactive Interpose
       beat: `target_sheet` (OneToOne `CharacterSheet`), `scene_round` FK, `amount`, `damage_type`
-      (nullable FK), `source_description`.
-    - `arm_or_apply_sudden_harm(target, amount, damage_type, *, source_description="")`
+      (nullable FK), `source_description`, `source_sheet` (nullable FK, who caused the harm, #5664).
+    - `arm_or_apply_sudden_harm(target, amount, damage_type, *, source_description="",
+      source_character=None)`
       (`sudden_harm.py`) — called from `world.mechanics.effect_handlers._deal_damage`; applies
       immediately via `apply_resolved_damage` below `sudden_harm_interpose_threshold` or with no
       bystander present, else binds an Interpose `ChallengeInstance`, bootstraps a DANGER round
@@ -8205,7 +8213,7 @@ Unified modifier system — categories, types, sources, and per-character modifi
     `item_mundane_stat_for_target` now wired (#985)
   - `resolve_challenge(character, challenge_instance, approach, capability_source, *, extra_modifiers=0) -> ChallengeResolutionResult` — resolve a character's action against a challenge. The roll gathers the character's modifiers (worn items, buffs, conditions, distinctions, the active scene's modifiers) once, before it, and the stored `ConsequenceOutcome` breakdown is that same one, with the capability source as a CAPABILITY row (#4629). `ResolutionContext.target` is now populated from `challenge_instance.target_object` (#2503, was always `None`), so an `EffectTarget.TARGET` consequence lands on the actual object.
   - `select_consequence(character, check_type, difficulty, consequences) -> PendingResolution` — generic: perform check + select weighted consequence (in `checks/consequence_resolution.py`)
-  - `apply_resolution(pending, context) -> list[AppliedEffect]` — generic: dispatch ConsequenceEffects (in `checks/consequence_resolution.py`)
+  - `apply_resolution(pending, context, *, deals_lethal_hit=True) -> list[AppliedEffect]` — generic: dispatch ConsequenceEffects (in `checks/consequence_resolution.py`). A result ticked "Can kill" with no damage of its own then deals `deal_lethal_hit(target, level, *, source_character=None)` (`mechanics/effect_handlers.py`, #5664): health to 0, then one blow of the level past it. `killing_consequence_ids(character, rows)` (`checks/display.py`) is what the card and the confirmation warn from
   - **Bare-object affordances (#2503, ADR-0147):** `Application.default_template` (nullable FK
     to `ChallengeTemplate`) is a curated gate — when set, `get_available_actions` also
     synthesizes an `AvailableAction` straight from an `ObjectProperty` match on any object at
@@ -11884,10 +11892,19 @@ combat, poison, spells, exhaustion, and any damage source.
     once (`world.checks.exceptions.log_missing_row`, the line `Action.run` uses) and the status is
     `unknown`, never a guess. The conditions summary leaves a capability it cannot read out of its
     answer, and the outcome details say an ally's state could not be worked out (#5350).
+  - `take_damage(vitals, amount) -> DamageTaken` (`health.py`, #5664, ADR-5664) — the one way
+    damage lowers a character's health, called by every source of it. Damage that would take
+    health below 0 is lethal, and the character's anima may block some of it
+    (`world.magic.services.anima_block.block_lethal_damage`). `dealt` is the whole blow and sizes
+    the injury and knockout steps; `got_through` is what took health below 0, and a caller passes
+    `spare_death=got_through <= 0` to the pipeline below. A duel between players takes no anima.
   - `process_damage_consequences(character_sheet, damage, ...)` — full survivability pipeline:
     knockout check → death check → permanent wound check; each tier rolls the configured pool.
-    `spare_death=True` skips the death check; `apply_resolved_damage(..., lethal=False)` passes it and
-    stops health at 1, so such harm never kills (#3771).
+    `spare_death=True` skips the death check: the blow stopped at 0 or anima blocked the rest, or
+    the harm never kills. `apply_resolved_damage(..., lethal=False)` passes it and stops health
+    at 1 (#3771). `source_character` names who caused the harm. Every harm one character does to
+    another must name them, because a player's character can never kill another player's
+    (ADR-0023) and that rule reads the source.
     The wound tier applies conditions (#2644) and records a major `Wound` for every hit at or
     past the threshold (`_record_major_wound`, #5436); a hit below it goes to
     `record_minor_damage`.
@@ -11910,10 +11927,10 @@ combat, poison, spells, exhaustion, and any damage source.
   - `_resolve_peril_via_pool(sheet, instance, pool, *, death_permitted) -> bool` — shared
     death-gated core for ALL acute-peril resolution: excludes `character_loss` candidates when
     the caller-supplied `death_permitted` is False; clears the condition on both death and
-    survival; single `_mark_dead` writer. `death_permitted` is supplied by the caller
-    (bleed-out/abandonment via `death_is_permitted`; battle Surrounded via
-    `select_surrounded_terminal_pool` routing, #1733) rather than derived internally, since not
-    every peril source is an `ObjectDB` character.
+    survival; single `_mark_dead` writer. `death_permitted` is supplied by the caller:
+    bleed-out and abandonment via `death_is_permitted`, battle Surrounded via
+    `not has_death_deferred(...)`. Surrounded passes `deals_lethal_hit=True` (#5664), so its
+    `die` row deals a lethal hit and the victim who lives stays Surrounded.
   - `resolve_abandonment(sheet) -> bool` — resolves an abandoned victim through the source-
     appropriate pool; no-op when rescued (no acute-peril instance); seeding gap holds, never kills.
   - `roll_death_check(character_sheet, *, difficulty_level, health_pct=None,
@@ -11957,9 +11974,12 @@ combat, poison, spells, exhaustion, and any damage source.
     independently of it.
 - **Key Services (`world/vitals/peril_resolution.py`, #1479):**
   - `is_pc_source(source_character) -> bool` — PC-detection via `is_player_character` (active tenure or live puppet; a story NPC never counts, ADR-4418).
-  - `death_is_permitted(*, victim_sheet, source_character) -> bool` — False for None sources,
-    `death_deferred` victims, story-protected victims, and a PC source against a PvP-protected
-    victim (`is_pvp_protected_victim`: ADR-0023); a PC source against a story NPC is permitted (ADR-4418).
+  - `is_away_player(sheet) -> bool` — a player's character whose player is not connected (#5664).
+  - `death_is_permitted(*, victim_sheet, source_character=None) -> bool` — False for
+    `death_deferred` victims, story-protected victims, a PC source against a PvP-protected
+    victim (`is_pvp_protected_victim`: ADR-0023). When nobody caused the harm, or the victim did,
+    it is also False for a player's character whose player is not connected. A harm with no
+    attacker can otherwise kill (#5664); a PC source against a story NPC is permitted (ADR-4418).
   - `select_abandonment_pool(source_character, *, victim_sheet) -> ConsequencePool` — routes to
     `abandonment_pvp` (PC source, PvP-protected victim) / `abandonment_enemy` / `abandonment_environmental`.
   - `hostile_drove_round(victim_sheet, scene_round, declared_ids) -> bool` — True when the peril's

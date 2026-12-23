@@ -2088,3 +2088,34 @@ kindle it. Built:
   `src/integration_tests/fuzz/test_moment_kindling_properties.py`,
   `src/integration_tests/fuzz/test_tagged_roll_moment_properties.py`.
   Reach and strength: `docs/systems/magic.md`, "Clear moments".
+
+## Anima is the strength of the soul (#5664 and #5374, ADR-5664, BUILT 2026-12-23)
+
+Anima used to be fuel for magic and nothing else, and whether something could kill depended on where the
+harm came from. Now anima stands between a character and death, and one rule decides what can kill. Built:
+
+- **The roll that blocks a killing blow.** Damage lowers health to 0 first. If some of the blow is left, the character automatically
+  rolls the magic check of their Path to block it with anima. The result sets how much is blocked and how
+  much anima that takes. A bad roll can still let a killing blow through, so danger never disappears, and
+  it is much greater in Soulfray, when little anima is left.
+- **All damage can kill.** A fall, a poison, a trap or a lost exchange in a battle can now end in death. A
+  dream collapse, the last stage of being surrounded and a "Can kill" outcome deal a hit in place of
+  killing outright. One player's character still cannot kill another's, and nobody dies because their player
+  is disconnected or took no action while falling.
+- **Maximum anima climbs steeply:** 100 at level 1, 500 at level 5, 1,000 at level 6 and a new floor at
+  each tier after that. The daily recovery, the anima ritual and a patron's share are percentages of the
+  maximum, so a full recovery takes about as long at every level. New characters start full.
+- **Old age takes it away.** A character close to dying of old age has no anima, so any spell takes them into Soulfray.
+- **Later: Audere's delayed death.** Audere and Audere Majora hold back a death that Soulfray makes certain
+  until they end. That could join this design, so that any death in Audere waits for the end of the scene.
+  Nothing is decided and nothing here depends on it.
+- **Left out.** Giving a life up on purpose is its own design (#5666). What a
+  spell costs is unchanged.
+- **Tuning.** The pool at each level (`anima_pool` rows of the level baselines), what each result blocks and
+  costs (`LethalDamageAnimaAward`), the ritual's percentages and the daily percentage are all staff rows.
+- **Journeys and properties.** `src/integration_tests/test_anima_blocks_lethal_damage_journeys.py`,
+  `src/integration_tests/test_anima_grows_and_recovers_journeys.py`,
+  `src/integration_tests/test_any_damage_can_kill_journeys.py`,
+  `src/integration_tests/test_can_kill_outcomes_journeys.py`,
+  `src/integration_tests/test_player_harm_never_kills_players_journeys.py`;
+  `src/integration_tests/fuzz/test_lethal_damage_properties.py`.

@@ -32,14 +32,14 @@ The Dream Peril consequence pool has four outcomes:
 - **Wake shaken** — recover, mental fatigue partially resets
 - **Nightmares** — persistent debuff condition (treatable)
 - **Madness** — severe persistent condition (behavior-altering, `alters_behavior=True`)
-- **Death** — physical death (PC-source gated per ADR-0023; only environmental/deep-dreaming hazards can kill)
+- **Death** — a lethal hit on the body of the level the peril was rolled against (`deal_lethal_hit`, #5664, ADR-5664), not death outright: anima may block it, and the death check follows what gets through. Left out of the draw when `death_is_permitted` says no (a player's character as the cause, a story-protected dreamer, a dreamer whose player is not connected). A dreamer the hit leaves dead, dying or unconscious has collapsed (`DreamPerilResult.collapsed`); one who wakes has powered through
 
 `DreamPerilConfig` singleton (pk=1) stores the resist check type (stability-based) and difficulty.
 The check is rolled `resist_difficulty_level` levels above the level of whoever caused the
 peril (`source_character`), else the level of the dreamer's scene (#5405; 0 means that level).
 Peril is an attack, so a causer's level sets it. The fatigue collapse passes no causer today.
 
-`resolve_dream_peril_collapse()` returns a `DreamPerilResult` carrying a player-facing `message` alongside `died`/`outcome_label`; its caller in `resolve_fatigue_collapse()` (`world/fatigue/services.py`) sends it straight to the character via `character.msg(result.message)`, so the outcome — waking shaken, nightmares, madness, or death — is narrated to the player in the moment, not just recorded as a condition/state change discovered after the fact.
+`resolve_dream_peril_collapse()` returns a `DreamPerilResult` carrying a player-facing `message` alongside `outcome_label`; its caller in `resolve_fatigue_collapse()` (`world/fatigue/services.py`) sends it straight to the character via `character.msg(result.message)`, so the outcome — waking shaken, nightmares, madness, or the lethal hit — is narrated to the player in the moment, not just recorded as a condition/state change discovered after the fact.
 
 ## Dreamwalking
 
