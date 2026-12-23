@@ -8,16 +8,35 @@ told and what the rows hold. No consent gate: a tie describes her side only
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 from evennia.utils.create import create_object
 
 from integration_tests.harness import JourneyCase
 from typeclasses.companions import CompanionObject
 from world.action_points.models import ActionPointPool
+from world.character_sheets.factories import CharacterSheetFactory
 from world.companions.factories import CompanionFactory
-from world.journals.factories import JournalEntryFactory
+from world.journals.factories import JournalEntryFactory, PraiseFactory
+from world.progression.factories import ExperiencePointsDataFactory
 from world.relationships.constants import LabelAwareness
-from world.relationships.factories import RelationshipTypeFactory
-from world.relationships.models import CharacterRelationship, RelationshipBump, RelationshipLabel
+from world.relationships.factories import (
+    RelationshipConditionFactory,
+    RelationshipTierFactory,
+    RelationshipTypeFactory,
+)
+from world.relationships.models import (
+    CharacterRelationship,
+    RelationshipBump,
+    RelationshipLabel,
+    TemporaryRelationshipCondition,
+)
+from world.relationships.services import (
+    add_relationship_condition,
+    get_or_create_side,
+    process_weekly_relationship_allocations,
+)
+from world.seeds.social_relationships import VERY_ATTRACTED_CONDITION_NAME
 
 
 class KeepingTies(JourneyCase):
@@ -76,7 +95,16 @@ class KeepingTies(JourneyCase):
         )
         self.assertIn("Hobb: Friend | depth", self.telnet(self.ysmay, "relationship"))
 
-        # A shift ends the old label and opens the new one with the note kept.
+        self.assertIn(
+            "That label is already declared.",
+            self.telnet(self.ysmay, "relationship declare Hobb=Friend"),
+        )
+        self.assertIn(
+            "Choose a different label to change to.",
+            self.telnet(self.ysmay, "relationship shift Hobb=Friend to=Friend"),
+        )
+        # A shift ends the old label and opens the new one, as well known as the old one was,
+        # with the note kept.
         self.assertIn(
             "Friend becomes Lover.",
             self.telnet(self.ysmay, "relationship shift Hobb=Friend to=Lover note=at the gate"),
@@ -84,6 +112,8 @@ class KeepingTies(JourneyCase):
         (label,) = self.open_labels()
         self.assertEqual(label.type_id, self.lover.pk)
         self.assertEqual(label.note, "at the gate")
+        self.assertEqual(label.awareness, LabelAwareness.PUBLIC)
+        self.assertEqual(label.replaced.type_id, self.friend.pk)
         self.assertFalse(RelationshipLabel.objects.filter(ended_at__isnull=True, type=self.friend))
         self.assertIn(
             "You have not declared Friend toward them.",
@@ -92,6 +122,16 @@ class KeepingTies(JourneyCase):
         self.assertIn("Lover ended.", self.telnet(self.ysmay, "relationship end Hobb=Lover"))
         self.assertEqual(self.open_labels(), [])
         self.assertIn("Lover (former)", self.telnet(self.ysmay, "relationship"))
+        # An ended label is not hers to end, change or make known any more.
+        for line in (
+            "end Hobb=Lover",
+            "shift Hobb=Lover to=Friend",
+            "reveal Hobb=Lover awareness=public",
+        ):
+            self.assertIn(
+                "You have not declared Lover toward them.",
+                self.telnet(self.ysmay, f"relationship {line}"),
+            )
 
     def test_the_lines_that_go_nowhere(self) -> None:
         usage = "relationship declare <who>=<type>"
@@ -180,6 +220,20 @@ class KeepingTies(JourneyCase):
         self.telnet(self.hobb, "pose turns his back.")
         self.assertIn("Your regard for Hobb cools.", self.telnet(self.ysmay, "rel/neg Hobb"))
         self.assertEqual(RelationshipBump.objects.filter(valence=-1).count(), 1)
+        # A pose answered one way cannot be answered the other way too.
+        self.assertIn(
+            "You've already acknowledged everything they've done this scene.",
+            self.telnet(self.ysmay, "relationship plus Hobb"),
+        )
+        side = self.her_side()
+        self.assertEqual((side.affection, side.conflict), (1, 1))
+        # The same pose is Bram's to answer as well.
+        bram = self.make_player("Bram", room=self.lantern)
+        self.assertIn("Your regard for Hobb warms.", self.telnet(bram, "relationship plus Hobb"))
+        self.telnet(self.ysmay, "relationship plus Ysmay")
+        self.assertFalse(
+            CharacterRelationship.objects.filter(target=self.ysmay.sheet_data).exists()
+        )
 
     def test_a_bonded_companion_may_be_named_too(self) -> None:
         ash = CompanionFactory(owner=self.ysmay.sheet_data, name="Ash")
@@ -200,3 +254,99 @@ class KeepingTies(JourneyCase):
             "A relationship tier can only be advanced with a character.",
             self.telnet(self.ysmay, f"relationship advance Ash={entry.pk}"),
         )
+
+    def test_a_tie_deepens_in_scenes_and_with_ap_and_its_tiers_are_claimed(self) -> None:
+        """A scene together deepens each side once a week, for those who took part; the week's
+        AP becomes depth; a tier costs 10 XP times its number and one journal entry about
+        them that has claimed none before."""
+        for number, threshold in ((1, 25), (2, 60), (3, 500)):
+            RelationshipTierFactory(tier_number=number, depth_threshold=threshold)
+        wat = self.make_player("Wat", room=self.lantern)
+        maud = self.make_player("Maud", room=self.lantern)
+        sheets = {who.key: who.sheet_data for who in (self.ysmay, self.hobb, wat, maud)}
+        frozen = get_or_create_side(
+            source=sheets["Hobb"].primary_persona, target=sheets["Wat"].primary_persona
+        )
+        frozen.is_active = False
+        frozen.save(update_fields=["is_active"])
+        very_attracted = RelationshipConditionFactory(name=VERY_ATTRACTED_CONDITION_NAME)
+        away = [CharacterSheetFactory(), CharacterSheetFactory()]
+        for smitten, by in ((sheets["Hobb"], sheets["Ysmay"]), away):
+            add_relationship_condition(
+                source=smitten.primary_persona,
+                target=by.primary_persona,
+                condition=very_attracted,
+                duration=timedelta(hours=16),
+            )
+
+        for _ in range(2):  # the second scene of the week adds nothing
+            self.telnet(self.ysmay, "scene start")
+            for who in (self.ysmay, self.hobb, wat):
+                self.telnet(who, "pose raises a cup.")
+            self.telnet(self.ysmay, "scene finish")
+
+        sides = CharacterRelationship.objects.filter(source__in=sheets.values())
+        depths = {
+            (side.source.character.key, side.target.character.key): side.scene_depth
+            for side in sides
+        }
+        took_part = ("Ysmay", "Hobb", "Wat")
+        self.assertEqual(
+            depths,
+            {
+                (one, other): 0 if (one, other) == ("Hobb", "Wat") else 10
+                for one in took_part
+                for other in took_part
+                if one != other
+            },
+        )
+        # The scene's end also lets go of a passing infatuation, for those who were in it.
+        self.assertEqual(
+            list(
+                TemporaryRelationshipCondition.objects.values_list(
+                    "relationship__source_id", flat=True
+                )
+            ),
+            [away[0].pk],
+        )
+
+        pool = ActionPointPool.get_or_create_for_character(self.ysmay)
+        pool.current = 40
+        pool.save(update_fields=["current"])
+        self.telnet(self.ysmay, "relationship ap Hobb=9")
+        for _ in range(2):  # the week turns once, however often it is asked to
+            process_weekly_relationship_allocations()
+        self.assertEqual(self.her_side().invested_depth, 45)
+        pool.refresh_from_db()
+        self.assertEqual(pool.current, 31)
+        self.assertIn("depth 65", self.telnet(self.ysmay, "relationship show Hobb"))
+
+        first, second, third = (
+            JournalEntryFactory(author=sheets["Ysmay"], about=sheets["Hobb"]) for _ in range(3)
+        )
+
+        def advance(entry) -> str:
+            return self.telnet(self.ysmay, f"relationship advance Hobb={entry.pk}")
+
+        points = ExperiencePointsDataFactory(
+            account=self.account_of(self.ysmay), total_earned=9, total_spent=0
+        )
+        self.assertIn("Not enough XP: 10 needed, 9 available.", advance(first))
+        self.assertEqual(self.her_side().tier, 0)
+        points.total_earned = 30
+        points.save(update_fields=["total_earned"])
+        self.assertIn("Tier 1 with Hobb.", advance(first))
+        self.assertEqual(self.her_side().tier, 1)
+        points.refresh_from_db()
+        self.assertEqual(points.current_available, 20)
+
+        reply = PraiseFactory(author=sheets["Ysmay"], about=sheets["Hobb"], parent=third)
+        about_wat = JournalEntryFactory(author=sheets["Ysmay"], about=sheets["Wat"])
+        for refused in (first, reply, about_wat):
+            self.assertIn("Pick one of your own journal entries about them.", advance(refused))
+            self.assertEqual(self.her_side().tier, 1)
+        advance(second)
+        self.assertEqual(self.her_side().tier, 2)
+        points.refresh_from_db()
+        self.assertEqual(points.current_available, 0)
+        self.assertIn("The relationship is not deep enough for the next tier.", advance(third))

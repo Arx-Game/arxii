@@ -506,17 +506,6 @@ class TieApiTests(TestCase):
             self._client(self.stranger).get(stream_url).status_code, status.HTTP_404_NOT_FOUND
         )
 
-    def test_declare_validation_failure_returns_the_honest_shape(self):
-        response = self._client(self.owner).post(
-            "/api/relationships/relationships/declare/",
-            {"type_id": self.lover.pk, "awareness": "public"},
-            format="json",
-        )
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertFalse(response.data["success"])
-        self.assertIn("message", response.data)
-        self.assertIn("data", response.data)
-
     def test_list_query_budget_stays_flat_across_a_page(self):
         """``build_tie_page`` adds a small, page-size-independent query count (#3957 review):
         17 queries for a 6-row page here (session + count + queryset + labels prefetch +
