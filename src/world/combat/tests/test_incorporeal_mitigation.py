@@ -248,7 +248,7 @@ class OutgoingDamageDealtTests(FightSetup, TestCase):
         )
 
     def _damage(self, profile):
-        gatherer = self.resolver.damage_gatherer(inputs=None)
+        gatherer = self.resolver.damage_gatherer(inputs=None, ledger=None)
         plan = self.resolver.plan_profile(
             profile,
             None,

@@ -101,6 +101,8 @@ class StrikeEnchantment:
     technique_bonus: TechniqueDamageBonus
     profiles: list[tuple[AbstractDamageProfile, int]]
     effective_power: int
+    # What made the technique's cast stronger. It raises the Strike's damage level (#5671).
+    power_ledger: PowerLedger
     # Set once the cast has settled, for the technique roll's row.
     anima_cost: int = 0
     added_types: list[str] = field(default_factory=list)
@@ -416,6 +418,7 @@ class EnchantedStrikeCast:
             ),
             profiles=profiles,
             effective_power=effective_power,
+            power_ledger=ledger,
             place_lines=place_lines,
         )
         # The hit roll is the weapon's, not the cast's: the technique roll above took the

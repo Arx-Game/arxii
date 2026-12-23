@@ -615,8 +615,13 @@ def _derive_power(  # noqa: PLR0913 — internal helper, one kwarg per orthogona
     pulled_threads: Sequence[Thread] = (),
     cast_edge: CastEdge | None = None,
     announce: bool = True,
+    base_level_points: int = 0,
 ) -> PowerLedger:
     """Derive effective power as an ordered ledger. NEVER stored — recomputed each cast.
+
+    ``base_level_points`` (#5671): the part of ``channeled_intensity`` that raises the cast's
+    damage and healing levels (``PowerLedgerEntry.level_points``). The rest of it is the
+    technique's own intensity and the fight's, which those levels count by themselves.
 
     ``substance_lines`` (#5125): ``(label, power)`` per Primum source her gift's substance
     draws on, after any conjuring this cast makes, one ENVIRONMENT line each ("Surroundings:
@@ -688,6 +693,7 @@ def _derive_power(  # noqa: PLR0913 — internal helper, one kwarg per orthogona
     (anima/mishap/Soulfray) is untouched by construction.
     """
     from world.magic.services.power_terms import (  # noqa: PLC0415
+        PROVIDERS_COUNTED_IN_LEVELS,
         PowerTermContext,
         affinity_edge_lines,
         get_power_term_providers,
@@ -703,7 +709,11 @@ def _derive_power(  # noqa: PLR0913 — internal helper, one kwarg per orthogona
         technique=technique, character=character, cast_resonance=cast_resonance
     )
 
-    builder = PowerLedgerBuilder(base=channeled_intensity, base_label="channeled intensity")
+    builder = PowerLedgerBuilder(
+        base=channeled_intensity,
+        base_level_points=base_level_points,
+        resonance_worth_percent=resonance_worth_percent,
+    )
 
     # --- MULTIPLIER stage (applies to base only; single aggregate call) ---
     if multiplier_target is not None or team_lane_target is not None:
@@ -736,7 +746,12 @@ def _derive_power(  # noqa: PLR0913 — internal helper, one kwarg per orthogona
         announce=announce,
     )
     for provider in get_power_term_providers():
-        builder.add(PowerStage.TERM, _power_term_label(provider), provider(ctx))
+        builder.add(
+            PowerStage.TERM,
+            _power_term_label(provider),
+            provider(ctx),
+            raises_level=provider not in PROVIDERS_COUNTED_IN_LEVELS,
+        )
     # An edge is an additive term too (ADR-0158), itemised per part so the caster reads which
     # part earned it.
     for line in affinity_edge_lines(ctx):
@@ -856,6 +871,8 @@ def _caster_stream_stats(
 
     return RuntimeTechniqueStats(
         intensity=runtime_intensity,
+        identity_intensity=identity_intensity,
+        process_intensity=process_intensity,
         # Floored at 0 (#4738): control surrendered to Fury, round after round, can push the
         # engagement's control_modifier far down, and a negative figure would raise the
         # anima cost without limit. The old per-cast Fury penalty floored the same way.
@@ -1825,8 +1842,8 @@ def _burn_power(burn: BurnResult | None) -> int:
 
     The strain units are the burned points valued at the resonance's affinity (#4736). They
     name the burn's share of the cast in the power breakdown and the affinity edge. A burn
-    reaches damage once, as its level terms (``burn_level_terms``), never through this number
-    (#5424).
+    reaches damage once, as the level points of the cast's starting power
+    (``burn_level_points``), never through this number (#5424, #5671).
     """
     return burn.strain_units if burn is not None else 0
 
@@ -2177,6 +2194,37 @@ def _environment_lines(substance_plan: SubstancePlan | None) -> list[tuple[str, 
     return [(source.label, power) for source, power in source_power_lines(substance_plan)]
 
 
+def _base_level_points(
+    character: ObjectDB,
+    stats: RuntimeTechniqueStats,
+    *,
+    power_intensity_bonus: int,
+    burn: BurnResult | None,
+    in_fight: bool,
+) -> int:
+    """The points of a cast's starting power that raise its damage and healing levels (#5671).
+
+    Her identity modifiers, her thread perks with a boss's open window
+    (``power_intensity_bonus``), the resonance she burned, asked for or forced, and her
+    engagement's intensity, Fury's among it. The intensity of a fight's own engagement is left
+    out: ``fight_intensity_level_terms`` counts it, at its worth on a roll. A challenge or a
+    mission she was already in when the fight began keeps its engagement, and that one counts
+    here.
+    """
+    from world.combat.services.encounter.engagement import (  # noqa: PLC0415
+        active_combat_engagement_for,
+    )
+    from world.magic.services.burn import burn_level_points  # noqa: PLC0415
+
+    points = stats.identity_intensity + max(power_intensity_bonus, 0)
+    if not in_fight or active_combat_engagement_for(character) is None:
+        points += stats.process_intensity
+    sheet = _get_character_sheet(character)
+    if burn is not None and sheet is not None:
+        points += burn_level_points(sheet, burn)
+    return points
+
+
 def _prepare_technique_cast(  # noqa: PLR0913
     *,
     character,
@@ -2220,6 +2268,13 @@ def _prepare_technique_cast(  # noqa: PLR0913
         resonance_worth_percent=resonance_worth_percent,
         pulled_threads=pulled_threads,
         cast_edge=cast_edge,
+        base_level_points=_base_level_points(
+            character,
+            stats,
+            power_intensity_bonus=power_intensity_bonus,
+            burn=burn_result,
+            in_fight=bool(combat_burn_for),
+        ),
     )
     pre_payload = TechniquePreCastPayload(
         caster=character,

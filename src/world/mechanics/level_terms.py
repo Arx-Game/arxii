@@ -12,6 +12,11 @@ Where each source reaches:
   its thread would (#5424 ruling 25). The hit and defense rolls read it here as a level and turn
   it into points at the holder's width (``pull_roll_points``), never as a second flat bonus.
 - Kindling and burned resonance reach DAMAGE and HEALING: they make a cast's own power greater.
+- Everything else that made the cast stronger reaches DAMAGE and HEALING too (#5671): a vow's
+  perks and specialties, a touchstone, a price, an affinity edge, the surroundings and any other
+  line of the cast's power ledger. Each line says how many points it raises a level by
+  (``PowerLedgerEntry.level_points``), so nothing is worked out a second time.
+- Fight intensity reaches DAMAGE and HEALING, at the points it is worth on the hit roll.
 - A covenant vow's role and level bonuses reach the targets the bonus row is authored on
   (``COVENANT_LEVEL_TARGETS``: attack, defense, toughness, damage, healing and the barrier
   pool), while the character is engaged, scaled by the gear blend.
@@ -42,6 +47,7 @@ if TYPE_CHECKING:
     from world.combat.models import CombatEncounter, CombatPull, CombatPullResolvedEffect
     from world.conditions.models import DamageType
     from world.magic.models import Resonance, Technique, Thread
+    from world.magic.types.power_ledger import PowerLedger
     from world.magic.types.pull import PullActionContext
     from world.magic.types.techniques import CastCheck
     from world.scenes.models import Scene
@@ -79,7 +85,8 @@ _BOOST_KINDS: frozenset[str] = frozenset({EffectKind.FLAT_BONUS, EffectKind.INTE
 #: already ride the roll they were declared with, so no roll's target is read here.
 SCENE_PULL_LEVEL_TARGETS: frozenset[str] = frozenset({LevelTarget.DAMAGE, LevelTarget.TOUGHNESS})
 
-#: The targets kindling and burned resonance reach: a cast's own damage and healing.
+#: The targets kindling, the cast's power ledger (burned resonance is in it) and fight intensity
+#: reach: a cast's own damage and healing.
 CAST_POWER_LEVEL_TARGETS: frozenset[str] = frozenset({LevelTarget.DAMAGE, LevelTarget.HEALING})
 
 
@@ -93,12 +100,12 @@ class LevelTermContext:
     or resisted.
 
     The fields after ``damage_type`` are what a cast's kindling reads and what a Charge reads:
-    the resonance the cast is worked in, the threads it pulls, what the cast's affinity check
-    made the resonance worth, the live resolution context a kindling situation is read in, the
-    cast's own check (a pull's traits are matched against it) and whether the action is a
-    Charge. ``pull_use`` is the use a pull is matched against when it is not a cast (a Strike's
-    hit roll: the traits it rolls and the style's skill). All default to a plain action with
-    none of them.
+    the resonance the cast is worked in, the threads it pulls, the live resolution context a
+    kindling situation and the fight's intensity are read in, the cast's own check (a pull's
+    traits are matched against it) and whether the action is a Charge. ``power_ledger`` is what
+    made the cast stronger, with what its affinity check made the resonance worth. ``pull_use``
+    is the use a pull is matched against when it is not a cast (a Strike's hit roll: the traits
+    it rolls and the style's skill). All default to a plain action with none of them.
     """
 
     encounter: CombatEncounter | None = None
@@ -107,7 +114,7 @@ class LevelTermContext:
     damage_type: DamageType | None = None
     cast_resonance: Resonance | None = None
     pulled_threads: tuple[Thread, ...] = ()
-    resonance_worth_percent: int = 100
+    power_ledger: PowerLedger | None = None
     situation_ctx: object | None = None
     cast_check: CastCheck | None = None
     charge: bool = False
@@ -169,7 +176,8 @@ def collect_level_terms(
             terms.extend(scene_pull_level_terms(sheet, scene=context.scene))
     if target in CAST_POWER_LEVEL_TARGETS:
         terms.extend(kindled_level_terms(sheet, context=context))
-        terms.extend(burn_level_terms_for_round(sheet, context=context))
+        terms.extend(power_ledger_level_terms(sheet, ledger=context.power_ledger))
+        terms.extend(fight_intensity_level_terms(sheet, context=context))
     if target == LevelTarget.DAMAGE and context.charge:
         terms.extend(charge_level_terms(sheet, target=target))
     return terms
@@ -373,7 +381,9 @@ def kindled_level_terms(sheet: CharacterSheet, *, context: LevelTermContext) -> 
         applicable_threads=(),
         situation_ctx=context.situation_ctx,
         cast_resonance=context.cast_resonance,
-        resonance_worth_percent=context.resonance_worth_percent,
+        resonance_worth_percent=(
+            context.power_ledger.resonance_worth_percent if context.power_ledger else 100
+        ),
         pulled_threads=context.pulled_threads,
     )
     return [
@@ -386,23 +396,45 @@ def kindled_level_terms(sheet: CharacterSheet, *, context: LevelTermContext) -> 
     ]
 
 
-def burn_level_terms_for_round(
+def power_ledger_level_terms(
+    sheet: CharacterSheet, *, ledger: PowerLedger | None
+) -> list[LevelTerm]:
+    """One term for each line of the cast's power ledger that raises or lowers a level (#5671).
+
+    A line's points become a share of a level at the caster's width, as a pull's do. A line the
+    levels count by themselves has none, and neither does an action with no cast behind it.
+    """
+    if ledger is None:
+        return []
+    holder_level = holder_level_of(sheet)
+    return [
+        LevelTerm(
+            label=entry.source_label,
+            levels=points_to_level_share(entry.level_points, holder_level=holder_level),
+            source_kind=ModifierSourceKind.CHARACTER,
+        )
+        for entry in ledger.entries
+        if entry.level_points
+    ]
+
+
+def fight_intensity_level_terms(
     sheet: CharacterSheet, *, context: LevelTermContext
 ) -> list[LevelTerm]:
-    """The terms of the burn a pull committed this round carries, read from its parts."""
-    from world.magic.services.burn import burn_part_level_terms  # noqa: PLC0415
+    """What her intensity in this fight adds, at the points it is worth on a hit roll (#5671)."""
+    from world.combat.constants import INTENSITY_MODIFIER_LABEL  # noqa: PLC0415
+    from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
+    from world.combat.services.techniques.intensity import intensity_points  # noqa: PLC0415
 
-    holder_level = holder_level_of(sheet)
-    terms: list[LevelTerm] = []
-    for pull in _active_pulls(sheet, context):
-        terms.extend(
-            term
-            for part in pull.burn_parts.select_related("resonance")
-            for term in burn_part_level_terms(
-                resonance=part.resonance,
-                strain_units=part.strain_units,
-                hasty_fall=part.hasty_fall and part.reached > 0,
-                holder_level=holder_level,
-            )
+    if not isinstance(context.situation_ctx, CombatRoundContext):
+        return []
+    points = intensity_points(context.situation_ctx.participant)
+    if points <= 0:
+        return []
+    return [
+        LevelTerm(
+            label=INTENSITY_MODIFIER_LABEL,
+            levels=points_to_level_share(points, holder_level=holder_level_of(sheet)),
+            source_kind=ModifierSourceKind.CHARACTER,
         )
-    return terms
+    ]

@@ -64,7 +64,7 @@
   else the lowest row, else 1 for an empty table; 0 is allowed, so very high control makes a cast free.
   `cost_multiplier` (default 1) is a caller's own factor (a clash's effort). The same gap feeds the containment
   roll, the surplus's spare control and the mishap pool. A burn's strain units are the cast's burn power
-  as they stand (`_burn_power`), and they reach damage once, as level terms (`burn_level_terms`); no
+  as they stand (`_burn_power`), and they reach damage once, as level points (`burn_level_points`); no
   player-set strain commitment adds intensity to a cast. Anima is never refused for lack of it; the
   shortfall goes to Soulfray.
 - **Affinity edges, one affinity read and the held nudge (#5347)**: `services/entity_affinity.py`

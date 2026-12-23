@@ -767,13 +767,14 @@ def combat_opened_from_parley(ctx: SituationContext, params: SituationParams) ->
     ``CombatEncounter.initiated_by_pc_side`` to match, and NULL never holds a
     directed side — see ``_origin_side_matches``).
 
-    ``opened_from_parley`` (#2536 slice 3, Task 4) is stamped exclusively by
+    ``opened_from_parley`` (#2536 slice 3, Task 4) is stamped by
     ``world.combat.cast_seed.seed_or_feed_encounter_from_cast`` when it CREATES a
     new encounter from a hostile cast landing inside an active, non-Battle-backed
     Scene (the same classification ``during_negotiation`` above documents) —
-    feeding an existing encounter never flips the flag. v1 approximation (PR-body
-    judgment call): the flag holds for the encounter's ENTIRE lifetime, not just
-    its opening moment — "this fight started as a conversation that turned
+    feeding an existing encounter never flips the flag — and by
+    ``end_standoff_into_fight`` when either side breaks a standoff (#5671). v1
+    approximation (PR-body judgment call): the flag holds for the encounter's
+    ENTIRE lifetime, not just its opening moment — "this fight started as a conversation that turned
     hostile" stays true throughout. One cached FK read (``participant.encounter``,
     idmapper-cached) and False outside combat; the origin-side gate reads an
     already-loaded field, no extra query.

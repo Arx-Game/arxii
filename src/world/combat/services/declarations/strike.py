@@ -78,6 +78,7 @@ if TYPE_CHECKING:
     from world.covenants.style_fit import StyleFit
     from world.items.models import ItemInstance
     from world.magic.models import Technique
+    from world.mechanics.level_terms import LevelTermContext
 
     StrikeRoll = tuple[
         CheckType, ModifierBreakdown, str, int | None, RollSnapshot, str, CheckResult
@@ -798,7 +799,6 @@ def land_strike(  # noqa: PLR0913 - the Strike's parts and its enchantment
     the technique roll never scales the weapon's.
     """
     from world.checks.types import ModifierBreakdown as _Breakdown  # noqa: PLC0415
-    from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
     from world.combat.services.damage_level import (  # noqa: PLC0415
         DamageGatherer,
         ImpactRoll,
@@ -813,7 +813,6 @@ def land_strike(  # noqa: PLR0913 - the Strike's parts and its enchantment
     from world.conditions.services import (  # noqa: PLC0415
         resolved_damage_type,
     )
-    from world.mechanics.level_terms import LevelTermContext  # noqa: PLC0415
 
     sheet = participant.character_sheet
     character = sheet.character
@@ -849,11 +848,7 @@ def land_strike(  # noqa: PLR0913 - the Strike's parts and its enchantment
     )
     gatherer = DamageGatherer.build(
         sheet,
-        LevelTermContext(
-            encounter=participant.encounter,
-            pull_use=strike_pull_use(participant, check_type=check_type),
-            situation_ctx=CombatRoundContext(participant),
-        ),
+        _strike_level_context(participant, check_type, enchantment),
         check_type=check_type,
         stat_override=inputs.stat_override,
         extra_traits=inputs.offense_traits,
@@ -962,6 +957,28 @@ def _apply_typed_parts(
             )
         )
         landing.part_labels.append(_damage_type_word(part.damage_type))
+
+
+def _strike_level_context(
+    participant: CombatParticipant,
+    check_type: CheckType,
+    enchantment: StrikeEnchantment | None,
+) -> LevelTermContext:
+    """What the Strike's boosts are read in. A technique cast into it adds what made that cast
+    stronger: its power ledger, and the resonance it is worked in with the threads she pulled,
+    which kindling reads (#5671)."""
+    from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
+    from world.mechanics.level_terms import LevelTermContext  # noqa: PLC0415
+
+    cast = None if enchantment is None else enchantment.resolver
+    return LevelTermContext(
+        encounter=participant.encounter,
+        pull_use=strike_pull_use(participant, check_type=check_type),
+        situation_ctx=CombatRoundContext(participant),
+        cast_resonance=None if cast is None else cast.cast_resonance,
+        pulled_threads=() if cast is None else cast.pulled_threads(),
+        power_ledger=None if enchantment is None else enchantment.power_ledger,
+    )
 
 
 def _strike_levels(  # noqa: PLR0913 - the Strike's parts and what shapes them

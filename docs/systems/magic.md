@@ -2923,7 +2923,7 @@ The decision record is `docs/adr/adr-5347-a-a-burn-may-name-several-resonances-a
 - **Strain units.** Reached points become strain units at the burned resonance's `Affinity.burn_value` (default
   1.00), summed over the parts. In `use_technique` they are the cast's burn power as they stand (`_burn_power`,
   no curve: `strain_to_intensity` and the player's extra-anima commitment were removed, #5424), and they reach
-  damage once as a level term (`burn_part_level_terms`, units over the holder's level width). Only the burn is
+  damage and healing once, through the cast's power ledger (`burn_level_points`, #5671). Only the burn is
   rolled.
 - **Hasty fall.** A caster whose acting aura (`acting_aura`) is dominantly Abyssal who burns resonance of any
   other affinity falls hastily on that part: the points are first converted at the Fall pair rate
@@ -2943,8 +2943,8 @@ The decision record is `docs/adr/adr-5347-a-a-burn-may-name-several-resonances-a
   removed, ADR-4751). The caster's share of the ordinary tick grows with her Abyssal share (see "The corruption
   part of a cast" below).
 - **No engagement share.** The share of a burn's power that used to feed `CharacterEngagement.intensity_modifier`
-  (`_share_strain_with_engagement`) was removed with the strain curve (#5424): a burn reaches damage only as its
-  level terms. The `StrainConfig.engagement_share_percent` column stays until the columns are dropped.
+  (`_share_strain_with_engagement`) was removed with the strain curve (#5424): a burn reaches damage only as
+  points of the cast's level (`burn_level_points`). The `StrainConfig.engagement_share_percent` column stays until the columns are dropped.
 - **One burn per declared action, resolved once at resolution (#5347).** Declaration only records what she asked
   (`commit_combat_pull` -> `_resolve_combat_burn` -> `burn.declared_burn`: `PullBurnPart` rows on
   `CombatPull.burn_parts` with `requested` and nothing reached; `burned_for` stays on `CombatPull` = `PullBurnAction`
@@ -5982,7 +5982,8 @@ patients' hardest wound difficulty, their smallest bond bonus and the Magical tr
 into that roll as modifiers before it is made (in combat the wound difficulty is the roll's
 `unopposed_difficulty` when no opponent is targeted). `heal_amount` (`services/healing.py`) then
 reads the heal's level (the caster's own level on the check, plus every `LevelTarget.HEALING`
-term, plus `impact_share` of the roll's grade) and takes the amount from `healing_range(level)`
+term, among them each line of the cast's power ledger (ADR-5671), plus `impact_share` of the
+roll's grade) and takes the amount from `healing_range(level)`
 at `roll_fraction` of the way up, with no new random roll. `perform_treatment(cast_roll=)`
 passes that amount to `mend_wound`, so the technique's `mend_cap_fraction` and the wound's
 running total still bound it. `mend_intensity_multiplier` is not read in cast mode. The scene

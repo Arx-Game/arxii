@@ -29,6 +29,7 @@ from integration_tests.test_boss_fight_damage_journeys import (
     CHARACTER_LEVEL,
     IMPACT_SHARE,
     STRENGTH,
+    VOW_LEVELS,
     damage_bounds,
     range_midpoint,
 )
@@ -238,7 +239,7 @@ class OtherRollVariations(BossFightScenarioCase):
     def test_heal_scales_like_damage(self) -> None:
         """A heal is the cast roll. A critical heal reads a higher level than a plain success of
         the same technique, so it mends more, and every amount falls in the healing range of
-        its level: the caster's level, plus the share of a level the grade adds."""
+        its level: the caster's level, the level her vow adds and the share the grade adds."""
         technique_pk = self.give_mending()
 
         success = self.heal(technique_pk, "Success")
@@ -246,7 +247,7 @@ class OtherRollVariations(BossFightScenarioCase):
 
         self.assertGreater(crit, success)
         for amount, grade in ((success, "Success"), (crit, "Critical Success")):
-            level = ATTACK_LEVEL + Decimal(IMPACT_SHARE[grade])
+            level = ATTACK_LEVEL + VOW_LEVELS + Decimal(IMPACT_SHARE[grade])
             low, high = damage_bounds(level)
             self.assertGreaterEqual(amount, low, grade)
             self.assertLessEqual(amount, high, grade)

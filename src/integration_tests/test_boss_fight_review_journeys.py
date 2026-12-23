@@ -55,6 +55,7 @@ from world.conditions.factories import (
 )
 from world.conditions.models import ConditionInstance, ConditionTemplate
 from world.conditions.services import apply_condition, remove_condition
+from world.covenants.factories import VowSituationalPerkFactory
 from world.covenants.models import CharacterCovenantRole, CovenantRoleBonus
 from world.fatigue.constants import EffortLevel
 from world.fatigue.models import FatiguePool
@@ -591,6 +592,35 @@ class ReviewVariations(BossFightScenarioCase):
             if new != old
         ]
         self.assertEqual(added, [(technique_check.pk, 6)])
+
+    # -- what strengthens a cast reaches a Strike's damage and a heal ------------------------
+
+    def give_power_perk(self, character: ObjectDB) -> None:
+        """A perk on the character's vow that makes every cast of theirs one level stronger."""
+        role = CharacterCovenantRole.objects.get(
+            character_sheet=character.sheet_data, engaged=True
+        ).covenant_role
+        VowSituationalPerkFactory(covenant_role=role, magnitude_tenths=10)
+
+    @tag("regression")
+    def test_a_vow_perk_reaches_an_enchanted_strike(self) -> None:
+        """Regression for #5671. A perk that strengthens the technique cast into a Strike makes
+        the Strike hit harder. Before, only its conditions grew."""
+        plain = self.enchanted_strike()
+        self.give_power_perk(self.tank("evasion"))
+
+        self.assertGreater(self.enchanted_strike(), plain)
+
+    @tag("regression")
+    def test_a_vow_perk_reaches_a_heal(self) -> None:
+        """Regression for #5671. A perk that strengthens a cast makes a heal mend more, as it
+        makes a blow hit harder."""
+        healer, patient = self.tank("barrier"), self.unthreaded()
+        technique_pk = self.give_mending(healer)
+        plain = self.mend(healer, technique_pk, patient)
+        self.give_power_perk(healer)
+
+        self.assertGreater(self.mend(healer, technique_pk, patient), plain)
 
     def physical(self):
         return get_vitals_consequence_config().physical_damage_type

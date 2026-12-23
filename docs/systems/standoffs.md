@@ -36,10 +36,11 @@ Later slices are listed at the end.
   round one: all go through `end_standoff_into_fight` (`state.py:115`), which locks the
   encounter row, rechecks, sets every live group FIGHTING (closing any pending proposal) and calls
   `begin_declaration_phase`; a second simultaneous breaker returns False and writes nothing.
-  When the party springs it (`initiated_by_pc_side=True`: `standoff_fight`, or a hostile cast
-  through `begin_round_or_break_standoff`) it also stamps `CombatEncounter.opened_from_parley`
-  (#4808), so `COMBAT_OPENED_FROM_PARLEY` holds for the fight and `AMBUSH_UNDERWAY` in round
-  one. A cause firing (False) or a GM starting the round (None) leaves the flag alone.
+  When a side springs it (the party with `standoff_fight` or a hostile cast through
+  `begin_round_or_break_standoff`, `initiated_by_pc_side=True`; the enemies when a cause fires,
+  False) it also stamps `CombatEncounter.opened_from_parley` (#4808, #5671), so
+  `COMBAT_OPENED_FROM_PARLEY` holds for the fight and `AMBUSH_UNDERWAY` in round one. A perk's
+  `origin_side` says whose ambush it answers. A GM starting the round (None) leaves the flag alone.
   `begin_round_or_break_standoff` (`state.py:169`) is what cast seeding
   (`combat/cast_seed.py:333`, PC side) and the GM begin-round view and action
   (`combat/views.py:497`, `actions/definitions/gm_combat.py:217`, `initiated_by_pc_side=None`)

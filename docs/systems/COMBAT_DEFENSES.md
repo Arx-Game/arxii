@@ -12,7 +12,9 @@ resistance from it. The pipeline is in `world/combat/services/damage_level.py`:
 
 - The attacker gathers a damage level: the level its own check rating reaches, the
   technique's `damage_size`, the equipped weapon's level and every boost (pulls, kindling,
-  burned resonance, covenant and charge terms).
+  burned resonance, covenant and charge terms, fight intensity and every line of the cast's
+  power ledger: a vow's perks, a touchstone, a price, an affinity edge, the surroundings and the
+  rest, ADR-5671).
   The rating is turned into a level once (`attacker_base_level`, which a heal's level shares). A
   check ladder with no rows, or a rating past its top row, raises `ModifierConfigError`, never
   reads level 0: `Action.run` logs it and refuses in the shared line, and the Required content
