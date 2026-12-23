@@ -346,8 +346,9 @@ def _anima_pools() -> list[DefaultSpec]:
 
 
 def _anima_percentages() -> list[DefaultSpec]:
-    """The ritual's numbers, read as percentages of maximum anima (#5664). One group, so a
-    press cannot do half of them."""
+    """The ritual's numbers, read as percentages of maximum anima (#5664). They are one group,
+    so one press covers them all. A value staff have already changed is skipped, and the others
+    still change."""
     group = "Anima ritual percentages"
     specs: list[DefaultSpec] = []
     for tier, old, new in ((CRITICAL, 10, 100), (SUCCESS, 6, 50), (PARTIAL, 3, 25)):
