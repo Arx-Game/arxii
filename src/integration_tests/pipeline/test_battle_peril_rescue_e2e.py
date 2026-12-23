@@ -143,9 +143,10 @@ class BattlePerilRescueE2EJourneyTest(TestCase):
         self.pc_participant.refresh_from_db()
         self.assertEqual(self.pc_participant.status, BattleParticipantStatus.ACTIVE)
 
-    def test_terminal_surrounded_dies_when_enemy_sourced_survives_when_pvp_sourced(self) -> None:
-        """Terminal Surrounded routes to the death-gated enemy pool by default, but the
-        death-free PvP pool once an opposing PC shares the victim's place (ADR-0023).
+    def test_terminal_surrounded_is_hit_when_enemy_sourced_and_not_when_pvp_sourced(self) -> None:
+        """Terminal Surrounded routes to the enemy pool, whose worst result is a lethal
+        hit (#5664), by default, but the death-free PvP pool once an opposing PC shares the
+        victim's place (ADR-0023).
         """
         failure_outcome = CheckOutcome.objects.get(name="Failure")
 
@@ -159,13 +160,15 @@ class BattlePerilRescueE2EJourneyTest(TestCase):
 
             died = advance_surrounded(self.pc_sheet, battle=self.battle)
 
-        self.assertTrue(died, "Enemy-sourced terminal Failure should permit death.")
+        self.assertFalse(died, "A lethal hit does not kill outright.")
         self.pc_sheet.vitals.refresh_from_db()
-        from world.vitals.constants import CharacterLifeState
-
-        self.assertEqual(self.pc_sheet.vitals.life_state, CharacterLifeState.DEAD)
+        self.assertLess(self.pc_sheet.vitals.health, 0)
+        self.assertTrue(
+            get_active_conditions(self.pc_char, condition=self.content["condition"]).exists(),
+            "The hit leaves her Surrounded until rescued.",
+        )
         self.pc_participant.refresh_from_db()
-        self.assertEqual(self.pc_participant.status, BattleParticipantStatus.INCAPACITATED)
+        self.assertEqual(self.pc_participant.status, BattleParticipantStatus.ACTIVE)
 
         # ---- PvP-sourced: an opposing PC now shares the victim's place. ----
         # _make_pc already creates a CharacterVitals row for the sheet — do not
