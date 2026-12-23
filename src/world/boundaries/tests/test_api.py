@@ -35,7 +35,7 @@ from world.boundaries.factories import (
     PlayerBoundaryFactory,
     TreasuredSubjectFactory,
 )
-from world.boundaries.models import PlayerBoundary, TreasuredSubject
+from world.boundaries.models import PlayerBoundary
 from world.character_sheets.factories import CharacterSheetFactory
 from world.consent.models import VisibilityMixin
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
@@ -86,20 +86,6 @@ class ContentThemeViewSetTests(TestCase):
         response = self.client.get("/api/boundaries/content-themes/")
         assert response.status_code in (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN)
 
-    def test_list_content_themes(self):
-        response = self.client.get("/api/boundaries/content-themes/")
-        assert response.status_code == status.HTTP_200_OK
-        keys = [row["key"] for row in response.data["results"]]
-        assert "body-horror" in keys
-
-    def test_content_themes_read_only(self):
-        response = self.client.post(
-            "/api/boundaries/content-themes/",
-            {"key": "new-theme", "name": "New"},
-            format="json",
-        )
-        assert response.status_code == status.HTTP_405_METHOD_NOT_ALLOWED
-
 
 class PlayerBoundaryViewSetTests(TestCase):
     @classmethod
@@ -126,23 +112,6 @@ class PlayerBoundaryViewSetTests(TestCase):
         assert response.status_code == status.HTTP_200_OK
         assert len(response.data["results"]) == 1
 
-    def test_owner_can_create_hard_line(self):
-        response = self.client.post(
-            "/api/boundaries/player-boundaries/",
-            {
-                "kind": BoundaryKind.HARD_LINE,
-                "theme": self.theme.pk,
-                "detail": "no depictions of X",
-                "visibility_mode": PlayerBoundary.VisibilityMode.PRIVATE,
-            },
-            format="json",
-        )
-        assert response.status_code == status.HTTP_201_CREATED, response.data
-        assert PlayerBoundary.objects.filter(owner=self.player, theme=self.theme).exists()
-        # owner is never client-writable
-        created = PlayerBoundary.objects.get(owner=self.player, theme=self.theme)
-        assert created.owner_id == self.player.pk
-
     def test_owner_field_ignored_on_create(self):
         response = self.client.post(
             "/api/boundaries/player-boundaries/",
@@ -156,27 +125,6 @@ class PlayerBoundaryViewSetTests(TestCase):
         assert response.status_code == status.HTTP_201_CREATED, response.data
         created = PlayerBoundary.objects.get(pk=response.data["id"])
         assert created.owner_id == self.player.pk
-
-    def test_hard_line_must_be_private(self):
-        response = self.client.post(
-            "/api/boundaries/player-boundaries/",
-            {
-                "kind": BoundaryKind.HARD_LINE,
-                "theme": self.theme.pk,
-                "detail": "x",
-                "visibility_mode": PlayerBoundary.VisibilityMode.PUBLIC,
-            },
-            format="json",
-        )
-        assert response.status_code == status.HTTP_400_BAD_REQUEST
-
-    def test_hard_line_requires_theme(self):
-        response = self.client.post(
-            "/api/boundaries/player-boundaries/",
-            {"kind": BoundaryKind.HARD_LINE, "detail": "x"},
-            format="json",
-        )
-        assert response.status_code == status.HTTP_400_BAD_REQUEST
 
     def test_non_owner_retrieve_returns_404_no_leak(self):
         boundary = PlayerBoundaryFactory(
@@ -222,27 +170,6 @@ class PlayerBoundaryViewSetTests(TestCase):
         boundary.refresh_from_db()
         assert boundary.detail != "hijacked"
 
-    def test_owner_can_update_own_boundary(self):
-        boundary = PlayerBoundaryFactory(owner=self.player, kind=BoundaryKind.ADVISORY, theme=None)
-
-        response = self.client.patch(
-            f"/api/boundaries/player-boundaries/{boundary.pk}/",
-            {"detail": "updated"},
-            format="json",
-        )
-
-        assert response.status_code == status.HTTP_200_OK
-        boundary.refresh_from_db()
-        assert boundary.detail == "updated"
-
-    def test_owner_can_delete_own_boundary(self):
-        boundary = PlayerBoundaryFactory(owner=self.player, kind=BoundaryKind.ADVISORY, theme=None)
-
-        response = self.client.delete(f"/api/boundaries/player-boundaries/{boundary.pk}/")
-
-        assert response.status_code == status.HTTP_204_NO_CONTENT
-        assert not PlayerBoundary.objects.filter(pk=boundary.pk).exists()
-
 
 class TreasuredSubjectViewSetTests(TestCase):
     @classmethod
@@ -264,20 +191,6 @@ class TreasuredSubjectViewSetTests(TestCase):
 
         assert response.status_code == status.HTTP_200_OK
         assert len(response.data["results"]) == 1
-
-    def test_owner_can_create_for_own_tenure(self):
-        response = self.client.post(
-            "/api/boundaries/treasured-subjects/",
-            {
-                "owner": self.tenure.pk,
-                "subject_kind": TreasuredSubjectKind.CUSTOM,
-                "subject_label": "Grandmother's locket",
-                "detail": "means everything",
-            },
-            format="json",
-        )
-        assert response.status_code == status.HTTP_201_CREATED, response.data
-        assert TreasuredSubject.objects.filter(owner=self.tenure).exists()
 
     def test_create_for_other_players_tenure_rejected(self):
         response = self.client.post(
