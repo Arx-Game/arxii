@@ -111,6 +111,7 @@ class GameClock(SharedMemoryModel):
                 until = changed_at
             ratio = change.old_time_ratio
             # Only these two start or stop the clock: a new speed or date leaves it as it was.
+            # A row from before the kind was stored (#5248) is read as one of the latter.
             if change.change in (ClockChange.PAUSED, ClockChange.RESUMED):
                 paused = change.change == ClockChange.RESUMED
         if until > start and not paused:

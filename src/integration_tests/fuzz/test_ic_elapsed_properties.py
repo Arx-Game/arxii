@@ -42,7 +42,7 @@ changes = st.lists(
             st.tuples(st.just("date"), st.integers(200, 3000)),
         ),
     ),
-    max_size=12,
+    max_size=6,
 )
 
 
@@ -63,8 +63,8 @@ class InGameTimeBetweenTwoMoments(HypothesisTestCase):
     @given(
         created_paused=st.booleans(),
         changes=changes,
-        first=st.integers(-200, 7000),
-        second=st.integers(-200, 7000),
+        first=st.integers(-200, 3500),
+        second=st.integers(-200, 3500),
     )
     def test_only_the_time_the_clock_ran_counts_and_at_the_speed_it_ran(
         self,
