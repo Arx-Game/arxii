@@ -40,6 +40,7 @@ from world.conditions.factories import (
 )
 from world.conditions.models import ConditionInstance, ConditionModifierEffect
 from world.conditions.services import apply_condition
+from world.distinctions.factories import CharacterDistinctionFactory
 from world.magic.audere import end_audere, offer_audere
 from world.magic.factories import (
     AudereThresholdFactory,
@@ -50,11 +51,12 @@ from world.magic.models import CharacterAnima, SoulfrayConfig
 from world.magic.models.anima import AnimaConfig
 from world.magic.models.soulfray import AnimaRitualBudgetAward
 from world.magic.services.anima import anima_regen_tick
+from world.magic.services.feeding import FeedMode
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.factories import CharacterEngagementFactory, max_health_modifier_target
 from world.progression.services.advancement import apply_class_level_advance
 from world.seeds.modifier_values import seed_modifier_value_tables, seed_pool_and_cap_lanes
-from world.species.factories import SpeciesFactory
+from world.species.factories import SpeciesFactory, ensure_appetite_distinctions
 from world.traits.factories import CheckOutcomeFactory
 from world.traits.models import CheckOutcome
 from world.vitals.aging import AGING_CHECK_TYPE_NAME, FRAILTY_CONDITION_NAME, run_decline_checks
@@ -276,7 +278,15 @@ class ANewCharacterAndTheirLastDays(_TwoPaths):
         sheet = wren.sheet_data
         audere = ConditionTemplateFactory(name="Audere (journey)")
         AudereThresholdFactory(audere_condition=audere)
+        blood, _essence = ensure_appetite_distinctions()
+        CharacterDistinctionFactory(character=sheet, distinction=blood)
+        stranger = CharacterSheetFactory(character__location=wren.location)
+        CharacterAnimaFactory(character=stranger, current=9, maximum=9)
         CharacterEngagementFactory(character=sheet)
+        anima = CharacterAnima.objects.get(character=sheet)
+        anima.glut = 7
+        anima.save(update_fields=["glut"])
+        self.assertEqual(anima_row(wren), (100, 100, 7))
 
         open_dying_window(sheet)
         self.assertEqual(anima_row(wren), (0, 0, 0))
@@ -288,6 +298,9 @@ class ANewCharacterAndTheirLastDays(_TwoPaths):
         self.assertEqual(result.anima_pool_expanded_by, 0)
         self.assertEqual(anima_row(wren), (0, 0, 0))
         end_audere(wren)
+        self.assertEqual(anima_row(wren), (0, 0, 0))
+        fed = self.web(wren, "feed", target_character=stranger.character, amount_mode=FeedMode.SIP)
+        self.assertEqual((fed.detail.data["taken"], fed.detail.data["glut_gained"]), (1, 0))
         self.assertEqual(anima_row(wren), (0, 0, 0))
 
         with force_check_outcome(CheckOutcome.objects.get(name="Success")):

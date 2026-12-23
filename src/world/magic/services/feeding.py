@@ -27,6 +27,7 @@ from django.db import transaction
 from world.magic.constants import FeedingTaintRole
 from world.magic.models.anima import CharacterAnima
 from world.magic.models.appetites import FeedingRecord
+from world.magic.services.anima import anima_is_lost
 
 logger = logging.getLogger(__name__)
 
@@ -132,6 +133,9 @@ def feed_anima(
         room_for_current = feeder_anima.maximum - feeder_anima.current
         to_current = min(harvest, room_for_current)
         to_glut = harvest - to_current
+        # A character in their old-age dying window has no anima to fill (#5664).
+        if anima_is_lost(feeder_sheet):
+            to_current = to_glut = 0
         feeder_anima.current += to_current
         feeder_anima.glut += to_glut
         feeder_anima.save(update_fields=["current", "glut"])

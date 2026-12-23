@@ -1595,7 +1595,7 @@ class SoulfrayConfigFactory(factory.django.DjangoModelFactory):
     deficit_scale = 5
     resilience_check_type = factory.SubFactory("world.checks.factories.CheckTypeFactory")
     base_check_difficulty_level = 1
-    ritual_severity_cost_per_point = 1
+    ritual_severity_cost_per_point = 8
     social_safety_bonus = 10
     # The template made under the seed name by SoulfrayTemplateFactory or
     # SoulfrayContentFactory, whichever ran first; None when neither has.

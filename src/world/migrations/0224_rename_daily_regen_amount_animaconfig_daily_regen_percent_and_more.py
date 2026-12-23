@@ -55,4 +55,12 @@ class Migration(migrations.Migration):
                 "abstract": False,
             },
         ),
+        migrations.AlterField(
+            model_name="soulfrayconfig",
+            name="ritual_severity_cost_per_point",
+            field=models.PositiveIntegerField(
+                default=8,
+                help_text="Anima taken out of the anima ritual's budget to remove 1 point of Soulfray severity. The budget is the ritual result's percent of the character's maximum anima.",
+            ),
+        ),
     ]

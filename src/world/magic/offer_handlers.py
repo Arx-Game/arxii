@@ -155,10 +155,9 @@ class SurgeOfferHandler:
             result = resolve_audere_offer(offer.pk, accept=True)
         except (AudereOfferNotFoundError, AudereOfferStaleError) as exc:
             raise CommandError(str(exc)) from exc
-        message = (
-            f"The surge takes hold. Intensity bonus: +{result.intensity_bonus_applied}. "
-            f"Anima pool expanded by {result.anima_pool_expanded_by}."
-        )
+        message = f"The surge takes hold. Intensity bonus: +{result.intensity_bonus_applied}."
+        if result.anima_pool_expanded_by:
+            message = f"{message} Anima pool expanded by {result.anima_pool_expanded_by}."
         reveal = ultimate_reveal_for(caller.sheet_data)
         if reveal is not None:
             _store_ultimate_snapshot(caller, reveal)

@@ -108,12 +108,18 @@ _MAXIMUM_COLUMNS = ("maximum", "current", "glut", "pre_audere_maximum")
 
 
 def _recalculate_row(
-    anima: CharacterAnima, *, level: int | None, dying: bool, config: AnimaConfig
+    anima: CharacterAnima,
+    *,
+    level: int | None,
+    dying: bool,
+    config: AnimaConfig,
+    missing_levels: set[int],
 ) -> bool:
     """The daily tick's recalculation of one row, in memory. True when a column changed.
 
     A character with no class level (``level`` is None) keeps the maximum on the row unless
-    dying, so an NPC made with a tiny pool keeps it (#5664).
+    dying, so an NPC made with a tiny pool keeps it (#5664). ``missing_levels`` collects the
+    levels already logged as having no row, so one tick logs each of them once.
     """
     if dying:
         return _store_maximum(anima, 0, dying=True)
@@ -123,7 +129,9 @@ def _recalculate_row(
         level_maximum = _level_maximum(level, config)
     except ModifierConfigError:
         # One level with no row must not stop everyone else's recovery.
-        logger.exception("Maximum anima not recalculated for sheet %s.", anima.character_id)
+        if level not in missing_levels:
+            missing_levels.add(level)
+            logger.exception("Maximum anima not recalculated at level %s.", level)
         return False
     return _store_maximum(anima, level_maximum, dying=False)
 
@@ -781,11 +789,16 @@ def anima_regen_tick() -> AnimaRegenTickSummary:
     engagement_blocked = 0
     condition_blocked = 0
     to_update = []
+    missing_levels: set[int] = set()
 
     for row in CharacterAnima.objects.all():
         char_id = row.character_id
         changed = _recalculate_row(
-            row, level=levels.get(char_id), dying=char_id in dying_ids, config=config
+            row,
+            level=levels.get(char_id),
+            dying=char_id in dying_ids,
+            config=config,
+            missing_levels=missing_levels,
         )
 
         if row.current < row.maximum:

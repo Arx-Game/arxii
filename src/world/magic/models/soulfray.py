@@ -40,7 +40,14 @@ class SoulfrayConfig(SharedMemoryModel):
             "as a level (0 = no difficulty): the roll meets that level's baseline."
         ),
     )
-    ritual_severity_cost_per_point = models.PositiveIntegerField(default=1)
+    ritual_severity_cost_per_point = models.PositiveIntegerField(
+        default=8,
+        help_text=(
+            "Anima taken out of the anima ritual's budget to remove 1 point of Soulfray "
+            "severity. The budget is the ritual result's percent of the character's maximum "
+            "anima."
+        ),
+    )
     social_safety_bonus = models.PositiveIntegerField(
         default=10,
         help_text=(
@@ -193,7 +200,11 @@ class AnimaRitualBudgetAward(OutcomeTierAward):
     """
 
     budget = models.PositiveIntegerField(
-        help_text="Anima/severity budget granted for this outcome tier.",
+        help_text=(
+            "The anima ritual's budget for this result, as a percent of the character's "
+            "maximum anima. The budget removes Soulfray severity first and restores anima "
+            "with what is left."
+        ),
     )
 
 
