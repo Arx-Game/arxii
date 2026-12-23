@@ -16,7 +16,6 @@ from typing import TYPE_CHECKING
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
-from django.utils import timezone
 
 from world.clues.constants import ClueTargetKind
 from world.clues.models import ResearchProjectDetails
@@ -28,7 +27,7 @@ from world.projects.constants import (
     ProjectStatus,
 )
 from world.projects.models import Project
-from world.projects.services import add_contribution
+from world.projects.services import add_contribution, open_project
 
 if TYPE_CHECKING:
     from world.clues.models import Clue
@@ -51,14 +50,11 @@ def start_research_project(
     duration: timedelta | None = None,
 ) -> Project:
     """Set up a collaborative research project targeting ``clue`` (status ACTIVE)."""
-    now = timezone.now()
-    project = Project.objects.create(
+    project = open_project(
         kind=ProjectKind.RESEARCH,
         completion_mode=CompletionMode.SINGLE_THRESHOLD,
-        status=ProjectStatus.ACTIVE,
         owner_persona=owner_persona,
-        started_at=now,
-        time_limit=now + (duration or _DEFAULT_DURATION),
+        lasts=duration or _DEFAULT_DURATION,
         threshold_target=threshold_target,
     )
     ResearchProjectDetails.objects.create(project=project, clue=clue)

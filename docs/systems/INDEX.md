@@ -6930,10 +6930,15 @@ captivity's RANSOM ownership).
 - **Constants:** `ProjectKind`, `ProjectStatus`, `CompletionMode`, `ContributionKind`
   (AP/MONEY/ITEM/CHECK/**MISSION** — #2045 adds MISSION for mission→project payouts),
   `ContributionPrivacy`
-- **A project is created ACTIVE (#5350):** `Project.status` defaults to PLANNING, and
-  `add_contribution` and `scan_active_projects` handle ACTIVE only, so every creator passes
-  `status=ProjectStatus.ACTIVE` (building, ship, defense install, room feature, gang turf and
-  structure repair projects). A PLANNING project can be neither funded nor finished.
+- **`open_project` opens every project (#5350, #5685):** a system that starts a project calls
+  `open_project(kind=, completion_mode=, owner_persona=, lasts=, threshold_target=,
+  description=)` and then creates the kind's details row. Never call `Project.objects.create`
+  for one: `Project.status` defaults to PLANNING, while `add_contribution` and
+  `scan_active_projects` handle ACTIVE only, so such a project can be neither funded nor
+  finished. `open_project` sets the status, `started_at` and `time_limit` (now plus `lasts`)
+  and accepts none of them. `threshold_target` must be given; `None` is for a TIERED_PERIOD
+  project with no target. The one exception is `staff_install_feature`
+  (`world/room_features/services.py`), which records a staff install as a COMPLETED project.
 - **Contribution surface (#1574):** `donate_to_project` (money → progress at 1/100c),
   `contribute_check_to_project` (spends a method's AP, rolls its check, advances on
   success), `set_contribution_story`. Telnet `CmdProject` (`+project`, `project/donate`,

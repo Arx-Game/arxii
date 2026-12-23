@@ -23,7 +23,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from world.projects.constants import CompletionMode, ProjectKind
-from world.projects.services import resolve_project
+from world.projects.services import open_project, resolve_project
 
 if TYPE_CHECKING:
     from world.covenants.models import Covenant
@@ -266,8 +266,6 @@ def start_war_funding_project(
         WarFundingTierThreshold,
     )
     from world.covenants.models import CharacterCovenantRole  # noqa: PLC0415
-    from world.projects.constants import ProjectStatus  # noqa: PLC0415
-    from world.projects.models import Project  # noqa: PLC0415
 
     membership = (
         CharacterCovenantRole.objects.filter(
@@ -283,14 +281,11 @@ def start_war_funding_project(
         msg = "Only leader-rank members of this covenant can open war-funding projects."
         raise ValueError(msg)
 
-    now = timezone.now()
-    project = Project.objects.create(
+    project = open_project(
         kind=ProjectKind.WAR_FUNDING,
         completion_mode=CompletionMode.TIERED_PERIOD,
-        status=ProjectStatus.ACTIVE,
         owner_persona=owner_persona,
-        started_at=now,
-        time_limit=now + timedelta(days=period_days),
+        lasts=timedelta(days=period_days),
         threshold_target=None,
         description=f"War funding for {covenant.name}",
     )

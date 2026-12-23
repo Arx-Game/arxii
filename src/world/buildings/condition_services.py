@@ -202,9 +202,8 @@ def start_building_preparation(*, building: Building, persona: Persona) -> Proje
     from world.projects.constants import (  # noqa: PLC0415
         CompletionMode,
         ProjectKind,
-        ProjectStatus,
     )
-    from world.projects.models import Project  # noqa: PLC0415
+    from world.projects.services import open_project  # noqa: PLC0415
 
     _require_settled(building, "preparation")
     existing = _open_preparation_project(building)
@@ -217,14 +216,11 @@ def start_building_preparation(*, building: Building, persona: Persona) -> Proje
     target = _prepare_target_tier(building)
     threshold = max(1, prepare_cost(building) // COPPERS_PER_PROGRESS_POINT)
 
-    now = timezone.now()
-    project = Project.objects.create(
+    project = open_project(
         kind=ProjectKind.BUILDING_PREPARATION,
         completion_mode=CompletionMode.SINGLE_THRESHOLD,
-        status=ProjectStatus.ACTIVE,
         owner_persona=persona,
-        started_at=now,
-        time_limit=now + timedelta(days=PREPARATION_PROJECT_DAYS),
+        lasts=timedelta(days=PREPARATION_PROJECT_DAYS),
         threshold_target=threshold,
         description=f"Grand preparation of building {building.pk} to {ConditionTier(target).label}",
     )

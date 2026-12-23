@@ -386,22 +386,19 @@ def open_pact_period(
     The period runs ``period_weeks`` game weeks from now; a commitment's favor amount is
     its threshold. The owner persona is the holder's current face, as a pledge's is.
     """
-    from world.projects.models import Project  # noqa: PLC0415
+    from world.projects.services import open_project  # noqa: PLC0415
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
     offer = pact.offer
-    now = timezone.now()
     if commitment is None:
         description = f"Pact with {offer.being.name} easing out"
     else:
         description = f"Pact with {offer.being.name}: {commitment.amount} favor this period"
-    project = Project.objects.create(
+    project = open_project(
         kind=ProjectKind.PACT_PERIOD,
         completion_mode=CompletionMode.TIERED_PERIOD,
-        status=ProjectStatus.ACTIVE,
         owner_persona=active_persona_for_sheet(pact.character_sheet),
-        started_at=now,
-        time_limit=now + timedelta(days=offer.period_weeks * DAYS_PER_GAME_WEEK),
+        lasts=timedelta(days=offer.period_weeks * DAYS_PER_GAME_WEEK),
         threshold_target=commitment.amount if commitment is not None else None,
         description=description,
     )

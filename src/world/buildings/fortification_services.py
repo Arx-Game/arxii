@@ -67,9 +67,8 @@ def start_fortification_upgrade(
     from world.projects.constants import (  # noqa: PLC0415
         CompletionMode,
         ProjectKind,
-        ProjectStatus,
     )
-    from world.projects.models import Project  # noqa: PLC0415
+    from world.projects.services import open_project  # noqa: PLC0415
 
     if target_level > MAX_FORTIFICATION_LEVEL:
         msg = f"Fortification level cannot exceed {MAX_FORTIFICATION_LEVEL}."
@@ -78,15 +77,12 @@ def start_fortification_upgrade(
         msg = "target_level must exceed the building's current fortification_level."
         raise FortificationLevelExceedsMaximumError(msg)
 
-    now = timezone.now()
     with transaction.atomic():
-        project = Project.objects.create(
+        project = open_project(
             kind=ProjectKind.FORTIFICATION_UPGRADE,
             completion_mode=CompletionMode.SINGLE_THRESHOLD,
-            status=ProjectStatus.ACTIVE,
             owner_persona=persona,
-            started_at=now,
-            time_limit=now + timedelta(days=30),
+            lasts=timedelta(days=30),
             threshold_target=target_level * FORTIFICATION_UPGRADE_THRESHOLD_PER_LEVEL,
             description=f"Raise {building}'s fortification level to {target_level}",
         )

@@ -464,8 +464,6 @@ def start_building_extension(*, persona: Persona, building: Building, added_budg
     """
     from datetime import timedelta  # noqa: PLC0415
 
-    from django.utils import timezone  # noqa: PLC0415
-
     from world.buildings.models import BuildingExtensionDetails  # noqa: PLC0415
     from world.buildings.room_constants import EXTENSION_THRESHOLD_PER_UNIT  # noqa: PLC0415
     from world.locations.constants import LocationRole  # noqa: PLC0415
@@ -473,9 +471,8 @@ def start_building_extension(*, persona: Persona, building: Building, added_budg
     from world.projects.constants import (  # noqa: PLC0415
         CompletionMode,
         ProjectKind,
-        ProjectStatus,
     )
-    from world.projects.models import Project  # noqa: PLC0415
+    from world.projects.services import open_project  # noqa: PLC0415
 
     entry = building.entry_room
     # TRUSTEE (#3902): structural work is "control any home state", which the
@@ -488,15 +485,12 @@ def start_building_extension(*, persona: Persona, building: Building, added_budg
         msg = "The extension must add at least one unit of space."
         raise RoomBuildError(msg)
 
-    now = timezone.now()
     with transaction.atomic():
-        project = Project.objects.create(
+        project = open_project(
             kind=ProjectKind.BUILDING_EXTENSION,
             completion_mode=CompletionMode.SINGLE_THRESHOLD,
-            status=ProjectStatus.ACTIVE,
             owner_persona=persona,
-            started_at=now,
-            time_limit=now + timedelta(days=30),
+            lasts=timedelta(days=30),
             threshold_target=added_budget * EXTENSION_THRESHOLD_PER_UNIT,
             description=f"Extend {building} by {added_budget} units",
         )
@@ -579,17 +573,14 @@ def commission_decoration(
     """
     from datetime import timedelta  # noqa: PLC0415
 
-    from django.utils import timezone  # noqa: PLC0415
-
     from world.buildings.models import InteriorDesignDetails  # noqa: PLC0415
     from world.locations.constants import LocationRole  # noqa: PLC0415
     from world.locations.services import has_standing  # noqa: PLC0415
     from world.projects.constants import (  # noqa: PLC0415
         CompletionMode,
         ProjectKind,
-        ProjectStatus,
     )
-    from world.projects.models import Project  # noqa: PLC0415
+    from world.projects.services import open_project  # noqa: PLC0415
 
     entry = building.entry_room
     # TRUSTEE (#3902): structural work is "control any home state", which the
@@ -610,15 +601,12 @@ def commission_decoration(
             raise RoomBuildError(msg)
     _check_template_prerequisites(building, template)
 
-    now = timezone.now()
     with transaction.atomic():
-        project = Project.objects.create(
+        project = open_project(
             kind=ProjectKind.INTERIOR_DESIGN,
             completion_mode=CompletionMode.SINGLE_THRESHOLD,
-            status=ProjectStatus.ACTIVE,
             owner_persona=persona,
-            started_at=now,
-            time_limit=now + timedelta(days=30),
+            lasts=timedelta(days=30),
             threshold_target=max(1, template.base_cost),
             description=f"Commission '{template.name}'",
         )

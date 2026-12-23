@@ -19,10 +19,10 @@ import logging
 from typing import TYPE_CHECKING
 
 from django.db import transaction
-from django.utils import timezone
 
-from world.projects.constants import CompletionMode, ProjectKind, ProjectStatus
+from world.projects.constants import CompletionMode, ProjectKind
 from world.projects.models import Project
+from world.projects.services import open_project
 from world.societies.models import PropagandaCampaignTier, PropagandaDetails
 from world.societies.renown import fire_renown_award
 
@@ -70,16 +70,13 @@ def launch_propaganda_campaign(
     """
     if not tier.is_active:
         raise InactiveCampaignTierError
-    now = timezone.now()
     threshold = max(1, tier.threshold_coppers // _COPPERS_PER_PROGRESS)
     with transaction.atomic():
-        project = Project.objects.create(
+        project = open_project(
             kind=ProjectKind.PROPAGANDA,
             completion_mode=CompletionMode.SINGLE_THRESHOLD,
-            status=ProjectStatus.ACTIVE,
             owner_persona=owner_persona,
-            started_at=now,
-            time_limit=now + _CAMPAIGN_WINDOW,
+            lasts=_CAMPAIGN_WINDOW,
             threshold_target=threshold,
             description=description
             or (

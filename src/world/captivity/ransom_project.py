@@ -21,7 +21,6 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from django.db import transaction
-from django.utils import timezone
 
 from world.captivity.constants import CaptivityStatus
 from world.captivity.exceptions import AlreadyDemandedError, NotHeldError
@@ -29,6 +28,7 @@ from world.captivity.ransom import default_ransom_amount
 from world.captivity.services import resolve_captivity
 from world.projects.constants import CompletionMode, ProjectKind, ProjectStatus
 from world.projects.models import Project
+from world.projects.services import open_project
 
 if TYPE_CHECKING:
     from world.captivity.models import Captivity
@@ -69,17 +69,14 @@ def demand_ransom_project(
 
     value = amount if amount is not None else default_ransom_amount(captivity.captive)
     threshold = max(1, value // _COPPERS_PER_PROGRESS)
-    now = timezone.now()
     captive_name = captivity.captive.character.key
 
     with transaction.atomic():
-        project = Project.objects.create(
+        project = open_project(
             kind=ProjectKind.RANSOM,
             completion_mode=CompletionMode.SINGLE_THRESHOLD,
-            status=ProjectStatus.ACTIVE,
             owner_persona=captivity.captive.primary_persona,
-            started_at=now,
-            time_limit=now + _RANSOM_PROJECT_WINDOW,
+            lasts=_RANSOM_PROJECT_WINDOW,
             threshold_target=threshold,
             # PLACEHOLDER player-facing prose — rewrite in the deployment's voice.
             description=(

@@ -15,8 +15,6 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from django.utils import timezone
-
 from world.justice.constants import EvidenceState
 from world.justice.evidence import EvidenceError, _destroy_evidence_item, _holds_evidence
 from world.justice.models import CrimeEvidence, DeedCrimeTag, FrameJobDetails
@@ -69,8 +67,8 @@ def start_frame_job(  # noqa: PLR0913 — keyword-only; each arg is a distinct f
     """
     from datetime import timedelta as _timedelta  # noqa: PLC0415
 
-    from world.projects.constants import CompletionMode, ProjectKind, ProjectStatus  # noqa: PLC0415
-    from world.projects.models import Project  # noqa: PLC0415
+    from world.projects.constants import CompletionMode, ProjectKind  # noqa: PLC0415
+    from world.projects.services import open_project  # noqa: PLC0415
     from world.scenes.services import active_persona_for_sheet, same_face_for  # noqa: PLC0415
     from world.secrets.services import accusation_permitted  # noqa: PLC0415
 
@@ -93,14 +91,11 @@ def start_frame_job(  # noqa: PLR0913 — keyword-only; each arg is a distinct f
     if not _workshop_in_room(character):
         raise EvidenceError(_NO_WORKSHOP)
 
-    now = timezone.now()
-    project = Project.objects.create(
+    project = open_project(
         kind=ProjectKind.FRAME_JOB,
         completion_mode=CompletionMode.SINGLE_THRESHOLD,
-        status=ProjectStatus.ACTIVE,
         owner_persona=active_persona_for_sheet(framer_sheet),
-        started_at=now,
-        time_limit=now + (duration or _timedelta(days=30)),
+        lasts=duration or _timedelta(days=30),
         threshold_target=FRAME_JOB_THRESHOLD,
     )
     FrameJobDetails.objects.create(

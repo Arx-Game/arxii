@@ -165,7 +165,7 @@ def take_pledge(sheet: CharacterSheet, pledge: Pledge, *, prayer_text: str = "")
     praying at a holy site, #4349); that later prayer counts toward the pledge.
     """
     from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
-    from world.projects.models import Project  # noqa: PLC0415
+    from world.projects.services import open_project  # noqa: PLC0415
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
     from world.worship.prayer_services import pray  # noqa: PLC0415
 
@@ -182,19 +182,16 @@ def take_pledge(sheet: CharacterSheet, pledge: Pledge, *, prayer_text: str = "")
         msg = f"A prayer is at most {PRAYER_TEXT_MAX_LENGTH} characters."
         raise PledgeError(msg)
     persona = active_persona_for_sheet(sheet)
-    now = timezone.now()
     with transaction.atomic():
         # Locked so two requests cannot both open a pledge for one character.
         CharacterSheet.objects.select_for_update().filter(pk=sheet.pk).exists()
         if open_pledge_for(sheet) is not None:
             raise PledgeAlreadyOpen
-        project = Project.objects.create(
+        project = open_project(
             kind=ProjectKind.PLEDGE,
             completion_mode=CompletionMode.SINGLE_THRESHOLD,
-            status=ProjectStatus.ACTIVE,
             owner_persona=persona,
-            started_at=now,
-            time_limit=now + timedelta(days=pledge.span_weeks * DAYS_PER_GAME_WEEK),
+            lasts=timedelta(days=pledge.span_weeks * DAYS_PER_GAME_WEEK),
             threshold_target=pledge.favor_target,
             description=f"Pledge to {pledge.being.name}: {pledge.name}",
         )

@@ -13,8 +13,6 @@ from datetime import timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, ClassVar
 
-from django.utils import timezone
-
 from actions.base import Action
 from actions.definitions.doors import ExitHere
 from actions.definitions.state_refusals import cannot_now
@@ -249,9 +247,8 @@ class StartRoomFeatureProjectAction(Action):
         from world.projects.constants import (  # noqa: PLC0415
             CompletionMode,
             ProjectKind,
-            ProjectStatus,
         )
-        from world.projects.models import Project  # noqa: PLC0415
+        from world.projects.services import open_project  # noqa: PLC0415
         from world.room_features.models import (  # noqa: PLC0415
             RoomFeatureInstance,
             RoomFeatureProgressionDetails,
@@ -274,14 +271,11 @@ class StartRoomFeatureProjectAction(Action):
         if rejection is not None:
             return ActionResult(success=False, message=rejection)
 
-        now = timezone.now()
-        project = Project.objects.create(
+        project = open_project(
             kind=ProjectKind.ROOM_FEATURE_PROGRESSION,
             completion_mode=CompletionMode.SINGLE_THRESHOLD,
-            status=ProjectStatus.ACTIVE,
             owner_persona=persona,
-            started_at=now,
-            time_limit=now + timedelta(days=_TIME_LIMIT_DAYS),
+            lasts=timedelta(days=_TIME_LIMIT_DAYS),
             threshold_target=_THRESHOLD_PER_LEVEL * target_level,
             description=f"Install/upgrade {feature_kind.name} to level {target_level}",
         )
@@ -532,9 +526,8 @@ class StartDefenseInstallationAction(Action):
         from world.projects.constants import (  # noqa: PLC0415
             CompletionMode,
             ProjectKind,
-            ProjectStatus,
         )
-        from world.projects.models import Project  # noqa: PLC0415
+        from world.projects.services import open_project  # noqa: PLC0415
         from world.room_features.models import DefenseProgressionDetails  # noqa: PLC0415
 
         defense_kind = _DEFENSE_KINDS[kwargs["kind"]]
@@ -571,14 +564,11 @@ class StartDefenseInstallationAction(Action):
 
         reaction_damage_amount = kwargs.get("damage") or 0
 
-        now = timezone.now()
-        project = Project.objects.create(
+        project = open_project(
             kind=ProjectKind.ROOM_DEFENSE_INSTALLATION,
             completion_mode=CompletionMode.SINGLE_THRESHOLD,
-            status=ProjectStatus.ACTIVE,
             owner_persona=persona,
-            started_at=now,
-            time_limit=now + timedelta(days=_TIME_LIMIT_DAYS),
+            lasts=timedelta(days=_TIME_LIMIT_DAYS),
             threshold_target=_THRESHOLD_PER_LEVEL * target_level,
             description=f"Install/upgrade {defense_kind} to level {target_level}",
         )

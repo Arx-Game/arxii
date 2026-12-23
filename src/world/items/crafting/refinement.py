@@ -21,8 +21,6 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
-from django.utils import timezone
-
 from world.items.crafting.constants import (
     ACCENT_REFINEMENT_COST_BASE,
     BASE_MAX_ACCENT_LEVEL,
@@ -139,7 +137,7 @@ def start_item_refinement(
     ladder has no higher rung, or an active project already covers this goal.
     """
     from world.projects.constants import CompletionMode, ProjectKind, ProjectStatus  # noqa: PLC0415
-    from world.projects.models import Project  # noqa: PLC0415
+    from world.projects.services import open_project  # noqa: PLC0415
 
     if accent_target is not None and (
         not accent_target.is_styleable or not accent_target.is_active
@@ -173,14 +171,11 @@ def start_item_refinement(
         raise RefinementNotPossible
 
     rung = _goal_rung(item_instance, accent_target)
-    now = timezone.now()
-    project = Project.objects.create(
+    project = open_project(
         kind=ProjectKind.ITEM_REFINEMENT,
         completion_mode=CompletionMode.SINGLE_THRESHOLD,
-        status=ProjectStatus.ACTIVE,
         owner_persona=initiator_persona,
-        started_at=now,
-        time_limit=now + timedelta(days=REFINEMENT_TIME_LIMIT_DAYS),
+        lasts=timedelta(days=REFINEMENT_TIME_LIMIT_DAYS),
         threshold_target=refinement_threshold(item_instance, rung),
         description=f"Refinement of {item_instance.display_name}",
     )
