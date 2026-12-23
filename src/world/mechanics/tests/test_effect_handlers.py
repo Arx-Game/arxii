@@ -130,6 +130,8 @@ class DealDamageHandlerTests(TestCase):
             character_sheet=self.sheet,
             damage_dealt=30,
             damage_type=self.damage_type,
+            # Damage that does not take health below 0 makes no death check (#5664).
+            spare_death=True,
         )
 
     def test_returns_applied_true_with_description(self) -> None:

@@ -129,9 +129,10 @@ class ApplyDamageToParticipantTest(TestCase):
         result = apply_damage_to_participant(self.participant, 50)
         assert result.knockout_eligible is False
 
-    def test_death_eligible_at_zero(self) -> None:
-        result = apply_damage_to_participant(self.participant, 100)
-        assert result.death_eligible is True
+    def test_death_eligible_only_below_zero(self) -> None:
+        # Lethal damage is damage that takes health below 0 (#5664).
+        assert apply_damage_to_participant(self.participant, 100).death_eligible is False
+        assert apply_damage_to_participant(self.participant, 1).death_eligible is True
 
     def test_permanent_wound_on_big_hit(self) -> None:
         result = apply_damage_to_participant(self.participant, 60)

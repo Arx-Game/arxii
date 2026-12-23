@@ -417,7 +417,8 @@ class WoundTriggers(_ControlLossCase):
             patch("world.checks.services.perform_check", wraps=perform_check) as rolled,
             force_check_outcome(self.failure),
         ):
-            self.hit(100)
+            # Lethal damage takes health below 0 (#5664): a blow to exactly 0 does not kill.
+            self.hit(101)
 
         self.assertEqual(rolled.call_count, 0)
         self.assertIsNone(_berserk_of(self.garrick))
