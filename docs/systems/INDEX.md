@@ -7526,7 +7526,9 @@ registering a service strategy + per-kind details model.
 - **Traps** (`world.room_features.models.Trap`, #1051/#520 Phase 6, position-scoped #1317):
   a room-anchored (or, optionally, `Position`-anchored) hazard resolved through the shared
   check/consequence-pool path — see `trap_services.py`'s `check_room_traps_on_entry` /
-  `check_traps_at_position`. Not a `RoomFeatureInstance` kind; a plain FK to `RoomProfile`
+  `check_traps_at_position(character, position, *, caused_by=None)`. `caused_by` is whoever forced
+  the character onto the spot. The trap's harm names them, unless another player's character made
+  the trap: then it names its maker, so it never kills a player's character (#5664, ADR-0023). Not a `RoomFeatureInstance` kind; a plain FK to `RoomProfile`
   since a room may hold several.
   - **Placement is situation-driven** (ADR-0199): the authored blueprint is
     `mechanics.SituationTrapLink`, and `instantiate_situation` mints an armed `Trap` per
@@ -11095,7 +11097,7 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   (`world/combat/engagement_locks.py`) — zero callers since #2020 — now fires from
   `_maybe_trigger_lock_interference` in `apply_damage_to_opponent`: a non-locked
   PC landing post-soak damage on a locked opponent fires the locked duelist's
-  `break_in_consequence_pool` + INTERFERENCE dramatic surge, deduped per
+  `break_in_consequence_pool` (its harm names the interloper, #5664) + INTERFERENCE dramatic surge, deduped per
   (duelist, interloper) per encounter via the `DramaticSurgeRecord` trail.
 - **Duels — `DuelChallenge` + GM-initiated lethal duels (#568, #3068):** `DuelChallenge`
   (`world/combat/models.py`) is the one challenge/accept/decline/withdraw handshake model
@@ -11844,9 +11846,9 @@ combat, poison, spells, exhaustion, and any damage source.
   condition, never added to an earlier wound); the rest of a character's damage below the
   threshold in one round collects in that round's minor wound (`record_minor_damage(sheet,
   amount)`, called by `process_damage_consequences` for a hit that did not reach the
-  threshold, by the condition damage tick with the tick's per-target total, and by reflected
-  damage in `_bounce_to_attacker`; it does nothing outside a fight and for a body with no
-  sheet). Damage outside a fight forms no wound. A wound's healable share is
+  threshold and by the condition damage tick with the tick's per-target total; it does nothing
+  outside a fight and for a body with no sheet). A reflected blow goes through
+  `process_damage_consequences` like any other (#5664). Damage outside a fight forms no wound. A wound's healable share is
   `NEVER_TO_FULL_FRACTION` (0.75) less `MovementConfig.wound_cap_shrink_per_round` (default 5)
   percentage points for each round since the end of the round after it landed
   (`wound_share`, read from the wound's own fight and held at that fight's last round once the
@@ -11892,12 +11894,13 @@ combat, poison, spells, exhaustion, and any damage source.
     once (`world.checks.exceptions.log_missing_row`, the line `Action.run` uses) and the status is
     `unknown`, never a guess. The conditions summary leaves a capability it cannot read out of its
     answer, and the outcome details say an ally's state could not be worked out (#5350).
-  - `take_damage(vitals, amount) -> DamageTaken` (`health.py`, #5664, ADR-5664) — the one way
-    damage lowers a character's health, called by every source of it. Damage that would take
-    health below 0 is lethal, and the character's anima may block some of it
-    (`world.magic.services.anima_block.block_lethal_damage`). `dealt` is the whole blow and sizes
+  - `take_damage(vitals, amount, *, source_character=None) -> DamageTaken` (`health.py`, #5664,
+    ADR-5664) — the one way damage lowers a character's health, called by every source of it.
+    Damage that would take health below 0 is lethal, and the character's anima may block some of
+    it (`world.magic.services.anima_block.block_lethal_damage`). `dealt` is the whole blow and sizes
     the injury and knockout steps; `got_through` is what took health below 0, and a caller passes
-    `spare_death=got_through <= 0` to the pipeline below. A duel between players takes no anima.
+    `spare_death=got_through <= 0` to the pipeline below. Harm another player's character caused
+    takes no anima, because it can never kill a player's character (ADR-0023).
   - `process_damage_consequences(character_sheet, damage, ...)` — full survivability pipeline:
     knockout check → death check → permanent wound check; each tier rolls the configured pool.
     `spare_death=True` skips the death check: the blow stopped at 0 or anima blocked the rest, or

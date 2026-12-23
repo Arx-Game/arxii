@@ -2572,8 +2572,9 @@ death check. Nobody chooses to roll, and an unconscious character rolls too.
   anima they hold (`glut` counts and goes first) and blocks as much as that buys.
 - **What gets through** takes health below 0 and leads to the death check. When nothing gets
   through there is no death check. Injury and knockout read the whole blow either way.
-- **No roll** with no anima, in a duel between players, for an enemy without a sheet, for harm that
-  stops above 0 (`lethal=False`, chronic damage), or while no award row exists. The Required content
+- **No roll** with no anima, for harm another player's character caused (it can never kill a
+  player's character, so it takes no anima), for an enemy without a sheet, for harm that stops
+  above 0 (`lethal=False`, chronic damage), or while no award row exists. The Required content
   dashboard lists the missing rows, and the default rows button adds them.
 - **Nothing else happens on the roll.** It cannot cause Soulfray, a mishap or a death.
 - The character alone reads the roll and "Your anima blocks 8 damage. Cost: 4 anima."
@@ -6219,7 +6220,7 @@ grammar is what #2206 made actually reach validation/persistence in combat.
 | `move_position(*, payload)` | direct handler | Move bearer's `ObjectDB` to a target `Position` |
 | `create_obstacle(*, payload)` | direct handler | Create a blocking `Obstacle` at a target `Position` |
 | `absorb_pool(*, payload)` | reactive handler (prio 10) | Drain `absorb_remaining` buffer; sets `payload.amount=0` when fully absorbed; overflow lands |
-| `reflect_damage(*, payload)` | reactive handler (prio 20) | Pay `reactive_anima_cost`; resolve attacker from `payload.source.ref`; bounce via `bypass_pre_apply`; set `payload.amount=0` |
+| `reflect_damage(*, payload)` | reactive handler (prio 20) | Pay `reactive_anima_cost`; resolve attacker from `payload.source.ref`; bounce via `bypass_pre_apply`; set `payload.amount=0`. A bounced hit on a character has the consequences of any blow and names who reflected it (#5664) |
 | `blink_dodge(*, payload)` | reactive handler (prio 30) | Steps aside while `DODGE_ROLL_ACTIVE`; else pay `reactive_anima_cost`, land on the dodge plan if any, set `payload.amount=0` |
 | `strike_back(*, payload, instance)` | direct read at the damage seam (#4584) | Not a flow handler: `_answer_with_strike_backs` in `_emit_post_damage_events` calls it for each instance `retaliating_instances` finds on a PC bearer, right after `DAMAGE_APPLIED`. Pay `reactive_anima_cost`; deal `retaliation_damage` to the `CombatOpponent` that struck (typed, counted as the payer's threat); lay `retaliation_condition` with the ward's source as its source. Never strikes a PC |
 | `summon_ally(*, payload)` | direct handler | Create a `CombatOpponent` with `allegiance=ALLY`, `summoned_by=caster` |

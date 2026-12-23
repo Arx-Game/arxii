@@ -965,7 +965,7 @@
 - `resolve_battle_beats(battle: 'Battle') -> 'None' - Resolve the one beat linked to a concluded battle (#3559).`
 - `run_battle_conclusion_hooks(battle: 'Battle') -> 'None' - Invoke every registered conclusion hook with ``battle``.`
 - `set_battle_side_posture(*, side: 'BattleSide', posture: 'str') -> 'BattleSide' - Set a battle side's tactical posture (#1711).`
-- `take_damage(vitals: 'CharacterVitals', amount: 'int') -> 'DamageTaken' - Lower a character's health by a blow of ``amount``; every source of damage calls this.`
+- `take_damage(vitals: 'CharacterVitals', amount: 'int', *, source_character: 'ObjectDB | None' = None) -> 'DamageTaken' - Lower a character's health by a blow of ``amount``; every source of damage calls this.`
 
 
 ## world.beta_reset
@@ -3107,7 +3107,7 @@
 - `add_participant(encounter: 'CombatEncounter', character_sheet: 'CharacterSheet', *, covenant_role: 'CovenantRole | None' = None) -> 'CombatParticipant' - Create a CombatParticipant linking a PC to an encounter.`
 - `advance_opponent(opponent: 'CombatOpponent', move_row: 'CombatOpponentMove | None', attack_rows: 'list[CombatOpponentAction] | None' = None, *, on_hop: 'HopHook | None' = None, profile: 'MovementProfile | None' = None) -> 'Position | None' - Run an opponent's ADVANCE plan in its resolution slot; returns where it moved, or None.`
 - `apply_damage_to_opponent(opponent: 'CombatOpponent', raw_damage: 'int', *, probes: 'bool' = True, bypass_pre_apply: 'bool' = False, damage_type: 'DamageType | None' = None, source_sheet: 'CharacterSheet | None' = None, skip_guardian_shield: 'bool' = False, execute_missing_health_multiplier: 'Decimal' = Decimal('0'), skip_condition_interactions: 'bool' = False, flat: 'bool' = False, bypass_wards: 'bool' = False, ignores_toughness: 'bool' = False, mitigation_ratio: 'Decimal' = Decimal('1')) -> 'OpponentDamageResult' - Apply damage to an NPC opponent that has already met its toughness.`
-- `apply_damage_to_participant(participant: 'CombatParticipant', damage: 'int', *, force_death: 'bool' = False, resistance_shift: 'int' = 0, bypass_pre_apply: 'bool' = False, damage_type: 'DamageType | None' = None, source: 'object | None' = None, source_sheet: 'CharacterSheet | None' = None, on_hit_pool: 'ConsequencePool | None' = None, delivery: 'str' = StrikeDelivery.MELEE, is_area: 'bool' = False, execute_missing_health_multiplier: 'Decimal' = Decimal('0'), flat: 'bool' = False, mitigation_ratio: 'Decimal' = Decimal('1')) -> 'ParticipantDamageResult' - Apply damage to a PC via their CharacterVitals.`
+- `apply_damage_to_participant(participant: 'CombatParticipant', damage: 'int', *, force_death: 'bool' = False, resistance_shift: 'int' = 0, bypass_pre_apply: 'bool' = False, damage_type: 'DamageType | None' = None, source: 'object | None' = None, source_sheet: 'CharacterSheet | None' = None, on_hit_pool: 'ConsequencePool | None' = None, delivery: 'str' = StrikeDelivery.MELEE, is_area: 'bool' = False, execute_missing_health_multiplier: 'Decimal' = Decimal('0'), flat: 'bool' = False, mitigation_ratio: 'Decimal' = Decimal('1'), source_character: 'ObjectDB | None' = None) -> 'ParticipantDamageResult' - Apply damage to a PC via their CharacterVitals.`
 - `apply_interpose_outcome(pre_payload: 'DamagePreApplyPayload', result: 'ChallengeResolutionResult', *, interposer_sheet: 'CharacterSheet | None' = None) -> 'None' - Map a graded interpose resolution onto *pre_payload*.`
 - `apply_position_cover(character: 'Character', damage: 'int', damage_type: 'DamageType | None') -> 'int' - Subtract attack-cover from damage.`
 - `apply_rampart_interception(character_or_opponent: 'Character', damage: 'int', damage_type: 'DamageType | None', *, attacker_ref: 'object | None', delivery: 'str' = StrikeDelivery.MELEE, is_area: 'bool' = False) -> 'int' - Intercept a strike against a rampart-covered position (#2209).`
@@ -4747,7 +4747,7 @@
 - `scale_by_percent(base: 'int', percent: 'int', *, floor: 'int' = 0) -> 'int' - ``base`` scaled by ``100 + percent`` percent, whole units, never below ``floor``.`
 - `should_check_collapse(character_sheet: 'CharacterSheet', category: 'str', effort_level: 'str') -> 'bool' - Return True if a collapse check is needed.`
 - `social_presence_percent(character_sheet: 'CharacterSheet') -> 'int' - The percent on social fatigue cost from who else is present (#5381).`
-- `take_damage(vitals: 'CharacterVitals', amount: 'int') -> 'DamageTaken' - Lower a character's health by a blow of ``amount``; every source of damage calls this.`
+- `take_damage(vitals: 'CharacterVitals', amount: 'int', *, source_character: 'ObjectDB | None' = None) -> 'DamageTaken' - Lower a character's health by a blow of ``amount``; every source of damage calls this.`
 - `tick_fatigue_collapse_for_targets(targets: 'Iterable[ObjectDB]') -> 'None' - Evaluate non-cast over-capacity fatigue collapse for each target.`
 - `whole_stat_points(value: int) -> int - How many whole stat points a stored stat value holds (``value // 10``).`
 - `wipe_fatigue(character_sheet: 'CharacterSheet') -> 'dict[str, int]' - Wipe the character's fatigue: what Sleep and Rest do (#5381, rulings 57 and 60).`
@@ -13178,7 +13178,7 @@
 - `roll_death_check(character_sheet: 'CharacterSheet', *, difficulty_level: 'int | None', health_pct: 'float | None' = None, extra_modifiers: 'int' = 0) -> 'CheckResult' - Roll the one death check every outcome that can lose a character goes through (#5424).`
 - `spend_condition_use(instance: world.conditions.models.ConditionInstance, *, narration: world.conditions.constants.SpendNarration = SpendNarration.FULL) -> bool - End a once-only (``UNTIL_USED``) condition because it was just used (#4584).`
 - `spend_contributing_conditions(breakdown: world.checks.types.ModifierBreakdown) -> None - Spend every once-only condition whose nonzero term helped a real roll (#4584).`
-- `take_damage(vitals: 'CharacterVitals', amount: 'int') -> 'DamageTaken' - Lower a character's health by a blow of ``amount``; every source of damage calls this.`
+- `take_damage(vitals: 'CharacterVitals', amount: 'int', *, source_character: 'ObjectDB | None' = None) -> 'DamageTaken' - Lower a character's health by a blow of ``amount``; every source of damage calls this.`
 - `tick_round_for_targets(targets: 'Iterable[ObjectDB]', *, timing: "Literal['start', 'end']" = 'end', spared: 'frozenset[int]' = frozenset(), peril_held: 'frozenset[int]' = frozenset()) -> 'None' - Apply one round's worth of per-target effects for a set of targets.`
 - `unconscious_instance(character_sheet: 'CharacterSheet | None') -> 'ConditionInstance | None' - Return the character's active Unconscious ConditionInstance, if any.`
 

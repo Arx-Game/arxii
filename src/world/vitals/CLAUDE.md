@@ -57,8 +57,9 @@ Core survivability pipeline:
   False.
 - `derive_character_status(sheet) -> str` — compute dead/dying/incapacitated/alive label at read
   time; never a persisted field.
-- `take_damage(vitals, amount) -> DamageTaken` (`health.py`, #5664, ADR-5664) — the one way damage
-  lowers a character's health. Never write `vitals.health` for a blow: this is where the
+- `take_damage(vitals, amount, *, source_character=None) -> DamageTaken` (`health.py`, #5664,
+  ADR-5664) — the one way damage lowers a character's health. Pass it the same `source_character`
+  as the pipeline below: harm another player's character caused takes no anima. Never write `vitals.health` for a blow: this is where the
   character's anima blocks damage past 0. `dealt` is the whole blow; `got_through` is what took
   health below 0.
 - `process_damage_consequences(character_sheet, damage, ...)` — full survivability pipeline for a
@@ -104,9 +105,9 @@ Every point of fight damage lands in a wound a heal can partly mend; a heal name
 - `record_minor_damage(sheet, amount) -> Wound | None` adds the damage of a hit below the major-wound
   threshold to the character's minor wound for the fight's current round (made on first damage). It does
   nothing outside a fight, for `amount <= 0` and for a body with no sheet. Callers: the below-threshold
-  branch of `_process_wound_tier` (`process_damage_consequences`: NPC blows, traps, falls, battles,
-  technique damage), the condition damage tick (one call per target with the tick's total) and reflected
-  damage (`_bounce_to_attacker`, which never runs the wound tier). A hit at or past the threshold is a
+  branch of `_process_wound_tier` (`process_damage_consequences`: NPC blows, reflected blows, traps,
+  falls, battles, technique damage) and the condition damage tick (one call per target with the tick's
+  total). A hit at or past the threshold is a
   major `Wound` of its own (`_record_major_wound` in `services.py`), made whether or not its check applied
   a condition.
 - **The healable share** (`wound_share`, `healable_left`): `NEVER_TO_FULL_FRACTION` (0.75) less
