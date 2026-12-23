@@ -42,13 +42,11 @@ def _after_the_hit(character_sheet: CharacterSheet) -> tuple[str, bool]:
     """What the dreamer reads after the lethal hit, and whether it collapsed them."""
     from world.vitals.constants import DERIVED_STATUS_DEAD, DERIVED_STATUS_DYING  # noqa: PLC0415
     from world.vitals.services import (  # noqa: PLC0415
-        derive_status_for_a_page,
+        derive_character_status,
         unconscious_instance,
     )
 
-    # The page read: a sleeper who is also knocked out can be past the check ladder's top
-    # row, which must not stop the dream from answering.
-    status = derive_status_for_a_page(character_sheet, source="dream peril")
+    status = derive_character_status(character_sheet)
     if status == DERIVED_STATUS_DEAD:
         return "Your body fails. The dream takes you forever.", True
     if status == DERIVED_STATUS_DYING:

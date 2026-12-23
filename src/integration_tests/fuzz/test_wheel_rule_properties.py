@@ -7,11 +7,16 @@ The rule, from the issue:
     ticked "Spin the wheel", or when the roll is a social action and the roller is not in an
     unfinished fight.
 
+It also spins when the outcome that was drawn is ticked "Spin the wheel" (#5664): a botched
+roll in a pool with no botch outcome draws one of its failure outcomes, whose level is not
+the one that came up.
+
 A standoff, the stretch before round one while a group is still undecided, is not a fight.
 
 The property is generated over pools of outcomes with either tick on any success level, the
-success level that came up (or none), whether the roll is a social action, and where the
-roller stands: out of any fight, in one, in a standoff, or done with one. The fights and the
+success level that came up (or none), which outcome was drawn (or none), whether the roll is a
+social action, and where the roller stands: out of any fight, in one, in a standoff, or done
+with one. The fights and the
 people in them live once in ``setUpTestData`` (a Hypothesis test's own ``setUp`` runs
 outside any transaction, so it would leak rows between examples). The outcome rows are
 never saved.
@@ -56,6 +61,8 @@ pools = st.lists(
 )
 landings = st.one_of(st.none(), st.sampled_from(OUTCOME_NAMES))
 standings = st.sampled_from(OUT_OF_A_FIGHT + IN_A_FIGHT)
+#: Which outcome of the pool was drawn, counted round the pool; None for no draw.
+draws = st.one_of(st.none(), st.integers(min_value=0, max_value=4))
 
 
 class TheWheelSpinsByOneRule(HypothesisTestCase):
@@ -111,28 +118,35 @@ class TheWheelSpinsByOneRule(HypothesisTestCase):
             for index, (level, can_kill, spin) in enumerate(pool)
         ]
 
-    @given(pools, landings, st.booleans(), standings)
+    @given(pools, landings, st.booleans(), standings, draws)
     # A result that can kill, on a level that did not come up, in a fight.
-    @example([("Critical Failure", True, False)], "Success", False, "in a fight's round")
+    @example([("Critical Failure", True, False)], "Success", False, "in a fight's round", None)
     # The tick on the level that came up, and the same tick on another level.
-    @example([("Success", False, True)], "Success", False, "in a fight's round")
-    @example([("Failure", False, True)], "Success", False, "never in one")
+    @example([("Success", False, True)], "Success", False, "in a fight's round", None)
+    @example([("Failure", False, True)], "Success", False, "never in one", None)
     # A social action out of a fight, in a standoff and in a fight.
-    @example([], "Success", True, "never in one")
-    @example([], "Success", True, "in a standoff")
-    @example([], "Success", True, "in a fight's round")
-    @example([("Success", False, False)], "Success", False, "never in one")
+    @example([], "Success", True, "never in one", None)
+    @example([], "Success", True, "in a standoff", None)
+    @example([], "Success", True, "in a fight's round", None)
+    @example([("Success", False, False)], "Success", False, "never in one", None)
+    # A botch that drew the pool's ticked failure outcome, having none of its own.
+    @example([("Failure", False, True)], "Critical Failure", False, "in a fight's round", 0)
     @settings(max_examples=150, deadline=None)
-    def test_the_wheel_spins_only_for_a_kill_a_ticked_level_or_a_social_action_out_of_a_fight(
+    def test_the_wheel_spins_only_for_a_kill_a_tick_or_a_social_action_out_of_a_fight(
         self,
         pool: list[tuple[str, bool, bool]],
         landed: str | None,
         is_social_action: bool,
         standing: str,
+        drawn: int | None,
     ) -> None:
-        """It spins when any outcome can kill, when the level that came up has an outcome ticked "Spin the wheel", or for a social action by someone not in an unfinished fight (call 32)."""  # noqa: E501 - the rule is stated on one line
+        """It spins when any outcome can kill, when the level that came up has an outcome ticked "Spin the wheel", when the drawn outcome is ticked (#5664), or for a social action by someone not in an unfinished fight (call 32)."""  # noqa: E501 - the rule is stated on one line
+        weighted = self._weighted(pool)
+        drawn_index = None if drawn is None or not pool else drawn % len(pool)
+
         spins = should_spin(
-            rows=self._weighted(pool),
+            rows=weighted,
+            selected=None if drawn_index is None else weighted[drawn_index],
             landed_outcome=None if landed is None else self.levels[landed],
             is_social_action=is_social_action,
             roller_sheet=self.rollers[standing],
@@ -141,4 +155,7 @@ class TheWheelSpinsByOneRule(HypothesisTestCase):
         can_kill = any(row_can_kill for _level, row_can_kill, _spin in pool)
         ticked_where_it_landed = any(spin and level == landed for level, _kill, spin in pool)
         social_out_of_a_fight = is_social_action and standing in OUT_OF_A_FIGHT
-        self.assertEqual(spins, can_kill or ticked_where_it_landed or social_out_of_a_fight)
+        ticked_draw = drawn_index is not None and pool[drawn_index][2]
+        self.assertEqual(
+            spins, can_kill or ticked_where_it_landed or ticked_draw or social_out_of_a_fight
+        )

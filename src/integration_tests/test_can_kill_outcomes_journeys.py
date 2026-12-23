@@ -52,6 +52,7 @@ from world.conditions.services import apply_condition
 from world.dreams.conditions import ensure_dream_conditions
 from world.dreams.peril import get_dream_peril_config, resolve_dream_peril_collapse
 from world.fatigue.services import resolve_fatigue_collapse
+from world.fatigue.types import FatigueCollapseResult
 from world.magic.models import CharacterAnima
 from world.mechanics.models import ChallengeInstance, CharacterChallengeRecord
 from world.missions.constants import OptionKind, OptionSource
@@ -64,7 +65,7 @@ from world.missions.factories import (
 from world.missions.services.run import staff_assign_mission
 from world.room_features.factories import TrapFactory
 from world.traits.models import CheckOutcome
-from world.vitals.constants import SLEEPING_CONDITION_NAME
+from world.vitals.constants import DERIVED_STATUS_INCAPACITATED, SLEEPING_CONDITION_NAME
 from world.vitals.factories import (
     create_dream_peril_pool,
     ensure_surrounded_content,
@@ -72,7 +73,7 @@ from world.vitals.factories import (
 )
 from world.vitals.models import CharacterVitals
 from world.vitals.peril_designations import bleed_out_condition_id
-from world.vitals.services import is_dead, tick_round_for_targets
+from world.vitals.services import can_act, is_dead, tick_round_for_targets
 
 #: The damage an unticked result deals in these journeys.
 ROCKS = 50
@@ -429,8 +430,8 @@ class ADreamsPeril(JourneyCase):
         self.assertIn("Critical Failure", result.message)
         self.assertIn("The dream wounds your body. You are dying.", result.message)
 
-    def test_a_dreamer_the_hit_knocks_out_has_collapsed(self) -> None:
-        """Her death check passes and her knockout check fails."""
+    def knocked_out_in_her_sleep(self) -> FatigueCollapseResult:
+        """Ysmay sleeps, the dream hits her, her death check passes and her knockout fails."""
         connect(self, self.ysmay)
         apply_condition(self.ysmay, ConditionTemplate.objects.get(name=SLEEPING_CONDITION_NAME))
         grant_dreamside_opening(self.ysmay)
@@ -439,11 +440,25 @@ class ADreamsPeril(JourneyCase):
 
         # Endurance against fatigue, the dream resist, the wound, the death check, the knockout.
         with force_check_outcome(failure, failure, failure, success, failure):
-            result = resolve_fatigue_collapse(self.ysmay.sheet_data, ActionCategory.MENTAL)
+            return resolve_fatigue_collapse(self.ysmay.sheet_data, ActionCategory.MENTAL)
+
+    def test_a_dreamer_the_hit_knocks_out_has_collapsed(self) -> None:
+        result = self.knocked_out_in_her_sleep()
 
         self.assertIn("The dream wounds your body. You are unconscious.", result.message)
         self.assertTrue(result.collapsed)
         self.assertFalse(result.powered_through)
+
+    def test_the_game_goes_on_for_a_sleeper_who_is_also_knocked_out(self) -> None:
+        """Both awareness penalties together are more than the check ladder's top row."""
+        self.knocked_out_in_her_sleep()
+
+        self.assertFalse(can_act(self.ysmay.sheet_data))
+        self.assertIn(
+            f"Condition: {DERIVED_STATUS_INCAPACITATED}",
+            self.telnet(self.ysmay, "sheet/status"),
+        )
+        tick_round_for_targets([self.ysmay])
 
     def test_a_dreamer_whose_player_is_away_takes_no_hit(self) -> None:
         with every_roll_fails():

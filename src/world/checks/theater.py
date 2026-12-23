@@ -101,19 +101,25 @@ def should_spin(
     *,
     rows: Sequence[WeightedConsequence],
     landed_outcome: CheckOutcome | None,
+    selected: WeightedConsequence | Consequence | None = None,
     is_social_action: bool = False,
     roller_sheet: CharacterSheet | None = None,
 ) -> bool:
     """Whether the wheel spins for a roll that landed on ``landed_outcome``.
 
     It spins when any row can kill, when a row at the landed outcome is ticked
-    ``theater``, or when a social action is rolled by someone who is not in a fight. A
-    standoff (``is_in_standoff``: round zero with a live group) is not a fight.
+    ``theater``, when the drawn row (``selected``) is ticked ``theater``, or when a social
+    action is rolled by someone who is not in a fight. The drawn row can sit on another
+    level: a botch the pool has no row for draws a failure row (#5664). A standoff
+    (``is_in_standoff``: round zero with a live group) is not a fight.
     """
     from world.combat.services.encounter.participant import fighting_seat  # noqa: PLC0415
     from world.standoffs.services.state import is_in_standoff  # noqa: PLC0415
 
     if any(row.character_loss for row in rows):
+        return True
+    drawn, _index = _landed_row(rows, selected)
+    if drawn is not None and drawn.consequence.theater:
         return True
     if landed_outcome is not None:
         # A tier above Critical Success with no row of its own draws among a lower tier's
@@ -410,6 +416,7 @@ def deliver_wheel(  # noqa: PLR0913 - the wheel's sources are explicit keywords
         if not should_spin(
             rows=rows,
             landed_outcome=landed_outcome,
+            selected=selected,
             is_social_action=is_social_action,
             roller_sheet=sheet,
         ):

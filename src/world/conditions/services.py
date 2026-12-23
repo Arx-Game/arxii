@@ -40,7 +40,12 @@ from world.achievements.constants import ConditionEventType
 from world.checks.constants import ModifierLane, ModifierSourceKind
 from world.checks.levels import levels_to_points, points_to_level, value_at_level
 from world.checks.models import CheckType
-from world.checks.modifier_values import ValueTable, load_taper_rules, load_value_table
+from world.checks.modifier_values import (
+    ValueTable,
+    load_baselines,
+    load_taper_rules,
+    load_value_table,
+)
 from world.checks.services import (
     compute_obstacle_rating,
     difficulty_points,
@@ -3288,10 +3293,20 @@ def capability_points_for_tenths(tenths: int) -> int:
     level's value. 0 reads 0 without touching the table. Where an effect has to meet a
     quantity already in check points (the availability oracle's item and modifier sources),
     this is the one conversion.
+
+    A penalty bigger than the CHECK lane's top row counts as the top row (#5664): two
+    conditions' penalties may add past the table, and a capability floors at 0, so more
+    would change nothing. A bonus past the top row raises ``ModifierConfigError``, as does a
+    table with no rows.
     """
     if tenths == 0:
         return 0
-    magnitude = capability_value_at_level(Decimal(abs(tenths)) / TENTHS_PER_LEVEL)
+    level = Decimal(abs(tenths)) / TENTHS_PER_LEVEL
+    if tenths < 0:
+        authored = load_baselines(ModifierLane.CHECK).levels
+        if authored:
+            level = min(level, Decimal(authored[-1]))
+    magnitude = capability_value_at_level(level)
     return magnitude if tenths > 0 else -magnitude
 
 
