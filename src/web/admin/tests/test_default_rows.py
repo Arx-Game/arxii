@@ -35,6 +35,7 @@ SQLite fast tier these tests are meant to run on.
 
 from __future__ import annotations
 
+from datetime import timedelta
 from decimal import Decimal
 from unittest.mock import patch
 
@@ -200,10 +201,11 @@ from world.mechanics.models import (
     PropertyCategory,
     PropertyDurability,
 )
-from world.missions.models import MissionTheme
+from world.missions.models import MissionNode, MissionTemplate, MissionTheme
 from world.npc_services.models import (
     AnimaRitualOfferDetails,
     Functionary,
+    MissionOfferDetails,
     NPCRole,
     NPCServiceOffer,
 )
@@ -266,7 +268,7 @@ PANEL = "admin_ops_required_content"
 #: dropped by accident shows here. The fills are the columns the scenario leaves blank, the
 #: links are the feelings on the conditions it holds, and the changed values are the colors
 #: and affinity numbers it leaves as the game made them.
-ROWS_MADE = 598
+ROWS_MADE = 614
 COLUMNS_FILLED = 11
 LINKS_ADDED = 10
 VALUES_CHANGED = 9
@@ -326,6 +328,8 @@ def different_value(model: type[models.Model], column: str, value: object) -> ob
         return not value
     if isinstance(value, int | Decimal):
         return value + 1
+    if isinstance(value, timedelta):
+        return value + timedelta(days=1)
     if isinstance(value, str):
         return f"{value}*"[: field.max_length]
     if isinstance(value, dict):
@@ -595,6 +599,40 @@ class TheTeacherOfTheAnimaRitual(BeforeAnyPress):
 
         self.assertEqual(NPCServiceOffer.objects.get(kind="anima_ritual").role, orrin)
         self.assertFalse(NPCRole.objects.filter(name__startswith="PLACEHOLDER"))
+
+
+class TheFirstStepsMissions(BeforeAnyPress):
+    """Stub missions for a new character: home, the room, the Academy, then the ritual."""
+
+    GROUP = "First steps missions"
+    TEXT = "[PLACEHOLDER]"
+
+    def test_the_two_missions_are_stubs_and_the_second_waits_for_the_first(self) -> None:
+        self.press("Check outcomes", "Anima ritual teacher", self.GROUP)
+
+        first, second = MissionTemplate.objects.filter(name__startswith=self.TEXT).order_by("pk")
+        self.assertEqual(
+            list(first.nodes.order_by("pk").values_list("key", flat=True)),
+            ["go-home", "use-your-room", "go-to-the-academy"],
+        )
+        self.assertEqual(
+            second.availability_rule,
+            {"leaf": "has_completed_mission", "params": {"template_id": first.pk}},
+        )
+        written = [first.summary, first.epilogue, second.summary, second.epilogue]
+        for mission in (first, second):
+            written += mission.nodes.values_list("flavor_text", flat=True)
+        self.assertEqual(set(written), {self.TEXT})
+        offer = MissionOfferDetails.objects.get(mission_template=second).offer
+        self.assertEqual(offer.role, NPCServiceOffer.objects.get(kind="anima_ritual").role)
+
+    def test_the_first_mission_is_live_nowhere_until_staff_choose_its_rooms(self) -> None:
+        self.press("Check outcomes", "Anima ritual teacher", self.GROUP)
+
+        steps = MissionNode.objects.filter(template__nodes__key="go-home")
+        self.assertEqual(steps.count(), 3)
+        self.assertEqual({step.locations.count() for step in steps}, {0})
+        self.assertFalse(Beginnings.objects.exclude(prelude_mission=None).exists())
 
 
 class TheListedValuesOfRowsTheGameMade(BeforeAnyPress):

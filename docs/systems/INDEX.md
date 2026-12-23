@@ -3843,6 +3843,11 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
   otherwise calls `world.missions.services.run.staff_assign_mission()` verbatim (no new
   missions-app surface). Deliberately NOT best-effort — a misconfigured template raises and rolls
   back the whole finalization transaction (a content-authoring bug, not contention).
+- **First steps missions (stubs):** the default-rows button's group "First steps missions"
+  (`world/seeds/default_rows/first_steps_rows.py`) makes two missions whose every text is
+  `[PLACEHOLDER]`: home, using the room, the Academy; then learning an anima ritual, offered by
+  the ritual teacher to a character who finished the first. Nobody gets them until staff choose
+  the first one's rooms, set it as a Beginning's `prelude_mission` and place the teacher.
 - **Colors with a shade, a pattern or an Uncanny color (#5611, ADR-5611):** `DraftColoring`
   (one row per draft and color feature: the pick's exact shade, a pattern and the second
   color), written through `DraftColoringViewSet` (`/api/character-creation/draft-colorings/`)

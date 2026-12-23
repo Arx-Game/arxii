@@ -73,6 +73,8 @@ class Facts:
     damage_types: tuple[NamedRow, ...] = ()
     #: Whether some NPC role offers to teach the first anima ritual.
     has_ritual_teacher: bool = False
+    #: The id of that role, the oldest when there are several.
+    ritual_teacher_role: int | None = None
     #: The id of the check that holds the moon off. Which of its two names a database has
     #: depends on when it was made (#4802).
     moon_check: int | None = None
@@ -81,6 +83,12 @@ class Facts:
 def read_facts() -> Facts:
     """Read them, one query for each kind."""
     geared = set(CombatStyleGear.objects.values_list("style_id", flat=True))
+    ritual_teacher_role = (
+        NPCServiceOffer.objects.filter(kind=OfferKind.ANIMA_RITUAL)
+        .order_by("pk")
+        .values_list("role_id", flat=True)
+        .first()
+    )
     granted = PathGiftGrant.objects.values_list("gift__name", "gift__substance__name").distinct()
     return Facts(
         resonances=tuple(
@@ -127,7 +135,8 @@ def read_facts() -> Facts:
         damage_types=tuple(
             NamedRow(*row) for row in DamageType.objects.order_by("name").values_list("pk", "name")
         ),
-        has_ritual_teacher=NPCServiceOffer.objects.filter(kind=OfferKind.ANIMA_RITUAL).exists(),
+        has_ritual_teacher=ritual_teacher_role is not None,
+        ritual_teacher_role=ritual_teacher_role,
         moon_check=CheckType.objects.filter(
             name__in=(LEGACY_MOON_CONTROL_CHECK_NAME, MOON_CONTROL_CHECK_NAME)
         )
