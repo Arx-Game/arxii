@@ -18,7 +18,7 @@ the hit roll and then the impact roll (kind ``DAMAGE``).
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from functools import partial
 from typing import TYPE_CHECKING
 
@@ -970,18 +970,14 @@ def _strike_level_context(
     from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
     from world.mechanics.level_terms import LevelTermContext  # noqa: PLC0415
 
-    context = LevelTermContext(
+    cast = None if enchantment is None else enchantment.resolver
+    return LevelTermContext(
         encounter=participant.encounter,
         pull_use=strike_pull_use(participant, check_type=check_type),
         situation_ctx=CombatRoundContext(participant),
-    )
-    if enchantment is None:
-        return context
-    return replace(
-        context,
-        cast_resonance=enchantment.resolver.cast_resonance,
-        pulled_threads=enchantment.resolver.pulled_threads(),
-        power_ledger=enchantment.power_ledger,
+        cast_resonance=None if cast is None else cast.cast_resonance,
+        pulled_threads=() if cast is None else cast.pulled_threads(),
+        power_ledger=None if enchantment is None else enchantment.power_ledger,
     )
 
 
