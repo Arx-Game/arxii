@@ -313,6 +313,11 @@ item back on).
 | `ConditionInstance` | Active condition on a target | `target` (FK to ObjectDB), `condition`, `current_stage`, `stacks`, `severity`, `applied_at`, `expires_at`, `rounds_remaining`, `stage_rounds_remaining`, `cast_success_level` (#5403: how well the cast that applied it succeeded; empty when no cast applied it; stamped on apply and on a later cast through `bulk_apply_conditions(..., cast_applied=)`), `rounds_held` (rounds counted at a round end for a condition with a resonance effect row), `source_character` (FK to ObjectDB, a keeper per #4217: the body that applied it, and an ephemeral combat mook has no sheet yet is a real, death-permitting source), `source_technique`, `source_item` (#5074: nullable FK → `items.ItemInstance`, `SET_NULL`: the worn item that gave this condition; set only by `reconcile_worn_conditions`, which touches only conditions gear owns; the serializer shows the item's name to the bearer only), `source_vow` (#2643: nullable FK → `covenants.CovenantRole`, `SET_NULL`: the applier's engaged-vow anchor at apply time; drives vow-keyed diminishing returns on the bounded team-damage-percent lane, see `docs/systems/magic.md`), `place_room` / `place_scene` (#3771: nullable FKs to the room that laid a place condition or Fortified condition and the scene running then; set only by `magic.services.place_conditions`, which removes such a condition when its bearer leaves; never shown to players), `source_description` (#3554: rendered to the bearer in `ConditionDetailModal` and to every viewer of a visible condition in the `ConditionBadge` tooltip; `gm_apply_condition` broadcasts a GM's note as a Narrator OUTCOME line, target-only when the template is not `is_visible_to_others`; the WebSocket payload goes to the room, or to the target alone when hidden or when the GM has no location, and the text send is the telnet companion; a sheetless target is named by its key and a hidden condition on one records nothing), `is_suppressed`, `suppressed_until`, `awaiting_consent` (#5347: a behaviour-changing condition a cast landed on another player character, from the technique itself, the caster's signature or a vow perk, held, suppressed, until its bearer answers `nudge accept` or `nudge decline`; a decline removes only a held row; the cast never waits for it; `world/conditions/consent.py`, ADR-5347-C), `resolved_at`, `abandoned_since_round` (#1479: round at which a downed bearer's acute peril was held/abandoned; cleared when a hostile party drives again), `last_settled_tick_at` (#4120: set when a ROUNDS row is settled, advanced by `settled_effects_tick`), `lapse_warned_at` (#4120: once-only fading warning stamp), `pending_rally_bonus` (a rally's bonus to the next break-free, consumed on use), `rallied` (#4887: an ally's rally landed on this instance; kept for its life, and an Audere talked-down self held by this condition may change back once it is set. Its one writer is `world.conditions.services.record_rally_landed(instance)`, called by both the conditions `rally` action and the combat Rally maneuver (`world.combat.services.declarations.rally`) on success; both aim through `rally_target_instance(target)`, the worst breakable condition the target is aware of), `modifier_level` / `modifier_size` (#4594: nullable; stamped by a cast from a sized `TechniqueAppliedCondition` through `BulkConditionApplication`; with both set, the instance's check modifiers read the value table, see "Sized check modifiers" below), `modifier_vow_level` / `modifier_vow_tenths` (#4747: nullable; the caster's vow thread rung (`thread_rung`, whole steps of 10 thread levels, #5091) and her matching specialty's share in tenths, stamped at cast when her engaged vow specializes in the technique's function; each sized modifier adds one size step at that level times tenths / 10, untapered; null or 0 tenths means no step) |
 | `HazardResponseState` | Player-response tracking for an environmental-hazard condition (#2846, ADR-0179) | `condition_instance` (O2O, CASCADE — lifecycle rides the instance), `prompted_at`, `last_health_snapshot`, `damage_observations`, `responded_at`, `endured_until`. Service layer: `world.conditions.hazard_prompt` — `ensure_hazard_prompt` (prompt once: `hazard_prompt` websocket message + telnet text), `observe_hazard` (count sweep-observed health drops; fire the per-hazard `flee` callback after the configured unanswered count — never the first), `mark_endured`/`mark_responded`. Hazard-generic: sunlight supplies its refuge logic from `world.species.sun_refuge`; player answers are the `hazard_endure`/`hazard_retreat` actions. |
 
+**A source is named by face (#5403).** `ConditionInstance.source_persona` records the face the
+source wore when the condition was laid. `control_loss.condition_source_name` is the name players
+read, and the allegiance, won-over and reactive lines use it. A row with no recorded face reads the
+face worn now.
+
 ---
 
 ## Key Methods
@@ -1086,6 +1091,20 @@ The web discovery endpoint `GET /api/conditions/treatments/?target_persona_id=N`
 returns a `TreatmentCandidateResponse` envelope (`candidates` + `scene_id`).
 Telnet uses the same query to prompt the helper.
 
+### Wounds and one try per healer
+
+A treatment can also mend health (`mend_on_crit`, `mend_on_success`, `mend_on_partial`). The mend
+goes through `world.vitals.services.mend_wound`, which caps it (see [vitals.md](vitals.md)), so
+`TreatmentAttempt.health_mended` can be less than the template's value. A place condition mends
+nothing this way: any positive reduction moves it one level.
+
+`TreatmentTemplate.once_per_wound_per_helper` makes the one-try rule per healer and wound, for
+ever, instead of per scene. With no wound named, the guard is on the condition instance.
+
+`is_magical_treatment` is the one test for magical treatment versus mundane first aid: a
+technique drives it, or the template costs resonance or anima, or it requires a bond. The
+Magical treatment skills and the mend share of the `treat` path both read it.
+
 ### Consent flow
 
 Treatment targets another PC and therefore flows through
@@ -1179,6 +1198,23 @@ A category with `conceals_from_perception` hides *who*, never *that* (ADR-0228, 
   list belongs to the instance, so a concealment that ends takes it with it.
 - **No session is no exception.** A concealed character with no session (an NPC) is left out
   of `room_state.objects` and of the telnet "You see:" line too.
+
+**What concealment hides, verb by verb.** `can_perceive(actor, target)` is co-location plus
+`passes_concealment_check`: the actor must have detected every concealing instance on the target.
+
+- The room contents payload and the telnet "You see:" list leave a concealed, undetected
+  character out entirely (name, id and avatar).
+- A typed-name search does too (`ObjectParent.get_search_result`), so every verb that resolves a
+  name answers "Could not find", the same as for an unknown name, never a numbered list naming
+  the hider. Looking at them by name gives that answer too. Global and `#dbref` searches,
+  searches for rooms or things, and searches by staff or a GM acting as one are not filtered.
+- A successful Search re-sends `room_state` to the detecting character, so the target appears at
+  once.
+- The global directories (`where`, `who`) use `is_concealed`, with no per-observer detection: a
+  concealed character never appears, whoever asks.
+
+[ADR-0083](../adr/0083-concealment-ooc-observer-transparency.md) covers the separate guarantee that
+nobody observes a scene without the others knowing someone is there.
 
 ## Behavior-altering categories
 
@@ -1279,7 +1315,7 @@ Berserk of ADR-0183. Everything below is a `ConditionTemplate`-hung model in
     `active_compulsions_for(characters)` (the same for many, one compulsion query),
     `forbidden_rows_for(compulsions)`, `has_compulsion`, `compulsion_difficulty`,
     `compulsion_summary_for` (the payload the declare screen shows). Resolution lives in `world/combat/compulsion.py`
-    (see `docs/roadmap/combat.md` and the combat entry in `docs/systems/INDEX.md`).
+    (see `docs/roadmap/combat.md` and [combat.md](combat.md#losing-control)).
 - **Nothing is refused.** Any action stays declarable; anything other than what the
   compulsion wants rolls the resist check at the round lock. `reject_leave_if_berserk` and the
   revert refusal for a compulsion are gone: leaving and changing back roll
@@ -1476,6 +1512,23 @@ bearer's `look` at themselves, their own combat participant row and round summar
 detail rows, and the persona menu's Rally list. Staff and the encounter's GM still see it in combat.
 
 ---
+
+## Intoxication (#2852, ADR-0184)
+
+`intoxication_service.imbibe` is the one drink seam, fired by the `INTOXICATE` consequence effect.
+Food, drink and drug items use it, and drugs are further staged conditions on the same seam
+(`condition_template`).
+
+- Each dose applies the condition or raises its severity. Alcohol is `Intoxicated`, staged Tipsy,
+  Drunk, Sodden and Blackout, and it wears off on the in-character clock.
+- Once severity reaches the Blackout threshold, each further dose rolls physical endurance. The
+  difficulty rises with each point past the threshold. A failure drops the drinker Unconscious and
+  lays Hungover. A missing check type keeps the drinker up.
+- An intoxicant whose ladder never reaches that threshold can never drop anyone.
+- A dose names the giver as its source only when the intoxicant can end in death (#5664).
+- Hungover carries a willpower penalty, which the loss-of-control impairment checks read.
+
+`intoxication_content.ensure_intoxication_content` seeds the rows.
 
 ## Designated conditions (#4739) [BUILT & WIRED]
 
