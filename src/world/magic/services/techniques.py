@@ -615,8 +615,13 @@ def _derive_power(  # noqa: PLR0913 — internal helper, one kwarg per orthogona
     pulled_threads: Sequence[Thread] = (),
     cast_edge: CastEdge | None = None,
     announce: bool = True,
+    base_level_points: int = 0,
 ) -> PowerLedger:
     """Derive effective power as an ordered ledger. NEVER stored — recomputed each cast.
+
+    ``base_level_points`` (#5671): the part of ``channeled_intensity`` that raises the cast's
+    damage and healing levels (``PowerLedgerEntry.level_points``). The rest of it is the
+    technique's own intensity and the fight's, which those levels count by themselves.
 
     ``substance_lines`` (#5125): ``(label, power)`` per Primum source her gift's substance
     draws on, after any conjuring this cast makes, one ENVIRONMENT line each ("Surroundings:
@@ -688,6 +693,7 @@ def _derive_power(  # noqa: PLR0913 — internal helper, one kwarg per orthogona
     (anima/mishap/Soulfray) is untouched by construction.
     """
     from world.magic.services.power_terms import (  # noqa: PLC0415
+        PROVIDERS_COUNTED_IN_LEVELS,
         PowerTermContext,
         affinity_edge_lines,
         get_power_term_providers,
@@ -703,7 +709,11 @@ def _derive_power(  # noqa: PLR0913 — internal helper, one kwarg per orthogona
         technique=technique, character=character, cast_resonance=cast_resonance
     )
 
-    builder = PowerLedgerBuilder(base=channeled_intensity, base_label="channeled intensity")
+    builder = PowerLedgerBuilder(
+        base=channeled_intensity,
+        base_level_points=base_level_points,
+        resonance_worth_percent=resonance_worth_percent,
+    )
 
     # --- MULTIPLIER stage (applies to base only; single aggregate call) ---
     if multiplier_target is not None or team_lane_target is not None:
@@ -736,7 +746,12 @@ def _derive_power(  # noqa: PLR0913 — internal helper, one kwarg per orthogona
         announce=announce,
     )
     for provider in get_power_term_providers():
-        builder.add(PowerStage.TERM, _power_term_label(provider), provider(ctx))
+        builder.add(
+            PowerStage.TERM,
+            _power_term_label(provider),
+            provider(ctx),
+            raises_level=provider not in PROVIDERS_COUNTED_IN_LEVELS,
+        )
     # An edge is an additive term too (ADR-0158), itemised per part so the caster reads which
     # part earned it.
     for line in affinity_edge_lines(ctx):
@@ -856,6 +871,7 @@ def _caster_stream_stats(
 
     return RuntimeTechniqueStats(
         intensity=runtime_intensity,
+        identity_intensity=identity_intensity,
         # Floored at 0 (#4738): control surrendered to Fury, round after round, can push the
         # engagement's control_modifier far down, and a negative figure would raise the
         # anima cost without limit. The old per-cast Fury penalty floored the same way.
@@ -2177,6 +2193,18 @@ def _environment_lines(substance_plan: SubstancePlan | None) -> list[tuple[str, 
     return [(source.label, power) for source, power in source_power_lines(substance_plan)]
 
 
+def _base_level_points(
+    stats: RuntimeTechniqueStats, *, power_intensity_bonus: int, strain_power_bonus: int
+) -> int:
+    """The points of a cast's starting power that raise its damage and healing levels (#5671).
+
+    Her identity modifiers, her thread perks with a boss's open window
+    (``power_intensity_bonus``), and what burned resonance adds outside a fight. A fight's burn
+    is left out by the caller: ``burn_level_terms_for_round`` counts it.
+    """
+    return stats.identity_intensity + max(power_intensity_bonus, 0) + strain_power_bonus
+
+
 def _prepare_technique_cast(  # noqa: PLR0913
     *,
     character,
@@ -2220,6 +2248,11 @@ def _prepare_technique_cast(  # noqa: PLR0913
         resonance_worth_percent=resonance_worth_percent,
         pulled_threads=pulled_threads,
         cast_edge=cast_edge,
+        base_level_points=_base_level_points(
+            stats,
+            power_intensity_bonus=power_intensity_bonus,
+            strain_power_bonus=0 if combat_burn_for else strain_power_bonus,
+        ),
     )
     pre_payload = TechniquePreCastPayload(
         caster=character,

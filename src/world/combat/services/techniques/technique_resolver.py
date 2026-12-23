@@ -101,7 +101,7 @@ if TYPE_CHECKING:
     from world.covenants.style_fit import StyleFit
     from world.covenants.types import FiredVowEffect
     from world.items.models import ItemInstance
-    from world.magic.models import Resonance, Technique
+    from world.magic.models import Resonance, Technique, Thread
     from world.magic.models.techniques import AbstractDamageProfile
     from world.magic.services.healing import CastRoll
     from world.magic.types.power_ledger import PowerLedger
@@ -754,22 +754,28 @@ class CombatTechniqueResolver:
         primary = self.action.focused_opponent_target
         return [primary] if primary is not None else []
 
-    def _level_context(self) -> LevelTermContext:
+    def pulled_threads(self) -> tuple[Thread, ...]:
+        """The threads the caster pulled this round, each once."""
+        pulls = self.participant.character_sheet.character.combat_pulls.active_for_encounter(
+            self.participant.encounter
+        )
+        threads = {thread.pk: thread for pull in pulls for thread in pull.threads.all()}
+        return tuple(threads.values())
+
+    def _level_context(self, ledger: PowerLedger | None) -> LevelTermContext:
         """What this cast's boost terms are read in (#5424): its technique, resonance, its
-        own check, the threads it pulled this round and whether it is a Charge."""
+        own check, the threads it pulled this round, whether it is a Charge, and ``ledger``,
+        everything else that made it stronger (#5671)."""
         from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
         from world.magic.types.magic_skills import CastCheck  # noqa: PLC0415
 
         participant = self.participant
-        pulls = participant.character_sheet.character.combat_pulls.active_for_encounter(
-            participant.encounter
-        )
-        threads = {thread.pk: thread for pull in pulls for thread in pull.threads.all()}
         return LevelTermContext(
             encounter=participant.encounter,
             technique=self.action.focused_action,
             cast_resonance=self.cast_resonance,
-            pulled_threads=tuple(threads.values()),
+            pulled_threads=self.pulled_threads(),
+            power_ledger=ledger,
             situation_ctx=CombatRoundContext(participant),
             cast_check=CastCheck(
                 check_type=self.offense_check_type, extra_traits=self.offense_extra_traits
@@ -780,7 +786,9 @@ class CombatTechniqueResolver:
             ),
         )
 
-    def damage_gatherer(self, *, inputs: OffenseInputs | None) -> DamageGatherer:
+    def damage_gatherer(
+        self, *, inputs: OffenseInputs | None, ledger: PowerLedger | None
+    ) -> DamageGatherer:
         """The cast's shared damage sources, worked out once for all its parts and targets.
 
         ``inputs`` carries the attack roll's stat and skill terms (the style's skill
@@ -790,7 +798,7 @@ class CombatTechniqueResolver:
         """
         return DamageGatherer.build(
             self.participant.character_sheet,
-            self._level_context(),
+            self._level_context(ledger),
             check_type=self.offense_check_type,
             stat_override=inputs.stat_override if inputs is not None else None,
             extra_traits=inputs.offense_traits if inputs is not None else self.offense_extra_traits,
@@ -1138,12 +1146,13 @@ class CombatTechniqueResolver:
             *perk_damage_profiles(attacker, technique),
         ]
 
-    def _apply_damage(
+    def _apply_damage(  # noqa: PLR0913 - the cast's rolls, targets, parts and power lines
         self,
         *,
         attacks: dict[int, CheckResult],
         targets: list[CombatOpponent],
         inputs: OffenseInputs,
+        ledger: PowerLedger | None,
         profiles: list[tuple[AbstractDamageProfile, int]] | None = None,
         check_result: CheckResult | None = None,
     ) -> list[OpponentDamageResult]:
@@ -1157,6 +1166,7 @@ class CombatTechniqueResolver:
         Combines the technique's own profiles with the damage profiles of the active
         thread perks on its thread, if any (#1728, #4458), and the fired vow added effects'
         profiles, each with its row's ``damage_bonus`` (``vow_damage_profiles``, #4581).
+        ``ledger`` is what made the cast stronger: it raises the damage level (#5671).
 
         Per opponent:
         - skip if DEFEATED (checked fresh after each preceding write)
@@ -1169,7 +1179,9 @@ class CombatTechniqueResolver:
         if self.action.volatile_object_target_id is not None:
             if check_result is None:  # no roll was made, so nothing sets the object off
                 return []
-            return self._set_off_volatile_object(check_result, inputs=inputs, profiles=profiles)
+            return self._set_off_volatile_object(
+                check_result, inputs=inputs, profiles=profiles, ledger=ledger
+            )
         if not targets:
             return []
         attacker = self.participant.character_sheet.character
@@ -1179,7 +1191,7 @@ class CombatTechniqueResolver:
             return []
 
         weapon, weapon_item, technique_bonus = self._cast_damage_inputs()
-        gatherer = self.damage_gatherer(inputs=inputs)
+        gatherer = self.damage_gatherer(inputs=inputs, ledger=ledger)
         any_weapon_landed = False
 
         results: list[OpponentDamageResult] = []
@@ -1227,6 +1239,7 @@ class CombatTechniqueResolver:
         check_result: CheckResult,
         *,
         inputs: OffenseInputs,
+        ledger: PowerLedger | None,
         profiles: list[tuple[AbstractDamageProfile, int]] | None,
     ) -> list[OpponentDamageResult]:
         """A cast aimed at a volatile object sets it off when the cast succeeds (#4154).
@@ -1275,7 +1288,7 @@ class CombatTechniqueResolver:
         if profiles is None:
             profiles = [(profile, 0) for profile in self._effective_damage_profiles()]
         _weapon, _weapon_item, technique_bonus = self._cast_damage_inputs()
-        gatherer = self.damage_gatherer(inputs=inputs)
+        gatherer = self.damage_gatherer(inputs=inputs, ledger=ledger)
         amplify_percent = obj_property.property.detonation.amplify_percent
 
         def cast_damage(opponent: CombatOpponent) -> list[OpponentDamageResult]:
@@ -1745,6 +1758,7 @@ class CombatTechniqueResolver:
             inputs=inputs,
             profiles=profiles,
             check_result=check_result,
+            ledger=ledger,
         )
         applied_conditions, removed_conditions = self._apply_conditions(
             check_result,
@@ -1754,7 +1768,7 @@ class CombatTechniqueResolver:
             cast_roll=CastRoll(
                 result=check_result,
                 extra_traits=heal_inputs.offense_traits,
-                context=self._level_context(),
+                context=self._level_context(ledger),
                 stat_override=heal_inputs.stat_override,
             ),
         )

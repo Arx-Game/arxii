@@ -1102,5 +1102,13 @@ _PROVIDERS: list[PowerTermProvider] = [
 ]
 
 
+#: The terms a hit's damage level and a heal's level already count by themselves: the
+#: caster's and the technique's levels, and kindling (``kindled_level_terms``). Their ledger
+#: lines raise no level, so neither counts twice (#5671). Every other term raises both.
+PROVIDERS_COUNTED_IN_LEVELS: frozenset[PowerTermProvider] = frozenset(
+    {level_power_term, kindled_cast_power_term}
+)
+
+
 def get_power_term_providers() -> list[PowerTermProvider]:
     return list(_PROVIDERS)

@@ -335,6 +335,7 @@ def _joust_damage(
     pass's impact grade (nothing, or a Critical Success's share of a level) and mitigated by
     the loser's toughness. A pass rolls no separate impact: the margin of the two rolls is
     its grade."""
+    from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
     from world.combat.services.damage_level import (  # noqa: PLC0415
         MIDDLE_OF_RANGE,
         DamageGatherer,
@@ -361,6 +362,7 @@ def _joust_damage(
             technique=cast.action.focused_action,
             cast_resonance=cast.cast_resonance,
             cast_check=cast.cast_check,
+            situation_ctx=CombatRoundContext(participant),
         ),
         check_type=cast.cast_check.check_type,
         extra_traits=cast.terms,
