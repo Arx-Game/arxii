@@ -141,8 +141,8 @@ class EnemiesBreakTheStandoff(StandoffJourneyBase):
         an ambush by them (maintainer ruling 2026-12-23), so in round one a perk written for an
         enemy's ambush answers and one written for the party's own does not. Before, neither did.
         From round two on the ambush is over."""
-        self.toughs.cause = CauseKind.TERRITORY
-        self.toughs.save(update_fields=["cause"])
+        self.tough.cause = CauseKind.TERRITORY
+        self.tough.save(update_fields=["cause"])
         config = StandoffConfig.load()
         config.territory_patience = 1
         config.save(update_fields=["territory_patience"])

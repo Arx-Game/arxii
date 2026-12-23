@@ -233,7 +233,8 @@ class DamageVariations(BossFightScenarioCase):
 
     def cast_at_boss(self, *outcomes: str, **kwargs):
         """Round of one cast of the caster's at the boss; each roll in order lands as the
-        outcomes name (the last one repeats). Returns (health lost, the rolls made)."""
+        outcomes name, and any roll after the last named one is a real roll. Returns (health
+        lost, the rolls made)."""
         boss = self.fresh_round()
         self.declare_cast(self.caster(), boss, **kwargs)
         names = [CheckOutcome.objects.get(name=name) for name in outcomes]
@@ -550,13 +551,13 @@ class DamageVariations(BossFightScenarioCase):
         """Regression for #5671. A perk sized 10 tenths is worth one level at her vow thread's
         rung, so a cast it helps hits one level harder. Before, it made the cast's conditions
         stronger and left its damage alone."""
-        plain, _ = self.cast_at_boss("Success")
+        plain, _ = self.cast_with_every_roll("Success")
         vow = CharacterCovenantRole.objects.get(
             character_sheet=self.caster().sheet_data, engaged=True
         ).covenant_role
         VowSituationalPerkFactory(covenant_role=vow, magnitude_tenths=10)
 
-        helped, _ = self.cast_at_boss("Success")
+        helped, _ = self.cast_with_every_roll("Success")
 
         self.assertEqual(plain, expected_damage("Success"))
         self.assertEqual(helped, expected_damage("Success", hit_level=HIT_LEVEL + 1))
@@ -572,7 +573,7 @@ class DamageVariations(BossFightScenarioCase):
         hold.save(update_fields=["price"])
         caster.techniques.invalidate()
 
-        paid, _ = self.cast_at_boss("Success")
+        paid, _ = self.cast_with_every_roll("Success")
 
         self.assertEqual(paid, expected_damage("Success", hit_level=HIT_LEVEL + 1))
 
@@ -581,12 +582,12 @@ class DamageVariations(BossFightScenarioCase):
         """Regression for #5671. Fight intensity boosts everything in a fight. A point of it is
         worth 1 point on the hit roll and the same in the damage, so 8 is one level."""
         ensure_maneuver_effects()
-        self.fresh_round()
+        self.cast_with_every_roll("Success")
         engagement = CharacterEngagement.objects.get(character=self.caster().sheet_data)
         engagement.intensity_modifier = LEVEL_WIDTH
         engagement.save(update_fields=["intensity_modifier"])
 
-        raised, _ = self.cast_at_boss("Success")
+        raised, _ = self.cast_with_every_roll("Success")
 
         self.assertEqual(raised, expected_damage("Success", hit_level=HIT_LEVEL + 1))
 
@@ -594,18 +595,52 @@ class DamageVariations(BossFightScenarioCase):
     def test_a_bosss_open_window_adds_its_bonus_to_the_damage(self) -> None:
         """Regression for #5671. A boss's vulnerability window authors a bonus to every cast at
         it. 8 points is one level. The window already takes a level off the boss's toughness."""
-        self.fresh_round()
+        self.cast_with_every_roll("Success")
         boss = self.boss()
         boss.vulnerability_rounds_remaining = 3
         boss.vulnerability_intensity_bonus = LEVEL_WIDTH
         boss.save()
 
-        opened, _ = self.cast_at_boss("Success")
+        opened, _ = self.cast_with_every_roll("Success")
 
         self.assertEqual(
             opened,
             expected_damage("Success", hit_level=HIT_LEVEL + 1, toughness=BOSS_TOUGHNESS - 1),
         )
+
+    @tag("regression")
+    def test_a_threads_own_boost_adds_damage_and_never_twice_when_she_pulls_it(self) -> None:
+        """Regression for #5671. A thread that boosts her without a pull makes the cast hit
+        harder. When she pulls that thread its largest effect is the boost (#5424, ruling 25),
+        so the smaller one adds nothing on top."""
+        caster = self.caster()
+        (thread,) = caster.threads.threads_of_kind(TargetKind.COVENANT_ROLE)
+        self.author_pulls(thread)
+        self.author_strain()
+        pull = {
+            "pull_resonance_id": thread.resonance.pk,
+            "pull_tier": 3,
+            "pull_thread_ids": [thread.pk],
+        }
+        calm, _ = self.cast_with_every_roll("Success")
+        pulled, _ = self.cast_with_every_roll("Success", **pull)
+        ThreadPullEffectFactory(
+            target_kind=TargetKind.COVENANT_ROLE,
+            resonance=thread.resonance,
+            tier=0,
+            min_thread_level=0,
+            effect_kind=EffectKind.INTENSITY_BUMP,
+            flat_bonus_amount=None,
+            intensity_bump_amount=3,
+        )
+        flush_cache()
+
+        calm_with_boost, _ = self.cast_with_every_roll("Success")
+        pulled_with_boost, _ = self.cast_with_every_roll("Success", **pull)
+
+        self.assertGreater(calm_with_boost, calm)
+        self.assertGreater(pulled, calm_with_boost, "the pull is the larger boost")
+        self.assertEqual(pulled_with_boost, pulled)
 
     def test_style_skill_reaches_impact_and_toughness(self) -> None:
         """The combat style's skill counts on the impact roll as it does on the attack roll.
