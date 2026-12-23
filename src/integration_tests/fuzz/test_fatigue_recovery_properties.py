@@ -317,6 +317,8 @@ class RecoveryNeverTakesFatigueBelowNothing(HypothesisTestCase):
 
     @settings(max_examples=30)
     @given(before=pool_state, stat=st.integers(0, 300))
+    # Thirty percent of no capacity is nothing.
+    @example(before=(20, 20, 20), stat=0)
     def test_with_nothing_authored_a_regain_is_thirty_percent_of_capacity(
         self, before: tuple[int, int, int], stat: int
     ) -> None:
