@@ -273,7 +273,7 @@ surface that is dead, and the ledger (`tools/test_ledger.py`) decides which.
 | `deceive_request` | `actions.definitions.social_requests.DeceiveRequestAction` | social / single | `src/actions/tests/test_base.py` |
 | `decisive_status` | `actions.definitions.scenes.DecisiveStatusAction` | scenes / self | `src/actions/tests/test_base.py` |
 | `declare_battle_action` | `actions.definitions.battles.DeclareBattleActionAction` | battle / self | `frontend/src/battles/components/BattleActionPanel.test.tsx`, `src/actions/tests/test_base.py`, `src/integration_tests/pipeline/test_battle_telnet_e2e.py`, `src/world/battles/tests/test_actions.py` |
-| `declare_elevation` | `actions.definitions.areas.DeclareElevationAction` | areas / self | `src/actions/tests/test_base.py`, `src/world/areas/tests/test_elevation.py` |
+| `declare_elevation` | `actions.definitions.areas.DeclareElevationAction` | areas / self | `src/actions/tests/test_base.py`, `src/integration_tests/test_the_state_of_the_streets_journeys.py` |
 | `declare_label` | `actions.definitions.relationships.DeclareLabelAction` | relationships / single | `src/actions/tests/test_base.py`, `src/actions/tests/test_relationships.py` |
 | `declare_stakes` | `actions.definitions.gm_stories.DeclareStakesAction` | story / self | `src/actions/tests/test_base.py`, `src/actions/tests/test_gm_story_actions.py`, `src/integration_tests/test_sharing_a_story_journeys.py` |
 | `declare_standing` | `actions.definitions.standing_declarations.DeclareStandingAction` | social / single | `frontend/src/orgs/components/DeclareStandingDialog.test.tsx`, `src/actions/tests/test_base.py`, `src/integration_tests/test_web_payload_contract_journeys.py`, `src/world/societies/tests/test_standing_declarations.py` |
