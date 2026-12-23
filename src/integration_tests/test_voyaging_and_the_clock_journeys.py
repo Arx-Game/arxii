@@ -80,6 +80,8 @@ class SettingOutOnAVoyage(JourneyCase):
     def test_the_party_leader_ends_the_voyage(self) -> None:
         self.telnet(self.ysmay, "voyage Stonebridge")
         self.assertIn("You end your journey here.", self.telnet(self.ysmay, "voyage stop"))
+        told = self.telnet(self.ysmay, "voyage status")
+        self.assertIn("You are not currently on a voyage.", told)
 
     def test_nobody_on_no_voyage_is_told_so(self) -> None:
         told = self.telnet(self.hobb, "voyage depart")
