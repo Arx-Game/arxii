@@ -33,8 +33,7 @@ from actions.factories import (
 from actions.player_interface import dispatch_player_action, get_player_actions
 from actions.types import ActionRef
 from evennia_extensions.models import PlayerData
-from integration_tests.harness import JourneyCase
-from integration_tests.test_volatile_object_kind_builder_journeys import _form_data
+from integration_tests.harness import JourneyCase, form_fields
 from world.areas.positioning.services import (
     connect_positions,
     create_position,
@@ -1605,7 +1604,7 @@ class TheBuilderReachesAFightInProgress(_OilOnTheLanding):
         client = Client()
         client.force_login(staff)
         url = reverse("admin_volatile_kind_new")
-        data = _form_data(client.get(url).content.decode())
+        data = form_fields(client.get(url).content.decode(), "vk-form")
         data.update(
             {
                 "name": ["Volatile (Tar)"],

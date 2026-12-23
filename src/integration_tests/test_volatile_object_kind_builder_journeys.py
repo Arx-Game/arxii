@@ -25,8 +25,7 @@ from django.urls import reverse
 from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactory
 from evennia_extensions.factories import ObjectDBFactory
 from evennia_extensions.models import PlayerData
-from integration_tests.harness import JourneyCase
-from integration_tests.test_power_builder_journeys import _FormFields
+from integration_tests.harness import JourneyCase, form_fields
 from world.checks.constants import EffectType
 from world.checks.factories import ConsequenceEffectFactory, ConsequenceFactory
 from world.conditions.factories import CapabilityTypeFactory
@@ -52,12 +51,6 @@ from world.mechanics.models import (
 from world.traits.factories import CheckOutcomeFactory
 
 FORMS_CSS = re.compile(r'<link[^>]+rel="stylesheet"[^>]+href="[^"]*admin/css/forms\.css[^"]*"')
-
-
-def _form_data(body: str) -> dict[str, list[str]]:
-    parser = _FormFields("vk-form")
-    parser.feed(body)
-    return parser.fields
 
 
 class VolatileObjectKindBuilder(JourneyCase):
@@ -176,7 +169,7 @@ class VolatileObjectKindBuilder(JourneyCase):
         self,
     ) -> None:
         url = reverse("admin_volatile_kind_new")
-        data = _form_data(self._page(url))
+        data = form_fields(self._page(url), "vk-form")
         self.assertEqual(data["apps-TOTAL_FORMS"], ["1"])
         data.update(
             {
@@ -226,14 +219,14 @@ class VolatileObjectKindBuilder(JourneyCase):
         # The saved kind reads back on its own page, with a blank row to add another.
         reopened = self._page(reverse("admin_volatile_kind", args=[oil.pk]))
         self.assertIn("Ignite", reopened)
-        self.assertEqual(_form_data(reopened)["apps-TOTAL_FORMS"], ["2"])
+        self.assertEqual(form_fields(reopened, "vk-form")["apps-TOTAL_FORMS"], ["2"])
 
     def test_save_and_continue_editing_stays_on_the_page_and_save_again_changes_one_row(
         self,
     ) -> None:
         oil = self._existing_kind()
         url = reverse("admin_volatile_kind", args=[oil.pk])
-        data = _form_data(self._page(url))
+        data = form_fields(self._page(url), "vk-form")
         data.update({"amplify_percent": ["200"], "_continue": ["Save and continue editing"]})
 
         response = self.client.post(url, data)
@@ -247,7 +240,7 @@ class VolatileObjectKindBuilder(JourneyCase):
     def test_a_refused_save_changes_nothing_and_the_cached_property_keeps_its_name(self) -> None:
         oil = self._existing_kind()
         url = reverse("admin_volatile_kind", args=[oil.pk])
-        data = _form_data(self._page(url))
+        data = form_fields(self._page(url), "vk-form")
         data.update(
             {
                 "name": ["Volatile (Tar)"],
@@ -280,7 +273,7 @@ class VolatileObjectKindBuilder(JourneyCase):
         oil = self._existing_kind()
         ignite = Application.objects.get(target_property=oil)
         url = reverse("admin_volatile_kind", args=[oil.pk])
-        data = _form_data(self._page(url))
+        data = form_fields(self._page(url), "vk-form")
         data.update({"name": ["Volatile (Tar)"], "apps-0-name": ["Torch it"]})
 
         with (
@@ -299,7 +292,7 @@ class VolatileObjectKindBuilder(JourneyCase):
     def test_a_duplicate_name_or_a_dash_is_refused_on_the_page(self) -> None:
         self._existing_kind()
         url = reverse("admin_volatile_kind_new")
-        data = _form_data(self._page(url))
+        data = form_fields(self._page(url), "vk-form")
         data.update(
             {
                 "name": ["Volatile (Oil)"],
@@ -319,7 +312,7 @@ class VolatileObjectKindBuilder(JourneyCase):
     def test_a_default_challenge_with_no_approach_is_refused_by_name(self) -> None:
         bare = ChallengeTemplateFactory(name="Kick the barrel")
         url = reverse("admin_volatile_kind_new")
-        data = _form_data(self._page(url))
+        data = form_fields(self._page(url), "vk-form")
         data.update(
             {
                 "name": ["Volatile (Pitch)"],

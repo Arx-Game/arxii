@@ -32,7 +32,6 @@ power 10 Shadow Step gives 13 and 19.
 from __future__ import annotations
 
 from decimal import Decimal
-from html.parser import HTMLParser
 from pathlib import Path
 import re
 
@@ -43,7 +42,7 @@ from django.test import Client
 from django.urls import reverse
 
 from evennia_extensions.models import PlayerData
-from integration_tests.harness import JourneyCase
+from integration_tests.harness import JourneyCase, form_fields
 from world.areas.positioning.constants import CreatureTraversal
 from world.checks.test_helpers import SeededLevelLadderMixin
 from world.classes.factories import PathFactory
@@ -75,81 +74,6 @@ from world.seeds.modifier_values import seed_check_level_baselines
 from world.traits.factories import TraitFactory
 
 TEMPLATE_DIR = Path(__file__).resolve().parents[1] / "web" / "templates" / "admin" / "power_builder"
-
-
-class _FormFields(HTMLParser):
-    """What a browser would post from one form: every named field inside ``form_id``.
-
-    A field that belongs to another form (``form="..."``) is left out, as a browser does.
-    """
-
-    def __init__(self, form_id: str) -> None:
-        super().__init__()
-        self.form_id = form_id
-        self.inside = False
-        self.fields: dict[str, list[str]] = {}
-        self._select: str | None = None
-        self._select_value: str | None = None
-        self._select_first: str | None = None
-        self._textarea: str | None = None
-
-    def _add(self, name: str, value: str) -> None:
-        self.fields.setdefault(name, []).append(value)
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        attr = {key: value or "" for key, value in attrs}
-        if tag == "form":
-            self.inside = attr.get("id") == self.form_id
-        elif not self.inside or "form" in attr:
-            return
-        elif tag == "input" and attr.get("name"):
-            self._input(attr)
-        elif tag == "select":
-            self._select, self._select_value, self._select_first = attr["name"], None, None
-        elif tag == "option" and self._select is not None:
-            self._option(attr)
-        elif tag == "textarea":
-            self._textarea = attr["name"]
-            self._add(attr["name"], "")
-
-    def _input(self, attr: dict[str, str]) -> None:
-        kind = attr.get("type", "text")
-        if kind in ("checkbox", "radio"):
-            if "checked" in attr:
-                self._add(attr["name"], attr.get("value", "on"))
-        elif kind != "submit":
-            self._add(attr["name"], attr.get("value", ""))
-
-    def _option(self, attr: dict[str, str]) -> None:
-        value = attr.get("value", "")
-        if self._select_first is None:
-            self._select_first = value
-        if "selected" in attr:
-            self._select_value = value
-
-    def handle_data(self, data: str) -> None:
-        if self._textarea is not None:
-            self.fields[self._textarea][-1] += data
-
-    def handle_endtag(self, tag: str) -> None:
-        if tag == "form":
-            self.inside = False
-        elif tag == "select" and self._select is not None:
-            chosen = self._select_value if self._select_value is not None else self._select_first
-            self._add(self._select, chosen or "")
-            self._select = None
-        elif tag == "textarea":
-            self._textarea = None
-
-
-def _form_data(body: str) -> dict[str, list[str]]:
-    parser = _FormFields("pb-form")
-    parser.feed(body)
-    data = parser.fields
-    for name, values in data.items():
-        if name.endswith("description") or name == "description":
-            data[name] = [value.lstrip("\n") for value in values]
-    return data
 
 
 def _module(body: str, module_id: str) -> str:
@@ -255,7 +179,7 @@ class PowerBuilder(SeededLevelLadderMixin, JourneyCase):
         return response.content.decode()
 
     def _post(self, edits: dict[str, list[str]]) -> object:
-        data = _form_data(self._page())
+        data = form_fields(self._page(), "pb-form")
         data.update(edits)
         return self.client.post(self.url, data)
 
@@ -430,7 +354,7 @@ class PowerBuilder(SeededLevelLadderMixin, JourneyCase):
     def test_a_new_application_starts_from_its_capability(self) -> None:
         new_url = f"{reverse('admin_power_builder_new')}?capability={self.traversal.pk}"
         body = self.client.get(new_url).content.decode()
-        data = _form_data(body)
+        data = form_fields(body, "pb-form")
         data.update({"name": ["Leap"], "way_of_moving": [CreatureTraversal.LEAPS]})
 
         response = self.client.post(new_url, data)
