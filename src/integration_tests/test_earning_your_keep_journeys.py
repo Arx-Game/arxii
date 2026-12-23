@@ -10,7 +10,8 @@ was told and what the rows hold.
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
+import re
 
 from allauth.account.models import EmailAddress
 from django.core import mail
@@ -31,14 +32,19 @@ from world.action_points.models import ActionPointConfig, ActionPointPool
 from world.areas.constants import AreaLevel
 from world.areas.factories import AreaFactory
 from world.character_sheets.factories import CharacterSheetFactory
-from world.character_sheets.types import RetortConsent
+from world.character_sheets.models import CharacterSheet
+from world.character_sheets.types import ActivityState, LifecycleState, RetortConsent
 from world.classes.factories import CharacterClassFactory, PathFactory
 from world.covenants.factories import CombatStyleFactory
 from world.fatigue.services import get_or_create_fatigue_pool
+from world.game_clock.factories import GameClockFactory
+from world.game_clock.services import format_ic_month_day, get_ic_now
 from world.game_clock.week_services import get_current_game_week
 from world.goals.constants import GoalStatus
 from world.goals.models import CharacterGoal, GoalJournal
 from world.journals.models import JournalEntry, WeeklyJournalXP
+from world.justice.constants import CaseStatus, SentenceKind, Verdict
+from world.justice.models import JusticeCase
 from world.magic.constants import GiftKind
 from world.magic.factories import (
     CharacterTraditionFactory,
@@ -76,10 +82,11 @@ from world.room_features.seeds import ensure_notice_board_kind, ensure_town_crie
 from world.roster.factories import (
     RosterApplicationFactory,
     RosterEntryFactory,
+    RosterFactory,
     RosterTenureFactory,
 )
 from world.roster.models import RosterTenure
-from world.roster.models.choices import ApplicationStatus
+from world.roster.models.choices import ApplicationStatus, RosterType
 from world.scenes.models import Interaction, Persona
 from world.secrets.factories import SecretFactory
 from world.seeds.modifier_values import seed_pool_and_cap_lanes
@@ -87,9 +94,13 @@ from world.skills.factories import MagicSkillFactory, SkillFactory, Specializati
 from world.skills.models import TrainingAllocation
 from world.societies.factories import (
     LegendEntryFactory,
+    OrganizationFactory,
+    OrganizationMembershipFactory,
+    PhilosophicalArchetypeFactory,
     SocietyFactory,
     SocietyReputationFactory,
 )
+from world.societies.models import LegendEntry
 from world.species.factories import LanguageFactory
 
 
@@ -1319,6 +1330,124 @@ class CatchingUpOnTidings(JourneyCase):
         told = strip_ansi(self.telnet(self.ysmay, "tidings local"))
         self.assertIn("The crier calls out the news of the day:", told)
         self.assertIn("crowned the tourney", told)
+
+        # Another society's news stays out of this square.
+        foreign = LegendEntryFactory(title="foreign whisper")
+        foreign.societies_aware.add(SocietyFactory(name="The Rival Court"))
+        self.assertNotIn("foreign whisper", self.telnet(self.ysmay, "tidings local"))
+
+    @override_settings(SEED_SAMPLE_CONTENT=True)
+    def test_the_crier_calls_the_birthdays_of_the_next_three_weeks(self) -> None:
+        """The digest names living, active characters whose birthday is within three
+        in-game weeks (#2756), and nobody else."""
+        GameClockFactory()
+        profile = RoomProfileFactory(objectdb=self.lantern)
+        RoomFeatureInstance.objects.create(
+            room_profile=profile, feature_kind=ensure_town_crier_kind()
+        )
+        npc_shelf = RosterFactory(name="NPC Shelf", roster_type=RosterType.NPC)
+        today = get_ic_now()
+        self._born("Hobb", today + timedelta(days=3))
+        self._born("Wren", today + timedelta(days=20))
+        self._born("Late", today + timedelta(days=22))
+        self._born("Buried", today + timedelta(days=3), lifecycle_state=LifecycleState.DEAD)
+        self._born("Dormant", today + timedelta(days=3), activity_state=ActivityState.INACTIVE)
+        townsman = self._born("Townsman", today + timedelta(days=3))
+        townsman.roster_entry.roster = npc_shelf
+        townsman.roster_entry.save(update_fields=["roster"])
+
+        told = strip_ansi(self.telnet(self.ysmay, "tidings local"))
+        # The clock starts on the first of the first month, so three days on is the fourth.
+        self.assertIn(f"Hobb's birthday, {format_ic_month_day(1, 4)}", told)
+        self.assertIn(f"Wren's birthday, {format_ic_month_day(1, 21)}", told)
+        for unnamed in ("Late", "Buried", "Dormant", "Townsman"):
+            self.assertNotIn(unnamed, told)
+
+    def _born(self, name: str, birthday: datetime, **sheet_fields: str) -> CharacterSheet:
+        sheet = self.make_player(name, room=self.make_room()).sheet_data
+        sheet.birthday_month, sheet.birthday_day = birthday.month, birthday.day
+        for field, value in sheet_fields.items():
+            setattr(sheet, field, value)
+        sheet.save()
+        return sheet
+
+    def test_an_organization_brings_its_societys_news(self) -> None:
+        realm = SocietyFactory(name="The Guild Realm")
+        OrganizationMembershipFactory(
+            organization=OrganizationFactory(society=realm),
+            persona=self.ysmay.sheet_data.primary_persona,
+        )
+        LegendEntryFactory(title="guild triumph").societies_aware.add(realm)
+        self.assertIn("guild triumph", self.telnet(self.ysmay, "tidings"))
+
+    def test_a_scandal_is_named_by_its_kind_and_a_retired_deed_is_not_told(self) -> None:
+        scandal = SecretFactory(content="sold the family cipher")
+        scandal.archetypes.add(PhilosophicalArchetypeFactory(name="Treacherous Scandal"))
+        scandal.societies_exposed.add(self.compact)
+        valor = LegendEntryFactory(title="held the gate")
+        valor.archetypes.add(PhilosophicalArchetypeFactory(name="Valorous"))
+        valor.societies_aware.add(self.compact)
+        LegendEntryFactory(title="forgotten deed", is_active=False).societies_aware.add(
+            self.compact
+        )
+        told = strip_ansi(self.telnet(self.ysmay, "tidings"))
+        self.assertIn(f"[Treacherous Scandal] {scandal.subject_name}: sold the family cipher", told)
+        self.assertIn(f"[DEED] {valor.persona.name}: held the gate", told)
+        self.assertNotIn("Valorous", told)
+        self.assertNotIn("forgotten deed", told)
+
+    def test_the_newest_thirty_come_first(self) -> None:
+        """The feed is recency-ordered and never exceeds its limit of thirty rows (#1450)."""
+        now = timezone.now()
+        for age in range(31):
+            deed = LegendEntryFactory(title=f"deed-{age:02d}")
+            deed.societies_aware.add(self.compact)
+            LegendEntry.objects.filter(pk=deed.pk).update_with_reason(
+                reason="backdate a row whose time is set on save",
+                updated_at=now - timedelta(hours=age),
+            )
+        LegendEntry.flush_instance_cache()
+        told = re.findall(r"deed-\d\d", self.telnet(self.ysmay, "tidings"))
+        self.assertEqual(told, [f"deed-{age:02d}" for age in range(30)])
+
+    def test_a_sentence_is_public_and_an_acquittal_or_a_pending_case_is_not(self) -> None:
+        """Only a tried case with a sentence reaches the feed (#2378)."""
+        area = AreaFactory(level=AreaLevel.KINGDOM, dominant_society=self.compact)
+        names = {}
+        for name, fields in {
+            "Jailed": {
+                "status": CaseStatus.TRIED,
+                "verdict": Verdict.FULL,
+                "sentence_kind": SentenceKind.BRIG_TERM,
+            },
+            "Cleared": {
+                "status": CaseStatus.TRIED,
+                "verdict": Verdict.ACQUITTED,
+                "sentence_kind": SentenceKind.FINE,
+            },
+            "Waiting": {},
+        }.items():
+            persona = self.make_player(name, room=self.lantern).sheet_data.primary_persona
+            names[name] = persona.name
+            JusticeCase.objects.create(
+                persona=persona,
+                area=area,
+                society=self.compact,
+                prosecution_weight=10,
+                resolved_at=timezone.now() if fields else None,
+                **fields,
+            )
+        told = strip_ansi(self.telnet(self.ysmay, "tidings"))
+        self.assertIn(f"{names['Jailed']} sentenced (Imprisonment)", told)
+        self.assertNotIn(names["Cleared"], told)
+        self.assertNotIn(names["Waiting"], told)
+        # The web page reads the same feed.
+        rows = self.api(self.account_of(self.ysmay)).get("/api/tidings/feed/")
+        self.assertEqual(rows.status_code, 200, rows.content)
+        self.assertEqual(
+            [(row["kind"], row["subject"], row["category"]) for row in rows.json()],
+            [("verdict", names["Jailed"], "justice")],
+        )
 
 
 class MindingTheAccount(JourneyCase):
