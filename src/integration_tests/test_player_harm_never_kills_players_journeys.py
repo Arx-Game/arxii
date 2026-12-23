@@ -64,6 +64,8 @@ from world.magic.factories import (
     TechniqueFactory,
 )
 from world.magic.models import CharacterAnima
+from world.mechanics.factories import SituationTrapLinkFactory
+from world.mechanics.situation_services import instantiate_situation
 from world.projects.constants import ProjectKind, ProjectStatus
 from world.projects.models import Project
 from world.projects.services import scan_active_projects
@@ -221,6 +223,44 @@ class HarmFromWhatAPlayerUses(_HarmsMixin, JourneyCase):
 
         self.assertEqual(self.bleeding_out_source(self.hobb), self.ysmay.pk)
 
+    def test_a_peril_she_lays_directly_names_her(self) -> None:
+        peril = ConditionTemplate.objects.get(pk=bleed_out_condition_id())
+
+        self.use_on_hobb(
+            pool_of(EffectType.APPLY_CONDITION, label="fell", condition_template=peril)
+        )
+
+        self.assertEqual(self.bleeding_out_source(self.hobb), self.ysmay.pk)
+
+    def test_an_npcs_poison_she_tops_up_is_hers(self) -> None:
+        template = venom()
+        apply_condition(self.hobb, template, source_character=CharacterSheetFactory().character)
+
+        self.use_on_hobb(
+            pool_of(EffectType.APPLY_CONDITION, label="poison", condition_template=template)
+        )
+        self.tick()
+
+        row = ConditionInstance.objects.get(target_id=self.hobb.pk, condition=template)
+        self.assertEqual(row.source_persona_id, self.ysmay.sheet_data.primary_persona.pk)
+        self.assertEqual(self.bleeding_out_source(self.hobb), self.ysmay.pk)
+
+    def test_an_npcs_dose_she_tops_up_is_hers(self) -> None:
+        template = venom()
+        apply_condition(self.hobb, template, source_character=CharacterSheetFactory().character)
+
+        self.use_on_hobb(
+            pool_of(
+                EffectType.INTOXICATE,
+                label="dose",
+                condition_template=template,
+                intoxication_potency=1,
+            )
+        )
+
+        row = ConditionInstance.objects.get(target_id=self.hobb.pk, condition=template)
+        self.assertEqual(row.source_character_id, self.ysmay.pk)
+
     def test_a_condition_that_cannot_harm_names_nobody(self) -> None:
         warmed = ConditionTemplateFactory(name="Warmed")
         self.use_on_hobb(
@@ -275,55 +315,80 @@ class HarmFromWhatAPlayerUses(_HarmsMixin, JourneyCase):
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
-class HarmFromAConjuredHazard(_HarmsMixin, JourneyCase):
-    """Ysmay has conjured a snare in the Lantern, and Hobb meets it."""
+class HarmFromATrap(_HarmsMixin, JourneyCase):
+    """Hobb meets a snare in the Lantern that Ysmay's character put there."""
 
     def setUp(self) -> None:
         super().setUp()
         seed_dying()
         self.room = self.make_room("The Lantern")
+        self.profile = RoomProfileFactory(objectdb=self.room)
         self.yard = self.make_room("The Yard")
         self.door = exit_between("door", self.yard, self.room)
         self.ysmay = self.make_player("Ysmay", room=self.room)
         self.hobb = self.make_player("Hobb", room=self.room)
         leave_at_deaths_door(self.hobb)
-        self.snare = pool_of(EffectType.DEAL_DAMAGE, label="snare", damage_amount=BLOW)
-        consequence = self.snare.entries.get().consequence
+
+    def snare(self, effect_type: str, **fields: object) -> ConsequencePool:
+        """A trap pool that lands on whoever fails against it."""
+        pool = pool_of(effect_type, label="snare", **fields)
+        consequence = pool.entries.get().consequence
         # A trap's pool is read by the roll's result: this one lands on a failure.
         consequence.outcome_tier = CheckOutcome.objects.get(name="Failure")
         consequence.save()
         effect = consequence.effects.get()
         effect.target = EffectTarget.SELF
         effect.save()
+        return pool
 
-    def conjure(self, *, hidden: bool) -> None:
+    def conjure(self, pool: ConsequencePool) -> None:
+        """A hazard as a cast leaves it: in plain sight and counting down."""
         TrapFactory(
-            room_profile=RoomProfileFactory(objectdb=self.room),
+            room_profile=self.profile,
             name="Snare",
-            consequence_pool=self.snare,
-            is_hidden=hidden,
+            consequence_pool=pool,
+            is_hidden=False,
+            duration_rounds=3,
             created_by_sheet=self.ysmay.sheet_data,
         )
 
-    def test_a_disarm_that_fails_springs_it_in_her_name(self) -> None:
-        self.conjure(hidden=False)
-
+    def fail_to_disarm_it(self) -> None:
         with self.every_roll_fails(), self.captureOnCommitCallbacks(execute=True):
             told = self.telnet(self.hobb, "trap disarm Snare")
-
         self.assertIn("You trigger Snare while trying to disarm it!", told)
+
+    def test_a_conjured_snare_springs_in_her_name(self) -> None:
+        self.conjure(self.snare(EffectType.DEAL_DAMAGE, damage_amount=BLOW))
+
+        self.fail_to_disarm_it()
+
         self.assertEqual(self.bleeding_out_source(self.hobb), self.ysmay.pk)
 
-    def test_walking_into_it_springs_it_in_her_name(self) -> None:
+    def test_a_conjured_snare_that_cannot_kill_names_nobody(self) -> None:
+        snagged = ConditionTemplateFactory(name="Snagged", is_negative=True)
+        self.conjure(self.snare(EffectType.APPLY_CONDITION, condition_template=snagged))
+
+        self.fail_to_disarm_it()
+
+        row = ConditionInstance.objects.get(target_id=self.hobb.pk, condition=snagged)
+        self.assertIsNone(row.source_character_id)
+
+    def test_a_trap_she_placed_as_gm_names_nobody(self) -> None:
+        link = SituationTrapLinkFactory(
+            name="Snare",
+            consequence_pool=self.snare(EffectType.DEAL_DAMAGE, damage_amount=BLOW),
+        )
         self.hobb.location = self.yard
         self.hobb.save()
-        self.conjure(hidden=True)
+        instantiate_situation(
+            link.situation_template, self.room, placed_by_sheet=self.ysmay.sheet_data
+        )
 
         with self.every_roll_fails(), self.captureOnCommitCallbacks(execute=True):
             told = self.telnet(self.hobb, "door")
 
         self.assertIn("You trigger Snare!", told)
-        self.assertEqual(self.bleeding_out_source(self.hobb), self.ysmay.pk)
+        self.assertIsNone(self.bleeding_out_source(self.hobb))
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)

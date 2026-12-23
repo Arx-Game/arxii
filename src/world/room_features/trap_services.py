@@ -185,7 +185,7 @@ def _resolve_trap_pool(
     pending, announced = roll_and_announce(
         character, check_type, difficulty, consequences, pool=trap.consequence_pool
     )
-    context = ResolutionContext(character=character, target=character, source_character=trap.cause)
+    context = ResolutionContext(character=character, target=character, harm_caused_by=trap.cause)
     apply_resolution(pending, context)
     return pending, announced
 

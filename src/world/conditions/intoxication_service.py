@@ -52,13 +52,14 @@ def imbibe(
     None keeps alcohol's ``Intoxicated``. The pass-out roll fires only when
     the ladder actually reaches the pass-out threshold (Dusted does; Hazed
     tops out at Blissed and can never drop anyone). ``source_character`` is who gave
-    somebody else the dose; an intoxicant that damages over time names them (#5664).
+    somebody else the dose; an intoxicant that can end in death names them (#5664).
     """
     from world.conditions.models import ConditionTemplate  # noqa: PLC0415
     from world.conditions.services import (  # noqa: PLC0415
         advance_condition_severity,
         apply_condition,
-        damages_over_rounds,
+        can_end_in_death,
+        claim_as_source,
         get_active_conditions,
     )
 
@@ -79,7 +80,7 @@ def imbibe(
         # Each dose takes exactly one of these two branches, so the drinker's build rate
         # for the intoxicant (#5381) scales it once. The severity is read back off the
         # instance because the build rate, or a resist, may have changed what landed.
-        harms = source_character is not None and damages_over_rounds(template)
+        harms = source_character is not None and can_end_in_death(template)
         applied = apply_condition(
             character,
             template,
@@ -92,6 +93,8 @@ def imbibe(
     else:
         advance_condition_severity(active, potency)
         active.refresh_from_db()
+        if claim_as_source(active, source_character):
+            active.save(update_fields=["source_character", "source_persona", "source_technique"])
         severity = active.severity
     passed_out = False
     if (

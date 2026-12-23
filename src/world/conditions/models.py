@@ -2417,10 +2417,10 @@ class ConditionInstance(PopsParentRowsMixin, SharedMemoryModel):
     def save(self, *args: Any, **kwargs: Any) -> None:
         """Record the source's face when the condition is first written (#5403)."""
         if self._state.adding and self.source_persona_id is None:
-            self.source_persona = self._face_of_source()
+            self.source_persona = self.face_of_source()
         super().save(*args, **kwargs)
 
-    def _face_of_source(self) -> Persona | None:
+    def face_of_source(self) -> Persona | None:
         """The face someone else wore laying this; None for no source, herself or no sheet."""
         if self.source_character_id is None or self.source_character_id == self.target_id:
             return None

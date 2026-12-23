@@ -13,7 +13,7 @@ from world.checks.constants import SUCCESS_TIER_MIN_LEVEL, EffectTarget, EffectT
 from world.codex.constants import CodexKnowledgeStatus
 from world.codex.models import CharacterCodexKnowledge
 from world.conditions.reactive_narration import presented_names
-from world.conditions.services import apply_condition, damages_over_rounds, remove_condition
+from world.conditions.services import apply_condition, can_end_in_death, remove_condition
 from world.magic.constants import AlterationTier
 from world.mechanics.models import ObjectProperty
 from world.mechanics.types import AppliedEffect
@@ -123,11 +123,11 @@ def _apply_condition(
     target = _resolve_target(effect, context)
     severity = effect.condition_severity or 1
     source, technique = context.source_character, None
-    # A condition that damages over time can kill, so it names who laid it on somebody
-    # else (#5664). Any other condition keeps the context's own source.
+    # A condition that can end in death names who laid it on somebody else (#5664). Any
+    # other condition keeps the context's own source.
     if source is None:
         cause = context.cause_of_harm_to(target)
-        if cause is not None and damages_over_rounds(effect.condition_template):
+        if cause is not None and can_end_in_death(effect.condition_template):
             source, technique = cause, context.technique
     apply_condition(
         target,

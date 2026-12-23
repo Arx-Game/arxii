@@ -464,12 +464,16 @@ class Trap(PopsParentRowsMixin, SharedMemoryModel):
 
     @property
     def cause(self) -> ObjectDB | None:
-        """The character of whoever placed or conjured this trap; None for a staff trap.
+        """The character who conjured this hazard with a cast, else None (#5664).
 
-        The source of the harm its pool does (#5664).
+        The source of the harm its pool does. ``duration_rounds`` tells the two writers
+        apart: a cast's zone hazard always sets it, and a trap a GM places with a
+        situation never does. A GM's trap is the world, not a player attacking, so it
+        names nobody, as a staff trap does.
         """
-        sheet = self.created_by_sheet
-        return sheet.character if sheet is not None else None
+        if self.duration_rounds is None or self.created_by_sheet is None:
+            return None
+        return self.created_by_sheet.character
 
     def __str__(self) -> str:
         state = "armed" if self.is_armed else "disarmed"

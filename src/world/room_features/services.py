@@ -883,12 +883,12 @@ def _trigger_ward(actor, room_profile: RoomProfile) -> None:
     if ward.reaction_condition_id is not None:
         from world.conditions.services import (  # noqa: PLC0415
             apply_condition,
-            damages_over_rounds,
+            can_end_in_death,
         )
 
-        # Only a condition that damages over time can kill, so only it names the installer.
+        # Only a condition that can end in death names the installer.
         installer = None
-        if damages_over_rounds(ward.reaction_condition):
+        if can_end_in_death(ward.reaction_condition):
             installer = _ward_installer(
                 room_profile, reaction_condition_id=ward.reaction_condition_id
             )

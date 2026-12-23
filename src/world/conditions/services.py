@@ -1367,6 +1367,7 @@ def _handle_stacking(
         elif existing.rounds_remaining is not None:
             existing.rounds_remaining += rounds
 
+    claim_as_source(existing, params.source_character, source_technique=params.source_technique)
     existing.save()
 
     return ApplyConditionResult(
@@ -1418,6 +1419,7 @@ def _handle_refresh(
         existing.rounds_remaining = rounds
     elif template.default_duration_type == DurationType.INGAME_TIME:
         existing.expires_at = _compute_ingame_time_expires(template)
+    claim_as_source(existing, params.source_character, source_technique=params.source_technique)
     existing.save()
 
     return ApplyConditionResult(
@@ -2572,7 +2574,7 @@ def process_damage_interactions(
         target: The ObjectDB taking damage
         damage_type: DamageType instance
         source_character: Who dealt the damage; named on a condition it sets off that
-            damages over time (#5664).
+            can end in death (#5664).
 
     Returns:
         DamageInteractionResult with modifier percent and condition changes.
@@ -2624,9 +2626,7 @@ def process_damage_interactions(
 
         # Handle applying new condition
         if interaction.applies_condition:
-            harms = source_character is not None and damages_over_rounds(
-                interaction.applies_condition
-            )
+            harms = source_character is not None and can_end_in_death(interaction.applies_condition)
             apply_result = apply_condition(
                 target,
                 interaction.applies_condition,
@@ -4263,11 +4263,48 @@ def _hold_resonance_round(
     return instance.rounds_held >= max(row.rounds_to_take_hold for row in mine)
 
 
-def damages_over_rounds(template: ConditionTemplate) -> bool:
-    """Whether the condition, or one of its stages, deals damage in the round tick (#5664)."""
+def can_end_in_death(template: ConditionTemplate) -> bool:
+    """Whether the condition can kill its bearer, so its source matters (#5664).
+
+    It damages in the round tick, itself or at one of its stages, or it is an acute
+    peril (Bleeding Out).
+    """
+    from world.vitals.peril_resolution import acute_peril_condition_ids  # noqa: PLC0415
+
+    if template.pk in acute_peril_condition_ids():
+        return True
     return ConditionDamageOverTime.objects.filter(
         Q(condition=template) | Q(stage__condition=template), is_long_term=False
     ).exists()
+
+
+def claim_as_source(
+    instance: ConditionInstance,
+    source_character: "ObjectDB | None",  # noqa: OBJECTDB_PARAM
+    *,
+    source_technique: "Technique | None" = None,
+) -> bool:
+    """Name a player's character who tops up a condition that can kill (#5664).
+
+    Only on a bearer protected from other players, and only when the row does not
+    already name a player's character: without this, a dose added to somebody else's
+    poison would keep the first source and could kill. The fields are set, not saved.
+    Returns True when they were.
+    """
+    from world.roster.services.activity import is_pvp_protected_victim  # noqa: PLC0415
+    from world.vitals.peril_resolution import is_pc_source  # noqa: PLC0415
+
+    if not is_pc_source(source_character) or is_pc_source(instance.source_character):
+        return False
+    bearer = instance.target.character_sheet
+    if bearer is None or not is_pvp_protected_victim(bearer):
+        return False
+    if not can_end_in_death(instance.condition):
+        return False
+    instance.source_character = source_character
+    instance.source_persona = instance.face_of_source()
+    instance.source_technique = source_technique
+    return True
 
 
 def _process_round_tick(
@@ -5282,9 +5319,9 @@ def apply_stage_entry_aftermath(payload: ConditionStageChangedPayload) -> None:
             resolved_at__isnull=True,
         ).first()
         if existing is None:
-            # An aftermath that damages over time is the parent's harm, so it keeps the
+            # An aftermath that can end in death is the parent's harm, so it keeps the
             # parent's source (#5664).
-            harms = parent.source_character is not None and damages_over_rounds(assoc.condition)
+            harms = parent.source_character is not None and can_end_in_death(assoc.condition)
             apply_condition(
                 target,
                 assoc.condition,

@@ -190,9 +190,13 @@ class ResolutionContext:
     # item (#5350). WEAR_ITEM reads it; None when no item was used.
     used_item: ItemInstance | None = None
     # The technique whose cast is rolling this pool, when the cast can be hidden. A
-    # damage-over-time condition laid on somebody else carries it (#5664), so later lines
+    # condition that can end in death, laid on somebody else, carries it (#5664), so later lines
     # name the caster only to those who noticed the cast (#5659).
     technique: Technique | None = None
+    # Who is behind the harm when it is not the roller: the conjurer of a hazard the
+    # roller sets off (#5664). Read only by ``cause_of_harm_to``, so unlike
+    # ``source_character`` it names nobody on an effect that cannot kill.
+    harm_caused_by: ObjectDB | None = None
     allow_main_consequences: Callable[[CheckResult], bool] | None = None
 
     @property
@@ -205,11 +209,14 @@ class ResolutionContext:
     ) -> ObjectDB | None:
         """Who causes a harm this resolution does to ``target`` (#5664).
 
-        ``source_character`` when set; else the roller when the target is somebody else;
-        else None. Who may kill whom reads this (ADR-0023, ADR-4418).
+        ``source_character`` when set; else ``harm_caused_by`` when set; else the roller
+        when the target is somebody else; else None. Who may kill whom reads this
+        (ADR-0023, ADR-4418).
         """
         if self.source_character is not None:
             return self.source_character
+        if self.harm_caused_by is not None:
+            return self.harm_caused_by
         if target is None or target == self.character:
             return None
         return self.character
