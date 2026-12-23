@@ -90,6 +90,7 @@ from world.conditions.models import (
     ConditionResistanceModifier,
     ConditionResonanceEffect,
     ConditionStage,
+    ConditionStageOnEntry,
     ConditionTemplate,
     DamageType,
     SettleConfig,
@@ -282,15 +283,31 @@ def breathes_it(target: "ObjectDB", template: ConditionTemplate) -> bool:  # noq
     return get_effective_capability_level(sheet, template.breathed_with) > 0
 
 
-def _breath_ran_out(target: "ObjectDB", template: ConditionTemplate) -> None:  # noqa: OBJECTDB_PARAM
+def _breath_ran_out(target: "ObjectDB", expired: ConditionInstance) -> None:  # noqa: OBJECTDB_PARAM
     """A held breath expired on its own: apply what running out means (#4741).
 
-    Nothing runs out for a bearer who breathes what the condition holds out (#5350).
+    Nothing runs out for a bearer who breathes what the condition holds out (#5350). What
+    follows keeps who laid the held breath when it can end in death (#5664).
     """
+    template = expired.condition
     if breathes_it(target, template):
         return
     if template.holds_breath and template.breath_runs_out_condition_id is not None:
-        apply_condition(target, template.breath_runs_out_condition)
+        follows = template.breath_runs_out_condition
+        apply_condition(target, follows, **_inherited_cause(expired, follows))
+
+
+def _inherited_cause(parent: ConditionInstance, follows: ConditionTemplate) -> dict[str, Any]:
+    """The source a condition that ``parent`` leads to is applied with (#5664).
+
+    One that can end in death is the parent's harm, so it keeps the parent's source.
+    """
+    if parent.source_character is None or not can_end_in_death(follows):
+        return {}
+    return {
+        "source_character": parent.source_character,
+        "source_technique": parent.source_technique,
+    }
 
 
 def _rounds_for_application(template: ConditionTemplate, params: "_ApplyConditionParams") -> int:
@@ -4266,16 +4283,36 @@ def _hold_resonance_round(
 def can_end_in_death(template: ConditionTemplate) -> bool:
     """Whether the condition can kill its bearer, so its source matters (#5664).
 
-    It damages in the round tick, itself or at one of its stages, or it is an acute
-    peril (Bleeding Out).
+    It, or a condition it leads to, damages in the round tick (itself or at one of its
+    stages) or is an acute peril (Bleeding Out). It leads to what its held breath runs out
+    into and to what entering one of its stages lays.
     """
     from world.vitals.peril_resolution import acute_peril_condition_ids  # noqa: PLC0415
 
-    if template.pk in acute_peril_condition_ids():
-        return True
-    return ConditionDamageOverTime.objects.filter(
-        Q(condition=template) | Q(stage__condition=template), is_long_term=False
-    ).exists()
+    perils = set(acute_peril_condition_ids())
+    seen: set[int] = set()
+    waiting = [template]
+    while waiting:
+        current = waiting.pop()
+        if current.pk in seen:
+            continue
+        seen.add(current.pk)
+        if (
+            current.pk in perils
+            or ConditionDamageOverTime.objects.filter(
+                Q(condition=current) | Q(stage__condition=current), is_long_term=False
+            ).exists()
+        ):
+            return True
+        if current.holds_breath and current.breath_runs_out_condition_id is not None:
+            waiting.append(current.breath_runs_out_condition)
+        waiting.extend(
+            assoc.condition
+            for assoc in ConditionStageOnEntry.objects.filter(
+                stage__condition=current
+            ).select_related("condition")
+        )
+    return False
 
 
 def claim_as_source(
@@ -4287,14 +4324,21 @@ def claim_as_source(
     """Name a player's character who tops up a condition that can kill (#5664).
 
     Only on a bearer protected from other players, and only when the row does not
-    already name a player's character: without this, a dose added to somebody else's
-    poison would keep the first source and could kill. The fields are set, not saved.
+    already name a player's character other than the bearer: without this, a dose added
+    to somebody else's poison would keep the first source and could kill. The bearer
+    claims nothing. The fields are set, not saved.
     Returns True when they were.
     """
     from world.roster.services.activity import is_pvp_protected_victim  # noqa: PLC0415
     from world.vitals.peril_resolution import is_pc_source  # noqa: PLC0415
 
-    if not is_pc_source(source_character) or is_pc_source(instance.source_character):
+    bearer_id = instance.target_id
+    if source_character is None or source_character.pk == bearer_id:
+        return False
+    named = instance.source_character
+    if named is not None and named.pk != bearer_id and is_pc_source(named):
+        return False
+    if not is_pc_source(source_character):
         return False
     bearer = instance.target.character_sheet
     if bearer is None or not is_pvp_protected_victim(bearer):
@@ -4392,7 +4436,7 @@ def _process_duration_and_progression(
                 # stage triggers below read it) never counts a condition that just ran out.
                 _invalidate_condition_handler(target)
                 _refresh_room_if_concealing(target, expired_condition)
-                _breath_ran_out(target, expired_condition)
+                _breath_ran_out(target, instance)
                 continue
 
         if not instance.condition.is_clash_lock and _advance_stage(instance, result):
@@ -5319,22 +5363,24 @@ def apply_stage_entry_aftermath(payload: ConditionStageChangedPayload) -> None:
             resolved_at__isnull=True,
         ).first()
         if existing is None:
-            # An aftermath that can end in death is the parent's harm, so it keeps the
-            # parent's source (#5664).
-            harms = parent.source_character is not None and can_end_in_death(assoc.condition)
             apply_condition(
                 target,
                 assoc.condition,
                 severity=assoc.severity,
-                source_character=parent.source_character if harms else None,
-                source_technique=parent.source_technique if harms else None,
                 source_description=f"on_entry of {new.name}",
                 apply_build_rate=False,
+                **_inherited_cause(parent, assoc.condition),
             )
         elif existing.severity < assoc.severity:
             advance_condition_severity(
                 existing, assoc.severity - existing.severity, apply_build_rate=False
             )
+            if claim_as_source(
+                existing, parent.source_character, source_technique=parent.source_technique
+            ):
+                existing.save(
+                    update_fields=["source_character", "source_persona", "source_technique"]
+                )
         # else: existing severity >= assoc.severity — leave alone.
 
 
@@ -6320,7 +6366,7 @@ def _remove_expired_settled_effects(
             instance.target, instance.condition, include_suppressed=True
         ):
             summary.removed += 1
-            _breath_ran_out(instance.target, instance.condition)
+            _breath_ran_out(instance.target, instance)
     return live
 
 

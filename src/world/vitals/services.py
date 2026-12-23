@@ -2470,21 +2470,28 @@ def _apply_round_tick_damage(
         character_sheet=sheet,
         damage_dealt=taken.dealt,
         damage_type=max(landed, key=lambda entry: entry[1])[0],
-        source_character=_tick_cause(result),
+        source_character=_tick_cause(result, target),
         spare_death=taken.got_through <= 0,
     )
 
 
-def _tick_cause(result: RoundTickResult) -> ObjectDB | None:  # noqa: OBJECTDB_PARAM
-    """Who a tick's damage is named to: a player's character first (#5664).
+def _tick_cause(
+    result: RoundTickResult,
+    bearer: ObjectDB,  # noqa: OBJECTDB_PARAM
+) -> ObjectDB | None:  # noqa: OBJECTDB_PARAM - a condition's source is any object
+    """Who a tick's damage is named to (#5664).
 
-    A tick lands as one blow, so one that mixes a player's poison with an NPC's is the
-    player's and cannot kill another player's character (ADR-0023).
+    Another player's character first, then anybody else, then the bearer. A tick lands as
+    one blow, so one that mixes a player's poison with an NPC's or the bearer's own is the
+    player's and cannot kill (ADR-0023).
     """
     from world.vitals.peril_resolution import is_pc_source  # noqa: PLC0415
 
     sources = result.damage_sources
-    return next((s for s in sources if is_pc_source(s)), sources[0] if sources else None)
+    others = [s for s in sources if s is not None and s.pk != bearer.pk]
+    if others:
+        return next((s for s in others if is_pc_source(s)), others[0])
+    return bearer if sources else None
 
 
 def _apply_tick_entry_to_sheet(

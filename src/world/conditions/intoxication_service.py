@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.conditions.models import ConditionTemplate
+    from world.magic.models import Technique
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +46,7 @@ def imbibe(
     potency: int,
     condition_template: ConditionTemplate | None = None,
     source_character: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM
+    source_technique: Technique | None = None,
 ) -> ImbibeResult:
     """One dose of *potency* for *character* (#2852; substances #2862).
 
@@ -86,6 +88,7 @@ def imbibe(
             template,
             severity=potency,
             source_character=source_character if harms else None,
+            source_technique=source_technique if harms else None,
         )
         if applied.instance is None:
             return ImbibeResult(False, 0, False, "The drink has no effect.")
@@ -93,7 +96,7 @@ def imbibe(
     else:
         advance_condition_severity(active, potency)
         active.refresh_from_db()
-        if claim_as_source(active, source_character):
+        if claim_as_source(active, source_character, source_technique=source_technique):
             active.save(update_fields=["source_character", "source_persona", "source_technique"])
         severity = active.severity
     passed_out = False

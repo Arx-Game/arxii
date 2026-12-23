@@ -1827,6 +1827,8 @@ def _intoxicate(
         potency=effect.intoxication_potency or 0,
         condition_template=effect.condition_template,
         source_character=context.cause_of_harm_to(target),
+        # As _apply_condition: the cast goes with a cause taken from the roller.
+        source_technique=context.technique if context.source_character is None else None,
     )
     return AppliedEffect(
         effect_type=EffectType.INTOXICATE,

@@ -49,12 +49,14 @@ from world.checks.constants import EffectTarget, EffectType, PositionDestination
 from world.checks.factories import ConsequenceEffectFactory, ConsequenceFactory
 from world.checks.test_helpers import force_every_check_outcome
 from world.combat.interpose_content import ensure_interpose_content
+from world.conditions.constants import DurationType
 from world.conditions.factories import (
     ConditionDamageOverTimeFactory,
+    ConditionStageFactory,
     ConditionTemplateFactory,
     DamageTypeFactory,
 )
-from world.conditions.models import ConditionInstance, ConditionTemplate
+from world.conditions.models import ConditionInstance, ConditionStageOnEntry, ConditionTemplate
 from world.conditions.services import apply_condition
 from world.currency.services import get_or_create_purse
 from world.magic.factories import (
@@ -260,6 +262,86 @@ class HarmFromWhatAPlayerUses(_HarmsMixin, JourneyCase):
 
         row = ConditionInstance.objects.get(target_id=self.hobb.pk, condition=template)
         self.assertEqual(row.source_character_id, self.ysmay.pk)
+
+    def test_a_tick_that_mixes_her_poison_with_his_own_is_hers(self) -> None:
+        rot = ConditionTemplateFactory(name="Rot", is_negative=True)
+        ConditionDamageOverTimeFactory(
+            condition=rot, damage_type=DamageTypeFactory(name="Rot"), base_damage=BLOW
+        )
+        apply_condition(self.hobb, rot, source_character=self.hobb)
+        self.use_on_hobb(
+            pool_of(EffectType.APPLY_CONDITION, label="poison", condition_template=venom())
+        )
+
+        self.tick()
+
+        self.assertEqual(self.bleeding_out_source(self.hobb), self.ysmay.pk)
+
+    def test_his_own_poison_she_tops_up_is_hers(self) -> None:
+        template = venom()
+        apply_condition(self.hobb, template, source_character=self.hobb)
+
+        self.use_on_hobb(
+            pool_of(EffectType.APPLY_CONDITION, label="poison", condition_template=template)
+        )
+        self.tick()
+
+        row = ConditionInstance.objects.get(target_id=self.hobb.pk, condition=template)
+        self.assertEqual(row.source_character_id, self.ysmay.pk)
+        self.assertEqual(self.bleeding_out_source(self.hobb), self.ysmay.pk)
+
+    def test_drowning_after_a_breath_she_made_him_hold_names_her(self) -> None:
+        drowning = venom()
+        held = ConditionTemplateFactory(
+            name="Held Under",
+            is_negative=True,
+            holds_breath=True,
+            default_duration_type=DurationType.ROUNDS,
+            default_duration_value=1,
+            breath_runs_out_condition=drowning,
+        )
+        self.use_on_hobb(pool_of(EffectType.APPLY_CONDITION, label="dunk", condition_template=held))
+
+        for _ in range(4):
+            if ConditionInstance.objects.filter(
+                target_id=self.hobb.pk, condition_id=bleed_out_condition_id()
+            ).exists():
+                break
+            self.tick()
+
+        row = ConditionInstance.objects.get(target_id=self.hobb.pk, condition=drowning)
+        self.assertEqual(row.source_character_id, self.ysmay.pk)
+        self.assertEqual(self.bleeding_out_source(self.hobb), self.ysmay.pk)
+
+    def test_a_stage_her_doses_reach_tops_up_an_npcs_rot_in_her_name(self) -> None:
+        rot = ConditionTemplateFactory(name="Rot", is_negative=True)
+        ConditionDamageOverTimeFactory(condition=rot, damage_type=DamageTypeFactory(name="Rot"))
+        apply_condition(self.hobb, rot, source_character=CharacterSheetFactory().character)
+        draught = ConditionTemplateFactory(name="Draught")
+        ConditionStageFactory(condition=draught, stage_order=1, severity_threshold=1)
+        second = ConditionStageFactory(condition=draught, stage_order=2, severity_threshold=2)
+        ConditionStageOnEntry.objects.create(stage=second, condition=rot, severity=3)
+        dose = pool_of(
+            EffectType.INTOXICATE,
+            label="dose",
+            condition_template=draught,
+            intoxication_potency=1,
+        )
+        held_item(
+            self.ysmay,
+            "Vial",
+            is_consumable=False,
+            on_use_pool=dose,
+            on_use_check_type=None,
+            on_use_target_kind=TargetKind.CHARACTER,
+        )
+
+        for _ in range(2):
+            with self.every_roll_fails(), self.captureOnCommitCallbacks(execute=True):
+                self.telnet(self.ysmay, "use Vial on Hobb")
+
+        row = ConditionInstance.objects.get(target_id=self.hobb.pk, condition=rot)
+        self.assertEqual((row.severity, row.source_character_id), (3, self.ysmay.pk))
 
     def test_a_condition_that_cannot_harm_names_nobody(self) -> None:
         warmed = ConditionTemplateFactory(name="Warmed")
@@ -496,11 +578,8 @@ class HarmFromALostBattleAction(_HarmsMixin, JourneyCase):
 class HiddenPoisonFromACastsOwnPool(_TheHiddenCaster):
     """Brenna's hidden cast has a pool that poisons Cassian, who misses who cast."""
 
-    def test_the_poison_names_her_and_nobody_who_missed_the_cast_reads_it(self) -> None:
-        template = venom()
-        template.upkeep_anima_per_round = 2
-        template.save()
-        pool = pool_of(EffectType.APPLY_CONDITION, label="hidden", condition_template=template)
+    def cast_at_cassian(self, pool: ConsequencePool) -> None:
+        """Brenna's hidden cast, whose own pool lands on Cassian."""
         consequence = pool.entries.get().consequence
         consequence.outcome_tier = CheckOutcome.objects.get(name="Success")
         consequence.save()
@@ -511,7 +590,6 @@ class HiddenPoisonFromACastsOwnPool(_TheHiddenCaster):
         TechniqueAppliedConditionFactory(
             technique=self.whisper, target_kind="ally", minimum_success_level=1
         )
-
         with (
             force_every_check_outcome(CheckOutcome.objects.get(name="Success")),
             self.captureOnCommitCallbacks(execute=True),
@@ -528,6 +606,31 @@ class HiddenPoisonFromACastsOwnPool(_TheHiddenCaster):
                 format="json",
             )
         self.assertEqual(response.status_code, 201, response.content)
+
+    def test_a_dose_from_her_hidden_cast_carries_the_cast(self) -> None:
+        template = venom()
+
+        self.cast_at_cassian(
+            pool_of(
+                EffectType.INTOXICATE,
+                label="hidden dose",
+                condition_template=template,
+                intoxication_potency=1,
+            )
+        )
+
+        row = ConditionInstance.objects.get(target_id=self.cassian.pk, condition=template)
+        self.assertEqual(
+            (row.source_character_id, row.source_technique_id), (self.brenna.pk, self.whisper.pk)
+        )
+
+    def test_the_poison_names_her_and_nobody_who_missed_the_cast_reads_it(self) -> None:
+        template = venom()
+        template.upkeep_anima_per_round = 2
+        template.save()
+        pool = pool_of(EffectType.APPLY_CONDITION, label="hidden", condition_template=template)
+        self.cast_at_cassian(pool)
+
         row = ConditionInstance.objects.get(target_id=self.cassian.pk, condition=template)
         self.assertEqual(
             (row.source_character_id, row.source_technique_id), (self.brenna.pk, self.whisper.pk)
