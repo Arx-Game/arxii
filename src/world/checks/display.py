@@ -279,11 +279,17 @@ def killing_consequence_ids(
         health = character.sheet_data.vitals.health
     except (AttributeError, ObjectDoesNotExist):
         return frozenset(killing)
+    # The same hit on the roller comes to the same damage, so it is worked out once per call.
+    reduced: dict[tuple[int, int | None], int] = {}
     for pk, own in on_roller.items():
-        total = sum(
-            damage_after_protection(character, effect.damage_amount, effect.damage_type)
-            for effect in own
-        )
+        total = 0
+        for effect in own:
+            hit = (effect.damage_amount, effect.damage_type_id)
+            if hit not in reduced:
+                reduced[hit] = damage_after_protection(
+                    character, effect.damage_amount, effect.damage_type
+                )
+            total += reduced[hit]
         if total > max(health, 0):
             killing.add(pk)
     return frozenset(killing)

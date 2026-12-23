@@ -51,9 +51,15 @@ from world.combat.factories import (
     CombatEncounterFactory,
     CombatOpponentFactory,
     CombatParticipantFactory,
+    ThreatPoolEntryFactory,
 )
 from world.combat.interpose_content import ensure_interpose_content
-from world.combat.models import CombatEncounter
+from world.combat.models import (
+    CombatEncounter,
+    CombatOpponent,
+    CombatOpponentAction,
+    CombatParticipant,
+)
 from world.combat.services import resolve_round
 from world.conditions.constants import DurationType
 from world.conditions.factories import ConditionTemplateFactory
@@ -74,7 +80,7 @@ from world.stories.types import StoryStatus
 from world.traits.models import CheckOutcome
 from world.vitals.models import CharacterVitals
 from world.vitals.peril_designations import bleed_out_condition_id
-from world.vitals.services import is_dead, tick_round_for_targets
+from world.vitals.services import can_act, is_dead, tick_round_for_targets
 
 #: One level of fall deals 5; from 2 health that is past 0, and a fall that stops leaves 1.
 HEALTH_BEFORE_A_FALL = 2
@@ -276,6 +282,32 @@ class AFallWithNoAttacker(_AnyDamageCase):
         with every_roll_fails(), self.captureOnCommitCallbacks(execute=True):
             resolve_round(CombatEncounter.objects.get(pk=encounter.pk))
 
+        self.assertEqual(self.health(), 1)
+        self.assertFalse(self.is_bleeding_out())
+
+    def test_a_fall_after_a_blow_knocks_her_out_in_a_fight_stops_at_1(self) -> None:
+        """She declared nothing and could act when the round began."""
+        connect(self, self.ysmay)
+        encounter = self.fight()
+        opponent = CombatOpponent.objects.get(encounter=encounter)
+        entry = ThreatPoolEntryFactory(pool=opponent.threat_pool, name="Cudgel")
+        entry.conditions_applied.add(ConditionTemplate.get_by_name("Unconscious"))
+        CombatOpponentAction.objects.create(
+            opponent=opponent,
+            round_number=encounter.round_number,
+            threat_entry=entry,
+            damage_scale=0,
+        ).targets.add(
+            CombatParticipant.objects.get(
+                encounter=encounter, character_sheet=self.ysmay.sheet_data
+            )
+        )
+        self.fall()
+
+        with every_roll_fails(), self.captureOnCommitCallbacks(execute=True):
+            resolve_round(CombatEncounter.objects.get(pk=encounter.pk))
+
+        self.assertFalse(can_act(self.ysmay.sheet_data))
         self.assertEqual(self.health(), 1)
         self.assertFalse(self.is_bleeding_out())
 

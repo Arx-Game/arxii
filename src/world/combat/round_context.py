@@ -1071,14 +1071,21 @@ def idle_participant_character_ids(
 ) -> frozenset[int]:
     """Character ids among ``participants`` who could act and took no action this round.
 
-    "Took no action" means no ``CombatRoundAction`` for the encounter's current round. A
-    fall that lands on such a character stops at 1 health (#5664).
+    "Took no action" means no ``CombatRoundAction`` and no ``RoundChallengeDeclaration`` (an
+    action on an object) for the encounter's current round. A fall that lands on such a
+    character stops at 1 health (#5664). Call it before the round's blows: it asks who can
+    act now.
     """
     from world.vitals.services import can_act  # noqa: PLC0415
 
     declared = set(
         CombatRoundAction.objects.filter(
             participant__encounter=encounter, round_number=encounter.round_number
+        ).values_list("participant_id", flat=True)
+    )
+    declared.update(
+        RoundChallengeDeclaration.objects.filter(
+            encounter=encounter, round_number=encounter.round_number
         ).values_list("participant_id", flat=True)
     )
     return frozenset(

@@ -301,6 +301,16 @@ def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
 
     # --- Resolve in speed-rank order ---
     resolution_order = get_resolution_order(encounter)
+    # Who could act and took no action, read before the round's blows: a fall that lands on
+    # them stops at 1, one knocked out by this round's blows included (#5664).
+    from world.combat.round_context import idle_participant_character_ids  # noqa: PLC0415
+
+    idle = idle_participant_character_ids(
+        encounter,
+        CombatParticipant.objects.filter(
+            encounter=encounter, status=ParticipantStatus.ACTIVE
+        ).select_related("character_sheet__character"),
+    )
     _resolve_passive_actions(encounter, pc_actions)
     _refresh_participant_trigger_handlers(encounter)
     _ensure_reactive_challenges(encounter, pc_actions)
@@ -352,7 +362,6 @@ def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
     # tick_round_for_targets(timing="end") calls process_round_end then
     # advance_bleed_out for each target that has a sheet_data — covering all
     # active bleeding participants (superset of the old pre-filtered query).
-    from world.combat.round_context import idle_participant_character_ids  # noqa: PLC0415
     from world.vitals.services import tick_round_for_targets  # noqa: PLC0415
 
     active_participants = CombatParticipant.objects.filter(
@@ -365,8 +374,6 @@ def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
     ).select_related("objectdb")
     end_targets = [p.character_sheet.character for p in active_participants]
     end_targets += [opp.objectdb for opp in active_opponents_end if opp.objectdb is not None]
-    # Who could act and took no action: a fall that lands on them stops at 1 (#5664).
-    idle = idle_participant_character_ids(encounter, active_participants)
     tick_round_for_targets(end_targets, timing="end", spared=idle)
 
     # --- Sent Flying explicit resolution (#2638): every unanswered marker
