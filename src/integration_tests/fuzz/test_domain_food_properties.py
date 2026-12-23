@@ -119,6 +119,9 @@ class GrowingAndGatheringProperties(HypothesisTestCase):
         config = get_food_config()
         config.production_rate_multiplier = scalar
         config.save(update_fields=["production_rate_multiplier"])
+        self.assertEqual(
+            field_production_tick(), {"fields_processed": 0, "food_accrued": 0}
+        )  # no field yet
         field = _field(pool=waiting, level=level, base=base)
 
         for _ in range(days):
@@ -240,7 +243,10 @@ class SendingFoodProperties(HypothesisTestCase):
         self.assertEqual((result.landed, result.overflow), (landed, amount - landed))
         self.assertEqual(_stored(source), held - amount)
         self.assertEqual(_stored(target), before + landed)
-        self.assertEqual(FoodTransfer.objects.get().amount, amount)
+        sent = FoodTransfer.objects.get()
+        self.assertEqual(
+            (sent.source_domain, sent.target_domain, sent.amount), (source, target, amount)
+        )
 
 
 class TheWeeklyMealProperties(HypothesisTestCase):
@@ -304,8 +310,10 @@ class ProvisioningProperties(HypothesisTestCase):
         given = {domain.pk: stored - _stored(domain) for domain, stored in held}
         self.assertEqual(sum(given.values()), min(need, total))
         if need and total >= need:
+            whole = all(need * stored % total == 0 for _domain_row, stored in held)
             for domain, stored in held:
-                self.assertLessEqual(abs(given[domain.pk] - need * stored / total), len(held))
+                off_by = abs(given[domain.pk] - need * stored / total)
+                self.assertLessEqual(off_by, 0 if whole else len(held))
 
     @given(
         engaged=st.integers(0, 3),
@@ -345,15 +353,18 @@ class ProvisioningProperties(HypothesisTestCase):
 
     @given(
         crew=st.integers(0, 12),
-        houses=st.lists(st.tuples(st.booleans(), st.integers(0, 80)), max_size=3),
+        houses=st.lists(
+            st.tuples(st.booleans(), st.one_of(st.none(), st.integers(0, 80))), max_size=3
+        ),
         owned=st.booleans(),
     )
     @example(crew=10, houses=[(True, 500), (True, 100)], owned=True)
     @example(crew=10, houses=[(False, 500)], owned=True)  # a member who does not lead
     @example(crew=10, houses=[(True, 500)], owned=False)
+    @example(crew=10, houses=[(True, None)], owned=True)  # a domain with no store at all
     @settings(max_examples=25, deadline=None)
     def test_a_crew_is_fed_by_the_houses_its_owner_leads(
-        self, crew: int, houses: list[tuple[bool, int]], owned: bool
+        self, crew: int, houses: list[tuple[bool, int | None]], owned: bool
     ) -> None:
         flush_cache()
         owner = CharacterSheetFactory().primary_persona
@@ -379,6 +390,8 @@ class ProvisioningProperties(HypothesisTestCase):
             house = OrganizationFactory()
             OrganizationMembershipFactory(organization=house, persona=owner, rank=1 if leads else 5)
             domain = _domain(house)
+            if stored is None:
+                continue
             FoodStockpile.objects.create(domain=domain, stored=stored)
             (held if leads and owned else refused).append((domain, stored))
 

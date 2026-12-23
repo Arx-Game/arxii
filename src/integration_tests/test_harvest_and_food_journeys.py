@@ -9,6 +9,8 @@ happens, which leaves the food in the field, or make it harder, and may react to
 
 from __future__ import annotations
 
+from evennia.utils.idmapper.models import flush_cache
+
 from actions.errors import NOT_IN_ROOM_MESSAGE
 from evennia_extensions.factories import RoomProfileFactory
 from flows.constants import EventName
@@ -30,8 +32,11 @@ from world.agriculture.seeds import (
 from world.agriculture.services import field_production_tick
 from world.areas.factories import AreaFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.gm_words import gm_word_difficulty
+from world.checks.models import CheckType
 from world.checks.test_helpers import force_check_outcome
 from world.room_features.factories import RoomFeatureInstanceFactory
+from world.scenes.action_constants import DifficultyChoice
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
 from world.societies.houses.services import create_domain
 from world.traits.factories import CheckOutcomeFactory, ensure_level_ladder
@@ -40,33 +45,49 @@ from world.traits.factories import CheckOutcomeFactory, ensure_level_ladder
 class BringingInTheHarvest(JourneyCase):
     """Ysmay stands in the south field of Westrock Vale; the vale's granary is by the hall."""
 
-    def setUp(self) -> None:
-        super().setUp()
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
         ensure_level_ladder()
         ensure_starter_crop_types()
         CheckTypeFactory(name="Food Collection")
-        self.clean = CheckOutcomeFactory(name="Success", success_level=1)
-        self.ruin = CheckOutcomeFactory(name="Catastrophe", success_level=-2)
-        self.house = OrganizationFactory(name="House Westrock")
+        clean = CheckOutcomeFactory(name="Success", success_level=1)
+        ruin = CheckOutcomeFactory(name="Catastrophe", success_level=-2)
+        house = OrganizationFactory(name="House Westrock")
         area = AreaFactory()
-        self.vale = create_domain(area=area, name="Westrock Vale", owner_org=self.house)
-        self.field_room = self.make_room("The South Field")
-        self.hall = self.make_room("Westrock Hall")
-        self.field = RoomFeatureInstanceFactory(
+        vale = create_domain(area=area, name="Westrock Vale", owner_org=house)
+        field_room = cls.make_room("The South Field")
+        hall = cls.make_room("Westrock Hall")
+        field = RoomFeatureInstanceFactory(
             feature_kind=ensure_field_granary_kinds(),
-            room_profile=RoomProfileFactory(objectdb=self.field_room, area=area),
+            room_profile=RoomProfileFactory(objectdb=field_room, area=area),
             level=2,
         )
         RoomFeatureInstanceFactory(
             feature_kind=ensure_granary_kind(),
-            room_profile=RoomProfileFactory(objectdb=self.hall, area=area),
+            room_profile=RoomProfileFactory(objectdb=hall, area=area),
             level=1,
         )
         FieldDetails.objects.create(
-            feature_instance=self.field, crop_type=CropType.objects.get(name="Wheat")
+            feature_instance=field, crop_type=CropType.objects.get(name="Wheat")
         )
-        self.ysmay = self.make_player("Ysmay", room=self.field_room)
-        self.hobb = self.make_player("Hobb", room=self.hall)
+        built = {
+            "clean": clean,
+            "ruin": ruin,
+            "house": house,
+            "vale": vale,
+            "field_room": field_room,
+            "field": field,
+            "ysmay": cls.make_player("Ysmay", room=field_room),
+            "hobb": cls.make_player("Hobb", room=hall),
+        }
+        cls.built = {name: (type(row), row.pk) for name, row in built.items()}
+        flush_cache()
+
+    def setUp(self) -> None:
+        super().setUp()
+        for name, (model, pk) in self.built.items():
+            setattr(self, name, model.objects.get(pk=pk))
 
     def waiting(self) -> int:
         return FieldDetails.objects.get(feature_instance=self.field).uncollected_pool
@@ -131,6 +152,15 @@ class BringingInTheHarvest(JourneyCase):
         self.assertIn("You gathered 50 food, but lost it all on the way back", told)
         self.assertEqual((self.waiting(), self.stored()), (0, 0))
 
+    def test_with_no_food_check_written_a_harvest_brings_home_most_of_it(self) -> None:
+        CheckType.objects.filter(name="Food Collection").delete()
+        self.calm()
+        self.grow(100)
+
+        self.assertIn("You collected 85 food.", self.telnet(self.ysmay, "harvest"))
+
+        self.assertEqual((self.waiting(), self.stored()), (0, 85))
+
     def test_there_must_be_a_field(self) -> None:
         self.grow(50)
         self.assertIn("There's no field here to collect from.", self.telnet(self.hobb, "harvest"))
@@ -166,10 +196,17 @@ class BringingInTheHarvest(JourneyCase):
         self.assertIn("Your collection attempt was thwarted; the food remains in the field.", told)
         self.assertEqual((self.waiting(), self.stored()), (50, 0))
 
-    def test_authored_content_can_make_the_harvest_harder(self) -> None:
+    def test_a_big_pool_and_authored_content_make_the_harvest_harder(self) -> None:
         self.grow(50)
         with force_check_outcome(self.clean) as plain:
             self.telnet(self.ysmay, "harvest")
+        # With no scene the field is at level 1. A pool of 100 is one step past the first 50.
+        normal = gm_word_difficulty(DifficultyChoice.NORMAL, 1)
+        self.assertEqual(plain.target_difficulty, normal)
+        self.grow(100)
+        with force_check_outcome(self.clean) as heavy:
+            self.telnet(self.ysmay, "harvest")
+        self.assertEqual(heavy.target_difficulty, normal + 1)
         self.grow(50)
         self.authored(
             EventName.FOOD_PRE_COLLECT,
@@ -182,7 +219,7 @@ class BringingInTheHarvest(JourneyCase):
         with force_check_outcome(self.clean) as harder:
             self.telnet(self.ysmay, "harvest")
 
-        self.assertEqual(harder.target_difficulty, plain.target_difficulty + 3)
+        self.assertEqual(harder.target_difficulty, normal + 3)
 
     def test_authored_content_hears_how_the_harvest_went(self) -> None:
         any_harvest = self.authored(EventName.FOOD_COLLECTED)

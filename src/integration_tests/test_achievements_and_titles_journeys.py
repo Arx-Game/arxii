@@ -102,6 +102,9 @@ class EarningAnAchievement(JourneyCase):
         increment_stat_for_group([self.odo.sheet_data], self.bouts, amount=10)
         (row,) = self.earned_by(self.odo)
         self.assertIs(row["is_discoverer"], False)
+        # With no character named, the list holds everyone's.
+        everyone = self.api(self.account_of(self.odo)).get(EARNED).json()["results"]
+        self.assertEqual(len(everyone), 3)
 
         self.assertIn("Champion of the Yard", self.telnet(self.ysmay, "sheet/titles"))
         self.assertEqual(self.titles_of(self.ysmay), [("Champion of the Yard", "title.ten")])

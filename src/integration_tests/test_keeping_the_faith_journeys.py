@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 from django.test import tag
 from django.utils import timezone
+from evennia.utils.idmapper.models import flush_cache
 
 from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactory
 from actions.types import ActionResult
@@ -30,7 +31,7 @@ from world.ceremonies.models import (
     WeddingConsentOffer,
     WorshipConversionOffer,
 )
-from world.ceremonies.services import CEREMONY_CHECK_TYPE_NAME
+from world.ceremonies.services import CEREMONY_CHECK_TYPE_NAME, CeremonyError, finish_ceremony
 from world.checks.factories import (
     CheckTypeFactory,
     ConsequenceEffectFactory,
@@ -229,7 +230,7 @@ class ConductingACeremony(JourneyCase):
         )
         self.assertIsNotNone(ItemInstance.objects.get(pk=chalice.pk).destroyed_at)
         self.assertGreater(pool_of(self.shepherd), pool_before)
-        self.assertEqual(ceremony.offerings.count(), 1)
+        self.assertEqual(ceremony.offerings.get().item_value, chalice.template.value)
 
         # The speech.
         self.assertIn(
@@ -258,6 +259,8 @@ class ConductingACeremony(JourneyCase):
         )
         ceremony = Ceremony.objects.get(pk=ceremony.pk)
         self.assertEqual(ceremony.status, CeremonyStatus.COMPLETED)
+        with self.assertRaises(CeremonyError):  # however it is reached
+            finish_ceremony(ceremony=ceremony)
         self.assertGreater(ceremony.honorees.get().prestige_awarded, 0)
         self.assertTrue(
             LegendEntry.objects.filter(
@@ -371,6 +374,10 @@ class ConductingACeremony(JourneyCase):
         first, second = WorshipRitePerformance.objects.order_by("pk")
         self.assertEqual((first.rite, first.outcome_tier), (self.walk_of_ash, success))
         self.assertEqual((first.resonance_granted, first.favor_granted), (12, 9))
+        # Each belongs to the ceremony that held it, which is how its room's shrine is found.
+        self.assertEqual(
+            [paid.ceremony.worship_rite for paid in (first, second)], [self.walk_of_ash] * 2
+        )
         self.assertEqual((second.resonance_granted, second.favor_granted), (12, 0))
         grants = ResonanceGrant.objects.filter(source=GainSource.WORSHIP_RITE).order_by("pk")
         self.assertEqual(
@@ -563,16 +570,20 @@ class AnsweringAConversion(JourneyCase):
 class _TheChapel(JourneyCase):
     """Ysmay, who worships the Shepherd, officiates; Hobb and Marrow stand before her."""
 
-    def setUp(self) -> None:
-        super().setUp()
-        self.chapel = self.make_room("The Chapel")
-        RoomProfileFactory(objectdb=self.chapel)
-        self.ysmay = self.make_player("Ysmay", room=self.chapel)
-        self.hobb = self.make_player("Hobb", room=self.chapel)
-        self.marrow = self.make_player("Marrow", room=self.chapel)
-        self.shepherd = WorshippedBeingFactory(name="The Shepherd")
-        self.tide = WorshippedBeingFactory(name="The Tide")
-        worships(self.ysmay, self.shepherd)
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        chapel = cls.make_room("The Chapel")
+        RoomProfileFactory(objectdb=chapel)
+        built = {
+            "chapel": chapel,
+            "ysmay": cls.make_player("Ysmay", room=chapel),
+            "hobb": cls.make_player("Hobb", room=chapel),
+            "marrow": cls.make_player("Marrow", room=chapel),
+            "shepherd": WorshippedBeingFactory(name="The Shepherd"),
+            "tide": WorshippedBeingFactory(name="The Tide"),
+        }
+        worships(built["ysmay"], built["shepherd"])
         for key, name in (
             (CeremonyTypeKey.WEDDING, "Wedding"),
             (CeremonyTypeKey.CORONATION, "Coronation"),
@@ -580,6 +591,13 @@ class _TheChapel(JourneyCase):
             (CeremonyTypeKey.CONVERSION, "Conversion"),
         ):
             CeremonyTypeFactory(key=key, name=name)
+        cls.built = {name: (type(row), row.pk) for name, row in built.items()}
+        flush_cache()
+
+    def setUp(self) -> None:
+        super().setUp()
+        for name, (model, pk) in self.built.items():
+            setattr(self, name, model.objects.get(pk=pk))
 
     def finish(self) -> str:
         return self.telnet(self.ysmay, "ceremony/finish")
@@ -816,6 +834,8 @@ class CallingTheDead(_TheChapel):
         )
 
         self.assertEqual(self.wat.location, self.chapel)
+        offer.refresh_from_db()
+        self.assertIsNotNone(offer.responded_at)
         self.assertIn(
             "That offer has already been answered.",
             self.telnet(self.wat, f"accept seance {offer.pk}"),
@@ -898,18 +918,22 @@ class TurningFromAnOldFaith(_TheChapel):
     def test_a_web_convert_is_taken_at_their_word_or_declines(self) -> None:
         inbox = "/api/ceremonies/conversion-offers/"
         his = self.api(self.account_of(self.hobb))
+        worships(self.hobb, self.tide)
         self.telnet(self.ysmay, "ceremony/conversion Hobb")
         first = WorshipConversionOffer.objects.get()
         self.assertEqual(his.post(f"{inbox}{first.pk}/decline/").status_code, 200)
         self.assertEqual(his.get(inbox).json(), [])
-        self.telnet(self.ysmay, "ceremony/abandon")
+        self.finish()
+        faith = WorshipDeclaration.objects.get(character_sheet=self.hobb.sheet_data)
+        self.assertEqual(faith.public_being, self.tide)
+        self.assertEqual(Ceremony.objects.get().honorees.get().prestige_awarded, 0)
 
         self.telnet(self.ysmay, "ceremony/conversion Hobb")
         second = WorshipConversionOffer.objects.get(status=ConversionOfferStatus.PENDING)
         self.assertEqual(his.post(f"{inbox}{second.pk}/accept/").status_code, 200)
         self.finish()
 
-        faith = WorshipDeclaration.objects.get(character_sheet=self.hobb.sheet_data)
+        faith.refresh_from_db()
         self.assertEqual(faith.public_being, self.shepherd)
         self.assertTrue(faith.public_is_sincere)
 

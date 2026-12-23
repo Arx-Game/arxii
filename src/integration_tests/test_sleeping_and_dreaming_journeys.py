@@ -13,8 +13,11 @@ from __future__ import annotations
 from unittest.mock import PropertyMock, patch
 
 from django.test import override_settings
+from evennia.objects.models import ObjectDB
+from evennia.utils.idmapper.models import flush_cache
 
 from evennia_extensions.factories import RoomProfileFactory
+from evennia_extensions.models import ObjectDisplayData
 from integration_tests.harness import JourneyCase
 from world.conditions.models import ConditionTemplate
 from world.conditions.services import remove_condition
@@ -38,19 +41,36 @@ from world.vitals.seeds import (
 class SleepingAndDreaming(JourneyCase):
     """Ysmay sleeps in the tower and Hobb in the inn. Both rooms have a dream of their own."""
 
-    def setUp(self) -> None:
-        super().setUp()
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
         ensure_foundational_capabilities()
         ensure_sleeping_condition()
         ensure_dream_room()
         ensure_level_ladder()  # a look reads what it takes to notice each thing
-        self.tower, self.dream_tower = self.room_with_dream("The Tower", "The Drowned Tower")
-        self.inn, self.dream_inn = self.room_with_dream("The Inn", "The Burning Inn")
-        self.ysmay = self.make_player("Ysmay", room=self.tower)
-        self.hobb = self.make_player("Hobb", room=self.inn)
+        tower, dream_tower = cls.room_with_dream("The Tower", "The Drowned Tower")
+        inn, dream_inn = cls.room_with_dream("The Inn", "The Burning Inn")
+        ObjectDisplayData.objects.update_or_create(
+            object=dream_tower, defaults={"permanent_description": "The stair is under water."}
+        )
+        cls.built = {
+            "tower": tower.pk,
+            "dream_tower": dream_tower.pk,
+            "inn": inn.pk,
+            "dream_inn": dream_inn.pk,
+            "ysmay": cls.make_player("Ysmay", room=tower).pk,
+            "hobb": cls.make_player("Hobb", room=inn).pk,
+        }
+        flush_cache()
 
-    def room_with_dream(self, name: str, dream: str):
-        waking, dreamt = self.make_room(name), self.make_room(dream)
+    def setUp(self) -> None:
+        super().setUp()
+        for name, pk in self.built.items():
+            setattr(self, name, ObjectDB.objects.get(pk=pk))
+
+    @classmethod
+    def room_with_dream(cls, name: str, dream: str):
+        waking, dreamt = cls.make_room(name), cls.make_room(dream)
         DreamReflection.objects.create(
             waking_room=RoomProfileFactory(objectdb=waking),
             dream_room=RoomProfileFactory(objectdb=dreamt),
@@ -99,6 +119,7 @@ class SleepingAndDreaming(JourneyCase):
             (panel["dream_room"]["id"], panel["dream_room"]["key"]),
             (self.dream_tower.pk, "The Drowned Tower"),
         )
+        self.assertEqual(panel["dream_room"]["description"], "The stair is under water.")
         self.assertEqual((panel["co_dreamers"], panel["dreamwalk_candidates"]), ([], []))
         self.assertIsNone(panel["dreamwalk_host"])
         self.assertIs(panel["wake_blocked"], False)

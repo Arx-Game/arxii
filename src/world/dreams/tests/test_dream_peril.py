@@ -6,6 +6,7 @@ from world.character_sheets.services import create_character_with_sheet
 from world.conditions.models import ConditionTemplate
 from world.conditions.services import apply_condition
 from world.dreams.conditions import ensure_dream_conditions
+from world.dreams.peril import get_dream_peril_config
 from world.fatigue.constants import ActionCategory
 from world.fatigue.services import resolve_fatigue_collapse
 from world.vitals.constants import SLEEPING_CONDITION_NAME
@@ -13,6 +14,15 @@ from world.vitals.factories import create_dream_peril_pool, grant_dreamside_open
 from world.vitals.seeds import (
     seed_survivability_content,
 )
+
+
+class DreamPerilConfigTests(TestCase):
+    """Tests for the DreamPerilConfig singleton."""
+
+    def test_config_exists(self):
+        config = get_dream_peril_config()
+        assert config is not None
+        assert config.resist_difficulty_level == 0  # the scene's own level
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)

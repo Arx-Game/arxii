@@ -60,7 +60,9 @@ from world.distinctions.models import CharacterDistinction
 from world.distinctions.types import DistinctionOrigin
 from world.magic.factories import PathGiftGrantFactory, TechniqueFactory
 from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
+from world.mechanics.models import CharacterModifier
 from world.mechanics.services import get_modifier_total
+from world.narrative.constants import NarrativeCategory
 from world.narrative.models import NarrativeMessage, NarrativeMessageDelivery
 from world.roster.factories import (
     PlayerDataFactory,
@@ -159,9 +161,9 @@ class EarningProperties(HypothesisTestCase):
         else:
             increment_stat_for_group(moment, stat, amount=amount)
 
-    def _assert_credit(self, discoverers: set[int]) -> None:
+    def _assert_credit(self, slug: str, discoverers: set[int]) -> None:
         """One discovery, credited to ``discoverers``, and each earner on their own tenure."""
-        first = Achievement.objects.get(slug="first-tier")
+        first = Achievement.objects.get(slug=slug)
         self.assertEqual(
             Discovery.objects.filter(achievement=first).count(), 1 if discoverers else 0
         )
@@ -230,7 +232,8 @@ class EarningProperties(HypothesisTestCase):
         self.assertEqual(self._held("second-tier"), earned)
         self.assertEqual(self._held("both"), set())
         self.assertEqual(self._held("retired"), set())
-        self._assert_credit(discoverers)
+        self._assert_credit("first-tier", discoverers)
+        self._assert_credit("second-tier", discoverers)
 
 
 class GrantProperties(HypothesisTestCase):
@@ -315,6 +318,8 @@ class RewardProperties(HypothesisTestCase):
         self.assertEqual(held.origin, DistinctionOrigin.ACHIEVEMENT_AUTO_GRANT)
         self.assertEqual(PersonaTitle.objects.filter(persona=sheet.primary_persona).count(), 1)
         self.assertEqual(get_modifier_total(sheet, allure), bonus)
+        modifier = CharacterModifier.objects.get(character=sheet, target=allure)
+        self.assertEqual(modifier.source.source_type, "achievement_reward")
         sheet.primary_persona.refresh_from_db()
         self.assertEqual(sheet.primary_persona.total_prestige, before + prestige)
 
@@ -378,6 +383,7 @@ class CeremonyProperties(HypothesisTestCase):
         )
         self.assertEqual(personal.count(), 1)
         self.assertIn("You can no longer use: Flame Lash.", personal.get().body)
+        self.assertEqual(personal.get().category, NarrativeCategory.ABILITY)
 
         fires = standing == PLAYED and not starting_content
         self.assertEqual(
