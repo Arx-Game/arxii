@@ -9565,16 +9565,17 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     encounter (never when it feeds an existing one) from a hostile cast landing inside an
     active, non-Battle-backed `Scene` (the same classification `Situation.DURING_NEGOTIATION`
     documents). v1 approximation: holds for the encounter's ENTIRE lifetime once stamped, not
-    just its opening moment. Read by `Situation.COMBAT_OPENED_FROM_PARLEY` (holds whenever the
+    just its opening moment. A standoff that either side breaks stamps it too
+    (`end_standoff_into_fight`, #4808, #5671). Read by `Situation.COMBAT_OPENED_FROM_PARLEY`
+    (holds whenever the
     flag is True) and `Situation.AMBUSH_UNDERWAY` (round-1-only: `opened_from_parley` True OR a
     round-1 `from_entrance=True` `CombatRoundAction` exists, per the technique-entrance
     integration above; False from round 2 on).
   - `CombatEncounter.initiated_by_pc_side` (`BooleanField(null=True)`, #2623, ADR-0154) — who
     sprang the fight: `True` = a PC participant's action opened it, `False` = the opposing side
-    did, `NULL` = unknown/undirected (duels, battles, staff-opened). Stamped `True`
-    unconditionally by `seed_or_feed_encounter_from_cast` at CREATE — every verified
-    encounter-creation path today is PC-cast, so no code path stamps `False` yet (honest gap,
-    recorded not invented; `False` is admin/GM-stampable via combat admin in v1). Read by an
+    did, `NULL` = unknown/undirected (duels, battles, staff-opened). Stamped `True` by
+    `seed_or_feed_encounter_from_cast` at CREATE, and `True` or `False` by
+    `end_standoff_into_fight` when the party or the enemies break a standoff. Read by an
     `origin_side` Situation Parameter on `COMBAT_OPENED_FROM_PARLEY`/`AMBUSH_UNDERWAY`:
     `OURS` requires `True`, `THEIRS` requires `False`, a `NULL` initiator with a non-blank
     `origin_side` never holds (direction unprovable); blank `origin_side` ignores this column

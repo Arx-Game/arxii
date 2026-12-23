@@ -5941,7 +5941,8 @@ patients' hardest wound difficulty, their smallest bond bonus and the Magical tr
 into that roll as modifiers before it is made (in combat the wound difficulty is the roll's
 `unopposed_difficulty` when no opponent is targeted). `heal_amount` (`services/healing.py`) then
 reads the heal's level (the caster's own level on the check, plus every `LevelTarget.HEALING`
-term, plus `impact_share` of the roll's grade) and takes the amount from `healing_range(level)`
+term, among them each line of the cast's power ledger (ADR-5671), plus `impact_share` of the
+roll's grade) and takes the amount from `healing_range(level)`
 at `roll_fraction` of the way up, with no new random roll. `perform_treatment(cast_roll=)`
 passes that amount to `mend_wound`, so the technique's `mend_cap_fraction` and the wound's
 running total still bound it. `mend_intensity_multiplier` is not read in cast mode. The scene
