@@ -1,7 +1,8 @@
 """How the fighting styles and the Traditions are set, and what a Tradition's training gives.
 
 The authoring guide gives each of these in full (#5669). A style staff have not named yet is
-found through its own skill, so it is still found once they name it.
+found by the name of its skill. Renaming a style in admin renames that skill too, so a style
+renamed there before the press is not found: the page lists its links as blocked.
 """
 
 from __future__ import annotations

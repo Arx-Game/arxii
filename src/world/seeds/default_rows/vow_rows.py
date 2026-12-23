@@ -512,7 +512,9 @@ def _kept_vow_perks() -> list[DefaultSpec]:
                 "rung_number": 2,
             },
             old={"extra_situation": Situation.TARGET_FOCUSED_ELSEWHERE, "magnitude_tenths": 20},
-            new={"extra_situation": Situation.SHIELDED_BY_ALLY, "magnitude_tenths": 30},
+            # Ranged damage is much stronger when someone protects the shooter. "Shielded by
+            # Ally" would ask whether the target is shielded, and an enemy never is.
+            new={"extra_situation": Situation.ALLY_INTERCEPTED_FOR_ME, "magnitude_tenths": 30},
         ),
         ChangeSpec(
             group=group,
@@ -703,9 +705,10 @@ _VOW_PICKS = (
             CYNOSURE,
             _Fn.CHARM,
             applies=_Applies("Doubt", severity=2),
-            settings={"cast_context": VowEffectContext.OUT_OF_COMBAT},
+            # Not "outside a fight": a charm on someone unwilling opens one.
+            settings={"situation": Situation.COMBAT_OPENED_FROM_PARLEY},
         ),
-        "charm plants doubt",
+        "charm after a parley plants doubt",
         _UNCOMMON_TIMING,
     ),
     _Pick(

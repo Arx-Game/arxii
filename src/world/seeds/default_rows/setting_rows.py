@@ -323,6 +323,11 @@ def _card_effects() -> list[DefaultSpec]:
 _OLD_BONUS_NAMES = {"Incantation": "evocation", "Fascination": "provocation"}
 
 
+def _bonus_line(skill: str) -> str:
+    """What ``ensure_skill_target`` writes on the bonus row of ``skill``."""
+    return f"Bonuses and penalties to the {skill} skill."
+
+
 def _renamed_skills() -> list[DefaultSpec]:
     return [
         spec
@@ -332,7 +337,10 @@ def _renamed_skills() -> list[DefaultSpec]:
             ModifierTarget,
             {"target_trait__name": skill},
             f"Bonus row of {skill}",
-            {"name": (old, skill.lower())},
+            {
+                "name": (old, skill.lower()),
+                "description": (_bonus_line(old.title()), _bonus_line(skill)),
+            },
         )
     ]
 

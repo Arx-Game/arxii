@@ -8510,6 +8510,7 @@
 - `prerequisites_met(prereqs: 'Iterable[Prerequisite]', caster: 'ObjectDB', target: 'ObjectDB') -> 'bool' - True if target satisfies every one of prereqs (all() semantics; empty = True).`
 - `property_damage_bonus(target: 'ObjectDB | None', damage_type: 'DamageType | None') -> 'int' - Sum PropertyDamageModifier.modifier_value for target's active Properties.`
 - `read_properties(holders: collections.abc.Sequence['ObjectDB']) -> dict[int, dict[int, world.mechanics.property_reader.PropertyReading]] - Every property each holder carries, as ``{holder pk: {property pk: reading}}``.`
+- `rename_skill_target(skill: 'Trait', old_name: 'str') -> 'ModifierTarget | None' - Give a renamed skill's bonus row the skill's new name (#5669).`
 - `role_base_bonus_for_target(role: 'CovenantRole', target: 'ModifierTarget', character_level: 'int') -> 'int' - Authored covenant-role bonus for ``target``, scaled by character level (#985).`
 - `sheet_derived_reader(sheet, inputs: 'DerivedInputs | None' = None) -> 'DerivedAmountReader' - The derived-amount reader for a character's sheet: ``derived_amount`` on it.`
 - `sheet_valuation_level(sheet, value_table: 'ValueTable | None') -> 'int | None' - The level a sheet's sized effects read the table at; None without a table.`

@@ -54,7 +54,8 @@ class SkillAdminSaveTests(TestCase):
 
     @tag("regression")
     def test_renaming_a_skill_renames_the_bonus_row_named_for_it(self) -> None:
-        """Regression for #5669. The bonus row kept the skill's old name."""
+        """Regression for #5669. The bonus row kept the skill's old name. A row staff named
+        themselves still keeps theirs."""
         skill = SkillFactory(name="Rigging")
         self._post_change(skill)
         response = self._post_change(skill, name="Deep Rigging")
@@ -63,18 +64,15 @@ class SkillAdminSaveTests(TestCase):
         assert target.name == "deep_rigging"
         assert target.description == "Bonuses and penalties to the Deep Rigging skill."
 
-    def test_a_bonus_row_staff_named_keeps_their_name(self) -> None:
-        """#5669: only a row that still has the automatic name follows the skill."""
-        skill = SkillFactory(name="Rigging")
-        self._post_change(skill)
-        target = ModifierTarget.objects.get(target_trait=skill)
         target.name = "seafaring"
         target.save()
-        self._post_change(skill, name="Deep Rigging")
+        self._post_change(skill, name="Knotwork")
         assert ModifierTarget.objects.get(target_trait=skill).name == "seafaring"
 
+    @tag("regression")
     def test_a_taken_name_leaves_the_bonus_row_and_tells_staff(self) -> None:
-        """#5669: two bonus rows of one name would make a pasted card refuse the name."""
+        """Regression for #5669. Staff were not told that the bonus row kept the old name. Two
+        rows of one name would make a pasted card refuse the name."""
         skill = SkillFactory(name="Rigging")
         self._post_change(skill)
         ModifierTargetFactory(

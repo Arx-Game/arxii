@@ -1294,6 +1294,19 @@ class RowsReadOrNamedBeforeThatPress(BeforeTheSettingsStaffTypedIn):
             [("magic_training_points", 20)],
         )
 
+    @tag("regression")
+    def test_a_value_staff_already_have_in_a_row_of_their_own_is_reported(self) -> None:
+        """Regression for #5669. The database refused the second row of one gear kind, and the
+        whole press was lost."""
+        style = self.style("Evasion Style 2")
+        CombatStyleGearFactory(style=style, gear_archetype=GearArchetype.UNARMED)
+
+        told = [str(line) for line in self.press(follow=True).context["messages"]]
+
+        self.assertTrue(any("Evasion Style 2: gear" in line for line in told), told)
+        self.assertIn(GearArchetype.MELEE_ONE_HAND, self.gear(style))
+        self.assertEqual(self.style("Evasion Style 2").armor_share_tenths, 3)
+
     def test_a_style_staff_named_is_still_found_and_a_number_they_set_stays(self) -> None:
         style = self.style("Evasion Style 2")
         style.name, style.armor_share_tenths = "Smoke Step", 7
@@ -1333,7 +1346,8 @@ class TheSettingsStaffStillTypedIn(BeforeTheSettingsStaffTypedIn):
         )
         step = VowSituationalPerkRung.objects.get(perk__name="The Payload")
         self.assertEqual(
-            (step.extra_situation, step.magnitude_tenths), (Situation.SHIELDED_BY_ALLY, 30)
+            (step.extra_situation, step.magnitude_tenths),
+            (Situation.ALLY_INTERCEPTED_FOR_ME, 30),
         )
         self.assertEqual(
             VowSituationalPerk.objects.get(name="Every Eye Finds Me").beneficiary,

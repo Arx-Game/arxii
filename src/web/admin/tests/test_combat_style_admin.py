@@ -8,6 +8,7 @@ from __future__ import annotations
 from django.contrib.auth import get_user_model
 from django.test import TestCase, tag
 from django.urls import reverse
+from evennia.utils.idmapper.models import flush_cache
 
 from world.covenants.factories import CombatStyleFactory, CombatStyleGearFactory
 from world.items.constants import GearArchetype
@@ -65,17 +66,22 @@ class RenamingAStyleTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        cls.staff = get_user_model().objects.create_superuser(
-            username="style-rename-staff", email="style-rename@example.com", password="x"
+        cls.staff_pk = (
+            get_user_model()
+            .objects.create_superuser(
+                username="style-rename-staff", email="style-rename@example.com", password="x"
+            )
+            .pk
         )
         cls.skill_pk = SkillFactory(name="Placeholder Style", category=TraitCategory.MAGIC).pk
         ensure_skill_target(Skill.objects.get(pk=cls.skill_pk))
         cls.style_pk = CombatStyleFactory(
             name="Placeholder Style", skill=Skill.objects.get(pk=cls.skill_pk)
         ).pk
+        flush_cache()
 
     def setUp(self) -> None:
-        self.client.force_login(self.staff)
+        self.client.force_login(get_user_model().objects.get(pk=self.staff_pk))
 
     def rename(self, name: str) -> list[str]:
         """Rename the style on its page, and return what the page tells staff."""
@@ -104,18 +110,20 @@ class RenamingAStyleTests(TestCase):
 
     @tag("regression")
     def test_renaming_a_style_renames_its_skill_and_the_bonus_row(self) -> None:
-        """Regression for #5669. Both kept the style's old name."""
+        """Regression for #5669. Both kept the style's old name. A skill staff named
+        themselves still keeps theirs."""
         self.rename("Tidal Reach")
         self.assertEqual(self.names(), ("Tidal Reach", "tidal_reach"))
 
-    def test_a_skill_staff_named_keeps_their_name(self) -> None:
         skill = Skill.objects.get(pk=self.skill_pk)
         skill.name = "Reachcraft"
         skill.save()
-        self.rename("Tidal Reach")
-        self.assertEqual(self.names(), ("Reachcraft", "placeholder_style"))
+        self.rename("Ebb Reach")
+        self.assertEqual(self.names(), ("Reachcraft", "tidal_reach"))
 
+    @tag("regression")
     def test_a_taken_name_leaves_the_skill_and_tells_staff(self) -> None:
+        """Regression for #5669. Staff were not told that the skill kept the old name."""
         SkillFactory(name="Tidal Reach")
         told = self.rename("Tidal Reach")
         self.assertEqual(self.names(), ("Placeholder Style", "placeholder_style"))

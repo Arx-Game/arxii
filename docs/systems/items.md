@@ -106,7 +106,9 @@ idempotent: the character's in-play item marked with that gift is kept and only 
 slots are filled. A bought, crafted or traded copy of the template carries no marker, is never
 adopted, and is ordinary gear. Staff author the
 template at the skin layer of its region (claws: both hands; a bite: head), so a sword or
-gloves at the base layer equip beside it.
+gloves at the base layer equip beside it. In production the default-rows button makes claws for
+the Khati, Leoi, Cinderi and Lycan Gifts and fangs (at the face) for the Vampire's, one template
+per Gift, under PLACEHOLDER names (group "Claws and fangs", #5669).
 
 `is_natural_weapon(item)` reads the marker (no query). That one predicate gates every
 removal path, with the refusal `NaturalWeaponNotRemovable` ("That is part of the body and
@@ -187,7 +189,9 @@ names a kind of item (`item_template`: every torch) or one item (`item_instance`
 (a `CheckConstraint`), plus `capability` (PROTECT) and `value` (on the capability ladder, at
 least 1). One row per owner and capability. Staff author rows in the "Capabilities it gives"
 inline on every item template page (all-kinds and the four family pages) and on the item
-instance page.
+instance page. The default-rows button makes five tools at value 6 under PLACEHOLDER names
+(group "Tools", #5669): a torch gives generation, a crowbar force, lockpicks precision, and a
+rope and a grappling hook traversal.
 
 - **Carried is enough.** `get_capability_sources_for_character` reads
   `_get_item_sources` (`world/mechanics/services.py`): every item in

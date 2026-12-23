@@ -128,7 +128,7 @@ GROUP_NOTES: dict[str, str] = {
     ),
     "Fighting style settings": (
         "Twelve fighting styles change which gear, vows and stat they use, how much armor counts, "
-        "and which Traditions teach them."
+        "and which Traditions teach them. Press this before renaming a style."
     ),
     "Tradition fit": (
         "Creation gives extra training points to a character whose Gift or affinity suits their "

@@ -1147,7 +1147,8 @@ returns `faith_variant.vision_text` when set, else `threshold.vision_text`.
 **Skill & seeds** (`seeds/worship_content.py`, cluster `worship`)
 
 - Rites skill (Trait-backed, open to all paths) + the four tradition
-  specializations; "Ceremony Rites" CheckType (presence + Rites); Devotion
+  specializations; "Ceremony Rites" CheckType (presence + Rites), in the
+  Faith category since #5669 so that Social modifiers do not touch it; Devotion
   `Aspect` with `PathAspect(Path of the Chosen)` + `CheckTypeAspect` weights —
   the Chosen's ceremony edge rides the existing aspect formula, no new
   mechanism. The `secret-investigation` consent category seeds with the

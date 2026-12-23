@@ -118,6 +118,17 @@ def _credit(model: type[models.Model], written_by: ContentContributor | None) ->
     return {"written_by": written_by, "written_on": timezone.now().date()}
 
 
+def _unique_with(model: type[models.Model], columns: Collection[str]) -> set[str]:
+    """The fields a uniqueness rule of ``model`` names together with one of ``columns``.
+
+    Django skips such a rule when one of its fields is excluded from validation, and the
+    database then refuses the save, which would lose the whole press.
+    """
+    options = model._meta  # noqa: SLF001 - Django's model options
+    rules = [*options.unique_together, *(rule.fields for rule in options.total_unique_constraints)]
+    return {name for rule in rules if set(rule) & set(columns) for name in rule}
+
+
 class _Press:
     """One press: the rows the database holds, what has been done so far, and the guard that
     puts the cached rows back if the transaction does not commit."""
@@ -199,10 +210,11 @@ class _Press:
         self.guard.keep(row)
         for column, value in values.items():
             setattr(row, column, value)
-        # Only these columns are checked: another column staff left in a state the model
-        # would refuse is not this press's to report. ``clean`` and the constraints that name
-        # them still run.
-        others = [f.name for f in row._meta.concrete_fields if f.name not in values]  # noqa: SLF001
+        # Only these columns are checked, and the ones a uniqueness rule names with them:
+        # another column staff left in a state the model would refuse is not this press's to
+        # report. ``clean`` and the constraints that name them still run.
+        checked = set(values) | _unique_with(type(row), values)
+        others = [f.name for f in row._meta.concrete_fields if f.name not in checked]  # noqa: SLF001
         try:
             row.full_clean(exclude=others)
         except ValidationError as refusal:
