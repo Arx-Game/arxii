@@ -294,7 +294,9 @@ class ANewCharacterAndTheirLastDays(_TwoPaths):
         anima.glut = 7
         anima.save(update_fields=["glut"])
         self.assertEqual(anima_row(wren), (100, 100, 7))
-        PendingAudereOffer.objects.create(character_sheet=sheet, fired_intensity=20)
+        PendingAudereOffer.objects.create(
+            character_sheet=sheet, fired_intensity=20, soulfray_stage_order=1
+        )
         self.assertEqual(self.offered_anima_bonus(), threshold.anima_pool_bonus)
 
         open_dying_window(sheet)
