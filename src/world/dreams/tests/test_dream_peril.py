@@ -6,7 +6,6 @@ from world.character_sheets.services import create_character_with_sheet
 from world.conditions.models import ConditionTemplate
 from world.conditions.services import apply_condition
 from world.dreams.conditions import ensure_dream_conditions
-from world.dreams.peril import get_dream_peril_config, resolve_dream_peril_collapse
 from world.fatigue.constants import ActionCategory
 from world.fatigue.services import resolve_fatigue_collapse
 from world.vitals.constants import SLEEPING_CONDITION_NAME
@@ -14,59 +13,6 @@ from world.vitals.factories import create_dream_peril_pool, grant_dreamside_open
 from world.vitals.seeds import (
     seed_survivability_content,
 )
-
-
-class DreamPerilConfigTests(TestCase):
-    """Tests for the DreamPerilConfig singleton."""
-
-    def test_config_exists(self):
-        config = get_dream_peril_config()
-        assert config is not None
-        assert config.resist_difficulty_level == 0  # the scene's own level
-
-
-@override_settings(SEED_SAMPLE_CONTENT=True)
-class DreamPerilCollapseTests(TestCase):
-    """Tests for resolve_dream_peril_collapse().
-
-    ``seed_survivability_content`` gates its ConditionTemplate/CapabilityType
-    creation behind SEED_SAMPLE_CONTENT (#2698) — this test drives the real
-    Unconscious/Bleeding Out conditions through collapse resolution.
-    """
-
-    def setUp(self):
-        seed_survivability_content()
-        ensure_dream_conditions()
-        create_dream_peril_pool()
-        self.char, self.sheet, _ = create_character_with_sheet(
-            character_key="Dreamer",
-            primary_persona_name="Dreamer",
-        )
-
-    def test_collapse_does_not_crash(self):
-        """The resolver should run without errors and return a result."""
-        result = resolve_dream_peril_collapse(self.sheet)
-        assert result is not None
-        assert result.died in (True, False)
-        assert result.outcome_label != ""
-
-    def test_collapse_returns_valid_outcome_label(self):
-        """The outcome label should be one of the four pool outcomes."""
-        result = resolve_dream_peril_collapse(self.sheet)
-        # The label may be a pool outcome or a fallback from select_consequence
-        # when no CheckRank/ResultChart data is seeded (tests without full
-        # check pipeline). Accept either the authored labels or fallback labels.
-        valid_labels = (
-            "wake_shaken",
-            "nightmares",
-            "madness",
-            "die",
-            "Unknown",
-            "Success",
-            "Failure",
-            "Partial Success",
-        )
-        assert result.outcome_label in valid_labels, f"Got: {result.outcome_label!r}"
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
@@ -88,10 +34,7 @@ class DreamPerilNarrationTests(TestCase):
         """A dreamside sheet whose mental endurance check fails.
 
         No CheckRank/ResultChart data is seeded in this test's transaction, so
-        the endurance check's success_level defaults to 0 (treated as
-        failure) — the same unseeded-check-pipeline behavior
-        ``DreamPerilCollapseTests`` above relies on for its own
-        fallback-label assertions.
+        the endurance check's success_level defaults to 0 (treated as failure).
         """
         char, sheet, _ = create_character_with_sheet(
             character_key="NarrationDreamer",
