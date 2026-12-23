@@ -761,7 +761,7 @@ def _fire_stage_consequence_pool(  # noqa: PLR0913 - the stage, its config, the 
 
     # Select and apply consequence
     pending = select_consequence_from_result(
-        character, resilience_check, consequences, harm_pool=all_consequences
+        character, resilience_check, consequences, harms_body=True
     )
     applied = apply_resolution(pending, surplus_context(character, surplus), deals_lethal_hit=False)
     record_infection_lines(surplus, applied)
@@ -878,14 +878,13 @@ def _resolve_mishap(
     )
     from world.magic.services.surplus import without_infection_rows  # noqa: PLC0415
 
-    authored = get_effective_consequences(pool)
-    consequences = without_infection_rows(authored, surplus.surplus if surplus else 0)
+    consequences = without_infection_rows(
+        get_effective_consequences(pool), surplus.surplus if surplus else 0
+    )
     if not consequences:
         return None
 
-    pending = select_consequence_from_result(
-        character, check_result, consequences, harm_pool=authored
-    )
+    pending = select_consequence_from_result(character, check_result, consequences, harms_body=True)
     applied = apply_resolution(pending, surplus_context(character, surplus), deals_lethal_hit=False)
     record_infection_lines(surplus, applied)
 

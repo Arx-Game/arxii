@@ -109,8 +109,7 @@ def resolve_dream_peril_collapse(
             message="You wake, shaken but unharmed.",
         )
 
-    authored = resolve_pool_consequences(pool)
-    candidates = authored
+    candidates = resolve_pool_consequences(pool)
 
     # PvP death gate (ADR-0023, ADR-4418): exclude death for a PC source against a
     # PvP-protected victim; a PC source against a story NPC may kill
@@ -145,7 +144,7 @@ def resolve_dream_peril_collapse(
         difficulty_points(level),
         candidates,
         extra_traits=activity_skill_terms(MagicActivity.DREAM_PERIL),
-        harm_pool=authored,
+        harms_body=True,
     )
 
     apply_resolution(
