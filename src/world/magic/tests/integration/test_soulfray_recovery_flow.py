@@ -168,11 +168,11 @@ class SoulfrayRecoveryFlowIntegrationTests(TestCase):
         self.assertGreater(treatment_outcome.severity_reduced, 0)
 
         # --- 3) Target performs anima ritual (crit) → severity drops AND
-        # anima refills to max. Budget=10 (crit), Soulfray severity=16, so
-        # 10 budget goes to severity-pay-down, but crit also overrides anima
+        # anima refills to max. The crit budget is 50 percent of 20, which is 10, and
+        # Soulfray severity=16, so all 10 goes to severity-pay-down; the crit also sets anima
         # to maximum regardless of leftover budget.
         crit = CheckOutcomeFactory(name=f"IntegrationCrit_{id(object())}", success_level=2)
-        AnimaRitualBudgetAward.objects.create(outcome_tier=crit, budget=10)
+        AnimaRitualBudgetAward.objects.create(outcome_tier=crit, budget=50)
         with force_check_outcome(crit):
             start_partner_ritual(
                 scene=scene,

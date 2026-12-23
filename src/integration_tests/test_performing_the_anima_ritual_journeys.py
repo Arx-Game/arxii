@@ -4,8 +4,8 @@ A player in a scene asks someone else to take part in the ritual they were given
 creation: by typing ``ritual anima <partner>`` or from the persona menu. Every door that names
 no one else (the bare verb, the ritual's own name, her own name as the partner, the Rituals page
 the web client posts to ``/api/magic/rituals/perform/``) is told to name someone, and nothing
-changes for her. Numbers are worked out by hand: a Success pays an anima budget of 4, so Ysmay's
-anima goes from 2 to 6.
+changes for her. Numbers are worked out by hand: a Success pays 40 percent of her
+10 maximum anima, so Ysmay's anima goes from 2 to 6.
 """
 
 from __future__ import annotations
@@ -54,11 +54,11 @@ class _AnAnimaRitual(JourneyCase):
         # (a tier with no authored award would raise).
         for outcome in CheckOutcome.objects.all():
             AnimaRitualBudgetAward.objects.get_or_create(
-                outcome_tier=outcome, defaults={"budget": 4}
+                outcome_tier=outcome, defaults={"budget": 40}
             )
         self.success = ensure_canonical_check_outcome("Success")
         AnimaRitualBudgetAward.objects.get_or_create(
-            outcome_tier=self.success, defaults={"budget": 4}
+            outcome_tier=self.success, defaults={"budget": 40}
         )
         SoulfrayConfigFactory(ritual_severity_cost_per_point=1)
         self.room = self.make_room("The Lantern")

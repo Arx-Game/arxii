@@ -257,7 +257,8 @@ class NCharactersSingleDigitQueryCountTests(TestCase):
 
         # Run with query counting (plan says <=8)
         # 7 as of #2853: +1 bulk appetite-holder skip-set (still O(1) in characters).
-        with self.assertNumQueries(7):
+        # 9 as of #5664: +1 bulk class levels and +1 bulk dying characters.
+        with self.assertNumQueries(9):
             result = anima_regen_tick()
 
         self.assertIsInstance(result, AnimaRegenTickSummary)

@@ -1,5 +1,7 @@
 """The pool and cap lanes seed the numbers their old coefficients gave (#5093).
 
+The anima pool is the exception: it takes the steep table of #5664.
+
 Each moved rule was a coefficient times a level in code, and the seeded lane rows must
 reproduce those numbers. The expected values are the old rules' outputs at levels 1, 11 and
 26, written here as plain numbers. The data migrations that carried a staff-edited
@@ -16,9 +18,10 @@ from world.checks.modifier_values import level_baseline
 from world.fatigue.models import FatigueConfig
 from world.seeds.modifier_values import seed_pool_and_cap_lanes
 
-# lane -> (level 1, level 11, level 26) under the old coefficient x level rule
+# lane -> (level 1, level 11, level 26) under the old coefficient x level rule; the anima pool's
+# are #5664's placeholder numbers (level 11 starts at 5,000, level 21 at 100,000, 20,000 a level)
 _OLD_RULE_VALUES = {
-    ModifierLane.ANIMA_POOL: (100, 1100, 2600),
+    ModifierLane.ANIMA_POOL: (100, 5000, 200000),
     ModifierLane.SOUL_TETHER_SCENE_CAP: (2, 22, 52),
     ModifierLane.HOLLOW_MAX: (10, 110, 260),
     ModifierLane.OUTFIT_TRICKLE: (1, 11, 26),

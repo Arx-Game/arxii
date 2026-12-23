@@ -53,7 +53,7 @@ from world.magic.services.anima import anima_regen_tick
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.factories import CharacterEngagementFactory, max_health_modifier_target
 from world.progression.services.advancement import apply_class_level_advance
-from world.seeds.modifier_values import seed_pool_and_cap_lanes
+from world.seeds.modifier_values import seed_modifier_value_tables, seed_pool_and_cap_lanes
 from world.species.factories import SpeciesFactory
 from world.traits.factories import CheckOutcomeFactory
 from world.traits.models import CheckOutcome
@@ -325,6 +325,7 @@ class AnUnconsciousCharactersWard(BossFightScenarioCase):
         )
 
     def test_their_own_ward_and_their_allys_lapse_and_no_soulfray_follows(self) -> None:
+        seed_modifier_value_tables()  # the boss strikes in the round that follows
         soulfray = SoulfrayTemplateFactory()
         SoulfrayConfigFactory(condition=soulfray)
         caster, tank = self.caster(), self.tank("evasion")
