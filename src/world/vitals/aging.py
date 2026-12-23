@@ -277,6 +277,10 @@ def _maybe_open_dying_window(
         return
     vitals.aging_death_ic_deadline = ic_now + timedelta(days=config.aging_death_window_ic_days)
     vitals.save(update_fields=["aging_death_ic_deadline"])
+    # A dying character has no anima (#5664).
+    from world.magic.services.anima import recompute_max_anima  # noqa: PLC0415
+
+    recompute_max_anima(sheet)
     character = sheet.character
     if character is not None:
         character.msg(DYING_WINDOW_MESSAGE)

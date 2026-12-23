@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from django.db import IntegrityError, transaction
 
 from world.checks.constants import ModifierLane
+from world.checks.exceptions import ModifierConfigError
 from world.checks.modifier_values import level_baseline
 from world.magic.models import CharacterAnima
 from world.magic.types.ritual import AnimaRegenTickSummary, RitualOutcome
@@ -19,6 +20,7 @@ if TYPE_CHECKING:
 
     from world.character_sheets.models import CharacterSheet
     from world.magic.models.affinity import Resonance
+    from world.magic.models.anima import AnimaConfig
     from world.magic.models.ritual_check_config import RitualCheckConfig
     from world.magic.models.rituals import Ritual
     from world.roster.models import RosterEntry
@@ -62,16 +64,81 @@ def deduct_anima(character: ObjectDB, effective_cost: int, *, lethal: bool = Tru
     return shortfall
 
 
+def share_of_maximum(maximum: int, percent: int) -> int:
+    """``percent`` of a maximum anima, rounded up (#5664)."""
+    return -(-maximum * percent // 100)
+
+
+def anima_is_lost(character_sheet: CharacterSheet) -> bool:
+    """True while the character is in their old-age dying window: they have no anima (#5664)."""
+    vitals = character_sheet.vitals_or_none
+    return vitals is not None and vitals.aging_death_ic_deadline is not None
+
+
+def _level_maximum(level: int, config: AnimaConfig) -> int:
+    """Maximum anima at ``level``: the ANIMA_POOL row, or the quiescent pool below level 1."""
+    if level < 1:
+        return config.level_zero_maximum
+    return level_baseline(level, ModifierLane.ANIMA_POOL)
+
+
+def _store_maximum(anima: CharacterAnima, level_maximum: int, *, dying: bool) -> bool:
+    """Put a recalculated maximum on the row, in memory. True when a column changed.
+
+    While Audere holds, ``level_maximum`` is stored in ``pre_audere_maximum``, which Audere
+    restores when it ends, and the Audere bonus stays on top of it. A dying character has a
+    maximum, ``current`` and ``glut`` of 0. ``current`` is lowered to the maximum, never raised.
+    """
+    before = (anima.maximum, anima.current, anima.glut, anima.pre_audere_maximum)
+    if dying:
+        level_maximum = 0
+        anima.glut = 0
+    maximum = level_maximum
+    if anima.pre_audere_maximum is not None:
+        if not dying:
+            maximum += anima.maximum - anima.pre_audere_maximum
+        anima.pre_audere_maximum = level_maximum
+    anima.maximum = maximum
+    anima.current = min(anima.current, maximum)
+    return before != (anima.maximum, anima.current, anima.glut, anima.pre_audere_maximum)
+
+
+#: The columns ``_store_maximum`` may change.
+_MAXIMUM_COLUMNS = ("maximum", "current", "glut", "pre_audere_maximum")
+
+
+def _recalculate_row(
+    anima: CharacterAnima, *, level: int | None, dying: bool, config: AnimaConfig
+) -> bool:
+    """The daily tick's recalculation of one row, in memory. True when a column changed.
+
+    A character with no class level (``level`` is None) keeps the maximum on the row unless
+    dying, so an NPC made with a tiny pool keeps it (#5664).
+    """
+    if dying:
+        return _store_maximum(anima, 0, dying=True)
+    if level is None:
+        return False
+    try:
+        level_maximum = _level_maximum(level, config)
+    except ModifierConfigError:
+        # One level with no row must not stop everyone else's recovery.
+        logger.exception("Maximum anima not recalculated for sheet %s.", anima.character_id)
+        return False
+    return _store_maximum(anima, level_maximum, dying=False)
+
+
 def recompute_max_anima(character_sheet: CharacterSheet) -> int:
     """Recompute maximum anima from character level (#3001).
 
     maximum = ``AnimaConfig.level_zero_maximum`` at level < 1, else the ANIMA_POOL lane's
-    ``ModifierLevelBaseline`` at that level (#5093). Raising the maximum never fills
-    it — ``current`` is untouched on growth (a fresh level is a big empty pool
-    begging for ritual, feeding, or blood) and clamped on shrink
-    (clamp-not-injure, mirroring ``recompute_max_health``).
+    ``ModifierLevelBaseline`` at that level (#5093), and 0 in an old-age dying window
+    (#5664). Raising the maximum never fills it — ``current`` is untouched on growth (a
+    fresh level is a big empty pool begging for ritual, feeding, or blood) and clamped on
+    shrink (clamp-not-injure, mirroring ``recompute_max_health``). ``_store_maximum``
+    says what happens while Audere holds.
 
-    No-op (returns 0) when the sheet has no CharacterAnima row.
+    Returns the stored maximum, or 0 when the sheet has no CharacterAnima row.
     """
     from world.magic.models.anima import AnimaConfig  # noqa: PLC0415
     from world.progression.services.advancement import primary_class_level  # noqa: PLC0415
@@ -81,26 +148,16 @@ def recompute_max_anima(character_sheet: CharacterSheet) -> int:
     except CharacterAnima.DoesNotExist:
         return 0
 
-    config = AnimaConfig.get_singleton()
+    dying = anima_is_lost(character_sheet)
     # No CharacterClassLevel row at all = a true level-0 quiescent (NPCs, sheets
     # mid-CG) — get_character_path_level's default of 1 would wrongly give them
     # a Gifted-sized pool, so detect rowlessness explicitly.
     class_level = primary_class_level(character_sheet.character)
     level = class_level.level if class_level is not None else 0
-    new_max = (
-        config.level_zero_maximum if level < 1 else level_baseline(level, ModifierLane.ANIMA_POOL)
-    )
-
-    update_fields: list[str] = []
-    if anima.maximum != new_max:
-        anima.maximum = new_max
-        update_fields.append("maximum")
-    if anima.current > new_max:
-        anima.current = new_max
-        update_fields.append("current")
-    if update_fields:
-        anima.save(update_fields=update_fields)
-    return new_max
+    level_maximum = 0 if dying else _level_maximum(level, AnimaConfig.get_singleton())
+    if _store_maximum(anima, level_maximum, dying=dying):
+        anima.save(update_fields=list(_MAXIMUM_COLUMNS))
+    return anima.maximum
 
 
 def character_scene_action_rituals(character_id: int) -> QuerySet[Ritual]:
@@ -141,9 +198,9 @@ def ritual_succeeded(outcome: CheckOutcome) -> bool:
 
 
 def _chosen_patron_share(character_sheet: CharacterSheet, outcome: object) -> tuple[str, int]:
-    """(the patron's name, the anima it adds) when the character is a Chosen whose patron favor
-    meets the Chosen favor config's threshold: the CHOSEN_ANIMA award for the ritual's result
-    (#2550, #4349). ("", 0) otherwise."""
+    """(the patron's name, the percent of maximum anima it adds) when the character is a Chosen
+    whose patron favor meets the Chosen favor config's threshold: the CHOSEN_ANIMA award for the
+    ritual's result (#2550, #4349, #5664). ("", 0) otherwise."""
     from world.worship.constants import FavorAwardKind  # noqa: PLC0415
     from world.worship.favor_services import chosen_patronages_for  # noqa: PLC0415
     from world.worship.invocation_services import outcome_award  # noqa: PLC0415
@@ -194,9 +251,10 @@ def apply_anima_ritual_outcome(  # noqa: PLR0913
     config = SoulfrayConfig.objects.cached_singleton()
     succeeded = ritual_succeeded(outcome)
     # A failed roll gives no anima and eases no Soulfray, whatever the tier's row holds.
-    budget = _budget_for_outcome(outcome) if succeeded else 0
+    budget_percent = _budget_percent_for_outcome(outcome) if succeeded else 0
 
     anima = CharacterAnima.objects.select_for_update().get(character=character_sheet)
+    budget = share_of_maximum(anima.maximum, budget_percent)
 
     # Once per scene must hold when two requests resolve at once: the lock above makes the second
     # wait for the first to commit, and only then does this read, so it sees the first's row.
@@ -232,11 +290,13 @@ def apply_anima_ritual_outcome(  # noqa: PLR0913
                 break
 
     # Chosen patronage share (#2550, #4349): the CHOSEN_ANIMA award for the ritual's result,
-    # additive to the leftover budget after soulfray reduction, before the anima refill. Both
-    # call paths (resolve_ritual_request and _resolve_anima_ritual) converge here.
-    patron_name, patron_share = ("", 0)
+    # a share of the maximum, additive to the leftover budget after soulfray reduction,
+    # before the anima refill. Both call paths (resolve_ritual_request and
+    # _resolve_anima_ritual) converge here.
+    patron_name, patron_percent = ("", 0)
     if succeeded:
-        patron_name, patron_share = _chosen_patron_share(character_sheet, outcome)
+        patron_name, patron_percent = _chosen_patron_share(character_sheet, outcome)
+    patron_share = share_of_maximum(anima.maximum, patron_percent)
     budget += patron_share
 
     anima_before = anima.current
@@ -646,9 +706,10 @@ def anima_ritual_open_in_scene(
     )
 
 
-def _budget_for_outcome(outcome: object) -> int:
-    """Return the anima/severity budget for the tier of a roll that counts as a success.
+def _budget_percent_for_outcome(outcome: object) -> int:
+    """Return the ritual's budget, in percent of maximum anima, for a successful roll's tier.
 
+    The budget eases Soulfray first and restores anima with the rest (#5664).
     ``apply_anima_ritual_outcome`` calls this only when ``ritual_succeeded`` is true (Partial
     Success and above), so a Failure or Critical Failure roll never reads its tier's row: those
     two rows hold no meaning (#5280). The success tiers must be seeded (unlike
@@ -665,15 +726,19 @@ def _budget_for_outcome(outcome: object) -> int:
 def anima_regen_tick() -> AnimaRegenTickSummary:
     """Scheduler entry point. Daily anima regen across all characters.
 
-    Per spec §5.5. Skips engaged characters and characters whose active
-    condition stages carry the blocking Property. Skip sets are bulk-
-    fetched in 2 queries before the loop to avoid N+1.
+    Per spec §5.5. First recalculates every character's maximum (``_recalculate_row``), so a
+    staff edit of a level's row reaches everyone within a day (#5664). Then recovers
+    ``daily_regen_percent`` of the maximum, rounded up, skipping engaged characters,
+    characters whose active condition stages carry the blocking Property, and appetite
+    holders. Levels, dying characters and skip sets are bulk-fetched before the loop to
+    avoid N+1.
     """
-    from django.db.models import F  # noqa: PLC0415, I001
+    from world.classes.models import CharacterClassLevel  # noqa: PLC0415
     from world.conditions.models import ConditionInstance  # noqa: PLC0415
     from world.magic.models.anima import AnimaConfig  # noqa: PLC0415
     from world.mechanics.engagement import CharacterEngagement  # noqa: PLC0415
     from world.mechanics.models import Property  # noqa: PLC0415
+    from world.vitals.models import CharacterVitals  # noqa: PLC0415
 
     config = AnimaConfig.get_singleton()
     # A property row that was never seeded cannot be on any stage, so nothing is blocked.
@@ -699,10 +764,17 @@ def anima_regen_tick() -> AnimaRegenTickSummary:
         if blocker is not None
         else set()
     )
-
-    qs = CharacterAnima.objects.filter(
-        current__lt=F("maximum"),
-    ).select_related("character")
+    # The level ``primary_class_level`` picks: the last row wins, primary before highest.
+    levels = dict(
+        CharacterClassLevel.objects.order_by("is_primary", "level").values_list(
+            "character_id", "level"
+        )
+    )
+    dying_ids = set(
+        CharacterVitals.objects.filter(aging_death_ic_deadline__isnull=False).values_list(
+            "character_sheet_id", flat=True
+        )
+    )
 
     examined = 0
     regenerated = 0
@@ -710,31 +782,34 @@ def anima_regen_tick() -> AnimaRegenTickSummary:
     condition_blocked = 0
     to_update = []
 
-    for row in qs:
-        examined += 1
+    for row in CharacterAnima.objects.all():
         char_id = row.character_id
-        if char_id in engaged_ids:
-            engagement_blocked += 1
-            continue
-        if char_id in blocked_ids:
-            condition_blocked += 1
-            continue
-        if char_id in appetite_ids:
-            continue
-        # #5664: a share of the maximum, rounded up. Anima rituals, feeding, and
-        # blood sacrifice are the main way back; this is the floor under them.
-        regained = -(-row.maximum * config.daily_regen_percent // 100)
-        if regained <= 0:
-            continue
-        row.current = min(row.current + regained, row.maximum)
-        to_update.append(row)
-        regenerated += 1
+        changed = _recalculate_row(
+            row, level=levels.get(char_id), dying=char_id in dying_ids, config=config
+        )
 
-    # Bulk update all at once
+        if row.current < row.maximum:
+            examined += 1
+            if char_id in engaged_ids:
+                engagement_blocked += 1
+            elif char_id in blocked_ids:
+                condition_blocked += 1
+            elif char_id not in appetite_ids:
+                # Anima rituals, feeding, and blood sacrifice are the main way back;
+                # this is the floor under them.
+                regained = share_of_maximum(row.maximum, config.daily_regen_percent)
+                if regained > 0:
+                    row.current = min(row.current + regained, row.maximum)
+                    regenerated += 1
+                    changed = True
+        if changed:
+            to_update.append(row)
+
+    # Bulk update all at once. The rows are the cached instances, so memory matches.
     if to_update:
         CharacterAnima.objects.bulk_update_with_reason(
             to_update,
-            ["current"],
+            list(_MAXIMUM_COLUMNS),
             batch_size=1000,
             reason="issue #3817: intentional bulk write",
         )

@@ -44,6 +44,7 @@ from world.magic.models import (
     Gift,
     IntensityTier,
     KindlingSituation,
+    LethalDamageAnimaAward,
     PathGiftGrant,
     Resonance,
     ResonanceEnvironmentConfig,
@@ -460,6 +461,27 @@ def _organization_threads(facts: Facts) -> list[DefaultSpec]:
     ]
 
 
+def _anima_against_lethal_damage() -> list[DefaultSpec]:
+    """Per roll result, the percent of lethal damage blocked and the anima per 10 points (#5664)."""
+    return [
+        RowSpec(
+            group="Anima against lethal damage",
+            label=f"{tier}: blocks {blocked} percent, {per_ten} anima per 10",
+            model=LethalDamageAnimaAward,
+            lookup={"outcome_tier__name": tier},
+            fields={"percent_blocked": blocked, "anima_per_ten_blocked": per_ten},
+            relations=(outcome(tier),),
+        )
+        for tier, blocked, per_ten in (
+            (CRITICAL, 100, 2),
+            (SUCCESS, 100, 5),
+            (PARTIAL, 100, 10),
+            (FAILURE, 50, 10),
+            (CRITICAL_FAILURE, 0, 0),
+        )
+    ]
+
+
 def _capability_curve() -> list[DefaultSpec]:
     return settings_row("Capability curve", CapabilityPowerConfig, "Capability power settings")
 
@@ -481,4 +503,5 @@ def magic_rows(facts: Facts) -> list[DefaultSpec]:
         *_charged_places(),
         *_organization_threads(facts),
         *_capability_curve(),
+        *_anima_against_lethal_damage(),
     ]

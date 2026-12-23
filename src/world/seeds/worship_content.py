@@ -301,12 +301,13 @@ _OFFICIANT_AWARDS = {
     "Critical Failure": 0,
 }
 
-#: Example Chosen anima by ritual result (#4349): anima a Chosen's patron adds to their anima
-#: ritual. A critical success refills anima anyway, so it pays nothing. PLACEHOLDER tuning.
+#: Example Chosen anima by ritual result (#4349): the percent of maximum anima (#5664) a
+#: Chosen's patron adds to their anima ritual. A critical success refills anima anyway, so it
+#: pays nothing. PLACEHOLDER tuning.
 _CHOSEN_ANIMA_AWARDS = {
     "Critical Success": 0,
-    "Success": 5,
-    "Partial Success": 3,
+    "Success": 40,
+    "Partial Success": 25,
     "Failure": 0,
     "Critical Failure": 0,
 }
