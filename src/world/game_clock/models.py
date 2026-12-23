@@ -62,6 +62,10 @@ class GameClock(SharedMemoryModel):
     def get_ic_now(self, *, real_now: datetime | None = None) -> datetime:
         """Derive the current IC datetime from the anchor and elapsed real time.
 
+        Only the present and the future can be read this way: the anchor moves at every
+        change of the clock, so a past moment converted through it gives a date the clock
+        never showed. For the time since a stored moment, use ``get_ic_elapsed``.
+
         Args:
             real_now: Override for the current real time (keyword-only, for testing).
 
@@ -78,13 +82,51 @@ class GameClock(SharedMemoryModel):
         elapsed_ic = timedelta(seconds=elapsed_real.total_seconds() * self.time_ratio)
         return self.anchor_ic_time + elapsed_ic
 
+    def get_ic_elapsed(self, start: datetime, end: datetime) -> timedelta:
+        """In-game time that passed between two real moments, whatever staff did to the
+        clock in between (#5674).
+
+        A pause counts nothing, and every other stretch counts at the speed the clock had
+        then. A change of date counts nothing either: the years it skips, or goes back
+        over, are not time that passed. Zero when ``end`` is not after ``start``.
+
+        The changes are read from ``GameClockHistory``, latest first, each one telling the
+        state before it. Creating a clock writes no row, so the oldest row (or, with none,
+        the clock itself) also answers for every moment before it.
+        """
+        seconds = 0.0
+        until = end
+        ratio, paused = self.time_ratio, self.paused
+        for change in sorted(
+            GameClockHistory.objects.cached_all(),
+            key=lambda row: (row.new_anchor_real_time, row.pk),
+            reverse=True,
+        ):
+            changed_at = change.new_anchor_real_time
+            if changed_at <= start:
+                break
+            if changed_at < until:
+                if not paused:
+                    seconds += (until - changed_at).total_seconds() * ratio
+                until = changed_at
+            ratio = change.old_time_ratio
+            # Only these two start or stop the clock: a new speed or date leaves it as it was.
+            if change.change in (ClockChange.PAUSED, ClockChange.RESUMED):
+                paused = change.change == ClockChange.RESUMED
+        if until > start and not paused:
+            seconds += (until - start).total_seconds() * ratio
+        return timedelta(seconds=seconds)
+
     def __str__(self) -> str:
         state = "paused" if self.paused else "running"
         return f"GameClock (ratio={self.time_ratio}, {state})"
 
 
 class GameClockHistory(SharedMemoryModel):
-    """Audit log for changes to the GameClock."""
+    """Every change to the GameClock: staff's audit log, and what
+    ``GameClock.get_ic_elapsed`` reads to count time across changes (#5674). A clock
+    changed without a row here counts the wrong time, so only the clock services change it.
+    """
 
     changed_by = models.ForeignKey(
         AccountDB,
