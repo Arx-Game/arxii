@@ -37,7 +37,12 @@ from world.items.services.materialize import materialize_item_game_object_in_roo
 from world.locations.constants import LocationRole
 from world.locations.factories import LocationOwnershipFactory, LocationTenancyFactory
 from world.locations.models import LocationTenancy
-from world.magic.factories import PortalAnchorKindFactory
+from world.magic.factories import (
+    CharacterTechniqueFactory,
+    PortalAnchorFactory,
+    PortalAnchorKindFactory,
+    TechniqueFactory,
+)
 from world.magic.models import PortalAnchor
 from world.mechanics.constants import DEFAULT_DURABILITY_PROPERTY_NAME
 from world.mechanics.factories import ObjectPropertyFactory, PropertyFactory
@@ -660,6 +665,47 @@ class OpeningAPortal(JourneyCase):
         )
         self.assertEqual(dissolve(self.ysmay), "a stone well dissolves.")
         self.assertEqual(self.anchors(), [])
+
+    def test_a_traveler_is_shown_only_the_anchors_open_to_them(self) -> None:
+        """The travel list (#2222): the kinds the character's techniques reach, never the room
+        they stand in, and a locked anchor only for whoever has standing at its room."""
+        url = "/api/locations/portal-destinations/"
+        hill = RoomProfileFactory(objectdb=self.make_room("Beacon Hill"))
+        court = RoomProfileFactory(objectdb=self.make_room("Ash Court"))
+        PortalAnchorFactory(
+            room_profile=hill, kind=self.mirror, name="a cracked mirror", is_network_open=False
+        )
+        open_mirror = PortalAnchorFactory(
+            room_profile=court, kind=self.mirror, name="a bronze mirror"
+        )
+        PortalAnchorFactory(room_profile=court, kind=self.well)
+        PortalAnchorFactory(room_profile=self.profile, kind=self.mirror)
+
+        def shown(character) -> list[dict]:
+            answer = self.api(self.account_of(character)).get(url)
+            self.assertEqual(answer.status_code, 200)
+            return answer.data["results"]
+
+        self.assertEqual(shown(self.ysmay), [], "she knows no way to step through")
+        step_through = TechniqueFactory(travel_anchor_kind=self.mirror)
+        for traveler in (self.ysmay, self.hobb):
+            CharacterTechniqueFactory(character=traveler.sheet_data, technique=step_through)
+        ash_court = {
+            "anchor_id": open_mirror.pk,
+            "room_id": court.pk,
+            "room_name": "Ash Court",
+            "kind_name": "Mirror",
+            "anchor_name": "a bronze mirror",
+        }
+        self.assertEqual(shown(self.ysmay), [ash_court])
+
+        LocationTenancyFactory(
+            room_profile=hill, tenant_persona=self.persona, kind=LocationRole.TENANT
+        )
+        self.assertEqual(
+            [row["room_name"] for row in shown(self.ysmay)], ["Ash Court", "Beacon Hill"]
+        )
+        self.assertEqual(shown(self.hobb), [ash_court])
 
 
 class KeepingAFunctionary(JourneyCase):
