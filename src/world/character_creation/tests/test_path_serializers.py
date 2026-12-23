@@ -46,7 +46,7 @@ class PathSerializerTest(TestCase):
         self.assertNotIn("weight", str(data))
 
     def test_includes_codex_entry_ids(self):
-        """PathSerializer includes codex_entry_ids from PathCodexGrant."""
+        """PathSerializer includes the granted entries the reader may open."""
         from world.codex.factories import CodexEntryFactory
         from world.codex.models import PathCodexGrant
 
@@ -55,7 +55,7 @@ class PathSerializerTest(TestCase):
         # Trigger cached_property (simulates ViewSet prefetch fallback)
         self.path.cached_codex_grants  # noqa: B018
 
-        serializer = PathSerializer(self.path)
+        serializer = PathSerializer(self.path, context={"visible_entry_ids": {entry.id}})
         data = serializer.data
 
         self.assertIn("codex_entry_ids", data)
