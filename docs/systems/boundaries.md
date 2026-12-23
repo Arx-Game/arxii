@@ -93,12 +93,15 @@ class TreasuredSubjectKind(TextChoices):
     FACTION = "faction"
     ITEM = "item"
     CAMPAIGN_TRACK = "campaign_track"
+    ASSET = "asset"
     CUSTOM = "custom"
 ```
 
 `TreasuredSubjectKind` copies `world.stories.constants.StakeSubjectKind`'s member
 values **verbatim** (same raw strings) — matching compares string values directly,
 with zero import of `world.stories` (see Dependency direction below).
+`TreasuredSubject` has no typed FK for the ASSET kind, and `_subject_identity` does not compare
+`Stake.subject_asset`.
 
 ### Stories-side additions (`src/world/stories/models.py`)
 
