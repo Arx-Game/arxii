@@ -1,7 +1,7 @@
 from django.contrib import admin
 
 from world.admin_utils import FoldedColumnsMixin, FoldedFieldsMixin, OneRowPerFormSet
-from world.skills.admin_shared import ensure_skill_target_or_warn
+from world.skills.admin_shared import name_before_save, update_skill_target
 from world.skills.models import (
     CharacterSpecializationValue,
     Skill,
@@ -36,9 +36,9 @@ class SkillAdmin(FoldedFieldsMixin, admin.ModelAdmin):
     inlines = [SpecializationInline]
 
     def save_model(self, request, obj, form, change):
-        """Save the skill and make sure a modifier target points at its trait (#4820)."""
+        """Save the skill, and make sure its modifier target exists and has its name (#4820)."""
         super().save_model(request, obj, form, change)
-        ensure_skill_target_or_warn(request, obj)
+        update_skill_target(request, obj, old_name=name_before_save(form))
 
 
 @admin.register(Specialization)

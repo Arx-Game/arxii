@@ -8187,6 +8187,9 @@ Unified modifier system — categories, types, sources, and per-character modifi
     (`ModifierTarget.target_aspect`) a card's `+N <aspect>` lands on, created if missing; called by
     `AspectAdmin.save_model` and `world/seeds/levers.py:ensure_aspect_targets`; read by the check
     seam's ASPECT block (checks.md, "The aspect lever")
+  - `rename_skill_target(skill, old_name) -> ModifierTarget | None` (#5669): gives a renamed
+    skill's bonus row the new name, unless staff named the row or another row has the name. The
+    Skill, Trait and Combat style admins call it through `skills.admin_shared`
   - `ensure_skill_target(trait) -> ModifierTarget | None` (#4820) — the stat-category target a
     skill's bonuses land on, created if missing; called by `SkillAdmin.save_model` and the
     Distinction Builder's paste at create time

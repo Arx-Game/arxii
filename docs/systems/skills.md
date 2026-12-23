@@ -102,11 +102,13 @@ sheet's `SkillEntry` carries `value` (stored plus `modifier`, the number a roll 
 `modifier`, with `at_boundary` read from the stored rating.
 
 The target is made by `mechanics.services.ensure_skill_target(trait)`: both admin paths that save a
-skill call it (`SkillAdmin.save_model` through `ensure_skill_target_or_warn`, and
-`TraitAdmin.save_model` for a skill-type trait), and the Distinction Builder's paste calls it at create time when an
+skill call it (`SkillAdmin.save_model`, and `TraitAdmin.save_model` for a skill-type trait, both through
+`skills.admin_shared.update_skill_target`), and the Distinction Builder's paste calls it at create time when an
 effect names a skill with no target yet (the preview row says so), so a new skill takes a bonus
 the first time a card names it. A same-named target in another category (the `stealth` roll
-modifier that predates the Stealth skill) is left alone: staff retarget it by hand. The sheet
+modifier that predates the Stealth skill) is left alone: staff retarget it by hand. Renaming a
+skill in admin renames its target, and renaming a combat style renames its skill and then the
+target (`rename_skill_target`, #5669). A name staff chose for the skill or the target stays. The sheet
 prices skills through `trait_modifiers_for_sheet`, which picks a skill when a card, a
 condition or worn equipment (a crafted piece or the equipment walk) bonuses it, so a bonus
 from gear alone shows on the sheet as it rolls.

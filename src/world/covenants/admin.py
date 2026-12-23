@@ -47,6 +47,7 @@ from world.magic.perk_admin_shared import (
     ThreadPerkLimitInline,
     VowPerkAdminForm,
 )
+from world.skills.admin_shared import name_before_save, rename_style_skill
 
 
 class _VowSituationChoices:
@@ -579,3 +580,9 @@ class CombatStyleAdmin(admin.ModelAdmin):
         ("Defense", {"fields": ("defense_style", "armor_share_tenths")}),
         ("Who learns it", {"fields": ("taught_by", "compatible_roles")}),
     )
+
+    def save_model(self, request, obj, form, change):
+        """Save the style; a renamed one renames its skill and the skill's bonus row (#5669)."""
+        super().save_model(request, obj, form, change)
+        if change and obj.skill is not None:
+            rename_style_skill(request, obj.name, obj.skill, name_before_save(form))

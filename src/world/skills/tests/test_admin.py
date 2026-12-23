@@ -1,6 +1,6 @@
 """Saving a skill in the admin gives it the modifier target a card's bonus lands on (#4820)."""
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.urls import reverse
 from evennia.accounts.models import AccountDB
 
@@ -51,6 +51,39 @@ class SkillAdminSaveTests(TestCase):
         self._post_change(self.skill)
         self._post_change(self.skill)
         assert ModifierTarget.objects.filter(target_trait=self.skill).count() == 1
+
+    @tag("regression")
+    def test_renaming_a_skill_renames_the_bonus_row_named_for_it(self) -> None:
+        """Regression for #5669. The bonus row kept the skill's old name."""
+        skill = SkillFactory(name="Rigging")
+        self._post_change(skill)
+        response = self._post_change(skill, name="Deep Rigging")
+        assert response.status_code == 200
+        target = ModifierTarget.objects.get(target_trait=skill)
+        assert target.name == "deep_rigging"
+        assert target.description == "Bonuses and penalties to the Deep Rigging skill."
+
+    def test_a_bonus_row_staff_named_keeps_their_name(self) -> None:
+        """#5669: only a row that still has the automatic name follows the skill."""
+        skill = SkillFactory(name="Rigging")
+        self._post_change(skill)
+        target = ModifierTarget.objects.get(target_trait=skill)
+        target.name = "seafaring"
+        target.save()
+        self._post_change(skill, name="Deep Rigging")
+        assert ModifierTarget.objects.get(target_trait=skill).name == "seafaring"
+
+    def test_a_taken_name_leaves_the_bonus_row_and_tells_staff(self) -> None:
+        """#5669: two bonus rows of one name would make a pasted card refuse the name."""
+        skill = SkillFactory(name="Rigging")
+        self._post_change(skill)
+        ModifierTargetFactory(
+            name="deep_rigging", category=ModifierCategoryFactory(name="roll_modifier")
+        )
+        response = self._post_change(skill, name="Deep Rigging")
+        assert ModifierTarget.objects.get(target_trait=skill).name == "rigging"
+        messages = [str(message) for message in response.context["messages"]]
+        assert any("is still called rigging" in message for message in messages), messages
 
     def test_a_same_named_target_in_another_category_is_left_alone_and_named(self) -> None:
         """The ``stealth`` roll modifier predates the Stealth skill: the save makes no second

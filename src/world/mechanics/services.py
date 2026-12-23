@@ -2999,6 +2999,15 @@ def ensure_aspect_target(aspect: Aspect) -> ModifierTarget | None:
     )
 
 
+def _skill_target_name(skill_name: str) -> str:
+    """The name a skill's bonus row takes: the way the paste spells an effect."""
+    return skill_name.lower().replace(" ", "_")
+
+
+def _skill_target_description(skill_name: str) -> str:
+    return f"Bonuses and penalties to the {skill_name} skill."
+
+
 def ensure_skill_target(trait: Trait) -> ModifierTarget | None:
     """The stat-category ``ModifierTarget`` a skill's bonuses land on, created if missing (#4820).
 
@@ -3017,7 +3026,7 @@ def ensure_skill_target(trait: Trait) -> ModifierTarget | None:
     existing = ModifierTarget.get_for_trait(trait)
     if existing is not None:
         return existing
-    name = trait.name.lower().replace(" ", "_")
+    name = _skill_target_name(trait.name)
     same_name = ModifierTarget.objects.filter(name__iexact=name).first()
     if same_name is not None:
         if same_name.category.name != STAT_CATEGORY_NAME or same_name.target_trait_id:
@@ -3033,8 +3042,29 @@ def ensure_skill_target(trait: Trait) -> ModifierTarget | None:
         name=name,
         category=category,
         target_trait=trait,
-        description=f"Bonuses and penalties to the {trait.name} skill.",
+        description=_skill_target_description(trait.name),
     )
+
+
+def rename_skill_target(skill: Trait, old_name: str) -> ModifierTarget | None:
+    """Give a renamed skill's bonus row the skill's new name (#5669).
+
+    A crafter reads the row's name when they work the skill into a piece. Only a row that
+    still has the automatic name of ``old_name`` changes, and its automatic description with
+    it; one staff named is left alone. Returns the row when another row already has the new
+    name, because two of one name would make the paste refuse it, and ``None`` otherwise.
+    """
+    target = ModifierTarget.get_for_trait(skill)
+    if target is None or target.name.casefold() != _skill_target_name(old_name):
+        return None
+    name = _skill_target_name(skill.name)
+    if ModifierTarget.objects.filter(name__iexact=name).exclude(pk=target.pk).exists():
+        return target
+    target.name = name
+    if target.description == _skill_target_description(old_name):
+        target.description = _skill_target_description(skill.name)
+    target.save()
+    return None
 
 
 def trait_modifiers_for_sheet(
