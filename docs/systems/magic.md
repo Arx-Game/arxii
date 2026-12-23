@@ -685,7 +685,7 @@ request resolved with no effect and no payment.
 
 *The ritual's check follows the edit (#5222).* The ritual rolls the character's own check type, never the config's `stat` and `skill` columns, so the edit goes through `change_anima_check` to make that check type name the new pair. The Anima Check is now only this: the stat and skill of the anima ritual's own roll. No magic check reads it (#5394). `validate_anima_check_picks` refuses a Magic-category skill because the ritual's roll adds the Magic skills staff mapped to `MagicActivity.ANIMA_RITUAL` as terms of its own.
 
-*No ritual at creation (#5394).* Character creation and the staff Grant magic form ask for no stat, skill or ritual name, and neither makes a ritual. The magic writer's `_anima` step creates the `CharacterAnima` row and the fatigue pool and recomputes maximum anima, and nothing else. A character creates her ritual after creation, free and once: from the NPC who teaches it when staff placed one she can learn from (#5603, "Learning the anima ritual from an NPC" below), otherwise from her own sheet's Magic tab (#5210). Until she does, every door into the ritual refuses her or shows nothing: `check_partner_ritual` refuses, the free setup answers 404 "You have no anima ritual to set up.", `ritual anima` answers that she does not know how to perform it, the persona menu hides the item, and the sheet's `anima_ritual` is null. She can still spend anima. Daily regen (`AnimaConfig.daily_regen_amount`; feeding, for a character with an appetite) is her only anima recovery, and her waiting resonance trickles are not harvested.
+*No ritual at creation (#5394).* Character creation and the staff Grant magic form ask for no stat, skill or ritual name, and neither makes a ritual. The magic writer's `_anima` step creates the `CharacterAnima` row and the fatigue pool and recomputes maximum anima, and nothing else. A character creates her ritual after creation, free and once: from the NPC who teaches it when staff placed one she can learn from (#5603, "Learning the anima ritual from an NPC" below), otherwise from her own sheet's Magic tab (#5210). Until she does, every door into the ritual refuses her or shows nothing: `check_partner_ritual` refuses, the free setup answers 404 "You have no anima ritual to set up.", `ritual anima` answers that she does not know how to perform it, the persona menu hides the item, and the sheet's `anima_ritual` is null. She can still spend anima. Daily regen (`AnimaConfig.daily_regen_percent`; feeding, for a character with an appetite) is her only anima recovery, and her waiting resonance trickles are not harvested.
 
 *Two picks.* `RitualCheckConfig` carries `primal_resonance` (a Primal resonance: how the ritual feels to
 her) and `outward_resonance` (a Celestial or Abyssal one: the part of the award her partner decides by endorsing), each
@@ -2532,8 +2532,8 @@ ritual framework**; the price is the gate. Anima itself is a level-scaled econom
 = `AnimaConfig.level_zero_maximum` (10) at level 0, else the `anima_pool` lane's level baseline
 (100 × level as seeded; #5093 moved `maximum_per_level` into `ModifierLevelBaseline` rows)
 (recomputed on both level-write spines — `apply_class_level_advance` and
-`set_primary_class_level` — plus CG finalize, via `recompute_max_anima`). Regen is a flat
-`AnimaConfig.daily_regen_amount` (1)/day; appetite holders never regen naturally (their
+`set_primary_class_level` — plus CG finalize, via `recompute_max_anima`). Daily regen is
+`AnimaConfig.daily_regen_percent` (1) percent of the maximum, rounded up; appetite holders never regen naturally (their
 delta is the `AppetiteUpkeep` drain — blood daily −1 floor ceil(10%), shade daily −1 floor
 0, essence 0). `deduct_anima` draws `glut` first (#2853's documented-but-inert rule, now
 real).

@@ -7,6 +7,7 @@ imprecision mishaps.
 """
 
 from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator
 from django.db import models
 
 from core.managers import ArxSharedMemoryManager
@@ -193,4 +194,25 @@ class AnimaRitualBudgetAward(OutcomeTierAward):
 
     budget = models.PositiveIntegerField(
         help_text="Anima/severity budget granted for this outcome tier.",
+    )
+
+
+class LethalDamageAnimaAward(OutcomeTierAward):
+    """What a character's anima does against lethal damage, per check result (#5664).
+
+    Lethal damage is damage that takes health below 0.
+    """
+
+    percent_blocked = models.PositiveSmallIntegerField(
+        validators=[MaxValueValidator(100)],
+        help_text=(
+            "Percent of the lethal damage that a character's anima blocks when the roll gets "
+            "this result. 0 blocks none of it and 100 blocks all of it."
+        ),
+    )
+    anima_per_ten_blocked = models.PositiveSmallIntegerField(
+        help_text=(
+            "Anima the character spends for every 10 points of lethal damage blocked at this "
+            "result. 0 blocks the damage without spending anima."
+        ),
     )

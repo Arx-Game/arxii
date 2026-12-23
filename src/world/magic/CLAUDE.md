@@ -78,7 +78,7 @@ Rules for code in this area:
 - The ritual's stat and skill (the **Anima Check**) are the ritual's own roll. No magic check
   reads them. Do not route a technique's roll through `RitualCheckConfig`.
 - Her anima pool exists without a ritual, so `deduct_anima` works. Daily regen
-  (`AnimaConfig.daily_regen_amount`; feeding, for a character with an appetite) is her only
+  (`AnimaConfig.daily_regen_percent`; feeding, for a character with an appetite) is her only
   anima recovery until she has a ritual, and her waiting resonance trickles (`TrickleAccrual`)
   are not harvested.
 

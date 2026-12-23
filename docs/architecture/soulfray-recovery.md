@@ -538,10 +538,10 @@ Lives in `magic/services/anima.py`. Scheduler entry point.
    - If `row.character_sheet.character_id in blocked_ids`, increment "condition_blocked" counter, skip.
    - Appetite holders (vampires/dhampir/shades, #2853) are skipped — their delta comes from
      `AppetiteUpkeep` drains, never natural regen.
-   - Apply the flat trickle (#3001, ADR-0205): `row.current = min(row.current +
-     config.daily_regen_amount, row.maximum)` (default 1/day — deliberately painful at
-     level-scaled pool sizes; anima rituals, feeding, and blood sacrifice are the real
-     recovery economy); save.
+   - Restore a share of the maximum (#5664): `regained = ceil(row.maximum *
+     config.daily_regen_percent / 100)` (default 1 percent), then `row.current =
+     min(row.current + regained, row.maximum)`; one bulk write after the loop. Anima
+     rituals, feeding, and blood sacrifice are the main way back.
 6. Return `AnimaRegenTickSummary(examined, regenerated, engagement_blocked, condition_blocked)`.
 
 ### 5.6 Stage-entry aftermath hook

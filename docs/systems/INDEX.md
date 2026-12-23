@@ -520,7 +520,7 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     web Status tab + `sheet/status` telnet section (#1446)
   - **Ritual anima pools / blood economy (#3001, ADR-0205):**
     `Ritual.anima_requirement`, `RitualAnimaContribution` (audit; outlives its
-    session), `AnimaConfig` (flat `daily_regen_amount`, `level_zero_maximum` /
+    session), `AnimaConfig` (`daily_regen_percent` of the maximum, `level_zero_maximum` /
     the `anima_pool` lane's baseline = 10 / 100×level (#5093) via `recompute_max_anima` on both
     level-write spines, `death_harvest_multiplier` ×20). Services
     (`services/ritual_pool.py`): `contribute_channel/prick/gash/sacrifice`,

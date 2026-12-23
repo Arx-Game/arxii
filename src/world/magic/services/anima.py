@@ -721,12 +721,12 @@ def anima_regen_tick() -> AnimaRegenTickSummary:
             continue
         if char_id in appetite_ids:
             continue
-        # #3001: flat trickle, deliberately painful at scale — a level-20 pool of
-        # 2000 refills in years. Anima rituals, feeding, and blood sacrifice are
-        # the real recovery economy; this is the floor under all of them.
-        if config.daily_regen_amount <= 0:
+        # #5664: a share of the maximum, rounded up. Anima rituals, feeding, and
+        # blood sacrifice are the main way back; this is the floor under them.
+        regained = -(-row.maximum * config.daily_regen_percent // 100)
+        if regained <= 0:
             continue
-        row.current = min(row.current + config.daily_regen_amount, row.maximum)
+        row.current = min(row.current + regained, row.maximum)
         to_update.append(row)
         regenerated += 1
 

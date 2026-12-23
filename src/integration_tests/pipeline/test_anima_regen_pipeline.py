@@ -30,7 +30,7 @@ class TestAnimaRegenPipeline(TestCase):
     """Full daily anima regen tick pipeline — all gating paths.
 
     setUpTestData seeds:
-    - Magic config singletons (AnimaConfig with daily_regen_amount=1,
+    - Magic config singletons (AnimaConfig with daily_regen_percent=1,
       daily_regen_blocking_property_key="blocks_anima_regen")
     - SoulfrayContent (5 stages; stages 2–5 carry the blocks_anima_regen
       Property) via the idempotent SoulfrayContentFactory() call embedded
@@ -62,9 +62,9 @@ class TestAnimaRegenPipeline(TestCase):
     # -----------------------------------------------------------------------
 
     def test_baseline_regen_restores_anima(self) -> None:
-        """Depleted anima + no blocking conditions → tick restores by daily_regen_amount.
+        """Depleted anima + no blocking conditions → tick restores daily_regen_percent.
 
-        AnimaConfig.daily_regen_amount=1 (#3001 flat trickle), maximum=100 →
+        AnimaConfig.daily_regen_percent=1 (#5664), maximum=100 →
         after the tick, current should be exactly 1.
         """
         from world.character_sheets.factories import CharacterSheetFactory
