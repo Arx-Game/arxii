@@ -482,7 +482,9 @@ def _option_check_card(
         option_check_difficulty(presented.option, instance),
         rows,
         breakdown=ModifierBreakdown(),
-        killing_ids=None if own else frozenset(row.pk for row in rows if row.character_loss),
+        killing_ids=None
+        if own
+        else frozenset(row.pk for row in rows if row.character_loss and row.pk is not None),
         situation_ctx=mission_situation_ctx(presented.owner, instance),
     )
 
