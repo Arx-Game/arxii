@@ -100,10 +100,10 @@ class _When:
     carrying: str = ""
 
     @property
-    def relations(self) -> tuple[Relation, ...]:
+    def relations(self) -> list[Relation]:
         if not self.carrying:
-            return ()
-        return (Relation("condition_property", Property, {"name": self.carrying}),)
+            return []
+        return [Relation("condition_property", Property, {"name": self.carrying})]
 
 
 @dataclass(frozen=True)
