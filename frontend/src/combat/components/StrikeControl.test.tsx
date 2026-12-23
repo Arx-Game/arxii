@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import type { PlayerAction } from '@/scenes/actionTypes';
 import { StrikeControl, type StrikeWeaponOption } from './StrikeControl';
-import { makePlayerAction } from '@/test/utils/playerActionFixtures';
+import { makeActionRef, makePlayerAction } from '@/test/utils/playerActionFixtures';
 
 const rapier: StrikeWeaponOption = {
   item_instance_id: 11,
@@ -43,7 +43,7 @@ function enchantment(overrides: Partial<PlayerAction> = {}): PlayerAction {
     backend: 'combat',
     display_name: 'Wreathe the blade',
     check_type: { id: 1, name: 'Magic' },
-    ref: { backend: 'combat', technique_id: 40 },
+    ref: makeActionRef({ backend: 'combat', technique_id: 40 }),
     soulfray_warning: null,
     cast_preview: { intensity: 5, control: 5, effective_anima_cost: 4 },
     enchants_strike: true,

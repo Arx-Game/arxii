@@ -20,52 +20,25 @@ import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { YourTurn } from '../sections/YourTurn';
 import type { EncounterDetail } from '../types';
 import type { PlayerAction } from '@/scenes/actionTypes';
-import { makeEncounter } from '@/test/utils/encounterFixtures';
-import { makePlayerAction } from '@/test/utils/playerActionFixtures';
+import { makeEncounter, makeOpponent } from '@/test/utils/encounterFixtures';
+import { makeActionRef, makePlayerAction } from '@/test/utils/playerActionFixtures';
 
 const OIL = 77;
 const MASK = 41;
 
-const NO_REF_FIELDS = {
-  challenge_instance_id: null,
-  approach_id: null,
-  technique_id: null,
-  registry_key: null,
-  clash_id: null,
-  clash_action_slot: null,
-};
-
-const BASE_ACTION = {
-  description: '',
-  difficulty: null,
-  prerequisite_met: true,
-  prerequisite_reasons: [],
-  check_type: { id: 1, name: 'Wits' },
-  action_template: null,
-  target_spec: null,
-  enhancements: [],
-};
-
 /** The set-off action nobody has declared yet: a world interaction aimed at the oil. */
 const WORLD_INTERACTION_SET_OFF = makePlayerAction({
-  ...BASE_ACTION,
   backend: 'world_interaction',
   display_name: 'Set off the oil',
-  ref: {
-    ...NO_REF_FIELDS,
-    backend: 'world_interaction',
-    application_id: 12,
-    target_object_id: OIL,
-  },
+  ref: makeActionRef({ backend: 'world_interaction', application_id: 12, target_object_id: OIL }),
   target_object_id: OIL,
 });
 
 /** The same set-off once a participant has declared it: a challenge, carrying its object id. */
 const CHALLENGE_SET_OFF = makePlayerAction({
-  ...BASE_ACTION,
   backend: 'challenge',
   display_name: 'Set off the oil',
-  ref: { ...NO_REF_FIELDS, backend: 'challenge', challenge_instance_id: 31, approach_id: 4 },
+  ref: makeActionRef({ backend: 'challenge', challenge_instance_id: 31, approach_id: 4 }),
   target_object_id: OIL,
 });
 
@@ -73,16 +46,15 @@ const CHALLENGE_SET_OFF = makePlayerAction({
 const OTHER_CHALLENGE = makePlayerAction({
   ...CHALLENGE_SET_OFF,
   display_name: 'Pick the lock',
-  ref: { ...NO_REF_FIELDS, backend: 'challenge', challenge_instance_id: 32, approach_id: 5 },
+  ref: makeActionRef({ backend: 'challenge', challenge_instance_id: 32, approach_id: 5 }),
   target_object_id: 999,
 });
 
 const FIREBALL = makePlayerAction({
-  ...BASE_ACTION,
   backend: 'combat',
   display_name: 'Fireball',
   check_type: { id: 1, name: 'Attack' },
-  ref: { ...NO_REF_FIELDS, backend: 'combat', technique_id: 101 },
+  ref: makeActionRef({ backend: 'combat', technique_id: 101 }),
   soulfray_warning: null,
   available_fury_tiers: [],
   eligible_fury_resonances: [],
@@ -93,22 +65,21 @@ const FIREBALL = makePlayerAction({
 
 function encounterWith(
   caughtNames: string[],
-  declaredSetOff: { object_id: number; object_name: string } | null = null
+  declaredSetOff: EncounterDetail['declared_set_off'] = null
 ): EncounterDetail {
   return makeEncounter({
-    status: 'declaring',
     opponents: [
-      {
+      makeOpponent({
         id: 61,
         objectdb_id: 600,
         name: 'Hunter',
-        status: 'active',
         current_position: { id: 5, name: 'Landing' },
-      },
+      }),
     ],
     volatile_objects: [
       {
         id: OIL,
+        persona_id: null,
         name: 'Spilled lamp oil',
         position_id: 5,
         position_name: 'Landing',
@@ -166,7 +137,7 @@ function RefetchingTurn() {
         availableActions={[refetched ? CHALLENGE_SET_OFF : WORLD_INTERACTION_SET_OFF]}
         encounter={encounterWith(
           ['Hunter'],
-          refetched ? { object_id: OIL, object_name: 'Spilled lamp oil' } : null
+          refetched ? { object_id: OIL, persona_id: null, object_name: 'Spilled lamp oil' } : null
         )}
         readOnly={false}
       />

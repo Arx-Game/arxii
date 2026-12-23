@@ -839,8 +839,6 @@ describe('CombatTurnPanel, aftermath digest (#3551)', () => {
         rank_gap: 1,
         success_level_name: 'Success',
         outcome_label: 'Solid Hit',
-        modifiers: [],
-        summary: 'A clean strike.',
       }),
       conditions: [],
       legend: [],

@@ -115,7 +115,6 @@ const ITEM_LABELS: Record<string, string> = {
 const BASE_INTIMIDATE_ACTION = makePlayerAction({
   backend: 'template',
   display_name: 'Intimidate',
-  difficulty: null,
   action_template: { id: 1, name: 'Intimidate', default_delivery: 'pose' },
 });
 
@@ -764,7 +763,6 @@ describe('PersonaMenu', () => {
         makePlayerAction({
           backend: 'template',
           display_name: 'Intimidate',
-          difficulty: null,
           action_template: { id: 1, name: 'Intimidate', default_delivery: 'pose' },
         }),
       ] as unknown as PersonaMenuData['scene_actions'],
@@ -850,7 +848,6 @@ describe('PersonaMenu', () => {
         makePlayerAction({
           backend: 'template',
           display_name: 'Intimidate',
-          difficulty: null,
           action_template: { id: 1, name: 'Intimidate', default_delivery: 'pose' },
         }),
       ] as unknown as PersonaMenuData['scene_actions'],

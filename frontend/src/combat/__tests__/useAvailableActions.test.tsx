@@ -6,13 +6,13 @@ import { renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { PlayerAction } from '@/scenes/actionTypes';
 import { useAvailableActions } from '../queries';
-import { makePlayerAction } from '@/test/utils/playerActionFixtures';
+import { makeActionRef, makePlayerAction } from '@/test/utils/playerActionFixtures';
 
 function action(backend: string, registryKey: string | null, name: string): PlayerAction {
   return makePlayerAction({
     backend,
     display_name: name,
-    ref: { backend, registry_key: registryKey },
+    ref: makeActionRef({ backend, registry_key: registryKey }),
   });
 }
 

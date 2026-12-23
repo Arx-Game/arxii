@@ -57,20 +57,14 @@ function payer(resonanceId: number, name: string, balance = 20) {
 const TECHNIQUE = makePlayerAction({
   backend: 'combat',
   display_name: 'Tidal Fury',
-  difficulty: null,
   check_type: { id: 1, name: 'Attack' },
-  ref: makeActionRef({
-    backend: 'combat',
-    technique_id: 101,
-    clash_id: null,
-    clash_action_slot: null,
-  }),
+  ref: makeActionRef({ backend: 'combat', technique_id: 101 }),
   soulfray_warning: null,
   available_fury_tiers: [],
   eligible_fury_resonances: [],
 });
 
-const ENCOUNTER = makeEncounter({ status: 'declaring' });
+const ENCOUNTER = makeEncounter();
 
 /** The server's answer for each URL the turn panel reads. */
 function answerFor(url: string, veilBalance = 20): unknown {

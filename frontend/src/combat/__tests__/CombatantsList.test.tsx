@@ -95,7 +95,7 @@ function makeCondition(overrides: Partial<ConditionInstance> = {}): ConditionIns
 }
 
 function woundedOpponent(overrides: Partial<Opponent> = {}): Opponent {
-  return makeOpponent({ health: 5, current_phase: 1, ...overrides });
+  return makeOpponent({ health: 5, ...overrides });
 }
 
 // ---------------------------------------------------------------------------

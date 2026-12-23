@@ -83,12 +83,7 @@ function createWrapper() {
 function gmEncounter(overrides: Partial<EncounterDetail> = {}): EncounterDetail {
   return makeEncounter({
     is_gm: true,
-    pace_mode: 'timed',
-    stakes_level: 'local',
-    risk_level: 'moderate',
-    pace_timer_minutes: 10,
     status: 'between_rounds',
-    is_paused: false,
     ...overrides,
   });
 }

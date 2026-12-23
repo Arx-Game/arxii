@@ -190,7 +190,6 @@ const mendAction = makePlayerAction({
 
 function renderYourTurn() {
   const encounter = makeEncounter({
-    status: 'declaring',
     round_number: 3,
     participants: [
       makeParticipant({

@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CompanionOrders } from '../sections/CompanionOrders';
-import { makeEncounter } from '@/test/utils/encounterFixtures';
+import { makeEncounter, makeOpponent, makeParticipant } from '@/test/utils/encounterFixtures';
 
 const { mutateAsync } = vi.hoisted(() => ({ mutateAsync: vi.fn() }));
 
@@ -25,13 +25,12 @@ vi.mock('../queries', () => ({
 
 const encounter = makeEncounter({
   id: 3,
-  status: 'declaring',
   round_number: 2,
   opponents: [
-    { id: 22, objectdb_id: 11, name: 'Goblin', status: 'active', allegiance: 'enemy' },
-    { id: 23, objectdb_id: 12, name: 'Ogre', status: 'active', allegiance: 'enemy' },
+    makeOpponent({ id: 22, objectdb_id: 11, name: 'Goblin' }),
+    makeOpponent({ id: 23, objectdb_id: 12, name: 'Ogre' }),
   ],
-  participants: [{ id: 4, character_name: 'Mira', status: 'active' }],
+  participants: [makeParticipant({ id: 4, character_name: 'Mira' })],
   companion_orders: [
     {
       companion_id: 7,

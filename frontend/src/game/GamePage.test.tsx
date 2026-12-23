@@ -1907,7 +1907,7 @@ describe('GamePage', () => {
           scene: 100,
           round_number: 3,
           status: 'completed',
-          outcome: 'attacker_decisive',
+          outcome: 'victory',
         }),
         isLoading: false,
         isError: false,
