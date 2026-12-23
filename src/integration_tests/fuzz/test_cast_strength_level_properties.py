@@ -17,10 +17,12 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+from evennia.utils.idmapper.models import flush_cache
 from hypothesis import given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
+from world.character_sheets.models import CharacterSheet
 from world.checks.constants import ModifierSize
 from world.classes.factories import CharacterClassLevelFactory
 from world.magic.constants import PowerStage
@@ -31,6 +33,7 @@ from world.magic.factories import (
     ensure_canonical_affinities,
     kindle_resonance,
 )
+from world.magic.models import Resonance
 from world.magic.types.power_ledger import PowerLedger, PowerLedgerBuilder
 from world.mechanics.level_terms import (
     LevelTermContext,
@@ -52,13 +55,22 @@ class CastStrengthLevelProperties(HypothesisTestCase):
     def setUpTestData(cls) -> None:
         seed_modifier_value_tables()
         ensure_canonical_affinities()
-        cls.sheet = CharacterSheetFactory()
-        CharacterClassLevelFactory(character=cls.sheet, level=CASTER_LEVEL, is_primary=True)
-        cls.sheet.invalidate_class_level_cache()
-        cls.resonance = ResonanceFactory(name="Strength Ember")
-        CharacterResonanceFactory(character_sheet=cls.sheet, resonance=cls.resonance)
+        sheet = CharacterSheetFactory()
+        CharacterClassLevelFactory(character=sheet, level=CASTER_LEVEL, is_primary=True)
+        resonance = ResonanceFactory(name="Strength Ember")
+        CharacterResonanceFactory(character_sheet=sheet, resonance=resonance)
         tier = KindledStrengthTierFactory(rank=1, cast_power=10, size=ModifierSize.FULL)
-        kindle_resonance(cls.sheet, cls.resonance, tier)
+        kindle_resonance(sheet, resonance, tier)
+        cls.sheet_pk, cls.resonance_pk = sheet.pk, resonance.pk
+        flush_cache()
+
+    @property
+    def sheet(self) -> CharacterSheet:
+        return CharacterSheet.objects.get(pk=self.sheet_pk)
+
+    @property
+    def resonance(self) -> Resonance:
+        return Resonance.objects.get(pk=self.resonance_pk)
 
     def ledger(self, lines: list[tuple[int, bool]], *, base: int = 5) -> PowerLedger:
         builder = PowerLedgerBuilder(base=base)
@@ -86,10 +98,12 @@ class CastStrengthLevelProperties(HypothesisTestCase):
     @settings(max_examples=40, deadline=None)
     @given(base=st.integers(0, 60), percent=st.integers(-90, 200))
     def test_a_percentage_is_worth_the_points_it_moved(self, base: int, percent: int) -> None:
+        """The points are whole, so the levels are within half a point of the exact share."""
         ledger = PowerLedgerBuilder(base=base).multiply(PowerStage.MULTIPLIER, "aid", percent)
-        built = ledger.build()
         self.assertAlmostEqual(
-            self.levels(built), Decimal(built.total - base) / LEVEL_WIDTH, places=6
+            self.levels(ledger.build()),
+            Decimal(base * percent) / 100 / LEVEL_WIDTH,
+            delta=Decimal(1) / (2 * LEVEL_WIDTH) + Decimal("0.000001"),
         )
 
     @settings(max_examples=40, deadline=None)

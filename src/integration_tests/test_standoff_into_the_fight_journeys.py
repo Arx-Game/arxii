@@ -149,6 +149,7 @@ class EnemiesBreakTheStandoff(StandoffJourneyBase):
 
         told = self.press(CheckOutcomeFactory(name="Standoff failure (journey)", success_level=-1))
 
+        self.assertIn("They attack!", told)
         self.encounter.refresh_from_db()
         self.assertEqual(self.encounter.round_number, 1, told)
         self.assertIs(self.encounter.initiated_by_pc_side, False)

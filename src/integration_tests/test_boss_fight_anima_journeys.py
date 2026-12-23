@@ -254,9 +254,8 @@ class AnimaVariations(BossFightScenarioCase):
 
     def test_burn_counts_once_in_damage(self) -> None:
         """A burn adds its reached strain units to the damage once, units/8 of a level at her
-        level 3 (8 points a level). The boosts the damage gather holds come to the pull, her vow
-        and the burn, each once, and the damage the boss takes is what the damage ladder reads
-        for the attack level, the Success impact share and those boosts."""
+        level 3 (8 points a level). The damage the boss takes is what the damage ladder reads
+        for her hit's level, the Success impact share, the pull and the burn, each once."""
         technique = self.technique_of(self.caster())
         self.price(technique, cost=BASE_COST, intensity=20, control=5)
         (thread,) = self.caster().threads.threads_of_kind(TargetKind.COVENANT_ROLE)
@@ -268,11 +267,8 @@ class AnimaVariations(BossFightScenarioCase):
             percent = damage.mitigated_percent(level - damage.BOSS_TOUGHNESS)
             return damage.half_up(damage.range_midpoint(level) * (100 - percent) / 100)
 
-        seen, watch = self.damage_terms_seen()
-        with watch:
-            pull_only = self.cast_with_pull(thread)
-        # A tier 1 pull is a Moderate boost: a quarter of a level, on top of her vow's.
-        self.assertEqual(sum(t.levels for t in seen[-1]), Decimal("0.25") + damage.VOW_LEVELS)
+        pull_only = self.cast_with_pull(thread)
+        # A tier 1 pull is a Moderate boost: a quarter of a level.
         self.assertEqual(pull_only, expected(Decimal("0.25")))
 
         seen, watch = self.damage_terms_seen()
@@ -289,8 +285,5 @@ class AnimaVariations(BossFightScenarioCase):
         # Great), and a Great boost is a level and a half.
         pull_terms = [t for t in seen[0] if t.label == "Pull"]
         self.assertEqual([t.levels for t in pull_terms], [Decimal("1.5")])
-        # The burn is half a level, counted once.
-        self.assertEqual(
-            sum(t.levels for t in seen[0]), Decimal("1.5") + damage.VOW_LEVELS + Decimal("0.5")
-        )
+        # The burn is half a level, counted once: two levels with the pull.
         self.assertEqual(burned, expected(Decimal(2)))

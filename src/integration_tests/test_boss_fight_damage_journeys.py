@@ -592,6 +592,7 @@ class DamageVariations(BossFightScenarioCase):
         paid, _ = self.cast_with_every_roll("Success")
 
         self.assertEqual(paid, expected_damage("Success", hit_level=HIT_LEVEL + 1))
+        self.assert_told_damage(target=self.boss().name, damage=paid)
 
     @tag("regression")
     def test_fight_intensity_adds_damage_to_a_cast(self) -> None:
@@ -606,6 +607,7 @@ class DamageVariations(BossFightScenarioCase):
         raised, _ = self.cast_with_every_roll("Success")
 
         self.assertEqual(raised, expected_damage("Success", hit_level=HIT_LEVEL + 1))
+        self.assert_told_damage(target=self.boss().name, damage=raised)
 
     @tag("regression")
     def test_a_bosss_open_window_adds_its_bonus_to_the_damage(self) -> None:
@@ -623,6 +625,7 @@ class DamageVariations(BossFightScenarioCase):
             opened,
             expected_damage("Success", hit_level=HIT_LEVEL + 1, toughness=BOSS_TOUGHNESS - 1),
         )
+        self.assert_told_damage(target=self.boss().name, damage=opened)
 
     def compel(self, resonance) -> None:
         """Lay on the caster a Compulsion at the stage that floods ``resonance`` into a cast. It
@@ -670,6 +673,7 @@ class DamageVariations(BossFightScenarioCase):
 
         self.assertGreater(chosen, unburned)
         self.assertEqual(forced, chosen)
+        self.assert_told_damage(target=self.boss().name, damage=forced)
 
     def test_style_skill_reaches_impact_and_toughness(self) -> None:
         """The combat style's skill counts on the impact roll as it does on the attack roll.
