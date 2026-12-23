@@ -59,6 +59,10 @@ from world.magic.factories import (
 )
 from world.magic.models import Technique, TechniqueStyle
 from world.magic.models.anima import CharacterAnima
+
+# Imported here, not first inside a test. The module copies the check function when it is
+# imported, so a first import while another test has that function patched keeps the mock.
+from world.magic.services import cast_observation
 from world.scenes.constants import ScenePrivacyMode
 from world.scenes.factories import SceneGMParticipationFactory, SceneParticipationFactory
 from world.traits.models import CheckOutcome
@@ -102,8 +106,9 @@ class _TheHiddenCaster(_TheYardWatched):
         self.gift = GiftFactory(name="Umbramancy", style=self.style)
         self.whisper = self.hidden_technique("Whispered Knife")
         self.rolled_to_notice: list[str] = []
-        noticing = patch(
-            "world.magic.services.cast_observation.perform_check_with_modifiers",
+        noticing = patch.object(
+            cast_observation,
+            "perform_check_with_modifiers",
             autospec=True,
             side_effect=self._notices,
         )
