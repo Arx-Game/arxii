@@ -239,7 +239,10 @@ def _worship() -> list[DefaultSpec]:
             group,
             DevotionConfig,
             "Devotion settings",
-            relations=(_social_check(CEREMONY_CHECK_TYPE, "invocation_check_type"),),
+            # By name alone: "Ceremony Rites" (the group) moves it out of the Social checks.
+            relations=(
+                Relation("invocation_check_type", CheckType, {"name": CEREMONY_CHECK_TYPE}),
+            ),
         ),
         *(
             RowSpec(

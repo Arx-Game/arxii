@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from world.relationships.models import RelationshipType
 
 # (tier_number, PLACEHOLDER name, depth_threshold, combat_bonus) — the one ladder every tie shares
-_TIER_LADDER: list[tuple[int, str, int, int]] = [
+TIER_LADDER: list[tuple[int, str, int, int]] = [
     (1, "Noticed", 25, 1),
     (2, "Valued", 100, 2),
     (3, "Cherished", 500, 3),
@@ -104,7 +104,7 @@ def ensure_relationship_tier_ladder() -> None:
     """Upsert the four rungs of the single tier ladder every tie shares (names PLACEHOLDER)."""
     from world.relationships.models import RelationshipTier  # noqa: PLC0415
 
-    for tier_number, name, depth_threshold, combat_bonus in _TIER_LADDER:
+    for tier_number, name, depth_threshold, combat_bonus in TIER_LADDER:
         RelationshipTier.objects.update_or_create(
             tier_number=tier_number,
             defaults={

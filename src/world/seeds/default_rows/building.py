@@ -113,6 +113,27 @@ def settings_row(
     return specs
 
 
+def change_values(
+    group: str,
+    model: type[models.Model],
+    lookup: Mapping[str, object],
+    subject: str,
+    changes: Mapping[str, tuple[object, object]],
+) -> list[ChangeSpec]:
+    """One change for each column of ``changes``, which gives its old value and its new one."""
+    return [
+        ChangeSpec(
+            group=group,
+            label=f"{subject}: {column_name(model, column)}",
+            model=model,
+            lookup=lookup,
+            old={column: old},
+            new={column: new},
+        )
+        for column, (old, new) in changes.items()
+    ]
+
+
 def check_category(group: str, name: str) -> RowSpec:
     return RowSpec(
         group=group,

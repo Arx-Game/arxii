@@ -54,17 +54,23 @@ from flows.models.triggers import TriggerDefinition
 from web.admin.tuning import required_content as rc
 from world.achievements.models import StatDefinition
 from world.areas.positioning.constants import CONJURED_BARRIER_CHALLENGE_NAME
-from world.character_creation.factories import BeginningsFactory
-from world.character_creation.models import Beginnings
+from world.character_creation.factories import BeginningsFactory, StartingAreaFactory
+from world.character_creation.models import (
+    Beginnings,
+    SchoolingLine,
+    StartingArea,
+    TraditionStateLine,
+)
+from world.character_creation.offers import schooling_training_points
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
 from world.checks.constants import ModifierLane
 from world.checks.factories import CheckCategoryFactory, CheckTypeFactory, ConsequenceFactory
-from world.checks.models import Consequence
+from world.checks.models import CheckType, Consequence
 from world.checks.modifier_models import ModifierTaper
 from world.classes.factories import PathFactory
 from world.classes.models import Path
-from world.combat.models import OpponentTierTemplate, SurgeTuning
+from world.combat.models import FleeConfig, OpponentTierTemplate, SurgeTuning
 from world.companions.factories_combat import COMPANION_DEFEAT_POOL_NAME
 from world.conditions.constants import CompulsionWant, ControlLossFiresOn, DurationType
 from world.conditions.factories import (
@@ -83,13 +89,39 @@ from world.conditions.models import (
 )
 from world.consent.factories import SocialConsentCategoryFactory
 from world.contributors.models import CreditedContent
-from world.covenants.models import CovenantLevelThreshold
-from world.covenants.perks.constants import MOMENT_SITUATIONS, Situation
+from world.covenants.factories import (
+    CombatStyleFactory,
+    CombatStyleGearFactory,
+    CovenantRoleFactory,
+    CovenantRoleTechniqueSpecialtyFactory,
+    VowSituationalPerkFactory,
+    VowSituationalPerkRungFactory,
+)
+from world.covenants.models import (
+    CombatStyle,
+    CovenantLevelThreshold,
+    CovenantRole,
+    CovenantRoleTechniqueSpecialty,
+    VowAddedEffectAppliedCondition,
+    VowFocusPick,
+    VowSituationalPerk,
+    VowSituationalPerkRung,
+)
+from world.covenants.perks.constants import MOMENT_SITUATIONS, PerkBeneficiary, Situation
 from world.distinctions.exceptions import DistinctionExclusionError
-from world.distinctions.factories import DistinctionCategoryFactory
-from world.distinctions.models import Distinction, DistinctionTag
+from world.distinctions.factories import (
+    DistinctionCategoryFactory,
+    DistinctionEffectFactory,
+    DistinctionFactory,
+)
+from world.distinctions.models import Distinction, DistinctionEffect, DistinctionTag
 from world.distinctions.services import grant_distinction
 from world.distinctions.types import DistinctionOrigin
+from world.dreams.models import DreamPerilConfig
+from world.items.constants import GearArchetype
+from world.items.exceptions import NaturalWeaponNotRemovable
+from world.items.models import ItemInstance, ItemTemplate
+from world.items.services.natural_weapons import require_removable
 from world.magic.constants import (
     AFFINITY_ABYSSAL,
     AFFINITY_CELESTIAL,
@@ -110,6 +142,8 @@ from world.magic.factories import (
     ResonanceFactory,
     RitualFactory,
     SubstanceFactory,
+    TechniqueStyleFactory,
+    TraditionFactory,
 )
 from world.magic.models import (
     Affinity,
@@ -137,10 +171,14 @@ from world.magic.models import (
     SineatingOutcomeAward,
     Substance,
     SubstanceRelation,
+    TechniqueStyle,
+    Tradition,
 )
 from world.magic.models.appetites import AppetiteUpkeep
+from world.magic.models.techniques import ConditionTargetKind
 from world.magic.services.drift_correction import SETTLING_RITE_SERVICE_PATH
 from world.magic.services.kindling_moments import kindle_situation
+from world.magic.services.perks import perk_cost
 from world.magic.services.thread_resonance import thread_resonance_ritual
 from world.mechanics.constants import STAT_CATEGORY_NAME, ResolutionType
 from world.mechanics.factories import (
@@ -166,6 +204,7 @@ from world.npc_services.models import (
     NPCServiceOffer,
 )
 from world.quirks.models import QuirkConfig
+from world.relationships.models import RelationshipTier
 from world.scenes.factories import SceneFactory
 from world.seeds.default_rows import (
     DEFAULT_ROWS,
@@ -176,6 +215,7 @@ from world.seeds.default_rows import (
 from world.seeds.default_rows.specs import FillSpec, LinkSpec, RowSpec
 from world.seeds.default_rows.writer import _Press
 from world.seeds.models import DefaultRowRecord
+from world.skills.factories import SkillFactory
 from world.skills.models import Skill
 from world.societies.models import LegendLevelCalibration
 from world.species.appetites import AppetiteKind, appetite_for
@@ -189,7 +229,8 @@ from world.species.sun_sensitivity import SunSensitivity, sun_sensitivity_for
 from world.standoffs.models import StandoffApproach, StandoffConfig, StandoffTerms
 from world.stories.models import RiskCalibration
 from world.traits.factories import CheckOutcomeFactory, StatTraitFactory
-from world.traits.models import CheckOutcome
+from world.traits.models import CheckOutcome, Trait, TraitCategory
+from world.vitals.models import VitalsConsequenceConfig
 
 #: #5618's table: each clear moment with its resonance, strength and chance in percent.
 MOMENT_ROWS = {
@@ -219,8 +260,8 @@ PANEL = "admin_ops_required_content"
 #: dropped by accident shows here. The fills are the columns the scenario leaves blank, the
 #: links are the feelings on the conditions it holds, and the changed values are the colors
 #: and affinity numbers it leaves as the game made them.
-ROWS_MADE = 541
-COLUMNS_FILLED = 9
+ROWS_MADE = 593
+COLUMNS_FILLED = 11
 LINKS_ADDED = 10
 VALUES_CHANGED = 9
 #: Some of the groups the scenario leaves waiting, each for a row staff have not written:
@@ -289,13 +330,15 @@ def different_value(model: type[models.Model], column: str, value: object) -> ob
 
 
 #: Columns the database or the model's manager reads to find the row, so an edit to another
-#: value would not save (the check constraints of a Gift, an enhancement and a ritual) or would
-#: hide the row (a skill's type).
+#: value would not save (the check constraints of a Gift, an enhancement, a ritual, an
+#: item and a pick) or would hide the row (a skill's type).
 NOT_EDITED = {
     (Gift, "kind"),
     (Skill, "trait_type"),
     (ActionEnhancement, "source_type"),
     (Ritual, "execution_kind"),
+    (ItemTemplate, "gear_archetype"),
+    (VowFocusPick, "target_kind"),
 }
 
 
@@ -373,6 +416,15 @@ class BeforeAnyPress(TestCase):
         ticked = {"group": list(groups) or every_group() or ["Check outcomes"]}
         return self.client.post(reverse(PAGE), ticked, follow=follow)
 
+    @classmethod
+    def press_once(cls) -> None:
+        """Press for a whole class, from its ``setUpTestData``, with every group ticked."""
+        client = Client()
+        client.force_login(get_user_model().objects.get(pk=cls.warden_pk))
+        pressed = client.post(reverse(PAGE), {"group": every_group()}, follow=True)
+        cls.first_report = " ".join(str(m) for m in pressed.context["messages"])
+        flush_cache()
+
 
 class AfterOnePress(BeforeAnyPress):
     """The same, after the superuser pressed the button once."""
@@ -380,11 +432,7 @@ class AfterOnePress(BeforeAnyPress):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
-        client = Client()
-        client.force_login(get_user_model().objects.get(pk=cls.warden_pk))
-        pressed = client.post(reverse(PAGE), {"group": every_group()}, follow=True)
-        cls.first_report = " ".join(str(m) for m in pressed.context["messages"])
-        flush_cache()
+        cls.press_once()
 
 
 class CreateTheMissingDefaultRows(BeforeAnyPress):
@@ -1022,6 +1070,419 @@ class TheSettingsElevenFeaturesStillLacked(BeforeAnyPress):
         shown += [settings.pass_condition.name, settings.turn_condition.name]
         self.assertEqual(len(shown), 5 + 3 + 3 + 5 + 2 + 1 + 2)
         self.assertEqual([name for name in shown if not name.startswith("PLACEHOLDER ")], [])
+
+
+#: #5669's table of vow specialties, in tenths of a level: what production held, then what the
+#: button leaves. A specialty the issue does not name stays.
+SPECIALTIES_BEFORE = {
+    "warden-vow": {"defense_buff": 10, "mobility": 5},
+    "fulmination-vow": {"damage_buff_self": 10, "perception": 3},
+    "ambuscade-vow": {"concealment": 10, "mobility": 5},
+    "cynosure-vow": {"charm": 10, "distraction": 10},
+    "sage-vow": {"perception": 10, "weaken": 3},
+    "lifeward-vow": {"cleanse": 10, "barrier": 5},
+    "pathfinder-vow": {"perception": 10, "concealment": 5},
+}
+SPECIALTIES_AFTER = {
+    "warden-vow": {"defense_buff": 15, "mobility": 5, "barrier": 15},
+    "fulmination-vow": {"damage_buff_self": 10, "perception": 13, "strike": 15},
+    "ambuscade-vow": {"concealment": 13, "mobility": 5, "strike": 15},
+    "cynosure-vow": {"charm": 15, "distraction": 10, "hold": 15, "weaken": 13},
+    "sage-vow": {"perception": 15, "weaken": 13, "damage_buff_ally": 13},
+    "lifeward-vow": {"cleanse": 15, "barrier": 13, "mend": 15},
+    "pathfinder-vow": {"perception": 15, "concealment": 13},
+    "front-line-vow": {"strike": 15, "damage_buff_self": 13},
+}
+#: #5669's table of perks: the magnitude production held and the one the button leaves.
+PERK_MAGNITUDES = {
+    "The Payload": ("fulmination-vow", 20, 10),
+    "Over Before It Begins": ("ambuscade-vow", 40, 20),
+    "From Inside the Smile": ("ambuscade-vow", 30, 20),
+    "The Finisher": ("ambuscade-vow", 20, 10),
+    "Backstab": ("ambuscade-vow", 1, 10),
+    "Opportunist's Strike": ("ambuscade-vow", 1, 10),
+    "Every Eye Finds Me": ("cynosure-vow", 10, 10),
+}
+#: #5669's table of picks as (vow, thread level, price): 4 points, or 2 with a limit.
+PICKS = [
+    ("ambuscade-vow", 10, 2),
+    ("ambuscade-vow", 10, 4),
+    ("ambuscade-vow", 20, 2),
+    ("ambuscade-vow", 30, 2),
+    ("cynosure-vow", 10, 4),
+    ("cynosure-vow", 10, 4),
+    ("cynosure-vow", 20, 2),
+    ("cynosure-vow", 30, 2),
+    ("front-line-vow", 10, 2),
+    ("fulmination-vow", 10, 4),
+    ("fulmination-vow", 10, 4),
+    ("fulmination-vow", 30, 2),
+    ("lifeward-vow", 10, 4),
+    ("lifeward-vow", 20, 2),
+    ("lifeward-vow", 20, 2),
+    ("sage-vow", 10, 4),
+    ("sage-vow", 10, 4),
+    ("sage-vow", 30, 2),
+    ("warden-vow", 10, 2),
+    ("warden-vow", 10, 4),
+    ("warden-vow", 20, 2),
+]
+
+
+class BeforeTheSettingsStaffTypedIn(BeforeAnyPress):
+    """What #5669's groups change or point at, with the values production held: vows, fighting
+    styles, Traditions, training and the small settings.
+    """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        cls._make_what_vows_point_at()
+        cls._make_vows()
+        cls._make_styles_and_traditions()
+        cls._make_settings()
+        flush_cache()
+
+    @classmethod
+    def _make_what_vows_point_at(cls) -> None:
+        ConditionCategoryFactory(name="Reactive")
+        for name in (
+            "Halo",
+            "Signed",
+            "Shocked",
+            "Cowed",
+            "Despair",
+            "Betrayed",
+            "Doubt",
+            "Craving",
+            "Exposed",
+            "Charmed",
+            "Immobilized",
+            "Slowed",
+            "Guarded",
+        ):
+            ConditionTemplateFactory(name=name, is_negative=False)
+        for name in ("in agony", "tempted"):
+            PropertyFactory(name=name, category=PropertyCategoryFactory(name="Mood"))
+        for name in ("Lightning", "Psychic"):
+            DamageTypeFactory(name=name)
+        for name in ("strength", "stamina"):
+            ModifierTargetFactory(
+                name=name, category=ModifierCategoryFactory(name=STAT_CATEGORY_NAME)
+            )
+        for name in ("blood", "lightning", "silk"):
+            GiftFactory(name=f"Gift of {name}", substance=SubstanceFactory(name=name))
+        GiftFactory(name="Gift of shadow", substance=Substance.objects.get(name="shadow"))
+
+    @classmethod
+    def _make_vows(cls) -> None:
+        for slug, specialties in SPECIALTIES_BEFORE.items():
+            vow = CovenantRoleFactory(slug=slug, name=slug.removesuffix("-vow").title())
+            for function, tenths in specialties.items():
+                CovenantRoleTechniqueSpecialtyFactory(
+                    covenant_role=vow, function=function, multiplier_tenths=tenths
+                )
+        for name, (slug, magnitude, _new) in PERK_MAGNITUDES.items():
+            VowSituationalPerkFactory(
+                covenant_role=CovenantRole.objects.get(slug=slug),
+                name=name,
+                beneficiary=PerkBeneficiary.SELF,
+                magnitude_tenths=magnitude,
+            )
+        payload = VowSituationalPerk.objects.get(name="The Payload")
+        VowSituationalPerkRungFactory(
+            perk=payload,
+            rung_number=2,
+            extra_situation=Situation.TARGET_FOCUSED_ELSEWHERE,
+            magnitude_tenths=20,
+        )
+
+    @classmethod
+    def _make_styles_and_traditions(cls) -> None:
+        for name in ("strength", "agility", "intellect", "perception"):
+            StatTraitFactory(name=name)
+        for name in ("Umbral Web", "Masque", "Envalan", "La Chasse", "Unbound"):
+            TraditionFactory(name=name)
+        cls.dance_pk = CombatStyleFactory(name="The Deadly Dance", armor_share_tenths=3).pk
+        for kind, number, share, stat, gear in (
+            ("Barrier", 1, 4, "presence", (GearArchetype.ROBE, GearArchetype.SHIELD)),
+            (
+                "Evasion",
+                2,
+                4,
+                "agility",
+                (
+                    GearArchetype.LIGHT_ARMOR,
+                    GearArchetype.MEDIUM_ARMOR,
+                    GearArchetype.MELEE_ONE_HAND,
+                ),
+            ),
+        ):
+            name = f"Placeholder {kind} Style {number}"
+            style = CombatStyleFactory(
+                name=name,
+                skill=SkillFactory(name=name, category=TraitCategory.MAGIC),
+                armor_share_tenths=share,
+                hit_stat=Trait.objects.get(name=stat),
+            )
+            for archetype in gear:
+                CombatStyleGearFactory(style=style, gear_archetype=archetype)
+
+    @classmethod
+    def _make_settings(cls) -> None:
+        creation = ModifierCategoryFactory(name="character_creation")
+        ModifierTargetFactory(name="magic_training_points", category=creation)
+        for slug, cost in (("tradition-training", 1), ("orphaned-tradition", -5), ("unbound", -75)):
+            DistinctionFactory(slug=slug, name=slug, cost_per_rank=cost)
+        stat, check, roll = (
+            ModifierCategoryFactory(name=name) for name in ("stat", "check", "roll_modifier")
+        )
+        DistinctionEffectFactory(
+            distinction=DistinctionFactory(slug="center-of-attention"),
+            target=ModifierTargetFactory(name="stealth", category=stat),
+            value_per_rank=-20,
+        )
+        ModifierTargetFactory(name="stealth", category=check)
+        ModifierTargetFactory(name="allure", category=ModifierCategoryFactory(name="gear_percent"))
+        DistinctionEffectFactory(
+            distinction=DistinctionFactory(slug="attractive"),
+            target=ModifierTargetFactory(name="allure", category=roll),
+            value_per_rank=2,
+        )
+        DistinctionCategoryFactory(slug="physical", name="Physical")
+        SpeciesFactory(name="Vampire")
+        StartingAreaFactory(name="Perdition", grants_residence_tenancy=True)
+        CheckTypeFactory(name="Ceremony Rites", category=CheckCategoryFactory(name="Social"))
+        VitalsConsequenceConfig.objects.create(
+            pk=1,
+            knockout_base_difficulty_level=1,
+            death_base_difficulty_level=2,
+            wound_base_difficulty_level=1,
+            wake_base_difficulty_level=1,
+        )
+        FleeConfig.objects.create(
+            pk=1, base_difficulty_level=1, check_type=CheckTypeFactory(name="Flee")
+        )
+        DreamPerilConfig.objects.create(pk=1, resist_difficulty_level=1)
+        TechniqueStyleFactory(name="Susurration", cast_concealment=0)
+        ModifierTargetFactory(
+            name="evocation", category=stat, target_trait=SkillFactory(name="Incantation")
+        )
+
+    def style(self, number: str) -> CombatStyle:
+        return CombatStyle.objects.get(skill__name=f"Placeholder {number}")
+
+    def gear(self, style: CombatStyle) -> set[str]:
+        return set(style.gear.values_list("gear_archetype", flat=True))
+
+
+class RowsReadOrNamedBeforeThatPress(BeforeTheSettingsStaffTypedIn):
+    """What a press leaves of rows the game already read or staff already named (#5669)."""
+
+    def test_a_perk_and_a_card_read_before_the_press_show_it_at_once(self) -> None:
+        strike = VowSituationalPerk.objects.get(name="Opportunist's Strike")
+        training = Distinction.objects.get(slug="tradition-training")
+        self.assertEqual((strike.cached_situations, training.cached_effects), ([], []))
+
+        self.press()
+
+        self.assertEqual(
+            [row.situation for row in strike.cached_situations], [Situation.ENEMY_HELD_BY_ALLY]
+        )
+        self.assertEqual(
+            [(effect.target.name, effect.value_per_rank) for effect in training.cached_effects],
+            [("magic_training_points", 20)],
+        )
+
+    def test_a_style_staff_named_is_still_found_and_a_number_they_set_stays(self) -> None:
+        style = self.style("Evasion Style 2")
+        style.name, style.armor_share_tenths = "Smoke Step", 7
+        style.save()
+
+        self.press()
+
+        style = CombatStyle.objects.get(pk=style.pk)
+        self.assertEqual((style.name, style.armor_share_tenths), ("Smoke Step", 7))
+        self.assertIn(GearArchetype.UNARMED, self.gear(style))
+
+
+class TheSettingsStaffStillTypedIn(BeforeTheSettingsStaffTypedIn):
+    """#5669's tables after one press, compared with what the issue lists."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        cls.press_once()
+
+    def test_the_vows_take_the_listed_specialties_and_perks(self) -> None:
+        held: dict[str, dict[str, int]] = {}
+        for slug, function, tenths in CovenantRoleTechniqueSpecialty.objects.values_list(
+            "covenant_role__slug", "function", "multiplier_tenths"
+        ):
+            held.setdefault(slug, {})[function] = tenths
+        self.assertEqual(held, SPECIALTIES_AFTER)
+        sage = CovenantRole.objects.get(slug="sage-vow")
+        self.assertEqual((sage.reveals_weakness, sage.enhances_assessment), (True, True))
+        self.assertEqual(
+            dict(
+                VowSituationalPerk.objects.filter(name__in=PERK_MAGNITUDES).values_list(
+                    "name", "magnitude_tenths"
+                )
+            ),
+            {name: new for name, (_vow, _old, new) in PERK_MAGNITUDES.items()},
+        )
+        step = VowSituationalPerkRung.objects.get(perk__name="The Payload")
+        self.assertEqual(
+            (step.extra_situation, step.magnitude_tenths), (Situation.SHIELDED_BY_ALLY, 30)
+        )
+        self.assertEqual(
+            VowSituationalPerk.objects.get(name="Every Eye Finds Me").beneficiary,
+            PerkBeneficiary.WHOLE_GROUP,
+        )
+
+    def test_the_front_line_vow_can_be_sworn_and_hits_harder_in_melee(self) -> None:
+        vow = CovenantRole.objects.get(slug="front-line-vow")
+        self.assertEqual(
+            (vow.sword_weight, vow.shield_weight, vow.crown_weight, vow.speed_rank),
+            (Decimal("0.7"), Decimal("0.2"), Decimal("0.1"), 6),
+        )
+        self.assertEqual(
+            dict(vow.vow_stat_scalings.values_list("modifier_target__name", "bonus_per_level")),
+            {"strength": 2, "stamina": 1},
+        )
+        melee = vow.situational_perks.get(situations__situation=Situation.IN_MELEE)
+        self.assertEqual((melee.magnitude_tenths, melee.beneficiary), (10, PerkBeneficiary.SELF))
+        self.assertEqual(
+            [(rung.extra_situation, rung.magnitude_tenths) for rung in melee.cached_rungs],
+            [(Situation.ENEMY_HELD_BY_ALLY, 20)],
+        )
+
+    def test_every_pick_has_its_level_its_price_and_one_row_of_its_own(self) -> None:
+        picks = list(VowFocusPick.objects.select_related("target_covenant_role"))
+        self.assertEqual(
+            sorted(
+                (pick.target_covenant_role.slug, pick.min_thread_level, perk_cost(pick))
+                for pick in picks
+            ),
+            PICKS,
+        )
+        self.assertEqual(
+            {
+                pick.name: pick.situational_perks.count() + pick.added_effects.count()
+                for pick in picks
+            },
+            {pick.name: 1 for pick in picks},
+        )
+
+    def test_the_marking_ward_signs_whoever_hits_the_ally_it_is_on(self) -> None:
+        (laid,) = VowAddedEffectAppliedCondition.objects.filter(
+            effect__covenant_role__slug="warden-vow", effect__function="barrier"
+        )
+        self.assertEqual(laid.target_kind, ConditionTargetKind.ALLY)
+        self.assertEqual(laid.condition.retaliation_condition.name, "Signed")
+        self.assertFalse(laid.condition.is_negative)
+
+    def test_a_style_takes_its_gear_stat_share_traditions_and_vows(self) -> None:
+        evasion = self.style("Evasion Style 2")
+        self.assertEqual(evasion.armor_share_tenths, 3)
+        # Medium armor is the listed leftover: the button removes nothing.
+        self.assertEqual(
+            self.gear(evasion),
+            {GearArchetype.LIGHT_ARMOR, GearArchetype.MEDIUM_ARMOR, GearArchetype.UNARMED},
+        )
+        self.assertEqual(
+            set(evasion.taught_by.values_list("name", flat=True)),
+            {"Masque", "La Chasse", "Unbound"},
+        )
+        self.assertEqual(
+            set(evasion.compatible_roles.values_list("slug", flat=True)),
+            {"sage-vow", "pathfinder-vow", "ambuscade-vow"},
+        )
+        self.assertEqual(
+            self.gear(self.style("Barrier Style 1")),
+            {GearArchetype.ROBE, GearArchetype.LIGHT_ARMOR, GearArchetype.MELEE_ONE_HAND},
+        )
+        self.assertEqual(CombatStyle.objects.get(pk=self.dance_pk).hit_stat.name, "agility")
+
+    def test_a_tradition_favors_its_gifts_and_training_gives_skill_points(self) -> None:
+        web = Tradition.objects.get(name="Umbral Web")
+        self.assertEqual(
+            [affinity.name for affinity in web.favored_affinities.all()], [AFFINITY_ABYSSAL]
+        )
+        self.assertEqual(
+            set(web.gift_grants.values_list("gift__name", flat=True)),
+            {"Gift of silk", "Gift of shadow"},
+        )
+        lines = list(SchoolingLine.objects.all())
+        self.assertEqual(schooling_training_points(lines), {0: 0, 1: 20, 2: 40})
+        self.assertEqual(
+            {line.state: line.price for line in TraditionStateLine.objects.all()},
+            {"living_masters": 0, "teachers_gone": -5, "self_taught": -75},
+        )
+
+    def test_a_new_vampire_has_fangs_that_cannot_be_taken_off(self) -> None:
+        sheet = CharacterSheetFactory(species=Species.objects.get(name="Vampire"))
+        provision_species_gifts(sheet, resonances=[Resonance.objects.get(name="Praedari")])
+
+        fangs = ItemInstance.objects.get(holder_character_sheet=sheet)
+        self.assertEqual(fangs.template.gear_archetype, GearArchetype.UNARMED)
+        self.assertEqual(
+            list(fangs.equipped_slots.values_list("body_region", "equipment_layer")),
+            [("face", "skin")],
+        )
+        with self.assertRaises(NaturalWeaponNotRemovable):
+            require_removable(fangs)
+
+    def test_the_small_settings_take_the_listed_values(self) -> None:
+        survival = VitalsConsequenceConfig.objects.get(pk=1)
+        self.assertEqual(
+            (
+                survival.knockout_base_difficulty_level,
+                survival.death_base_difficulty_level,
+                survival.wound_base_difficulty_level,
+                survival.wake_base_difficulty_level,
+                FleeConfig.objects.get(pk=1).base_difficulty_level,
+                DreamPerilConfig.objects.get(pk=1).resist_difficulty_level,
+            ),
+            (0, 1, 0, 0, 0, 0),
+        )
+        self.assertFalse(StartingArea.objects.get(name="Perdition").grants_residence_tenancy)
+        self.assertEqual(CheckType.objects.get(name="Ceremony Rites").category.name, "Faith")
+        self.assertEqual(TechniqueStyle.objects.get(name="Susurration").cast_concealment, 2)
+        self.assertEqual(
+            {
+                name: ConditionTemplate.objects.get(name=name).is_negative
+                for name in ("Exposed", "Berserk", "Angry", "Guarded", "Halo")
+            },
+            {"Exposed": True, "Berserk": True, "Angry": True, "Guarded": False, "Halo": False},
+        )
+        self.assertEqual(
+            set(
+                DistinctionEffect.objects.filter(
+                    distinction__slug__in=("center-of-attention", "attractive")
+                ).values_list("target__category__name", "target__name", "value_per_rank")
+            ),
+            {("check", "stealth", -20), ("roll_modifier", "allure", 5)},
+        )
+        self.assertEqual(
+            ModifierTarget.get_for_trait(Skill.objects.get(name="Incantation")).name, "incantation"
+        )
+
+    def test_every_new_name_a_player_reads_says_placeholder(self) -> None:
+        shown = [
+            CovenantRole.objects.get(slug="front-line-vow").name,
+            *VowFocusPick.objects.values_list("name", flat=True),
+            *RelationshipTier.objects.values_list("name", flat=True),
+            *ItemTemplate.objects.values_list("name", flat=True),
+            *TraditionStateLine.objects.values_list("entry_line", flat=True),
+            *SchoolingLine.objects.values_list("name", flat=True),
+            *SchoolingLine.objects.values_list("player_line", flat=True),
+        ]
+        for name, line in VowSituationalPerk.objects.exclude(name__in=PERK_MAGNITUDES).values_list(
+            "name", "announce_template"
+        ):
+            shown += [name, line]
+        self.assertEqual([text for text in shown if not text.startswith("PLACEHOLDER ")], [])
 
 
 class ARowThatExistsIsNeverWrittenTo(BeforeAnyPress):

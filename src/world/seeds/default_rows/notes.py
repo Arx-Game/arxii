@@ -122,4 +122,59 @@ GROUP_NOTES: dict[str, str] = {
         "Soulfray, Tether Strain, Soul Tether Active and the two corruptions stay until they "
         "are cured, instead of ending after three rounds."
     ),
+    "Relationship tiers": (
+        "A deep enough relationship can move up to one of four tiers. The names read PLACEHOLDER "
+        "until they are written."
+    ),
+    "Fighting style settings": (
+        "Twelve fighting styles change which gear, vows and stat they use, how much armor counts, "
+        "and which Traditions teach them."
+    ),
+    "Tradition fit": (
+        "Creation gives extra training points to a character whose Gift or affinity suits their "
+        "Tradition."
+    ),
+    "Tradition training": (
+        "Creation asks how much training a character had, and each rank gives 20 points for magic "
+        "skills. The Unbound drawback starts to give its points back. The lines read PLACEHOLDER "
+        "until they are written."
+    ),
+    "Unseen casting": "Only those who roll well enough notice a Susurration cast.",
+    "Claws and fangs": (
+        "A new Khati, Leoi, Cinderi, Lycan or Vampire has claws or fangs they cannot drop. The "
+        "names read PLACEHOLDER until they are written."
+    ),
+    "Front-line vow": (
+        "Players can swear a new vow that deals damage at the front. Its name reads PLACEHOLDER "
+        "until it is written."
+    ),
+    "Vow specialties": "Casts that do a vow's jobs get more power on seven vows.",
+    "Vow perks": (
+        "Seven vow perks change, and five vows gain a perk or an effect. A new perk announces "
+        "itself as PLACEHOLDER until its line is written."
+    ),
+    "Vow picks": (
+        "Vow holders can spend perk points on twenty-one picks. The names read PLACEHOLDER until "
+        "they are written."
+    ),
+    "Creation wording": 'Two headings in creation lose the word "Your".',
+    "Harmful conditions": (
+        "Sixteen conditions, such as Prone and Shamed, count as harm in messages and on the "
+        "character's list."
+    ),
+    "Starting room tenancy": (
+        "A new character no longer becomes a tenant of the public square they arrive in."
+    ),
+    "Ceremony Rites": (
+        "Leading a ceremony is a Faith roll, so what helps or hurts Social rolls no longer "
+        "changes it."
+    ),
+    "Stored difficulty levels": (
+        "Knockout, death, wound, waking, flee and dream rolls each get one level easier."
+    ),
+    "Card effects": (
+        "Center of Attention starts to make hiding harder, and Attractive gives 5 allure for each "
+        "rank."
+    ),
+    "Renamed skills": "Crafters read Incantation and Fascination by their present names.",
 }

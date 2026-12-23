@@ -23,6 +23,8 @@ from world.worship.constants import (
 
 RITES_SKILL_NAME = "Rites"
 CEREMONY_CHECK_TYPE = "Ceremony Rites"
+#: A ceremony is a Faith roll, so what helps or hurts Social rolls does not touch it (#5669).
+CEREMONY_CHECK_CATEGORY = "Faith"
 DEVOTION_ASPECT_NAME = "Devotion"
 PATH_OF_THE_CHOSEN = "Path of the Chosen"
 SECRET_INVESTIGATION_CATEGORY = "secret-investigation"  # noqa: S105 — consent category slug
@@ -96,22 +98,27 @@ def ensure_ceremony_check_type(skill) -> object | None:
     are content-repo-owned (#2698) — looked up rather than invented unless
     ``SEED_SAMPLE_CONTENT`` is on. ``checks.CheckTypeAspect`` stays outside
     ``CONTENT_MODELS`` and keeps seeding unconditionally. Returns ``None`` when
-    the Social category or the CheckType itself isn't authored.
+    the Faith category or the CheckType itself isn't authored. A CheckType of that name in
+    another category is kept, as the ceremony itself finds it by name alone.
     """
-    from world.checks.models import CheckType, CheckTypeAspect, CheckTypeTrait  # noqa: PLC0415
+    from world.checks.models import (  # noqa: PLC0415
+        CheckCategory,
+        CheckType,
+        CheckTypeAspect,
+        CheckTypeTrait,
+    )
     from world.classes.models import Aspect, Path, PathAspect  # noqa: PLC0415
     from world.seeds.sample_content import authored_or_sample  # noqa: PLC0415
-    from world.seeds.social_checks import (  # noqa: PLC0415
-        _ensure_social_category,
-        _ensure_stat_trait,
-    )
+    from world.seeds.social_checks import _ensure_stat_trait  # noqa: PLC0415
 
-    category = _ensure_social_category()
-    if category is None:
-        return None
-    check_type = authored_or_sample(
-        CheckType, {"is_active": True}, name=CEREMONY_CHECK_TYPE, category=category
-    )
+    check_type = CheckType.objects.filter(name=CEREMONY_CHECK_TYPE).first()
+    if check_type is None:
+        category = authored_or_sample(CheckCategory, {}, name=CEREMONY_CHECK_CATEGORY)
+        if category is None:
+            return None
+        check_type = authored_or_sample(
+            CheckType, {"is_active": True}, name=CEREMONY_CHECK_TYPE, category=category
+        )
     if check_type is None:
         return None
 
