@@ -54,12 +54,13 @@ def open_project(  # noqa: PLR0913 - one argument per fact only the caller knows
     The one other writer is ``staff_install_feature``, whose row is COMPLETED from the start.
 
     ``threshold_target`` has no default, because a SINGLE_THRESHOLD project without one never
-    finishes. Pass ``None`` only for a TIERED_PERIOD project with no target.
+    finishes; ``Project.clean`` refuses it here with a ``ValidationError``. Pass ``None`` only
+    for a TIERED_PERIOD project with no target.
 
     The caller then creates the kind's own details row.
     """
     now = timezone.now()
-    return Project.objects.create(
+    project = Project(
         kind=kind,
         completion_mode=completion_mode,
         status=ProjectStatus.ACTIVE,
@@ -69,6 +70,9 @@ def open_project(  # noqa: PLR0913 - one argument per fact only the caller knows
         threshold_target=threshold_target,
         description=description,
     )
+    project.clean()
+    project.save()
+    return project
 
 
 @transaction.atomic

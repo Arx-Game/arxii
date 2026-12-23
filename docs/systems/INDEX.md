@@ -6937,7 +6937,7 @@ captivity's RANSOM ownership).
   `scan_active_projects` handle ACTIVE only, so such a project can be neither funded nor
   finished. `open_project` sets the status, `started_at` and `time_limit` (now plus `lasts`)
   and accepts none of them. `threshold_target` must be given; `None` is for a TIERED_PERIOD
-  project with no target. The one exception is `staff_install_feature`
+  project with no target, and is refused for a SINGLE_THRESHOLD one. The one exception is `staff_install_feature`
   (`world/room_features/services.py`), which records a staff install as a COMPLETED project.
 - **Contribution surface (#1574):** `donate_to_project` (money → progress at 1/100c),
   `contribute_check_to_project` (spends a method's AP, rolls its check, advances on

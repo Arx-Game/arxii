@@ -10,7 +10,11 @@ The expected values come from the issue and from ``CompletionMode``'s documented
     TIERED_PERIOD: completes only when now >= time_limit."
 
 Each example opens a project, funds it, moves the clock to a moment near its end date and runs
-the scheduled job. The property states whether the job finishes it at that moment.
+the scheduled job. The property states what the job makes of it at that moment. A funded target
+is a success and a lapsed one is a failure (#4325); a TIERED_PERIOD project here always ends in
+the success its test resolver gives, and half of them have no target at all. A
+SINGLE_THRESHOLD project with no target could never finish, so it is refused
+(``Project.clean``: "SINGLE_THRESHOLD projects require threshold_target.").
 """
 
 from __future__ import annotations
@@ -18,6 +22,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
+from django.core.exceptions import ValidationError
 from evennia.utils.idmapper.models import flush_cache
 from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
@@ -40,7 +45,15 @@ from world.scenes.factories import PersonaFactory
 from world.traits.factories import CheckOutcomeFactory
 
 _OPENED_AT = datetime(2026, 6, 1, 12, tzinfo=UTC)
-_FINISHED = {ProjectStatus.COMPLETED, ProjectStatus.FAILED}
+
+
+def _expected(mode: str, *, met: bool, ended: bool) -> str:
+    """The status the job leaves behind, from ``CompletionMode``'s rule."""
+    if mode == CompletionMode.TIERED_PERIOD:
+        return ProjectStatus.COMPLETED if ended else ProjectStatus.ACTIVE
+    if met:
+        return ProjectStatus.COMPLETED
+    return ProjectStatus.FAILED if ended else ProjectStatus.ACTIVE
 
 
 class AnOpenedProjectIsFundedAndFinishes(HypothesisTestCase):
@@ -57,6 +70,7 @@ class AnOpenedProjectIsFundedAndFinishes(HypothesisTestCase):
         lasts=st.timedeltas(min_value=timedelta(hours=1), max_value=timedelta(days=3650)),
         target=st.integers(2, 10_000),
         met=st.booleans(),
+        no_target=st.booleans(),
         from_the_end=st.timedeltas(min_value=timedelta(hours=-1), max_value=timedelta(hours=1)),
     )
     @example(
@@ -64,6 +78,7 @@ class AnOpenedProjectIsFundedAndFinishes(HypothesisTestCase):
         lasts=timedelta(days=30),
         target=100,
         met=False,
+        no_target=False,
         from_the_end=timedelta(0),
     )
     @example(
@@ -71,10 +86,17 @@ class AnOpenedProjectIsFundedAndFinishes(HypothesisTestCase):
         lasts=timedelta(days=30),
         target=100,
         met=True,
+        no_target=True,
         from_the_end=timedelta(microseconds=-1),
     )
-    def test_the_job_finishes_it_when_it_should(
-        self, mode: str, lasts: timedelta, target: int, met: bool, from_the_end: timedelta
+    def test_the_job_finishes_it_when_it_should(  # noqa: PLR0913 - one argument per fact drawn
+        self,
+        mode: str,
+        lasts: timedelta,
+        target: int,
+        met: bool,
+        no_target: bool,
+        from_the_end: timedelta,
     ) -> None:
         flush_cache()
         success = CheckOutcomeFactory(name="Success", success_level=1)
@@ -84,14 +106,21 @@ class AnOpenedProjectIsFundedAndFinishes(HypothesisTestCase):
         )
         persona = PersonaFactory()
 
+        asked = {
+            "kind": ProjectKind.TEST_KIND,
+            "completion_mode": mode,
+            "owner_persona": persona,
+            "lasts": lasts,
+            "threshold_target": None if no_target else target,
+        }
+        if no_target and mode == CompletionMode.SINGLE_THRESHOLD:
+            with self.assertRaises(ValidationError):
+                open_project(**asked)
+            self.assertFalse(Project.objects.exists())
+            return
+
         with patch("django.utils.timezone.now", return_value=_OPENED_AT):
-            project = open_project(
-                kind=ProjectKind.TEST_KIND,
-                completion_mode=mode,
-                owner_persona=persona,
-                lasts=lasts,
-                threshold_target=target,
-            )
+            project = open_project(**asked)
             # A project that is not ACTIVE refuses this.
             add_contribution(
                 project=project,
@@ -103,7 +132,12 @@ class AnOpenedProjectIsFundedAndFinishes(HypothesisTestCase):
         with patch("django.utils.timezone.now", return_value=_OPENED_AT + lasts + from_the_end):
             scan_active_projects()
 
-        ended = from_the_end >= timedelta(0)
-        funded = met and mode == CompletionMode.SINGLE_THRESHOLD
-        status = Project.objects.values_list("status", flat=True).get(pk=project.pk)
-        self.assertEqual(status in _FINISHED, ended or funded)
+        opened = Project.objects.values("status", "started_at", "time_limit").get(pk=project.pk)
+        self.assertEqual(
+            opened,
+            {
+                "status": _expected(mode, met=met, ended=from_the_end >= timedelta(0)),
+                "started_at": _OPENED_AT,
+                "time_limit": _OPENED_AT + lasts,
+            },
+        )
