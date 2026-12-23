@@ -5,7 +5,9 @@
  * mission: name, a live dot when options are actionable in the current
  * room, and the compass line (where this beat can happen). Expanding a
  * row opens its BeatCard. The tray never hosts non-live options — the
- * journal page carries the full ledger/history.
+ * journal page carries the full ledger/history. The open mission keeps its
+ * place after it ends, so the player can read how, until they press Continue
+ * or open another story (#5686).
  */
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -25,12 +27,15 @@ interface StoryTrayProps {
 export function StoryTray({ roomKey }: StoryTrayProps) {
   const { data, isLoading } = useJournal();
   const [openId, setOpenId] = useState<number | null>(null);
-  const active = (data?.results ?? []).filter((entry) => entry.status === 'active');
+  const shown = (data?.results ?? []).filter(
+    (entry) =>
+      entry.status === 'active' || (entry.instance_id === openId && entry.status !== 'abandoned')
+  );
 
   if (isLoading) {
     return <div className="p-3 text-sm text-muted-foreground">…</div>;
   }
-  if (active.length === 0) {
+  if (shown.length === 0) {
     return (
       <div className="space-y-2 p-3 text-sm text-muted-foreground" data-testid="story-tray-empty">
         <p>No stories pull at you right now.</p>
@@ -43,13 +48,14 @@ export function StoryTray({ roomKey }: StoryTrayProps) {
 
   return (
     <div className="space-y-2 p-2" data-testid="story-tray">
-      {active.map((entry) => (
+      {shown.map((entry) => (
         <StoryRow
           key={entry.instance_id}
           entry={entry}
           roomKey={roomKey}
           open={openId === entry.instance_id}
           onToggle={() => setOpenId(openId === entry.instance_id ? null : entry.instance_id)}
+          onClose={() => setOpenId(null)}
         />
       ))}
       <div className="px-1">
@@ -66,11 +72,13 @@ function StoryRow({
   roomKey,
   open,
   onToggle,
+  onClose,
 }: {
   entry: JournalEntry;
   roomKey: string;
   open: boolean;
   onToggle: () => void;
+  onClose: () => void;
 }) {
   const { data: beat } = useBeat(entry.instance_id, roomKey);
   const liveHere = (beat?.options.length ?? 0) > 0;
@@ -82,9 +90,15 @@ function StoryRow({
           instanceId={entry.instance_id}
           roomKey={roomKey}
           isContractHolder={entry.is_contract_holder}
+          onClose={onClose}
         />
       ) : (
-        <BeatCard instanceId={entry.instance_id} roomKey={roomKey} />
+        <BeatCard
+          instanceId={entry.instance_id}
+          roomKey={roomKey}
+          closingText={entry.epilogue}
+          onClose={onClose}
+        />
       );
     }
     return null;
@@ -92,20 +106,24 @@ function StoryRow({
 
   return (
     <div className="rounded border" data-testid={`story-row-${entry.instance_id}`}>
-      <Button
-        variant="ghost"
-        className="h-auto w-full justify-between whitespace-normal px-2 py-1.5 text-left"
-        onClick={onToggle}
-      >
-        <span className="text-sm font-medium">{entry.template_name}</span>
-        {liveHere ? (
-          <span
-            className="ml-2 h-2 w-2 shrink-0 rounded-full bg-primary"
-            data-testid="story-live-dot"
-            title="You can act on this here"
-          />
-        ) : null}
-      </Button>
+      {entry.status === 'active' ? (
+        <Button
+          variant="ghost"
+          className="h-auto w-full justify-between whitespace-normal px-2 py-1.5 text-left"
+          onClick={onToggle}
+        >
+          <span className="text-sm font-medium">{entry.template_name}</span>
+          {liveHere ? (
+            <span
+              className="ml-2 h-2 w-2 shrink-0 rounded-full bg-primary"
+              data-testid="story-live-dot"
+              title="You can act on this here"
+            />
+          ) : null}
+        </Button>
+      ) : (
+        <p className="px-2 py-1.5 text-sm font-medium">{entry.template_name}</p>
+      )}
       {!open ? <CompassLine entry={entry} /> : null}
       {renderOpen()}
     </div>

@@ -8,7 +8,10 @@
  */
 
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { ComponentProps } from 'react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
+import type { GroupBeatCard } from '@/missions/components/GroupBeatCard';
 import type { SceneDetail, SceneScenarioPayload } from '../../types';
 
 const useSceneScenarioQuery = vi.fn();
@@ -18,9 +21,10 @@ vi.mock('../../queries', () => ({
 }));
 
 vi.mock('@/missions/components/GroupBeatCard', () => ({
-  GroupBeatCard: ({ instanceId, roomKey }: { instanceId: number; roomKey: string }) => (
+  GroupBeatCard: ({ instanceId, roomKey, onClose }: ComponentProps<typeof GroupBeatCard>) => (
     <div data-testid="group-beat-card-stub">
       instance:{instanceId} room:{roomKey}
+      <button onClick={onClose}>Continue</button>
     </div>
   ),
 }));
@@ -102,5 +106,20 @@ describe('ScenarioCard', () => {
     expect(screen.getByTestId('group-beat-card-stub')).toHaveTextContent(
       'instance:55 room:scene-7'
     );
+  });
+
+  it('Regression for #5686: the card stays after the scenario ends, until Continue', async () => {
+    useSceneScenarioQuery.mockReturnValue({ data: buildPayload({ instance_id: 55 }) });
+    const { rerender } = render(<ScenarioCard scene={buildScene()} />);
+
+    // The server names no running scenario once this one has ended.
+    useSceneScenarioQuery.mockReturnValue({
+      data: buildPayload({ instance_id: null, viewer_is_participant: false }),
+    });
+    rerender(<ScenarioCard scene={buildScene()} />);
+    expect(screen.getByTestId('group-beat-card-stub')).toHaveTextContent('instance:55');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(screen.queryByTestId('scenario-card')).not.toBeInTheDocument();
   });
 });

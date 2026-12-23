@@ -17,13 +17,13 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
 import { CheckCard } from '@/checks/CheckCard';
-import { useResultHeld } from '@/checks/wheelHold';
 import { CallOnFavor } from '@/worship/components/CallOnFavor';
 import type { InvocationChoice } from '@/worship/types';
 
 import { ApiValidationError, flattenErrorMessage } from '../api';
 import { useCastGroupVote, useGroupBeat, useSubmitGroupPick } from '../queries';
 import type { GroupBeatView, ResolvedBeat } from '../types';
+import { BeatResult, StoryConcluded } from './BeatResult';
 import { BeatTrack } from './BeatTrack';
 import { InvitePicker } from './InvitePicker';
 import { OptionButtonLabel } from './OptionButtonLabel';
@@ -34,6 +34,8 @@ interface GroupBeatCardProps {
   roomKey: string;
   /** Whether the viewer is the contract holder (shows the invite affordance). */
   isContractHolder?: boolean;
+  /** The player has read how the mission ended (#5686). */
+  onClose: () => void;
 }
 
 /** Where a group beat is in its lifecycle, for the badge. */
@@ -47,27 +49,41 @@ export function GroupBeatCard({
   instanceId,
   roomKey,
   isContractHolder = false,
+  onClose,
 }: GroupBeatCardProps) {
-  const { data: result, isLoading } = useGroupBeat(instanceId, roomKey);
+  const { data: result, isLoading, refetch } = useGroupBeat(instanceId, roomKey);
   const [resolved, setResolved] = useState<ResolvedBeat | null>(null);
 
-  // If the server resolved the beat (or we captured a resolution), show it.
-  const resolvedBeat = resolved ?? result?.resolved ?? null;
-  if (resolvedBeat) {
-    return <ResolvedView resolved={resolvedBeat} onContinue={() => setResolved(null)} />;
+  // A fetch brings a result too, when it closes a vote whose window ran out or when another
+  // member's vote ended the mission. It is kept until Continue, not until the next poll.
+  const fetched = result?.resolved ?? null;
+  const [lastFetched, setLastFetched] = useState<ResolvedBeat | null>(null);
+  if (fetched && fetched !== lastFetched) {
+    setLastFetched(fetched);
+    setResolved(fetched);
   }
 
-  if (isLoading) {
+  if (resolved) {
+    const goOn = () => {
+      setResolved(null);
+      if (fetched) refetch().catch(() => {});
+    };
+    return (
+      <BeatResult
+        result={resolved}
+        onContinue={resolved.is_terminal ? onClose : goOn}
+        testId="group-beat-result"
+      />
+    );
+  }
+
+  if (isLoading || fetched) {
     return <div className="p-3 text-sm text-muted-foreground">…</div>;
   }
 
   const beat = result?.group_beat ?? null;
   if (!beat) {
-    return (
-      <div className="p-3 text-sm text-muted-foreground" data-testid="group-beat-concluded">
-        This story has concluded: see your journal for how it ended.
-      </div>
-    );
+    return <StoryConcluded onContinue={onClose} testId="group-beat-concluded" />;
   }
 
   return (
@@ -77,34 +93,6 @@ export function GroupBeatCard({
       onResolved={setResolved}
       isContractHolder={isContractHolder}
     />
-  );
-}
-
-function ResolvedView({
-  resolved,
-  onContinue,
-}: {
-  resolved: ResolvedBeat;
-  onContinue: () => void;
-}) {
-  // The result's prose names the outcome, so it waits for the wheel that decides it.
-  const held = useResultHeld();
-  if (held) return null;
-  return (
-    <div className="space-y-2 rounded border bg-card p-3" data-testid="group-beat-result">
-      {resolved.outcome_name ? <Badge variant="outline">{resolved.outcome_name}</Badge> : null}
-      <p className="whitespace-pre-wrap text-sm">{resolved.story_text}</p>
-      {resolved.is_terminal ? (
-        <p className="whitespace-pre-wrap text-sm italic text-muted-foreground">
-          {resolved.epilogue || 'The story concludes.'}
-        </p>
-      ) : null}
-      <div className="flex justify-end">
-        <Button size="sm" variant="outline" onClick={onContinue}>
-          Continue
-        </Button>
-      </div>
-    </div>
   );
 }
 

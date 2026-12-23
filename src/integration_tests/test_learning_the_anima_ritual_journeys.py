@@ -45,6 +45,7 @@ from world.missions.constants import ExternalAct, OptionKind, OptionSource
 from world.missions.factories import (
     MissionNodeFactory,
     MissionOptionFactory,
+    MissionOptionRouteFactory,
     MissionTemplateFactory,
 )
 from world.missions.services.run import staff_assign_mission
@@ -77,6 +78,8 @@ RESONANCES = "/api/magic/anima-ritual/resonances/"
 START = "/api/npc-services/interactions/start/"
 NOT_HERE = "That cannot be done now. No Ritual Teacher functionary is here."
 LEARNED = "The candle is yours to light now."
+CLOSING = "Orrin sets the matches down. He would like to hear how it goes."
+JOURNAL = "/api/missions/journal/"
 
 
 class _TheTeacherIsPlaced(JourneyCase):
@@ -141,6 +144,12 @@ class _TheTeacherIsPlaced(JourneyCase):
         kept = {name: (type(row), row.pk) for name, row in rows.items()}
         cls.kept = {**cls.kept, **kept}
         flush_cache()
+
+    @classmethod
+    def kept_row(cls, name: str) -> Model:
+        """A kept row read again, for a class that adds to the scenario."""
+        model, pk = cls.kept[name]
+        return model.objects.get(pk=pk)
 
     def setUp(self) -> None:
         super().setUp()
@@ -499,6 +508,72 @@ class AMissionStepWaitsForTheRitual(_TheTeacherIsPlaced):
         mission = staff_assign_mission(self.template, self.wren)
 
         self.assertMovedOn(mission)
+
+
+class TheLessonEndsTheMission(_TheTeacherIsPlaced):
+    """Orrin's errand is over once she has her ritual, and he wants to hear about it (#5686)."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        errand = MissionTemplateFactory(
+            name="A Candle of Her Own", epilogue=CLOSING, report_to_role=cls.kept_row("role")
+        )
+        lesson = MissionOptionFactory(
+            node=MissionNodeFactory(template=errand, key="learn", is_entry=True),
+            order=0,
+            option_kind=OptionKind.EXTERNAL_ACT,
+            source_kind=OptionSource.AUTHORED,
+            required_act=ExternalAct.ANIMA_RITUAL_LEARNED,
+            authored_ic_framing="Learn a ritual from Orrin.",
+        )
+        MissionOptionRouteFactory(
+            option=lesson, outcome_tier=None, target_node=None, outcome_text=LEARNED
+        )
+        cls.keep(errand=errand)
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.connect_telnet(self.wren)
+        self.mission = staff_assign_mission(self.errand, self.wren)
+        self.watch(self.wren)
+
+    def pings(self) -> int:
+        """How often her open pages were told that a mission of hers changed."""
+        return sum("mission_changed" in kwargs for _args, kwargs in self.mailbox(self.wren).calls)
+
+    def journal_shows(self) -> tuple[str, str]:
+        """The status and closing text of the mission in the journal her page fetches."""
+        answer = self.api(self.account_of(self.wren)).get(JOURNAL)
+        (entry,) = answer.data["results"]
+        return entry["status"], entry["epilogue"]
+
+    def test_she_reads_the_ending_and_finds_the_mission_waiting_for_her_report(self) -> None:
+        self.assertEqual(self.journal_shows(), ("active", ""))
+
+        with self.captureOnCommitCallbacks() as after_the_save:
+            self.assertEqual(self.create(self.wren).status_code, status.HTTP_201_CREATED)
+        self.assertEqual(self.pings(), 0, "a page told before the save reads the old journal")
+        for callback in after_the_save:
+            callback()
+
+        # On the web her page is told to fetch the journal, which lists the mission as waiting.
+        self.assertEqual(self.pings(), 1)
+        self.assertEqual(self.journal_shows(), ("resolved", CLOSING))
+
+        # On telnet she is told both texts, finds the mission waiting, and can read it again.
+        said = self.said(self.wren)
+        self.assertLess(said.index(LEARNED), said.index(CLOSING))
+        self.assertIn(
+            f"[#{self.mission.pk}] A Candle of Her Own (resolved)",
+            self.telnet(self.wren, "mission"),
+        )
+        self.assertIn(CLOSING, self.telnet(self.wren, f"mission beat {self.mission.pk}"))
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.telnet(self.wren, f"mission report {self.mission.pk} style=humble")
+        self.assertEqual(self.pings(), 2)
+        self.assertEqual(self.journal_shows(), ("complete", CLOSING))
 
 
 class StaffWriteTheTeacher(_TheTeacherIsPlaced, AdminJourneyCase):

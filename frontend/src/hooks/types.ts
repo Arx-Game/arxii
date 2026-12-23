@@ -42,6 +42,8 @@ export const WS_MESSAGE_TYPE = {
   MAIL_ARRIVED: 'mail_arrived',
   /** Inbound: an IC missive came due for one of this character's personas (#3289). */
   MISSIVE_ARRIVED: 'missive_arrived',
+  /** Inbound: slim ping, a mission this character is on changed; clients refetch it (#5686). */
+  MISSION_CHANGED: 'mission_changed',
   /** Inbound: a message in a channel the account joined; never enters the IC feed (#3299). */
   CHANNEL_MESSAGE: 'channel_message',
   /** Inbound: staff deleted a channel message; drop the row (#3299). */

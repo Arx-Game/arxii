@@ -149,7 +149,7 @@ class JournalEntry:
     is_contract_holder: bool
     deeds: tuple[JournalDeed, ...]
     summary: str = ""
-    epilogue: str = ""  # populated only once the run is COMPLETE
+    epilogue: str = ""  # MissionInstance.closing_text: blank until the run has ended
     current_node_flavor: str = ""
     compass_rooms: tuple[str, ...] = ()
     compass_anywhere: bool = False
@@ -338,7 +338,8 @@ class GroupBeatResult:
 
     Exactly one side is set: ``group_beat`` while the party is still
     collecting picks/votes, or ``resolved`` once the node resolved (all voted
-    or the window timed out).
+    or the window timed out) and for as long as the run has ended (#5686). An
+    abandoned run has neither.
     """
 
     group_beat: GroupBeatView | None

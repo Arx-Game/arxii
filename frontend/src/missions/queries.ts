@@ -124,12 +124,14 @@ export const missionKeys = {
     [...missionKeys.opportunities(), { entryId }] as const,
   // roomKey threads the player's current room into the key so a move
   // refetches liveness — the server computes "live here" from the puppet.
+  beats: () => [...missionKeys.all, 'beat'] as const,
   beat: (instanceId: number, roomKey: string, entryId: number | null) =>
-    [...missionKeys.all, 'beat', instanceId, roomKey, { entryId }] as const,
+    [...missionKeys.beats(), instanceId, roomKey, { entryId }] as const,
   // Same roomKey threading for the group beat (options are per-viewer +
   // location-gated).
+  groupBeats: () => [...missionKeys.all, 'group-beat'] as const,
   groupBeat: (instanceId: number, roomKey: string, entryId: number | null) =>
-    [...missionKeys.all, 'group-beat', instanceId, roomKey, { entryId }] as const,
+    [...missionKeys.groupBeats(), instanceId, roomKey, { entryId }] as const,
   giversFor: (filters: object) => [...missionKeys.givers(), filters] as const,
   boardPostings: (boardObjectId: number) =>
     [...missionKeys.all, 'board-postings', boardObjectId] as const,
@@ -470,6 +472,14 @@ export function useDeleteGiver() {
 // identity in their query key so a switch of character refetches.
 // ---------------------------------------------------------------------------
 
+/** A mission moved: fetch the journal and every open step again. After the player's own pick
+ * or vote, and when the server says another change did it (`mission_changed`, #5686). */
+export function refreshMissions(qc: QueryClient) {
+  for (const queryKey of [missionKeys.journal(), missionKeys.beats(), missionKeys.groupBeats()]) {
+    qc.invalidateQueries({ queryKey }).catch(() => {});
+  }
+}
+
 export function useJournal(): UseQueryResult<PaginatedResponse<JournalEntry>> {
   const { entryId } = useBrowsingIdentity();
   return useQuery({
@@ -510,9 +520,9 @@ export function useBeat(
     queryKey: missionKeys.beat(instanceId ?? 0, roomKey, entryId),
     queryFn: () => getBeat(instanceId as number),
     enabled: instanceId !== undefined,
-    // Liveness (2026-07 audit): a beat can be resolved by another participant
-    // or fast-forwarded by an external act — nothing pushes that, so poll
-    // while the card is mounted.
+    // Liveness (2026-07 audit): which options are live also follows what the
+    // character holds and knows, which nothing pushes, so poll while the card is
+    // mounted. A step resolved elsewhere is pushed (`mission_changed`, #5686).
     refetchInterval: 10_000,
   });
 }
@@ -550,9 +560,8 @@ export function useResolveBeat() {
       // Position, deeds, status, and liveness all changed; an invocation spent a use.
       // A roll may have spent a reverie or earned one (#5381).
       refreshReveries(qc);
-      qc.invalidateQueries({ queryKey: missionKeys.journal() }).catch(() => {});
+      refreshMissions(qc);
       qc.invalidateQueries({ queryKey: ['worship', 'invocation-options'] }).catch(() => {});
-      qc.invalidateQueries({ queryKey: [...missionKeys.all, 'beat'] }).catch(() => {});
     },
   });
 }
@@ -638,10 +647,7 @@ export function useSubmitGroupPick() {
       invoke_being_id?: number | null;
       invoke_line?: string;
     }) => submitGroupPick(instanceId, { option_id, approach_id, invoke_being_id, invoke_line }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: [...missionKeys.all, 'group-beat'] }).catch(() => {});
-      qc.invalidateQueries({ queryKey: missionKeys.journal() }).catch(() => {});
-    },
+    onSuccess: () => refreshMissions(qc),
   });
 }
 
@@ -650,10 +656,7 @@ export function useCastGroupVote() {
   return useMutation({
     mutationFn: ({ instanceId, option_id }: { instanceId: number; option_id: number }) =>
       castGroupVote(instanceId, { option_id }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: [...missionKeys.all, 'group-beat'] }).catch(() => {});
-      qc.invalidateQueries({ queryKey: missionKeys.journal() }).catch(() => {});
-    },
+    onSuccess: () => refreshMissions(qc),
   });
 }
 

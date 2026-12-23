@@ -80,6 +80,7 @@ import {
   __resetGameSocketModuleStateForTests,
 } from './useGameSocket';
 import { queryClient } from '@/queryClient';
+import { missionKeys } from '@/missions/queries';
 import { draftStorageKey, type Draft } from '@/game/useDraftStore';
 import { QueryClient } from '@tanstack/react-query';
 import { sceneFeedQueryKey } from '@/scenes/sceneFeedCache';
@@ -917,6 +918,14 @@ describe('useGameSocket text frames become feed notes (#3856)', () => {
     expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
       queryKey: ['magic', 'kindled-resonances'],
     });
+  });
+
+  it('Regression for #5686: refetches the journal when a mission changed', async () => {
+    (queryClient.invalidateQueries as ReturnType<typeof vi.fn>).mockClear();
+
+    await deliver(['mission_changed', [], {}]);
+
+    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: missionKeys.journal() });
   });
 
   it.each(['good', 'bad'])('keeps the %s tone of a place warning (#3771)', async (tone) => {

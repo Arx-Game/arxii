@@ -154,7 +154,7 @@ describe('BeatCard', () => {
   });
 
   it('renders framing prose and option buttons', () => {
-    render(withProviders(<BeatCard instanceId={7} roomKey="Warehouse" />));
+    render(withProviders(<BeatCard instanceId={7} roomKey="Warehouse" onClose={vi.fn()} />));
     expect(screen.getByText('PLACEHOLDER the warehouse is quiet.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /attack him/i })).toBeInTheDocument();
   });
@@ -162,7 +162,7 @@ describe('BeatCard', () => {
   it('resolves the picked option and shows the result', async () => {
     resolveMutate.mockImplementation((_vars, opts) => opts?.onSuccess?.(RESOLVED));
     const user = userEvent.setup();
-    render(withProviders(<BeatCard instanceId={7} roomKey="Warehouse" />));
+    render(withProviders(<BeatCard instanceId={7} roomKey="Warehouse" onClose={vi.fn()} />));
     await user.click(screen.getByRole('button', { name: /attack him/i }));
     expect(resolveMutate).toHaveBeenCalledWith(
       { instanceId: 7, option_id: 31, approach_id: null },
@@ -173,7 +173,7 @@ describe('BeatCard', () => {
 
   it('shows the not-here hint when no options are live', () => {
     useBeatMock.mockReturnValue({ data: { ...LIVE_BEAT, options: [] }, isLoading: false });
-    render(withProviders(<BeatCard instanceId={7} roomKey="Elsewhere" />));
+    render(withProviders(<BeatCard instanceId={7} roomKey="Elsewhere" onClose={vi.fn()} />));
     expect(screen.getByTestId('beat-not-here')).toBeInTheDocument();
   });
 });

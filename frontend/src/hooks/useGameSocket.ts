@@ -50,6 +50,7 @@ import {
 import type { BattleStatePayload } from '@/battles/types';
 import { handleKudosReceivedPayload } from './handleKudosReceivedPayload';
 import { handleMailArrivedPayload } from './handleMailArrivedPayload';
+import { handleMissionChangedPayload } from './handleMissionChangedPayload';
 import { handleMissiveArrivedPayload } from './handleMissiveArrivedPayload';
 import {
   handleChannelMessagePayload,
@@ -475,6 +476,11 @@ function handlerFor(msgType: SocketMessageType): IncomingMessageHandler | undefi
     case WS_MESSAGE_TYPE.MISSIVE_ARRIVED:
       return ({ kwargs }) =>
         handleMissiveArrivedPayload(kwargs as unknown as MissiveArrivedPayload);
+
+    // A mission this character is on started, moved or ended (#5686).
+    case WS_MESSAGE_TYPE.MISSION_CHANGED:
+      return () => handleMissionChangedPayload();
+
     case WS_MESSAGE_TYPE.CHANNEL_MESSAGE:
       return ({ kwargs }) =>
         handleChannelMessagePayload(kwargs as unknown as ChannelMessagePayload | undefined);

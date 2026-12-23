@@ -42,6 +42,7 @@ from world.missions.constants import (
     ReportStyle,
 )
 from world.missions.services._situation import mission_situation_ctx
+from world.missions.services.change_ping import notify_mission_changed_on_commit
 from world.missions.services.play import BeatActionError, participant_for
 from world.missions.services.rewards import apply_deed_rewards
 
@@ -379,6 +380,7 @@ def report_mission(
         instance.status = MissionStatus.COMPLETE
         instance.completed_at = timezone.now()
         instance.save(update_fields=["report_style", "reported_at", "status", "completed_at"])
+        notify_mission_changed_on_commit(instance)
     return MissionReportResult(
         instance=instance,
         style=style,

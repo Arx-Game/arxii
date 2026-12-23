@@ -76,7 +76,7 @@ function withProviders(children: ReactNode) {
 describe('GroupBeatCard track pips', () => {
   it('renders successes and failures pip rows when beat.track is set', () => {
     useGroupBeatMock.mockReturnValue({ data: TRACK_BEAT, isLoading: false });
-    render(withProviders(<GroupBeatCard instanceId={7} roomKey="Siege Camp" />));
+    render(withProviders(<GroupBeatCard instanceId={7} roomKey="Siege Camp" onClose={vi.fn()} />));
 
     const track = screen.getByTestId('beat-track');
     expect(track).toBeInTheDocument();
@@ -86,7 +86,7 @@ describe('GroupBeatCard track pips', () => {
 
   it('renders no track section when beat.track is null', () => {
     useGroupBeatMock.mockReturnValue({ data: NO_TRACK_BEAT, isLoading: false });
-    render(withProviders(<GroupBeatCard instanceId={7} roomKey="Siege Camp" />));
+    render(withProviders(<GroupBeatCard instanceId={7} roomKey="Siege Camp" onClose={vi.fn()} />));
 
     expect(screen.queryByTestId('beat-track')).not.toBeInTheDocument();
   });

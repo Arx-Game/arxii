@@ -49,6 +49,7 @@ from world.missions.models import (
     MissionTrackProgress,
 )
 from world.missions.services._situation import mission_situation_ctx
+from world.missions.services.change_ping import notify_mission_changed_on_commit
 from world.missions.services.invocation import beat_invocation, option_rolls_check
 from world.missions.services.multiplayer import build_group_option_list, resolve_group_node
 from world.missions.services.renown_emission import run_face
@@ -196,6 +197,7 @@ def abandon_mission(instance: MissionInstance, character: ObjectDB) -> MissionIn
             from world.instances.services import complete_instanced_room  # noqa: PLC0415
 
             complete_instanced_room(instance.spawned_room.objectdb)
+        notify_mission_changed_on_commit(instance)
     return instance
 
 
@@ -636,7 +638,7 @@ def resolve_beat_option(  # noqa: PLR0913 - the option, its approach and what ri
         story_text=story_text,
         is_terminal=is_terminal,
         next_beat=None if is_terminal else beat_for(instance, character),
-        epilogue=instance.template.epilogue if is_terminal else "",
+        epilogue=instance.closing_text,
         invocation=(beat_invocation(report.invocation) if report.invocation is not None else None),
         check_line=_option_check_line(presented, report, sheet),
     )
@@ -657,13 +659,32 @@ def _option_check_line(
     return rolled_check_line(report.check_result, sheet)
 
 
-def _story_text_for(presented: PresentedOption, deed: MissionDeedRecord, template_name: str) -> str:
-    """The actor's STORY prose: authored outcome_text when it exists.
+def _authored_story_text(deed: MissionDeedRecord) -> str:
+    """The outcome_text staff wrote for the way ``deed`` went; blank when they wrote none.
 
     A fired random-set candidate's outcome_text wins (#941 — the engine
     recorded which candidate fired on the deed); else the route's text,
-    re-derived the same way the engine matched it (option + rolled tier).
-    BRANCH deeds with neither fall through to the PLACEHOLDER template.
+    re-derived the same way the engine matched it: option + rolled tier, or for a
+    step with no roll the option's one route without a tier (#5686).
+    """
+    candidate = deed.route_candidate
+    if candidate is not None and candidate.outcome_text:
+        return candidate.outcome_text
+    routes = MissionOptionRoute.objects.filter(option=deed.option)
+    if deed.outcome_id is not None:
+        # The route the deed took: its tier's own, or for a tier above Critical Success
+        # with none, the nearest lower success tier's (#5381), as the resolution read it.
+        route = nearest_tier_row(routes, deed.outcome)
+    elif deed.option.branch_target_id is None:
+        route = routes.filter(outcome_tier__isnull=True).first()
+    else:
+        route = None  # ``_resolve_branch`` followed the target and read no route.
+    return route.outcome_text if route is not None else ""
+
+
+def _story_text_for(presented: PresentedOption, deed: MissionDeedRecord, template_name: str) -> str:
+    """The actor's STORY prose: authored outcome_text when it exists
+    (``_authored_story_text``), else the PLACEHOLDER template.
 
     A pending ENCOUNTER deed (``outcome`` still null - the fight hasn't
     resolved yet, #3565) returns the option's own framing text instead: the
@@ -675,24 +696,35 @@ def _story_text_for(presented: PresentedOption, deed: MissionDeedRecord, templat
     if deed.outcome_id is None and deed.option.option_kind == OptionKind.ENCOUNTER:
         return presented.ic_framing
 
-    candidate = deed.route_candidate
-    if candidate is not None and candidate.outcome_text:
-        return candidate.outcome_text
-
+    authored = _authored_story_text(deed)
+    if authored:
+        return authored
     outcome_name = deed.outcome.name if deed.outcome_id else None
-    if outcome_name is not None:
-        # The route the deed took: its tier's own, or for a tier above Critical Success
-        # with none, the nearest lower success tier's (#5381), as the resolution read it.
-        route = nearest_tier_row(
-            MissionOptionRoute.objects.filter(option=presented.option), deed.outcome
-        )
-        if route is not None and route.outcome_text:
-            return route.outcome_text
     outcome_clause = f" The outcome: {outcome_name}." if outcome_name else ""
     return _PLACEHOLDER_STORY_TEXT.format(
         template=template_name,
         label=presented.ic_framing,
         outcome_clause=outcome_clause,
+    )
+
+
+def send_closing_text(instance: MissionInstance) -> None:
+    """Send everyone on a mission that just ended the text staff closed it with (#5686).
+
+    For an ending whose step was not one player's own pick: an outside act, a vote or a
+    fight. A solo pick returns the closing text in its reply (``resolve_beat_option``).
+    Nothing is sent while the mission goes on, or when staff wrote no closing text.
+    """
+    if not instance.closing_text:
+        return
+    send_narrative_message(
+        recipients=[
+            participant.character
+            for participant in instance.participants.select_related("character")
+        ],
+        body=instance.closing_text,
+        category=NarrativeCategory.STORY,
+        ooc_note=f"Mission ended (instance #{instance.pk}).",
     )
 
 
@@ -890,7 +922,7 @@ def _resolved_group_result(instance: MissionInstance, character: ObjectDB) -> Gr
         story_text=story_text,
         is_terminal=is_terminal,
         next_beat=None if is_terminal else beat_for(instance, character),
-        epilogue=instance.template.epilogue if is_terminal else "",
+        epilogue=instance.closing_text,
     )
     return GroupBeatResult(group_beat=None, resolved=resolved)
 
@@ -902,15 +934,20 @@ def _group_resolution_story_text(instance: MissionInstance, character: ObjectDB)
     otherwise a generic ambient line (non-actors received the source-ambiguous
     stir already).
     """
-    node = instance.current_node
-    deed_qs = instance.deeds.filter(actor_id=character.pk)
-    if node is not None:
-        deed_qs = deed_qs.filter(node=node)
-    deed = deed_qs.order_by("-applied_at").first()
+    # The run has moved on, so the step that resolved is the last deed's node (#5686).
+    last = instance.deeds.order_by("-applied_at", "-pk").first()
+    deed = (
+        instance.deeds.filter(actor_id=character.pk, node_id=last.node_id)
+        .order_by("-applied_at", "-pk")
+        .first()
+        if last is not None
+        else None
+    )
     if deed is None:
         return f"The party's effort resolves. (Mission #{instance.pk}.)"
-    # The deed's own node is the resolved node (instance.current_node may be
-    # None on a terminal resolution); build the presented list from it.
+    authored = _authored_story_text(deed)
+    if authored:
+        return authored
     presented = build_group_option_list(instance, deed.node)
     own_presented = next(
         (p for p in presented if p.owner.pk == character.pk and p.option.pk == deed.option_id),
@@ -922,8 +959,16 @@ def _group_resolution_story_text(instance: MissionInstance, character: ObjectDB)
 
 
 def group_beat(instance: MissionInstance, character: ObjectDB) -> GroupBeatResult:
-    """Present the group decision beat, resolving first if the window expired."""
+    """Present the group decision beat, resolving first if the window expired.
+
+    A member who was not the last to vote asks after the run has ended, and is shown how
+    it ended (#5686). A run that was abandoned has neither a beat nor a result.
+    """
     participant_for(instance, character)
+    if instance.status == MissionStatus.ABANDONED:
+        return GroupBeatResult(group_beat=None, resolved=None)
+    if instance.current_node_id is None:
+        return _resolved_group_result(instance, character)
     node = _group_node(instance)
     if _resolve_if_expired(instance, node) is not None:
         return _resolved_group_result(instance, character)

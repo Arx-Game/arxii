@@ -288,6 +288,8 @@ class MissionBeatAction(MissionCommandAction):
         instance = kwargs["mission"]
         node = instance.current_node
         concluded = [f"Mission #{instance.pk} has concluded."]
+        if instance.closing_text:
+            concluded.append(instance.closing_text)
         if node is None:
             return concluded
         try:

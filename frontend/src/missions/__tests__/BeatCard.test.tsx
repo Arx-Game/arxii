@@ -81,7 +81,7 @@ describe('BeatCard because reasons', () => {
       data: beatWith(['you are PLACEHOLDER Folk', 'you have PLACEHOLDER Mark']),
       isLoading: false,
     });
-    render(withProviders(<BeatCard instanceId={7} roomKey="Gate" />));
+    render(withProviders(<BeatCard instanceId={7} roomKey="Gate" onClose={vi.fn()} />));
 
     const reasons = screen.getAllByTestId('option-reason');
     expect(reasons.map((r) => r.textContent)).toEqual([
@@ -92,7 +92,7 @@ describe('BeatCard because reasons', () => {
 
   it('shows no reason line for an ungated option', () => {
     useBeatMock.mockReturnValue({ data: beatWith([]), isLoading: false });
-    render(withProviders(<BeatCard instanceId={7} roomKey="Gate" />));
+    render(withProviders(<BeatCard instanceId={7} roomKey="Gate" onClose={vi.fn()} />));
 
     expect(screen.queryByTestId('option-reason')).not.toBeInTheDocument();
   });
@@ -111,7 +111,7 @@ describe('BeatCard because reasons', () => {
       ),
       isLoading: false,
     });
-    render(withProviders(<BeatCard instanceId={7} roomKey="Gate" />));
+    render(withProviders(<BeatCard instanceId={7} roomKey="Gate" onClose={vi.fn()} />));
 
     expect(screen.getByTestId('option-feeds').textContent).toBe(
       'Pays you Mercy at once: this option is about sparing them.'
@@ -129,7 +129,7 @@ describe('BeatCard because reasons', () => {
       ),
       isLoading: false,
     });
-    render(withProviders(<BeatCard instanceId={7} roomKey="Gate" />));
+    render(withProviders(<BeatCard instanceId={7} roomKey="Gate" onClose={vi.fn()} />));
 
     expect(screen.getAllByTestId('option-feeds').map((line) => line.textContent)).toEqual([
       'Pays you Mercy at once.',
@@ -150,7 +150,7 @@ describe('BeatCard Context (#5381)', () => {
 
   it('sends what the roll is about and the reverie with a rolled option', () => {
     useBeatMock.mockReturnValue({ data: beatWithRoll(true), isLoading: false });
-    render(withProviders(<BeatCard instanceId={7} roomKey="Gate" />));
+    render(withProviders(<BeatCard instanceId={7} roomKey="Gate" onClose={vi.fn()} />));
 
     const context = screen.getByTestId('check-context');
     expect(context).toHaveAttribute('data-character-id', '42');
@@ -170,7 +170,7 @@ describe('BeatCard Context (#5381)', () => {
 
   it('shows no Context on a beat where nothing rolls', () => {
     useBeatMock.mockReturnValue({ data: beatWithRoll(false), isLoading: false });
-    render(withProviders(<BeatCard instanceId={7} roomKey="Gate" />));
+    render(withProviders(<BeatCard instanceId={7} roomKey="Gate" onClose={vi.fn()} />));
 
     expect(screen.queryByTestId('check-context')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /speak the old words/ }));

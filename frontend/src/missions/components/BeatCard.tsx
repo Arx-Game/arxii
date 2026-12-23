@@ -6,7 +6,8 @@
  * an empty list means "nothing you can do HERE; follow the compass").
  * Clicking resolves: the roll/result prose renders in place (it also
  * lands in the scroll as a STORY narrative block), then Continue moves
- * to the next beat or the epilogue.
+ * to the next beat. On the last step the result carries the epilogue and Continue closes
+ * the card (`onClose`, #5686).
  *
  * A rolled option carries a Call on favor control (#4333): the chosen being's invocation
  * rolls first and its bonus joins the option's roll; the result shows the invocation's two
@@ -17,12 +18,9 @@
  */
 import { useState } from 'react';
 
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
 import { CheckCard } from '@/checks/CheckCard';
-import { CheckLine } from '@/checks/CheckLine';
-import { useResultHeld } from '@/checks/wheelHold';
 import { CheckContext } from '@/quirks/components/CheckContext';
 import { NO_CHECK_CONTEXT, checkContextFields } from '@/quirks/checkContext';
 import type { CheckContextDraft } from '@/quirks/types';
@@ -33,34 +31,9 @@ import type { InvocationChoice } from '@/worship/types';
 import { ApiValidationError, flattenErrorMessage } from '../api';
 import { useBeat, useResolveBeat } from '../queries';
 import type { BeatOption, ResolvedBeat } from '../types';
+import { BeatResult, StoryConcluded } from './BeatResult';
 import { BeatTrack } from './BeatTrack';
 import { OptionButtonLabel } from './OptionButtonLabel';
-
-function FavorRoll({
-  invocation,
-  held,
-}: {
-  invocation: NonNullable<ResolvedBeat['invocation']>;
-  held: boolean;
-}) {
-  const line = invocation.check_line;
-  return (
-    <div className="space-y-1" data-testid="invocation-result-block">
-      <div
-        className="border-l-2 border-amber-600 pl-2 text-sm dark:border-amber-400"
-        data-testid="invocation-call-line"
-      >
-        {invocation.call_line}
-      </div>
-      {held ? null : (
-        <div className="text-sm italic text-muted-foreground" data-testid="invocation-outcome-line">
-          {invocation.outcome_line}
-        </div>
-      )}
-      <CheckLine line={line} who={line.roller_name || 'You'} isMine={false} held={held} />
-    </div>
-  );
-}
 
 function optionKey(option: BeatOption): string {
   return `${option.option_id}-${option.approach_id ?? 'authored'}`;
@@ -70,49 +43,13 @@ interface BeatCardProps {
   instanceId: number;
   /** Stable identifier of the player's current room (refetch key). */
   roomKey: string;
+  /** How the mission ended, for a run that ended somewhere other than in this card. */
+  closingText?: string;
+  /** The player has read how the mission ended. */
+  onClose: () => void;
 }
 
-function BeatResult({
-  result,
-  held,
-  onContinue,
-}: {
-  result: ResolvedBeat;
-  held: boolean;
-  onContinue: () => void;
-}) {
-  return (
-    <div className="space-y-2 rounded border bg-card p-3" data-testid="beat-result">
-      {result.invocation ? <FavorRoll invocation={result.invocation} held={held} /> : null}
-      {result.check_line ? (
-        <CheckLine
-          line={result.check_line}
-          who={result.check_line.roller_name || 'You'}
-          isMine={false}
-          held={held}
-        />
-      ) : null}
-      {held ? null : (
-        <>
-          {result.outcome_name ? <Badge variant="outline">{result.outcome_name}</Badge> : null}
-          <p className="whitespace-pre-wrap text-sm">{result.story_text}</p>
-          {result.is_terminal ? (
-            <p className="whitespace-pre-wrap text-sm italic text-muted-foreground">
-              {result.epilogue || 'The story concludes.'}
-            </p>
-          ) : null}
-          <div className="flex justify-end">
-            <Button size="sm" variant="outline" onClick={onContinue}>
-              Continue
-            </Button>
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
-export function BeatCard({ instanceId, roomKey }: BeatCardProps) {
+export function BeatCard({ instanceId, roomKey, closingText, onClose }: BeatCardProps) {
   const { data: beat, isLoading } = useBeat(instanceId, roomKey);
   const resolve = useResolveBeat();
   const [result, setResult] = useState<ResolvedBeat | null>(null);
@@ -121,21 +58,24 @@ export function BeatCard({ instanceId, roomKey }: BeatCardProps) {
   const [checkContext, setCheckContext] = useState<CheckContextDraft>(NO_CHECK_CONTEXT);
   // A mission is played by the character this tab browses as, as the resolve call is.
   const characterId = useBrowsingIdentity().entry?.character_id ?? null;
-  // The result's prose names the outcome, so it waits for the wheel that decides it.
-  const held = useResultHeld();
 
   if (result) {
-    return <BeatResult result={result} held={held} onContinue={() => setResult(null)} />;
+    return (
+      <BeatResult
+        result={result}
+        onContinue={result.is_terminal ? onClose : () => setResult(null)}
+        testId="beat-result"
+      />
+    );
   }
 
-  if (isLoading) {
+  // The refetch can say the run is over before the pick's own reply arrives with its text.
+  if (isLoading || (!beat && resolve.isPending)) {
     return <div className="p-3 text-sm text-muted-foreground">…</div>;
   }
   if (!beat) {
     return (
-      <div className="p-3 text-sm text-muted-foreground" data-testid="beat-concluded">
-        This story has concluded: see your journal for how it ended.
-      </div>
+      <StoryConcluded closingText={closingText} onContinue={onClose} testId="beat-concluded" />
     );
   }
 

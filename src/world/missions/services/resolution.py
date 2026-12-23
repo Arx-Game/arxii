@@ -96,6 +96,7 @@ from world.missions.services.challenge_options import (
     challenge_options_for_character,
     technique_to_cast,
 )
+from world.missions.services.change_ping import notify_mission_changed_on_commit
 from world.missions.services.renown_emission import emit_terminal_renown_awards
 from world.missions.services.rewards import emit_candidate_rewards, emit_terminal_rewards
 from world.missions.types import PresentedOption
@@ -314,13 +315,21 @@ def _because_reasons(leaves: list[dict]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(line for line in lines if line))
 
 
+def move_to(instance: MissionInstance, node: MissionNode) -> None:
+    """Put an active run on ``node`` and tell the party's open pages. The one writer of a
+    running mission's position; ``_finish_terminal`` ends it."""
+    instance.current_node = node
+    instance.save()
+    notify_mission_changed_on_commit(instance)
+
+
 def enter_node(instance: MissionInstance, node: MissionNode) -> None:
     """Record entry into ``node`` and advance the run's position.
 
     Writes one :class:`MissionNodeSnapshot` per participant (Phase 3:
     typically one) — the snapshot rows ARE the once-per-entry evaluation
-    record (the instance carries no mutable state blob). Then sets
-    ``instance.current_node = node`` and saves.
+    record (the instance carries no mutable state blob). Then moves the run
+    onto ``node`` (``move_to``).
 
     M1: operates on the ``node`` argument and only WRITES the FK; it never
     reads a possibly-stale cached ``instance.current_node``.
@@ -340,8 +349,7 @@ def enter_node(instance: MissionInstance, node: MissionNode) -> None:
             node=node,
             participant=participant,
         )
-    instance.current_node = node
-    instance.save()
+    move_to(instance, node)
 
     if node.is_track:
         # #3568: a re-entry is a fresh track (0/0), matching MissionNodeSnapshot's
@@ -705,6 +713,7 @@ def _finish_terminal(
         instance.completed_at = timezone.now()
         instance.current_node = None
         instance.save()
+    notify_mission_changed_on_commit(instance)
     _teardown_spawned_room(instance)
     on_mission_complete_for_beat(instance, route=route, option=option, beat_outcome=beat_outcome)
     # Crisis seam (#2238): a run minted from a DomainCrisis resolves it on
@@ -1084,8 +1093,7 @@ def _route_graded_outcome(  # noqa: PLR0913
             _finish_terminal(instance, route=route, option=option)
             is_terminal = True
         else:
-            instance.current_node = next_node
-            instance.save()
+            move_to(instance, next_node)
 
     if deed is None:
         deed = MissionDeedRecord.objects.create(
@@ -1229,8 +1237,7 @@ def _resolve_branch(
             terminal_route = route  # may be None when branch is terminal via
             # an option with neither branch_target nor a null-tier route.
         else:
-            instance.current_node = next_node
-            instance.save()
+            move_to(instance, next_node)
 
     deed = MissionDeedRecord.objects.create(
         instance=instance,

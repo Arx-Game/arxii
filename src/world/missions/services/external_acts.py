@@ -35,7 +35,7 @@ from world.missions.models import (
     MissionOption,
     MissionParticipant,
 )
-from world.missions.services.play import _story_text_for
+from world.missions.services.play import _story_text_for, send_closing_text
 from world.missions.services.resolution import resolve_option
 from world.missions.types import PresentedOption
 from world.narrative.constants import NarrativeCategory
@@ -68,7 +68,9 @@ def _send_actor_story(
     derivation, same ``send_narrative_message`` shape) but sends to
     ``character_sheet`` alone — no room emit (leak rule): the real act that
     satisfied this option already happened elsewhere; only the acting
-    participant should learn the mission-side consequence.
+    participant should learn the mission-side consequence. The closing text of a
+    mission the act ended goes to the whole party, who can all read it in the
+    journal (#5686).
     """
     presented = PresentedOption(
         option=option,
@@ -85,6 +87,7 @@ def _send_actor_story(
         category=NarrativeCategory.STORY,
         ooc_note=f"Mission beat resolved via external act (instance #{instance.pk}).",
     )
+    send_closing_text(instance)
 
 
 def satisfy_external_act(character_sheet: CharacterSheet, act: str) -> list[MissionDeedRecord]:

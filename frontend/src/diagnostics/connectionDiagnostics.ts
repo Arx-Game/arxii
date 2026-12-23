@@ -118,6 +118,7 @@ const SAFE_FRAME_TYPES = new Set([
   'kudos_received',
   'mail_arrived',
   'missive_arrived',
+  'mission_changed',
   'channel_message',
   'channel_message_removed',
   'hazard_prompt',

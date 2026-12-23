@@ -119,9 +119,13 @@ def _narrate_encounter_resolution(
     Mirrors ``multiplayer._emit_group_resolution_narrative``: reuses
     ``play._story_text_for`` for the fired route's outcome_text (a fired
     candidate's override first, else the route's own) so the fight's
-    completion narrates exactly like a rolled CHECK's resolution.
+    completion narrates exactly like a rolled CHECK's resolution, and the
+    mission's closing text follows when the fight ended it (#5686).
     """
-    from world.missions.services.play import _story_text_for  # noqa: PLC0415
+    from world.missions.services.play import (  # noqa: PLC0415
+        _story_text_for,
+        send_closing_text,
+    )
 
     presented = PresentedOption(
         option=deed.option,
@@ -139,6 +143,7 @@ def _narrate_encounter_resolution(
             category=NarrativeCategory.STORY,
             ooc_note=f"Mission encounter resolved (instance #{instance.pk}).",
         )
+    send_closing_text(instance)
     anchor_room = instance.anchor_room
     if anchor_room is not None:
         emit_ambient_room_stir(anchor_room.objectdb)

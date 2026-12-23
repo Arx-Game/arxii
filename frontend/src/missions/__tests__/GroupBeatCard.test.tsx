@@ -119,7 +119,7 @@ describe('GroupBeatCard', () => {
 
   it('renders the pick phase with options and participant status', () => {
     useGroupBeatMock.mockReturnValue({ data: PICK_BEAT, isLoading: false });
-    render(withProviders(<GroupBeatCard instanceId={7} roomKey="Tavern" />));
+    render(withProviders(<GroupBeatCard instanceId={7} roomKey="Tavern" onClose={vi.fn()} />));
     expect(screen.getByTestId('group-beat-phase')).toHaveTextContent('picking');
     expect(screen.getByText('PLACEHOLDER the crossroads.')).toBeInTheDocument();
     expect(screen.getByText('PLACEHOLDER take the path')).toBeInTheDocument();
@@ -131,7 +131,7 @@ describe('GroupBeatCard', () => {
   it('submits a pick when an option is clicked in pick phase', async () => {
     useGroupBeatMock.mockReturnValue({ data: PICK_BEAT, isLoading: false });
     const user = userEvent.setup();
-    render(withProviders(<GroupBeatCard instanceId={7} roomKey="Tavern" />));
+    render(withProviders(<GroupBeatCard instanceId={7} roomKey="Tavern" onClose={vi.fn()} />));
     await user.click(screen.getByRole('button', { name: /take the path/i }));
     expect(submitPickMock).toHaveBeenCalledWith(
       { instanceId: 7, option_id: 31, approach_id: null },
@@ -143,7 +143,7 @@ describe('GroupBeatCard', () => {
   it('submits a vote when an option is clicked in vote phase', async () => {
     useGroupBeatMock.mockReturnValue({ data: VOTE_BEAT, isLoading: false });
     const user = userEvent.setup();
-    render(withProviders(<GroupBeatCard instanceId={7} roomKey="Tavern" />));
+    render(withProviders(<GroupBeatCard instanceId={7} roomKey="Tavern" onClose={vi.fn()} />));
     expect(screen.getByTestId('group-beat-phase')).toHaveTextContent('voting');
     await user.click(screen.getByRole('button', { name: /take the path/i }));
     expect(castVoteMock).toHaveBeenCalledWith({ instanceId: 7, option_id: 31 }, expect.anything());
@@ -155,7 +155,7 @@ describe('GroupBeatCard', () => {
       data: { group_beat: null, resolved: RESOLVED },
       isLoading: false,
     });
-    render(withProviders(<GroupBeatCard instanceId={7} roomKey="Tavern" />));
+    render(withProviders(<GroupBeatCard instanceId={7} roomKey="Tavern" onClose={vi.fn()} />));
     expect(screen.getByTestId('group-beat-result')).toHaveTextContent(
       'PLACEHOLDER the party commits.'
     );
@@ -166,19 +166,23 @@ describe('GroupBeatCard', () => {
       data: { group_beat: null, resolved: null },
       isLoading: false,
     });
-    render(withProviders(<GroupBeatCard instanceId={7} roomKey="Tavern" />));
+    render(withProviders(<GroupBeatCard instanceId={7} roomKey="Tavern" onClose={vi.fn()} />));
     expect(screen.getByTestId('group-beat-concluded')).toBeInTheDocument();
   });
 
   it('renders the invite picker for contract holders', () => {
     useGroupBeatMock.mockReturnValue({ data: PICK_BEAT, isLoading: false });
-    render(withProviders(<GroupBeatCard instanceId={7} roomKey="Tavern" isContractHolder />));
+    render(
+      withProviders(
+        <GroupBeatCard instanceId={7} roomKey="Tavern" isContractHolder onClose={vi.fn()} />
+      )
+    );
     expect(screen.getByTestId('invite-picker')).toBeInTheDocument();
   });
 
   it('hides the invite picker for non-holders', () => {
     useGroupBeatMock.mockReturnValue({ data: PICK_BEAT, isLoading: false });
-    render(withProviders(<GroupBeatCard instanceId={7} roomKey="Tavern" />));
+    render(withProviders(<GroupBeatCard instanceId={7} roomKey="Tavern" onClose={vi.fn()} />));
     expect(screen.queryByTestId('invite-picker')).not.toBeInTheDocument();
   });
 });

@@ -45,6 +45,7 @@ from world.missions.services.resolution import (
     _current_room_profile,
     _finish_terminal,
     _route_next_node,
+    move_to,
     option_is_locally_live,
     present_options_for_character,
     resolve_option,
@@ -290,10 +291,14 @@ def _emit_group_resolution_narrative(
     Each acting participant gets their own deed's ``outcome_text`` as a STORY
     message (the actor/audience split the solo path established at
     ``resolve_beat_option``). Non-acting participants and room bystanders get
-    the ambient stir. Best-effort and quiet: a sheet-less actor or a run with no
+    the ambient stir. When the step ended the mission, the whole party is sent its
+    closing text (#5686). Best-effort and quiet: a sheet-less actor or a run with no
     anchor room emits nothing.
     """
-    from world.missions.services.play import _story_text_for  # noqa: PLC0415
+    from world.missions.services.play import (  # noqa: PLC0415
+        _story_text_for,
+        send_closing_text,
+    )
 
     template_name = instance.template.name
     presented_by_owner_option = {(p.owner.pk, p.option.pk): p for p in presented}
@@ -311,6 +316,7 @@ def _emit_group_resolution_narrative(
                 ooc_note=f"Mission group beat resolved (instance #{instance.pk}).",
                 frame_tags={"roll_result": True},
             )
+    send_closing_text(instance)
     anchor_room = instance.anchor_room
     if anchor_room is not None:
         emit_ambient_room_stir(anchor_room.objectdb)
@@ -581,7 +587,6 @@ def _resolve_joint(  # noqa: PLR0913 - the per-participant invocations ride with
         # Phase 5b.0: JOINT terminal emits the route's reward lines ONCE.
         emit_terminal_rewards(instance, route, anchor_deed)
     else:
-        instance.current_node = next_node
-        instance.save()
+        move_to(instance, next_node)
 
     return deeds

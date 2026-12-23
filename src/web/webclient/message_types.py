@@ -23,6 +23,7 @@ class WebsocketMessageType(str, Enum):
     KUDOS_RECEIVED = "kudos_received"
     MAIL_ARRIVED = "mail_arrived"
     MISSIVE_ARRIVED = "missive_arrived"
+    MISSION_CHANGED = "mission_changed"
     HAZARD_PROMPT = "hazard_prompt"
     REQUEST_ROOM_STATE = "request_room_state"
     STATE_RESYNC = "state_resync"

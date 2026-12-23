@@ -27,6 +27,7 @@ from world.missions.models import (
     MissionNode,
     MissionParticipant,
 )
+from world.missions.services.change_ping import notify_mission_changed_on_commit
 from world.missions.services.resolution import enter_node
 
 if TYPE_CHECKING:
@@ -220,11 +221,13 @@ def start_scenario_for_scene(beat: Beat, scene: Scene) -> MissionInstance:
     )
     if existing is not None:
         on_run = set(existing.participants.values_list("character_id", flat=True))
-        for sheet in sheets:
-            if sheet.pk not in on_run:
-                MissionParticipant.objects.create(
-                    instance=existing, character=sheet, is_contract_holder=False
-                )
+        newcomers = [sheet for sheet in sheets if sheet.pk not in on_run]
+        for sheet in newcomers:
+            MissionParticipant.objects.create(
+                instance=existing, character=sheet, is_contract_holder=False
+            )
+        if newcomers:
+            notify_mission_changed_on_commit(existing)
         return existing
     anchor_room = anchor_room_for(sheets[0].character)
     instance = MissionInstance.objects.create(
@@ -300,13 +303,15 @@ def share_mission(
     contractual consequence — no cooldown row, no giver linkage.
     ``invited_as`` is the face they were invited as, which they go by on the run (#5403).
     """
-    return MissionParticipant.objects.create(
+    participant = MissionParticipant.objects.create(
         instance=instance,
         character=other_character.sheet_data,
         is_contract_holder=False,
         persona=invited_as,
         face_name=invited_as.name if invited_as is not None else "",
     )
+    notify_mission_changed_on_commit(instance)
+    return participant
 
 
 class InviteError(Exception):

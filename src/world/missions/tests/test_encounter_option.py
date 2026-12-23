@@ -9,7 +9,7 @@ GM-run scenario would.
 
 from __future__ import annotations
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from flows.events.payloads import EncounterCompletedPayload
@@ -37,6 +37,7 @@ from world.missions.factories import (
 from world.missions.services.encounter_option import complete_encounter_for_option
 from world.missions.services.play import BeatActionError, beat_for, resolve_beat_option
 from world.missions.services.resolution import resolve_option
+from world.narrative.models import NarrativeMessageDelivery
 from world.scenes.factories import SceneFactory
 from world.stories.constants import BeatKind, BeatOutcome
 from world.stories.factories import BeatFactory, StoryProgressFactory
@@ -266,6 +267,24 @@ class CompleteEncounterOptionTests(TestCase):
         self.assertEqual(deed.outcome_id, self.fled_tier.pk)
         self.assertEqual(self.beat.outcome, BeatOutcome.FAILURE)
         self.assertEqual(self.beat.outcome_key, self.option.key)
+
+    @tag("regression")
+    def test_a_fight_that_ends_the_mission_sends_its_closing_text(self) -> None:
+        """Regression for #5686. The party was sent the fight's text and no ending."""
+        self.fled_route.outcome_text = "You run until the drums fade."
+        self.fled_route.save()
+        self.template.epilogue = "The pass is lost."
+        self.template.save()
+        self.encounter.outcome = EncounterOutcome.FLED
+        self.encounter.save(update_fields=["outcome"])
+
+        complete_encounter_for_option(self.encounter)
+
+        told = NarrativeMessageDelivery.objects.filter(recipient_character_sheet=self.sheet)
+        self.assertEqual(
+            list(told.order_by("pk").values_list("message__body", flat=True)),
+            ["You run until the drums fade.", "The pass is lost."],
+        )
 
     def test_missing_mapping_leaves_node_paused(self) -> None:
         # No EncounterOutcomeMapping row was authored for (DEFEAT, MODERATE) -
