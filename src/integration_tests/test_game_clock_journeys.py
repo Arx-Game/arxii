@@ -5,7 +5,8 @@ and the world carries on from exactly the date set: the real time the clock sat 
 is never counted. A jump of the date asks one thing, whether characters age with the
 calendar or keep their ages. Either way a character in their dying days keeps the days
 they had left and an event still to come moves with the calendar; a change to an earlier
-date always keeps ages, and the aging tasks carry on from the new date.
+date always keeps ages, and the aging tasks carry on from the new date. A holding's
+people grow only by the time the clock ran, at the speed it ran at (#5674).
 
 Every step goes through ``/api/clock/``, the seam the staff hub's Game clock page uses.
 """
@@ -13,11 +14,14 @@ Every step goes through ``/api/clock/``, the seam the staff hub's Game clock pag
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
+import math
+from unittest.mock import patch
 
 from django.utils import timezone
 
 from evennia_extensions.factories import AccountFactory, CharacterFactory
 from integration_tests.harness import JourneyCase
+from world.character_creation.factories import RealmFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import Heritage
 from world.events.constants import EventStatus
@@ -26,6 +30,10 @@ from world.game_clock.factories import GameClockFactory
 from world.game_clock.models import GameClock, GameClockHistory, ScheduledTaskRecord
 from world.game_clock.services import get_ic_now
 from world.game_clock.tasks import aging_birthday_tick_task
+from world.societies.factories import OrganizationFactory
+from world.societies.houses.almanach import plant_rung
+from world.societies.houses.constants import TitleTier
+from world.societies.houses.models import Domain, DominionConfig
 from world.species.factories import SpeciesFactory
 from world.vitals.aging import run_death_sweep
 from world.vitals.constants import CharacterLifeState
@@ -154,6 +162,59 @@ class StaffRunTheGameClock(JourneyCase):
         self.assertEqual((state["year"], state["month"], state["day"]), (1000, 3, 9))
         row = self.client.get("/api/clock/history/").json()["results"][0]
         self.assertEqual(row["change"], "speed")
+
+    # -- a holding's people ----------------------------------------------
+
+    def test_a_holdings_people_grow_only_by_the_time_the_clock_ran(self) -> None:
+        """Ten real days are an in-game month at three days to one, and each month a tenth
+        of the room left fills. The holding's page reads the same people through a month's
+        pause and after it, grows by a month at the slower speed in thirty real days, and
+        gains nothing from the twenty years a change of date skips."""
+        opened = datetime(2026, 1, 1, tzinfo=UTC)
+        config = DominionConfig.load()
+        config.population_rate_pct_per_month = 10
+        config.save()
+        barony = plant_rung(
+            realm=RealmFactory(name="PLACEHOLDER Realm"),
+            tier=TitleTier.BARONY,
+            name="PLACEHOLDER Barony",
+            held_by=OrganizationFactory(name="PLACEHOLDER House"),
+        )
+        land = Domain.objects.get(name="PLACEHOLDER Barony")
+        land.population, land.population_capacity = 500, 1000
+        land.population_rebased_at = opened
+        land.save()
+        self._clock(_ic(1000), anchor_real_time=opened)
+
+        def people(day: int) -> int:
+            with patch("django.utils.timezone.now", return_value=opened + timedelta(days=day)):
+                response = self.client.get(f"/api/almanach/titles/{barony.pk}/document/")
+            self.assertEqual(response.status_code, 200, response.content)
+            return response.json()["demesne"]["population"]
+
+        def change(day: int, path: str, body: dict | None = None) -> None:
+            with patch("django.utils.timezone.now", return_value=opened + timedelta(days=day)):
+                response = self.client.post(f"/api/clock/{path}/", body or {}, format="json")
+            self.assertEqual(response.status_code, 200, response.content)
+
+        after_months = [round(1000 - 500 * math.exp(-0.1 * months)) for months in range(4)]
+        self.assertEqual(people(0), after_months[0])
+        self.assertEqual(people(10), after_months[1])
+
+        change(10, "pause")
+        self.assertEqual(people(25), after_months[1], "while paused")
+        change(40, "unpause")
+        self.assertEqual(people(40), after_months[1], "on resume")
+        self.assertEqual(people(50), after_months[2], "running again")
+
+        change(50, "ratio", {"ratio": 1.0, "reason": "A slow month"})
+        self.assertEqual(people(50), after_months[2], "at the change of speed")
+        self.assertEqual(people(80), after_months[3], "at the slower speed")
+
+        change(
+            80, "adjust", {"ic_datetime": _iso(_ic(1020)), "reason": "x", "age_handling": "aged"}
+        )
+        self.assertEqual(people(80), after_months[3], "twenty years skipped")
 
     # -- a jump of the date ----------------------------------------------
 
