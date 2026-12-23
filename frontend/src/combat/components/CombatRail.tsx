@@ -16,11 +16,15 @@
  * in CombatPickProvider so Your Turn here and the map there share it.
  */
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useAppSelector } from '@/store/hooks';
 import { useMyRosterEntriesQuery } from '@/roster/queries';
 import { CombatTurnPanel } from '@/combat/CombatTurnPanel';
 import { useCombatPick } from '@/combat/combatPick';
+import { useCombatEncounter } from '@/combat/queries';
+import { magicKeys } from '@/magic/queries';
+import type { EncounterDetail } from '@/combat/types';
 import { CombatGMTab } from '@/combat/components/CombatGMTab';
 import { DeepLinkModalHost } from '@/combat/modals/DeepLinkModalHost';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -36,6 +40,26 @@ export interface CombatRailProps {
   scene?: SceneDetail;
   /** Forwarded to CombatTurnPanel's outcome banner Dismiss button (#3551). */
   onDismissOutcome?: () => void;
+}
+
+/**
+ * A blow that lands while a round resolves spends anima, and no frame says so: ask for
+ * her anima again when the polled round number or status changes (#5664). The first load
+ * of an encounter is not a change.
+ */
+function useRefreshAnimaOnRoundChange(encounter: EncounterDetail | undefined, characterId: number) {
+  const qc = useQueryClient();
+  const seen = useRef<{ id: number; step: string } | null>(null);
+  const id = encounter?.id;
+  const step = `${encounter?.round_number}:${encounter?.status}`;
+
+  useEffect(() => {
+    if (id === undefined) return;
+    const previous = seen.current;
+    seen.current = { id, step };
+    if (previous?.id !== id || previous.step === step) return;
+    qc.invalidateQueries({ queryKey: magicKeys.characterAnima(characterId) }).catch(() => {});
+  }, [id, step, characterId, qc]);
 }
 
 export function CombatRail({
@@ -56,6 +80,10 @@ export function CombatRail({
   );
   const characterId = activeEntry?.character_id ?? 0;
   const characterSheetId = activeEntry?.character_id ?? 0; // same pk — see MyRosterEntry type
+
+  // Read here, not in Your Turn, which unmounts on the GM tab (#5664).
+  const { data: encounter } = useCombatEncounter(encounterId);
+  useRefreshAnimaOnRoundChange(encounter, characterId);
 
   // Right-rail tab: "Your Turn" (CombatTurnPanel) and "GM" (CombatGMTab, #3557,
   // shown only when viewerCanGm). The map is the page's main view (#4670).

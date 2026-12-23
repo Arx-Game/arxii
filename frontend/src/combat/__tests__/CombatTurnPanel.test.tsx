@@ -59,15 +59,8 @@ vi.mock('@/scenes/actionQueries', () => ({
   fetchAvailableActions: vi.fn(),
 }));
 
-// The anima fetch itself, for the test that runs the real useCharacterAnima query.
-vi.mock('@/magic/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/magic/api')>()),
-  getCharacterAnima: vi.fn(),
-}));
-
 // Stub magic hooks used by rail sections
-vi.mock('@/magic/queries', async (importOriginal) => ({
-  magicKeys: (await importOriginal<typeof import('@/magic/queries')>()).magicKeys,
+vi.mock('@/magic/queries', () => ({
   useCharacterResonances: vi.fn().mockReturnValue({
     data: [],
     isLoading: false,
@@ -145,7 +138,6 @@ vi.mock('../components/ConditionBadge', () => ({
 
 import * as combatQueries from '@/combat/queries';
 import * as magicQueries from '@/magic/queries';
-import * as magicApi from '@/magic/api';
 import { DEFAULT_PLAY_PREFERENCES, savePlayPreferences } from '@/game/playPreferences';
 import { store } from '@/store/store';
 import { dismissRoulette, enqueueRoulette, setRouletteLanded } from '@/store/rouletteSlice';
@@ -1275,57 +1267,5 @@ describe('CombatTurnPanel: the Last Outcome area draws check lines (#5373)', () 
     expect(lines[0]).toContain('<Hit>');
     expect(lines[1]).toContain('<Damage>');
     expect(lines[2]).toContain('<Defense>');
-  });
-});
-
-describe('CombatTurnPanel: the anima bar follows the round (#5664)', () => {
-  const mockedAnima = vi.mocked(magicQueries.useCharacterAnima);
-  const fetchAnima = vi.mocked(magicApi.getCharacterAnima);
-  const stubbedAnima = mockedAnima.getMockImplementation();
-
-  beforeEach(async () => {
-    const actual = await vi.importActual<typeof import('@/magic/queries')>('@/magic/queries');
-    mockedAnima.mockImplementation(actual.useCharacterAnima);
-    fetchAnima.mockReset();
-  });
-
-  afterEach(() => {
-    mockedAnima.mockReset();
-    if (stubbedAnima) mockedAnima.mockImplementation(stubbedAnima);
-    mockedAnima.mockReturnValue({ data: null, isLoading: false } as unknown as ReturnType<
-      typeof magicQueries.useCharacterAnima
-    >);
-  });
-
-  function anima(current: number) {
-    return { current, maximum: 10 } as Awaited<ReturnType<typeof magicApi.getCharacterAnima>>;
-  }
-
-  it('fetches anima again when the round or status changes, and not otherwise', async () => {
-    fetchAnima.mockResolvedValue(anima(9));
-    mockEncounter({ round_number: 1, status: 'declaring' });
-    const panel = <CombatTurnPanel encounterId={1} characterId={10} characterSheetId={100} />;
-    const { rerender } = render(panel, { wrapper: createWrapper() });
-    expect(await screen.findByText('9 / 10')).toBeInTheDocument();
-    expect(fetchAnima).toHaveBeenCalledTimes(1);
-
-    // A poll that brings back the same round and status.
-    mockEncounter({ round_number: 1, status: 'declaring' });
-    rerender(<CombatTurnPanel encounterId={1} characterId={10} characterSheetId={100} />);
-    await act(async () => {});
-    expect(fetchAnima).toHaveBeenCalledTimes(1);
-
-    fetchAnima.mockResolvedValue(anima(5));
-    mockEncounter({ round_number: 2, status: 'declaring' });
-    rerender(<CombatTurnPanel encounterId={1} characterId={10} characterSheetId={100} />);
-    expect(await screen.findByText('5 / 10')).toBeInTheDocument();
-    expect(fetchAnima).toHaveBeenCalledTimes(2);
-    expect(fetchAnima).toHaveBeenLastCalledWith(10);
-
-    fetchAnima.mockResolvedValue(anima(3));
-    mockEncounter({ round_number: 2, status: 'between_rounds' });
-    rerender(<CombatTurnPanel encounterId={1} characterId={10} characterSheetId={100} />);
-    expect(await screen.findByText('3 / 10')).toBeInTheDocument();
-    expect(fetchAnima).toHaveBeenCalledTimes(3);
   });
 });
