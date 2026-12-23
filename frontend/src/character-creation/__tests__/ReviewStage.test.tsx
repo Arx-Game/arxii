@@ -14,7 +14,7 @@ import type { DraftDistinctionEntry } from '@/types/distinctions';
 import type { DraftMarking } from '../api';
 import { ReviewStage } from '../components/ReviewStage';
 import type { ReviewSheet } from '../reviewGroups';
-import { Stage, type SkillPointBudget } from '../types';
+import { Stage, type ApplicationComment, type SkillPointBudget } from '../types';
 import { unreachableClasses } from './components/offers/classGuard';
 import {
   createMockDraft,
@@ -669,7 +669,13 @@ describe('ReviewStage', () => {
   describe('approved testament', () => {
     it('keeps a door into the world and navigates to /game on click', async () => {
       vi.mocked(useDraftApplication).mockReturnValue({
-        data: { status: 'approved', reviewer_name: null, expires_at: null },
+        data: {
+          status: 'approved',
+          reviewer_name: null,
+          expires_at: null,
+          submission_notes: '',
+          comments: [],
+        },
       } as unknown as ReturnType<typeof useDraftApplication>);
       renderReview(mockCompleteDraft);
       const enterWorld = await screen.findByRole('button', { name: /enter the world/i });
@@ -679,9 +685,13 @@ describe('ReviewStage', () => {
   });
 
   describe('application status (#5206)', () => {
-    const withStatus = (status: string, expires_at: string | null = null) =>
+    const withStatus = (
+      status: string,
+      expires_at: string | null = null,
+      comments: ApplicationComment[] = []
+    ) =>
       vi.mocked(useDraftApplication).mockReturnValue({
-        data: { status, reviewer_name: 'Staffer', expires_at },
+        data: { status, reviewer_name: 'Staffer', expires_at, submission_notes: '', comments },
       } as unknown as ReturnType<typeof useDraftApplication>);
 
     it('titles the submitted plate with the first name and links the sheet before the application', async () => {
@@ -718,6 +728,26 @@ describe('ReviewStage', () => {
         'href',
         '/characters/create/application'
       );
+    });
+
+    // Regression for #5687: Review said the character was sent back and never why.
+    it('prints what staff asked for when revisions are requested', async () => {
+      const request = 'Say where Testchar learned to fight.';
+      withStatus('revisions_requested', null, [
+        {
+          id: 1,
+          author: 2,
+          author_name: 'Staffer',
+          text: request,
+          comment_type: 'message',
+          created_at: '2026-12-23T12:00:00Z',
+        },
+      ]);
+      renderReview(mockCompleteDraft);
+      const application = await screen.findByRole('region', { name: 'Application' });
+      expect(within(application).getByText(request)).toBeInTheDocument();
+      // The answer is written once, in the notes sent with the resubmission.
+      expect(within(application).queryByRole('textbox')).not.toBeInTheDocument();
     });
 
     it('reads approved in the same short style', async () => {

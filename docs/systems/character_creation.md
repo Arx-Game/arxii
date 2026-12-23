@@ -186,6 +186,8 @@ from world.character_creation.models import DraftApplication
 application.is_locked     # True when submitted or in_review
 application.is_terminal   # True when approved, denied, or withdrawn
 application.is_editable   # True when revisions_requested
+application.cached_comments  # the conversation, oldest first; a comment saved or deleted drops
+                             # it (`DraftApplicationComment.parent_cached_rows`, #5687)
 ```
 
 ---
@@ -953,6 +955,14 @@ key, because a staff-authored sentence cannot carry the character's name. The su
 links "Review Sheet" (the waiting sheet) and then "View Application" (the thread), and the
 revisions view puts "Review Sheet" beside Resubmit.
 
+**The conversation with staff (#5687).** Review prints the application's conversation under
+the character's name in every state the application can be in: `ApplicationThread`, the
+component the staff page uses, read only here. A player answers with the note sent on
+resubmission. "View Application" scrolls to it. `GET .../drafts/{id}/application/` serves it to
+the draft's account and nobody else; staff read it at `/staff/applications/<id>`, whose summary
+(`DraftApplicationDetailSerializer.get_draft_summary`) names the Path, the tradition and the
+gift.
+
 **Review shows the whole character (#5203).** Before submitting, the Review stage reads the
 same payload at any point in creation through `GET /api/character-creation/drafts/{id}/review/`
 (the `review` action on `CharacterDraftViewSet`, `WaitingSheetSerializer`, the draft's own
@@ -995,7 +1005,8 @@ service function:
 - `handle_submission` — confirmation to the applicant + notification to staff; called from
   `submit_draft_for_review`
 - `send_application_approved` — called from `approve_application`
-- `send_revisions_requested` — called from `request_revisions`
+- `send_revisions_requested` — called from `request_revisions`; carries the reviewer's comment
+  (#5687)
 - `send_application_denied` — called from `deny_application`
 
 `CGEmailService` extends `world.roster.email_service.EmailServiceBase` (not `RosterEmailService`

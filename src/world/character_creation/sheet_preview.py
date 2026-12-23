@@ -599,11 +599,10 @@ def _magic_picks(draft: CharacterDraft) -> MagicPicks | None:
         resolve_weighted_resonances,
     )
     from world.magic.constants import AcquisitionOrigin  # noqa: PLC0415
-    from world.magic.models import Gift, Technique  # noqa: PLC0415
+    from world.magic.models import Technique  # noqa: PLC0415
 
     data = draft.draft_data
-    gift_id = data.get("selected_gift_id")
-    gift = Gift.objects.filter(pk=gift_id).first() if gift_id else None
+    gift = draft.selected_gift
     if gift is None or draft.selected_tradition is None:
         return None
 

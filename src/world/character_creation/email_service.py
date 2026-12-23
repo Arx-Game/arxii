@@ -110,7 +110,8 @@ class CGEmailService(EmailServiceBase):
         )
 
     @classmethod
-    def send_revisions_requested(cls, application: DraftApplication) -> bool:
+    def send_revisions_requested(cls, application: DraftApplication, *, comment: str) -> bool:
+        """Tell the applicant their character was sent back, in the reviewer's words."""
         email = cls._applicant_email(application)
         if not email:
             return False
@@ -118,9 +119,9 @@ class CGEmailService(EmailServiceBase):
         return cls._send_email(
             subject=f"Revisions requested: {character_name}",
             message=(
-                f"A reviewer requested revisions to your application for "
-                f"{character_name}. See their comments and resubmit at "
-                "/characters/create/application."
+                f"A reviewer requested revisions to your application for {character_name}:\n\n"
+                f"{comment}\n\n"
+                "Make your changes and resubmit at /characters/create/application."
             ),
             recipient_list=[email],
         )

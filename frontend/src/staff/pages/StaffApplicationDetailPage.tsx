@@ -64,6 +64,9 @@ export function StaffApplicationDetailPage() {
           {summary.family && <InfoRow label="Family" value={summary.family} />}
           {summary.gender && <InfoRow label="Gender" value={summary.gender} />}
           {summary.age && <InfoRow label="Age" value={String(summary.age)} />}
+          {summary.path && <InfoRow label="Path" value={summary.path} />}
+          {summary.tradition && <InfoRow label="Tradition" value={summary.tradition} />}
+          {summary.gift && <InfoRow label="Gift" value={summary.gift} />}
           {summary.description && (
             <div>
               <p className="font-medium text-muted-foreground">Description</p>
@@ -158,9 +161,10 @@ export function StaffApplicationDetailPage() {
       {/* Conversation thread */}
       <ApplicationThread
         application={application}
-        onAddComment={(text) => addComment.mutate({ id: application.id, text })}
+        onAddComment={
+          isTerminal ? undefined : (text) => addComment.mutate({ id: application.id, text })
+        }
         isAddingComment={addComment.isPending}
-        readOnly={isTerminal}
       />
     </div>
   );

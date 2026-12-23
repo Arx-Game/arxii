@@ -27,10 +27,10 @@ import { useTables } from '@/tables/queries';
 import type { GMTable } from '@/tables/types';
 import { useDraftDistinctions } from '@/hooks/useDistinctions';
 import type { DraftDistinctionEntry } from '@/types/distinctions';
-import { ExternalLink } from 'lucide-react';
 import { visibilityWord } from '@/quirks/components/sheet/words';
 import { ENTRY_LABELS, type EntryKind } from '@/quirks/labels';
 import { ChapterLeaf, Marginalia, Note, NightPlate } from '../folio';
+import { ApplicationThread } from './ApplicationThread';
 import { FinalizeForTableDialog } from './FinalizeForTableDialog';
 import { MARKINGS_QUERY_KEY } from './MarkingsEditor';
 import { listDraftMarkings } from '../api';
@@ -95,6 +95,27 @@ function keyedPersonalRows(rows: PersonalRow[]): { key: string; row: PersonalRow
 
 /** The waiting sheet (#5206): the submitted character's sheet, read while staff review it. */
 const WAITING_SHEET_PATH = '/characters/create/sheet';
+
+/** Where this page prints what staff and the player wrote to each other (#5687). */
+const APPLICATION_ID = 'application';
+
+function scrollToSection(id: string) {
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  document.getElementById(id)?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth' });
+}
+
+/** "View Application": this page, at the conversation. */
+function ViewApplicationLink() {
+  return (
+    <Link
+      className="quiet-link"
+      to="/characters/create/application"
+      onClick={() => scrollToSection(APPLICATION_ID)}
+    >
+      View Application
+    </Link>
+  );
+}
 
 interface ReviewStageProps {
   draft: CharacterDraft;
@@ -297,6 +318,15 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
             .join(' · ')}
         </p>
 
+        {application.data && (
+          <section className="review-group" id={APPLICATION_ID} aria-label="Application">
+            <div className="record-frame">
+              <h2>Application</h2>
+              <ApplicationThread application={application.data} />
+            </div>
+          </section>
+        )}
+
         {groups.map((group) => (
           <section
             className="review-group"
@@ -407,9 +437,7 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
             <p className="ledger-line">
               {getBannerMessage(appStatus, plateName, application.data!.expires_at)}
             </p>
-            <Link className="quiet-link" to="/characters/create/application">
-              View Application
-            </Link>
+            <ViewApplicationLink />
             <RevisionsActions
               resubmitComment={resubmitComment}
               onCommentChange={setResubmitComment}
@@ -426,9 +454,7 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
             <p className="ledger-line">
               {getBannerMessage(appStatus, plateName, application.data!.expires_at)}
             </p>
-            <Link className="quiet-link" to="/characters/create/application">
-              View Application
-            </Link>
+            <ViewApplicationLink />
             <button type="button" className="btn" onClick={() => navigate('/game')}>
               {copy?.review_approved_enter_world ?? 'Enter the World'}
             </button>
@@ -439,7 +465,7 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
             <p className="ledger-line">
               {getBannerMessage(appStatus, plateName, application.data!.expires_at)}
             </p>
-            <TerminalActions />
+            <ViewApplicationLink />
           </>
         )}
         {(submitDraft.isError ||
@@ -459,21 +485,14 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
           imprint
           quiet={{
             label: 'Review it again',
-            onClick: () => {
-              const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-              document
-                .getElementById(`chapter-${Stage.REVIEW}`)
-                ?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth' });
-            },
+            onClick: () => scrollToSection(`chapter-${Stage.REVIEW}`),
           }}
         >
           <div className="plate-links">
             <Link className="quiet-link" to={WAITING_SHEET_PATH}>
               Review Sheet
             </Link>
-            <Link className="quiet-link" to="/characters/create/application">
-              View Application
-            </Link>
+            <ViewApplicationLink />
           </div>
           <SubmittedActions
             appStatus={appStatus as 'submitted' | 'in_review'}
@@ -730,22 +749,5 @@ function RevisionsActions({
         </button>
       </div>
     </>
-  );
-}
-
-// =============================================================================
-// State 4: Denied / Withdrawn - Read-only, link to thread
-// =============================================================================
-
-function TerminalActions() {
-  return (
-    <div className="flex flex-wrap gap-4">
-      <Button variant="outline" size="lg" asChild>
-        <Link to="/characters/create/application">
-          <ExternalLink className="mr-2 h-4 w-4" />
-          View Application
-        </Link>
-      </Button>
-    </div>
   );
 }

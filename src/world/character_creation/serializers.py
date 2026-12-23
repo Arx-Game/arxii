@@ -3441,8 +3441,12 @@ class DraftApplicationDetailSerializer(DraftApplicationSerializer):
                 "family": None,
                 "gender": None,
                 "age": None,
+                "path": None,
+                "tradition": None,
+                "gift": None,
                 "stage_completion": {},
             }
+        gift = draft.selected_gift
         return {
             "id": draft.id,
             "first_name": draft.draft_data.get("first_name", ""),
@@ -3458,6 +3462,9 @@ class DraftApplicationDetailSerializer(DraftApplicationSerializer):
             "family": draft.family.name if draft.family else None,
             "gender": draft.selected_gender.display_name if draft.selected_gender else None,
             "age": draft.age,
+            "path": draft.selected_path.name if draft.selected_path else None,
+            "tradition": draft.selected_tradition.name if draft.selected_tradition else None,
+            "gift": gift.name if gift else None,
             "stage_completion": draft.get_stage_completion(),
         }
 

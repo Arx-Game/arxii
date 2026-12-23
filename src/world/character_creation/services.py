@@ -3486,7 +3486,7 @@ def request_revisions(
     from world.character_creation.email_service import CGEmailService  # noqa: PLC0415
 
     try:
-        CGEmailService.send_revisions_requested(application)
+        CGEmailService.send_revisions_requested(application, comment=comment)
     except Exception:
         logger.exception(
             "Failed to send CG revisions-requested email for application %s", application.pk

@@ -8,9 +8,9 @@ import type { ApplicationComment, DraftApplicationDetail } from '../types';
 
 interface ApplicationThreadProps {
   application: DraftApplicationDetail;
-  onAddComment: (text: string) => void;
+  /** Sends a new comment; without it the conversation is read only. */
+  onAddComment?: (text: string) => void;
   isAddingComment?: boolean;
-  readOnly?: boolean;
 }
 
 function StatusChangeEntry({ comment }: { comment: ApplicationComment }) {
@@ -46,12 +46,11 @@ export function ApplicationThread({
   application,
   onAddComment,
   isAddingComment = false,
-  readOnly = false,
 }: ApplicationThreadProps) {
   const [commentText, setCommentText] = useState('');
 
   const handleSubmit = () => {
-    if (!commentText.trim()) return;
+    if (!onAddComment || !commentText.trim()) return;
     onAddComment(commentText);
     setCommentText('');
   };
@@ -75,7 +74,7 @@ export function ApplicationThread({
         )
       )}
 
-      {!readOnly && (
+      {onAddComment && (
         <div className="flex gap-2">
           <Textarea
             value={commentText}

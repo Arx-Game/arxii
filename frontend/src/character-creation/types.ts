@@ -1476,6 +1476,9 @@ export interface DraftSummary {
   family: string | null;
   gender: string | null;
   age: number | null;
+  path: string | null;
+  tradition: string | null;
+  gift: string | null;
   stage_completion: Record<number, boolean>;
 }
 

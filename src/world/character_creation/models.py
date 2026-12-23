@@ -26,7 +26,7 @@ from rest_framework import serializers
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
-from evennia_extensions.cached_property import PrunedCachedProperty
+from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
 from evennia_extensions.mixins import CachedPropertiesMixin, RelatedCacheClearingMixin
 from world.character_creation.constants import (
     AGE_MAX,
@@ -104,6 +104,7 @@ if TYPE_CHECKING:
 
     from world.character_creation.questionnaire import BundledDistinction, DerivedAnchor
     from world.forms.models import HeightBand
+    from world.magic.models import Gift
     from world.skills.models import SkillPointBudget
     from world.societies.houses.models import HouseTemplate
     from world.species.models import Species
@@ -2085,6 +2086,15 @@ class CharacterDraft(SharedMemoryModel):
         ]
 
     @property
+    def selected_gift(self) -> Gift | None:
+        """The gift picked on the Gift stage, which ``draft_data`` keeps by id; None with no
+        pick, or when the row is gone from the catalog."""
+        from world.magic.models import Gift  # noqa: PLC0415
+
+        gift_id = self.draft_data.get("selected_gift_id")
+        return Gift.objects.filter(pk=gift_id).first() if gift_id else None
+
+    @property
     def magic_training_pool(self) -> MagicTrainingPool:
         """The Magic-skill points this draft spends, with the Tradition's fit bonuses.
 
@@ -2095,7 +2105,7 @@ class CharacterDraft(SharedMemoryModel):
         from world.character_creation.resonance_weights import (  # noqa: PLC0415
             draft_lead_resonance_id,
         )
-        from world.magic.models import Gift, Resonance  # noqa: PLC0415
+        from world.magic.models import Resonance  # noqa: PLC0415
         from world.magic.services.teaching_fit import (  # noqa: PLC0415
             get_teaching_config,
             teaching_fit,
@@ -2109,9 +2119,8 @@ class CharacterDraft(SharedMemoryModel):
             key=lambda source: (-source.points, source.name),
         )
         base = sum(source.points for source in sources)
-        gift_id = self.draft_data.get("selected_gift_id")
         resonance_id = draft_lead_resonance_id(self.draft_data)
-        gift = Gift.objects.filter(pk=gift_id).first() if gift_id else None
+        gift = self.selected_gift
         resonance = (
             Resonance.objects.select_related("affinity").filter(pk=resonance_id).first()
             if resonance_id
@@ -2906,22 +2915,17 @@ class DraftApplication(SharedMemoryModel):
         """Draft is editable when revisions are requested."""
         return self.status == ApplicationStatus.REVISIONS_REQUESTED
 
-    @cached_property
-    def cached_comments(self) -> list:
-        """
-        Get comments with prefetch support.
-
-        This cached_property serves as the target for Prefetch(..., to_attr=).
-        When prefetched, Django populates this directly. When accessed without
-        prefetch, falls back to a fresh query with author select_related.
-
-        To invalidate: del instance.cached_comments
-        """
+    @PrunedCachedProperty
+    def cached_comments(self) -> list[DraftApplicationComment]:
+        """The conversation, oldest first. The staff view fills it with a Prefetch; a comment
+        saved or deleted drops it (``DraftApplicationComment.parent_cached_rows``, #5687)."""
         return list(self.comments.select_related("author"))
 
 
-class DraftApplicationComment(SharedMemoryModel):
+class DraftApplicationComment(PopsParentRowsMixin, SharedMemoryModel):
     """A comment or status change event in an application's conversation thread."""
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("application", "cached_comments")]
 
     application = models.ForeignKey(
         DraftApplication,

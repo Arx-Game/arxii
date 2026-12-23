@@ -385,6 +385,9 @@ character-creation/
     │                        #   "Draft expires on <date>." when set). The submitted plate's
     │                        #   links are "Review Sheet" (the waiting sheet) then "View
     │                        #   Application"; revisions put "Review Sheet" beside Resubmit.
+    │                        #   Under the name, `ApplicationThread` (read only here) prints
+    │                        #   what staff and the player wrote to each other, in every
+    │                        #   application state (#5687); "View Application" scrolls to it.
     │                        #   The `review_banner_submitted` copy key is no longer read.
     │                        #   In the Final Touches group it lists the draft's likes,
     │                        #   struggles and goals read-only (#5381): each entry's name,
