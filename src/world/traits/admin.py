@@ -13,7 +13,7 @@ from django.http import HttpRequest
 
 from world.admin_utils import OneRowPerFormSet, describe_reverse_relations
 from world.checks.constants import SUCCESS_TIER_MIN_LEVEL
-from world.skills.admin_shared import ensure_skill_target_or_warn
+from world.skills.admin_shared import name_before_save, update_skill_target
 from world.skills.models import Skill
 from world.traits.models import (
     CharacterTraitValue,
@@ -84,7 +84,7 @@ class TraitAdmin(admin.ModelAdmin):
         """Save; a skill-type trait gets the modifier target its bonuses land on (#4820)."""
         super().save_model(request, obj, form, change)
         if obj.trait_type == TraitType.SKILL:
-            ensure_skill_target_or_warn(request, obj)
+            update_skill_target(request, obj, old_name=name_before_save(form))
 
     @admin.display(description="Connections")
     def get_connections(self, obj):

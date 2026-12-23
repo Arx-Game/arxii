@@ -29,6 +29,14 @@ Django deepcopies class-level test data per test, and Evennia objects (ObjectDB 
 
 **Fix:** create Evennia fixtures in `setUp`, not `setUpTestData`. If the class does use `setUpTestData`, call `evennia.utils.idmapper.models.flush_cache()` at its top.
 
+## A mock from another test is still in place (`InvalidSpecError`)
+
+**Symptom:** `InvalidSpecError: Cannot autospec attr '...' as it has already been mocked out`, in some CI runs only. The same commit passes in another run, because CI splits the tests into shards by recorded times and the groups change.
+
+A module that does `from world.checks.services import perform_check_with_modifiers` copies the function when it is first imported. Production code imports many such modules inside functions. If the first import happens while a test has `world.checks.services.perform_check_with_modifiers` patched, the copy is the mock, and it stays for the rest of the process.
+
+**Fix:** import the module at the top of the test file that patches it, and use `patch.object(module, "name", ...)`. Test discovery then loads it before any test runs.
+
 ## `EvenniaTest` breaks in this repo
 
 **Symptom:** `TypeError: ServerSession.at_login() missing ... 'account'` in `setUp`.

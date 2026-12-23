@@ -7,10 +7,6 @@ left as it is.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-
-from django.db import models
-
 from world.character_creation.models import Beginnings
 from world.checks.constants import ModifierLane
 from world.checks.modifier_models import ModifierLevelBaseline
@@ -32,7 +28,7 @@ from world.magic.models import (
 from world.magic.models.soulfray import AnimaRitualBudgetAward
 from world.mechanics.models import PropertyCategory
 from world.npc_services.models import TrainOfferDetails
-from world.seeds.default_rows.building import CRITICAL, PARTIAL, SUCCESS
+from world.seeds.default_rows.building import CRITICAL, PARTIAL, SUCCESS, change_values
 from world.seeds.default_rows.condition_building import category
 from world.seeds.default_rows.facts import Facts
 from world.seeds.default_rows.named_rows import CONDITION_EFFECT, LEFTOVER_CONDITION_EFFECT
@@ -48,28 +44,6 @@ from world.seeds.modifier_values import ANIMA_POOL_BY_LEVEL
 from world.species.models import Species
 from world.worship.constants import FavorAwardKind
 from world.worship.models import FavorOutcomeAward
-
-
-def _change(
-    group: str,
-    model: type[models.Model],
-    lookup: Mapping[str, object],
-    subject: str,
-    changes: Mapping[str, tuple[object, object]],
-) -> list[ChangeSpec]:
-    """One change for each column of ``changes``, which gives its old value and its new one."""
-    return [
-        ChangeSpec(
-            group=group,
-            label=f"{subject}: {column_name(model, column)}",
-            model=model,
-            lookup=lookup,
-            old={column: old},
-            new={column: new},
-        )
-        for column, (old, new) in changes.items()
-    ]
-
 
 #: The color each resonance was made with, and the color it takes.
 _LEFTOVER_COLOR = "#8C8C8C"
@@ -144,7 +118,7 @@ _CHARGE_STEPS = (
 def _magic_values(facts: Facts) -> list[DefaultSpec]:
     specs: list[DefaultSpec] = []
     for name, color in _COLORS:
-        specs += _change(
+        specs += change_values(
             "Resonance colors",
             Resonance,
             {"name": name},
@@ -152,7 +126,7 @@ def _magic_values(facts: Facts) -> list[DefaultSpec]:
             {"color_hex": (_LEFTOVER_COLOR, color)},
         )
     for rank, values in _STRENGTHS.items():
-        specs += _change(
+        specs += change_values(
             "Kindled strengths",
             KindledStrengthTier,
             {"rank": rank},
@@ -160,13 +134,13 @@ def _magic_values(facts: Facts) -> list[DefaultSpec]:
             {column: (0, value) for column, value in values.items()},
         )
     for name, changes in _AFFINITY_NUMBERS.items():
-        specs += _change("Affinity numbers", Affinity, {"name": name}, name, changes)
+        specs += change_values("Affinity numbers", Affinity, {"name": name}, name, changes)
     for name in ("Elf", "Vampire"):
-        specs += _change(
+        specs += change_values(
             "Eternal youth", Species, {"name": name}, name, {"eternal_youth": (False, True)}
         )
     for lesson in facts.academy_lessons:
-        specs += _change(
+        specs += change_values(
             "Academy lessons",
             TrainOfferDetails,
             {"pk": lesson.pk},
@@ -209,7 +183,7 @@ def _charge_steps() -> list[DefaultSpec]:
                 )
             )
         if share:
-            specs += _change(
+            specs += change_values(
                 group,
                 ResonanceChargeStep,
                 lookup,
@@ -224,7 +198,9 @@ def _layered_species() -> list[DefaultSpec]:
     group = "Layered species"
     dhampir = {"name": "Dhampir"}
     return [
-        *_change(group, Species, {"name": "Vampire"}, "Vampire", {"is_layered": (False, True)}),
+        *change_values(
+            group, Species, {"name": "Vampire"}, "Vampire", {"is_layered": (False, True)}
+        ),
         # Together, because only a layered species may be born into its layer.
         ChangeSpec(
             group=group,
@@ -292,7 +268,7 @@ def _factory_leftovers() -> list[DefaultSpec]:
     ]
     for name in (_TETHER_STRAIN, *_CORRUPTED):
         for order in range(1, 6):
-            specs += _change(
+            specs += change_values(
                 _LEFTOVERS,
                 ConditionStage,
                 {"condition__name": name, "stage_order": order},
@@ -300,14 +276,14 @@ def _factory_leftovers() -> list[DefaultSpec]:
                 {"rounds_to_next": (_LEFTOVER_ROUNDS, None)},
             )
     for name in _OATHBOUND:
-        specs += _change(
+        specs += change_values(
             _LEFTOVERS,
             ConditionTemplate,
             {"name": name},
             name,
             {"is_negative": (True, False)},
         )
-    specs += _change(
+    specs += change_values(
         _LEFTOVERS,
         PropertyCategory,
         {"name": CONDITION_EFFECT},
@@ -335,7 +311,7 @@ def _anima_pools() -> list[DefaultSpec]:
     specs: list[DefaultSpec] = []
     for level, pool in ANIMA_POOL_BY_LEVEL:
         if pool != 100 * level:
-            specs += _change(
+            specs += change_values(
                 "Anima pools",
                 ModifierLevelBaseline,
                 {"lane": lane, "level": level},
@@ -352,14 +328,14 @@ def _anima_percentages() -> list[DefaultSpec]:
     group = "Anima ritual percentages"
     specs: list[DefaultSpec] = []
     for tier, old, new in ((CRITICAL, 10, 100), (SUCCESS, 6, 50), (PARTIAL, 3, 25)):
-        specs += _change(
+        specs += change_values(
             group,
             AnimaRitualBudgetAward,
             {"outcome_tier__name": tier},
             f"Ritual on {tier}",
             {"budget": (old, new)},
         )
-    specs += _change(
+    specs += change_values(
         group,
         SoulfrayConfig,
         {"pk": 1},
@@ -367,7 +343,7 @@ def _anima_percentages() -> list[DefaultSpec]:
         {"ritual_severity_cost_per_point": (1, 8)},
     )
     for tier, old, new in ((SUCCESS, 5, 40), (PARTIAL, 3, 25)):
-        specs += _change(
+        specs += change_values(
             group,
             FavorOutcomeAward,
             {"config__pk": 1, "kind": FavorAwardKind.CHOSEN_ANIMA, "outcome_tier__name": tier},

@@ -1051,7 +1051,9 @@ that grows the pool and eases Academy courses.
 **Training points.** The stance's granted distinction carries a `DistinctionEffect` on the
 `magic_training_points` `ModifierTarget` (category `character_creation`, seeded by
 `wire_magic_training_points_target`). `CharacterDraft.magic_training_pool` sums those effects with the
-fit bonuses below. `SchoolingLine.magic_skill_floor` and its check constraint were removed by
+fit bonuses below. In production the default-rows button makes that effect (Tradition Training, 20
+points for each rank), the three schooling lines and the three state lines (group "Tradition
+training", #5669). `SchoolingLine.magic_skill_floor` and its check constraint were removed by
 `0299_remove_schoolingline_magic_skill_floor` with no carry: production held no schooling lines
 (dump arxii-20261025T033001Z, 0 rows), so the data disposition is "empty in production" (ADR-0237). The set of skills is
 still every skill in `magic_category_skills()`, narrowed since #5326 to the affinity skills the draft's own
@@ -1070,7 +1072,8 @@ Tradition teaches (see "Which Traditions teach which skills").
 | `get_teaching_config()` | same file | Lazily creates and returns the `TraditionTeachingConfig` singleton |
 
 Character creation and the Academy both go through `teaching_fit`, so the two places cannot
-disagree. The fit gives bonuses and ease and says who a Tradition suits. It never decides who may teach
+disagree. The default-rows button sets the affinities and Gifts each Tradition favors (group
+"Tradition fit", #5669). The fit gives bonuses and ease and says who a Tradition suits. It never decides who may teach
 a skill: that is the teacher rule in "Which Traditions teach which skills" below, which reads
 `Tradition.taught_skills` and never `favored_affinities`.
 
@@ -7705,7 +7708,7 @@ content lives in the lore repo, never as arxii seed data:**
   is deliberately never an auto-detect threshold).
 - Non-zero `TechniqueStyle.cast_concealment` values per style. Every style defaults to 0
   (overt) until authored otherwise, so no existing style behavior changes until content
-  chooses to make one subtle.
+  chooses to make one subtle. The default-rows button sets Susurration to 2 (#5669).
 
 ---
 

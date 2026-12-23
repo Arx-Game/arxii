@@ -1314,7 +1314,10 @@ summary with a link to its own page.
   perk; a condition or damage rider is an added effect (a perk kind would carry six columns
   only one kind reads, ADR-4581-A).
 - The five `CovenantRole` switches (`grants_insight`, `reveals_weakness`, `prepares_ground`,
-  `calls_out_windups`, `enhances_assessment`) stay code-owned riders and are untouched.
+  `calls_out_windups`, `enhances_assessment`) stay code-owned riders and are untouched. In
+  production the default-rows button ticks `reveals_weakness` and `enhances_assessment` on the
+  Sage, and makes the `front-line-vow` role, seven vows' specialties and the listed perk
+  changes (#5669).
 - Consent folding in `world/magic/services/targeting.py` is untouched, and it still reads only the caster's own
   technique and thread perk rows (signature rows before #4458). A vow row's behavior-altering condition is no longer refused at authoring (#5347,
   ADR-5347-C); it is applied and held for the patient after the cast (`world/conditions/consent.py`).
@@ -1347,7 +1350,8 @@ under Combat Seams).
   `min_thread_level` (any thread level, no longer 10, 20 or 30), plus `name` (unique across the
   whole catalog), `description`, `value` (default 4, a placeholder point score until the
   simulator sets it). Valid on anchor roles and sub-roles. The table was the pick table renamed
-  in place, so every primary key survived.
+  in place, so every primary key survived. The default-rows button makes twenty-one picks under
+  PLACEHOLDER names (group "Vow picks", #5669); a pick costs 4 points, or 2 with its limit.
 - **`ThreadPerkLimit`** (`world.magic.models.perks`, natural key `(perk, kind)`) is the former
   `VowFocusPickLimit`: `kind` (`FocusPickLimitKind`: `SELF`/`TARGET`/`SETTING`/`TIMING`/
   `EXPOSURE`/`COST`), `frequency_tenths` (1 to 10, default 10), `reduction` (default 0),
@@ -1388,7 +1392,9 @@ under Combat Seams).
   the style in character creation from the styles her Tradition teaches
   (`CharacterDraft.selected_combat_style`, see `character_creation.md`), and
   `CombatStyle.clean()` refuses a skill a magic skill picker (Path, Gift, technique or
-  magical activity) already adds.
+  magical activity) already adds. In production the default-rows button sets the gear, hit
+  stat, armor share, Traditions and vows of the twelve styles (group "Fighting style
+  settings", #5669). It finds a style by its skill, so a style staff have named is still found.
 
 ### Price and perk rules (`world.covenants.focus_picks`, `world.magic.services.perks`)
 

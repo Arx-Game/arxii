@@ -8168,7 +8168,7 @@ Unified modifier system — categories, types, sources, and per-character modifi
     condition's build rate, penalty and fade rate targets; the Condition template list's
     "Create card levers" action). Create only, credited to the operator. Required content row
     `lever-rows` lists the missing rows (mechanics.md, "Lever rows created for staff")
-  - `world/seeds/default_rows/` (#5607, #5609, #5640, #5660, #5662) — `default_specs() -> tuple[DefaultSpec, ...]`
+  - `world/seeds/default_rows/` (#5607, #5609, #5640, #5660, #5662, #5669) — `default_specs() -> tuple[DefaultSpec, ...]`
     (every listed write, in the order a press makes them), `missing_default_rows() ->
     list[MissingDefaultRow]` and `create_missing_default_rows(groups, *, written_by=None) ->
     DefaultRowsCreated`, which does the writes of the groups staff ticked. `DEFAULT_ROWS` is the part
@@ -8180,9 +8180,13 @@ Unified modifier system — categories, types, sources, and per-character modifi
     from its listed old one. The rows are in `first_rows`, `magic_rows`, `named_rows`,
     `condition_rows`, `play_rows`, `pressure_rows` (surges, Berserk's compulsion, unsettled auras,
     the settling and retuning rites, #5660), `people_rows` (sunlight and blood hunger, the Lycan's
-    moon, the check that resists an NPC's social action, #5662) and `system_rows` (covenant levels,
+    moon, the check that resists an NPC's social action, #5662), `system_rows` (covenant levels,
     honored deeds, standoffs, conjured walls, companion defeat, sizing up a foe, level in magic,
-    #5662). The changed values are in `corrections` (the layered species too, #5662), and the
+    #5662), `vow_rows` (the front-line vow, vow specialties, perks and picks, #5669), `style_rows`
+    (fighting styles, what each Tradition favors, training, unseen casting, #5669) and
+    `setting_rows` (relationship tiers, claws and fangs, tools, creation wording, harmful
+    conditions, starting areas, Ceremony Rites, stored levels, two card effects, renamed skills,
+    #5669). The changed values are in `corrections` (the layered species too, #5662), and the
     sentence the page shows beside a group that changes play is in `notes.GROUP_NOTES`. `reader.py` works out what is
     missing and `writer.py` does it in one transaction, validated, credited to the operator and
     logged. **Each write is done once**: `DefaultRowRecord` (`world/seeds/models.py`: `key`, the
@@ -8197,6 +8201,9 @@ Unified modifier system — categories, types, sources, and per-character modifi
     (`ModifierTarget.target_aspect`) a card's `+N <aspect>` lands on, created if missing; called by
     `AspectAdmin.save_model` and `world/seeds/levers.py:ensure_aspect_targets`; read by the check
     seam's ASPECT block (checks.md, "The aspect lever")
+  - `rename_skill_target(skill, old_name) -> ModifierTarget | None` (#5669): gives a renamed
+    skill's bonus row the new name, unless staff named the row or another row has the name. The
+    Skill, Trait and Combat style admins call it through `skills.admin_shared`
   - `ensure_skill_target(trait) -> ModifierTarget | None` (#4820) — the stat-category target a
     skill's bonuses land on, created if missing; called by `SkillAdmin.save_model` and the
     Distinction Builder's paste at create time
@@ -11648,7 +11655,7 @@ lightly-structured freeform RP. Full doc: `docs/systems/worship.md`; model decis
   `overview` / `worship` / `sites` / `prayers` / `visions` / `relics` / `codex`); web
   `frontend/src/pantheon/` at `/staff/pantheon`. CG: `CharacterDraft.public_worship`/
   `secret_worship` → `_create_worship_declaration` at finalization. Seeds: `worship` cluster
-  (Rites skill + 4 specs, Ceremony Rites CheckType, Devotion aspect for Path of the Chosen,
+  (Rites skill + 4 specs, Ceremony Rites CheckType in the Faith category, Devotion aspect for Path of the Chosen,
   achievements, PLACEHOLDER beings); `secret-investigation` consent category in the consent seed.
 - **Ceremony models** (`world/ceremonies`): `CeremonyType`
   (Funeral/Blessing/Sermon/Seance/Wedding/Conversion/Coronation/Rite rows — seeded via the
@@ -12142,7 +12149,8 @@ history, one pooled depth, a tier claimed per side by capstone journal entry and
   PLACEHOLDER `RelationshipType` rows in five families (Heart 5, Company 4, Contest 4,
   Blood and oath 6, Teaching 4; Kin is WARM) with the five asymmetric counterpart pairs
   (Beloved↔Admirer, Ward↔Guardian, Liege↔Vassal, Mentor↔Student, Patron↔Protege), the four
-  `RelationshipTier` rungs at 25/100/500/2000, the growth-config singleton, and the starter
+  `RelationshipTier` rungs at 25/100/500/2000 (in production the default-rows button makes them
+  under PLACEHOLDER names, #5669), the growth-config singleton, and the starter
   `ReactionEmoji` rows (👍 neutral, ❤️ +1, 😠 −1)
 - **Player surface:** both surfaces converge on `actions/definitions/relationships.py`
   (`declare_label`, `shift_label`, `end_label`, `advance_label_awareness`,

@@ -15,7 +15,7 @@ Vitals (#2287 ghost containers), Events/Scenes (optional chassis)
   favor), `WorshipDeclaration` (CG public + secret worship; secret mints a Secret;
   `public_is_sincere` heart-vs-lip-service flag, #2361).
   Rites skill + 4 tradition specializations (PLACEHOLDER names), Ceremony Rites
-  CheckType with the Devotion aspect (Path of the Chosen's edge), God's Favorite
+  CheckType (a Faith check since #5669) with the Devotion aspect (Path of the Chosen's edge), God's Favorite
   Princess/Prince/Chosen achievements (top-devotion reach/tie per being).
 - **Ceremonies (#2289):** framework (`CeremonyType` rows: Funeral full handler,
   Blessing/Sermon renown-only, Seance third ghost-window handler #2393, Wedding
