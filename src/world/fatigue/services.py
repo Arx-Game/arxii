@@ -49,7 +49,7 @@ from world.mechanics.levers import lever_targets, lever_totals, scale_by_percent
 from world.scenes.level_services import level_for_character_scene
 from world.traits.constants import PrimaryStat, whole_stat_points
 from world.traits.services import ensure_stat_trait
-from world.vitals.health import move_health
+from world.vitals.health import take_damage
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -671,8 +671,8 @@ def _ensure_exhaustion_damage_type() -> DamageType:
 def apply_exhaustion_damage(character_sheet: CharacterSheet, amount: int) -> None:
     """Apply fatigue-collapse strain as actual health damage.
 
-    Mirrors mechanics._deal_damage: decrement health, persist, then run the
-    survivability pipeline (which may apply Unconscious/Bleeding-Out per the
+    Mirrors mechanics._deal_damage: ``take_damage`` (anima may block the lethal part,
+    #5664), then the survivability pipeline (which may apply Unconscious/Bleeding-Out per the
     consequence pools — the acute exhaustion outcome). No-ops for non-positive
     strain or a sheet without a CharacterVitals row.
     """
@@ -686,12 +686,13 @@ def apply_exhaustion_damage(character_sheet: CharacterSheet, amount: int) -> Non
     except (AttributeError, ObjectDoesNotExist):
         return
 
-    amount = -move_health(vitals, "damage", amount)
+    taken = take_damage(vitals, amount)
 
     process_damage_consequences(
         character_sheet=character_sheet,
-        damage_dealt=amount,
+        damage_dealt=taken.dealt,
         damage_type=_ensure_exhaustion_damage_type(),
+        spare_death=taken.got_through <= 0,
     )
 
 

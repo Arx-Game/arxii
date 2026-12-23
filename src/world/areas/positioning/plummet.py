@@ -34,7 +34,7 @@ from world.areas.positioning.constants import (
     FALL_DAMAGE_TYPE_NAME,
     FALL_TRIGGER_NAME,
 )
-from world.vitals.health import move_health
+from world.vitals.health import take_damage
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -227,11 +227,12 @@ def _apply_fall_impact(target: ObjectDB, instance: ConditionInstance) -> int:  #
     sheet = target.character_sheet
     damage = instance.severity * settings.FALL_IMPACT_PER_LEVEL
     fall_type = DamageType.objects.filter(name=FALL_DAMAGE_TYPE_NAME).first()
+    spare_death = False
 
-    # Write the health change BEFORE running the survivability pipeline — the
-    # same order as _apply_round_tick_damage / combat's _apply_damage:
-    # process_damage_consequences resolves wound/death/knockout tiers but does
-    # NOT itself debit health. No-op for targets without vitals.
+    # Write the health change (``take_damage``, which rolls anima against a lethal fall)
+    # BEFORE running the survivability pipeline: process_damage_consequences resolves
+    # wound/death/knockout tiers but does NOT itself debit health. No-op for targets without
+    # vitals.
     if sheet is not None and damage > 0:
         try:
             vitals = sheet.vitals
@@ -243,9 +244,11 @@ def _apply_fall_impact(target: ObjectDB, instance: ConditionInstance) -> int:  #
             damage = mitigate_flat_damage(
                 damage, sheet, damage_type=resolved_damage_type(fall_type)
             )
-            damage = -move_health(vitals, "damage", damage)
+            taken = take_damage(vitals, damage)
+            damage = taken.dealt
+            spare_death = taken.got_through <= 0
 
-    process_damage_consequences(sheet, damage, fall_type)
+    process_damage_consequences(sheet, damage, fall_type, spare_death=spare_death)
     end_plummet(target, caught=False)
     return damage
 

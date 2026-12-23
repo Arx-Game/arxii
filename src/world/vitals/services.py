@@ -50,7 +50,7 @@ from world.vitals.constants import (
     CharacterLifeState,
 )
 from world.vitals.exceptions import DeathCheckNotAuthored
-from world.vitals.health import move_health
+from world.vitals.health import move_health, take_damage
 from world.vitals.types import DamageConsequenceResult, WakeResult
 
 if TYPE_CHECKING:
@@ -2424,8 +2424,8 @@ def _apply_round_tick_damage(
 ) -> None:
     """Apply acute DoT damage from a RoundTickResult to the target's health.
 
-    Mirrors mechanics._deal_damage: decrement health, then run the survivability
-    pipeline (acute tier — may wound/knockout/kill, which is correct for in-round
+    Mirrors mechanics._deal_damage: ``take_damage`` once on the tick's total, then run the
+    survivability pipeline (acute tier — may wound/knockout/kill, which is correct for in-round
     poison). The body of an active CombatOpponent is checked first and takes the damage
     through the opponent path even when it also has a sheet with vitals, because an
     opponent's hits and defeat read ``CombatOpponent.health`` (#4572). Any other target
@@ -2452,41 +2452,40 @@ def _apply_round_tick_damage(
 
     round_ctx = get_active_round_context(sheet)
 
-    # A tick is one hit however many damage types it carries (#5436): each entry lowers
-    # health, then the tick's total is judged once against the major-wound threshold. The
-    # largest entry's type routes the wound and death pools.
+    # A tick is one hit however many damage types it carries (#5436): each entry is reduced
+    # on its own, then the total lowers health in one blow (one anima roll, #5664) and is
+    # judged once against the major-wound threshold. The largest entry's type routes the
+    # wound and death pools.
     landed: list[tuple[DamageType, int]] = []
     for damage_type, amount in result.damage_dealt:
         if amount <= 0:
             continue
-        effective = _apply_tick_entry_to_sheet(
-            target, sheet, vitals, round_ctx, damage_type, amount
-        )
+        effective = _apply_tick_entry_to_sheet(target, sheet, round_ctx, damage_type, amount)
         if effective > 0:
             landed.append((damage_type, effective))
     if not landed:
         return
+    taken = take_damage(vitals, sum(effective for _type, effective in landed))
     process_damage_consequences(
         character_sheet=sheet,
-        damage_dealt=sum(effective for _type, effective in landed),
+        damage_dealt=taken.dealt,
         damage_type=max(landed, key=lambda entry: entry[1])[0],
+        spare_death=taken.got_through <= 0,
     )
 
 
-def _apply_tick_entry_to_sheet(  # noqa: PLR0913 - one tick entry and what it reads
+def _apply_tick_entry_to_sheet(
     target: ObjectDB,  # noqa: OBJECTDB_PARAM
     sheet: CharacterSheet,
-    vitals: CharacterVitals,
     round_ctx: RoundContext | None,
     damage_type: DamageType,
     amount: int,
 ) -> int:
-    """Lower a character's health by one (damage type, amount) entry of a round tick.
+    """What one (damage type, amount) entry of a round tick comes to against a character.
 
     The entry is cut by the target's Succor cover (#1744), then by thread damage reduction
-    and toughness, before it lowers health. Returns the health taken (0 for an entry
-    reduced to nothing by cover or reduction). The caller runs the survivability pipeline
-    once on the tick's total.
+    and toughness. Returns the damage left (0 for an entry reduced to nothing by cover or
+    reduction). It moves no health: the caller does that once on the tick's total.
     """
     from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
     from world.combat.services.damage_level import mitigate_flat_damage  # noqa: PLC0415
@@ -2519,13 +2518,12 @@ def _apply_tick_entry_to_sheet(  # noqa: PLR0913 - one tick entry and what it re
         # and the target's toughness mitigates it, as it does any hit. The target's
         # damage-type resistance (condition and gift-thread) counts in that toughness.
         fight = round_ctx.participant if isinstance(round_ctx, CombatRoundContext) else None
-        effective = mitigate_flat_damage(
+        return mitigate_flat_damage(
             effective,
             sheet,
             damage_type=resolved_damage_type(damage_type),
             encounter=fight.encounter if fight is not None else None,
         )
-        return -move_health(vitals, "damage", effective)
 
 
 def _apply_round_tick_damage_to_opponent(

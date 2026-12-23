@@ -77,7 +77,7 @@ from world.conditions.models import CapabilityType
 from world.mechanics.meters import available
 from world.mechanics.models import Property
 from world.scenes.constants import RoundStatus
-from world.vitals.health import move_health
+from world.vitals.health import take_damage
 
 if TYPE_CHECKING:
     from world.buildings.models import Building
@@ -489,11 +489,12 @@ def _apply_environmental_hazard_to_participant(
     effective = mitigate_flat_damage(VEHICLE_HAZARD_BASE_DAMAGE, sheet, damage_type=damage_type)
     if effective <= 0:
         return
-    effective = -move_health(vitals, "damage", effective)
+    taken = take_damage(vitals, effective)
     process_damage_consequences(
         character_sheet=sheet,
-        damage_dealt=effective,
+        damage_dealt=taken.dealt,
         damage_type=damage_type,
+        spare_death=taken.got_through <= 0,
     )
 
 

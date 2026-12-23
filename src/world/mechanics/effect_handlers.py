@@ -19,7 +19,7 @@ from world.mechanics.models import ObjectProperty
 from world.mechanics.types import AppliedEffect
 from world.room_features.brig_services import brig_has_capacity as _brig_has_capacity
 from world.roster.models import RosterEntry
-from world.vitals.health import move_health
+from world.vitals.health import move_health, take_damage
 from world.vitals.services import process_damage_consequences
 
 if TYPE_CHECKING:
@@ -491,7 +491,8 @@ def apply_resolved_damage(
     consequences. Used both by the
     immediate path (no reactive beat needed) and by
     ``world.scenes.sudden_harm.resolve_pending_interpose_harm`` (post-interpose resolution).
-    Returns the actual amount dealt (0 if fully absorbed).
+    Returns the actual amount dealt (0 if fully absorbed). Lethal damage goes through
+    ``take_damage``, so anima may block the part below 0 health (#5664).
 
     ``lethal=False`` (a place's harm, #3771) never kills: health stops at 1, the death step
     is skipped and the wound and knockout steps run as usual. A target already at 0 health or
@@ -521,19 +522,19 @@ def apply_resolved_damage(
         effective = mitigate_flat_damage(effective, target.sheet_data, damage_type=damage_type)
 
         vitals = target.sheet_data.vitals
-        move_health(vitals, "damage" if lethal else "nonlethal", effective)
+        if lethal:
+            taken = take_damage(vitals, effective)
+            effective = taken.dealt
+            spare_death = taken.got_through <= 0
+        else:
+            move_health(vitals, "nonlethal", effective)
+            spare_death = True
 
-        # Only a harm that cannot kill names ``spare_death``: lethal damage calls the
-        # pipeline as it always has.
-        consequences = (
-            process_damage_consequences
-            if lethal
-            else partial(process_damage_consequences, spare_death=True)
-        )
-        consequences(
+        process_damage_consequences(
             character_sheet=target.sheet_data,
             damage_dealt=effective,
             damage_type=damage_type,
+            spare_death=spare_death,
         )
         return effective
 

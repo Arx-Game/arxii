@@ -280,6 +280,7 @@ def _resolve_npc_action_on_target(  # noqa: PLR0913 - per-target resolution need
             damage_type=npc_action.threat_entry.damage_type,
             combat_interaction_factory=get_npc_action_interaction,
             source_character=opponent.objectdb,
+            spare_death=not dmg_result.death_eligible,
         )
         # The knockout check has landed: a knockout-band hit's wound triggers roll now.
         _svc.settle_wound_triggers(target_participant, dmg_result)

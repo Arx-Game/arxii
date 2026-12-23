@@ -60,7 +60,7 @@ from world.battles.models import BattleParticipant, BattleRound
 from world.checks.services import difficulty_points, perform_check
 from world.mechanics.meters import advance, keys as meter_keys
 from world.scenes.constants import RoundStatus
-from world.vitals.health import move_health
+from world.vitals.health import take_damage
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -1306,13 +1306,14 @@ def _resolve_failure(
         declaration.participant.side.posture, 0
     )
     dmg = BASE_FAILURE_DAMAGE + abs(success_level) + posture_delta
-    dmg = -move_health(vitals, "damage", dmg)
+    taken = take_damage(vitals, dmg)
 
     process_damage_consequences(
         character_sheet=sheet,
-        damage_dealt=dmg,
+        damage_dealt=taken.dealt,
         damage_type=None,
         source_character=None,
+        spare_death=taken.got_through <= 0,
     )
     newly_surrounded = _maybe_apply_surrounded(declaration)
     result.casualties.append(declaration.participant.pk)
