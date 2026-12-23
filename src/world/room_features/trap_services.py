@@ -44,6 +44,7 @@ from world.checks.consequence_resolution import (
 )
 from world.checks.services import difficulty_points
 from world.checks.types import ResolutionContext
+from world.vitals.peril_resolution import harmed_by_another_players_character
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -98,8 +99,11 @@ def check_traps_at_position(
     sheet, are no-ops (same tolerance as ``check_room_traps_on_entry``).
 
     ``caused_by`` is the character whose act moved ``character`` here. A trap that springs
-    names them as the cause of its harm, ahead of the trap's own ``cause`` (#5664): who may
-    kill whom reads it (ADR-0023).
+    names them or the trap's own ``cause`` as the cause of its harm, and who may kill whom
+    reads it (#5664). Whichever of the two is another player's character is named, because
+    such harm never kills (ADR-0023): a trap a player's character made never kills another
+    player's character, whoever pushed them onto it. Otherwise it is ``caused_by``, and with
+    no mover the trap's own ``cause``.
     """
     try:
         profile = position.room.room_profile
@@ -198,6 +202,9 @@ def _resolve_trap_pool(
 ) -> tuple[PendingResolution, AnnouncedRoll | None]:
     """Roll ``check_type``, tell the room, and apply the selected consequence from the pool.
 
+    The harm names ``caused_by``, else the trap's own ``cause``; see
+    ``check_traps_at_position``.
+
     Returns the ``PendingResolution`` so callers can branch on the outcome tier without
     rolling twice, and the announcement of the roll (None for a character with no sheet).
     """
@@ -205,9 +212,16 @@ def _resolve_trap_pool(
     pending, announced = roll_and_announce(
         character, check_type, difficulty, consequences, pool=trap.consequence_pool
     )
-    context = ResolutionContext(
-        character=character, target=character, harm_caused_by=caused_by or trap.cause
-    )
+    cause = caused_by or trap.cause
+    conjurer = trap.cause
+    if (
+        caused_by is not None
+        and conjurer is not None
+        and not harmed_by_another_players_character(character.sheet_data, caused_by)
+        and harmed_by_another_players_character(character.sheet_data, conjurer)
+    ):
+        cause = conjurer
+    context = ResolutionContext(character=character, target=character, harm_caused_by=cause)
     apply_resolution(pending, context)
     return pending, announced
 

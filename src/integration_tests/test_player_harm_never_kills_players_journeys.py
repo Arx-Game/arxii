@@ -507,8 +507,11 @@ class HarmFromATrap(_HarmsMixin, JourneyCase):
         self.assertIn("You trigger Snare!", told)
         self.assertIsNone(self.bleeding_out_source(self.hobb))
 
-    def grip_hobb_onto_a_hidden_snare(self, *, source: ObjectDB | None) -> None:
-        """``source`` forces Hobb, who has anima to spend, onto a snare a GM hid."""
+    def grip_hobb_onto_a_hidden_snare(
+        self, *, source: ObjectDB | None, conjured: bool = False
+    ) -> None:
+        """``source`` forces Hobb, who has anima to spend, onto a hidden snare: a GM's, or
+        one Ysmay ``conjured``."""
         ensure_telekinesis_content()
         start = Position.objects.create(room=self.room, name="the floor", kind=PositionKind.PRIMARY)
         corner = Position.objects.create(
@@ -521,6 +524,8 @@ class HarmFromATrap(_HarmsMixin, JourneyCase):
             name="Snare",
             consequence_pool=self.snare(EffectType.DEAL_DAMAGE, damage_amount=BLOW),
             is_hidden=True,
+            duration_rounds=3 if conjured else None,
+            created_by_sheet=self.ysmay.sheet_data if conjured else None,
         )
         CharacterAnimaFactory(character=self.hobb.sheet_data, current=100, maximum=100)
         LethalDamageAnimaAwardFactory(
@@ -545,6 +550,16 @@ class HarmFromATrap(_HarmsMixin, JourneyCase):
         self.assertLess(CharacterVitals.objects.get(character_sheet=self.hobb.sheet_data).health, 0)
         self.assertEqual(self.hobbs_anima(), 100)
         self.assertEqual(self.bleeding_out_source(self.hobb), self.ysmay.pk)
+        self.assert_outlives_the_bleed_out(self.hobb)
+
+    def test_an_npc_forcing_him_onto_her_conjured_snare_names_her(self) -> None:
+        brute = CharacterSheetFactory().character
+
+        self.grip_hobb_onto_a_hidden_snare(source=brute, conjured=True)
+
+        self.assertEqual(self.bleeding_out_source(self.hobb), self.ysmay.pk)
+        self.assertLess(CharacterVitals.objects.get(character_sheet=self.hobb.sheet_data).health, 0)
+        self.assertEqual(self.hobbs_anima(), 100)
         self.assert_outlives_the_bleed_out(self.hobb)
 
     def test_a_snare_nobody_forced_him_onto_can_still_kill_him(self) -> None:
