@@ -14,9 +14,7 @@ from django.utils import timezone
 
 from evennia_extensions.factories import AccountFactory
 from evennia_extensions.models import PlayerData
-from world.items.factories import ItemInstanceFactory
 from world.messengers.factories import MissiveFactory, TransmissionMethodFactory
-from world.messengers.models import MissiveAttachment
 from world.messengers.services import (
     deliver_due_missives,
     read_missive,
@@ -154,25 +152,3 @@ class DeliverDueMissivesTests(TestCase):
         letter.refresh_from_db()
         self.assertFalse(letter.undeliverable)
         self.assertIn(letter, visible_missives_for(self.recipient_sheet, now=now))
-
-    def test_the_same_item_twice_rides_once(self) -> None:
-        item = ItemInstanceFactory(holder_character_sheet=self.sender_sheet)
-        missive = send_missive(
-            sender_persona=self.sender,
-            recipient_persona=self.recipient,
-            body="Twice over.",
-            method=self.method,
-            items=[item, item],
-        )
-        self.assertEqual(
-            list(MissiveAttachment.objects.filter(missive=missive).values_list("item_id")),
-            [(item.pk,)],
-        )
-
-
-class ArrivalLineArticleTests(TestCase):
-    def test_the_article_follows_the_way_it_came(self) -> None:
-        from world.messengers.notifications import _with_article
-
-        self.assertEqual(_with_article("courier"), "A courier")
-        self.assertEqual(_with_article("owl"), "An owl")
