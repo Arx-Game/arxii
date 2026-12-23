@@ -29,6 +29,7 @@ from world.consent.factories import SocialConsentCategoryFactory
 from world.consent.models import (
     SocialConsentBlacklist,
     SocialConsentCategoryRule,
+    SocialConsentPreference,
     SocialConsentWhitelist,
 )
 from world.items.models import ItemInstance
@@ -437,6 +438,111 @@ class SettingHerTerms(JourneyCase):
         self.assertIn("Social actions are now blocked.", self.telnet(self.ysmay, "consent off"))
         self.assertIn("  Social actions: blocked", self.telnet(self.ysmay, "consent"))
         self.assertIn("Social actions are now allowed.", self.telnet(self.ysmay, "consent on"))
+
+    def test_the_privacy_page_shows_the_groups_and_what_each_mode_means(self) -> None:
+        self.menace.default_mode = ConsentMode.FRIENDS_WHITELIST
+        self.menace.save(update_fields=["default_mode"])
+        SocialConsentCategoryFactory(key="theft", name="Theft", parent=self.menace)
+        SocialConsentCategoryFactory(
+            key="makeover", name="Makeovers", default_mode=ConsentMode.ASK, asks_before_acting=True
+        )
+        page = self.api(self.account_of(self.ysmay))
+
+        rows = {row["key"]: row for row in page.get("/api/consent/categories/").data["results"]}
+        self.assertEqual(rows["menace"]["default_mode"], ConsentMode.FRIENDS_WHITELIST)
+        self.assertIsNone(rows["menace"]["parent"])
+        self.assertEqual(rows["theft"]["parent"], self.menace.pk)
+        self.assertTrue(rows["makeover"]["asks_before_acting"])
+        self.assertFalse(rows["romantic"]["asks_before_acting"])
+        self.assertEqual(
+            page.post(
+                "/api/consent/categories/", {"key": "new", "name": "New"}, format="json"
+            ).status_code,
+            405,
+        )
+
+        modes = page.get("/api/consent/categories/modes/").data
+        self.assertEqual({row["value"] for row in modes}, set(ConsentMode.values))
+        self.assertTrue(all(row["label"] and row["guidance"] for row in modes))
+
+    def test_the_privacy_page_sets_her_terms(self) -> None:
+        """The page reads open terms before she has saved any, then saves each change she
+        makes; ``consent`` on telnet reads the same rows back."""
+        hers, his = tenure_of(self.ysmay), tenure_of(self.hobb)
+        makeover = SocialConsentCategoryFactory(
+            key="makeover", name="Makeovers", default_mode=ConsentMode.ASK, asks_before_acting=True
+        )
+        page = self.api(self.account_of(self.ysmay))
+        before = page.get(f"/api/consent/preferences/for-tenure/{hers.pk}/")
+        self.assertTrue(before.data["allow_social_actions"])
+        self.assertFalse(SocialConsentPreference.objects.filter(tenure=hers).exists())
+
+        made = page.post(
+            "/api/consent/preferences/",
+            {"tenure": hers.pk, "allow_social_actions": False},
+            format="json",
+        )
+        self.assertEqual(made.status_code, 201, made.data)
+        self.assertIn("  Social actions: blocked", self.telnet(self.ysmay, "consent"))
+        self.assertFalse(
+            page.get(f"/api/consent/preferences/for-tenure/{hers.pk}/").data["allow_social_actions"]
+        )
+        again = page.post(
+            "/api/consent/preferences/",
+            {"tenure": hers.pk, "allow_social_actions": True},
+            format="json",
+        )
+        self.assertEqual(again.status_code, 400)
+        opened = page.patch(
+            f"/api/consent/preferences/{made.data['id']}/",
+            {"allow_social_actions": True},
+            format="json",
+        )
+        self.assertEqual((opened.status_code, opened.data["allow_social_actions"]), (200, True))
+        self.assertIn("  Social actions: allowed", self.telnet(self.ysmay, "consent"))
+
+        def rule(category, mode):
+            return page.post(
+                "/api/consent/category-rules/",
+                {"preference": made.data["id"], "category": category.pk, "mode": mode},
+                format="json",
+            )
+
+        closed = rule(self.romantic, ConsentMode.ALLOWLIST)
+        self.assertEqual((closed.status_code, closed.data["mode"]), (201, ConsentMode.ALLOWLIST))
+        self.assertIn("    Romantic: whitelist", self.telnet(self.ysmay, "consent"))
+        changed = page.patch(
+            f"/api/consent/category-rules/{closed.data['id']}/",
+            {"mode": ConsentMode.EVERYONE},
+            format="json",
+        )
+        self.assertEqual((changed.status_code, changed.data["mode"]), (200, ConsentMode.EVERYONE))
+        self.assertIn("    Romantic: everyone", self.telnet(self.ysmay, "consent"))
+        # "Ask me" is offered only by a group that asks before acting.
+        refused = rule(self.menace, ConsentMode.ASK)
+        self.assertEqual(refused.status_code, 400)
+        self.assertIn("mode", refused.data)
+        self.assertEqual(rule(makeover, ConsentMode.ASK).status_code, 201)
+
+        for address, named, model in (
+            ("whitelist", "allowed_tenure", SocialConsentWhitelist),
+            ("blacklist", "blocked_tenure", SocialConsentBlacklist),
+        ):
+            with self.subTest(address):
+                entry = {"owner_tenure": hers.pk, named: his.pk, "category": self.menace.pk}
+                added = page.post(f"/api/consent/{address}/", entry, format="json")
+                self.assertEqual(added.status_code, 201, added.data)
+                self.assertEqual(added.data[f"{named}_name"], his.display_name)
+                self.assertIn("Hobb", self.telnet(self.ysmay, f"consent {address} list menace"))
+                # Adding him again is the same entry, by either door.
+                self.assertEqual(
+                    page.post(f"/api/consent/{address}/", entry, format="json").status_code, 201
+                )
+                self.telnet(self.ysmay, f"consent {address} add Hobb to menace")
+                self.assertEqual(model.objects.filter(owner_tenure=hers).count(), 1)
+                gone = page.delete(f"/api/consent/{address}/{added.data['id']}/")
+                self.assertEqual(gone.status_code, 204)
+                self.assertFalse(model.objects.filter(owner_tenure=hers).exists())
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
