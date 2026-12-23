@@ -474,7 +474,8 @@ export function PoseUnit({
   const resultHeld = useResultHeld(interaction.timestamp);
   // The play menu's Kudos (#4128); the strip's standalone chip moved here.
   const kudos = useKudos(sceneId, interaction.id);
-  const addTarget = onAddTarget ? () => onAddTarget(interaction.persona.name) : undefined;
+  const addTarget =
+    onAddTarget && !isSelfPose ? () => onAddTarget(interaction.persona.name) : undefined;
 
   // -------------------------------------------------------------------------
   // State 3: standalone ACTION (not linked to any pose)
