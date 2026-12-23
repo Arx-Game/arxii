@@ -27,9 +27,9 @@ from unittest.mock import patch
 
 from django.test import TestCase
 from evennia.objects.models import ObjectDB
-from rest_framework.test import APIClient
 
 from integration_tests.harness import JourneyCase
+from web.api.test_helpers import ApiClientMixin
 from world.checks.factories import (
     CheckTypeCapabilityModifierFactory,
     CheckTypeFactory,
@@ -107,15 +107,10 @@ class CapabilityGatesAssertions:
         apply_condition(character, strokes)
         return character
 
-    def client_for(self, character: ObjectDB) -> APIClient:
-        client = APIClient()
-        client.force_authenticate(user=character.db_account)
-        return client
-
     def offered_approaches(self, character: ObjectDB) -> list[int]:
         """The approach ids the actions API lists for ``character`` on the live challenge."""
         with patch(DESCRIBE_CARD, autospec=True, return_value=fake_check_card(0)):
-            response = self.client_for(character).get(
+            response = self.api_as(character).get(
                 f"/api/actions/characters/{character.pk}/available/"
             )
         self.assertEqual(response.status_code, 200, response.content)
@@ -149,7 +144,7 @@ class CapabilityGatesAssertions:
             total_points=0,
         )
         with patch(CHALLENGE_PERFORM_CHECK, return_value=rolled) as check:
-            response = self.client_for(character).post(
+            response = self.api_as(character).post(
                 f"/api/actions/characters/{character.pk}/dispatch/",
                 {
                     "ref": {
@@ -178,7 +173,7 @@ class CapabilityGatesAssertions:
 
         seen_modifiers: list[int] = []
         with patch(CHALLENGE_PERFORM_CHECK, side_effect=real):
-            response = self.client_for(character).post(
+            response = self.api_as(character).post(
                 f"/api/actions/characters/{character.pk}/dispatch/",
                 {
                     "ref": {
@@ -244,7 +239,7 @@ class CapabilityGatesAssertions:
         self.assertEqual(self.offered_approaches(self.strong), [self.approach.pk])
 
 
-class CapabilityGatesTheAttemptCases(CapabilityGatesAssertions, TestCase):
+class CapabilityGatesTheAttemptCases(CapabilityGatesAssertions, ApiClientMixin, TestCase):
     """The fast-tier run of the same assertions."""
 
     def setUp(self) -> None:

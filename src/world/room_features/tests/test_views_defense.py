@@ -24,6 +24,7 @@ from evennia_extensions.factories import (
     RoomProfileFactory,
 )
 from evennia_extensions.models import ExitProfile
+from web.api.test_helpers import ApiClientMixin
 from world.character_sheets.factories import CharacterSheetFactory
 from world.locations.factories import LocationOwnershipFactory
 from world.magic.factories import ResonanceFactory
@@ -32,7 +33,7 @@ from world.room_features.models import ExitBarsDetails, RoomAlarmDetails, RoomWa
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
 
 
-class DefenseApiTestCase(TestCase):
+class DefenseApiTestCase(ApiClientMixin, TestCase):
     """Base test-case: owner account/character/sheet with standing over a room."""
 
     def setUp(self) -> None:
@@ -54,9 +55,7 @@ class DefenseApiTestCase(TestCase):
             holder_persona=self.owner_sheet.primary_persona,
         )
 
-        self.client = APIClient()
-        self.client.force_authenticate(user=self.owner)
-        self.client.credentials(HTTP_X_CHARACTER_ID=str(self.owner_sheet.pk))
+        self.client = self.api_as(self.owner_char)
 
 
 class DefenseInstallTests(DefenseApiTestCase):

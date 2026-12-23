@@ -781,9 +781,7 @@ class _AbyssalPlace(ResonanceCacheIsolationMixin, _PlaceWorld, JourneyCase):
         return [line["text"] for line in row["cast_preview"]["surroundings"]]
 
     def conditions_listed(self, who) -> list[dict]:
-        response = self.api(self.account_of(who)).get(
-            CONDITIONS_URL, HTTP_X_CHARACTER_ID=str(who.pk)
-        )
+        response = self.api_as(who).get(CONDITIONS_URL)
         self.assertEqual(response.status_code, 200, response.content)
         return response.json()
 
@@ -2285,11 +2283,10 @@ class TreatingAPlaceCondition(_GettingClearCase):
         self.force(self.healer, "Success")
 
         with self.captureOnCommitCallbacks(execute=True):
-            accepted = self.api(self.account_of(sefa)).post(
+            accepted = self.api_as(sefa).post(
                 reverse("sceneactionrequest-respond", args=[offer.pk]),
                 {"decision": "accept"},
                 format="json",
-                headers={"X-Character-ID": str(sefa.pk)},
             )
 
         self.assertEqual(accepted.status_code, 200, accepted.data)

@@ -251,17 +251,16 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
             ),
         )
         EquippedItemFactory(character=self.alice.sheet_data, item_instance=worn)
-        client = self.api(self.account_of(self.bob))
-        header = {"HTTP_X_CHARACTER_ID": str(self.bob.pk)}
+        client = self.api_as(self.bob)
         for path in ("visible-worn", "visible-markings"):
             url = f"/api/items/{path}/?character={self.alice.pk}"
-            self.assertEqual(client.get(url, **header).json(), [])
-        shown = client.get(f"/api/items/visible-worn/?persona={self.mask.pk}", **header).json()
+            self.assertEqual(client.get(url).json(), [])
+        shown = client.get(f"/api/items/visible-worn/?persona={self.mask.pk}").json()
         self.assertEqual([row["id"] for row in shown], [worn.pk])
         observed = "/api/conditions/character/observed/"
-        by_number = client.get(f"{observed}?target_id={self.alice.pk}", **header)
+        by_number = client.get(f"{observed}?target_id={self.alice.pk}")
         self.assertEqual(by_number.status_code, 404)
-        by_face = client.get(f"{observed}?target_persona_id={self.mask.pk}", **header)
+        by_face = client.get(f"{observed}?target_persona_id={self.mask.pk}")
         self.assertEqual(by_face.status_code, 200)
 
     def test_the_list_of_treatments_does_not_carry_the_sheet_number(self) -> None:
@@ -271,11 +270,8 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
         for who in (self.bob, self.alice):
             SceneParticipationFactory(scene=scene, account=self.account_of(who))
         body = (
-            self.api(self.account_of(self.bob))
-            .get(
-                f"/api/conditions/treatments/?target_persona_id={self.mask.pk}",
-                HTTP_X_CHARACTER_ID=str(self.bob.pk),
-            )
+            self.api_as(self.bob)
+            .get(f"/api/conditions/treatments/?target_persona_id={self.mask.pk}")
             .json()
         )
         (offer,) = body["candidates"]
@@ -750,9 +746,7 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
 
     @classmethod
     def _posts(cls, character: ObjectDB, url: str, body: dict[str, Any]) -> None:
-        response = cls.api(cls.account_of(character)).post(
-            url, body, format="json", HTTP_X_CHARACTER_ID=str(character.pk)
-        )
+        response = cls.api_as(character).post(url, body, format="json")
         assert response.status_code < 300, (url, response.content)
 
     @classmethod
@@ -1145,8 +1139,7 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
             participants__character_id=bob.pk, accepted_as_persona=None
         )
         rite = Ritual.objects.filter(participation_rule=ParticipationRule.BILATERAL).first()
-        client = self.api(self.account_of(bob))
-        header = {"HTTP_X_CHARACTER_ID": str(bob.pk)}
+        client = self.api_as(bob)
         said: dict[str, str] = {}
 
         def ask(key: str, request: Callable[[], str]) -> None:
@@ -1168,7 +1161,7 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
             return f"{result.success} {result.message}"
 
         def post(url: str, body: dict[str, Any]) -> str:
-            response = client.post(url, body, format="json", **header)
+            response = client.post(url, body, format="json")
             if response.status_code < 300:
                 return str(response.status_code)
             return f"{response.status_code} {response.content.decode()}"
@@ -1217,7 +1210,7 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
 
         def figure_and_face() -> str:
             body = {"ritual_id": rite.pk, "invitee_persona_ids": [MASK_NUMBER, face]}
-            response = client.post(sessions, body, format="json", **header)
+            response = client.post(sessions, body, format="json")
             listed = (row["character_name"] for row in response.json()["participants"])
             # Named alike before sorting, so her name and the other's sort in one place.
             invited = sorted("<them>" if row == name else row for row in listed)
@@ -1230,7 +1223,7 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
 
         def treatments() -> str:
             url = f"/api/conditions/treatments/?target_persona_id={face}"
-            response = client.get(url, **header)
+            response = client.get(url)
             return f"{response.status_code} {response.json().get('candidates')}"
 
         ask("treatments", treatments)
@@ -1255,7 +1248,7 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
         self.maxDiff = None
         self.assertEqual(hers, theirs)
         # A face named is the face the invitation is kept under.
-        client = self.api(self.account_of(bob))
+        client = self.api_as(bob)
         rite = Ritual.objects.filter(participation_rule=ParticipationRule.BILATERAL).first()
         client.post(
             "/api/magic/rituals/sessions/",
@@ -1270,7 +1263,6 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
             f"/api/missions/journal/{job.pk}/invite/",
             {"invitee_character_id": HER_NUMBER},
             format="json",
-            HTTP_X_CHARACTER_ID=str(bob.pk),
         )
         self.assertEqual(MissionInvite.objects.get(instance=job).target_persona_id, HER_FACE)
 

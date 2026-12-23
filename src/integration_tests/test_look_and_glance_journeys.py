@@ -248,10 +248,8 @@ class AStageShowsItsOwnLineJourneyTests(_LookCase):
 
     def seen_on_the_web(self) -> list[str]:
         """What the web shows Wren of the conditions on the face she looks at."""
-        response = self.api(self.account_of(self.wren)).get(
-            "/api/conditions/character/observed/",
-            {"target_persona_id": self.mask.pk},
-            HTTP_X_CHARACTER_ID=str(self.wren.pk),
+        response = self.api_as(self.wren).get(
+            "/api/conditions/character/observed/", {"target_persona_id": self.mask.pk}
         )
         self.assertEqual(response.status_code, 200, response.content)
         return [row["description"] for row in response.json()]
@@ -562,11 +560,8 @@ class RoomListFollowsTheFaceJourneyTests(_LookCase):
         )
         self.rows_sent()
         with self.captureOnCommitCallbacks(execute=True):
-            used = self.api(self.account_of(self.rook)).post(
-                f"/api/items/inventory/{kit.pk}/use/",
-                {},
-                format="json",
-                HTTP_X_CHARACTER_ID=str(self.rook.pk),
+            used = self.api_as(self.rook).post(
+                f"/api/items/inventory/{kit.pk}/use/", {}, format="json"
             )
 
         self.assertEqual(used.status_code, 200, used.content)
@@ -590,10 +585,7 @@ class MaskedSheetJourneyTests(_LookCase):
         sheet.save(update_fields=["gender", "matured_years", "withered_years"])
 
     def sheet_as(self, character) -> dict:
-        response = self.api(self.account_of(character)).get(
-            f"/api/character-sheets/{self.rook_sheet.pk}/",
-            HTTP_X_CHARACTER_ID=str(character.pk),
-        )
+        response = self.api_as(character).get(f"/api/character-sheets/{self.rook_sheet.pk}/")
         self.assertEqual(response.status_code, 200, response.content)
         return response.json()
 

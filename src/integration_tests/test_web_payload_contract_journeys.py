@@ -456,10 +456,7 @@ class WebPayloadContract:
         return profile
 
     def _rest_post(self, character: ObjectDB, path: str, payload: dict[str, Any]) -> Any:
-        client = APIClient()
-        client.force_authenticate(user=character.db_account)
-        client.credentials(HTTP_X_CHARACTER_ID=str(character.pk))
-        return client.post(path, payload, format="json")
+        return self.api_as(character).post(path, payload, format="json")
 
     def test_lab_repair_sends_restore_points(self) -> None:
         """inventory/api.ts repairLabStation: POST ``/api/items/lab-stations/<id>/repair/``

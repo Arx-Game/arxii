@@ -6,6 +6,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from evennia_extensions.factories import AccountFactory, RoomProfileFactory
+from web.api.test_helpers import ApiClientMixin
 from world.areas.constants import AreaLevel
 from world.areas.factories import AreaFactory
 from world.game_clock.factories import GameClockFactory
@@ -18,7 +19,7 @@ from world.weather.factories import (
 CONDITIONS_URL = "/api/weather/conditions/"
 
 
-class WeatherConditionsApiTest(APITestCase):
+class WeatherConditionsApiTest(ApiClientMixin, APITestCase):
     def setUp(self) -> None:
         self.user = AccountFactory()
         self.region = AreaFactory(level=AreaLevel.BARONY)
@@ -87,7 +88,7 @@ class WeatherConditionsApiTest(APITestCase):
         )
 
         self.client.force_authenticate(user=self.user)
-        response = self.client.get(CONDITIONS_URL, headers={"X-Character-ID": str(char.pk)})
+        response = self.api_as(char).get(CONDITIONS_URL)
         assert response.status_code == status.HTTP_200_OK
         assert response.data["weather_type"] == "TabStorm"
 

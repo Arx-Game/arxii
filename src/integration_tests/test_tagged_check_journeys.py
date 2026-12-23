@@ -178,11 +178,6 @@ class _TheLanternWithEntries(JourneyCase):
         (row,) = [row for row in rows if row["id"] == interaction_id]
         return row
 
-    def as_ysmay(self) -> Any:
-        client = self.api(self.account_of(self.ysmay))
-        client.credentials(HTTP_X_CHARACTER_ID=str(self.ysmay.pk))
-        return client
-
 
 class ARollAboutAGoalAndALike(_TheLanternWithEntries):
     def test_the_goal_adds_its_points_the_reverie_lifts_and_the_like_pays(self) -> None:
@@ -381,9 +376,7 @@ class ATaggedRollThatCrashesOut(_TheLanternWithEntries):
         for onlooker in (self.hobb, self.wren):
             self.assertNotTold(onlooker, DISMAY_LANDS)
         # #5560: what she reads on looking Dismay up is its long description.
-        listed = self.api(self.account_of(self.ysmay)).get(
-            "/api/conditions/character/", HTTP_X_CHARACTER_ID=str(self.ysmay.pk)
-        )
+        listed = self.api_as(self.ysmay).get("/api/conditions/character/")
         self.assertEqual(
             [row["description"] for row in listed.json() if row["name"] == "Dismay"],
             [ALL_ABOUT_DISMAY],
@@ -693,7 +686,7 @@ class ACombatActionWaitsForTheRound(_TheLanternWithEntries):
 class ATagOnAPoseAndTheRecord(_TheLanternWithEntries):
     def test_she_tags_a_pose_reads_her_record_and_writes_a_note(self) -> None:
         self.roll("Success", tag_quirk_id=self.like.pk)
-        posed = self.as_ysmay().post(
+        posed = self.api_as(self.ysmay).post(
             "/api/interactions/submit-pose/",
             {
                 "client_request_id": str(uuid.uuid4()),
@@ -709,7 +702,7 @@ class ATagOnAPoseAndTheRecord(_TheLanternWithEntries):
             [tag["name"] for tag in posed.json()["check_context"]["tags"]], [LIKE_NAME]
         )
 
-        record = self.as_ysmay().get(
+        record = self.api_as(self.ysmay).get(
             "/api/quirks/tagged-checks/",
             {"quirk": self.like.pk, "character_sheet": self.ysmay.pk},
         )
@@ -724,7 +717,7 @@ class ATagOnAPoseAndTheRecord(_TheLanternWithEntries):
         # A tag with no roll earned nothing more: the roll's one reverie is all she holds.
         self.assertEqual(reveries_held(self.sheet), 1)
 
-        noted = self.as_ysmay().patch(
+        noted = self.api_as(self.ysmay).patch(
             f"/api/quirks/tagged-checks/{oldest['id']}/?character_sheet={self.ysmay.pk}",
             {"note": "The first time she enjoyed losing."},
             format="json",

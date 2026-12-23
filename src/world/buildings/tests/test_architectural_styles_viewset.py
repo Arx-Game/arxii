@@ -11,6 +11,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from evennia_extensions.factories import AccountFactory, CharacterFactory
+from web.api.test_helpers import ApiClientMixin
 from world.buildings.models import ArchitecturalStyle
 from world.buildings.seeds import ensure_architectural_styles
 from world.character_sheets.factories import CharacterSheetFactory
@@ -18,12 +19,13 @@ from world.codex.constants import CodexKnowledgeStatus
 from world.codex.models import CharacterCodexKnowledge
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
 
+STYLES_URL = "/api/buildings/architectural-styles/"
 DEFAULT_STYLE = "Vernacular Timberframe"
 THROWBACK = "Antique Imperial"
 
 
 @tag("sqlite_safe")
-class ArchitecturalStyleViewSetTests(APITestCase):
+class ArchitecturalStyleViewSetTests(ApiClientMixin, APITestCase):
     def setUp(self) -> None:
         ensure_architectural_styles()
         self.default_style = ArchitecturalStyle.objects.get(name=DEFAULT_STYLE)
@@ -36,16 +38,9 @@ class ArchitecturalStyleViewSetTests(APITestCase):
         RosterTenureFactory(
             roster_entry=self.roster_entry, player_data=PlayerDataFactory(account=self.account)
         )
-        self.sheet = sheet
-
-    def _get(self, sheet=None, url="/api/buildings/architectural-styles/", **params):
-        """GET as the account, acting as ``sheet``'s character (the tab's ``X-Character-ID``)."""
-        self.client.force_authenticate(user=self.account)
-        header = {} if sheet is None else {"HTTP_X_CHARACTER_ID": str(sheet.pk)}
-        return self.client.get(url, params, **header)
 
     def test_requires_authentication(self) -> None:
-        response = self.client.get("/api/buildings/architectural-styles/")
+        response = self.client.get(STYLES_URL)
         self.assertIn(
             response.status_code,
             (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN),
@@ -54,24 +49,24 @@ class ArchitecturalStyleViewSetTests(APITestCase):
     def test_no_acting_character_returns_empty(self) -> None:
         # No header and no saved selection: the queryset is .none() — an empty result
         # list, not a 404.
-        response = self._get()
+        response = self.api(self.account).get(STYLES_URL)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.json()["results"], [])
 
     def test_unowned_character_is_refused(self) -> None:
         # A header naming a character this account does not play is a 403.
         other_sheet = CharacterSheetFactory()
-        response = self._get(other_sheet)
+        response = self.api(self.account).get(STYLES_URL, HTTP_X_CHARACTER_ID=str(other_sheet.pk))
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_default_styles_visible_to_all(self) -> None:
-        response = self._get(self.sheet)
+        response = self.api_as(self.actor).get(STYLES_URL)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         names = {row["name"] for row in response.json()["results"]}
         self.assertIn(DEFAULT_STYLE, names)
 
     def test_throwback_hidden_until_learned(self) -> None:
-        response = self._get(self.sheet)
+        response = self.api_as(self.actor).get(STYLES_URL)
         names = {row["name"] for row in response.json()["results"]}
         self.assertNotIn(THROWBACK, names)
 
@@ -83,7 +78,7 @@ class ArchitecturalStyleViewSetTests(APITestCase):
             status=CodexKnowledgeStatus.KNOWN,
         )
 
-        response = self._get(self.sheet)
+        response = self.api_as(self.actor).get(STYLES_URL)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         names = {row["name"] for row in response.json()["results"]}
         self.assertIn(THROWBACK, names)
@@ -105,6 +100,6 @@ class ArchitecturalStyleViewSetTests(APITestCase):
         self.throwback.is_active = False
         self.throwback.save(update_fields=["is_active"])
 
-        response = self._get(self.sheet)
+        response = self.api_as(self.actor).get(STYLES_URL)
         names = {row["name"] for row in response.json()["results"]}
         self.assertNotIn(THROWBACK, names)

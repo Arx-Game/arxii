@@ -6,8 +6,8 @@ The suite protects three things, in this order (#3657, ADR-3657):
    test that drives it on the seam they reach it by and asserts what the game
    told them. `src/integration_tests/harness.py` (`JourneyCase`) is the one
    harness: `telnet()` types a line through the real command handler, `web()`
-   runs a registry action through `dispatch_player_action`, `api()` is a
-   signed-in REST client, `watch()` / `assertTold()` read what each character
+   runs a registry action through `dispatch_player_action`, `api_as()` is a
+   REST client acting as a character, `watch()` / `assertTold()` read what each character
    was told, and `connect_session()` / `session_frames()` give an account a
    browser (`websocket`) or MUD (`telnet`) session and read what was pushed to
    it in the form the Server puts on the wire (channel frames and lines go to
@@ -231,6 +231,20 @@ them, and a test starts from that builder and changes only what it is about.
   `self.new_fight(round_number=3)` and names only what differs from the class's fight.
   Call `make_fight` directly only when no fight is shared by the class's tests, or when
   the fight seats a character the test made first.
+- **A web request made as a character: `self.api_as(character)`**, from `ApiClientMixin` in
+  `web/api/test_helpers.py` (#5683). It returns a REST client signed in as the account
+  playing that character, and every request the client sends names the character, as a
+  browser tab's do: `self.api_as(self.character).get(url)`. `JourneyCase` has it already. Any
+  other test class lists the mixin first: `class MyTests(ApiClientMixin, APITestCase)`. The
+  character needs a current tenure (`RosterTenureFactory`), and `api_as` raises an error when
+  nobody plays them. When a test holds a sheet, it passes `sheet.character`. A class whose
+  tests all act as one character sets `self.client = self.api_as(self.character)` in `setUp`.
+  - `self.api(account)` is the same client with no character named, for a test of an account
+    that has none or of the saved selection. `self.api()` is signed out.
+  - Write the `X-Character-ID` header by hand only to test the header itself: one that names
+    a character the account does not play, an unknown id, or a signed-out request. Before
+    #5683 each test file wrote it by hand, in one of three spellings, so #5643 had to edit
+    105 test setups when it changed how a request names its character.
 - **Do not copy the builder into a test file.** A private `_make_encounter` or
   `_make_vitals` helper is the sign: 41 combat test files each had one before #5584. When
   the builder cannot make what a test needs, add a keyword to the builder so the next test

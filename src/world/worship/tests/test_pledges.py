@@ -20,6 +20,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
+from web.api.test_helpers import ApiClientMixin
 from world.action_points.factories import ActionPointPoolFactory
 from world.ceremonies.models import CeremonyOffering
 from world.ceremonies.services import sacrifice_items
@@ -863,7 +864,7 @@ class LapseTests(PledgeTestBase):
         self.assertEqual(pledge_card(details).state, PledgeState.LAPSED)
 
 
-class PledgeApiTests(PledgeTestBase):
+class PledgeApiTests(ApiClientMixin, PledgeTestBase):
     """The web reads: pledge types, what earns favor, the holy site here, the card."""
 
     def _client(self, account=None):
@@ -875,13 +876,11 @@ class PledgeApiTests(PledgeTestBase):
 
     def test_pledge_types_and_service_terms(self) -> None:
         client = self._client()
-        header = {"X-Character-ID": str(self.tenure.roster_entry.character_sheet_id)}
+        acting = self.api_as(self.tenure.roster_entry.character_sheet.character)
 
         pledges = client.get(f"/api/worship/pledges/?being={self.being.pk}").json()["results"]
-        terms = client.get(
-            f"/api/worship/beings/{self.being.pk}/service-terms/", headers=header
-        ).json()
-        sites = client.get("/api/worship/beings/holy-site/", headers=header).json()
+        terms = acting.get(f"/api/worship/beings/{self.being.pk}/service-terms/").json()
+        sites = acting.get("/api/worship/beings/holy-site/").json()
 
         self.assertEqual([row["id"] for row in pledges], [self.pledge.pk])
         self.assertEqual(pledges[0]["closing_rite_name"], "Ombrin's rite")

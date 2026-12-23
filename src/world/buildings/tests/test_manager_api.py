@@ -12,6 +12,7 @@ from rest_framework.test import APITestCase
 from evennia_extensions.factories import AccountFactory, ObjectDBFactory
 from evennia_extensions.models import RoomProfile, RoomSizeTier
 from evennia_extensions.seeds import ensure_room_size_tiers
+from web.api.test_helpers import ApiClientMixin
 from world.areas.constants import AreaLevel
 from world.areas.factories import AreaFactory
 from world.buildings.factories import BuildingFactory
@@ -56,7 +57,7 @@ def _player(account):
 
 
 @tag("postgres")  # ownership/tenancy cascades walk the areas_areaclosure materialized view
-class ManagerApiBase(APITestCase):
+class ManagerApiBase(ApiClientMixin, APITestCase):
     # Fixtures live in setUp, NOT setUpTestData: Django deep-copies
     # setUpTestData attributes per test, and Evennia typeclass objects (or
     # models whose fields_cache reaches one) carry an un-deepcopyable
@@ -108,12 +109,6 @@ class ManagerApiBase(APITestCase):
         )
         set_primary_home(persona=self.tenant_persona, room=self.study)
 
-    def _get(self, url, account, sheet=None, **params):
-        """GET as ``account``, acting as ``sheet``'s character (the tab's ``X-Character-ID``)."""
-        self.client.force_authenticate(user=account)
-        header = {} if sheet is None else {"HTTP_X_CHARACTER_ID": str(sheet.pk)}
-        return self.client.get(url, params, **header)
-
 
 class ManagerDetailTests(ManagerApiBase):
     def _url(self) -> str:
@@ -132,15 +127,17 @@ class ManagerDetailTests(ManagerApiBase):
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_unowned_character_is_403(self) -> None:
-        response = self._get(self._url(), self.owner_account, self.tenant_sheet)
+        response = self.api(self.owner_account).get(
+            self._url(), HTTP_X_CHARACTER_ID=str(self.tenant_sheet.pk)
+        )
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_non_owner_is_403(self) -> None:
-        response = self._get(self._url(), self.tenant_account, sheet=self.tenant_sheet)
+        response = self.api_as(self.tenant_sheet.character).get(self._url())
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_owner_gets_full_payload(self) -> None:
-        response = self._get(self._url(), self.owner_account, sheet=self.owner_sheet)
+        response = self.api_as(self.owner_sheet.character).get(self._url())
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         data = response.json()
 
@@ -176,15 +173,14 @@ class ManagerDetailTests(ManagerApiBase):
         self.assertEqual(exits[(self.entry.pk, self.study.pk)]["name"], "east")
 
     def test_detail_query_budget(self) -> None:
-        self.client.force_authenticate(user=self.owner_account)
-        self.client.credentials(HTTP_X_CHARACTER_ID=str(self.owner_sheet.pk))
+        client = self.api_as(self.owner_sheet.character)
         url = self._url()
         # Warm-up request so SharedMemoryModel identity-map effects settle.
-        self.client.get(url)
+        client.get(url)
         # The rooms' tenancies and the building's room profile come from lists the rows keep
         # (#5557), and the acting character from the entries the account keeps (#5593).
         with self.assertNumQueries(8):
-            response = self.client.get(url)
+            response = client.get(url)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
 
@@ -193,7 +189,7 @@ class ForRoomResolverTests(ManagerApiBase):
         return f"/api/buildings/manager/for-room/{room.pk}/"
 
     def test_owner_flags(self) -> None:
-        response = self._get(self._url(self.entry), self.owner_account, sheet=self.owner_sheet)
+        response = self.api_as(self.owner_sheet.character).get(self._url(self.entry))
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         data = response.json()
         self.assertEqual(data["building_id"], self.building.pk)
@@ -202,7 +198,7 @@ class ForRoomResolverTests(ManagerApiBase):
         self.assertFalse(data["is_primary_home_here"])
 
     def test_tenant_flags(self) -> None:
-        response = self._get(self._url(self.study), self.tenant_account, sheet=self.tenant_sheet)
+        response = self.api_as(self.tenant_sheet.character).get(self._url(self.study))
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         data = response.json()
         self.assertFalse(data["is_owner"])
@@ -212,14 +208,14 @@ class ForRoomResolverTests(ManagerApiBase):
     def test_room_outside_any_building(self) -> None:
         ward = AreaFactory(level=AreaLevel.WARD)
         street = _room_in(ward, name="Open Street")
-        response = self._get(self._url(street), self.owner_account, sheet=self.owner_sheet)
+        response = self.api_as(self.owner_sheet.character).get(self._url(street))
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertIsNone(response.json()["building_id"])
 
 
 class CatalogTests(ManagerApiBase):
     def test_size_tiers_listed_by_units(self) -> None:
-        response = self._get("/api/buildings/room-size-tiers/", self.owner_account)
+        response = self.api(self.owner_account).get("/api/buildings/room-size-tiers/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         results = response.json()["results"]
         units = [row["units"] for row in results]
@@ -243,7 +239,7 @@ class CatalogTests(ManagerApiBase):
             project_kind=ProjectKind.BUILDING_CONSTRUCTION,
         )
 
-        response = self._get("/api/buildings/decoration-templates/", self.owner_account)
+        response = self.api(self.owner_account).get("/api/buildings/decoration-templates/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         names = {row["name"] for row in response.json()["results"]}
         self.assertIn("Silk Drapery", names)
@@ -260,8 +256,8 @@ class CatalogTests(ManagerApiBase):
         ProjectTemplate.objects.create(
             name="Silk Cushions", base_cost=100, project_kind=ProjectKind.INTERIOR_DESIGN
         )
-        response = self._get(
-            "/api/buildings/decoration-templates/", self.owner_account, search="Marble"
+        response = self.api(self.owner_account).get(
+            "/api/buildings/decoration-templates/", {"search": "Marble"}
         )
         names = {row["name"] for row in response.json()["results"]}
         self.assertEqual(names, {"Marble Floor"})

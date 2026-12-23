@@ -25,6 +25,7 @@ from rest_framework.test import APIClient
 
 from commands.quirks import RECORD_LIST_LIMIT, record_lines
 from evennia_extensions.factories import AccountFactory
+from web.api.test_helpers import ApiClientMixin
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.checks.outcome_models import ConsequenceOutcome
@@ -54,7 +55,7 @@ from world.stories.tests.played_by import play_as
 URL = "/api/quirks/tagged-checks/"
 
 
-class RecordCase(TestCase):
+class RecordCase(ApiClientMixin, TestCase):
     """Kathryn rolled about her goal and her like in a scene Wren runs; Hobb watched."""
 
     def setUp(self) -> None:
@@ -91,12 +92,6 @@ class RecordCase(TestCase):
         return PoseViewer(
             account=account, sheet_ids=frozenset(s.pk for s in sheets), is_staff=staff
         )
-
-    def as_player(self) -> APIClient:
-        client = APIClient()
-        client.force_authenticate(user=self.account)
-        client.credentials(HTTP_X_CHARACTER_ID=str(self.sheet.character.pk))
-        return client
 
     @property
     def sheet_query(self) -> str:
@@ -200,10 +195,10 @@ class TheRecordOfAnEntry(RecordCase):
             InteractionFactory(persona=self.persona, scene=self.scene),
         )
 
-        of_the_like = self.as_player().get(
+        of_the_like = self.api_as(self.sheet.character).get(
             URL, {"quirk": self.like.pk, "character_sheet": self.sheet.pk}
         )
-        of_the_goal = self.as_player().get(
+        of_the_goal = self.api_as(self.sheet.character).get(
             URL, {"goal": self.goal.pk, "character_sheet": self.sheet.pk}
         )
 
@@ -214,7 +209,7 @@ class TheRecordOfAnEntry(RecordCase):
     def test_a_use_names_the_scene_the_result_and_the_bonus(self) -> None:
         record = self.record()
 
-        row = self.as_player().get(f"{URL}{record.pk}/{self.sheet_query}").data
+        row = self.api_as(self.sheet.character).get(f"{URL}{record.pk}/{self.sheet_query}").data
 
         assert row["goal"] == self.goal.pk
         assert row["goal_title"] == "Win the seat"
@@ -231,7 +226,7 @@ class TheRecordOfAnEntry(RecordCase):
     def test_a_tag_with_no_roll_is_listed_with_no_result(self) -> None:
         posed = tag_interaction(self.sheet, CheckContext(quirk=self.like), self.interaction)
 
-        row = self.as_player().get(f"{URL}{posed.pk}/{self.sheet_query}").data
+        row = self.api_as(self.sheet.character).get(f"{URL}{posed.pk}/{self.sheet_query}").data
 
         assert row["outcome_name"] is None
         assert row["success_level"] is None
@@ -246,7 +241,7 @@ class TheRecordOfAnEntry(RecordCase):
             check_type=CheckTypeFactory(name="Intimidation"),
         )
 
-        row = self.as_player().get(f"{URL}{record.pk}/{self.sheet_query}").data
+        row = self.api_as(self.sheet.character).get(f"{URL}{record.pk}/{self.sheet_query}").data
 
         assert record.consequence_outcome is None
         assert row["check_name"] == "Intimidation"
@@ -265,14 +260,14 @@ class TheRecordOfAnEntry(RecordCase):
             consequence_outcome=stored,
         )
 
-        row = self.as_player().get(f"{URL}{record.pk}/{self.sheet_query}").data
+        row = self.api_as(self.sheet.character).get(f"{URL}{record.pk}/{self.sheet_query}").data
 
         assert record.check_type is None
         assert row["check_name"] == "Persuasion"
 
     def test_the_player_writes_and_rewrites_the_note(self) -> None:
         record = self.record()
-        client = self.as_player()
+        client = self.api_as(self.sheet.character)
 
         url = f"{URL}{record.pk}/{self.sheet_query}"
         first = client.patch(url, {"note": "She did not flinch."}, format="json")
@@ -284,9 +279,7 @@ class TheRecordOfAnEntry(RecordCase):
 
     def test_another_player_reads_and_writes_nothing(self) -> None:
         record = self.record()
-        client = APIClient()
-        client.force_authenticate(user=self.hobb_account)
-        client.credentials(HTTP_X_CHARACTER_ID=str(self.hobb.character.pk))
+        client = self.api_as(self.hobb.character)
 
         hobbs = f"?character_sheet={self.hobb.pk}"
         assert client.get(URL, {"character_sheet": self.hobb.pk}).data["results"] == []
@@ -332,7 +325,9 @@ class TheRecordOfAnEntry(RecordCase):
         assert client.get(f"{URL}{hidden.pk}/").status_code == status.HTTP_404_NOT_FOUND
         # The player still reads it.
         assert (
-            self.as_player().get(f"{URL}{hidden.pk}/{self.sheet_query}").status_code
+            self.api_as(self.sheet.character)
+            .get(f"{URL}{hidden.pk}/{self.sheet_query}")
+            .status_code
             == status.HTTP_200_OK
         )
 
@@ -347,7 +342,9 @@ class TheRecordOfAnEntry(RecordCase):
 
         assert client.get(URL, {"character": self.sheet.pk}).data["results"] == []
         assert (
-            self.as_player().get(f"{URL}{record.pk}/{self.sheet_query}").status_code
+            self.api_as(self.sheet.character)
+            .get(f"{URL}{record.pk}/{self.sheet_query}")
+            .status_code
             == status.HTTP_200_OK
         )
 
@@ -431,7 +428,7 @@ class ATagOnAPose(RecordCase):
 
     def test_the_pose_is_recorded_with_its_tag_and_the_writer_reads_it_back(self) -> None:
         response = self.submit(
-            self.as_player(), tag_goal_id=self.goal.pk, tag_quirk_id=self.like.pk
+            self.api_as(self.sheet.character), tag_goal_id=self.goal.pk, tag_quirk_id=self.like.pk
         )
 
         assert response.status_code == status.HTTP_201_CREATED, response.data
@@ -446,7 +443,7 @@ class ATagOnAPose(RecordCase):
         ]
 
     def test_a_pose_with_no_tag_records_nothing(self) -> None:
-        response = self.submit(self.as_player())
+        response = self.submit(self.api_as(self.sheet.character))
 
         assert response.status_code == status.HTTP_201_CREATED, response.data
         assert response.data["check_context"] is None
@@ -455,7 +452,7 @@ class ATagOnAPose(RecordCase):
     def test_another_characters_entry_refuses_the_pose_and_posts_nothing(self) -> None:
         theirs = QuirkFactory(character=self.hobb)
 
-        response = self.submit(self.as_player(), tag_quirk_id=theirs.pk)
+        response = self.submit(self.api_as(self.sheet.character), tag_quirk_id=theirs.pk)
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert response.data["detail"] == "No such like or struggle found."

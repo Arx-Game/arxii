@@ -2,7 +2,7 @@
 
 A journey test proves a story a player or staff member lives through, on the
 seams they reach it by: a typed line through the real command handler, a web
-action through ``dispatch_player_action``, a REST call through ``APIClient``.
+action through ``dispatch_player_action``, a REST call through ``api_as``.
 It asserts what the game told the player, not only what the database holds
 (the ``running-tests`` rule: never assume player omniscience).
 
@@ -42,13 +42,13 @@ from unittest.mock import MagicMock, create_autospec, patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase, tag
-from rest_framework.test import APIClient
 from twisted.python.failure import Failure
 
 from actions.constants import ActionBackend
 from actions.types import ActionRef
 from commands.tests.message_capture import message_text
 from evennia_extensions.factories import CharacterFactory, RoomFactory
+from web.api.test_helpers import ApiClientMixin
 from world.character_sheets.factories import CharacterSheetFactory
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.roster.services.selection import set_selected_entry
@@ -130,8 +130,11 @@ def untouched_post(page: _MonkeyPatchedWSGIResponse) -> dict[str, str | list[str
 
 
 @tag("postgres")
-class JourneyCase(TestCase):
-    """Base class for journey tests. See the module docstring for the shape."""
+class JourneyCase(ApiClientMixin, TestCase):
+    """Base class for journey tests. See the module docstring for the shape.
+
+    The REST seam, ``api_as(character)`` and ``api(account)``, comes from ``ApiClientMixin``.
+    """
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -376,14 +379,6 @@ class JourneyCase(TestCase):
 
         ref = ActionRef(backend=ActionBackend.REGISTRY, registry_key=key)
         return dispatch_player_action(character, ref, dict(kwargs))
-
-    @staticmethod
-    def api(account: AccountDB | None = None) -> APIClient:
-        """A REST client, signed in as ``account`` when one is given."""
-        client = APIClient()
-        if account is not None:
-            client.force_authenticate(user=account)
-        return client
 
 
 class AdminJourneyCase(JourneyCase):
