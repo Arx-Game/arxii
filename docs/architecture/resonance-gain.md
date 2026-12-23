@@ -702,11 +702,11 @@ permission classes, DRF serializers.
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| POST | `/api/scene-entry-endorsements/` | Create an entry endorsement. Body: `{scene_id, endorsee_sheet_id, resonance_id}`. Returns 201 + the created row (including `granted_amount`). |
-| POST | `/api/pose-endorsements/` | Create a pose endorsement. Body: `{interaction_id, resonance_id}`. Returns 201. No amount yet (unsettled). |
-| DELETE | `/api/pose-endorsements/<id>/` | Retract an unsettled endorsement. 404 if already settled. Permission: requester owns the endorser_sheet. |
-| DELETE | `/api/scene-entry-endorsements/<id>/` | Retract an entry endorsement. Also claws back the ResonanceGrant + updates balance/lifetime_earned. Permission: requester owns the endorser_sheet. Time-window optional (config-tunable). |
-| GET | `/api/resonance-grants/?character_sheet=<id>` | Paginated ledger viewer. Filterable by source, resonance, date range. Endorsee-private by default. |
+| POST | `/api/magic/scene-entry-endorsements/` | Create an entry endorsement. Body: `{scene_id, endorsee_sheet_id, resonance_id}`. Returns 201 + the created row (including `granted_amount`). |
+| POST | `/api/magic/pose-endorsements/` | Create a pose endorsement. Body: `{interaction_id, resonance_id}`. Returns 201. No amount yet (unsettled). |
+| DELETE | `/api/magic/pose-endorsements/<id>/` | Retract an unsettled endorsement. 404 if already settled. Permission: requester owns the endorser_sheet. |
+| DELETE | `/api/magic/scene-entry-endorsements/<id>/` | Retract an entry endorsement. Also claws back the ResonanceGrant + updates balance/lifetime_earned. Permission: requester owns the endorser_sheet. Time-window optional (config-tunable). |
+| GET | `/api/magic/resonance-grants/?character_sheet=<id>` | Paginated ledger viewer. Filterable by source, resonance, date range. Endorsee-private by default. |
 | PATCH | `/api/character-sheets/<sheet_id>/` | Update `current_residence_id` as a partial field update. Body: `{current_residence_id: <int>}` or `{current_residence_id: null}`. Uses the existing CharacterSheet viewset — no new endpoint. |
 
 ### 4.2 Permissions

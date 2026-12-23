@@ -377,9 +377,8 @@ plumbing were fully removed in #2426 Task 8.
 The Glimpse is the narrative of a character's first magical awakening
 (`CharacterAura.glimpse_story`, prose). #2427 replaced the old always-visible
 freeform textarea with a guided, tag-driven flow: pick authored tags across
-five narrative axes, then write (or keep writing) the prose, with curated
-distinction offers surfaced along the way. #2611 added the TRIGGER axis
-(what *caused* the awakening) and path-gated tag filtering. #3675 retired the
+narrative axes, then write (or keep writing) the prose, with curated
+distinction offers surfaced along the way. A tag can be limited to some Paths. #3675 retired the
 tag's own `GlimpseTagDistinctionSuggestion` pairing table: a tag's distinctions are
 now `world.character_creation.models.DistinctionOffer` rows (`chapter=glimpse`,
 `glimpse_tag=<this tag>`), authored and read the same way every other CG chapter's
@@ -408,15 +407,16 @@ related objects as well.
 
 **Enums + config** (`constants.py`):
 
-- `GlimpseTagAxis` — the five guided steps: `TRIGGER` (single-select, what
-  caused the awakening; #2611), `TONE` (single-select), `CONSEQUENCE`
-  (multi-select), `WITNESS` (Witness & Secrecy, multi-select), `SENSORY`
-  (Sensory & Discovery, multi-select, renders as prose prompts rather than hard
-  tags in the writing step — authored SENSORY tags remain possible).
+- `GlimpseTagAxis` — the guided steps: `TRIGGER` (what caused the awakening),
+  `CHOOSING` (how it claimed you; the Chosen only), `REFLECTION` (what you saw),
+  `TONE` (how it felt), `CONSEQUENCE` (what it left), `WITNESS` (who saw) and
+  `SENSORY` (rendered as prose prompts in the writing step; authored SENSORY tags
+  remain possible). Every axis takes one answer. `GLIMPSE_AXIS_ORDER` is the order
+  they are asked in.
 - `GlimpseState` — `NOT_STARTED` / `TAGS_ONLY` (tags chosen, story unwritten) /
   `COMPLETE`. A cache of prose+tag truth, never written directly.
 - `GLIMPSE_AXIS_CONFIG: dict[GlimpseTagAxis, GlimpseAxisRule]` — per-axis
-  `multi`/`prose_prompt` rendering rule, keyed by `GlimpseTagAxis`.
+  rule: `multi`, `prose_prompt`, `gives_card` and `lost_in_blackout`.
 
 **`CharacterAura.glimpse_state`** (`models/aura.py`) — a `GlimpseState` CharField,
 default `NOT_STARTED`. A service-maintained cache of the prose+tag rows (mirrors
@@ -536,8 +536,8 @@ are retired; a Glimpse-chapter distinction pick syncs immediately through
   this tag, #3675) via `CGGlimpseTagSerializer`.
 - **Aura actions** — four `@action`s on `CharacterAuraViewSet`
   (`world/magic/views.py`): `POST .../set-glimpse-tags/` (body
-  `{axis, tag_ids[]}`, validates tags exist/are active before calling
-  `set_glimpse_tags`), `POST .../set-glimpse-prose/` (body `{text}`),
+  `{answers: [{axis, tag_ids[]}]}`, validates tags exist/are active before calling
+  `write_glimpse`), `POST .../set-glimpse-prose/` (body `{text}`),
   `POST .../link-glimpse-distinction/` and `POST .../unlink-glimpse-distinction/`
   (body `{character_distinction_id}`, scoped to the aura's own character).
   All four return the updated `CharacterAuraSerializer` payload; validation
@@ -556,9 +556,8 @@ mount that no longer shares its markup (#3675 fix round 1; see
 full contract):
 
 - `GlimpseFlow` (`frontend/src/magic/components/glimpse/GlimpseFlow.tsx` +
-  `glimpseTypes.ts`) - accordion of axis steps (TONE single-select,
-  CONSEQUENCE/WITNESS multi-select; axes with zero catalog tags don't render a
-  step), SENSORY as toggle chips inside the always-visible story textarea, and a
+  `glimpseTypes.ts`) - accordion of axis steps (axes with zero catalog tags don't
+  render a step), SENSORY as toggle chips inside the always-visible story textarea, and a
   manual link fallback for a character's *existing* `CharacterDistinction` rows
   (`GlimpseEditorDialog`'s own linking, unrelated to CG offer picks). No
   queries/mutations inside, purely props-in/callbacks-out. This is now the sheet's
@@ -1666,6 +1665,11 @@ inventory join later.
 Standalone casts now validate targets, resolve AoE expansion, apply conditions, and route
 consent based on behavioral impact rather than blanket benign/hostile.
 
+Whether a technique is hostile is read from its payload rows only. `EffectType.base_power` is a
+magnitude knob and is not consulted (ADR-0281). A technique can also require a property on
+its target (`Technique.target_prerequisites`); see `src/world/magic/REFERENCE.md`,
+"Property-gated targeting precondition".
+
 **`ConditionCategory.alters_behavior`** (new boolean, default `False`) — marks behavior-altering
 condition categories (compulsion, charm, fear) as distinct from capability/stat conditions.
 Lives on `world/conditions/models.py:ConditionCategory`.
@@ -2506,8 +2510,8 @@ null) is satisfied by any `ItemInstance` attuned to the performer whose template
 ritual's `resonance_context` (when given, e.g. Sanctification's founding Resonance) or any
 Resonance the performer has claimed. The shared validate/consume helper
 `resolve_and_consume_ritual_components(ritual, components, performer_sheet, resonance_context=None)`
-(`services/ritual_components.py`) partitions a ritual's requirements into template-mode and
-touchstone-mode, resolves both against a caller-supplied `components` list of carried
+(`services/ritual_components.py`) partitions a ritual's requirements into template-mode,
+touchstone-mode and target-resonance mode, resolves them against a caller-supplied `components` list of carried
 `ItemInstance` rows, and atomically consumes the matched set — all-or-nothing (raises
 `RitualComponentError` and consumes nothing if any requirement is unsatisfied). Used by both
 `PerformRitualAction` (the generic ritual seam — telnet `CmdRitual`/`_gather_components` auto-
@@ -2784,6 +2788,12 @@ Trusting reads it for social checks, see `checks.md`).
 
 **Inert-effect rule:** effects that don't apply to the current context are applied as far
 as they fit; the declaration is refused without charge only when none apply.
+
+**What a pull refuses before any cost.** Each pulled thread must belong to the puller and
+its anchor must be part of the action (`CovenantRoleNotEngagedError` for a vow that is not
+engaged). A FACET thread also needs a worn item that carries the facet
+(`NoMatchingWornFacetItemsError`). The preview route is the only standalone pull endpoint:
+a pull is committed through the cast or clash dispatch.
 
 **Pull perks by payer (#5123, ADR-5123-A) [BUILT & WIRED].** The perks a pull gives are the
 paying resonance's. `get_pull_effects_for_thread(thread, payer, ...)` filters `ThreadPullEffect`
@@ -5119,7 +5129,8 @@ the same bonus to the caster's level.
 (`world/magic/services/ultimates.py`) raises a failed outcome to the lowest
 `CheckOutcome` with `success_level >= 1`; points are left as rolled, and a result already
 at success or better, or a technique that is not an ultimate, passes through unchanged. It
-is applied in the combat technique path and the standoff display cast. An ultimate also
+is applied in the combat technique path and the standoff display cast, so effects gated on
+success (manifestation among them) always fire. An ultimate also
 skips the control mishap in `_complete_technique_cast`, which covers every cast path. The
 scene-cast path (`world/scenes/cast_services.py`) does not floor the roll, because
 `start_action_resolution` has no roll hook and Audere arises only in combat in practice.
@@ -5466,7 +5477,8 @@ active DECLARING round (`_combat_participant_or_none() is not None`) - never thr
 `CmdClashCommit`'s shared `_find_technique_id` mixin method, so an ultimate cannot be
 played into a clash contribution or cast outside a combat round through the ordinary
 cast command. An ultimate always resolves through the ordinary `use_technique` cast
-pipeline once declared - no separate resolution path.
+pipeline once declared - no separate resolution path. A standoff's casting approaches also
+offer the readied ultimate (see [standoffs.md](standoffs.md)).
 
 **Audere Majora round block narrowed to the undecided offer (#4098).**
 `any_character_mid_audere_majora_crossing` (`world/magic/audere_majora.py`) used to
@@ -5568,12 +5580,6 @@ That is deliberate, not guarded: the raise rolls back the whole `resolve_round` 
 participant until staff add the row, and the avatar's move into the caster's room may then
 show in memory while the database has it elsewhere. The `manifest-tier-templates`
 dashboard probe flags it.
-
-**An ultimate never fails (#4076).** `CombatTechniqueResolver._roll_check` passes the roll
-through `_floor_ultimate_at_success`: when the technique `is_ultimate` and the roll graded
-below success, the result's outcome becomes the lowest authored `CheckOutcome` with
-`success_level >= 1`. Reaching Audere is the earned moment; the roll only grades how
-spectacular the success is, so effects gated on success (manifestation) always fire.
 
 **Required-content probes (`web/admin/tuning/required_content.py`, all REQUIRED tier):**
 `manifest-being-avatars` (a being option whose being has no `avatar_sheet`: nobody arrives),
@@ -8286,8 +8292,8 @@ Telnet parity: `moment suggestions` / `moment confirm <id>` / `moment dismiss <i
 
 | Endpoint | Method | Description |
 |----------|--------|-------------|
-| `/api/character-creation/glimpse-tags/` | GET | Active glimpse tag catalog (`CGGlimpseTagViewSet`, read-only, unpaginated, filterable by `?axis=`); each row embeds `suggested_distinctions`. Serves both the CG guided flow and the post-CG "finish later" surface |
-| `/character-auras/{id}/set-glimpse-tags/` | POST | Body `{axis, tag_ids[]}`; replaces the aura's chosen tags for one axis |
+| `/api/character-creation/glimpse-tags/` | GET | Active glimpse tag catalog (`CGGlimpseTagViewSet`, read-only, unpaginated, filterable by `?axis=` and `?path_id=`); each row embeds its `offers`. Serves both the CG guided flow and the post-CG "finish later" surface |
+| `/character-auras/{id}/set-glimpse-tags/` | POST | Body `{answers: [{axis, tag_ids[]}]}`; replaces the chosen tags of each named axis, all together or not at all |
 | `/character-auras/{id}/set-glimpse-prose/` | POST | Body `{text}`; writes `glimpse_story` |
 | `/character-auras/{id}/link-glimpse-distinction/` | POST | Body `{character_distinction_id}`; marks a distinction as born in the Glimpse |
 | `/character-auras/{id}/unlink-glimpse-distinction/` | POST | Body `{character_distinction_id}`; clears the Glimpse provenance |
