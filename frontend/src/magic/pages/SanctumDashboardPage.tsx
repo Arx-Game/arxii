@@ -18,7 +18,7 @@ export function SanctumDashboardPage() {
   if (isLoading) {
     return (
       <div className="mx-auto max-w-5xl space-y-4 p-6">
-        <h1 className="text-2xl font-semibold">My Sanctums</h1>
+        <h1 className="text-2xl font-semibold">Sanctums</h1>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <Skeleton className="h-48 w-full" />
           <Skeleton className="h-48 w-full" />
@@ -30,7 +30,7 @@ export function SanctumDashboardPage() {
   if (isError) {
     return (
       <div className="mx-auto max-w-5xl space-y-4 p-6">
-        <h1 className="text-2xl font-semibold">My Sanctums</h1>
+        <h1 className="text-2xl font-semibold">Sanctums</h1>
         <p className="text-sm text-destructive">
           {error instanceof Error ? error.message : 'Failed to load Sanctums.'}
         </p>
@@ -42,7 +42,7 @@ export function SanctumDashboardPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-4 p-6">
-      <h1 className="text-2xl font-semibold">My Sanctums</h1>
+      <h1 className="text-2xl font-semibold">Sanctums</h1>
       {sanctums.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           You don't have any Sanctums yet. Open an install Project in a room you own to consecrate

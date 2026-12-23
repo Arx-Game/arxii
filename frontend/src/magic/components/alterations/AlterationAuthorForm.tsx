@@ -152,7 +152,7 @@ export function AlterationAuthorForm({
 
       {/* Player description */}
       <div className="space-y-1">
-        <Label htmlFor="alteration-player-desc">How it feels to you</Label>
+        <Label htmlFor="alteration-player-desc">How it feels</Label>
         <Textarea
           id="alteration-player-desc"
           value={playerDescription}

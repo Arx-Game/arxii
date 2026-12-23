@@ -20,8 +20,8 @@ interface SessionRequestStatusCardProps {
 
 /** What the player is told about a pending session, by its request status. */
 function sessionStatusLabel(status: string | undefined): string {
-  if (status === 'open') return 'Session pending: your GM has been notified';
-  if (status === 'scheduled') return 'Session scheduled: your GM is finalising the event';
+  if (status === 'open') return 'Session pending: the GM has been notified';
+  if (status === 'scheduled') return 'Session scheduled: the GM is finalising the event';
   if (status === 'resolved') return 'Session resolved';
   return 'Episode ready: GM scheduling required';
 }

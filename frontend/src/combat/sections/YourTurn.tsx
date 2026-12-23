@@ -2035,7 +2035,7 @@ function strikeTargetSummary(
   if (foe === undefined) return null;
   const hops = hopDistance(adjacency, actorPositionId, foe.current_position?.id ?? null);
   if (hops === null) return foe.name;
-  if (hops === 0) return `${foe.name} · beside you`;
+  if (hops === 0) return `${foe.name} · same position`;
   return `${foe.name} · ${hops === 1 ? '1 position' : `${hops} positions`} away`;
 }
 
@@ -2652,7 +2652,7 @@ export function YourTurn({
     heldTechniqueId === null
       ? null
       : (meleeTechniques.find((a) => a.ref.technique_id === heldTechniqueId)?.display_name ??
-        'your strike');
+        'strike');
 
   // The techniques a cast pull rides: the focused cast and any chosen clash contribution, so
   // the dialog offers the threads woven on them (#5066).

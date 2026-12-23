@@ -164,7 +164,7 @@ beforeEach(() => {
 describe('ThreadHubPage', () => {
   it('renders the page heading', () => {
     render(<ThreadHubPage />, { wrapper: createWrapper() });
-    expect(screen.getByRole('heading', { name: 'Your Threads' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Threads' })).toBeInTheDocument();
   });
 
   it('renders Weave New button(s)', () => {

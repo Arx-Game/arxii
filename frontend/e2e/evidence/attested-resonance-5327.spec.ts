@@ -534,7 +534,7 @@ test.describe('A character gains resonance from the acts she took (#5327)', () =
     const page = await signedInPage(browser, seed.wren_username, seed.player_password);
     await page.goto('/journals');
     await page.getByRole('button', { name: 'Write', exact: true }).click();
-    const desk = page.locator('section[aria-label="Write in your journal"]');
+    const desk = page.locator('section[aria-label="New journal entry"]');
     await expect(desk).toBeVisible({ timeout: 30000 });
     await desk.getByLabel('Title', { exact: true }).fill('The stranger at the tollgate');
     await desk
@@ -578,7 +578,7 @@ test.describe('A character gains resonance from the acts she took (#5327)', () =
     const page = await signedInPage(browser, seed.wren_refused_username, seed.player_password);
     await page.goto('/journals');
     await page.getByRole('button', { name: 'Write', exact: true }).click();
-    const desk = page.locator('section[aria-label="Write in your journal"]');
+    const desk = page.locator('section[aria-label="New journal entry"]');
     await expect(desk).toBeVisible({ timeout: 30000 });
     await desk.getByLabel('Title', { exact: true }).fill('The tollgate, a second time');
     await desk

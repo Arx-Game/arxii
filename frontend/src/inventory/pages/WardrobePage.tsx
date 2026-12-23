@@ -6,7 +6,7 @@
  *   ┌──────────────────────────────────────────────────────────────────┐
  *   │  Wardrobe                                       [+ Save look]    │
  *   │                                                                   │
- *   │  My Outfits                                                       │
+ *   │  Outfits                                                          │
  *   │  ─────────                                                        │
  *   │  [grid of OutfitCard]                                             │
  *   │                                                                   │
@@ -355,7 +355,7 @@ export function WardrobePage() {
       </header>
 
       <section aria-labelledby="outfits-heading" className="space-y-4">
-        <SectionHeader id="outfits-heading">My Outfits</SectionHeader>
+        <SectionHeader id="outfits-heading">Outfits</SectionHeader>
         {outfits.length === 0 ? (
           <EmptyOutfitsState
             onSaveLook={() => setSaveOpen(true)}

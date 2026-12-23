@@ -182,9 +182,7 @@ function NonStaffInbox() {
 
       <section className="mt-8" data-testid="outgoing-clearances-section">
         <h3 className="text-base font-semibold">Outgoing ({outgoing.length})</h3>
-        <p className="text-sm text-muted-foreground">
-          Your own requests on other stories&apos; subjects.
-        </p>
+        <p className="text-sm text-muted-foreground">Requests on other stories&apos; subjects.</p>
         <div className="mt-3 space-y-3">{renderOutgoing()}</div>
       </section>
     </>

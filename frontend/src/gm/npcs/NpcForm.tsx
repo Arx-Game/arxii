@@ -390,7 +390,7 @@ export function NpcForm({
   let submitLabel = sceneId !== null ? 'Create and add to scene' : 'Create NPC';
   if (create.isPending) submitLabel = 'Creating…';
   const lendPolicy = settings.lend_policy ?? DEFAULT_SETTINGS.lend_policy;
-  const ownerName = identity.name ? `${identity.name} (you, the creator)` : 'You, the creator';
+  const ownerName = identity.name ? `${identity.name} (creator)` : 'The creator';
   const copyFor = (section: NpcSection, title: string, disabled = false) =>
     disabled ? undefined : (
       <NpcSectionCopy

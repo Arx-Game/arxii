@@ -714,7 +714,7 @@ describe('ThreadPullPicker — payer per thread (#5123)', () => {
     });
     expect(await screen.findByTestId('payer-options-1')).toBeInTheDocument();
     expect(screen.getByTestId('payer-1-1')).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByTestId('payer-1-1')).toHaveTextContent('3 Fury · you have 22');
+    expect(screen.getByTestId('payer-1-1')).toHaveTextContent('3 Fury · 22 available');
     expect(screen.getByTestId('payer-perks-1-1')).toHaveTextContent('Bonus to this cast+4');
     expect(screen.getByTestId('payer-perks-1-2')).toHaveTextContent('Intensity+2');
     expect(screen.getByTestId('payer-no-perks-1')).toBeInTheDocument();

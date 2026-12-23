@@ -64,7 +64,7 @@ export function FacePortraitPicker({
         <div className="gallery">
           <div className="gallery-head justify-between">
             <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-              Your pictures
+              Pictures
             </span>
             <span className="gallery-count">
               {pictures.length === 1 ? '1 picture' : `${pictures.length} pictures`}

@@ -429,7 +429,7 @@ export function SkillsSection({ draft, onPointsChange }: SkillsSectionProps) {
             title={magicSkills[0].category_display}
             gloss={
               magicTrained.length > 0
-                ? (copy?.skills_magic_granted_heading ?? 'From your Tradition training')
+                ? (copy?.skills_magic_granted_heading ?? 'From Tradition training')
                 : undefined
             }
           >

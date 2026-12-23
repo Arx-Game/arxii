@@ -42,7 +42,7 @@ export function ClaimInvitePage() {
     <div className="mx-auto max-w-md space-y-6 p-6">
       <Card>
         <CardHeader>
-          <CardTitle>Claim Your Invite</CardTitle>
+          <CardTitle>Claim an Invite</CardTitle>
         </CardHeader>
         <CardContent>
           {applicationId !== null ? (

@@ -338,7 +338,7 @@ export function RitualSessionResponseDialog({
         {hasSchema && (
           <div className="mt-4">
             <p className="mb-2 text-sm font-medium text-foreground">
-              Your choices (required to accept):
+              Choices (required to accept):
             </p>
             <RitualForm
               schema={effectiveSchema}

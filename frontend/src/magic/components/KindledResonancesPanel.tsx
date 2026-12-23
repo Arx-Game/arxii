@@ -1,5 +1,5 @@
 /**
- * KindledResonancesPanel (#5124, demo Screen 1): "Your resonances". Each resonance the
+ * KindledResonancesPanel (#5124, demo Screen 1): "Resonances". Each resonance the
  * character holds, with its affinity, whether a situation kindles it now, how strongly (the
  * strength's own word) and what kindled it. An unkindled one is dimmed and says so. Numbers
  * stay hidden. Under them, the impulses the corruption the character carries stirs (#5177):
@@ -121,7 +121,7 @@ export function KindledResonancesPanel({ characterSheetId, refreshKey = null }: 
       {rows.length > 0 && (
         <>
           <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Your resonances
+            Resonances
           </h3>
           {rows.map((row) => (
             <ResonanceRow key={row.id} row={row} />

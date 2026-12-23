@@ -222,7 +222,7 @@ function FeedNoteBody({ note, time }: { note: FeedNote; time: string }) {
             data-testid="feed-note-settle"
             onClick={requestSettleAura}
           >
-            Settle your aura
+            Settle the aura
           </Button>
         )}
       </div>

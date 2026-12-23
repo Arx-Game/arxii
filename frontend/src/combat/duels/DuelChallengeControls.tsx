@@ -202,7 +202,7 @@ export function DuelAcknowledgeRiskBanner({
             : 'border-destructive bg-destructive/20 text-destructive hover:bg-destructive/30'
         )}
       >
-        {isPending ? 'Acknowledging…' : 'I Acknowledge the Risk'}
+        {isPending ? 'Acknowledging…' : 'Acknowledge the Risk'}
       </button>
 
       {error !== null && (

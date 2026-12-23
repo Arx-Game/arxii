@@ -211,7 +211,7 @@ describe('Header', () => {
 
     expect(screen.getByRole('link', { name: /scenes/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /events/i })).toBeInTheDocument();
-    // My Stories and Books are auth-only — not logged in, so absent
+    // Stories and Books are auth-only — not logged in, so absent
   });
 
   it('renders World dropdown links when opened', async () => {
@@ -440,7 +440,7 @@ describe('Header', () => {
       expect(enterLink).toHaveAttribute('href', '/game');
       // No clear-selection control in the chip (Apostate ruling 2026-08-28 —
       // "step away" read as logout; "Clear Active Character" lands in the
-      // Hall's "Your Characters" band in slice 2).
+      // Hall's "Characters" band in slice 2).
       expect(screen.queryByTitle('Step away')).not.toBeInTheDocument();
       expect(mockSelectMutate).not.toHaveBeenCalled();
     });

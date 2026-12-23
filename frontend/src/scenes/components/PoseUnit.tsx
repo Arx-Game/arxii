@@ -364,8 +364,8 @@ export interface PoseUnitProps {
 
 /** Why a reaction chip nudges your regard, shown on hover. */
 function valenceTitle(valence: number): string | undefined {
-  if (valence > 0) return 'Warms your regard for the author';
-  if (valence < 0) return 'Cools your regard for the author';
+  if (valence > 0) return 'Warms regard for the author';
+  if (valence < 0) return 'Cools regard for the author';
   return undefined;
 }
 

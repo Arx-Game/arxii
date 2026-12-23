@@ -84,7 +84,7 @@ describe('SettleAuraDialog', () => {
     vi.mocked(api.getSettlingRite).mockResolvedValue(reading());
     renderDialog();
 
-    expect(await screen.findByText('Settling your aura')).toBeInTheDocument();
+    expect(await screen.findByText('Settling the aura')).toBeInTheDocument();
     expect(api.getSettlingRite).toHaveBeenCalledWith(55);
     const journal = await screen.findByTestId('rite-reflection-1');
     expect(journal).toHaveTextContent('Disown your Domination');
@@ -105,7 +105,7 @@ describe('SettleAuraDialog', () => {
     expect(offering).toHaveTextContent('Iron collar · a keepsake of Fury');
     expect(offering).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('rite-roll')).toHaveTextContent(
-      'Roll: Composure, +2 from your worn focus. A full success carries out every reflection in full'
+      'Roll: Composure, +2 from the worn focus. A full success carries out every reflection in full'
     );
     expect(screen.getByTestId('rite-roll')).toHaveTextContent(
       'The offering is spent whatever the roll.'

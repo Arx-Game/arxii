@@ -29,7 +29,7 @@ export function InheritedFactsPanel({ family }: Props) {
       {features.length > 0 && (
         <div className="space-y-1 rounded-md border bg-muted/30 p-2">
           <Label className="text-xs font-medium text-muted-foreground">
-            <HelpWord>A family like yours</HelpWord>
+            <HelpWord>A family like this</HelpWord>
           </Label>
           {features.map((feature) => (
             <p key={feature.slug} className="text-xs">

@@ -206,7 +206,7 @@ export async function reachReadySession(
   await page.goto('/game');
   const editor = page.getByRole('textbox');
   await expect(editor).toBeEnabled();
-  await expect(page.getByRole('heading', { name: 'Finding your place' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Entering the world' })).toBeVisible();
   // No intermediate "Waiting for location" assertion here (#4030 demo-
   // fidelity review): useGameSocket.ts's readiness gating (markConnectionReady,
   // since #4007/#4015/#4028) requires ALL THREE milestones -- puppetConfirmed,

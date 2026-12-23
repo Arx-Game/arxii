@@ -9,8 +9,7 @@
  * `LanguageSelector`, this doesn't fire a command immediately: selecting a
  * companion is a *controlled* toggle (`value`/`onChange`) — the composer
  * routes the next submitted pose through `POST .../emote/` for that
- * companion instead of a normal pose, until cleared back to "Speak as
- * yourself".
+ * companion instead of a normal pose, until cleared back to "No companion".
  */
 import {
   DropdownMenu,
@@ -22,7 +21,7 @@ import { ChevronDown, PawPrint } from 'lucide-react';
 import { useMyCompanions } from '@/companions/queries';
 import type { CompanionSummary } from '@/companions/types';
 
-const SELF_LABEL = 'Speak as yourself';
+const SELF_LABEL = 'No companion';
 
 interface CompanionSelectorProps {
   value: CompanionSummary | null;

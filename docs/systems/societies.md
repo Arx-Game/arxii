@@ -854,7 +854,7 @@ under a gang (`gang`, `name`, outdoor `rooms`, `is_active`, `claimed_by`/`claime
 `clean` refuses indoor rooms). Staff author them; a player takes one at character creation
 by naming a crew from a Family Template with `founds_a_crew`: the CG template payload lists
 the open slots in the realm (`FamilyTemplateSerializer.crew_slots`, `crew_slots.open_crew_slots`),
-the Lineage page offers them as "Your corner", the draft stores `crew_slot_id`, the name-path
+the Lineage page offers them as "Corner", the draft stores `crew_slot_id`, the name-path
 validator requires one, and `build_family_org(crew_slot=)` runs `claim_crew_slot`: Turf on
 each room held by the new crew (`CREW_START_GRIP`), fealty to the slot's gang at the gang's
 default tithe, the slot closed. The slot's gang is the liege, so no open-liege choice exists.

@@ -305,7 +305,7 @@ describe('RitualsListPage', () => {
 
     expect(screen.getByTestId('authored-rituals-section')).toBeInTheDocument();
     expect(screen.getByTestId('known-rituals-section')).toBeInTheDocument();
-    expect(screen.getByText('Your anima ritual')).toBeInTheDocument();
+    expect(screen.getByText('Anima ritual')).toBeInTheDocument();
     expect(screen.getByText('Known rituals')).toBeInTheDocument();
   });
 
@@ -323,7 +323,7 @@ describe('RitualsListPage', () => {
       </Wrapper>
     );
 
-    expect(screen.queryByText('Your anima ritual')).not.toBeInTheDocument();
+    expect(screen.queryByText('Anima ritual')).not.toBeInTheDocument();
     expect(screen.queryByText('Known rituals')).not.toBeInTheDocument();
   });
 

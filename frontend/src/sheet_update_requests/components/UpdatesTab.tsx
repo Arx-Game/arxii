@@ -385,7 +385,7 @@ function SubmitRequestForm({ characterId }: { characterId: number }) {
         }
         onClick={submit}
       >
-        Submit to your GM
+        Submit to the GM
       </Button>
     </div>
   );
@@ -413,7 +413,7 @@ export function UpdatesTab({ characterId, isMyCharacter }: Props) {
 
       {isMyCharacter && requestsForSheet.length > 0 && (
         <section className="space-y-2">
-          <h3 className="text-xl font-semibold">My requests</h3>
+          <h3 className="text-xl font-semibold">Requests</h3>
           {requestsForSheet.map((request) => (
             <RequestRow key={request.id} request={request} />
           ))}

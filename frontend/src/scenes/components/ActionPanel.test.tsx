@@ -599,7 +599,7 @@ describe('ActionPanel', () => {
     await openCastDialogWithResonanceOptions(user, undefined, resonances);
 
     await screen.findByTestId('cast-resonance-picker');
-    if (usual) expect(screen.getByTestId(usual)).toHaveTextContent('your usual');
+    if (usual) expect(screen.getByTestId(usual)).toHaveTextContent('usual');
     for (const testId of picks) await user.click(screen.getByTestId(testId));
     if (pressed) expect(screen.getByTestId(pressed)).toHaveAttribute('aria-pressed', 'true');
     await user.click(screen.getByRole('button', { name: /^cast ember touch$/i }));

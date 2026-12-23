@@ -135,7 +135,7 @@ const STATURE_ROWS: Array<{ key: keyof HouseStature; label: string; hint: string
   { key: 'renown_strength', label: 'Renown', hint: 'The Gifted who stand with the house' },
   { key: 'military_strength', label: 'Military', hint: 'Banners and soldiery' },
   { key: 'economic_strength', label: 'Economy', hint: 'Coffers and income' },
-  { key: 'allied_strength', label: 'Allies', hint: 'Strength sworn to your defense' },
+  { key: 'allied_strength', label: 'Allies', hint: 'Strength sworn to defend the house' },
 ];
 
 /** The house's standing in the world (#3091): headline first, numbers below. */
@@ -171,7 +171,9 @@ function StatureCard({ stature }: { stature: HouseStature }) {
             <li className="flex items-baseline justify-between">
               <span>
                 Threat drag{' '}
-                <span className="text-xs text-muted-foreground">Open troubles weigh on you</span>
+                <span className="text-xs text-muted-foreground">
+                  Open troubles weigh on the house
+                </span>
               </span>
               <span className="font-mono text-destructive">-{stature.crisis_penalty}</span>
             </li>

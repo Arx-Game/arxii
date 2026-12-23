@@ -118,7 +118,7 @@ describe('FinalizeForTableDialog', () => {
     await userEvent.selectOptions(screen.getByTestId('mock-select'), '1');
     await user.type(screen.getByLabelText(/story title/i), 'The Long Road Home');
     await user.type(screen.getByLabelText(/story description/i), 'A caravan crosses the wastes.');
-    await user.click(screen.getByRole('button', { name: /^finalize for my table$/i }));
+    await user.click(screen.getByRole('button', { name: /^finalize for a table$/i }));
 
     expect(mutateFn).toHaveBeenCalledWith(
       {
@@ -146,7 +146,7 @@ describe('FinalizeForTableDialog', () => {
 
     await userEvent.selectOptions(screen.getByTestId('mock-select'), '1');
     await user.type(screen.getByLabelText(/story title/i), 'The Long Road Home');
-    await user.click(screen.getByRole('button', { name: /^finalize for my table$/i }));
+    await user.click(screen.getByRole('button', { name: /^finalize for a table$/i }));
 
     expect(mutateFn).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -175,7 +175,7 @@ describe('FinalizeForTableDialog', () => {
 
     await userEvent.selectOptions(screen.getByTestId('mock-select'), '1');
     await user.type(screen.getByLabelText(/story title/i), 'The Long Road Home');
-    await user.click(screen.getByRole('button', { name: /^finalize for my table$/i }));
+    await user.click(screen.getByRole('button', { name: /^finalize for a table$/i }));
 
     expect(await screen.findByText('That draft is not complete yet.')).toBeInTheDocument();
   });
@@ -199,12 +199,12 @@ describe('FinalizeForTableDialog', () => {
 
     await userEvent.selectOptions(screen.getByTestId('mock-select'), '42');
     await user.type(screen.getByLabelText(/story title/i), 'The Long Road Home');
-    await user.click(screen.getByRole('button', { name: /^finalize for my table$/i }));
+    await user.click(screen.getByRole('button', { name: /^finalize for a table$/i }));
 
     expect(
       await screen.findByText('GM character created on the Available roster.')
     ).toBeInTheDocument();
-    const link = screen.getByRole('link', { name: /go to my table/i });
+    const link = screen.getByRole('link', { name: /go to the table/i });
     expect(link).toHaveAttribute('href', '/tables/42');
   });
 
@@ -229,8 +229,8 @@ describe('FinalizeForTableDialog', () => {
 
     await userEvent.selectOptions(screen.getByTestId('mock-select'), '1');
     await user.type(screen.getByLabelText(/story title/i), 'The Long Road Home');
-    await user.click(screen.getByRole('button', { name: /^finalize for my table$/i }));
-    await user.click(await screen.findByRole('link', { name: /go to my table/i }));
+    await user.click(screen.getByRole('button', { name: /^finalize for a table$/i }));
+    await user.click(await screen.findByRole('link', { name: /go to the table/i }));
 
     expect(client.getQueryData(characterCreationKeys.draft())).toBeNull();
   });
@@ -256,7 +256,7 @@ describe('FinalizeForTableDialog', () => {
 
     await userEvent.selectOptions(screen.getByTestId('mock-select'), '1');
     await user.type(screen.getByLabelText(/story title/i), 'The Long Road Home');
-    await user.click(screen.getByRole('button', { name: /^finalize for my table$/i }));
+    await user.click(screen.getByRole('button', { name: /^finalize for a table$/i }));
     await screen.findByText('GM character created on the Available roster.');
 
     // Simulates a router navigation away (e.g. browser Back) that unmounts
@@ -292,7 +292,7 @@ describe('FinalizeForTableDialog', () => {
       const user = userEvent.setup();
       renderDialog();
 
-      const submitButton = screen.getByRole('button', { name: /^finalize for my table$/i });
+      const submitButton = screen.getByRole('button', { name: /^finalize for a table$/i });
       expect(submitButton).toBeDisabled();
 
       await userEvent.selectOptions(screen.getByTestId('mock-select'), '1');

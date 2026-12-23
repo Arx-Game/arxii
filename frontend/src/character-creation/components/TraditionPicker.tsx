@@ -159,7 +159,7 @@ export function TraditionPicker({ draft, beginningId }: TraditionPickerProps) {
             {isChosen && tradition.schooling.length > 0 && (
               <div className="field">
                 <label>
-                  {(copy?.gift_schooling_label ?? 'How you came to {tradition}').replace(
+                  {(copy?.gift_schooling_label ?? 'Schooling in {tradition}').replace(
                     '{tradition}',
                     tradition.name
                   )}

@@ -221,7 +221,7 @@ describe('JournalComposerDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Black journal · Private' }));
 
     // Only a black entry is asked what becomes of it afterwards.
-    expect(screen.getByLabelText('After your death')).toBeInTheDocument();
+    expect(screen.getByLabelText('After death')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /post entry/i }));
 

@@ -39,7 +39,7 @@ Core game interface for real-time RPG interaction with WebSocket communication a
   (`frontend/src/combat/CombatPickContext.tsx`; read it with `useCombatPick` from
   `combat/combatPick.ts`) and `GameCenter` renders `CombatMainMap` above `GameWindow` while
   `showCombatRail` is true (`mapEncounterId`). The map is the main view of a fight; `CombatRail`
-  keeps "Your Turn" and, for a GM, "GM", and shares cast-position picks with the map through the
+  keeps "Turn" and, for a GM, "GM", and shares cast-position picks with the map through the
   provider. `SceneTacticalMap` shows only outside a fight (on `SceneDetailPage`).
   On the game page the map yields height (`yieldsHeight`, #3771): `GameWindow` keeps its auto
   basis and each feed body a 10rem basis, so in a short column the map shrinks, down to 10rem,
@@ -278,7 +278,7 @@ chips, dismissed?)` counts unread per waking chip for the strip's "new" pills,
   to the sheet, the Hall, the roster or settings in the same tab, socket kept.
 - **`GameTopBar.tsx`**: Character avatars, connection status, character
   switching, and the world menu (#3818): the leading button opens a
-  `DropdownMenu` (Your characters → `/`, Roster, Settings, "Disconnect
+  `DropdownMenu` (Characters → `/`, Roster, Settings, "Disconnect
   Character", "Log Out Account"; the two names ruled 2026-10-13, #4321, so
   logging out never reads as leaving the world). Beside it, "ARX II" is a link
   to `/` (#5137, ADR-5137): `/` is the Hall for every signed-in account,
@@ -422,7 +422,7 @@ chips, dismissed?)` counts unread per waking chip for the strip's "new" pills,
   while a custom chip can still be added, All at the right end. Left click
   toggles; right click opens `FeedChipEditor` in a popover anchored to the chip:
   name (Enter commits and closes), every kind with a checkbox and "(in X)" where
-  another chip carries it, "Wake me when this arrives", Delete chip. Controlled;
+  another chip carries it, "Wake when this arrives", Delete chip. Controlled;
   every change writes through to the preferences at once. No explainer text, by
   ruling.
 - **`FeedBlockFrame.tsx`**: Wraps any block in the column (#3856 PR 2; gestures #4128,

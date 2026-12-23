@@ -39,7 +39,7 @@ export function PathIntentCard({ characterId }: PathIntentCardProps) {
       className="rounded-md border border-amber-500/40 bg-amber-950/20 p-3 text-sm"
     >
       <div className="mb-1.5 flex items-center justify-between">
-        <span className="font-semibold text-amber-300">Your Path</span>
+        <span className="font-semibold text-amber-300">Path</span>
         {declaredId !== null && (
           <Button
             variant="outline"

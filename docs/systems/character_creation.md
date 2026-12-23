@@ -1472,7 +1472,7 @@ labelled from one read of the house's kin (`kinship.load_kin_record`), never one
 then the seat's description when staff wrote one. "(name set)" is gone; a named seat whose
 name the player may change shows it with an asterisk. No parents are asked for on the
 claim path, and `_bind_invented_parents` skips it: a seat's parents are the ones staff
-wrote, and a player who wants their own picks "Your own family". Whether a picked seat is
+wrote, and a player who wants their own picks "A new family". Whether a picked seat is
 still open is finalize's question, as for a Vacancy. The Service panel (a retainer
 Vacancy) is available on any resolved path except when a kin Vacancy is already chosen.
 A click on a seat or a Vacancy shows at once: `useUpdateDraft`'s optimistic merge carries
@@ -1563,7 +1563,7 @@ builder's answers table ("New family starts at").
 
 **A crew (#4061 slice 3).** A Family Template with `founds_a_crew` names a crew that claims
 an authored `CrewSlot`, a corner under a gang: the template payload lists the open slots in
-its realm (`crew_slots`), the Lineage page offers them as "Your corner" (`crew_slot_heading`
+its realm (`crew_slots`), the Lineage page offers them as "Corner" (`crew_slot_heading`
 copy key), the draft stores `crew_slot_id`, `_get_named_path_errors` requires one, and
 finalize's `build_family_org(crew_slot=)` claims it (Turf on the rooms, fealty to the slot's
 gang; the template's liege and served house do not apply). See societies.md.

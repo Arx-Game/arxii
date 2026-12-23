@@ -111,7 +111,7 @@ function StrongerTag({ option, threadId }: { option: PayerOption; threadId: numb
 }
 
 function costLine(option: PayerOption): string {
-  return `${option.cost} ${option.resonance_name} · you have ${option.balance}`;
+  return `${option.cost} ${option.resonance_name} · ${option.balance} available`;
 }
 
 /** The server's warning about a place that tests this payer's affinity (#3771), if any. */

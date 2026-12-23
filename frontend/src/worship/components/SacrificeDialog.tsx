@@ -107,7 +107,7 @@ export function SacrificeDialog({
             </ul>
           )}
           <div className="space-y-1">
-            <Label htmlFor="sacrifice-line">Your own line (optional)</Label>
+            <Label htmlFor="sacrifice-line">Spoken line (optional)</Label>
             <Input
               id="sacrifice-line"
               value={line}

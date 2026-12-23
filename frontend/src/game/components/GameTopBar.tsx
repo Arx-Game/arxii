@@ -269,7 +269,7 @@ export function GameTopBar({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
             <DropdownMenuItem asChild>
-              <Link to="/">Your characters</Link>
+              <Link to="/">Characters</Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
               <Link to="/roster">Roster</Link>
@@ -355,8 +355,8 @@ export function GameTopBar({
               target="_blank"
               rel="noopener"
               className="text-muted-foreground transition-colors hover:text-foreground"
-              title="Your character sheet" // PLACEHOLDER copy
-              aria-label="Your character sheet" // PLACEHOLDER copy
+              title="Character sheet"
+              aria-label="Character sheet"
             >
               <ScrollText className="h-4 w-4" />
             </Link>

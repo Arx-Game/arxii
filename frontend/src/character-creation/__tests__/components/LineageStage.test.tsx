@@ -269,7 +269,7 @@ describe('LineageStage', () => {
       });
       expect(await screen.findByText('Valardin')).toBeInTheDocument();
       expect(screen.getByText('Velenosa')).toBeInTheDocument();
-      expect(await screen.findByText('Your place in the family')).toBeInTheDocument();
+      expect(await screen.findByText('Place in the family')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Heir/ })).toBeInTheDocument();
     });
 
@@ -325,7 +325,7 @@ describe('LineageStage', () => {
         ).toBeVisible();
         expect(screen.queryByText(/no specific position/i)).not.toBeInTheDocument();
         // A seat's parents are the ones staff wrote; none are asked for here.
-        expect(screen.queryByText(/your parents/i)).not.toBeInTheDocument();
+        expect(screen.queryByText('Parents')).not.toBeInTheDocument();
       });
 
       it('says what the seat is to the head of the house', async () => {
@@ -483,7 +483,7 @@ describe('LineageStage', () => {
         queryClient,
       });
 
-      const namedRadio = await screen.findByRole('radio', { name: 'Your own family' });
+      const namedRadio = await screen.findByRole('radio', { name: 'A new family' });
       await userEvent.click(namedRadio);
 
       expect(api.updateDraft).toHaveBeenCalledWith(draft.id, { family_path: 'named' });
@@ -499,7 +499,7 @@ describe('LineageStage', () => {
         queryClient: createTestQueryClient(),
       });
 
-      expect(await screen.findByRole('radio', { name: 'Your own family' })).toBeChecked();
+      expect(await screen.findByRole('radio', { name: 'A new family' })).toBeChecked();
       expect(screen.getByRole('radio', { name: 'An established family' })).not.toBeChecked();
       expect(screen.getByLabelText('Family name')).toBeInTheDocument();
     });
@@ -539,7 +539,7 @@ describe('LineageStage', () => {
       seedQueryData(queryClient, characterCreationKeys.explanations(), {
         ...mockCGExplanations,
         tarot_no_parents_intro: 'With no known parents, the tarot gives you a name.',
-        adoptive_family_heading: 'Your adoptive family',
+        adoptive_family_heading: 'Adoptive family',
       });
       renderWithCharacterCreationProviders(<LineageStage draft={draft} onStageSelect={vi.fn()} />, {
         queryClient,
@@ -560,17 +560,17 @@ describe('LineageStage', () => {
       ).toBeInTheDocument();
       expect(screen.getByText('Naming Ritual')).toBeInTheDocument();
       expect(screen.queryByRole('heading', { name: /your family/i })).not.toBeInTheDocument();
-      expect(screen.queryByText(/your parents/i)).not.toBeInTheDocument();
+      expect(screen.queryByText('Parents')).not.toBeInTheDocument();
     });
 
     it('adoptive: the note, the adoptive heading, and adoptive parents', async () => {
       renderWith(adoptive);
       expect(await screen.findByText(adoptive.parentage_note)).toBeInTheDocument();
-      expect(screen.getByRole('heading', { name: 'Your adoptive family' })).toBeInTheDocument();
-      expect(screen.getByText('Your adoptive parents')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Adoptive family' })).toBeInTheDocument();
+      expect(screen.getByText('Adoptive parents')).toBeInTheDocument();
       expect(screen.queryByText(/Tree of Souls/)).not.toBeInTheDocument();
       // Adoptive parents pass nothing by blood: no species line, no heredity picker.
-      expect(screen.queryByText(/your species/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/same species/i)).not.toBeInTheDocument();
       expect(screen.queryByText(/opens that line/i)).not.toBeInTheDocument();
       expect(
         screen.queryByRole('combobox', { name: /other parent species/i })
@@ -580,7 +580,7 @@ describe('LineageStage', () => {
     it('known parents: no note, the ordinary heading and parents', async () => {
       renderWith({ ...adoptive, parentage: 'known' as never, parentage_note: '' } as never);
       expect(await screen.findByRole('heading', { name: /your family/i })).toBeInTheDocument();
-      expect(screen.getByText('Your Parents')).toBeInTheDocument();
+      expect(screen.getByText('Parents')).toBeInTheDocument();
       // #4870: each named parent carries a fate, alive until said otherwise.
       expect(screen.getByRole('combobox', { name: 'Line parent fate' })).toHaveTextContent('Alive');
       expect(screen.getByRole('combobox', { name: 'Other parent fate' })).toHaveTextContent(

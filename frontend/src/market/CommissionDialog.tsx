@@ -141,12 +141,12 @@ export function CommissionDialog({
 
         <div className="space-y-4 py-2">
           <div className="space-y-1.5">
-            <Label htmlFor="commission-item">Your item</Label>
+            <Label htmlFor="commission-item">Item</Label>
             <Combobox
               items={itemChoices}
               value={itemId}
               onValueChange={setItemId}
-              placeholder={inventory.isLoading ? 'Loading your things...' : 'Choose an item...'}
+              placeholder={inventory.isLoading ? 'Loading items...' : 'Choose an item...'}
               emptyMessage="You are not holding anything."
             />
             {item && (
@@ -202,7 +202,7 @@ export function CommissionDialog({
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="commission-description">Description (optional, your own words)</Label>
+            <Label htmlFor="commission-description">Description (optional)</Label>
             <Textarea
               id="commission-description"
               value={description}

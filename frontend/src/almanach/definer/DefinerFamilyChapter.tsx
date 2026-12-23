@@ -5,7 +5,7 @@
  * markup, `AddKinDialog` wiring, and `PersonPanel` slot swapped for
  * `DefinerPersonPanel` via `renderPanel`). Head-relative relation words
  * ("head of house"/"mother"/"consort"/…) and the definer's own status
- * ("your character") don't fall out of `FamilyChapter`'s own structural,
+ * ("player character") don't fall out of `FamilyChapter`'s own structural,
  * depth-based vocabulary, so this chapter supplies `relationOverrides`/
  * `statusOverrides` keyed by `definerFamilyShape`'s synthetic node ids
  * rather than re-deriving a second tree renderer.
@@ -104,7 +104,7 @@ export function DefinerFamilyChapter({
   }
 
   const statusOverrides = {
-    [DEFINER_NODE_ID]: { text: 'your character', className: 'st you' },
+    [DEFINER_NODE_ID]: { text: 'player character', className: 'st you' },
   };
 
   const handleCreate = (fields: CreateKinFields) => {
@@ -135,7 +135,7 @@ export function DefinerFamilyChapter({
   const row3 = (
     <>
       <div className="field">
-        <span className="label">family you may define</span>
+        <span className="label">definable family</span>
         <div className="val">{familyDefineText}</div>
       </div>
       <div className="field">

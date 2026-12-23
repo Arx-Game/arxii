@@ -176,9 +176,9 @@ describe('JournalsPage (#3941)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Search' }));
     // The count and the moment both come off that first response.
-    expect(screen.getByText(/Since your last visit/)).toHaveTextContent('4');
+    expect(screen.getByText(/Since last visit/)).toHaveTextContent('4');
 
-    fireEvent.click(screen.getByText(/Since your last visit/));
+    fireEvent.click(screen.getByText(/Since last visit/));
     const lastFilters = useJournalEntriesMock.mock.calls.at(-1)?.[0] as Record<string, unknown>;
     expect(lastFilters.since).toBe('2026-09-16T08:00:00Z');
   });
@@ -215,7 +215,7 @@ describe('JournalsPage (#3941)', () => {
   it('?mine=1 shows your journal header and reads the mine feed', () => {
     renderAt('/journals?mine=1');
 
-    expect(screen.getByText('Your journal')).toBeInTheDocument();
+    expect(screen.getByText('Journal')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Ilsavet du Verane' })).toBeInTheDocument();
     expect(screen.getByText('Rivals only')).toBeInTheDocument();
     expect(screen.getByText('Anyone')).toBeInTheDocument();
@@ -236,19 +236,19 @@ describe('JournalsPage (#3941)', () => {
     expect(useJournalEntriesMock.mock.calls[0][0]).toEqual(expect.objectContaining({ author: 10 }));
 
     // The plate IS the header here (demo screen 2): no page-level heading, no
-    // Search/Write/Your journal row above it.
+    // Search/Write/Own journal row above it.
     expect(screen.queryByRole('heading', { name: 'Journals' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Search' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Write' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Your journal' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Own journal' })).not.toBeInTheDocument();
   });
 
-  it('Write and Your journal share the same filled emphasis; Search stays quiet', () => {
+  it('Write and Own journal share the same filled emphasis; Search stays quiet', () => {
     renderAt('/journals');
 
     expect(screen.getByRole('button', { name: 'Search' }).className).toBe(QUIET_BUTTON_CLASS);
     expect(screen.getByRole('button', { name: 'Write' }).className).toBe(PRIMARY_BUTTON_CLASS);
-    expect(screen.getByRole('link', { name: 'Your journal' }).className).toBe(
+    expect(screen.getByRole('link', { name: 'Own journal' }).className).toBe(
       `${PRIMARY_BUTTON_CLASS} no-underline`
     );
   });

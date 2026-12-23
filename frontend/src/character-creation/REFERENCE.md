@@ -156,7 +156,7 @@ character-creation/
     │                        #   lists each skill's rating, `base + value` from
     │                        #   `draft.magic_training.skills`, once any is above 0: the
     │                        #   Path's skill starts at 10 (#5394), so it is listed with
-    │                        #   no training spent. The "From your Tradition training"
+    │                        #   no training spent. The "From Tradition training"
     │                        #   gloss shows only once training is spent
     ├── AttributesStage.tsx  # Stage 7: Attributes & Skills (mounts SkillsSection). A draft
     │                        #   with no saved statistics has the spread on screen saved when
@@ -415,7 +415,7 @@ character-creation/
     │   ├── GiftSelector.tsx     # Gifts as entries (GET .../gifts/?draft_id=); a Gift the
     │   │                        #   Tradition favors is tagged "Teaches well" (#4659); a
     │   │                        #   list of one arrives open (#5204)
-    │   ├── MagicTrainingBlock.tsx # Body of GiftStage's own "What <Tradition> taught you"
+    │   ├── MagicTrainingBlock.tsx # Body of GiftStage's own "Training from <Tradition>"
     │   │                        #   funnel step (#4659), after the Resonance step, gated on
     │   │                        #   a Gift and a resonance (its bonuses read both), open
     │   │                        #   until the pool is spent exactly: the breakdown
@@ -579,7 +579,7 @@ character-creation/
         │                         #   either (#5331: production words it "Select a
         │                         #   Family:", which stood over the ritual alone); `adoptive`
         │                         #   heads the section `adoptive_family_heading` and
-        │                         #   titles the parents card "Your adoptive parents".
+        │                         #   titles the parents card "Adoptive parents".
         │                         #   Path labels are "An established family" / "Your
         │                         #   own family" / "No family"; with the first two
         │                         #   offered and none chosen, your own is open by default.
@@ -786,7 +786,7 @@ Anima Check step, which did the same for its ritual name, is gone (#5394).
   realm/codex prose and the player's own words; the game never speaks for the player (#3540)
 - **Staff-only features**: "Add to Roster" button visible only to staff
 - **Player-GM direct-to-roster (#3268)**: a non-staff account that owns at least one active
-  GM-role table sees a "Finalize for My Table" button beside Submit, gated by the same
+  GM-role table sees a "Finalize for a Table" button beside Submit, gated by the same
   completeness condition. Opens `FinalizeForTableDialog` — picks the target table, names a
   story, and finalizes onto that table's Available roster (`POST .../finalize-gm/`) without
   going through staff review.

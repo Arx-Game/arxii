@@ -667,7 +667,7 @@ describe('SpellbookTab', () => {
 
     await user.click(screen.getByTestId('settle-aura-button'));
 
-    expect(await screen.findByText('Settling your aura')).toBeInTheDocument();
+    expect(await screen.findByText('Settling the aura')).toBeInTheDocument();
   });
 
   it('keeps the rite dialog open when the rite settles the last thing the card lists', async () => {
@@ -700,13 +700,13 @@ describe('SpellbookTab', () => {
     );
     const { rerender } = render(tree());
     await user.click(screen.getByTestId('settle-aura-button'));
-    expect(await screen.findByText('Settling your aura')).toBeInTheDocument();
+    expect(await screen.findByText('Settling the aura')).toBeInTheDocument();
 
     // The rite ran: nothing waits and nothing is left unreflected.
     mockRiteReadings();
     rerender(tree());
 
-    expect(screen.getByText('Settling your aura')).toBeInTheDocument();
+    expect(screen.getByText('Settling the aura')).toBeInTheDocument();
   });
 
   it('shows the card to the owner only', () => {
@@ -1089,7 +1089,7 @@ describe('SpellbookTab', () => {
       const dialog = screen.getByTestId('glimpse-editor-dialog');
       expect(dialog).toBeInTheDocument();
 
-      const storyField = screen.getByLabelText('Your Story') as HTMLTextAreaElement;
+      const storyField = screen.getByLabelText('Story') as HTMLTextAreaElement;
       expect(storyField.value).toBe('A candle guttered and did not go out.');
 
       // Save story starts disabled — the draft matches the last-saved prose.
@@ -1211,7 +1211,7 @@ describe('SpellbookTab', () => {
       renderWithFinishableGlimpse();
       await userEvent.click(screen.getByTestId('finish-glimpse-button'));
 
-      const storyField = screen.getByLabelText('Your Story');
+      const storyField = screen.getByLabelText('Story');
       await userEvent.clear(storyField);
       await userEvent.type(storyField, 'The world cracked open.');
       await userEvent.click(screen.getByTestId('glimpse-save-story'));
@@ -1290,7 +1290,7 @@ describe('SpellbookTab technique forms (#2901)', () => {
   it('shows the next form as a goal rather than hiding it', () => {
     renderWithForms([mockBaseForm, lockedForm]);
 
-    expect(screen.getByText('Not yet yours')).toBeInTheDocument();
+    expect(screen.getByText('Not yet unlocked')).toBeInTheDocument();
     expect(screen.getByText('Cinderfall Rite (Cinder), at thread level 60')).toBeInTheDocument();
   });
 

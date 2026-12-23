@@ -162,7 +162,7 @@ export function DefinerHouseChapter({
           )}
         </div>
         <div className="field">
-          <span className="label">your name will read</span>
+          <span className="label">full name</span>
           <div className="val">
             {styledName !== '' ? (
               <button type="button" className="tip" aria-describedby={nameGlossId}>

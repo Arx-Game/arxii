@@ -81,7 +81,7 @@ export function UnseenPresenceRow({ viewerPersonaId }: UnseenPresenceRowProps) {
           <Textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="What happened, in your own words."
+            placeholder="What happened"
             rows={4}
           />
           <DialogFooter>

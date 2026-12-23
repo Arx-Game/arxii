@@ -83,7 +83,7 @@ describe('KeepsakeSection', () => {
     expect(save).toBeDisabled();
 
     await userEvent.selectOptions(within(form).getByLabelText('Which deed'), '3');
-    await userEvent.type(within(form).getByLabelText(/In your words/), 'Her own words.');
+    await userEvent.type(within(form).getByLabelText(/Meaning/), 'Her own words.');
     await userEvent.click(within(form).getByLabelText('Show on examine'));
     expect(save).toBeEnabled();
     await userEvent.click(save);
@@ -107,7 +107,7 @@ describe('KeepsakeSection', () => {
 
     await userEvent.click(within(form).getByLabelText('a place'));
     await userEvent.type(within(form).getByLabelText('The place'), 'the harbor');
-    await userEvent.type(within(form).getByLabelText(/In your words/), 'Her own words.');
+    await userEvent.type(within(form).getByLabelText(/Meaning/), 'Her own words.');
     await userEvent.click(within(form).getByRole('button', { name: 'Save keepsake' }));
     expect(declareMutate.mock.calls[0][0]).toMatchObject({
       subjectKind: 'place',
@@ -156,7 +156,7 @@ describe('KeepsakeSection', () => {
     const current = screen.getByTestId('keepsake-current');
     expect(current).toHaveTextContent('Kept as a keepsake of the deed Cliff rescue.');
     expect(current).toHaveTextContent('Her own words.');
-    expect(current).toHaveTextContent('Your words are private');
+    expect(current).toHaveTextContent('Private');
     await userEvent.click(screen.getByTestId('keepsake-release'));
     expect(releaseMutate).toHaveBeenCalledWith(7, expect.anything());
   });

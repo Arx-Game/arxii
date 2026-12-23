@@ -207,7 +207,7 @@ export function JournalEntryFields({ value, onChange, showAfterDeath }: JournalE
       {showAfterDeath && !value.isPublic ? (
         <div className="grid gap-[.3rem]">
           <label className={FIELD_LABEL_CLASS} htmlFor={`${ids}-death`}>
-            After your death
+            After death
           </label>
           <select
             id={`${ids}-death`}
@@ -217,7 +217,7 @@ export function JournalEntryFields({ value, onChange, showAfterDeath }: JournalE
               onChange({ ...value, posthumousOverride: event.target.value as PosthumousOverride })
             }
           >
-            <option value="inherit">Your journal&apos;s setting</option>
+            <option value="inherit">Same as the journal</option>
             <option value="reveal">Reveal</option>
             <option value="seal">Remain sealed</option>
           </select>

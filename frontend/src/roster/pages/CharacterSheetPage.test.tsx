@@ -288,16 +288,17 @@ describe('CharacterSheetPage', () => {
     expect(within(nav).queryByRole('button', { name: 'Knowledge' })).not.toBeInTheDocument();
     expect(within(nav).queryByRole('button', { name: 'Estate' })).not.toBeInTheDocument();
     expect(within(nav).queryByRole('button', { name: 'Growth' })).not.toBeInTheDocument();
-    expect(within(nav).queryByText(/Yours only/i)).not.toBeInTheDocument();
   });
 
-  it('offers the owner all nine sections, set apart by the yours-only break', () => {
+  it('offers the owner all nine sections, with no caption between them', () => {
     setEntry(ENTRY);
     setOwnership(true);
     mountSheet();
     const nav = screen.getByRole('navigation', { name: /sections/i });
     expect(within(nav).getAllByRole('button')).toHaveLength(9);
-    expect(within(nav).getByText(/Yours only/i)).toBeInTheDocument();
+    expect(nav).toHaveTextContent(
+      /^SheetPhysicalTiesDistinctionsMagicGalleryKnowledgeEstateGrowth$/
+    );
   });
 
   it('keeps condition off the front page', () => {

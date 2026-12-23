@@ -137,7 +137,7 @@ function renderDialog(pending = PENDING, open = true) {
   return { onOpenChange, unmount };
 }
 
-// Opens the "Author your own" tab and returns the user instance.
+// Opens the "Write a new one" tab and returns the user instance.
 async function openAuthorTab(user: ReturnType<typeof userEvent.setup>) {
   const authorTab = screen.getByRole('tab', { name: /author your own/i });
   await user.click(authorTab);

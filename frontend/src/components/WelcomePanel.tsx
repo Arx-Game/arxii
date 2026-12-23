@@ -34,7 +34,7 @@ export function WelcomePanel() {
           )}
           {pending.length > 0 && (
             <div className="space-y-1">
-              <p className="font-medium">Your applications</p>
+              <p className="font-medium">Applications</p>
               {pending.map((app) => (
                 <p key={app.id} className="text-muted-foreground">
                   {app.character_name}: pending since{' '}
@@ -46,7 +46,7 @@ export function WelcomePanel() {
           {hasApplication && (
             <p>
               <Link to="/characters/create/application" className="text-primary underline">
-                Your character application
+                Character application
               </Link>
               : check its status.
             </p>
@@ -60,7 +60,7 @@ export function WelcomePanel() {
                 </Button>
                 <Button asChild variant="secondary">
                   <Link to="/characters/create">
-                    {hasDraft ? 'Continue your character' : 'Create a character'}
+                    {hasDraft ? 'Continue the draft' : 'Create a character'}
                   </Link>
                 </Button>
               </div>

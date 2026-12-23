@@ -1,6 +1,6 @@
 /**
  * One highlighted "Set off" row (#4154): a label, a secondary line and a meta tag. The same
- * row serves as an action in the "Your action" list and as a choice in the cast target picker.
+ * row serves as an action in the "Action" list and as a choice in the cast target picker.
  */
 
 import { cn } from '@/lib/utils';

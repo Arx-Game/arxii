@@ -21,7 +21,7 @@ export function FamilyTemplateForm({
   template,
   picks,
   onToggle,
-  featuresHeading = 'A family like yours',
+  featuresHeading = 'A family like this',
 }: Props) {
   return (
     <div className="space-y-4">

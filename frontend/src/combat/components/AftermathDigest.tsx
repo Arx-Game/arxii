@@ -79,7 +79,7 @@ export function AftermathDigest({
       {conditions.length > 0 && (
         <div className="space-y-1" data-testid="aftermath-conditions">
           <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-            You carry out of the fight
+            Carried out of the fight
           </p>
           <div className="flex flex-wrap gap-1">
             {conditions.map((condition) => (

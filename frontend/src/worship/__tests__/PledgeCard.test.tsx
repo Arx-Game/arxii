@@ -103,9 +103,7 @@ describe('PledgeCard', () => {
     expect(screen.getByTestId('pledge-progress')).toHaveTextContent(
       '20 of 20 favor earned with Ombrin since pledging'
     );
-    expect(
-      screen.getByText('What earns favor with Ombrin for you · system-generated')
-    ).toBeInTheDocument();
+    expect(screen.getByText('What earns favor with Ombrin · system-generated')).toBeInTheDocument();
     expect(screen.getByText('200% · Chosen')).toBeInTheDocument();
     expect(screen.getByTestId('pledge-credits')).toHaveTextContent(
       'carried 1 (held 30 days), own work 1 (made by the holder) = 2, x2 Silk = 4 points, eased 40. Success: 4 base, at 200% = +8'

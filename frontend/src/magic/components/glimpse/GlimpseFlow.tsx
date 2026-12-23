@@ -63,8 +63,8 @@ const part = (
 // only this component's own question-style `label` text is GlimpseFlow-only.
 export const AXIS_STEPS: GlimpseAxisStep[] = [
   part('TRIGGER', 'Trigger: what was happening?', { givesCard: true }),
-  part('CHOOSING', 'The Choosing: how did it claim you?'),
-  part('REFLECTION', 'The Reflection: what did you see in yourself?', {
+  part('CHOOSING', 'The Choosing: how did it come about?'),
+  part('REFLECTION', 'The Reflection: what did it show?', {
     givesCard: true,
     lostInBlackout: true,
   }),
@@ -198,7 +198,7 @@ export function GlimpseFlow({
       )}
 
       <div className="space-y-3">
-        <Label htmlFor="glimpse-flow-story">Your Story</Label>
+        <Label htmlFor="glimpse-flow-story">Story</Label>
         <p className="text-sm text-muted-foreground">
           What did you see? What did you hear? What did you <em>know</em>, after?
         </p>

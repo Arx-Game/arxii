@@ -236,7 +236,7 @@ export function EventInvitations({ event, canManage }: EventInvitationsProps) {
                     )}
                     {isMine && inv.response !== 'pending' && (
                       <span className="rounded bg-muted px-1.5 py-0.5 text-xs capitalize text-muted-foreground">
-                        You {inv.response}
+                        {inv.response}
                       </span>
                     )}
                     {canManage && (

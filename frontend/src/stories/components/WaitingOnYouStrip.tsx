@@ -43,7 +43,7 @@ const ROWS: StripRow[] = [
     door: 'Lead GM Queue',
     to: '/stories/gm-queue',
   },
-  { key: 'my_claims', label: 'My claims', door: 'My Claims', to: '/stories/my-claims' },
+  { key: 'my_claims', label: 'Claims submitted', door: 'AGM Claims', to: '/stories/my-claims' },
   {
     key: 'session_requests',
     label: 'Session requests',
@@ -57,7 +57,7 @@ const ROW_CLASS = 'flex items-center gap-3 px-4 py-2.5 text-sm border-t first:bo
 export function WaitingOnYouStrip({ attention }: { attention: GMAttention }) {
   return (
     <section data-testid="waiting-on-you">
-      <h2 className="mb-2 text-lg font-semibold">Waiting on you</h2>
+      <h2 className="mb-2 text-lg font-semibold">Needs attention</h2>
       <ul className="overflow-hidden rounded-lg border">
         {ROWS.map((row) => {
           const count = attention[row.key];

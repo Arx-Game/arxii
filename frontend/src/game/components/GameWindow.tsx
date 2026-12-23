@@ -977,7 +977,7 @@ export function GameWindow({
           {pendingAttachments}
           {reference ? (
             <div className="shrink-0 border-t bg-card px-4 py-3 text-center text-xs text-muted-foreground">
-              Draft preserved for your live conversation
+              Draft preserved for the live conversation
             </div>
           ) : (
             <CommandInput

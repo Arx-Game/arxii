@@ -46,7 +46,7 @@ vi.mock('@/components/ui/select', () => ({
   ),
 }));
 
-// The "Waiting on you" strip (#4188) reads the attention counts through its
+// The "Needs attention" strip (#4188) reads the attention counts through its
 // own hook; mocked directly so it never shifts the ordered apiFetch mocks
 // below. `mockAttention` is overridden per test; the default is all zeros.
 const ZERO_ATTENTION = {
@@ -64,7 +64,7 @@ vi.mock('@/gm/queries', () => ({
   useGMAttention: (enabled: boolean) => mockAttention(enabled),
 }));
 
-// The My NPCs block (#3426) fetches the account's roster entries; mock the
+// The NPCs block (#3426) fetches the account's roster entries; mock the
 // query directly so it never competes with the order-dependent apiFetch mocks.
 vi.mock('@/roster/queries', () => ({
   useMyRosterEntriesQuery: vi.fn(() => ({ data: [] })),
@@ -169,7 +169,7 @@ describe('GMDashboardPage', () => {
     expect(invitesTile).toHaveAttribute('href', '/tables');
   });
 
-  it('opens on a "Waiting on you" strip whose non-zero rows link to their pages (#4188)', async () => {
+  it('opens on a "Needs attention" strip whose non-zero rows link to their pages (#4188)', async () => {
     mockAttention.mockReturnValue({
       data: {
         story_offers: 2,
@@ -189,7 +189,7 @@ describe('GMDashboardPage', () => {
     render(withProviders(<GMDashboardPage />));
 
     const strip = await screen.findByTestId('waiting-on-you');
-    expect(strip).toHaveTextContent('Waiting on you');
+    expect(strip).toHaveTextContent('Needs attention');
     // Only asked once the dashboard answered, the proof the viewer is a GM.
     expect(mockAttention).toHaveBeenLastCalledWith(true);
 
@@ -222,7 +222,7 @@ describe('GMDashboardPage', () => {
 
     const strip = await screen.findByTestId('waiting-on-you');
     expect(strip.querySelectorAll('a')).toHaveLength(0);
-    expect(screen.getByTestId('waiting-my_claims')).toHaveTextContent('My claims');
+    expect(screen.getByTestId('waiting-my_claims')).toHaveTextContent('Claims submitted');
   });
 
   it('renders not-a-GM message on 403', async () => {
@@ -336,7 +336,7 @@ describe('GMDashboardPage claim rejection (#3155)', () => {
   });
 });
 
-/** The My NPCs block (#4418): the new-NPC form in quick mode, and the NPC roster's door. */
+/** The NPCs block (#4418): the new-NPC form in quick mode, and the NPC roster's door. */
 describe('GMDashboardPage new NPC form (#4418)', () => {
   it('mounts the NPC form in quick mode and links to the NPC roster', async () => {
     vi.mocked(apiFetch).mockResolvedValueOnce({
@@ -388,8 +388,8 @@ describe('GMDashboardPage owner panel (#4418)', () => {
   });
 });
 
-/** My NPCs (#4418 bug 6): the GM's own GM character is not one of their story NPCs. */
-describe('GMDashboardPage My NPCs list (#4418)', () => {
+/** NPCs (#4418 bug 6): the GM's own GM character is not one of their story NPCs. */
+describe('GMDashboardPage NPCs list (#4418)', () => {
   it("leaves out the GM's own GM character", async () => {
     const { useMyRosterEntriesQuery } = await import('@/roster/queries');
     vi.mocked(useMyRosterEntriesQuery).mockReturnValue({
@@ -405,7 +405,7 @@ describe('GMDashboardPage My NPCs list (#4418)', () => {
 
     render(withProviders(<GMDashboardPage />));
 
-    expect(await screen.findByRole('heading', { name: 'My NPCs (1)' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'NPCs (1)' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Manage Captain Vael' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Manage Ravenna' })).not.toBeInTheDocument();
   });

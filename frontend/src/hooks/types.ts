@@ -135,7 +135,7 @@ export interface FeedNote {
   /** The line names a roll's result, so it waits for the wheel that decides the roll (#5373). */
   rollResult?: boolean;
   /**
-   * The note carries the "Settle your aura" button (#5124): the writer's own confirmation
+   * The note carries the "Settle the aura" button (#5124): the writer's own confirmation
    * that a reflection is recorded. Local to this client; nobody else is told.
    */
   settle?: boolean;

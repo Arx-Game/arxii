@@ -228,7 +228,7 @@ function card(group: Locator, name: string) {
 function stepEntry(page: Page) {
   return page
     .locator('details.entry')
-    .filter({ has: page.locator('.entry-name', { hasText: 'Your Resonance' }) });
+    .filter({ has: page.locator('.entry-name', { hasText: /^Resonance$/ }) });
 }
 
 /**
@@ -357,13 +357,13 @@ test.describe('what gives a character strength', () => {
     }
     await expect(step.locator('.strength-skipped')).toHaveCount(0);
     await shot(step, 'built-screen1-first-pick-step-open.png');
-    // The frame around the step: the funnel entry "Your Resonance", open, with its heading and
+    // The frame around the step: the funnel entry "Resonance", open, with its heading and
     // its place in the funnel, and the step inside it.
     const frame = page
       .locator('ul[aria-label="Gift steps"] > li')
-      .filter({ has: page.locator('.entry-name', { hasText: 'Your Resonance' }) });
+      .filter({ has: page.locator('.entry-name', { hasText: /^Resonance$/ }) });
     await expect(frame.locator('details.entry')).toHaveAttribute('open', '');
-    await expect(frame.locator('.entry-name')).toHaveText('Your Resonance');
+    await expect(frame.locator('.entry-name')).toHaveText('Resonance');
     // The Resonance is the last step: creation asks for no Anima Check (#5394).
     await expect(frame.locator('.entry-tag')).toContainText('Step 4 of 4');
     await expect(frame.locator('.strength-step')).toBeVisible();
@@ -651,7 +651,7 @@ test.describe('what gives a character strength', () => {
     const rows = picker.getByRole('button');
     await expect(rows).toHaveCount(2);
     await expect(rows.nth(0)).toContainText(seed.usual_name);
-    await expect(rows.nth(0)).toContainText('your usual');
+    await expect(rows.nth(0)).toContainText('usual');
     await expect(rows.nth(0)).not.toContainText('Stronger');
     await expect(rows.nth(1)).toContainText(seed.kindled_name);
     await expect(rows.nth(1)).toContainText('Stronger here than');
@@ -909,7 +909,7 @@ test.describe('what gives a character strength', () => {
     const rows = picker.getByRole('button');
     await expect(rows).toHaveCount(2);
     await expect(rows.nth(0)).toContainText(seed.usual_name);
-    await expect(rows.nth(0)).toContainText('your usual');
+    await expect(rows.nth(0)).toContainText('usual');
     await expect(rows.nth(0)).not.toContainText('Stronger');
     await expect(rows.nth(1)).toContainText(seed.kindled_name);
     await expect(rows.nth(1)).toContainText('Blazing');

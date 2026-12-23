@@ -1,5 +1,5 @@
 /**
- * AttentionBand tests (#3412 slice 2) — the Hall's "Your Attention" band:
+ * AttentionBand tests (#3412 slice 2) — the Hall's "Needs Attention" band:
  * route-by-relatedness grouping (OOC group always present, per-character
  * groups only for characters with pending items), and respond flows firing
  * the correct endpoints.

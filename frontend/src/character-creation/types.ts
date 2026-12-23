@@ -1913,7 +1913,7 @@ export const LIFE_GRID_LABELS: Record<string, string> = {
   youth: 'Youth',
   adulthood: 'Before the Glimpse',
   at_the_glimpse: 'The Glimpse',
-  since_the_glimpse: 'What you carry',
+  since_the_glimpse: 'After the Glimpse',
 };
 
 /** A named parent's fate (#4870): `draft_data.line_parent_fate` / `other_parent_fate`. */

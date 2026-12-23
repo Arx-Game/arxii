@@ -249,12 +249,12 @@ describe('UpbringingPrompts', () => {
       />
     );
     // The chosen answer ("Ran, with nothing") gets its own offered block.
-    expect(screen.getByText('What it left you with')).toBeInTheDocument();
-    expect(screen.getByText('offered by your answer')).toBeInTheDocument();
+    expect(screen.getByText('What it left behind')).toBeInTheDocument();
+    expect(screen.getByText('offered by this answer')).toBeInTheDocument();
     expect(screen.getByText('Somehow Always Broke')).toBeInTheDocument();
     // The unchosen answer ("A house bought you out") offers Leal Agent on its
     // own answer line only - never its own offered block or heading.
-    expect(screen.queryAllByText('What it left you with')).toHaveLength(1);
+    expect(screen.queryAllByText('What it left behind')).toHaveLength(1);
   });
 
   it('matches offers by offer_id, never by opener_label/name (#3676)', () => {

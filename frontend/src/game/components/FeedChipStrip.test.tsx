@@ -94,7 +94,7 @@ describe('FeedChipStrip (#3856)', () => {
     expect(speech).not.toBeChecked();
     // Poses, Speech and GM emits all live in Roleplay today.
     expect(within(editor).getAllByText('(in Roleplay)')).toHaveLength(3);
-    expect(within(editor).getByLabelText('Wake me when this arrives')).toBeChecked();
+    expect(within(editor).getByLabelText('Wake when this arrives')).toBeChecked();
     expect(within(editor).getByRole('button', { name: 'Delete chip' })).toBeInTheDocument();
   });
 
@@ -121,7 +121,7 @@ describe('FeedChipStrip (#3856)', () => {
 
     fireEvent.contextMenu(screen.getByRole('button', { name: 'Movement' }));
     const again = await screen.findByRole('dialog');
-    fireEvent.click(within(again).getByLabelText('Wake me when this arrives'));
+    fireEvent.click(within(again).getByLabelText('Wake when this arrives'));
     expect((onChange.mock.lastCall?.[0] as FeedChipState).chips[2].wake).toBe(true);
     fireEvent.click(within(again).getByRole('button', { name: 'Delete chip' }));
     expect((onChange.mock.lastCall?.[0] as FeedChipState).chips.map((c) => c.id)).toEqual([

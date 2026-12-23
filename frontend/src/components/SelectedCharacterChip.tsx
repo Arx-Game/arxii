@@ -63,7 +63,7 @@ function getInitials(name: string): string {
  *
  * The chip deliberately carries NO clear-selection control (Apostate ruling,
  * 2026-08-28: "step away" next to Enter-the-world read as logout). Clearing
- * lives with the character list — the Hall's "Your Characters" band gains a
+ * lives with the character list — the Hall's "Characters" band gains a
  * "Clear Active Character" control in slice 2. Ruled vocabulary (2026-10-13):
  * "Log Out Account" = account; "Disconnect Character" = the character leaves
  * the grid, the account stays signed in and selected (telnet's "quit");

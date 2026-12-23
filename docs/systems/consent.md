@@ -157,7 +157,7 @@ is what a player who set no rule on the group or above it gets (#5412):
 | `embezzlement` | Embezzlement | `antagonism` | Friends and my whitelist | Skimming a house vault |
 | `secret-investigation` | Secret Investigation | `antagonism` | Friends and my whitelist | Investigating an officiant's secrets |
 | `general` | General | none (root) | Everyone | Perform, Entrance, Calm |
-| `makeover` | Makeovers & Styling | none (root) | Ask me | None: the item-use gate, `asks_before_acting=True` (#4187) |
+| `makeover` | Makeovers & Styling | none (root) | Ask first | None: the item-use gate, `asks_before_acting=True` (#4187) |
 
 Previously a group under All Antagonism took the root's default, so every antagonism group
 read "Friends and my whitelist" and enforcing them would have closed Intimidate, Persuade and
@@ -383,7 +383,7 @@ from world.consent.constants import ConsentOutcome
 # decided before; ASK on such a category reads as EVERYONE.
 ```
 
-The Privacy page shows an asking category's row as **Ask me / Always allow / Never** (the
+The Privacy page shows an asking category's row as **Ask first / Always allow / Never** (the
 `ask` / `everyone` / `allowlist` modes under plain names, `frontend/src/consent/consentModes.ts`
 `ASKING_MODE_ORDER`) and always shows both person lists; the rule serializer rejects `ask` on
 a category that does not ask. What happens on ASK is the consumer's business: for makeovers it

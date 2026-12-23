@@ -473,11 +473,11 @@ describe('FinalTouchesStage', () => {
     ).not.toBeInTheDocument();
     expect(screen.queryByText('Light Sleeper')).not.toBeInTheDocument();
     await user.click(within(reasons).getByRole('button', { name: 'You know what they did' }));
-    expect(screen.getByText('What it left you with')).toBeInTheDocument();
+    expect(screen.getByText('What it left behind')).toBeInTheDocument();
     expect(screen.getByText('Light Sleeper')).toBeInTheDocument();
     expect(screen.getByText('-Daily AP')).toHaveClass('fx');
     expect(screen.getByText('Awards 5')).toHaveClass('award');
-    expect(screen.getByLabelText('In your own words')).toBeInTheDocument();
+    expect(screen.getByLabelText('The story behind it')).toBeInTheDocument();
     await leave!();
     expect(mutateAsync).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -513,7 +513,7 @@ describe('FinalTouchesStage', () => {
     }
     // The person kind and the free-written path emit their own hooks.
     await user.click(screen.getByRole('button', { name: 'A person' }));
-    await user.click(screen.getByRole('button', { name: 'Write your own' }));
+    await user.click(screen.getByRole('button', { name: 'Write a new one' }));
     // Ranked offer's control raises its rank, and toggle the unranked one, so
     // ChapterOffers's rank-control and pressed-stance markup both render.
     await user.click(screen.getByRole('button', { name: 'Raise Voracious' }));

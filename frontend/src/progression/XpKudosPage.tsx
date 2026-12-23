@@ -379,7 +379,7 @@ export function XpKudosPage() {
       <Card>
         <CardHeader>
           <CardTitle>Transaction History</CardTitle>
-          <CardDescription>Your recent XP and Kudos activity</CardDescription>
+          <CardDescription>Recent XP and Kudos activity</CardDescription>
         </CardHeader>
         <CardContent>
           <Tabs defaultValue="kudos">

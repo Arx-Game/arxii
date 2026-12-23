@@ -78,7 +78,7 @@ describe('PayerOptions', () => {
     expect(screen.getByRole('radiogroup')).toBeInTheDocument();
     expect(screen.getByTestId('payer-1-1')).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByTestId('payer-1-2')).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getByTestId('payer-1-1')).toHaveTextContent('3 Fury · you have 22');
+    expect(screen.getByTestId('payer-1-1')).toHaveTextContent('3 Fury · 22 available');
     expect(screen.getByTestId('payer-perks-1-1')).toHaveTextContent('Bonus to this cast+4');
     expect(screen.getByTestId('payer-perks-1-1')).toHaveTextContent('Intensity+2');
     expect(screen.getByTestId('payer-perks-1-1')).toHaveTextContent(
@@ -200,7 +200,7 @@ describe('PayerOptions', () => {
     );
     expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
     expect(screen.getByTestId('payer-fixed-1')).toHaveTextContent('Pays with Fury');
-    expect(screen.getByTestId('payer-fixed-1')).toHaveTextContent('3 Fury · you have 22');
+    expect(screen.getByTestId('payer-fixed-1')).toHaveTextContent('3 Fury · 22 available');
     expect(screen.getByTestId('payer-fixed-1')).toHaveTextContent('Bonus to this cast+4');
     expect(screen.queryByText('Domination')).not.toBeInTheDocument();
   });

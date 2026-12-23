@@ -85,7 +85,7 @@ describe('FuryDeclaration', () => {
 
   it('is headed with the chosen resonance and offers Hold steady plus the tiers it reaches', () => {
     renderDeclaration(null, 8);
-    expect(screen.getByText('Give in to your Wrath')).toBeInTheDocument();
+    expect(screen.getByText('Give in to Wrath')).toBeInTheDocument();
     expect(screen.getByTestId('fury-tier-hold')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('fury-tier-1')).toHaveTextContent('Seething');
     expect(screen.getByTestId('fury-tier-2')).toHaveTextContent('Unbound');

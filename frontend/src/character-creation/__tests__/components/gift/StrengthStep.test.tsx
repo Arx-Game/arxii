@@ -96,7 +96,7 @@ describe('StrengthStep', () => {
 
   it('renders every question and the plate from the start, with nothing chosen', () => {
     render(<Harness />);
-    expect(screen.getByText('Where your strength comes from')).toBeInTheDocument();
+    expect(screen.getByText('Where strength comes from')).toBeInTheDocument();
     expect(screen.getByText('Which feeling gives you strength')).toBeInTheDocument();
     expect(
       screen.getByText('Does what you do to other people give you strength')

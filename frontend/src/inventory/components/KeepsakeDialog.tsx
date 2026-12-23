@@ -30,7 +30,7 @@ import type { ItemInstance } from '../types';
 
 const KINDS: { value: KeepsakeSubjectKind; label: string }[] = [
   { value: 'tie', label: 'a tie' },
-  { value: 'deed', label: 'one of my deeds' },
+  { value: 'deed', label: 'a deed' },
   { value: 'being', label: 'a being' },
   { value: 'organization', label: 'an organization' },
   { value: 'person', label: 'a person' },
@@ -275,7 +275,7 @@ export function KeepsakeDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="keepsake-text">In your words (one to three sentences)</Label>
+            <Label htmlFor="keepsake-text">Meaning (one to three sentences)</Label>
             <Textarea
               id="keepsake-text"
               value={text}
@@ -295,7 +295,7 @@ export function KeepsakeDialog({
                 checked={treasured}
                 onChange={(e) => setTreasured(e.target.checked)}
               />
-              Also mark as treasured (staff ask you before it is put at stake)
+              Also mark as treasured (staff ask before it is put at stake)
             </label>
           </div>
 

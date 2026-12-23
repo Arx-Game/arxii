@@ -247,7 +247,7 @@ export function HistoryNavigator({ onOpenReference }: HistoryNavigatorProps) {
             setConversationsPage(undefined);
           }}
         >
-          {showAllHistory ? 'Show recent only' : 'Show all my accessible history'}
+          {showAllHistory ? 'Show recent only' : 'Show all accessible history'}
         </button>
         <h3 className="flex items-center gap-2 text-xs font-semibold uppercase text-muted-foreground">
           <CalendarDays className="h-3 w-3" /> Recent conversations

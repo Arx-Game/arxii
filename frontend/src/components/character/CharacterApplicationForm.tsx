@@ -26,7 +26,7 @@ export function CharacterApplicationForm({ entryId }: CharacterApplicationFormPr
           <p className="text-sm text-yellow-800">
             Email verification required to apply for characters.{' '}
             <Link to="/account/unverified" className="font-medium underline">
-              Verify your email →
+              Verify email →
             </Link>
           </p>
         </div>

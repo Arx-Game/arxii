@@ -187,7 +187,7 @@ export function NpcRosterPage() {
           aria-pressed={lendableToMe}
           onClick={() => setLendableToMe((v) => !v)}
         >
-          Lendable to me
+          Lendable
         </Button>
       </div>
       {isLoading && <p className="text-sm text-muted-foreground">Loading...</p>}

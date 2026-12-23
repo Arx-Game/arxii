@@ -766,7 +766,7 @@ export function PersonaMenu({
               </kit.Item>
             )}
             <kit.Item disabled={performAction.isPending} onClick={() => fire('table_talk')}>
-              At your table
+              At the table
             </kit.Item>
           </kit.SubContent>
         </kit.Sub>

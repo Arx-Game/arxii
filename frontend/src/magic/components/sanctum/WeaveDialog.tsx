@@ -39,8 +39,8 @@ export interface WeaveDialogProps {
 }
 
 const SLOT_LABELS: Record<SanctumSlotKind, string> = {
-  PERSONAL_OWN: 'Personal: my own home',
-  COVENANT: 'Covenant: my sworn ground',
+  PERSONAL_OWN: 'Personal: own home',
+  COVENANT: 'Covenant: sworn ground',
   HELPER: 'Helper: invited ally',
 };
 

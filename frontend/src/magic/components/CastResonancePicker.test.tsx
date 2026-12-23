@@ -40,11 +40,11 @@ describe('CastResonancePicker', () => {
     const usual = screen.getByTestId('cast-resonance-3');
     const praedari = screen.getByTestId('cast-resonance-9');
     expect(usual).toHaveTextContent('Arderi');
-    expect(usual).toHaveTextContent('your usual');
+    expect(usual).toHaveTextContent('usual');
     expect(usual).not.toHaveTextContent('Kindled');
     expect(usual).not.toHaveTextContent('Stronger');
     expect(usual).not.toHaveTextContent('Adds corruption.');
-    expect(praedari).not.toHaveTextContent('your usual');
+    expect(praedari).not.toHaveTextContent('usual');
     expect(screen.getByTestId('cast-resonance-kindled-9')).toHaveTextContent(/^Blazing$/);
     expect(praedari).toHaveTextContent('Someone is at your mercy.');
     expect(praedari).toHaveTextContent('Stronger here than Arderi.');
