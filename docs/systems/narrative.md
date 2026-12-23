@@ -20,6 +20,11 @@ NarrativeCategory.ATMOSPHERE     # GM-authored ambient world messages
 NarrativeCategory.VISIONS        # Dreams, visions, prophetic flashes
 NarrativeCategory.HAPPENSTANCE   # Random incidents, unexpected arrivals
 NarrativeCategory.SYSTEM         # System notifications
+NarrativeCategory.COVENANT       # Covenant news
+NarrativeCategory.RENOWN         # Renown, including entry lines gated on fame or deeds
+NarrativeCategory.WEATHER        # Weather emits
+NarrativeCategory.ABILITY        # Gained or lost techniques and capabilities, first-ever discoveries
+NarrativeCategory.JUSTICE        # Justice
 ```
 
 ```python
@@ -120,6 +125,8 @@ Creates a `NarrativeMessage` and one `NarrativeMessageDelivery` per recipient in
 
 One message can fan out to many recipients (GM sends covenant message to 5 of 8 members → one message, five delivery rows).
 
+**Muting.** A recipient who muted the category (`set_category_mute`) or the related story gets no live push. The delivery row is still created, so the message stays readable and login catch-up can surface it.
+
 ### `deliver_queued_messages`
 
 ```python
@@ -193,6 +200,31 @@ The React surface lives in `frontend/src/narrative/`: `MessagesSection.tsx` +
 `/api/narrative/deliveries/{id}/acknowledge/`.
 
 ---
+
+## Ambient room reactions (entry lines)
+
+An `AmbientEmoteLine` is an authored line that may fire when a character arrives in a room. It is
+attached to a room or to an area, and has a bystander text, an arriver text, a weight, a chance to
+fire, and a cooldown. Its `AmbientEmoteCondition` rows (species, resonance at least, public
+distinction, fame tier, has common-knowledge deeds) are joined by one connector, AND or OR, with
+no nesting. A line with no conditions always matches.
+
+- **Conditions are matched by the trigger system, not by narrative code.** `compile_line_filter`
+  turns a line's conditions into a filter. Lines of one scope with an identical filter form one
+  group, and each group gets one derived `TriggerDefinition` and `FlowDefinition` on the `MOVED`
+  event (`ambient_triggers.ensure_ambient_group_trigger`). `deliver_ambient_group` then only
+  picks one of the group's own lines by weight and rolls its chance. It never re-checks a
+  condition.
+- A room's own group replaces an area group with the identical filter on that room.
+- The derived rows come from content, so they must be rebuilt when content changes. The grid
+  import does it (`core_management.grid_import._install_ambient_triggers`), and the staff
+  authoring actions call `resync_room_ambient_triggers` or `resync_area_ambient_triggers`.
+  Without a resync a new or edited line is never delivered.
+- A `TriggerDefinition` with `written_by` set is not overwritten; the difference is reported.
+  Orphaned definitions are never deleted.
+- A line gated on fame tier or deeds is delivered under `RENOWN`, any other under `ATMOSPHERE`.
+- The deeds condition counts only common-knowledge, non-secret deeds of the arriving persona,
+  read through the cached `Persona.legend_murmur` handler.
 
 ## Species conditions on entry lines read the species shown (#5403)
 
