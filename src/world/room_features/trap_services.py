@@ -82,7 +82,12 @@ def check_room_traps_on_entry(character: Character, room: ObjectDB) -> None:
     _resolve_relevant_traps(character, profile, sheet, landing_position)
 
 
-def check_traps_at_position(character: Character, position: Position) -> None:
+def check_traps_at_position(
+    character: Character,
+    position: Position,
+    *,
+    caused_by: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM - any attacker object
+) -> None:
     """Resolve every armed, not-yet-resolved trap relevant to ``character``
     occupying ``position`` — room-wide traps plus any trap anchored to this
     exact Position.
@@ -91,6 +96,10 @@ def check_traps_at_position(character: Character, position: Position) -> None:
     doesn't route through the room-entry movement hook. Best-effort: a
     position whose room has no ``room_profile``, or a character with no
     sheet, are no-ops (same tolerance as ``check_room_traps_on_entry``).
+
+    ``caused_by`` is the character whose act moved ``character`` here. A trap that springs
+    names them as the cause of its harm, ahead of the trap's own ``cause`` (#5664): who may
+    kill whom reads it (ADR-0023).
     """
     try:
         profile = position.room.room_profile
@@ -101,10 +110,10 @@ def check_traps_at_position(character: Character, position: Position) -> None:
     except (AttributeError, ObjectDoesNotExist):
         return
 
-    _resolve_relevant_traps(character, profile, sheet, position)
+    _resolve_relevant_traps(character, profile, sheet, position, caused_by=caused_by)
 
 
-def _resolve_relevant_traps(character, profile, sheet, position) -> None:
+def _resolve_relevant_traps(character, profile, sheet, position, *, caused_by=None) -> None:
     """Shared filter: room-wide traps (position=None) plus the trap anchored
     to ``position`` (if any), excluding traps already resolved for ``sheet``.
     """
@@ -129,10 +138,15 @@ def _resolve_relevant_traps(character, profile, sheet, position) -> None:
     )
     armed_traps = [trap for trap in candidates if trap.pk not in resolved_ids]
     for trap in armed_traps:
-        resolve_trap_on_character(trap, character)
+        resolve_trap_on_character(trap, character, caused_by=caused_by)
 
 
-def resolve_trap_on_character(trap: Trap, character: Character) -> None:
+def resolve_trap_on_character(
+    trap: Trap,
+    character: Character,
+    *,
+    caused_by: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM - any attacker object
+) -> None:
     """Roll ``trap``'s detection check and apply the graded pool outcome.
 
     Marks the trap resolved for this character afterward so it neither
@@ -151,7 +165,11 @@ def resolve_trap_on_character(trap: Trap, character: Character) -> None:
         trap.detected_by.add(sheet)
         return
     pending, announced = _resolve_trap_pool(
-        trap, character, trap.detect_check_type, difficulty_points(trap.detect_difficulty_level)
+        trap,
+        character,
+        trap.detect_check_type,
+        difficulty_points(trap.detect_difficulty_level),
+        caused_by=caused_by,
     )
     trap.detected_by.add(sheet)
     # A real (saved) selected_consequence means the rolled outcome tier matched
@@ -175,6 +193,8 @@ def _resolve_trap_pool(
     character: Character,
     check_type: CheckType,
     difficulty: int,
+    *,
+    caused_by: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM - any attacker object
 ) -> tuple[PendingResolution, AnnouncedRoll | None]:
     """Roll ``check_type``, tell the room, and apply the selected consequence from the pool.
 
@@ -185,7 +205,9 @@ def _resolve_trap_pool(
     pending, announced = roll_and_announce(
         character, check_type, difficulty, consequences, pool=trap.consequence_pool
     )
-    context = ResolutionContext(character=character, target=character, harm_caused_by=trap.cause)
+    context = ResolutionContext(
+        character=character, target=character, harm_caused_by=caused_by or trap.cause
+    )
     apply_resolution(pending, context)
     return pending, announced
 

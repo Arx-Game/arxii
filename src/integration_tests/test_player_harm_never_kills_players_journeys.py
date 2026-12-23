@@ -57,10 +57,17 @@ from world.conditions.factories import (
     DamageTypeFactory,
 )
 from world.conditions.models import ConditionInstance, ConditionStageOnEntry, ConditionTemplate
-from world.conditions.services import apply_condition
+from world.conditions.services import apply_condition, bulk_apply_conditions
+from world.conditions.types import BulkConditionApplication
 from world.currency.services import get_or_create_purse
+from world.magic.effect_palette_content import (
+    TELEKINESIS_CONDITION_NAME,
+    ensure_telekinesis_content,
+)
 from world.magic.factories import (
+    CharacterAnimaFactory,
     CharacterTechniqueFactory,
+    LethalDamageAnimaAwardFactory,
     ResonanceFactory,
     TechniqueAppliedConditionFactory,
     TechniqueFactory,
@@ -499,6 +506,56 @@ class HarmFromATrap(_HarmsMixin, JourneyCase):
 
         self.assertIn("You trigger Snare!", told)
         self.assertIsNone(self.bleeding_out_source(self.hobb))
+
+    def grip_hobb_onto_a_hidden_snare(self, *, source: ObjectDB | None) -> None:
+        """``source`` forces Hobb, who has anima to spend, onto a snare a GM hid."""
+        ensure_telekinesis_content()
+        start = Position.objects.create(room=self.room, name="the floor", kind=PositionKind.PRIMARY)
+        corner = Position.objects.create(
+            room=self.room, name="the corner", kind=PositionKind.PRIMARY
+        )
+        force_move_to_position(self.hobb, start)
+        TrapFactory(
+            room_profile=self.profile,
+            position=corner,
+            name="Snare",
+            consequence_pool=self.snare(EffectType.DEAL_DAMAGE, damage_amount=BLOW),
+            is_hidden=True,
+        )
+        CharacterAnimaFactory(character=self.hobb.sheet_data, current=100, maximum=100)
+        LethalDamageAnimaAwardFactory(
+            outcome_tier=CheckOutcome.objects.get(name="Failure"),
+            percent_blocked=50,
+            anima_per_ten_blocked=10,
+        )
+        grip = BulkConditionApplication(
+            target=self.hobb,
+            template=ConditionTemplate.get_by_name(TELEKINESIS_CONDITION_NAME),
+            cast_destination_id=corner.pk,
+        )
+        with self.every_roll_fails(), self.captureOnCommitCallbacks(execute=True):
+            bulk_apply_conditions([grip], source_character=source)
+
+    def hobbs_anima(self) -> int:
+        return CharacterAnima.objects.get(character=self.hobb.sheet_data).current
+
+    def test_forcing_him_onto_a_hidden_snare_names_her(self) -> None:
+        self.grip_hobb_onto_a_hidden_snare(source=self.ysmay)
+
+        self.assertLess(CharacterVitals.objects.get(character_sheet=self.hobb.sheet_data).health, 0)
+        self.assertEqual(self.hobbs_anima(), 100)
+        self.assertEqual(self.bleeding_out_source(self.hobb), self.ysmay.pk)
+        self.assert_outlives_the_bleed_out(self.hobb)
+
+    def test_a_snare_nobody_forced_him_onto_can_still_kill_him(self) -> None:
+        self.grip_hobb_onto_a_hidden_snare(source=None)
+
+        self.assertLess(self.hobbs_anima(), 100)
+        self.assertIsNone(self.bleeding_out_source(self.hobb))
+        with self.every_roll_fails():
+            for _ in range(8):
+                tick_round_for_targets([self.hobb])
+        self.assertTrue(is_dead(self.hobb.sheet_data))
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)

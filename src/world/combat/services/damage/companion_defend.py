@@ -112,4 +112,4 @@ def _fire_on_hit_pool(
 
     landing_position = position_of(character)
     if landing_position is not None:
-        check_traps_at_position(character, landing_position)
+        check_traps_at_position(character, landing_position, caused_by=source.objectdb)

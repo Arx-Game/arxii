@@ -1042,7 +1042,11 @@ def _force_move_target_on_condition_effect(*, payload: Any, destination_position
         return  # target may have become invalid (unplaced, left room, etc.)
 
     # Fire landing checks — traps, chasm plummet.
-    check_traps_at_position(payload.target, destination)
+    check_traps_at_position(
+        payload.target,
+        destination,
+        caused_by=None if instance is None else instance.source_character,
+    )
 
 
 def create_obstacle_on_condition(
