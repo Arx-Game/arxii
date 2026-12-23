@@ -2603,6 +2603,23 @@ def _should_remove_existing(
     return False
 
 
+def _tally_damage_interaction(
+    result: DamageInteractionResult, interaction: ConditionDamageInteraction
+) -> None:
+    """Add the interaction's damage modifier, listing it for narration if it does anything."""
+    # Track interactions with a non-trivial effect for narration (#2018).
+    is_non_trivial = (
+        interaction.damage_modifier_percent != 0
+        or interaction.removes_condition
+        or interaction.applies_condition is not None
+    )
+    if is_non_trivial:
+        result.fired_interactions.append(interaction)
+
+    # Accumulate damage modifier
+    result.damage_modifier_percent += interaction.damage_modifier_percent
+
+
 @transaction.atomic
 def process_damage_interactions(
     target: "ObjectDB",  # noqa: OBJECTDB_PARAM
@@ -2647,17 +2664,7 @@ def process_damage_interactions(
         if not instance:
             continue
 
-        # Track interactions with a non-trivial effect for narration (#2018).
-        is_non_trivial = (
-            interaction.damage_modifier_percent != 0
-            or interaction.removes_condition
-            or interaction.applies_condition is not None
-        )
-        if is_non_trivial:
-            result.fired_interactions.append(interaction)
-
-        # Accumulate damage modifier
-        result.damage_modifier_percent += interaction.damage_modifier_percent
+        _tally_damage_interaction(result, interaction)
 
         # Handle condition removal
         if interaction.removes_condition:
@@ -2668,17 +2675,18 @@ def process_damage_interactions(
             del instance_map[interaction.condition_id]
 
         # Handle applying new condition
-        if interaction.applies_condition:
-            harms = source_character is not None and can_end_in_death(interaction.applies_condition)
-            apply_result = apply_condition(
-                target,
-                interaction.applies_condition,
-                severity=interaction.applied_condition_severity,
-                source_character=source_character if harms else None,
-                source_description=f"Triggered by {dtype.name} damage",
-            )
-            if apply_result.success and apply_result.instance:
-                result.applied_conditions.append(apply_result.instance)
+        if not interaction.applies_condition:
+            continue
+        harms = source_character is not None and can_end_in_death(interaction.applies_condition)
+        apply_result = apply_condition(
+            target,
+            interaction.applies_condition,
+            severity=interaction.applied_condition_severity,
+            source_character=source_character if harms else None,
+            source_description=f"Triggered by {dtype.name} damage",
+        )
+        if apply_result.success and apply_result.instance:
+            result.applied_conditions.append(apply_result.instance)
 
     # Invalidate once after all interactions — covers removed conditions.
     # apply_condition (above) also invalidates, but if only removals occurred

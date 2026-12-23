@@ -57,13 +57,6 @@ def imbibe(
     somebody else the dose; an intoxicant that can end in death names them (#5664).
     """
     from world.conditions.models import ConditionTemplate  # noqa: PLC0415
-    from world.conditions.services import (  # noqa: PLC0415
-        advance_condition_severity,
-        apply_condition,
-        can_end_in_death,
-        claim_as_source,
-        get_active_conditions,
-    )
 
     if potency <= 0:
         return ImbibeResult(False, 0, False, "The drink has no bite at all.")
@@ -73,6 +66,48 @@ def imbibe(
     if template is None:
         logger.warning("Intoxicant template missing; dose had no effect.")
         return ImbibeResult(False, 0, False, "The drink has no effect.")
+    severity = _take_dose(
+        character,
+        template,
+        potency=potency,
+        source_character=source_character,
+        source_technique=source_technique,
+    )
+    if severity is None:
+        return ImbibeResult(False, 0, False, "The drink has no effect.")
+    passed_out = False
+    if (
+        severity >= PASS_OUT_SEVERITY_THRESHOLD
+        and _ladder_reaches_pass_out(template)
+        and not _stomach_holds(character, severity)
+    ):
+        passed_out = True
+        _pass_out(character)
+    description = (
+        "The world folds up and puts itself away."
+        if passed_out
+        else f"The drink lands (severity {severity})."
+    )
+    return ImbibeResult(True, severity, passed_out, description)
+
+
+def _take_dose(
+    character: ObjectDB,
+    template: ConditionTemplate,
+    *,
+    potency: int,
+    source_character: ObjectDB | None,
+    source_technique: Technique | None,
+) -> int | None:
+    """Apply or advance the intoxicant and return the severity, or None if nothing landed."""
+    from world.conditions.services import (  # noqa: PLC0415
+        advance_condition_severity,
+        apply_condition,
+        can_end_in_death,
+        claim_as_source,
+        get_active_conditions,
+    )
+
     active = None
     for instance in get_active_conditions(character):
         if instance.condition_id == template.pk:
@@ -91,28 +126,13 @@ def imbibe(
             source_technique=source_technique if harms else None,
         )
         if applied.instance is None:
-            return ImbibeResult(False, 0, False, "The drink has no effect.")
-        severity = applied.instance.severity
-    else:
-        advance_condition_severity(active, potency)
-        active.refresh_from_db()
-        if claim_as_source(active, source_character, source_technique=source_technique):
-            active.save(update_fields=["source_character", "source_persona", "source_technique"])
-        severity = active.severity
-    passed_out = False
-    if (
-        severity >= PASS_OUT_SEVERITY_THRESHOLD
-        and _ladder_reaches_pass_out(template)
-        and not _stomach_holds(character, severity)
-    ):
-        passed_out = True
-        _pass_out(character)
-    description = (
-        "The world folds up and puts itself away."
-        if passed_out
-        else f"The drink lands (severity {severity})."
-    )
-    return ImbibeResult(True, severity, passed_out, description)
+            return None
+        return applied.instance.severity
+    advance_condition_severity(active, potency)
+    active.refresh_from_db()
+    if claim_as_source(active, source_character, source_technique=source_technique):
+        active.save(update_fields=["source_character", "source_persona", "source_technique"])
+    return active.severity
 
 
 def _ladder_reaches_pass_out(template: ConditionTemplate) -> bool:

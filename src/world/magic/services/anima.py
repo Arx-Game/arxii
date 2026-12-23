@@ -731,6 +731,17 @@ def _budget_percent_for_outcome(outcome: object) -> int:
     return AnimaRitualBudgetAward.objects.get(outcome_tier=outcome).budget
 
 
+def _recover_share(anima: CharacterAnima, percent: int) -> bool:
+    """Add ``percent`` of the maximum to ``current``, in memory. True when any was regained."""
+    # Anima rituals, feeding, and blood sacrifice are the main way back; this is the floor
+    # under them.
+    regained = share_of_maximum(anima.maximum, percent)
+    if regained <= 0:
+        return False
+    anima.current = min(anima.current + regained, anima.maximum)
+    return True
+
+
 def anima_regen_tick() -> AnimaRegenTickSummary:
     """Scheduler entry point. Daily anima regen across all characters.
 
@@ -807,14 +818,9 @@ def anima_regen_tick() -> AnimaRegenTickSummary:
                 engagement_blocked += 1
             elif char_id in blocked_ids:
                 condition_blocked += 1
-            elif char_id not in appetite_ids:
-                # Anima rituals, feeding, and blood sacrifice are the main way back;
-                # this is the floor under them.
-                regained = share_of_maximum(row.maximum, config.daily_regen_percent)
-                if regained > 0:
-                    row.current = min(row.current + regained, row.maximum)
-                    regenerated += 1
-                    changed = True
+            elif char_id not in appetite_ids and _recover_share(row, config.daily_regen_percent):
+                regenerated += 1
+                changed = True
         if changed:
             to_update.append(row)
 

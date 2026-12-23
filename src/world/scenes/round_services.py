@@ -325,6 +325,34 @@ def idle_character_ids(
     )
 
 
+def _sort_open_tick_targets(
+    rnd: SceneRound, acted: set[int], plummeting_ids: set[int]
+) -> tuple[list[ObjectDB], list[ObjectDB], set[int]]:
+    """Sort ACTIVE participants into tick targets, fall-only targets, and peril-held ids."""
+    from world.vitals.peril_resolution import (  # noqa: PLC0415
+        acute_peril_instances,
+        hostile_drove_round,
+    )
+
+    targets = []
+    held_plummet_targets = []
+    peril_held = set()
+    for p in rnd.participants.filter(status=SceneRoundParticipantStatus.ACTIVE).select_related(
+        "character_sheet__character"
+    ):
+        sheet = p.character_sheet
+        if p.pk not in acted:
+            if not acute_peril_instances(sheet).exists():
+                # A blow in this very tick must not be followed by a stage of bleeding out.
+                peril_held.add(sheet.character_id)
+            elif not hostile_drove_round(sheet, rnd, acted):
+                if sheet.character_id in plummeting_ids:
+                    held_plummet_targets.append(sheet.character)
+                continue
+        targets.append(sheet.character)
+    return targets, held_plummet_targets, peril_held
+
+
 @transaction.atomic
 def advance_scene_round(
     scene_round: SceneRound, *, acted_by: CharacterSheet | None = None
@@ -350,31 +378,10 @@ def advance_scene_round(
     rnd.status = RoundStatus.RESOLVING
     rnd.save(update_fields=["status"])
 
-    from world.vitals.peril_resolution import (  # noqa: PLC0415
-        acute_peril_instances,
-        hostile_drove_round,
-    )
-
     acted = _acted_participant_ids(rnd, acted_by)
     spared = idle_character_ids(rnd, acted_by)
     plummeting_ids = _plummeting_character_ids(rnd)
-    targets = []
-    held_plummet_targets = []
-    peril_held = set()
-    for p in rnd.participants.filter(status=SceneRoundParticipantStatus.ACTIVE).select_related(
-        "character_sheet__character"
-    ):
-        sheet = p.character_sheet
-        if p.pk not in acted:
-            if acute_peril_instances(sheet).exists():
-                if not hostile_drove_round(sheet, rnd, acted):
-                    if sheet.character_id in plummeting_ids:
-                        held_plummet_targets.append(sheet.character)
-                    continue
-            else:
-                # A blow in this very tick must not be followed by a stage of bleeding out.
-                peril_held.add(sheet.character_id)
-        targets.append(sheet.character)
+    targets, held_plummet_targets, peril_held = _sort_open_tick_targets(rnd, acted, plummeting_ids)
     tick_round_for_targets(targets, timing="end", spared=spared, peril_held=frozenset(peril_held))
     if held_plummet_targets:
         from world.areas.positioning.plummet import advance_plummet  # noqa: PLC0415
@@ -737,6 +744,44 @@ def maybe_finish_empty_scene(
     finish_scene_full(scene)
 
 
+def _sort_resolve_tick_targets(
+    rnd: SceneRound,
+    *,
+    present_ids: set[int],
+    declared_ids: set[int],
+    held_downed_ids: set[int],
+    plummeting_ids: set[int],
+) -> tuple[list[ObjectDB], list[ObjectDB]]:
+    """Sort ACTIVE participants into tick targets and fallers whose other peril is held."""
+    from world.vitals.services import can_act  # noqa: PLC0415
+
+    targets = []
+    # Fallers left out of the main tick (to keep their other peril held) must still have
+    # their plummet advanced this round.
+    held_plummet_targets = []
+    for p in rnd.participants.filter(status=SceneRoundParticipantStatus.ACTIVE).select_related(
+        "character_sheet__character"
+    ):
+        sheet = p.character_sheet
+        # #1480: a present, conscious, undeclared participant's OWN peril does not
+        # advance from a round they didn't engage in (AFK own-peril skip). A faller's
+        # descent still advances (#1479), on its own.
+        if sheet.character_id in present_ids and can_act(sheet) and p.pk not in declared_ids:
+            if sheet.character_id in plummeting_ids:
+                held_plummet_targets.append(sheet.character)
+            continue
+        # #1479: a downed victim advances only when a hostile party drove the round.
+        # Plummet exemption: gravity descends every round even when the bleed-out is
+        # held — collect held+plummeting victims separately for a direct advance_plummet
+        # call that does NOT also call advance_bleed_out (#1479 final-review).
+        if p.pk in held_downed_ids:
+            if sheet.character_id in plummeting_ids:
+                held_plummet_targets.append(sheet.character)
+            continue
+        targets.append(sheet.character)
+    return targets, held_plummet_targets
+
+
 @transaction.atomic
 def resolve_scene_round(scene_round: SceneRound) -> SceneRound:
     """Unconditionally resolve a DECLARING round: execute declared CHALLENGE actions in
@@ -765,8 +810,6 @@ def resolve_scene_round(scene_round: SceneRound) -> SceneRound:
     # (ADR-0004 — an AFK character is not harmed while away). Declared participants, absent
     # participants, and present-``not can_act`` participants (e.g. an unconscious victim)
     # tick as before.
-    from world.vitals.services import can_act  # noqa: PLC0415
-
     declared_ids = set(
         rnd.action_declarations.filter(
             round_number=rnd.round_number, is_immediate=False
@@ -800,30 +843,13 @@ def resolve_scene_round(scene_round: SceneRound) -> SceneRound:
     ensure_succor_challenges_for_round(rnd)
     _resolve_scene_declarations(rnd)
 
-    targets = []
-    # Fallers left out of the main tick (to keep their other peril held) must still have
-    # their plummet advanced this round.
-    held_plummet_targets = []
-    for p in rnd.participants.filter(status=SceneRoundParticipantStatus.ACTIVE).select_related(
-        "character_sheet__character"
-    ):
-        sheet = p.character_sheet
-        # #1480: a present, conscious, undeclared participant's OWN peril does not
-        # advance from a round they didn't engage in (AFK own-peril skip). A faller's
-        # descent still advances (#1479), on its own.
-        if sheet.character_id in present_ids and can_act(sheet) and p.pk not in declared_ids:
-            if sheet.character_id in plummeting_ids:
-                held_plummet_targets.append(sheet.character)
-            continue
-        # #1479: a downed victim advances only when a hostile party drove the round.
-        # Plummet exemption: gravity descends every round even when the bleed-out is
-        # held — collect held+plummeting victims separately for a direct advance_plummet
-        # call that does NOT also call advance_bleed_out (#1479 final-review).
-        if p.pk in downed_victim_ids and p.pk not in advancing_downed_ids:
-            if sheet.character_id in plummeting_ids:
-                held_plummet_targets.append(sheet.character)
-            continue
-        targets.append(sheet.character)
+    targets, held_plummet_targets = _sort_resolve_tick_targets(
+        rnd,
+        present_ids=present_ids,
+        declared_ids=declared_ids,
+        held_downed_ids=downed_victim_ids - advancing_downed_ids,
+        plummeting_ids=plummeting_ids,
+    )
     tick_round_for_targets(targets, timing="end", spared=spared)
 
     from world.scenes.sudden_harm import resolve_pending_interpose_harm  # noqa: PLC0415

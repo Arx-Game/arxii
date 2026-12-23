@@ -142,10 +142,8 @@ def select_consequence_from_result(
     read_tier = (
         tier_read_by(outcome, [tier for tier, _ in by_tier]) if outcome is not None else None
     )
-    if harms_body and outcome is not None and outcome.success_level < 0:
-        tiers = [tier for tier, _ in by_tier]
-        if outcome not in tiers:
-            read_tier = clamp_tier(tiers, outcome, partial_counts=False) or read_tier
+    if harms_body and outcome is not None:
+        read_tier = _never_milder_than_failure([tier for tier, _ in by_tier], outcome, read_tier)
     landed_rows = (
         next((tier_rows for tier, tier_rows in by_tier if tier == read_tier), [])
         if read_tier is not None
@@ -204,6 +202,15 @@ def _as_weighted(consequence: Consequence | WeightedConsequence) -> WeightedCons
         weight=consequence.weight,
         character_loss=consequence.character_loss,
     )
+
+
+def _never_milder_than_failure(
+    tiers: Sequence[CheckOutcome], outcome: CheckOutcome, read_tier: CheckOutcome | None
+) -> CheckOutcome | None:
+    """A failure with no rows of its own reads the nearest milder failure, else ``read_tier``."""
+    if outcome.success_level >= 0 or outcome in tiers:
+        return read_tier
+    return clamp_tier(tiers, outcome, partial_counts=False) or read_tier
 
 
 def _rows_by_tier(
