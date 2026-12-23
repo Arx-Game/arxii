@@ -25,8 +25,8 @@ Scene management interface for RP (roleplay) scenes with filtering, viewing, and
   row, role label or bubble, a hover tint instead. Left-click on the avatar, and on the
   name that opens the line (`[data-pose-actor]`, `data-testid="pose-actor"`, through
   `ActorLine`'s `renderName`; #4791), is `PersonaMenu` with `poseActions` (Reply, Kudos,
-  "Add @Name as target") first and `contextMenu={false}`, since the right button belongs to
-  `FeedBlockFrame`'s sorting menu, which both open at once. "Add @Name as target" calls
+  "Add @Name") first and `contextMenu={false}`, since the right button belongs to
+  `FeedBlockFrame`'s sorting menu, which both open at once. "Add @Name" calls
   `onAddTarget`, which puts `@Name` in the composer. It is a menu item and never a
   double-click: the menu is modal, so it takes the second press (#4793). A read-only line
   renders both plain. A companion pose's name is the

@@ -582,7 +582,7 @@ export function PoseUnit({
   // The actor is in the sentence (#3858), the avatar is an indent (a float: the
   // first line starts beside it, the rest wrap back under it), the time shows
   // on hover, and nothing else sits on the line. Left-click on the avatar is
-  // the play menu (Reply, Kudos, Add target, then the persona's actions); the right button
+  // the play menu (Reply, Kudos, Add @Name, then the persona's actions); the right button
   // is the sorting menu, owned by FeedBlockFrame, so the persona menu's own
   // right-click is off here.
   // -------------------------------------------------------------------------

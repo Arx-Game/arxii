@@ -880,7 +880,7 @@ export function PersonaMenu({
             {poseActions.onAddTarget && (
               <kit.Item key="add-target" onClick={poseActions.onAddTarget}>
                 <AtSign className="mr-2 h-4 w-4 shrink-0" />
-                Add @{personaName} as target
+                Add @{personaName}
               </kit.Item>
             )}
             <kit.Separator />

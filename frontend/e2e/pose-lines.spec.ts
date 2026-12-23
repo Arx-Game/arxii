@@ -288,11 +288,11 @@ test.describe('a pose is a prose line (#4128)', () => {
     const line = page.getByTestId('pose-unit').first();
     await expect(line.getByText('leans back.')).toBeVisible();
     const composer = page.getByRole('textbox');
-    const addTarget = page.getByRole('menuitem', { name: 'Add @Nyx as target', exact: true });
+    const addTarget = page.getByRole('menuitem', { name: 'Add @Nyx', exact: true });
 
     // By touch, on the portrait.
     await line.getByTestId('pose-avatar').getByRole('button').tap();
-    await expect(page.getByRole('menuitem').nth(2)).toHaveText('Add @Nyx as target');
+    await expect(page.getByRole('menuitem').nth(2)).toHaveText('Add @Nyx');
     await page.screenshot({ path: `${OUT}/add-target-1600.png` });
     await addTarget.tap();
     await expect(page.getByRole('menu')).toHaveCount(0);
@@ -318,7 +318,7 @@ test.describe('a pose is a prose line (#4128)', () => {
     pushForeignPose(connection, { id: 909, content: 'Nyx studies the door.', mode: 'action' });
     const row = page.getByTestId('pose-unit-action-standalone').first();
     await row.getByRole('button', { name: 'Nyx', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Add @Nyx as target', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Add @Nyx', exact: true }).click();
     await expect(page.getByRole('menu')).toHaveCount(0);
     await expect(page.getByRole('textbox')).toHaveValue('@Nyx');
   });
