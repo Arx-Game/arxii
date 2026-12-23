@@ -6,7 +6,7 @@ weighted consequences using select_consequence() + apply_resolution().
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from typing import TYPE_CHECKING
 
 from world.checks.constants import EffectType
@@ -40,6 +40,7 @@ def select_consequence(  # noqa: PLR0913 - keyword-only extra_traits mirrors per
     extra_traits: Sequence[ExtraTraitTerm] = (),
     interaction: Interaction | None = None,
     rolled: CheckResult | None = None,
+    harm_pool: Sequence[Consequence | WeightedConsequence] | None = None,
 ) -> PendingResolution:
     """Perform a check, then select a consequence from the pool with the roll's result.
 
@@ -64,7 +65,9 @@ def select_consequence(  # noqa: PLR0913 - keyword-only extra_traits mirrors per
             character, check_type, target_difficulty, extra_modifiers, extra_traits=extra_traits
         )
     )
-    pending = select_consequence_from_result(character, check_result, consequences)
+    pending = select_consequence_from_result(
+        character, check_result, consequences, harm_pool=harm_pool
+    )
     landed = pending.check_result.outcome
     if check_type is not None:
         title = check_type.public_name
@@ -102,6 +105,8 @@ def select_consequence_from_result(
     character: ObjectDB,
     check_result: CheckResult,
     consequences: Sequence[Consequence | WeightedConsequence],
+    *,
+    harm_pool: Sequence[Consequence | WeightedConsequence] | None = None,
 ) -> PendingResolution:
     """Select the consequence a roll's success level lands on, from ``consequences``.
 
@@ -117,6 +122,11 @@ def select_consequence_from_result(
     check result keeps the tier the roll landed on: the roll was that good, and only its
     consequence is read from the lower tier.
 
+    ``harm_pool`` is for a draw that harms the body: the pool's rows as authored, before the
+    caller took any out. A failure tier it holds no row for draws among the rows of the
+    nearest milder failure tier (never a Partial Success), so a botch is never milder than a
+    failure (#5664). The check result keeps the tier the roll landed on.
+
     When no row of the landed level is eligible, selection falls back to the nearest level
     with an eligible row, the better level on a tie.
     """
@@ -131,6 +141,10 @@ def select_consequence_from_result(
     read_tier = (
         tier_read_by(outcome, [tier for tier, _ in by_tier]) if outcome is not None else None
     )
+    if harm_pool is not None and outcome is not None and outcome.success_level < 0:
+        authored = [row.outcome_tier for row in harm_pool]
+        if outcome not in authored:
+            read_tier = clamp_tier(authored, outcome, partial_counts=False) or read_tier
     landed_rows = (
         next((tier_rows for tier, tier_rows in by_tier if tier == read_tier), [])
         if read_tier is not None
@@ -344,17 +358,30 @@ _resolve_pool_consequences = resolve_pool_consequences
 def clamp_tier_to_pool(pool: ConsequencePool, outcome_tier: CheckOutcome) -> CheckOutcome | None:
     """The authored tier a roll fires when the pool has no row at the exact tier (#3559).
 
+    ``clamp_tier`` over the tiers of the pool's rows.
+    """
+    return clamp_tier(
+        (consequence.outcome_tier for consequence in resolve_pool_consequences(pool)),
+        outcome_tier,
+    )
+
+
+def clamp_tier(
+    tiers: Iterable[CheckOutcome], outcome_tier: CheckOutcome, *, partial_counts: bool = True
+) -> CheckOutcome | None:
+    """The tier among ``tiers`` nearest ``outcome_tier`` on its own side, never past it.
+
     Same polarity as the roll (success_level > 0 is a success; <= 0 a failure),
-    greatest absolute success level not exceeding the roll's. ``None`` when the
-    pool authors nothing on that side. An exact match returns itself.
+    greatest absolute success level not exceeding the roll's. ``None`` when ``tiers``
+    holds nothing on that side. An exact match returns itself. ``partial_counts`` False
+    leaves success_level 0 out of the failure side.
     """
     rolled = outcome_tier.success_level
     is_success = rolled > 0
     best: CheckOutcome | None = None
-    for consequence in resolve_pool_consequences(pool):
-        tier = consequence.outcome_tier
+    for tier in tiers:
         level = tier.success_level
-        if (level > 0) != is_success:
+        if (level > 0) != is_success or (level == 0 and not partial_counts):
             continue
         if abs(level) > abs(rolled):
             continue

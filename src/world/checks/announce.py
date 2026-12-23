@@ -131,6 +131,7 @@ def roll_and_announce(  # noqa: PLR0913 - mirrors select_consequence, plus the p
     pool: ConsequencePool,
     extra_modifiers: int = 0,
     extra_traits: Sequence[ExtraTraitTerm] = (),
+    harm_pool: Sequence[Consequence | WeightedConsequence] | None = None,
 ) -> tuple[PendingResolution, AnnouncedRoll | None]:
     """Roll ``check_type``, select the consequence and announce the roll to whoever is there.
 
@@ -147,12 +148,15 @@ def roll_and_announce(  # noqa: PLR0913 - mirrors select_consequence, plus the p
             consequences,
             extra_modifiers,
             extra_traits=extra_traits,
+            harm_pool=harm_pool,
         )
         return pending, None
     check_result = perform_check(
         character, check_type, target_difficulty, extra_modifiers, extra_traits=extra_traits
     )
-    pending = select_consequence_from_result(character, check_result, consequences)
+    pending = select_consequence_from_result(
+        character, check_result, consequences, harm_pool=harm_pool
+    )
     return pending, announce_pool_roll(sheet, check_type, pool, pending)
 
 

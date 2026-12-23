@@ -99,13 +99,25 @@ def _shown(obj: "ObjectDB") -> str:  # noqa: OBJECTDB_PARAM - an effect may land
     return presented_names([obj])[obj.pk]
 
 
+def lands_on_roller(effect_target: str, *, has_target: bool) -> bool:
+    """Whether an effect aimed at ``effect_target`` lands on the one who rolled.
+
+    An effect on themselves does, and so does one on a target when the check has none.
+    """
+    if effect_target == EffectTarget.TARGET:
+        return not has_target
+    return effect_target == EffectTarget.SELF
+
+
 def _resolve_target(
     effect: "ConsequenceEffect",
     context: "ResolutionContext",
 ) -> "ObjectDB":
     """Resolve the target ObjectDB for an effect based on EffectTarget."""
+    if lands_on_roller(effect.target, has_target=context.target is not None):
+        return context.character
     if effect.target == EffectTarget.TARGET:
-        return context.target if context.target is not None else context.character
+        return context.target
     if effect.target == EffectTarget.LOCATION:
         return context.location
     return context.character

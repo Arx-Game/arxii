@@ -471,8 +471,8 @@ def resolve_fatigue_collapse(
             if character is not None and result.message:
                 character.msg(result.message)
             return FatigueCollapseResult(
-                collapsed=result.died,
-                powered_through=not result.died,
+                collapsed=result.collapsed,
+                powered_through=not result.collapsed,
                 strain_damage=0,
                 outcome_label=result.outcome_label,
                 message=result.message,

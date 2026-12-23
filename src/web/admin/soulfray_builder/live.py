@@ -11,6 +11,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import pairwise
 
+from world.checks.consequence_resolution import clamp_tier
 from world.checks.models import ConsequenceEffect
 from world.conditions.models import ConditionStage
 from world.magic.audere_majora import AudereMajoraThreshold
@@ -92,9 +93,19 @@ def stage_counts(summary: SoulfrayStageSummary) -> StageCounts:
 def outcomes_without_draws(
     summary: SoulfrayStageSummary, outcomes: Sequence[CheckOutcome]
 ) -> list[CheckOutcome]:
-    """Roll results this stage's pool has no row for (compared by id; no FK fetch)."""
+    """Roll results that draw nothing from this stage's pool.
+
+    A tier with no row of its own draws nothing, except a failure tier with a milder
+    failure tier that has one (``clamp_tier``, #5664).
+    """
     drawn = {wc.consequence.outcome_tier_id for wc in summary.consequences}
-    return [outcome for outcome in outcomes if outcome.pk not in drawn]
+    held = [outcome for outcome in outcomes if outcome.pk in drawn]
+    return [
+        outcome
+        for outcome in outcomes
+        if outcome.pk not in drawn
+        and not (outcome.success_level < 0 and clamp_tier(held, outcome, partial_counts=False))
+    ]
 
 
 def kill_odds(summary: SoulfrayStageSummary, outcomes: Sequence[CheckOutcome]) -> list[str]:

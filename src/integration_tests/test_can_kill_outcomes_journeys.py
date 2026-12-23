@@ -12,7 +12,7 @@ from decimal import Decimal
 
 from django.test import override_settings
 
-from actions.constants import GateRole, Pipeline
+from actions.constants import ActionCategory, GateRole, Pipeline
 from actions.factories import (
     ActionTemplateFactory,
     ActionTemplateGateFactory,
@@ -38,18 +38,20 @@ from world.battles.services import (
     create_battle,
     enlist_participant,
 )
-from world.checks.constants import EffectType
+from world.checks.constants import EffectTarget, EffectType
 from world.checks.factories import (
     CheckTypeFactory,
     ConsequenceEffectFactory,
     ConsequenceFactory,
 )
 from world.checks.levels import damage_range
-from world.checks.test_helpers import force_every_check_outcome
+from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
 from world.conditions.factories import ConditionInstanceFactory
-from world.conditions.models import ConditionInstance
+from world.conditions.models import ConditionInstance, ConditionTemplate
+from world.conditions.services import apply_condition
 from world.dreams.conditions import ensure_dream_conditions
 from world.dreams.peril import get_dream_peril_config, resolve_dream_peril_collapse
+from world.fatigue.services import resolve_fatigue_collapse
 from world.magic.models import CharacterAnima
 from world.mechanics.models import ChallengeInstance, CharacterChallengeRecord
 from world.missions.constants import OptionKind, OptionSource
@@ -62,7 +64,12 @@ from world.missions.factories import (
 from world.missions.services.run import staff_assign_mission
 from world.room_features.factories import TrapFactory
 from world.traits.models import CheckOutcome
-from world.vitals.factories import create_dream_peril_pool, ensure_surrounded_content
+from world.vitals.constants import SLEEPING_CONDITION_NAME
+from world.vitals.factories import (
+    create_dream_peril_pool,
+    ensure_surrounded_content,
+    grant_dreamside_opening,
+)
 from world.vitals.models import CharacterVitals
 from world.vitals.peril_designations import bleed_out_condition_id
 from world.vitals.services import is_dead, tick_round_for_targets
@@ -181,6 +188,16 @@ class ATickedResult(_AtTheQuarry):
 
         self.assertTrue(is_dead(self.ysmay.sheet_data))
         self.assertEqual(health_of(self.ysmay), health)
+
+
+class ALethalHitWhoseDeathCheckBotches(_AtTheQuarry):
+    """The sheer face's Critical Failure is ticked; the seeded death pool has no row for it."""
+
+    def test_she_bleeds_out_as_on_a_failure(self) -> None:
+        self.fall_from(self.sheer_approach, self.sheer_face)
+
+        self.assertLess(health_of(self.ysmay), 0)
+        self.assertTrue(is_bleeding_out(self.ysmay))
 
 
 class AResultThatDealsItsOwnDamage(_AtTheQuarry):
@@ -330,15 +347,42 @@ class ATickedMissionRoute(JourneyCase):
             authored_check_type=CheckTypeFactory(name="<Climb>"),
             authored_ic_framing="[Climb the face]",
         )
+        self.option_route_consequence = ConsequenceFactory(
+            outcome_tier=failure, label="<The fall>", character_loss=True
+        )
         MissionOptionRouteFactory(
             option=option,
             outcome_tier=failure,
             target_node=MissionNodeFactory(template=template, key="dest"),
-            consequence=ConsequenceFactory(
-                outcome_tier=failure, label="<The fall>", character_loss=True
-            ),
+            consequence=self.option_route_consequence,
         )
         self.instance = staff_assign_mission(template, self.ysmay)
+
+    def test_damage_aimed_at_a_target_it_does_not_have_warns_at_40_and_not_at_60(self) -> None:
+        row = self.option_route_consequence
+        row.character_loss = False
+        row.save(update_fields=["character_loss"])
+        ConsequenceEffectFactory(
+            consequence=row,
+            effect_type=EffectType.DEAL_DAMAGE,
+            target=EffectTarget.TARGET,
+            damage_amount=ROCKS,
+            condition_template=None,
+        )
+
+        set_health(self.ysmay, 40)
+        self.assertTrue(self.card()["can_kill"])
+
+        set_health(self.ysmay, 60)
+        self.assertFalse(self.card()["can_kill"])
+
+    def card(self) -> dict:
+        response = self.api(self.account_of(self.ysmay)).get(
+            f"/api/missions/journal/{self.instance.pk}/beat/"
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        (option,) = response.json()["options"]
+        return option["check_card"]
 
     def test_it_is_a_lethal_hit_and_a_death_check(self) -> None:
         with every_roll_fails(), self.captureOnCommitCallbacks(execute=True):
@@ -372,6 +416,34 @@ class ADreamsPeril(JourneyCase):
         self.assertLess(health_of(self.ysmay), 0)
         self.assertTrue(is_bleeding_out(self.ysmay))
         self.assertIn("The dream wounds your body. You are dying.", result.message)
+
+    def test_a_botch_is_as_bad_as_a_failure(self) -> None:
+        connect(self, self.ysmay)
+        botch = CheckOutcome.objects.get(name="Critical Failure")
+
+        with force_every_check_outcome(botch):
+            result = resolve_dream_peril_collapse(self.ysmay.sheet_data)
+
+        self.assertLess(health_of(self.ysmay), 0)
+        self.assertTrue(is_bleeding_out(self.ysmay))
+        self.assertIn("Critical Failure", result.message)
+        self.assertIn("The dream wounds your body. You are dying.", result.message)
+
+    def test_a_dreamer_the_hit_knocks_out_has_collapsed(self) -> None:
+        """Her death check passes and her knockout check fails."""
+        connect(self, self.ysmay)
+        apply_condition(self.ysmay, ConditionTemplate.objects.get(name=SLEEPING_CONDITION_NAME))
+        grant_dreamside_opening(self.ysmay)
+        failure = CheckOutcome.objects.get(name="Failure")
+        success = CheckOutcome.objects.get(name="Success")
+
+        # Endurance against fatigue, the dream resist, the wound, the death check, the knockout.
+        with force_check_outcome(failure, failure, failure, success, failure):
+            result = resolve_fatigue_collapse(self.ysmay.sheet_data, ActionCategory.MENTAL)
+
+        self.assertIn("The dream wounds your body. You are unconscious.", result.message)
+        self.assertTrue(result.collapsed)
+        self.assertFalse(result.powered_through)
 
     def test_a_dreamer_whose_player_is_away_takes_no_hit(self) -> None:
         with every_roll_fails():

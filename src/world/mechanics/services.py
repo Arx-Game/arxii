@@ -2840,8 +2840,9 @@ def describe_challenge_check(  # noqa: PLR0913 - the roll's inputs, as the roll 
         killing_ids = loads.killing_ids.get(character.pk)
         if killing_ids is None:
             listed = [*loads.rows.values(), *loads.gate_rows.values()]
+            # A challenge always has its object as the target.
             killing_ids = killing_consequence_ids(
-                character, [row for group in listed for row in group]
+                character, [row for group in listed for row in group], has_target=True
             )
             loads.killing_ids[character.pk] = killing_ids
     return describe_check(
@@ -2850,6 +2851,7 @@ def describe_challenge_check(  # noqa: PLR0913 - the roll's inputs, as the roll 
         points,
         rows,
         killing_ids=killing_ids,
+        has_target=True,
         extra_modifiers=extra_modifiers,
         breakdown=breakdown,
         extra_traits=extra_traits,

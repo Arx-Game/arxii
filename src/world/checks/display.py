@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING, Any, Protocol
 from django.core.exceptions import ObjectDoesNotExist
 
 from world.checks.constants import (
-    EffectTarget,
     EffectType,
     ModifierDirection,
     ModifierSize,
@@ -247,16 +246,21 @@ def hidden_consequence_ids(rows: Sequence[WeightedConsequence]) -> frozenset[int
 
 
 def killing_consequence_ids(
-    character: ObjectDB, rows: Sequence[WeightedConsequence]
+    character: ObjectDB, rows: Sequence[WeightedConsequence], *, has_target: bool = False
 ) -> frozenset[int]:
     """The ids of the ``rows`` that could kill ``character``, the roller (#5664).
 
     A row ticked "Can kill" with no damage effect of its own (it deals a lethal hit), and a
-    row whose own damage on the roller would take them below 0 health after protection. One
+    row whose own damage on the roller would take them below 0 health after protection.
+    ``has_target`` is whether the check has a target apart from the roller; without one,
+    damage aimed at a target lands on the roller (``lands_on_roller``). One
     read for all rows; none when no row is saved. It reads the roller's health, so only the
     roller's own card and confirmation use it, never a wheel others watch.
     """
-    from world.mechanics.effect_handlers import damage_after_protection  # noqa: PLC0415
+    from world.mechanics.effect_handlers import (  # noqa: PLC0415
+        damage_after_protection,
+        lands_on_roller,
+    )
 
     ticked = {row.pk: bool(row.character_loss) for row in rows if row.pk is not None}
     if not ticked:
@@ -268,7 +272,7 @@ def killing_consequence_ids(
     on_roller: dict[int, list[ConsequenceEffect]] = {}
     for effect in effects:
         damaging.add(effect.consequence_id)
-        if effect.target == EffectTarget.SELF and effect.damage_amount:
+        if effect.damage_amount and lands_on_roller(effect.target, has_target=has_target):
             on_roller.setdefault(effect.consequence_id, []).append(effect)
     killing = {pk for pk, is_ticked in ticked.items() if is_ticked and pk not in damaging}
     try:
@@ -374,6 +378,7 @@ def describe_check(  # noqa: PLR0913 - the inputs a roll takes, so a card matche
     value_table: ValueTable | None = None,
     hidden_ids: frozenset[int] | None = None,
     killing_ids: frozenset[int] | None = None,
+    has_target: bool = False,
     earlier_rows: Sequence[WeightedConsequence] = (),
     active_conditions: Sequence[ConditionInstance] | None = None,
 ) -> CheckCard:
@@ -393,7 +398,8 @@ def describe_check(  # noqa: PLR0913 - the inputs a roll takes, so a card matche
     ``value_table`` is ``load_value_table()`` (what each size is worth, read for the modifier
     lines), ``hidden_ids`` is ``hidden_consequence_ids`` over every card's consequence
     rows and ``killing_ids`` is ``killing_consequence_ids`` of ``character`` over them. Each is
-    read here when not given. A card shown to someone other than the roller passes the ticked
+    read here when not given; ``has_target`` says whether the check has a target apart from
+    ``character``, for that read. A card shown to someone other than the roller passes the ticked
     rows as ``killing_ids``, so it says nothing about the roller's health.
 
     ``earlier_rows`` are the consequences of rolls made before this one in the same action
@@ -421,6 +427,7 @@ def describe_check(  # noqa: PLR0913 - the inputs a roll takes, so a card matche
         value_table=value_table,
         hidden_ids=hidden_ids,
         killing_ids=killing_ids,
+        has_target=has_target,
         earlier_rows=earlier_rows,
         active_conditions=active_conditions,
     )
@@ -439,7 +446,7 @@ def attach_template_cards(character: ObjectDB, actions: Sequence[PlayerAction]) 
     ``character.conditions`` handler's list) and the worn items' modifiers on every card's
     check type (one read) are each loaded once and handed to each card's modifier gathering.
     """
-    from actions.constants import ActionCategory  # noqa: PLC0415
+    from actions.constants import ActionCategory, ActionTargetType  # noqa: PLC0415
     from actions.services import gate_consequences  # noqa: PLC0415
     from actions.types import ActionBackend  # noqa: PLC0415
 
@@ -464,10 +471,16 @@ def attach_template_cards(character: ObjectDB, actions: Sequence[PlayerAction]) 
     gate_rows = {
         action.action_template.pk: gate_consequences(action.action_template) for action in carded
     }
-    killing_ids = killing_consequence_ids(
-        character,
-        [row for group in (rows, gate_rows) for listed in group.values() for row in listed],
-    )
+    # A social action aimed at others has a target once one is picked; one on oneself has none.
+    listed_rows = [
+        row for group in (rows, gate_rows) for listed in group.values() for row in listed
+    ]
+    killing_by_target = {
+        has_target: killing_consequence_ids(character, listed_rows, has_target=has_target)
+        for has_target in {
+            action.action_template.target_type != ActionTargetType.SELF for action in carded
+        }
+    }
     value_table = load_value_table()
     sheet = character.character_sheet
     gathered: dict[int, ModifierBreakdown] = {}
@@ -499,7 +512,7 @@ def attach_template_cards(character: ObjectDB, actions: Sequence[PlayerAction]) 
             earlier_rows=gate_rows[template.pk],
             value_table=value_table,
             hidden_ids=hidden_ids,
-            killing_ids=killing_ids,
+            killing_ids=killing_by_target[template.target_type != ActionTargetType.SELF],
             breakdown=gathered.get(template.check_type_id),
         )
 
@@ -539,6 +552,7 @@ def describe_checks(  # noqa: PLR0913 - the inputs a roll takes, so a card match
     value_table: ValueTable | None = None,
     hidden_ids: frozenset[int] | None = None,
     killing_ids: frozenset[int] | None = None,
+    has_target: bool = False,
     earlier_rows: Sequence[WeightedConsequence] = (),
     active_conditions: Sequence[ConditionInstance] | None = None,
 ) -> list[CheckCard]:
@@ -569,7 +583,9 @@ def describe_checks(  # noqa: PLR0913 - the inputs a roll takes, so a card match
     if hidden_ids is None and len(difficulties) > 1:
         hidden_ids = hidden_consequence_ids(consequences)
     if killing_ids is None:
-        killing_ids = killing_consequence_ids(character, [*consequences, *earlier_rows])
+        killing_ids = killing_consequence_ids(
+            character, [*consequences, *earlier_rows], has_target=has_target
+        )
     standings = _standings(
         character,
         check_type,

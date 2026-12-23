@@ -599,6 +599,7 @@ def _initiator_check_card(
         action_request.resolved_difficulty,
         pool_rows(template.consequence_pool),
         earlier_rows=gate_consequences(template),
+        has_target=target_persona is not None,
         extra_modifiers=get_fatigue_penalty(sheet, ActionCategory.SOCIAL),
         effort_level=action_request.effort_level or None,
         scene=scene,

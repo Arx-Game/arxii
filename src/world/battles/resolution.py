@@ -1295,6 +1295,7 @@ def _maybe_apply_surrounded(declaration: BattleActionDeclaration) -> bool:
         pool=pool,
         extra_modifiers=extra_modifiers,
         extra_traits=loss_of_self_terms(template),
+        harm_pool=candidates,
     )
     if pending.selected_consequence.label == "surrounded":  # noqa: STRING_LITERAL
         # No `stage` kwarg on apply_condition: a template with stages starts a new

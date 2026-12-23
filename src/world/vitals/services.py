@@ -1685,7 +1685,8 @@ def _resolve_peril_via_pool(  # noqa: PLR0913 - the extras are keyword-only fact
 
     stage = instance.current_stage
     source_character = instance.source_character
-    candidates = resolve_pool_consequences(pool)
+    authored = resolve_pool_consequences(pool)
+    candidates = authored
     if not death_permitted:
         candidates = [c for c in candidates if not c.character_loss]
 
@@ -1698,7 +1699,9 @@ def _resolve_peril_via_pool(  # noqa: PLR0913 - the extras are keyword-only fact
         difficulty_points(stage.resist_difficulty_level),
         extra_traits=loss_of_self_terms(instance.condition),
     )
-    pending = select_consequence_from_result(character, check_result, candidates)
+    pending = select_consequence_from_result(
+        character, check_result, candidates, harm_pool=authored
+    )
     announce_pool_roll(character_sheet, stage.resist_check_type, pool, pending)
     apply_resolution(
         pending,
@@ -2424,6 +2427,7 @@ def resolve_vitals_consequence(  # noqa: PLR0913 - each param is a distinct cons
         extra_modifiers=extra_modifiers,
         interaction=interaction,
         rolled=rolled,
+        harm_pool=consequences,
     )
     apply_resolution(
         pending,

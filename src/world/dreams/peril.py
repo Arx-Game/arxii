@@ -23,12 +23,14 @@ class DreamPerilResult:
     """Result of a Dream Peril collapse resolution.
 
     ``died`` is whether the dreamer is dead when the resolution ends. The worst result is a
-    lethal hit (#5664), so it is usually False with the dreamer dying.
+    lethal hit (#5664), so it is usually False with the dreamer dying. ``collapsed`` is True
+    when that hit left the dreamer dead, dying or unconscious.
     """
 
     died: bool
     outcome_label: str
     message: str
+    collapsed: bool = False
 
 
 def _with_line(line: str, message: str) -> str:
@@ -36,22 +38,24 @@ def _with_line(line: str, message: str) -> str:
     return f"{line}\n{message}" if line else message
 
 
-def _after_the_hit(character_sheet: CharacterSheet) -> str:
-    """What the dreamer reads after the lethal hit: dead, dying, unconscious or awake."""
+def _after_the_hit(character_sheet: CharacterSheet) -> tuple[str, bool]:
+    """What the dreamer reads after the lethal hit, and whether it collapsed them."""
     from world.vitals.constants import DERIVED_STATUS_DEAD, DERIVED_STATUS_DYING  # noqa: PLC0415
     from world.vitals.services import (  # noqa: PLC0415
-        derive_character_status,
+        derive_status_for_a_page,
         unconscious_instance,
     )
 
-    status = derive_character_status(character_sheet)
+    # The page read: a sleeper who is also knocked out can be past the check ladder's top
+    # row, which must not stop the dream from answering.
+    status = derive_status_for_a_page(character_sheet, source="dream peril")
     if status == DERIVED_STATUS_DEAD:
-        return "Your body fails. The dream takes you forever."
+        return "Your body fails. The dream takes you forever.", True
     if status == DERIVED_STATUS_DYING:
-        return "The dream wounds your body. You are dying."
+        return "The dream wounds your body. You are dying.", True
     if unconscious_instance(character_sheet) is not None:
-        return "The dream wounds your body. You are unconscious."
-    return "The dream wounds your body. You wake."
+        return "The dream wounds your body. You are unconscious.", True
+    return "The dream wounds your body. You wake.", False
 
 
 def get_dream_peril_config():
@@ -107,7 +111,8 @@ def resolve_dream_peril_collapse(
             message="You wake, shaken but unharmed.",
         )
 
-    candidates = resolve_pool_consequences(pool)
+    authored = resolve_pool_consequences(pool)
+    candidates = authored
 
     # PvP death gate (ADR-0023, ADR-4418): exclude death for a PC source against a
     # PvP-protected victim; a PC source against a story NPC may kill
@@ -142,6 +147,7 @@ def resolve_dream_peril_collapse(
         difficulty_points(level),
         candidates,
         extra_traits=activity_skill_terms(MagicActivity.DREAM_PERIL),
+        harm_pool=authored,
     )
 
     apply_resolution(
@@ -158,10 +164,12 @@ def resolve_dream_peril_collapse(
     )
     selected = pending.selected_consequence
     if selected is not None and selected.character_loss:
+        told, collapsed = _after_the_hit(character_sheet)
         return DreamPerilResult(
             died=is_dead(character_sheet),
             outcome_label=selected.label,
-            message=_with_line(line, _after_the_hit(character_sheet)),
+            message=_with_line(line, told),
+            collapsed=collapsed,
         )
 
     label = selected.label if selected is not None else "wake_shaken"
