@@ -431,11 +431,10 @@ class SceneRoundResolutionTests(TestCase):
         plummet.refresh_from_db()
         assert plummet.abandoned_since_round is None  # never abandonment-marked
 
-    def test_conscious_plummeting_faller_ticks_despite_afk_skip(self):
-        # #1479 plummet: a present, conscious, UNDECLARED faller is normally AFK-skipped
-        # (#1480), but a falling character's descent must advance regardless of whether
-        # they acted this round. The plummeting faller IS ticked; a plain undeclared
-        # participant is NOT.
+    def test_conscious_plummeting_faller_descends_despite_afk_skip(self):
+        # #1479 plummet: a present, conscious, UNDECLARED faller is AFK-skipped like anyone
+        # else (#1480), but the descent advances on its own, and stops at 1 (#5664). A plain
+        # undeclared participant is neither ticked nor advanced.
         self.rnd.mode = SceneRoundMode.STRICT
         self.rnd.advance_quorum_pct = 60
         self.rnd.save(update_fields=["mode", "advance_quorum_pct"])
@@ -444,11 +443,17 @@ class SceneRoundResolutionTests(TestCase):
         faller_p, _plummet = self._plummeting_participant(present=True, initiative_order=2)
         self._declare_pass(decl)
 
-        with mock.patch("world.scenes.round_services.tick_round_for_targets") as tick:
+        with (
+            mock.patch("world.scenes.round_services.tick_round_for_targets") as tick,
+            mock.patch("world.areas.positioning.plummet.advance_plummet") as adv_plummet,
+        ):
             resolve_scene_round(self.rnd)
 
         ticked = set(tick.call_args.args[0])
-        assert faller_p.character_sheet.character in ticked  # falling advances
+        faller = faller_p.character_sheet.character
+        assert faller not in ticked
+        assert list(adv_plummet.call_args.args[0]) == [faller]  # falling advances
+        assert faller.pk in adv_plummet.call_args.kwargs["spared"]
         assert plain_afk.character_sheet.character not in ticked  # ordinary AFK skipped
 
     def test_held_bleedout_and_plummeting_plummet_advances_bleedout_held(self):

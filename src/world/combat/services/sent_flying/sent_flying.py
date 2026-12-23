@@ -198,6 +198,7 @@ def _resolve_one_sent_flying_landing(
         character_sheet=participant.character_sheet,
         damage_dealt=dmg_result.damage_dealt,
         damage_type=damage_type,
+        spare_death=not dmg_result.death_eligible,
     )
     _svc.settle_wound_triggers(participant, dmg_result)
 

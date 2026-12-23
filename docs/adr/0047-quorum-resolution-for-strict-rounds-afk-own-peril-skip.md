@@ -12,4 +12,7 @@ them." We rejected an explicit away/idle participant status and an N-round auto-
 machinery for a problem the quorum already solves. *Whose* declaration advances *whose* peril
 (involved-party-only) is a separate question, owned by #1479.
 
+ADR-5664 extends this to OPEN and POSE_ORDER rounds, where nobody declares: Bleeding Out waits for a
+participant who did not act unless a hostile party drove the round.
+
 > Status: accepted · Source: #1480 · Extends: ADR-0004

@@ -28,13 +28,14 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from django.conf import settings
+from django.core.exceptions import ObjectDoesNotExist
 
 from world.areas.positioning.constants import (
     CATCH_THE_FALLER_NAME,
     FALL_DAMAGE_TYPE_NAME,
     FALL_TRIGGER_NAME,
 )
-from world.vitals.health import move_health
+from world.vitals.health import move_health, take_damage
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -104,6 +105,7 @@ def begin_plummet(  # noqa: OBJECTDB_PARAM
     position: Position,
     *,
     allow_catch: bool = True,
+    source_character: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM
 ) -> int | None:
     """Begin a plummet for *faller* who has entered CHASM *position*, or was grounded.
 
@@ -127,6 +129,9 @@ def begin_plummet(  # noqa: OBJECTDB_PARAM
     opponent grounded from the air has no vitals for the descent tick to act on, so its
     fall resolves now and the caller applies the returned damage to its health.
 
+    ``source_character`` is who sent the faller over (#5664). It is kept as the Plummeting
+    condition's source and the impact passes it on; who may kill whom reads it (ADR-0023).
+
     Idempotent — no-op if the faller is already plummeting.
     """
     from world.conditions.services import apply_condition  # noqa: PLC0415
@@ -143,7 +148,7 @@ def begin_plummet(  # noqa: OBJECTDB_PARAM
     if _faller_is_plummeting(faller):
         return None
 
-    apply_condition(faller, template)
+    apply_condition(faller, template, source_character=source_character)
 
     if allow_catch and _potential_catcher_present(faller):
         _create_catch_challenge_for(faller, position)
@@ -157,15 +162,20 @@ def begin_plummet(  # noqa: OBJECTDB_PARAM
     return _descend_to_floor(faller, instance)
 
 
-def ground_flier(objectdb: ObjectDB, *, allow_catch: bool = True) -> int | None:  # noqa: OBJECTDB_PARAM
+def ground_flier(
+    objectdb: ObjectDB,  # noqa: OBJECTDB_PARAM
+    *,
+    allow_catch: bool = True,
+    source_character: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM
+) -> int | None:
     """Knock *objectdb* out of the air: it falls from where it is (#4608, slice 3 of #4576).
 
     The grounding counterpart of ``leave_aerial``, which stays the soft, voluntary
     landing. A target that is not on an AERIAL position is left alone (returns None).
     Otherwise the ``aerial`` property comes off and the plummet rules take over from
     the position it is on: the descent walks ``elevation_anchor`` to the floor and the
-    impact deals ``severity * FALL_IMPACT_PER_LEVEL`` of the fall damage type with no
-    source, so it never kills (``death_is_permitted``).
+    impact deals ``severity * FALL_IMPACT_PER_LEVEL`` of the fall damage type.
+    ``source_character`` is who knocked it out of the air, as in ``begin_plummet``.
 
     A character (``allow_catch=True``) gets the usual catch window when anyone is there
     to catch, descending at the end-of-round tick. ``allow_catch=False`` is the combat
@@ -181,7 +191,9 @@ def ground_flier(objectdb: ObjectDB, *, allow_catch: bool = True) -> int | None:
     if position is None or position.kind != PositionKind.AERIAL:
         return None
     ObjectProperty.objects.filter(object=objectdb, property=_aerial_property()).delete()
-    return begin_plummet(objectdb, position, allow_catch=allow_catch)
+    return begin_plummet(
+        objectdb, position, allow_catch=allow_catch, source_character=source_character
+    )
 
 
 def begin_plummet_handler(*, payload: object) -> None:
@@ -191,7 +203,7 @@ def begin_plummet_handler(*, payload: object) -> None:
     CALL_SERVICE_FUNCTION step with the live :class:`FallEvent` payload. Reads
     ``payload.faller`` / ``payload.position`` and begins the plummet.
     """
-    begin_plummet(payload.faller, payload.position)
+    begin_plummet(payload.faller, payload.position, source_character=payload.source_character)
 
 
 def _plummeting_instance(target: ObjectDB) -> ConditionInstance | None:  # noqa: OBJECTDB_PARAM
@@ -205,7 +217,12 @@ def _plummeting_instance(target: ObjectDB) -> ConditionInstance | None:  # noqa:
     return get_condition_instance(target, template)
 
 
-def _apply_fall_impact(target: ObjectDB, instance: ConditionInstance) -> int:  # noqa: OBJECTDB_PARAM
+def _apply_fall_impact(
+    target: ObjectDB,  # noqa: OBJECTDB_PARAM
+    instance: ConditionInstance,
+    *,
+    spared: bool = False,
+) -> int:
     """Apply depth-scaled fall damage through the survivability pipeline, then end.
 
     Returns the impact damage, so a caller whose faller has no vitals (a combat
@@ -216,22 +233,27 @@ def _apply_fall_impact(target: ObjectDB, instance: ConditionInstance) -> int:  #
     faller's toughness (#5424) and routes through ``process_damage_consequences``
     (wound/death/knockout pools; null pools on the fall type fall back to the configured
     default). Removes the Plummeting condition and clears the catch challenge afterwards.
+
+    Nobody dies because their player is away (#5664): the fall stops at 1 health when the
+    faller's player is not connected, or when ``spared`` says they could act and took no
+    action in the round it lands.
     """
-    from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
 
     from world.combat.services.damage_level import mitigate_flat_damage  # noqa: PLC0415
     from world.conditions.models import DamageType  # noqa: PLC0415
     from world.conditions.services import resolved_damage_type  # noqa: PLC0415
+    from world.vitals.peril_resolution import is_away_player  # noqa: PLC0415
     from world.vitals.services import process_damage_consequences  # noqa: PLC0415
 
     sheet = target.character_sheet
     damage = instance.severity * settings.FALL_IMPACT_PER_LEVEL
     fall_type = DamageType.objects.filter(name=FALL_DAMAGE_TYPE_NAME).first()
+    spare_death = False
 
-    # Write the health change BEFORE running the survivability pipeline — the
-    # same order as _apply_round_tick_damage / combat's _apply_damage:
-    # process_damage_consequences resolves wound/death/knockout tiers but does
-    # NOT itself debit health. No-op for targets without vitals.
+    # Write the health change (``take_damage``, which rolls anima against a lethal fall)
+    # BEFORE running the survivability pipeline: process_damage_consequences resolves
+    # wound/death/knockout tiers but does NOT itself debit health. No-op for targets without
+    # vitals.
     if sheet is not None and damage > 0:
         try:
             vitals = sheet.vitals
@@ -243,9 +265,21 @@ def _apply_fall_impact(target: ObjectDB, instance: ConditionInstance) -> int:  #
             damage = mitigate_flat_damage(
                 damage, sheet, damage_type=resolved_damage_type(fall_type)
             )
-            damage = -move_health(vitals, "damage", damage)
+            if spared or is_away_player(sheet):
+                damage = -move_health(vitals, "nonlethal", damage)
+                spare_death = True
+            else:
+                taken = take_damage(vitals, damage, source_character=instance.source_character)
+                damage = taken.dealt
+                spare_death = taken.got_through <= 0
 
-    process_damage_consequences(sheet, damage, fall_type)
+    process_damage_consequences(
+        sheet,
+        damage,
+        fall_type,
+        source_character=instance.source_character,
+        spare_death=spare_death,
+    )
     end_plummet(target, caught=False)
     return damage
 
@@ -301,7 +335,12 @@ def _narrate_plummet_end(faller: ObjectDB, *, caught: bool) -> None:  # noqa: OB
     location.msg_contents(message)
 
 
-def _descend_one_level(target: ObjectDB, instance: ConditionInstance) -> int | None:  # noqa: OBJECTDB_PARAM
+def _descend_one_level(
+    target: ObjectDB,  # noqa: OBJECTDB_PARAM
+    instance: ConditionInstance,
+    *,
+    spared: bool = False,
+) -> int | None:
     """Walk *target* down one ``elevation_anchor`` level; return the impact damage, or None.
 
     Moves down one level and accumulates depth (severity += 1). When the target is
@@ -321,7 +360,7 @@ def _descend_one_level(target: ObjectDB, instance: ConditionInstance) -> int | N
     below = cur.elevation_anchor if cur is not None else None
     if below is None:
         # Already on the floor with the condition still on — impact now.
-        return _apply_fall_impact(target, instance)
+        return _apply_fall_impact(target, instance, spared=spared)
     force_move_to_position(target, below)
     if cur is not None and cur.kind == PositionKind.AERIAL:
         _settle_aerial_layer(below.room)
@@ -329,7 +368,7 @@ def _descend_one_level(target: ObjectDB, instance: ConditionInstance) -> int | N
     instance.save(update_fields=["severity"])
     if below.elevation_anchor is None:
         # Landed on solid ground this step — impact fires now.
-        return _apply_fall_impact(target, instance)
+        return _apply_fall_impact(target, instance, spared=spared)
     return None
 
 
@@ -345,7 +384,12 @@ def _settle_aerial_layer(room: ObjectDB) -> None:  # noqa: OBJECTDB_PARAM
         teardown_aerial_layer(room)
 
 
-def _descend_to_floor(target: ObjectDB, instance: ConditionInstance) -> int:  # noqa: OBJECTDB_PARAM
+def _descend_to_floor(
+    target: ObjectDB,  # noqa: OBJECTDB_PARAM
+    instance: ConditionInstance,
+    *,
+    spared: bool = False,
+) -> int:
     """Resolve *target*'s fall all the way to the floor + impact in one call; returns the damage.
 
     Used for an unattended fall (no one present to catch): walks down level by level
@@ -358,15 +402,19 @@ def _descend_to_floor(target: ObjectDB, instance: ConditionInstance) -> int:  # 
     room = target.location
     max_steps = (Position.objects.filter(room=room).count() + 1) if room is not None else 100
     for _ in range(max_steps):
-        damage = _descend_one_level(target, instance)
+        damage = _descend_one_level(target, instance, spared=spared)
         if damage is not None:
             return damage
     # Safety net: a malformed (cyclic) elevation chain never reached the floor —
     # force impact rather than leave the faller suspended.
-    return _apply_fall_impact(target, instance)
+    return _apply_fall_impact(target, instance, spared=spared)
 
 
-def advance_plummet(targets: Iterable[ObjectDB]) -> None:  # noqa: OBJECTDB_PARAM
+def advance_plummet(
+    targets: Iterable[ObjectDB],  # noqa: OBJECTDB_PARAM
+    *,
+    spared: frozenset[int] = frozenset(),
+) -> None:
     """Walk each plummeting target one elevation level down; impact at the floor.
 
     The per-round descent seam: each END-of-round tick moves a plummeting target one
@@ -376,6 +424,9 @@ def advance_plummet(targets: Iterable[ObjectDB]) -> None:  # noqa: OBJECTDB_PARA
     AFK-safe by construction: empty/None targets are skipped, so a faller with no
     round participants driving the tick never descends here — an unattended fall is
     instead resolved immediately by ``begin_plummet`` / ``resolve_unattended_plummets``.
+
+    ``spared`` holds the ids of the fallers who could act and took no action this round;
+    their fall stops at 1 health (#5664).
     """
     for target in targets:
         if target is None:
@@ -383,7 +434,7 @@ def advance_plummet(targets: Iterable[ObjectDB]) -> None:  # noqa: OBJECTDB_PARA
         instance = _plummeting_instance(target)
         if instance is None:
             continue
-        _descend_one_level(target, instance)
+        _descend_one_level(target, instance, spared=target.pk in spared)
 
 
 def resolve_unattended_plummets(
@@ -398,6 +449,11 @@ def resolve_unattended_plummets(
     rather than freezing mid-air in a round nothing will drive. ``at_object_leave``
     fires while *departing* is still in ``room.contents``, so it is excluded from the
     catcher check. A single cheap room-bound query short-circuits ordinary rooms.
+
+    A faller who has taken no action is stopped at 1 health (#5664). For a faller in a live
+    fight that is read from the fight's round, otherwise from the room's active scene round.
+    In an OPEN scene round, which records no declarations, everybody conscious counts as
+    having taken no action.
     """
     from world.conditions.models import ConditionInstance  # noqa: PLC0415
     from world.vitals.peril_designations import plummeting_condition_id  # noqa: PLC0415
@@ -414,6 +470,13 @@ def resolve_unattended_plummets(
     )
     if not plummeting_ids:
         return
+    from world.scenes.round_services import (  # noqa: PLC0415
+        active_round_for_room,
+        idle_character_ids,
+    )
+
+    rnd = active_round_for_room(room)
+    spared = idle_character_ids(rnd) if rnd is not None else frozenset()
     departing_id = departing.id if departing is not None else None
     for obj in objs:
         if obj.id not in plummeting_ids or obj.id == departing_id:
@@ -422,7 +485,29 @@ def resolve_unattended_plummets(
             continue
         instance = _plummeting_instance(obj)
         if instance is not None:
-            _descend_to_floor(obj, instance)
+            _descend_to_floor(obj, instance, spared=_took_no_action(obj, spared))
+
+
+def _took_no_action(faller: ObjectDB, scene_idle: frozenset[int]) -> bool:  # noqa: OBJECTDB_PARAM
+    """Whether *faller* took no action in the round their fall is landing in.
+
+    A live fight's round answers first: a scene round opened for the fall itself knows
+    nothing of what was declared in the fight.
+    """
+    from world.combat.round_context import (  # noqa: PLC0415
+        idle_participant_character_ids,
+        resolve_combat_round_context,
+    )
+
+    try:
+        sheet = faller.sheet_data
+    except (AttributeError, ObjectDoesNotExist):
+        return False
+    context = resolve_combat_round_context(sheet)
+    if context is None:
+        return faller.pk in scene_idle
+    participant = context.participant
+    return faller.pk in idle_participant_character_ids(participant.encounter, [participant])
 
 
 def _safe_position_for(catcher: ObjectDB) -> Position | None:  # noqa: OBJECTDB_PARAM

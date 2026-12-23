@@ -495,6 +495,7 @@ def offer_audere(character: ObjectDB, *, accept: bool) -> AudereOfferResult:
     audere_template = threshold.audere_condition
 
     with transaction.atomic():
+        from world.magic.services.anima import anima_is_lost
         from world.magic.services.ultimates import clear_readied_ultimate
 
         # A stale pick from an Audere that ended abnormally must not hide this reveal.
@@ -516,7 +517,10 @@ def offer_audere(character: ObjectDB, *, accept: bool) -> AudereOfferResult:
         # Expand anima pool
         anima = CharacterAnima.objects.select_for_update().get(character_id=character.pk)
         anima.pre_audere_maximum = anima.maximum
-        anima.maximum += threshold.anima_pool_bonus
+        # A dying character has no anima, so Audere adds none (#5664).
+        dying = sheet is not None and anima_is_lost(sheet)
+        anima_bonus = 0 if dying else threshold.anima_pool_bonus
+        anima.maximum += anima_bonus
         anima.save(update_fields=["pre_audere_maximum", "maximum"])
 
     _announce_surge(character, threshold)
@@ -525,7 +529,7 @@ def offer_audere(character: ObjectDB, *, accept: bool) -> AudereOfferResult:
     return AudereOfferResult(
         accepted=True,
         intensity_bonus_applied=threshold.intensity_bonus,
-        anima_pool_expanded_by=threshold.anima_pool_bonus,
+        anima_pool_expanded_by=anima_bonus,
         advisory_text=advisory,
     )
 

@@ -23,11 +23,11 @@ seeds the level widths that make a Large modifier land on its example ladder
 straight line between the listed levels. The other sizes land within 1 of their old values.
 The taper is the check lane's ratio and floor, for the kinds a read of that lane gathers.
 
-The six pool and cap lanes (#5093) seed only dense baseline rows, in their own units, so
-that each moved rule reproduces the number it had as a coefficient times a level: the anima
-pool 100 a level, the soul tether scene cap 2 and the Hollow 10 a thread rung, the outfit
-trickle factor the rung and techniques per gift 3 a depth. The fatigue level bonus lane has
-no rows, which adds nothing until staff author them.
+The six pool and cap lanes (#5093) seed only dense baseline rows, in their own units. Five
+reproduce the number each moved rule had as a coefficient times a level: the soul tether scene
+cap 2 and the Hollow 10 a thread rung, the outfit trickle factor the rung and techniques per
+gift 3 a depth. The anima pool has its own steep table by level (#5664). The fatigue level bonus
+lane has no rows, which adds nothing until staff author them.
 """
 
 from __future__ import annotations
@@ -92,7 +92,6 @@ _LEVEL_TIERS: tuple[tuple[int, int], ...] = (
 # level bonus lane is not seeded: fatigue capacity had no level term before, and a lane with no
 # rows adds nothing until staff author it.
 _POOL_LANE_PER_LEVEL: tuple[tuple[str, int], ...] = (
-    (ModifierLane.ANIMA_POOL, 100),
     (ModifierLane.SOUL_TETHER_SCENE_CAP, 2),
     (ModifierLane.HOLLOW_MAX, 10),
     (ModifierLane.OUTFIT_TRICKLE, 1),
@@ -103,6 +102,31 @@ _POOL_LANE_PER_LEVEL: tuple[tuple[str, int], ...] = (
     (ModifierLane.VOW_EFFECT_SEVERITY, 10),
     (ModifierLane.VOW_EFFECT_DURATION, 10),
     (ModifierLane.VOW_EFFECT_DAMAGE, 10),
+)
+
+#: Maximum anima at levels 1 to 30 (#5664): it rises inside a tier, and each new tier starts
+#: from a higher floor. The default rows button writes the same numbers over 100 a level.
+ANIMA_POOL_BY_LEVEL: tuple[tuple[int, int], ...] = tuple(
+    enumerate(
+        (
+            *(100, 150, 300, 400, 500),
+            *(1000, 1300, 1600, 1900, 2200),
+            *(5000, 6500, 8000, 9500, 11000),
+            *(25000, 30000, 35000, 40000, 45000),
+            *range(100000, 280001, 20000),
+        ),
+        start=1,
+    )
+)
+
+#: Anima against lethal damage, per roll result (#5664): the result's name, the percent of
+#: the lethal damage blocked, and the anima spent for every 10 points blocked.
+LETHAL_DAMAGE_ANIMA_BY_RESULT: tuple[tuple[str, int, int], ...] = (
+    ("Critical Success", 100, 2),
+    ("Success", 100, 5),
+    ("Partial Success", 100, 10),
+    ("Failure", 50, 10),
+    ("Critical Failure", 0, 0),
 )
 
 # Minor keeps the 0.125 it always had (an eighth of a level), so a database seeded before the
@@ -446,12 +470,16 @@ def seed_check_level_baselines() -> None:
 def seed_pool_and_cap_lanes() -> None:
     """Create the pool and cap lanes' dense baseline rows (levels 1-30) and the fatigue row.
 
-    Each row is the lane's per-level number times the level, so a moved rule reads the value
-    it had as a coefficient. Create-if-missing, so a staff retune survives a re-seed. The
-    ``FatigueConfig`` singleton is written from its shipped stat terms: 10 per 10 points of
-    the endurance stat, 3 per 10 of willpower, 30 percent of capacity regained every 8
-    in-character hours, and 25 action points for a Rest.
+    The anima pool takes ``ANIMA_POOL_BY_LEVEL``. Each other row is the lane's per-level number
+    times the level, so a moved rule reads the value it had as a coefficient. Create-if-missing,
+    so a staff retune survives a re-seed. The ``FatigueConfig`` singleton is written from its
+    shipped stat terms: 10 per 10 points of the endurance stat, 3 per 10 of willpower, 30
+    percent of capacity regained every 8 in-character hours, and 25 action points for a Rest.
     """
+    for level, pool in ANIMA_POOL_BY_LEVEL:
+        ModifierLevelBaseline.objects.get_or_create(
+            lane=ModifierLane.ANIMA_POOL, level=level, defaults={"baseline": pool}
+        )
     for lane, per_level in _POOL_LANE_PER_LEVEL:
         for level in _LEVELS:
             ModifierLevelBaseline.objects.get_or_create(

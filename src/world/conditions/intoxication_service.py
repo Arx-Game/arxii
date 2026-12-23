@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.conditions.models import ConditionTemplate
+    from world.magic.models import Technique
 
 logger = logging.getLogger(__name__)
 
@@ -44,20 +45,18 @@ def imbibe(
     *,
     potency: int,
     condition_template: ConditionTemplate | None = None,
+    source_character: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM
+    source_technique: Technique | None = None,
 ) -> ImbibeResult:
     """One dose of *potency* for *character* (#2852; substances #2862).
 
     ``condition_template`` selects which staged intoxicant ladder advances —
     None keeps alcohol's ``Intoxicated``. The pass-out roll fires only when
     the ladder actually reaches the pass-out threshold (Dusted does; Hazed
-    tops out at Blissed and can never drop anyone).
+    tops out at Blissed and can never drop anyone). ``source_character`` is who gave
+    somebody else the dose; an intoxicant that can end in death names them (#5664).
     """
     from world.conditions.models import ConditionTemplate  # noqa: PLC0415
-    from world.conditions.services import (  # noqa: PLC0415
-        advance_condition_severity,
-        apply_condition,
-        get_active_conditions,
-    )
 
     if potency <= 0:
         return ImbibeResult(False, 0, False, "The drink has no bite at all.")
@@ -67,23 +66,15 @@ def imbibe(
     if template is None:
         logger.warning("Intoxicant template missing; dose had no effect.")
         return ImbibeResult(False, 0, False, "The drink has no effect.")
-    active = None
-    for instance in get_active_conditions(character):
-        if instance.condition_id == template.pk:
-            active = instance
-            break
-    if active is None:
-        # Each dose takes exactly one of these two branches, so the drinker's build rate
-        # for the intoxicant (#5381) scales it once. The severity is read back off the
-        # instance because the build rate, or a resist, may have changed what landed.
-        applied = apply_condition(character, template, severity=potency)
-        if applied.instance is None:
-            return ImbibeResult(False, 0, False, "The drink has no effect.")
-        severity = applied.instance.severity
-    else:
-        advance_condition_severity(active, potency)
-        active.refresh_from_db()
-        severity = active.severity
+    severity = _take_dose(
+        character,
+        template,
+        potency=potency,
+        source_character=source_character,
+        source_technique=source_technique,
+    )
+    if severity is None:
+        return ImbibeResult(False, 0, False, "The drink has no effect.")
     passed_out = False
     if (
         severity >= PASS_OUT_SEVERITY_THRESHOLD
@@ -98,6 +89,50 @@ def imbibe(
         else f"The drink lands (severity {severity})."
     )
     return ImbibeResult(True, severity, passed_out, description)
+
+
+def _take_dose(
+    character: ObjectDB,
+    template: ConditionTemplate,
+    *,
+    potency: int,
+    source_character: ObjectDB | None,
+    source_technique: Technique | None,
+) -> int | None:
+    """Apply or advance the intoxicant and return the severity, or None if nothing landed."""
+    from world.conditions.services import (  # noqa: PLC0415
+        advance_condition_severity,
+        apply_condition,
+        can_end_in_death,
+        claim_as_source,
+        get_active_conditions,
+    )
+
+    active = None
+    for instance in get_active_conditions(character):
+        if instance.condition_id == template.pk:
+            active = instance
+            break
+    if active is None:
+        # Each dose takes exactly one of these two branches, so the drinker's build rate
+        # for the intoxicant (#5381) scales it once. The severity is read back off the
+        # instance because the build rate, or a resist, may have changed what landed.
+        harms = source_character is not None and can_end_in_death(template)
+        applied = apply_condition(
+            character,
+            template,
+            severity=potency,
+            source_character=source_character if harms else None,
+            source_technique=source_technique if harms else None,
+        )
+        if applied.instance is None:
+            return None
+        return applied.instance.severity
+    advance_condition_severity(active, potency)
+    active.refresh_from_db()
+    if claim_as_source(active, source_character, source_technique=source_technique):
+        active.save(update_fields=["source_character", "source_persona", "source_technique"])
+    return active.severity
 
 
 def _ladder_reaches_pass_out(template: ConditionTemplate) -> bool:

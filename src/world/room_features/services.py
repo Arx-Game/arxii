@@ -847,17 +847,55 @@ def react_to_unauthorized_entry(actor, room) -> None:
     _trigger_alarm(actor, room, room_profile)
 
 
+def _ward_installer(
+    room_profile: RoomProfile,
+    **in_force: object,
+) -> ObjectDB | None:  # noqa: OBJECTDB_PARAM
+    """The character whose project put ``in_force`` on this room's ward, or None.
+
+    ``in_force`` is the ward's own reaction value, so an upgrade that left it alone keeps
+    naming whoever set it (``_install_or_level_ward``). None for a ward staff made with no
+    project. The harm's source, which who may kill whom reads (#5664, ADR-0023).
+    """
+    from world.projects.constants import ProjectStatus  # noqa: PLC0415
+    from world.room_features.constants import DefenseKind  # noqa: PLC0415
+    from world.room_features.models import DefenseProgressionDetails  # noqa: PLC0415
+
+    built = (
+        DefenseProgressionDetails.objects.filter(
+            target_room_profile=room_profile,
+            defense_kind=DefenseKind.ROOM_WARD,
+            project__status=ProjectStatus.COMPLETED,
+            **in_force,
+        )
+        .select_related("project__owner_persona__character_sheet__character")
+        .order_by("-project__updated_at")
+        .first()
+    )
+    return built.project.owner_persona.character_sheet.character if built is not None else None
+
+
 def _trigger_ward(actor, room_profile: RoomProfile) -> None:
     ward = next((row for row in room_profile.cached_ward_details if row.dissolved_at is None), None)
     if ward is None or ward.lapsed_at is not None:
         return
 
     if ward.reaction_condition_id is not None:
-        from world.conditions.services import apply_condition  # noqa: PLC0415
+        from world.conditions.services import (  # noqa: PLC0415
+            apply_condition,
+            can_end_in_death,
+        )
 
+        # Only a condition that can end in death names the installer.
+        installer = None
+        if can_end_in_death(ward.reaction_condition):
+            installer = _ward_installer(
+                room_profile, reaction_condition_id=ward.reaction_condition_id
+            )
         apply_condition(
             actor,
             ward.reaction_condition,
+            source_character=installer,
             source_description="A ward reacts to your intrusion.",
         )
     if ward.reaction_damage_amount:
@@ -868,6 +906,9 @@ def _trigger_ward(actor, room_profile: RoomProfile) -> None:
             ward.reaction_damage_amount,
             None,
             source_description="A ward lashes out at the intrusion.",
+            source_character=_ward_installer(
+                room_profile, reaction_damage_amount=ward.reaction_damage_amount
+            ),
         )
 
 

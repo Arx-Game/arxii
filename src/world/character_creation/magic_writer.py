@@ -309,7 +309,7 @@ def _glimpse(sheet: CharacterSheet, picks: MagicPicks) -> CharacterAura:
 
 
 def _anima(sheet: CharacterSheet) -> None:
-    """Anima and fatigue pools, and max anima by level.
+    """Anima and fatigue pools, and max anima by level. A new pool starts full (#5664).
 
     No anima ritual is made (#5394): "we have an anima ritual that players will define
     post CG as part of an onboarding tutorial for magic" (owner, 2026-12-01; the ritual
@@ -319,9 +319,14 @@ def _anima(sheet: CharacterSheet) -> None:
     from world.magic.models import CharacterAnima  # noqa: PLC0415
     from world.magic.services.anima import recompute_max_anima  # noqa: PLC0415
 
-    CharacterAnima.objects.get_or_create(character=sheet, defaults={"current": 10, "maximum": 10})
+    anima, created = CharacterAnima.objects.get_or_create(
+        character=sheet, defaults={"current": 10, "maximum": 10}
+    )
     get_or_create_fatigue_pool(sheet)
     recompute_max_anima(sheet)
+    if created:
+        anima.current = anima.maximum
+        anima.save(update_fields=["current"])
 
 
 def _split_by_weight(total: int, weights: list[int]) -> list[int]:

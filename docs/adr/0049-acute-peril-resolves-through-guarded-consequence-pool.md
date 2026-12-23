@@ -17,4 +17,9 @@ because no "hostile party" or "rescuer" concept applies to gravity.
 character, or any non-story-NPC character with a roster entry); a PC can kill a story NPC,
 whoever plays it, and `select_abandonment_pool` uses the enemy pool for that victim.
 
+**Amended (2026-12-23, ADR-5664):** peril with no attacker (a fall, a poison, a trap, a dream) can
+now end in death. `death_is_permitted` no longer refuses a missing source. It refuses a death with
+no attacker when the character's player is disconnected, and a fall the player did not act against
+stops at 1 health.
+
 > Status: accepted · Source: #1479 · Extends: ADR-0023, ADR-0004

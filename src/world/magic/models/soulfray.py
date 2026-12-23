@@ -7,6 +7,7 @@ imprecision mishaps.
 """
 
 from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator
 from django.db import models
 
 from core.managers import ArxSharedMemoryManager
@@ -39,7 +40,14 @@ class SoulfrayConfig(SharedMemoryModel):
             "as a level (0 = no difficulty): the roll meets that level's baseline."
         ),
     )
-    ritual_severity_cost_per_point = models.PositiveIntegerField(default=1)
+    ritual_severity_cost_per_point = models.PositiveIntegerField(
+        default=8,
+        help_text=(
+            "Anima taken out of the anima ritual's budget to remove 1 point of Soulfray "
+            "severity. The budget is the ritual result's percent of the character's maximum "
+            "anima."
+        ),
+    )
     social_safety_bonus = models.PositiveIntegerField(
         default=10,
         help_text=(
@@ -178,7 +186,7 @@ class MishapPoolTier(SharedMemoryModel):
 
 
 class AnimaRitualBudgetAward(OutcomeTierAward):
-    """Anima/severity budget granted by the personal anima-recovery ritual, per tier.
+    """The anima ritual's budget per result tier, as a percent of maximum anima.
 
     Replaces the old SoulfrayConfig.ritual_budget_critical_success/_success/_partial/
     _failure fields and anima.py's private _CRIT_SUCCESS_LEVEL/_SUCCESS_LEVEL/
@@ -186,11 +194,36 @@ class AnimaRitualBudgetAward(OutcomeTierAward):
     spine instead of matching it directly, and disagreed with ritual_checks.OutcomeTier
     about what success_level == 0 meant. Every success tier (Partial Success and above) must
     have an authored row (unlike GangTurfReputationAward's "missing = 0" convention):
-    _budget_for_outcome (anima.py) raises clearly rather than silently granting 0
+    _budget_percent_for_outcome (anima.py) raises clearly rather than silently granting 0
     anima on an un-seeded tier. A failed roll recovers nothing (#5280), so the Failure and
     Critical Failure rows are never read.
     """
 
     budget = models.PositiveIntegerField(
-        help_text="Anima/severity budget granted for this outcome tier.",
+        help_text=(
+            "The anima ritual's budget for this result, as a percent of the character's "
+            "maximum anima. The budget removes Soulfray severity first and restores anima "
+            "with what is left."
+        ),
+    )
+
+
+class LethalDamageAnimaAward(OutcomeTierAward):
+    """What a character's anima does against lethal damage, per check result (#5664).
+
+    Lethal damage is damage that takes health below 0.
+    """
+
+    percent_blocked = models.PositiveSmallIntegerField(
+        validators=[MaxValueValidator(100)],
+        help_text=(
+            "Percent of the lethal damage that a character's anima blocks when the roll gets "
+            "this result. 0 blocks none of it and 100 blocks all of it."
+        ),
+    )
+    anima_per_ten_blocked = models.PositiveSmallIntegerField(
+        help_text=(
+            "Anima the character spends for every 10 points of lethal damage blocked at this "
+            "result. 0 blocks the damage without spending anima."
+        ),
     )

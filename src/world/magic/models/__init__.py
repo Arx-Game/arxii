@@ -20,7 +20,8 @@ Submodules (see Scope 6 §4.4):
   (gift-technique specialization variants, #1578)
 - manifestation: TechniqueManifestOption, CharacterManifestation (#4118)
 - motifs: Facet, FacetEffectBonus, Motif, MotifResonance, MotifResonanceAssociation
-- soulfray: SoulfrayConfig, MishapPoolTier, AnimaRitualBudgetAward
+- soulfray: SoulfrayConfig, MishapPoolTier, AnimaRitualBudgetAward,
+  LethalDamageAnimaAward
 - alterations: MagicalAlterationTemplate, PendingAlteration, MagicalAlterationEvent,
   CharacterScarLook
 - threads: Thread, ThreadResonance, ThreadLevelUnlock, ThreadPullCost, ThreadXPLockedLevel,
@@ -265,7 +266,12 @@ from world.magic.models.soul_tether import (
     SoulTetherRescue,
 )
 from world.magic.models.soul_tether_config import SineatingOutcomeAward, SoulTetherConfig
-from world.magic.models.soulfray import AnimaRitualBudgetAward, MishapPoolTier, SoulfrayConfig
+from world.magic.models.soulfray import (
+    AnimaRitualBudgetAward,
+    LethalDamageAnimaAward,
+    MishapPoolTier,
+    SoulfrayConfig,
+)
 from world.magic.models.substance import (
     HarvestOutcome,
     PrimumStep,
@@ -461,6 +467,7 @@ __all__ = [
     "KnownUltimate",
     # power config (#637)
     "LessonOutcomeAward",
+    "LethalDamageAnimaAward",
     "LevelPowerConfig",
     # activity-to-skill table (#4450)
     "MagicActivitySkill",

@@ -153,8 +153,8 @@ class DeathIsPermittedTests(TestCase):
         npc = _make_npc_character()
         self.assertFalse(death_is_permitted(victim_sheet=victim_sheet, source_character=npc))
 
-    def test_none_source_returns_false(self) -> None:
-        """Absent/environmental source is non-lethal by default."""
+    def test_none_source_can_kill_an_npc(self) -> None:
+        """Damage with no attacker can kill (#5664)."""
         from world.vitals.peril_resolution import death_is_permitted
 
-        self.assertFalse(death_is_permitted(victim_sheet=self.victim_sheet, source_character=None))
+        self.assertTrue(death_is_permitted(victim_sheet=self.victim_sheet, source_character=None))

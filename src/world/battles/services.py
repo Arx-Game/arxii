@@ -77,9 +77,11 @@ from world.conditions.models import CapabilityType
 from world.mechanics.meters import available
 from world.mechanics.models import Property
 from world.scenes.constants import RoundStatus
-from world.vitals.health import move_health
+from world.vitals.health import take_damage
 
 if TYPE_CHECKING:
+    from evennia.objects.models import ObjectDB
+
     from world.buildings.models import Building
     from world.character_sheets.models import CharacterSheet
     from world.combat.models import CombatEncounter
@@ -417,13 +419,20 @@ def places_overlap(place_a: BattlePlace, place_b: BattlePlace) -> bool:
 
 
 @transaction.atomic
-def eject_vehicle_occupants(*, vehicle: BattleVehicle) -> None:
+def eject_vehicle_occupants(
+    *,
+    vehicle: BattleVehicle,
+    source_character: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM
+) -> None:
     """Eject every unit/participant embedded on *vehicle*'s place, applying the
     environmental hazard consequence (#1714). Called when a structural vehicle's
     hull Fortification breaches, or a living-mount vehicle's unit is DESTROYED.
 
     Does not delete or touch vehicle.place itself — the place row persists as
     the wreck/carcass; only occupants' place FKs are cleared.
+
+    ``source_character`` is whoever's act breached or destroyed it; the hazard names
+    them (#5664, ADR-0023).
     """
     from world.conditions.factories import (  # noqa: PLC0415
         ensure_drowning_damage_type,
@@ -447,7 +456,9 @@ def eject_vehicle_occupants(*, vehicle: BattleVehicle) -> None:
         participant.place = None
         participant.save(update_fields=["place"])
         battle.state_cache.move_participant_place(participant, old_place_id=old_place_id)
-        _apply_environmental_hazard_to_participant(participant, damage_type)
+        _apply_environmental_hazard_to_participant(
+            participant, damage_type, source_character=source_character
+        )
 
 
 def _apply_environmental_hazard_to_unit(unit: BattleUnit, hazard_property_name: str) -> None:
@@ -467,7 +478,10 @@ def _apply_environmental_hazard_to_unit(unit: BattleUnit, hazard_property_name: 
 
 
 def _apply_environmental_hazard_to_participant(
-    participant: BattleParticipant, damage_type: DamageType
+    participant: BattleParticipant,
+    damage_type: DamageType,
+    *,
+    source_character: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM
 ) -> None:
     """Real PC drowning/falling damage: toughness -> debit vitals -> consequences,
     mirroring world.battles.resolution._resolve_failure's battles-native pattern.
@@ -489,11 +503,13 @@ def _apply_environmental_hazard_to_participant(
     effective = mitigate_flat_damage(VEHICLE_HAZARD_BASE_DAMAGE, sheet, damage_type=damage_type)
     if effective <= 0:
         return
-    effective = -move_health(vitals, "damage", effective)
+    taken = take_damage(vitals, effective, source_character=source_character)
     process_damage_consequences(
         character_sheet=sheet,
-        damage_dealt=effective,
+        damage_dealt=taken.dealt,
         damage_type=damage_type,
+        source_character=source_character,
+        spare_death=taken.got_through <= 0,
     )
 
 

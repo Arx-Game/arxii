@@ -19,6 +19,7 @@ from world.checks.announce import roll_and_announce, unread_roll_line
 from world.checks.consequence_resolution import (
     apply_pool_deterministically,
     apply_resolution,
+    deal_outcome_lethal_hit,
     resolve_pool_consequences,
 )
 from world.checks.services import difficulty_points
@@ -335,11 +336,12 @@ def forfeit_item_instance(*, item_instance: ItemInstance, note: str = "") -> Ite
 def _apply_on_use_pool(template: ItemTemplate, user: ObjectDB, context: ResolutionContext) -> tuple:
     """Apply an item's on-use pool, returning ``(check_result, applied, check_line)``.
 
-    Deterministic pools (no check type) apply directly; check-gated pools
-    roll a consequence selection first, announced to whoever is there (its row and wheel
-    reach them). ``check_line`` is the roll's line when no row holds it (the user is in
-    neither a fight nor a scene) and an empty string otherwise. When the template has no
-    on-use pool, the return values are ``None`` / ``[]`` / ``""``.
+    Deterministic pools (no check type) apply directly, and each row ticked "Can kill"
+    then deals its lethal hit (#5664) to whoever the item is used on. Check-gated pools roll
+    a consequence selection first, whose hit lands on the roller, announced to whoever is
+    there (its row and wheel reach them). ``check_line`` is the roll's line when no row holds
+    it (the user is in neither a fight nor a scene) and an empty string otherwise. When the
+    template has no on-use pool, the return values are ``None`` / ``[]`` / ``""``.
 
     Args:
         template: The item template whose pool (if any) to apply.
@@ -353,6 +355,9 @@ def _apply_on_use_pool(template: ItemTemplate, user: ObjectDB, context: Resoluti
         return None, [], ""
     if template.on_use_check_type_id is None:
         applied = apply_pool_deterministically(pool=template.on_use_pool, context=context)
+        # Nobody rolls, so the hit lands on whoever the item is used on.
+        for consequence in resolve_pool_consequences(template.on_use_pool):
+            deal_outcome_lethal_hit(consequence, context, victim=context.target or user)
         return None, applied, ""
     pending, announced = roll_and_announce(
         user,

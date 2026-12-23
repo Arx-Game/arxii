@@ -230,7 +230,7 @@ class AcceptingARitualRequestTests(TestCase):
         cls.ruin = ResonanceFactory(name="Ruin", affinity=cls.abyssal)
         cls.success = CheckOutcomeFactory(name="Success", success_level=1)
         AnimaRitualResonanceAwardFactory(outcome_tier=cls.success, amount=6)
-        AnimaRitualBudgetAward.objects.create(outcome_tier=cls.success, budget=6)
+        AnimaRitualBudgetAward.objects.create(outcome_tier=cls.success, budget=60)
         SoulfrayConfigFactory(ritual_severity_cost_per_point=1)
 
     def setUp(self) -> None:

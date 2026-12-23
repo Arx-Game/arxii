@@ -1,5 +1,6 @@
 """Handlers for applying consequence effects from challenge resolution."""
 
+from decimal import Decimal
 from functools import partial
 import logging
 from typing import TYPE_CHECKING
@@ -13,13 +14,13 @@ from world.checks.constants import SUCCESS_TIER_MIN_LEVEL, EffectTarget, EffectT
 from world.codex.constants import CodexKnowledgeStatus
 from world.codex.models import CharacterCodexKnowledge
 from world.conditions.reactive_narration import presented_names
-from world.conditions.services import apply_condition, remove_condition
+from world.conditions.services import apply_condition, can_end_in_death, remove_condition
 from world.magic.constants import AlterationTier
 from world.mechanics.models import ObjectProperty
 from world.mechanics.types import AppliedEffect
 from world.room_features.brig_services import brig_has_capacity as _brig_has_capacity
 from world.roster.models import RosterEntry
-from world.vitals.health import move_health
+from world.vitals.health import move_health, take_damage
 from world.vitals.services import process_damage_consequences
 
 if TYPE_CHECKING:
@@ -98,13 +99,25 @@ def _shown(obj: "ObjectDB") -> str:  # noqa: OBJECTDB_PARAM - an effect may land
     return presented_names([obj])[obj.pk]
 
 
+def lands_on_roller(effect_target: str, *, has_target: bool) -> bool:
+    """Whether an effect aimed at ``effect_target`` lands on the one who rolled.
+
+    An effect on themselves does, and so does one on a target when the check has none.
+    """
+    if effect_target == EffectTarget.TARGET:
+        return not has_target
+    return effect_target == EffectTarget.SELF
+
+
 def _resolve_target(
     effect: "ConsequenceEffect",
     context: "ResolutionContext",
 ) -> "ObjectDB":
     """Resolve the target ObjectDB for an effect based on EffectTarget."""
+    if lands_on_roller(effect.target, has_target=context.target is not None):
+        return context.character
     if effect.target == EffectTarget.TARGET:
-        return context.target if context.target is not None else context.character
+        return context.target
     if effect.target == EffectTarget.LOCATION:
         return context.location
     return context.character
@@ -122,11 +135,19 @@ def _apply_condition(
     """Apply a condition to the resolved target."""
     target = _resolve_target(effect, context)
     severity = effect.condition_severity or 1
+    source, technique = context.source_character, None
+    # A condition that can end in death names who laid it on somebody else (#5664). Any
+    # other condition keeps the context's own source.
+    if source is None:
+        cause = context.cause_of_harm_to(target)
+        if cause is not None and can_end_in_death(effect.condition_template):
+            source, technique = cause, context.technique
     apply_condition(
         target,
         effect.condition_template,
         severity=severity,
-        source_character=context.source_character,
+        source_character=source,
+        source_technique=technique,
         discovery_fallback=context.character,
     )
     condition_name = effect.condition_template.name
@@ -477,12 +498,89 @@ def _grant_distinction(
     )
 
 
+def damage_after_protection(
+    target: "ObjectDB",  # noqa: OBJECTDB_PARAM
+    amount: int,
+    damage_type: "DamageType | None",
+) -> int:
+    """What a flat ``amount`` comes to on *target*: thread reduction, then toughness.
+
+    0 when her threads take all of it, else at least 1. The damage pipeline, a lethal hit and
+    the "Can kill" warning all read it, so a warning and the blow agree. A trap, a place's harm
+    or any other resolved amount is a flat amount (#5424): its level is read back from the damage
+    ranges and the target's toughness mitigates it. The target's damage-type resistance
+    (condition and gift-thread, #1588) counts in that toughness, so traps still meet it.
+    """
+    from world.combat.services.damage_level import mitigate_flat_damage  # noqa: PLC0415
+    from world.conditions.services import resolved_damage_type  # noqa: PLC0415
+    from world.magic.services import apply_damage_reduction_from_threads  # noqa: PLC0415
+
+    effective = amount
+    if hasattr(target, "threads"):
+        effective = apply_damage_reduction_from_threads(target, effective)
+    if effective <= 0:
+        return 0
+    # Untyped damage is Physical (#4742).
+    return mitigate_flat_damage(
+        effective, target.sheet_data, damage_type=resolved_damage_type(damage_type)
+    )
+
+
+def deal_lethal_hit(
+    target: "ObjectDB",  # noqa: OBJECTDB_PARAM - whoever an outcome can kill
+    level: int,
+    *,
+    source_character: "ObjectDB | None" = None,  # noqa: OBJECTDB_PARAM
+) -> int:
+    """Deal what "Can kill" means (#5664): to 0 health, then one blow of ``level`` past it.
+
+    The blow is the middle of the level's damage range after protection, at least 1 (1 when
+    the damage ladder has no row for the level). It goes through ``take_damage``, so anima may
+    block it, and then the survivability pipeline, whose death check meets what gets through.
+    Returns the damage dealt; 0 for a target with no vitals or one already dead.
+
+    ``source_character`` is who caused the harm; who may kill whom reads it (ADR-0023).
+    """
+    from world.checks.exceptions import ModifierConfigError  # noqa: PLC0415
+    from world.checks.levels import damage_range  # noqa: PLC0415
+    from world.checks.types import round_half_up  # noqa: PLC0415
+    from world.conditions.services import resolved_damage_type  # noqa: PLC0415
+    from world.magic.services import coherence_cache_scope  # noqa: PLC0415
+    from world.vitals.constants import CharacterLifeState  # noqa: PLC0415
+
+    try:
+        vitals = target.sheet_data.vitals
+    except (AttributeError, ObjectDoesNotExist):
+        return 0
+    if vitals.life_state == CharacterLifeState.DEAD:
+        return 0
+    damage_type = resolved_damage_type(None)
+    with coherence_cache_scope():
+        try:
+            low, high = damage_range(Decimal(level))
+        except ModifierConfigError:
+            blow = 1
+        else:
+            middle = round_half_up(Decimal(low + high) / 2)
+            blow = max(1, damage_after_protection(target, middle, damage_type))
+        taken = take_damage(vitals, max(vitals.health, 0) + blow, source_character=source_character)
+        process_damage_consequences(
+            character_sheet=target.sheet_data,
+            damage_dealt=taken.dealt,
+            damage_type=damage_type,
+            source_character=source_character,
+            spare_death=taken.got_through <= 0,
+        )
+    return taken.dealt
+
+
 def apply_resolved_damage(
     target: "ObjectDB",  # noqa: OBJECTDB_PARAM
     amount: int,
     damage_type: "DamageType | None",
     *,
     lethal: bool = True,
+    source_character: "ObjectDB | None" = None,  # noqa: OBJECTDB_PARAM
 ) -> int:
     """Apply a resolved (post-interpose, if any) damage amount to *target*'s health.
 
@@ -491,49 +589,42 @@ def apply_resolved_damage(
     consequences. Used both by the
     immediate path (no reactive beat needed) and by
     ``world.scenes.sudden_harm.resolve_pending_interpose_harm`` (post-interpose resolution).
-    Returns the actual amount dealt (0 if fully absorbed).
+    Returns the actual amount dealt (0 if fully absorbed). Lethal damage goes through
+    ``take_damage``, so anima may block the part below 0 health (#5664).
 
     ``lethal=False`` (a place's harm, #3771) never kills: health stops at 1, the death step
     is skipped and the wound and knockout steps run as usual. A target already at 0 health or
     below takes nothing.
+
+    ``source_character`` is who caused the harm; who may kill whom reads it (ADR-0023).
     """
-    from world.combat.services.damage_level import mitigate_flat_damage  # noqa: PLC0415
     from world.conditions.services import resolved_damage_type  # noqa: PLC0415
-    from world.magic.services import (  # noqa: PLC0415
-        apply_damage_reduction_from_threads,
-        coherence_cache_scope,
-    )
+    from world.magic.services import coherence_cache_scope  # noqa: PLC0415
 
     # Untyped damage is Physical (#4742).
     damage_type = resolved_damage_type(damage_type)
     with coherence_cache_scope():
         if not lethal and target.sheet_data.vitals.health <= 0:
             return 0
-        effective = amount
-        if hasattr(target, "threads"):
-            effective = apply_damage_reduction_from_threads(target, effective)
+        effective = damage_after_protection(target, amount, damage_type)
         if effective <= 0:
             return 0
-        # A trap, a place's harm or any other resolved amount is a flat amount (#5424): its level
-        # is read back from the damage ranges and the target's toughness mitigates it. The
-        # target's damage-type resistance (condition and gift-thread, #1588) counts in that
-        # toughness, so traps still meet it.
-        effective = mitigate_flat_damage(effective, target.sheet_data, damage_type=damage_type)
 
         vitals = target.sheet_data.vitals
-        move_health(vitals, "damage" if lethal else "nonlethal", effective)
+        if lethal:
+            taken = take_damage(vitals, effective, source_character=source_character)
+            effective = taken.dealt
+            spare_death = taken.got_through <= 0
+        else:
+            move_health(vitals, "nonlethal", effective)
+            spare_death = True
 
-        # Only a harm that cannot kill names ``spare_death``: lethal damage calls the
-        # pipeline as it always has.
-        consequences = (
-            process_damage_consequences
-            if lethal
-            else partial(process_damage_consequences, spare_death=True)
-        )
-        consequences(
+        process_damage_consequences(
             character_sheet=target.sheet_data,
             damage_dealt=effective,
             damage_type=damage_type,
+            source_character=source_character,
+            spare_death=spare_death,
         )
         return effective
 
@@ -573,7 +664,12 @@ def _deal_damage(
     from world.scenes.sudden_harm import arm_or_apply_sudden_harm  # noqa: PLC0415
 
     damage_type_name = effect.damage_type.name if effect.damage_type else "untyped"
-    arm_or_apply_sudden_harm(target, effect.damage_amount, effect.damage_type)
+    arm_or_apply_sudden_harm(
+        target,
+        effect.damage_amount,
+        effect.damage_type,
+        source_character=context.cause_of_harm_to(target),
+    )
     return AppliedEffect(
         effect_type=EffectType.DEAL_DAMAGE,
         description=(
@@ -1322,7 +1418,7 @@ def _create_position(
     if effect.position_place_occupant:
         occupant = _resolve_target(effect, context)
         force_move_to_position(occupant, new_pos)
-        maybe_emit_fall(occupant, new_pos)
+        maybe_emit_fall(occupant, new_pos, source_character=context.cause_of_harm_to(occupant))
     return AppliedEffect(
         effect_type=EffectType.CREATE_POSITION,
         description=f"Created position {new_pos.name} in {room.db_key}",
@@ -1424,7 +1520,7 @@ def _move_to_position(
             skip_reason="Destination position could not be resolved",
         )
     force_move_to_position(target, destination)
-    maybe_emit_fall(target, destination)
+    maybe_emit_fall(target, destination, source_character=context.cause_of_harm_to(target))
     _apply_grasping_if_covered(target, destination)
     return AppliedEffect(
         effect_type=EffectType.MOVE_TO_POSITION,
@@ -1531,8 +1627,9 @@ def _remove_flight(
     Grounding is not a landing (``leave_aerial`` stays the voluntary, soft one): the
     target falls through the plummet rules from where it is (``ground_flier``). A
     character gets a catch window when someone is there to catch and lands at the
-    end-of-round tick. A combat opponent has no catch window: it lands now and the
-    impact comes off its health, with the fall damage type and no source. A target
+    end-of-round tick, its fall naming whoever knocked it down (#5664). A combat opponent
+    has no catch window: it lands now and the impact comes off its health, with the fall
+    damage type. A target
     that is not in the air is skipped.
     """
     from world.areas.positioning.constants import (  # noqa: PLC0415
@@ -1559,7 +1656,9 @@ def _remove_flight(
         .first()
     )
     allow_catch = opponent is None and target.character_sheet is not None
-    damage = ground_flier(target, allow_catch=allow_catch)
+    damage = ground_flier(
+        target, allow_catch=allow_catch, source_character=context.cause_of_harm_to(target)
+    )
     if opponent is not None and damage:
         from world.combat.services import apply_damage_to_opponent  # noqa: PLC0415
         from world.conditions.models import DamageType  # noqa: PLC0415
@@ -1805,6 +1904,9 @@ def _intoxicate(
         target,
         potency=effect.intoxication_potency or 0,
         condition_template=effect.condition_template,
+        source_character=context.cause_of_harm_to(target),
+        # As _apply_condition: the cast goes with a cause taken from the roller.
+        source_technique=context.technique if context.source_character is None else None,
     )
     return AppliedEffect(
         effect_type=EffectType.INTOXICATE,

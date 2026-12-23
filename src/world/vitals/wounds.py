@@ -34,10 +34,9 @@ def record_minor_damage(sheet: CharacterSheet | None, amount: int) -> Wound | No
     """Add ``amount`` to the character's minor wound for the current fight round.
 
     The caller has already judged the hit: this is called only for damage that did not
-    reach the major-wound threshold (and for reflected damage, which never runs the wound
-    tier). Does nothing, and returns None, for a body with no character sheet, for
-    ``amount`` of zero or less, and outside a fight. The round is the fight's current
-    round, with damage taken before round 1 counted as round 1.
+    reach the major-wound threshold. Does nothing, and returns None, for a body with no
+    character sheet, for ``amount`` of zero or less, and outside a fight. The round is the
+    fight's current round, with damage taken before round 1 counted as round 1.
     """
     if sheet is None or amount <= 0:
         return None

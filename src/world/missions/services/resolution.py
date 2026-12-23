@@ -70,6 +70,7 @@ from django.utils import timezone
 
 from evennia_extensions.models import RoomProfile
 from world.areas.services import area_subtree_pks
+from world.checks.consequence_resolution import deal_outcome_lethal_hit
 from world.checks.gm_words import gm_word_difficulty
 from world.checks.models import Consequence
 from world.checks.outcome_tiers import nearest_tier_row
@@ -1065,12 +1066,14 @@ def _route_graded_outcome(  # noqa: PLR0913
     # RESCUE_CAPTIVE) can reach run state like ``rescue_target``. Route
     # consequences are plain Consequence rows, never WeightedConsequence (the
     # one thing apply_resolution unwraps), so apply_all_effects directly - no
-    # CheckResult/PendingResolution wrapper is needed here.
+    # CheckResult/PendingResolution wrapper is needed here. A route ticked "Can kill"
+    # still deals its lethal hit (#5664).
     context = ResolutionContext(
         character=character, mission_instance=instance, chosen_approach=chosen_approach
     )
     applied = apply_all_effects(consequence, context)
     _announce_conditions_put_on_actor(character, consequence, applied)
+    deal_outcome_lethal_hit(consequence, context)
 
     counts_on_track = (
         advance and node.is_track and option.option_kind in (OptionKind.CHECK, OptionKind.CONTEST)

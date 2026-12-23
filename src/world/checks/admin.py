@@ -243,8 +243,9 @@ SPIN_THE_WHEEL_LABEL = "Spin the wheel"
 _FIELD_LABELS = {
     "character_loss": (
         CAN_KILL_LABEL,
-        "Tick this when the result can include the character's death. A check with this "
-        "result always shows Can kill and always spins the wheel.",
+        "Tick this when the result can kill the character. With no damage of its own, the "
+        "result deals a lethal hit of the scene's level. A result with damage deals only "
+        "that damage. A check with this result always spins the wheel.",
     ),
     "theater": (
         SPIN_THE_WHEEL_LABEL,

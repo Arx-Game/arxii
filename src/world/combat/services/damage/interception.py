@@ -333,7 +333,7 @@ def apply_damage_to_opponent(  # noqa: PLR0913
     interaction_result = None
     if damage_through > 0 and opponent.objectdb is not None and not skip_condition_interactions:
         damage_through, interaction_result = _apply_condition_damage_interactions(
-            opponent.objectdb, damage_type, damage_through
+            opponent.objectdb, damage_type, damage_through, source_sheet=source_sheet
         )
 
     # Combo damage should not also probe: the combo itself is the reward for probing.

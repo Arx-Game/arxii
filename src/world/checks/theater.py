@@ -101,19 +101,25 @@ def should_spin(
     *,
     rows: Sequence[WeightedConsequence],
     landed_outcome: CheckOutcome | None,
+    selected: WeightedConsequence | Consequence | None = None,
     is_social_action: bool = False,
     roller_sheet: CharacterSheet | None = None,
 ) -> bool:
     """Whether the wheel spins for a roll that landed on ``landed_outcome``.
 
     It spins when any row can kill, when a row at the landed outcome is ticked
-    ``theater``, or when a social action is rolled by someone who is not in a fight. A
-    standoff (``is_in_standoff``: round zero with a live group) is not a fight.
+    ``theater``, when the drawn row (``selected``) is ticked ``theater``, or when a social
+    action is rolled by someone who is not in a fight. The drawn row can sit on another
+    level: a botch the pool has no row for draws a failure row (#5664). A standoff
+    (``is_in_standoff``: round zero with a live group) is not a fight.
     """
     from world.combat.services.encounter.participant import fighting_seat  # noqa: PLC0415
     from world.standoffs.services.state import is_in_standoff  # noqa: PLC0415
 
     if any(row.character_loss for row in rows):
+        return True
+    drawn, _index = _landed_row(rows, selected)
+    if drawn is not None and drawn.consequence.theater:
         return True
     if landed_outcome is not None:
         # A tier above Critical Success with no row of its own draws among a lower tier's
@@ -233,8 +239,11 @@ def _wheel_levels(
     rows_by_level: dict[int, list[WeightedConsequence]],
     landed_outcome: CheckOutcome,
     hidden_ids: frozenset[int],
+    landed_rows: list[WeightedConsequence],
 ) -> list[dict]:
     """One entry per success level of the wheel, best first, each with its lower wheel.
+
+    The landed level's lower wheel is ``landed_rows``, which can be another level's rows.
 
     A level that can kill stays on the wheel at no chance; so does a level the card gives
     a chance that rounds to no slice.
@@ -258,7 +267,7 @@ def _wheel_levels(
 
     levels = []
     for level in sorted(weights, reverse=True):
-        lower = rows_by_level.get(level, [])
+        lower = landed_rows if level == landed_level else rows_by_level.get(level, [])
         shares = whole_percents([row.weight for row in lower])
         outcomes = [
             {
@@ -316,8 +325,11 @@ def build_wheel_payload(  # noqa: PLR0913 - the wheel's fields are explicit
     thousandths from the chart's bands. Each level's lower wheel is the outcomes in
     ``rows`` at that level, as passed in; a row in ``hidden_ids`` has no label. The wheel
     lands on ``landed_outcome``. When no band holds that level it is appended as a level of
-    weight 1. With no check result there is no chart: the levels are those that have rows,
-    each weighted by its rows' weights. With neither, the landed level alone is weight 1000.
+    weight 1. When ``rows`` has none at that level, the draw borrowed another tier's (a botch
+    with no outcome of its own, #5664, or a tier above Critical Success, #5381): the landed
+    level then lists the drawn row's level. With no check result there is no chart: the levels
+    are those that have rows, each weighted by its rows' weights. With neither, the landed level
+    alone is weight 1000.
 
     ``roller`` is the face the roll was made under. The payload carries its id and name and
     never the roller's character sheet id, which would tie a mask to the same character's
@@ -329,7 +341,12 @@ def build_wheel_payload(  # noqa: PLR0913 - the wheel's fields are explicit
     for row in rows:
         rows_by_level.setdefault(int(row.outcome_tier.success_level), []).append(row)
     landed_level = int(landed_outcome.success_level)
-    landed_row, landed_index = _landed_row(rows_by_level.get(landed_level, []), selected)
+    landed_rows = rows_by_level.get(landed_level, [])
+    if not landed_rows:
+        drawn, _index = _landed_row(rows, selected)
+        if drawn is not None:
+            landed_rows = rows_by_level[int(drawn.outcome_tier.success_level)]
+    landed_row, landed_index = _landed_row(landed_rows, selected)
     landed_hidden = landed_row is not None and landed_row.pk in hidden_ids
     check_name, word, rank_gap = result_head_parts(check_result)
     return {
@@ -341,7 +358,9 @@ def build_wheel_payload(  # noqa: PLR0913 - the wheel's fields are explicit
         "check_name": check_name,
         "difficulty_word": word,
         "rank_gap": rank_gap,
-        "levels": _wheel_levels(check_result, rows_by_level, landed_outcome, hidden_ids),
+        "levels": _wheel_levels(
+            check_result, rows_by_level, landed_outcome, hidden_ids, landed_rows
+        ),
         "landed_level": landed_level,
         "landed_outcome_index": landed_index,
         "revealed_label": landed_row.label if landed_hidden and landed_row else None,
@@ -410,6 +429,7 @@ def deliver_wheel(  # noqa: PLR0913 - the wheel's sources are explicit keywords
         if not should_spin(
             rows=rows,
             landed_outcome=landed_outcome,
+            selected=selected,
             is_social_action=is_social_action,
             roller_sheet=sheet,
         ):

@@ -6,9 +6,10 @@ weighted consequences using select_consequence() + apply_resolution().
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from typing import TYPE_CHECKING
 
+from world.checks.constants import EffectType
 from world.checks.display import hidden_consequence_ids
 from world.checks.models import Consequence
 from world.checks.outcome_tiers import tier_read_by
@@ -39,6 +40,7 @@ def select_consequence(  # noqa: PLR0913 - keyword-only extra_traits mirrors per
     extra_traits: Sequence[ExtraTraitTerm] = (),
     interaction: Interaction | None = None,
     rolled: CheckResult | None = None,
+    harms_body: bool = False,
 ) -> PendingResolution:
     """Perform a check, then select a consequence from the pool with the roll's result.
 
@@ -63,7 +65,9 @@ def select_consequence(  # noqa: PLR0913 - keyword-only extra_traits mirrors per
             character, check_type, target_difficulty, extra_modifiers, extra_traits=extra_traits
         )
     )
-    pending = select_consequence_from_result(character, check_result, consequences)
+    pending = select_consequence_from_result(
+        character, check_result, consequences, harms_body=harms_body
+    )
     landed = pending.check_result.outcome
     if check_type is not None:
         title = check_type.public_name
@@ -101,6 +105,8 @@ def select_consequence_from_result(
     character: ObjectDB,
     check_result: CheckResult,
     consequences: Sequence[Consequence | WeightedConsequence],
+    *,
+    harms_body: bool = False,
 ) -> PendingResolution:
     """Select the consequence a roll's success level lands on, from ``consequences``.
 
@@ -116,6 +122,12 @@ def select_consequence_from_result(
     check result keeps the tier the roll landed on: the roll was that good, and only its
     consequence is read from the lower tier.
 
+    ``harms_body`` is for a draw that harms the body. A failure tier that ``consequences``
+    holds no row for draws among the rows of the nearest milder failure tier (never a Partial
+    Success), so a botch is never milder than a failure (#5664), and a botch whose own rows
+    the caller took out reads the failure rows. The check result keeps the tier the roll
+    landed on.
+
     When no row of the landed level is eligible, selection falls back to the nearest level
     with an eligible row, the better level on a tie.
     """
@@ -130,6 +142,8 @@ def select_consequence_from_result(
     read_tier = (
         tier_read_by(outcome, [tier for tier, _ in by_tier]) if outcome is not None else None
     )
+    if harms_body and outcome is not None:
+        read_tier = _never_milder_than_failure([tier for tier, _ in by_tier], outcome, read_tier)
     landed_rows = (
         next((tier_rows for tier, tier_rows in by_tier if tier == read_tier), [])
         if read_tier is not None
@@ -190,6 +204,15 @@ def _as_weighted(consequence: Consequence | WeightedConsequence) -> WeightedCons
     )
 
 
+def _never_milder_than_failure(
+    tiers: Sequence[CheckOutcome], outcome: CheckOutcome, read_tier: CheckOutcome | None
+) -> CheckOutcome | None:
+    """A failure with no rows of its own reads the nearest milder failure, else ``read_tier``."""
+    if outcome.success_level >= 0 or outcome in tiers:
+        return read_tier
+    return clamp_tier(tiers, outcome, partial_counts=False) or read_tier
+
+
 def _rows_by_tier(
     rows: Sequence[WeightedConsequence],
 ) -> list[tuple[CheckOutcome, list[WeightedConsequence]]]:
@@ -205,9 +228,37 @@ def _rows_by_tier(
     return groups
 
 
+def deal_outcome_lethal_hit(
+    consequence: Consequence,
+    context: ResolutionContext,
+    *,
+    victim: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM - whoever an outcome can kill
+) -> None:
+    """Deal the lethal hit of a drawn result ticked "Can kill" (#5664).
+
+    Only a result with no damage effect of its own deals one, at ``context.hit_level`` or the
+    roller's scene level. It lands on the roller, or on ``victim`` for a result nobody rolled.
+    """
+    from world.mechanics.effect_handlers import deal_lethal_hit  # noqa: PLC0415
+    from world.scenes.level_services import level_for_character_scene  # noqa: PLC0415
+
+    if consequence.pk is None or not consequence.character_loss:
+        return
+    if any(e.effect_type == EffectType.DEAL_DAMAGE for e in consequence.effects.all()):
+        return
+    character = context.character
+    level = context.hit_level
+    if level is None:
+        level = level_for_character_scene(character)
+    victim = victim or character
+    deal_lethal_hit(victim, level, source_character=context.cause_of_harm_to(victim))
+
+
 def apply_resolution(
     pending: PendingResolution,
     context: ResolutionContext,
+    *,
+    deals_lethal_hit: bool = True,
 ) -> list[AppliedEffect]:
     """Apply all effects from the selected consequence.
 
@@ -216,6 +267,10 @@ def apply_resolution(
 
     Unwraps WeightedConsequence to the underlying Consequence model
     when the selected_consequence comes from a pool-based resolution.
+
+    A result ticked "Can kill" then deals its lethal hit (``deal_outcome_lethal_hit``).
+    ``deals_lethal_hit=False`` is for a caller that already settles a death itself:
+    Soulfray, the death check and a character who is bleeding out or abandoned.
     """
     from actions.types import WeightedConsequence  # noqa: PLC0415
     from world.mechanics.effect_handlers import apply_all_effects  # noqa: PLC0415
@@ -224,7 +279,10 @@ def apply_resolution(
     if isinstance(consequence, WeightedConsequence):
         consequence = consequence.consequence
 
-    return apply_all_effects(consequence, context)
+    applied = apply_all_effects(consequence, context)
+    if deals_lethal_hit:
+        deal_outcome_lethal_hit(consequence, context)
+    return applied
 
 
 def apply_pool_deterministically(
@@ -314,17 +372,30 @@ _resolve_pool_consequences = resolve_pool_consequences
 def clamp_tier_to_pool(pool: ConsequencePool, outcome_tier: CheckOutcome) -> CheckOutcome | None:
     """The authored tier a roll fires when the pool has no row at the exact tier (#3559).
 
+    ``clamp_tier`` over the tiers of the pool's rows.
+    """
+    return clamp_tier(
+        (consequence.outcome_tier for consequence in resolve_pool_consequences(pool)),
+        outcome_tier,
+    )
+
+
+def clamp_tier(
+    tiers: Iterable[CheckOutcome], outcome_tier: CheckOutcome, *, partial_counts: bool = True
+) -> CheckOutcome | None:
+    """The tier among ``tiers`` nearest ``outcome_tier`` on its own side, never past it.
+
     Same polarity as the roll (success_level > 0 is a success; <= 0 a failure),
-    greatest absolute success level not exceeding the roll's. ``None`` when the
-    pool authors nothing on that side. An exact match returns itself.
+    greatest absolute success level not exceeding the roll's. ``None`` when ``tiers``
+    holds nothing on that side. An exact match returns itself. ``partial_counts`` False
+    leaves success_level 0 out of the failure side.
     """
     rolled = outcome_tier.success_level
     is_success = rolled > 0
     best: CheckOutcome | None = None
-    for consequence in resolve_pool_consequences(pool):
-        tier = consequence.outcome_tier
+    for tier in tiers:
         level = tier.success_level
-        if (level > 0) != is_success:
+        if (level > 0) != is_success or (level == 0 and not partial_counts):
             continue
         if abs(level) > abs(rolled):
             continue

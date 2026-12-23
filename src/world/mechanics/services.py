@@ -23,6 +23,7 @@ from world.checks.display import (
     CheckCard,
     describe_check,
     hidden_consequence_ids,
+    killing_consequence_ids,
     pool_rows,
 )
 from world.checks.levels import LevelTerm, levels_to_points
@@ -2648,6 +2649,8 @@ class ChallengeCardLoads:
     value_table: ValueTable
     hidden_ids: frozenset[int]
     rows: dict[int, list[WeightedConsequence]]
+    # Character pk to ``killing_consequence_ids`` over every row, filled by their first card.
+    killing_ids: dict[int, frozenset[int]] = field(default_factory=dict)
     gate_rows: dict[int, list[WeightedConsequence]] = field(default_factory=dict)
     extra_modifiers: int = 0
     skill_terms: dict[tuple[str, int], tuple[ExtraTraitTerm, ...]] = field(default_factory=dict)
@@ -2832,11 +2835,23 @@ def describe_challenge_check(  # noqa: PLR0913 - the roll's inputs, as the roll 
         extra_modifiers += cast_link_points(
             check_type, capability_source.capability_id, capability_source.value
         )
+    killing_ids = None
+    if loads is not None:
+        killing_ids = loads.killing_ids.get(character.pk)
+        if killing_ids is None:
+            listed = [*loads.rows.values(), *loads.gate_rows.values()]
+            # A challenge always has its object as the target.
+            killing_ids = killing_consequence_ids(
+                character, [row for group in listed for row in group], has_target=True
+            )
+            loads.killing_ids[character.pk] = killing_ids
     return describe_check(
         character,
         check_type,
         points,
         rows,
+        killing_ids=killing_ids,
+        has_target=True,
         extra_modifiers=extra_modifiers,
         breakdown=breakdown,
         extra_traits=extra_traits,

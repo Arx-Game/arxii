@@ -2178,10 +2178,10 @@ class ConditionInstance(PopsParentRowsMixin, SharedMemoryModel):
     # verdict): the source is whichever body applied the condition, and a
     # generic or ephemeral combat NPC has no CharacterSheet by design
     # (``CombatOpponent.objectdb``), yet ``npc_action`` records it here as the
-    # source of the damage it deals. ``death_is_permitted`` refuses a None
-    # source and ``is_pc_source`` reads a sheetless source as an NPC, so a
-    # sheet-typed FK would null every mook's source and make its kills
-    # impossible (ADR-0023 is PvP-only). A character-shaped reader uses
+    # source of the damage it deals. A sheet-typed FK would null every mook's
+    # source: a nulled source names nobody, and it would put a mook's kill
+    # under the away-player rule in ``death_is_permitted`` (ADR-0023 is
+    # PvP-only). A character-shaped reader uses
     # ``source_character.character_sheet`` (None for a mook).
     source_character = models.ForeignKey(
         "objects.ObjectDB",
@@ -2417,10 +2417,10 @@ class ConditionInstance(PopsParentRowsMixin, SharedMemoryModel):
     def save(self, *args: Any, **kwargs: Any) -> None:
         """Record the source's face when the condition is first written (#5403)."""
         if self._state.adding and self.source_persona_id is None:
-            self.source_persona = self._face_of_source()
+            self.source_persona = self.face_of_source()
         super().save(*args, **kwargs)
 
-    def _face_of_source(self) -> Persona | None:
+    def face_of_source(self) -> Persona | None:
         """The face someone else wore laying this; None for no source, herself or no sheet."""
         if self.source_character_id is None or self.source_character_id == self.target_id:
             return None

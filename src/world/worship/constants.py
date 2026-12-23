@@ -116,7 +116,7 @@ class FavorAwardKind(models.TextChoices):
     closing rite pays for its outcome tier; pledges read it (#4333 slice 2). SACRIFICE is
     the base favor a sacrifice's check pays for its outcome tier (#4500). The rest are
     #4349: OFFICIANT is the base favor an officiant earns at ceremony finish for their Rites
-    result, CHOSEN_ANIMA the anima a Chosen's patron adds to their anima ritual for its result,
+    result, CHOSEN_ANIMA the percent of maximum anima a Chosen's patron adds to their anima ritual,
     and the three INTERVENTION kinds are the cost of a divine intervention by result: favor
     spent, favor owed and the minimum wait in hours.
     """
@@ -125,7 +125,7 @@ class FavorAwardKind(models.TextChoices):
     CLOSING = "closing", "Closing award (base favor)"
     SACRIFICE = "sacrifice", "Sacrifice award (base favor)"
     OFFICIANT = "officiant", "Officiant award (base favor)"
-    CHOSEN_ANIMA = "chosen_anima", "Chosen anima (anima points)"
+    CHOSEN_ANIMA = "chosen_anima", "Chosen anima (percent of maximum)"
     INTERVENTION_SPEND = "intervention_spend", "Intervention spend (favor)"
     INTERVENTION_DEBT = "intervention_debt", "Intervention debt (favor owed)"
     INTERVENTION_WAIT_HOURS = "intervention_wait", "Intervention wait (hours)"

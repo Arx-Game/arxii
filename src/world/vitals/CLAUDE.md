@@ -57,9 +57,16 @@ Core survivability pipeline:
   False.
 - `derive_character_status(sheet) -> str` — compute dead/dying/incapacitated/alive label at read
   time; never a persisted field.
+- `take_damage(vitals, amount, *, source_character=None) -> DamageTaken` (`health.py`, #5664,
+  ADR-5664) — the one way damage lowers a character's health. Pass it the same `source_character`
+  as the pipeline below: harm another player's character caused takes no anima. Never write `vitals.health` for a blow: this is where the
+  character's anima blocks damage past 0. `dealt` is the whole blow; `got_through` is what took
+  health below 0.
 - `process_damage_consequences(character_sheet, damage, ...)` — full survivability pipeline for a
   single damage event: knockout check → death check → permanent wound check. Each tier rolls the
-  corresponding pool (knockout/death/wound) via `resolve_vitals_consequence`.
+  corresponding pool (knockout/death/wound) via `resolve_vitals_consequence`. Pass it
+  `spare_death=taken.got_through <= 0`, and the `source_character` of any harm one character does to
+  another: the player-against-player rule reads it.
 - `apply_damage_to_participant(...)`, `apply_exhaustion_damage(...)` — caller entry points.
 - `mend_wound(healer, target, wound, amount, cap_fraction=None)` — the double-bounded mend
   (ADR-0156). Takes a `Wound` (see `wounds.py` below). A wound that lands while its bearer is an
@@ -80,11 +87,13 @@ Core survivability pipeline:
 - `_resolve_peril_via_pool(sheet, instance, pool, *, death_permitted) -> bool` — shared
   death-gated core: resolves a `ConditionInstance` through an authored `ConsequencePool`;
   excludes `character_loss` (`die`) candidates when the caller-supplied `death_permitted` is
-  False (ADR-0023). `death_permitted` is computed by the caller (bleed-out/abandonment via
-  `death_is_permitted`; battle Surrounded via `select_surrounded_terminal_pool` routing,
-  #1733) rather than derived internally, since not every peril source is an `ObjectDB`
-  character. Clears the acute-peril condition on BOTH death and survival so
-  `_danger_persists` returns False. Returns True iff character died.
+  False (ADR-0023). `death_permitted` is computed by the caller: bleed-out and abandonment via
+  `death_is_permitted`, battle Surrounded via `not has_death_deferred(...)`. Surrounded passes
+  `deals_lethal_hit=True` (#5664): its `die` row deals a lethal hit instead of killing, and
+  `death_is_permitted` is asked when the bleeding out that hit starts ends. Clears the
+  acute-peril condition on BOTH death and survival so `_danger_persists` returns False, except
+  after a Surrounded hit the victim lived through, which leaves them Surrounded. Returns True
+  iff character died.
 - `_resolve_terminal_bleed_out(sheet, instance) -> bool` — routes to `_resolve_peril_via_pool`
   with the `bleed_out_terminal` pool; seeding gap holds the victim (never kills ungated).
 - `resolve_abandonment(sheet) -> bool` — resolves an abandoned victim's fate through the
@@ -96,9 +105,9 @@ Every point of fight damage lands in a wound a heal can partly mend; a heal name
 - `record_minor_damage(sheet, amount) -> Wound | None` adds the damage of a hit below the major-wound
   threshold to the character's minor wound for the fight's current round (made on first damage). It does
   nothing outside a fight, for `amount <= 0` and for a body with no sheet. Callers: the below-threshold
-  branch of `_process_wound_tier` (`process_damage_consequences`: NPC blows, traps, falls, battles,
-  technique damage), the condition damage tick (one call per target with the tick's total) and reflected
-  damage (`_bounce_to_attacker`, which never runs the wound tier). A hit at or past the threshold is a
+  branch of `_process_wound_tier` (`process_damage_consequences`: NPC blows, reflected blows, traps,
+  falls, battles, technique damage) and the condition damage tick (one call per target with the tick's
+  total). A hit at or past the threshold is a
   major `Wound` of its own (`_record_major_wound` in `services.py`), made whether or not its check applied
   a condition.
 - **The healable share** (`wound_share`, `healable_left`): `NEVER_TO_FULL_FRACTION` (0.75) less
@@ -162,13 +171,17 @@ Involved-party classification and death-permission helpers used by both `service
 - `is_pc_source(source_character) -> bool` — True iff the source is a player character
   (`is_player_character`: active tenure or live puppet; a story NPC never counts, ADR-4418);
   False for None / NPCs.
-- `death_is_permitted(*, victim_sheet, source_character) -> bool` — False for None sources,
-  `death_deferred` victims, story-protected victims, and a PC source against a PvP-protected
-  victim (`is_pvp_protected_victim`: ADR-0023). A PC source against a story NPC is permitted,
-  whoever plays it (ADR-4418).
+- `is_away_player(sheet) -> bool` — True for a player's character whose player is not connected;
+  a story NPC never is, played or not (#5664).
+- `death_is_permitted(*, victim_sheet, source_character=None) -> bool` — False for `death_deferred`
+  victims, story-protected victims and a PC source against a PvP-protected victim
+  (`is_pvp_protected_victim`: ADR-0023); a PC source against a story NPC is permitted (ADR-4418).
+  With no source, or when the victim is their own source, it is also False for a player's character
+  whose player is not connected (#5664).
 - `select_abandonment_pool(source_character, *, victim_sheet) -> ConsequencePool` — returns
   `abandonment_pvp` (PC source, PvP-protected victim) / `abandonment_enemy` /
-  `abandonment_environmental`; raises `ConsequencePool.DoesNotExist` on seeding gap.
+  `abandonment_environmental` (no source, or the victim is their own source); raises
+  `ConsequencePool.DoesNotExist` on seeding gap.
 - `hostile_drove_round(victim_sheet, scene_round, declared_ids) -> bool` — True when the peril's
   `source_character` declared this round (their participant pk is in `declared_ids`); drives the
   hold/advance decision in `resolve_scene_round`.
@@ -248,7 +261,7 @@ death → retire. Offscreen deaths staff-only. Surfaces: `GiveDeathKudosAction` 
 | `bleed_out_terminal` | recover / stay_incapacitated / die | `die` excluded for PC source |
 | `abandonment_enemy` | recover / stay_incapacitated / die / captured_alive | `die` excluded for PC source |
 | `abandonment_pvp` | recover / stay_incapacitated / die | `die` always excluded (PC source) |
-| `abandonment_environmental` | recover / stay_incapacitated / die | `die` excluded for PC source |
+| `abandonment_environmental` | recover / stay_incapacitated / die | `die` excluded when `death_is_permitted` refuses it (death deferred, story-protected, player not connected) |
 
 ---
 
@@ -258,6 +271,15 @@ death → retire. Offscreen deaths staff-only. Surfaces: `GiveDeathKudosAction` 
   resolves through a guarded pool, never a raw death call.
 - **PvP is structurally non-lethal** (ADR-0023, ADR-4418): `death_is_permitted` returns False for a
   PC attacker against a PvP-protected victim, at the death-selection layer; a PC can kill a story NPC.
+- **Damage can kill whatever dealt it** (#5664, ADR-5664): harm with no attacker (a fall, a poison, a
+  trap) can end in death. `death_is_permitted` refuses it only for a victim whose death is deferred, a
+  story-protected one, or a player's character whose player is not connected. So harm a player's
+  character causes must name them, or it could kill another player's character.
+- **Nobody dies because their player is away** (#5664): beside the rule above, a fall stops at 1
+  health for a character whose player is not connected, and for one who could act and took no action
+  in the round they land (`spared`); a live fight's round decides for a faller who is in it. In an OPEN
+  or POSE_ORDER scene round everything about a dying participant who did not act waits, unless
+  `hostile_drove_round`. A fight ticks every active participant.
 - **Abandonment is action-driven** (ADR-0004): the grace window counts `round_number` beats, not
   wall-clock time.
 - **Settled round effects use the clamp, never the pipeline** (#4120, ADR-4120): after combat,

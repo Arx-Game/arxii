@@ -672,8 +672,8 @@ class APlayedNpcCanDieAndKill(JourneyCase):
         RosterEntryFactory(character_sheet=sheet, roster=RosterFactory(roster_type=RosterType.NPC))
         self.assertFalse(death_is_permitted(victim_sheet=sheet, source_character=self.ysmay))
 
-    def test_a_played_npc_with_no_source_is_not_killed(self) -> None:
-        self.assertFalse(
+    def test_a_played_npc_with_no_source_can_be_killed(self) -> None:
+        self.assertTrue(
             death_is_permitted(victim_sheet=self.vael.sheet_data, source_character=None)
         )
 

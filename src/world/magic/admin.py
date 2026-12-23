@@ -118,6 +118,7 @@ from world.magic.models import (
     KindlingConfig,
     KindlingSituation,
     KnownUltimate,
+    LethalDamageAnimaAward,
     LevelPowerConfig,
     MagicActivitySkill,
     MagicProgressionMilestone,
@@ -2192,6 +2193,15 @@ class AnimaRitualBudgetAwardAdmin(admin.ModelAdmin):
     ordering = ("outcome_tier__success_level",)
 
 
+@admin.register(LethalDamageAnimaAward)
+class LethalDamageAnimaAwardAdmin(admin.ModelAdmin):
+    """#5664 - lethal damage blocked, and its anima price, per outcome tier."""
+
+    list_display = ("outcome_tier", "percent_blocked", "anima_per_ten_blocked")
+    list_select_related = ("outcome_tier",)
+    ordering = ("outcome_tier__success_level",)
+
+
 @admin.register(SanctumHomecomingGainAward)
 class SanctumHomecomingGainAwardAdmin(admin.ModelAdmin):
     """#1207 — Homecoming ritual gain multiplier per outcome tier (staff-tunable)."""
@@ -3554,7 +3564,7 @@ class AnimaConfigAdmin(admin.ModelAdmin):
     """#3831 - the singleton anima regen/cap tuning surface (#3001)."""
 
     list_display = [
-        "daily_regen_amount",
+        "daily_regen_percent",
         "level_zero_maximum",
         "death_harvest_multiplier",
         "failed_endorsement_percent",

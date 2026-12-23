@@ -1244,7 +1244,7 @@ The underlying check infrastructure (`perform_check()` in `world/checks`,
 - `weight` (PositiveIntegerField) — probability weight within tier
 - `resolution_type` (CharField) — DESTROY / PERSONAL / TEMPORARY
 - `resolution_duration_rounds` (PositiveIntegerField, nullable)
-- `character_loss` (BooleanField, default=False)
+- `character_loss` (BooleanField, default=False), shown to staff as "Can kill": a result with no damage of its own deals a lethal hit (#5664)
 
 **`ChallengeApproach`** — an Application paired with this Challenge:
 - `challenge_template` FK to `ChallengeTemplate`

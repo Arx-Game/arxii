@@ -1648,7 +1648,7 @@ _process_combo_outcomes(...)
 assess_break_bar(...)
 _resolve_declared_challenges(...)
 _resolve_clashes(...)
-tick_round_for_targets(end_targets, timing="end")   # generic duration countdown — see below
+tick_round_for_targets(end_targets, timing="end", spared=idle)   # generic duration countdown — see below
 _resolve_sent_flying_markers(enc)                    # NEW — unanswered markers land now
 _check_boss_transitions(...)
 # ...encounter completion / status transitions...
@@ -1854,8 +1854,10 @@ through the plummet rules from the aerial position: with someone present the cat
 opens and the descent lands at the round's end tick (`advance_plummet`); alone, it lands at
 once. A combat opponent never gets a catch window (`begin_plummet(..., allow_catch=False)`):
 it lands in the call and the handler applies the returned impact to its health with the fall
-damage type, no source and soak bypassed. Neither fall has a source, so neither can kill
-(`death_is_permitted`). Taking off again costs a hop like any vertical step.
+damage type, no source and soak bypassed. A character's fall can kill (#5664, ADR-5664). It
+names whoever knocked them down, so a player's character never kills another player's this way.
+It stops at 1 health for a character whose player is not connected, and for one who could act
+and took no action in the round they land. Taking off again costs a hop like any vertical step.
 
 ## Implementation addendum: NPC tactics and the progress guarantee (#4609, slice 4 of #4576)
 

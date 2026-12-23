@@ -58118,9 +58118,11 @@ components:
           type: string
           nullable: true
           description: |-
-            The face the source wore when it was laid, never her key (#5347, #5403).
+            For a held nudge, the face the source wore when it was laid (#5347, #5403).
 
             A disguised healer stays disguised on the nudge card, as in the telnet offer line.
+            None for every other row: only the nudge card shows it, and a harm's payload must
+            not say who caused it (#5664).
           readOnly: true
         source_technique_name:
           type: string
@@ -90052,8 +90054,8 @@ components:
           readOnly: true
         anima_pool_bonus:
           type: integer
-          description: Anima pool expansion the offer would grant (from the global
-            threshold config).
+          description: Anima pool expansion the offer would grant; 0 for a dying character
+            (#5664).
           readOnly: true
         advisory_text:
           type: string

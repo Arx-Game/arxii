@@ -594,7 +594,8 @@ levelled and pulled. _Avoid_: bond, string, link.
 
 **Anima**:
 A character's animating magical reserve (`CharacterAnima`) drawn on to perform rituals and
-weave threads. _Avoid_: mana, energy.
+weave threads, and spent to block **Lethal damage** (#5664, ADR-5664; entry in
+[vitals AGENT_GLOSSARY](src/world/vitals/AGENT_GLOSSARY.md)). _Avoid_: mana, energy.
 
 **Ambient Activation** (#2708, ADR-0169):
 The test for whether a thread contributes, uncast, to a capability — strictly stricter

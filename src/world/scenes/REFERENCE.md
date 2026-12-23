@@ -325,6 +325,16 @@ Key service functions for scene round lifecycle:
   actors ≥ `ceil(advance_quorum_pct / 100 × active_participant_count)`. Round stays DECLARING.
 - `start_scene_round`, `advance_scene_round`, `end_scene_round`: Lifecycle transitions
   (BETWEEN_ROUNDS → DECLARING → RESOLVING → BETWEEN_ROUNDS → COMPLETED).
+- `advance_scene_round(scene_round, *, acted_by=None)` and `advance_scene_round_for_action(...)`: the
+  OPEN/POSE_ORDER tick, driven by one participant's action (`acted_by`). Nobody declares in such a
+  round, so who acted is `acted_by` plus anybody with a ledger row this round (#5664). A dying
+  participant who did not act is left out of the whole tick (Bleeding Out, poison and countdowns)
+  unless `hostile_drove_round`, and one who starts bleeding out in this very tick goes no further in
+  it. A conscious faller who did not act lands at 1 health. Everybody else ticks. There is no
+  abandonment grace here: a held victim waits for their own action, a rescue, or the last rescuer
+  leaving the room.
+- `idle_character_ids(scene_round, acted_by=None)`: character ids of ACTIVE participants who could act
+  and took no action of any kind this round; a fall that lands on one stops at 1 health.
 - `resolve_scene_round(scene_round)`: Unconditional resolver — binds this round's Succor challenges
   (`ensure_succor_challenges_for_round`, #1744), runs declared CHALLENGE actions in
   initiative order, fires the end-round tick (which advances acute conditions — DoTs, bleed-out, plummet),
@@ -333,7 +343,8 @@ Key service functions for scene round lifecycle:
   own-peril skip (#1480):** a present `can_act` participant who did NOT declare this round (swept as an
   implicit pass by quorum completion) is excluded from the END-tick target set, so their OWN acute
   conditions do not advance from a round they didn't engage in (ADR-0004 — an AFK character is not harmed
-  while away). Declared, absent, and present-`not can_act` (unconscious) participants tick as before.
+  while away). A faller among them still descends, on their own, and lands at 1 health at worst (#5664).
+  Declared, absent, and present-`not can_act` (unconscious) participants tick as before.
   **Downed-victim narrowing (#1479):** a DOWNED victim (present, `not can_act`, carrying an active
   acute-peril condition — Bleeding Out / Plummeting) advances on the END tick ONLY when a hostile party
   drove the round (`world.vitals.peril_resolution.hostile_drove_round` — the peril's `source_character`

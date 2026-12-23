@@ -119,10 +119,11 @@ class AnimaRitualResolverTests(TestCase):
             success_level=success_level,
         )
         # Budget keyed to the same outcome tier this helper mints, mirroring the
-        # old ritual_budget_critical_success/_success/_partial/_failure values.
+        # old ritual_budget_critical_success/_success/_partial/_failure values, written as
+        # percentages of the 10 maximum anima (#5664).
         AnimaRitualBudgetAward.objects.create(
             outcome_tier=outcome,
-            budget={2: 10, 1: 6, 0: 3}.get(success_level, 1),
+            budget={2: 100, 1: 60, 0: 30}.get(success_level, 10),
         )
         action_template = ActionTemplateFactory()
 

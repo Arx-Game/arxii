@@ -28,7 +28,7 @@ from world.combat.services.npc.sustained import _apply_sustained_erosion_rider
 from world.combat.types import ParticipantDamageResult, WoundCrossing
 from world.mechanics.meters import definition, preview
 from world.scenes.constants import RoundStatus
-from world.vitals.health import move_health
+from world.vitals.health import take_damage
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -150,7 +150,7 @@ def _emit_post_damage_events(  # noqa: PLR0913
     # checks can_act). A hit into the knockout band waits for its knockout check, which the
     # caller rolls next: one who passes fights on and rolls, one knocked out rolls nothing.
     pending = None
-    if health_after > 0 and not (death_eligible or force_death):
+    if health_after >= 0 and not (death_eligible or force_death):
         crossing = WoundCrossing(
             health_before=health_before, health_after=health_after, max_health=max_health
         )
@@ -277,8 +277,12 @@ def apply_damage_to_participant(  # noqa: PLR0913
     execute_missing_health_multiplier: Decimal = Decimal(0),
     flat: bool = False,
     mitigation_ratio: Decimal = Decimal(1),
+    source_character: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM - any attacker object
 ) -> ParticipantDamageResult:
     """Apply damage to a PC via their CharacterVitals.
+
+    ``source_character`` is who caused the harm, the same value the caller gives
+    ``process_damage_consequences`` (``take_damage`` reads it).
 
     ``flat=True`` marks an amount with no damage level of its own (a reflected or redirected
     blow, a fall): its level is read back from the damage ranges and the PC's toughness mitigates
@@ -444,7 +448,7 @@ def apply_damage_to_participant(  # noqa: PLR0913
     interaction_result = None
     if effective_damage > 0:
         effective_damage, interaction_result = _apply_condition_damage_interactions(
-            character, damage_type, effective_damage
+            character, damage_type, effective_damage, source_sheet=source_sheet
         )
 
     # Execute (#2643): see apply_damage_to_opponent's twin block + docstring.
@@ -452,7 +456,8 @@ def apply_damage_to_participant(  # noqa: PLR0913
         effective_damage, execute_missing_health_multiplier, health_before_pct
     )
 
-    effective_damage = -move_health(vitals, "damage", effective_damage)
+    taken = take_damage(vitals, effective_damage, source_character=source_character)
+    effective_damage = taken.dealt
     health_after = vitals.health
 
     spec = definition(vitals, "health")
@@ -471,11 +476,10 @@ def apply_damage_to_participant(  # noqa: PLR0913
             ).effects
         )
 
-    death_eligible = selected("death", health_after)
+    # A hit anima blocked all of the lethal part of leads to no death check (#5664).
+    death_eligible = selected("death", health_after) and taken.got_through > 0
     knockout_eligible = not death_eligible and selected("knockout", health_after)
-    was_in_knockout_band = not selected("death", health_before) and selected(
-        "knockout", health_before
-    )
+    was_in_knockout_band = selected("knockout", health_before)
     permanent_wound_eligible = selected("wound", health_after)
 
     # Incapacitation / dying state is no longer written here. It is applied by

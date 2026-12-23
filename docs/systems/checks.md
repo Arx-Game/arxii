@@ -91,7 +91,7 @@ longer follows the stat lane's: the universality test now compares the stat lane
 Six more lanes hold only `ModifierLevelBaseline` rows, in their own units, with no fractions and
 no taper (#5093): rules that were a coefficient times a level in code now read one row per level
 through `level_baseline(level, lane)`. `anima_pool` is the anima maximum at a character level
-(seeded 100 a level, replacing `AnimaConfig.maximum_per_level`); `soul_tether_cap` and
+(it replaced `AnimaConfig.maximum_per_level`; seeded as a steep table with a new floor at each tier, #5664); `soul_tether_cap` and
 `hollow_max` are the Sinner's thread rung (10 thread levels) to the per-scene Sineating cap
 before its base and to the Hollow's maximum (seeded 2 and 10 a rung, replacing the two
 `SoulTetherConfig` `*_level_mult` columns); `outfit_trickle` is the factor a facet thread's rung
@@ -418,7 +418,8 @@ them, in `world/checks/outcome_tiers.py`:
 
 It never reads a higher tier and never reads a Partial Success or a failure. A tier at or
 below Critical Success reads its own row or nothing, exactly as before the rule, so a table
-that leaves Critical Success out on purpose still gives a Critical Success nothing.
+that leaves Critical Success out on purpose still gives a Critical Success nothing. The one
+exception is a botch in a pool that harms the body (see "Results that can kill").
 
 | Helper | Use |
 |---|---|
@@ -944,7 +945,7 @@ with no chance when only a gate reaches it.
 | `difficulty_word`, `rank_gap` | The name of the chart the roll is read on, and `chart_difference` from `resolve_standing`. Both are `None` for a contest (`target_difficulty=None`) or when no chart is found. |
 | `results` | One `CardResult` per success level, best first: the level's name, `chance_percent`, `can_kill` and its `outcomes`. The levels are the union of the slid chart's bands and the success levels of the consequence rows; a level only the rows have shows a chance of 0. |
 | `outcomes` | One `CardOutcome` per consequence row at that level: its label (`None` while hidden), `hidden`, `can_kill` and `weight_percent`, its share inside the level. |
-| `can_kill` | True when any row is ticked `character_loss`, read from the rows as authored, or a gate row in `earlier_rows` is. |
+| `can_kill` | True when any row, or a gate row in `earlier_rows`, could kill the roller (`killing_consequence_ids`, #5664; see "Results that can kill"). A card shown to somebody other than the roller reads the `character_loss` tick only, so it says nothing about the roller's health. |
 | `modifiers` | The modifier lines left after `visible_modifier_rows`, each a label, a size word and a direction. The card carries no total. |
 
 Chances come from the slid chart's bands, rounded to whole percents by largest remainder so they
@@ -975,6 +976,44 @@ contribution at the value it counted for after the taper (`ModifierBreakdown.cou
 the card and the after-roll list read a modifier alike. `visible_modifier_rows` is the one
 visibility rule for modifier rows, used by the card and by the stored outcome's serializer;
 `STAFF_ONLY_SOURCE_KINDS` and `ROLLER_ONLY_SOURCE_KINDS` list the kinds it limits.
+
+### Results that can kill (#5664, ADR-5664)
+
+Staff tick **Can kill** (`Consequence.character_loss`) on a result that can kill the character who
+rolled. What the tick does depends on whether the result deals damage of its own:
+
+| The drawn result | What happens |
+|---|---|
+| Ticked, no `DEAL_DAMAGE` effect | A **lethal hit** on the roller: their health goes to 0, then one blow of the level past it. |
+| Ticked, with a `DEAL_DAMAGE` effect | Only its own damage. |
+| Not ticked, with a `DEAL_DAMAGE` effect | Its own damage, which can still take the roller below 0. |
+
+In all three, anima may block what passes 0 (`docs/systems/magic.md`) and the death check
+follows what gets through.
+
+- **`deal_lethal_hit(target, level, *, source_character=None)`** (`world/mechanics/effect_handlers.py`)
+  deals the hit. The blow is the middle of the level's damage range after the target's protection,
+  and at least 1. A target with no vitals, or one already dead, takes nothing.
+- **`apply_resolution(pending, context, *, deals_lethal_hit=True)`** deals it for a ticked result
+  through `deal_outcome_lethal_hit`. The level is `context.hit_level`, else the level of the
+  roller's scene. A mission step applies its results itself and calls `deal_outcome_lethal_hit`.
+- **An item used with no roll** deals the hit for each of its ticked results. It lands on the
+  character the item is used on, and names the user as the cause when that is somebody else.
+- **Callers that settle a death themselves** pass `deals_lethal_hit=False`: Soulfray, the vitals
+  pools behind the death check, bleeding out and abandonment. Their `die` row is the death.
+- **The warning.** `killing_consequence_ids(character, rows, *, has_target=False)` picks the rows
+  that could kill this roller now: a ticked row with no damage of its own, or a row whose damage
+  after protection is more than the roller's health. Damage aimed at a target lands on the
+  roller when the check has no target (`lands_on_roller`), so the card counts it then. The
+  roller's own card and the telnet and web confirmation use it. The wheel reads the tick only,
+  because the whole room watches it.
+
+**A botch is never milder than a failure (#5664).** Some pools harm the character's body:
+knockout, wounds, the death check, bleeding out, abandonment, being surrounded, a dream's peril and
+Soulfray. When a roll lands on a failure tier that such a pool has no row for, it draws among the
+rows of the pool's nearest milder failure tier, never a Partial Success. The roll keeps the
+tier it landed on. A caller asks for this with `harms_body=True` on `select_consequence`,
+`select_consequence_from_result` or `roll_and_announce`. Every other pool keeps the rule under "Outcome tiers and the lift": a tier with no row does nothing.
 
 ### What a card and a roll read from memory (ADR-5373-D)
 
@@ -1118,14 +1157,17 @@ can see the roll's Interaction. A failure to deliver never breaks resolution.
   hidden), `hidden`, `can_kill`, `weight` (the lower slice's size) and `percent`. Each level also
   carries `percent`, the whole-number chance the roll's card shows for it, from the same function
   (`whole_percents`, `chance_percents` in `display.py`: largest remainder, summing to 100); the
-  lower wheel's outcome percents share 100 the same way. A level that holds a row that can kill
+  lower wheel's outcome percents share 100 the same way. When the landed level has no outcome of
+  its own and the drawn one sits at another level (a botch in a pool that harms the body, a tier
+  above Critical Success), its lower wheel lists that other level's outcomes, and the level shown
+  stays the one rolled (#5664). A level that holds a row that can kill
   stays on the wheel at weight 0 and percent 0 when no band reaches it. `check_name` is the check
   type's `public_name`. The wheel lands on the resolved success level and on
   the selected outcome's index. When no band holds the resolved level, it is appended as a level
   of weight 1. With no check result (a mission's random candidates) there is one level per success
   level that has rows, weighted by the sum of those rows' weights. The client spins the lower wheel only when the landed level has more than one outcome.
 - **`should_spin`** is the one rule for when the wheel spins. It spins when any row can kill, when
-  a row at the landed outcome is ticked `theater`, or when a social action is rolled by someone who
+  a row at the landed outcome or the drawn row is ticked `theater`, or when a social action is rolled by someone who
   is not in a fight. A standoff (`is_in_standoff`: round zero with a live group) does not count as
   a fight.
 - **`deliver_wheel`** takes the title, the check result, the rows, the selected row, the landed

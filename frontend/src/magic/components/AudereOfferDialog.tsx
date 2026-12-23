@@ -87,10 +87,12 @@ export function AudereOfferDialog({
             <span className="font-semibold text-fuchsia-300">+{offer.intensity_bonus}</span>{' '}
             Intensity
           </div>
-          <div>
-            <span className="font-semibold text-fuchsia-300">+{offer.anima_pool_bonus}</span> Anima
-            maximum
-          </div>
+          {offer.anima_pool_bonus > 0 ? (
+            <div>
+              <span className="font-semibold text-fuchsia-300">+{offer.anima_pool_bonus}</span>{' '}
+              Anima maximum
+            </div>
+          ) : null}
         </div>
 
         {offer.advisory_text ? (

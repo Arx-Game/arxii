@@ -40,7 +40,12 @@ from world.achievements.constants import ConditionEventType
 from world.checks.constants import ModifierLane, ModifierSourceKind
 from world.checks.levels import levels_to_points, points_to_level, value_at_level
 from world.checks.models import CheckType
-from world.checks.modifier_values import ValueTable, load_taper_rules, load_value_table
+from world.checks.modifier_values import (
+    ValueTable,
+    load_baselines,
+    load_taper_rules,
+    load_value_table,
+)
 from world.checks.services import (
     compute_obstacle_rating,
     difficulty_points,
@@ -90,6 +95,7 @@ from world.conditions.models import (
     ConditionResistanceModifier,
     ConditionResonanceEffect,
     ConditionStage,
+    ConditionStageOnEntry,
     ConditionTemplate,
     DamageType,
     SettleConfig,
@@ -148,7 +154,7 @@ if TYPE_CHECKING:
     from world.magic.services.healing import CastRoll
     from world.magic.types.place_conditions import PlaceTest
     from world.magic.types.pull import PullActionContext
-    from world.scenes.models import Scene
+    from world.scenes.models import Persona, Scene
     from world.traits.models import CheckOutcome
     from world.vitals.models import Wound
 
@@ -282,15 +288,33 @@ def breathes_it(target: "ObjectDB", template: ConditionTemplate) -> bool:  # noq
     return get_effective_capability_level(sheet, template.breathed_with) > 0
 
 
-def _breath_ran_out(target: "ObjectDB", template: ConditionTemplate) -> None:  # noqa: OBJECTDB_PARAM
+def _breath_ran_out(target: "ObjectDB", expired: ConditionInstance) -> None:  # noqa: OBJECTDB_PARAM
     """A held breath expired on its own: apply what running out means (#4741).
 
-    Nothing runs out for a bearer who breathes what the condition holds out (#5350).
+    Nothing runs out for a bearer who breathes what the condition holds out (#5350). What
+    follows keeps who laid the held breath when it can end in death (#5664).
     """
+    template = expired.condition
     if breathes_it(target, template):
         return
     if template.holds_breath and template.breath_runs_out_condition_id is not None:
-        apply_condition(target, template.breath_runs_out_condition)
+        follows = template.breath_runs_out_condition
+        apply_condition(target, follows, **_inherited_cause(expired, follows))
+
+
+def _inherited_cause(parent: ConditionInstance, follows: ConditionTemplate) -> dict[str, Any]:
+    """The source a condition that ``parent`` leads to is applied with (#5664).
+
+    One that can end in death is the parent's harm, so it keeps the parent's source.
+    """
+    if parent.source_character is None or not can_end_in_death(follows):
+        return {}
+    return {
+        "source_character": parent.source_character,
+        "source_technique": parent.source_technique,
+        # The face worn when the parent was laid, not the one worn now (#5403).
+        "source_persona": parent.source_persona,
+    }
 
 
 def _rounds_for_application(template: ConditionTemplate, params: "_ApplyConditionParams") -> int:
@@ -735,6 +759,9 @@ class _ApplyConditionParams:
     stack_count: int = 1
     source_character: "ObjectDB | None" = None
     source_technique: "Technique | None" = None
+    # The face the source wore, for a row inherited from an earlier one; None reads the face
+    # worn when the row is saved.
+    source_persona: "Persona | None" = None
     source_description: str = ""
     source_vow: "CovenantRole | None" = None
     soulfray_consented: bool = False
@@ -1211,6 +1238,7 @@ def _create_instance(
         stage_rounds_remaining=stage_rounds,
         source_character=params.source_character,
         source_technique=params.source_technique,
+        source_persona=params.source_persona,
         source_description=params.source_description,
         source_vow=params.source_vow,
         source_item=params.source_item,
@@ -1367,6 +1395,12 @@ def _handle_stacking(
         elif existing.rounds_remaining is not None:
             existing.rounds_remaining += rounds
 
+    claim_as_source(
+        existing,
+        params.source_character,
+        source_technique=params.source_technique,
+        source_persona=params.source_persona,
+    )
     existing.save()
 
     return ApplyConditionResult(
@@ -1418,6 +1452,12 @@ def _handle_refresh(
         existing.rounds_remaining = rounds
     elif template.default_duration_type == DurationType.INGAME_TIME:
         existing.expires_at = _compute_ingame_time_expires(template)
+    claim_as_source(
+        existing,
+        params.source_character,
+        source_technique=params.source_technique,
+        source_persona=params.source_persona,
+    )
     existing.save()
 
     return ApplyConditionResult(
@@ -1472,6 +1512,7 @@ def apply_condition(  # noqa: PLR0913
     source_item: "ItemInstance | None" = None,
     discovery_fallback: "ObjectDB | None" = None,  # noqa: OBJECTDB_PARAM
     apply_build_rate: bool = True,
+    source_persona: "Persona | None" = None,
 ) -> ApplyConditionResult:
     """Apply a condition to a target, handling stacking and interactions.
 
@@ -1481,6 +1522,9 @@ def apply_condition(  # noqa: PLR0913
     a caller that sets the severity to an exact value worked out elsewhere (a condition
     that mirrors another counter, such as hunger or a place's stage), where scaling would
     break the mirror.
+
+    ``source_persona`` is the face recorded on the row; None records the face the source
+    wears now. A condition that inherits its cause passes the earlier row's (#5664).
 
     ``source_item`` is the worn item that gives the condition (#5074); only
     ``reconcile_worn_conditions`` passes it.
@@ -1542,6 +1586,7 @@ def apply_condition(  # noqa: PLR0913
         duration_rounds=duration_rounds,
         source_character=source_character,
         source_technique=source_technique,
+        source_persona=source_persona,
         source_description=source_description,
         source_vow=_resolve_source_vow_anchor(source_character),
         source_item=source_item,
@@ -2558,10 +2603,29 @@ def _should_remove_existing(
     return False
 
 
+def _tally_damage_interaction(
+    result: DamageInteractionResult, interaction: ConditionDamageInteraction
+) -> None:
+    """Add the interaction's damage modifier, listing it for narration if it does anything."""
+    # Track interactions with a non-trivial effect for narration (#2018).
+    is_non_trivial = (
+        interaction.damage_modifier_percent != 0
+        or interaction.removes_condition
+        or interaction.applies_condition is not None
+    )
+    if is_non_trivial:
+        result.fired_interactions.append(interaction)
+
+    # Accumulate damage modifier
+    result.damage_modifier_percent += interaction.damage_modifier_percent
+
+
 @transaction.atomic
 def process_damage_interactions(
     target: "ObjectDB",  # noqa: OBJECTDB_PARAM
     damage_type: DamageType,
+    *,
+    source_character: "ObjectDB | None" = None,  # noqa: OBJECTDB_PARAM
 ) -> DamageInteractionResult:
     """
     Process condition interactions when target takes damage.
@@ -2569,6 +2633,8 @@ def process_damage_interactions(
     Args:
         target: The ObjectDB taking damage
         damage_type: DamageType instance
+        source_character: Who dealt the damage; named on a condition it sets off that
+            can end in death (#5664).
 
     Returns:
         DamageInteractionResult with modifier percent and condition changes.
@@ -2598,17 +2664,7 @@ def process_damage_interactions(
         if not instance:
             continue
 
-        # Track interactions with a non-trivial effect for narration (#2018).
-        is_non_trivial = (
-            interaction.damage_modifier_percent != 0
-            or interaction.removes_condition
-            or interaction.applies_condition is not None
-        )
-        if is_non_trivial:
-            result.fired_interactions.append(interaction)
-
-        # Accumulate damage modifier
-        result.damage_modifier_percent += interaction.damage_modifier_percent
+        _tally_damage_interaction(result, interaction)
 
         # Handle condition removal
         if interaction.removes_condition:
@@ -2619,15 +2675,18 @@ def process_damage_interactions(
             del instance_map[interaction.condition_id]
 
         # Handle applying new condition
-        if interaction.applies_condition:
-            apply_result = apply_condition(
-                target,
-                interaction.applies_condition,
-                severity=interaction.applied_condition_severity,
-                source_description=f"Triggered by {dtype.name} damage",
-            )
-            if apply_result.success and apply_result.instance:
-                result.applied_conditions.append(apply_result.instance)
+        if not interaction.applies_condition:
+            continue
+        harms = source_character is not None and can_end_in_death(interaction.applies_condition)
+        apply_result = apply_condition(
+            target,
+            interaction.applies_condition,
+            severity=interaction.applied_condition_severity,
+            source_character=source_character if harms else None,
+            source_description=f"Triggered by {dtype.name} damage",
+        )
+        if apply_result.success and apply_result.instance:
+            result.applied_conditions.append(apply_result.instance)
 
     # Invalidate once after all interactions — covers removed conditions.
     # apply_condition (above) also invalidates, but if only removals occurred
@@ -3235,6 +3294,19 @@ def capability_value_at_level(level: Decimal) -> int:
     return round_half_up(value_at_level(level, ModifierLane.CHECK))
 
 
+def _top_check_row() -> tuple[int, int] | None:
+    """The CHECK lane's top (level, baseline), the deepest a penalty counts, or None with no rows.
+
+    Two conditions' penalties may add past the table (#5664). A capability floors at 0, so
+    a penalty past the top row would change nothing and counts as the top row. A bonus past
+    it raises ``ModifierConfigError``.
+    """
+    table = load_baselines(ModifierLane.CHECK)
+    if not table.levels:
+        return None
+    return table.levels[-1], table.baselines[-1]
+
+
 def capability_points_for_tenths(tenths: int) -> int:
     """Tenths of a level read as signed check points: the mirror of ``capability_value_at_level``.
 
@@ -3242,10 +3314,17 @@ def capability_points_for_tenths(tenths: int) -> int:
     level's value. 0 reads 0 without touching the table. Where an effect has to meet a
     quantity already in check points (the availability oracle's item and modifier sources),
     this is the one conversion.
+
+    A penalty bigger than the CHECK lane's top row counts as the top row
+    (``_top_check_row``). A bonus past the top row raises ``ModifierConfigError``, as does a
+    table with no rows.
     """
     if tenths == 0:
         return 0
-    magnitude = capability_value_at_level(Decimal(abs(tenths)) / TENTHS_PER_LEVEL)
+    level = Decimal(abs(tenths)) / TENTHS_PER_LEVEL
+    if tenths < 0 and (top := _top_check_row()) is not None:
+        level = min(level, Decimal(top[0]))
+    magnitude = capability_value_at_level(level)
     return magnitude if tenths > 0 else -magnitude
 
 
@@ -3256,9 +3335,12 @@ def capability_level_from_points(capability: CapabilityType, points: int) -> Dec
     2026-12-16: "Every source of a capability adds points, and the total is turned into a level
     once"). Every source (a condition effect, a lighting row, a distinction, a thread, a pull, a
     carried item) adds points first; ``points_to_level`` reads the sum, and a negative sum is a
-    negative level that mirrors the positive one.
+    negative level that mirrors the positive one. A negative sum past the table counts as its
+    top row (``_top_check_row``).
     """
     level = Decimal(capability.innate_level_tenths) / TENTHS_PER_LEVEL
+    if points < 0 and (top := _top_check_row()) is not None:
+        points = max(points, -top[1])
     if points:
         level += points_to_level(points)
     return max(Decimal(0), level)
@@ -4255,6 +4337,79 @@ def _hold_resonance_round(
     return instance.rounds_held >= max(row.rounds_to_take_hold for row in mine)
 
 
+def can_end_in_death(template: ConditionTemplate) -> bool:
+    """Whether the condition can kill its bearer, so its source matters (#5664).
+
+    It, or a condition it leads to, damages in the round tick (itself or at one of its
+    stages) or is an acute peril (Bleeding Out). It leads to what its held breath runs out
+    into and to what entering one of its stages lays.
+    """
+    from world.vitals.peril_resolution import acute_peril_condition_ids  # noqa: PLC0415
+
+    perils = set(acute_peril_condition_ids())
+    seen: set[int] = set()
+    waiting = [template]
+    while waiting:
+        current = waiting.pop()
+        if current.pk in seen:
+            continue
+        seen.add(current.pk)
+        if (
+            current.pk in perils
+            or ConditionDamageOverTime.objects.filter(
+                Q(condition=current) | Q(stage__condition=current), is_long_term=False
+            ).exists()
+        ):
+            return True
+        if current.holds_breath and current.breath_runs_out_condition_id is not None:
+            waiting.append(current.breath_runs_out_condition)
+        if current.cached_stages:
+            waiting.extend(
+                assoc.condition
+                for assoc in ConditionStageOnEntry.objects.filter(
+                    stage__condition=current
+                ).select_related("condition")
+            )
+    return False
+
+
+def claim_as_source(
+    instance: ConditionInstance,
+    source_character: "ObjectDB | None",  # noqa: OBJECTDB_PARAM
+    *,
+    source_technique: "Technique | None" = None,
+    source_persona: "Persona | None" = None,
+) -> bool:
+    """Name a player's character who tops up a condition that can kill (#5664).
+
+    Only on a bearer protected from other players, and only when the row does not
+    already name a player's character other than the bearer: without this, a dose added
+    to somebody else's poison would keep the first source and could kill. The bearer
+    claims nothing. The fields are set, not saved.
+    Returns True when they were.
+    """
+    from world.roster.services.activity import is_pvp_protected_victim  # noqa: PLC0415
+    from world.vitals.peril_resolution import is_pc_source  # noqa: PLC0415
+
+    bearer_id = instance.target_id
+    if source_character is None or source_character.pk == bearer_id:
+        return False
+    named = instance.source_character
+    if named is not None and named.pk != bearer_id and is_pc_source(named):
+        return False
+    if not is_pc_source(source_character):
+        return False
+    bearer = instance.target.character_sheet
+    if bearer is None or not is_pvp_protected_victim(bearer):
+        return False
+    if not can_end_in_death(instance.condition):
+        return False
+    instance.source_character = source_character
+    instance.source_persona = source_persona or instance.face_of_source()
+    instance.source_technique = source_technique
+    return True
+
+
 def _process_round_tick(
     target: "ObjectDB",  # noqa: OBJECTDB_PARAM
     timing: DamageTickTiming,
@@ -4285,6 +4440,9 @@ def _process_round_tick(
 
             if damage > 0:
                 result.damage_dealt.append((dot.damage_type, damage))
+                source = instance.source_character
+                if source is not None and source not in result.damage_sources:
+                    result.damage_sources.append(source)
 
     return result
 
@@ -4337,7 +4495,7 @@ def _process_duration_and_progression(
                 # stage triggers below read it) never counts a condition that just ran out.
                 _invalidate_condition_handler(target)
                 _refresh_room_if_concealing(target, expired_condition)
-                _breath_ran_out(target, expired_condition)
+                _breath_ran_out(target, instance)
                 continue
 
         if not instance.condition.is_clash_lock and _advance_stage(instance, result):
@@ -5255,6 +5413,7 @@ def apply_stage_entry_aftermath(payload: ConditionStageChangedPayload) -> None:
     if old is not None and new.stage_order <= old.stage_order:
         return
     target = payload.target
+    parent = payload.instance
 
     for assoc in new.on_entry_assocs.select_related("condition").all():
         existing = ConditionInstance.objects.filter(
@@ -5269,11 +5428,21 @@ def apply_stage_entry_aftermath(payload: ConditionStageChangedPayload) -> None:
                 severity=assoc.severity,
                 source_description=f"on_entry of {new.name}",
                 apply_build_rate=False,
+                **_inherited_cause(parent, assoc.condition),
             )
         elif existing.severity < assoc.severity:
             advance_condition_severity(
                 existing, assoc.severity - existing.severity, apply_build_rate=False
             )
+            if claim_as_source(
+                existing,
+                parent.source_character,
+                source_technique=parent.source_technique,
+                source_persona=parent.source_persona,
+            ):
+                existing.save(
+                    update_fields=["source_character", "source_persona", "source_technique"]
+                )
         # else: existing severity >= assoc.severity — leave alone.
 
 
@@ -6259,7 +6428,7 @@ def _remove_expired_settled_effects(
             instance.target, instance.condition, include_suppressed=True
         ):
             summary.removed += 1
-            _breath_ran_out(instance.target, instance.condition)
+            _breath_ran_out(instance.target, instance)
     return live
 
 

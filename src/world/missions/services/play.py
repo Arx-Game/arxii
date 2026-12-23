@@ -459,7 +459,11 @@ def _kindled_feeds(
 
 
 def _option_check_card(
-    presented: PresentedOption, instance: MissionInstance, rows: Sequence[WeightedConsequence] = ()
+    presented: PresentedOption,
+    instance: MissionInstance,
+    rows: Sequence[WeightedConsequence] = (),
+    *,
+    own: bool = True,
 ) -> CheckCard | None:
     """The card for the check ``presented`` rolls, as its owner will roll it; None when it rolls
     nothing.
@@ -467,7 +471,8 @@ def _option_check_card(
     The roll is a bare ``perform_check`` at ``option_check_difficulty``, so the card gathers no
     modifiers (an empty breakdown). ``rows`` are what the option's routes lead to
     (``_route_rows_by_option``), so each level lists its outcome and a level that can kill
-    is marked.
+    is marked. ``own`` False is a card another participant reads: it marks the ticked rows
+    only, so it says nothing about the owner's health (#5664).
     """
     if presented.check_type is None or not option_rolls_check(presented):
         return None
@@ -477,6 +482,9 @@ def _option_check_card(
         option_check_difficulty(presented.option, instance),
         rows,
         breakdown=ModifierBreakdown(),
+        killing_ids=None
+        if own
+        else frozenset(row.pk for row in rows if row.character_loss and row.pk is not None),
         situation_ctx=mission_situation_ctx(presented.owner, instance),
     )
 
@@ -506,7 +514,7 @@ def _beat_option(
         reasons=presented.reasons if own else (),
         rolls_check=option_rolls_check(presented),
         feeds=feeds if own else (),
-        check_card=_option_check_card(presented, instance, route_rows),
+        check_card=_option_check_card(presented, instance, route_rows, own=own),
     )
 
 
