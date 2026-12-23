@@ -1052,6 +1052,15 @@ def _resolution_to_check_outcome(resolution: ClashResolution) -> CheckOutcome:
     return _find_check_outcome_at_or_below(target_level)
 
 
+def _initiator_character(clash: Clash) -> ObjectDB | None:
+    """Who started ``clash``, named as the cause of what its pools do (#5664).
+
+    A duel mirror's body is the other player's character, so its harm must name a cause.
+    None for a clash nobody started (ADR-0023).
+    """
+    return None if clash.initiator is None else clash.initiator.character
+
+
 def fire_clash_per_round(
     *,
     clash: Clash,
@@ -1130,6 +1139,7 @@ def fire_clash_per_round(
     context = ResolutionContext(
         character=npc_objectdb,
         target=npc_objectdb,
+        harm_caused_by=_initiator_character(clash),
     )
 
     # 5. Apply all effects on the selected consequence.
@@ -1236,6 +1246,7 @@ def resolve_clash(
         context = ResolutionContext(
             character=npc_objectdb,
             target=npc_objectdb,
+            harm_caused_by=_initiator_character(clash),
         )
         apply_all_effects(selected, context)
 

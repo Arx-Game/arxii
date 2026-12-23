@@ -213,6 +213,7 @@ def trigger_interference_drama(
 
         context = ResolutionContext(
             character=lock.participant.character_sheet.character,
+            harm_caused_by=interloper.character_sheet.character,
         )
         apply_pool_deterministically(
             pool=lock.break_in_consequence_pool,
