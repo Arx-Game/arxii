@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from django.test import override_settings
+from django.test import override_settings, tag
 
 from actions.constants import ActionCategory, GateRole, Pipeline, TargetKind
 from actions.factories import (
@@ -198,7 +198,9 @@ class ATickedResult(_AtTheQuarry):
 class ALethalHitWhoseDeathCheckBotches(_AtTheQuarry):
     """The sheer face's Critical Failure is ticked; the seeded death pool has no row for it."""
 
+    @tag("regression")
     def test_she_bleeds_out_as_on_a_failure(self) -> None:
+        """Regression for #5664. A botched death check did nothing at all."""
         self.fall_from(self.sheer_approach, self.sheer_face)
 
         self.assertLess(health_of(self.ysmay), 0)
@@ -524,8 +526,10 @@ class ADreamsPeril(JourneyCase):
         self.assertTrue(result.collapsed)
         self.assertFalse(result.powered_through)
 
+    @tag("regression")
     def test_the_game_goes_on_for_a_sleeper_who_is_also_knocked_out(self) -> None:
-        """Both awareness penalties together are more than the check ladder's top row."""
+        """Regression for #5664. Both awareness penalties together are more than the check
+        ladder's top row, and ``can_act`` raised an error."""
         self.knocked_out_in_her_sleep()
 
         self.assertFalse(can_act(self.ysmay.sheet_data))
