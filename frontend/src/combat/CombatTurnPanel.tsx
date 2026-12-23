@@ -18,7 +18,9 @@ import { CompulsionMark } from '@/combat/components/CompulsionBanner';
 import { OwnConditionsPanel } from '@/conditions/components/OwnConditionsPanel';
 import { KindledResonancesPanel } from '@/magic/components/KindledResonancesPanel';
 import { usePlayPreferences } from '@/game/playPreferences';
-import { useState } from 'react';
+import { magicKeys } from '@/magic/queries';
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { useAccount } from '@/store/hooks';
 import { AudereOfferGate } from '@/magic/components/AudereOfferGate';
@@ -100,6 +102,26 @@ const DEFAULT_COLLAPSE_STATE: Record<SectionName, boolean> = {
   outcomeRoulette: false,
 };
 
+/**
+ * A blow that lands while a round resolves spends anima, and no frame says so: ask for
+ * her anima again when the polled round number or status changes (#5664). The first load
+ * of an encounter is not a change.
+ */
+function useRefreshAnimaOnRoundChange(encounter: EncounterDetail | undefined, characterId: number) {
+  const qc = useQueryClient();
+  const seen = useRef<{ id: number; step: string } | null>(null);
+  const id = encounter?.id;
+  const step = `${encounter?.round_number}:${encounter?.status}`;
+
+  useEffect(() => {
+    if (id === undefined) return;
+    const previous = seen.current;
+    seen.current = { id, step };
+    if (previous?.id !== id || previous.step === step) return;
+    qc.invalidateQueries({ queryKey: magicKeys.characterAnima(characterId) }).catch(() => {});
+  }, [id, step, characterId, qc]);
+}
+
 // ---------------------------------------------------------------------------
 // CombatTurnPanel
 // ---------------------------------------------------------------------------
@@ -176,6 +198,7 @@ export function CombatTurnPanel({
     isLoading: encounterLoading,
     isError: encounterError,
   } = useCombatEncounter(encounterId);
+  useRefreshAnimaOnRoundChange(encounter, characterId);
 
   // Available COMBAT-backend actions for the character (includes clash refs) and its moves.
   const { data: combatActions } = useAvailableActions(characterId);
