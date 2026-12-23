@@ -130,6 +130,8 @@ class DealDamageHandlerTests(TestCase):
             character_sheet=self.sheet,
             damage_dealt=30,
             damage_type=self.damage_type,
+            # Harm the actor does to themselves names nobody (#5664).
+            source_character=None,
             # Damage that does not take health below 0 makes no death check (#5664).
             spare_death=True,
         )
