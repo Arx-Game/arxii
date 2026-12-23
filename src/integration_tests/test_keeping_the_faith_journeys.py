@@ -6,14 +6,31 @@ what the rows now hold."""
 
 from __future__ import annotations
 
+from datetime import timedelta
+from unittest.mock import patch
+
 from django.test import tag
+from django.utils import timezone
 
 from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactory
+from actions.types import ActionResult
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
 from integration_tests.harness import JourneyCase
-from world.ceremonies.constants import CeremonyStatus, CeremonyTypeKey, ConversionOfferStatus
+from world.ceremonies.constants import (
+    CeremonyStatus,
+    CeremonyTypeKey,
+    ConversionOfferStatus,
+    SeanceOfferStatus,
+)
 from world.ceremonies.factories import CeremonyTypeFactory
-from world.ceremonies.models import Ceremony, WorshipConversionOffer
+from world.ceremonies.models import (
+    Ceremony,
+    Coronation,
+    SeanceManifestationOffer,
+    WeddingConsentOffer,
+    WorshipConversionOffer,
+)
+from world.ceremonies.services import CEREMONY_CHECK_TYPE_NAME
 from world.checks.factories import (
     CheckTypeFactory,
     ConsequenceEffectFactory,
@@ -22,22 +39,32 @@ from world.checks.factories import (
 from world.checks.test_helpers import force_check_outcome
 from world.conditions.factories import ConditionTemplateFactory
 from world.covenants.factories import CovenantRoleFactory, CovenantRoleTechniqueSpecialtyFactory
+from world.game_clock.tasks import abandon_stale_ceremonies
 from world.items.factories import meaningful_item_for
 from world.items.models import ItemInstance
-from world.magic.constants import TechniqueFunction
+from world.magic.constants import GainSource, TechniqueFunction
 from world.magic.factories import (
     CharacterGiftFactory,
     CharacterTechniqueFactory,
     TechniqueFactory,
     TechniqueFunctionTagFactory,
 )
+from world.magic.models.grant import ResonanceGrant
+from world.roster.factories import FamilyFactory, KinspersonFactory, UnionKindFactory
+from world.roster.models import Kinsperson, Union, UnionKind
+from world.roster.services.kinship import record_marriage
 from world.scenes.factories import SceneFactory
 from world.scenes.services import create_mask
+from world.secrets.factories import SecretFactory
+from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
+from world.societies.houses.models import MarriagePact, Title
+from world.societies.houses.pact_services import propose_betrothal
 from world.societies.models import LegendEntry
 from world.traits.services import ensure_canonical_check_outcome
 from world.vitals.constants import CharacterLifeState
 from world.vitals.factories import CharacterVitalsFactory
-from world.worship.constants import FavorAwardKind, MiracleTrigger, RiteTier
+from world.vitals.services import retire_character
+from world.worship.constants import BeingResonanceTier, FavorAwardKind, MiracleTrigger, RiteTier
 from world.worship.factories import (
     DevotionConfigFactory,
     FavorOutcomeAwardFactory,
@@ -46,6 +73,7 @@ from world.worship.factories import (
     WorshipDeclarationFactory,
     WorshippedBeingFactory,
     WorshipRiteFactory,
+    WorshipRiteTierAwardFactory,
 )
 from world.worship.models import (
     DevotionStanding,
@@ -54,6 +82,7 @@ from world.worship.models import (
     Vision,
     WorshipDeclaration,
     WorshippedBeing,
+    WorshipRitePerformance,
 )
 
 
@@ -250,6 +279,9 @@ class ConductingACeremony(JourneyCase):
         self.assertIn("Honoring: Wat", shown)
         self.assertIn("The rite is left unfinished.", self.telnet(self.ysmay, "ceremony/abandon"))
         self.assertEqual(Ceremony.objects.get().status, CeremonyStatus.ABANDONED)
+        # A rite left unfinished honors nobody.
+        self.assertFalse(LegendEntry.objects.exists())
+        self.assertEqual(Ceremony.objects.get().honorees.get().prestige_awarded, 0)
 
         # The space form opens a sermon with nobody honored; staff may abandon it.
         self.assertIn(
@@ -285,6 +317,96 @@ class ConductingACeremony(JourneyCase):
         self.assertEqual(rite.honorees.get().honoree_sheet_id, self.hobb.sheet_data.pk)
         self.assertIn("Rite — in the name of The Shepherd", self.telnet(self.ysmay, "ceremony"))
         self.assertIn("The rite is left unfinished.", self.telnet(self.ysmay, "ceremony/abandon"))
+
+        # The web names the rite by its number, and is held to the same rules.
+        named = self.web(self.ysmay, "ceremony_rite", rite_id=self.walk_of_ash.pk).detail
+        self.assertEqual(named.message, "You open The Walk of Ash in the name of The Shepherd.")
+        self.telnet(self.ysmay, "ceremony/abandon")
+        self.assertEqual(
+            self._open_on_the_web(CeremonyTypeKey.RITE), "Name the rite this ceremony performs."
+        )
+        self.assertEqual(
+            self._open_on_the_web(CeremonyTypeKey.BLESSING, rite=self.walk_of_ash),
+            "Only a rite ceremony performs a worship rite.",
+        )
+        self.walk_of_ash.is_active = False
+        self.walk_of_ash.save(update_fields=["is_active"])
+        self.assertEqual(
+            self._open_on_the_web(CeremonyTypeKey.RITE, rite=self.walk_of_ash),
+            "That rite is not one of this being's.",
+        )
+
+    def _open_on_the_web(self, type_key: str, **kwargs) -> str:
+        return self.web(self.ysmay, "ceremony_open", type_key=type_key, **kwargs).detail.message
+
+    def test_a_perilous_rite_pays_its_award_and_the_favor_once_a_week(self) -> None:
+        CheckTypeFactory(name=CEREMONY_CHECK_TYPE_NAME)
+        success = ensure_canonical_check_outcome("Success")
+        botch = ensure_canonical_check_outcome("Critical Failure")
+        self.walk_of_ash.resonance.tier = BeingResonanceTier.ASSOCIATED
+        self.walk_of_ash.resonance.save(update_fields=["tier"])
+        WorshipRiteTierAwardFactory(
+            tier=RiteTier.PERILOUS, outcome_tier=success, resonance_amount=12, favor_amount=9
+        )
+        FavorOutcomeAwardFactory(
+            config=DevotionConfigFactory(),
+            kind=FavorAwardKind.OFFICIANT,
+            outcome_tier=success,
+            amount=10,
+        )
+
+        def hold(line: str, outcome) -> str:
+            self.telnet(self.ysmay, line)
+            with force_check_outcome(outcome):
+                return self.telnet(self.ysmay, "ceremony/finish")
+
+        # A blessing pays its officiant favor and performs no rite.
+        told = hold("ceremony/blessing", success)
+        self.assertIn("As officiant you earn +10 favor with The Shepherd.", told)
+        self.assertFalse(WorshipRitePerformance.objects.exists())
+
+        hold("ceremony/rite The Walk of Ash", success)
+        hold("ceremony/rite The Walk of Ash", success)
+
+        first, second = WorshipRitePerformance.objects.order_by("pk")
+        self.assertEqual((first.rite, first.outcome_tier), (self.walk_of_ash, success))
+        self.assertEqual((first.resonance_granted, first.favor_granted), (12, 9))
+        self.assertEqual((second.resonance_granted, second.favor_granted), (12, 0))
+        grants = ResonanceGrant.objects.filter(source=GainSource.WORSHIP_RITE).order_by("pk")
+        self.assertEqual(
+            [grant.source_worship_rite_performance for grant in grants], [first, second]
+        )
+        standing = DevotionStanding.objects.get(
+            character_sheet=self.ysmay.sheet_data, being=self.shepherd
+        )
+        self.assertEqual(standing.favor, 10 + (10 + 9) + 10)
+
+        # A result staff wrote no award for ends nothing and pays nothing.
+        deeds = LegendEntry.objects.count()
+        told = hold("ceremony/rite The Walk of Ash", botch)
+        self.assertNotIn("The rite concludes", told)
+        self.assertEqual(self._open().worship_rite, self.walk_of_ash)
+        self.assertEqual(LegendEntry.objects.count(), deeds)
+        standing.refresh_from_db()
+        self.assertEqual(standing.favor, 39)
+
+    def test_a_rite_left_open_is_closed_after_a_day_or_when_its_scene_ends(self) -> None:
+        self.telnet(self.ysmay, "ceremony/blessing")
+        abandon_stale_ceremonies()
+        rite = self._open()
+        rite.opened_at = timezone.now() - timedelta(days=2)
+        rite.save(update_fields=["opened_at"])
+        abandon_stale_ceremonies()
+        self.assertIn("No ceremony is underway here.", self.telnet(self.ysmay, "ceremony"))
+        self.assertEqual(Ceremony.objects.get().status, CeremonyStatus.ABANDONED)
+
+        self.telnet(self.ysmay, "ceremony/blessing")
+        rite = self._open()
+        rite.scene = SceneFactory()
+        rite.save(update_fields=["scene"])
+        rite.scene.finish_scene()
+        abandon_stale_ceremonies()
+        self.assertIn("No ceremony is underway here.", self.telnet(self.ysmay, "ceremony"))
 
 
 class AnsweringAConversion(JourneyCase):
@@ -435,6 +557,371 @@ class AnsweringAConversion(JourneyCase):
         )
         declaration = WorshipDeclaration.objects.get(character_sheet=self.ysmay.sheet_data)
         self.assertEqual(declaration.public_being_id, self.tide.pk)
+        self.assertTrue(declaration.public_is_sincere)  # unless she says otherwise
+
+
+class _TheChapel(JourneyCase):
+    """Ysmay, who worships the Shepherd, officiates; Hobb and Marrow stand before her."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.chapel = self.make_room("The Chapel")
+        RoomProfileFactory(objectdb=self.chapel)
+        self.ysmay = self.make_player("Ysmay", room=self.chapel)
+        self.hobb = self.make_player("Hobb", room=self.chapel)
+        self.marrow = self.make_player("Marrow", room=self.chapel)
+        self.shepherd = WorshippedBeingFactory(name="The Shepherd")
+        self.tide = WorshippedBeingFactory(name="The Tide")
+        worships(self.ysmay, self.shepherd)
+        for key, name in (
+            (CeremonyTypeKey.WEDDING, "Wedding"),
+            (CeremonyTypeKey.CORONATION, "Coronation"),
+            (CeremonyTypeKey.SEANCE, "Seance"),
+            (CeremonyTypeKey.CONVERSION, "Conversion"),
+        ):
+            CeremonyTypeFactory(key=key, name=name)
+
+    def finish(self) -> str:
+        return self.telnet(self.ysmay, "ceremony/finish")
+
+
+class AWeddingInTheChapel(_TheChapel):
+    """A wedding needs no betrothal, and both spouses must consent to it (#2358, #4232)."""
+
+    def _law_of_marriage(self) -> UnionKind:
+        return UnionKindFactory(name="Marriage")
+
+    def _open(self, honorees: str = "Hobb,Marrow") -> None:
+        self.assertIn(
+            "You open a wedding in the name of The Shepherd.",
+            self.telnet(self.ysmay, f"ceremony/wedding {honorees}"),
+        )
+
+    def _offer_to(self, character) -> WeddingConsentOffer:
+        return WeddingConsentOffer.objects.get(
+            ceremony_honoree__honoree_sheet=character.sheet_data, status=SeanceOfferStatus.PENDING
+        )
+
+    def _consent(self, *spouses) -> None:
+        for spouse in spouses:
+            offer = self._offer_to(spouse)
+            self.assertIn(f"[{offer.pk}]", self.telnet(spouse, "accept wedding"))
+            self.assertIn(
+                "You accept the wedding.", self.telnet(spouse, f"accept wedding {offer.pk}")
+            )
+
+    @staticmethod
+    def _unions(*spouses) -> list[Union]:
+        found = Union.objects.all()
+        for spouse in spouses:
+            found = found.filter(members__sheet=spouse.sheet_data)
+        return list(found)
+
+    def test_two_commoners_are_married_once_both_consent(self) -> None:
+        kind = self._law_of_marriage()
+        self.assertFalse(Kinsperson.objects.exists())  # the rite gives each a place in a family
+        self._open()
+        self._consent(self.hobb)
+        self.assertIn("Not every spouse has consented", self.finish())
+        self.assertEqual(Union.objects.count(), 0)
+        self._consent(self.marrow)
+
+        self.assertIn("The rite concludes", self.finish())
+
+        (union,) = self._unions(self.hobb, self.marrow)
+        self.assertEqual(union.kind, kind)
+        self.assertIsNotNone(union.started_at)
+        self.assertIsNone(union.ended_at)
+        self.assertTrue(union.is_public_record)
+        # No betrothal, so no pact between houses; and neither takes the other's family.
+        self.assertFalse(MarriagePact.objects.exists())
+        spouses = Kinsperson.objects.filter(
+            sheet__in=[self.hobb.sheet_data, self.marrow.sheet_data]
+        )
+        self.assertEqual([spouse.family for spouse in spouses], [None, None])
+
+        # Wed again, they are still married once.
+        self._open()
+        self._consent(self.hobb, self.marrow)
+        self.assertIn("The rite concludes", self.finish())
+        self.assertEqual(self._unions(self.hobb, self.marrow), [union])
+
+    def test_one_who_declines_ends_the_rite(self) -> None:
+        self._law_of_marriage()
+        self._open()
+        offer = self._offer_to(self.hobb)
+        self.assertIn(
+            "That isn't your character to answer for.",
+            self.telnet(self.marrow, f"accept wedding {offer.pk}"),
+        )
+
+        self.assertIn(
+            "You decline the wedding.", self.telnet(self.hobb, f"decline wedding {offer.pk}")
+        )
+
+        self.assertEqual(Ceremony.objects.get().status, CeremonyStatus.ABANDONED)
+        self.assertIn("No ceremony is underway here.", self.finish())
+        self.assertEqual(Union.objects.count(), 0)
+
+    def test_a_betrothed_pair_wed_and_their_houses_pact_begins(self) -> None:
+        self._law_of_marriage()
+        solemn, vow = FamilyFactory(name="Solemn"), FamilyFactory(name="Vow")
+        senior = OrganizationFactory(name="House Solemn", family=solemn)
+        junior = OrganizationFactory(name="House Vow", family=vow)
+        OrganizationMembershipFactory(
+            organization=senior, persona=self.ysmay.sheet_data.primary_persona, rank=1
+        )
+        propose_betrothal(
+            proposer=self.ysmay.sheet_data.primary_persona,
+            kinsperson_a=KinspersonFactory(family=solemn, sheet=self.hobb.sheet_data),
+            kinsperson_b=KinspersonFactory(family=vow, sheet=self.marrow.sheet_data),
+            senior_house=senior,
+            junior_house=junior,
+        )
+        self._open()
+        self.assertEqual(Union.objects.count(), 0)
+        self._consent(self.hobb, self.marrow)
+
+        self.assertIn("The rite concludes", self.finish())
+
+        (union,) = self._unions(self.hobb, self.marrow)
+        self.assertTrue(MarriagePact.objects.filter(union=union).exists())
+
+    def test_who_cannot_be_wed(self) -> None:
+        self._open()
+        self._consent(self.hobb, self.marrow)
+        self.assertIn("No law of marriage exists to wed under.", self.finish())
+        self.telnet(self.ysmay, "ceremony/abandon")
+
+        self._law_of_marriage()
+        wat = self.make_player("Wat", room=self.chapel)
+        self._open("Hobb,Marrow,Wat")
+        self._consent(self.hobb, self.marrow, wat)
+        self.assertIn("A marriage is between two people.", self.finish())
+        self.telnet(self.ysmay, "ceremony/abandon")
+
+        hobbs_node = Kinsperson.objects.get(sheet=self.hobb.sheet_data)
+        first = record_marriage([hobbs_node, KinspersonFactory(name="First Spouse")])
+        self._open()
+        self._consent(self.hobb, self.marrow)
+        self.assertIn("is already married; that marriage must end first.", self.finish())
+        self.assertEqual(list(Union.objects.all()), [first])
+
+
+class CrowningATitle(_TheChapel):
+    """A coronation solemnizes a title its holder already has, once for each title (#2358)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.family = FamilyFactory(name="Crownward")
+        self.house = OrganizationFactory(name="House Crownward", family=self.family)
+        self.holder = KinspersonFactory(family=self.family, sheet=self.hobb.sheet_data)
+        self.duchy = self.title("Duchy of Crownward", "duchy")
+
+    def title(self, name: str, tier: str) -> Title:
+        return Title.objects.create(
+            name=name,
+            tier=tier,
+            realm=self.house.society.realm,
+            house=self.house,
+            holder=self.holder,
+        )
+
+    def test_the_holder_is_crowned_once_for_each_title(self) -> None:
+        self.assertIn(
+            "Marrow does not hold Duchy of Crownward",
+            self.telnet(self.ysmay, "ceremony/coronation Marrow=Duchy of Crownward"),
+        )
+        self.assertIn(
+            "A coronation honors exactly one sovereign.",
+            self.telnet(self.ysmay, "ceremony/coronation Hobb,Marrow=Duchy of Crownward"),
+        )
+        untitled = self.web(
+            self.ysmay,
+            "ceremony_open",
+            type_key=CeremonyTypeKey.CORONATION,
+            honorees=[self.hobb.sheet_data.primary_persona],
+        ).detail
+        self.assertEqual(untitled.message, "A coronation must name the title being solemnized.")
+        self.assertFalse(Ceremony.objects.exists())
+
+        self.assertIn(
+            "You open a coronation in the name of The Shepherd.",
+            self.telnet(self.ysmay, "ceremony/coronation Hobb=Duchy of Crownward"),
+        )
+        self.assertIn("The rite concludes", self.finish())
+        record = Coronation.objects.get()
+        self.assertEqual((record.honoree_sheet, record.title), (self.hobb.sheet_data, self.duchy))
+        self.assertGreater(record.ceremony.honorees.get().prestige_awarded, 0)
+
+        self.assertIn(
+            "Hobb has already been crowned for Duchy of Crownward.",
+            self.telnet(self.ysmay, "ceremony/coronation Hobb=Duchy of Crownward"),
+        )
+        self.title("Empire of Everything", "empire")
+        self.assertIn(
+            "You open a coronation",
+            self.telnet(self.ysmay, "ceremony/coronation Hobb=Empire of Everything"),
+        )
+
+    def test_staff_may_crown_one_who_does_not_hold_it(self) -> None:
+        staff(self, self.ysmay)
+        self.assertIn(
+            "You open a coronation",
+            self.telnet(self.ysmay, "ceremony/coronation Marrow=Duchy of Crownward"),
+        )
+
+
+class CallingTheDead(_TheChapel):
+    """A seance calls the dead, who may answer though their player retired them (#2393)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.crypt = self.make_room("The Crypt")
+        self.wat = self.make_player("Wat", room=self.crypt)
+        CharacterVitalsFactory(
+            character_sheet=self.wat.sheet_data, life_state=CharacterLifeState.DEAD
+        )
+
+    def call(self, *dead) -> ActionResult:
+        return self.web(
+            self.ysmay,
+            "ceremony_open",
+            type_key=CeremonyTypeKey.SEANCE,
+            honorees=[character.sheet_data.primary_persona for character in dead],
+        ).detail
+
+    def test_only_the_dead_are_called(self) -> None:
+        self.assertEqual(self.call().message, "A seance needs at least one dead soul to call.")
+        self.assertEqual(
+            self.call(self.hobb).message, "Hobb still lives; the rite of passing is not theirs."
+        )
+        self.assertFalse(Ceremony.objects.exists())
+
+    def test_a_retired_soul_answers_and_stands_in_the_chapel(self) -> None:
+        retire_character(self.wat.sheet_data)
+        called = self.call(self.wat)
+        self.assertTrue(called.success, called.message)
+        listing = self.telnet(self.wat, "accept seance")
+        offer = SeanceManifestationOffer.objects.get()
+        self.assertIn(f"[{offer.pk}] Wat, called at The Chapel", listing)
+        self.assertIn(
+            "That isn't your character to answer for.",
+            self.telnet(self.hobb, f"accept seance {offer.pk}"),
+        )
+        self.assertEqual(self.wat.location, self.crypt)
+
+        self.assertIn(
+            "You answer the seance's call.", self.telnet(self.wat, f"accept seance {offer.pk}")
+        )
+
+        self.assertEqual(self.wat.location, self.chapel)
+        self.assertIn(
+            "That offer has already been answered.",
+            self.telnet(self.wat, f"accept seance {offer.pk}"),
+        )
+
+        self.assertLetGoWhenItEnds("abandon")
+
+    def test_finishing_the_seance_lets_the_retired_soul_go(self) -> None:
+        retire_character(self.wat.sheet_data)
+        self.call(self.wat)
+        offer = SeanceManifestationOffer.objects.get()
+        self.telnet(self.wat, f"accept seance {offer.pk}")
+        self.assertLetGoWhenItEnds("finish")
+
+    def assertLetGoWhenItEnds(self, ending: str) -> None:  # noqa: N802 - unittest style
+        """When the rite ends, the player of the retired Wat stops playing him."""
+        account = self.account_of(self.wat)
+        session = self.connect_session(account)
+        with (
+            patch.object(self.wat.sessions, "all", return_value=[session]),
+            patch.object(type(account), "unpuppet_object") as let_go,
+        ):
+            self.telnet(self.ysmay, f"ceremony/{ending}")
+        self.assertEqual([call.args for call in let_go.call_args_list], [(session,)])
+
+    def test_one_who_declines_stays_where_they_lie(self) -> None:
+        self.call(self.wat)
+        offer = SeanceManifestationOffer.objects.get()
+        self.assertIn(
+            "You decline the seance's call.", self.telnet(self.wat, f"decline seance {offer.pk}")
+        )
+        self.assertEqual(self.wat.location, self.crypt)
+
+
+class TurningFromAnOldFaith(_TheChapel):
+    """A conversion changes only the public faith, and holds what the convert meant (#2361)."""
+
+    def test_lip_service_is_the_converts_own_choice_and_the_old_faith_leaves_its_marks(
+        self,
+    ) -> None:
+        hollow = WorshippedBeingFactory(name="The Hollow Flame")
+        secret = SecretFactory(subject_sheet=self.hobb.sheet_data)
+        WorshipDeclarationFactory(
+            character_sheet=self.hobb.sheet_data,
+            public_being=self.tide,
+            secret_being=hollow,
+            secret=secret,
+        )
+        standing = DevotionStanding.objects.create(
+            character_sheet=self.hobb.sheet_data, being=self.tide, favor=50, lifetime_favor=50
+        )
+        self.telnet(self.ysmay, "ceremony/conversion Hobb")
+        offer = WorshipConversionOffer.objects.get()
+        inbox = "/api/ceremonies/conversion-offers/"
+        his = self.api(self.account_of(self.hobb))
+        (row,) = his.get(inbox).json()
+        self.assertEqual((row["id"], row["presented_being_name"]), (offer.pk, "The Shepherd"))
+
+        answered = his.post(f"{inbox}{offer.pk}/accept/", {"sincere": False}, format="json")
+
+        self.assertEqual(answered.status_code, 200, answered.content)
+        self.assertIn("The rite concludes", self.finish())
+        faith = WorshipDeclaration.objects.get(character_sheet=self.hobb.sheet_data)
+        self.assertEqual(faith.public_being, self.shepherd)
+        self.assertFalse(faith.public_is_sincere)
+        self.assertEqual((faith.secret_being, faith.secret), (hollow, secret))
+        standing.refresh_from_db()
+        self.assertEqual((standing.favor, standing.lifetime_favor), (50, 50))
+
+    def test_an_offer_nobody_answers_changes_nothing(self) -> None:
+        worships(self.hobb, self.tide)
+        self.telnet(self.ysmay, "ceremony/conversion Hobb")
+
+        self.assertIn("The rite concludes", self.finish())
+
+        faith = WorshipDeclaration.objects.get(character_sheet=self.hobb.sheet_data)
+        self.assertEqual(faith.public_being, self.tide)
+        self.assertEqual(Ceremony.objects.get().honorees.get().prestige_awarded, 0)
+
+    def test_a_web_convert_is_taken_at_their_word_or_declines(self) -> None:
+        inbox = "/api/ceremonies/conversion-offers/"
+        his = self.api(self.account_of(self.hobb))
+        self.telnet(self.ysmay, "ceremony/conversion Hobb")
+        first = WorshipConversionOffer.objects.get()
+        self.assertEqual(his.post(f"{inbox}{first.pk}/decline/").status_code, 200)
+        self.assertEqual(his.get(inbox).json(), [])
+        self.telnet(self.ysmay, "ceremony/abandon")
+
+        self.telnet(self.ysmay, "ceremony/conversion Hobb")
+        second = WorshipConversionOffer.objects.get(status=ConversionOfferStatus.PENDING)
+        self.assertEqual(his.post(f"{inbox}{second.pk}/accept/").status_code, 200)
+        self.finish()
+
+        faith = WorshipDeclaration.objects.get(character_sheet=self.hobb.sheet_data)
+        self.assertEqual(faith.public_being, self.shepherd)
+        self.assertTrue(faith.public_is_sincere)
+
+    def test_her_own_rite_records_what_she_says_she_meant(self) -> None:
+        self.telnet(self.ysmay, "ceremony/conversion Ysmay=The Tide")
+
+        done = self.web(self.ysmay, "ceremony_finish", sincere=False).detail
+
+        self.assertTrue(done.success, done.message)
+        faith = WorshipDeclaration.objects.get(character_sheet=self.ysmay.sheet_data)
+        self.assertEqual(faith.public_being, self.tide)
+        self.assertFalse(faith.public_is_sincere)
 
 
 class PrayingAndTheVision(JourneyCase):
