@@ -5,7 +5,10 @@ standoff's own rolls. Each line is typed the way a player types it."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from unittest.mock import patch
+
+from django.test import tag
 
 from integration_tests.harness import JourneyCase
 from world.checks.factories import CheckTypeFactory
@@ -30,7 +33,12 @@ from world.covenants.factories import (
     VowSituationalPerkSituationFactory,
 )
 from world.covenants.perks import evaluators
-from world.covenants.perks.constants import PerkBeneficiary, PerkEffectKind, Situation
+from world.covenants.perks.constants import (
+    PerkBeneficiary,
+    PerkEffectKind,
+    Situation,
+    SituationOriginSide,
+)
 from world.covenants.perks.context import NO_PARAMS, SituationContext
 from world.magic.factories import ThreadFactory
 from world.mechanics.factories import PropertyFactory
@@ -124,6 +132,40 @@ class PressCarriesIntoTheAmbush(StandoffJourneyBase):
             self.assertNotIn("Success.", told)
             self.assertFalse(has_condition(self.tough.objectdb, self.unnerved), level)
             self.assertFalse(has_condition(self.ysmay, self.steadied), level)
+
+
+class EnemiesBreakTheStandoff(StandoffJourneyBase):
+    @tag("regression")
+    def test_enemies_attacking_first_ambush_the_party_in_round_one(self) -> None:
+        """Regression for #5671. Toughs who guard their road lose patience and attack. That is
+        an ambush by them (maintainer ruling 2026-12-23), so in round one a perk written for an
+        enemy's ambush answers and one written for the party's own does not. Before, neither did.
+        From round two on the ambush is over."""
+        self.toughs.cause = CauseKind.TERRITORY
+        self.toughs.save(update_fields=["cause"])
+        config = StandoffConfig.load()
+        config.territory_patience = 1
+        config.save(update_fields=["territory_patience"])
+
+        told = self.press(CheckOutcomeFactory(name="Standoff failure (journey)", success_level=-1))
+
+        self.encounter.refresh_from_db()
+        self.assertEqual(self.encounter.round_number, 1, told)
+        self.assertIs(self.encounter.initiated_by_pc_side, False)
+        ctx = SituationContext(
+            holder=self.sheet,
+            subject=self.sheet,
+            target=None,
+            resolution=CombatRoundContext(self.participant),
+        )
+        theirs = replace(NO_PARAMS, origin_side=SituationOriginSide.THEIRS)
+        ours = replace(NO_PARAMS, origin_side=SituationOriginSide.OURS)
+        self.assertTrue(evaluators.ambush_underway(ctx, theirs))
+        self.assertFalse(evaluators.ambush_underway(ctx, ours))
+
+        self.encounter.round_number = 2
+        self.encounter.save(update_fields=["round_number"])
+        self.assertFalse(evaluators.ambush_underway(ctx, theirs))
 
 
 class NegotiationPerkReachesTheRead(StandoffJourneyBase):

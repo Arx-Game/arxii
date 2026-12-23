@@ -50,16 +50,19 @@ from world.conditions.factories import (
     DamageTypeFactory,
 )
 from world.conditions.services import apply_condition
+from world.covenants.factories import VowSituationalPerkFactory
 from world.covenants.models import CharacterCovenantRole, CovenantRoleBonus
 from world.fatigue.constants import EffortLevel
 from world.fatigue.models import FatiguePool
 from world.magic.constants import PULL_TIER_SIZES, EffectKind, TargetKind
 from world.magic.factories import (
+    PriceFactory,
     TechniqueDamageProfileFactory,
     ThreadPullCostFactory,
     ThreadPullEffectFactory,
 )
 from world.magic.models import CharacterAnima, CharacterTechnique, Technique, ThreadPullEffect
+from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
 from world.mechanics.maneuver_effects import ensure_maneuver_effects
 from world.seeds.modifier_values import seed_modifier_value_tables
@@ -539,6 +542,70 @@ class DamageVariations(BossFightScenarioCase):
         self.assertEqual(guarded, half_up(raw * (100 - mitigated_percent(level - 3)) / 100))
         self.assertLess(guarded, raw)
         self.assertEqual(open_window, raw)
+
+    # -- what strengthens a cast reaches its damage -----------------------------------------
+
+    @tag("regression")
+    def test_a_vow_perk_adds_damage_to_a_cast(self) -> None:
+        """Regression for #5671. A perk sized 10 tenths is worth one level at her vow thread's
+        rung, so a cast it helps hits one level harder. Before, it made the cast's conditions
+        stronger and left its damage alone."""
+        plain, _ = self.cast_at_boss("Success")
+        vow = CharacterCovenantRole.objects.get(
+            character_sheet=self.caster().sheet_data, engaged=True
+        ).covenant_role
+        VowSituationalPerkFactory(covenant_role=vow, magnitude_tenths=10)
+
+        helped, _ = self.cast_at_boss("Success")
+
+        self.assertEqual(plain, expected_damage("Success"))
+        self.assertEqual(helped, expected_damage("Success", hit_level=HIT_LEVEL + 1))
+        self.assert_told_damage(target=self.boss().name, damage=helped)
+
+    @tag("regression")
+    def test_a_paid_price_adds_damage_to_a_cast(self) -> None:
+        """Regression for #5671. A price buys power. 8 points of it is one level's width, so
+        the cast that pays it hits one level harder."""
+        caster = self.caster()
+        hold = CharacterTechnique.objects.filter(character=caster.sheet_data).first()
+        hold.price = PriceFactory(power_bonus=LEVEL_WIDTH)
+        hold.save(update_fields=["price"])
+        caster.techniques.invalidate()
+
+        paid, _ = self.cast_at_boss("Success")
+
+        self.assertEqual(paid, expected_damage("Success", hit_level=HIT_LEVEL + 1))
+
+    @tag("regression")
+    def test_fight_intensity_adds_damage_to_a_cast(self) -> None:
+        """Regression for #5671. Fight intensity boosts everything in a fight. A point of it is
+        worth 1 point on the hit roll and the same in the damage, so 8 is one level."""
+        ensure_maneuver_effects()
+        self.fresh_round()
+        engagement = CharacterEngagement.objects.get(character=self.caster().sheet_data)
+        engagement.intensity_modifier = LEVEL_WIDTH
+        engagement.save(update_fields=["intensity_modifier"])
+
+        raised, _ = self.cast_at_boss("Success")
+
+        self.assertEqual(raised, expected_damage("Success", hit_level=HIT_LEVEL + 1))
+
+    @tag("regression")
+    def test_a_bosss_open_window_adds_its_bonus_to_the_damage(self) -> None:
+        """Regression for #5671. A boss's vulnerability window authors a bonus to every cast at
+        it. 8 points is one level. The window already takes a level off the boss's toughness."""
+        self.fresh_round()
+        boss = self.boss()
+        boss.vulnerability_rounds_remaining = 3
+        boss.vulnerability_intensity_bonus = LEVEL_WIDTH
+        boss.save()
+
+        opened, _ = self.cast_at_boss("Success")
+
+        self.assertEqual(
+            opened,
+            expected_damage("Success", hit_level=HIT_LEVEL + 1, toughness=BOSS_TOUGHNESS - 1),
+        )
 
     def test_style_skill_reaches_impact_and_toughness(self) -> None:
         """The combat style's skill counts on the impact roll as it does on the attack roll.
