@@ -25,7 +25,7 @@ from world.character_sheets.models import CharacterSheet
 from world.conditions.constants import ReactiveMoment, SpendNarration
 from world.conditions.models import ConditionInstance
 from world.conditions.reactive_narration import narrate_reactive_moment, presented_names
-from world.conditions.services import spend_condition_use
+from world.conditions.services import place_cast_scope, spend_condition_use
 from world.magic.models.anima import CharacterAnima
 from world.magic.services.soulfray import accumulate_soulfray
 
@@ -584,23 +584,26 @@ def _bounce_to_attacker(payload: Any, amount: int) -> None:
             character_sheet__character=ref, status=ParticipantStatus.ACTIVE
         ).first()
         if participant is not None:
-            bounced = apply_damage_to_participant(
-                participant,
-                amount,
-                bypass_pre_apply=True,
-                damage_type=payload.damage_type,
-                flat=True,
-                source_character=payload.target,
-            )
-            process_damage_consequences(
-                character_sheet=participant.character_sheet,
-                damage_dealt=bounced.damage_dealt,
-                damage_type=payload.damage_type,
-                source_character=payload.target,
-                spare_death=not bounced.death_eligible,
-            )
-            # The knockout check has landed: a knockout-band hit's wound triggers roll now.
-            settle_wound_triggers(participant, bounced)
+            # The blow come back is no cast, though it may land inside her own cast's scope:
+            # a place's casting penalty (#3771) stays off the rolls it makes.
+            with place_cast_scope(ref.pk, None, frozenset()):
+                bounced = apply_damage_to_participant(
+                    participant,
+                    amount,
+                    bypass_pre_apply=True,
+                    damage_type=payload.damage_type,
+                    flat=True,
+                    source_character=payload.target,
+                )
+                process_damage_consequences(
+                    character_sheet=participant.character_sheet,
+                    damage_dealt=bounced.damage_dealt,
+                    damage_type=payload.damage_type,
+                    source_character=payload.target,
+                    spare_death=not bounced.death_eligible,
+                )
+                # The knockout check has landed: a knockout-band hit's wound triggers roll now.
+                settle_wound_triggers(participant, bounced)
     # else: ref is None / Technique / unknown → payload already zeroed, no bounce
 
 

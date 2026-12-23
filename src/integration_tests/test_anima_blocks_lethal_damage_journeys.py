@@ -16,8 +16,13 @@ from django.db import transaction
 from django.test import override_settings
 from evennia.utils.idmapper.models import flush_cache
 
+from actions.constants import ActionBackend
+from actions.factories import ActionTemplateFactory
+from actions.player_interface import dispatch_player_action
+from actions.types import ActionRef
 from integration_tests.harness import JourneyCase
 from world.character_sheets.models import CharacterSheet
+from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import (
     CheckCapture,
     SeededLevelLadderMixin,
@@ -38,17 +43,26 @@ from world.combat.models import (
     ThreatPoolEntry,
 )
 from world.combat.services import apply_damage_to_opponent, resolve_round
+from world.conditions.factories import ConditionCheckModifierFactory, ConditionTemplateFactory
 from world.conditions.models import ConditionInstance, ConditionTemplate
 from world.conditions.services import apply_condition
 from world.conditions.types import RoundTickResult
+from world.fatigue.constants import EffortLevel
 from world.magic.effect_palette_content import REFLECT_CONDITION_NAME, ensure_reflect_content
 from world.magic.factories import (
+    AffinityInteractionFactory,
     CharacterAnimaFactory,
+    CharacterTechniqueFactory,
+    EffectTypeFactory,
+    GiftFactory,
     LethalDamageAnimaAwardFactory,
+    ResonanceFactory,
     SoulfrayContentFactory,
+    TechniqueDamageProfileFactory,
+    TechniqueFactory,
     ensure_soulfray_config,
 )
-from world.magic.models import CharacterAnima
+from world.magic.models import AffinityInteraction, CharacterAnima
 from world.magic.seeds_cast import get_magic_check_type
 from world.magic.services.soulfray import soulfray_condition_id
 from world.mechanics.effect_handlers import apply_resolved_damage
@@ -372,13 +386,17 @@ class AnimaBlocksLethalDamage(SeededLevelLadderMixin, JourneyCase):
         self.assertLess(self.anima(), MAX_ANIMA)
         self.assertEqual(self.vitals().health, 0)
 
-    def test_her_blow_come_back_from_an_npcs_mirror_ward_can_start_dying(self) -> None:
+    def mirror_ward_on_the_ogre(self) -> CombatOpponent:
         ensure_reflect_content()
         ward = ConditionTemplate.get_by_name(REFLECT_CONDITION_NAME)
         ward.reactive_anima_cost = 0
         ward.save(update_fields=["reactive_anima_cost"])
         ogre = CombatOpponent.objects.get(pk=self.opponent_pk)
         apply_condition(ogre.objectdb, ward, source_character=ogre.objectdb)
+        return ogre
+
+    def test_her_blow_come_back_from_an_npcs_mirror_ward_can_start_dying(self) -> None:
+        ogre = self.mirror_ward_on_the_ogre()
         vitals = self.vitals()
         vitals.health = 0
         vitals.save(update_fields=["health"])
@@ -392,3 +410,50 @@ class AnimaBlocksLethalDamage(SeededLevelLadderMixin, JourneyCase):
         self.assertGreater(self.rolls_of(capture, _ensure_death_check_type()), 0)
         # One blow, one wound.
         self.assertEqual(Wound.objects.filter(character_sheet=self.sheet()).count(), 1)
+
+    def test_a_places_casting_penalty_stays_off_the_roll_against_her_reflected_cast(self) -> None:
+        """A place penalizes casts of its affinity (#3771); the blow come back is no cast."""
+        ogre = self.mirror_ward_on_the_ogre()
+        sweep_check = CheckTypeFactory(name="Sweep Check")
+        resonance = ResonanceFactory()
+        oppressed = ConditionTemplateFactory(name="Oppressed")
+        for check_type in (sweep_check, get_magic_check_type()):
+            ConditionCheckModifierFactory(
+                condition=oppressed, check_type=check_type, modifier_value=-12
+            )
+        AffinityInteractionFactory(source_affinity=resonance.affinity, place_condition=oppressed)
+        self.addCleanup(AffinityInteraction.objects.clear_cache)
+        gift = GiftFactory(name="Ember")
+        gift.resonances.add(resonance)
+        sweep = TechniqueFactory(
+            gift=gift,
+            effect_type=EffectTypeFactory(base_power=40),
+            damage_profile=False,
+            action_template=ActionTemplateFactory(check_type=sweep_check),
+        )
+        TechniqueDamageProfileFactory(technique=sweep, damage_type=None, minimum_success_level=1)
+        CharacterTechniqueFactory(character=self.sheet(), technique=sweep)
+        vitals = self.vitals()
+        vitals.health = 0
+        vitals.save(update_fields=["health"])
+        character = self.sheet().character
+        apply_condition(character, oppressed)
+        ref = ActionRef(backend=ActionBackend.COMBAT, technique_id=sweep.pk, action_slot="focused")
+        declared = dispatch_player_action(
+            character,
+            ref,
+            {"effort_level": EffortLevel.MEDIUM, "focused_opponent_target_id": ogre.pk},
+        )
+        self.assertTrue(declared.deferred, declared)
+
+        # The ogre swings at nobody, so the one magic check is against her own blow.
+        ThreatPoolEntry.objects.filter(pk=self.entry_pk).delete()
+        with force_every_check_outcome(CheckOutcome.objects.get(name="Success")) as capture:
+            resolve_round(CombatEncounter.objects.get(pk=self.encounter_pk))
+
+        modifiers = {
+            check.pk: [c.extra_modifiers for c in capture.calls if c.check_type.pk == check.pk]
+            for check in (sweep_check, get_magic_check_type())
+        }
+        self.assertEqual(modifiers[sweep_check.pk][0], -12)  # her cast pays the penalty
+        self.assertEqual(modifiers[get_magic_check_type().pk], [0])
