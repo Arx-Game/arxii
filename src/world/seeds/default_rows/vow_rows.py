@@ -645,7 +645,7 @@ _VOW_PICKS = (
             AMBUSCADE,
             _Fn.STRIKE,
             applies=_Applies("Frightened", severity=2),
-            settings={"situation": Situation.AMBUSH_UNDERWAY},
+            settings={"situation": Situation.AMBUSH_UNDERWAY, **_OURS},
         ),
         "strike frightens from ambush",
         _UNCOMMON_TIMING,
