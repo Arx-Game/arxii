@@ -1,11 +1,13 @@
-"""A typed ``quit`` reaches the web client as a close reason it reads as leaving.
+"""A session the server ends on purpose reaches the web client as a reason it knows.
 
 The client reconnects every close the server makes, since a close code alone
-never says who meant it. ``quit`` is the one close the player asked for, and
-the only thing that tells it apart on the wire is the reason Evennia's
-``CmdQuit`` hands to the disconnect. The client keeps those reasons in
-``SERVER_QUIT_CLOSE_REASONS``; these tests fail when the command stops giving
+never says who meant it. A typed ``quit`` and a staff ``boot`` or ``ban`` (#5679)
+are the closes somebody meant, and the only thing that tells them apart on the
+wire is the reason handed to the disconnect. The client keeps those reasons in
+``SERVER_QUIT_CLOSE_REASONS``; these tests fail when the server's reasons are not
 exactly that set, or when the Portal stops putting the reason on the frame.
+``integration_tests/test_ban_and_boot_journeys.py`` types ``boot`` and ``ban`` and
+reads each reason off the close frame.
 """
 
 from pathlib import Path
@@ -16,6 +18,7 @@ from django.test import SimpleTestCase
 from evennia.commands.default.account import CmdQuit
 from evennia.server.portal.webclient import CLOSE_NORMAL, WebSocketClient
 
+from server.conf.sessionhandler import BAN_REASON, BOOT_REASON
 from server.portal.secure_websocket import SecureWebSocketClient
 
 CLIENT_TYPES = Path(__file__).resolve().parents[3] / "frontend" / "src" / "hooks" / "types.ts"
@@ -60,8 +63,8 @@ class ClientQuitReasonExtractionTests(SimpleTestCase):
 
 
 class QuitCloseReasonParityTests(SimpleTestCase):
-    def test_the_client_names_every_reason_quit_gives(self) -> None:
-        server = {quit_reason([]), quit_reason(["all"])}
+    def test_the_client_names_every_reason_the_server_gives(self) -> None:
+        server = {quit_reason([]), quit_reason(["all"]), BOOT_REASON, BAN_REASON}
         client = client_quit_reasons(CLIENT_TYPES.read_text(encoding="utf-8"))
         self.assertEqual(client, server)
 

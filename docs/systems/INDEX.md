@@ -12787,6 +12787,9 @@ access, no deploy required.
   `mfa-secrets-key` required-content probe. See ADR-0266 (telnet block is a
   second opt-in) and ADR-0267 (dedicated encryption key), and registration.md's
   "Account settings" section for endpoints and runbooks.
+- **Bans and boot (#5679):** `evennia_extensions/ban_list.py:is_banned` is the one
+  check at web sign-in, on signed-in web requests, on the game websocket and on telnet;
+  `ServerSessionHandler.end_session` ends a session so that the web client stays out.
 - **Details:** [registration.md](registration.md)
 
 ---

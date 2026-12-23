@@ -525,6 +525,16 @@ function handlerFor(msgType: SocketMessageType): IncomingMessageHandler | undefi
         if (typeof kwargs?.body === 'string') toast(kwargs.body);
       };
 
+    // Why staff ended this session (#5679). The close that follows leaves the game
+    // screen, so the line waits in a toast until it is closed. An account with several
+    // characters in the world hears it once for each socket, hence the one id.
+    case WS_MESSAGE_TYPE.SESSION_ENDED:
+      return ({ kwargs }) => {
+        if (typeof kwargs?.message === 'string') {
+          toast.error(kwargs.message, { id: 'session-ended', duration: Infinity });
+        }
+      };
+
     // The REST view owns the estate settlement surface; nothing to do here (#3933).
     case WS_MESSAGE_TYPE.ESTATE_SETTLEMENT_OPENED:
       return () => undefined;
@@ -908,10 +918,11 @@ export function useGameSocket() {
         if (sockets[character] !== socket) return;
         clearEntryRecovery(character);
         const wasLocalClose = localCloseIntent.has(socket);
-        // A typed `quit` is the player leaving too, but the server is the one
-        // that closes the socket for it, so nothing marked it locally. The
-        // close reason is how the server says so; without reading it the
-        // backoff below reconnected a second later and the quit did nothing.
+        // A typed `quit` is the player leaving too, and staff can end a session
+        // with `boot` or `ban` (#5679), but the server is the one that closes the
+        // socket for those, so nothing marked it locally. The close reason is how
+        // the server says so; without reading it the backoff below reconnected a
+        // second later and undid the quit or the boot.
         const wasServerQuit = !wasLocalClose && SERVER_QUIT_CLOSE_REASONS.has(event.reason);
         dispatch(setSessionConnectionStatus({ character, status: false }));
         finishGenerationResyncs(character, generation, dispatch);

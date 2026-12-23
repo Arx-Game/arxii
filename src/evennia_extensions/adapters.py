@@ -1,15 +1,18 @@
 """Custom django-allauth adapters for Arx II."""
 
-import ipaddress
 import json
 import logging
 
 from allauth.account.adapter import DefaultAccountAdapter
 from allauth.account.models import EmailAddress
+from allauth.core.exceptions import ImmediateHttpResponse
 from django.conf import settings
+from django.http import JsonResponse
 from evennia.utils.utils import class_from_module
 
+from evennia_extensions.ban_list import REFUSED_LINE, is_banned
 from evennia_extensions.models import PlayerData
+from server.portal.client_address import proxied_client_address
 from world.registration import services as registration_services
 from world.registration.models import get_registration_config
 
@@ -20,7 +23,10 @@ class ArxAccountAdapter(DefaultAccountAdapter):
     """Custom account adapter for Arx II that creates PlayerData on signup."""
 
     def pre_login(self, request, user, **kwargs):
-        """Discard allauth's signup email cache before evaluating login stages.
+        """Refuse a banned account, then discard allauth's signup email cache.
+
+        Every web sign-in passes here once its credentials are accepted (#5679). The
+        refusal is shaped as allauth's own errors are, so the sign-in page shows its line.
 
         Allauth caches signup EmailAddress objects on the user. Evennia's
         identity map keeps that user across requests, so a confirmation in
@@ -29,6 +35,11 @@ class ArxAccountAdapter(DefaultAccountAdapter):
         changes later in this session. Replacing it with a snapshot here would
         strand a newly added address until the next login.
         """
+        if is_banned(user.username, self.get_client_ip(request)):
+            refusal = {"message": REFUSED_LINE, "code": "sign_in_refused"}
+            raise ImmediateHttpResponse(
+                JsonResponse({"status": 403, "errors": [refusal]}, status=403)
+            )
         EmailAddress.objects.fill_cache_for_user(user, None)
         return super().pre_login(request, user, **kwargs)
 
@@ -96,22 +107,16 @@ class ArxAccountAdapter(DefaultAccountAdapter):
         return str(data.get("email") or ""), str(data.get("invite_token") or "")
 
     def get_client_ip(self, request) -> str:
-        """Prefer ``X-Real-IP`` (#3591): allauth's per-IP rate limits key on this.
+        """Prefer ``X-Real-IP`` (#3591): allauth's per-IP rate limits and address bans key on it.
 
         The parent reads the first ``X-Forwarded-For`` entry, which the client
-        controls. Caddy sets ``X-Real-IP`` from Cloudflare's ``CF-Connecting-IP``
-        (``infra/ansible/roles/caddy/templates/Caddyfile.j2``), which it cannot
-        forge. Dev and tests have no proxy, so the parent's behaviour stands. An
-        ``X-Real-IP`` that is not a valid IP address is ignored and the parent's
-        X-Forwarded-For/REMOTE_ADDR path runs instead.
+        controls. The proxy sets ``X-Real-IP``, which it cannot forge
+        (``server.portal.client_address``). Dev and tests have no proxy, so the
+        parent's behaviour stands. An ``X-Real-IP`` that is not a valid IP address is
+        ignored and the parent's X-Forwarded-For/REMOTE_ADDR path runs instead.
         """
-        real_ip = request.META.get("HTTP_X_REAL_IP", "").strip()
-        if real_ip:
-            try:
-                return str(ipaddress.ip_address(real_ip))
-            except ValueError:
-                pass
-        return super().get_client_ip(request)
+        real_ip = proxied_client_address(request.META.get("HTTP_X_REAL_IP"))
+        return real_ip or super().get_client_ip(request)
 
     def new_user(self, request):
         """Instantiate the configured Account typeclass, not the base ``AccountDB``.

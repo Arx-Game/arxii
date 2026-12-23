@@ -601,7 +601,7 @@ describe('useGameSocket disconnect (#3818 "Leave the world")', () => {
   });
 });
 
-describe('useGameSocket typed quit', () => {
+describe('useGameSocket sessions the server ends on purpose', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers();
@@ -617,10 +617,11 @@ describe('useGameSocket typed quit', () => {
     vi.unstubAllGlobals();
   });
 
-  // The server closes the socket for a typed `quit` with code 1000 and the
-  // command's own reason. The code alone is a remote close like any other
-  // (#4007 reconnects those); the reason is the server saying the player left.
-  it.each(['quit', 'quit/all'])(
+  // The server closes the socket for a typed `quit`, and for a staff `boot` or
+  // `ban` (#5679), with code 1000 and the command's own reason. The code alone is
+  // a remote close like any other (#4007 reconnects those); the reason is the
+  // server saying it meant to end the session.
+  it.each(['quit', 'quit/all', 'boot', 'ban'])(
     'a close the server gives the reason %s for leaves the world and never reconnects',
     async (reason) => {
       const { result } = renderHook(() => useGameSocket());
@@ -1255,6 +1256,16 @@ describe('useGameSocket control frames (#3933)', () => {
     await deliver(['character_died', [], { character: 'Aria', body: 'Aria has died.' }]);
 
     expect(mockToast).toHaveBeenCalledWith('Aria has died.');
+  });
+
+  // Regression for #5679: the game screen closes a moment after this line comes.
+  it('session_ended keeps its line up until it is closed, once for every socket', async () => {
+    await deliver(['session_ended', [], { message: 'Staff ended this session.' }]);
+
+    expect(mockToast.error).toHaveBeenCalledWith('Staff ended this session.', {
+      id: 'session-ended',
+      duration: Infinity,
+    });
   });
 
   it('webclient_options, oob and estate_settlement_opened add nothing and no diagnostic', async () => {

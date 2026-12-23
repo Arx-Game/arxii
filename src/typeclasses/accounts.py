@@ -34,6 +34,7 @@ from commands.utils import commands_frame
 from core.descriptors import ReverseOneToOneOrNone
 from core.wire_options import LifecycleEvent, TextFrameType
 from evennia_extensions.account_setup import heal_account_setup
+from evennia_extensions.ban_list import REFUSED_LINE, is_banned
 
 TELNET_BLOCKED_BY_2FA_MESSAGE = (
     "This account refuses telnet sign-in while two-factor authentication is on. "
@@ -113,6 +114,11 @@ class Account(DefaultAccount):
     """
 
     @classmethod
+    def is_banned(cls, **kwargs) -> bool:
+        """Evennia asks here before it checks a telnet password; the one ban check answers."""
+        return is_banned(kwargs.get("username", ""), kwargs.get("ip", ""))
+
+    @classmethod
     def authenticate(cls, username, password, ip="", **kwargs):
         """Telnet password sign-in, with the opt-in 2FA block (#3591, ADR-0266).
 
@@ -133,6 +139,9 @@ class Account(DefaultAccount):
 
         account, errors = super().authenticate(username, password, ip=ip, **kwargs)
         if account is None:
+            if cls.is_banned(username=username, ip=ip):
+                # Evennia's own line tells the player to email an address nobody publishes.
+                return None, [REFUSED_LINE]
             return account, errors
         player_data = account.player_data if isinstance(account, Account) else None
         blocked = player_data is not None and player_data.block_telnet_login_with_2fa
