@@ -5,11 +5,11 @@ at the party's level, since a spawn no longer takes the party's average (#5405),
 assert what a player's standoff would do.
 """
 
-from types import SimpleNamespace
 from unittest.mock import patch
 
 from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.classes.factories import CharacterClassLevelFactory
 from world.combat.constants import CauseKind, OpponentStatus, OpponentTier
 from world.combat.models import CombatEncounter, CombatParticipant
@@ -172,7 +172,7 @@ class IntimidationTests(SpawnedPredationBase):
         self.assertTrue(cause_fires(group, self.config))
         approach = StandoffApproachFactory(damages_morale=True)
         crit = CheckOutcomeFactory(name="Spawned crit", success_level=2)
-        roll = SimpleNamespace(success_level=2, outcome=crit, chart=None)
+        roll = make_check_result(2, outcome=crit)
         participant = CombatParticipant.objects.get(encounter=encounter, character_sheet=self.sheet)
         with patch(CHECK, return_value=roll):
             result = standoff_press(participant, group, approach)

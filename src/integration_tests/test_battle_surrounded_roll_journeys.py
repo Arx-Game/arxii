@@ -26,7 +26,7 @@ from world.battles.services import (
     declare_battle_action,
     enlist_participant,
 )
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import force_check_outcome, make_check_result
 from world.conditions.services import get_active_conditions
 from world.magic.factories import CharacterAnimaFactory, CharacterTechniqueFactory, TechniqueFactory
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
@@ -76,7 +76,7 @@ class AnIsolatedFighterRollsToBeSurrounded(JourneyCase):
             patch("world.battles.resolution.resolve_battle_technique") as strike,
             force_check_outcome(success),
         ):
-            strike.return_value.success_level = -10
+            strike.return_value = make_check_result(-10)
             resolve_battle_round(battle_round=self.battle_round)
 
         for onlooker in (self.mira, self.wren):

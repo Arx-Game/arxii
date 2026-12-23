@@ -10,6 +10,7 @@ from actions.definitions.sanctum import SanctumInstallAction
 from commands.sanctum import CmdSanctum
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.items.factories import ItemInstanceFactory
 from world.items.models import ItemInstance
 from world.locations.constants import HolderType, LocationParentType
@@ -27,18 +28,6 @@ from world.magic.seeds_sanctum import (
 )
 from world.magic.seeds_touchstone_content import ensure_touchstone_content
 from world.room_features.seeds import ensure_sanctum_kind
-from world.traits.factories import CheckOutcomeFactory
-
-
-def _mock_check_success() -> object:
-    """Return a fake CheckResult wrapping a real SUCCESS-tier CheckOutcome row.
-
-    The outcome must be a real DB row (not a duck-typed stand-in) — since #1207,
-    ``perform_sanctification`` reads ``roll.check_result.outcome.name`` for its
-    ``SanctificationResult.tier``.
-    """
-    outcome = CheckOutcomeFactory(name="TouchstoneE2E_Success", success_level=1)
-    return type("CheckResult", (), {"outcome": outcome})()
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
@@ -65,7 +54,7 @@ class SanctificationTouchstoneJourneyTests(TestCase):
 
         self._check_patcher = patch("world.checks.services.perform_check")
         mock_check = self._check_patcher.start()
-        mock_check.return_value = _mock_check_success()
+        mock_check.return_value = make_check_result(1)
 
         self.sheet = CharacterSheetFactory()
         self.character = self.sheet.character
@@ -164,7 +153,7 @@ class SanctumInstallTelnetComponentsE2ETests(TestCase):
 
         self._check_patcher = patch("world.checks.services.perform_check")
         mock_check = self._check_patcher.start()
-        mock_check.return_value = _mock_check_success()
+        mock_check.return_value = make_check_result(1)
 
         self.sheet = CharacterSheetFactory()
         self.character = self.sheet.character

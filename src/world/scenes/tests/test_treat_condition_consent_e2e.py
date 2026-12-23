@@ -24,6 +24,7 @@ from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory, CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.conditions.constants import TARGET_EFFECT_CONDITION, TreatmentTargetKind
 from world.conditions.factories import (
     ConditionInstanceFactory,
@@ -39,24 +40,6 @@ from world.roster.factories import (
 from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.action_models import SceneActionRequest
 from world.scenes.factories import SceneFactory
-from world.traits.factories import CheckOutcomeFactory
-
-
-def _make_check_result(success_level: int):
-    """Build a mock CheckResult with a real CheckOutcome row.
-
-    Copied from ``test_treatment_aftermath.py`` / ``test_treatment_mage_scar.py``:
-    pins only the non-deterministic ``perform_check`` outcome while leaving
-    every other gate + the reduction REAL.
-    """
-    outcome = CheckOutcomeFactory(
-        name=f"Outcome_sl_{success_level}_{id(object())}",
-        success_level=success_level,
-    )
-    result = MagicMock()
-    result.outcome = outcome
-    result.success_level = success_level
-    return result
 
 
 def _give_account_character(account, character) -> None:
@@ -139,7 +122,7 @@ class TreatConditionWebConsentE2ETests(TestCase):
         )
         check_patch = patch(
             "world.checks.services.perform_check",
-            return_value=_make_check_result(success_level=1),
+            return_value=make_check_result(1),
         )
         scene_patch.start()
         engagement_patch.start()

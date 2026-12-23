@@ -7,6 +7,7 @@ from django.test import TestCase
 
 from evennia_extensions.factories import RoomProfileFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.conditions.constants import ControlLossFiresOn
 from world.conditions.factories import (
     ConditionInstanceFactory,
@@ -129,7 +130,7 @@ class MoonReconcileTest(TestCase):
             self._level(1),
             patch(
                 "world.checks.services.perform_check_with_modifiers",
-                return_value=MagicMock(outcome=None),
+                return_value=make_check_result(0).with_outcome(None),
             ) as check,
         ):
             reconcile_moon_pull(self.character)
@@ -152,7 +153,7 @@ class MoonReconcileTest(TestCase):
             patch("world.conditions.control_loss._is_impaired", return_value=True),
             patch(
                 "world.checks.services.perform_check_with_modifiers",
-                return_value=MagicMock(outcome=None),
+                return_value=make_check_result(0).with_outcome(None),
             ) as check,
         ):
             reconcile_moon_pull(self.character)

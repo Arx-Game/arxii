@@ -1,6 +1,5 @@
 """Reaction lines (banding, precedence, substitution) and the critical terms upgrade."""
 
-from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
@@ -8,6 +7,7 @@ from django.test import TestCase
 
 from actions.constants import ActionBackend
 from actions.types import ActionRef
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import CauseKind
 from world.combat.factories import CombatOpponentFactory, CreatureTemplateFactory
 from world.conditions.models import ConditionInstance
@@ -192,9 +192,7 @@ class RoomLineTests(StandoffJourneyBase):
             patch(ANNOUNCE) as broadcast,
             patch(
                 CHECK,
-                return_value=SimpleNamespace(
-                    success_level=1, outcome=self.success_tier, chart=None
-                ),
+                return_value=make_check_result(1, outcome=self.success_tier),
             ),
         ):
             self._do("standoff_press", group_id=self.group.pk, approach_id=self.approach.pk)
@@ -285,9 +283,7 @@ class RoomLineTests(StandoffJourneyBase):
             patch(ANNOUNCE) as broadcast,
             patch(
                 CHECK,
-                return_value=SimpleNamespace(
-                    success_level=1, outcome=self.success_tier, chart=None
-                ),
+                return_value=make_check_result(1, outcome=self.success_tier),
             ),
         ):
             self._do("standoff_press", group_id=self.group.pk, approach_id=self.approach.pk)

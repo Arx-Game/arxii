@@ -5,12 +5,13 @@ is intentionally not tested here — it belongs to Phase 7 once
 reduce_pending_alteration_tier lands.
 """
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import TestCase, tag
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.conditions.constants import TreatmentTargetKind
 from world.conditions.exceptions import (
     HelperEngagedForTreatment,
@@ -41,18 +42,6 @@ from world.mechanics.factories import CharacterEngagementFactory
 from world.relationships.factories import CharacterRelationshipFactory
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.traits.factories import CheckOutcomeFactory
-
-
-def _make_check_result(success_level: int):
-    """Build a mock CheckResult with a real CheckOutcome row."""
-    outcome = CheckOutcomeFactory(
-        name=f"Outcome_sl_{success_level}_{id(object())}",
-        success_level=success_level,
-    )
-    result = MagicMock()
-    result.outcome = outcome
-    result.success_level = success_level
-    return result
 
 
 def _make_treatment(  # noqa: PLR0913
@@ -454,7 +443,7 @@ class TreatmentEngagementGateTests(TestCase):
         helper and target are engaged, but with skip_engagement_gate=True the
         treatment fires instead of raising.
         """
-        mock_perform_check.return_value = _make_check_result(success_level=2)
+        mock_perform_check.return_value = make_check_result(2)
         CharacterEngagementFactory(character=self.helper_sheet)
         CharacterEngagementFactory(character=self.target_sheet)
 
@@ -480,7 +469,7 @@ class TreatmentDuplicateGateTests(TestCase):
     @patch("world.checks.services.perform_check")
     def test_already_treated_this_scene_raises(self, mock_perform_check):
         """Second call with same combo → TreatmentAlreadyAttempted."""
-        mock_perform_check.return_value = _make_check_result(success_level=1)
+        mock_perform_check.return_value = make_check_result(1)
 
         helper_sheet = CharacterSheetFactory()
         target_sheet = CharacterSheetFactory()
@@ -555,7 +544,7 @@ class TreatmentDuplicateGateTests(TestCase):
             ),
             self.assertRaises(IntegrityError),
         ):
-            mock_check.return_value = _make_check_result(success_level=1)
+            mock_check.return_value = make_check_result(1)
             perform_treatment(
                 helper_sheet=helper_sheet,
                 target_sheet=target_sheet,
@@ -634,7 +623,7 @@ class TreatmentResonanceGateTests(TestCase):
     @patch("world.checks.services.perform_check")
     def test_resonance_debited_from_matching_row(self, mock_perform_check):
         """Successful call debits resonance from the helper's CharacterResonance row."""
-        mock_perform_check.return_value = _make_check_result(success_level=1)
+        mock_perform_check.return_value = make_check_result(1)
 
         treatment = self._make_resonance_treatment(cost=3)
         res_row = CharacterResonanceFactory(
@@ -695,7 +684,7 @@ class TreatmentAnimaOverspendTests(TestCase):
 
         A healer with less anima than the treatment costs was refused.
         """
-        mock_check.return_value = _make_check_result(success_level=1)
+        mock_check.return_value = make_check_result(1)
         anima = CharacterAnimaFactory(character=self.helper_sheet, current=2, maximum=10)
         target_effect = ConditionInstanceFactory(
             target=self.target_sheet.character, condition=self.aftermath_cond, severity=10
@@ -756,7 +745,7 @@ class TreatmentSuccessPathTests(TestCase):
 
     @patch("world.checks.services.perform_check")
     def test_success_reduces_aftermath_by_reduction_on_success(self, mock_check):
-        mock_check.return_value = _make_check_result(success_level=1)
+        mock_check.return_value = make_check_result(1)
         helper_sheet, target_sheet, scene, treatment, target_effect = self._setup()
 
         result = perform_treatment(
@@ -774,7 +763,7 @@ class TreatmentSuccessPathTests(TestCase):
 
     @patch("world.checks.services.perform_check")
     def test_partial_reduces_aftermath_by_reduction_on_partial(self, mock_check):
-        mock_check.return_value = _make_check_result(success_level=0)
+        mock_check.return_value = make_check_result(0)
         helper_sheet, target_sheet, scene, treatment, target_effect = self._setup()
 
         result = perform_treatment(
@@ -790,7 +779,7 @@ class TreatmentSuccessPathTests(TestCase):
 
     @patch("world.checks.services.perform_check")
     def test_crit_reduces_aftermath_by_reduction_on_crit_and_may_resolve(self, mock_check):
-        mock_check.return_value = _make_check_result(success_level=2)
+        mock_check.return_value = make_check_result(2)
         helper_sheet, target_sheet, scene, treatment, target_effect = self._setup()
         # Set severity == reduction_on_crit so crit resolves it
         target_effect.severity = 5
@@ -812,7 +801,7 @@ class TreatmentSuccessPathTests(TestCase):
 
     @patch("world.checks.services.perform_check")
     def test_failure_no_reduction_helper_gains_backlash_soulfray(self, mock_check):
-        mock_check.return_value = _make_check_result(success_level=-1)
+        mock_check.return_value = make_check_result(-1)
         soulfray = ConditionTemplateFactory(name=f"Soulfray_backlash_{id(object())}")
         aftermath_cond = ConditionTemplateFactory(
             name=f"SoulAche_backlash_{id(object())}",
@@ -872,9 +861,7 @@ class TreatmentPersistenceTests(TestCase):
     @patch("world.checks.services.perform_check")
     def test_treatment_attempt_persisted_with_accurate_fields(self, mock_check):
         outcome_row = CheckOutcomeFactory(name="SuccessForPersist", success_level=1)
-        mock_result = MagicMock()
-        mock_result.outcome = outcome_row
-        mock_result.success_level = 1
+        mock_result = make_check_result(1, outcome=outcome_row)
         mock_check.return_value = mock_result
 
         helper_sheet = CharacterSheetFactory()

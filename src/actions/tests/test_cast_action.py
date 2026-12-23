@@ -20,7 +20,7 @@ from evennia.utils.idmapper import models as idmapper_models
 from actions.definitions.cast import CastTechniqueAction
 from actions.factories import ActionTemplateFactory
 from commands.pending_actions import peek_pending, pop_pending
-from world.checks.test_helpers import recordable_check_double
+from world.checks.test_helpers import make_check_result
 from world.magic.factories import BinaryEffectTypeFactory, CharacterAnimaFactory, TechniqueFactory
 from world.scenes.factories import PersonaFactory, SceneFactory
 from world.scenes.tests.cast_test_helpers import grant_technique
@@ -65,11 +65,7 @@ class CastTechniqueActionTests(TestCase):
 
         self._check_patcher = patch(
             "actions.services.perform_check",
-            return_value=recordable_check_double(
-                success_level=2,
-                outcome=None,
-                outcome_name="Success",
-            ),
+            return_value=make_check_result(2),
         )
         self._check_patcher.start()
         self._accrue_patcher = patch("world.scenes.action_services.accrue")
@@ -431,11 +427,7 @@ class CastTechniqueActionPullTests(TestCase):
 
         self._check_patcher = patch(
             "actions.services.perform_check",
-            return_value=recordable_check_double(
-                success_level=2,
-                outcome=None,
-                outcome_name="Success",
-            ),
+            return_value=make_check_result(2),
         )
         self._check_patcher.start()
         self._accrue_patcher = patch("world.scenes.action_services.accrue")

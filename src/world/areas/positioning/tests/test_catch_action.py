@@ -43,9 +43,7 @@ from world.areas.positioning.plummet import (
 )
 from world.areas.positioning.plummet_content import ensure_fall_content
 from world.areas.positioning.services import force_move_to_position, position_of
-from world.checks.factories import CheckTypeFactory
-from world.checks.test_helpers import SeededLevelLadderMixin
-from world.checks.types import CheckResult
+from world.checks.test_helpers import SeededLevelLadderMixin, make_check_result
 from world.conditions.models import CapabilityType
 from world.conditions.services import apply_condition, get_active_conditions
 from world.mechanics.constants import ResolutionType
@@ -142,17 +140,7 @@ class CatchActionTests(SeededLevelLadderMixin, TestCase):
         outcome = CheckOutcomeFactory(
             name=f"Outcome_{success_level}_{resolution_type}", success_level=success_level
         )
-        check_result = CheckResult(
-            check_type=None,
-            outcome=outcome,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
-        )
+        check_result = make_check_result(outcome.success_level, outcome=outcome)
         return ChallengeResolutionResult(
             challenge_instance_id=0,
             challenge_name="Catch the Faller",
@@ -241,17 +229,7 @@ class CatchActionTests(SeededLevelLadderMixin, TestCase):
     @patch("world.mechanics.challenge_resolution.perform_check")
     def test_dispatch_catch_success_ends_plummet(self, mock_check) -> None:
         success = CheckOutcomeFactory(name="DispatchSuccess", success_level=2)
-        mock_check.return_value = CheckResult(
-            check_type=CheckTypeFactory(),
-            outcome=success,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
-        )
+        mock_check.return_value = make_check_result(success.success_level, outcome=success)
         self._start_plummet()
 
         dispatch_catch(self.catcher, self.faller, approach=TELEKINESIS_CAPABILITY_NAME)
@@ -266,17 +244,7 @@ class CatchActionTests(SeededLevelLadderMixin, TestCase):
     @patch("world.mechanics.challenge_resolution.perform_check")
     def test_dispatch_catch_failure_lets_plummet_continue(self, mock_check) -> None:
         failure = CheckOutcomeFactory(name="DispatchFailure", success_level=-2)
-        mock_check.return_value = CheckResult(
-            check_type=CheckTypeFactory(),
-            outcome=failure,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
-        )
+        mock_check.return_value = make_check_result(failure.success_level, outcome=failure)
         self._start_plummet()
 
         dispatch_catch(self.catcher, self.faller, approach=TELEKINESIS_CAPABILITY_NAME)

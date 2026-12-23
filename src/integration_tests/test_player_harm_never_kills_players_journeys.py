@@ -47,7 +47,7 @@ from world.battles.services import (
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import EffectTarget, EffectType, PositionDestination
 from world.checks.factories import ConsequenceEffectFactory, ConsequenceFactory
-from world.checks.test_helpers import force_every_check_outcome
+from world.checks.test_helpers import force_every_check_outcome, make_check_result
 from world.combat.interpose_content import ensure_interpose_content
 from world.conditions.constants import DurationType
 from world.conditions.factories import (
@@ -672,7 +672,7 @@ class HarmFromALostBattleAction(_HarmsMixin, JourneyCase):
             patch("world.battles.resolution.resolve_battle_technique") as strike,
             self.every_roll_fails(),
         ):
-            strike.return_value.success_level = -BLOW
+            strike.return_value = make_check_result(-BLOW)
             resolve_battle_round(battle_round=battle_round)
 
         self.assertEqual(self.bleeding_out_source(hobb), ysmay.pk)

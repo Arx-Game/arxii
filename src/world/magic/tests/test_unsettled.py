@@ -11,7 +11,7 @@ from evennia.utils.test_resources import EvenniaTestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
-from world.checks.test_helpers import SeededLevelLadderMixin
+from world.checks.test_helpers import SeededLevelLadderMixin, make_check_result
 from world.conditions.factories import ConditionTemplateFactory
 from world.magic.constants import GainSource
 from world.magic.factories import (
@@ -221,7 +221,7 @@ class FocusCheckTests(SeededLevelLadderMixin, _UnsettledCase):
         with (
             patch(
                 "world.checks.services.perform_check_with_modifiers",
-                return_value=Mock(success_level=1),
+                return_value=make_check_result(1),
             ) as roll,
             patch.object(self.character, "msg") as msg,
         ):

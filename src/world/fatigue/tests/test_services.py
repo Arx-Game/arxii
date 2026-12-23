@@ -1,6 +1,6 @@
 """Tests for fatigue service functions."""
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import TestCase
 
@@ -8,7 +8,7 @@ from world.action_points.models import ActionPointPool
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import ModifierLane
 from world.checks.modifier_models import ModifierLevelBaseline
-from world.checks.test_helpers import SeededLevelLadderMixin
+from world.checks.test_helpers import SeededLevelLadderMixin, make_check_result
 from world.combat.factories import StrainConfigFactory
 from world.fatigue.constants import (
     MIN_FATIGUE_COST,
@@ -647,7 +647,7 @@ class AttemptEnduranceCheckTests(SeededLevelLadderMixin, TestCase):
     def test_endurance_pass_when_check_succeeds(self, mock_perform_check):
         """Endurance check passes when perform_check returns positive success_level."""
         self._setup_character(stamina_internal=30, willpower_internal=20, fatigue=29)
-        mock_perform_check.return_value = MagicMock(success_level=1)
+        mock_perform_check.return_value = make_check_result(1)
         result = attempt_endurance_check(self.sheet, ActionCategory.PHYSICAL)
         assert result is True
         mock_perform_check.assert_called_once()
@@ -656,7 +656,7 @@ class AttemptEnduranceCheckTests(SeededLevelLadderMixin, TestCase):
     def test_endurance_fail_when_check_fails(self, mock_perform_check):
         """Endurance check fails when perform_check returns zero success_level."""
         self._setup_character(stamina_internal=10, willpower_internal=10, fatigue=11)
-        mock_perform_check.return_value = MagicMock(success_level=0)
+        mock_perform_check.return_value = make_check_result(0)
         result = attempt_endurance_check(self.sheet, ActionCategory.PHYSICAL)
         assert result is False
 
@@ -664,7 +664,7 @@ class AttemptEnduranceCheckTests(SeededLevelLadderMixin, TestCase):
     def test_endurance_fail_when_negative_success(self, mock_perform_check):
         """Endurance check fails when perform_check returns negative success_level."""
         self._setup_character(stamina_internal=50, willpower_internal=50, fatigue=0)
-        mock_perform_check.return_value = MagicMock(success_level=-1)
+        mock_perform_check.return_value = make_check_result(-1)
         result = attempt_endurance_check(self.sheet, ActionCategory.PHYSICAL)
         assert result is False
 
@@ -675,7 +675,7 @@ class AttemptEnduranceCheckTests(SeededLevelLadderMixin, TestCase):
         # Normal at level 1 is 0 points. 119 percent past 81, 4 tenths of an 8-point level
         # each = 380.8, so 381.
         self._setup_character(stamina_internal=10, willpower_internal=10, fatigue=26)
-        mock_perform_check.return_value = MagicMock(success_level=1)
+        mock_perform_check.return_value = make_check_result(1)
         attempt_endurance_check(self.sheet, ActionCategory.PHYSICAL)
         call_kwargs = mock_perform_check.call_args[1]
         assert call_kwargs["target_difficulty"] == 381
@@ -706,7 +706,7 @@ class AttemptPowerThroughTests(TestCase):
         # Capacity = 3*10 + 5*3 = 45. fatigue=46 -> over_ratio = 1/45 = 0.022
         # strain_damage = max(1, int(0.022*10)) = max(1, 0) = 1
         self._setup_character(stamina_internal=30, willpower_internal=50, fatigue=46)
-        mock_perform_check.return_value = MagicMock(success_level=1)
+        mock_perform_check.return_value = make_check_result(1)
         succeeded, strain_damage = attempt_power_through(self.sheet, ActionCategory.PHYSICAL)
         assert succeeded is True
         assert strain_damage == 1
@@ -715,7 +715,7 @@ class AttemptPowerThroughTests(TestCase):
     def test_power_through_fail_when_check_fails(self, mock_perform_check):
         """Power through fails when perform_check returns zero success_level."""
         self._setup_character(stamina_internal=50, willpower_internal=50, fatigue=70)
-        mock_perform_check.return_value = MagicMock(success_level=0)
+        mock_perform_check.return_value = make_check_result(0)
         succeeded, _strain_damage = attempt_power_through(self.sheet, ActionCategory.PHYSICAL)
         assert succeeded is False
 
@@ -723,7 +723,7 @@ class AttemptPowerThroughTests(TestCase):
     def test_power_through_pass_when_high_success(self, mock_perform_check):
         """Power through succeeds with high success_level."""
         self._setup_character(stamina_internal=10, willpower_internal=10, fatigue=50)
-        mock_perform_check.return_value = MagicMock(success_level=3)
+        mock_perform_check.return_value = make_check_result(3)
         succeeded, _strain_damage = attempt_power_through(self.sheet, ActionCategory.PHYSICAL)
         assert succeeded is True
 
@@ -733,7 +733,7 @@ class AttemptPowerThroughTests(TestCase):
         # Capacity = 1*10 + 1*3 = 13. fatigue=26 -> over_ratio = 13/13 = 1.0
         # strain_damage = max(1, int(1.0 * 10)) = 10
         self._setup_character(stamina_internal=10, willpower_internal=10, fatigue=26)
-        mock_perform_check.return_value = MagicMock(success_level=1)
+        mock_perform_check.return_value = make_check_result(1)
         _succeeded, strain_damage = attempt_power_through(self.sheet, ActionCategory.PHYSICAL)
         assert strain_damage == 10
 

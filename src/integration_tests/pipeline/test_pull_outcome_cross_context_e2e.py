@@ -33,6 +33,7 @@ from evennia.utils.idmapper import models as idmapper_models
 from commands.combat import CmdClashCommit, CmdDeclareTechnique
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import (
     ActionCategory,
     ClashStatus,
@@ -190,11 +191,7 @@ class NoncombatCastPullChangesCheckModifierE2ETests(TestCase):
         # Patch perform_check, accrue, anti-spam (same pattern as noncombat_cast_telnet_e2e).
         self._check_patcher = patch("actions.services.perform_check")
         self._mock_check = self._check_patcher.start()
-        self._mock_check.return_value = MagicMock(
-            success_level=2,
-            outcome=success_outcome,
-            outcome_name="Success",
-        )
+        self._mock_check.return_value = make_check_result(2, outcome=success_outcome)
         self._accrue_patcher = patch("world.scenes.action_services.accrue")
         self._accrue_patcher.start()
         self._antispam_patcher = patch(

@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import TestCase, tag
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.conditions.factories import (
     ConditionCheckModifierFactory,
     ConditionInstanceFactory,
@@ -39,7 +40,9 @@ class SoulfrayStagePenaltyCountedOnceTests(TestCase):
             target=sheet.character, condition=template, current_stage=stage, severity=1
         )
 
-        with patch("world.checks.services.perform_check", return_value=MagicMock()) as roll:
+        with patch(
+            "world.checks.services.perform_check", return_value=make_check_result(1)
+        ) as roll:
             _stage_resilience_check(
                 character=sheet.character,
                 soulfray_config=config,

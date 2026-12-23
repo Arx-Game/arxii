@@ -1,10 +1,11 @@
 """mirrored_outcome: a resisting PC's outcome read from the acting NPC's side (#4418)."""
 
+from dataclasses import replace
+
 from django.test import TestCase
 
-from world.checks.factories import CheckTypeFactory
 from world.checks.services import mirrored_outcome
-from world.checks.types import CheckResult
+from world.checks.test_helpers import make_check_result
 from world.traits.factories import CheckOutcomeFactory
 
 
@@ -17,17 +18,9 @@ class MirroredOutcomeTests(TestCase):
         }
 
     def test_mirrored_result_preserves_roll_and_original(self) -> None:
-        result = CheckResult(
-            check_type=CheckTypeFactory(),
-            outcome=self.outcomes[2],
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
+        result = replace(
+            make_check_result(2, outcome=self.outcomes[2], total_points=25, effective_roll=73),
             rank_difference=3,
-            trait_points=21,
-            aspect_bonus=4,
-            total_points=25,
-            effective_roll=73,
         )
         mirrored = result.with_outcome(mirrored_outcome(result.outcome))
         self.assertIsNot(mirrored, result)

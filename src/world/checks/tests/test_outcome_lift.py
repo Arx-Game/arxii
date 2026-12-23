@@ -213,7 +213,7 @@ class ActionResolutionLift(TestCase):
         context = MagicMock(spec=ResolutionContext)
         context.challenge_instance = None
         with patch("actions.services.perform_check") as roll:
-            roll.return_value = MagicMock(outcome=None, check_type=self.check_type)
+            roll.return_value = make_check_result(0, check_type=self.check_type).with_outcome(None)
             pending = start_action_resolution(character, self.template, 10, context, **kwargs)
         return pending, roll.call_args.kwargs
 

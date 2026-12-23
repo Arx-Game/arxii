@@ -38,7 +38,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import timedelta
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import override_settings
 from django.utils import timezone
@@ -147,12 +147,12 @@ STUMBLE = 5  # the partial pass's authored strike, below the interpose threshold
 CHALLENGE_PERFORM_CHECK = "world.mechanics.challenge_resolution.perform_check"
 
 
-def _full_strength(*args: object, **kwargs: object) -> MagicMock:
+def _full_strength(*args: object, **kwargs: object) -> CheckResult:
     """A defence roll at success level 0, which takes the blow at full strength."""
     return make_check_result(0)
 
 
-def _clean_hit(*args: object, **kwargs: object) -> MagicMock:
+def _clean_hit(*args: object, **kwargs: object) -> CheckResult:
     """An offence roll at success level 2, which lands a PC's strike."""
     return make_check_result(2)
 
@@ -581,17 +581,7 @@ class AnAcrobatGetsPast(_TheCauseway):
 
     def roll(self, outcome):
         def forced(_character, check_type, *_args: object, **_kwargs: object) -> CheckResult:
-            return CheckResult(
-                check_type=check_type,
-                outcome=outcome,
-                chart=None,
-                roller_rank=None,
-                target_rank=None,
-                rank_difference=0,
-                trait_points=0,
-                aspect_bonus=0,
-                total_points=0,
-            )
+            return make_check_result(outcome.success_level, outcome=outcome, check_type=check_type)
 
         return patch(CHALLENGE_PERFORM_CHECK, side_effect=forced)
 

@@ -46,7 +46,7 @@ from world.battles.services import (
 )
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import EffectTarget, EffectType
-from world.checks.test_helpers import force_every_check_outcome
+from world.checks.test_helpers import force_every_check_outcome, make_check_result
 from world.combat.factories import (
     CombatEncounterFactory,
     CombatOpponentFactory,
@@ -529,7 +529,7 @@ class ALostBattleActionWithNobodyAcrossTheField(_AnyDamageCase):
             patch("world.battles.resolution.resolve_battle_technique") as strike,
             every_roll_fails(),
         ):
-            strike.return_value.success_level = -BLOW
+            strike.return_value = make_check_result(-BLOW)
             resolve_battle_round(battle_round=battle_round)
 
         self.assert_bleeding_out_kills_her()

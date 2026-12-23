@@ -7,8 +7,6 @@ False when the caller doesn't pass it. The last verifies the deferred hooks fire
 never waits for its target (#5347), so only a hostile one reaches the accept.
 """
 
-from unittest.mock import MagicMock
-
 from django.test import override_settings
 
 from actions.factories import ActionTemplateFactory
@@ -30,14 +28,6 @@ from world.scenes.tests.cast_test_helpers import (
     grant_technique,
     make_hostile_castable_technique,
 )
-
-
-def _make_check_mock(success_level: int) -> MagicMock:
-    return MagicMock(
-        success_level=success_level,
-        outcome=None,
-        outcome_name="Success" if success_level > 0 else "Failure",
-    )
 
 
 class TestEntranceCastThreading(CastScenarioMixin):

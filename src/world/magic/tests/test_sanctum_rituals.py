@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from unittest.mock import MagicMock
 
 from django.test import TestCase, override_settings
 
 from evennia_extensions.factories import RoomProfileFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.locations.constants import HolderType, KeyType, LocationParentType
 from world.locations.factories import LocationOwnershipFactory
 from world.locations.models import LocationValueModifier
@@ -66,25 +66,6 @@ from world.room_features.factories import (
     RoomFeatureKindFactory,
 )
 from world.scenes.factories import PersonaFactory
-from world.traits.factories import CheckOutcomeFactory
-
-
-def _mock_check_result(success_level: int) -> MagicMock:
-    """Build a mock CheckResult wrapping a real CheckOutcome row.
-
-    The outcome must be a real DB row (not a duck-typed stand-in) because
-    ``perform_homecoming_ritual``/``perform_purging_ritual`` now resolve their
-    tier-scalar via ``SanctumHomecomingGainAward``/``SanctumPurgingRetentionAward
-    .objects.get(outcome_tier=roll.check_result.outcome)`` — a real FK lookup.
-    """
-    outcome = CheckOutcomeFactory(
-        name=f"Outcome_sl_{success_level}_{id(object())}",
-        success_level=success_level,
-    )
-    result = MagicMock()
-    result.outcome = outcome
-    result.success_level = success_level
-    return result
 
 
 def _grant_sanctum_unlock(character_sheet) -> None:
@@ -193,7 +174,7 @@ class HomecomingRitualTests(TestCase):
         ensure_magic_check_content()
         self._check_patcher = patch("world.checks.services.perform_check")
         mock_check = self._check_patcher.start()
-        mock_check.return_value = _mock_check_result(success_level=1)  # SUCCESS × 1.0
+        mock_check.return_value = make_check_result(1)  # SUCCESS × 1.0
         SanctumHomecomingGainAward.objects.create(
             outcome_tier=mock_check.return_value.outcome, gain_multiplier=Decimal("1.00")
         )
@@ -265,7 +246,7 @@ class PurgingRitualTests(TestCase):
         ensure_magic_check_content()
         self._check_patcher = patch("world.checks.services.perform_check")
         mock_check = self._check_patcher.start()
-        mock_check.return_value = _mock_check_result(success_level=1)  # SUCCESS: modifier = 0.0
+        mock_check.return_value = make_check_result(1)  # SUCCESS: modifier = 0.0
         SanctumPurgingRetentionAward.objects.create(
             outcome_tier=mock_check.return_value.outcome, retention_modifier=Decimal("0.000")
         )
@@ -570,7 +551,7 @@ class HomecomingGradedCheckTests(TestCase):
         sanctum, owner, _resonance = _setup_graded_homecoming(balance=1000)
 
         with patch("world.checks.services.perform_check") as mock_check:
-            mock_check.return_value = _mock_check_result(success_level=3)  # CRIT
+            mock_check.return_value = make_check_result(3)  # CRIT
             award = SanctumHomecomingGainAward.objects.create(
                 outcome_tier=mock_check.return_value.outcome, gain_multiplier=Decimal("1.25")
             )
@@ -589,7 +570,7 @@ class HomecomingGradedCheckTests(TestCase):
         sanctum, owner, resonance = _setup_graded_homecoming(balance=1000)
 
         with patch("world.checks.services.perform_check") as mock_check:
-            mock_check.return_value = _mock_check_result(success_level=-3)  # BOTCH
+            mock_check.return_value = make_check_result(-3)  # BOTCH
             award = SanctumHomecomingGainAward.objects.create(
                 outcome_tier=mock_check.return_value.outcome, gain_multiplier=Decimal("0.25")
             )
@@ -610,7 +591,7 @@ class HomecomingGradedCheckTests(TestCase):
         sanctum, owner, _resonance = _setup_graded_homecoming(balance=1000)
 
         with patch("world.checks.services.perform_check") as mock_check:
-            mock_check.return_value = _mock_check_result(success_level=1)  # SUCCESS
+            mock_check.return_value = make_check_result(1)  # SUCCESS
             SanctumHomecomingGainAward.objects.create(
                 outcome_tier=mock_check.return_value.outcome, gain_multiplier=Decimal("1.00")
             )
@@ -646,7 +627,7 @@ class PurgingGradedCheckTests(TestCase):
         sanctum, owner, _old_resonance, new_resonance = _setup_graded_purging(balance=500)
 
         with patch("world.checks.services.perform_check") as mock_check:
-            mock_check.return_value = _mock_check_result(success_level=-3)  # BOTCH
+            mock_check.return_value = make_check_result(-3)  # BOTCH
             SanctumPurgingRetentionAward.objects.create(
                 outcome_tier=mock_check.return_value.outcome, retention_modifier=Decimal("-0.300")
             )
@@ -666,7 +647,7 @@ class PurgingGradedCheckTests(TestCase):
         sanctum, owner, _old_resonance, new_resonance = _setup_graded_purging(balance=500)
 
         with patch("world.checks.services.perform_check") as mock_check:
-            mock_check.return_value = _mock_check_result(success_level=3)  # CRIT
+            mock_check.return_value = make_check_result(3)  # CRIT
             SanctumPurgingRetentionAward.objects.create(
                 outcome_tier=mock_check.return_value.outcome, retention_modifier=Decimal("0.250")
             )
@@ -684,7 +665,7 @@ class PurgingGradedCheckTests(TestCase):
         sanctum, owner, _old_resonance, new_resonance = _setup_graded_purging(balance=500)
 
         with patch("world.checks.services.perform_check") as mock_check:
-            mock_check.return_value = _mock_check_result(success_level=1)  # SUCCESS
+            mock_check.return_value = make_check_result(1)  # SUCCESS
             SanctumPurgingRetentionAward.objects.create(
                 outcome_tier=mock_check.return_value.outcome, retention_modifier=Decimal("0.000")
             )
@@ -707,7 +688,7 @@ class PurgingGradedCheckTests(TestCase):
         sanctum, owner, _old_resonance, new_resonance = _setup_graded_purging(balance=500)
 
         with patch("world.checks.services.perform_check") as mock_check:
-            mock_check.return_value = _mock_check_result(success_level=-3)  # BOTCH
+            mock_check.return_value = make_check_result(-3)  # BOTCH
             SanctumPurgingRetentionAward.objects.create(
                 outcome_tier=mock_check.return_value.outcome, retention_modifier=Decimal("-0.300")
             )
@@ -730,7 +711,7 @@ class PurgingGradedCheckTests(TestCase):
         sanctum, owner, _old_resonance, new_resonance = _setup_graded_purging(balance=500)
 
         with patch("world.checks.services.perform_check") as mock_check:
-            mock_check.return_value = _mock_check_result(success_level=3)  # CRIT
+            mock_check.return_value = make_check_result(3)  # CRIT
             SanctumPurgingRetentionAward.objects.create(
                 outcome_tier=mock_check.return_value.outcome, retention_modifier=Decimal("0.250")
             )

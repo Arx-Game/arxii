@@ -9,12 +9,13 @@ this change; defaults preserve their behavior).
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.conditions.constants import TreatmentTargetKind
 from world.conditions.exceptions import TreatmentAlreadyAttempted
 from world.conditions.factories import (
@@ -24,22 +25,9 @@ from world.conditions.factories import (
 )
 from world.conditions.services import perform_treatment
 from world.scenes.factories import SceneFactory
-from world.traits.factories import CheckOutcomeFactory
 from world.vitals.constants import WoundKind
 from world.vitals.factories import CharacterVitalsFactory
 from world.vitals.models import Wound
-
-
-def _make_check_result(success_level: int):
-    """Build a mock CheckResult with a real CheckOutcome row."""
-    outcome = CheckOutcomeFactory(
-        name=f"WoundOutcome_sl_{success_level}_{id(object())}",
-        success_level=success_level,
-    )
-    result = MagicMock()
-    result.outcome = outcome
-    result.success_level = success_level
-    return result
 
 
 class WoundTreatmentMendTests(TestCase):
@@ -84,7 +72,7 @@ class WoundTreatmentMendTests(TestCase):
 
     @patch("world.checks.services.perform_check")
     def test_success_mends_health_and_reduces_severity(self, mock_check) -> None:
-        mock_check.return_value = _make_check_result(success_level=1)
+        mock_check.return_value = make_check_result(1)
         helper_sheet, target_sheet, scene, treatment, target_effect = self._setup()
 
         result = perform_treatment(
@@ -108,7 +96,7 @@ class WoundTreatmentMendTests(TestCase):
         # damage_taken=40 -> cap = floor(0.75 * 40) = 30. A crit's mend_on_crit
         # of 100 would blow well past both the fraction cap and max_health;
         # the fraction cap (30) binds first here since room-to-max is 80.
-        mock_check.return_value = _make_check_result(success_level=2)
+        mock_check.return_value = make_check_result(2)
         helper_sheet, target_sheet, scene, treatment, target_effect = self._setup(mend_on_crit=100)
 
         result = perform_treatment(
@@ -125,7 +113,7 @@ class WoundTreatmentMendTests(TestCase):
 
     @patch("world.checks.services.perform_check")
     def test_failure_mends_nothing(self, mock_check) -> None:
-        mock_check.return_value = _make_check_result(success_level=-1)
+        mock_check.return_value = make_check_result(-1)
         helper_sheet, target_sheet, scene, treatment, target_effect = self._setup()
 
         result = perform_treatment(
@@ -141,7 +129,7 @@ class WoundTreatmentMendTests(TestCase):
 
     @patch("world.checks.services.perform_check")
     def test_second_tending_by_same_healer_rejected(self, mock_check) -> None:
-        mock_check.return_value = _make_check_result(success_level=1)
+        mock_check.return_value = make_check_result(1)
         helper_sheet, target_sheet, scene, treatment, target_effect = self._setup()
 
         perform_treatment(
@@ -162,7 +150,7 @@ class WoundTreatmentMendTests(TestCase):
 
     @patch("world.checks.services.perform_check")
     def test_different_healer_permitted_on_same_wound(self, mock_check) -> None:
-        mock_check.return_value = _make_check_result(success_level=1)
+        mock_check.return_value = make_check_result(1)
         helper_sheet, target_sheet, scene, treatment, target_effect = self._setup()
         other_helper = CharacterSheetFactory()
 
@@ -187,7 +175,7 @@ class WoundTreatmentMendTests(TestCase):
 
     @patch("world.checks.services.perform_check")
     def test_health_never_exceeds_max(self, mock_check) -> None:
-        mock_check.return_value = _make_check_result(success_level=2)
+        mock_check.return_value = make_check_result(2)
         helper_sheet, target_sheet, scene, treatment, target_effect = self._setup(damage_taken=1000)
         target_sheet.vitals.health = 99
         target_sheet.vitals.save(update_fields=["health"])
@@ -255,7 +243,7 @@ class WoundTreatmentPowerLegTests(TestCase):
         Each variant gets its own fresh wound/helper so mend_wound()'s cumulative
         never-to-full cap on one Wound row can't mask the comparison.
         """
-        mock_check.return_value = _make_check_result(success_level=1)
+        mock_check.return_value = make_check_result(1)
         helper_sheet, target_sheet, scene, treatment, target_effect = self._setup()
         baseline = perform_treatment(
             helper_sheet=helper_sheet,
@@ -282,7 +270,7 @@ class WoundTreatmentPowerLegTests(TestCase):
     @patch("world.checks.services.perform_check")
     def test_power_intensity_increases_mend_amount(self, mock_check) -> None:
         """A nonzero mend_intensity_multiplier scales the mend amount by power_intensity."""
-        mock_check.return_value = _make_check_result(success_level=1)
+        mock_check.return_value = make_check_result(1)
         helper_sheet, target_sheet, scene, treatment, target_effect = self._setup(
             mend_intensity_multiplier=2,
         )
@@ -304,7 +292,7 @@ class WoundTreatmentPowerLegTests(TestCase):
     def test_power_still_capped_by_never_to_full_fraction(self, mock_check) -> None:
         """A large power contribution still gets clamped by mend_wound()'s cap (ADR-0156)."""
         # damage_taken=40 -> cap = floor(0.75 * 40) = 30.
-        mock_check.return_value = _make_check_result(success_level=1)
+        mock_check.return_value = make_check_result(1)
         helper_sheet, target_sheet, scene, treatment, target_effect = self._setup(
             mend_intensity_multiplier=5,
         )
@@ -323,7 +311,7 @@ class WoundTreatmentPowerLegTests(TestCase):
     @patch("world.checks.services.perform_check")
     def test_failure_mends_nothing_regardless_of_power(self, mock_check) -> None:
         """A failed outcome still mends 0 no matter how much power is thrown at it."""
-        mock_check.return_value = _make_check_result(success_level=-1)
+        mock_check.return_value = make_check_result(-1)
         helper_sheet, target_sheet, scene, treatment, target_effect = self._setup(
             mend_intensity_multiplier=5,
         )

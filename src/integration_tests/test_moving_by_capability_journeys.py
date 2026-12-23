@@ -30,7 +30,7 @@ Expected values are the rows built here: movement baseline 5 (the foundational s
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import override_settings
 
@@ -50,7 +50,7 @@ from world.areas.positioning.services import (
     set_position_cover,
 )
 from world.checks.factories import CheckTypeFactory
-from world.checks.test_helpers import SeededLevelLadderMixin
+from world.checks.test_helpers import SeededLevelLadderMixin, make_check_result
 from world.combat.constants import ParticipantStatus
 from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
 from world.combat.models import CombatParticipant
@@ -321,7 +321,7 @@ class PhasingThroughAWall(_TheHedgedYard):
         )
         patcher = patch(
             "world.combat.services.movement_use.roll_technique",
-            return_value=MagicMock(success_level=1),
+            return_value=make_check_result(1),
         )
         patcher.start()
         self.addCleanup(patcher.stop)

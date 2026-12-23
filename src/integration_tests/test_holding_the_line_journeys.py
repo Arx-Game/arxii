@@ -41,7 +41,7 @@ not something read back from the code under test:
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import override_settings
 
@@ -146,7 +146,7 @@ SECOND_GUARD_FATIGUE = 3  # the first guard's 1, x (1 + reaction step 2 x 1) (#4
 CHALLENGE_PERFORM_CHECK = "world.mechanics.challenge_resolution.perform_check"
 
 
-def _full_swing(*args: object, **kwargs: object) -> MagicMock:
+def _full_swing(*args: object, **kwargs: object) -> CheckResult:
     """A defence roll fixed at success level 0, which takes the swing at full strength."""
     return make_check_result(0)
 
@@ -259,7 +259,7 @@ class _TheYard(JourneyCase):
 
     def _offense(
         self, character: ObjectDB, check_type: CheckType, *_args: object, **kwargs: object
-    ) -> MagicMock:
+    ) -> CheckResult:
         """Brenna's offence roll: success level 2, and a note of what it was asked."""
         self.offense_calls.append((character, check_type, kwargs.get("extra_modifiers", 0)))
         return make_check_result(OFFENSE_SUCCESS)
@@ -538,16 +538,8 @@ class _TheGuardedYard(_TheYard):
     def _interpose_roll(
         self, _character: ObjectDB, check_type: CheckType, *_args: object, **_kwargs: object
     ) -> CheckResult:
-        return CheckResult(
-            check_type=check_type,
-            outcome=self.clean_block,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+        return make_check_result(
+            self.clean_block.success_level, outcome=self.clean_block, check_type=check_type
         )
 
     def _guarded_round(self) -> None:

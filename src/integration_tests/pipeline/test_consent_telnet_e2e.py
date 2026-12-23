@@ -35,7 +35,7 @@ from actions.types import PendingActionResolution, StepResult
 from commands.consent import CmdAccept, CmdIntimidate
 from evennia_extensions.factories import AccountFactory, CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
-from world.checks.test_helpers import make_check_double_recordable
+from world.checks.test_helpers import make_check_result
 from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.action_models import SceneActionRequest
 from world.scenes.factories import SceneFactory
@@ -48,11 +48,7 @@ def _make_pending_resolution() -> PendingActionResolution:
     resolution with a success check result, enough for ``_create_result_interaction``
     to read ``success_level`` / ``outcome_name`` and record the Interaction.
     """
-    check_result = MagicMock()
-    check_result.success_level = 1
-    check_result.outcome_name = "Success"
-    check_result.outcome = None
-    make_check_double_recordable(check_result)
+    check_result = make_check_result(1)
     main_result = StepResult(
         step_label="main",
         check_result=check_result,

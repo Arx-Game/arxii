@@ -1,10 +1,11 @@
 """Tests for resist-check-gated stage advancement via HOLD_OVERFLOW (Scope 7 Phase 3.2)."""
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import TestCase
 
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionStageFactory,
@@ -12,13 +13,6 @@ from world.conditions.factories import (
 )
 from world.conditions.services import advance_condition_severity
 from world.conditions.types import AdvancementOutcome, AdvancementResistFailureKind
-
-
-def _make_check_result(success_level: int):
-    """Build a mock CheckResult whose success_level property returns the given integer."""
-    result = MagicMock()
-    result.success_level = success_level
-    return result
 
 
 class TestAdvanceConditionSeverityResistCheck(TestCase):
@@ -76,7 +70,7 @@ class TestAdvanceConditionSeverityResistCheck(TestCase):
         self.stage2.resist_check_type = self.check_type
         self.stage2.save(update_fields=["advancement_resist_failure_kind", "resist_check_type"])
 
-        mock_perform_check.return_value = _make_check_result(success_level=1)  # >= 0 = pass
+        mock_perform_check.return_value = make_check_result(1)  # >= 0 = pass
 
         result = advance_condition_severity(self.instance, 5)
 
@@ -96,7 +90,7 @@ class TestAdvanceConditionSeverityResistCheck(TestCase):
         self.stage2.resist_check_type = self.check_type
         self.stage2.save(update_fields=["advancement_resist_failure_kind", "resist_check_type"])
 
-        mock_perform_check.return_value = _make_check_result(success_level=-1)  # < 0 = fail
+        mock_perform_check.return_value = make_check_result(-1)  # < 0 = fail
 
         result = advance_condition_severity(self.instance, 5)
 

@@ -16,13 +16,14 @@ from __future__ import annotations
 
 from datetime import timedelta
 from decimal import Decimal
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import TestCase, override_settings, tag
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
+from world.checks.test_helpers import make_check_result
 from world.magic.constants import TargetKind
 from world.magic.exceptions import StageAdvanceBonusError
 from world.magic.factories import (
@@ -223,12 +224,6 @@ def _make_corruption_condition_with_resist(resonance: object) -> tuple:
     return template, stage2, check_type
 
 
-def _make_check_result(success_level: int) -> object:
-    result = MagicMock()
-    result.success_level = success_level
-    return result
-
-
 # =============================================================================
 # 1. Model uniqueness constraint
 # =============================================================================
@@ -374,7 +369,7 @@ class SoulTetherStageAdvancePromptWritesPendingRowTests(TestCase):
         """Advancing severity over the stage threshold writes one PendingStageAdvanceOffer row."""
         from world.conditions.services import advance_condition_severity
 
-        mock_check.return_value = _make_check_result(success_level=-1)
+        mock_check.return_value = make_check_result(-1)
 
         self.assertFalse(
             PendingStageAdvanceOffer.objects.filter(
@@ -397,7 +392,7 @@ class SoulTetherStageAdvancePromptWritesPendingRowTests(TestCase):
         """The expires_at is approximately now + STAGE_ADVANCE_OFFER_TTL."""
         from world.conditions.services import advance_condition_severity
 
-        mock_check.return_value = _make_check_result(success_level=-1)
+        mock_check.return_value = make_check_result(-1)
 
         before = timezone.now()
         advance_condition_severity(self.condition_instance, 5)
@@ -416,7 +411,7 @@ class SoulTetherStageAdvancePromptWritesPendingRowTests(TestCase):
         """commit_units_max equals the Sinner's hollow_current at prompt time."""
         from world.conditions.services import advance_condition_severity
 
-        mock_check.return_value = _make_check_result(success_level=-1)
+        mock_check.return_value = make_check_result(-1)
 
         advance_condition_severity(self.condition_instance, 5)
 
@@ -430,7 +425,7 @@ class SoulTetherStageAdvancePromptWritesPendingRowTests(TestCase):
         """PendingStageAdvanceOffer.resonance matches the Corruption condition's resonance."""
         from world.conditions.services import advance_condition_severity
 
-        mock_check.return_value = _make_check_result(success_level=-1)
+        mock_check.return_value = make_check_result(-1)
 
         advance_condition_severity(self.condition_instance, 5)
 
@@ -516,7 +511,7 @@ class SoulTetherStageAdvancePromptNoSharedSceneTests(TestCase):
         """When the room has no active scene, no PendingStageAdvanceOffer is written."""
         from world.conditions.services import advance_condition_severity
 
-        mock_check.return_value = _make_check_result(success_level=-1)
+        mock_check.return_value = make_check_result(-1)
 
         advance_condition_severity(self.condition_instance, 5)  # 7+5=12, crosses threshold 10
 
@@ -533,7 +528,7 @@ class SoulTetherStageAdvancePromptNoSharedSceneTests(TestCase):
         """Even without a shared scene, the in-memory offer is recorded."""
         from world.conditions.services import advance_condition_severity
 
-        mock_check.return_value = _make_check_result(success_level=-1)
+        mock_check.return_value = make_check_result(-1)
 
         advance_condition_severity(self.condition_instance, 5)
 

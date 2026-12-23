@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import TestCase
 
@@ -17,6 +17,7 @@ from world.areas.positioning.services import (
     position_of,
 )
 from world.checks.constants import ModifierSize
+from world.checks.test_helpers import make_check_result
 from world.checks.types import ExtraTraitTerm
 from world.combat.constants import (
     JOUST_DECISIVE_MARGIN,
@@ -229,7 +230,7 @@ class ChargeBonusInjectionTests(TestCase):
 
         def _spy(character, check_type, **kwargs):
             captured["extra_modifiers"] = kwargs.get("extra_modifiers", 0)
-            return MagicMock(success_level=2, outcome=None)
+            return make_check_result(2)
 
         with patch("world.combat.services.perform_check", side_effect=_spy):
             resolver._roll_check()
@@ -296,7 +297,7 @@ class LanceUnmountedPenaltyTests(TestCase):
 
         def _spy(character, check_type, **kwargs):
             captured["extra_modifiers"] = kwargs.get("extra_modifiers", 0)
-            return MagicMock(success_level=2, outcome=None)
+            return make_check_result(2)
 
         with patch("world.combat.services.perform_check", side_effect=_spy):
             resolver._roll_check()
@@ -306,7 +307,7 @@ class LanceUnmountedPenaltyTests(TestCase):
 
         def _spy_baseline(character, check_type, **kwargs):
             baseline_captured["extra_modifiers"] = kwargs.get("extra_modifiers", 0)
-            return MagicMock(success_level=2, outcome=None)
+            return make_check_result(2)
 
         with patch("world.combat.services.perform_check", side_effect=_spy_baseline):
             baseline_resolver._roll_check()
@@ -328,7 +329,7 @@ class LanceUnmountedPenaltyTests(TestCase):
 
         def _spy(char, check_type, **kwargs):
             captured["extra_modifiers"] = kwargs.get("extra_modifiers", 0)
-            return MagicMock(success_level=2, outcome=None)
+            return make_check_result(2)
 
         with patch("world.combat.services.perform_check", side_effect=_spy):
             resolver._roll_check()
@@ -338,7 +339,7 @@ class LanceUnmountedPenaltyTests(TestCase):
 
         def _spy_baseline(char, check_type, **kwargs):
             baseline_captured["extra_modifiers"] = kwargs.get("extra_modifiers", 0)
-            return MagicMock(success_level=2, outcome=None)
+            return make_check_result(2)
 
         with patch("world.combat.services.perform_check", side_effect=_spy_baseline):
             baseline_resolver._roll_check()
@@ -437,8 +438,8 @@ class JoustResolutionTests(TestCase):
         with patch(
             "world.combat.services.perform_check",
             side_effect=[
-                MagicMock(success_level=4, outcome=None),  # a
-                MagicMock(success_level=0, outcome=None),  # b — gap 4, well past decisive
+                make_check_result(4),  # a
+                make_check_result(0),  # b — gap 4, well past decisive
             ],
         ):
             _resolve_joust_pass(a, action_a, b, action_b)
@@ -467,8 +468,8 @@ class JoustResolutionTests(TestCase):
         with patch(
             "world.combat.services.perform_check",
             side_effect=[
-                MagicMock(success_level=2, outcome=None),
-                MagicMock(success_level=2, outcome=None),
+                make_check_result(2),
+                make_check_result(2),
             ],
         ) as roll:
             _resolve_joust_pass(a, action_a, b, action_b)
@@ -484,8 +485,8 @@ class JoustResolutionTests(TestCase):
         with patch(
             "world.combat.services.perform_check",
             side_effect=[
-                MagicMock(success_level=gap, outcome=None),
-                MagicMock(success_level=0, outcome=None),
+                make_check_result(gap),
+                make_check_result(0),
             ],
         ):
             _resolve_joust_pass(a, action_a, b, action_b)
@@ -508,8 +509,8 @@ class JoustResolutionTests(TestCase):
         with patch(
             "world.combat.services.perform_check",
             side_effect=[
-                MagicMock(success_level=2, outcome=None),
-                MagicMock(success_level=2, outcome=None),
+                make_check_result(2),
+                make_check_result(2),
             ],
         ):
             _resolve_joust_pass(a, action_a, b, action_b)

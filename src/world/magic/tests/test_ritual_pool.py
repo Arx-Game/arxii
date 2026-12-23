@@ -7,7 +7,7 @@ from unittest.mock import patch
 from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import force_check_outcome, make_check_result
 from world.magic.constants import AnimaContributionKind
 from world.magic.exceptions import RitualPoolError
 from world.magic.factories import RitualFactory, RitualSessionFactory
@@ -258,9 +258,6 @@ class PoolGateTests(TestCase):
         ritual.anima_requirement = 50
         ritual.save(update_fields=["anima_requirement"])
 
-        class _Result:
-            success_level = 0
-
-        with patch("world.checks.services.perform_check", return_value=_Result()):
+        with patch("world.checks.services.perform_check", return_value=make_check_result(0)):
             gate = resolve_pool_gate(ritual=ritual, performer_sheet=self.sheet, pool=25)
         self.assertFalse(gate.proceeded)

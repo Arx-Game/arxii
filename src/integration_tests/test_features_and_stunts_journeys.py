@@ -45,6 +45,7 @@ from world.areas.positioning.services import (
 from world.areas.positioning.stunts import perform_stunt
 from world.checks.constants import EffectType
 from world.checks.factories import ConsequenceEffectFactory, ConsequenceFactory
+from world.checks.test_helpers import make_check_result
 from world.checks.types import CheckResult
 from world.combat.constants import (
     OpponentTier,
@@ -323,17 +324,7 @@ class _TheHall(JourneyCase):
 
     def roll(self, outcome):
         def forced(_character, check_type, *_args: object, **_kwargs: object) -> CheckResult:
-            return CheckResult(
-                check_type=check_type,
-                outcome=outcome,
-                chart=None,
-                roller_rank=None,
-                target_rank=None,
-                rank_difference=0,
-                trait_points=0,
-                aspect_bonus=0,
-                total_points=0,
-            )
+            return make_check_result(outcome.success_level, outcome=outcome, check_type=check_type)
 
         return patch(CHALLENGE_PERFORM_CHECK, side_effect=forced)
 

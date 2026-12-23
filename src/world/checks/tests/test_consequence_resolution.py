@@ -17,6 +17,7 @@ from world.checks.consequence_resolution import (
 )
 from world.checks.constants import EffectTarget, EffectType
 from world.checks.factories import CheckTypeFactory, ConsequenceEffectFactory, ConsequenceFactory
+from world.checks.test_helpers import make_check_result
 from world.checks.types import CheckResult, PendingResolution, ResolutionContext
 from world.conditions.factories import ConditionTemplateFactory
 from world.distinctions.factories import DistinctionFactory
@@ -89,16 +90,8 @@ class SelectConsequenceTests(TestCase):
         """Selects a consequence that matches the check outcome tier."""
         from world.checks.consequence_resolution import select_consequence
 
-        mock_check.return_value = CheckResult(
-            check_type=None,
-            outcome=self.outcome_success,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+        mock_check.return_value = make_check_result(
+            self.outcome_success.success_level, outcome=self.outcome_success
         )
 
         consequences = [self.success_consequence, self.failure_consequence]
@@ -117,16 +110,8 @@ class SelectConsequenceTests(TestCase):
         from world.checks.consequence_resolution import select_consequence
 
         unmatched_outcome = CheckOutcomeFactory(name="CritSuccess_gen", success_level=2)
-        mock_check.return_value = CheckResult(
-            check_type=None,
-            outcome=unmatched_outcome,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+        mock_check.return_value = make_check_result(
+            unmatched_outcome.success_level, outcome=unmatched_outcome
         )
 
         consequences = [self.success_consequence, self.failure_consequence]
@@ -162,16 +147,8 @@ class SelectConsequenceTests(TestCase):
             character_loss=False,
         )
 
-        mock_check.return_value = CheckResult(
-            check_type=None,
-            outcome=self.outcome_success,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+        mock_check.return_value = make_check_result(
+            self.outcome_success.success_level, outcome=self.outcome_success
         )
 
         consequences = [loss_consequence, safe_consequence]
@@ -188,16 +165,8 @@ class SelectConsequenceTests(TestCase):
         """Empty consequence pool returns unsaved fallback."""
         from world.checks.consequence_resolution import select_consequence
 
-        mock_check.return_value = CheckResult(
-            check_type=None,
-            outcome=self.outcome_success,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+        mock_check.return_value = make_check_result(
+            self.outcome_success.success_level, outcome=self.outcome_success
         )
 
         result = select_consequence(
@@ -242,17 +211,7 @@ class ApplyResolutionTests(TestCase):
         )
 
         pending = PendingResolution(
-            check_result=CheckResult(
-                check_type=None,
-                outcome=self.outcome,
-                chart=None,
-                roller_rank=None,
-                target_rank=None,
-                rank_difference=0,
-                trait_points=0,
-                aspect_bonus=0,
-                total_points=0,
-            ),
+            check_result=make_check_result(self.outcome.success_level, outcome=self.outcome),
             selected_consequence=self.consequence,
         )
         context = self._make_context()
@@ -273,17 +232,7 @@ class ApplyResolutionTests(TestCase):
         assert fallback.pk is None
 
         pending = PendingResolution(
-            check_result=CheckResult(
-                check_type=None,
-                outcome=self.outcome,
-                chart=None,
-                roller_rank=None,
-                target_rank=None,
-                rank_difference=0,
-                trait_points=0,
-                aspect_bonus=0,
-                total_points=0,
-            ),
+            check_result=make_check_result(self.outcome.success_level, outcome=self.outcome),
             selected_consequence=fallback,
         )
         context = self._make_context()
@@ -319,17 +268,7 @@ class GrantDistinctionResolutionTests(TestCase):
             distinction=distinction,
         )
         pending = PendingResolution(
-            check_result=CheckResult(
-                check_type=None,
-                outcome=self.outcome,
-                chart=None,
-                roller_rank=None,
-                target_rank=None,
-                rank_difference=0,
-                trait_points=0,
-                aspect_bonus=0,
-                total_points=0,
-            ),
+            check_result=make_check_result(self.outcome.success_level, outcome=self.outcome),
             selected_consequence=consequence,
         )
 
@@ -381,17 +320,7 @@ class SelectConsequenceFromResultTests(TestCase):
 
     def _make_check_result(self, outcome: object) -> CheckResult:
         """Helper to build a CheckResult with minimal fields."""
-        return CheckResult(
-            check_type=self.check_type,
-            outcome=outcome,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
-        )
+        return make_check_result(outcome.success_level, outcome=outcome, check_type=self.check_type)
 
     def test_selects_from_matching_tier(self) -> None:
         check_result = self._make_check_result(self.outcome_success)

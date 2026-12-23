@@ -27,6 +27,7 @@ from flows.events.payloads import (
     TechniquePreCastPayload,
 )
 from flows.factories import FlowDefinitionFactory, FlowStepDefinitionFactory
+from world.checks.test_helpers import make_check_result
 from world.conditions.factories import ReactiveConditionFactory
 from world.magic.factories import (
     CharacterAnimaFactory,
@@ -451,8 +452,7 @@ class TechniqueCheckResultExtractorTest(TestCase):
 
         # fake check_result + control_deficit > 0 should trigger _resolve_mishap
         # if the extractor finds it.
-        fake_check = MagicMock(spec=CheckResult)
-        fake_check.success_level = 0
+        fake_check = make_check_result(0)
         resolution = CombatShapeResolution(check_result=fake_check)
 
         captured: list = []

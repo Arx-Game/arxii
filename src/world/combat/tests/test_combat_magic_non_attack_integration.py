@@ -13,6 +13,7 @@ from evennia.utils.test_resources import EvenniaTestCase
 from evennia_extensions.factories import ObjectDBFactory
 from flows.constants import EventName
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import (
     ActionCategory,
     OpponentTier,
@@ -132,7 +133,7 @@ class TechniqueAffectedFiringTests(FightSetup, EvenniaTestCase):
 
         def run():
             with patch("world.combat.services.perform_check") as mock_perform:
-                mock_perform.return_value = MagicMock(success_level=2)
+                mock_perform.return_value = make_check_result(2)
                 resolve_combat_technique(
                     participant=participant,
                     action=action,
@@ -169,7 +170,7 @@ class TechniqueAffectedFiringTests(FightSetup, EvenniaTestCase):
 
         def run():
             with patch("world.combat.services.perform_check") as mock_perform:
-                mock_perform.return_value = MagicMock(success_level=2)
+                mock_perform.return_value = make_check_result(2)
                 resolve_combat_technique(
                     participant=participant,
                     action=action,
@@ -213,7 +214,7 @@ class TechniqueAffectedFiringTests(FightSetup, EvenniaTestCase):
 
         def run():
             with patch("world.combat.services.perform_check") as mock_perform:
-                mock_perform.return_value = MagicMock(success_level=2)
+                mock_perform.return_value = make_check_result(2)
                 resolve_combat_technique(
                     participant=participant,
                     action=action,

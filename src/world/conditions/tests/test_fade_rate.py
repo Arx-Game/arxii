@@ -18,13 +18,14 @@ its scheduler entry point, ``decay_all_conditions_tick``. The journey
 page and the scheduler's tick over three days; these are the variations it does not make.
 """
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import TestCase, override_settings
 
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.conditions.constants import DurationType, TreatmentTargetKind
 from world.conditions.factories import (
     ConditionInstanceFactory,
@@ -184,9 +185,9 @@ class OnlyTheDailyFadeTests(FadeRateCase):
             reduction_on_success=2,
             check_type=CheckTypeFactory(),
         )
-        success = MagicMock()
-        success.outcome = CheckOutcomeFactory(name="Fade rate test success", success_level=1)
-        success.success_level = 1
+        success = make_check_result(
+            1, outcome=CheckOutcomeFactory(name="Fade rate test success", success_level=1)
+        )
 
         with patch("world.checks.services.perform_check", return_value=success):
             outcome = perform_treatment(

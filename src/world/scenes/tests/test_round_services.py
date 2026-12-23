@@ -5,6 +5,7 @@ from django.test import TestCase, tag
 
 from evennia_extensions.factories import RoomProfileFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.conditions.constants import DurationType
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
 from world.scenes.constants import (
@@ -794,9 +795,7 @@ class SceneRoundOutcomeBroadcastTests(TestCase):
         )
 
     def _fake_resolution_result(self, *, success_level: int = 1):
-        check_result = MagicMock()
-        check_result.outcome_name = "Decisive Success" if success_level > 0 else "Failure"
-        check_result.success_level = success_level
+        check_result = make_check_result(success_level)
         outcome = MagicMock()
         outcome.challenge_name = self.challenge_instance.template.name
         outcome.approach_name = self.approach.display_name

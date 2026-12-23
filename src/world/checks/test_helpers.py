@@ -20,7 +20,6 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
-    from unittest.mock import MagicMock
 
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckType
@@ -31,45 +30,23 @@ if TYPE_CHECKING:
 _local = threading.local()
 
 
-def make_check_double_recordable(check_result: MagicMock) -> None:
-    """Give a hand-built check result the fields a stored roll reads.
-
-    A resolved action records every rolled step, so a double needs a real ``CheckType``,
-    no chart (no difficulty word or rank gap, no wheel bands), no standing (no odds) and no
-    modifier breakdown.
-    """
-    from world.checks.factories import CheckTypeFactory
-
-    check_result.check_type = CheckTypeFactory()
-    check_result.chart = None
-    check_result.standing = None
-    check_result.breakdown = None
-
-
-def recordable_check_double(**attributes: object) -> MagicMock:
-    """A ``MagicMock`` check result with ``attributes`` that a stored roll can hold.
-
-    ``make_check_double_recordable`` applied to a new double, for a patched roll that hands
-    back a result inline.
-    """
-    from unittest.mock import MagicMock
-
-    check_result = MagicMock(**attributes)
-    make_check_double_recordable(check_result)
-    return check_result
-
-
 def make_check_result(
     success_level: int,
     *,
     check_type: CheckType | None = None,
     outcome: CheckOutcome | None = None,
+    total_points: int = 0,
+    effective_roll: int = 0,
 ) -> CheckResult:
     """A real ``CheckResult`` landing at ``success_level``, for a patched or injected roll.
 
+    Every test that needs a check result gets it here, so a new field on ``CheckResult`` is
+    given its test value in this one place. A test names only what it depends on.
+
     It rolled on no chart, so a stored roll of it has no difficulty word or rank gap. Its
     outcome is ``outcome`` when given, else a saved ``CheckOutcome`` row, one per success
-    level.
+    level. Its points are all trait points. For a roll whose chart gave no outcome, call
+    ``.with_outcome(None)`` on the result.
     """
     from world.checks.factories import CheckTypeFactory
     from world.checks.types import CheckResult
@@ -83,9 +60,10 @@ def make_check_result(
         roller_rank=None,
         target_rank=None,
         rank_difference=0,
-        trait_points=0,
+        trait_points=total_points,
         aspect_bonus=0,
-        total_points=0,
+        total_points=total_points,
+        effective_roll=effective_roll,
     )
 
 

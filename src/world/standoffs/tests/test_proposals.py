@@ -5,13 +5,14 @@ does not outweigh it. With a GM in the scene the group goes PROPOSED and the GM 
 with none (a mission) it attacks on its own, as in slice 1.
 """
 
-from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.test import TestCase
 
 from evennia_extensions.factories import AccountFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
+from world.checks.types import CheckResult
 from world.combat.constants import CauseKind, OpponentTier
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -51,9 +52,9 @@ STRONG = 100  # a party member this level outweighs the group by any margin
 WEAK = 1  # one at this level does not
 
 
-def forced(level: int) -> SimpleNamespace:
+def forced(level: int) -> CheckResult:
     outcome = CheckOutcomeFactory(name=f"Forced tier {level}", success_level=level)
-    return SimpleNamespace(success_level=level, outcome=outcome, chart=None)
+    return make_check_result(level, outcome=outcome)
 
 
 class ProposalBase(TestCase):

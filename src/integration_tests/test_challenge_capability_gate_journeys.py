@@ -36,7 +36,7 @@ from world.checks.factories import (
     ConsequenceFactory,
 )
 from world.checks.services import _calculate_capability_points
-from world.checks.test_helpers import seed_doubling_ladder
+from world.checks.test_helpers import make_check_result, seed_doubling_ladder
 from world.checks.types import CheckResult
 from world.conditions.factories import (
     CapabilityTypeFactory,
@@ -137,16 +137,8 @@ class CapabilityGatesAssertions:
     def roll_modifiers(self, character: ObjectDB) -> int:
         """The ``extra_modifiers`` the challenge roll is made with, dispatched through the API."""
         instance = self.new_instance()
-        rolled = CheckResult(
-            check_type=self.check_type,
-            outcome=self.outcome,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+        rolled = make_check_result(
+            self.outcome.success_level, outcome=self.outcome, check_type=self.check_type
         )
         with patch(CHALLENGE_PERFORM_CHECK, return_value=rolled) as check:
             response = self.client_for(character).post(

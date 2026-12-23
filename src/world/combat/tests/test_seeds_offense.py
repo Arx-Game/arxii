@@ -8,7 +8,8 @@ from unittest.mock import MagicMock, patch
 from django.test import TestCase, override_settings
 
 from actions.constants import Pipeline
-from world.checks.types import CheckResult, ResolutionContext
+from world.checks.test_helpers import make_check_result
+from world.checks.types import ResolutionContext
 from world.combat.factories import wire_melee_attack_action_template
 from world.combat.seeds_offense import (
     MELEE_OFFENSE_POOL_NAME,
@@ -97,16 +98,8 @@ class MeleeOffenseStandaloneCastProofTests(TestCase):
         brutal = next(t for t in templates if t.name.endswith("Brutal"))
 
         failure_outcome = CheckOutcomeFactory(name="Failure")
-        mock_perform_check.return_value = CheckResult(
-            check_type=brutal.check_type,
-            outcome=failure_outcome,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+        mock_perform_check.return_value = make_check_result(
+            failure_outcome.success_level, outcome=failure_outcome, check_type=brutal.check_type
         )
 
         def _pick_overcommitted(items):

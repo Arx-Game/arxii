@@ -22,6 +22,7 @@ from world.areas.positioning.services import (
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import EffectTarget, EffectType, PositionDestination
 from world.checks.factories import ConsequenceEffectFactory, ConsequenceFactory
+from world.checks.test_helpers import make_check_result
 from world.checks.types import ResolutionContext
 from world.mechanics.constants import CapabilitySourceType, ResolutionType
 from world.mechanics.effect_handlers import apply_all_effects, apply_effect
@@ -641,19 +642,12 @@ class GatedEdgeCrossingIntegrationTests(TestCase):
 
     def test_cross_gated_edge_via_approach(self) -> None:
         """Resolving the approach moves the actor to the far side; gate stays up (PERSONAL)."""
-        from world.checks.types import CheckResult
         from world.mechanics.challenge_resolution import resolve_challenge
 
-        mock_result = CheckResult(
-            check_type=self.check_type,
+        mock_result = make_check_result(
+            self.outcome_success.success_level,
             outcome=self.outcome_success,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+            check_type=self.check_type,
         )
 
         with patch(

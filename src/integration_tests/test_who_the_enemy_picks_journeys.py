@@ -26,7 +26,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 from decimal import Decimal
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from evennia.objects.models import ObjectDB
 
@@ -37,7 +37,7 @@ from actions.types import ActionRef
 from integration_tests.harness import JourneyCase
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.services import perform_check
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import force_check_outcome, make_check_result
 from world.checks.types import CheckResult
 from world.combat.constants import (
     ActionCategory,
@@ -86,9 +86,9 @@ GUARD_MORALE = 70
 CRY_MORALE = 40  # 30 base + 10 for the one success level past the minimum
 
 
-def _full_swing(*args: object, **kwargs: object) -> MagicMock:
+def _full_swing(*args: object, **kwargs: object) -> CheckResult:
     """A defence roll fixed at success level 0, which takes the swing at full strength."""
-    return MagicMock(success_level=0)
+    return make_check_result(0)
 
 
 @contextmanager

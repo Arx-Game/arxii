@@ -1,10 +1,9 @@
 """Tests for the stakes escalation leg (#2013): step bonus, initial surge,
 and default-curve assignment at encounter creation."""
 
-from unittest.mock import MagicMock
-
 from django.test import TestCase, override_settings
 
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import StakesLevel, SurgeTriggerKind
 from world.combat.escalation import apply_escalation_tick, assign_default_escalation_curve
 from world.combat.factories import CombatEncounterFactory, EscalationCurveFactory
@@ -16,9 +15,7 @@ from world.mechanics.services import begin_engagement
 
 
 def _fake_check_fn(*_args, **_kwargs):
-    result = MagicMock()
-    result.outcome = None
-    return result
+    return make_check_result(0).with_outcome(None)
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # EscalationCurveFactory gates on #2698

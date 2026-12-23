@@ -6,7 +6,6 @@ All tests run on the SQLite fast tier (no progressive conditions).
 
 from __future__ import annotations
 
-import types
 from unittest.mock import patch
 
 from django.test import TestCase, override_settings, tag
@@ -64,7 +63,7 @@ from world.battles.services import (
     enlist_participant,
 )
 from world.character_sheets.factories import CharacterSheetFactory
-from world.checks.types import CheckResult
+from world.checks.test_helpers import make_check_result
 from world.conditions.services import get_active_conditions
 from world.covenants.constants import CommandTier, CovenantType
 from world.covenants.factories import CovenantFactory, CovenantRankFactory, CovenantRoleFactory
@@ -79,16 +78,6 @@ from world.mechanics.factories import PropertyFactory
 from world.military.factories import MilitaryUnitFactory
 from world.scenes.constants import RoundStatus
 from world.vitals.factories import CharacterVitalsFactory, ensure_surrounded_content
-
-
-def _success_result(level: int = 5) -> types.SimpleNamespace:
-    """Stub CheckResult with a positive success_level (pass)."""
-    return types.SimpleNamespace(success_level=level)
-
-
-def _failure_result(level: int = -3) -> types.SimpleNamespace:
-    """Stub CheckResult with a non-positive success_level (fail)."""
-    return types.SimpleNamespace(success_level=level)
 
 
 class BattleTechniqueResolverTests(TestCase):
@@ -120,17 +109,7 @@ class BattleTechniqueResolverTests(TestCase):
             technique=self.technique,
         )
 
-        fake_result = CheckResult(
-            check_type=self.technique.action_template.check_type,
-            outcome=None,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
-        )
+        fake_result = make_check_result(1, check_type=self.technique.action_template.check_type)
         with patch("world.battles.resolution.perform_check", return_value=fake_result):
             check_result = resolve_battle_technique(declaration=declaration)
 
@@ -223,7 +202,7 @@ class BattleTechniqueResolverTests(TestCase):
         )
 
         with patch(
-            "world.battles.resolution.perform_check", return_value=_success_result()
+            "world.battles.resolution.perform_check", return_value=make_check_result(5)
         ) as rolled:
             resolve_battle_technique(declaration=declaration)
 
@@ -833,7 +812,7 @@ class ResolveBattleRoundSuccessTests(TestCase):
 
         success_level = 5
         with patch("world.battles.resolution.perform_check") as mock_check:
-            mock_check.return_value = _success_result(success_level)
+            mock_check.return_value = make_check_result(success_level)
             result = resolve_battle_round(battle_round=self.battle_round)
 
         self.unit.refresh_from_db()
@@ -867,7 +846,7 @@ class ResolveBattleRoundSuccessTests(TestCase):
             target_unit=self.unit,
         )
         with patch("world.battles.resolution.perform_check") as mock_check:
-            mock_check.return_value = _success_result()
+            mock_check.return_value = make_check_result(5)
             resolve_battle_round(battle_round=self.battle_round)
 
         declare.refresh_from_db()
@@ -948,7 +927,7 @@ class ResolveBattleRoundSuccessTests(TestCase):
             target_unit=self.unit,
         )
         with patch("world.battles.resolution.perform_check") as mock_check:
-            mock_check.return_value = _success_result(1)  # small hit: 10 attrition, strength 90
+            mock_check.return_value = make_check_result(1)  # small hit: 10 attrition, strength 90
             resolve_battle_round(battle_round=self.battle_round)
 
         self.unit.refresh_from_db()
@@ -991,7 +970,7 @@ class ResolveBattleRoundSupportTests(TestCase):
             technique=self.technique,
         )
         with patch("world.battles.resolution.perform_check") as mock_check:
-            mock_check.return_value = _success_result()
+            mock_check.return_value = make_check_result(5)
             resolve_battle_round(battle_round=self.battle_round)
 
         self.side.refresh_from_db()
@@ -1314,7 +1293,7 @@ class RepelResolutionTests(TestCase):
         )
 
         with patch("world.battles.resolution.perform_check") as mock_check:
-            mock_check.return_value = _success_result(2)  # both declarations succeed
+            mock_check.return_value = make_check_result(2)  # both declarations succeed
             resolve_battle_round(battle_round=battle_round)
 
         defender_unit.refresh_from_db()
@@ -1439,7 +1418,7 @@ class HoldResolutionTests(TestCase):
         )
 
         with patch("world.battles.resolution.perform_check") as mock_check:
-            mock_check.return_value = _success_result(2)
+            mock_check.return_value = make_check_result(2)
             resolve_battle_round(battle_round=battle_round)
 
         self.place.refresh_from_db()
@@ -1547,7 +1526,7 @@ class BreachEjectsVehicleOccupantsTests(TestCase):
         )
 
         with patch("world.battles.resolution.perform_check") as mock_check:
-            mock_check.return_value = _success_result(12)  # 12*10=120 >= 120 hull integrity
+            mock_check.return_value = make_check_result(12)  # 12*10=120 >= 120 hull integrity
             resolve_battle_round(battle_round=self.battle_round)
 
         self.fort.refresh_from_db()
@@ -1609,7 +1588,7 @@ class StrikeDestroysLivingMountEjectsOccupantsTests(TestCase):
         )
 
         with patch("world.battles.resolution.perform_check") as mock_check:
-            mock_check.return_value = _success_result(5)  # 5*10=50 >= strength 5
+            mock_check.return_value = make_check_result(5)  # 5*10=50 >= strength 5
             resolve_battle_round(battle_round=self.battle_round)
 
         self.vehicle.unit.refresh_from_db()
@@ -1713,7 +1692,7 @@ class ResolveBattleRoundFailureTests(TestCase):
 
         failure_level = -3
         with patch("world.battles.resolution.perform_check") as mock_check:
-            mock_check.return_value = _failure_result(failure_level)
+            mock_check.return_value = make_check_result(failure_level)
             resolve_battle_round(battle_round=self.battle_round)
 
         self.vitals.refresh_from_db()
@@ -1740,7 +1719,7 @@ class ResolveBattleRoundFailureTests(TestCase):
         )
         failure_level = -3
         with patch("world.battles.resolution.perform_check") as mock_check:
-            mock_check.return_value = _failure_result(failure_level)
+            mock_check.return_value = make_check_result(failure_level)
             resolve_battle_round(battle_round=self.battle_round)
 
         decl.refresh_from_db()
@@ -2000,7 +1979,7 @@ class EntryRollTests(TestCase):
         with (
             patch(
                 "world.battles.resolution.resolve_battle_technique",
-                return_value=_failure_result(-10),
+                return_value=make_check_result(-10),
             ),
             force_check_outcome(failure_outcome),
         ):
@@ -2057,11 +2036,11 @@ class EscalationTickTests(TestCase):
         with (
             patch(
                 "world.battles.resolution.resolve_battle_technique",
-                return_value=_success_result(3),
+                return_value=make_check_result(3),
             ),
             patch(
                 "world.vitals.services.perform_check_with_modifiers",
-                return_value=_failure_result(-1),
+                return_value=make_check_result(-1),
             ),
         ):
             resolve_battle_round(battle_round=battle_round)
@@ -2083,7 +2062,7 @@ class EscalationTickTests(TestCase):
         # No declaration this round; battle.afk_peril_override defaults False.
 
         with patch(
-            "world.vitals.services.perform_check_with_modifiers", return_value=_failure_result(-1)
+            "world.vitals.services.perform_check_with_modifiers", return_value=make_check_result(-1)
         ):
             resolve_battle_round(battle_round=battle_round)
 
@@ -2105,7 +2084,7 @@ class EscalationTickTests(TestCase):
         battle_round = begin_battle_round(battle=battle)
 
         with patch(
-            "world.vitals.services.perform_check_with_modifiers", return_value=_failure_result(-1)
+            "world.vitals.services.perform_check_with_modifiers", return_value=make_check_result(-1)
         ):
             resolve_battle_round(battle_round=battle_round)
 
@@ -2164,7 +2143,7 @@ class RescueResolutionTests(TestCase):
 
         with patch(
             "world.battles.resolution.resolve_battle_technique",
-            return_value=_success_result(3),
+            return_value=make_check_result(3),
         ):
             resolve_battle_round(battle_round=battle_round)
 
@@ -2446,7 +2425,7 @@ class BattleTechniqueResolverModifierStackTests(TestCase):
         resolver = BattleTechniqueResolver(
             character=self.sheet.character, technique=self.technique, declaration=declaration
         )
-        fake_result = _success_result()
+        fake_result = make_check_result(5)
         # Expected: property(+10) + terrain(+20) + quality(ELITE=-20)
         #   + posture(AGGRESSIVE=-5) + commander(0, none assigned) = 5
         expected_total = 10 + 20 + (-20) + (-5) + 0
@@ -2505,7 +2484,7 @@ class BattleTechniqueResolverModifierStackTests(TestCase):
         resolver = BattleTechniqueResolver(
             character=self.sheet.character, technique=self.technique, declaration=declaration
         )
-        fake_result = _success_result()
+        fake_result = make_check_result(5)
         # property(0, no authored row) + terrain(0, OPEN default, no row)
         #   + quality(TRAINED=0) + posture(BALANCED=0) + commander(8) = 8
         expected_total = 8
@@ -2550,7 +2529,7 @@ class BattleTechniqueResolverModifierStackTests(TestCase):
             character=self.sheet.character, technique=self.technique, declaration=declaration
         )
         with patch(
-            "world.battles.resolution.perform_check", return_value=_success_result()
+            "world.battles.resolution.perform_check", return_value=make_check_result(5)
         ) as mock_check:
             resolver(power=0, ledger=None, extra_modifiers=0)
 
@@ -2595,7 +2574,7 @@ class PostureVpScalingTests(TestCase):
 
         success_level = 5
         with patch("world.battles.resolution.perform_check") as mock_check:
-            mock_check.return_value = _success_result(success_level)
+            mock_check.return_value = make_check_result(success_level)
             resolve_battle_round(battle_round=battle_round)
 
         self.attacker.refresh_from_db()
@@ -2627,7 +2606,7 @@ class PostureVpScalingTests(TestCase):
 
         failure_level = -3
         with patch("world.battles.resolution.perform_check") as mock_check:
-            mock_check.return_value = _failure_result(failure_level)
+            mock_check.return_value = make_check_result(failure_level)
             resolve_battle_round(battle_round=battle_round)
 
         vitals = self.sheet.vitals

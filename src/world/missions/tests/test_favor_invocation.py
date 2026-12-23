@@ -9,6 +9,7 @@ there, labelled with the being in the result.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from unittest.mock import patch
 
 from django.test import TestCase
@@ -16,8 +17,7 @@ from django.test import TestCase
 from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory, ConsequenceFactory
-from world.checks.test_helpers import set_size_worths
-from world.checks.types import CheckResult
+from world.checks.test_helpers import make_check_result, set_size_worths
 from world.missions.constants import ConflictMode, JointCombine, OptionKind, OptionSource
 from world.missions.factories import (
     MissionNodeFactory,
@@ -62,17 +62,9 @@ def _pc():
     return character
 
 
-def _result(check_type, outcome, *, total_points=0, roller_rank=None, target_rank=None):
-    return CheckResult(
-        check_type=check_type,
-        outcome=outcome,
-        chart=None,
-        roller_rank=roller_rank,
-        target_rank=target_rank,
-        rank_difference=0,
-        trait_points=total_points,
-        aspect_bonus=0,
-        total_points=total_points,
+def _result(check_type, outcome, *, total_points=0):
+    return make_check_result(
+        outcome.success_level, outcome=outcome, check_type=check_type, total_points=total_points
     )
 
 
@@ -150,8 +142,10 @@ class SoloMissionInvocationTests(MissionInvocationBase):
 
         def _option_check(character, check_type, **kwargs):
             option_results.append(kwargs["extra_modifiers"])
-            return _result(
-                check_type, self.success, total_points=58, roller_rank=expert, target_rank=expert
+            return replace(
+                _result(check_type, self.success, total_points=58),
+                roller_rank=expert,
+                target_rank=expert,
             )
 
         with (

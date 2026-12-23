@@ -9,7 +9,6 @@ from __future__ import annotations
 
 # NEW imports for this task only — CharacterTechniqueFactory was already
 # imported by Task 6; do not re-import it here.
-import types
 from unittest.mock import patch
 
 from django.db import IntegrityError
@@ -60,6 +59,7 @@ from world.battles.resolution import (
 )
 from world.battles.services import begin_battle_round, declare_battle_action
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.conditions.factories import CapabilityTypeFactory
 from world.covenants.constants import CommandTier, CovenantType
 from world.covenants.factories import CovenantFactory, CovenantRankFactory, CovenantRoleFactory
@@ -341,10 +341,6 @@ class DeclareEnvironmentValidationTests(TestCase):
             )
 
 
-def _success_result(level: int = 2) -> types.SimpleNamespace:
-    return types.SimpleNamespace(success_level=level)
-
-
 def _grant_command_tier(*, participant, side, covenant, tier) -> None:
     rank = CovenantRankFactory(covenant=covenant)
     role = CovenantRoleFactory(
@@ -396,7 +392,7 @@ class SetEnvironmentSuccessTests(TestCase):
         )
 
         with patch("world.battles.resolution.perform_check") as mock_check:
-            mock_check.return_value = _success_result(1)
+            mock_check.return_value = make_check_result(1)
             resolve_battle_round(battle_round=battle_round)
 
         self.battle.refresh_from_db()
@@ -416,7 +412,7 @@ class SetEnvironmentSuccessTests(TestCase):
         )
 
         with patch("world.battles.resolution.perform_check") as mock_check:
-            mock_check.return_value = _success_result(1)
+            mock_check.return_value = make_check_result(1)
             resolve_battle_round(battle_round=battle_round)
 
         place.refresh_from_db()
@@ -441,7 +437,7 @@ class SetEnvironmentSuccessTests(TestCase):
         )
 
         with patch("world.battles.resolution.perform_check") as mock_check:
-            mock_check.return_value = _success_result(1)
+            mock_check.return_value = make_check_result(1)
             resolve_battle_round(battle_round=battle_round)
 
         self.assertEqual(effective_weather(place), self.weather_type)
@@ -457,7 +453,7 @@ class SetEnvironmentSuccessTests(TestCase):
         )
 
         with patch("world.battles.resolution.perform_check") as mock_check:
-            mock_check.return_value = _success_result(1)  # minimum possible success
+            mock_check.return_value = make_check_result(1)  # minimum possible success
             resolve_battle_round(battle_round=battle_round)
 
         self.battle.refresh_from_db()
@@ -577,7 +573,7 @@ class RoundBoundaryExpiryTests(TestCase):
 
         def _capture(character, check_type, extra_modifiers=0, situation_ctx=None, extra_traits=()):
             captured_modifiers.append(extra_modifiers)
-            return _success_result(2)
+            return make_check_result(2)
 
         with patch("world.battles.resolution.perform_check", side_effect=_capture):
             resolve_battle_round(battle_round=battle_round)

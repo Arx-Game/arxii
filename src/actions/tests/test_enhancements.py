@@ -22,6 +22,7 @@ from actions.types import ActionContext, ActionResult, TargetType
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckCategoryFactory, CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.conditions.factories import ConditionTemplateFactory
 from world.distinctions.factories import DistinctionFactory
 from world.magic.factories import TechniqueFactory
@@ -421,8 +422,7 @@ class AlluringVoiceTechniqueScenarioTests(TestCase):
         )
 
         # Mock the check to succeed, and the condition services
-        mock_check_result = MagicMock()
-        mock_check_result.success_level = 1
+        mock_check_result = make_check_result(1)
 
         with (
             patch.object(target, "msg"),

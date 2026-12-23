@@ -13,6 +13,7 @@ from flows.constants import EventName
 from flows.emit import emit_event
 from flows.events.payloads import CharacterIncapacitatedPayload
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import ParticipantStatus, StakesLevel
 from world.combat.escalation import (
     apply_escalation_tick,
@@ -191,11 +192,7 @@ class DramaticSurgeE2ETests(FightSetup, TestCase):
         )
 
         def _fake_check_fn(*_args, **_kwargs):
-            from unittest.mock import MagicMock
-
-            result = MagicMock()
-            result.outcome = None
-            return result
+            return make_check_result(0).with_outcome(None)
 
         apply_escalation_tick(national_encounter, check_fn=_fake_check_fn)
         apply_escalation_tick(local_encounter, check_fn=_fake_check_fn)

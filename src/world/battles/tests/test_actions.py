@@ -7,7 +7,7 @@ active BattleParticipant in a DECLARING round.
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import TestCase
 
@@ -35,6 +35,7 @@ from world.battles.factories import (
 from world.battles.models import BattleActionDeclaration
 from world.battles.services import conclude_battle
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.factories import ThreatPoolFactory
 from world.covenants.constants import CommandTier, CovenantType
 from world.covenants.factories import CovenantFactory, CovenantRankFactory, CovenantRoleFactory
@@ -176,15 +177,10 @@ class ResolveBattleRoundActionTests(BattleActionTestBase):
             resolved=False,
         )
 
-    def _mock_check(self, success_level: int) -> MagicMock:
-        result = MagicMock()
-        result.success_level = success_level
-        return result
-
     def test_gm_can_resolve_round(self) -> None:
         with patch(
             "world.battles.resolution.perform_check",
-            return_value=self._mock_check(2),
+            return_value=make_check_result(2),
         ):
             result = ResolveBattleRoundAction().run(self.gm_actor)
         self.assertTrue(result.success, result.message)
@@ -194,7 +190,7 @@ class ResolveBattleRoundActionTests(BattleActionTestBase):
     def test_non_gm_denied(self) -> None:
         with patch(
             "world.battles.resolution.perform_check",
-            return_value=self._mock_check(2),
+            return_value=make_check_result(2),
         ):
             result = ResolveBattleRoundAction().run(self.player_char)
         self.assertFalse(result.success)
@@ -213,7 +209,7 @@ class ResolveBattleRoundActionTests(BattleActionTestBase):
         self.defender_side.save(update_fields=["victory_points"])
         with patch(
             "world.battles.resolution.perform_check",
-            return_value=self._mock_check(2),
+            return_value=make_check_result(2),
         ):
             result = ResolveBattleRoundAction().run(self.gm_actor)
         self.assertTrue(result.success, result.message)
@@ -228,7 +224,7 @@ class ResolveBattleRoundActionTests(BattleActionTestBase):
 
         with patch(
             "world.battles.resolution.perform_check",
-            return_value=self._mock_check(-2),
+            return_value=make_check_result(-2),
         ):
             result = ResolveBattleRoundAction().run(self.gm_actor)
         self.assertTrue(result.success, result.message)

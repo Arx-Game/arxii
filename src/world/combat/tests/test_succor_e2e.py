@@ -44,7 +44,7 @@ from django.test import TestCase, override_settings, tag
 from actions.constants import ActionBackend
 from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef
-from world.checks.test_helpers import SeededLevelLadderMixin
+from world.checks.test_helpers import SeededLevelLadderMixin, make_check_result
 from world.combat.constants import ActionCategory, ParticipantStatus
 from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
 from world.combat.models import CombatRoundAction
@@ -199,21 +199,10 @@ class SuccorCombatE2ETests(SeededLevelLadderMixin, TestCase):
     @patch("world.mechanics.challenge_resolution.perform_check")
     def test_succor_blocks_sunlight_exposure_round_tick_damage(self, mock_check) -> None:
         """A clean-block graded outcome leaves the vampire's round-tick DoT fully covered."""
-        from world.checks.types import CheckResult
         from world.traits.factories import CheckOutcomeFactory
 
         clean = CheckOutcomeFactory(name="CleanShelter", success_level=2)
-        mock_check.return_value = CheckResult(
-            check_type=None,
-            outcome=clean,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
-        )
+        mock_check.return_value = make_check_result(clean.success_level, outcome=clean)
 
         health_before = self.vampire_vitals.health
         tick_round_for_targets([self.vampire], timing="end")
@@ -242,22 +231,11 @@ class SuccorCombatE2ETests(SeededLevelLadderMixin, TestCase):
         (vitals + fatigue + a single ``perform_check`` roll), just without a second
         independently-seeded hazard source.
         """
-        from world.checks.types import CheckResult
         from world.fatigue.services import get_or_create_fatigue_pool
         from world.traits.factories import CheckOutcomeFactory
 
         clean = CheckOutcomeFactory(name="CleanShelter2", success_level=2)
-        mock_check.return_value = CheckResult(
-            check_type=None,
-            outcome=clean,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
-        )
+        mock_check.return_value = make_check_result(clean.success_level, outcome=clean)
 
         pool = get_or_create_fatigue_pool(self.ally_participant.character_sheet)
         fatigue_before = pool.get_current(ActionCategory.PHYSICAL)

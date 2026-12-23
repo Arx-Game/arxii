@@ -8,7 +8,7 @@ from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
-from world.checks.types import CheckResult
+from world.checks.test_helpers import make_check_result
 from world.forms.factories import (
     AlternateSelfFactory,
     CharacterFormFactory,
@@ -141,16 +141,8 @@ class AssumeAlternateSelfEffectTests(TestCase):
 
         outcome = CheckOutcomeFactory(name=f"outcome_{success_level}", success_level=success_level)
         check_type = CheckTypeFactory()
-        check_result = CheckResult(
-            check_type=check_type,
-            outcome=outcome,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+        check_result = make_check_result(
+            outcome.success_level, outcome=outcome, check_type=check_type
         )
         cast_pull = CastPullDeclaration(
             tier=1,

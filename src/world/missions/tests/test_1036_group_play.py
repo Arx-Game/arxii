@@ -24,6 +24,7 @@ from evennia_extensions.factories import (
     RoomProfileFactory,
 )
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.missions.constants import (
     GROUP_VOTE_TIMEOUT_SECONDS,
     ConflictMode,
@@ -262,7 +263,6 @@ class GroupJointTriggerTests(TestCase):
         from unittest.mock import patch
 
         from world.checks.factories import CheckTypeFactory, ConsequenceFactory
-        from world.checks.types import CheckResult
         from world.missions.factories import MissionOptionRouteFactory
         from world.traits.factories import CheckOutcomeFactory
 
@@ -298,17 +298,7 @@ class GroupJointTriggerTests(TestCase):
         # Both participants roll a CHECK, so pin BOTH (force_check_outcome is
         # single-shot); ANY + both success → combined success → dest.
         def _always_success(character, check_type, **_kw):
-            return CheckResult(
-                check_type=check_type,
-                outcome=success,
-                chart=None,
-                roller_rank=None,
-                target_rank=None,
-                rank_difference=0,
-                trait_points=0,
-                aspect_bonus=0,
-                total_points=0,
-            )
+            return make_check_result(success.success_level, outcome=success, check_type=check_type)
 
         with patch("world.missions.services.resolution.perform_check", side_effect=_always_success):
             submit_group_pick(instance, holder, option_id=opt.pk)
@@ -341,7 +331,6 @@ class GroupVoteRegressionTests(TestCase):
         from unittest.mock import patch
 
         from world.checks.factories import CheckTypeFactory, ConsequenceFactory
-        from world.checks.types import CheckResult
         from world.missions.factories import MissionOptionRouteFactory
         from world.traits.factories import CheckOutcomeFactory
 
@@ -375,17 +364,7 @@ class GroupVoteRegressionTests(TestCase):
         share_mission(instance, p2)
 
         def _always_success(character, check_type, **_kw):
-            return CheckResult(
-                check_type=check_type,
-                outcome=success,
-                chart=None,
-                roller_rank=None,
-                target_rank=None,
-                rank_difference=0,
-                trait_points=0,
-                aspect_bonus=0,
-                total_points=0,
-            )
+            return make_check_result(success.success_level, outcome=success, check_type=check_type)
 
         with patch("world.missions.services.resolution.perform_check", side_effect=_always_success):
             submit_group_pick(instance, p2, option_id=opt.pk)  # holder never picks

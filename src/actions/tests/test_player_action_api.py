@@ -22,6 +22,8 @@ from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory, ObjectDBFactory
 from world.checks.factories import CheckTypeFactory, ConsequenceFactory
+from world.checks.test_helpers import make_check_result
+from world.checks.types import CheckResult
 from world.mechanics.factories import (
     ApplicationFactory,
     ChallengeApproachFactory,
@@ -489,20 +491,11 @@ class DispatchActionViewChallengeTests(TestCase):
     def tearDown(self) -> None:
         self._difficulty_patch.stop()
 
-    def _make_check_result(self) -> object:
+    def _make_check_result(self) -> CheckResult:
         """Build a minimal CheckResult for patching perform_check."""
-        from world.checks.types import CheckResult
 
-        return CheckResult(
-            check_type=self.check_type,
-            outcome=self.outcome,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+        return make_check_result(
+            self.outcome.success_level, outcome=self.outcome, check_type=self.check_type
         )
 
     def _url(self) -> str:
@@ -827,20 +820,9 @@ class DispatchActionViewSuccessFieldTests(TestCase):
         """A CHALLENGE dispatch's detail is a ChallengeResolutionResult, not ActionResult → null."""
         from actions.constants import ActionBackend
         from actions.types import DispatchResult
-        from world.checks.types import CheckResult
         from world.mechanics.types import ChallengeResolutionResult
 
-        check_result = CheckResult(
-            check_type=CheckTypeFactory(),
-            outcome=CheckOutcomeFactory(success_level=1),
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
-        )
+        check_result = make_check_result(1)
         mock_dispatch.return_value = DispatchResult(  # type: ignore[attr-defined]
             backend=ActionBackend.CHALLENGE,
             deferred=False,

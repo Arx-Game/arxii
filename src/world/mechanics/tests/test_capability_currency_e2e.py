@@ -41,7 +41,7 @@ from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import EffectTarget, EffectType
 from world.checks.factories import ConsequenceEffectFactory, ConsequenceFactory
-from world.checks.types import CheckResult
+from world.checks.test_helpers import make_check_result
 from world.conditions.factories import CapabilityTypeFactory
 from world.items.factories import ItemTemplateFactory, ItemTemplatePropertyFactory
 from world.items.models import ItemInstance
@@ -185,16 +185,10 @@ class TechniqueToWorldToCurrencyE2ETests(TestCase):
         # resolve_challenge pipeline -- only the dice roll (perform_check) is patched.
         with patch(
             "world.mechanics.challenge_resolution.perform_check",
-            return_value=CheckResult(
-                check_type=self.approach.check_type,
+            return_value=make_check_result(
+                self.outcome_success.success_level,
                 outcome=self.outcome_success,
-                chart=None,
-                roller_rank=None,
-                target_rank=None,
-                rank_difference=0,
-                trait_points=0,
-                aspect_bonus=0,
-                total_points=0,
+                check_type=self.approach.check_type,
             ),
         ):
             result = dispatch_player_action(self.character, ref, {})

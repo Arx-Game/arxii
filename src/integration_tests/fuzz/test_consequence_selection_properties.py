@@ -16,6 +16,7 @@ from actions.types import WeightedConsequence
 from evennia_extensions.factories import ObjectDBFactory
 from world.checks.consequence_resolution import select_consequence_from_result
 from world.checks.models import Consequence
+from world.checks.test_helpers import make_check_result
 from world.checks.types import CheckResult, PendingResolution
 from world.traits.factories import CheckOutcomeFactory
 
@@ -40,17 +41,7 @@ class TheOneSelectionFunction(HypothesisTestCase):
         }
 
     def _roll(self, level: int) -> CheckResult:
-        return CheckResult(
-            check_type=None,  # type: ignore[arg-type]
-            outcome=self.outcomes[level],
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
-        )
+        return make_check_result(self.outcomes[level].success_level, outcome=self.outcomes[level])
 
     def _pool(self, pool: dict[int, list[tuple[int, bool]]]) -> dict[int, list[Consequence]]:
         return {

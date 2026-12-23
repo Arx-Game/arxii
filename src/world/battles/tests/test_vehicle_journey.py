@@ -1,7 +1,7 @@
 """E2E journey: naval ship battle vehicle, from creation to sinking (#1714)."""
 
 from decimal import Decimal
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import TestCase
 
@@ -21,18 +21,12 @@ from world.battles.services import (
     declare_battle_action,
     places_overlap,
 )
+from world.checks.test_helpers import make_check_result
 from world.conditions.factories import CapabilityTypeFactory, ensure_drowning_damage_type
 from world.magic.factories import CharacterAnimaFactory, CharacterTechniqueFactory, TechniqueFactory
 from world.mechanics.factories import PropertyFactory
 from world.military.models import MilitaryUnitCapability
 from world.vitals.factories import CharacterVitalsFactory
-
-
-def _mock_check(success_level: int) -> MagicMock:
-    """Mirrors test_siege.py's helper exactly."""
-    result = MagicMock()
-    result.success_level = success_level
-    return result
 
 
 class VehicleJourneyTests(TestCase):
@@ -114,7 +108,7 @@ class VehicleJourneyTests(TestCase):
                 reposition_dx=Decimal(-50),
                 reposition_dy=Decimal(0),
             )
-            with patch("world.battles.resolution.perform_check", return_value=_mock_check(2)):
+            with patch("world.battles.resolution.perform_check", return_value=make_check_result(2)):
                 resolve_battle_round(battle_round=battle_round)
             attacker_ship.place.refresh_from_db()
 
@@ -128,7 +122,7 @@ class VehicleJourneyTests(TestCase):
                 technique=technique,
                 target_fortification=hull,
             )
-            with patch("world.battles.resolution.perform_check", return_value=_mock_check(2)):
+            with patch("world.battles.resolution.perform_check", return_value=make_check_result(2)):
                 resolve_battle_round(battle_round=battle_round)
             hull.refresh_from_db()
 

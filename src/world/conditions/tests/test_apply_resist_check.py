@@ -1,6 +1,5 @@
 """Tests for the apply-time resist-check gate on ConditionTemplate (#1738)."""
 
-from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.test import TestCase
@@ -8,7 +7,7 @@ from django.test import TestCase
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
-from world.checks.test_helpers import SeededLevelLadderMixin
+from world.checks.test_helpers import SeededLevelLadderMixin, make_check_result
 from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.services import apply_condition, bulk_apply_conditions
 from world.conditions.types import BulkConditionApplication
@@ -31,7 +30,7 @@ class ApplyConditionResistCheckTest(SeededLevelLadderMixin, TestCase):
             resist_check_type=resist_check,
             resist_difficulty_level=1,
         )
-        fake_result = SimpleNamespace(success_level=1, outcome=None)
+        fake_result = make_check_result(1)
         with patch(
             "world.conditions.services.perform_check_with_modifiers", return_value=fake_result
         ) as mock_check:
@@ -57,7 +56,7 @@ class ApplyConditionResistCheckTest(SeededLevelLadderMixin, TestCase):
             resist_check_type=resist_check,
             resist_difficulty_level=1,
         )
-        fake_result = SimpleNamespace(success_level=0, outcome=None)
+        fake_result = make_check_result(0)
         with patch(
             "world.conditions.services.perform_check_with_modifiers", return_value=fake_result
         ):
@@ -99,8 +98,8 @@ class BulkApplyConditionsResistCheckTest(SeededLevelLadderMixin, TestCase):
         with patch(
             "world.conditions.services.perform_check_with_modifiers",
             side_effect=[
-                SimpleNamespace(success_level=1, outcome=None),
-                SimpleNamespace(success_level=0, outcome=None),
+                make_check_result(1),
+                make_check_result(0),
             ],
         ):
             results = bulk_apply_conditions(

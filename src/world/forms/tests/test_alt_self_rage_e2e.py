@@ -24,7 +24,7 @@ from world.checks.factories import CheckCategoryFactory, CheckTypeFactory
 from world.checks.test_helpers import (
     SeededLevelLadderMixin,
     force_check_outcome,
-    make_check_double_recordable,
+    make_check_result,
 )
 from world.conditions.constants import CompulsionResult
 from world.conditions.factories import CompulsionFactory, CompulsionResistBandFactory
@@ -48,11 +48,7 @@ from world.traits.services import ensure_canonical_check_outcome
 
 def _make_pending_resolution(*, success: bool = True) -> PendingActionResolution:
     """Minimal PendingActionResolution so the mocked check chain has a main_result."""
-    check_result = MagicMock()
-    check_result.success_level = 1 if success else -1
-    check_result.outcome_name = "Success" if success else "Failure"
-    check_result.outcome = None
-    make_check_double_recordable(check_result)
+    check_result = make_check_result(1 if success else -1)
     main_result = StepResult(step_label="main", check_result=check_result, consequence_id=None)
     return PendingActionResolution(
         template_id=1,
@@ -125,7 +121,7 @@ class AltSelfRageEndToEndTests(SeededLevelLadderMixin, TestCase):
     ):
         """Full slice-4 lifecycle with the real Fury + RestoreSense system."""
         # The Calm effect reads the roll's outcome row to find a band; a mocked roll has none.
-        mock_check.return_value = MagicMock(success_level=1, outcome=None)
+        mock_check.return_value = make_check_result(1)
         mock_resolve.return_value = _make_pending_resolution(success=True)
 
         # 1. Shift into the alt-self -- NOT in_control-gated; succeeds.

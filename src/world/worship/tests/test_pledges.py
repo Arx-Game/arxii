@@ -25,7 +25,7 @@ from world.ceremonies.models import CeremonyOffering
 from world.ceremonies.services import sacrifice_items
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import force_check_outcome, make_check_result
 from world.distinctions.factories import CharacterDistinctionFactory, DistinctionFactory
 from world.items.constants import MeaningSignalKind
 from world.items.factories import (
@@ -215,8 +215,6 @@ class ClosingAwardWordsTests(TestCase):
     """The closing line says where favor went when it paid owed favor first (#4349)."""
 
     def _closing(self, **fields):
-        from types import SimpleNamespace
-
         return SimpleNamespace(earning_rate_percent=100, **fields)
 
     def test_all_of_it_paying_the_debt_is_not_a_bare_zero(self) -> None:
@@ -669,7 +667,9 @@ class SacrificeTests(PledgeTestBase):
         # force_check_outcome is single-shot, so every roll in this batch is stubbed.
         with patch(
             "world.worship.sacrifice_services.roll_sacrifice",
-            return_value=SimpleNamespace(outcome=self.outcomes["Success"]),
+            return_value=make_check_result(
+                self.outcomes["Success"].success_level, outcome=self.outcomes["Success"]
+            ),
         ):
             outcome = sacrifice_items(self.sheet, [bought, *items])
 

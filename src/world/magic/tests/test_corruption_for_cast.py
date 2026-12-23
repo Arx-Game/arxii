@@ -17,6 +17,7 @@ from unittest import mock
 from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.conditions.factories import ConditionStageFactory, ConditionTemplateFactory
 from world.conditions.types import AdvancementOutcome
 from world.magic.factories import (
@@ -118,7 +119,7 @@ class TestAccrueCorruptionForCast(TestCase):
         with (
             patch(
                 "world.checks.services.perform_check_with_modifiers",
-                return_value=mock.Mock(success_level=2),
+                return_value=make_check_result(2),
             ),
             patch("world.magic.services.corruption.accrue_corruption") as accrue,
         ):

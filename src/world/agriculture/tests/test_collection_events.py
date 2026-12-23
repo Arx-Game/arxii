@@ -10,6 +10,7 @@ from django.test import TestCase
 
 from world.agriculture.types import FoodCollectionResult
 from world.checks.gm_words import gm_word_difficulty
+from world.checks.test_helpers import make_check_result
 from world.scenes.action_constants import DifficultyChoice
 from world.traits.factories import ensure_level_ladder
 
@@ -158,7 +159,7 @@ class FoodPreCollectEventTests(TestCase):
             patch("flows.emit.emit_event", side_effect=emit_side_effect),
             patch("world.checks.services.perform_check_with_modifiers") as mock_check,
         ):
-            mock_check.return_value = MagicMock(success_level=0)
+            mock_check.return_value = make_check_result(0)
 
             collect_field_food(actor, instance)
 
@@ -201,7 +202,7 @@ class FoodCollectedEventTests(TestCase):
             patch("world.checks.services.perform_check_with_modifiers") as mock_check,
         ):
             # success_level=-2 → below the last band floor (-1) → catastrophe
-            mock_check.return_value = MagicMock(success_level=-2)
+            mock_check.return_value = make_check_result(-2)
 
             result = collect_field_food(actor, instance)
 

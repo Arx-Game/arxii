@@ -18,13 +18,13 @@ is ``@tag("postgres")`` because the real apply path routes through
 tests are deterministic and run on the SQLite fast tier.
 """
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test.utils import tag
 
 from actions.constants import ResolutionPhase
 from actions.types import PendingActionResolution, StepResult
-from world.checks.test_helpers import make_check_double_recordable
+from world.checks.test_helpers import make_check_result
 from world.conditions.factories import ConditionCategoryFactory, ConditionTemplateFactory
 from world.conditions.services import get_active_conditions
 from world.magic.constants import TargetKind
@@ -48,11 +48,7 @@ from world.scenes.tests.cast_test_helpers import (
 
 def _make_success_resolution() -> PendingActionResolution:
     """A resolved PendingActionResolution with success_level=1 (deterministic cast)."""
-    check_result = MagicMock()
-    check_result.success_level = 1
-    check_result.outcome_name = "Success"
-    check_result.outcome = None
-    make_check_double_recordable(check_result)
+    check_result = make_check_result(1)
     main_result = StepResult(step_label="main", check_result=check_result, consequence_id=None)
     return PendingActionResolution(
         template_id=1,

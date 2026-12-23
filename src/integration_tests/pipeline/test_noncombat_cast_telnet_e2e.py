@@ -31,7 +31,7 @@ from evennia.utils.idmapper import models as idmapper_models
 from actions.factories import ActionTemplateFactory
 from commands.combat import CmdDeclareTechnique
 from flows.constants import EventName
-from world.checks.test_helpers import recordable_check_double
+from world.checks.test_helpers import make_check_result
 from world.magic.factories import BinaryEffectTypeFactory, CharacterAnimaFactory, TechniqueFactory
 from world.scenes.constants import InteractionMode
 from world.scenes.factories import PersonaFactory, SceneFactory
@@ -95,11 +95,7 @@ class NoncombatCastTelnetE2ETests(TestCase):
 
         self._check_patcher = patch(
             "actions.services.perform_check",
-            return_value=recordable_check_double(
-                success_level=2,
-                outcome=None,
-                outcome_name="Success",
-            ),
+            return_value=make_check_result(2),
         )
         self._check_patcher.start()
         self._accrue_patcher = patch("world.scenes.action_services.accrue")

@@ -8,7 +8,6 @@ Tests that mock bulk_apply_conditions can run on SQLite.
 """
 
 from decimal import Decimal
-from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.test import TestCase
@@ -16,6 +15,7 @@ from django.test.utils import tag
 
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.types import AppliedConditionResult, ApplyConditionResult
 from world.magic.factories import (
@@ -337,7 +337,7 @@ class ApplyTechniqueConditionsResistCheckTest(TestCase):
             target_kind=ConditionTargetKind.ENEMY,
             minimum_success_level=1,
         )
-        fake_result = SimpleNamespace(success_level=1, outcome=None)
+        fake_result = make_check_result(1)
         with patch(
             "world.conditions.services.perform_check_with_modifiers", return_value=fake_result
         ):
@@ -370,7 +370,7 @@ class ApplyTechniqueConditionsResistCheckTest(TestCase):
             target_kind=ConditionTargetKind.ENEMY,
             minimum_success_level=1,
         )
-        fake_result = SimpleNamespace(success_level=0, outcome=None)
+        fake_result = make_check_result(0)
         with patch(
             "world.conditions.services.perform_check_with_modifiers", return_value=fake_result
         ):
@@ -518,7 +518,7 @@ class RemoveTechniqueConditionsTest(TestCase):
             condition=cond,
             target_kind=ConditionTargetKind.ALLY,
         )
-        fake_result = SimpleNamespace(success_level=0)
+        fake_result = make_check_result(0)
         with (
             patch(
                 "world.magic.services.condition_application.perform_check_with_modifiers",
@@ -560,7 +560,7 @@ class RemoveTechniqueConditionsTest(TestCase):
             target_kind=ConditionTargetKind.ALLY,
             remove_all_stacks=False,
         )
-        fake_result = SimpleNamespace(success_level=2)
+        fake_result = make_check_result(2)
         with (
             patch(
                 "world.magic.services.condition_application.perform_check_with_modifiers",
@@ -635,7 +635,7 @@ class RemoveTechniqueConditionsTest(TestCase):
             condition=cond,
             target_kind=ConditionTargetKind.ALLY,
         )
-        fake_result = SimpleNamespace(success_level=2)
+        fake_result = make_check_result(2)
         for effective_power in (0, 10, 100):
             with self.subTest(effective_power=effective_power):
                 with (
@@ -678,7 +678,7 @@ class RemoveTechniqueConditionsTest(TestCase):
             target_kind=ConditionTargetKind.ALLY,
             cure_power_multiplier=Decimal(2),
         )
-        fake_result = SimpleNamespace(success_level=2)
+        fake_result = make_check_result(2)
         with (
             patch(
                 "world.magic.services.condition_application.perform_check_with_modifiers",

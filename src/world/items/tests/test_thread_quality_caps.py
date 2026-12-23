@@ -10,12 +10,11 @@ Covers:
     never clamped (the existing 3-row test ladders).
 """
 
-from types import SimpleNamespace
-
 from django.test import TestCase
 from django.utils import timezone
 
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.items.crafting.cost import StagedCost
 from world.items.crafting.quality import resolve_capped_tier, thread_count_for_skill
 from world.items.crafting.services import _material_grade_bonus
@@ -28,10 +27,6 @@ from world.items.factories import (
 from world.magic.factories import ThreadFactory
 from world.traits.factories import TraitFactory
 from world.traits.models import TraitCategory, TraitType
-
-
-def _check_result(*, total_points: int, success_level: int) -> SimpleNamespace:
-    return SimpleNamespace(total_points=total_points, success_level=success_level, effective_roll=0)
 
 
 class MaterialGradeBonusTests(TestCase):
@@ -65,7 +60,7 @@ class GradeLiftsTierTests(TestCase):
         self.character = CharacterSheetFactory().character
 
     def test_grade_bonus_crosses_tier_boundary(self) -> None:
-        result = _check_result(total_points=40, success_level=1)
+        result = make_check_result(1, total_points=40)
         without = resolve_capped_tier(
             recipe=self.recipe, crafter_character=self.character, check_result=result
         )
@@ -101,7 +96,7 @@ class ThreadCeilingTests(TestCase):
         )
         self.sheet = CharacterSheetFactory()
         self.character = self.sheet.character
-        self.divine_score = _check_result(total_points=100, success_level=1)
+        self.divine_score = make_check_result(1, total_points=100)
 
     def test_mundane_crafter_capped_below_divine(self) -> None:
         tier = resolve_capped_tier(
@@ -116,7 +111,7 @@ class ThreadCeilingTests(TestCase):
             recipe=self.recipe, crafter_character=self.character, check_result=self.divine_score
         )
         self.assertEqual(tier, self.divine)
-        transcendent_score = _check_result(total_points=150, success_level=1)
+        transcendent_score = make_check_result(1, total_points=150)
         tier = resolve_capped_tier(
             recipe=self.recipe,
             crafter_character=self.character,
@@ -147,6 +142,6 @@ class ShortLadderCompatibilityTests(TestCase):
         tier = resolve_capped_tier(
             recipe=recipe,
             crafter_character=character,
-            check_result=_check_result(total_points=5000, success_level=1),
+            check_result=make_check_result(1, total_points=5000),
         )
         self.assertEqual(tier, top)

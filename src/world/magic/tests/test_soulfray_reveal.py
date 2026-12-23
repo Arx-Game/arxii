@@ -13,6 +13,7 @@ from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory, ConsequenceFactory
 from world.checks.models import Consequence
+from world.checks.test_helpers import make_check_result
 from world.checks.types import CheckResult
 from world.conditions.factories import (
     ConditionStageFactory,
@@ -46,17 +47,7 @@ _PAYLOAD_KEYS = {
 
 def _check_result(outcome, check_type=None) -> CheckResult:
     """A resolved roll with no chart, as the Soulfray stage draw reads it."""
-    return CheckResult(
-        check_type=check_type,
-        outcome=outcome,
-        chart=None,
-        roller_rank=None,
-        target_rank=None,
-        rank_difference=0,
-        trait_points=0,
-        aspect_bonus=0,
-        total_points=0,
-    )
+    return make_check_result(outcome.success_level, outcome=outcome, check_type=check_type)
 
 
 def _titles_of(call_list) -> list[str]:

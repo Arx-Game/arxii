@@ -558,17 +558,7 @@ class ResolveDeclaredChallengesTests(FightSetup, TestCase):
 
     def _make_mock_check_result(self) -> CheckResult:
         """Return a CheckResult with a real CheckOutcome and check type for FK compatibility."""
-        return CheckResult(
-            check_type=CheckTypeFactory(),
-            outcome=self.check_outcome,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
-        )
+        return make_check_result(self.check_outcome.success_level, outcome=self.check_outcome)
 
     def _setup_declaring_encounter(
         self,

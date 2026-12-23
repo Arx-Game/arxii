@@ -19,7 +19,7 @@ from world.checks.factories import (
     ConsequenceEffectFactory,
     ConsequenceFactory,
 )
-from world.checks.types import CheckResult
+from world.checks.test_helpers import make_check_result
 from world.conditions.constants import DurationType
 from world.conditions.factories import (
     ConditionStageFactory,
@@ -137,16 +137,8 @@ class _SoulfrayCapTestBase(TestCase):
         ``outcome_tier`` so the character_loss consequence is the one selected.
         """
         outcome = self.death_consequence.outcome_tier
-        mock_result = CheckResult(
-            check_type=self.resilience_check_type,
-            outcome=outcome,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+        mock_result = make_check_result(
+            outcome.success_level, outcome=outcome, check_type=self.resilience_check_type
         )
         with patch("world.checks.services.perform_check", return_value=mock_result):
             # First cast creates the Soulfray condition (pool not fired on creation).

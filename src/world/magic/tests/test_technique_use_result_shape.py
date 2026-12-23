@@ -11,6 +11,7 @@ from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
 
+from world.checks.test_helpers import make_check_result
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
 from world.magic.constants import AUDERE_SEED_TEMPLATE_NAME
 from world.magic.factories import (
@@ -111,21 +112,12 @@ class TechniqueUseResultFieldTests(TestCase):
         mock_resolve_mishap.return_value = fake_mishap
 
         from world.checks.factories import CheckTypeFactory
-        from world.checks.types import CheckResult
         from world.traits.factories import CheckOutcomeFactory
 
         check_type = CheckTypeFactory()
         outcome = CheckOutcomeFactory()
-        check_result = CheckResult(
-            check_type=check_type,
-            outcome=outcome,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+        check_result = make_check_result(
+            outcome.success_level, outcome=outcome, check_type=check_type
         )
 
         result = use_technique(

@@ -11,12 +11,12 @@ Tagged ``postgres`` because the real apply/remove path routes through
 """
 
 from decimal import Decimal
-from types import SimpleNamespace
 
 from django.test.utils import tag
 
 from actions.factories import ActionTemplateFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.services import apply_condition, get_active_conditions
 from world.magic.factories import (
@@ -244,7 +244,7 @@ class DispelCastE2ETests(CastScenarioMixin):
             # int(5 * 500)=2500 (high caster) clears it. The outcome genuinely
             # reflects what the production code computed and passed in.
             outcome = success if extra_modifiers >= 100 else failure
-            return SimpleNamespace(outcome=outcome, success_level=outcome.success_level)
+            return make_check_result(outcome.success_level, outcome=outcome)
 
         def _trial(technique) -> bool:
             apply_condition(target=self.caster.character_sheet.character, condition=cond)

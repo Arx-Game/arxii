@@ -25,6 +25,7 @@ from django.test import override_settings, tag
 
 from actions.definitions.social import EntranceAction
 from actions.factories import ActionTemplateFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import OpponentStatus, ParticipantStatus, RiskLevel
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -46,14 +47,6 @@ from world.scenes.tests.cast_test_helpers import (
     make_benign_castable_technique,
     make_hostile_castable_technique,
 )
-
-
-def _make_check_mock(success_level: int) -> MagicMock:
-    return MagicMock(
-        success_level=success_level,
-        outcome=None,
-        outcome_name="Success" if success_level > 0 else "Failure",
-    )
 
 
 def _make_protective_technique():
@@ -201,7 +194,7 @@ class EntranceTechniqueActionTests(CastScenarioMixin):
         technique = _make_protective_technique()
         grant_technique(self.caster, technique)
 
-        with patch("actions.services.perform_check", return_value=_make_check_mock(3)):
+        with patch("actions.services.perform_check", return_value=make_check_result(3)):
             result = EntranceAction().execute(
                 self._actor(),
                 None,
@@ -230,7 +223,7 @@ class EntranceTechniqueActionTests(CastScenarioMixin):
         technique = make_benign_castable_technique()
         grant_technique(self.caster, technique)
 
-        with patch("actions.services.perform_check", return_value=_make_check_mock(3)):
+        with patch("actions.services.perform_check", return_value=make_check_result(3)):
             result = EntranceAction().execute(
                 self._actor(), None, technique_id=technique.pk, confirm_soulfray_risk=True
             )
@@ -269,7 +262,7 @@ class EntranceTechniqueActionTests(CastScenarioMixin):
         technique = make_benign_castable_technique()
         grant_technique(self.caster, technique)
 
-        with patch("actions.services.perform_check", return_value=_make_check_mock(0)):
+        with patch("actions.services.perform_check", return_value=make_check_result(0)):
             result = EntranceAction().execute(
                 self._actor(), None, technique_id=technique.pk, confirm_soulfray_risk=True
             )
@@ -383,7 +376,7 @@ class EntranceTechniqueActionTests(CastScenarioMixin):
         # already-in-the-fight guard on the second (benign) call.
         hostile_cast = CastResult(encounter=MagicMock())
         resolution = MagicMock()
-        resolution.main_result.check_result.success_level = 1
+        resolution.main_result.check_result = make_check_result(1)
         benign_cast = CastResult(result=MagicMock(action_resolution=resolution))
 
         with (

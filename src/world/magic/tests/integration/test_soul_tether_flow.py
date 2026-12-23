@@ -19,13 +19,14 @@ test_soulfray_recovery_flow.py:
 from __future__ import annotations
 
 from decimal import Decimal
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import TestCase, override_settings, tag
 from evennia.objects.models import ObjectDB
 
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.conditions.factories import ConditionStageFactory, ConditionTemplateFactory
 from world.conditions.models import ConditionInstance
 from world.conditions.services import decay_all_conditions_tick
@@ -183,20 +184,6 @@ def _bump_thread_level(thread: Thread, level: int) -> Thread:
     thread.level = level
     thread.save(update_fields=["level"])
     return thread
-
-
-def _make_mock_check(success_level: int = 1) -> MagicMock:
-    """Return a MagicMock CheckResult with a real CheckOutcome FK row."""
-    from world.traits.factories import CheckOutcomeFactory
-
-    outcome = CheckOutcomeFactory(
-        name=f"TetherIntegOutcome_sl_{success_level}_{id(object())}",
-        success_level=success_level,
-    )
-    result = MagicMock()
-    result.outcome = outcome
-    result.success_level = success_level
-    return result
 
 
 def _make_simple_corruption_template(resonance: object) -> tuple:
@@ -408,7 +395,7 @@ class SoulTetherFullPipelineTests(TestCase):
         sineater_cr.balance = 500
         sineater_cr.save(update_fields=["balance"])
 
-        mock_check = _make_mock_check(success_level=1)
+        mock_check = make_check_result(1)
         place_in_active_scene(self.sinner, self.sineater)
         with patch(_PERFORM_CHECK_PATH, return_value=mock_check):
             rescue_outcome = perform_soul_tether_rescue(
@@ -753,7 +740,7 @@ class ManyToManyIndependenceTests(TestCase):
         sineater_cr_a.balance = 500
         sineater_cr_a.save(update_fields=["balance"])
 
-        mock_check = _make_mock_check(success_level=1)
+        mock_check = make_check_result(1)
         place_in_active_scene(self.sinner_a, self.sineater)
         with patch(_PERFORM_CHECK_PATH, return_value=mock_check):
             rescue_outcome = perform_soul_tether_rescue(
@@ -823,7 +810,7 @@ class ManyToManyIndependenceTests(TestCase):
         sineater_cr_a.balance = 500
         sineater_cr_a.save(update_fields=["balance"])
 
-        mock_check = _make_mock_check(success_level=1)
+        mock_check = make_check_result(1)
         place_in_active_scene(self.sinner_a, self.sineater)
         with patch(_PERFORM_CHECK_PATH, return_value=mock_check):
             perform_soul_tether_rescue(

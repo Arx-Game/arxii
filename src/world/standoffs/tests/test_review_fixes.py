@@ -1,9 +1,8 @@
 """Pre-PR review fixes for standoffs: real check path, rollback cache, live attack line."""
 
-from types import SimpleNamespace
 from unittest.mock import patch
 
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import force_check_outcome, make_check_result
 from world.standoffs.constants import RevealKind, StandoffGroupState, TermsEffect
 from world.standoffs.factories import (
     StandoffApproachFactory,
@@ -55,7 +54,7 @@ class RealCheckPathTests(VerbBase):
 
     def test_terms_with_no_outcome_from_the_chart_is_refused_and_settles_nothing(self) -> None:
         terms = StandoffTermsFactory(effect=TermsEffect.PASS)
-        unconfigured = SimpleNamespace(success_level=1, outcome=None, chart=None)
+        unconfigured = make_check_result(1)
         with patch(CHECK, return_value=unconfigured):
             result = standoff_terms(self.participant, self.group, terms)
         self.assertFalse(result.success)

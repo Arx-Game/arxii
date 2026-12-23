@@ -19,7 +19,6 @@ still waits for an opening, so it is never excused in a first round.
 from __future__ import annotations
 
 from collections import deque
-from unittest.mock import MagicMock
 
 from evennia import create_object
 from hypothesis import given, strategies as st
@@ -36,6 +35,8 @@ from world.areas.positioning.services import (
     position_of,
 )
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
+from world.checks.types import CheckResult
 from world.combat.constants import (
     ENTITY_TYPE_NPC,
     CreatureTactics,
@@ -101,8 +102,8 @@ def fields(draw: st.DrawFn) -> dict:
     }
 
 
-def _full_strength(*args: object, **kwargs: object) -> MagicMock:
-    return MagicMock(success_level=0)
+def _full_strength(*args: object, **kwargs: object) -> CheckResult:
+    return make_check_result(0)
 
 
 def stuck(field: dict, start: int, tactics: str, bow: bool) -> bool:

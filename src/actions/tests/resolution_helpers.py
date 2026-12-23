@@ -12,25 +12,13 @@ in the scenes layer; these return the raw resolution and take a success level.
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
-
 from actions.types import PendingActionResolution, StepResult
-from world.checks.types import CheckResult
+from world.checks.test_helpers import make_check_result
 
 
 def make_resolution(success_level: int) -> PendingActionResolution:
     """A completed ``PendingActionResolution`` whose main step rolled ``success_level``."""
-    check_result = CheckResult(
-        check_type=MagicMock(),
-        outcome=MagicMock(success_level=success_level),
-        chart=None,
-        roller_rank=None,
-        target_rank=None,
-        rank_difference=0,
-        trait_points=0,
-        aspect_bonus=0,
-        total_points=0,
-    )
+    check_result = make_check_result(success_level)
     step = StepResult(step_label="main", check_result=check_result, consequence_id=None)
     return PendingActionResolution(
         template_id=0,

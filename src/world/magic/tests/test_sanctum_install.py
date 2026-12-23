@@ -6,7 +6,8 @@ from decimal import Decimal
 
 from django.test import SimpleTestCase, TestCase, override_settings
 
-from world.checks.test_helpers import SeededLevelLadderMixin
+from world.checks.test_helpers import SeededLevelLadderMixin, make_check_result
+from world.checks.types import CheckResult
 from world.locations.constants import HolderType, LocationParentType
 from world.locations.factories import LocationOwnershipFactory
 from world.magic.constants import GainSource, SanctumSlotKind, TargetKind
@@ -553,27 +554,19 @@ def _build_dissolution_sanctum(*, leader_is_founder: bool = True):
     return sanctum, leader
 
 
-def _mock_check_result(success_level: int = 1):
-    """Build a fake CheckResult wrapping a real CheckOutcome row.
+def _mock_check_result(success_level: int = 1) -> CheckResult:
+    """A check result whose outcome has a dissolution award row.
 
-    The outcome must be a real DB row (not a duck-typed stand-in) because
-    ``perform_sanctification`` now reads ``roll.check_result.outcome.name`` and
-    ``perform_dissolution``'s ``_dissolution_recovery_fraction`` resolves
-    ``SanctumDissolutionRecoveryAward.objects.get(outcome_tier=roll.check_result.outcome)``
-    — both need a real ``CheckOutcome`` FK target. A matching award row is created
-    too so any test that reaches ``perform_dissolution`` doesn't hit a
-    ``DoesNotExist`` for a tier it doesn't care about.
+    ``perform_dissolution`` reads the award for the outcome it lands on, so a test that
+    reaches it needs the row even when the amount is not what it checks.
     """
     from world.magic.models.sanctum import SanctumDissolutionRecoveryAward
 
-    outcome = CheckOutcomeFactory(
-        name=f"Outcome_sl_{success_level}_{id(object())}",
-        success_level=success_level,
-    )
+    result = make_check_result(success_level)
     SanctumDissolutionRecoveryAward.objects.get_or_create(
-        outcome_tier=outcome, defaults={"recovery_fraction": Decimal("0.50")}
+        outcome_tier=result.outcome, defaults={"recovery_fraction": Decimal("0.50")}
     )
-    return type("CR", (), {"outcome": outcome})()
+    return result
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)

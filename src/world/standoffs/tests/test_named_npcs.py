@@ -1,12 +1,13 @@
 """Named NPCs as standoff groups and the language gate (#4373, slice 3 of #4121)."""
 
-from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
+from world.checks.types import CheckResult
 from world.combat.constants import CauseKind, OpponentTier
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -49,9 +50,9 @@ from world.traits.factories import CharacterTraitValueFactory, CheckOutcomeFacto
 CHECK = "world.standoffs.services.verbs.perform_check"
 
 
-def forced(level: int) -> SimpleNamespace:
+def forced(level: int) -> CheckResult:
     outcome = CheckOutcomeFactory(name=f"Named tier {level}", success_level=level)
-    return SimpleNamespace(success_level=level, outcome=outcome, chart=None)
+    return make_check_result(level, outcome=outcome)
 
 
 def speak(sheet: object, language: object, value: int = 40) -> None:

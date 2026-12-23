@@ -19,7 +19,7 @@ from evennia_extensions.factories import (
 )
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
-from world.checks.test_helpers import make_check_double_recordable
+from world.checks.test_helpers import make_check_result
 from world.magic.factories import (
     BinaryEffectTypeFactory,
     CharacterAnimaFactory,
@@ -53,12 +53,7 @@ def _make_pending_resolution(success: bool = True) -> PendingActionResolution:
 
     Mirrors test_action_services.py's identically-named helper (Task 1, #2214).
     """
-    check_result = MagicMock()
-    check_result.success_level = 1 if success else -1
-    check_result.outcome = None
-    check_result.outcome = None  # a hand-built double rolls no outcome tier
-    check_result.outcome_name = "Success" if success else "Failure"
-    make_check_double_recordable(check_result)
+    check_result = make_check_result(1 if success else -1)
     main_result = StepResult(
         step_label="main",
         check_result=check_result,

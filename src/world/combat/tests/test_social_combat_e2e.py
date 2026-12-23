@@ -1,6 +1,6 @@
 """E2E tests for social/mental combat verbs (#2015)."""
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import TestCase, override_settings
 
@@ -85,7 +85,7 @@ class DeclareSocialVerbTests(FightSetup, TestCase):
         self.assertEqual(action.focused_opponent_target, self.opponent)
 
 
-from world.checks.test_helpers import force_check_outcome  # noqa: E402
+from world.checks.test_helpers import force_check_outcome, make_check_result  # noqa: E402
 from world.combat.constants import (  # noqa: E402
     BREAK_MORALE_THRESHOLD,
     DEFAULT_OPPONENT_MORALE,
@@ -372,7 +372,7 @@ class ResolveSocialCheckSituationContextTests(FightSetup, TestCase):
         # world.checks.services (services.py:5600ish) rather than using the
         # module-level name — patch the source, not world.combat.services.
         with patch("world.checks.services.perform_check") as mock_perform:
-            mock_perform.return_value = MagicMock(success_level=1)
+            mock_perform.return_value = make_check_result(1)
             roll_social_check(self.participant, CheckType.objects.get(name="Rally"), 0)
 
         situation_ctx = mock_perform.call_args.kwargs["situation_ctx"]

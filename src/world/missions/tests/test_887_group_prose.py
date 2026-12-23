@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from evennia_extensions.factories import ObjectDBFactory
 from world.checks.factories import CheckTypeFactory, ConsequenceFactory
-from world.checks.types import CheckResult
+from world.checks.test_helpers import make_check_result
 from world.missions.constants import (
     GROUP_VOTE_TIMEOUT_SECONDS,
     ConflictMode,
@@ -101,17 +101,7 @@ def _always_success_factory(success):
     """A perform_check side effect that always rolls ``success``."""
 
     def _always_success(_character, _check_type, **_kw):
-        return CheckResult(
-            check_type=_check_type,
-            outcome=success,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
-        )
+        return make_check_result(success.success_level, outcome=success, check_type=_check_type)
 
     return _always_success
 

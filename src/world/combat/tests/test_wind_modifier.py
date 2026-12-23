@@ -13,7 +13,7 @@ is a pure consumer of the return value, and the enclosure-gating/regional-
 climate machinery is already covered in world.locations tests.
 """
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import TestCase
 
@@ -22,6 +22,7 @@ from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import ModifierSourceKind
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import StrikeDelivery
 from world.combat.factories import (
     ThreatPoolEntryFactory,
@@ -120,7 +121,7 @@ class WindOffenseModifierTests(TestCase):
             patch("world.combat.services.collect_check_modifiers", side_effect=spy),
             patch(_FELT_EXPOSURE_PATH, return_value=10),
         ):
-            mock_perform.return_value = MagicMock(success_level=2, outcome=None)
+            mock_perform.return_value = make_check_result(2)
             resolver._roll_check()
 
         self.assertEqual(self._wind_contributions(captured), [])
@@ -136,7 +137,7 @@ class WindOffenseModifierTests(TestCase):
             patch("world.combat.services.collect_check_modifiers", side_effect=spy),
             patch(_FELT_EXPOSURE_PATH, return_value=70),
         ):
-            mock_perform.return_value = MagicMock(success_level=2, outcome=None)
+            mock_perform.return_value = make_check_result(2)
             resolver._roll_check()
 
         wind_contribs = self._wind_contributions(captured)
@@ -155,7 +156,7 @@ class WindOffenseModifierTests(TestCase):
             patch("world.combat.services.collect_check_modifiers", side_effect=spy),
             patch(_FELT_EXPOSURE_PATH, return_value=70),
         ):
-            mock_perform.return_value = MagicMock(success_level=2, outcome=None)
+            mock_perform.return_value = make_check_result(2)
             resolver._roll_check()
 
         wind_contribs = self._wind_contributions(captured)
@@ -175,7 +176,7 @@ class WindOffenseModifierTests(TestCase):
             patch(_FELT_EXPOSURE_PATH) as mock_felt,
         ):
             mock_felt.return_value = 70
-            mock_perform.return_value = MagicMock(success_level=2, outcome=None)
+            mock_perform.return_value = make_check_result(2)
             resolver._roll_check()
 
         mock_felt.assert_not_called()
@@ -193,7 +194,7 @@ class WindOffenseModifierTests(TestCase):
             patch("world.combat.services.collect_check_modifiers", side_effect=spy),
             patch(_FELT_EXPOSURE_PATH, return_value=0),
         ):
-            mock_perform.return_value = MagicMock(success_level=2, outcome=None)
+            mock_perform.return_value = make_check_result(2)
             resolver._roll_check()
 
         self.assertEqual(self._wind_contributions(captured), [])
@@ -231,10 +232,7 @@ class WindDefenseModifierTests(FightSetup, TestCase):
 
         def spy(character, check_type, *args, **kwargs):
             captured["extra_modifiers"] = kwargs.get("extra_modifiers", 0)
-            result = MagicMock()
-            result.success_level = 2
-            result.outcome = None
-            return result
+            return make_check_result(2)
 
         return spy, captured
 

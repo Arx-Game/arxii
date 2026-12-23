@@ -8,7 +8,7 @@ enforcing society's dominion. ``perform_check`` is mocked at its source module
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import TestCase
 from evennia.objects.models import ObjectDB
@@ -17,6 +17,7 @@ from evennia_extensions.factories import RoomProfileFactory
 from world.areas.constants import AreaLevel
 from world.areas.factories import AreaFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.justice.constants import DEFAULT_HEAT_WEIGHT
 from world.justice.factories import AreaLawFactory, CrimeKindFactory
 from world.justice.models import PersonaHeat
@@ -100,7 +101,7 @@ class ReportHeatTestCase(TestCase):
     @patch(_DELIVER)
     def test_mostly_accurate_success_dodges_consequences(self, mock_deliver, mock_check) -> None:  # noqa: ARG002
         self._seed_persuasion_check()
-        mock_check.return_value = MagicMock(outcome=MagicMock(success_level=1))
+        mock_check.return_value = make_check_result(1)
         result = report_mission(
             instance=self.instance, style="mostly_accurate", reporter=self.reporter
         )
@@ -111,7 +112,7 @@ class ReportHeatTestCase(TestCase):
     @patch(_CHECK)
     @patch(_DELIVER)
     def test_mostly_accurate_failure_applies_consequences(self, mock_deliver, mock_check) -> None:  # noqa: ARG002
-        mock_check.return_value = MagicMock(outcome=MagicMock(success_level=-1))
+        mock_check.return_value = make_check_result(-1)
         result = report_mission(
             instance=self.instance, style="mostly_accurate", reporter=self.reporter
         )
@@ -138,7 +139,7 @@ class ReportHeatTestCase(TestCase):
         mask = PersonaFactory(character_sheet=self.sheet)
         self.instance.accepted_as_persona = mask
         self.instance.save(update_fields=["accepted_as_persona"])
-        mock_check.return_value = MagicMock(outcome=MagicMock(success_level=1))
+        mock_check.return_value = make_check_result(1)
         report_mission(instance=self.instance, style="accurate", reporter=self.reporter)
         self.assertEqual(PersonaHeat.objects.get(persona=mask).value, DEFAULT_HEAT_WEIGHT)
         self.assertFalse(PersonaHeat.objects.filter(persona=self.primary).exists())
@@ -154,7 +155,7 @@ class ReportHeatTestCase(TestCase):
         mask = PersonaFactory(character_sheet=self.sheet)
         self.instance.accepted_as_persona = mask
         self.instance.save(update_fields=["accepted_as_persona"])
-        mock_check.return_value = MagicMock(outcome=MagicMock(success_level=-1))
+        mock_check.return_value = make_check_result(-1)
         report_mission(instance=self.instance, style="accurate", reporter=self.reporter)
         mask_row = PersonaHeat.objects.get(persona=mask)
         face_row = PersonaHeat.objects.get(persona=self.primary)

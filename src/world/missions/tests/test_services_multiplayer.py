@@ -22,7 +22,7 @@ from django.test import TestCase
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory, RoomProfileFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory, ConsequenceFactory
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import force_check_outcome, make_check_result
 from world.checks.types import CheckResult
 from world.distinctions.factories import CharacterDistinctionFactory, DistinctionFactory
 from world.mechanics.factories import (
@@ -68,17 +68,7 @@ _PERFORM_CHECK = "world.missions.services.resolution.perform_check"
 
 def _result_for(check_type: object, outcome: object) -> CheckResult:
     """A minimal deterministic CheckResult (no dice) for patched checks."""
-    return CheckResult(
-        check_type=check_type,
-        outcome=outcome,
-        chart=None,
-        roller_rank=None,
-        target_rank=None,
-        rank_difference=0,
-        trait_points=0,
-        aspect_bonus=0,
-        total_points=0,
-    )
+    return make_check_result(outcome.success_level, outcome=outcome, check_type=check_type)
 
 
 def _seed_and_resolve(instance, node, picks, votes=None):

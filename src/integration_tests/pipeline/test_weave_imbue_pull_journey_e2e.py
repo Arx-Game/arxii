@@ -38,6 +38,7 @@ from commands.ritual import CmdRitual
 from commands.weave import CmdWeaveThread
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.magic.constants import EffectKind, TargetKind
 from world.magic.factories import (
     CharacterAnimaFactory,
@@ -210,11 +211,7 @@ class WeaveImbulePullJourneyE2ETests(TestCase):
         # Patch perform_check, accrue, anti-spam for determinism.
         self._check_patcher = patch("actions.services.perform_check")
         self._mock_check = self._check_patcher.start()
-        self._mock_check.return_value = MagicMock(
-            success_level=2,
-            outcome=success_outcome,
-            outcome_name="Success",
-        )
+        self._mock_check.return_value = make_check_result(2, outcome=success_outcome)
         self._accrue_patcher = patch("world.scenes.action_services.accrue")
         self._accrue_patcher.start()
         self._antispam_patcher = patch(

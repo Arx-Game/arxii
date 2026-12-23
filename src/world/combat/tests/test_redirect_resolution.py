@@ -21,6 +21,7 @@ from evennia import create_object
 
 from world.areas.positioning.factories import PositionFactory
 from world.areas.positioning.services import place_in_position
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import (
     CombatAllegiance,
     CombatManeuver,
@@ -47,7 +48,7 @@ from world.vitals.models import CharacterVitals
 def _fake_perform_check(success_level: int):
     def _inner(character, check_type, *args, **kwargs):
         # perform_check's result always names the check it rolled
-        return SimpleNamespace(success_level=success_level, outcome=None, check_type=check_type)
+        return make_check_result(success_level, check_type=check_type)
 
     return _inner
 

@@ -31,16 +31,9 @@ from world.battles.services import (
     enlist_participant,
 )
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.magic.factories import CharacterAnimaFactory, CharacterTechniqueFactory, TechniqueFactory
 from world.vitals.factories import CharacterVitalsFactory
-
-
-def _success_result(level: int = 1):
-    """Stub CheckResult with a positive success_level (pass) — mirrors
-    test_resolution._success_result."""
-    import types
-
-    return types.SimpleNamespace(success_level=level)
 
 
 class SwarmStrikeBonusModifierStackTests(TestCase):
@@ -85,7 +78,7 @@ class SwarmStrikeBonusModifierStackTests(TestCase):
             character=self.sheet.character, technique=self.technique, declaration=declaration
         )
         with patch(
-            "world.battles.resolution.perform_check", return_value=_success_result()
+            "world.battles.resolution.perform_check", return_value=make_check_result(1)
         ) as mock_check:
             resolver(power=0, ledger=None, extra_modifiers=0)
 
@@ -103,7 +96,7 @@ class SwarmStrikeBonusModifierStackTests(TestCase):
             character=self.sheet.character, technique=self.technique, declaration=declaration
         )
         with patch(
-            "world.battles.resolution.perform_check", return_value=_success_result()
+            "world.battles.resolution.perform_check", return_value=make_check_result(1)
         ) as mock_check:
             resolver(power=0, ledger=None, extra_modifiers=0)
 
@@ -155,7 +148,7 @@ class SwarmMathRoundResolutionTests(TestCase):
 
         success_level = 1
         with patch("world.battles.resolution.perform_check") as mock_check:
-            mock_check.return_value = _success_result(success_level)
+            mock_check.return_value = make_check_result(success_level)
             result = resolve_battle_round(battle_round=self.battle_round)
 
         unit.refresh_from_db()
@@ -188,7 +181,7 @@ class SwarmMathRoundResolutionTests(TestCase):
 
         success_level = 2
         with patch("world.battles.resolution.perform_check") as mock_check:
-            mock_check.return_value = _success_result(success_level)
+            mock_check.return_value = make_check_result(success_level)
             result = resolve_battle_round(battle_round=self.battle_round)
 
         unit.refresh_from_db()
@@ -225,7 +218,7 @@ class SwarmMathRoundResolutionTests(TestCase):
 
         success_level = 1
         with patch("world.battles.resolution.perform_check") as mock_check:
-            mock_check.return_value = _success_result(success_level)
+            mock_check.return_value = make_check_result(success_level)
             result = resolve_battle_round(battle_round=self.battle_round)
 
         unit.refresh_from_db()

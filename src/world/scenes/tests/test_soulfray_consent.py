@@ -11,13 +11,14 @@ And with ``confirm_soulfray_risk=True``:
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import TestCase
 from evennia import create_object
 from evennia.utils.idmapper import models as idmapper_models
 
 from actions.factories import ActionTemplateFactory
+from world.checks.test_helpers import make_check_result
 from world.magic.factories import BinaryEffectTypeFactory, CharacterAnimaFactory, TechniqueFactory
 from world.magic.types import SoulfrayWarning
 from world.scenes.action_models import SceneActionRequest
@@ -65,11 +66,7 @@ class SoulfrayConsentCastServicesTests(TestCase):
 
         self._check_patcher = patch(
             "actions.services.perform_check",
-            return_value=MagicMock(
-                success_level=2,
-                outcome=None,
-                outcome_name="Success",
-            ),
+            return_value=make_check_result(2),
         )
         self._check_patcher.start()
         self._accrue_patcher = patch("world.scenes.action_services.accrue")

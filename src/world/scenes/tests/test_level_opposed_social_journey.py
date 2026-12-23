@@ -12,7 +12,7 @@ resist rating carries above that level (#5405).
 """
 
 from decimal import Decimal
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import TestCase, tag
 
@@ -21,7 +21,7 @@ from actions.factories import ActionTemplateFactory
 from actions.types import PendingActionResolution, StepResult
 from world.checks.factories import CheckTypeAspectFactory, create_resistance_check_types
 from world.checks.gm_words import gm_word_difficulty
-from world.checks.test_helpers import make_check_double_recordable
+from world.checks.test_helpers import make_check_result
 from world.classes.factories import (
     AspectFactory,
     CharacterClassFactory,
@@ -44,11 +44,7 @@ from world.traits.models import CharacterTraitValue, PointConversionRange, Trait
 
 def _make_pending_resolution(success: bool = True) -> PendingActionResolution:
     """Build a minimal PendingActionResolution for mocking (mirrors test_action_services.py)."""
-    check_result = MagicMock()
-    check_result.success_level = 1 if success else -1
-    check_result.outcome = None
-    check_result.outcome_name = "Success" if success else "Failure"
-    make_check_double_recordable(check_result)
+    check_result = make_check_result(1 if success else -1)
     main_result = StepResult(
         step_label="main",
         check_result=check_result,

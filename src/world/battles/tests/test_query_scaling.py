@@ -40,8 +40,8 @@ from world.battles.services import (
     declare_battle_action,
     enlist_participant,
 )
-from world.battles.tests.test_resolution import _failure_result, _success_result
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.conditions.factories import CapabilityTypeFactory, ConditionInstanceFactory
 from world.magic.factories import (
     CharacterAnimaFactory,
@@ -112,7 +112,7 @@ class ResolveBattleRoundQueryScalingTests(TestCase):
     def _count_queries_for_round(self, battle_round) -> int:
         """Resolve a round and return the number of SQL queries executed."""
         with patch("world.battles.resolution.perform_check") as mock_check:
-            mock_check.return_value = _success_result(5)
+            mock_check.return_value = make_check_result(5)
             with CaptureQueriesContext(connection) as ctx:
                 resolve_battle_round(battle_round=battle_round)
         return len(ctx)
@@ -262,8 +262,11 @@ class ResolveBattleRoundQueryScalingTests(TestCase):
         failure -> _maybe_apply_surrounded path); everyone else succeeds.
         """
 
+        # Built before the queries are counted, because each result saves its rows.
+        failed, landed = make_check_result(-3), make_check_result(3)
+
         def _side_effect(character, *_args, **_kwargs):
-            return _failure_result() if character in failing_characters else _success_result(3)
+            return failed if character in failing_characters else landed
 
         with patch("world.battles.resolution.perform_check") as mock_check:
             mock_check.side_effect = _side_effect

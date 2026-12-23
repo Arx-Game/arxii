@@ -1,6 +1,6 @@
 """A manifesting technique brings the caster's bound entity into the fight (#4118)."""
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import TestCase
 from django.utils import timezone
@@ -11,6 +11,7 @@ from world.areas.positioning.factories import PositionFactory
 from world.areas.positioning.services import place_in_position, position_of
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import (
     ActionCategory,
     CombatAllegiance,
@@ -103,7 +104,7 @@ class ManifestResolutionBase(TestCase):
 
     def _cast(self, success_level=2):
         with patch("world.combat.services.perform_check") as perform:
-            perform.return_value = MagicMock(success_level=success_level)
+            perform.return_value = make_check_result(success_level)
             return self._resolver()(power=5, ledger=PowerLedger(entries=(), total=5))
 
     def _allies(self):

@@ -5,6 +5,7 @@ from decimal import Decimal
 from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.services.encounter.config import get_strain_config
 from world.magic.factories import (
     FuryConfigFactory,
@@ -53,7 +54,7 @@ class ResolveFuryNoResonanceTests(TestCase):
         res = resolve_fury(
             tier=self.t1,
             strength=give_in_strength(self.character, None),
-            check_result=_FakeCheck(CheckOutcomeFactory(name="Success", success_level=1)),
+            check_result=make_check_result(1),
         )
         self.assertIsNone(res.realized_tier)
         self.assertEqual(res.control_surrendered, 0)
@@ -91,7 +92,7 @@ class ResolveFuryStrengthTests(TestCase):
         return resolve_fury(
             tier=tier,
             strength=strength or self.strength,
-            check_result=_FakeCheck(outcome),
+            check_result=make_check_result(outcome.success_level, outcome=outcome),
         )
 
     def test_cap_gate_clamps_deep_tier(self):
@@ -200,12 +201,6 @@ class GivingInToAKindledResonanceTests(TestCase):
     def test_no_strength_gives_nothing(self):
         self.assertEqual(provocation_cap(None), 0)
         self.assertEqual(provocation_ease(None, at_level=2), 0)
-
-
-class _FakeCheck:
-    def __init__(self, outcome):
-        self.outcome = outcome
-        self.success_level = outcome.success_level
 
 
 class FullTradePreviewTests(TestCase):
