@@ -2206,13 +2206,18 @@ def _base_level_points(
 
     Her identity modifiers, her thread perks with a boss's open window
     (``power_intensity_bonus``), the resonance she burned, asked for or forced, and her
-    engagement's intensity, Fury's among it. In a fight that intensity is left out:
-    ``fight_intensity_level_terms`` counts it, at its worth on a roll.
+    engagement's intensity, Fury's among it. The intensity of a fight's own engagement is left
+    out: ``fight_intensity_level_terms`` counts it, at its worth on a roll. A challenge or a
+    mission she was already in when the fight began keeps its engagement, and that one counts
+    here.
     """
+    from world.combat.services.encounter.engagement import (  # noqa: PLC0415
+        active_combat_engagement_for,
+    )
     from world.magic.services.burn import burn_level_points  # noqa: PLC0415
 
     points = stats.identity_intensity + max(power_intensity_bonus, 0)
-    if not in_fight:
+    if not in_fight or active_combat_engagement_for(character) is None:
         points += stats.process_intensity
     sheet = _get_character_sheet(character)
     if burn is not None and sheet is not None:

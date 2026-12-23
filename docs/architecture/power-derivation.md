@@ -167,8 +167,8 @@ the line's `PowerLedgerEntry.level_points`, as a share of a level at the caster'
 count by themselves, where it is 0:
 
 - the channeled intensity, apart from her identity modifiers, her thread perks, a boss's open
-  window, the resonance she burned (by choice or forced) and, outside a fight, her
-  engagement's intensity (`_base_level_points`);
+  window, the resonance she burned (by choice or forced) and the intensity of an engagement
+  that is not the fight's own, such as a mission's (`_base_level_points`);
 - her own level and kindling (`PROVIDERS_COUNTED_IN_LEVELS`,
   `world/magic/services/power_terms.py`).
 

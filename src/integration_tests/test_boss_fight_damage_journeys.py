@@ -22,6 +22,7 @@ from decimal import Decimal
 from itertools import pairwise
 from unittest.mock import patch
 
+from django.contrib.contenttypes.models import ContentType
 from django.test import tag
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
@@ -38,6 +39,7 @@ from world.checks.test_helpers import (
 from world.classes.factories import CharacterClassLevelFactory
 from world.combat.factories import CombatOpponentFactory, wire_armor_soak_modifier_target
 from world.combat.models import (
+    CombatEncounter,
     CombatOpponent,
     CombatOpponentAction,
     CombatParticipant,
@@ -74,6 +76,7 @@ from world.magic.models import (
     Technique,
     ThreadPullEffect,
 )
+from world.mechanics.constants import EngagementType
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
 from world.mechanics.maneuver_effects import ensure_maneuver_effects
@@ -119,7 +122,7 @@ STRAIN_REACH = {
 }
 
 
-#: The spec's damage range table, minimum and maximum, for levels 1 to 8.
+#: The spec's damage range table, minimum and maximum, for levels 1 to 9.
 DAMAGE_RANGES = (
     (10, 15),
     (15, 22),
@@ -129,6 +132,7 @@ DAMAGE_RANGES = (
     (76, 114),
     (114, 171),
     (171, 256),
+    (257, 384),
 )
 
 
@@ -596,17 +600,24 @@ class DamageVariations(BossFightScenarioCase):
 
     @tag("regression")
     def test_fight_intensity_adds_damage_to_a_cast(self) -> None:
-        """Regression for #5671. Fight intensity boosts everything in a fight. A point of it is
-        worth 1 point on the hit roll and the same in the damage, so 8 is one level."""
+        """Regression for #5671. Intensity boosts everything in a fight. A point of it is worth
+        1 point on the hit roll and the same in the damage, so 8 is one level. It counts once
+        whether she holds it from the challenge she was in when the fight began, as the
+        scenario's caster does, or from the fight."""
         ensure_maneuver_effects()
-        self.cast_with_every_roll("Success")
         engagement = CharacterEngagement.objects.get(character=self.caster().sheet_data)
         engagement.intensity_modifier = LEVEL_WIDTH
         engagement.save(update_fields=["intensity_modifier"])
 
+        from_a_challenge, _ = self.cast_with_every_roll("Success")
+        engagement.engagement_type = EngagementType.COMBAT
+        engagement.source_content_type = ContentType.objects.get_for_model(CombatEncounter)
+        engagement.source_id = self.encounter_pk
+        engagement.save()
         raised, _ = self.cast_with_every_roll("Success")
 
-        self.assertEqual(raised, expected_damage("Success", hit_level=HIT_LEVEL + 1))
+        self.assertEqual(from_a_challenge, expected_damage("Success", hit_level=HIT_LEVEL + 1))
+        self.assertEqual(raised, from_a_challenge)
         self.assert_told_damage(target=self.boss().name, damage=raised)
 
     @tag("regression")
@@ -654,10 +665,11 @@ class DamageVariations(BossFightScenarioCase):
         (thread,) = caster.threads.threads_of_kind(TargetKind.COVENANT_ROLE)
         self.author_pulls(thread)
         self.author_strain()
-        CharacterResonance.objects.filter(
+        held = CharacterResonance.objects.get(
             character_sheet=caster.sheet_data, resonance=thread.resonance
-        ).update(balance=100)
-        flush_cache()
+        )
+        held.balance = 100
+        held.save(update_fields=["balance"])
         pull = {
             "pull_resonance_id": thread.resonance.pk,
             "pull_tier": 3,
