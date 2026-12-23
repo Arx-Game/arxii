@@ -896,6 +896,71 @@ class TrainingAndUnlocking(JourneyCase):
         ):
             self.assertIn(reply, self.telnet(self.ysmay, line), line)
 
+    def test_the_training_page_plans_the_same_week(self) -> None:
+        """The web's side: ``/api/skills/training-allocations/`` as the training page uses it."""
+        page = self.api(self.account_of(self.ysmay))
+        url = "/api/skills/training-allocations/"
+        empty = page.get(url)
+        self.assertEqual(empty.status_code, 200, empty.content)
+        self.assertEqual(empty.json(), {"allocations": [], "remaining_weekly_budget": 80})
+
+        planned = page.post(
+            url,
+            {
+                "skill_id": self.skill.pk,
+                "ap_amount": 20,
+                "mentor_persona_id": self.hobb.sheet_data.primary_persona.pk,
+            },
+            format="json",
+        )
+        self.assertEqual(planned.status_code, 201, planned.content)
+        self.assertEqual(
+            (planned.json()["skill"]["id"], planned.json()["mentor"]["name"]),
+            (self.skill.pk, "Hobb"),
+        )
+        swords = page.post(
+            url, {"specialization_id": self.specialization.pk, "ap_amount": 15}, format="json"
+        )
+        self.assertEqual(swords.status_code, 201, swords.content)
+        listed = page.get(url).json()
+        self.assertEqual(
+            sorted(row["ap_amount"] for row in listed["allocations"]),
+            [15, 20],
+        )
+        self.assertEqual(listed["remaining_weekly_budget"], 45)
+
+        # Past the week's points, no points, no skill, two at once, and a skill that is not
+        # there are each refused, and none of them is saved.
+        for body in (
+            {"skill_id": SkillFactory().pk, "ap_amount": 46},
+            {"skill_id": SkillFactory().pk, "ap_amount": 0},
+            {"ap_amount": 5},
+            {
+                "skill_id": self.skill.pk,
+                "specialization_id": self.specialization.pk,
+                "ap_amount": 5,
+            },
+            {"skill_id": 99999, "ap_amount": 5},
+        ):
+            self.assertEqual(page.post(url, body, format="json").status_code, 400, body)
+        self.assertEqual(page.get(url).json(), listed)
+
+        # She takes on more and does without Hobb.
+        row = f"{url}{planned.json()['id']}/"
+        changed = page.patch(row, {"ap_amount": 65, "mentor_persona_id": None}, format="json")
+        self.assertEqual(changed.status_code, 200, changed.content)
+        self.assertEqual((changed.json()["ap_amount"], changed.json()["mentor"]), (65, None))
+        self.assertEqual(page.patch(row, {"ap_amount": 0}, format="json").status_code, 400)
+
+        # The plan is hers alone: Hobb's page can neither change it nor drop it.
+        his_page = self.api(self.account_of(self.hobb))
+        self.assertEqual(his_page.patch(row, {"ap_amount": 1}, format="json").status_code, 400)
+        self.assertEqual(his_page.delete(row).status_code, 400)
+        self.assertEqual(TrainingAllocation.objects.get(skill=self.skill).ap_amount, 65)
+
+        self.assertEqual(page.delete(row).status_code, 204)
+        self.assertFalse(TrainingAllocation.objects.filter(skill=self.skill).exists())
+
     def test_a_class_level_is_unlocked_with_xp(self) -> None:
         warrior = CharacterClassFactory(name="Warrior")
         unlock = ClassLevelUnlock.objects.create(character_class=warrior, target_level=2)
