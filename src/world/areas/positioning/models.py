@@ -13,7 +13,7 @@ from django.utils.functional import cached_property
 from core.descriptors import ReverseOneToOneOrNone
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
-from evennia_extensions.cached_property import PrunedCachedProperty
+from evennia_extensions.cached_property import PrunedCachedProperty, pop_cached_rows
 from world.areas.positioning.constants import (
     FeatureReach,
     PositionKind,
@@ -29,7 +29,6 @@ _POSITION_EDGE_CACHES = (
     "passable_edges_as_a",
     "passable_edges_as_b",
     "all_edges_as_a",
-    "features_cached",
 )
 
 
@@ -39,6 +38,11 @@ def _pop_room_graph(room: Any) -> None:
     as ``scene_data``/``trigger_handler`` whose identity must survive mutations)."""
     if room is not None:
         room.__dict__.pop("positions_cached", None)
+
+
+def _pop_features(position_id: int) -> None:
+    """Drop the position's cached ``features_cached`` list."""
+    pop_cached_rows(Position, position_id, "features_cached")
 
 
 def invalidate_position_graph_caches(room: Any) -> None:
@@ -56,6 +60,7 @@ def invalidate_position_graph_caches(room: Any) -> None:
     for position in Position.objects.filter(room=room):
         for name in _POSITION_EDGE_CACHES:
             position.__dict__.pop(name, None)
+        _pop_features(position.pk)
 
 
 class MapTerrain(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
@@ -469,6 +474,7 @@ class PositionEdge(PositionEdgeBase):
                 continue
             for name in _POSITION_EDGE_CACHES:
                 position.__dict__.pop(name, None)
+            _pop_features(position.pk)
         if self.position_a is not None:
             _pop_room_graph(self.position_a.room)
 
@@ -698,7 +704,7 @@ class PositionFeature(SharedMemoryModel):
         # Admin edits save the row directly; the map and stunt list read the cached
         # per-position feature list and the room's positions_cached.
         position = self.position
-        position.__dict__.pop("features_cached", None)
+        _pop_features(position.pk)
         _pop_room_graph(position.room)
 
     def save(self, *args, **kwargs) -> None:
@@ -712,13 +718,12 @@ class PositionFeature(SharedMemoryModel):
         super().save(*args, **kwargs)
         self._invalidate_graph_caches()
         if old_position is not None and old_position != self.position_id:
-            old = Position.objects.get(pk=old_position)
-            old.__dict__.pop("features_cached", None)
+            _pop_features(old_position)
 
     def delete(self, *args, **kwargs):
         position = self.position
         result = super().delete(*args, **kwargs)
-        position.__dict__.pop("features_cached", None)
+        _pop_features(position.pk)
         _pop_room_graph(position.room)
         return result
 

@@ -2,6 +2,7 @@ from django import forms
 from django.contrib import admin
 from django.db.models import Count, Prefetch
 
+from evennia_extensions.cached_property import pop_cached_rows
 from world.admin_utils import EditOnlyAdmin, OneRowPerFormSet
 from world.forms.models import (
     ActiveAlternateSelf,
@@ -195,7 +196,7 @@ class SpeciesFormTraitAdmin(admin.ModelAdmin):
     def save_related(self, request, form, formsets, change) -> None:
         """Save the allowed options, then drop the row's cached list of them (#5403)."""
         super().save_related(request, form, formsets, change)
-        form.instance.__dict__.pop("cached_allowed_options", None)
+        pop_cached_rows(SpeciesFormTrait, form.instance.pk, "cached_allowed_options")
 
     def option_count(self, obj):
         """Show count of allowed options (or 'All' if unrestricted)."""

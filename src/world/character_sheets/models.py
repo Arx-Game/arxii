@@ -37,7 +37,7 @@ from actions.constants import ActionCategory
 from core.descriptors import ReverseOneToOneOrNone
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
-from evennia_extensions.cached_property import PrunedCachedProperty
+from evennia_extensions.cached_property import PrunedCachedProperty, pop_cached_rows
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 from world.character_creation.constants import OriginStoryState
 from world.character_sheets.managers import CharacterSheetManager
@@ -1490,7 +1490,7 @@ class CharacterSheet(SharedMemoryModel):
         queryset or bulk write), so subsequent reads of ``current_level`` and
         ``cached_character_class_levels`` reflect it.
         """
-        self.__dict__.pop("cached_character_class_levels", None)
+        pop_cached_rows(CharacterSheet, self.pk, "cached_character_class_levels")
         self.__dict__.pop("current_level", None)
 
     @cached_property

@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING
 
 from django.utils import timezone
 
+from evennia_extensions.cached_property import pop_cached_rows
+
 if TYPE_CHECKING:
     from typeclasses.characters import Character
     from world.character_sheets.models import CharacterSheet
@@ -187,7 +189,8 @@ class CharacterCovenantRoleHandler:
 
     def invalidate(self) -> None:
         """Drop the kept rows, for a service that changed what they join to."""
-        self._character.sheet_data.__dict__.pop("cached_covenant_role_rows", None)
+        sheet = self._character.sheet_data
+        pop_cached_rows(type(sheet), sheet.pk, "cached_covenant_role_rows")
 
 
 class CovenantMembershipHandler:
@@ -216,7 +219,7 @@ class CovenantMembershipHandler:
 
     def invalidate(self) -> None:
         """Drop the kept rows, for a service that changed what they join to."""
-        self._covenant.__dict__.pop("cached_membership_rows", None)
+        pop_cached_rows(type(self._covenant), self._covenant.pk, "cached_membership_rows")
 
 
 def can_engage_membership(membership: CharacterCovenantRole) -> bool:

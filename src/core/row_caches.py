@@ -52,7 +52,7 @@ def _row_list_names(model: type) -> tuple[str, ...]:
 def forget_row_lists(instance: Any) -> None:
     """Drop every row list ``instance`` keeps, so each is read again on its next use."""
     for name in _row_list_names(type(instance)):
-        instance.__dict__.pop(name, None)
+        delattr(instance, name)
 
 
 @cache

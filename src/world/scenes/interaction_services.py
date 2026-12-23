@@ -12,6 +12,7 @@ from django.db.models import F, IntegerField, OuterRef, Subquery
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
+from evennia_extensions.cached_property import pop_cached_rows
 from web.webclient.message_types import WebsocketMessageType
 from world.conditions.thumbnail_services import persona_face_url
 from world.scenes.block_services import social_control_excluded_target_ids
@@ -377,7 +378,7 @@ def write_target_personas(interaction: Interaction, target_personas: Iterable[Pe
     if existing is not None:
         interaction.cached_target_personas = [*existing, *personas]
     # bulk_create calls no save(), so the rows list the feed reads is dropped here.
-    interaction.__dict__.pop("cached_interaction_targets", None)
+    pop_cached_rows(Interaction, interaction.pk, "cached_interaction_targets")
 
 
 def add_interaction_receivers(interaction: Interaction, personas: list[Persona]) -> None:

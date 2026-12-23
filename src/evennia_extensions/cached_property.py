@@ -32,30 +32,58 @@ finds that entry directly and never calls ``__get__`` again. ``__delete__``
 is defined for the same reason ``cached_property`` supports ``del`` as its
 own invalidation idiom: without it, a data descriptor with no ``__delete__``
 rejects deletion outright instead of falling through to attribute-not-found.
+
+A read can overlap a write (#5370): the web server answers requests on several threads,
+and every thread shares one instance of a parent row. A read that asked the database
+before a write, and has its rows only after the write dropped the list, must not put the
+old rows back. So every read takes a number from ``_TICKS`` before its query, every drop
+of a list takes one too, and ``PoppedCachedProperty.keep`` refuses rows whose number is
+lower than the last drop's. Drop a list with ``pop_cached_rows`` or ``del parent.name``,
+never with ``parent.__dict__.pop(name)``: that leaves no number, so a read in progress
+would put the old rows back, and nothing drops them again when the write commits.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from threading import Lock
+from itertools import count
+import sys
+from threading import RLock, local
 from typing import Any, ClassVar
 
 from django.db import transaction
 from django.db.models import Model
+from django.db.models.query import prefetch_one_level
 from django.utils.functional import cached_property
 
-#: How many times each parent list has been popped, by (concrete model, pk, list name).
-#: A list remembers the count it was read at, so a pop reaches every copy of the parent,
-#: not only the one the identity map holds: a copy held across an identity-map flush, or a
-#: deep copy, reads again too (#5403). The count is kept for the life of the process, one
-#: int per parent row a write has touched.
-_POP_COUNTS: dict[tuple[Any, Any, str], int] = {}
+#: One counter for the whole process. Every read of a list and every drop of one takes the
+#: next number, so any two of them can be put in order whichever threads they ran on.
+_TICKS = count(1)
+
+#: Held while a list is kept or dropped, never while the database is asked.
+_LOCK = RLock()
+
+#: When each parent list was last popped, by (concrete model, pk, list name). A list
+#: remembers when it was read, so a pop reaches every copy of the parent, not only the one
+#: the identity map holds: a copy held across an identity-map flush, or a deep copy, reads
+#: again too (#5403). Kept for the life of the process, one int per parent row a write has
+#: touched.
+_LAST_POPS: dict[tuple[Any, Any, str], int] = {}
 
 
-#: The pops made in a transaction that has not ended, by the same key, oldest first. Web
-#: requests write from several threads, so a list is only ever replaced, under the lock.
+#: The pops made in a transaction that has not ended, by the same key, oldest first.
 _PENDING_POPS: dict[tuple[Any, Any, str], list[_PendingPop]] = {}
-_PENDING_LOCK = Lock()
+
+
+class _PrefetchStarts(local):
+    """When this thread's latest prefetch onto each list began, by the list's name."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.by_name: dict[str, int] = {}
+
+
+_PREFETCH_STARTS = _PrefetchStarts()
 
 
 class _PendingPop:
@@ -92,7 +120,7 @@ class _PendingPop:
 
 def _drop_pending(key: tuple[Any, Any, str], ended: Callable[[_PendingPop], bool]) -> None:
     """Forget the pops of ``key`` whose write has ended, one way or the other."""
-    with _PENDING_LOCK:
+    with _LOCK:
         left = [pop for pop in _PENDING_POPS.get(key, ()) if not ended(pop)]
         if left:
             _PENDING_POPS[key] = left
@@ -100,74 +128,108 @@ def _drop_pending(key: tuple[Any, Any, str], ended: Callable[[_PendingPop], bool
             _PENDING_POPS.pop(key, None)
 
 
-def _count_undone_pops(key: tuple[Any, Any, str]) -> None:
-    """Count one more pop when a write that popped this list has been rolled back."""
+def _pop_undone(key: tuple[Any, Any, str]) -> None:
+    """Pop this list once more when a write that popped it has been rolled back."""
     if not any(pop.undone() for pop in _PENDING_POPS.get(key, ())):
         return
-    _drop_pending(key, _PendingPop.undone)
-    _POP_COUNTS[key] = _POP_COUNTS.get(key, 0) + 1
+    with _LOCK:
+        _drop_pending(key, _PendingPop.undone)
+        _LAST_POPS[key] = next(_TICKS)
+
+
+#: Stands for "nothing kept", since a kept value may be ``None``.
+_ABSENT = object()
 
 
 def _list_key(model: type, pk: Any, name: str) -> tuple[Any, Any, str]:
     return (model._meta.concrete_model, pk, name)  # type: ignore[attr-defined]  # noqa: SLF001
 
 
-def _pop_count(model: type, pk: Any, name: str) -> int:
-    key = _list_key(model, pk, name)
-    _count_undone_pops(key)
-    return _POP_COUNTS.get(key, 0)
-
-
-def _count_a_pop(model: type, pk: Any, name: str) -> None:
-    key = _list_key(model, pk, name)
-    _POP_COUNTS[key] = _POP_COUNTS.get(key, 0) + 1
-
-
 class PoppedCachedProperty(cached_property):
     """A cached_property a child row's write drops through ``pop_cached_rows``.
 
     The value is worked out again after any pop of its name for its parent, on whichever copy
-    of the parent it lives (``_POP_COUNTS``), and after the write behind such a pop is rolled
-    back (``_PendingPop``). Used as it is for a handler that holds rows (an object's
-    ``conditions``); a plain list of rows is a ``PrunedCachedProperty``.
+    of the parent it lives (``_LAST_POPS``), and after the write behind such a pop is rolled
+    back (``_PendingPop``). A value read before the latest drop is never kept (``keep``). Used
+    as it is for a handler that holds rows (an object's ``conditions``); a plain list of rows
+    is a ``PrunedCachedProperty``.
     """
 
-    def _stamp_name(self) -> str:
-        return f"{self.name}__pops"
+    def __set_name__(self, owner: type, name: str) -> None:
+        super().__set_name__(owner, name)
+        #: Where the instance remembers when its value was read or, once dropped, dropped.
+        self._stamp = f"{name}__read_at"
 
-    def _pops(self, instance: Any) -> int:
+    def _last_pop(self, instance: Any) -> int:
         if not isinstance(instance, Model) or instance.pk is None:
             return 0
-        return _pop_count(type(instance), instance.pk, self.name)
+        key = _list_key(type(instance), instance.pk, self.name)
+        _pop_undone(key)
+        return _LAST_POPS.get(key, 0)
+
+    def keep(self, instance: Any, value: Any, read_at: int | None = None) -> Any:
+        """Keep ``value``, read from the database at ``read_at``, unless it is out of date.
+
+        It is out of date when the list has been dropped, or a later value kept, since
+        ``read_at``. With no ``read_at`` the value is the writer's own, made just now, and is
+        always kept. Returns the value to use: the later one where there is one.
+        """
+        with _LOCK:
+            kept = instance.__dict__
+            last_pop = self._last_pop(instance)
+            stamp = kept.get(self._stamp, 0)
+            if read_at is None:
+                read_at = next(_TICKS)
+            if read_at >= max(last_pop, stamp):
+                kept[self.name] = value
+                kept[self._stamp] = read_at
+            elif stamp >= last_pop:
+                return kept.get(self.name, value)
+            return value
 
     def __set__(self, instance, value) -> None:
-        instance.__dict__[self.name] = value
-        instance.__dict__[self._stamp_name()] = self._pops(instance)
+        # Django's prefetch assigns rows it asked for a while ago; anyone else assigns a list
+        # made just now. Only the caller tells the two apart: both assign a plain list.
+        if sys._getframe(1).f_code is prefetch_one_level.__code__:  # noqa: SLF001
+            self.keep(instance, value, _PREFETCH_STARTS.by_name.get(self.name, 0))
+        else:
+            self.keep(instance, value)
+
+    def drop(self, instance: Any) -> None:
+        """Forget this instance's value, and whatever a read already in progress brings."""
+        with _LOCK:
+            instance.__dict__.pop(self.name, None)
+            instance.__dict__[self._stamp] = next(_TICKS)
 
     def __delete__(self, instance) -> None:
-        instance.__dict__.pop(self.name, None)
+        self.drop(instance)
 
     def __get__(self, instance, cls=None):
         if instance is None:
+            # Django's prefetch looks the list up on the class right before its query, to see
+            # that it is a cached_property (``get_prefetcher``), so this is when it began.
+            _PREFETCH_STARTS.by_name[self.name] = next(_TICKS)
             return self
-        pops = self._pops(instance)
-        stamp = self._stamp_name()
-        if self.name not in instance.__dict__ or instance.__dict__.get(stamp, 0) != pops:
-            instance.__dict__[self.name] = self.func(instance)
-            instance.__dict__[stamp] = pops
-        return instance.__dict__[self.name]
+        value = instance.__dict__.get(self.name, _ABSENT)
+        last_pop = self._last_pop(instance)
+        if value is not _ABSENT and instance.__dict__.get(self._stamp, 0) >= last_pop:
+            return value
+        read_at = next(_TICKS)
+        return self.keep(instance, self.func(instance), read_at)
 
 
 class PrunedCachedProperty(PoppedCachedProperty):
     """A ``PoppedCachedProperty`` for a list of rows, self-healing against nulled pks."""
 
     def __get__(self, instance, cls=None):
-        if instance is None:
-            return self
         rows = super().__get__(instance, cls)
-        if not all(row.pk for row in rows):
-            rows = instance.__dict__[self.name] = [row for row in rows if row.pk]
-        return rows
+        if instance is None or all(row.pk for row in rows):
+            return rows
+        pruned = [row for row in rows if row.pk]
+        with _LOCK:
+            if instance.__dict__.get(self.name) is rows:
+                instance.__dict__[self.name] = pruned
+        return pruned
 
 
 def fill_cold_lists(
@@ -176,17 +238,18 @@ def fill_cold_lists(
     """Fill the kept list ``name`` of every owner that has none yet, in one query.
 
     For a reader that asks about many owners at once. ``load`` takes the cold owners' pks and
-    yields ``(owner pk, row)`` pairs. An owner with a list keeps it; a list a write dropped is
-    read again, alone, on its next use.
+    yields ``(owner pk, row)`` pairs. An owner with a list keeps it; a list a write dropped,
+    before this or while ``load`` ran, is read again, alone, on its next use.
     """
     cold = {owner.pk: owner for owner in owners if name not in owner.__dict__}
     if not cold:
         return
+    read_at = next(_TICKS)
     found: dict[int, list[Any]] = {pk: [] for pk in cold}
     for owner_pk, row in load(list(cold)):
         found[owner_pk].append(row)
     for pk, owner in cold.items():
-        setattr(owner, name, found[pk])
+        getattr(type(owner), name).keep(owner, found[pk], read_at)
 
 
 def pop_cached_rows(model: type, pk: int | None, name: str) -> None:
@@ -196,31 +259,30 @@ def pop_cached_rows(model: type, pk: int | None, name: str) -> None:
     ``save()``/``delete()`` calls this for its parent so the next read reloads. It
     pops one name only, never a blanket cached-property clear, and asks the identity
     map rather than the database, so a parent nobody has loaded costs no query. It also
-    counts the pop, so a ``PrunedCachedProperty`` on a copy the identity map no longer
-    holds reads again too.
+    remembers when it popped, so a ``PrunedCachedProperty`` on a copy the identity map no
+    longer holds reads again too, and a read already in progress does not put the old rows
+    back.
     """
     if pk is None:
         return
-    _count_a_pop(model, pk, name)
-    parent = model.get_cached_instance(pk)
-    if parent is not None:
-        parent.__dict__.pop(name, None)
+    _pop_now(model, pk, name)
     # A read between this pop and the write's commit would keep rows from before the
     # write, so inside a transaction the name is popped again on commit, as
     # ``RelatedCacheClearingMixin`` does. A rollback instead is seen by the next read.
     if transaction.get_connection().in_atomic_block:
         key = _list_key(model, pk, name)
-        _count_undone_pops(key)
-        pop = _PendingPop(key, lambda: _pop_again(model, pk, name))
-        with _PENDING_LOCK:
+        _pop_undone(key)
+        pop = _PendingPop(key, lambda: _pop_now(model, pk, name))
+        with _LOCK:
             _PENDING_POPS[key] = [*_PENDING_POPS.get(key, ()), pop]
 
 
-def _pop_again(model: type, pk: Any, name: str) -> None:
-    _count_a_pop(model, pk, name)
-    parent = model.get_cached_instance(pk)
-    if parent is not None:
-        parent.__dict__.pop(name, None)
+def _pop_now(model: type, pk: Any, name: str) -> None:
+    with _LOCK:
+        _LAST_POPS[_list_key(model, pk, name)] = next(_TICKS)
+        parent = model.get_cached_instance(pk)
+        if parent is not None:
+            parent.__dict__.pop(name, None)
 
 
 def pop_parent_list(model: type, entry: tuple[Any, ...], pk: Any) -> None:

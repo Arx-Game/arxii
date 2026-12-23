@@ -351,7 +351,7 @@ class CombatEncounter(AbstractRound):
 
     def save(self, *args: object, **kwargs: object) -> None:
         super().save(*args, **kwargs)
-        self.__dict__.pop("participants_cached", None)
+        pop_cached_rows(CombatEncounter, self.pk, "participants_cached")
 
     @property
     def forced_escape(self) -> bool:

@@ -2,6 +2,7 @@ from django import forms
 from django.contrib import admin, messages
 from django.core.exceptions import ValidationError
 
+from evennia_extensions.cached_property import pop_cached_rows
 from world.admin_utils import OneRowPerFormSet
 from world.classes.models import (
     Aspect,
@@ -172,7 +173,7 @@ class PathAdmin(GrantReachOnSaveMixin, admin.ModelAdmin):
         reach a cast until the server restarted.
         """
         super().save_related(request, form, formsets, change)
-        form.instance.__dict__.pop("cached_stats", None)
+        pop_cached_rows(Path, form.instance.pk, "cached_stats")
 
     @admin.display(description="Parents")
     def parent_count(self, obj):
