@@ -55,6 +55,7 @@ from world.relationships.models import (
     BondCombatConfig,
     CharacterRelationship,
     RelationshipLabel,
+    RelationshipType,
     TemporaryRelationshipCondition,
 )
 from world.relationships.reads import build_tie_page
@@ -117,16 +118,21 @@ class MutualLabels(HypothesisTestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        cls.types = {
+        types = {
             "Rival": RelationshipTypeFactory(name="Rival", valence=TypeValence.HOSTILE),
             "Friend": RelationshipTypeFactory(name="Friend", valence=TypeValence.WARM),
             "Mentor": RelationshipTypeFactory(name="Mentor", family=TypeFamily.TEACHING),
         }
-        cls.types["Student"] = RelationshipTypeFactory(
-            name="Student", family=TypeFamily.TEACHING, counterpart=cls.types["Mentor"]
+        types["Student"] = RelationshipTypeFactory(
+            name="Student", family=TypeFamily.TEACHING, counterpart=types["Mentor"]
         )
-        cls.types["Mentor"].counterpart = cls.types["Student"]
-        cls.types["Mentor"].save(update_fields=["counterpart"])
+        types["Mentor"].counterpart = types["Student"]
+        types["Mentor"].save(update_fields=["counterpart"])
+        flush_cache()
+
+    @staticmethod
+    def _type(name: str) -> RelationshipType:
+        return RelationshipType.objects.get(name=name)
 
     def _side(self, holder, other, label: dict, depth: int) -> CharacterRelationship:
         side = get_or_create_side(source=holder.primary_persona, target=other.primary_persona)
@@ -139,7 +145,7 @@ class MutualLabels(HypothesisTestCase):
             tenure.save(update_fields=["end_date"])
         row = declare_label(
             side=side,
-            type=self.types[label["type"]],
+            type=self._type(label["type"]),
             awareness=label["awareness"],
             tenure=tenure,
         )
@@ -174,7 +180,7 @@ class MutualLabels(HypothesisTestCase):
         both_known = counts(mine, KNOWN_AWARENESS) and counts(theirs, KNOWN_AWARENESS)
         public = (LabelAwareness.PUBLIC,)
         both_public = counts(mine, public) and counts(theirs, public)
-        type_of_mine = self.types[mine["type"]]
+        type_of_mine = self._type(mine["type"])
         self.assertIs(is_mutual(side, type_of_mine), both_known and answers)
         self.assertIs(is_mutual(side, type_of_mine, public_only=True), both_public and answers)
         rivals = both_known and mine["type"] == theirs["type"] == "Rival"

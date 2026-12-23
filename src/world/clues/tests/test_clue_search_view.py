@@ -118,3 +118,16 @@ class ClueSearchViewTests(APITestCase):
         names = [row["name"] for row in response.data]
         assert allowed_clue.name in names
         assert all("Secret Clue" not in name for name in names)
+
+    def test_result_rows_carry_exactly_id_name_target_kind(self):
+        staff = AccountFactory(is_staff=True)
+        clue = ClueFactory(name="Torn Ledger Page")
+
+        self.client.force_authenticate(user=staff)
+        response = self.client.get(URL)
+
+        assert response.status_code == status.HTTP_200_OK
+        row = response.data[0]
+        assert set(row.keys()) == {"id", "name", "target_kind"}
+        assert row["id"] == clue.id
+        assert row["target_kind"] == ClueTargetKind.CODEX

@@ -19,13 +19,15 @@ from datetime import timedelta
 
 from django.test import tag
 from django.utils import timezone
-from hypothesis import example, given, strategies as st
+from evennia.utils.idmapper.models import flush_cache
+from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from evennia_extensions.factories import RoomProfileFactory
 from evennia_extensions.models import RoomProfile
 from world.areas.constants import AreaLevel
 from world.areas.factories import AreaFactory
+from world.areas.models import Area
 from world.game_clock.constants import Season, TimePhase
 from world.locations.constants import StatKey
 from world.locations.factories import LocationValueOverrideFactory
@@ -75,9 +77,11 @@ def _allowed(line: dict, crime: int) -> bool:
 class AtmosphereALineMayBeGiven(HypothesisTestCase):
     @classmethod
     def setUpTestData(cls) -> None:
-        cls.county = AreaFactory(level=AreaLevel.COUNTY)
-        cls.ward = AreaFactory(level=AreaLevel.WARD, parent=cls.county)
-        cls.profile_pk = RoomProfileFactory(area=cls.ward).pk
+        county = AreaFactory(level=AreaLevel.COUNTY)
+        ward = AreaFactory(level=AreaLevel.WARD, parent=county)
+        cls.county_pk, cls.ward_pk = county.pk, ward.pk
+        cls.profile_pk = RoomProfileFactory(area=ward).pk
+        flush_cache()
 
     @given(
         drawn=lines,
@@ -105,8 +109,8 @@ class AtmosphereALineMayBeGiven(HypothesisTestCase):
         now = timezone.now()
         where = {
             "room": {"room_profile": profile},
-            "ward": {"area": self.ward},
-            "county": {"area": self.county},
+            "ward": {"area": Area.objects.get(pk=self.ward_pk)},
+            "county": {"area": Area.objects.get(pk=self.county_pk)},
             "generic": {},
         }
         pools: dict[str, list] = {scope: [] for scope in SCOPES}
@@ -134,3 +138,17 @@ class AtmosphereALineMayBeGiven(HypothesisTestCase):
             self.assertIn(given_line.pk, allowed)
         else:
             self.assertIsNone(given_line)
+
+    @given(heavy_first=st.booleans())
+    @settings(max_examples=2, deadline=None)
+    def test_a_lines_weight_decides_how_often_it_is_given(self, heavy_first) -> None:
+        """ "Relative weight in weighted-random selection": of two lines weighing 1 and
+        10,000, thirty picks give the light one five times about never."""
+        weights = (10_000, 1) if heavy_first else (1, 10_000)
+        rows = {weight: AmbientEmitFactory(weight=weight) for weight in weights}
+        room = RoomProfile.objects.get(pk=self.profile_pk).objectdb
+        picks = [
+            select_ambient_emit(room, season=Season.SUMMER, phase=TimePhase.DAY).pk
+            for _ in range(30)
+        ]
+        self.assertGreater(picks.count(rows[10_000].pk), 25)

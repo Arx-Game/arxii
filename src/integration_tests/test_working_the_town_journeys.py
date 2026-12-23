@@ -646,6 +646,14 @@ class RunningASpyNetwork(JourneyCase):
         self.assertIn(
             "That listener post cannot be created.", self.telnet(self.ysmay, "network post Wren")
         )
+        # The room holds one listener, whoever sent the next one.
+        NPCAssetFactory(
+            promoter_persona=self.hobb.sheet_data.primary_persona,
+            asset_persona=PersonaFactory(name="Finch"),
+        )
+        self.assertIn(
+            "That listener post cannot be created.", self.telnet(self.hobb, "network post Finch")
+        )
         self.assertIn(
             f"post #{post.pk}: Wren listening (buzz 0/100)",
             strip_ansi(self.telnet(self.ysmay, "network")),
@@ -794,6 +802,8 @@ class RunningASpyNetwork(JourneyCase):
         self.telnet(self.ysmay, "consent category espionage=everyone")
         with force_every_check_outcome(self.win):
             self.telnet(self.hobb, "network suppress")
+            # What happens there while he is frightened is lost, not heard late.
+            SceneFactory(location=self.profile)
             self.assertEqual(self.a_week_passes(post), 0)
             post.suppressed_until = None  # the fright has worn off
             post.save(update_fields=["suppressed_until"])

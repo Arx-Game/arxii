@@ -52,6 +52,7 @@ class ResearchProgress(HypothesisTestCase):
         held = 0
         for kind, size in steps:
             if kind == "roll":
+                # One point a level is a placeholder the tests this replaced pinned too.
                 gained = max(0, size)
                 outcome = CheckOutcomeFactory(name=f"<level {size}>", success_level=size)
                 self.assertEqual(contribute_research(project, persona, outcome), gained)

@@ -16,6 +16,8 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 from django.utils import timezone
+from evennia.objects.models import ObjectDB
+from evennia.utils.idmapper.models import flush_cache
 
 from integration_tests.harness import JourneyCase
 from world.game_clock.factories import GameClockFactory
@@ -34,13 +36,23 @@ MESSAGES = "/api/narrative/my-messages/"
 
 
 class _Tavern(JourneyCase):
-    """Ysmay and Hobb are in the tavern and in the game."""
+    """Ysmay and Hobb are in the tavern, built once for the class."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        tavern = cls.make_room("The Tavern")
+        cls.tavern_pk = tavern.pk
+        cls.ysmay_pk, cls.hobb_pk = (
+            cls.make_player(name, room=tavern).pk for name in ("Ysmay", "Hobb")
+        )
+        flush_cache()
 
     def setUp(self) -> None:
         super().setUp()
-        self.tavern = self.make_room("The Tavern")
-        self.ysmay = self.make_player("Ysmay", room=self.tavern)
-        self.hobb = self.make_player("Hobb", room=self.tavern)
+        self.tavern, self.ysmay, self.hobb = (
+            ObjectDB.objects.get(pk=pk) for pk in (self.tavern_pk, self.ysmay_pk, self.hobb_pk)
+        )
         self.watch(self.ysmay, self.hobb)
 
     def in_the_game(self, *characters: Any) -> None:

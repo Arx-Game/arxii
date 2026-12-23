@@ -98,7 +98,8 @@ class ReadingTheClockAndTheCrowd(JourneyCase):
 
     def test_time_reads_the_clock_and_the_weather_echo_is_squelched_and_restored(self) -> None:
         self.assertIn("Server time:", self.telnet(self.ysmay, "time"))
-        self.assertIn("Weather echoes squelched.", self.telnet(self.ysmay, "weather squelch"))
+        for _ in range(2):  # asking twice is harmless, and one word lifts it
+            self.assertIn("Weather echoes squelched.", self.telnet(self.ysmay, "weather squelch"))
         self.assertIn("weather echoes squelched", self.telnet(self.ysmay, "time"))
         self.assertIn("Weather echoes restored.", self.telnet(self.ysmay, "time unsquelch"))
         self.assertNotIn("weather echoes squelched", self.telnet(self.ysmay, "time"))

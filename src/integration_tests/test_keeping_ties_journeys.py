@@ -19,7 +19,7 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.companions.factories import CompanionFactory
 from world.journals.factories import JournalEntryFactory, PraiseFactory
 from world.progression.factories import ExperiencePointsDataFactory
-from world.relationships.constants import LabelAwareness
+from world.relationships.constants import DepthSource, LabelAwareness
 from world.relationships.factories import (
     RelationshipConditionFactory,
     RelationshipTierFactory,
@@ -28,6 +28,7 @@ from world.relationships.factories import (
 from world.relationships.models import (
     CharacterRelationship,
     RelationshipBump,
+    RelationshipDepthTransaction,
     RelationshipLabel,
     TemporaryRelationshipCondition,
 )
@@ -161,6 +162,10 @@ class KeepingTies(JourneyCase):
         self.assertIn(
             "relationship end <who>=<type>", self.telnet(self.ysmay, "relationship end Hobb")
         )
+        self.assertIn(
+            "'awareness' must be one of: private, clandestine, public.",
+            self.telnet(self.ysmay, "relationship declare Hobb=Friend awareness=loud"),
+        )
         self.assertEqual(RelationshipLabel.objects.count(), 0)
         self.assertIn(
             "You cannot record a relationship with yourself.",
@@ -230,7 +235,10 @@ class KeepingTies(JourneyCase):
         # The same pose is Bram's to answer as well.
         bram = self.make_player("Bram", room=self.lantern)
         self.assertIn("Your regard for Hobb warms.", self.telnet(bram, "relationship plus Hobb"))
-        self.telnet(self.ysmay, "relationship plus Ysmay")
+        self.assertIn(
+            "You cannot record a relationship with yourself.",
+            self.telnet(self.ysmay, "relationship plus Ysmay"),
+        )
         self.assertFalse(
             CharacterRelationship.objects.filter(target=self.ysmay.sheet_data).exists()
         )
@@ -255,12 +263,9 @@ class KeepingTies(JourneyCase):
             self.telnet(self.ysmay, f"relationship advance Ash={entry.pk}"),
         )
 
-    def test_a_tie_deepens_in_scenes_and_with_ap_and_its_tiers_are_claimed(self) -> None:
-        """A scene together deepens each side once a week, for those who took part; the week's
-        AP becomes depth; a tier costs 10 XP times its number and one journal entry about
-        them that has claimed none before."""
-        for number, threshold in ((1, 25), (2, 60), (3, 500)):
-            RelationshipTierFactory(tier_number=number, depth_threshold=threshold)
+    def test_a_scene_together_deepens_each_side_once_a_week(self) -> None:
+        """Those who took part, and not whoever only stood there. A frozen side earns nothing.
+        The scene's end also lets go of a passing infatuation."""
         wat = self.make_player("Wat", room=self.lantern)
         maud = self.make_player("Maud", room=self.lantern)
         sheets = {who.key: who.sheet_data for who in (self.ysmay, self.hobb, wat, maud)}
@@ -310,6 +315,7 @@ class KeepingTies(JourneyCase):
             [away[0].pk],
         )
 
+    def test_the_weeks_ap_becomes_depth_once(self) -> None:
         pool = ActionPointPool.get_or_create_for_character(self.ysmay)
         pool.current = 40
         pool.save(update_fields=["current"])
@@ -317,13 +323,22 @@ class KeepingTies(JourneyCase):
         for _ in range(2):  # the week turns once, however often it is asked to
             process_weekly_relationship_allocations()
         self.assertEqual(self.her_side().invested_depth, 45)
+        entry = RelationshipDepthTransaction.objects.get(relationship=self.her_side())
+        self.assertEqual((entry.source, entry.amount), (DepthSource.ALLOCATION, 45))
         pool.refresh_from_db()
         self.assertEqual(pool.current, 31)
-        self.assertIn("depth 65", self.telnet(self.ysmay, "relationship show Hobb"))
+        self.assertIn("depth 45", self.telnet(self.ysmay, "relationship show Hobb"))
 
-        first, second, third = (
-            JournalEntryFactory(author=sheets["Ysmay"], about=sheets["Hobb"]) for _ in range(3)
-        )
+    def test_a_tier_costs_xp_and_a_journal_entry_that_has_claimed_none(self) -> None:
+        """A tier costs 10 XP times its number, and one journal entry of hers about them."""
+        for number, threshold in ((1, 25), (2, 60), (3, 500)):
+            RelationshipTierFactory(tier_number=number, depth_threshold=threshold)
+        self.telnet(self.ysmay, "relationship declare Hobb=Friend")
+        side = self.her_side()
+        side.invested_depth = 65
+        side.save(update_fields=["invested_depth"])
+        hers, his = self.ysmay.sheet_data, self.hobb.sheet_data
+        first, second, third = (JournalEntryFactory(author=hers, about=his) for _ in range(3))
 
         def advance(entry) -> str:
             return self.telnet(self.ysmay, f"relationship advance Hobb={entry.pk}")
@@ -340,8 +355,8 @@ class KeepingTies(JourneyCase):
         points.refresh_from_db()
         self.assertEqual(points.current_available, 20)
 
-        reply = PraiseFactory(author=sheets["Ysmay"], about=sheets["Hobb"], parent=third)
-        about_wat = JournalEntryFactory(author=sheets["Ysmay"], about=sheets["Wat"])
+        reply = PraiseFactory(author=hers, about=his, parent=third)
+        about_wat = JournalEntryFactory(author=hers, about=CharacterSheetFactory())
         for refused in (first, reply, about_wat):
             self.assertIn("Pick one of your own journal entries about them.", advance(refused))
             self.assertEqual(self.her_side().tier, 1)

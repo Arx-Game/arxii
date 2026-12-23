@@ -29,7 +29,6 @@ class TaskingServiceTestBase(TestCase):
         OrganizationMembershipFactory(organization=cls.org, persona=cls.handler)
         cls.asset = NPCAssetFactory(promoter_persona=cls.handler)
         cls.success = CheckOutcomeFactory(name="task success", success_level=2)
-        cls.failure = CheckOutcomeFactory(name="task failure", success_level=-1)
 
 
 class AssignAgentTests(TaskingServiceTestBase):

@@ -32,7 +32,6 @@ class CounterplayTestBase(TestCase):
         cls.handler = PersonaFactory()
         cls.actor = PersonaFactory()
         cls.win = CheckOutcomeFactory(name="counterplay win", success_level=2)
-        cls.lose = CheckOutcomeFactory(name="counterplay lose", success_level=-1)
 
     def setUp(self):
         # Handler is an org... memberless org: use a persona-held sibling row

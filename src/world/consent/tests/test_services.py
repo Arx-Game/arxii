@@ -3,7 +3,6 @@
 from django.test import TestCase
 
 from world.consent.factories import (
-    SocialConsentCategoryFactory,
     SocialConsentPreferenceFactory,
 )
 from world.consent.services import (
@@ -16,8 +15,6 @@ from world.roster.factories import RosterTenureFactory
 class ConsentServicesTests(TestCase):
     def setUp(self):
         self.owner = RosterTenureFactory()
-        self.allowed = RosterTenureFactory()
-        self.category = SocialConsentCategoryFactory(key="romantic")
 
     def test_get_social_consent_summary_scopes_to_tenure(self):
         other = RosterTenureFactory()

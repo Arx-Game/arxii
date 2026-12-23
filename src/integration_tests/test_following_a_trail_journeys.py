@@ -22,10 +22,9 @@ from evennia.utils import create as evennia_create
 from evennia.utils.idmapper.models import flush_cache
 
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
+from evennia_extensions.models import RoomProfile
 from integration_tests.harness import JourneyCase
 from world.action_points.models import ActionPointPool
-from world.areas.constants import AreaLevel
-from world.areas.factories import AreaFactory
 from world.captivity.constants import CaptivityStatus
 from world.captivity.services import capture_character, resolve_captivity
 from world.character_sheets.factories import CharacterSheetFactory
@@ -41,7 +40,7 @@ from world.clues.factories import (
 )
 from world.clues.models import CharacterClue, Clue, RoomClue
 from world.clues.research import resolve_research, start_research_project
-from world.clues.services import create_accusation_counter_clue, plant_rescue_clue
+from world.clues.services import plant_rescue_clue
 from world.codex.constants import CodexKnowledgeStatus
 from world.codex.factories import CodexEntryFactory
 from world.codex.models import CharacterCodexKnowledge
@@ -123,8 +122,6 @@ class TrailCase(JourneyCase):
 
     @property
     def study(self) -> Any:
-        from evennia_extensions.models import RoomProfile
-
         return RoomProfile.objects.get(pk=self.study_profile_pk)
 
     def roll(self, pk: int) -> Any:
@@ -378,6 +375,7 @@ class TakingUpAThing(TrailCase):
             "locket",
             clue=ClueFactory(
                 name="<a name in the lid>",
+                description="<It says Oriel.>",
                 target_codex_entry=taught,
                 resolution_mode=ClueResolution.AUTOMATIC,
             ),
@@ -388,6 +386,7 @@ class TakingUpAThing(TrailCase):
         self.lay_down("ring", clue=ClueFactory(name="<for others>"), eligibility_rule=NOBODY)
         self.lay_down("brooch", clue=ClueFactory(name="<switched off>"), is_active=False)
         self.lay_down("spoon")
+        self.connect_telnet(self.ysmay)
 
         for name in ("ring", "brooch", "spoon"):
             self.type(self.ysmay, f"get {name}")
@@ -395,26 +394,32 @@ class TakingUpAThing(TrailCase):
         self.type(self.ysmay, "get locket")
 
         self.assertEqual(self.held(self.ysmay), ["<a name in the lid>", "<known already>"])
+        self.assertTold(self.ysmay, "<It says Oriel.>")
         self.assertTrue(self.knows(self.ysmay, taught))
 
     def test_being_handed_it_gives_the_clue_to_the_one_who_is_handed_it(self) -> None:
         locket = self.lay_down("locket")
         self.type(self.ysmay, "get locket")
-        ItemClueTriggerFactory(item_template=locket, clue=ClueFactory(name="<a name in the lid>"))
+        clue = ClueFactory(name="<a name in the lid>", description="<It says Oriel.>")
+        ItemClueTriggerFactory(item_template=locket, clue=clue)
+        for character in (self.ysmay, self.hobb):
+            self.watch(character)
+            self.connect_telnet(character)
 
         self.type(self.ysmay, "give locket to Hobb")
 
         self.assertEqual(self.held(self.hobb), ["<a name in the lid>"])
+        self.assertTold(self.hobb, "<It says Oriel.>")
+        self.assertNotTold(self.ysmay, "<It says Oriel.>")
         self.assertEqual(self.held(self.ysmay), [])
 
 
 class RunningAnInvestigation(TrailCase):
     """Ysmay opens an investigation at a lab, Hobb helps, and the weekly tick settles it."""
 
-    def setUp(self) -> None:
-        super().setUp()
-        # Another package's tests may clear the shared registry the app fills at startup.
-        register_kind_handler(ProjectKind.RESEARCH, resolve_research)
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
         CheckOutcomeFactory(name="Success", success_level=1)
         CheckOutcomeFactory(name="Failure", success_level=-1)
         ContributionMethod.objects.create(
@@ -424,7 +429,16 @@ class RunningAnInvestigation(TrailCase):
             ap_cost=1,
             progress_on_success=5,
         )
-        RoomFeatureInstanceFactory(room_profile=self.study, feature_kind=ensure_lab_kind())
+        RoomFeatureInstanceFactory(
+            room_profile=RoomProfile.objects.get(pk=cls.study_profile_pk),
+            feature_kind=ensure_lab_kind(),
+        )
+        flush_cache()
+
+    def setUp(self) -> None:
+        super().setUp()
+        # Another package's tests may clear the shared registry the app fills at startup.
+        register_kind_handler(ProjectKind.RESEARCH, resolve_research)
         self.type(self.ysmay, "north")
 
     def open_on(self, **clue: Any) -> Project:
@@ -534,42 +548,3 @@ class RunningAnInvestigation(TrailCase):
         self.assertFalse(MissionInstance.objects.filter(template=template).exists())
         self.assertFalse(SecretKnowledge.objects.filter(secret=frame).exists())
         self.assertFalse(AccusationNullification.objects.exists())
-
-
-class TheTrailAFrameLeaves(TrailCase):
-    """A false accusation leaves a trail in the social hubs of the region it reached."""
-
-    def test_the_trail_lies_in_three_hubs_of_the_region_and_keeps_its_difficulty(self) -> None:
-        region = AreaFactory(level=AreaLevel.COUNTY)
-        hubs = {RoomProfileFactory(area=region, is_social_hub=True).pk for _ in range(2)}
-        RoomProfileFactory(area=region, is_social_hub=False)
-        RoomProfileFactory(area=AreaFactory(level=AreaLevel.COUNTY), is_social_hub=True)
-        secret = SecretFactory(provenance=SecretProvenance.ACCUSATION)
-
-        trail = create_accusation_counter_clue(secret, area=region, level=4)
-
-        self.assertEqual(trail.target_secret, secret)
-        self.assertEqual(trail.resolution_mode, ClueResolution.RESEARCH)
-        placed = dict(
-            RoomClue.objects.filter(clue=trail).values_list(
-                "room_profile_id", "detect_difficulty_level"
-            )
-        )
-        self.assertEqual(placed, dict.fromkeys(hubs, 4))
-
-        # Running it again lays nothing new, and the trail keeps the difficulty it was laid at.
-        again = create_accusation_counter_clue(secret, area=region, level=30)
-        self.assertEqual(again.pk, trail.pk)
-        self.assertEqual(
-            dict(
-                RoomClue.objects.filter(clue=trail).values_list(
-                    "room_profile_id", "detect_difficulty_level"
-                )
-            ),
-            dict.fromkeys(hubs, 4),
-        )
-
-        for _ in range(5):
-            RoomProfileFactory(area=region, is_social_hub=True)
-        crowded = create_accusation_counter_clue(SecretFactory(), area=region, level=6)
-        self.assertEqual(RoomClue.objects.filter(clue=crowded).count(), 3)

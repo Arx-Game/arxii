@@ -733,7 +733,12 @@ class ProclaimingToTheRealm(JourneyCase):
             with patch("evennia.SESSION_HANDLER") as handler:
                 handler.get_sessions.return_value = list(sessions.values())
                 self.telnet(self.marrow, line)
-            return {name for name, session in sessions.items() if session.msg.called}
+            body = line.rpartition("= ")[2].removeprefix("gemit ")
+            return {
+                name
+                for name, session in sessions.items()
+                if any(body in call.kwargs["text"][0] for call in session.msg.call_args_list)
+            }
 
         self.assertEqual(heard("gemit War."), {"ysmay", "hobb", "wat", "idle"})
         self.assertEqual(heard("gemit/society The Compact = Stir."), {"ysmay"})

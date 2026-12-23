@@ -168,6 +168,7 @@ class RunningAJob(JourneyCase):
             row["status"],
             TaskStatus.FAILED if outcome == self.lose else TaskStatus.COMPLETED,
         )
+        self.assertEqual(row["fulfillment"]["resolved_outcome_name"], (outcome or self.win).name)
         return row["fulfillment"]["report"]
 
     def run_job(self, template: Any, **target: Any) -> str:
@@ -175,6 +176,7 @@ class RunningAJob(JourneyCase):
         self.assertEqual(issued.status_code, 201, issued.data)
         sent = self.dispatch(issued.data["id"], self.wren)
         self.assertEqual(sent.status_code, 200, sent.data)
+        self.assertEqual(sent.data["fulfillment"]["agent_name"], "Wren")
         self.assertEqual(sent.data["fulfillment"]["report"], "")
         return self.settle(issued.data["id"])
 
@@ -283,6 +285,8 @@ class SendingAnAgent(RunningAJob):
             task_pk = self.issue(template).data["id"]
             sent = self.dispatch(task_pk, agent)
             self.assertEqual(sent.status_code, 200 if allowed else 400)
+            if not allowed:  # an agent she does not hold reads like one that is not there
+                self.assertEqual(sent.data["detail"], f"'{agent.pk}' not found.")
             self.assertEqual(
                 OrgTask.objects.get(pk=task_pk).status,
                 TaskStatus.ASSIGNED if allowed else TaskStatus.OPEN,
@@ -324,14 +328,22 @@ class JobsAgainstAPerson(RunningAJob):
             content="<a real skeleton in a real closet>",
         )
         gossip = SecretGossip.objects.create(secret=secret, area=AreaFactory(), heat=20)
-        for delta, heat in ((15, 35), (-15, 20), (-50, 0)):
-            self.run_job(self.template(PERSON, gossip_heat_delta=delta), target_persona=galen)
+        for delta, heat, read in (
+            (15, 35, "grow louder"),
+            (-15, 20, "die down"),
+            (-50, 0, "die down"),
+        ):
+            template = self.template(PERSON, gossip_heat_delta=delta)
+            self.assertIn(read, self.run_job(template, target_persona=galen))
             gossip.refresh_from_db()
             self.assertEqual(gossip.heat, heat)
 
     def test_an_npc_is_turned_to_answer_to_the_organization(self) -> None:
         galen = self.mark("Galen")
-        self.run_job(self.template(PERSON, recruit_target=True), target_persona=galen)
+        self.assertIn(
+            f"{galen.name} now quietly answers to the organization.",
+            self.run_job(self.template(PERSON, recruit_target=True), target_persona=galen),
+        )
         self.assertTrue(
             NPCAsset.objects.filter(promoter_org=self.ledger, asset_persona=galen).exists()
         )
@@ -371,8 +383,13 @@ class JobsAgainstAHouse(RunningAJob):
         report = self.run_job(self.template(LAND, domain_report=True), target_domain=march)
         for read in ("4200 souls", "prosperity 61/100", "unrest 33/100"):
             self.assertIn(read, report)
-        for delta, unrest in ((60, 93), (10, 100), (-10, 90)):
-            self.run_job(self.template(LAND, domain_unrest_delta=delta), target_domain=march)
+        for delta, unrest, read in (
+            (60, 93, "Discontent takes root in The March."),
+            (10, 100, "Discontent takes root in The March."),
+            (-10, 90, "Tempers cool in The March."),
+        ):
+            template = self.template(LAND, domain_unrest_delta=delta)
+            self.assertIn(read, self.run_job(template, target_domain=march))
             march.refresh_from_db()
             self.assertEqual(march.unrest, unrest)
 
@@ -411,7 +428,10 @@ class JobsAgainstAHouse(RunningAJob):
 
         stature.true_total = stature.perceived_total = 10_000
         stature.save(update_fields=["true_total", "perceived_total"])
-        self.run_job(self.template(HOUSE, whisper_stature_delta=50_000), target_org=rival)
+        self.assertIn(
+            "Whispers spread: House Rival's repute erodes",
+            self.run_job(self.template(HOUSE, whisper_stature_delta=50_000), target_org=rival),
+        )
         stature.refresh_from_db()
         self.assertEqual(
             stature.perceived_total, round(10_000 * (1 - STATURE_WHISPER_MAX_DISPLACEMENT))
@@ -454,18 +474,22 @@ class JobsAroundTrouble(RunningAJob):
     def test_trouble_is_inflamed_settled_and_turned_to_profit(self) -> None:
         crisis = self.crisis(self.domain("The March"))
         self.assertEqual(crisis.severity, DomainCrisisSeverity.TROUBLE)
-        for delta, severity, resolution in (
-            (1, DomainCrisisSeverity.CRISIS, ""),
-            (-1, DomainCrisisSeverity.TROUBLE, ""),
-            (-1, DomainCrisisSeverity.TROUBLE, CrisisResolution.TASK_COMPLETED),
+        for delta, severity, resolution, read in (
+            (1, DomainCrisisSeverity.CRISIS, "", "deepens"),
+            (-1, DomainCrisisSeverity.TROUBLE, "", "eases"),
+            (-1, DomainCrisisSeverity.TROUBLE, CrisisResolution.TASK_COMPLETED, "settled quietly"),
         ):
-            self.run_job(self.template(CRISIS, crisis_severity_delta=delta), target_crisis=crisis)
+            template = self.template(CRISIS, crisis_severity_delta=delta)
+            self.assertIn(read, self.run_job(template, target_crisis=crisis))
             crisis.refresh_from_db()
             self.assertEqual((crisis.severity, crisis.resolution or ""), (severity, resolution))
 
         opening = self.crisis(self.domain("The Vale"), CrisisValence.OPPORTUNITY)
         before = get_or_create_treasury(self.ledger).balance
-        self.run_job(self.template(CRISIS, exploit_crisis=True), target_crisis=opening)
+        self.assertIn(
+            "is turned to our ends",
+            self.run_job(self.template(CRISIS, exploit_crisis=True), target_crisis=opening),
+        )
         opening.refresh_from_db()
         self.assertEqual(opening.resolution, CrisisResolution.EXPLOITED)
         treasury = get_or_create_treasury(self.ledger)
@@ -494,13 +518,17 @@ class JobsAgainstAPlayer(RunningAJob):
             (CRISIS, {"crisis_severity_delta": -1}, {"target_crisis": crisis}),
         )
 
-        def codes(jobs: tuple) -> list[int]:
+        def issued(jobs: tuple) -> list[Any]:
             return [
-                self.issue(self.template(kind, **route), **target).status_code
-                for kind, route, target in jobs
+                self.issue(self.template(kind, **route), **target) for kind, route, target in jobs
             ]
 
-        self.assertEqual(codes(offensive), [400] * len(offensive))
+        def codes(jobs: tuple) -> list[int]:
+            return [answer.status_code for answer in issued(jobs)]
+
+        for answer in issued(offensive):
+            self.assertEqual(answer.status_code, 400)
+            self.assertEqual(answer.data["detail"], "They are not open to that kind of play.")
         self.assertFalse(OrgTask.objects.exists())
         self.assertEqual(codes(soothing), [201] * len(soothing))
         self.telnet(hobb, "consent category espionage=everyone")
