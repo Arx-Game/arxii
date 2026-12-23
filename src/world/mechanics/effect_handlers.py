@@ -1,5 +1,6 @@
 """Handlers for applying consequence effects from challenge resolution."""
 
+from decimal import Decimal
 from functools import partial
 import logging
 from typing import TYPE_CHECKING
@@ -485,6 +486,82 @@ def _grant_distinction(
     )
 
 
+def damage_after_protection(
+    target: "ObjectDB",  # noqa: OBJECTDB_PARAM
+    amount: int,
+    damage_type: "DamageType | None",
+) -> int:
+    """What a flat ``amount`` comes to on *target*: thread reduction, then toughness.
+
+    0 when her threads take all of it, else at least 1. The damage pipeline, a lethal hit and
+    the "Can kill" warning all read it, so a warning and the blow agree. A trap, a place's harm
+    or any other resolved amount is a flat amount (#5424): its level is read back from the damage
+    ranges and the target's toughness mitigates it. The target's damage-type resistance
+    (condition and gift-thread, #1588) counts in that toughness, so traps still meet it.
+    """
+    from world.combat.services.damage_level import mitigate_flat_damage  # noqa: PLC0415
+    from world.conditions.services import resolved_damage_type  # noqa: PLC0415
+    from world.magic.services import apply_damage_reduction_from_threads  # noqa: PLC0415
+
+    effective = amount
+    if hasattr(target, "threads"):
+        effective = apply_damage_reduction_from_threads(target, effective)
+    if effective <= 0:
+        return 0
+    # Untyped damage is Physical (#4742).
+    return mitigate_flat_damage(
+        effective, target.sheet_data, damage_type=resolved_damage_type(damage_type)
+    )
+
+
+def deal_lethal_hit(
+    target: "ObjectDB",  # noqa: OBJECTDB_PARAM - whoever an outcome can kill
+    level: int,
+    *,
+    source_character: "ObjectDB | None" = None,  # noqa: OBJECTDB_PARAM
+) -> int:
+    """Deal what "Can kill" means (#5664): to 0 health, then one blow of ``level`` past it.
+
+    The blow is the middle of the level's damage range after protection, at least 1 (1 when
+    the damage ladder has no row for the level). It goes through ``take_damage``, so anima may
+    block it, and then the survivability pipeline, whose death check meets what gets through.
+    Returns the damage dealt; 0 for a target with no vitals or one already dead.
+
+    ``source_character`` is who caused the harm; who may kill whom reads it (ADR-0023).
+    """
+    from world.checks.exceptions import ModifierConfigError  # noqa: PLC0415
+    from world.checks.levels import damage_range  # noqa: PLC0415
+    from world.checks.types import round_half_up  # noqa: PLC0415
+    from world.conditions.services import resolved_damage_type  # noqa: PLC0415
+    from world.magic.services import coherence_cache_scope  # noqa: PLC0415
+    from world.vitals.constants import CharacterLifeState  # noqa: PLC0415
+
+    try:
+        vitals = target.sheet_data.vitals
+    except (AttributeError, ObjectDoesNotExist):
+        return 0
+    if vitals.life_state == CharacterLifeState.DEAD:
+        return 0
+    damage_type = resolved_damage_type(None)
+    with coherence_cache_scope():
+        try:
+            low, high = damage_range(Decimal(level))
+        except ModifierConfigError:
+            blow = 1
+        else:
+            middle = round_half_up(Decimal(low + high) / 2)
+            blow = max(1, damage_after_protection(target, middle, damage_type))
+        taken = take_damage(vitals, max(vitals.health, 0) + blow)
+        process_damage_consequences(
+            character_sheet=target.sheet_data,
+            damage_dealt=taken.dealt,
+            damage_type=damage_type,
+            source_character=source_character,
+            spare_death=taken.got_through <= 0,
+        )
+    return taken.dealt
+
+
 def apply_resolved_damage(
     target: "ObjectDB",  # noqa: OBJECTDB_PARAM
     amount: int,
@@ -509,28 +586,17 @@ def apply_resolved_damage(
 
     ``source_character`` is who caused the harm; who may kill whom reads it (ADR-0023).
     """
-    from world.combat.services.damage_level import mitigate_flat_damage  # noqa: PLC0415
     from world.conditions.services import resolved_damage_type  # noqa: PLC0415
-    from world.magic.services import (  # noqa: PLC0415
-        apply_damage_reduction_from_threads,
-        coherence_cache_scope,
-    )
+    from world.magic.services import coherence_cache_scope  # noqa: PLC0415
 
     # Untyped damage is Physical (#4742).
     damage_type = resolved_damage_type(damage_type)
     with coherence_cache_scope():
         if not lethal and target.sheet_data.vitals.health <= 0:
             return 0
-        effective = amount
-        if hasattr(target, "threads"):
-            effective = apply_damage_reduction_from_threads(target, effective)
+        effective = damage_after_protection(target, amount, damage_type)
         if effective <= 0:
             return 0
-        # A trap, a place's harm or any other resolved amount is a flat amount (#5424): its level
-        # is read back from the damage ranges and the target's toughness mitigates it. The
-        # target's damage-type resistance (condition and gift-thread, #1588) counts in that
-        # toughness, so traps still meet it.
-        effective = mitigate_flat_damage(effective, target.sheet_data, damage_type=damage_type)
 
         vitals = target.sheet_data.vitals
         if lethal:

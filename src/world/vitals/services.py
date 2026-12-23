@@ -1627,12 +1627,14 @@ def retire_character(character_sheet: CharacterSheet, *, forced_by: object | Non
             logger.exception("unpuppet on retire failed for sheet %s", character_sheet.pk)
 
 
-def _resolve_peril_via_pool(
+def _resolve_peril_via_pool(  # noqa: PLR0913 - the extras are keyword-only facts of one roll
     character_sheet: CharacterSheet,
     instance: ConditionInstance,
     pool: ConsequencePool,
     *,
     death_permitted: bool,
+    deals_lethal_hit: bool = False,
+    harm_caused_by: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM
 ) -> bool:
     """Resolve an acute-peril ConditionInstance through a guarded consequence pool.
 
@@ -1646,10 +1648,14 @@ def _resolve_peril_via_pool(
     ``death_permitted`` is supplied by the caller. Bleed-out and abandonment callers take it
     from ``death_is_permitted``, which refuses an attacker who is a player's character
     against a protected victim, a deferred death, a story-protected victim, and, when there
-    is no attacker, a victim whose player is away. Battle Surrounded computes its own value
-    through ``select_surrounded_terminal_pool``: its source is a ``BattleUnit``, not a
-    character, so ``death_is_permitted`` would judge every Surrounded peril as having no
-    attacker and ignore whether a player's character stands on the surrounding side.
+    is no attacker, a victim whose player is away. Battle Surrounded passes False only for a
+    deferred death: its die row deals a hit, and ``death_is_permitted`` is asked when the
+    bleeding out that hit starts comes to an end.
+
+    ``deals_lethal_hit`` is True for Surrounded only (#5664). A drawn ``die`` row then deals a
+    lethal hit at the stage's difficulty level instead of killing, naming ``harm_caused_by``
+    (a player's character across the field), and the victim stays in the peril unless the hit
+    killed. Bleeding out and abandonment leave it False: their ``die`` row is the death.
 
     The roll uses the instance's current-stage authored ``resist_check_type`` +
     ``resist_difficulty_level`` (ADR-0019 — no hardcoded difficulty). The gate is applied by
@@ -1661,8 +1667,9 @@ def _resolve_peril_via_pool(
     survival effects (e.g. ``captured_alive``'s CAPTURE effect) are applied by
     ``apply_resolution``.
 
-    Returns True iff the character died this call. On BOTH death and survival the
-    instance's acute-peril condition is removed so that ``_danger_persists`` returns
+    Returns True iff the character died this call. On death and on survival (other than a
+    Surrounded hit the victim lived through) the instance's acute-peril condition is removed
+    so that ``_danger_persists`` returns
     False and the DANGER round auto-ends (#1479). Any wounds remain on the survivor.
     ``_mark_dead`` stays the single death writer.
     """
@@ -1695,12 +1702,21 @@ def _resolve_peril_via_pool(
     announce_pool_roll(character_sheet, stage.resist_check_type, pool, pending)
     apply_resolution(
         pending,
-        ResolutionContext(character=character, source_character=source_character),
+        ResolutionContext(
+            character=character,
+            source_character=source_character,
+            harm_caused_by=harm_caused_by,
+            hit_level=stage.resist_difficulty_level,
+        ),
+        deals_lethal_hit=deals_lethal_hit,
     )
 
     selected = pending.selected_consequence
     if selected.character_loss:
-        _mark_dead(character_sheet)
+        if not deals_lethal_hit:
+            _mark_dead(character_sheet)
+        elif not is_dead(character_sheet):
+            return False
         # Clear the acute-peril condition on death too, mirroring the survival branch.
         # This makes _danger_persists return False so the DANGER round auto-ends and
         # the dead victim is never re-classified or re-resolved (#1479).
@@ -2412,6 +2428,7 @@ def resolve_vitals_consequence(  # noqa: PLR0913 - each param is a distinct cons
     apply_resolution(
         pending,
         ResolutionContext(character=character, source_character=source_character),
+        deals_lethal_hit=False,
     )
     return pending
 

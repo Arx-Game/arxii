@@ -11,7 +11,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Protocol
 
+from django.core.exceptions import ObjectDoesNotExist
+
 from world.checks.constants import (
+    EffectTarget,
+    EffectType,
     ModifierDirection,
     ModifierSize,
     ModifierSourceKind,
@@ -242,8 +246,49 @@ def hidden_consequence_ids(rows: Sequence[WeightedConsequence]) -> frozenset[int
     )
 
 
+def killing_consequence_ids(
+    character: ObjectDB, rows: Sequence[WeightedConsequence]
+) -> frozenset[int]:
+    """The ids of the ``rows`` that could kill ``character``, the roller (#5664).
+
+    A row ticked "Can kill" with no damage effect of its own (it deals a lethal hit), and a
+    row whose own damage on the roller would take them below 0 health after protection. One
+    read for all rows; none when no row is saved. It reads the roller's health, so only the
+    roller's own card and confirmation use it, never a wheel others watch.
+    """
+    from world.mechanics.effect_handlers import damage_after_protection  # noqa: PLC0415
+
+    ticked = {row.pk: bool(row.character_loss) for row in rows if row.pk is not None}
+    if not ticked:
+        return frozenset()
+    effects = ConsequenceEffect.objects.filter(
+        consequence_id__in=list(ticked), effect_type=EffectType.DEAL_DAMAGE
+    ).select_related("damage_type")
+    damaging: set[int] = set()
+    on_roller: dict[int, list[ConsequenceEffect]] = {}
+    for effect in effects:
+        damaging.add(effect.consequence_id)
+        if effect.target == EffectTarget.SELF and effect.damage_amount:
+            on_roller.setdefault(effect.consequence_id, []).append(effect)
+    killing = {pk for pk, is_ticked in ticked.items() if is_ticked and pk not in damaging}
+    try:
+        health = character.sheet_data.vitals.health
+    except (AttributeError, ObjectDoesNotExist):
+        return frozenset(killing)
+    for pk, own in on_roller.items():
+        total = sum(
+            damage_after_protection(character, effect.damage_amount, effect.damage_type)
+            for effect in own
+        )
+        if total > max(health, 0):
+            killing.add(pk)
+    return frozenset(killing)
+
+
 def _card_outcomes(
-    rows: Sequence[WeightedConsequence], hidden_ids: frozenset[int]
+    rows: Sequence[WeightedConsequence],
+    hidden_ids: frozenset[int],
+    killing_ids: frozenset[int],
 ) -> list[CardOutcome]:
     """``rows`` as card outcomes, a hidden one carrying no label."""
     shares = whole_percents([row.weight for row in rows])
@@ -254,7 +299,7 @@ def _card_outcomes(
             CardOutcome(
                 label=None if hidden else row.label,
                 hidden=hidden,
-                can_kill=bool(row.character_loss),
+                can_kill=row.pk in killing_ids,
                 weight_percent=share,
             )
         )
@@ -264,13 +309,16 @@ def _card_outcomes(
 def _card_results(
     bands: Sequence[SlidBand],
     rows: Sequence[WeightedConsequence],
-    hidden_ids: frozenset[int] | None = None,
+    hidden_ids: frozenset[int] | None,
+    killing_ids: frozenset[int],
     earlier_rows: Sequence[WeightedConsequence] = (),
 ) -> list[CardResult]:
     """The union of the chart's bands and the rows' success levels, best level first.
 
     ``hidden_ids`` is ``hidden_consequence_ids`` of ``rows`` (or of a superset of them) when
-    the caller already has it; without it the ids are read here. ``earlier_rows`` mark the
+    the caller already has it; without it the ids are read here. ``killing_ids`` is
+    ``killing_consequence_ids`` of the roller over ``rows`` and ``earlier_rows``.
+    ``earlier_rows`` mark the
     levels at which a roll made before this one can kill (see ``describe_check``).
     """
     chances = chance_percents(bands)
@@ -283,7 +331,7 @@ def _card_results(
     own_levels = set(names)
     earlier_kills: set[int] = set()
     for row in earlier_rows:
-        if row.character_loss:
+        if row.pk in killing_ids:
             level = int(row.outcome_tier.success_level)
             names.setdefault(level, row.outcome_tier.name)
             earlier_kills.add(level)
@@ -291,7 +339,7 @@ def _card_results(
         hidden_ids = hidden_consequence_ids(rows)
     results: list[CardResult] = []
     for level in sorted(names, reverse=True):
-        outcomes = _card_outcomes(by_level.get(level, []), hidden_ids)
+        outcomes = _card_outcomes(by_level.get(level, []), hidden_ids, killing_ids)
         results.append(
             CardResult(
                 success_level=level,
@@ -325,6 +373,7 @@ def describe_check(  # noqa: PLR0913 - the inputs a roll takes, so a card matche
     viewer_is_staff: bool = False,
     value_table: ValueTable | None = None,
     hidden_ids: frozenset[int] | None = None,
+    killing_ids: frozenset[int] | None = None,
     earlier_rows: Sequence[WeightedConsequence] = (),
     active_conditions: Sequence[ConditionInstance] | None = None,
 ) -> CheckCard:
@@ -342,8 +391,10 @@ def describe_check(  # noqa: PLR0913 - the inputs a roll takes, so a card matche
 
     A caller building several cards loads the shared lookups once and passes them:
     ``value_table`` is ``load_value_table()`` (what each size is worth, read for the modifier
-    lines) and ``hidden_ids`` is ``hidden_consequence_ids`` over every card's consequence
-    rows. Each is read here when not given.
+    lines), ``hidden_ids`` is ``hidden_consequence_ids`` over every card's consequence
+    rows and ``killing_ids`` is ``killing_consequence_ids`` of ``character`` over them. Each is
+    read here when not given. A card shown to someone other than the roller passes the ticked
+    rows as ``killing_ids``, so it says nothing about the roller's health.
 
     ``earlier_rows`` are the consequences of rolls made before this one in the same action
     (a gated template's gates). The card lists none of their outcomes; a level at which one
@@ -369,6 +420,7 @@ def describe_check(  # noqa: PLR0913 - the inputs a roll takes, so a card matche
         viewer_is_staff=viewer_is_staff,
         value_table=value_table,
         hidden_ids=hidden_ids,
+        killing_ids=killing_ids,
         earlier_rows=earlier_rows,
         active_conditions=active_conditions,
     )
@@ -383,9 +435,9 @@ def attach_template_cards(character: ObjectDB, actions: Sequence[PlayerAction]) 
     sent, so the card shows no word and no chances. An action that already has a card, or
     that is not a social action backed by a template with a check, is left alone. The cost
     does not grow with the number of cards: the value table, the hidden-outcome read, the
-    taper rules, the character's active conditions (the ``character.conditions`` handler's
-    list) and the worn items' modifiers on every card's check type (one read) are each loaded
-    once and handed to each card's modifier gathering.
+    "Can kill" read, the taper rules, the character's active conditions (the
+    ``character.conditions`` handler's list) and the worn items' modifiers on every card's
+    check type (one read) are each loaded once and handed to each card's modifier gathering.
     """
     from actions.constants import ActionCategory  # noqa: PLC0415
     from actions.services import gate_consequences  # noqa: PLC0415
@@ -408,6 +460,13 @@ def attach_template_cards(character: ObjectDB, actions: Sequence[PlayerAction]) 
     }
     hidden_ids = hidden_consequence_ids(
         [row for template_rows in rows.values() for row in template_rows]
+    )
+    gate_rows = {
+        action.action_template.pk: gate_consequences(action.action_template) for action in carded
+    }
+    killing_ids = killing_consequence_ids(
+        character,
+        [row for group in (rows, gate_rows) for listed in group.values() for row in listed],
     )
     value_table = load_value_table()
     sheet = character.character_sheet
@@ -437,9 +496,10 @@ def attach_template_cards(character: ObjectDB, actions: Sequence[PlayerAction]) 
             template.check_type,
             None,
             rows[template.pk],
-            earlier_rows=gate_consequences(template),
+            earlier_rows=gate_rows[template.pk],
             value_table=value_table,
             hidden_ids=hidden_ids,
+            killing_ids=killing_ids,
             breakdown=gathered.get(template.check_type_id),
         )
 
@@ -478,6 +538,7 @@ def describe_checks(  # noqa: PLR0913 - the inputs a roll takes, so a card match
     viewer_is_staff: bool = False,
     value_table: ValueTable | None = None,
     hidden_ids: frozenset[int] | None = None,
+    killing_ids: frozenset[int] | None = None,
     earlier_rows: Sequence[WeightedConsequence] = (),
     active_conditions: Sequence[ConditionInstance] | None = None,
 ) -> list[CheckCard]:
@@ -507,6 +568,8 @@ def describe_checks(  # noqa: PLR0913 - the inputs a roll takes, so a card match
             )
     if hidden_ids is None and len(difficulties) > 1:
         hidden_ids = hidden_consequence_ids(consequences)
+    if killing_ids is None:
+        killing_ids = killing_consequence_ids(character, [*consequences, *earlier_rows])
     standings = _standings(
         character,
         check_type,
@@ -543,7 +606,7 @@ def describe_checks(  # noqa: PLR0913 - the inputs a roll takes, so a card match
             rank_gap = standing.chart_difference
             word = str(standing.chart.name)
             bands = standing.slid.bands
-        results = _card_results(bands, consequences, hidden_ids, earlier_rows)
+        results = _card_results(bands, consequences, hidden_ids, killing_ids, earlier_rows)
         cards.append(
             CheckCard(
                 check_name=check_type.public_name,

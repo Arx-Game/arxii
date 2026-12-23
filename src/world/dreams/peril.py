@@ -20,7 +20,11 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class DreamPerilResult:
-    """Result of a Dream Peril collapse resolution."""
+    """Result of a Dream Peril collapse resolution.
+
+    ``died`` is whether the dreamer is dead when the resolution ends. The worst result is a
+    lethal hit (#5664), so it is usually False with the dreamer dying.
+    """
 
     died: bool
     outcome_label: str
@@ -30,6 +34,24 @@ class DreamPerilResult:
 def _with_line(line: str, message: str) -> str:
     """``message`` after the roll's line, when the roll has one."""
     return f"{line}\n{message}" if line else message
+
+
+def _after_the_hit(character_sheet: CharacterSheet) -> str:
+    """What the dreamer reads after the lethal hit: dead, dying, unconscious or awake."""
+    from world.vitals.constants import DERIVED_STATUS_DEAD, DERIVED_STATUS_DYING  # noqa: PLC0415
+    from world.vitals.services import (  # noqa: PLC0415
+        derive_character_status,
+        unconscious_instance,
+    )
+
+    status = derive_character_status(character_sheet)
+    if status == DERIVED_STATUS_DEAD:
+        return "Your body fails. The dream takes you forever."
+    if status == DERIVED_STATUS_DYING:
+        return "The dream wounds your body. You are dying."
+    if unconscious_instance(character_sheet) is not None:
+        return "The dream wounds your body. You are unconscious."
+    return "The dream wounds your body. You wake."
 
 
 def get_dream_peril_config():
@@ -73,7 +95,7 @@ def resolve_dream_peril_collapse(
     from world.scenes.level_services import level_for_character_scene  # noqa: PLC0415
     from world.vitals.constants import POOL_DREAM_PERIL  # noqa: PLC0415
     from world.vitals.peril_resolution import death_is_permitted  # noqa: PLC0415
-    from world.vitals.services import _mark_dead  # noqa: PLC0415
+    from world.vitals.services import is_dead  # noqa: PLC0415
 
     # Get the Dream Peril pool
     pool = ConsequencePool.objects.filter(name=POOL_DREAM_PERIL).first()
@@ -113,17 +135,18 @@ def resolve_dream_peril_collapse(
         if source_character is not None
         else level_for_character_scene(character)
     )
+    level = base_level + config.resist_difficulty_level
     pending = select_consequence(
         character,
         config.resist_check_type,
-        difficulty_points(base_level + config.resist_difficulty_level),
+        difficulty_points(level),
         candidates,
         extra_traits=activity_skill_terms(MagicActivity.DREAM_PERIL),
     )
 
     apply_resolution(
         pending,
-        ResolutionContext(character=character, source_character=source_character),
+        ResolutionContext(character=character, source_character=source_character, hit_level=level),
     )
 
     # The dreamer is alone in the dream: the wheel is theirs alone, and the roll's line comes
@@ -135,11 +158,10 @@ def resolve_dream_peril_collapse(
     )
     selected = pending.selected_consequence
     if selected is not None and selected.character_loss:
-        _mark_dead(character_sheet)
         return DreamPerilResult(
-            died=True,
+            died=is_dead(character_sheet),
             outcome_label=selected.label,
-            message=_with_line(line, "Your body fails. The dream takes you forever."),
+            message=_with_line(line, _after_the_hit(character_sheet)),
         )
 
     label = selected.label if selected is not None else "wake_shaken"

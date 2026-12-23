@@ -340,17 +340,18 @@ def resolve_surrounded_terminal(
     """Resolve a terminal-stage Surrounded instance through the routed, guarded pool.
 
     Finds the character's ``BattleParticipant`` for ``battle`` to route via
-    ``select_surrounded_terminal_pool``, checks ``has_death_deferred`` explicitly (the
-    part of ``death_is_permitted`` that's still relevant — a deferred-death condition
-    protects the victim regardless of who/what surrounded them), then dispatches through
-    the shared ``_resolve_peril_via_pool`` core (Task 2).
+    ``select_surrounded_terminal_pool``, checks ``has_death_deferred`` (a deferred death
+    keeps the ``die`` row out of the draw), then dispatches through the shared
+    ``_resolve_peril_via_pool`` core. A drawn ``die`` row is a lethal hit, not a death
+    (#5664): the victim stays Surrounded until rescued, and the rest of
+    ``death_is_permitted`` is asked when the bleeding out it starts ends.
 
     A missing ``BattleParticipant`` (shouldn't happen — the caller always has one) or a
     missing terminal pool (seeding gap) holds the victim rather than crashing.
     """
     from world.battles.constants import BattleParticipantStatus  # noqa: PLC0415
     from world.conditions.services import has_death_deferred  # noqa: PLC0415
-    from world.vitals.services import _resolve_peril_via_pool  # noqa: PLC0415
+    from world.vitals.services import _resolve_peril_via_pool, is_dead  # noqa: PLC0415
 
     participant = BattleParticipant.objects.filter(
         battle=battle,
@@ -363,10 +364,15 @@ def resolve_surrounded_terminal(
     pool = select_surrounded_terminal_pool(battle=battle, participant=participant)
     if pool is None:
         return False
-    death_permitted = not has_death_deferred(character_sheet.character)
-
-    died = _resolve_peril_via_pool(character_sheet, instance, pool, death_permitted=death_permitted)
-    if died:
+    died = _resolve_peril_via_pool(
+        character_sheet,
+        instance,
+        pool,
+        death_permitted=not has_death_deferred(character_sheet.character),
+        deals_lethal_hit=True,
+        harm_caused_by=_opposing_pc_character(battle=battle, participant=participant),
+    )
+    if is_dead(character_sheet):
         participant.status = BattleParticipantStatus.INCAPACITATED
         participant.save(update_fields=["status"])
     return died
@@ -1364,7 +1370,7 @@ def _advance_surrounded_participants(
     from world.battles.constants import BattleParticipantStatus  # noqa: PLC0415
     from world.conditions.services import get_active_conditions  # noqa: PLC0415
     from world.vitals.peril_designations import surrounded_template  # noqa: PLC0415
-    from world.vitals.services import advance_surrounded  # noqa: PLC0415
+    from world.vitals.services import advance_surrounded, is_dead  # noqa: PLC0415
 
     template = surrounded_template()
     if template is None:
@@ -1376,6 +1382,12 @@ def _advance_surrounded_participants(
 
     for participant in participants:
         if participant.pk in newly_surrounded_participant_ids:
+            continue
+        # A Surrounded hit kills later, when the bleeding out ends, so the death is read
+        # here (#5664).
+        if is_dead(participant.character_sheet):
+            participant.status = BattleParticipantStatus.INCAPACITATED
+            participant.save(update_fields=["status"])
             continue
         if not (battle.afk_peril_override or participant.pk in declared_participant_ids):
             continue

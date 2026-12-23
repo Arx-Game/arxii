@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
+from world.checks.constants import EffectType
 from world.checks.display import hidden_consequence_ids
 from world.checks.models import Consequence
 from world.checks.outcome_tiers import tier_read_by
@@ -205,9 +206,31 @@ def _rows_by_tier(
     return groups
 
 
+def deal_outcome_lethal_hit(consequence: Consequence, context: ResolutionContext) -> None:
+    """Deal the lethal hit of a drawn result ticked "Can kill" (#5664).
+
+    Only a result with no damage effect of its own deals one, to the roller, at
+    ``context.hit_level`` or the roller's scene level.
+    """
+    from world.mechanics.effect_handlers import deal_lethal_hit  # noqa: PLC0415
+    from world.scenes.level_services import level_for_character_scene  # noqa: PLC0415
+
+    if consequence.pk is None or not consequence.character_loss:
+        return
+    if any(e.effect_type == EffectType.DEAL_DAMAGE for e in consequence.effects.all()):
+        return
+    character = context.character
+    level = context.hit_level
+    if level is None:
+        level = level_for_character_scene(character)
+    deal_lethal_hit(character, level, source_character=context.cause_of_harm_to(character))
+
+
 def apply_resolution(
     pending: PendingResolution,
     context: ResolutionContext,
+    *,
+    deals_lethal_hit: bool = True,
 ) -> list[AppliedEffect]:
     """Apply all effects from the selected consequence.
 
@@ -216,6 +239,10 @@ def apply_resolution(
 
     Unwraps WeightedConsequence to the underlying Consequence model
     when the selected_consequence comes from a pool-based resolution.
+
+    A result ticked "Can kill" then deals its lethal hit (``deal_outcome_lethal_hit``).
+    ``deals_lethal_hit=False`` is for a caller that already settles a death itself:
+    Soulfray, the death check and a character who is bleeding out or abandoned.
     """
     from actions.types import WeightedConsequence  # noqa: PLC0415
     from world.mechanics.effect_handlers import apply_all_effects  # noqa: PLC0415
@@ -224,7 +251,10 @@ def apply_resolution(
     if isinstance(consequence, WeightedConsequence):
         consequence = consequence.consequence
 
-    return apply_all_effects(consequence, context)
+    applied = apply_all_effects(consequence, context)
+    if deals_lethal_hit:
+        deal_outcome_lethal_hit(consequence, context)
+    return applied
 
 
 def apply_pool_deterministically(

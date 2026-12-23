@@ -761,7 +761,7 @@ def _fire_stage_consequence_pool(  # noqa: PLR0913 - the stage, its config, the 
 
     # Select and apply consequence
     pending = select_consequence_from_result(character, resilience_check, consequences)
-    applied = apply_resolution(pending, surplus_context(character, surplus))
+    applied = apply_resolution(pending, surplus_context(character, surplus), deals_lethal_hit=False)
     record_infection_lines(surplus, applied)
     if lethal and pending.selected_consequence.character_loss:
         _resolve_soulfray_character_loss(
@@ -883,7 +883,7 @@ def _resolve_mishap(
         return None
 
     pending = select_consequence_from_result(character, check_result, consequences)
-    applied = apply_resolution(pending, surplus_context(character, surplus))
+    applied = apply_resolution(pending, surplus_context(character, surplus), deals_lethal_hit=False)
     record_infection_lines(surplus, applied)
 
     return MishapResult(

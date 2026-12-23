@@ -197,6 +197,8 @@ class ResolutionContext:
     # roller sets off (#5664). Read only by ``cause_of_harm_to``, so unlike
     # ``source_character`` it names nobody on an effect that cannot kill.
     harm_caused_by: ObjectDB | None = None
+    # The level of the lethal hit a "Can kill" result deals (#5664); None is the scene's level.
+    hit_level: int | None = None
     allow_main_consequences: Callable[[CheckResult], bool] | None = None
 
     @property
