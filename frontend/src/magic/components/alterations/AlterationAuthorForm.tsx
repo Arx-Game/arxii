@@ -157,7 +157,6 @@ export function AlterationAuthorForm({
           id="alteration-player-desc"
           value={playerDescription}
           onChange={(e) => setPlayerDescription(e.target.value)}
-          placeholder="Describe how the alteration feels from your character's perspective…"
           rows={3}
         />
         <p className={`text-xs ${playerDescValid ? 'text-green-600' : 'text-muted-foreground'}`}>

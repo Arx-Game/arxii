@@ -77,7 +77,6 @@ export function HonorForm({ deedId, hareCost, valueAdded }: Props) {
           id="honor-journal-body"
           value={journalBody}
           onChange={(e) => setJournalBody(e.target.value)}
-          placeholder="Write what you witnessed…"
           className="min-h-[140px]"
         />
       </div>

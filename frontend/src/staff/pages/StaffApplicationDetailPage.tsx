@@ -86,7 +86,7 @@ export function StaffApplicationDetailPage() {
             <Textarea
               value={actionComment}
               onChange={(e) => setActionComment(e.target.value)}
-              placeholder="Add a comment with your action..."
+              placeholder="Comment"
               className="min-h-[100px]"
             />
             <div className="flex flex-wrap gap-2">

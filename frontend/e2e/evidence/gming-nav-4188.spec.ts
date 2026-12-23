@@ -312,7 +312,7 @@ test.describe('The GMing nav group (#4188) on the production bundle', () => {
     await expect(row).toContainText('1');
     await row.click();
     await expect(page).toHaveURL(/\/stories\/my-claims$/);
-    await expect(page.getByRole('heading', { name: /my .*claims/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'AGM Claims' })).toBeVisible();
   });
 
   test('Decision 6: answering an offer drops the badge and the strip row without a reload', async ({

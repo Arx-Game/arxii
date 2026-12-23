@@ -171,7 +171,6 @@ export function PlayerReportPage() {
                 id="description"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Describe the behavior you're reporting..."
                 rows={8}
                 required
                 disabled={mutation.isPending}

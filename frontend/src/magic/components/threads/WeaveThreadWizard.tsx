@@ -817,7 +817,6 @@ export function WeaveThreadWizard({
             id="thread-wizard-description"
             value={state.description}
             onChange={(e) => setState((prev) => ({ ...prev, description: e.target.value }))}
-            placeholder="What does this Thread mean to your character?"
             rows={3}
             data-testid="wizard-description-input"
           />
