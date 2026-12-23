@@ -13,7 +13,7 @@ from world.checks.constants import SUCCESS_TIER_MIN_LEVEL, EffectTarget, EffectT
 from world.codex.constants import CodexKnowledgeStatus
 from world.codex.models import CharacterCodexKnowledge
 from world.conditions.reactive_narration import presented_names
-from world.conditions.services import apply_condition, remove_condition
+from world.conditions.services import apply_condition, damages_over_rounds, remove_condition
 from world.magic.constants import AlterationTier
 from world.mechanics.models import ObjectProperty
 from world.mechanics.types import AppliedEffect
@@ -122,11 +122,19 @@ def _apply_condition(
     """Apply a condition to the resolved target."""
     target = _resolve_target(effect, context)
     severity = effect.condition_severity or 1
+    source, technique = context.source_character, None
+    # A condition that damages over time can kill, so it names who laid it on somebody
+    # else (#5664). Any other condition keeps the context's own source.
+    if source is None:
+        cause = context.cause_of_harm_to(target)
+        if cause is not None and damages_over_rounds(effect.condition_template):
+            source, technique = cause, context.technique
     apply_condition(
         target,
         effect.condition_template,
         severity=severity,
-        source_character=context.source_character,
+        source_character=source,
+        source_technique=technique,
         discovery_fallback=context.character,
     )
     condition_name = effect.condition_template.name
@@ -483,6 +491,7 @@ def apply_resolved_damage(
     damage_type: "DamageType | None",
     *,
     lethal: bool = True,
+    source_character: "ObjectDB | None" = None,  # noqa: OBJECTDB_PARAM
 ) -> int:
     """Apply a resolved (post-interpose, if any) damage amount to *target*'s health.
 
@@ -497,6 +506,8 @@ def apply_resolved_damage(
     ``lethal=False`` (a place's harm, #3771) never kills: health stops at 1, the death step
     is skipped and the wound and knockout steps run as usual. A target already at 0 health or
     below takes nothing.
+
+    ``source_character`` is who caused the harm; who may kill whom reads it (ADR-0023).
     """
     from world.combat.services.damage_level import mitigate_flat_damage  # noqa: PLC0415
     from world.conditions.services import resolved_damage_type  # noqa: PLC0415
@@ -534,6 +545,7 @@ def apply_resolved_damage(
             character_sheet=target.sheet_data,
             damage_dealt=effective,
             damage_type=damage_type,
+            source_character=source_character,
             spare_death=spare_death,
         )
         return effective
@@ -574,7 +586,12 @@ def _deal_damage(
     from world.scenes.sudden_harm import arm_or_apply_sudden_harm  # noqa: PLC0415
 
     damage_type_name = effect.damage_type.name if effect.damage_type else "untyped"
-    arm_or_apply_sudden_harm(target, effect.damage_amount, effect.damage_type)
+    arm_or_apply_sudden_harm(
+        target,
+        effect.damage_amount,
+        effect.damage_type,
+        source_character=context.cause_of_harm_to(target),
+    )
     return AppliedEffect(
         effect_type=EffectType.DEAL_DAMAGE,
         description=(
@@ -1323,7 +1340,7 @@ def _create_position(
     if effect.position_place_occupant:
         occupant = _resolve_target(effect, context)
         force_move_to_position(occupant, new_pos)
-        maybe_emit_fall(occupant, new_pos)
+        maybe_emit_fall(occupant, new_pos, source_character=context.cause_of_harm_to(occupant))
     return AppliedEffect(
         effect_type=EffectType.CREATE_POSITION,
         description=f"Created position {new_pos.name} in {room.db_key}",
@@ -1425,7 +1442,7 @@ def _move_to_position(
             skip_reason="Destination position could not be resolved",
         )
     force_move_to_position(target, destination)
-    maybe_emit_fall(target, destination)
+    maybe_emit_fall(target, destination, source_character=context.cause_of_harm_to(target))
     _apply_grasping_if_covered(target, destination)
     return AppliedEffect(
         effect_type=EffectType.MOVE_TO_POSITION,
@@ -1532,8 +1549,9 @@ def _remove_flight(
     Grounding is not a landing (``leave_aerial`` stays the voluntary, soft one): the
     target falls through the plummet rules from where it is (``ground_flier``). A
     character gets a catch window when someone is there to catch and lands at the
-    end-of-round tick. A combat opponent has no catch window: it lands now and the
-    impact comes off its health, with the fall damage type and no source. A target
+    end-of-round tick, its fall naming whoever knocked it down (#5664). A combat opponent
+    has no catch window: it lands now and the impact comes off its health, with the fall
+    damage type. A target
     that is not in the air is skipped.
     """
     from world.areas.positioning.constants import (  # noqa: PLC0415
@@ -1560,7 +1578,9 @@ def _remove_flight(
         .first()
     )
     allow_catch = opponent is None and target.character_sheet is not None
-    damage = ground_flier(target, allow_catch=allow_catch)
+    damage = ground_flier(
+        target, allow_catch=allow_catch, source_character=context.cause_of_harm_to(target)
+    )
     if opponent is not None and damage:
         from world.combat.services import apply_damage_to_opponent  # noqa: PLC0415
         from world.conditions.models import DamageType  # noqa: PLC0415
@@ -1806,6 +1826,7 @@ def _intoxicate(
         target,
         potency=effect.intoxication_potency or 0,
         condition_template=effect.condition_template,
+        source_character=context.cause_of_harm_to(target),
     )
     return AppliedEffect(
         effect_type=EffectType.INTOXICATE,

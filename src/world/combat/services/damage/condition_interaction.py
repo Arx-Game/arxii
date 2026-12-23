@@ -9,6 +9,7 @@ from world.combat.constants import ENEMY_LANE_CAP_PERCENT
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
+    from world.character_sheets.models import CharacterSheet
     from world.conditions.models import DamageType
     from world.conditions.types import DamageInteractionResult
 
@@ -17,6 +18,8 @@ def _apply_condition_damage_interactions(
     target: ObjectDB,  # noqa: OBJECTDB_PARAM
     damage_type: DamageType | None,
     damage_amount: int,
+    *,
+    source_sheet: CharacterSheet | None = None,
 ) -> tuple[int, DamageInteractionResult | None]:
     """Run condition-damage interactions on a target, returning modified damage + result.
 
@@ -42,7 +45,11 @@ def _apply_condition_damage_interactions(
         return damage_amount, None
     from world.conditions.services import process_damage_interactions  # noqa: PLC0415
 
-    result = process_damage_interactions(target, damage_type)
+    result = process_damage_interactions(
+        target,
+        damage_type,
+        source_character=source_sheet.character if source_sheet is not None else None,
+    )
     if result.damage_modifier_percent != 0:
         clamped_percent = max(
             -ENEMY_LANE_CAP_PERCENT, min(ENEMY_LANE_CAP_PERCENT, result.damage_modifier_percent)

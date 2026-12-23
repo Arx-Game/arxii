@@ -314,6 +314,8 @@ class FallEvent:
 
     faller: ObjectDB
     position: Position
+    # Who pushed or pulled them off (#5664); None for a fall of their own.
+    source_character: ObjectDB | None = None
 
 
 # ---- Asset lifecycle (#1905) ----

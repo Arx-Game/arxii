@@ -44,18 +44,21 @@ def imbibe(
     *,
     potency: int,
     condition_template: ConditionTemplate | None = None,
+    source_character: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM
 ) -> ImbibeResult:
     """One dose of *potency* for *character* (#2852; substances #2862).
 
     ``condition_template`` selects which staged intoxicant ladder advances —
     None keeps alcohol's ``Intoxicated``. The pass-out roll fires only when
     the ladder actually reaches the pass-out threshold (Dusted does; Hazed
-    tops out at Blissed and can never drop anyone).
+    tops out at Blissed and can never drop anyone). ``source_character`` is who gave
+    somebody else the dose; an intoxicant that damages over time names them (#5664).
     """
     from world.conditions.models import ConditionTemplate  # noqa: PLC0415
     from world.conditions.services import (  # noqa: PLC0415
         advance_condition_severity,
         apply_condition,
+        damages_over_rounds,
         get_active_conditions,
     )
 
@@ -76,7 +79,13 @@ def imbibe(
         # Each dose takes exactly one of these two branches, so the drinker's build rate
         # for the intoxicant (#5381) scales it once. The severity is read back off the
         # instance because the build rate, or a resist, may have changed what landed.
-        applied = apply_condition(character, template, severity=potency)
+        harms = source_character is not None and damages_over_rounds(template)
+        applied = apply_condition(
+            character,
+            template,
+            severity=potency,
+            source_character=source_character if harms else None,
+        )
         if applied.instance is None:
             return ImbibeResult(False, 0, False, "The drink has no effect.")
         severity = applied.instance.severity

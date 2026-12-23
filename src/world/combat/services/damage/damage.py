@@ -444,7 +444,7 @@ def apply_damage_to_participant(  # noqa: PLR0913
     interaction_result = None
     if effective_damage > 0:
         effective_damage, interaction_result = _apply_condition_damage_interactions(
-            character, damage_type, effective_damage
+            character, damage_type, effective_damage, source_sheet=source_sheet
         )
 
     # Execute (#2643): see apply_damage_to_opponent's twin block + docstring.

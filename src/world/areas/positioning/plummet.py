@@ -104,6 +104,7 @@ def begin_plummet(  # noqa: OBJECTDB_PARAM
     position: Position,
     *,
     allow_catch: bool = True,
+    source_character: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM
 ) -> int | None:
     """Begin a plummet for *faller* who has entered CHASM *position*, or was grounded.
 
@@ -127,6 +128,9 @@ def begin_plummet(  # noqa: OBJECTDB_PARAM
     opponent grounded from the air has no vitals for the descent tick to act on, so its
     fall resolves now and the caller applies the returned damage to its health.
 
+    ``source_character`` is who sent the faller over (#5664). It is kept as the Plummeting
+    condition's source and the impact passes it on; who may kill whom reads it (ADR-0023).
+
     Idempotent — no-op if the faller is already plummeting.
     """
     from world.conditions.services import apply_condition  # noqa: PLC0415
@@ -143,7 +147,7 @@ def begin_plummet(  # noqa: OBJECTDB_PARAM
     if _faller_is_plummeting(faller):
         return None
 
-    apply_condition(faller, template)
+    apply_condition(faller, template, source_character=source_character)
 
     if allow_catch and _potential_catcher_present(faller):
         _create_catch_challenge_for(faller, position)
@@ -157,15 +161,20 @@ def begin_plummet(  # noqa: OBJECTDB_PARAM
     return _descend_to_floor(faller, instance)
 
 
-def ground_flier(objectdb: ObjectDB, *, allow_catch: bool = True) -> int | None:  # noqa: OBJECTDB_PARAM
+def ground_flier(
+    objectdb: ObjectDB,  # noqa: OBJECTDB_PARAM
+    *,
+    allow_catch: bool = True,
+    source_character: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM
+) -> int | None:
     """Knock *objectdb* out of the air: it falls from where it is (#4608, slice 3 of #4576).
 
     The grounding counterpart of ``leave_aerial``, which stays the soft, voluntary
     landing. A target that is not on an AERIAL position is left alone (returns None).
     Otherwise the ``aerial`` property comes off and the plummet rules take over from
     the position it is on: the descent walks ``elevation_anchor`` to the floor and the
-    impact deals ``severity * FALL_IMPACT_PER_LEVEL`` of the fall damage type with no
-    source, so it never kills (``death_is_permitted``).
+    impact deals ``severity * FALL_IMPACT_PER_LEVEL`` of the fall damage type.
+    ``source_character`` is who knocked it out of the air, as in ``begin_plummet``.
 
     A character (``allow_catch=True``) gets the usual catch window when anyone is there
     to catch, descending at the end-of-round tick. ``allow_catch=False`` is the combat
@@ -181,7 +190,9 @@ def ground_flier(objectdb: ObjectDB, *, allow_catch: bool = True) -> int | None:
     if position is None or position.kind != PositionKind.AERIAL:
         return None
     ObjectProperty.objects.filter(object=objectdb, property=_aerial_property()).delete()
-    return begin_plummet(objectdb, position, allow_catch=allow_catch)
+    return begin_plummet(
+        objectdb, position, allow_catch=allow_catch, source_character=source_character
+    )
 
 
 def begin_plummet_handler(*, payload: object) -> None:
@@ -191,7 +202,7 @@ def begin_plummet_handler(*, payload: object) -> None:
     CALL_SERVICE_FUNCTION step with the live :class:`FallEvent` payload. Reads
     ``payload.faller`` / ``payload.position`` and begins the plummet.
     """
-    begin_plummet(payload.faller, payload.position)
+    begin_plummet(payload.faller, payload.position, source_character=payload.source_character)
 
 
 def _plummeting_instance(target: ObjectDB) -> ConditionInstance | None:  # noqa: OBJECTDB_PARAM
@@ -248,7 +259,13 @@ def _apply_fall_impact(target: ObjectDB, instance: ConditionInstance) -> int:  #
             damage = taken.dealt
             spare_death = taken.got_through <= 0
 
-    process_damage_consequences(sheet, damage, fall_type, spare_death=spare_death)
+    process_damage_consequences(
+        sheet,
+        damage,
+        fall_type,
+        source_character=instance.source_character,
+        spare_death=spare_death,
+    )
     end_plummet(target, caught=False)
     return damage
 

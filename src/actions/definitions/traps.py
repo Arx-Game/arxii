@@ -99,7 +99,10 @@ class DisarmTrapAction(Action):
             )
 
         # Failed disarm - the trap goes off on the would-be disarmer.
-        apply_resolution(pending, ResolutionContext(character=actor, target=actor))
+        apply_resolution(
+            pending,
+            ResolutionContext(character=actor, target=actor, source_character=trap.cause),
+        )
         return ActionResult(
             success=False,
             message="\n".join(

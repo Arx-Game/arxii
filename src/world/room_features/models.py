@@ -9,7 +9,7 @@ back to :class:`RoomFeatureInstance`.
 
 from __future__ import annotations
 
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 from django.core.validators import MinValueValidator
 from django.db import models
@@ -31,6 +31,9 @@ from world.room_features.constants import (
     RoomFeatureOwnerType,
     RoomFeatureServiceStrategy,
 )
+
+if TYPE_CHECKING:
+    from evennia.objects.models import ObjectDB
 
 ROOM_PROFILE_MODEL = "arxii.RoomProfile"
 _PERSONA_MODEL = "arxii.Persona"
@@ -458,6 +461,15 @@ class Trap(PopsParentRowsMixin, SharedMemoryModel):
 
     class Meta:
         ordering = ["room_profile_id", "name"]
+
+    @property
+    def cause(self) -> ObjectDB | None:
+        """The character of whoever placed or conjured this trap; None for a staff trap.
+
+        The source of the harm its pool does (#5664).
+        """
+        sheet = self.created_by_sheet
+        return sheet.character if sheet is not None else None
 
     def __str__(self) -> str:
         state = "armed" if self.is_armed else "disarmed"

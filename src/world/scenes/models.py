@@ -2492,6 +2492,14 @@ class PendingSuddenHarm(SharedMemoryModel):
         blank=True,
         help_text="Freeform narration of what caused the harm.",
     )
+    source_sheet = models.ForeignKey(
+        CHARACTER_SHEET_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="Who caused the harm; blank for a cause with no character sheet.",
+    )
     created_at = models.DateTimeField(
         auto_now_add=True,
         help_text="When this pending harm was created.",

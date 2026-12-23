@@ -2562,6 +2562,8 @@ def _should_remove_existing(
 def process_damage_interactions(
     target: "ObjectDB",  # noqa: OBJECTDB_PARAM
     damage_type: DamageType,
+    *,
+    source_character: "ObjectDB | None" = None,  # noqa: OBJECTDB_PARAM
 ) -> DamageInteractionResult:
     """
     Process condition interactions when target takes damage.
@@ -2569,6 +2571,8 @@ def process_damage_interactions(
     Args:
         target: The ObjectDB taking damage
         damage_type: DamageType instance
+        source_character: Who dealt the damage; named on a condition it sets off that
+            damages over time (#5664).
 
     Returns:
         DamageInteractionResult with modifier percent and condition changes.
@@ -2620,10 +2624,14 @@ def process_damage_interactions(
 
         # Handle applying new condition
         if interaction.applies_condition:
+            harms = source_character is not None and damages_over_rounds(
+                interaction.applies_condition
+            )
             apply_result = apply_condition(
                 target,
                 interaction.applies_condition,
                 severity=interaction.applied_condition_severity,
+                source_character=source_character if harms else None,
                 source_description=f"Triggered by {dtype.name} damage",
             )
             if apply_result.success and apply_result.instance:
@@ -4255,6 +4263,13 @@ def _hold_resonance_round(
     return instance.rounds_held >= max(row.rounds_to_take_hold for row in mine)
 
 
+def damages_over_rounds(template: ConditionTemplate) -> bool:
+    """Whether the condition, or one of its stages, deals damage in the round tick (#5664)."""
+    return ConditionDamageOverTime.objects.filter(
+        Q(condition=template) | Q(stage__condition=template), is_long_term=False
+    ).exists()
+
+
 def _process_round_tick(
     target: "ObjectDB",  # noqa: OBJECTDB_PARAM
     timing: DamageTickTiming,
@@ -4285,6 +4300,9 @@ def _process_round_tick(
 
             if damage > 0:
                 result.damage_dealt.append((dot.damage_type, damage))
+                source = instance.source_character
+                if source is not None and source not in result.damage_sources:
+                    result.damage_sources.append(source)
 
     return result
 
@@ -5255,6 +5273,7 @@ def apply_stage_entry_aftermath(payload: ConditionStageChangedPayload) -> None:
     if old is not None and new.stage_order <= old.stage_order:
         return
     target = payload.target
+    parent = payload.instance
 
     for assoc in new.on_entry_assocs.select_related("condition").all():
         existing = ConditionInstance.objects.filter(
@@ -5263,10 +5282,15 @@ def apply_stage_entry_aftermath(payload: ConditionStageChangedPayload) -> None:
             resolved_at__isnull=True,
         ).first()
         if existing is None:
+            # An aftermath that damages over time is the parent's harm, so it keeps the
+            # parent's source (#5664).
+            harms = parent.source_character is not None and damages_over_rounds(assoc.condition)
             apply_condition(
                 target,
                 assoc.condition,
                 severity=assoc.severity,
+                source_character=parent.source_character if harms else None,
+                source_technique=parent.source_technique if harms else None,
                 source_description=f"on_entry of {new.name}",
                 apply_build_rate=False,
             )

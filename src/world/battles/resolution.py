@@ -256,40 +256,20 @@ def commander_bonus_for_side_at_place(side: BattleSide, place: BattlePlace | Non
     return max(get_modifier_total(sheet, target) for sheet in commanders)
 
 
-def select_surrounded_terminal_pool(
-    *, battle: Battle, participant: BattleParticipant
-) -> ConsequencePool | None:
-    """Route the Surrounded terminal resolution to the enemy or PvP-safe pool (#1733).
+def _opposing_pc_character(*, battle: Battle, participant: BattleParticipant) -> ObjectDB | None:
+    """A player's character standing against ``participant`` at their place, or None.
 
-    Death is permitted by default (``surrounded_terminal_enemy`` — the isolating side is
-    normally an abstract, non-PC ``BattleUnit``) UNLESS the opposing ``BattleSide`` has an
-    active PC participant at the same ``place`` — an actual PC opponent present means
-    ADR-0023 (PvP non-lethal) applies, so ``surrounded_terminal_pvp`` (no death row at
-    all) is used instead. This replaces ``select_abandonment_pool``'s ``ObjectDB``
-    source-character routing, which doesn't apply here (see Task 2). PC detection is
-    the batched form of ``world.roster.services.activity.is_player_character``
-    (#4091): an opponent counts as a PC when it is puppeted right now
-    (``db_account`` set, the pre-#4091 test) OR holds an active RosterTenure, which
-    covers an offline PC opponent whose ``db_account`` reads ``None`` and would
-    otherwise have let a battle round kill them. A story NPC never counts, even
-    while a GM or Guide plays it (#4418, ADR-4418): ``story_npc_sheet_ids`` removes
-    them first. One query for the story NPCs and one for the roster tenures of
-    every opposing participant, not one per participant.
-
-    Returns ``None`` on a seeding gap (the named pool doesn't exist) rather than raising
-    — matches the "never crash the round, hold the victim" convention the sibling
-    ``_resolve_terminal_bleed_out`` already follows (final-review finding: this runs
-    inside ``resolve_battle_round``'s ``@transaction.atomic``, so raising here would
-    abort the GM's entire round resolution, not just this one victim's outcome).
+    PC detection is the batched form of
+    ``world.roster.services.activity.is_player_character`` (#4091): an opponent counts as a
+    PC when it is puppeted right now (``db_account`` set, the pre-#4091 test) OR holds an
+    active RosterTenure, which covers an offline PC opponent whose ``db_account`` reads
+    ``None``. A story NPC never counts, even while a GM or Guide plays it (#4418,
+    ADR-4418): ``story_npc_sheet_ids`` removes them first. One query for the story NPCs
+    and one for the roster tenures of every opposing participant, not one per participant.
     """
-    from actions.models import ConsequencePool  # noqa: PLC0415
     from world.battles.constants import BattleParticipantStatus  # noqa: PLC0415
     from world.roster.models import RosterEntry  # noqa: PLC0415
     from world.roster.services.activity import story_npc_sheet_ids  # noqa: PLC0415
-    from world.vitals.constants import (  # noqa: PLC0415
-        POOL_SURROUNDED_TERMINAL_ENEMY,
-        POOL_SURROUNDED_TERMINAL_PVP,
-    )
 
     others = (
         battle.state_cache.participants_on_place(
@@ -306,16 +286,50 @@ def select_surrounded_terminal_pool(
         for p in others
         if p.side_id != participant.side_id and p.character_sheet_id not in npc_sheet_ids
     ]
-    opposing_pc_present = any(
-        p.character_sheet.character.db_account is not None for p in opposing
-    ) or (
-        bool(opposing)
-        and RosterEntry.objects.currently_played()
+    for opponent in opposing:
+        if opponent.character_sheet.character.db_account is not None:
+            return opponent.character_sheet.character
+    if not opposing:
+        return None
+    played = (
+        RosterEntry.objects.currently_played()
         .filter(character_sheet_id__in=[p.character_sheet_id for p in opposing])
-        .exists()
+        .values_list("character_sheet_id", flat=True)
+        .first()
     )
+    return next(
+        (p.character_sheet.character for p in opposing if p.character_sheet_id == played), None
+    )
+
+
+def select_surrounded_terminal_pool(
+    *, battle: Battle, participant: BattleParticipant
+) -> ConsequencePool | None:
+    """Route the Surrounded terminal resolution to the enemy or PvP-safe pool (#1733).
+
+    Death is permitted by default (``surrounded_terminal_enemy`` — the isolating side is
+    normally an abstract, non-PC ``BattleUnit``) UNLESS the opposing ``BattleSide`` has an
+    active PC participant at the same ``place`` — an actual PC opponent present means
+    ADR-0023 (PvP non-lethal) applies, so ``surrounded_terminal_pvp`` (no death row at
+    all) is used instead. This replaces ``select_abandonment_pool``'s ``ObjectDB``
+    source-character routing, which doesn't apply here (see Task 2). Who counts as a PC
+    opponent is ``_opposing_pc_character``.
+
+    Returns ``None`` on a seeding gap (the named pool doesn't exist) rather than raising
+    — matches the "never crash the round, hold the victim" convention the sibling
+    ``_resolve_terminal_bleed_out`` already follows (final-review finding: this runs
+    inside ``resolve_battle_round``'s ``@transaction.atomic``, so raising here would
+    abort the GM's entire round resolution, not just this one victim's outcome).
+    """
+    from actions.models import ConsequencePool  # noqa: PLC0415
+    from world.vitals.constants import (  # noqa: PLC0415
+        POOL_SURROUNDED_TERMINAL_ENEMY,
+        POOL_SURROUNDED_TERMINAL_PVP,
+    )
+
+    opposing_pc = _opposing_pc_character(battle=battle, participant=participant)
     pool_name = (
-        POOL_SURROUNDED_TERMINAL_PVP if opposing_pc_present else POOL_SURROUNDED_TERMINAL_ENEMY
+        POOL_SURROUNDED_TERMINAL_PVP if opposing_pc is not None else POOL_SURROUNDED_TERMINAL_ENEMY
     )
     return next((p for p in ConsequencePool.objects.cached_all() if p.name == pool_name), None)
 
@@ -706,7 +720,10 @@ def _resolve_strike_success(
             # of BattleVehicle.objects.filter().
             vehicle = unit.battle.state_cache.vehicle_for_unit(unit.pk)
             if vehicle is not None and not vehicle.is_structural:
-                eject_vehicle_occupants(vehicle=vehicle)
+                eject_vehicle_occupants(
+                    vehicle=vehicle,
+                    source_character=declaration.participant.character_sheet.character,
+                )
 
     side = declaration.participant.side
     base_vp = success_level * STRIKE_VP_PER_LEVEL
@@ -1085,7 +1102,10 @@ def _resolve_breach_success(
         # Reads battle.state_cache (#1846) instead of BattleVehicle.objects.filter().
         vehicle = fort.place.battle.state_cache.vehicle_at_place(fort.place_id)
         if vehicle is not None:
-            eject_vehicle_occupants(vehicle=vehicle)
+            eject_vehicle_occupants(
+                vehicle=vehicle,
+                source_character=declaration.participant.character_sheet.character,
+            )
 
     side = declaration.participant.side
     base_vp = success_level * BREACH_VP_PER_LEVEL
@@ -1286,8 +1306,9 @@ def _resolve_failure(
     """Apply check failure: debit PC health, route through damage consequences, and
     roll the surrounded_entry pool if the participant is isolated (#1733).
 
-    Damage is non-progressive (damage_type=None, source_character=None) so
-    the SQLite fast tier can handle it without DISTINCT ON queries.
+    Damage is non-progressive (damage_type=None) so the SQLite fast tier can handle it
+    without DISTINCT ON queries. Its source is a player's character standing against them
+    at the same place, else nobody (#5664, ADR-0023).
 
     Returns True iff Surrounded was newly applied this call (propagated from
     ``_maybe_apply_surrounded`` — see its docstring for why the caller needs this).
@@ -1312,7 +1333,9 @@ def _resolve_failure(
         character_sheet=sheet,
         damage_dealt=taken.dealt,
         damage_type=None,
-        source_character=None,
+        source_character=_opposing_pc_character(
+            battle=declaration.battle_round.battle, participant=declaration.participant
+        ),
         spare_death=taken.got_through <= 0,
     )
     newly_surrounded = _maybe_apply_surrounded(declaration)

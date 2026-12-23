@@ -2150,7 +2150,12 @@ def leave_aerial(objectdb: ObjectDB) -> ObjectPosition:
     return obj_pos
 
 
-def maybe_emit_fall(objectdb: ObjectDB, position: Position) -> bool:
+def maybe_emit_fall(
+    objectdb: ObjectDB,  # noqa: OBJECTDB_PARAM
+    position: Position,
+    *,
+    source_character: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM
+) -> bool:
     """Emit FELL if *position* is a CHASM. Returns whether an event was emitted.
 
     Idempotently installs the room-owned FELL → plummet trigger
@@ -2171,7 +2176,7 @@ def maybe_emit_fall(objectdb: ObjectDB, position: Position) -> bool:
     install_fall_triggers(objectdb.location)
     emit_event(
         EventName.FELL,
-        FallEvent(faller=objectdb, position=position),
+        FallEvent(faller=objectdb, position=position, source_character=source_character),
         location=objectdb.location,
     )
     return True

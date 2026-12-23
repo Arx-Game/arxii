@@ -2470,8 +2470,21 @@ def _apply_round_tick_damage(
         character_sheet=sheet,
         damage_dealt=taken.dealt,
         damage_type=max(landed, key=lambda entry: entry[1])[0],
+        source_character=_tick_cause(result),
         spare_death=taken.got_through <= 0,
     )
+
+
+def _tick_cause(result: RoundTickResult) -> ObjectDB | None:  # noqa: OBJECTDB_PARAM
+    """Who a tick's damage is named to: a player's character first (#5664).
+
+    A tick lands as one blow, so one that mixes a player's poison with an NPC's is the
+    player's and cannot kill another player's character (ADR-0023).
+    """
+    from world.vitals.peril_resolution import is_pc_source  # noqa: PLC0415
+
+    sources = result.damage_sources
+    return next((s for s in sources if is_pc_source(s)), sources[0] if sources else None)
 
 
 def _apply_tick_entry_to_sheet(

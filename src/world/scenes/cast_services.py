@@ -214,7 +214,7 @@ def _resolve_cast(  # noqa: PLR0913 - cohesive cast-resolution params
     from world.magic.services.cast_threads import applicable_threads_for_cast  # noqa: PLC0415
 
     action_template = technique.action_template
-    context = ResolutionContext(character=character, target=target)
+    context = ResolutionContext(character=character, target=target, technique=technique)
 
     # A caster with a Path rolls the shared "Magic Check" type with the Path's stats
     # as terms, and one with no Path falls back to the template's own check — the

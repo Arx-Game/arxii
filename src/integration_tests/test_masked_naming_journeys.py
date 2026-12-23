@@ -595,7 +595,8 @@ class MaskedRecordPayloadJourneyTests(_StagCase):
 
         wren = self.api(self.account_of(self.wren))
         rows = wren.get("/api/conditions/character/", HTTP_X_CHARACTER_ID=str(self.wren.pk)).json()
-        self.assertEqual([row["source_character_name"] for row in rows], ["Stag"])
+        # No nudge is waiting, so the row names no source at all (#5664).
+        self.assertEqual([row["source_character_name"] for row in rows], [None])
 
     def test_a_marked_deed_against_the_mask_stays_the_masks(self) -> None:
         scene = SceneFactory(room=self.room)
