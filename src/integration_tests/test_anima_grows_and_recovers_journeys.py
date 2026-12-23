@@ -41,7 +41,7 @@ from world.conditions.factories import (
 from world.conditions.models import ConditionInstance, ConditionModifierEffect
 from world.conditions.services import apply_condition
 from world.distinctions.factories import CharacterDistinctionFactory
-from world.magic.audere import end_audere, offer_audere
+from world.magic.audere import PendingAudereOffer, end_audere, offer_audere
 from world.magic.factories import (
     AudereThresholdFactory,
     CharacterAnimaFactory,
@@ -245,7 +245,7 @@ class ANewCharacterAndTheirLastDays(_TwoPaths):
 
     def made(self):
         """Wren, submitted and approved, with the anima creation gave."""
-        account = self.new_player("wren_player")
+        account = self.wren_account = self.new_player("wren_player")
         draft = self.start_draft(account, "Wren", WRENS_STATS)
         picked = self.api(account).patch(
             f"/api/character-creation/drafts/{draft.pk}/",
@@ -260,6 +260,13 @@ class ANewCharacterAndTheirLastDays(_TwoPaths):
         """``approved`` without the anima it hands the character afterwards."""
         with patch.object(CharacterAnima.objects, "update_or_create"):
             return self.approved(account, draft)
+
+    def offered_anima_bonus(self) -> int:
+        """The anima the web client's pending Audere offer promises Wren's player."""
+        read = self.api(self.wren_account).get("/api/magic/audere/pending/")
+        self.assertEqual(read.status_code, 200, read.content)
+        (offer,) = read.data["results"]
+        return offer["anima_pool_bonus"]
 
     def test_a_new_character_starts_full(self) -> None:
         wren = self.made()
@@ -277,7 +284,7 @@ class ANewCharacterAndTheirLastDays(_TwoPaths):
         wren = self.made()
         sheet = wren.sheet_data
         audere = ConditionTemplateFactory(name="Audere (journey)")
-        AudereThresholdFactory(audere_condition=audere)
+        threshold = AudereThresholdFactory(audere_condition=audere)
         blood, _essence = ensure_appetite_distinctions()
         CharacterDistinctionFactory(character=sheet, distinction=blood)
         stranger = CharacterSheetFactory(character__location=wren.location)
@@ -287,8 +294,11 @@ class ANewCharacterAndTheirLastDays(_TwoPaths):
         anima.glut = 7
         anima.save(update_fields=["glut"])
         self.assertEqual(anima_row(wren), (100, 100, 7))
+        PendingAudereOffer.objects.create(character_sheet=sheet, fired_intensity=20)
+        self.assertEqual(self.offered_anima_bonus(), threshold.anima_pool_bonus)
 
         open_dying_window(sheet)
+        self.assertEqual(self.offered_anima_bonus(), 0)
         self.assertEqual(anima_row(wren), (0, 0, 0))
         anima_regen_tick()
         self.assertEqual(anima_row(wren), (0, 0, 0))

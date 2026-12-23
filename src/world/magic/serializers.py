@@ -2968,10 +2968,14 @@ class PendingAudereOfferSerializer(_PendingOfferCharacterMixin, serializers.Mode
         threshold = self._threshold()
         return threshold.intensity_bonus if threshold else 0
 
-    def get_anima_pool_bonus(self, obj: object) -> int:  # noqa: ARG002
-        """Anima pool expansion the offer would grant (from the global threshold config)."""
+    def get_anima_pool_bonus(self, obj: object) -> int:
+        """Anima pool expansion the offer would grant; 0 for a dying character (#5664)."""
+        from world.magic.services.anima import anima_is_lost  # noqa: PLC0415
+
         threshold = self._threshold()
-        return threshold.anima_pool_bonus if threshold else 0
+        if threshold is None or anima_is_lost(obj.character_sheet):  # type: ignore[attr-defined]
+            return 0
+        return threshold.anima_pool_bonus
 
     def get_reveal_framing_text(self, obj: object) -> str:
         """The authored reveal promise, only when accepting would reveal something."""
