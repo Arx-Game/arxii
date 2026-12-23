@@ -12,7 +12,7 @@ from decimal import Decimal
 
 from django.test import override_settings
 
-from actions.constants import ActionCategory, GateRole, Pipeline
+from actions.constants import ActionCategory, GateRole, Pipeline, TargetKind
 from actions.factories import (
     ActionTemplateFactory,
     ActionTemplateGateFactory,
@@ -22,6 +22,7 @@ from actions.factories import (
 from evennia_extensions.factories import RoomProfileFactory
 from integration_tests.harness import JourneyCase
 from integration_tests.test_any_damage_can_kill_journeys import every_roll_fails
+from integration_tests.test_lighting_and_wards_journeys import PITCH_DARK, light
 from integration_tests.test_player_harm_never_kills_players_journeys import (
     _HarmsMixin,
     connect,
@@ -47,13 +48,15 @@ from world.checks.factories import (
 )
 from world.checks.levels import damage_range
 from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
+from world.conditions.constants import FoundationalCapability
 from world.conditions.factories import ConditionInstanceFactory
-from world.conditions.models import ConditionInstance, ConditionTemplate
+from world.conditions.models import CapabilityType, ConditionInstance, ConditionTemplate
 from world.conditions.services import apply_condition
 from world.dreams.conditions import ensure_dream_conditions
 from world.dreams.peril import get_dream_peril_config, resolve_dream_peril_collapse
 from world.fatigue.services import resolve_fatigue_collapse
 from world.fatigue.types import FatigueCollapseResult
+from world.locations.models import LightingCapabilityEffect
 from world.magic.models import CharacterAnima
 from world.mechanics.models import ChallengeInstance, CharacterChallengeRecord
 from world.missions.constants import OptionKind, OptionSource
@@ -361,6 +364,45 @@ class APoisonedCup(JourneyCase):
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
+class APoisonedCupGivenToAnother(_HarmsMixin, JourneyCase):
+    """Ysmay gives Hobb, with no roll, a cup whose ticked result deals no damage of its own."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        seed_dying()
+        self.room = self.make_room("The Lantern")
+        self.ysmay = self.make_player("Ysmay", room=self.room)
+        self.hobb = self.make_player("Hobb", room=self.room)
+        set_health(self.ysmay, 100)
+        set_health(self.hobb, 100)
+        connect(self, self.ysmay)
+        connect(self, self.hobb)
+
+    def test_it_hits_him_and_can_never_kill_him(self) -> None:
+        pool = ConsequencePoolFactory(name="<cup>")
+        ConsequencePoolEntryFactory(
+            pool=pool, consequence=ConsequenceFactory(label="<Poison>", character_loss=True)
+        )
+        held_item(
+            self.ysmay,
+            "Cup",
+            is_consumable=False,
+            on_use_pool=pool,
+            on_use_check_type=None,
+            on_use_target_kind=TargetKind.CHARACTER,
+        )
+
+        with self.every_roll_fails(), self.captureOnCommitCallbacks(execute=True):
+            told = self.telnet(self.ysmay, "use Cup on Hobb")
+
+        self.assertIn("You use Cup", told)
+        self.assertEqual(health_of(self.ysmay), 100)
+        self.assertLess(health_of(self.hobb), 0)
+        self.assertEqual(self.bleeding_out_source(self.hobb), self.ysmay.pk)
+        self.assert_outlives_the_bleed_out(self.hobb)
+
+
+@override_settings(SEED_SAMPLE_CONTENT=True)
 class ATickedMissionRoute(JourneyCase):
     """Ysmay's mission climb ends a Failure in a fall ticked "Can kill"."""
 
@@ -491,6 +533,18 @@ class ADreamsPeril(JourneyCase):
             f"Condition: {DERIVED_STATUS_INCAPACITATED}",
             self.telnet(self.ysmay, "sheet/status"),
         )
+        tick_round_for_targets([self.ysmay])
+
+    def test_a_dark_room_on_top_of_both_never_stops_the_game(self) -> None:
+        """A penalty from another source adds past the ladder's top row too."""
+        self.knocked_out_in_her_sleep()
+        awareness = CapabilityType.objects.get(name=FoundationalCapability.AWARENESS)
+        LightingCapabilityEffect.objects.create(
+            lighting=PITCH_DARK, capability=awareness, level_tenths=-10
+        )
+        light(self.ysmay.location, PITCH_DARK)
+
+        self.assertFalse(can_act(self.ysmay.sheet_data))
         tick_round_for_targets([self.ysmay])
 
     def test_a_dreamer_whose_player_is_away_takes_no_hit(self) -> None:

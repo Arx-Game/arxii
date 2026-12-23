@@ -3286,6 +3286,19 @@ def capability_value_at_level(level: Decimal) -> int:
     return round_half_up(value_at_level(level, ModifierLane.CHECK))
 
 
+def _top_check_row() -> tuple[int, int] | None:
+    """The CHECK lane's top (level, baseline), the deepest a penalty counts, or None with no rows.
+
+    Two conditions' penalties may add past the table (#5664). A capability floors at 0, so
+    a penalty past the top row would change nothing and counts as the top row. A bonus past
+    it raises ``ModifierConfigError``.
+    """
+    table = load_baselines(ModifierLane.CHECK)
+    if not table.levels:
+        return None
+    return table.levels[-1], table.baselines[-1]
+
+
 def capability_points_for_tenths(tenths: int) -> int:
     """Tenths of a level read as signed check points: the mirror of ``capability_value_at_level``.
 
@@ -3294,18 +3307,15 @@ def capability_points_for_tenths(tenths: int) -> int:
     quantity already in check points (the availability oracle's item and modifier sources),
     this is the one conversion.
 
-    A penalty bigger than the CHECK lane's top row counts as the top row (#5664): two
-    conditions' penalties may add past the table, and a capability floors at 0, so more
-    would change nothing. A bonus past the top row raises ``ModifierConfigError``, as does a
+    A penalty bigger than the CHECK lane's top row counts as the top row
+    (``_top_check_row``). A bonus past the top row raises ``ModifierConfigError``, as does a
     table with no rows.
     """
     if tenths == 0:
         return 0
     level = Decimal(abs(tenths)) / TENTHS_PER_LEVEL
-    if tenths < 0:
-        authored = load_baselines(ModifierLane.CHECK).levels
-        if authored:
-            level = min(level, Decimal(authored[-1]))
+    if tenths < 0 and (top := _top_check_row()) is not None:
+        level = min(level, Decimal(top[0]))
     magnitude = capability_value_at_level(level)
     return magnitude if tenths > 0 else -magnitude
 
@@ -3317,9 +3327,12 @@ def capability_level_from_points(capability: CapabilityType, points: int) -> Dec
     2026-12-16: "Every source of a capability adds points, and the total is turned into a level
     once"). Every source (a condition effect, a lighting row, a distinction, a thread, a pull, a
     carried item) adds points first; ``points_to_level`` reads the sum, and a negative sum is a
-    negative level that mirrors the positive one.
+    negative level that mirrors the positive one. A negative sum past the table counts as its
+    top row (``_top_check_row``).
     """
     level = Decimal(capability.innate_level_tenths) / TENTHS_PER_LEVEL
+    if points < 0 and (top := _top_check_row()) is not None:
+        points = max(points, -top[1])
     if points:
         level += points_to_level(points)
     return max(Decimal(0), level)

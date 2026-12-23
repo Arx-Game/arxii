@@ -221,11 +221,16 @@ def _rows_by_tier(
     return groups
 
 
-def deal_outcome_lethal_hit(consequence: Consequence, context: ResolutionContext) -> None:
+def deal_outcome_lethal_hit(
+    consequence: Consequence,
+    context: ResolutionContext,
+    *,
+    victim: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM - whoever an outcome can kill
+) -> None:
     """Deal the lethal hit of a drawn result ticked "Can kill" (#5664).
 
-    Only a result with no damage effect of its own deals one, to the roller, at
-    ``context.hit_level`` or the roller's scene level.
+    Only a result with no damage effect of its own deals one, at ``context.hit_level`` or the
+    roller's scene level. It lands on the roller, or on ``victim`` for a result nobody rolled.
     """
     from world.mechanics.effect_handlers import deal_lethal_hit  # noqa: PLC0415
     from world.scenes.level_services import level_for_character_scene  # noqa: PLC0415
@@ -238,7 +243,8 @@ def deal_outcome_lethal_hit(consequence: Consequence, context: ResolutionContext
     level = context.hit_level
     if level is None:
         level = level_for_character_scene(character)
-    deal_lethal_hit(character, level, source_character=context.cause_of_harm_to(character))
+    victim = victim or character
+    deal_lethal_hit(victim, level, source_character=context.cause_of_harm_to(victim))
 
 
 def apply_resolution(
