@@ -49,17 +49,18 @@ from world.achievements.factories import AchievementFactory, PersonaTitleFactory
 from world.achievements.services import grant_achievement
 from world.areas.positioning.services import create_position, place_in_position
 from world.areas.services import get_room_profile
-from world.battles.factories import BattleParticipantFactory, BattleSideFactory
+from world.battles.factories import BattleFactory, BattleParticipantFactory, BattleSideFactory
 from world.boards.factories import LocationBoardFactory
 from world.boards.services import create_board_post
 from world.ceremonies.factories import CeremonyHonoreeFactory
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.combat.constants import OpponentTier
 from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
-from world.combat.models import CombatOpponent, CombatParticipant
+from world.combat.models import CombatEncounter, CombatOpponent, CombatParticipant
 from world.conditions.constants import TreatmentTargetKind
 from world.conditions.factories import (
     CapabilityTypeFactory,
+    ConditionCategoryFactory,
     ConditionTemplateFactory,
     TreatmentTemplateFactory,
 )
@@ -112,6 +113,7 @@ from world.missions.factories import MissionInstanceFactory, MissionParticipantF
 from world.missions.models import MissionInstance, MissionInvite
 from world.relationships.factories import CharacterRelationshipFactory, RelationshipTypeFactory
 from world.roster.models import RosterEntry, RosterTenure
+from world.scenes.action_models import SceneActionRequest
 from world.scenes.constants import PersonaType, RoundStatus
 from world.scenes.factories import (
     PersonaFactory,
@@ -124,6 +126,10 @@ from world.scenes.models import Interaction, Persona, Scene
 from world.scenes.persona_display import build_persona_display_map
 from world.scenes.services import record_persona_discovery
 from world.scenes.speaker_queue_models import SpeakerQueue, SpeakerQueueEntry
+from world.scenes.tests.cast_test_helpers import (
+    grant_technique,
+    make_hostile_castable_technique,
+)
 from world.secrets.factories import SecretFactory, SecretKnowledgeFactory
 from world.societies.factories import (
     LegendEntryFactory,
@@ -533,6 +539,72 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
             self.carol.sheet_data.primary_persona.pk,
             text="Psst.",
         )
+
+    def test_a_scene_request_reaches_only_the_people_in_front_of_him(self) -> None:
+        """Regression for #5431. A request named somebody who was not there and was opened.
+
+        Carol is across town, Dorn is hidden in the Lantern, and Alice's own face is under the
+        mask. Each is refused in the words an id nobody has gets. The mask in front of him is
+        asked, and so is she in a battle, whose scene stands in no room.
+        """
+        dorn = self.make_player("Dorn", room=self.lantern)
+        apply_condition(
+            dorn,
+            ConditionTemplateFactory(
+                name="Shrouded", category=ConditionCategoryFactory(conceals_from_perception=True)
+            ),
+        )
+        own = {who: who.sheet_data.primary_persona.pk for who in (self.bob, self.alice, self.carol)}
+        not_there = {
+            "across town": own[self.carol],
+            "hidden here": dorn.sheet_data.primary_persona.pk,
+            "under the mask": own[self.alice],
+            "an id nobody has": HER_FACE,
+        }
+        lantern = SceneFactory(location=get_room_profile(self.lantern))
+        battle = BattleFactory().scene
+        self.assertIsNone(battle.location)
+        blast = make_hostile_castable_technique()
+        grant_technique(self.bob.sheet_data.primary_persona, blast)
+        self.watch(self.alice, self.carol, dorn)
+        client = self.api(self.account_of(self.bob))
+        requests = "/api/action-requests/"
+
+        def ask(scene: Scene, face: int, kind: str, **body: Any) -> Any:
+            named = {"scene": scene.pk, "initiator_persona": own[self.bob], **body}
+            if "target_persona_ids" not in body:
+                named["target_persona"] = face
+            return client.post(f"{requests}{kind}", named, format="json")
+
+        for scene in (lantern, battle):
+            for why, face in not_there.items():
+                answers = {
+                    "request": ask(scene, face, "", action_key="intimidate"),
+                    "entrance": ask(scene, face, "", action_key="entrance", technique_id=blast.pk),
+                    "cast": ask(scene, face, "cast/", technique_id=blast.pk),
+                    "group cast": ask(
+                        scene, face, "cast/", technique_id=blast.pk, target_persona_ids=[face]
+                    ),
+                    "boon options": client.get(
+                        f"{requests}boon-options/",
+                        {"initiator_persona": own[self.bob], "target_persona": face},
+                    ),
+                }
+                for asked, answer in answers.items():
+                    with self.subTest(scene=scene.name, target=why, asked=asked):
+                        self.assertEqual(
+                            (answer.status_code, answer.json()),
+                            (400, {"detail": CANNOT_SEE_THEM_MESSAGE}),
+                        )
+        self.assertFalse(SceneActionRequest.objects.exists())
+        self.assertFalse(CombatEncounter.objects.exists())
+        self.assertEqual([self.said(who) for who in (self.alice, self.carol, dorn)], [""] * 3)
+
+        for scene in (lantern, battle):
+            with self.subTest(scene=scene.name, target="the mask in front of him"):
+                opened = ask(scene, self.mask.pk, "", action_key="intimidate")
+                self.assertEqual(opened.status_code, 201, opened.content)
+                self.assertEqual(opened.json()["target_name"], "Owl Mask")
 
     def test_somebody_who_has_seen_through_the_mask_may_use_the_number(self) -> None:
         record_persona_discovery(
