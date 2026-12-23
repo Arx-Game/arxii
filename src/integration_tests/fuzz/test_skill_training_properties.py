@@ -182,6 +182,11 @@ class WhereDevelopmentStops(HypothesisTestCase):
     @example(
         value=15, banked_share=Fraction(6, 10), rust=50, points=400, cap=None, keep_excess=True
     )
+    # Each later boundary stops her as 19 does.
+    @example(value=28, banked_share=Fraction(0), rust=0, points=200, cap=None, keep_excess=False)
+    @example(value=38, banked_share=Fraction(0), rust=0, points=200, cap=None, keep_excess=False)
+    @example(value=48, banked_share=Fraction(0), rust=0, points=200, cap=None, keep_excess=False)
+    @example(value=49, banked_share=Fraction(0), rust=0, points=200, cap=None, keep_excess=True)
     # Above 49 only a cap stops her.
     @example(value=52, banked_share=Fraction(0), rust=0, points=120, cap=None, keep_excess=True)
     @example(value=57, banked_share=Fraction(4, 10), rust=0, points=400, cap=60, keep_excess=True)
