@@ -508,7 +508,7 @@ owns the full lifecycle (dispatch → consent → resolution → result recordin
   `taunt` resolver (`world/scenes/taunt_resolver.py`, registered through `register_resolver`)
   lays the designated Taunted on the target at the taunter's success level once the roll
   lands, for a player character's answer and for an NPC resolved at once. See
-  `docs/systems/INDEX.md`, "One Taunt".
+  [combat.md](combat.md), "One Taunt".
 - **The scene reads that she is trying it** (#5381, owner rulings 2026-12-05 and
   2026-12-06, ADR-5381-M). While a request waits for its target, the feed row of the
   interaction it was sent with carries `pending_actions: [{action_name, target_name, line}]`,
@@ -1488,13 +1488,8 @@ add_present_as_co_owners(scene, room) -> None
 ```python
 from world.scenes.scene_admin_services import finish_scene_full
 
-# Full scene-finish orchestration. Idempotent — returns immediately if already finished.
-# Steps: scene.finish_scene() → clear scene.running_beat if set (#3425) →
-#        on_scene_finished() → deferred fatigue resets →
-#        teardown conjured obstacles/ramparts → revalidate Durance engagements →
-#        clear speaker queue → expire_scene_scoped_conditions(participants) (#2514) →
-#        broadcast_scene_message(scene, SceneAction.END).
-# by_account is accepted for call-site symmetry but is not forwarded downstream.
+# Full scene-finish orchestration. Idempotent: returns at once on a finished scene.
+# Every step and its order is listed in the function's docstring.
 finish_scene_full(scene, by_account=None) -> None
 ```
 
@@ -1888,9 +1883,9 @@ informational note above, never to disable controls (#1476 cleared the old dange
 ### Web GM adjudication panel — GMAdjudicationPanel (#3070)
 
 Before this, the GM adjudication toolkit (`gm_invoke_check`/`gm_award_progression`/
-`gm_apply_condition`/`set_situation`/`place_challenge` — see "Adjudication toolkit" in
-`docs/systems/INDEX.md`'s GM section) had zero web callers: a GM had to type `gm ...`
-into the scene composer, which poses the text to the room as an IC line instead of
+`gm_apply_condition`/`set_situation`/`place_challenge` — see
+[the adjudication toolkit](gm.md#adjudication-toolkit)) had zero web callers: a GM had to type
+`gm ...` into the scene composer, which poses the text to the room as an IC line instead of
 running the action.
 
 `GMAdjudicationPanel` (`frontend/src/scenes/components/GMAdjudicationPanel.tsx`) closes
@@ -2162,6 +2157,74 @@ nothing here merges or unions what two of an account's characters can
 perceive.
 
 ---
+
+## Scene rounds, Succor and Interpose
+
+The round modes (`OPEN`, `POSE_ORDER`, `STRICT`), the declaration ledger, the quorum rules, the
+downed-victim and abandonment rules and the empty-scene auto-close are described service by
+service in [the scenes reference](../../src/world/scenes/REFERENCE.md). Three points sit beside
+them:
+
+- `scene succor <ally>` and `scene interpose <ally>` are the telnet faces of `SuccorSceneAction`
+  (`scene_succor`) and `InterposeSceneAction` (`scene_interpose`), which the web dispatches too.
+  Both name one ally; neither has an "anyone" form.
+- Sudden harm outside a fight (`sudden_harm.arm_or_apply_sudden_harm`) is held for an Interpose
+  only when it reaches `sudden_harm_interpose_threshold` and a bystander is there to help. With
+  no declaration that round, the full harm lands, so an absent player is never worse off.
+- `PendingSuddenHarm.source_sheet` keeps who caused the harm, so a delayed landing still names
+  them.
+
+## Reaction windows
+
+A `ReactionWindow` is a set of choices attached to one interaction. Each present persona may
+react once. `reaction_services` is the only writer.
+
+- **Kinds** (`ReactionWindowKind`: entrance, kudos, spread assist, witness) register a
+  `ReactionKindConfig` with `register_reaction_kind`, from the owning app's `AppConfig.ready()`,
+  so scenes never imports the apps that use it. The config supplies the choices, `on_reaction`
+  (runs inside the reaction's transaction; raising `ValidationError` rolls the reaction back),
+  an optional `on_settle` (runs once when the scene closes), `public` and `lazy_open`.
+- **Who may react:** the window is open and its scene active, the reactor is a scene participant
+  who passes `can_view_interaction` on the line, is not its writer, and has not reacted yet.
+- **Opening:** `react_to_interaction` opens a window on demand only for a `lazy_open` kind
+  (kudos, for example). Other kinds are opened by the code that owns them.
+- **Extra data for one kind** goes in a 1:1 sidecar model (`SceneEntryEndorsement`,
+  `societies.SpreadAssistTarget`, `justice.WitnessReactionTarget`), not in new columns on
+  `ReactionWindow`.
+- **Hidden kinds** (`public=False`) never show in the feed. The witness kind is one, so a player
+  finds its windows at `GET /api/reaction-windows/pending/` (`kind` defaults to `witness`). It
+  answers for the caller's active persona, with the same eligibility as reacting, leaves out the
+  persona's own deed and windows already answered or settled, and never lists who reacted, so a
+  report stays anonymous. When a witness window opens, and what "report" does, is in
+  [justice.md](justice.md).
+
+## Places
+
+A `Place` is a named spot inside a room, and a `PlacePresence` row says which persona is at it.
+
+- Staff author places (the world builder). `PlaceViewSet` refuses creation, so a player can only
+  join or leave.
+- Joining a place leaves any other place in the same room, and leaving the room clears every
+  presence (`clear_place_presence_for_character`).
+- The web and telnet (`places`) both go through `JoinPlaceAction` and `LeavePlaceAction`.
+- A table-talk line needs a real `PlacePresence` at the place the client names (see
+  "Place-presence authorization for tabletalk" below).
+
+## Speaker queue
+
+A speaker queue keeps turns at a gathering such as court or a sermon. It gates nothing: anyone
+may still pose, say or react. `speaker_queue_services` is the only writer.
+
+- One active queue per room, with entries ordered by join. Position 1 is the current speaker. An
+  entry holds the face the speaker joined with.
+- **Who may do what:** anyone with a character opens, joins and leaves. Anyone may `skip` a
+  person in the queue, which is the way past an absent speaker. The current speaker, the opener
+  or a staff account may `advance`. Only the opener or a staff account may `close`. A scene GM has
+  no extra authority here.
+- The queue closes when its scene finishes. A persona drops out on leaving the room or
+  disconnecting.
+- The telnet command is `queue open|close|join|leave|next|skip <name>`, and the web uses
+  `SpeakerQueueViewSet` with `SpeakerQueueBar`. Both run the same actions.
 
 ## Perception & altered reality (#2997)
 
