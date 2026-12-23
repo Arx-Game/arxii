@@ -211,6 +211,20 @@ def _attacker(
     return source_character
 
 
+def harmed_by_another_players_character(
+    victim_sheet: "CharacterSheet",
+    source_character: "ObjectDB | None",  # noqa: OBJECTDB_PARAM
+) -> bool:
+    """True when another player's character did this to a PvP-protected victim (ADR-0023).
+
+    Such harm never kills, and takes none of the victim's anima (#5664).
+    """
+    from world.roster.services.activity import is_pvp_protected_victim  # noqa: PLC0415
+
+    attacker = _attacker(victim_sheet, source_character)
+    return is_pc_source(attacker) and is_pvp_protected_victim(victim_sheet)
+
+
 def death_is_permitted(
     *,
     victim_sheet: "CharacterSheet",
@@ -233,13 +247,11 @@ def death_is_permitted(
     - The victim is story-critical and the attacker is not a participant, or there is
       no attacker (#1874).
     """
-    from world.roster.services.activity import is_pvp_protected_victim  # noqa: PLC0415
-
     attacker = _attacker(victim_sheet, source_character)
     if attacker is None:
         if is_away_player(victim_sheet):
             return False
-    elif is_pc_source(attacker) and is_pvp_protected_victim(victim_sheet):
+    elif harmed_by_another_players_character(victim_sheet, attacker):
         return False
 
     from world.conditions.services import has_death_deferred  # noqa: PLC0415
@@ -274,7 +286,6 @@ def select_abandonment_pool(
     named pool is absent — treat that as a seeding gap, not a logic error.
     """
     from actions.models import ConsequencePool  # noqa: PLC0415
-    from world.roster.services.activity import is_pvp_protected_victim  # noqa: PLC0415
     from world.vitals.constants import (  # noqa: PLC0415
         POOL_ABANDONMENT_ENEMY,
         POOL_ABANDONMENT_ENVIRONMENTAL,
@@ -282,7 +293,7 @@ def select_abandonment_pool(
     )
 
     attacker = _attacker(victim_sheet, source_character)
-    if is_pc_source(attacker) and is_pvp_protected_victim(victim_sheet):
+    if harmed_by_another_players_character(victim_sheet, attacker):
         pool_name = POOL_ABANDONMENT_PVP
     elif attacker is not None:
         pool_name = POOL_ABANDONMENT_ENEMY

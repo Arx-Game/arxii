@@ -544,7 +544,11 @@ def reflect_damage(*, payload: Any) -> None:
 
 
 def _bounce_to_attacker(payload: Any, amount: int) -> None:
-    """Apply a reflected ``amount`` to the attacker ``payload.source.ref`` names, if any."""
+    """Apply a reflected ``amount`` to the attacker ``payload.source.ref`` names, if any.
+
+    A bounced hit on a character has the consequences of any blow, and names the reflecting
+    bearer as its cause (a duel mirror's object is its player's character) (#5664).
+    """
     ref = payload.source.ref
 
     # Lazy imports to avoid circular dependency: combat.services already
@@ -559,7 +563,7 @@ def _bounce_to_attacker(payload: Any, amount: int) -> None:
         apply_damage_to_participant,
         settle_wound_triggers,
     )
-    from world.vitals.wounds import record_minor_damage  # noqa: PLC0415
+    from world.vitals.services import process_damage_consequences  # noqa: PLC0415
 
     if isinstance(ref, CombatOpponent):
         apply_damage_to_opponent(
@@ -586,11 +590,17 @@ def _bounce_to_attacker(payload: Any, amount: int) -> None:
                 bypass_pre_apply=True,
                 damage_type=payload.damage_type,
                 flat=True,
+                source_character=payload.target,
             )
-            # No knockout check follows a bounced hit, so its wound triggers roll now.
+            process_damage_consequences(
+                character_sheet=participant.character_sheet,
+                damage_dealt=bounced.damage_dealt,
+                damage_type=payload.damage_type,
+                source_character=payload.target,
+                spare_death=not bounced.death_eligible,
+            )
+            # The knockout check has landed: a knockout-band hit's wound triggers roll now.
             settle_wound_triggers(participant, bounced)
-            # Reflected damage never runs the wound tier, so it lands in the minor wound.
-            record_minor_damage(participant.character_sheet, bounced.damage_dealt)
     # else: ref is None / Technique / unknown → payload already zeroed, no bounce
 
 

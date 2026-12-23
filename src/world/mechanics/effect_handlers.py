@@ -563,7 +563,7 @@ def deal_lethal_hit(
         else:
             middle = round_half_up(Decimal(low + high) / 2)
             blow = max(1, damage_after_protection(target, middle, damage_type))
-        taken = take_damage(vitals, max(vitals.health, 0) + blow)
+        taken = take_damage(vitals, max(vitals.health, 0) + blow, source_character=source_character)
         process_damage_consequences(
             character_sheet=target.sheet_data,
             damage_dealt=taken.dealt,
@@ -612,7 +612,7 @@ def apply_resolved_damage(
 
         vitals = target.sheet_data.vitals
         if lethal:
-            taken = take_damage(vitals, effective)
+            taken = take_damage(vitals, effective, source_character=source_character)
             effective = taken.dealt
             spare_death = taken.got_through <= 0
         else:

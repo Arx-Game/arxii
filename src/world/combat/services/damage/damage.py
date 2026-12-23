@@ -277,8 +277,12 @@ def apply_damage_to_participant(  # noqa: PLR0913
     execute_missing_health_multiplier: Decimal = Decimal(0),
     flat: bool = False,
     mitigation_ratio: Decimal = Decimal(1),
+    source_character: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM - any attacker object
 ) -> ParticipantDamageResult:
     """Apply damage to a PC via their CharacterVitals.
+
+    ``source_character`` is who caused the harm, the same value the caller gives
+    ``process_damage_consequences`` (``take_damage`` reads it).
 
     ``flat=True`` marks an amount with no damage level of its own (a reflected or redirected
     blow, a fall): its level is read back from the damage ranges and the PC's toughness mitigates
@@ -452,7 +456,7 @@ def apply_damage_to_participant(  # noqa: PLR0913
         effective_damage, execute_missing_health_multiplier, health_before_pct
     )
 
-    taken = take_damage(vitals, effective_damage)
+    taken = take_damage(vitals, effective_damage, source_character=source_character)
     effective_damage = taken.dealt
     health_after = vitals.health
 

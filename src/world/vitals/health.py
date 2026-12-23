@@ -8,7 +8,8 @@ from typing import TYPE_CHECKING
 from world.mechanics.meters import advance, definition, keys as meter_keys, preview
 
 if TYPE_CHECKING:
-    from world.character_sheets.models import CharacterSheet
+    from evennia.objects.models import ObjectDB
+
     from world.combat.models import CombatOpponent
     from world.vitals.models import CharacterVitals
 
@@ -34,39 +35,35 @@ class DamageTaken:
     got_through: int  # what took health below 0: 0 = not lethal, or all of it blocked
 
 
-def take_damage(vitals: CharacterVitals, amount: int) -> DamageTaken:
+def take_damage(
+    vitals: CharacterVitals,
+    amount: int,
+    *,
+    source_character: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM - any attacker object
+) -> DamageTaken:
     """Lower a character's health by a blow of ``amount``; every source of damage calls this.
 
     Damage that takes health below 0 is lethal, and the character's anima may block some of
-    it (``block_lethal_damage``). A duel between players takes no anima. A caller passes
-    ``spare_death=got_through <= 0`` to ``process_damage_consequences``, and sizes injuries
-    and knockout by ``dealt``.
+    it (``block_lethal_damage``). Harm another player's character did takes no anima, so
+    ``source_character`` is the same value the caller gives ``process_damage_consequences``.
+    A caller passes ``spare_death=got_through <= 0`` there, and sizes injuries and knockout
+    by ``dealt``.
     """
     from world.magic.services.anima_block import block_lethal_damage  # noqa: PLC0415
     from world.vitals.constants import CharacterLifeState  # noqa: PLC0415
+    from world.vitals.peril_resolution import (  # noqa: PLC0415
+        harmed_by_another_players_character,
+    )
 
     past = amount - max(vitals.health, 0)
     if past <= 0 or amount <= 0 or vitals.life_state == CharacterLifeState.DEAD:
         return DamageTaken(dealt=-move_health(vitals, "damage", amount), got_through=0)
     sheet = vitals.character_sheet
-    if _in_player_duel(sheet):
+    if harmed_by_another_players_character(sheet, source_character):
         return DamageTaken(dealt=-move_health(vitals, "damage", amount), got_through=past)
     blocked = block_lethal_damage(sheet, past).blocked
     lowered = -move_health(vitals, "damage", amount - blocked)
     return DamageTaken(dealt=lowered + blocked, got_through=past - blocked)
-
-
-def _in_player_duel(sheet: CharacterSheet) -> bool:
-    """Whether the character is fighting another player in a duel that cannot kill."""
-    from world.combat.constants import EncounterType  # noqa: PLC0415
-    from world.scenes.constants import RoundStatus  # noqa: PLC0415
-
-    return any(
-        row.encounter.status != RoundStatus.COMPLETED
-        and row.encounter.encounter_type == EncounterType.DUEL
-        and not row.encounter.is_lethal
-        for row in sheet.cached_combat_participations
-    )
 
 
 def defeated_by_health(opponent: CombatOpponent, *, immune: bool) -> bool:

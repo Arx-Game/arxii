@@ -37,10 +37,11 @@ from world.combat.models import (
     CombatParticipant,
     ThreatPoolEntry,
 )
-from world.combat.services import apply_damage_to_participant, resolve_round
+from world.combat.services import apply_damage_to_opponent, resolve_round
 from world.conditions.models import ConditionInstance, ConditionTemplate
 from world.conditions.services import apply_condition
 from world.conditions.types import RoundTickResult
+from world.magic.effect_palette_content import REFLECT_CONDITION_NAME, ensure_reflect_content
 from world.magic.factories import (
     CharacterAnimaFactory,
     LethalDamageAnimaAwardFactory,
@@ -50,6 +51,7 @@ from world.magic.factories import (
 from world.magic.models import CharacterAnima
 from world.magic.seeds_cast import get_magic_check_type
 from world.magic.services.soulfray import soulfray_condition_id
+from world.mechanics.effect_handlers import apply_resolved_damage
 from world.scenes.constants import RoundStatus
 from world.seeds.modifier_values import seed_level_seam_tables
 from world.traits.factories import CheckOutcomeFactory, CheckSystemSetupFactory
@@ -328,23 +330,65 @@ class AnimaBlocksLethalDamage(SeededLevelLadderMixin, JourneyCase):
         self.assertEqual(self.rolls_of(capture, get_magic_check_type()), 0)
         self.assertEqual(self.rolls_of(capture, _ensure_death_check_type()), 0)
 
-    def test_a_duel_between_players_takes_no_anima(self) -> None:
+    def poisoned_by(self, source, result: str) -> CheckCapture:
+        """A poison tick of 10 from ``source`` lands on her at 0 health."""
+        vitals = self.vitals()
+        vitals.health = 0
+        vitals.save(update_fields=["health"])
+        character = self.sheet().character
+        self.watch(character)
+        with force_every_check_outcome(CheckOutcome.objects.get(name=result)) as capture:
+            _apply_round_tick_damage(
+                character,
+                RoundTickResult(damage_dealt=[(None, 10)], damage_sources=[source]),
+            )
+        return capture
+
+    def test_another_players_poison_takes_no_anima(self) -> None:
+        hobb = CharacterSheet.objects.get(pk=self.hobb_pk).character
+
+        capture = self.poisoned_by(hobb, "Success")
+
+        self.assertLess(self.vitals().health, 0)
+        self.assertEqual(self.anima(), MAX_ANIMA)
+        self.assertEqual(self.rolls_of(capture, get_magic_check_type()), 0)
+        self.assertNotTold(self.sheet().character, "Your anima")
+
+    def test_an_npcs_harm_during_a_player_duel_is_rolled_against(self) -> None:
         fight = CombatEncounter.objects.get(pk=self.encounter_pk)
         fight.status = RoundStatus.COMPLETED
         fight.save(update_fields=["status"])
         hobb = CharacterSheet.objects.get(pk=self.hobb_pk)
-        duel = create_pvp_duel(hobb, self.sheet(), self.sheet().character.location)
-        self.lethal_by(10)
-        self.watch(self.sheet().character)
+        create_pvp_duel(hobb, self.sheet(), self.sheet().character.location)
+        ogre = CombatOpponent.objects.get(pk=self.opponent_pk).objectdb
+        vitals = self.vitals()
+        vitals.health = 0
+        vitals.save(update_fields=["health"])
 
         with force_every_check_outcome(CheckOutcome.objects.get(name="Success")) as capture:
-            result = apply_damage_to_participant(
-                CombatParticipant.objects.get(encounter=duel, character_sheet=self.sheet()),
-                self.blow,
-            )
+            apply_resolved_damage(self.sheet().character, 40, None, source_character=ogre)
 
-        self.assertTrue(result.death_eligible)
-        self.assertEqual(self.anima(), MAX_ANIMA)
-        self.assertEqual(self.vitals().health, -10)
-        self.assertEqual(self.rolls_of(capture, get_magic_check_type()), 0)
-        self.assertNotTold(self.sheet().character, "Your anima")
+        self.assertEqual(self.rolls_of(capture, get_magic_check_type()), 1)
+        self.assertLess(self.anima(), MAX_ANIMA)
+        self.assertEqual(self.vitals().health, 0)
+
+    def test_her_blow_come_back_from_an_npcs_mirror_ward_can_start_dying(self) -> None:
+        ensure_reflect_content()
+        ward = ConditionTemplate.get_by_name(REFLECT_CONDITION_NAME)
+        ward.reactive_anima_cost = 0
+        ward.save(update_fields=["reactive_anima_cost"])
+        ogre = CombatOpponent.objects.get(pk=self.opponent_pk)
+        apply_condition(ogre.objectdb, ward, source_character=ogre.objectdb)
+        vitals = self.vitals()
+        vitals.health = 0
+        vitals.save(update_fields=["health"])
+        self.watch(self.sheet().character)
+
+        with force_every_check_outcome(CheckOutcome.objects.get(name="Failure")) as capture:
+            apply_damage_to_opponent(ogre, 40, source_sheet=self.sheet())
+
+        self.assertEqual(self.rolls_of(capture, get_magic_check_type()), 1)
+        self.assertLess(self.vitals().health, 0)
+        self.assertGreater(self.rolls_of(capture, _ensure_death_check_type()), 0)
+        # One blow, one wound.
+        self.assertEqual(Wound.objects.filter(character_sheet=self.sheet()).count(), 1)

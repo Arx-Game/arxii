@@ -321,13 +321,19 @@ def select_surrounded_terminal_pool(
     inside ``resolve_battle_round``'s ``@transaction.atomic``, so raising here would
     abort the GM's entire round resolution, not just this one victim's outcome).
     """
+    return _surrounded_terminal_pool(_opposing_pc_character(battle=battle, participant=participant))
+
+
+def _surrounded_terminal_pool(
+    opposing_pc: ObjectDB | None,  # noqa: OBJECTDB_PARAM - a character object
+) -> ConsequencePool | None:
+    """The terminal pool for who stands against the victim (``select_surrounded_terminal_pool``)."""
     from actions.models import ConsequencePool  # noqa: PLC0415
     from world.vitals.constants import (  # noqa: PLC0415
         POOL_SURROUNDED_TERMINAL_ENEMY,
         POOL_SURROUNDED_TERMINAL_PVP,
     )
 
-    opposing_pc = _opposing_pc_character(battle=battle, participant=participant)
     pool_name = (
         POOL_SURROUNDED_TERMINAL_PVP if opposing_pc is not None else POOL_SURROUNDED_TERMINAL_ENEMY
     )
@@ -361,7 +367,8 @@ def resolve_surrounded_terminal(
     if participant is None:
         return False
 
-    pool = select_surrounded_terminal_pool(battle=battle, participant=participant)
+    opposing_pc = _opposing_pc_character(battle=battle, participant=participant)
+    pool = _surrounded_terminal_pool(opposing_pc)
     if pool is None:
         return False
     died = _resolve_peril_via_pool(
@@ -370,7 +377,7 @@ def resolve_surrounded_terminal(
         pool,
         death_permitted=not has_death_deferred(character_sheet.character),
         deals_lethal_hit=True,
-        harm_caused_by=_opposing_pc_character(battle=battle, participant=participant),
+        harm_caused_by=opposing_pc,
     )
     if is_dead(character_sheet):
         participant.status = BattleParticipantStatus.INCAPACITATED
@@ -1334,15 +1341,16 @@ def _resolve_failure(
         declaration.participant.side.posture, 0
     )
     dmg = BASE_FAILURE_DAMAGE + abs(success_level) + posture_delta
-    taken = take_damage(vitals, dmg)
+    cause = _opposing_pc_character(
+        battle=declaration.battle_round.battle, participant=declaration.participant
+    )
+    taken = take_damage(vitals, dmg, source_character=cause)
 
     process_damage_consequences(
         character_sheet=sheet,
         damage_dealt=taken.dealt,
         damage_type=None,
-        source_character=_opposing_pc_character(
-            battle=declaration.battle_round.battle, participant=declaration.participant
-        ),
+        source_character=cause,
         spare_death=taken.got_through <= 0,
     )
     newly_surrounded = _maybe_apply_surrounded(declaration)

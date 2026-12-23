@@ -503,7 +503,7 @@ def _apply_environmental_hazard_to_participant(
     effective = mitigate_flat_damage(VEHICLE_HAZARD_BASE_DAMAGE, sheet, damage_type=damage_type)
     if effective <= 0:
         return
-    taken = take_damage(vitals, effective)
+    taken = take_damage(vitals, effective, source_character=source_character)
     process_damage_consequences(
         character_sheet=sheet,
         damage_dealt=taken.dealt,

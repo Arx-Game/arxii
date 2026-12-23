@@ -269,7 +269,7 @@ def _apply_fall_impact(
                 damage = -move_health(vitals, "nonlethal", damage)
                 spare_death = True
             else:
-                taken = take_damage(vitals, damage)
+                taken = take_damage(vitals, damage, source_character=instance.source_character)
                 damage = taken.dealt
                 spare_death = taken.got_through <= 0
 

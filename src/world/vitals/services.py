@@ -2481,12 +2481,15 @@ def _apply_round_tick_damage(
             landed.append((damage_type, effective))
     if not landed:
         return
-    taken = take_damage(vitals, sum(effective for _type, effective in landed))
+    cause = _tick_cause(result, target)
+    taken = take_damage(
+        vitals, sum(effective for _type, effective in landed), source_character=cause
+    )
     process_damage_consequences(
         character_sheet=sheet,
         damage_dealt=taken.dealt,
         damage_type=max(landed, key=lambda entry: entry[1])[0],
-        source_character=_tick_cause(result, target),
+        source_character=cause,
         spare_death=taken.got_through <= 0,
     )
 
