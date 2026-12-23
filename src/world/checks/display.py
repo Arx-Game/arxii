@@ -471,14 +471,16 @@ def attach_template_cards(character: ObjectDB, actions: Sequence[PlayerAction]) 
     gate_rows = {
         action.action_template.pk: gate_consequences(action.action_template) for action in carded
     }
-    # A social action aimed at others has a target once one is picked; one on oneself has none.
+    # A social action aimed at others has a target once one is picked. One on oneself or on an
+    # area resolves with none, so damage aimed at a target lands on the actor.
+    untargeted = (ActionTargetType.SELF, ActionTargetType.AREA)
     listed_rows = [
         row for group in (rows, gate_rows) for listed in group.values() for row in listed
     ]
     killing_by_target = {
         has_target: killing_consequence_ids(character, listed_rows, has_target=has_target)
         for has_target in {
-            action.action_template.target_type != ActionTargetType.SELF for action in carded
+            action.action_template.target_type not in untargeted for action in carded
         }
     }
     value_table = load_value_table()
@@ -512,7 +514,7 @@ def attach_template_cards(character: ObjectDB, actions: Sequence[PlayerAction]) 
             earlier_rows=gate_rows[template.pk],
             value_table=value_table,
             hidden_ids=hidden_ids,
-            killing_ids=killing_by_target[template.target_type != ActionTargetType.SELF],
+            killing_ids=killing_by_target[template.target_type not in untargeted],
             breakdown=gathered.get(template.check_type_id),
         )
 
