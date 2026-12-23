@@ -149,7 +149,7 @@ if TYPE_CHECKING:
     from world.magic.services.healing import CastRoll
     from world.magic.types.place_conditions import PlaceTest
     from world.magic.types.pull import PullActionContext
-    from world.scenes.models import Scene
+    from world.scenes.models import Persona, Scene
     from world.traits.models import CheckOutcome
     from world.vitals.models import Wound
 
@@ -307,6 +307,8 @@ def _inherited_cause(parent: ConditionInstance, follows: ConditionTemplate) -> d
     return {
         "source_character": parent.source_character,
         "source_technique": parent.source_technique,
+        # The face worn when the parent was laid, not the one worn now (#5403).
+        "source_persona": parent.source_persona,
     }
 
 
@@ -752,6 +754,9 @@ class _ApplyConditionParams:
     stack_count: int = 1
     source_character: "ObjectDB | None" = None
     source_technique: "Technique | None" = None
+    # The face the source wore, for a row inherited from an earlier one; None reads the face
+    # worn when the row is saved.
+    source_persona: "Persona | None" = None
     source_description: str = ""
     source_vow: "CovenantRole | None" = None
     soulfray_consented: bool = False
@@ -1228,6 +1233,7 @@ def _create_instance(
         stage_rounds_remaining=stage_rounds,
         source_character=params.source_character,
         source_technique=params.source_technique,
+        source_persona=params.source_persona,
         source_description=params.source_description,
         source_vow=params.source_vow,
         source_item=params.source_item,
@@ -1384,7 +1390,12 @@ def _handle_stacking(
         elif existing.rounds_remaining is not None:
             existing.rounds_remaining += rounds
 
-    claim_as_source(existing, params.source_character, source_technique=params.source_technique)
+    claim_as_source(
+        existing,
+        params.source_character,
+        source_technique=params.source_technique,
+        source_persona=params.source_persona,
+    )
     existing.save()
 
     return ApplyConditionResult(
@@ -1436,7 +1447,12 @@ def _handle_refresh(
         existing.rounds_remaining = rounds
     elif template.default_duration_type == DurationType.INGAME_TIME:
         existing.expires_at = _compute_ingame_time_expires(template)
-    claim_as_source(existing, params.source_character, source_technique=params.source_technique)
+    claim_as_source(
+        existing,
+        params.source_character,
+        source_technique=params.source_technique,
+        source_persona=params.source_persona,
+    )
     existing.save()
 
     return ApplyConditionResult(
@@ -1491,6 +1507,7 @@ def apply_condition(  # noqa: PLR0913
     source_item: "ItemInstance | None" = None,
     discovery_fallback: "ObjectDB | None" = None,  # noqa: OBJECTDB_PARAM
     apply_build_rate: bool = True,
+    source_persona: "Persona | None" = None,
 ) -> ApplyConditionResult:
     """Apply a condition to a target, handling stacking and interactions.
 
@@ -1500,6 +1517,9 @@ def apply_condition(  # noqa: PLR0913
     a caller that sets the severity to an exact value worked out elsewhere (a condition
     that mirrors another counter, such as hunger or a place's stage), where scaling would
     break the mirror.
+
+    ``source_persona`` is the face recorded on the row; None records the face the source
+    wears now. A condition that inherits its cause passes the earlier row's (#5664).
 
     ``source_item`` is the worn item that gives the condition (#5074); only
     ``reconcile_worn_conditions`` passes it.
@@ -1561,6 +1581,7 @@ def apply_condition(  # noqa: PLR0913
         duration_rounds=duration_rounds,
         source_character=source_character,
         source_technique=source_technique,
+        source_persona=source_persona,
         source_description=source_description,
         source_vow=_resolve_source_vow_anchor(source_character),
         source_item=source_item,
@@ -4306,12 +4327,13 @@ def can_end_in_death(template: ConditionTemplate) -> bool:
             return True
         if current.holds_breath and current.breath_runs_out_condition_id is not None:
             waiting.append(current.breath_runs_out_condition)
-        waiting.extend(
-            assoc.condition
-            for assoc in ConditionStageOnEntry.objects.filter(
-                stage__condition=current
-            ).select_related("condition")
-        )
+        if current.cached_stages:
+            waiting.extend(
+                assoc.condition
+                for assoc in ConditionStageOnEntry.objects.filter(
+                    stage__condition=current
+                ).select_related("condition")
+            )
     return False
 
 
@@ -4320,6 +4342,7 @@ def claim_as_source(
     source_character: "ObjectDB | None",  # noqa: OBJECTDB_PARAM
     *,
     source_technique: "Technique | None" = None,
+    source_persona: "Persona | None" = None,
 ) -> bool:
     """Name a player's character who tops up a condition that can kill (#5664).
 
@@ -4346,7 +4369,7 @@ def claim_as_source(
     if not can_end_in_death(instance.condition):
         return False
     instance.source_character = source_character
-    instance.source_persona = instance.face_of_source()
+    instance.source_persona = source_persona or instance.face_of_source()
     instance.source_technique = source_technique
     return True
 
@@ -5376,7 +5399,10 @@ def apply_stage_entry_aftermath(payload: ConditionStageChangedPayload) -> None:
                 existing, assoc.severity - existing.severity, apply_build_rate=False
             )
             if claim_as_source(
-                existing, parent.source_character, source_technique=parent.source_technique
+                existing,
+                parent.source_character,
+                source_technique=parent.source_technique,
+                source_persona=parent.source_persona,
             ):
                 existing.save(
                     update_fields=["source_character", "source_persona", "source_technique"]

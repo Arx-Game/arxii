@@ -27,8 +27,20 @@ from world.ceremonies.services import (
     open_ceremony,
     respond_to_wedding_consent_offer,
 )
-from world.conditions.factories import ConditionTemplateFactory
-from world.conditions.services import apply_condition
+from world.conditions.constants import DurationType, ReactiveMoment
+from world.conditions.control_loss import condition_source_name
+from world.conditions.factories import (
+    ConditionDamageOverTimeFactory,
+    ConditionStageFactory,
+    ConditionTemplateFactory,
+)
+from world.conditions.models import ConditionInstance, ConditionStageOnEntry
+from world.conditions.reactive_narration import narrate_reactive_moment
+from world.conditions.services import (
+    advance_condition_severity,
+    apply_condition,
+    process_round_end,
+)
 from world.consent.factories import SocialConsentCategoryFactory
 from world.covenants.constants import BattleBinding, CovenantType
 from world.covenants.factories import (
@@ -628,6 +640,76 @@ class MaskedRecordPayloadJourneyTests(_StagCase):
         [row] = wren.get("/api/combat/duel-challenges/").json()["results"]
         self.assertEqual(row["challenged"], {"id": None, "name": "Stag"})
         self.assertEqual(row["challenger"]["id"], self.wren.sheet_data.pk)
+
+
+@tag("regression")
+class MaskedCauseJourneyTests(_StagCase):
+    """Regression for #5664. What the Stag's harm leads to stays the Stag's once it is off."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.drowning = ConditionTemplateFactory(
+            name="Drowning", is_negative=True, spent_narration="{source}'s water fills {bearer}."
+        )
+        ConditionDamageOverTimeFactory(condition=self.drowning, base_damage=1)
+
+    def unmask(self) -> None:
+        own = self.rook_sheet.primary_persona
+        self.web(self.rook, "set_active_persona", persona_id=own.pk)
+
+    def assertStillTheStags(self) -> None:  # noqa: N802
+        row = ConditionInstance.objects.get(target_id=self.wren.pk, condition=self.drowning)
+        self.assertEqual(row.source_character_id, self.rook.pk)
+        self.assertEqual(condition_source_name(row), "Stag")
+        with self.captureOnCommitCallbacks(execute=True):
+            narrate_reactive_moment(row, ReactiveMoment.SPENT)
+        self.assertShownRow(self.wren, "Stag's water fills")
+        self.assertNotShownRow(self.wren, "Rook")
+
+    def test_a_breath_that_runs_out_after_the_mask_is_off(self) -> None:
+        held = ConditionTemplateFactory(
+            name="Held Under",
+            holds_breath=True,
+            default_duration_type=DurationType.ROUNDS,
+            default_duration_value=1,
+            breath_runs_out_condition=self.drowning,
+        )
+        apply_condition(self.wren, held, source_character=self.rook)
+        self.unmask()
+
+        for _ in range(10):
+            if ConditionInstance.objects.filter(
+                target_id=self.wren.pk, condition=self.drowning
+            ).exists():
+                break
+            process_round_end(self.wren)
+
+        self.assertStillTheStags()
+
+    def stage_that_floods(self) -> ConditionInstance:
+        """The Stag lays a condition whose second stage lays the drowning."""
+        flood = ConditionTemplateFactory(name="Rising Water")
+        ConditionStageFactory(condition=flood, stage_order=1, severity_threshold=1)
+        second = ConditionStageFactory(condition=flood, stage_order=2, severity_threshold=2)
+        ConditionStageOnEntry.objects.create(stage=second, condition=self.drowning, severity=3)
+        apply_condition(self.wren, flood, source_character=self.rook)
+        self.unmask()
+        return ConditionInstance.objects.get(target_id=self.wren.pk, condition=flood)
+
+    def test_a_stage_reached_after_the_mask_is_off(self) -> None:
+        flood = self.stage_that_floods()
+
+        advance_condition_severity(flood, 1)
+
+        self.assertStillTheStags()
+
+    def test_a_stage_that_adds_to_water_nobody_laid(self) -> None:
+        apply_condition(self.wren, self.drowning)
+        flood = self.stage_that_floods()
+
+        advance_condition_severity(flood, 1)
+
+        self.assertStillTheStags()
 
 
 @tag("regression")
