@@ -59,13 +59,16 @@ def block_lethal_damage(sheet: CharacterSheet, lethal_damage: int) -> AnimaBlock
     character = sheet.character
     check_type = get_magic_check_type()
     path = current_path_for_character(character)
-    breakdown = collect_check_modifiers(sheet, check_type)
+    # One tuple for the gathering and the roll, so a once-only condition that counted is
+    # the one the roll spends.
+    terms = (*path_stat_terms(path), *path_skill_terms(path))
+    breakdown = collect_check_modifiers(sheet, check_type, extra_traits=terms)
     result = perform_check(
         character,
         check_type,
         difficulty_points(death_check_level(sheet, None)),
         breakdown.extra_modifiers_total,
-        extra_traits=(*path_stat_terms(path), *path_skill_terms(path)),
+        extra_traits=terms,
     )
     spend_contributing_conditions(breakdown)
 
@@ -78,10 +81,12 @@ def block_lethal_damage(sheet: CharacterSheet, lethal_damage: int) -> AnimaBlock
     if row is not None:
         wanted = math.ceil(lethal_damage * row.percent_blocked / 100)
         cost = math.ceil(wanted * row.anima_per_ten_blocked / 10)
-        if cost > held:
-            block = AnimaBlock(blocked=held * 10 // row.anima_per_ten_blocked, spent=held)
-        else:
+        if cost <= held:
             block = AnimaBlock(blocked=wanted, spent=cost)
+        else:
+            affordable = held * 10 // row.anima_per_ten_blocked
+            # Anima that buys no whole point is not taken.
+            block = AnimaBlock(blocked=affordable, spent=held) if affordable else AnimaBlock()
     deduct_anima(character, block.spent, lethal=False)
 
     outcome_line = (

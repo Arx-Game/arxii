@@ -424,6 +424,17 @@ class WoundTriggers(_ControlLossCase):
         self.assertIsNone(_berserk_of(self.garrick))
         self.assertToldNothingOfControl(self.garrick, witness)
 
+    def test_a_blow_that_stops_at_zero_health_still_rolls(self) -> None:
+        """A blow that lands exactly on 0 does not kill (#5664), so it rolls as any wound."""
+        self.connect_telnet(self.garrick)
+        self.watch(self.garrick)
+
+        with force_check_outcome(self.failure):
+            self.hit(100)
+
+        self.assertIsNotNone(_berserk_of(self.garrick))
+        self.assertTold(self.garrick, "You lose control: Berserk, severity 3, for 3 rounds.")
+
     def test_a_hit_into_the_knockout_band_still_rolls(self) -> None:
         """Ruling 21: 60 to 15 is in the knockout band, but Garrick can still act."""
         self.vitals.health = 60

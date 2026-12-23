@@ -12,8 +12,6 @@ for 10, a failure half for 5, and a botch nothing for nothing.
 
 from __future__ import annotations
 
-import math
-
 from django.db import transaction
 from django.test import override_settings
 from evennia.utils.idmapper.models import flush_cache
@@ -25,7 +23,7 @@ from world.checks.test_helpers import (
     SeededLevelLadderMixin,
     force_every_check_outcome,
 )
-from world.combat.constants import EncounterType
+from world.combat.duels import create_pvp_duel
 from world.combat.factories import (
     CombatEncounterFactory,
     CombatOpponentFactory,
@@ -39,13 +37,19 @@ from world.combat.models import (
     CombatParticipant,
     ThreatPoolEntry,
 )
-from world.combat.services import resolve_round
+from world.combat.services import apply_damage_to_participant, resolve_round
 from world.conditions.models import ConditionInstance, ConditionTemplate
 from world.conditions.services import apply_condition
 from world.conditions.types import RoundTickResult
-from world.magic.factories import CharacterAnimaFactory, LethalDamageAnimaAwardFactory
+from world.magic.factories import (
+    CharacterAnimaFactory,
+    LethalDamageAnimaAwardFactory,
+    SoulfrayContentFactory,
+    ensure_soulfray_config,
+)
 from world.magic.models import CharacterAnima
 from world.magic.seeds_cast import get_magic_check_type
+from world.magic.services.soulfray import soulfray_condition_id
 from world.scenes.constants import RoundStatus
 from world.seeds.modifier_values import seed_level_seam_tables
 from world.traits.factories import CheckOutcomeFactory, CheckSystemSetupFactory
@@ -273,7 +277,12 @@ class AnimaBlocksLethalDamage(SeededLevelLadderMixin, JourneyCase):
         self.assertGreater(self.rolls_of(capture, _ensure_death_check_type()), 0)
 
     def test_an_unconscious_character_still_rolls_and_gets_no_soulfray(self) -> None:
+        SoulfrayContentFactory()
+        ensure_soulfray_config()
+        self.assertIsNotNone(soulfray_condition_id())
         character = self.sheet().character
+        # Less anima than the blow wants, so the roll takes all she has.
+        self.set_anima(2)
         apply_condition(character, ConditionTemplate.get_by_name("Unconscious"))
         vitals = self.vitals()
         vitals.health = 0
@@ -282,13 +291,16 @@ class AnimaBlocksLethalDamage(SeededLevelLadderMixin, JourneyCase):
         capture = self.struck("Success")
 
         self.assertEqual(self.rolls_of(capture, get_magic_check_type()), 1)
-        # A success blocks all of it, at 5 anima for every 10 points.
-        self.assertEqual(self.anima(), MAX_ANIMA - math.ceil(self.blow * 5 / 10))
-        self.assertEqual(self.vitals().health, 0)
-        self.assertFalse(
-            ConditionInstance.objects.filter(
-                target_id=character.pk, condition__name__icontains="soulfray"
-            ).exists()
+        # A success spends 5 anima for every 10 points, so 2 anima block 4.
+        self.assertEqual(self.anima(), 0)
+        self.assertEqual(self.vitals().health, -(self.blow - 4))
+        self.assertEqual(
+            list(
+                ConditionInstance.objects.filter(
+                    target_id=character.pk, condition_id=soulfray_condition_id()
+                ).values_list("severity", flat=True)
+            ),
+            [],
         )
 
     def test_a_poison_tick_of_two_kinds_is_one_roll_and_one_line(self) -> None:
@@ -317,13 +329,22 @@ class AnimaBlocksLethalDamage(SeededLevelLadderMixin, JourneyCase):
         self.assertEqual(self.rolls_of(capture, _ensure_death_check_type()), 0)
 
     def test_a_duel_between_players_takes_no_anima(self) -> None:
-        encounter = CombatEncounter.objects.get(pk=self.encounter_pk)
-        encounter.encounter_type = EncounterType.DUEL
-        encounter.save(update_fields=["encounter_type"])
+        fight = CombatEncounter.objects.get(pk=self.encounter_pk)
+        fight.status = RoundStatus.COMPLETED
+        fight.save(update_fields=["status"])
+        hobb = CharacterSheet.objects.get(pk=self.hobb_pk)
+        duel = create_pvp_duel(hobb, self.sheet(), self.sheet().character.location)
         self.lethal_by(10)
+        self.watch(self.sheet().character)
 
-        capture = self.struck("Success")
+        with force_every_check_outcome(CheckOutcome.objects.get(name="Success")) as capture:
+            result = apply_damage_to_participant(
+                CombatParticipant.objects.get(encounter=duel, character_sheet=self.sheet()),
+                self.blow,
+            )
 
-        self.assertEqual(self.anima(), 100)
+        self.assertTrue(result.death_eligible)
+        self.assertEqual(self.anima(), MAX_ANIMA)
         self.assertEqual(self.vitals().health, -10)
         self.assertEqual(self.rolls_of(capture, get_magic_check_type()), 0)
+        self.assertNotTold(self.sheet().character, "Your anima")
