@@ -128,16 +128,17 @@ GROUP_NOTES: dict[str, str] = {
     ),
     "Fighting style settings": (
         "Twelve fighting styles change which gear, vows and stat they use, how much armor counts, "
-        "and which Traditions teach them. Press this before renaming a style."
+        "and which Traditions teach them. Press this before you rename a style in admin, because "
+        "the press finds each style by the name it has now."
     ),
     "Tradition fit": (
-        "Creation gives extra training points to a character whose Gift or affinity suits their "
-        "Tradition."
+        "A character who had training gets extra points for magic skills when their Tradition "
+        "favors their Gift or their affinity."
     ),
     "Tradition training": (
         "Creation asks how much training a character had, and each rank gives 20 points for magic "
-        "skills. The Unbound drawback starts to give its points back. The lines read PLACEHOLDER "
-        "until they are written."
+        "skills. A character nobody taught takes the Unbound drawback and the creation points it "
+        "pays. The lines read PLACEHOLDER until they are written."
     ),
     "Unseen casting": "Only those who roll well enough notice a Susurration cast.",
     "Claws and fangs": (
@@ -148,7 +149,10 @@ GROUP_NOTES: dict[str, str] = {
         "Players can swear a new vow that deals damage at the front. Its name reads PLACEHOLDER "
         "until it is written."
     ),
-    "Vow specialties": "Casts that do a vow's jobs get more power on seven vows.",
+    "Vow specialties": (
+        "Seven vows give more power to the kinds of cast they are known for, such as strikes or "
+        "wards."
+    ),
     "Vow perks": (
         "Seven vow perks change, and five vows gain a perk or an effect. A new perk announces "
         "itself as PLACEHOLDER until its line is written."
@@ -159,18 +163,18 @@ GROUP_NOTES: dict[str, str] = {
     ),
     "Creation wording": 'Two headings in creation lose the word "Your".',
     "Harmful conditions": (
-        "Sixteen conditions, such as Prone and Shamed, count as harm in messages and on the "
-        "character's list."
+        "Sixteen conditions, such as Prone and Shamed, show in red as harm instead of in green."
     ),
     "Starting room tenancy": (
         "A new character no longer becomes a tenant of the public square they arrive in."
     ),
     "Ceremony Rites": (
-        "Leading a ceremony is a Faith roll, so what helps or hurts Social rolls no longer "
-        "changes it."
+        "Leading a ceremony is a Faith roll instead of a Social roll, so bonuses and penalties to "
+        "Social rolls stop applying to it."
     ),
     "Stored difficulty levels": (
-        "Knockout, death, wound, waking, flee and dream rolls each get one level easier."
+        "Rolls to stay conscious, survive, avoid a wound, wake up, flee and resist a dream each "
+        "get one level easier."
     ),
     "Card effects": (
         "Center of Attention starts to make hiding harder, and Attractive gives 5 allure for each "
