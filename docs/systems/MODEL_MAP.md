@@ -953,11 +953,10 @@
 - `create_battle_vehicle(*, battle: 'Battle', side: 'BattleSide', place_name: 'str', vehicle_kind: 'str' = VehicleKind.SHIP, is_structural: 'bool' = True) -> 'BattleVehicle' - Create a vessel/mount: a paired BattleUnit + BattlePlace, plus a hull`
 - `create_fortification(*, place: 'BattlePlace', defending_side: 'BattleSide', kind: 'str' = FortificationKind.WALL, building: 'Building | None' = None, max_integrity: 'int | None' = None) -> 'Fortification' - Create a Fortification at *place*, snapshotting its integrity ceiling (#1713).`
 - `declare_battle_action(*, participant: 'BattleParticipant', action_kind: 'str', technique: 'Technique', target_unit: 'BattleUnit | None' = None, target_ally: 'BattleParticipant | None' = None, scope: 'str' = BattleActionScope.UNIT, target_place: 'BattlePlace | None' = None, target_side: 'BattleSide | None' = None, target_fortification: 'Fortification | None' = None, reposition_dx: 'Decimal | None' = None, reposition_dy: 'Decimal | None' = None) -> 'BattleActionDeclaration' - Record or update the participant's action declaration for the current round.`
-- `eject_vehicle_occupants(*, vehicle: 'BattleVehicle') -> 'None' - Eject every unit/participant embedded on *vehicle*'s place, applying the`
+- `eject_vehicle_occupants(*, vehicle: 'BattleVehicle', source_character: 'ObjectDB | None' = None) -> 'None' - Eject every unit/participant embedded on *vehicle*'s place, applying the`
 - `enlist_participant(*, battle: 'Battle', character_sheet: 'CharacterSheet', side: 'BattleSide', place: 'BattlePlace | None' = None) -> 'BattleParticipant' - Enlist a player character in a battle on one side.`
 - `maybe_conclude_on_timer(*, battle: 'Battle') -> 'BattleOutcome | None' - Conclude the battle when the round limit is exhausted.`
 - `maybe_pause_battle_for_disconnect(character_sheet: 'CharacterSheet') -> 'None' - Pause the character's live Battle on disconnect, unless it's large-scale`
-- `move_health(owner: 'CharacterVitals | CombatOpponent', event: 'str', amount: 'int' = 0) -> 'int' - Write health once and return the signed change after applying the cap.`
 - `notify_battle_state_changed(battle: 'Battle') -> 'None' - Slim BATTLE_STATE ping -> connected participants; clients refetch the REST aggregate.`
 - `open_champion_duel(*, battle_place: 'BattlePlace', challenger_participant: 'BattleParticipant', opponent_kwargs: 'dict', tier: 'str' = OpponentTier.BOSS) -> 'CombatEncounter' - Bind *battle_place* to a new lethal PC-vs-boss duel (#1710).`
 - `open_place_encounter(*, battle_place: 'BattlePlace') -> 'CombatEncounter' - Bind *battle_place* to a new general party-scale combat encounter (#2008).`
@@ -966,6 +965,7 @@
 - `resolve_battle_beats(battle: 'Battle') -> 'None' - Resolve the one beat linked to a concluded battle (#3559).`
 - `run_battle_conclusion_hooks(battle: 'Battle') -> 'None' - Invoke every registered conclusion hook with ``battle``.`
 - `set_battle_side_posture(*, side: 'BattleSide', posture: 'str') -> 'BattleSide' - Set a battle side's tactical posture (#1711).`
+- `take_damage(vitals: 'CharacterVitals', amount: 'int') -> 'DamageTaken' - Lower a character's health by a blow of ``amount``; every source of damage calls this.`
 
 
 ## world.beta_reset
@@ -3692,6 +3692,7 @@
 - `condition_target_contributions(character_sheet: 'CharacterSheet', modifier_target: 'ModifierTarget', *, lane: str, inputs: world.mechanics.derived_amounts.DerivedInputs | None = None) -> list[world.checks.types.ModifierContribution] - One CONDITION contribution per active ConditionModifierEffect on a target (#4726).`
 - `condition_template_named(name: str) -> world.conditions.models.ConditionTemplate | None - The condition template called ``name``, or None when no such template exists.`
 - `contributing_condition_ids(breakdown: world.checks.types.ModifierBreakdown) -> tuple[int, ...] - The condition instances whose nonzero term is in ``breakdown``, in pk order (#4584).`
+- `damages_over_rounds(template: world.conditions.models.ConditionTemplate) -> bool - Whether the condition, or one of its stages, deals damage in the round tick (#5664).`
 - `deal_condition_harm(*, payload: object, damage_type: str) -> None - Deal the applied condition's severity as damage that never kills (#3771).`
 - `decay_all_conditions_tick() -> world.conditions.types.DecayTickSummary - Scheduler entry point. Decays all opt-in conditions by one tick.`
 - `decay_at_fade_rate(amount: int, percent: int) -> int - A positive daily fade of ``amount`` at a fade rate of ``percent`` more or less (#5579).`
@@ -3758,7 +3759,7 @@
 - `priced_percent_severity(*, effective_power: int, target: 'ObjectDB') -> int - Apply-time percent severity for the bounded team-damage-percent lane (#2643).`
 - `process_action_tick(target: 'ObjectDB') -> world.conditions.types.RoundTickResult - Process on-action damage for conditions (when target takes an action).`
 - `process_break_free_tick() -> list[world.conditions.types.BreakFreeResult] - Process periodic break-free attempts for NPC targets (#2706).`
-- `process_damage_interactions(target: 'ObjectDB', damage_type: world.conditions.models.DamageType) -> world.conditions.types.DamageInteractionResult - Process condition interactions when target takes damage.`
+- `process_damage_interactions(target: 'ObjectDB', damage_type: world.conditions.models.DamageType, *, source_character: 'ObjectDB | None' = None) -> world.conditions.types.DamageInteractionResult - Process condition interactions when target takes damage.`
 - `process_round_end(target: 'ObjectDB') -> world.conditions.types.RoundTickResult - Process end-of-round effects for all conditions on a target.`
 - `process_round_start(target: 'ObjectDB') -> world.conditions.types.RoundTickResult - Process start-of-round effects for all conditions on a target.`
 - `provoking_instances_by_target(targets: collections.abc.Iterable['ObjectDB']) -> dict[int, world.conditions.models.ConditionInstance] - Each target's provoking instance from active forces_attack_on_source conditions.`
@@ -4732,7 +4733,6 @@
 - `lever_targets(category_name: 'str', target_names: 'Sequence[str]') -> 'dict[str, ModifierTarget]' - The authored targets among ``target_names`` in one lever category, by name; one query.`
 - `lever_totals(sheet: 'CharacterSheet', category_name: 'str', target_names: 'Sequence[str]') -> 'dict[str, int]' - ``lever_total`` for several targets of one category, finding them in one query.`
 - `load_baselines(lane: 'str' = ModifierLane.CHECK) -> 'BaselineTable' - ``lane``'s ``ModifierLevelBaseline`` rows, cached until written.`
-- `move_health(owner: 'CharacterVitals | CombatOpponent', event: 'str', amount: 'int' = 0) -> 'int' - Write health once and return the signed change after applying the cap.`
 - `normal_plus_tenths(tenths: 'int', level: 'int', tables: 'DifficultyTables | None' = None) -> 'int' - Normal at ``level``, moved by ``tenths`` of a level's width there (#5405).`
 - `others_present(character_sheet: 'CharacterSheet') -> 'int' - How many other played characters are in the character's room right now (#5381).`
 - `perform_check_with_modifiers(character: 'ObjectDB', check_type: 'CheckType', target_difficulty: int = 0, extra_modifiers: int = 0, effort_level: str | None = None, fatigue_penalty: int = 0, specialization: 'Specialization | None' = None, *, situation_ctx: 'SituationContext | None' = None, level_override: int | None = None, scene: 'Scene | None' = None, extra_contributions: 'list[ModifierContribution] | None' = None, skip_fashion: bool = False, stat_override: str | int | None = None, extra_traits: 'Sequence[ExtraTraitTerm]' = (), silent: bool = False, outcome_lift: int = 0) -> world.checks.types.CheckResult - Run a check with all character modifiers gathered automatically.`
@@ -4745,6 +4745,7 @@
 - `scale_by_percent(base: 'int', percent: 'int', *, floor: 'int' = 0) -> 'int' - ``base`` scaled by ``100 + percent`` percent, whole units, never below ``floor``.`
 - `should_check_collapse(character_sheet: 'CharacterSheet', category: 'str', effort_level: 'str') -> 'bool' - Return True if a collapse check is needed.`
 - `social_presence_percent(character_sheet: 'CharacterSheet') -> 'int' - The percent on social fatigue cost from who else is present (#5381).`
+- `take_damage(vitals: 'CharacterVitals', amount: 'int') -> 'DamageTaken' - Lower a character's health by a blow of ``amount``; every source of damage calls this.`
 - `tick_fatigue_collapse_for_targets(targets: 'Iterable[ObjectDB]') -> 'None' - Evaluate non-cast over-capacity fatigue collapse for each target.`
 - `whole_stat_points(value: int) -> int - How many whole stat points a stored stat value holds (``value // 10``).`
 - `wipe_fatigue(character_sheet: 'CharacterSheet') -> 'dict[str, int]' - Wipe the character's fatigue: what Sleep and Rest do (#5381, rulings 57 and 60).`
@@ -6984,6 +6985,10 @@
   - crossing -> magic.AudereMajoraCrossing [FK] (nullable)
 
 ### LessonOutcomeAward
+**Foreign Keys:**
+  - outcome_tier -> traits.CheckOutcome [OneToOne]
+
+### LethalDamageAnimaAward
 **Foreign Keys:**
   - outcome_tier -> traits.CheckOutcome [OneToOne]
 
@@ -10589,6 +10594,7 @@
   - target_sheet -> character_sheets.CharacterSheet [FK]
   - scene_round -> scenes.SceneRound [FK]
   - damage_type -> conditions.DamageType [FK] (nullable)
+  - source_sheet -> character_sheets.CharacterSheet [FK] (nullable)
 
 ### Persona
 **Foreign Keys:**
@@ -12950,6 +12956,7 @@
   - arxii_sanctumdissolutionrecoveryaward <- magic.SanctumDissolutionRecoveryAward
   - arxii_sineatingoutcomeaward <- magic.SineatingOutcomeAward
   - arxii_animaritualbudgetaward <- magic.AnimaRitualBudgetAward
+  - arxii_lethaldamageanimaaward <- magic.LethalDamageAnimaAward
   - arxii_harvestoutcome <- magic.HarvestOutcome
   - arxii_trainingoutcomeaward <- magic.TrainingOutcomeAward
   - arxii_lessonoutcomeaward <- magic.LessonOutcomeAward
@@ -13168,6 +13175,7 @@
 - `roll_death_check(character_sheet: 'CharacterSheet', *, difficulty_level: 'int | None', health_pct: 'float | None' = None, extra_modifiers: 'int' = 0) -> 'CheckResult' - Roll the one death check every outcome that can lose a character goes through (#5424).`
 - `spend_condition_use(instance: world.conditions.models.ConditionInstance, *, narration: world.conditions.constants.SpendNarration = SpendNarration.FULL) -> bool - End a once-only (``UNTIL_USED``) condition because it was just used (#4584).`
 - `spend_contributing_conditions(breakdown: world.checks.types.ModifierBreakdown) -> None - Spend every once-only condition whose nonzero term helped a real roll (#4584).`
+- `take_damage(vitals: 'CharacterVitals', amount: 'int') -> 'DamageTaken' - Lower a character's health by a blow of ``amount``; every source of damage calls this.`
 - `tick_round_for_targets(targets: 'Iterable[ObjectDB]', *, timing: "Literal['start', 'end']" = 'end') -> 'None' - Apply one round's worth of per-target effects for a set of targets.`
 - `unconscious_instance(character_sheet: 'CharacterSheet | None') -> 'ConditionInstance | None' - Return the character's active Unconscious ConditionInstance, if any.`
 

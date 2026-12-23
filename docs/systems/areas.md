@@ -1207,11 +1207,13 @@ seed/test factory for this property row (get-or-create by name).
 A `CHASM` position is a below-ground region reached by falling.  Its `elevation_anchor`
 points to the ground position above it.  Entering a CHASM — via a consequence effect or a
 direct `force_move_to_position` — calls `maybe_emit_fall`, which emits `EventName.FELL`
-(`FallEvent(faller, position)`) into the reactive layer.
+(`FallEvent(faller, position, source_character)`) into the reactive layer.
+`source_character` is who sent the faller down (`None` for their own step), and the
+Plummeting condition and the impact damage carry it (#5664).
 
 | Function | Summary |
 |----------|---------|
-| `maybe_emit_fall(objectdb, position)` | Emit `EventName.FELL` when `position.kind == CHASM`; idempotently installs the room-owned `fall_to_plummet` trigger first (so the consumer is always present at the fall choke point), then emits. Returns `True` if the event was emitted, `False` otherwise |
+| `maybe_emit_fall(objectdb, position, *, source_character=None)` | Emit `EventName.FELL` when `position.kind == CHASM`; idempotently installs the room-owned `fall_to_plummet` trigger first (so the consumer is always present at the fall choke point), then emits. Returns `True` if the event was emitted, `False` otherwise |
 
 **FELL consumer (`world/areas/positioning/plummet.py`, #1228).** A room-owned system
 trigger (`fall_to_plummet`, `source_condition=None`) dispatches `EventName.FELL` to
