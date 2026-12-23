@@ -147,7 +147,8 @@ class ScalingPanelReaderTests(TestCase):
         self.assertEqual(len(pools), 13)
         anima = pools["Anima pool"]
         self.assertEqual(
-            [cell.value for cell in anima.cells], [100, 300, 600, 1100, 1600, 2100, 2600]
+            [cell.value for cell in anima.cells],
+            [100, 300, 1000, 5000, 25000, 100000, 200000],
         )
         fatigue = pools["Fatigue level bonus"]
         self.assertFalse(fatigue.has_rows)

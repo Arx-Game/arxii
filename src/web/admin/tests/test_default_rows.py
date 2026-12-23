@@ -585,7 +585,7 @@ class TheListedValuesOfRowsTheGameMade(BeforeAnyPress):
         }
         for name, budget in (("Critical Success", 10), ("Success", 6), ("Partial Success", 7)):
             AnimaRitualBudgetAward.objects.create(outcome_tier=tiers[name], budget=budget)
-        SoulfrayConfigFactory(ritual_severity_cost_per_point=1)
+        SoulfrayConfigFactory(pk=1, ritual_severity_cost_per_point=1)
         config = DevotionConfig.objects.get_or_create(pk=1)[0]
         for name, amount in (("Success", 5), ("Partial Success", 3)):
             FavorOutcomeAward.objects.create(
