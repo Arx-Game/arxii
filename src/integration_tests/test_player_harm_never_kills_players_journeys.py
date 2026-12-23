@@ -25,6 +25,7 @@ from actions.factories import (
 from actions.models import ConsequencePool
 from evennia_extensions.factories import RoomProfileFactory
 from integration_tests.harness import JourneyCase
+from integration_tests.test_a_hidden_caster_stays_hidden_journeys import CAST, _TheHiddenCaster
 from integration_tests.test_defending_a_room_journeys import WatchhouseCase, exit_between
 from integration_tests.test_handling_your_things_journeys import held_item
 from world.areas.positioning.constants import PositionKind
@@ -59,6 +60,7 @@ from world.currency.services import get_or_create_purse
 from world.magic.factories import (
     CharacterTechniqueFactory,
     ResonanceFactory,
+    TechniqueAppliedConditionFactory,
     TechniqueFactory,
 )
 from world.magic.models import CharacterAnima
@@ -423,3 +425,58 @@ class HarmFromALostBattleAction(_HarmsMixin, JourneyCase):
             resolve_battle_round(battle_round=battle_round)
 
         self.assertEqual(self.bleeding_out_source(hobb), ysmay.pk)
+
+
+@override_settings(SEED_SAMPLE_CONTENT=True)
+class HiddenPoisonFromACastsOwnPool(_TheHiddenCaster):
+    """Brenna's hidden cast has a pool that poisons Cassian, who misses who cast."""
+
+    def test_the_poison_names_her_and_nobody_who_missed_the_cast_reads_it(self) -> None:
+        template = venom()
+        template.upkeep_anima_per_round = 2
+        template.save()
+        pool = pool_of(EffectType.APPLY_CONDITION, label="hidden", condition_template=template)
+        consequence = pool.entries.get().consequence
+        consequence.outcome_tier = CheckOutcome.objects.get(name="Success")
+        consequence.save()
+        action_template = self.whisper.action_template
+        action_template.consequence_pool = pool
+        action_template.save()
+        # An effect for an ally, so that the cast can be aimed at somebody else.
+        TechniqueAppliedConditionFactory(
+            technique=self.whisper, target_kind="ally", minimum_success_level=1
+        )
+
+        with (
+            force_every_check_outcome(CheckOutcome.objects.get(name="Success")),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            response = self.api(self.account_of(self.brenna)).post(
+                CAST,
+                {
+                    "scene": self.encounter.scene_id,
+                    "initiator_persona": self.brenna.sheet_data.primary_persona.pk,
+                    "technique_id": self.whisper.pk,
+                    "target_persona": self.cassian.sheet_data.primary_persona.pk,
+                    "cast_openly": False,
+                },
+                format="json",
+            )
+        self.assertEqual(response.status_code, 201, response.content)
+        row = ConditionInstance.objects.get(target_id=self.cassian.pk, condition=template)
+        self.assertEqual(
+            (row.source_character_id, row.source_technique_id), (self.brenna.pk, self.whisper.pk)
+        )
+
+        # She cannot pay to keep it up, so it lapses in a later round. Upkeep is only
+        # taken up for a bearer who has an anima pool of their own.
+        CharacterAnima.objects.get_or_create(
+            character=self.cassian.sheet_data, defaults={"current": 5, "maximum": 10}
+        )
+        self.empty_brennas_anima()
+        self.play_the_round()
+
+        self.assertReads(self.brenna, "You cannot sustain Venom on Cassian; it lapses.")
+        self.assertReads(self.cassian, "The Venom over you lapses.")
+        for reader in (self.cassian, self.dara):
+            self.assertNeverReads(reader, "Brenna")
