@@ -253,6 +253,15 @@ def _reaches_wound(damage: int, max_health: int) -> bool:
     return max_health > 0 and damage / max_health >= PERMANENT_WOUND_THRESHOLD
 
 
+def _percentage_points(share: float) -> int:
+    """The whole percentage points in ``share``, 0.57 being 57.
+
+    A share is a float, so 0.57 less 0.5 comes out a hair under 0.07. Dropping the fraction of
+    that alone would lose the last point (#5676); the rounding first puts it back.
+    """
+    return int(round(share * 100, 6))
+
+
 def calculate_knockout_difficulty(*, selected: bool = False, health_pct: float, level: int) -> int:
     """Scale knockout check difficulty by how far below 20% health.
 
@@ -266,7 +275,7 @@ def calculate_knockout_difficulty(*, selected: bool = False, health_pct: float, 
         return 0
     cfg = get_vitals_consequence_config()
     anchor = level + cfg.knockout_base_difficulty_level
-    pct_below = int((KNOCKOUT_HEALTH_THRESHOLD - health_pct) * 100)
+    pct_below = _percentage_points(KNOCKOUT_HEALTH_THRESHOLD - health_pct)
     return difficulty_points(anchor) + difficulty_step_points(
         pct_below * cfg.knockout_scaling_per_percent_tenths, anchor
     )
@@ -294,7 +303,7 @@ def death_difficulty_points(level: int, *, health_pct: float | None = None) -> i
     cfg = get_vitals_consequence_config()
     points = difficulty_points(level)
     if health_pct is not None and health_pct <= DEATH_HEALTH_THRESHOLD:
-        pct_below = int(abs(health_pct) * 100)
+        pct_below = _percentage_points(abs(health_pct))
         points += difficulty_step_points(pct_below * cfg.death_scaling_per_percent_tenths, level)
     return points
 
@@ -406,7 +415,7 @@ def calculate_wound_difficulty(
     damage_pct = damage / max_health
     cfg = get_vitals_consequence_config()
     anchor = level + cfg.wound_base_difficulty_level
-    pct_over = int((damage_pct - PERMANENT_WOUND_THRESHOLD) * 100)
+    pct_over = _percentage_points(damage_pct - PERMANENT_WOUND_THRESHOLD)
     return difficulty_points(anchor) + difficulty_step_points(
         pct_over * cfg.wound_scaling_per_percent_tenths, anchor
     )
@@ -2018,7 +2027,7 @@ def calculate_wake_difficulty(*, health_pct: float, rounds_elapsed: int, level: 
     config's number of levels above ``level``, the scene's level (#5405).
     """
     config = get_vitals_consequence_config()
-    missing_pct = int((1.0 - max(0.0, min(1.0, health_pct))) * 100)
+    missing_pct = _percentage_points(1.0 - max(0.0, min(1.0, health_pct)))
     anchor = level + config.wake_base_difficulty_level
     difficulty = (
         difficulty_points(anchor)
