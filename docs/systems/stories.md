@@ -4,7 +4,7 @@ Structured narrative campaign management: task-gated episode progression, multi-
 
 **Phase 3 complete.** All backend models, services, reactivity hooks, and API endpoints are implemented. Phase 4 is the React frontend (including the narrative message UI).
 
-**Authoring backbone + authoring API/UI shipped.** The non-linear maturity sketchpad (per-node `maturity`, `StoryOwner.UNASSIGNED`, `Episode.resting_conclusion`/`is_ending`, `Beat.kind`/`advances`/`risk`, the WAITING_FOR_GM/RESTING frontier, the per-story `StoryNote` ledger) and the authoring/run-control API + minimal UI are in: `Story.summary` ("The Story So Far"), the GM↔player visibility contract, `POST /api/episodes/{id}/promote/`, `POST /api/stories/{id}/assign-to-scope/`, query-bounded `gm-queue`/`staff-workload`, and the `StoryAuthorPage` run-control surface (promote/assign dialogs, GM Notes panel, inline progress-state banner, nimble +Beat/+Branch). See the Visibility Contract and API sections below.
+**Authoring backbone + authoring API/UI shipped.** The non-linear maturity sketchpad (per-node `maturity`, `StoryOwner.UNASSIGNED`, `Episode.resting_conclusion`/`is_ending`, `Beat.kind`/`advances`/`risk`, the WAITING_FOR_GM/RESTING frontier, the per-story `StoryNote` ledger) and the authoring/run-control API + minimal UI are in: `Story.summary` ("The Story So Far"), the GM↔player visibility contract, `POST /api/episodes/{id}/promote/`, `POST /api/stories/{id}/assign-to-owner/`, query-bounded `gm-queue`/`staff-workload`, and the `StoryAuthorPage` run-control surface (promote/assign dialogs, GM Notes panel, inline progress-state banner, nimble +Beat/+Branch). See the Visibility Contract and API sections below.
 
 **`BeatFormDialog` reached parity with `BeatSerializer` (#3562).** Every
 field `BeatSerializer` accepts is now on the form: all nine predicate types
@@ -88,7 +88,7 @@ from world.stories.constants import (
     BeatPredicateType,      # OUTCOME_TIER (default, #3565), GM_MARKED,
                             # CHARACTER_LEVEL_AT_LEAST, ACHIEVEMENT_HELD, CONDITION_HELD,
                             # CODEX_ENTRY_UNLOCKED, STORY_AT_MILESTONE, AGGREGATE_THRESHOLD,
-                            # FACTION_STANDING_AT_LEAST
+                            # FACTION_STANDING_AT_LEAST, NPC_REGARD_AT_LEAST
     StoryMilestoneType,     # STORY_RESOLVED, CHAPTER_REACHED, EPISODE_REACHED
     BeatOutcome,            # UNSATISFIED, SUCCESS, FAILURE, EXPIRED
     BeatVisibility,         # HINTED, SECRET, VISIBLE
@@ -416,7 +416,7 @@ credited participants are the GM table's current members (`GMTableMembership` ro
 
 **Owner behaviour for auto-evaluation (`evaluate_auto_beats`):**
 - CHARACTER owner: all predicate types evaluated against `progress.character_sheet`.
-- GROUP / GLOBAL owner: predicates that require a CharacterSheet (ACHIEVEMENT_HELD, CONDITION_HELD, CODEX_ENTRY_UNLOCKED, CHARACTER_LEVEL_AT_LEAST) are skipped — the GM must mark these manually. STORY_AT_MILESTONE is evaluated without a sheet.
+- GROUP / GLOBAL owner: the sheet predicates (ACHIEVEMENT_HELD, CONDITION_HELD, CODEX_ENTRY_UNLOCKED, CHARACTER_LEVEL_AT_LEAST) succeed when **any** active member matches: the table's active members for GROUP, active `StoryParticipation` rows for GLOBAL. A success stays even if that member later leaves. STORY_AT_MILESTONE is evaluated without a sheet. FACTION_STANDING_AT_LEAST and NPC_REGARD_AT_LEAST are not evaluated for these owners and stay UNSATISFIED.
 - AGGREGATE_THRESHOLD is write-path triggered (via `record_aggregate_contribution`), not evaluated by `evaluate_auto_beats`.
 
 #### Session prep: `BeatOpponentLine` / `BeatStagedTemplate` / `BeatStagedBattle` (#3425, #3569)
