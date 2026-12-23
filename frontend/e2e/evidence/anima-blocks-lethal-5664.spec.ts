@@ -98,6 +98,7 @@ test('a fight goes on past 0 health', async ({ browser }, testInfo) => {
   const begin = gm.getByTestId('begin-round-btn');
   const resolve = gm.getByTestId('resolve-round-btn');
   let before = await bars(player);
+  let linesSeen = 0;
   for (let round = 1; round <= 14; round += 1) {
     // A fight that has ended shows neither button.
     const open = await begin
@@ -137,6 +138,9 @@ test('a fight goes on past 0 health', async ({ browser }, testInfo) => {
       path: testInfo.outputPath(`round-${String(round).padStart(2, '0')}.png`),
     });
     before = after;
+    linesSeen = Math.max(linesSeen, lines.length);
   }
+  // The fight always goes past 0, so a run with no line means anima did nothing.
+  expect(linesSeen).toBeGreaterThan(0);
   console.log('FEED', await player.locator('main').innerText());
 });
