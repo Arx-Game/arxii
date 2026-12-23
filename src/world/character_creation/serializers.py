@@ -2403,7 +2403,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
     def get_selected_base_species(self, obj: CharacterDraft) -> dict | None:
         """The base species the draft carries (#5612), or None."""
         base = obj.layered_base_species
-        return SpeciesSerializer(base).data if base is not None else None
+        return SpeciesSerializer(base, context=self.context).data if base is not None else None
 
     def validate_selected_base_species_id(self, value):
         """Life Before Undeath must be one the beginning allows (#5612)."""
