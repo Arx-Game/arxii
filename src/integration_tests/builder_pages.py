@@ -73,15 +73,20 @@ class StaffPage:
     def fill(self, prefix: str = "", /, **values: Any) -> StaffPage:
         """Type ``values`` into the fields under ``prefix`` (a formset row, ``"q-0"``).
 
-        A list fills a multi-select, ``None`` unticks a box or empties a select.
+        A list fills a multi-select, ``None`` unticks a box or empties a select. A field the
+        page does not draw cannot be typed into; put it in ``fields`` to post it by hand.
         """
-        lead = f"{prefix}-" if prefix else ""
         for name, value in values.items():
+            field = f"{prefix}-{name}" if prefix else name
+            drawn = (field, re.sub(r"-\d+-", "-__prefix__-", field))
+            if not any(f'name="{one}"' in self.html for one in drawn):
+                msg = f"the page draws no {field!r} field"
+                raise AssertionError(msg)
             if value is None:
-                self.fields.pop(f"{lead}{name}", None)
+                self.fields.pop(field, None)
             else:
                 many = value if isinstance(value, list) else [value]
-                self.fields[f"{lead}{name}"] = [str(item) for item in many]
+                self.fields[field] = [str(item) for item in many]
         return self
 
     def add_row(self, prefix: str, **values: Any) -> StaffPage:
@@ -109,6 +114,8 @@ class BuilderPageCase(JourneyCase):
     form_id: str | None = None
     #: Every table the page writes, many-to-many link tables included.
     tables: tuple[type[Model], ...] = ()
+    #: The ones whose rows a save deletes and makes again, so a new id is no change.
+    remade_tables: tuple[type[Model], ...] = ()
 
     def setUp(self) -> None:
         super().setUp()
@@ -180,16 +187,18 @@ class BuilderPageCase(JourneyCase):
         del fields["csrfmiddlewaretoken"]
         return fields
 
-    @staticmethod
-    def stored(models: Iterable[type[Model]]) -> dict[str, list[dict[str, Any]]]:
+    def stored(self, models: Iterable[type[Model]]) -> dict[str, list[dict[str, Any]]]:
         """Every row the database holds for ``models``, without the credit columns."""
-        return {
-            model.__name__: [
-                {name: value for name, value in row.items() if name not in _CREDIT}
-                for row in model._base_manager.order_by("pk").values()  # noqa: SLF001
-            ]
-            for model in models
-        }
+        return {model.__name__: self._rows(model) for model in models}
+
+    def _rows(self, model: type[Model]) -> list[dict[str, Any]]:
+        remade = model in self.remade_tables
+        left_out = (*_CREDIT, "id") if remade else _CREDIT
+        rows = [
+            {name: value for name, value in row.items() if name not in left_out}
+            for row in model._base_manager.order_by("pk").values()  # noqa: SLF001
+        ]
+        return sorted(rows, key=str) if remade else rows
 
 
 class SuperuserPageRules:
@@ -247,12 +256,24 @@ class ReviewedPageRules(CreditedPageRules):
 
     def test_mark_reviewed_credits_the_reviewer_and_leaves_the_writer_alone(self) -> None:
         before = self.stored(self.tables)
+        self.assertEqual(self.client.get(self.review_url).status_code, 405)
+        self.client.force_login(self.make_staff("unlinked_reviewer"))
+        self.assertIn("Link a contributor before marking", self._mark_reviewed())
+        self._assert_credit(reviewer=None)
 
-        response = self.client.post(self.review_url)
+        self.client.force_login(self.staff)
 
-        self.assertRedirects(response, self.url)
-        self.assertIn("Builder Writer", self.open(self.url).text)
+        self.assertIn("Marked reviewed.", self._mark_reviewed())
+        self._assert_credit(reviewer=self.writer.pk)
         self.assertEqual(self.stored(self.tables), before)
+
+    def _mark_reviewed(self) -> str:
+        """Press Mark reviewed, and return what the page then says."""
+        response = self.client.post(self.review_url, follow=True)
+        self.assertRedirects(response, self.url)
+        return page_text(response.content.decode())
+
+    def _assert_credit(self, *, reviewer: int | None) -> None:
         for rows in self.reviewed_rows():
             credit = set(rows.values_list("reviewed_by", "written_by"))
-            self.assertEqual(credit, {(self.writer.pk, None)}, rows.model.__name__)
+            self.assertEqual(credit, {(reviewer, None)}, rows.model.__name__)

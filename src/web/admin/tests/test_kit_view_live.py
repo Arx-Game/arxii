@@ -16,7 +16,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from web.admin.kit_view import live
-from web.admin.tests.test_vow_builder import even_chart
+from web.admin.tests.support import even_chart
 from world.character_sheets.factories import CharacterSheetFactory
 from world.classes.factories import PathFactory
 from world.covenants.constants import CovenantType, DefenseStyle, VowEffectFrequency
