@@ -1,14 +1,14 @@
 """Death-permission gate for the acute-peril dying state (#1479, Task 3).
 
 Determines whether a lethal outcome is structurally permitted for a given
-victim/source pair. Two hard rules apply before any risk math:
+victim/source pair. Damage can kill whatever dealt it (#5664), an attacker or
+none. These rules apply before any risk math:
 
 - PC source (ADR-0023): PvP is structurally non-lethal — death never permitted.
 - Active death_deferred condition: a deferred-death condition blocks the outcome.
-- Absent/None source: treated as a non-lethal environmental context — not permitted.
-
-A non-PC (significant-NPC) source with no death-deferral active on the victim
-is the only configuration that returns True.
+- Story protection: a story-critical victim is protected.
+- No attacker (or the victim themselves): a player's character whose player is not
+  connected cannot die of it.
 
 Task 7 (#1479) adds the involved-party narrowing helpers used by scene-round
 resolution: ``hostile_drove_round`` (did the encounter that downed the victim act
@@ -189,34 +189,57 @@ def is_pc_source(source_character: "ObjectDB | None") -> bool:  # noqa: OBJECTDB
     return is_player_character(sheet)
 
 
+def is_away_player(sheet: "CharacterSheet") -> bool:
+    """True for a player's character whose player is not connected.
+
+    Nobody dies because their player is away (#5664): harm with no attacker cannot kill
+    such a character, and a fall stops at 1 health. A story NPC is never one, played or not.
+    """
+    from world.roster.services.activity import is_player_character  # noqa: PLC0415
+    from world.roster.services.presence import session_count  # noqa: PLC0415
+
+    return is_player_character(sheet) and session_count(sheet.character) == 0
+
+
+def _attacker(
+    victim_sheet: "CharacterSheet",
+    source_character: "ObjectDB | None",  # noqa: OBJECTDB_PARAM
+) -> "ObjectDB | None":
+    """``source_character``, or None when it is the victim: harm they did to themselves."""
+    if source_character is None or source_character.pk == victim_sheet.character_id:
+        return None
+    return source_character
+
+
 def death_is_permitted(
     *,
     victim_sheet: "CharacterSheet",
-    source_character: "ObjectDB | None",  # noqa: OBJECTDB_PARAM
+    source_character: "ObjectDB | None" = None,  # noqa: OBJECTDB_PARAM
 ) -> bool:
     """Return True only when death is a structurally valid outcome.
 
-    Returns False (not permitted) when ANY of:
-    - source_character is None (absent/non-lethal environmental context).
-    - source_character is a PC AND the victim is PvP-protected
+    Harm with no attacker can kill (#5664); a source that is the victim counts as none
+    (their own trap or dose, a collapse from exhaustion). Returns False when ANY of:
+
+    - There is no attacker and the victim is a player's character whose player is not
+      connected (``is_away_player``).
+    - The attacker is a PC AND the victim is PvP-protected
       (``is_pvp_protected_victim``: ADR-0023, PvP is non-lethal). That covers a
       player character and, conservatively, any character with a roster entry
       that is not a story NPC (an unheld Available character, a GM/Staff OOC
       character). A PC source against a story NPC is permitted, whoever is
       playing it: NPC-ness follows the character (ADR-4418).
     - The victim carries an active death_deferred condition.
-    - The victim is story-critical and the source is not a participant (#1874).
-
-    Returns True otherwise: a non-PC attacker, or a PC attacker against an NPC
-    victim, with no active death_deferred on the victim and no story-criticality
-    protection.
+    - The victim is story-critical and the attacker is not a participant, or there is
+      no attacker (#1874).
     """
-    if source_character is None:
-        return False
-
     from world.roster.services.activity import is_pvp_protected_victim  # noqa: PLC0415
 
-    if is_pc_source(source_character) and is_pvp_protected_victim(victim_sheet):
+    attacker = _attacker(victim_sheet, source_character)
+    if attacker is None:
+        if is_away_player(victim_sheet):
+            return False
+    elif is_pc_source(attacker) and is_pvp_protected_victim(victim_sheet):
         return False
 
     from world.conditions.services import has_death_deferred  # noqa: PLC0415
@@ -228,10 +251,7 @@ def death_is_permitted(
         is_death_prevented_by_story,
     )
 
-    if is_death_prevented_by_story(victim_sheet, source_character):
-        return False
-
-    return True
+    return not is_death_prevented_by_story(victim_sheet, attacker)
 
 
 def select_abandonment_pool(
@@ -246,7 +266,7 @@ def select_abandonment_pool(
       row filtered at runtime). A PC abandoning a dying story NPC uses the enemy
       pool instead (ADR-4418), as ``death_is_permitted`` allows that death.
     - Non-PC (NPC) source → ``abandonment_enemy`` pool.
-    - None source → ``abandonment_environmental`` pool.
+    - None source, or the victim themselves → ``abandonment_environmental`` pool.
 
     The pools must be seeded in the database (via
     ``world.vitals.factories.create_abandonment_pools``) before this
@@ -261,9 +281,10 @@ def select_abandonment_pool(
         POOL_ABANDONMENT_PVP,
     )
 
-    if is_pc_source(source_character) and is_pvp_protected_victim(victim_sheet):
+    attacker = _attacker(victim_sheet, source_character)
+    if is_pc_source(attacker) and is_pvp_protected_victim(victim_sheet):
         pool_name = POOL_ABANDONMENT_PVP
-    elif source_character is not None:
+    elif attacker is not None:
         pool_name = POOL_ABANDONMENT_ENEMY
     else:
         pool_name = POOL_ABANDONMENT_ENVIRONMENTAL

@@ -1286,11 +1286,9 @@ def defer_or_apply_certain_death(character_sheet: CharacterSheet) -> bool:
     Otherwise the death applies now through ``_mark_dead``, the single death writer.
 
     Story protection is checked directly via ``is_death_prevented_by_story``, not
-    ``death_is_permitted`` (``world.vitals.peril_resolution``): that function refuses
-    any call with ``source_character=None`` outright, which is right for an
-    externally-attacked victim with no attacker to blame (environmental death still
-    needs a source to reason about) but wrong here — a Soulfray certain death is
-    self-inflicted, so there never is an attacker ObjectDB to pass.
+    ``death_is_permitted`` (``world.vitals.peril_resolution``): that function refuses a
+    deferred death, which here is set as pending instead, and a death with no attacker
+    while the player is away, and a Soulfray death comes of the player's own casting.
     ``is_death_prevented_by_story`` already defines ``attacker=None`` semantics for
     exactly this shape (a story-critical character is protected from a sourceless
     death too). The check is repeated at resolution (``apply_pending_certain_death``)
@@ -1454,7 +1452,7 @@ def _mark_dead(character_sheet: CharacterSheet) -> None:
     path — death_deferred is gated upstream via death_is_permitted for an
     externally-attacked victim, and via has_death_deferred directly for the
     self-inflicted Soulfray certain-death path (#4098, defer_or_apply_certain_death
-    / apply_pending_certain_death, which have no attacker to hand death_is_permitted) —
+    / apply_pending_certain_death, which do not ask death_is_permitted) —
     so this is the one seam where combat death reaches CharacterSheet.lifecycle_state.
     """
     try:
@@ -2587,6 +2585,8 @@ def tick_round_for_targets(
     targets: Iterable[ObjectDB],  # noqa: OBJECTDB_PARAM
     *,
     timing: Literal["start", "end"] = ROUND_TICK_END,
+    spared: frozenset[int] = frozenset(),
+    peril_held: frozenset[int] = frozenset(),
 ) -> None:
     """Apply one round's worth of per-target effects for a set of targets.
 
@@ -2594,6 +2594,10 @@ def tick_round_for_targets(
     resolution so DoT, rounds_remaining/stage countdown, and bleed-out advance through
     one code path. Empty ``targets`` is a no-op — the primitive behind AFK-safety
     (no participants -> no tick). ``timing`` is "start" or "end".
+
+    Nobody dies because their player is away (#5664): ``spared`` holds the ids of targets
+    who took no action, so a fall that lands on them stops at 1 health, and ``peril_held``
+    the ids whose bleed-out does not advance on this tick.
     """
     from world.conditions.services import process_round_end, process_round_start  # noqa: PLC0415
 
@@ -2605,12 +2609,17 @@ def tick_round_for_targets(
             result = process_round_end(target)
         _apply_round_tick_damage(target, result)
     if timing == ROUND_TICK_END:
-        _tick_round_end_for_targets(target_list)
+        _tick_round_end_for_targets(target_list, spared=spared, peril_held=peril_held)
 
 
 # OBJECTDB_PARAM kept: mirrors tick_round_for_targets' own signature — a round tick
 # spans every kind of object that can occupy a room, not just characters.
-def _tick_round_end_for_targets(target_list: list[ObjectDB]) -> None:  # noqa: OBJECTDB_PARAM
+def _tick_round_end_for_targets(
+    target_list: list[ObjectDB],  # noqa: OBJECTDB_PARAM
+    *,
+    spared: frozenset[int],
+    peril_held: frozenset[int],
+) -> None:
     """The end-of-round half of the tick: bleed-out, collapse, plummet, room expiry."""
     from world.fatigue.services import tick_fatigue_collapse_for_targets  # noqa: PLC0415
 
@@ -2619,7 +2628,8 @@ def _tick_round_end_for_targets(target_list: list[ObjectDB]) -> None:  # noqa: O
             sheet = target.sheet_data
         except (AttributeError, ObjectDoesNotExist):
             continue
-        advance_bleed_out(sheet)
+        if target.pk not in peril_held:
+            advance_bleed_out(sheet)
         # #2287: unconscious characters get one free wake roll per round.
         attempt_wake(sheet, in_combat_tick=True)
     # Non-cast over-capacity exhaustion collapse (acute tier, #520 Phase 5).
@@ -2628,7 +2638,7 @@ def _tick_round_end_for_targets(target_list: list[ObjectDB]) -> None:  # noqa: O
     # avoids a circular import (positioning -> vitals).
     from world.areas.positioning.plummet import advance_plummet  # noqa: PLC0415
 
-    advance_plummet(target_list)
+    advance_plummet(target_list, spared=spared)
     _expire_room_round_effects(target_list)
 
 

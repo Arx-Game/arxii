@@ -352,7 +352,7 @@ def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
     # tick_round_for_targets(timing="end") calls process_round_end then
     # advance_bleed_out for each target that has a sheet_data — covering all
     # active bleeding participants (superset of the old pre-filtered query).
-    from world.vitals.services import tick_round_for_targets  # noqa: PLC0415
+    from world.vitals.services import can_act, tick_round_for_targets  # noqa: PLC0415
 
     active_participants = CombatParticipant.objects.filter(
         encounter=encounter,
@@ -364,7 +364,13 @@ def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
     ).select_related("objectdb")
     end_targets = [p.character_sheet.character for p in active_participants]
     end_targets += [opp.objectdb for opp in active_opponents_end if opp.objectdb is not None]
-    tick_round_for_targets(end_targets, timing="end")
+    # Who could act and took no action: a fall that lands on them stops at 1 (#5664).
+    idle = frozenset(
+        p.character_sheet.character_id
+        for p in active_participants
+        if p.pk not in pc_actions and can_act(p.character_sheet)
+    )
+    tick_round_for_targets(end_targets, timing="end", spared=idle)
 
     # --- Sent Flying explicit resolution (#2638): every unanswered marker
     # resolves now — plummet chain or hard impact. Deliberately AFTER the

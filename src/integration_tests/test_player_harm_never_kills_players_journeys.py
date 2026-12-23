@@ -81,7 +81,7 @@ from world.traits.services import ensure_canonical_check_outcome
 from world.vitals.models import CharacterVitals
 from world.vitals.peril_designations import bleed_out_condition_id
 from world.vitals.seeds import seed_survivability_content
-from world.vitals.services import tick_round_for_targets
+from world.vitals.services import is_dead, tick_round_for_targets
 
 #: More than any mitigation takes off, so a single blow always gets through to 1 health.
 BLOW = 40
@@ -127,8 +127,23 @@ def leave_at_deaths_door(character: ObjectDB) -> None:
     CharacterAnima.objects.filter(character=character.sheet_data).delete()
 
 
+def connect(test: JourneyCase, character: ObjectDB):
+    """Seat ``character``'s player at the keyboard; the returned patcher's stop takes them away."""
+    seated = patch.object(character.sessions, "count", return_value=1)
+    seated.start()
+    test.addCleanup(seated.stop)
+    return seated
+
+
 class _HarmsMixin:
     """What each journey reads about Hobb."""
+
+    def assert_outlives_the_bleed_out(self, character: ObjectDB) -> None:
+        """He is bleeding out, every roll fails to the end of it, and he is alive."""
+        with self.every_roll_fails():
+            for _ in range(8):
+                tick_round_for_targets([character])
+        self.assertFalse(is_dead(character.sheet_data))
 
     def every_roll_fails(self):
         return force_every_check_outcome(CheckOutcome.objects.get(name="Failure"))
@@ -155,6 +170,7 @@ class HarmFromWhatAPlayerUses(_HarmsMixin, JourneyCase):
         self.ysmay = self.make_player("Ysmay", room=self.room)
         self.hobb = self.make_player("Hobb", room=self.room)
         leave_at_deaths_door(self.hobb)
+        connect(self, self.hobb)
 
     def use_on_hobb(self, pool: ConsequencePool) -> None:
         held_item(
@@ -180,6 +196,7 @@ class HarmFromWhatAPlayerUses(_HarmsMixin, JourneyCase):
         self.use_on_hobb(self.hurting())
 
         self.assertEqual(self.bleeding_out_source(self.hobb), self.ysmay.pk)
+        self.assert_outlives_the_bleed_out(self.hobb)
 
     def test_damage_held_for_an_interposer_still_names_her(self) -> None:
         ensure_interpose_content()
@@ -191,6 +208,7 @@ class HarmFromWhatAPlayerUses(_HarmsMixin, JourneyCase):
         with self.every_roll_fails():
             resolve_scene_round(SceneRound.objects.get(pk=held.scene_round_id))
         self.assertEqual(self.bleeding_out_source(self.hobb), self.ysmay.pk)
+        self.assert_outlives_the_bleed_out(self.hobb)
 
     def test_her_poison_names_her_when_it_ticks(self) -> None:
         template = venom()
@@ -201,6 +219,7 @@ class HarmFromWhatAPlayerUses(_HarmsMixin, JourneyCase):
         self.tick()
 
         self.assertEqual(self.bleeding_out_source(self.hobb), self.ysmay.pk)
+        self.assert_outlives_the_bleed_out(self.hobb)
 
     def test_an_npcs_poison_names_the_npc(self) -> None:
         brute = CharacterSheetFactory().character
@@ -224,6 +243,7 @@ class HarmFromWhatAPlayerUses(_HarmsMixin, JourneyCase):
         self.tick()
 
         self.assertEqual(self.bleeding_out_source(self.hobb), self.ysmay.pk)
+        self.assert_outlives_the_bleed_out(self.hobb)
 
     def test_a_peril_she_lays_directly_names_her(self) -> None:
         peril = ConditionTemplate.objects.get(pk=bleed_out_condition_id())
@@ -233,6 +253,7 @@ class HarmFromWhatAPlayerUses(_HarmsMixin, JourneyCase):
         )
 
         self.assertEqual(self.bleeding_out_source(self.hobb), self.ysmay.pk)
+        self.assert_outlives_the_bleed_out(self.hobb)
 
     def test_an_npcs_poison_she_tops_up_is_hers(self) -> None:
         template = venom()
@@ -246,6 +267,7 @@ class HarmFromWhatAPlayerUses(_HarmsMixin, JourneyCase):
         row = ConditionInstance.objects.get(target_id=self.hobb.pk, condition=template)
         self.assertEqual(row.source_persona_id, self.ysmay.sheet_data.primary_persona.pk)
         self.assertEqual(self.bleeding_out_source(self.hobb), self.ysmay.pk)
+        self.assert_outlives_the_bleed_out(self.hobb)
 
     def test_an_npcs_dose_she_tops_up_is_hers(self) -> None:
         template = venom()
@@ -276,6 +298,7 @@ class HarmFromWhatAPlayerUses(_HarmsMixin, JourneyCase):
         self.tick()
 
         self.assertEqual(self.bleeding_out_source(self.hobb), self.ysmay.pk)
+        self.assert_outlives_the_bleed_out(self.hobb)
 
     def test_his_own_poison_she_tops_up_is_hers(self) -> None:
         template = venom()
@@ -289,6 +312,7 @@ class HarmFromWhatAPlayerUses(_HarmsMixin, JourneyCase):
         row = ConditionInstance.objects.get(target_id=self.hobb.pk, condition=template)
         self.assertEqual(row.source_character_id, self.ysmay.pk)
         self.assertEqual(self.bleeding_out_source(self.hobb), self.ysmay.pk)
+        self.assert_outlives_the_bleed_out(self.hobb)
 
     def test_drowning_after_a_breath_she_made_him_hold_names_her(self) -> None:
         drowning = venom()
@@ -312,6 +336,7 @@ class HarmFromWhatAPlayerUses(_HarmsMixin, JourneyCase):
         row = ConditionInstance.objects.get(target_id=self.hobb.pk, condition=drowning)
         self.assertEqual(row.source_character_id, self.ysmay.pk)
         self.assertEqual(self.bleeding_out_source(self.hobb), self.ysmay.pk)
+        self.assert_outlives_the_bleed_out(self.hobb)
 
     def test_a_stage_her_doses_reach_tops_up_an_npcs_rot_in_her_name(self) -> None:
         rot = ConditionTemplateFactory(name="Rot", is_negative=True)
@@ -394,6 +419,7 @@ class HarmFromWhatAPlayerUses(_HarmsMixin, JourneyCase):
         self.tick()
 
         self.assertEqual(self.bleeding_out_source(self.hobb), self.ysmay.pk)
+        self.assert_outlives_the_bleed_out(self.hobb)
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
@@ -410,6 +436,7 @@ class HarmFromATrap(_HarmsMixin, JourneyCase):
         self.ysmay = self.make_player("Ysmay", room=self.room)
         self.hobb = self.make_player("Hobb", room=self.room)
         leave_at_deaths_door(self.hobb)
+        connect(self, self.hobb)
 
     def snare(self, effect_type: str, **fields: object) -> ConsequencePool:
         """A trap pool that lands on whoever fails against it."""
@@ -445,6 +472,7 @@ class HarmFromATrap(_HarmsMixin, JourneyCase):
         self.fail_to_disarm_it()
 
         self.assertEqual(self.bleeding_out_source(self.hobb), self.ysmay.pk)
+        self.assert_outlives_the_bleed_out(self.hobb)
 
     def test_a_conjured_snare_that_cannot_kill_names_nobody(self) -> None:
         snagged = ConditionTemplateFactory(name="Snagged", is_negative=True)
@@ -482,6 +510,7 @@ class HarmFromAPlayersWard(_HarmsMixin, WatchhouseCase):
         seed_dying()
         exit_between("door", self.yard, self.watchhouse)
         leave_at_deaths_door(self.hobb)
+        connect(self, self.hobb)
         self.hobb.location = self.yard
         self.hobb.save()
 
@@ -521,6 +550,7 @@ class HarmFromAPlayersWard(_HarmsMixin, WatchhouseCase):
         shown = [row["source_character_name"] for row in response.json()]
         self.assertGreater(len(shown), 1)
         self.assertEqual(set(shown), {None})
+        self.assert_outlives_the_bleed_out(self.hobb)
 
     def test_an_upgrade_that_leaves_the_damage_keeps_naming_who_set_it(self) -> None:
         get_or_create_purse(self.ysmay.sheet_data)
@@ -531,6 +561,7 @@ class HarmFromAPlayersWard(_HarmsMixin, WatchhouseCase):
         self.walk_in()
 
         self.assertEqual(self.bleeding_out_source(self.hobb), self.ysmay.pk)
+        self.assert_outlives_the_bleed_out(self.hobb)
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
@@ -543,6 +574,7 @@ class HarmFromALostBattleAction(_HarmsMixin, JourneyCase):
         ysmay = self.make_player("Ysmay", room=room)
         hobb = self.make_player("Hobb", room=room)
         leave_at_deaths_door(hobb)
+        connect(self, hobb)
         battle = create_battle(name="The Gates Fall")
         attackers = add_side(battle=battle, role=BattleSideRole.ATTACKER)
         defenders = add_side(battle=battle, role=BattleSideRole.DEFENDER)
@@ -572,6 +604,7 @@ class HarmFromALostBattleAction(_HarmsMixin, JourneyCase):
             resolve_battle_round(battle_round=battle_round)
 
         self.assertEqual(self.bleeding_out_source(hobb), ysmay.pk)
+        self.assert_outlives_the_bleed_out(hobb)
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
