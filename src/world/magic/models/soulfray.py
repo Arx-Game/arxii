@@ -186,7 +186,7 @@ class MishapPoolTier(SharedMemoryModel):
 
 
 class AnimaRitualBudgetAward(OutcomeTierAward):
-    """Anima/severity budget granted by the personal anima-recovery ritual, per tier.
+    """The anima ritual's budget per result tier, as a percent of maximum anima.
 
     Replaces the old SoulfrayConfig.ritual_budget_critical_success/_success/_partial/
     _failure fields and anima.py's private _CRIT_SUCCESS_LEVEL/_SUCCESS_LEVEL/
@@ -194,7 +194,7 @@ class AnimaRitualBudgetAward(OutcomeTierAward):
     spine instead of matching it directly, and disagreed with ritual_checks.OutcomeTier
     about what success_level == 0 meant. Every success tier (Partial Success and above) must
     have an authored row (unlike GangTurfReputationAward's "missing = 0" convention):
-    _budget_for_outcome (anima.py) raises clearly rather than silently granting 0
+    _budget_percent_for_outcome (anima.py) raises clearly rather than silently granting 0
     anima on an un-seeded tier. A failed roll recovers nothing (#5280), so the Failure and
     Critical Failure rows are never read.
     """
