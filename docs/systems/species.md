@@ -276,7 +276,9 @@ Sun vulnerability is a graded continuum, not a boolean:
 - **CG gate** — `species_innate_distinction_ids(species)` backs the draft
   validator: an innately-granted distinction is unselectable as a choice.
 - Tuning constants (all PLACEHOLDER) live in `sun_constants.py`. Headline
-  invariants are named tests in `world/species/tests/`.
+  invariants are `test_the_five_promises_hold` in
+  `integration_tests/fuzz/test_sky_exposure_properties.py`; the sweeps that run the sun and
+  the moon are walked in `integration_tests/test_the_sky_over_her_journeys.py`.
 
 ### Hierarchy Design
 
