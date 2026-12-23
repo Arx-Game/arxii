@@ -25,6 +25,7 @@ from integration_tests.test_any_damage_can_kill_journeys import every_roll_fails
 from integration_tests.test_player_harm_never_kills_players_journeys import (
     _HarmsMixin,
     connect,
+    held_item,
     seed_dying,
 )
 from integration_tests.test_the_wheel_journeys import _TheQuarryFace
@@ -325,6 +326,38 @@ class ATickedRowOnAHazard(_HarmsMixin, JourneyCase):
         self.assertIsNone(self.bleeding_out_source(self.hobb))
         bleed_to_the_end(self.hobb)
         self.assertTrue(is_dead(self.hobb.sheet_data))
+
+
+@override_settings(SEED_SAMPLE_CONTENT=True)
+class APoisonedCup(JourneyCase):
+    """Ysmay drinks, with no roll, a cup whose result is ticked "Can kill" and deals no damage."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        seed_dying()
+        self.ysmay = self.make_player("Ysmay", room=self.make_room("The Lantern"))
+        set_health(self.ysmay, 100)
+        connect(self, self.ysmay)
+
+    def test_it_is_a_lethal_hit_and_a_death_check(self) -> None:
+        pool = ConsequencePoolFactory(name="<cup>")
+        ConsequencePoolEntryFactory(
+            pool=pool, consequence=ConsequenceFactory(label="<Poison>", character_loss=True)
+        )
+        held_item(
+            self.ysmay,
+            "Cup",
+            is_consumable=False,
+            on_use_pool=pool,
+            on_use_check_type=None,
+        )
+
+        with every_roll_fails(), self.captureOnCommitCallbacks(execute=True):
+            told = self.telnet(self.ysmay, "use Cup")
+
+        self.assertIn("You use Cup", told)
+        self.assertLess(health_of(self.ysmay), 0)
+        self.assertTrue(is_bleeding_out(self.ysmay))
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
