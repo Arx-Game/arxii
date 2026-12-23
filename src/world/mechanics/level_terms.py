@@ -85,8 +85,8 @@ _BOOST_KINDS: frozenset[str] = frozenset({EffectKind.FLAT_BONUS, EffectKind.INTE
 #: already ride the roll they were declared with, so no roll's target is read here.
 SCENE_PULL_LEVEL_TARGETS: frozenset[str] = frozenset({LevelTarget.DAMAGE, LevelTarget.TOUGHNESS})
 
-#: The targets kindling, burned resonance, the cast's power ledger and fight intensity reach:
-#: a cast's own damage and healing.
+#: The targets kindling, the cast's power ledger (burned resonance is in it) and fight intensity
+#: reach: a cast's own damage and healing.
 CAST_POWER_LEVEL_TARGETS: frozenset[str] = frozenset({LevelTarget.DAMAGE, LevelTarget.HEALING})
 
 
@@ -176,7 +176,6 @@ def collect_level_terms(
             terms.extend(scene_pull_level_terms(sheet, scene=context.scene))
     if target in CAST_POWER_LEVEL_TARGETS:
         terms.extend(kindled_level_terms(sheet, context=context))
-        terms.extend(burn_level_terms_for_round(sheet, context=context))
         terms.extend(power_ledger_level_terms(sheet, ledger=context.power_ledger))
         terms.extend(fight_intensity_level_terms(sheet, context=context))
     if target == LevelTarget.DAMAGE and context.charge:
@@ -439,25 +438,3 @@ def fight_intensity_level_terms(
             source_kind=ModifierSourceKind.CHARACTER,
         )
     ]
-
-
-def burn_level_terms_for_round(
-    sheet: CharacterSheet, *, context: LevelTermContext
-) -> list[LevelTerm]:
-    """The terms of the burn a pull committed this round carries, read from its parts."""
-    from world.magic.services.burn import burn_part_level_terms  # noqa: PLC0415
-
-    holder_level = holder_level_of(sheet)
-    terms: list[LevelTerm] = []
-    for pull in _active_pulls(sheet, context):
-        terms.extend(
-            term
-            for part in pull.burn_parts.select_related("resonance")
-            for term in burn_part_level_terms(
-                resonance=part.resonance,
-                strain_units=part.strain_units,
-                hasty_fall=part.hasty_fall and part.reached > 0,
-                holder_level=holder_level,
-            )
-        )
-    return terms

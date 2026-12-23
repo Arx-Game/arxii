@@ -8,8 +8,8 @@ properties state the ruling over any mix of lines:
 - a line of power is worth the same share of a level as a pull's points are, and a cast with
   more of it never has a lower level;
 - a percentage on the cast is worth the points it gave or took;
-- a line the levels already count by themselves (her own level, kindling, a thread pulled in a
-  fight) adds nothing a second time;
+- a line the levels already count by themselves (her own level, kindling) adds nothing a second
+  time;
 - a kindled resonance is worth what its affinity check rolled, in damage as in power.
 """
 

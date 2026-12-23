@@ -872,6 +872,7 @@ def _caster_stream_stats(
     return RuntimeTechniqueStats(
         intensity=runtime_intensity,
         identity_intensity=identity_intensity,
+        process_intensity=process_intensity,
         # Floored at 0 (#4738): control surrendered to Fury, round after round, can push the
         # engagement's control_modifier far down, and a negative figure would raise the
         # anima cost without limit. The old per-cast Fury penalty floored the same way.
@@ -1841,8 +1842,8 @@ def _burn_power(burn: BurnResult | None) -> int:
 
     The strain units are the burned points valued at the resonance's affinity (#4736). They
     name the burn's share of the cast in the power breakdown and the affinity edge. A burn
-    reaches damage once, as its level terms (``burn_level_terms``), never through this number
-    (#5424).
+    reaches damage once, as the level points of the cast's starting power
+    (``burn_level_points``), never through this number (#5424, #5671).
     """
     return burn.strain_units if burn is not None else 0
 
@@ -2194,15 +2195,29 @@ def _environment_lines(substance_plan: SubstancePlan | None) -> list[tuple[str, 
 
 
 def _base_level_points(
-    stats: RuntimeTechniqueStats, *, power_intensity_bonus: int, strain_power_bonus: int
+    character: ObjectDB,
+    stats: RuntimeTechniqueStats,
+    *,
+    power_intensity_bonus: int,
+    burn: BurnResult | None,
+    in_fight: bool,
 ) -> int:
     """The points of a cast's starting power that raise its damage and healing levels (#5671).
 
     Her identity modifiers, her thread perks with a boss's open window
-    (``power_intensity_bonus``), and what burned resonance adds outside a fight. A fight's burn
-    is left out by the caller: ``burn_level_terms_for_round`` counts it.
+    (``power_intensity_bonus``), the resonance she burned, asked for or forced, and her
+    engagement's intensity, Fury's among it. In a fight that intensity is left out:
+    ``fight_intensity_level_terms`` counts it, at its worth on a roll.
     """
-    return stats.identity_intensity + max(power_intensity_bonus, 0) + strain_power_bonus
+    from world.magic.services.burn import burn_level_points  # noqa: PLC0415
+
+    points = stats.identity_intensity + max(power_intensity_bonus, 0)
+    if not in_fight:
+        points += stats.process_intensity
+    sheet = _get_character_sheet(character)
+    if burn is not None and sheet is not None:
+        points += burn_level_points(sheet, burn)
+    return points
 
 
 def _prepare_technique_cast(  # noqa: PLR0913
@@ -2249,9 +2264,11 @@ def _prepare_technique_cast(  # noqa: PLR0913
         pulled_threads=pulled_threads,
         cast_edge=cast_edge,
         base_level_points=_base_level_points(
+            character,
             stats,
             power_intensity_bonus=power_intensity_bonus,
-            strain_power_bonus=0 if combat_burn_for else strain_power_bonus,
+            burn=burn_result,
+            in_fight=bool(combat_burn_for),
         ),
     )
     pre_payload = TechniquePreCastPayload(

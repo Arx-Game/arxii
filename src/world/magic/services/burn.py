@@ -21,11 +21,10 @@ the cast, at resolution, where it is debited (``debit_burn_parts``) and its rows
    hasty fall: the points are first converted at the Fall pair rate
    (``conversion_pair(source, abyssal).conversion_multiplier``) and valued as Abyssal.
 
-The reached amount is also a boost in levels (#5424): ``burn_level_terms`` reads each part's
-strain units as a share of a level at the caster's level width, with no curve of its own, and an
-Abyssal caster's hasty fall adds ``HASTY_FALL_BURN_SIZE`` on top. The strain units go through no
-curve: the damage level reads the terms once, and the cast's power shows the units as they are
-(``use_technique``'s burn power).
+The reached amount is also a boost in levels (#5424): the cast's power ledger carries each
+part's strain units as they are, with no curve of their own, and an Abyssal caster's hasty fall
+adds ``HASTY_FALL_BURN_SIZE`` on top (``burn_level_points``). The cast's damage and healing read
+them there, once, whether the burn was asked for or forced (#5671).
 """
 
 from __future__ import annotations
@@ -36,8 +35,6 @@ from typing import TYPE_CHECKING
 
 from django.db import transaction
 
-from world.checks.constants import ModifierSourceKind
-from world.checks.levels import LevelTerm
 from world.magic.constants import HASTY_FALL_BURN_SIZE, MagicActivity
 from world.magic.exceptions import AffinityNotConfigured, ResonanceBurnUnavailable
 from world.magic.models.affinity import Affinity
@@ -403,58 +400,22 @@ def announce_burn(character: ObjectDB, result: BurnResult) -> None:
     transaction.on_commit(_send)
 
 
-def burn_part_level_terms(
-    *, resonance: Resonance, strain_units: int, hasty_fall: bool, holder_level: int
-) -> list[LevelTerm]:
-    """The level terms of one burned resonance: its strain units, and a hasty fall's reach.
+def burn_level_points(sheet: CharacterSheet, burn: BurnResult) -> int:
+    """The points a burn adds to its cast's damage and healing levels (#5424, #5671).
 
     The strain units already carry the affinity's ``burn_value`` (and the Fall pair rate on a
-    hasty fall), so they become levels once, at the holder's level width. A part that reached
-    nothing has no strain units and adds nothing. A hasty fall that reached something adds
-    ``HASTY_FALL_BURN_SIZE`` of a level.
+    hasty fall), so they count as they are. Each hasty fall that reached something adds
+    ``HASTY_FALL_BURN_SIZE`` of the caster's level.
     """
-    from world.checks.levels import points_to_level_share  # noqa: PLC0415
-    from world.mechanics.level_terms import try_level_share  # noqa: PLC0415
-
-    terms: list[LevelTerm] = []
-    if strain_units > 0:
-        terms.append(
-            LevelTerm(
-                label=f"Burned: {resonance.name}",
-                levels=points_to_level_share(strain_units, holder_level=holder_level),
-                source_kind=ModifierSourceKind.PULL,
-            )
-        )
-    if hasty_fall:
-        fall = try_level_share(
-            HASTY_FALL_BURN_SIZE, modifier_level=holder_level, holder_level=holder_level
-        )
-        if fall:
-            terms.append(
-                LevelTerm(
-                    label=f"Fall: {resonance.name}",
-                    levels=fall,
-                    source_kind=ModifierSourceKind.PULL,
-                )
-            )
-    return terms
-
-
-def burn_level_terms(sheet: CharacterSheet, result: BurnResult) -> list[LevelTerm]:
-    """The level terms of a resolved burn, one set for each part that reached something."""
+    from world.magic.services.threads import pull_effect_points  # noqa: PLC0415
     from world.mechanics.level_terms import holder_level_of  # noqa: PLC0415
 
-    holder_level = holder_level_of(sheet)
-    return [
-        term
-        for part in result.parts
-        for term in burn_part_level_terms(
-            resonance=part.resonance,
-            strain_units=part.strain_units,
-            hasty_fall=part.hasty_fall and part.reached > 0,
-            holder_level=holder_level,
-        )
-    ]
+    falls = sum(1 for part in burn.parts if part.hasty_fall and part.reached > 0)
+    if not falls:
+        return burn.strain_units
+    level = holder_level_of(sheet)
+    fall_points = pull_effect_points(HASTY_FALL_BURN_SIZE, thread_level=level, holder_level=level)
+    return burn.strain_units + falls * (fall_points or 0)
 
 
 def _intensity_tier_name(runtime_intensity: int) -> str | None:

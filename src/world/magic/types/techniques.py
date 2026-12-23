@@ -38,6 +38,9 @@ class RuntimeTechniqueStats:
     #: The part of ``intensity`` her identity modifiers give. It makes the cast stronger, so
     #: it raises the cast's damage and healing levels too (#5671).
     identity_intensity: int = 0
+    #: The part her engagement gives, Fury's among it. Outside a fight it counts the same way;
+    #: in a fight ``fight_intensity_level_terms`` counts it.
+    process_intensity: int = 0
 
 
 @dataclass

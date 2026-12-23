@@ -283,40 +283,31 @@ def aura_power_term(ctx: PowerTermContext) -> int:
 
 
 def thread_power_term(ctx: PowerTermContext) -> int:
-    """The INTENSITY_BUMP the applicable threads she did not pull add by themselves (#768)."""
-    return _passive_thread_power(ctx, pulled=False)
+    """Out-of-combat per-thread INTENSITY_BUMP contribution (#768).
 
-
-def pulled_thread_power_term(ctx: PowerTermContext) -> int:
-    """The same for the threads she pulled in a fight, on a line of its own (#5671).
-
-    A thread's effects are tiers of one boost, and ``pull_level_terms`` already counts a pulled
-    thread's largest tier in the cast's damage and healing levels. So this line raises neither
-    (``PROVIDERS_COUNTED_IN_LEVELS``).
-    """
-    return _passive_thread_power(ctx, pulled=True)
-
-
-def _passive_thread_power(ctx: PowerTermContext, *, pulled: bool) -> int:
-    """Sum the tier-0 INTENSITY_BUMP values of the applicable threads that are, or are not,
-    among the ones this cast pulls.
-
-    A thread pulled outside a fight (``pull_tier`` above 0) adds nothing on either line: its
-    effects (tier 0 through the pull's tier, read at the payer's level, with any beseech or
-    kindled boost) are resolved once, when the pull is charged, and added to the ledger there
-    (``_prepare_technique_cast``).
+    For each applicable thread that is passive (not pulled), resolve its tier-0
+    effects (the existing charge-free ``resolve_pull_effects`` scaler) and sum
+    INTENSITY_BUMP scaled values. A pulled thread contributes nothing here: the pull is
+    charged by ``_charge_cast_pull``, whose resolved effects (tier 0 through the pull's
+    tier) the cast adds to its power and its ledger once.
     """
     from world.magic.constants import EffectKind  # noqa: PLC0415
     from world.magic.services.resonance import resolve_pull_effects  # noqa: PLC0415
 
-    pulled_pks = {thread.pk for thread in ctx.pulled_threads}
-    return sum(
-        r.scaled_value
-        for applicable in ctx.applicable_threads
-        if applicable.pull_tier == 0 and (applicable.thread.pk in pulled_pks) == pulled
-        for r in resolve_pull_effects([applicable.thread], 0, in_combat=False)
-        if r.kind == EffectKind.INTENSITY_BUMP and r.scaled_value
-    )
+    total = 0
+    for applicable in ctx.applicable_threads:
+        if applicable.pull_tier > 0:
+            # A pulled thread's effects (tier 0 through the pull's tier, read at the payer's
+            # level, with any beseech or kindled boost) are resolved once, when the pull is
+            # charged, and added to the ledger there (``_prepare_technique_cast``); counting
+            # them here too would count the same bump twice.
+            continue
+        total += sum(
+            r.scaled_value
+            for r in resolve_pull_effects([applicable.thread], 0, in_combat=False)
+            if r.kind == EffectKind.INTENSITY_BUMP and r.scaled_value
+        )
+    return total
 
 
 def price_power_term(ctx: PowerTermContext) -> int:
@@ -1101,7 +1092,6 @@ _PROVIDERS: list[PowerTermProvider] = [
     level_power_term,
     aura_power_term,
     thread_power_term,
-    pulled_thread_power_term,
     touchstone_power_term,
     enhancement_overlap_term,
     covenant_role_blend_power_term,
@@ -1112,12 +1102,11 @@ _PROVIDERS: list[PowerTermProvider] = [
 ]
 
 
-#: The terms a hit's damage level and a heal's level already count by themselves: her own
-#: level, kindling (``kindled_level_terms``) and a thread pulled in a fight
-#: (``pull_level_terms``). Their ledger lines raise no level, so none counts twice (#5671).
-#: Every other term raises both.
+#: The terms a hit's damage level and a heal's level already count by themselves: the
+#: caster's and the technique's levels, and kindling (``kindled_level_terms``). Their ledger
+#: lines raise no level, so neither counts twice (#5671). Every other term raises both.
 PROVIDERS_COUNTED_IN_LEVELS: frozenset[PowerTermProvider] = frozenset(
-    {level_power_term, kindled_cast_power_term, pulled_thread_power_term}
+    {level_power_term, kindled_cast_power_term}
 )
 
 

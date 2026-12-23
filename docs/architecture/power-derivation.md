@@ -87,7 +87,7 @@ flowchart TD
 | 1 | **BASE** | The channeled intensity passed in: `stats.intensity` from `get_runtime_technique_stats` (identity + process modifiers, Audere intensity, tier penalty, social safety) plus the clash `power_intensity_bonus` and, on a cast, the summed `flat_intensity_delta` of the active thread perks on the technique's thread (`perk_intensity_delta`, `world/magic/services/perk_casts.py`, #4458; the signature bonus before it), which the cast paths pass as `power_intensity_bonus` | `SET` to channeled intensity |
 | 2 | **MULTIPLIER** | TWO percent sources composed into one delta (#2643, ADR-0158): (a) legacy `power_multiplier` `ModifierTarget` via `get_modifier_breakdown` + `get_condition_modifier_breakdown` (unbounded, immunity-blocked sources excluded), PLUS (b) the bounded `team_damage_percent` lane — its own condition-sourced deltas grouped by `ConditionInstance.source_vow` and run through vow-keyed diminishing returns (`vow_keyed_diminished_total`: 100/50/25/25%... within one vow, full stacking across distinct vows), then clamped to `±TEAM_BUFF_LANE_CAP_PERCENT`. `total_delta = lane_delta_clamped + legacy_delta`. | Single aggregate `×(1 + Σ%/100)` applied to BASE only — one `multiply` call, never per-source and never a second multiplicative stage for (b), to avoid repeated rounding drift AND the EQ2 lane-stacking failure mode |
 | 3 | **FLAT_MODIFIER** | Per-source additive power modifiers via `get_modifier_breakdown` (immunity-blocked excluded) + per-condition rows via `get_condition_modifier_breakdown` | `ADD` per non-zero source |
-| 4 | **TERM** | `get_power_term_providers()` (`_PROVIDERS`, `world/magic/services/power_terms.py`): level, aura, threads she did not pull, threads she pulled in a fight, touchstone, enhancement overlap, the vow's blend, specialty and situational perks, a price and kindling, applied in registry order, then the affinity edge lines | `ADD` per provider |
+| 4 | **TERM** | `get_power_term_providers()` (`_PROVIDERS`, `world/magic/services/power_terms.py`): level, aura, threads she did not pull, touchstone, enhancement overlap, the vow's blend, specialty and situational perks, a price and kindling, applied in registry order, then the affinity edge lines | `ADD` per provider |
 | 5 | **ENVIRONMENT** | Cast-time `evaluate_resonance_environment` AMPLIFY magnitude only | `ADD` if `kind == AMPLIFY and magnitude > 0` |
 
 `_derive_power` returns `builder.clamp_floor().build()`, so a `CLAMP` entry is
@@ -167,9 +167,10 @@ the line's `PowerLedgerEntry.level_points`, as a share of a level at the caster'
 count by themselves, where it is 0:
 
 - the channeled intensity, apart from her identity modifiers, her thread perks, a boss's open
-  window and resonance burned outside a fight (`_base_level_points`);
-- her own level, kindling, and the boost of a thread she pulled in a fight
-  (`PROVIDERS_COUNTED_IN_LEVELS`, `world/magic/services/power_terms.py`).
+  window, the resonance she burned (by choice or forced) and, outside a fight, her
+  engagement's intensity (`_base_level_points`);
+- her own level and kindling (`PROVIDERS_COUNTED_IN_LEVELS`,
+  `world/magic/services/power_terms.py`).
 
 Fight intensity is its own level term (`fight_intensity_level_terms`), at the points it is worth
 on the hit roll. The ledger also carries `resonance_worth_percent`, which scales the kindled
