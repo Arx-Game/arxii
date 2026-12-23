@@ -127,7 +127,9 @@ build-test-schema:
 # with --keepdb that broken schema persists. So probe the same signal
 # build_schema.py itself uses for its idempotency guard (arxii_interaction
 # being partitioned, relkind='p') against the actual test DB, not just
-# pg_database existence, and rebuild if it's missing or wrong.
+# pg_database existence, and rebuild if it's missing or wrong. A run that held a
+# TransactionTestCase leaves every table empty, so a DB without its level rows
+# (`core.testing.seed_test_database`) is rebuilt too.
 _ensure-testdb rebuild="":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -136,7 +138,8 @@ _ensure-testdb rebuild="":
     SCHEMA_OK=""
     if [ "$EXISTS" = "1" ]; then
         SCHEMA_OK=$(psql "$TESTDB_URL" -tAc \
-            "SELECT 1 FROM pg_class WHERE relname='arxii_interaction' AND relkind='p'" \
+            "SELECT 1 FROM pg_class WHERE relname='arxii_interaction' AND relkind='p'
+             AND EXISTS (SELECT 1 FROM arxii_modifierlevelbaseline)" \
             2>/dev/null || echo "")
     fi
     if [ -n "{{rebuild}}" ] || [ "$EXISTS" != "1" ] || [ "$SCHEMA_OK" != "1" ]; then
