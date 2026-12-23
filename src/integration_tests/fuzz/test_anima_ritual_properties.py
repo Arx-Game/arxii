@@ -334,6 +334,11 @@ class CreationSetsBothPicks(_AnimaRitualWorld, HypothesisTestCase):
         self.assertEqual(config.outward_resonance, heaviest(("celestial 1", "abyssal 1")))
 
 
+def share_of_ten(percent: int) -> int:
+    """A budget's percent of the performer's 10 maximum anima, rounded up (#5664)."""
+    return -(-10 * percent // 100)
+
+
 def anima_of(sheet: CharacterSheet) -> int:
     """The anima the database holds (``refresh_from_db`` is a no-op on idmapper rows)."""
     return CharacterAnima.objects.filter(character=sheet).values_list("current", flat=True).get()
@@ -346,7 +351,7 @@ class _RitualGates(_AnimaRitualWorld, HypothesisTestCase):
     def setUpTestData(cls) -> None:
         super().setUpTestData()
         for outcome in cls.outcomes.values():
-            AnimaRitualBudgetAward.objects.create(outcome_tier=outcome, budget=4)
+            AnimaRitualBudgetAward.objects.create(outcome_tier=outcome, budget=40)
 
 
 class NeverAlone(_RitualGates):
@@ -409,7 +414,7 @@ class NpcPartners(_RitualGates):
         A scene whose only GM is the performer's own account counts as nobody: a player never
         benefits from RP between their own characters.
         """
-        # Starting at 0 of 10 anima, a Success's budget of 4 must raise it to exactly 4.
+        # Starting at 0 of 10 anima, a Success's budget of 40 percent must raise it to exactly 4.
         sheet, ritual = self.performer(anima=0)
         partner = self.partner(control)
         scene = self.scene_with(sheet, partner.character_sheet, gm=control == "scene gm")
@@ -930,7 +935,7 @@ class Roll(_Bonded):
     @settings(max_examples=20, deadline=None)
     @given(
         tier=st.sampled_from((*FAILED_TIERS, "Partial Success")),
-        budget=st.integers(0, 8),
+        budget=st.integers(0, 80),
         award=st.integers(0, 30),
         start=st.integers(0, 10),
         kind=st.sampled_from(PARTNER_KINDS),
@@ -961,7 +966,7 @@ class Roll(_Bonded):
             self.assertEqual(primal_grants, [])
             self.assertFalse(stored_performance(ritual)["was_successful"])
         else:
-            self.assertEqual(anima_of(sheet), min(start + budget, 10))
+            self.assertEqual(anima_of(sheet), min(start + share_of_ten(budget), 10))
             self.assertEqual(primal_grants, [award] if award > 0 else [])
             self.assertTrue(stored_performance(ritual)["was_successful"])
 
@@ -1044,7 +1049,7 @@ class Roll(_Bonded):
     @given(
         drop_primal=st.booleans(),
         drop_outward=st.booleans(),
-        budget=st.integers(1, 8),
+        budget=st.integers(1, 80),
         award=st.integers(1, 30),
         start=st.integers(0, 10),
         kind=st.sampled_from(PARTNER_KINDS),
@@ -1087,7 +1092,7 @@ class Roll(_Bonded):
 
             self.run_ritual(sheet, partner, scene, "Success")
 
-            self.assertEqual(anima_of(sheet), min(start + budget, 10))
+            self.assertEqual(anima_of(sheet), min(start + share_of_ten(budget), 10))
             fatigue = get_or_create_fatigue_pool(partner.character_sheet)
             self.assertEqual(fatigue.get_current(ActionCategory.SOCIAL), setting)
             outward_part = award // 2
@@ -1140,7 +1145,7 @@ class EachCharacterPerformsHerOwnRitual(_Bonded):
         self.assertEqual(get_character_anima_ritual(first_sheet.character), first_ritual)
         self.assertEqual(get_character_anima_ritual(second_sheet.character), second_ritual)
 
-        self.author("Success", budget=2, award=4)
+        self.author("Success", budget=20, award=4)
         partner = self.partner(kind)
         scene = self.scene_with(second_sheet, partner.character_sheet)
         self.assertTrue(anima_ritual_open_in_scene(second_sheet.character, scene))
@@ -1208,8 +1213,8 @@ class FailedRoll(_Bonded):
             split=split, picks=[("primal 1", 1), (outward_key, 1)], anima=3
         )
         outward = self.resonances[outward_key]
-        self.author(tier, budget=5, award=40)
-        self.author("Success", budget=5, award=success_award)
+        self.author(tier, budget=50, award=40)
+        self.author("Success", budget=50, award=success_award)
         if not has_award_row:
             AnimaRitualResonanceAward.objects.filter(outcome_tier=self.outcomes["Success"]).delete()
         original = self._with_failed_endorsement_percent(percent)
@@ -1263,7 +1268,7 @@ class FailedRoll(_Bonded):
         outward = self.resonances["abyssal 1"]
         if drop_outward:
             CharacterResonance.objects.filter(character_sheet=sheet, resonance=outward).delete()
-        self.author("Success", budget=5, award=success_award)
+        self.author("Success", budget=50, award=success_award)
         original = self._with_failed_endorsement_percent(percent)
         try:
             partner = self.partner("pc")

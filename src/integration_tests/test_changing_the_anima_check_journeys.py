@@ -142,7 +142,7 @@ class _YsmaysAnimaCheck(JourneyCase):
         provision_latent_gift_thread(sheet, gift, resonances=[warmth])
         grant_technique(sheet.primary_persona, self.technique)
         self.success = CheckOutcome.objects.get(name="Success")
-        AnimaRitualBudgetAward.objects.create(outcome_tier=self.success, budget=1)
+        AnimaRitualBudgetAward.objects.create(outcome_tier=self.success, budget=2)
         SoulfrayConfigFactory(ritual_severity_cost_per_point=1)
         # The ritual is defined after creation (#5210); this is the service that writes one.
         self.ritual = provision_player_anima_ritual(

@@ -50,7 +50,7 @@ from world.vitals.constants import (
     CharacterLifeState,
 )
 from world.vitals.exceptions import DeathCheckNotAuthored
-from world.vitals.health import move_health
+from world.vitals.health import move_health, take_damage
 from world.vitals.types import DamageConsequenceResult, WakeResult
 
 if TYPE_CHECKING:
@@ -1286,11 +1286,9 @@ def defer_or_apply_certain_death(character_sheet: CharacterSheet) -> bool:
     Otherwise the death applies now through ``_mark_dead``, the single death writer.
 
     Story protection is checked directly via ``is_death_prevented_by_story``, not
-    ``death_is_permitted`` (``world.vitals.peril_resolution``): that function refuses
-    any call with ``source_character=None`` outright, which is right for an
-    externally-attacked victim with no attacker to blame (environmental death still
-    needs a source to reason about) but wrong here — a Soulfray certain death is
-    self-inflicted, so there never is an attacker ObjectDB to pass.
+    ``death_is_permitted`` (``world.vitals.peril_resolution``): that function refuses a
+    deferred death, which here is set as pending instead, and a death with no attacker
+    while the player is away, and a Soulfray death comes of the player's own casting.
     ``is_death_prevented_by_story`` already defines ``attacker=None`` semantics for
     exactly this shape (a story-critical character is protected from a sourceless
     death too). The check is repeated at resolution (``apply_pending_certain_death``)
@@ -1454,7 +1452,7 @@ def _mark_dead(character_sheet: CharacterSheet) -> None:
     path — death_deferred is gated upstream via death_is_permitted for an
     externally-attacked victim, and via has_death_deferred directly for the
     self-inflicted Soulfray certain-death path (#4098, defer_or_apply_certain_death
-    / apply_pending_certain_death, which have no attacker to hand death_is_permitted) —
+    / apply_pending_certain_death, which do not ask death_is_permitted) —
     so this is the one seam where combat death reaches CharacterSheet.lifecycle_state.
     """
     try:
@@ -1629,12 +1627,14 @@ def retire_character(character_sheet: CharacterSheet, *, forced_by: object | Non
             logger.exception("unpuppet on retire failed for sheet %s", character_sheet.pk)
 
 
-def _resolve_peril_via_pool(
+def _resolve_peril_via_pool(  # noqa: PLR0913 - the extras are keyword-only facts of one roll
     character_sheet: CharacterSheet,
     instance: ConditionInstance,
     pool: ConsequencePool,
     *,
     death_permitted: bool,
+    deals_lethal_hit: bool = False,
+    harm_caused_by: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM
 ) -> bool:
     """Resolve an acute-peril ConditionInstance through a guarded consequence pool.
 
@@ -1645,26 +1645,31 @@ def _resolve_peril_via_pool(
     peril's authored resist check against a death-gated candidate set, then dispatch the
     selected outcome" (no parallel implementations).
 
-    ``death_permitted`` is now supplied by the caller rather than derived internally —
-    the original gate (``death_is_permitted(source_character=instance.source_character)``)
-    assumed every peril source is an ``ObjectDB`` character, which battle Surrounded's
-    source (an abstract ``BattleUnit``) never is; a ``None`` source would silently
-    default to "not permitted" forever. Bleed-out and abandonment callers compute this
-    the same way they always did (see their bodies); Surrounded computes it via
-    ``select_surrounded_terminal_pool`` routing instead.
+    ``death_permitted`` is supplied by the caller. Bleed-out and abandonment callers take it
+    from ``death_is_permitted``, which refuses an attacker who is a player's character
+    against a protected victim, a deferred death, a story-protected victim, and, when there
+    is no attacker, a victim whose player is away. Battle Surrounded passes False only for a
+    deferred death: its die row deals a hit, and ``death_is_permitted`` is asked when the
+    bleeding out that hit starts comes to an end.
+
+    ``deals_lethal_hit`` is True for Surrounded only (#5664). A drawn ``die`` row then deals a
+    lethal hit at the stage's difficulty level instead of killing, naming ``harm_caused_by``
+    (a player's character across the field), and the victim stays in the peril unless the hit
+    killed. Bleeding out and abandonment leave it False: their ``die`` row is the death.
 
     The roll uses the instance's current-stage authored ``resist_check_type`` +
     ``resist_difficulty_level`` (ADR-0019 — no hardcoded difficulty). The gate is applied by
     EXCLUDING every character-loss (``die``) candidate before selection when
-    ``death_permitted`` is False, so a PC source, a death_deferred victim, or an absent
-    source can never select death (ADR-0023). The selected outcome is dispatched on its
-    ``character_loss`` flag — the single ``die`` row is the only character-loss
-    candidate, so this also covers the fallback outcome produced when the Failure tier is
-    emptied by the gate (it is non-loss → survive). Authored survival effects (e.g.
-    ``captured_alive``'s CAPTURE effect) are applied by ``apply_resolution``.
+    ``death_permitted`` is False, so a refused death can never be selected (ADR-0023). The
+    selected outcome is dispatched on its ``character_loss`` flag — the single ``die`` row
+    is the only character-loss candidate, so this also covers the fallback outcome produced
+    when the Failure tier is emptied by the gate (it is non-loss → survive). Authored
+    survival effects (e.g. ``captured_alive``'s CAPTURE effect) are applied by
+    ``apply_resolution``.
 
-    Returns True iff the character died this call. On BOTH death and survival the
-    instance's acute-peril condition is removed so that ``_danger_persists`` returns
+    Returns True iff the character died this call. On death and on survival (other than a
+    Surrounded hit the victim lived through) the instance's acute-peril condition is removed
+    so that ``_danger_persists`` returns
     False and the DANGER round auto-ends (#1479). Any wounds remain on the survivor.
     ``_mark_dead`` stays the single death writer.
     """
@@ -1693,16 +1698,25 @@ def _resolve_peril_via_pool(
         difficulty_points(stage.resist_difficulty_level),
         extra_traits=loss_of_self_terms(instance.condition),
     )
-    pending = select_consequence_from_result(character, check_result, candidates)
+    pending = select_consequence_from_result(character, check_result, candidates, harms_body=True)
     announce_pool_roll(character_sheet, stage.resist_check_type, pool, pending)
     apply_resolution(
         pending,
-        ResolutionContext(character=character, source_character=source_character),
+        ResolutionContext(
+            character=character,
+            source_character=source_character,
+            harm_caused_by=harm_caused_by,
+            hit_level=stage.resist_difficulty_level,
+        ),
+        deals_lethal_hit=deals_lethal_hit,
     )
 
     selected = pending.selected_consequence
     if selected.character_loss:
-        _mark_dead(character_sheet)
+        if not deals_lethal_hit:
+            _mark_dead(character_sheet)
+        elif not is_dead(character_sheet):
+            return False
         # Clear the acute-peril condition on death too, mirroring the survival branch.
         # This makes _danger_persists return False so the DANGER round auto-ends and
         # the dead victim is never re-classified or re-resolved (#1479).
@@ -2410,10 +2424,12 @@ def resolve_vitals_consequence(  # noqa: PLR0913 - each param is a distinct cons
         extra_modifiers=extra_modifiers,
         interaction=interaction,
         rolled=rolled,
+        harms_body=True,
     )
     apply_resolution(
         pending,
         ResolutionContext(character=character, source_character=source_character),
+        deals_lethal_hit=False,
     )
     return pending
 
@@ -2424,8 +2440,8 @@ def _apply_round_tick_damage(
 ) -> None:
     """Apply acute DoT damage from a RoundTickResult to the target's health.
 
-    Mirrors mechanics._deal_damage: decrement health, then run the survivability
-    pipeline (acute tier — may wound/knockout/kill, which is correct for in-round
+    Mirrors mechanics._deal_damage: ``take_damage`` once on the tick's total, then run the
+    survivability pipeline (acute tier — may wound/knockout/kill, which is correct for in-round
     poison). The body of an active CombatOpponent is checked first and takes the damage
     through the opponent path even when it also has a sheet with vitals, because an
     opponent's hits and defeat read ``CombatOpponent.health`` (#4572). Any other target
@@ -2452,41 +2468,63 @@ def _apply_round_tick_damage(
 
     round_ctx = get_active_round_context(sheet)
 
-    # A tick is one hit however many damage types it carries (#5436): each entry lowers
-    # health, then the tick's total is judged once against the major-wound threshold. The
-    # largest entry's type routes the wound and death pools.
+    # A tick is one hit however many damage types it carries (#5436): each entry is reduced
+    # on its own, then the total lowers health in one blow (one anima roll, #5664) and is
+    # judged once against the major-wound threshold. The largest entry's type routes the
+    # wound and death pools.
     landed: list[tuple[DamageType, int]] = []
     for damage_type, amount in result.damage_dealt:
         if amount <= 0:
             continue
-        effective = _apply_tick_entry_to_sheet(
-            target, sheet, vitals, round_ctx, damage_type, amount
-        )
+        effective = _apply_tick_entry_to_sheet(target, sheet, round_ctx, damage_type, amount)
         if effective > 0:
             landed.append((damage_type, effective))
     if not landed:
         return
+    cause = _tick_cause(result, target)
+    taken = take_damage(
+        vitals, sum(effective for _type, effective in landed), source_character=cause
+    )
     process_damage_consequences(
         character_sheet=sheet,
-        damage_dealt=sum(effective for _type, effective in landed),
+        damage_dealt=taken.dealt,
         damage_type=max(landed, key=lambda entry: entry[1])[0],
+        source_character=cause,
+        spare_death=taken.got_through <= 0,
     )
 
 
-def _apply_tick_entry_to_sheet(  # noqa: PLR0913 - one tick entry and what it reads
+def _tick_cause(
+    result: RoundTickResult,
+    bearer: ObjectDB,  # noqa: OBJECTDB_PARAM
+) -> ObjectDB | None:  # noqa: OBJECTDB_PARAM - a condition's source is any object
+    """Who a tick's damage is named to (#5664).
+
+    Another player's character first, then anybody else, then the bearer. A tick lands as
+    one blow, so one that mixes a player's poison with an NPC's or the bearer's own is the
+    player's and cannot kill (ADR-0023).
+    """
+    from world.vitals.peril_resolution import is_pc_source  # noqa: PLC0415
+
+    sources = result.damage_sources
+    others = [s for s in sources if s is not None and s.pk != bearer.pk]
+    if others:
+        return next((s for s in others if is_pc_source(s)), others[0])
+    return bearer if sources else None
+
+
+def _apply_tick_entry_to_sheet(
     target: ObjectDB,  # noqa: OBJECTDB_PARAM
     sheet: CharacterSheet,
-    vitals: CharacterVitals,
     round_ctx: RoundContext | None,
     damage_type: DamageType,
     amount: int,
 ) -> int:
-    """Lower a character's health by one (damage type, amount) entry of a round tick.
+    """What one (damage type, amount) entry of a round tick comes to against a character.
 
     The entry is cut by the target's Succor cover (#1744), then by thread damage reduction
-    and toughness, before it lowers health. Returns the health taken (0 for an entry
-    reduced to nothing by cover or reduction). The caller runs the survivability pipeline
-    once on the tick's total.
+    and toughness. Returns the damage left (0 for an entry reduced to nothing by cover or
+    reduction). It moves no health: the caller does that once on the tick's total.
     """
     from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
     from world.combat.services.damage_level import mitigate_flat_damage  # noqa: PLC0415
@@ -2519,13 +2557,12 @@ def _apply_tick_entry_to_sheet(  # noqa: PLR0913 - one tick entry and what it re
         # and the target's toughness mitigates it, as it does any hit. The target's
         # damage-type resistance (condition and gift-thread) counts in that toughness.
         fight = round_ctx.participant if isinstance(round_ctx, CombatRoundContext) else None
-        effective = mitigate_flat_damage(
+        return mitigate_flat_damage(
             effective,
             sheet,
             damage_type=resolved_damage_type(damage_type),
             encounter=fight.encounter if fight is not None else None,
         )
-        return -move_health(vitals, "damage", effective)
 
 
 def _apply_round_tick_damage_to_opponent(
@@ -2569,6 +2606,8 @@ def tick_round_for_targets(
     targets: Iterable[ObjectDB],  # noqa: OBJECTDB_PARAM
     *,
     timing: Literal["start", "end"] = ROUND_TICK_END,
+    spared: frozenset[int] = frozenset(),
+    peril_held: frozenset[int] = frozenset(),
 ) -> None:
     """Apply one round's worth of per-target effects for a set of targets.
 
@@ -2576,6 +2615,10 @@ def tick_round_for_targets(
     resolution so DoT, rounds_remaining/stage countdown, and bleed-out advance through
     one code path. Empty ``targets`` is a no-op — the primitive behind AFK-safety
     (no participants -> no tick). ``timing`` is "start" or "end".
+
+    Nobody dies because their player is away (#5664): ``spared`` holds the ids of targets
+    who took no action, so a fall that lands on them stops at 1 health, and ``peril_held``
+    the ids whose bleed-out does not advance on this tick.
     """
     from world.conditions.services import process_round_end, process_round_start  # noqa: PLC0415
 
@@ -2587,12 +2630,17 @@ def tick_round_for_targets(
             result = process_round_end(target)
         _apply_round_tick_damage(target, result)
     if timing == ROUND_TICK_END:
-        _tick_round_end_for_targets(target_list)
+        _tick_round_end_for_targets(target_list, spared=spared, peril_held=peril_held)
 
 
 # OBJECTDB_PARAM kept: mirrors tick_round_for_targets' own signature — a round tick
 # spans every kind of object that can occupy a room, not just characters.
-def _tick_round_end_for_targets(target_list: list[ObjectDB]) -> None:  # noqa: OBJECTDB_PARAM
+def _tick_round_end_for_targets(
+    target_list: list[ObjectDB],  # noqa: OBJECTDB_PARAM
+    *,
+    spared: frozenset[int],
+    peril_held: frozenset[int],
+) -> None:
     """The end-of-round half of the tick: bleed-out, collapse, plummet, room expiry."""
     from world.fatigue.services import tick_fatigue_collapse_for_targets  # noqa: PLC0415
 
@@ -2601,7 +2649,8 @@ def _tick_round_end_for_targets(target_list: list[ObjectDB]) -> None:  # noqa: O
             sheet = target.sheet_data
         except (AttributeError, ObjectDoesNotExist):
             continue
-        advance_bleed_out(sheet)
+        if target.pk not in peril_held:
+            advance_bleed_out(sheet)
         # #2287: unconscious characters get one free wake roll per round.
         attempt_wake(sheet, in_combat_tick=True)
     # Non-cast over-capacity exhaustion collapse (acute tier, #520 Phase 5).
@@ -2610,7 +2659,7 @@ def _tick_round_end_for_targets(target_list: list[ObjectDB]) -> None:  # noqa: O
     # avoids a circular import (positioning -> vitals).
     from world.areas.positioning.plummet import advance_plummet  # noqa: PLC0415
 
-    advance_plummet(target_list)
+    advance_plummet(target_list, spared=spared)
     _expire_room_round_effects(target_list)
 
 

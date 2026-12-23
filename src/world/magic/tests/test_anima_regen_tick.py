@@ -58,14 +58,14 @@ class CharacterBelowMaxNoBlockingConditionsTests(TestCase):
     def test_character_below_max_no_blocking_conditions_regen_applied(self) -> None:
         """Character with current < maximum and no blocking conditions → regen applied."""
         config = AnimaConfig.get_singleton()
-        config.daily_regen_amount = 10
+        config.daily_regen_percent = 10
         config.save()
 
         sheet = CharacterSheetFactory()
         anima = CharacterAnimaFactory(
             character=sheet,
             current=50,
-            maximum=100,
+            maximum=95,
         )
 
         result = anima_regen_tick()
@@ -76,7 +76,7 @@ class CharacterBelowMaxNoBlockingConditionsTests(TestCase):
         self.assertEqual(result.engagement_blocked, 0)
         self.assertEqual(result.condition_blocked, 0)
 
-        # Check that anima was updated
+        # 10 percent of 95 is 9.5, rounded up to 10
         anima.refresh_from_db()
         self.assertEqual(anima.current, 60)
 
@@ -143,7 +143,7 @@ class CharacterBelowMaxSoulfrayStage1RegenAppliedTests(TestCase):
     def test_character_below_max_soulfray_stage1_regen_applied(self) -> None:
         """Character with Soulfray stage 1 (no blocking property) → regen applied."""
         config = AnimaConfig.get_singleton()
-        config.daily_regen_amount = 10
+        config.daily_regen_percent = 10
         config.save()
 
         # Create the blocking property (exists but NOT attached to stage 1)
@@ -206,7 +206,7 @@ class CharacterEngagedSkippedTests(TestCase):
     def test_engaged_character_skipped(self) -> None:
         """Character with active CharacterEngagement → skipped."""
         config = AnimaConfig.get_singleton()
-        config.daily_regen_amount = 10
+        config.daily_regen_percent = 10
         config.save()
 
         sheet = CharacterSheetFactory()
@@ -243,7 +243,7 @@ class NCharactersSingleDigitQueryCountTests(TestCase):
     def test_n_characters_single_digit_query_count(self) -> None:
         """Create 10+ CharacterAnima rows → single-digit query count."""
         config = AnimaConfig.get_singleton()
-        config.daily_regen_amount = 10
+        config.daily_regen_percent = 10
         config.save()
 
         # Create 10 characters, all below max
@@ -257,7 +257,8 @@ class NCharactersSingleDigitQueryCountTests(TestCase):
 
         # Run with query counting (plan says <=8)
         # 7 as of #2853: +1 bulk appetite-holder skip-set (still O(1) in characters).
-        with self.assertNumQueries(7):
+        # 9 as of #5664: +1 bulk class levels and +1 bulk dying characters.
+        with self.assertNumQueries(9):
             result = anima_regen_tick()
 
         self.assertIsInstance(result, AnimaRegenTickSummary)

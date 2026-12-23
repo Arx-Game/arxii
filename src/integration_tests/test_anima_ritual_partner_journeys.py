@@ -119,7 +119,7 @@ class _RitualWithAPartner(JourneyCase):
 
         self.success = ensure_canonical_check_outcome("Success")
         AnimaRitualResonanceAwardFactory(outcome_tier=self.success, amount=6)
-        AnimaRitualBudgetAward.objects.create(outcome_tier=self.success, budget=6)
+        AnimaRitualBudgetAward.objects.create(outcome_tier=self.success, budget=60)
         SoulfrayConfigFactory(ritual_severity_cost_per_point=1)
         CharacterAnimaFactory(character=self.mara.sheet_data, current=2, maximum=10)
         # The ritual feeds only the resonances she already holds, half her aura in each affinity.

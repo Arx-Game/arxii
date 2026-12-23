@@ -194,6 +194,7 @@ class CombatEncounter(AbstractRound):
             "(world.covenants.perks.evaluators) for per-vow situational perk scoping."
         ),
     )
+    # A standoff either side breaks stamps it too (``end_standoff_into_fight``, #4808, #5671).
     opened_from_parley = models.BooleanField(
         default=False,
         help_text=(

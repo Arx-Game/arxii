@@ -102,6 +102,15 @@ describe('AudereOfferDialog (via AudereOfferGate)', () => {
     expect(screen.getByText(/Anima maximum/)).toBeInTheDocument();
   });
 
+  it('leaves the Anima maximum part out when the offer grants none (#5664)', async () => {
+    renderGate([{ ...OFFER, anima_pool_bonus: 0 }]);
+
+    await screen.findByRole('alertdialog');
+    expect(screen.getByText('+2')).toBeInTheDocument();
+    expect(screen.queryByText(/Anima maximum/)).not.toBeInTheDocument();
+    expect(screen.queryByText('+0')).not.toBeInTheDocument();
+  });
+
   it('renders offer_title as the dialog heading and offer_strip_label on the strip (#4101)', async () => {
     renderGate([{ ...OFFER, offer_title: 'Authored heading' }]);
 

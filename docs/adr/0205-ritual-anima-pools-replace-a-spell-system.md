@@ -20,3 +20,9 @@ regen modes (duplicates `AppetiteUpkeep`); a Gifted-gate on rituals (the price g
 keeps hedge-witch fiction alive); percentage regen (made big pools self-refilling and hollowed
 out the recovery economy). "Spell" remains an in-prose synonym for ritual — never a model or
 mechanical term.
+
+**Amended (2026-12-23, ADR-5664):** the maximum is no longer 100 per level. It is the `ANIMA_POOL`
+row for the level, with a new floor at each tier. The daily recovery is a percentage of the maximum
+(`AnimaConfig.daily_regen_percent`, 1 by default), and the anima ritual restores percentages too. At
+1 percent a full recovery takes up to 100 days at every level, so rituals, feeding and blood stay the
+main way back, which is what the flat amount was for.

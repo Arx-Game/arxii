@@ -212,11 +212,15 @@ class AnimaRitualPerformance(SharedMemoryModel):
 
 
 class AnimaConfig(SharedMemoryModel):
-    # #3001: regen is a flat trickle, not a percentage — an archmage's pool refills
-    # in years, not weeks. Anima rituals, feeding, and blood ARE the recovery economy.
-    daily_regen_amount = models.PositiveIntegerField(
+    # #5664: daily regen is a share of the maximum, so it grows with level. Anima
+    # rituals, feeding, and blood stay the main way back.
+    daily_regen_percent = models.PositiveIntegerField(
         default=1,
-        help_text="Flat anima regenerated per daily tick (appetite holders never regen).",
+        validators=[MaxValueValidator(100)],
+        help_text=(
+            "Percent of maximum anima regained each day, rounded up. "
+            "Characters with an appetite regain none."
+        ),
     )
     daily_regen_blocking_property_key = models.SlugField(
         default="blocks_anima_regen",

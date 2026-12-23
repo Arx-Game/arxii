@@ -489,7 +489,7 @@ It also seeds 3 `ConsequencePool` rows (natural keys in `world/vitals/constants.
 | Pool name | Used by | Outcomes |
 |---|---|---|
 | `POOL_SURROUNDED_ENTRY` (`surrounded_entry`) | Entry roll | success/partial → `no_effect`; failure → `surrounded` |
-| `POOL_SURROUNDED_TERMINAL_ENEMY` (`surrounded_terminal_enemy`) | Terminal stage, non-PC isolating side | success → `recover`; partial → `stay_incapacitated`; failure → `die` (`character_loss=True`) |
+| `POOL_SURROUNDED_TERMINAL_ENEMY` (`surrounded_terminal_enemy`) | Terminal stage, non-PC isolating side | success → `recover`; partial → `stay_incapacitated`; failure → `die` (`character_loss=True`): a lethal hit of the stage's difficulty level, not death outright (#5664) |
 | `POOL_SURROUNDED_TERMINAL_PVP` (`surrounded_terminal_pvp`) | Terminal stage, PC isolating side | success → `recover`; partial → `stay_incapacitated`; **no `die` row at all** (ADR-0023 — structurally non-lethal, not filtered-at-resolution) |
 
 ### Entry roll (`world/battles/resolution.py::_maybe_apply_surrounded`)
@@ -539,8 +539,15 @@ same `place` (ADR-0023 — PvP stays non-lethal), else to `surrounded_terminal_e
 reachable). `resolve_surrounded_terminal` finds the character's `BattleParticipant`,
 routes the pool, computes `death_permitted = not has_death_deferred(character)`, and
 dispatches through the shared `_resolve_peril_via_pool` core (`world/vitals/services.py`
-— the same death-gated resolution used by Bleeding-Out and abandonment). On death, the
-participant's `status` is set to `INCAPACITATED`.
+— the same death-gated resolution used by Bleeding-Out and abandonment). A `die` result deals
+a lethal hit (`deal_lethal_hit`, #5664, ADR-5664): anima may block it, the death check follows
+what gets through, and a participant who lives stays Surrounded. The hit names a player's
+character standing against the participant as its cause. A participant who dies is set to
+`INCAPACITATED` by the next battle round, because the hit kills only when the bleeding out ends.
+
+A failed action's ordinary damage can also kill (`_resolve_failure`). It names a player's
+character standing against the participant at the same place as its cause, and then it cannot
+(ADR-0023).
 
 ### Rescue (`BattleActionKind.RESCUE`, `world/battles/resolution.py::_resolve_rescue_success`)
 

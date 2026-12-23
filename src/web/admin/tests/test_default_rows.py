@@ -67,7 +67,7 @@ from world.character_sheets.models import CharacterSheet
 from world.checks.constants import ModifierLane
 from world.checks.factories import CheckCategoryFactory, CheckTypeFactory, ConsequenceFactory
 from world.checks.models import CheckType, Consequence
-from world.checks.modifier_models import ModifierTaper
+from world.checks.modifier_models import ModifierLevelBaseline, ModifierTaper
 from world.classes.factories import PathFactory
 from world.classes.models import Path
 from world.combat.models import FleeConfig, OpponentTierTemplate, SurgeTuning
@@ -141,6 +141,7 @@ from world.magic.factories import (
     ResonanceChargeStepFactory,
     ResonanceFactory,
     RitualFactory,
+    SoulfrayConfigFactory,
     SubstanceFactory,
     TechniqueStyleFactory,
     TraditionFactory,
@@ -163,18 +164,21 @@ from world.magic.models import (
     KindlingConfig,
     KindlingSituation,
     LessonOutcomeAward,
+    LethalDamageAnimaAward,
     Resonance,
     ResonanceChargeStep,
     ResonanceCheckAward,
     Ritual,
     RitualComponentRequirement,
     SineatingOutcomeAward,
+    SoulfrayConfig,
     Substance,
     SubstanceRelation,
     TechniqueStyle,
     Tradition,
 )
 from world.magic.models.appetites import AppetiteUpkeep
+from world.magic.models.soulfray import AnimaRitualBudgetAward
 from world.magic.models.techniques import ConditionTargetKind
 from world.magic.services.drift_correction import SETTLING_RITE_SERVICE_PATH
 from world.magic.services.kindling_moments import kindle_situation
@@ -231,6 +235,8 @@ from world.stories.models import RiskCalibration
 from world.traits.factories import CheckOutcomeFactory, StatTraitFactory
 from world.traits.models import CheckOutcome, Trait, TraitCategory
 from world.vitals.models import VitalsConsequenceConfig
+from world.worship.constants import FavorAwardKind
+from world.worship.models import DevotionConfig, FavorOutcomeAward
 
 #: #5618's table: each clear moment with its resonance, strength and chance in percent.
 MOMENT_ROWS = {
@@ -260,7 +266,7 @@ PANEL = "admin_ops_required_content"
 #: dropped by accident shows here. The fills are the columns the scenario leaves blank, the
 #: links are the feelings on the conditions it holds, and the changed values are the colors
 #: and affinity numbers it leaves as the game made them.
-ROWS_MADE = 593
+ROWS_MADE = 598
 COLUMNS_FILLED = 11
 LINKS_ADDED = 10
 VALUES_CHANGED = 9
@@ -616,10 +622,57 @@ class TheListedValuesOfRowsTheGameMade(BeforeAnyPress):
         KindledStrengthTierFactory(rank=2, pull_levels=7)
         for rank in (1, 2):
             ResonanceChargeStepFactory(rank=rank)
+        # #5664's anima numbers as the game made them, one of each kind changed by staff.
+        for level, pool in ((1, 100), (2, 200), (6, 600), (11, 999)):
+            ModifierLevelBaseline.objects.create(
+                lane=ModifierLane.ANIMA_POOL, level=level, baseline=pool
+            )
+        tiers = {
+            name: CheckOutcomeFactory(name=name, success_level=level)
+            for name, level in (("Critical Success", 2), ("Success", 1), ("Partial Success", 0))
+        }
+        for name, budget in (("Critical Success", 10), ("Success", 6), ("Partial Success", 7)):
+            AnimaRitualBudgetAward.objects.create(outcome_tier=tiers[name], budget=budget)
+        SoulfrayConfigFactory(pk=1, ritual_severity_cost_per_point=1)
+        config = DevotionConfig.objects.get_or_create(pk=1)[0]
+        for name, amount in (("Success", 5), ("Partial Success", 3)):
+            FavorOutcomeAward.objects.create(
+                config=config,
+                kind=FavorAwardKind.CHOSEN_ANIMA,
+                outcome_tier=tiers[name],
+                amount=amount,
+            )
 
     def test_each_takes_the_new_value_unless_staff_chose_another(self) -> None:
         self.press(
-            "Factory leftovers", "Kindled strengths", "Charge steps", "Eternal youth", follow=True
+            "Factory leftovers",
+            "Kindled strengths",
+            "Charge steps",
+            "Eternal youth",
+            "Anima pools",
+            "Anima ritual percentages",
+            follow=True,
+        )
+
+        self.assertEqual(
+            list(
+                ModifierLevelBaseline.objects.filter(lane=ModifierLane.ANIMA_POOL)
+                .order_by("level")
+                .values_list("level", "baseline")
+            ),
+            [(1, 100), (2, 150), (6, 1000), (11, 999)],
+        )
+        self.assertEqual(
+            {row.outcome_tier.name: row.budget for row in AnimaRitualBudgetAward.objects.all()},
+            {"Critical Success": 100, "Success": 50, "Partial Success": 7},
+        )
+        self.assertEqual(SoulfrayConfig.objects.get().ritual_severity_cost_per_point, 8)
+        self.assertEqual(
+            {
+                row.outcome_tier.name: row.amount
+                for row in FavorOutcomeAward.objects.filter(kind=FavorAwardKind.CHOSEN_ANIMA)
+            },
+            {"Success": 40, "Partial Success": 25},
         )
 
         strain = ConditionTemplate.objects.get(name="Tether Strain")
@@ -1679,6 +1732,19 @@ class AfterThePress(AfterOnePress):
                 "Critical Success": 2,
                 "Spectacular Success": 3,
                 "Inhumanly Successful": 4,
+            },
+        )
+        self.assertEqual(
+            {
+                row.outcome_tier.name: (row.percent_blocked, row.anima_per_ten_blocked)
+                for row in LethalDamageAnimaAward.objects.all()
+            },
+            {
+                "Critical Success": (100, 2),
+                "Success": (100, 5),
+                "Partial Success": (100, 10),
+                "Failure": (50, 10),
+                "Critical Failure": (0, 0),
             },
         )
         self.assertEqual(

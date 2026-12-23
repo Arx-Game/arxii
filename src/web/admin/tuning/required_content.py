@@ -7277,6 +7277,18 @@ def _declarations() -> tuple[ContentDependency, ...]:
             probe=AnyRowProbe(label="TechniqueTierBudget"),
         ),
         ContentDependency(
+            key="lethal-damage-anima-awards",
+            label="What anima blocks of lethal damage",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/magic/services/anima_block.py",
+            consequence=(
+                "With no row, anima blocks no lethal damage: nobody rolls, and damage that "
+                "takes health below 0 goes straight to the death check."
+            ),
+            probe=AnyRowProbe(label="LethalDamageAnimaAward"),
+            admin_model="LethalDamageAnimaAward",
+        ),
+        ContentDependency(
             key="anima-config",
             label="Anima config singleton",
             tier=DependencyTier.TUNING,

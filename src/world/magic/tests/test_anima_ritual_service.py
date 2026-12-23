@@ -100,7 +100,7 @@ class CritNoSoulfrayTests(TestCase):
 
     def test_crit_no_soulfray_anima_goes_to_max(self) -> None:
         outcome = _outcome(2)
-        AnimaRitualBudgetAward.objects.create(outcome_tier=outcome, budget=10)
+        AnimaRitualBudgetAward.objects.create(outcome_tier=outcome, budget=100)
 
         result = _perform(self.sheet, self.ritual, outcome, self.scene)
 
@@ -136,11 +136,12 @@ class CritWithSoulfrayTests(TestCase):
 
     def test_crit_with_soulfray_severity_paid_down_anima_force_refilled(self) -> None:
         outcome = _outcome(2)
-        AnimaRitualBudgetAward.objects.create(outcome_tier=outcome, budget=10)
+        AnimaRitualBudgetAward.objects.create(outcome_tier=outcome, budget=100)
 
         result = _perform(self.sheet, self.ritual, outcome, self.scene)
 
-        # Crit budget=10, cost_per_point=2: can reduce 5 severity points, but only 2 exist
+        # Crit budget is 100 percent of 10, cost_per_point=2: could reduce 5 severity points,
+        # but only 2 exist
         # After 2 reductions: budget = 10 - 4 = 6 remaining
         # Crit always fills anima to max regardless
         self.anima.refresh_from_db()
@@ -173,7 +174,7 @@ class SuccessWithSoulfrayTests(TestCase):
 
     def test_success_with_soulfray_severity_reduced_partial_anima_refill(self) -> None:
         outcome = _outcome(1)
-        AnimaRitualBudgetAward.objects.create(outcome_tier=outcome, budget=6)
+        AnimaRitualBudgetAward.objects.create(outcome_tier=outcome, budget=60)
 
         result = _perform(self.sheet, self.ritual, outcome, self.scene)
 
@@ -215,7 +216,7 @@ class PartialWithHighSoulfrayTests(TestCase):
 
     def test_partial_high_soulfray_small_severity_reduction_leftover_anima(self) -> None:
         outcome = _outcome(0)
-        AnimaRitualBudgetAward.objects.create(outcome_tier=outcome, budget=3)
+        AnimaRitualBudgetAward.objects.create(outcome_tier=outcome, budget=30)
 
         result = _perform(self.sheet, self.ritual, outcome, self.scene)
 
@@ -252,7 +253,7 @@ class FailureNoSoulfrayTests(TestCase):
 
     def test_failure_no_soulfray_gives_no_anima(self) -> None:
         outcome = _outcome(-1)
-        AnimaRitualBudgetAward.objects.create(outcome_tier=outcome, budget=1)
+        AnimaRitualBudgetAward.objects.create(outcome_tier=outcome, budget=10)
 
         result = _perform(self.sheet, self.ritual, outcome, self.scene)
 
@@ -288,8 +289,8 @@ class ChosenPatronShareTests(TestCase):
 
     def test_a_good_ritual_shows_what_the_patron_added(self) -> None:
         outcome = _outcome(1)
-        AnimaRitualBudgetAward.objects.create(outcome_tier=outcome, budget=3)
-        self.award(outcome, 5)
+        AnimaRitualBudgetAward.objects.create(outcome_tier=outcome, budget=15)
+        self.award(outcome, 25)
 
         result = _perform(self.sheet, self.ritual, outcome, self.scene)
 
@@ -298,8 +299,8 @@ class ChosenPatronShareTests(TestCase):
 
     def test_a_failure_gets_nothing_from_the_patron_and_no_anima(self) -> None:
         outcome = _outcome(-1)
-        AnimaRitualBudgetAward.objects.create(outcome_tier=outcome, budget=2)
-        self.award(outcome, 5)
+        AnimaRitualBudgetAward.objects.create(outcome_tier=outcome, budget=10)
+        self.award(outcome, 25)
 
         result = _perform(self.sheet, self.ritual, outcome, self.scene)
 
@@ -325,7 +326,7 @@ class GateTests(TestCase):
 
     def test_second_ritual_same_scene_raises(self) -> None:
         outcome = _outcome(1)
-        AnimaRitualBudgetAward.objects.create(outcome_tier=outcome, budget=6)
+        AnimaRitualBudgetAward.objects.create(outcome_tier=outcome, budget=60)
         # First call succeeds
         _perform(self.sheet, self.ritual, outcome, self.scene)
         # Second call raises
@@ -352,7 +353,7 @@ class PerformanceRowTests(TestCase):
 
     def test_performance_row_persisted_with_accurate_fields(self) -> None:
         outcome = _outcome(1)
-        AnimaRitualBudgetAward.objects.create(outcome_tier=outcome, budget=6)
+        AnimaRitualBudgetAward.objects.create(outcome_tier=outcome, budget=60)
 
         result = _perform(self.sheet, self.ritual, outcome, self.scene)
 
@@ -394,7 +395,7 @@ class AnimaRitualBudgetGuardTests(TestCase):
         )
         SoulfrayConfigFactory(ritual_severity_cost_per_point=1)
         outcome = _outcome(1)  # success → budget=3
-        AnimaRitualBudgetAward.objects.create(outcome_tier=outcome, budget=3)
+        AnimaRitualBudgetAward.objects.create(outcome_tier=outcome, budget=30)
 
         result = _perform(self.sheet, self.ritual, outcome, self.scene)
 
@@ -420,7 +421,7 @@ class AnimaRitualBudgetGuardTests(TestCase):
         )
         SoulfrayConfigFactory(ritual_severity_cost_per_point=2)
         outcome = _outcome(1)  # success → budget=3
-        AnimaRitualBudgetAward.objects.create(outcome_tier=outcome, budget=3)
+        AnimaRitualBudgetAward.objects.create(outcome_tier=outcome, budget=30)
 
         result = _perform(self.sheet, self.ritual, outcome, self.scene)
 
@@ -438,7 +439,7 @@ class AnimaRitualBudgetGuardTests(TestCase):
         # No ConditionInstance created for this character
         SoulfrayConfigFactory(ritual_severity_cost_per_point=2)
         outcome = _outcome(1)  # success → budget=3
-        AnimaRitualBudgetAward.objects.create(outcome_tier=outcome, budget=3)
+        AnimaRitualBudgetAward.objects.create(outcome_tier=outcome, budget=30)
 
         result = _perform(self.sheet, self.ritual, outcome, self.scene)
 

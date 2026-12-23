@@ -120,8 +120,8 @@ def start_action_resolution(  # noqa: PLR0913
     returns COMPLETE.
 
     For GATED pipelines: processes gates in order, then main step. May pause
-    with awaiting_confirmation=True if a gate pool contains character_loss
-    consequences.
+    with awaiting_confirmation=True if a gate pool holds a consequence that
+    could kill the character (``killing_consequence_ids``).
 
     ``extra_modifiers`` is a roller-side point bonus applied to the main check
     (e.g. a chosen specialization). Gates are unaffected.
@@ -170,7 +170,9 @@ def start_action_resolution(  # noqa: PLR0913
         gates = list(template.gates.order_by("step_order"))
         for gate in gates:
             # Check for dangerous consequences before running
-            if gate.consequence_pool_id and _pool_has_character_loss(gate.consequence_pool):
+            if gate.consequence_pool_id and _pool_can_kill(
+                character, gate.consequence_pool, has_target=context.target is not None
+            ):
                 pending.awaiting_confirmation = True
                 return pending
 
@@ -535,10 +537,17 @@ def gate_consequences(template: ActionTemplate) -> list[WeightedConsequence]:
     ]
 
 
-def _pool_has_character_loss(pool: ConsequencePool) -> bool:
-    """Check if any effective consequence in the pool has character_loss=True."""
-    consequences = get_effective_consequences(pool)
-    return any(wc.character_loss for wc in consequences)
+def _pool_can_kill(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the roller, as the pipeline takes it
+    pool: ConsequencePool,
+    *,
+    has_target: bool,
+) -> bool:
+    """Whether any effective consequence in the pool could kill ``character``, as the card says."""
+    from world.checks.display import killing_consequence_ids  # noqa: PLC0415
+
+    rows = get_effective_consequences(pool)
+    return bool(killing_consequence_ids(character, rows, has_target=has_target))
 
 
 def _build_step_result(

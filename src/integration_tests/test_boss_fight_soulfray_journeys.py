@@ -157,6 +157,9 @@ class SoulfrayVariations(BossFightScenarioCase):
             target=self.caster(), condition__name=UNCONSCIOUS_CONDITION_NAME
         ).exists()
 
+    def health(self) -> int:
+        return CharacterVitals.objects.get(character_sheet=self.caster().sheet_data).health
+
     # -- the warning ------------------------------------------------------------
 
     def test_soulfray_warning_names_the_loss_risk(self) -> None:
@@ -223,9 +226,11 @@ class SoulfrayVariations(BossFightScenarioCase):
     def test_a_partial_death_check_draws_a_coma(self) -> None:
         """A partial result draws the coma row: she is alive and unconscious."""
         self.lethal_fight()
+        health = self.health()
 
         self.push_into_fatal_stage("Partial Success")
 
+        self.assertEqual(self.health(), health, "A Soulfray draw deals no lethal hit (#5664).")
         self.assertEqual(self.life_state(), CharacterLifeState.ALIVE)
         self.assertTrue(self.is_unconscious())
 
@@ -233,9 +238,11 @@ class SoulfrayVariations(BossFightScenarioCase):
         """Previously a kill row was a certain death. Now a passed death check leaves her
         alive and awake, because the failure pool has no row for a success."""
         self.lethal_fight()
+        health = self.health()
 
         self.push_into_fatal_stage("Success")
 
+        self.assertEqual(self.health(), health, "A Soulfray draw deals no lethal hit (#5664).")
         self.assertEqual(self.life_state(), CharacterLifeState.ALIVE)
         self.assertFalse(self.is_unconscious())
 

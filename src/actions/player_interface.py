@@ -454,7 +454,7 @@ def _dispatch_registry(
     if refusal is not None:
         return DispatchResult(backend=ActionBackend.REGISTRY, deferred=False, detail=refusal)
     result = action_obj.run(actor=character, **merged_kwargs)
-    _drive_scene_round_for_turn_cost(action_obj, ctx)
+    _drive_scene_round_for_turn_cost(action_obj, character, ctx)
     return DispatchResult(backend=ActionBackend.REGISTRY, deferred=False, detail=result)
 
 
@@ -603,7 +603,7 @@ def _dispatch_immediate_challenge(
     )
 
     # Post-dispatch tick: a CHALLENGE action costs a turn; advance the scene round if active.
-    _tick_scene_round_if_active(ctx)
+    _tick_scene_round_if_active(character, ctx)
 
     return DispatchResult(backend=ActionBackend.CHALLENGE, deferred=False, detail=resolution)
 
@@ -655,7 +655,7 @@ def _dispatch_world_interaction(
 
     # Post-dispatch tick: a WORLD_INTERACTION action costs a turn; advance the scene
     # round if active (mirrors _dispatch_immediate_challenge's tail).
-    _tick_scene_round_if_active(ctx)
+    _tick_scene_round_if_active(character, ctx)
 
     return DispatchResult(
         backend=ActionBackend.WORLD_INTERACTION,
@@ -796,7 +796,7 @@ def reachable_available_actions(
     return get_available_actions(character, location, with_cards=with_cards)
 
 
-def _tick_scene_round_if_active(ctx: RoundContext | None) -> None:
+def _tick_scene_round_if_active(character: ObjectDB, ctx: RoundContext | None) -> None:
     """Advance the scene round (tick DoTs) if *ctx* is a ``SceneRoundContext``.
 
     Called after an immediate CHALLENGE resolution. COMBAT cannot occur inside a scene round
@@ -808,10 +808,14 @@ def _tick_scene_round_if_active(ctx: RoundContext | None) -> None:
     if isinstance(ctx, SceneRoundContext):
         from world.scenes.round_services import advance_scene_round_for_action  # noqa: PLC0415
 
-        advance_scene_round_for_action(ctx.scene_round)
+        advance_scene_round_for_action(ctx.scene_round, acted_by=character.character_sheet)
 
 
-def _drive_scene_round_for_turn_cost(action_obj: Action, ctx: RoundContext | None) -> None:
+def _drive_scene_round_for_turn_cost(
+    action_obj: Action,
+    character: ObjectDB,
+    ctx: RoundContext | None,
+) -> None:
     """Drive an active scene round after a turn-costing REGISTRY action.
 
     No-op unless *action_obj* is turn-costing and a scene round is active. STRICT
@@ -823,7 +827,7 @@ def _drive_scene_round_for_turn_cost(action_obj: Action, ctx: RoundContext | Non
     if ctx.is_declaration_open:
         _maybe_resolve_scene_round(ctx)
     else:
-        _tick_scene_round_if_active(ctx)
+        _tick_scene_round_if_active(character, ctx)
 
 
 def _maybe_resolve_scene_round(ctx: RoundContext | None) -> None:

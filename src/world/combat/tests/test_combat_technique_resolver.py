@@ -1068,7 +1068,7 @@ class CombatTechniqueResolverPropertyDamageBonusTest(TestCase):
     def _profile_damage(self, resolver, opponent, profile):
         from world.combat.services.damage_level import ImpactRoll
 
-        gatherer = resolver.damage_gatherer(inputs=None)
+        gatherer = resolver.damage_gatherer(inputs=None, ledger=None)
         plan = resolver.plan_profile(
             profile,
             None,

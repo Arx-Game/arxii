@@ -8,6 +8,8 @@ left as it is.
 from __future__ import annotations
 
 from world.character_creation.models import Beginnings
+from world.checks.constants import ModifierLane
+from world.checks.modifier_models import ModifierLevelBaseline
 from world.conditions.constants import DurationType
 from world.conditions.models import ConditionCategory, ConditionStage, ConditionTemplate
 from world.magic.constants import (
@@ -16,10 +18,17 @@ from world.magic.constants import (
     AFFINITY_PRIMAL,
     SOULFRAY_SEED_TEMPLATE_NAME,
 )
-from world.magic.models import Affinity, KindledStrengthTier, Resonance, ResonanceChargeStep
+from world.magic.models import (
+    Affinity,
+    KindledStrengthTier,
+    Resonance,
+    ResonanceChargeStep,
+    SoulfrayConfig,
+)
+from world.magic.models.soulfray import AnimaRitualBudgetAward
 from world.mechanics.models import PropertyCategory
 from world.npc_services.models import TrainOfferDetails
-from world.seeds.default_rows.building import change_values
+from world.seeds.default_rows.building import CRITICAL, PARTIAL, SUCCESS, change_values
 from world.seeds.default_rows.condition_building import category
 from world.seeds.default_rows.facts import Facts
 from world.seeds.default_rows.named_rows import CONDITION_EFFECT, LEFTOVER_CONDITION_EFFECT
@@ -31,7 +40,10 @@ from world.seeds.default_rows.specs import (
     Relation,
     column_name,
 )
+from world.seeds.modifier_values import ANIMA_POOL_BY_LEVEL
 from world.species.models import Species
+from world.worship.constants import FavorAwardKind
+from world.worship.models import FavorOutcomeAward
 
 #: The color each resonance was made with, and the color it takes.
 _LEFTOVER_COLOR = "#8C8C8C"
@@ -293,6 +305,54 @@ def _factory_leftovers() -> list[DefaultSpec]:
     return specs
 
 
+def _anima_pools() -> list[DefaultSpec]:
+    """Each level still at 100 a level takes the steep table (#5664)."""
+    lane = ModifierLane.ANIMA_POOL
+    specs: list[DefaultSpec] = []
+    for level, pool in ANIMA_POOL_BY_LEVEL:
+        if pool != 100 * level:
+            specs += change_values(
+                "Anima pools",
+                ModifierLevelBaseline,
+                {"lane": lane, "level": level},
+                f"Anima pool level {level}",
+                {"baseline": (100 * level, pool)},
+            )
+    return specs
+
+
+def _anima_percentages() -> list[DefaultSpec]:
+    """The ritual's numbers, read as percentages of maximum anima (#5664). They are one group,
+    so one press covers them all. A value staff have already changed is skipped, and the others
+    still change."""
+    group = "Anima ritual percentages"
+    specs: list[DefaultSpec] = []
+    for tier, old, new in ((CRITICAL, 10, 100), (SUCCESS, 6, 50), (PARTIAL, 3, 25)):
+        specs += change_values(
+            group,
+            AnimaRitualBudgetAward,
+            {"outcome_tier__name": tier},
+            f"Ritual on {tier}",
+            {"budget": (old, new)},
+        )
+    specs += change_values(
+        group,
+        SoulfrayConfig,
+        {"pk": 1},
+        "Soulfray settings",
+        {"ritual_severity_cost_per_point": (1, 8)},
+    )
+    for tier, old, new in ((SUCCESS, 5, 40), (PARTIAL, 3, 25)):
+        specs += change_values(
+            group,
+            FavorOutcomeAward,
+            {"config__pk": 1, "kind": FavorAwardKind.CHOSEN_ANIMA, "outcome_tier__name": tier},
+            f"Chosen anima on {tier}",
+            {"amount": (old, new)},
+        )
+    return specs
+
+
 def corrections(facts: Facts) -> list[DefaultSpec]:
     """The listed changes, and the blanks of the charge steps that go with one of them."""
     return [
@@ -300,4 +360,6 @@ def corrections(facts: Facts) -> list[DefaultSpec]:
         *_charge_steps(),
         *_layered_species(),
         *_factory_leftovers(),
+        *_anima_pools(),
+        *_anima_percentages(),
     ]

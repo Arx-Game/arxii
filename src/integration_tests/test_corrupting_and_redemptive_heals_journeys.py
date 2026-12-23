@@ -48,6 +48,7 @@ from contextlib import contextmanager
 from decimal import Decimal
 from unittest.mock import patch
 
+from django.test import tag
 from evennia.objects.models import ObjectDB
 
 from actions.factories import ActionTemplateFactory
@@ -98,6 +99,7 @@ from world.magic.factories import (
 )
 from world.magic.models import Affinity, Technique, TechniqueTreatment
 from world.magic.models.techniques import ConditionTargetKind
+from world.mechanics.factories import CharacterEngagementFactory
 from world.roster.factories import RosterFactory
 from world.roster.models.choices import RosterType
 from world.scenes.constants import RoundStatus
@@ -124,6 +126,8 @@ EDGE_LINE = "Edge against an Abyssal wound"
 WOUND_DAMAGE = 5
 PATIENT_HEALTH = 10
 HEALED = 2
+DEEP_WOUND = 10_000
+EXTRA_INTENSITY = 16
 MERCY_BEFORE = 5
 
 
@@ -317,6 +321,35 @@ class ACelestialHealersEdgeFollowsTheWound(_AHealerAndHerPatients):
             abyssal["power_ledger"]["total"] - EDGE_AMOUNT,
         )
         self.assertEqual(steel["power_ledger"]["total"], primal["power_ledger"]["total"])
+
+
+class AHealersIntensityReachesHerHeal(_AHealerAndHerPatients):
+    """Serafine tends a deep wound with nobody fighting, first calm and then wound up."""
+
+    def deep_wound(self, name: str) -> ObjectDB:
+        """A patient whose wound is deeper than any heal here, so the heal's level decides."""
+        patient = self.wounded(name, source=None)
+        vitals = CharacterVitals.objects.get(character_sheet=patient.sheet_data)
+        vitals.max_health = vitals.base_max_health = DEEP_WOUND
+        vitals.save()
+        wound = Wound.objects.get(character_sheet=patient.sheet_data)
+        wound.damage_taken = DEEP_WOUND
+        wound.save()
+        return patient
+
+    @tag("regression")
+    def test_intensity_held_outside_a_fight_mends_more(self) -> None:
+        """Regression for #5671. Intensity she holds outside a fight, as Fury gives, strengthens
+        her cast, so the heal mends more. Before, it mended the same."""
+        calm, wound_up = self.deep_wound("Ilse"), self.deep_wound("Wren")
+        engagement = CharacterEngagementFactory(character=self.serafine.sheet_data)
+
+        self.cast(self.serafine, calm)
+        engagement.intensity_modifier = EXTRA_INTENSITY
+        engagement.save()
+        self.cast(self.serafine, wound_up)
+
+        self.assertGreater(self.mended_by_serafine(wound_up), self.mended_by_serafine(calm))
 
 
 class _ANudgeRidesTheHeal(_AHealerAndHerPatients):

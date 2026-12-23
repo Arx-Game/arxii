@@ -94,9 +94,10 @@ def is_attack_on_opponent(action: CombatRoundAction) -> bool:
     )
 
 
-def _intensity_points(participant: CombatParticipant) -> int:
-    """What her engagement intensity is worth on one roll: the points per point of intensity
-    times her intensity, never below 0 (``intensity_modifier`` on her COMBAT engagement for this
+def intensity_points(participant: CombatParticipant) -> int:
+    """What her engagement intensity is worth on one roll, and in a hit's damage or a heal
+    (``fight_intensity_level_terms``, #5671): the points per point of intensity times her
+    intensity, never below 0 (``intensity_modifier`` on her COMBAT engagement for this
     encounter, the one a miss raises, ``combat_engagement_of``).
 
     The rate is the maneuver effect catalog's "Intensity: to hit per point" (its base plus
@@ -131,16 +132,16 @@ def intensity_to_hit_contribution(
     """
     if not is_attack_on_opponent(action):
         return None
-    return _intensity_contribution(_intensity_points(participant))
+    return _intensity_contribution(intensity_points(participant))
 
 
 def intensity_defense_contribution(participant: CombatParticipant) -> ModifierContribution | None:
     """What her engagement intensity adds to a defense roll and to a toughness roll, or None.
 
     Fight intensity boosts defense as it boosts attacks (#5424, ruling 42), at the same rate
-    per point (``_intensity_points``). An NPC's defense never ramps.
+    per point (``intensity_points``). An NPC's defense never ramps.
     """
-    return _intensity_contribution(_intensity_points(participant))
+    return _intensity_contribution(intensity_points(participant))
 
 
 def _intensity_contribution(points: int) -> ModifierContribution | None:

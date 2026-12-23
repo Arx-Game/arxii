@@ -12,7 +12,9 @@ rolled against 5.6, whatever order the parts were authored in. Mitigation stays 
 that dealt nothing is left out of the Strike's parts line. Built: the damage level and impact roll
 (`world/combat/services/damage_level.py`), the player defense roll and toughness roll, the barrier
 pool, clashes on difficulty, combos across rounds, Soulfray death by a failed check, heals on the
-cast roll, and the anima cost multiplier. Migration `0108` first sets a default damage size (Large) on every damage row that had a
+cast roll, and the anima cost multiplier. Built since (#5671, ADR-5671): every source that makes a
+cast stronger raises its damage and healing level, fight intensity raises them too, and enemies
+who attack first out of a standoff ambush the party. Migration `0108` first sets a default damage size (Large) on every damage row that had a
 budget and no size, then the removal migration (`0109`) drops the damage budget columns on every damage profile, `DamageSuccessLevelMultiplier`,
 `PenetrationOutcomeFactor`, the strain commitment, the strain anima curve, the movement
 mitigation leak and the clash push and cap columns, and `0110` seeds the placeholder level tables

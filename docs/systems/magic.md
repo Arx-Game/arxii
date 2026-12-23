@@ -642,7 +642,7 @@ per-technique via the FK. Key surfaces:
 | `resolve_cast_check(character, technique)` | `services/magic_skills.py` | The one resolver every magic check calls (#4450, #5394): returns a `CastCheck(check_type, extra_traits)` or None. It reads the caster's current Path once. With a Path, `check_type` is the shared "Magic Check" and `extra_traits` holds the technique skill term first, when one resolves, then one term for each of the Path's stats in name order. With no Path, `check_type` is the technique's action template check and `extra_traits` holds the technique skill term. None when the caster has no Path and the technique has no template. `resolve_cast_check_for_path(technique, path)` is the same rule with the Path already read |
 | `get_character_anima_ritual(character)` | `services/anima.py` | Retrieves the character's personal SCENE_ACTION `Ritual` (their anima ritual): the one her roster entry knows, never her account's (#5280) |
 | `character_scene_action_rituals(character_id)` | `services/anima.py` | The SCENE_ACTION rituals a character knows through `CharacterRitualKnowledge` (#5280); the one query every anima-ritual reader filters |
-| `apply_anima_ritual_outcome(...)` | `services/anima.py` | Applies a rolled outcome of the anima ritual: Soulfray eased first, then anima by `AnimaRitualBudgetAward` tier, for a roll that `ritual_succeeded` (Partial Success and above); a Failure or Critical Failure recovers nothing. Reached by `resolve_ritual_request` (the partner ritual) through `apply_ritual_to_request`. The solo `perform_anima_ritual` is gone (#5280) |
+| `apply_anima_ritual_outcome(...)` | `services/anima.py` | Applies a rolled outcome of the anima ritual. The `AnimaRitualBudgetAward` row of the tier is a percent of maximum anima, rounded up (#5664; seeded 100, 50 and 25). It eases Soulfray first, at `SoulfrayConfig.ritual_severity_cost_per_point` (seeded 8) for each point of severity, and what is left restores anima. This is for a roll that `ritual_succeeded` (Partial Success and above); a Failure or Critical Failure recovers nothing. Reached by `resolve_ritual_request` (the partner ritual) through `apply_ritual_to_request`. The solo `perform_anima_ritual` is gone (#5280) |
 | `provision_player_anima_ritual(...)` | `services/anima.py` | Creates a player's SCENE_ACTION `Ritual`, its `RitualCheckConfig` (pointed at her per-character check type) and her `CharacterRitualKnowledge` row. [BUILT, NOT WIRED] since #5394: creation and staff Grant magic no longer call it, and the onboarding step that will (#5210) is not built. Tests and the anima ritual journeys call it to stand a ritual up |
 | `change_anima_check(config, *, stat=None, skill=None)` | `services/anima.py` | The edit of an anima ritual's statistic and skill (#5222). It changes the ritual's own roll and no magic check (#5394). Sets them on the config, then, when the config's check type belongs to a character (`owner_sheet` set), rebuilds it through `ensure_character_magic_check_type` and removes its old STAT and SKILL trait rows, so it keeps exactly one of each (new rows at weight 1.00, a kept row and the Arcana aspect untouched). A config on a shared, authored check type has only its columns updated. Raises `AnimaCheckChangeError` (carries `field`, `user_message`) for a Magic-category skill (`magic_category_skills()`, the lookup creation uses) or a trait that is not a STAT. Reached by `PATCH /api/magic/rituals/<id>/` through `RitualPatchSerializer`, which turns the error into a 400 on `check_config.skill_id` or `stat_id`; the endpoint no longer accepts `check_type_id` |
 | `ensure_technique_catalog_content()` | `seeds_cast.py` | Idempotent seed: curated catalog of consequence-pool flavors (children of the base pool) + matching ActionTemplates |
@@ -685,7 +685,7 @@ request resolved with no effect and no payment.
 
 *The ritual's check follows the edit (#5222).* The ritual rolls the character's own check type, never the config's `stat` and `skill` columns, so the edit goes through `change_anima_check` to make that check type name the new pair. The Anima Check is now only this: the stat and skill of the anima ritual's own roll. No magic check reads it (#5394). `validate_anima_check_picks` refuses a Magic-category skill because the ritual's roll adds the Magic skills staff mapped to `MagicActivity.ANIMA_RITUAL` as terms of its own.
 
-*No ritual at creation (#5394).* Character creation and the staff Grant magic form ask for no stat, skill or ritual name, and neither makes a ritual. The magic writer's `_anima` step creates the `CharacterAnima` row and the fatigue pool and recomputes maximum anima, and nothing else. A character creates her ritual after creation, free and once: from the NPC who teaches it when staff placed one she can learn from (#5603, "Learning the anima ritual from an NPC" below), otherwise from her own sheet's Magic tab (#5210). Until she does, every door into the ritual refuses her or shows nothing: `check_partner_ritual` refuses, the free setup answers 404 "You have no anima ritual to set up.", `ritual anima` answers that she does not know how to perform it, the persona menu hides the item, and the sheet's `anima_ritual` is null. She can still spend anima. Daily regen (`AnimaConfig.daily_regen_amount`; feeding, for a character with an appetite) is her only anima recovery, and her waiting resonance trickles are not harvested.
+*No ritual at creation (#5394).* Character creation and the staff Grant magic form ask for no stat, skill or ritual name, and neither makes a ritual. The magic writer's `_anima` step creates the `CharacterAnima` row and the fatigue pool and recomputes maximum anima, fills a new pool to its maximum (#5664), and does nothing else. A character creates her ritual after creation, free and once: from the NPC who teaches it when staff placed one she can learn from (#5603, "Learning the anima ritual from an NPC" below), otherwise from her own sheet's Magic tab (#5210). Until she does, every door into the ritual refuses her or shows nothing: `check_partner_ritual` refuses, the free setup answers 404 "You have no anima ritual to set up.", `ritual anima` answers that she does not know how to perform it, the persona menu hides the item, and the sheet's `anima_ritual` is null. She can still spend anima. Daily regen (`AnimaConfig.daily_regen_percent`; feeding, for a character with an appetite) is her only anima recovery, and her waiting resonance trickles are not harvested.
 
 *Two picks.* `RitualCheckConfig` carries `primal_resonance` (a Primal resonance: how the ritual feels to
 her) and `outward_resonance` (a Celestial or Abyssal one: the part of the award her partner decides by endorsing), each
@@ -2533,13 +2533,54 @@ decision and the `client_hosted` dispatch discovery.
 Rituals are the home of generalized magic — there is deliberately **no Gifted-gate in the
 ritual framework**; the price is the gate. Anima itself is a level-scaled economy: maximum
 = `AnimaConfig.level_zero_maximum` (10) at level 0, else the `anima_pool` lane's level baseline
-(100 × level as seeded; #5093 moved `maximum_per_level` into `ModifierLevelBaseline` rows)
+(`ModifierLevelBaseline` rows, #5093). Since #5664 the seeded pool climbs steeply and each new
+tier starts from a higher floor: 100, 150, 300, 400 and 500 at levels 1 to 5, 1,000 at level 6,
+5,000 at 11, 25,000 at 16 and 100,000 at 21 (`ANIMA_POOL_BY_LEVEL`, `world/seeds/modifier_values.py`)
 (recomputed on both level-write spines — `apply_class_level_advance` and
-`set_primary_class_level` — plus CG finalize, via `recompute_max_anima`). Regen is a flat
-`AnimaConfig.daily_regen_amount` (1)/day; appetite holders never regen naturally (their
+`set_primary_class_level` — plus CG finalize, via `recompute_max_anima`). Daily regen is
+`AnimaConfig.daily_regen_percent` (1) percent of the maximum, rounded up; the same tick first
+recalculates every maximum, so a staff edit of a level's row reaches everyone within a day (a
+character with no class level keeps the maximum on the row). Appetite holders never regen naturally (their
 delta is the `AppetiteUpkeep` drain — blood daily −1 floor ceil(10%), shade daily −1 floor
 0, essence 0). `deduct_anima` draws `glut` first (#2853's documented-but-inert rule, now
-real).
+real). Raising a maximum never fills it and lowering one lowers `current` to it. While Audere
+holds, a new level's maximum goes to `pre_audere_maximum`, which Audere restores when it ends. In
+an old-age dying window (`CharacterVitals.aging_death_ic_deadline` set; `anima_is_lost`) the
+maximum, `current` and `glut` are 0, and no recovery, feeding or Audere bonus gives any back.
+
+Anima is also what stands between a character and a killing blow: see "Anima against lethal
+damage" below.
+
+### Anima against lethal damage (#5664, ADR-5664) [BUILT & WIRED]
+
+Lethal damage is damage that would take health below 0. `world.vitals.health.take_damage` lowers
+health to 0 first and hands the rest to `block_lethal_damage(sheet, lethal_damage)`
+(`services/anima_block.py`), its only caller. The character rolls the magic check of their current
+Path (`get_magic_check_type` with the Path's stat and skill terms) against the difficulty of the
+death check. Nobody chooses to roll, and an unconscious character rolls too.
+
+- **The result decides how much is blocked and what it costs.** `LethalDamageAnimaAward`
+  (`models/soulfray.py`, one row per `CheckOutcome`, edited in admin) holds `percent_blocked` and
+  `anima_per_ten_blocked`. The seeded rows:
+
+  | Result | Blocks | Anima per 10 blocked |
+  |---|---|---|
+  | Critical Success | 100% | 2 |
+  | Success | 100% | 5 |
+  | Partial Success | 100% | 10 |
+  | Failure | 50% | 10 |
+  | Critical Failure | nothing | nothing |
+
+- **Never more than they have.** A character who cannot pay for the whole amount spends all the
+  anima they hold (`glut` counts and goes first) and blocks as much as that buys.
+- **What gets through** takes health below 0 and leads to the death check. When nothing gets
+  through there is no death check. Injury and knockout read the whole blow either way.
+- **No roll** with no anima, for harm another player's character caused (it can never kill a
+  player's character, so it takes no anima), for an enemy without a sheet, for harm that stops
+  above 0 (`lethal=False`, chronic damage), or while no award row exists. The Required content
+  dashboard lists the missing rows, and the default rows button adds them.
+- **Nothing else happens on the roll.** It cannot cause Soulfray, a mishap or a death.
+- The character alone reads the roll and "Your anima blocks 8 damage. Cost: 4 anima."
 
 - **`Ritual.anima_requirement`** (0 = folk rite) is powered by a pool of
   `RitualAnimaContribution` rows (`models/ritual_pool.py` — audit rows that outlive their
@@ -2885,7 +2926,7 @@ The decision record is `docs/adr/adr-5347-a-a-burn-may-name-several-resonances-a
 - **Strain units.** Reached points become strain units at the burned resonance's `Affinity.burn_value` (default
   1.00), summed over the parts. In `use_technique` they are the cast's burn power as they stand (`_burn_power`,
   no curve: `strain_to_intensity` and the player's extra-anima commitment were removed, #5424), and they reach
-  damage once as a level term (`burn_part_level_terms`, units over the holder's level width). Only the burn is
+  damage and healing once, through the cast's power ledger (`burn_level_points`, #5671). Only the burn is
   rolled.
 - **Hasty fall.** A caster whose acting aura (`acting_aura`) is dominantly Abyssal who burns resonance of any
   other affinity falls hastily on that part: the points are first converted at the Fall pair rate
@@ -2905,8 +2946,8 @@ The decision record is `docs/adr/adr-5347-a-a-burn-may-name-several-resonances-a
   removed, ADR-4751). The caster's share of the ordinary tick grows with her Abyssal share (see "The corruption
   part of a cast" below).
 - **No engagement share.** The share of a burn's power that used to feed `CharacterEngagement.intensity_modifier`
-  (`_share_strain_with_engagement`) was removed with the strain curve (#5424): a burn reaches damage only as its
-  level terms. The `StrainConfig.engagement_share_percent` column stays until the columns are dropped.
+  (`_share_strain_with_engagement`) was removed with the strain curve (#5424): a burn reaches damage only as
+  points of the cast's level (`burn_level_points`). The `StrainConfig.engagement_share_percent` column stays until the columns are dropped.
 - **One burn per declared action, resolved once at resolution (#5347).** Declaration only records what she asked
   (`commit_combat_pull` -> `_resolve_combat_burn` -> `burn.declared_burn`: `PullBurnPart` rows on
   `CombatPull.burn_parts` with `requested` and nothing reached; `burned_for` stays on `CombatPull` = `PullBurnAction`
@@ -5944,7 +5985,8 @@ patients' hardest wound difficulty, their smallest bond bonus and the Magical tr
 into that roll as modifiers before it is made (in combat the wound difficulty is the roll's
 `unopposed_difficulty` when no opponent is targeted). `heal_amount` (`services/healing.py`) then
 reads the heal's level (the caster's own level on the check, plus every `LevelTarget.HEALING`
-term, plus `impact_share` of the roll's grade) and takes the amount from `healing_range(level)`
+term, among them each line of the cast's power ledger (ADR-5671), plus `impact_share` of the
+roll's grade) and takes the amount from `healing_range(level)`
 at `roll_fraction` of the way up, with no new random roll. `perform_treatment(cast_roll=)`
 passes that amount to `mend_wound`, so the technique's `mend_cap_fraction` and the wound's
 running total still bound it. `mend_intensity_multiplier` is not read in cast mode. The scene
@@ -6182,7 +6224,7 @@ grammar is what #2206 made actually reach validation/persistence in combat.
 | `move_position(*, payload)` | direct handler | Move bearer's `ObjectDB` to a target `Position` |
 | `create_obstacle(*, payload)` | direct handler | Create a blocking `Obstacle` at a target `Position` |
 | `absorb_pool(*, payload)` | reactive handler (prio 10) | Drain `absorb_remaining` buffer; sets `payload.amount=0` when fully absorbed; overflow lands |
-| `reflect_damage(*, payload)` | reactive handler (prio 20) | Pay `reactive_anima_cost`; resolve attacker from `payload.source.ref`; bounce via `bypass_pre_apply`; set `payload.amount=0` |
+| `reflect_damage(*, payload)` | reactive handler (prio 20) | Pay `reactive_anima_cost`; resolve attacker from `payload.source.ref`; bounce via `bypass_pre_apply`; set `payload.amount=0`. A bounced hit on a character has the consequences of any blow and names who reflected it (#5664) |
 | `blink_dodge(*, payload)` | reactive handler (prio 30) | Steps aside while `DODGE_ROLL_ACTIVE`; else pay `reactive_anima_cost`, land on the dodge plan if any, set `payload.amount=0` |
 | `strike_back(*, payload, instance)` | direct read at the damage seam (#4584) | Not a flow handler: `_answer_with_strike_backs` in `_emit_post_damage_events` calls it for each instance `retaliating_instances` finds on a PC bearer, right after `DAMAGE_APPLIED`. Pay `reactive_anima_cost`; deal `retaliation_damage` to the `CombatOpponent` that struck (typed, counted as the payer's threat); lay `retaliation_condition` with the ward's source as its source. Never strikes a PC |
 | `summon_ally(*, payload)` | direct handler | Create a `CombatOpponent` with `allegiance=ALLY`, `summoned_by=caster` |

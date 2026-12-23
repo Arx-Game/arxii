@@ -87,6 +87,8 @@ class ParticipantDamageResult:
     damage_dealt: int
     health_after: int
     knockout_eligible: bool
+    # Health is at or below 0 and some of this hit got past the character's anima (#5664).
+    # A caller that rolls the consequences passes ``spare_death=not death_eligible``.
     death_eligible: bool
     permanent_wound_eligible: bool
     damage_interaction: DamageInteractionResult | None = (

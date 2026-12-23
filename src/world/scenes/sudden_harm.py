@@ -80,6 +80,7 @@ def arm_or_apply_sudden_harm(
     damage_type: DamageType | None,
     *,
     source_description: str = "",
+    source_character: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM
 ) -> None:
     """Apply sudden out-of-combat harm now, or hold it for one reactive Interpose beat.
 
@@ -89,13 +90,16 @@ def arm_or_apply_sudden_harm(
     is held in a PendingSuddenHarm row, an Interpose ChallengeInstance is bound to the
     target, and a DANGER round is bootstrapped (or ridden, if one is already active) —
     resolve_pending_interpose_harm resolves it at that round's resolution.
+
+    ``source_character`` is who caused the harm; who may kill whom reads it (ADR-0023).
+    Held harm keeps it as the character's sheet, so a cause with no sheet lands unnamed.
     """
     from world.mechanics.effect_handlers import apply_resolved_damage  # noqa: PLC0415
     from world.scenes.models import get_scene_round_defaults_config  # noqa: PLC0415
     from world.scenes.round_services import ensure_round_for_acute_condition  # noqa: PLC0415
 
     def _resolve_immediately() -> None:
-        apply_resolved_damage(target, amount, damage_type)
+        apply_resolved_damage(target, amount, damage_type, source_character=source_character)
 
     config = get_scene_round_defaults_config()
     if amount < config.sudden_harm_interpose_threshold or not _potential_interposer_present(target):
@@ -123,6 +127,7 @@ def arm_or_apply_sudden_harm(
         amount=amount,
         damage_type=damage_type,
         source_description=source_description,
+        source_sheet=source_character.character_sheet if source_character is not None else None,
     )
 
 
@@ -157,7 +162,7 @@ def resolve_pending_interpose_harm(scene_round: SceneRound) -> None:
 
     pending_qs = PendingSuddenHarm.objects.filter(
         scene_round=scene_round, target_sheet__character_id__in=active_char_ids
-    ).select_related("target_sheet__character", "damage_type")
+    ).select_related("target_sheet__character", "source_sheet__character", "damage_type")
 
     for pending in pending_qs:
         target_character = pending.target_sheet.character
@@ -186,7 +191,14 @@ def resolve_pending_interpose_harm(scene_round: SceneRound) -> None:
                 amount = pre_payload.amount
 
         if amount > 0:
-            apply_resolved_damage(target_character, amount, pending.damage_type)
+            apply_resolved_damage(
+                target_character,
+                amount,
+                pending.damage_type,
+                source_character=(
+                    pending.source_sheet.character if pending.source_sheet is not None else None
+                ),
+            )
 
         # Scoped to the Interpose template so an unrelated active ChallengeInstance
         # bound to the same target (e.g. a Succor cover challenge) is left untouched.

@@ -450,7 +450,7 @@ being.
 - `FavorOutcomeAward` — `config` FK, `kind` (`FavorAwardKind`: INVOCATION = check points
   added to the check; CLOSING = base favor a pledge's closing rite pays, read from slice 2;
   SACRIFICE (#4500); and, #4349, OFFICIANT = base favor an officiant earns at ceremony finish,
-  CHOSEN_ANIMA = anima a Chosen's patron adds to their anima ritual, INTERVENTION_SPEND,
+  CHOSEN_ANIMA = percent of maximum anima a Chosen's patron adds to their anima ritual (#5664), INTERVENTION_SPEND,
   INTERVENTION_DEBT and INTERVENTION_WAIT_HOURS = the cost of a divine intervention),
   `outcome_tier` FK `CheckOutcome`, `amount`; unique per (config, kind, tier). Not an
   `OutcomeTierAward` (its one-to-one allows one row per tier). A missing INVOCATION row is

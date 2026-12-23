@@ -78,7 +78,7 @@ Rules for code in this area:
 - The ritual's stat and skill (the **Anima Check**) are the ritual's own roll. No magic check
   reads them. Do not route a technique's roll through `RitualCheckConfig`.
 - Her anima pool exists without a ritual, so `deduct_anima` works. Daily regen
-  (`AnimaConfig.daily_regen_amount`; feeding, for a character with an appetite) is her only
+  (`AnimaConfig.daily_regen_percent`; feeding, for a character with an appetite) is her only
   anima recovery until she has a ritual, and her waiting resonance trickles (`TrickleAccrual`)
   are not harvested.
 
@@ -90,11 +90,11 @@ Rules for code in this area:
   edit permission (`IsRitualAuthorOrStaff`: a player acting as the character who knows it, `known_ritual_ids_for_persona`; the Rituals list
   shows the selected character's anima ritual only) read the same row. `author_account` only records who created it (the content export skips such rows).
 
-**Anima/severity budget per outcome tier (#1207):** `anima._budget_for_outcome` reads
+**Anima/severity budget per outcome tier (#1207):** `anima._budget_percent_for_outcome` reads
 `AnimaRitualBudgetAward` (`world/magic/models/soulfray.py`) — a per-`CheckOutcome`-tier
-authored row — instead of the old `SoulfrayConfig.ritual_budget_critical_success/_success/
+authored row whose `budget` is a percent of the character's maximum anima — instead of the old `SoulfrayConfig.ritual_budget_critical_success/_success/
 _partial/_failure` fields. Every success tier (Partial Success and above) must have a row; a
-missing one raises rather than silently granting 0 anima. A failed roll recovers nothing (#5280), so
+missing one raises rather than silently granting 0 percent. A failed roll recovers nothing (#5280), so
 the Failure and Critical Failure rows are never read.
 
 ### Standalone Casting and the magic check (#1306, #5394)

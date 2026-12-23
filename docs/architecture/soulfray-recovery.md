@@ -276,6 +276,10 @@ Existing fields remain unchanged in Scope 6. New fields:
 > outcome_tier=outcome).budget` (generalizes the shared `world.checks.models
 > .OutcomeTierAward` pattern). `ritual_severity_cost_per_point` is unaffected and
 > remains a `SoulfrayConfig` field.
+>
+> **Changed (#5664, ADR-5664):** a budget is a percent of the character's maximum anima, rounded
+> up (seeded 100, 50 and 25 for a critical success, a success and a partial success).
+> `ritual_severity_cost_per_point` is seeded 8.
 
 ```python
 ritual_budget_critical_success = models.PositiveIntegerField()
@@ -529,19 +533,19 @@ Lives in `magic/services/anima.py`. Scheduler entry point.
 **Behaviour:**
 1. Fetch `config = AnimaConfig.get_singleton()`.
 2. Resolve the blocking-property Property once: `blocker = Property.objects.get(key=config.daily_regen_blocking_property_key)`.
-3. Query `CharacterAnima.objects.filter(current_anima__lt=models.F("maximum")).select_related("character_sheet__character")`.
-4. **Bulk pre-fetch** the two skip sets in two queries before the loop (avoids N+1):
+3. Query every `CharacterAnima` row and recalculate its maximum from the character's level, in memory (#5664). A character with no class level keeps the maximum on the row, and one in an old-age dying window has 0. A staff edit of a level's row therefore reaches everyone within a day.
+4. **Bulk pre-fetch** the levels, the dying characters and the two skip sets before the loop (avoids N+1):
    - `engaged_ids = set(CharacterEngagement.objects.values_list("character_id", flat=True))`
    - `blocked_ids = set(ConditionInstance.objects.filter(resolved_at__isnull=True, current_stage__properties=blocker).values_list("target_id", flat=True).distinct())`
-5. For each row:
+5. For each row below its maximum:
    - If `row.character_sheet.character_id in engaged_ids`, increment "engagement_blocked" counter, skip.
    - If `row.character_sheet.character_id in blocked_ids`, increment "condition_blocked" counter, skip.
    - Appetite holders (vampires/dhampir/shades, #2853) are skipped — their delta comes from
      `AppetiteUpkeep` drains, never natural regen.
-   - Apply the flat trickle (#3001, ADR-0205): `row.current = min(row.current +
-     config.daily_regen_amount, row.maximum)` (default 1/day — deliberately painful at
-     level-scaled pool sizes; anima rituals, feeding, and blood sacrifice are the real
-     recovery economy); save.
+   - Restore a share of the maximum (#5664): `regained = ceil(row.maximum *
+     config.daily_regen_percent / 100)` (default 1 percent), then `row.current =
+     min(row.current + regained, row.maximum)`; one bulk write after the loop. Anima
+     rituals, feeding, and blood sacrifice are the main way back.
 6. Return `AnimaRegenTickSummary(examined, regenerated, engagement_blocked, condition_blocked)`.
 
 ### 5.6 Stage-entry aftermath hook
@@ -792,7 +796,7 @@ Tuning target:
 - `ritual_budget_success`: ~60% of crit budget.
 - `ritual_budget_partial`: ~30%.
 - `ritual_budget_failure`: ~10% (validator enforces ≥ 1). Superseded (#5280): a failed roll recovers nothing, so the Failure tier's row is never read.
-- `ritual_severity_cost_per_point`: 1.
+- `ritual_severity_cost_per_point`: 1. Seeded 8 since #5664, when the budgets became percentages of maximum anima.
 
 On a crit, the budget effectively governs only severity reduction — anima always tops up regardless of leftover. This is a deliberate feel choice; tuning should assume crit = "full recovery of whatever severity the budget can pay down + full anima".
 
@@ -800,7 +804,7 @@ Exact numbers set during implementation against the stage-threshold tuning.
 
 ### 8.8 `AnimaConfig`
 
-- `daily_regen_percent`: 5.
+- `daily_regen_percent`: 1 (5 in the first design; a flat amount from #3001 until #5664).
 - `daily_regen_blocking_property_key`: `blocks_anima_regen`.
 - Singleton by convention — `AnimaConfig.get_singleton()` fetches or creates `pk=1`, matching the `SoulfrayConfig` pattern.
 

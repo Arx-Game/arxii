@@ -8,9 +8,10 @@
  * - @/combat/CombatTurnPanel (stub — isolates layout smoke tests)
  * - @/combat/components/CombatTacticalMap (stub)
  * - @/combat/modals/DeepLinkModalHost (stub — has its own dedicated test)
+ * - fetchEncounter and getCharacterAnima (the queries themselves are real)
  */
 
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
@@ -36,9 +37,22 @@ vi.mock('@/store/hooks', () => ({
   useAccount: vi.fn().mockReturnValue({ id: 1, username: 'player1' }),
 }));
 
-// Stub CombatTurnPanel — exposes encounterId so we can assert it
-vi.mock('@/combat/CombatTurnPanel', () => ({
-  CombatTurnPanel: ({
+vi.mock('@/combat/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/combat/api')>()),
+  fetchEncounter: vi.fn(),
+}));
+
+vi.mock('@/magic/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/magic/api')>()),
+  getCharacterAnima: vi.fn(),
+}));
+
+// Stub CombatTurnPanel — exposes encounterId so we can assert it, and stands in for
+// the anima bar by reading the same query.
+vi.mock('@/combat/CombatTurnPanel', async () => {
+  const { useCharacterAnima } =
+    await vi.importActual<typeof import('@/magic/queries')>('@/magic/queries');
+  function CombatTurnPanel({
     encounterId,
     characterId,
     characterSheetId,
@@ -46,17 +60,21 @@ vi.mock('@/combat/CombatTurnPanel', () => ({
     encounterId: number;
     characterId: number;
     characterSheetId: number;
-  }) => (
-    <div
-      data-testid="combat-turn-panel-stub"
-      data-encounter-id={encounterId}
-      data-character-id={characterId}
-      data-character-sheet-id={characterSheetId}
-    >
-      CombatTurnPanel [{encounterId}]
-    </div>
-  ),
-}));
+  }) {
+    const { data: anima } = useCharacterAnima(characterId);
+    return (
+      <div
+        data-testid="combat-turn-panel-stub"
+        data-encounter-id={encounterId}
+        data-character-id={characterId}
+        data-character-sheet-id={characterSheetId}
+      >
+        CombatTurnPanel [{encounterId}]<span data-testid="anima-stub">{anima?.current}</span>
+      </div>
+    );
+  }
+  return { CombatTurnPanel };
+});
 
 // Stub DeepLinkModalHost — has its own dedicated test; here it would otherwise
 // pull in useAppDispatch/useAppSelector against the deepLinkModal slice.
@@ -87,6 +105,10 @@ vi.mock('@/combat/components/CombatGMTab', () => ({
   ),
 }));
 
+import * as combatApi from '@/combat/api';
+import * as magicApi from '@/magic/api';
+import { combatKeys } from '@/combat/queries';
+import type { EncounterDetail } from '@/combat/types';
 import { CombatRail } from '../CombatRail';
 import { CombatPickProvider } from '@/combat/CombatPickContext';
 
@@ -103,8 +125,14 @@ function createWrapper() {
   };
 }
 
+const fetchEncounter = vi.mocked(combatApi.fetchEncounter);
+const fetchAnima = vi.mocked(magicApi.getCharacterAnima);
+
 beforeEach(() => {
   vi.clearAllMocks();
+  // Never answers, unless a test says otherwise.
+  fetchEncounter.mockReset().mockReturnValue(new Promise(() => {}));
+  fetchAnima.mockReset().mockResolvedValue(null);
 });
 
 describe('CombatRail — smoke render', () => {
@@ -174,5 +202,80 @@ describe('CombatRail - GM tab (#3557)', () => {
     expect(tab).toHaveAttribute('data-scene-id', '1');
     expect(tab).toHaveAttribute('data-encounter-id', '7');
     expect(tab).toHaveAttribute('data-viewer-can-gm', 'true');
+  });
+});
+
+describe('CombatRail: the anima bar follows the round (#5664)', () => {
+  function anima(current: number) {
+    return { current, maximum: 10 } as Awaited<ReturnType<typeof magicApi.getCharacterAnima>>;
+  }
+
+  function encounterAt(round: number, status: string) {
+    return { id: 7, round_number: round, status } as EncounterDetail;
+  }
+
+  /** A client that keeps queries after their readers unmount, as the app's does. */
+  function renderRail() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <CombatPickProvider encounterId={7}>
+          <CombatRail sceneId={1} encounterId={7} viewerCanGm />
+        </CombatPickProvider>
+      </QueryClientProvider>
+    );
+    /** What a poll brings back. */
+    const poll = (round: number, status: string) =>
+      act(async () => {
+        client.setQueryData(combatKeys.encounter(7), encounterAt(round, status));
+        // React Query tells its readers on the next macrotask.
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    return { poll };
+  }
+
+  it('does not fetch anima again when the encounter first loads', async () => {
+    fetchAnima.mockResolvedValue(anima(9));
+    const { poll } = renderRail();
+    expect(await screen.findByText('9')).toBeInTheDocument();
+
+    await poll(1, 'declaring');
+    expect(fetchAnima).toHaveBeenCalledTimes(1);
+  });
+
+  it('fetches anima again when the round or status changes, and not otherwise', async () => {
+    fetchAnima.mockResolvedValue(anima(9));
+    const { poll } = renderRail();
+    expect(await screen.findByText('9')).toBeInTheDocument();
+    await poll(1, 'declaring');
+    await poll(1, 'declaring');
+    expect(fetchAnima).toHaveBeenCalledTimes(1);
+
+    fetchAnima.mockResolvedValue(anima(5));
+    await poll(2, 'declaring');
+    expect(await screen.findByText('5')).toBeInTheDocument();
+    expect(fetchAnima).toHaveBeenCalledTimes(2);
+    expect(fetchAnima).toHaveBeenLastCalledWith(10);
+
+    fetchAnima.mockResolvedValue(anima(3));
+    await poll(2, 'between_rounds');
+    expect(await screen.findByText('3')).toBeInTheDocument();
+    expect(fetchAnima).toHaveBeenCalledTimes(3);
+  });
+
+  it('fetches anima again for a round that resolved while the GM tab was open', async () => {
+    const user = userEvent.setup();
+    fetchAnima.mockResolvedValue(anima(9));
+    const { poll } = renderRail();
+    expect(await screen.findByText('9')).toBeInTheDocument();
+    await poll(1, 'declaring');
+
+    await user.click(screen.getByTestId('rail-tab-gm'));
+    fetchAnima.mockResolvedValue(anima(5));
+    await poll(2, 'declaring');
+    await user.click(screen.getByTestId('rail-tab-turn'));
+
+    expect(await screen.findByText('5')).toBeInTheDocument();
+    expect(fetchAnima).toHaveBeenCalledTimes(2);
   });
 });

@@ -294,6 +294,7 @@ def land_npc_blow(  # noqa: PLR0913 - one blow and every roll that answers it
             amount,
             damage_type=entry.damage_type,
             source=opponent,
+            source_character=opponent.objectdb,
             on_hit_pool=entry.on_hit_consequence_pool,
             delivery=entry.delivery,
             is_area=is_area,

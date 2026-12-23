@@ -63,7 +63,7 @@ A position that breaks line of sight (`screens_ranged`). A missile or room-wide 
 _Avoid_: concealed, hidden (concealment is a casting term), blind
 
 **Grounding** (#4608):
-Knocking a flier out of the air (`REMOVE_FLIGHT`, `ground_flier`). It is a fall through the plummet rules, not the soft landing `leave_aerial` gives: a character gets the catch window and lands at the end-of-round tick; a combat opponent lands at once with the fall damage on its health. The fall has no source, so it never kills.
+Knocking a flier out of the air (`REMOVE_FLIGHT`, `ground_flier`). It is a fall through the plummet rules, not the soft landing `leave_aerial` gives: a character gets the catch window and lands at the end-of-round tick; a combat opponent lands at once with the fall damage on its health. A character's fall names whoever knocked them down and can kill (#5664), except when the player is not connected or took no action that round.
 _Avoid_: landing, knockdown
 
 **Place area** (#4670, slice 1 of #4651):

@@ -216,5 +216,5 @@ def damage_dealt_by(resolver: CombatTechniqueResolver, outcome: str = "Success")
         attack = resolver._roll_against(inputs, target) if target is not None else None
         attacks = resolver._attack_rolls(inputs, attack, targets) if attack is not None else {}
         return resolver._apply_damage(
-            attacks=attacks, targets=targets, inputs=inputs, check_result=attack
+            attacks=attacks, targets=targets, inputs=inputs, ledger=None, check_result=attack
         )

@@ -417,11 +417,23 @@ class WoundTriggers(_ControlLossCase):
             patch("world.checks.services.perform_check", wraps=perform_check) as rolled,
             force_check_outcome(self.failure),
         ):
-            self.hit(100)
+            # Lethal damage takes health below 0 (#5664): a blow to exactly 0 does not kill.
+            self.hit(101)
 
         self.assertEqual(rolled.call_count, 0)
         self.assertIsNone(_berserk_of(self.garrick))
         self.assertToldNothingOfControl(self.garrick, witness)
+
+    def test_a_blow_that_stops_at_zero_health_still_rolls(self) -> None:
+        """A blow that lands exactly on 0 does not kill (#5664), so it rolls as any wound."""
+        self.connect_telnet(self.garrick)
+        self.watch(self.garrick)
+
+        with force_check_outcome(self.failure):
+            self.hit(100)
+
+        self.assertIsNotNone(_berserk_of(self.garrick))
+        self.assertTold(self.garrick, "You lose control: Berserk, severity 3, for 3 rounds.")
 
     def test_a_hit_into_the_knockout_band_still_rolls(self) -> None:
         """Ruling 21: 60 to 15 is in the knockout band, but Garrick can still act."""

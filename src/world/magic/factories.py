@@ -1595,7 +1595,7 @@ class SoulfrayConfigFactory(factory.django.DjangoModelFactory):
     deficit_scale = 5
     resilience_check_type = factory.SubFactory("world.checks.factories.CheckTypeFactory")
     base_check_difficulty_level = 1
-    ritual_severity_cost_per_point = 1
+    ritual_severity_cost_per_point = 8
     social_safety_bonus = 10
     # The template made under the seed name by SoulfrayTemplateFactory or
     # SoulfrayContentFactory, whichever ran first; None when neither has.
@@ -2343,7 +2343,7 @@ class AnimaConfigFactory(factory.django.DjangoModelFactory):
         django_get_or_create = ("id",)
 
     id = 1
-    daily_regen_amount = 1
+    daily_regen_percent = 1
     daily_regen_blocking_property_key = "blocks_anima_regen"
 
 
@@ -5474,6 +5474,17 @@ class ResonanceCheckAwardFactory(factory.django.DjangoModelFactory):
     outcome_tier = factory.SubFactory("world.traits.factories.CheckOutcomeFactory")
     gain_bonus_percent = 0
     spend_worth_percent = 100
+
+
+class LethalDamageAnimaAwardFactory(factory.django.DjangoModelFactory):
+    """What anima blocks of lethal damage at one roll result (#5664)."""
+
+    class Meta:
+        model = "arxii.LethalDamageAnimaAward"
+
+    outcome_tier = factory.SubFactory("world.traits.factories.CheckOutcomeFactory")
+    percent_blocked = 50
+    anima_per_ten_blocked = 1
 
 
 class LessonOutcomeAwardFactory(factory.django.DjangoModelFactory):

@@ -213,8 +213,8 @@ column).
 `Situation.COMBAT_OPENED_FROM_PARLEY` — holds for the entire lifetime of a `CombatEncounter`
 whose `opened_from_parley` flag is True, stamped by `world.combat.cast_seed
 .seed_or_feed_encounter_from_cast` only when it CREATES (never feeds) an encounter from a
-hostile cast landing inside an active, non-Battle-backed Scene — "this fight started as a
-conversation that turned hostile." v1 approximation: the flag never clears once set, even long
+hostile cast landing inside an active, non-Battle-backed Scene, and by a standoff that either
+side breaks (#4808, #5671) — "this fight started as a conversation that turned hostile." v1 approximation: the flag never clears once set, even long
 after the fight's opening moment has passed. (#2536 slice 3, Task 4.)
 _Avoid_: ambush (a related but narrower/stricter situation — see Ambush Underway below; the two
 are not synonyms, `opened_from_parley` alone is one of two OR'd triggers for it).
@@ -224,7 +224,9 @@ are not synonyms, `opened_from_parley` alone is one of two OR'd triggers for it)
 surprise: either `opened_from_parley` is True, or a round-1 `CombatRoundAction` with
 `from_entrance=True` exists (a dramatic technique-entrance opener, #2183). False from round 2
 on regardless of how the fight opened — a documented v1 approximation trading precision for
-zero new polling machinery. (#2536 slice 3, Task 4.)
+zero new polling machinery. (#2536 slice 3, Task 4.) Enemies who attack first out of a standoff
+ambush the party, as the party ambushes them by striking first (maintainer ruling 2026-12-23,
+#5671); the perk's Origin Side says whose ambush it answers.
 _Avoid_: surprise round, first strike (neither is this codebase's vocabulary for the mechanic).
 
 **Ally Intercepted for Me**:

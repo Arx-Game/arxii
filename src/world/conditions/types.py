@@ -302,6 +302,8 @@ class RoundTickResult:
     progressed_conditions: list["ConditionInstance"] = field(default_factory=list)
     expired_conditions: list["ConditionInstance"] = field(default_factory=list)
     removed_conditions: list["ConditionInstance"] = field(default_factory=list)
+    # The source of each condition that dealt damage this tick, in order, once each (#5664).
+    damage_sources: list["ObjectDB"] = field(default_factory=list)
 
 
 @dataclass

@@ -877,7 +877,7 @@ What was built:
   regardless of leftover budget. Once-per-scene per-character; scene-active and
   out-of-engagement gates. Returns a frozen `RitualOutcome` dataclass.
 - **Daily anima regen tick** — `anima_regen_tick()` refills each `CharacterAnima` by
-  a configured amount. Blocked for any character whose active condition stages carry
+  a configured share of their maximum (a flat amount from #3001 until #5664). Blocked for any character whose active condition stages carry
   the `blocks_anima_regen` property; also blocked while the character is in a
   `CharacterEngagement`. Returns a frozen `AnimaRegenTickSummary`.
 - **Scheduler integration** — both ticks registered as daily tasks on the

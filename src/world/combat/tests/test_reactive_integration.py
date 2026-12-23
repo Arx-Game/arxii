@@ -391,7 +391,7 @@ class DeathEventTest(TestCase):
     """CHARACTER_KILLED is emitted when death_eligible."""
 
     def test_death_emitted_on_death_eligible(self) -> None:
-        # 100 HP. Damage 100 → 0 HP = death eligible
+        # Lethal damage takes health below 0 (#5664): 101 damage on 100 HP.
         participant, _vitals = _participant_with_vitals(health=100, max_health=100)
         captured: list[CharacterKilledPayload] = []
 
@@ -406,7 +406,7 @@ class DeathEventTest(TestCase):
 
         svc_mod.emit_event = capturing_emit
         try:
-            result = apply_damage_to_participant(participant, 100)
+            result = apply_damage_to_participant(participant, 101)
         finally:
             svc_mod.emit_event = original
 
@@ -490,7 +490,7 @@ class DeathDeferredTest(TestCase):
         original, inner = self._capturing_emit(svc_mod, captured)
         svc_mod.emit_event = inner
         try:
-            result = apply_damage_to_participant(participant, 100)
+            result = apply_damage_to_participant(participant, 101)
         finally:
             svc_mod.emit_event = original
 
@@ -509,7 +509,7 @@ class DeathDeferredTest(TestCase):
         original = svc_mod.emit_event
         svc_mod.emit_event = lambda *a, **kw: original(*a, **kw)
         try:
-            apply_damage_to_participant(participant, 100)
+            apply_damage_to_participant(participant, 101)
         finally:
             svc_mod.emit_event = original
 

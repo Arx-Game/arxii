@@ -77,7 +77,7 @@ class TestSeedMagicConfigCreation(TestCase):
 
         self.assertEqual(AnimaConfig.objects.count(), 1)
         cfg = AnimaConfig.objects.get(pk=1)
-        self.assertEqual(cfg.daily_regen_amount, 1)
+        self.assertEqual(cfg.daily_regen_percent, 1)
         self.assertEqual(cfg.daily_regen_blocking_property_key, "blocks_anima_regen")
         self.assertEqual(self.result.anima_config.pk, 1)
 
@@ -234,7 +234,7 @@ class TestSeedMagicConfigPreservesEdits(TestCase):
         # Simulate a staff edit via bulk update (bypasses identity map)
         AnimaConfig.objects.filter(pk=1).update_with_reason(
             reason="test fixture: simulate stale row",
-            daily_regen_amount=15,
+            daily_regen_percent=15,
         )
 
         # Re-run the seed — must not overwrite the staff edit
@@ -242,9 +242,9 @@ class TestSeedMagicConfigPreservesEdits(TestCase):
 
         # Use .values() to bypass SharedMemoryModel identity-map cache and
         # read directly from the DB.
-        db_value = AnimaConfig.objects.filter(pk=1).values("daily_regen_amount").get()
+        db_value = AnimaConfig.objects.filter(pk=1).values("daily_regen_percent").get()
         self.assertEqual(
-            db_value["daily_regen_amount"],
+            db_value["daily_regen_percent"],
             15,
             "seed_magic_config() must not overwrite existing rows (get_or_create semantics)",
         )

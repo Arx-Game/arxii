@@ -34268,9 +34268,11 @@ export interface components {
       /** @description Held suppressed until the bearer accepts or declines a behaviour-changing condition from a vow perk, a technique or a signature (#5347) */
       readonly awaiting_consent: boolean;
       /**
-       * @description The face the source wore when it was laid, never her key (#5347, #5403).
+       * @description For a held nudge, the face the source wore when it was laid (#5347, #5403).
        *
        *     A disguised healer stays disguised on the nudge card, as in the telnet offer line.
+       *     None for every other row: only the nudge card shows it, and a harm's payload must
+       *     not say who caused it (#5664).
        */
       readonly source_character_name: string | null;
       /** @description Get the name of the source technique. */
@@ -50791,7 +50793,7 @@ export interface components {
       readonly soulfray_stage_order: number;
       /** @description Intensity bonus the offer would grant (from the global threshold config). */
       readonly intensity_bonus: number;
-      /** @description Anima pool expansion the offer would grant (from the global threshold config). */
+      /** @description Anima pool expansion the offer would grant; 0 for a dying character (#5664). */
       readonly anima_pool_bonus: number;
       /** @description Live corruption advisory; empty string when no stage-3+ corruption. */
       readonly advisory_text: string;

@@ -242,22 +242,15 @@ def record_combat_burn(
     combat_burn_for: str,
     burn: BurnResult,
 ) -> None:
-    """Bring the declared pull's ``PullBurnPart`` rows up to what the burn reached (#5347).
+    """Bring the round's pull's ``PullBurnPart`` rows up to what the burn reached (#5347).
 
-    Each part she burned from her balance updates its resonance's row, or adds one for a
-    part a Compulsion forced in another resonance. A part a place supplied is not hers and
-    has no row.
+    Each part she burned from her balance updates its resonance's row, or adds one for a part
+    a Compulsion forced: in another resonance, or into a pull she declared no burn with
+    (#5671). A part a place supplied is not hers and has no row.
     """
     from world.magic.models import PullBurnPart  # noqa: PLC0415
 
-    pull = next(
-        (
-            row
-            for row in _declared_pulls(character, combat_burn_for)
-            if row.burned_for == combat_burn_for
-        ),
-        None,
-    )
+    pull = next(iter(_declared_pulls(character, combat_burn_for)), None)
     if pull is None:
         return
     for part in burn.parts:

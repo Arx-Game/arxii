@@ -1822,6 +1822,19 @@ def _seed_soulfray_death_failure_pool(soulfray_config: SoulfrayConfig | None) ->
     soulfray_config.save(update_fields=["death_failure_pool"])
 
 
+def _seed_lethal_damage_anima_awards() -> None:
+    """Per roll result, the percent blocked and the anima per 10 points blocked (#5664)."""
+    from world.magic.models.soulfray import LethalDamageAnimaAward  # noqa: PLC0415
+    from world.seeds.modifier_values import LETHAL_DAMAGE_ANIMA_BY_RESULT  # noqa: PLC0415
+    from world.traits.models import CheckOutcome  # noqa: PLC0415
+
+    for name, percent_blocked, per_ten in LETHAL_DAMAGE_ANIMA_BY_RESULT:
+        LethalDamageAnimaAward.objects.get_or_create(
+            outcome_tier=CheckOutcome.objects.get(name=name),
+            defaults={"percent_blocked": percent_blocked, "anima_per_ten_blocked": per_ten},
+        )
+
+
 def seed_magic_config() -> MagicConfigResult:
     """Lazy-create the 5 magic config singletons plus IntensityTier and MishapPoolTier rows.
 
@@ -1837,6 +1850,7 @@ def seed_magic_config() -> MagicConfigResult:
     - AudereThreshold (minimum_intensity_tier=Major, minimum_warp_stage=Soulfray "Ripping")
     - MishapPoolTier (min_deficit=1, max_deficit=None) backed by a minimal ConsequencePool
     - SineatingOutcomeAward: one row per canonical CheckOutcome tier (#5177).
+    - LethalDamageAnimaAward: one row per canonical CheckOutcome tier (#5664).
     - AnimaRitualBudgetAward / SanctumHomecomingGainAward / SanctumPurgingRetentionAward /
       SanctumDissolutionRecoveryAward: one row per canonical CheckOutcome tier for each of
       the 4 outcome-tier award tables (#1207). Without these, the corresponding
@@ -1889,7 +1903,7 @@ def seed_magic_config() -> MagicConfigResult:
                 "deficit_scale": 5,
                 "resilience_check_type": resilience_check_type,
                 "base_check_difficulty_level": 1,
-                "ritual_severity_cost_per_point": 1,
+                "ritual_severity_cost_per_point": 8,
             },
         )
     _seed_soulfray_death_failure_pool(soulfray_config)
@@ -1905,10 +1919,11 @@ def seed_magic_config() -> MagicConfigResult:
     from world.traits.models import CheckOutcome  # noqa: PLC0415
 
     seed_check_resolution_tables()
+    # Each budget is a percent of maximum anima (#5664).
     for name, budget in (
-        (_CRITICAL_SUCCESS, 10),
-        ("Success", 6),
-        (_PARTIAL_SUCCESS, 3),
+        (_CRITICAL_SUCCESS, 100),
+        ("Success", 50),
+        (_PARTIAL_SUCCESS, 25),
         ("Failure", 1),
         (_CRITICAL_FAILURE, 1),
     ):
@@ -1916,6 +1931,8 @@ def seed_magic_config() -> MagicConfigResult:
             outcome_tier=CheckOutcome.objects.get(name=name),
             defaults={"budget": budget},
         )
+
+    _seed_lethal_damage_anima_awards()
 
     # --- Sanctum ritual award tables: one authored row per canonical CheckOutcome
     # tier for each of the 3 award models (#1207). These replace the deleted

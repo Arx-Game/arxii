@@ -665,7 +665,9 @@ once"). The conditions' `level_tenths` and the room's lighting tenths are turned
 `capability_points_for_tenths` (a negative number is the mirror of the positive one); the
 `CharacterModifier` rows, thread grants, a pull and the best carried item already are points. The
 sum is read once, by `capability_level_from_points`: the innate level plus
-`world.checks.levels.points_to_level` of the sum, floored at 0. A sheetless opponent
+`world.checks.levels.points_to_level` of the sum, floored at 0. A penalty past the
+table's top row counts as the top row, because the level stops at 0 anyway (#5664: asleep and
+unconscious together take 40 levels of awareness); a bonus past it is still an error. A sheetless opponent
 (`capability_level_from_conditions`) runs through the same function. Because the curve is not a
 straight line, a condition of +1 level next to 5 points of distinction reads as the level 15
 points reach, not as one level plus half a step. `get_effective_capability_value` reads

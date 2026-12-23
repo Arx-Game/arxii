@@ -8,7 +8,8 @@ pull, a window on the boss, a swarm of targets) and the boss's lost health is re
 Expected numbers come from the placeholder tables the test seeds, never from the code's output.
 The check lane is 18 points at level 1 and 8 more at each level after. A level 3 character
 with strength 30 rates 17 + 30 = 47 points, so its attack is level 4 and 5/8, and its technique's
-Large damage size adds half a level, so a hit starts at level 5 and 1/8. The damage range
+Large damage size adds half a level. The caster's vow makes her casts stronger by its thread's
+rung, which is one level, so a hit of hers starts at level 6 and 1/8. The damage range
 at level 1 is 10 to 15 and grows 1.5 times per level. An impact roll adds 0, 0.3 or a whole
 level for a Partial Success, a Success or a Critical Success. Mitigation is 25 percent when the
 damage level is one above toughness and 15 percent at two above, between them in proportion.
@@ -21,6 +22,7 @@ from decimal import Decimal
 from itertools import pairwise
 from unittest.mock import patch
 
+from django.contrib.contenttypes.models import ContentType
 from django.test import tag
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
@@ -37,6 +39,7 @@ from world.checks.test_helpers import (
 from world.classes.factories import CharacterClassLevelFactory
 from world.combat.factories import CombatOpponentFactory, wire_armor_soak_modifier_target
 from world.combat.models import (
+    CombatEncounter,
     CombatOpponent,
     CombatOpponentAction,
     CombatParticipant,
@@ -44,22 +47,37 @@ from world.combat.models import (
 )
 from world.combat.services import _resolve_npc_action, begin_declaration_phase, resolve_round
 from world.combat.services.encounter.config import get_strain_config
+from world.conditions.constants import CompulsionWant
 from world.conditions.factories import (
+    CompulsionFactory,
+    ConditionInstanceFactory,
     ConditionResistanceModifierFactory,
+    ConditionStageFactory,
+    ConditionStruggleBandFactory,
     ConditionTemplateFactory,
     DamageTypeFactory,
 )
 from world.conditions.services import apply_condition
+from world.covenants.factories import VowSituationalPerkFactory
 from world.covenants.models import CharacterCovenantRole, CovenantRoleBonus
 from world.fatigue.constants import EffortLevel
 from world.fatigue.models import FatiguePool
 from world.magic.constants import PULL_TIER_SIZES, EffectKind, TargetKind
 from world.magic.factories import (
+    PriceFactory,
     TechniqueDamageProfileFactory,
     ThreadPullCostFactory,
     ThreadPullEffectFactory,
 )
-from world.magic.models import CharacterAnima, CharacterTechnique, Technique, ThreadPullEffect
+from world.magic.models import (
+    CharacterAnima,
+    CharacterResonance,
+    CharacterTechnique,
+    Technique,
+    ThreadPullEffect,
+)
+from world.mechanics.constants import EngagementType
+from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
 from world.mechanics.maneuver_effects import ensure_maneuver_effects
 from world.seeds.modifier_values import seed_modifier_value_tables
@@ -78,8 +96,10 @@ FIRST_LEVEL_POINTS = 18
 ATTACK_LEVEL = Decimal(4) + Decimal(RATING - (FIRST_LEVEL_POINTS + 3 * LEVEL_WIDTH)) / LEVEL_WIDTH
 #: The cast's technique adds a Large damage size (the factory default), half a level on every lane.
 TECHNIQUE_LEVELS = Decimal("0.5")
-#: The damage level of a cast's hit before its impact roll adds a share.
-HIT_LEVEL = ATTACK_LEVEL + TECHNIQUE_LEVELS
+#: Her vow's blend: the width of its thread's rung, the 8 points between levels 1 and 2.
+VOW_LEVELS = Decimal(1)
+#: The damage level of the caster's hit before its impact roll adds a share.
+HIT_LEVEL = ATTACK_LEVEL + TECHNIQUE_LEVELS + VOW_LEVELS
 BOSS_TOUGHNESS = Decimal(3)
 MOOK_TOUGHNESS = Decimal(3)
 IMPACT_SHARE = {"Partial Success": Decimal(0), "Success": Decimal("0.3"), "Critical Success": 1}
@@ -91,6 +111,8 @@ TEST_HEALTH = 50
 FOE_LEVEL = 4
 #: The resonance the all-in cast burns: a placeholder amount the caster's balance covers.
 BURN = 6
+#: A burn's reach is half the technique's intensity of 20, so 60 percent of it is BURN points.
+FORCED_PERCENT = 60
 STRAIN_REACH = {
     "Critical Failure": 0,
     "Failure": 25,
@@ -100,7 +122,7 @@ STRAIN_REACH = {
 }
 
 
-#: The spec's damage range table, minimum and maximum, for levels 1 to 8.
+#: The spec's damage range table, minimum and maximum, for levels 1 to 9.
 DAMAGE_RANGES = (
     (10, 15),
     (15, 22),
@@ -110,6 +132,7 @@ DAMAGE_RANGES = (
     (76, 114),
     (114, 171),
     (171, 256),
+    (257, 384),
 )
 
 
@@ -230,7 +253,8 @@ class DamageVariations(BossFightScenarioCase):
 
     def cast_at_boss(self, *outcomes: str, **kwargs):
         """Round of one cast of the caster's at the boss; each roll in order lands as the
-        outcomes name (the last one repeats). Returns (health lost, the rolls made)."""
+        outcomes name, and any roll after the last named one is a real roll. Returns (health
+        lost, the rolls made)."""
         boss = self.fresh_round()
         self.declare_cast(self.caster(), boss, **kwargs)
         names = [CheckOutcome.objects.get(name=name) for name in outcomes]
@@ -281,7 +305,7 @@ class DamageVariations(BossFightScenarioCase):
 
     def test_damage_in_level_range(self) -> None:
         """A hit's damage falls in the range of its damage level, partway when the level is
-        fractional: the hit is level 5 and 1/8, and each impact grade adds its share."""
+        fractional: the hit is level 6 and 1/8, and each impact grade adds its share."""
         self.assertNotEqual(HIT_LEVEL, int(HIT_LEVEL))
         for impact, share in IMPACT_SHARE.items():
             lost, _ = self.cast_at_boss("Success", "Success", impact)
@@ -506,9 +530,9 @@ class DamageVariations(BossFightScenarioCase):
     def test_level_zero_target_takes_level_one_minimum(self) -> None:
         """A level 0 target is as tough as a level 1 (toughness 1). With no strength her attack
         rates the 17 base points, 17/18 of level 1 (points below level 1's baseline are a share of
-        the first step); the technique adds half a level and the Success impact 0.3, so the hit
-        is level 1.744 (a damage range of 14 to 20, 17 at its middle) and the gap is 0.744 above
-        toughness, so 28.83 percent comes off. The hit does 12, never 0."""
+        the first step); the technique adds half a level, her vow a level and the Success impact
+        0.3, so the hit is level 2.744 (a damage range of 20 to 31, 26 at its middle) and the gap
+        is 1.744 above toughness, so 17.56 percent comes off. The hit does 21, never 0."""
         strength = CharacterTraitValue.objects.get(
             character__character_id=self.caster_pk, trait__name="strength"
         )
@@ -520,15 +544,15 @@ class DamageVariations(BossFightScenarioCase):
         with patch("world.checks.services._award_check_development"):
             lost = self.cast_at(mook, "Success")
 
-        self.assertEqual(lost, 12)
+        self.assertEqual(lost, 21)
 
     def test_vulnerable_target_has_no_mitigation(self) -> None:
         """A window on the target takes a level off its toughness, which lets a Critical
-        Success through whole: level 5 and 5/8 against toughness 1 is a gap over 4. Without
-        the window the toughness is 2 and the gap of 3 and 5/8 mitigates a little."""
+        Success through whole: level 7 and 1/8 against toughness 3 is a gap over 4. Without
+        the window the toughness is 4 and the gap of 3 and 1/8 mitigates a little."""
         level = HIT_LEVEL + 1
         raw = range_midpoint(level)
-        mook = CombatOpponentFactory(encounter=self.encounter(), name="Scenario Mook", level=3)
+        mook = CombatOpponentFactory(encounter=self.encounter(), name="Scenario Mook", level=4)
 
         guarded = self.cast_at(mook, "Critical Success")
         mook = CombatOpponent.objects.get(pk=mook.pk)
@@ -536,9 +560,132 @@ class DamageVariations(BossFightScenarioCase):
         mook.save()
         open_window = self.cast_at(mook, "Critical Success")
 
-        self.assertEqual(guarded, half_up(raw * (100 - mitigated_percent(level - 3)) / 100))
+        self.assertEqual(guarded, half_up(raw * (100 - mitigated_percent(level - 4)) / 100))
         self.assertLess(guarded, raw)
         self.assertEqual(open_window, raw)
+
+    # -- what strengthens a cast reaches its damage -----------------------------------------
+
+    @tag("regression")
+    def test_a_vow_perk_adds_damage_to_a_cast(self) -> None:
+        """Regression for #5671. A perk sized 10 tenths is worth one level at her vow thread's
+        rung, so a cast it helps hits one level harder. Before, it made the cast's conditions
+        stronger and left its damage alone."""
+        plain, _ = self.cast_with_every_roll("Success")
+        vow = CharacterCovenantRole.objects.get(
+            character_sheet=self.caster().sheet_data, engaged=True
+        ).covenant_role
+        VowSituationalPerkFactory(covenant_role=vow, magnitude_tenths=10)
+
+        helped, _ = self.cast_with_every_roll("Success")
+
+        self.assertEqual(plain, expected_damage("Success"))
+        self.assertEqual(helped, expected_damage("Success", hit_level=HIT_LEVEL + 1))
+        self.assert_told_damage(target=self.boss().name, damage=helped)
+
+    @tag("regression")
+    def test_a_paid_price_adds_damage_to_a_cast(self) -> None:
+        """Regression for #5671. A price buys power. 8 points of it is one level's width, so
+        the cast that pays it hits one level harder."""
+        caster = self.caster()
+        hold = CharacterTechnique.objects.filter(character=caster.sheet_data).first()
+        hold.price = PriceFactory(power_bonus=LEVEL_WIDTH)
+        hold.save(update_fields=["price"])
+        caster.techniques.invalidate()
+
+        paid, _ = self.cast_with_every_roll("Success")
+
+        self.assertEqual(paid, expected_damage("Success", hit_level=HIT_LEVEL + 1))
+        self.assert_told_damage(target=self.boss().name, damage=paid)
+
+    @tag("regression")
+    def test_fight_intensity_adds_damage_to_a_cast(self) -> None:
+        """Regression for #5671. Intensity boosts everything in a fight. A point of it is worth
+        1 point on the hit roll and the same in the damage, so 8 is one level. It counts once
+        whether she holds it from the challenge she was in when the fight began, as the
+        scenario's caster does, or from the fight."""
+        ensure_maneuver_effects()
+        engagement = CharacterEngagement.objects.get(character=self.caster().sheet_data)
+        engagement.intensity_modifier = LEVEL_WIDTH
+        engagement.save(update_fields=["intensity_modifier"])
+
+        from_a_challenge, _ = self.cast_with_every_roll("Success")
+        engagement.engagement_type = EngagementType.COMBAT
+        engagement.source_content_type = ContentType.objects.get_for_model(CombatEncounter)
+        engagement.source_id = self.encounter_pk
+        engagement.save()
+        raised, _ = self.cast_with_every_roll("Success")
+
+        self.assertEqual(from_a_challenge, expected_damage("Success", hit_level=HIT_LEVEL + 1))
+        self.assertEqual(raised, from_a_challenge)
+        self.assert_told_damage(target=self.boss().name, damage=raised)
+
+    @tag("regression")
+    def test_a_bosss_open_window_adds_its_bonus_to_the_damage(self) -> None:
+        """Regression for #5671. A boss's vulnerability window authors a bonus to every cast at
+        it. 8 points is one level. The window already takes a level off the boss's toughness."""
+        self.cast_with_every_roll("Success")
+        boss = self.boss()
+        boss.vulnerability_rounds_remaining = 3
+        boss.vulnerability_intensity_bonus = LEVEL_WIDTH
+        boss.save()
+
+        opened, _ = self.cast_with_every_roll("Success")
+
+        self.assertEqual(
+            opened,
+            expected_damage("Success", hit_level=HIT_LEVEL + 1, toughness=BOSS_TOUGHNESS - 1),
+        )
+        self.assert_told_damage(target=self.boss().name, damage=opened)
+
+    def compel(self, resonance) -> None:
+        """Lay on the caster a Compulsion at the stage that floods ``resonance`` into a cast. It
+        takes FORCED_PERCENT of her reach, which is BURN points, on the Success every roll here
+        lands at."""
+        success = CheckOutcome.objects.get(name="Success")
+        condition = CompulsionFactory(
+            wants=CompulsionWant.WORK_RESONANCE, resonance=resonance
+        ).condition
+        ConditionStruggleBandFactory(
+            condition=condition, outcome=success, forced_burn_percent=FORCED_PERCENT
+        )
+        ConditionInstanceFactory(
+            target=self.caster(),
+            condition=condition,
+            current_stage=ConditionStageFactory(condition=condition, stage_order=2),
+        )
+        self.caster().conditions.invalidate()
+
+    @tag("regression")
+    def test_a_burn_forced_into_a_cast_adds_the_damage_a_chosen_one_does(self) -> None:
+        """Regression for #5671. Resonance a Compulsion floods into her cast makes it hit as hard
+        as the same resonance burned by choice. Before, she lost the resonance and the cast got
+        stronger, but the damage stayed that of a cast with nothing burned."""
+        caster = self.caster()
+        (thread,) = caster.threads.threads_of_kind(TargetKind.COVENANT_ROLE)
+        self.author_pulls(thread)
+        self.author_strain()
+        held = CharacterResonance.objects.get(
+            character_sheet=caster.sheet_data, resonance=thread.resonance
+        )
+        held.balance = 100
+        held.save(update_fields=["balance"])
+        pull = {
+            "pull_resonance_id": thread.resonance.pk,
+            "pull_tier": 3,
+            "pull_thread_ids": [thread.pk],
+        }
+
+        unburned, _ = self.cast_with_every_roll("Success", **pull)
+        chosen, _ = self.cast_with_every_roll(
+            "Success", **pull, pull_burn=[{"resonance_id": thread.resonance.pk, "points": BURN}]
+        )
+        self.compel(thread.resonance)
+        forced, _ = self.cast_with_every_roll("Success", **pull)
+
+        self.assertGreater(chosen, unburned)
+        self.assertEqual(forced, chosen)
+        self.assert_told_damage(target=self.boss().name, damage=forced)
 
     def test_style_skill_reaches_impact_and_toughness(self) -> None:
         """The combat style's skill counts on the impact roll as it does on the attack roll.
@@ -591,12 +738,12 @@ class DamageVariations(BossFightScenarioCase):
         the toughness and resistance of its own type.
 
         The numbers come from the seeded tables. A Large size is half a level, so two Large
-        parts and one Full part both lift the attack's level 4 and 5/8 to 5 and 5/8, and a
-        Critical Success adds a level: 6 and 5/8, whose range is 100 to 150, 125 at its middle.
-        The open window leaves the mook's toughness at 2, a gap of over 4: nothing mitigated.
-        Two parts split 125 into 63 and 62. Resisting fire by two levels (16 points at a
-        width of 8) lifts the fire part's toughness to 4, a gap of 2 and 5/8, where the seeded
-        table mitigates 8.75 percent, and the frost part is untouched."""
+        parts and one Full part both lift the attack's level 4 and 5/8 to 5 and 5/8. Her vow
+        and a Critical Success each add a level: 7 and 5/8, whose range is 150 to 224, 187 at
+        its middle. The open window leaves the mook's toughness at 2, a gap of over 4: nothing
+        mitigated. Two parts split 187 into 94 and 93. Resisting fire by two levels (16 points
+        at a width of 8) lifts the fire part's toughness to 4, a gap of 3 and 5/8, where the
+        seeded table mitigates 1.875 percent, and the frost part is untouched."""
         technique = (
             CharacterTechnique.objects.filter(character=self.caster().sheet_data).first().technique
         )
@@ -605,9 +752,9 @@ class DamageVariations(BossFightScenarioCase):
         profile.damage_type = fire
         profile.damage_size = ModifierSize.FULL
         profile.save()
-        level = ATTACK_LEVEL + 1 + 1
+        level = ATTACK_LEVEL + 1 + VOW_LEVELS + 1
         whole = range_midpoint(level)
-        self.assertEqual(whole, 125)
+        self.assertEqual(whole, 187)
 
         one_part = self.cast_at_open_mook("Critical Success")
         one_part_resisted = self.cast_at_open_mook(

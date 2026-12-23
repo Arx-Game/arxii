@@ -301,6 +301,16 @@ def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
 
     # --- Resolve in speed-rank order ---
     resolution_order = get_resolution_order(encounter)
+    # Who could act and took no action, read before the round's blows: a fall that lands on
+    # them stops at 1, one knocked out by this round's blows included (#5664).
+    from world.combat.round_context import idle_participant_character_ids  # noqa: PLC0415
+
+    idle = idle_participant_character_ids(
+        encounter,
+        CombatParticipant.objects.filter(
+            encounter=encounter, status=ParticipantStatus.ACTIVE
+        ).select_related("character_sheet__character"),
+    )
     _resolve_passive_actions(encounter, pc_actions)
     _refresh_participant_trigger_handlers(encounter)
     _ensure_reactive_challenges(encounter, pc_actions)
@@ -364,7 +374,7 @@ def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
     ).select_related("objectdb")
     end_targets = [p.character_sheet.character for p in active_participants]
     end_targets += [opp.objectdb for opp in active_opponents_end if opp.objectdb is not None]
-    tick_round_for_targets(end_targets, timing="end")
+    tick_round_for_targets(end_targets, timing="end", spared=idle)
 
     # --- Sent Flying explicit resolution (#2638): every unanswered marker
     # resolves now — plummet chain or hard impact. Deliberately AFTER the

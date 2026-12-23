@@ -107,7 +107,8 @@ class Situation(models.TextChoices):
     - ``COMBAT_OPENED_FROM_PARLEY`` — the SUBJECT's combat encounter was
       CREATED (never fed) by ``world.combat.cast_seed.
       seed_or_feed_encounter_from_cast`` while its seeding Scene was an
-      active, non-Battle-backed Scene — "this fight started as a
+      active, non-Battle-backed Scene, or is a standoff either side broke
+      (#5671) — "this fight started as a
       conversation that turned hostile" (#2536 slice 3, Task 4). v1
       approximation (PR-body judgment call): holds for the encounter's
       ENTIRE lifetime once stamped, not just its opening moment. Reads

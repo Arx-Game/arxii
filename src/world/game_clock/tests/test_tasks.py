@@ -409,8 +409,8 @@ class AnimaRegenWithoutBlockingPropertyTests(TestCase):
         from world.magic.services.anima import anima_regen_tick
 
         config = AnimaConfig.get_singleton()
-        config.daily_regen_amount = 3
-        config.save(update_fields=["daily_regen_amount"])
+        config.daily_regen_percent = 30
+        config.save(update_fields=["daily_regen_percent"])
         anima = CharacterAnimaFactory(current=0, maximum=10)
 
         summary = anima_regen_tick()

@@ -118,6 +118,19 @@ GROUP_NOTES: dict[str, str] = {
     "Eternal youth": "Elves and vampires stop aging in appearance.",
     "Academy lessons": "Academy lessons teach with a bonus of 5.",
     "Charge steps": "Each step of charge makes a place harder to resist and more harmful.",
+    "Anima pools": (
+        "Maximum anima grows far more steeply with level. This group belongs with Anima ritual "
+        "percentages and Anima against lethal damage."
+    ),
+    "Anima ritual percentages": (
+        "The anima ritual restores a share of maximum anima, a success restoring half of it, and "
+        "easing 1 point of Soulfray costs 8 anima of that share. This group belongs with Anima "
+        "pools and Anima against lethal damage."
+    ),
+    "Anima against lethal damage": (
+        "Characters spend anima to block damage that would kill them. This group belongs with "
+        "Anima pools and Anima ritual percentages."
+    ),
     "Factory leftovers": (
         "Soulfray, Tether Strain, Soul Tether Active and the two corruptions stay until they "
         "are cured, instead of ending after three rounds."

@@ -564,7 +564,7 @@ while budget >= config.ritual_severity_cost_per_point and soulfray_inst.severity
     budget -= config.ritual_severity_cost_per_point
 ```
 
-When `ritual_severity_cost_per_point=1` (current seed default), behavior is unchanged. When the cost is later tuned above 1, the loop now exits cleanly when the next reduction can't be paid in full — leaving leftover budget for anima refill instead of overspending by one iteration.
+When `ritual_severity_cost_per_point=1` (the seed default when this was written; 8 since #5664), behavior is unchanged. When the cost is above 1, the loop now exits cleanly when the next reduction can't be paid in full — leaving leftover budget for anima refill instead of overspending by one iteration.
 
 The bug only manifests when `soulfray_inst is not None` (a soulfray condition is present) AND `cost_per_point > 1`. When no soulfray is present, the loop body is skipped entirely and `budget` flows untouched into the anima refill path; this code path is unaffected by the fix. The implementer should verify both paths in the test (soulfray-present-with-cost-2 *and* soulfray-absent) so the no-soulfray case remains unchanged.
 

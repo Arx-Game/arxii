@@ -9,7 +9,7 @@ back to :class:`RoomFeatureInstance`.
 
 from __future__ import annotations
 
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 from django.core.validators import MinValueValidator
 from django.db import models
@@ -31,6 +31,9 @@ from world.room_features.constants import (
     RoomFeatureOwnerType,
     RoomFeatureServiceStrategy,
 )
+
+if TYPE_CHECKING:
+    from evennia.objects.models import ObjectDB
 
 ROOM_PROFILE_MODEL = "arxii.RoomProfile"
 _PERSONA_MODEL = "arxii.Persona"
@@ -458,6 +461,19 @@ class Trap(PopsParentRowsMixin, SharedMemoryModel):
 
     class Meta:
         ordering = ["room_profile_id", "name"]
+
+    @property
+    def cause(self) -> ObjectDB | None:
+        """The character who conjured this hazard with a cast, else None (#5664).
+
+        The source of the harm its pool does. ``duration_rounds`` tells the two writers
+        apart: a cast's zone hazard always sets it, and a trap a GM places with a
+        situation never does. A GM's trap is the world, not a player attacking, so it
+        names nobody, as a staff trap does.
+        """
+        if self.duration_rounds is None or self.created_by_sheet is None:
+            return None
+        return self.created_by_sheet.character
 
     def __str__(self) -> str:
         state = "armed" if self.is_armed else "disarmed"

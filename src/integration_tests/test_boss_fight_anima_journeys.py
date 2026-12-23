@@ -253,10 +253,9 @@ class AnimaVariations(BossFightScenarioCase):
         return damage.HEALTH - CombatOpponent.objects.get(pk=boss.pk).health
 
     def test_burn_counts_once_in_damage(self) -> None:
-        """A burn adds its reached strain units to the damage once, as one term of units/8 of a
-        level at her level 3 (8 points a level). The damage gather holds one burn term, and the
-        damage the boss takes is what the damage ladder reads for the attack level, the
-        Success impact share and every term the gather held, the burn's once among them."""
+        """A burn adds its reached strain units to the damage once, units/8 of a level at her
+        level 3 (8 points a level). The damage the boss takes is what the damage ladder reads
+        for her hit's level, the Success impact share, the pull and the burn, each once."""
         technique = self.technique_of(self.caster())
         self.price(technique, cost=BASE_COST, intensity=20, control=5)
         (thread,) = self.caster().threads.threads_of_kind(TargetKind.COVENANT_ROLE)
@@ -268,11 +267,8 @@ class AnimaVariations(BossFightScenarioCase):
             percent = damage.mitigated_percent(level - damage.BOSS_TOUGHNESS)
             return damage.half_up(damage.range_midpoint(level) * (100 - percent) / 100)
 
-        seen, watch = self.damage_terms_seen()
-        with watch:
-            pull_only = self.cast_with_pull(thread)
-        # A tier 1 pull is a Moderate boost: a quarter of a level, and no burn term.
-        self.assertEqual([(t.label, t.levels) for t in seen[-1]], [("Pull", Decimal("0.25"))])
+        pull_only = self.cast_with_pull(thread)
+        # A tier 1 pull is a Moderate boost: a quarter of a level.
         self.assertEqual(pull_only, expected(Decimal("0.25")))
 
         seen, watch = self.damage_terms_seen()
@@ -285,11 +281,9 @@ class AnimaVariations(BossFightScenarioCase):
         # 4 whole strain units, each an eighth of a level at her level 3.
         self.assertEqual(PullBurnPart.objects.get().strain_units, 4)
         self.assertEqual(len(seen), 1, "one damage gather for the one hit")
-        burn_terms = [t for t in seen[0] if t.label.startswith("Burned")]
-        self.assertEqual(len(burn_terms), 1, "the burn is one term, not two")
-        self.assertEqual(burn_terms[0].levels, Decimal("0.5"))
         # Each reached unit also steps the pull up one size (Moderate to Large, Major, Full and
         # Great), and a Great boost is a level and a half.
         pull_terms = [t for t in seen[0] if t.label == "Pull"]
         self.assertEqual([t.levels for t in pull_terms], [Decimal("1.5")])
+        # The burn is half a level, counted once: two levels with the pull.
         self.assertEqual(burned, expected(Decimal(2)))

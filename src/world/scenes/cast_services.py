@@ -214,7 +214,7 @@ def _resolve_cast(  # noqa: PLR0913 - cohesive cast-resolution params
     from world.magic.services.cast_threads import applicable_threads_for_cast  # noqa: PLC0415
 
     action_template = technique.action_template
-    context = ResolutionContext(character=character, target=target)
+    context = ResolutionContext(character=character, target=target, technique=technique)
 
     # A caster with a Path rolls the shared "Magic Check" type with the Path's stats
     # as terms, and one with no Path falls back to the template's own check — the
@@ -595,6 +595,7 @@ def _heal_cast_roll(
     *,
     technique: Technique,
     resonance: Resonance | None,
+    ledger: PowerLedger,
 ) -> CastRoll | None:
     """The scene cast's own roll as a heal reads it (#5424), or None when nothing was rolled."""
     from world.magic.types.magic_skills import CastCheck  # noqa: PLC0415
@@ -610,6 +611,7 @@ def _heal_cast_roll(
         context=LevelTermContext(
             technique=technique,
             cast_resonance=resonance,
+            power_ledger=ledger,
             cast_check=CastCheck(
                 check_type=result.check_type, extra_traits=resolution.extra_traits
             ),
@@ -709,7 +711,9 @@ def _apply_cast_effects(  # noqa: PLR0913 - one cast's effects, bound once by it
     # is still present when the treatment looks for it. No-op when the technique
     # has no treatment rows.
     # A heal rides the cast's own roll (#5424): its grade and roll set the amount healed.
-    cast_roll = _heal_cast_roll(resolution, technique=technique, resonance=cast_resonance)
+    cast_roll = _heal_cast_roll(
+        resolution, technique=technique, resonance=cast_resonance, ledger=ledger
+    )
     apply_technique_treatments(
         technique=technique,
         success_level=success_level,

@@ -1,7 +1,7 @@
 """Tests for level-derived anima maximum (#3001).
 
 maximum = level_zero_maximum (10) at level < 1, else the ANIMA_POOL lane's baseline at the
-level (#5093), seeded at 100 x level as the old per-level coefficient gave it. Growth never
+level (#5093), seeded with the steep table of #5664. Growth never
 fills the pool; shrink clamps current (clamp-not-injure).
 """
 
@@ -68,12 +68,12 @@ class RecomputeMaxAnimaTests(TestCase):
         set_primary_class_level(sheet.character, self.character_class, 2)
 
         anima.refresh_from_db()
-        self.assertEqual(anima.maximum, 200)
-        self.assertEqual(anima.current, 200)
+        self.assertEqual(anima.maximum, 150)
+        self.assertEqual(anima.current, 150)
 
-    def test_seeded_pool_matches_the_old_hundred_a_level(self) -> None:
-        """Pinned from the old rule (100 x level): levels 1, 11 and 26 give 100, 1100, 2600."""
-        for level, expected in ((1, 100), (11, 1100), (26, 2600)):
+    def test_seeded_pool_matches_the_specs_table(self) -> None:
+        """Pinned from #5664's placeholder numbers: levels 1, 6, 11 and 26."""
+        for level, expected in ((1, 100), (6, 1000), (11, 5000), (26, 200000)):
             sheet = CharacterSheetFactory()
             CharacterAnimaFactory(character=sheet, current=10, maximum=10)
             set_primary_class_level(sheet.character, self.character_class, level)

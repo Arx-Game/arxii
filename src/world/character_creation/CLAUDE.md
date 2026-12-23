@@ -285,7 +285,7 @@ for the five-branch validation gate this data must satisfy before submission.
 - **Creation makes no anima ritual and asks for no Anima Check (#5394, ADR-5394).** The
   owner ruled "the anima check that is in CG is dated and is no longer used". The magic
   writer's `_anima(sheet)` step makes the `CharacterAnima` row and the fatigue pool and
-  calls `recompute_max_anima`, and nothing else: no `Ritual`, `RitualCheckConfig` or ritual
+  calls `recompute_max_anima`, fills a new pool to its maximum (#5664), and does nothing else: no `Ritual`, `RitualCheckConfig` or ritual
   knowledge row. `MagicPicks` has no `anima_stat`, `anima_skill` or `ritual_name`, and
   `compute_magic_errors` has no Anima Check branch. The draft keys `anima_check_stat_id`,
   `anima_check_skill_id` and `anima_ritual_name` are retired: do not read or write them.

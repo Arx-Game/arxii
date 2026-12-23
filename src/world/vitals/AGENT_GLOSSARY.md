@@ -4,6 +4,14 @@
 The damage-consequence chain (`process_damage_consequences`): permanent-wound check, death check (applies Bleeding Out, never instant death), knockout check (applies Unconscious). Each tier rolls an authored consequence pool; a missing pool no-ops the tier.
 _Avoid_: damage pipeline, death system (for the whole chain)
 
+**Lethal damage** (#5664, ADR-5664):
+The part of a blow that would take health below 0, whatever dealt it. A blow that stops at exactly 0 holds none. `take_damage`, the one way damage lowers a character's health, lets their anima block some of it on an automatic roll. What gets through takes health below 0 and leads to the death check; when nothing gets through there is no death check.
+_Avoid_: fatal damage, overkill, killing blow (for the amount)
+
+**Lethal hit** (#5664, ADR-5664):
+What a "Can kill" outcome, a dream collapse or the last stage of being surrounded deals: it takes the character to 0 health and then one ordinary blow of the danger's level past 0 (`deal_lethal_hit`). It is damage like any other, so anima can block it and a death check follows what gets through. None of the three kills by itself.
+_Avoid_: instant death, death outcome
+
 **Mend fraction** (#4600, ADR-0156):
 How far one mend may heal a wound, as a share of the damage the wound did (`Wound.damage_taken`). A healing technique authors it on its treatment row (`TechniqueTreatment.mend_cap_fraction`, likewise `VowAddedEffectTreatment`); mundane first aid (a treatment with no technique, no resonance or anima cost and no bond, per `is_magical_treatment`) uses `FIRST_AID_MEND_FRACTION` (0.50) through the scene `treat` path; a magical treatment there keeps the ceiling. `NEVER_TO_FULL_FRACTION` (0.75) is the ceiling no fraction passes. Each mend reads the wound's running total, so a wound never heals past the highest fraction any healer used on it.
 _Avoid_: heal cap, heal percentage, mend limit (for the per-technique share)
