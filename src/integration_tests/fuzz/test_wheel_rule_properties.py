@@ -11,6 +11,10 @@ It also spins when the outcome that was drawn is ticked "Spin the wheel" (#5664)
 roll in a pool with no botch outcome draws one of its failure outcomes, whose level is not
 the one that came up.
 
+A second property: whenever an outcome of the pool was drawn, the wheel lands on it. The level
+that came up can have no outcome of its own (a botch, or a tier above Critical Success), and
+then the drawn outcome's level is listed under the level that came up (#5664, #5381).
+
 A standoff, the stretch before round one while a group is still undecided, is not a fight.
 
 The property is generated over pools of outcomes with either tick on any success level, the
@@ -25,13 +29,13 @@ never saved.
 from __future__ import annotations
 
 from django.utils import timezone
-from hypothesis import example, given, settings, strategies as st
+from hypothesis import assume, example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from actions.types import WeightedConsequence
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.models import Consequence
-from world.checks.theater import should_spin
+from world.checks.theater import build_wheel_payload, should_spin
 from world.combat.constants import ParticipantStatus
 from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
 from world.standoffs.factories import StandoffGroupFactory
@@ -158,4 +162,42 @@ class TheWheelSpinsByOneRule(HypothesisTestCase):
         ticked_draw = drawn_index is not None and pool[drawn_index][2]
         self.assertEqual(
             spins, can_kill or ticked_where_it_landed or ticked_draw or social_out_of_a_fight
+        )
+
+    @given(
+        st.lists(rows, min_size=1, max_size=5),
+        st.integers(min_value=0, max_value=4),
+        st.sampled_from(OUTCOME_NAMES),
+    )
+    # A botch with no outcome of its own, which drew the pool's failure outcome.
+    @example([("Failure", False, False)], 0, "Critical Failure")
+    @settings(max_examples=100, deadline=None)
+    def test_the_wheel_lands_on_the_drawn_outcome(
+        self, pool: list[tuple[str, bool, bool]], drawn: int, landed: str
+    ) -> None:
+        """The wheel stays on the level that came up and points at the outcome that was drawn (#5664)."""  # noqa: E501 - the rule is stated on one line
+        drawn %= len(pool)
+        # A draw reads the level that came up; it borrows another only when that one is empty.
+        assume(landed == pool[drawn][0] or landed not in {level for level, _, _ in pool})
+        weighted = self._weighted(pool)
+
+        payload = build_wheel_payload(
+            title="<Check>",
+            check_result=None,
+            rows=weighted,
+            selected=weighted[drawn],
+            landed_outcome=self.levels[landed],
+            hidden_ids=frozenset(),
+            roller=None,
+        )
+
+        self.assertEqual(payload["landed_level"], CANONICAL_OUTCOME_LEVELS[landed])
+        (level,) = [
+            entry
+            for entry in payload["levels"]
+            if entry["success_level"] == payload["landed_level"]
+        ]
+        self.assertIsNotNone(payload["landed_outcome_index"])
+        self.assertEqual(
+            level["outcomes"][payload["landed_outcome_index"]]["label"], weighted[drawn].label
         )
