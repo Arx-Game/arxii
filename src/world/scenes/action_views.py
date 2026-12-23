@@ -20,7 +20,7 @@ from rest_framework.response import Response
 
 from actions.constants import CANNOT_SEE_THEM_MESSAGE
 from actions.registry import get_action
-from actions.target_resolution import persona_answers_for
+from actions.target_resolution import character_in_front_of
 from actions.types import TargetType
 from web.api.mixins import ActingPersonaMixin
 from world.conditions.constants import (
@@ -316,15 +316,17 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             raise DRFValidationError({"target_persona_ids": "This action targets the caster only."})
 
     @staticmethod
-    def _refuse_face_not_worn(initiator_persona: Persona, target_ids: list[int | None]) -> None:
-        """Raise the one 400 when a target names a face not worn now (#5403).
+    def _refuse_target_not_here(initiator_persona: Persona, target_ids: list[int | None]) -> None:
+        """Raise the one 400 for a target the initiator cannot see here (#5403, #5431).
 
-        These endpoints never reach ``Action.run()``, so they ask the seam its availability
-        check asks. It runs before anything reads the character behind a target.
+        A face not worn now, someone in another room, someone hidden and an id nobody has all
+        get the same line, so the answer never says which it was. These endpoints never
+        reach the web dispatch, so they ask the seam it asks. It runs before anything reads
+        the character behind a target.
         """
         actor = initiator_persona.character_sheet.character
         for target_id in target_ids:
-            if target_id is not None and not persona_answers_for(actor, target_id):
+            if target_id is not None and character_in_front_of(actor, target_id) is None:
                 raise DRFValidationError({"detail": CANNOT_SEE_THEM_MESSAGE})
 
     @staticmethod
@@ -623,7 +625,7 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         except Scene.DoesNotExist:
             return _scene_not_found()
 
-        self._refuse_face_not_worn(initiator_persona, target_ids)
+        self._refuse_target_not_here(initiator_persona, target_ids)
 
         primary_id = target_ids[0] if target_ids else None
         target_persona = (
@@ -806,6 +808,7 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         actor = acting_persona.character_sheet.character
 
         vd = serializer.validated_data
+        self._refuse_target_not_here(acting_persona, vd["target_ids"])
         result = EntranceAction().run(
             actor,
             technique_id=vd["technique_id"],
@@ -1002,7 +1005,9 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
 
         # Resolve the FILTERED_GROUP picker list, if provided.
         raw_target_ids: list[int] | None = vd.get("target_persona_ids") or None
-        self._refuse_face_not_worn(initiator_persona, [target_persona_id, *(raw_target_ids or [])])
+        self._refuse_target_not_here(
+            initiator_persona, [target_persona_id, *(raw_target_ids or [])]
+        )
 
         target_persona: Persona | None = None
         if target_persona_id is not None:
@@ -1299,9 +1304,9 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        target = get_object_or_404(Persona, pk=target_id)
         initiator = get_object_or_404(Persona, pk=initiator_id)
-        self._refuse_face_not_worn(initiator, [target_id])
+        self._refuse_target_not_here(initiator, [target_id])
+        target = get_object_or_404(Persona, pk=target_id)
         values = boon_sum_values(target.character_sheet)
         sum_tiers = [
             {"tier": tier, "label": BoonSumTier(tier).label, "coppers": coppers}

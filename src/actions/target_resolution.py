@@ -244,7 +244,12 @@ def _by_face(actor: ObjectDB, action: PlayerAction) -> PlayerAction:
 
 
 def _in_front_of(actor: ObjectDB, target: ObjectDB) -> bool:
-    return target == actor or can_perceive(actor, target)
+    """Whether ``target`` is ``actor``, or is here and perceived.
+
+    An actor who stands nowhere has nobody in front of them: two characters with no room are
+    not in the same place (#5431).
+    """
+    return target == actor or (actor.location is not None and can_perceive(actor, target))
 
 
 # Keep typed context rejection and existing ITEMS routing explicit at this boundary.
