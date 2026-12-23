@@ -133,7 +133,6 @@ export function AudereMajoraOfferDialog({
             value={declaration}
             onChange={(e) => setDeclaration(e.target.value)}
             disabled={isPending}
-            placeholder="Declare the crossing…"
             className="min-h-[80px] border-amber-500/40 bg-amber-950/10 focus-visible:ring-amber-500/50"
           />
         </div>

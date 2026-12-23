@@ -570,7 +570,7 @@ lists the whole catalog, the resonances the character holds first.
 **Local types standing in for generated ones** (swap for `components['schemas'][...]` after
 `just gen-api-types`): `RecordedAct` and `RecordedActSuggestion` in `types.ts`; `ActMark` and
 `PendingPick` in `scenes/types.ts`; `SceneDetail.is_ephemeral`. Claiming is gone (#5327): no claim row,
-no `claiming.ts`, no "N waiting" line on `KindledResonancesPanel` (the "waiting for your anima ritual"
+no `claiming.ts`, no "N waiting" line on `KindledResonancesPanel` (the "waiting for the anima ritual"
 line stays).
 
 ### `components/SineatingRow.tsx` (#5177)

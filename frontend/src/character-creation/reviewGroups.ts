@@ -194,12 +194,7 @@ export function reviewGroups(
     {
       stage: Stage.GIFT,
       rows: giftRows(draft, sheet),
-      prose: [
-        ...prose(
-          copy?.review_glimpse_label ?? 'What your character would speak of themselves',
-          data.glimpse_story
-        ),
-      ],
+      prose: [...prose(copy?.review_glimpse_label ?? 'The Glimpse', data.glimpse_story)],
     },
     { stage: Stage.ATTRIBUTES, rows: attributeRows(sheet), prose: [] },
     {

@@ -319,7 +319,7 @@ The full React UI for the stories + narrative backend is implemented in
 - **GMing nav group (#4188):** a header dropdown for story design and tracking
   (Dashboard, Story Builder, Tables, Lead GM Queue; a Staff section with Story
   Workload), gated on `account.is_gm || is_staff`, with one count on the trigger
-  from `GET /api/gm/attention/`; the GM Dashboard opens on a "Waiting on you"
+  from `GET /api/gm/attention/`; the GM Dashboard opens on a "Needs attention"
   strip of the same counts, each a door (`WaitingOnYouStrip`); World holds only
   lore; the loose top-bar Story Workload link is gone (ADR-4188)
 - Lazy routing: all page-level imports use `React.lazy()` for route-level code

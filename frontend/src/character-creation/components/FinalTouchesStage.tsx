@@ -1294,9 +1294,7 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
                   chapter="enemy"
                   filter={(o) => o.opener_key === `reason:${enemy.reason_id}`}
                   heading={copy?.finaltouches_enemy_reason_offers_heading ?? 'What it left behind'}
-                  headingTag={
-                    copy?.finaltouches_enemy_reason_offers_chip ?? 'offered by this reason'
-                  }
+                  headingTag={copy?.finaltouches_enemy_reason_offers_chip}
                   showOpener={false}
                   syncErrorHint={copy?.offers_sync_error ?? 'That pick did not save. Try again.'}
                   wordBundled={copy?.offers_word_bundled}

@@ -54,7 +54,7 @@ function ResonanceRow({ row }: { row: KindledResonance }) {
       </div>
       {row.waiting_trickle > 0 && (
         <p className="text-xs font-medium" data-testid={`kindled-resonance-trickle-${row.id}`}>
-          {row.waiting_trickle} waiting for your anima ritual
+          {row.waiting_trickle} waiting for the anima ritual
         </p>
       )}
       {row.reasons.map((reason) => (

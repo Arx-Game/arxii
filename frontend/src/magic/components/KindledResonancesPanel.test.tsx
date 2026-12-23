@@ -102,7 +102,7 @@ describe('KindledResonancesPanel', () => {
     renderWithProviders(<KindledResonancesPanel characterSheetId={7} />);
 
     expect(await screen.findByTestId('kindled-resonance-trickle-2')).toHaveTextContent(
-      '9 waiting for your anima ritual'
+      '9 waiting for the anima ritual'
     );
     expect(screen.queryByTestId('kindled-resonance-trickle-1')).not.toBeInTheDocument();
   });

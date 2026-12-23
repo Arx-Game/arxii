@@ -150,7 +150,6 @@ export function CreateItemDialog({
                   id="create-item-name"
                   value={customName}
                   onChange={(e) => setCustomName(e.target.value)}
-                  placeholder="Name the piece"
                   maxLength={200}
                 />
               </div>

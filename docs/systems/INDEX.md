@@ -2526,7 +2526,7 @@ consequence effects for graph mutation and flight), and Rampart living barriers
   `RoomPositionsPanel`, `frontend/src/scenes/components/`) + `CombatTacticalMap` (combat
   wrapper: occupants from `current_position` not `persona_positions`; since #4670 drawn as
   the SVG `BattleMap` and mounted as the main view of a fight by `CombatMainMap`, with the rail
-  holding "Your Turn"/`CombatTurnPanel` and, for a GM, "GM" (#2197: `CombatRail`
+  holding "Turn"/`CombatTurnPanel` and, for a GM, "GM" (#2197: `CombatRail`
   renders in-scene on `SceneDetailPage`'s `/scenes/:id`, not a dedicated route,
   `frontend/src/combat/components/`) + `MovementActions` (shared adjacent-position button
   list, `frontend/src/combat/components/`). `PositionMapNode` renders a covering Rampart as
@@ -2993,9 +2993,9 @@ weekly XP — read at **World › Journals**, the Reading Room (#3941).
   panel folds under the header: find a writer by name, filter About someone or by tag, Show
   (newest / since-your-last-visit-with-a-count / Introductions / post mortems / staff-only
   black-only), plus an index table. `?writer=<id>` opens a character's journal (pills: All,
-  About &lt;name&gt; per subject, Written about them); `?mine=1` opens **Your journal** — white
+  About &lt;name&gt; per subject, Written about them); `?mine=1` opens **Own journal** — white
   and black entries together, the after-death and retort-consent switches, and Write. Linked
-  from the World menu, the Hall (relabelled "Your journal"), and every character sheet. A
+  from the World menu, the Hall (labelled "Journal"), and every character sheet. A
   `JournalTab` quick-compose panel remains in the in-scene sidebar. `/journal` (singular) stays
   freed from the missions ledger (moved to `/missions/journal` in #2160) — see Missions below
   and `journals/AGENT_GLOSSARY.md`'s disambiguation entry for the "journal" homonym across apps.
@@ -4189,7 +4189,7 @@ Character lifecycle management with web-first applications and player anonymity.
   aggregated JOIN/GROUP BY over unacknowledged `NarrativeMessageDelivery` rows, not
   per-row queries); `MyRosterEntrySerializer.get_unread_narrative_count` reads the
   annotation off `obj.__dict__` when present, falling back to a direct count on the
-  unannotated `select`-endpoint path. Drives the "Your Characters" band's tidings
+  unannotated `select`-endpoint path. Drives the "Characters" band's tidings
   `CountChip` on `/` — see [roster.md](roster.md)'s API Endpoints section. The same
   band (`CharactersBand`) carries an extra grid tile for a staff/GM account
   (`account.is_gm`/`is_staff`) — `GMSlot` (#3478), the Hall's GM onboarding/edit
@@ -4447,7 +4447,7 @@ GM at a given level may author (#2000, ADR-0097).
   `table_update_review_pool_q` filter `TableUpdateRequestViewSet` ORs with the player's
   own rows), the Lead GM queue's claims to approve and assigned session requests, the
   GM's own open assistant claims, and their `total`. One payload feeds the header's
-  GMing badge and the Dashboard's "Waiting on you" strip (ADR-4188).
+  GMing badge and the Dashboard's "Needs attention" strip (ADR-4188).
 - **GM onboarding lives on the Hall (#3478):** the Hall's GM slot
   (`frontend/src/home/hall/GMSlot.tsx`) is the sole surface for both
   `mine`/`character` endpoints above — `CreateGMCharacterDialog` mints via
@@ -4806,7 +4806,7 @@ GM at a given level may author (#2000, ADR-0097).
   (`AllowAny`) now excludes `RosterType.NPC` entries from its general queryset
   (staff and the entry's own tenure holder still see them) — previously
   individually reachable even though `RosterViewSet` already hid the shelf itself.
-  Frontend: a "My NPCs" block on `GMDashboardPage` + a mint dialog. See
+  Frontend: an "NPCs" block on `GMDashboardPage` + a mint dialog. See
   `docs/systems/npc-lifecycle.md`'s "GM story-NPC on-ramp" section for the full
   rundown and how this relates to the ambient-NPC ladder.
 - **Story-NPC statline presets (#3427):** `NPCStatlinePreset`

@@ -165,7 +165,7 @@ staff `_build_worn` leaves a natural weapon out of Wearing, since its own block 
 anyone else still sees it there as a thing worn on the skin. Physical draws it as the
 Natural weapons block (`NaturalWeapons.tsx`): the name, an Unarmed tag, "From the species
 gift X." or "From the gift X.", and one line of damage, facets ("Keenness, 1 of 1") and
-"cannot be taken from you".
+"cannot be taken away".
 
 **`combat_style`** (#4921, slice 5 of #4844) is the owner's and staff's too: the
 `CharacterSheet.combat_style` chosen in character creation, or null (for anyone else, and

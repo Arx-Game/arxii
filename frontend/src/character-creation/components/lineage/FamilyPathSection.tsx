@@ -255,7 +255,6 @@ function NamedFamilyPath({
           value={name}
           onChange={(e) => setName(e.target.value)}
           onBlur={commit}
-          placeholder="Name the family"
         />
       </Field>
       {familyErrorsFor(draft).map((error) => (

@@ -250,7 +250,6 @@ describe('UpbringingPrompts', () => {
     );
     // The chosen answer ("Ran, with nothing") gets its own offered block.
     expect(screen.getByText('What it left behind')).toBeInTheDocument();
-    expect(screen.getByText('offered by this answer')).toBeInTheDocument();
     expect(screen.getByText('Somehow Always Broke')).toBeInTheDocument();
     // The unchosen answer ("A house bought you out") offers Leal Agent on its
     // own answer line only - never its own offered block or heading.

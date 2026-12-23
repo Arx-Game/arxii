@@ -232,7 +232,7 @@ function ChosenAnswerOffers({
       chapter="lineage"
       filter={(o) => chosenOfferIds.has(o.offer_id)}
       heading={copy?.lineage_offers_heading ?? 'What it left behind'}
-      headingTag={copy?.lineage_offers_chip ?? 'offered by this answer'}
+      headingTag={copy?.lineage_offers_chip}
       showOpener={false}
       bundled={bundled}
       className="conditional"

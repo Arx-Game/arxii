@@ -156,7 +156,7 @@ describe('KeepsakeSection', () => {
     const current = screen.getByTestId('keepsake-current');
     expect(current).toHaveTextContent('Kept as a keepsake of the deed Cliff rescue.');
     expect(current).toHaveTextContent('Her own words.');
-    expect(current).toHaveTextContent('Private');
+    expect(current).not.toHaveTextContent('Shown on examine');
     await userEvent.click(screen.getByTestId('keepsake-release'));
     expect(releaseMutate).toHaveBeenCalledWith(7, expect.anything());
   });

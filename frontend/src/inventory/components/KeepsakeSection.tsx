@@ -72,9 +72,9 @@ export function KeepsakeSection({ item, characterId }: KeepsakeSectionProps) {
             </span>
           </p>
           <p className="whitespace-pre-wrap text-muted-foreground">{keepsake.text}</p>
-          <p className="text-xs text-muted-foreground">
-            {keepsake.shown_on_examine ? 'Shown on examine' : 'Private'}
-          </p>
+          {keepsake.shown_on_examine && (
+            <p className="text-xs text-muted-foreground">Shown on examine</p>
+          )}
           <Button
             size="sm"
             variant="outline"

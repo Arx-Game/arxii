@@ -170,10 +170,7 @@ function StatureCard({ stature }: { stature: HouseStature }) {
           {stature.crisis_penalty > 0 && (
             <li className="flex items-baseline justify-between">
               <span>
-                Threat drag{' '}
-                <span className="text-xs text-muted-foreground">
-                  Open troubles weigh on the house
-                </span>
+                Threat drag <span className="text-xs text-muted-foreground">Open troubles</span>
               </span>
               <span className="font-mono text-destructive">-{stature.crisis_penalty}</span>
             </li>

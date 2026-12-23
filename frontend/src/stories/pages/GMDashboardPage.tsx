@@ -289,7 +289,7 @@ function GMDashboardContent() {
           <p className="text-2xl font-bold">{data.episodes_ready_to_run.length}</p>
         </div>
         <div className="rounded-lg border p-4">
-          <p className="text-sm text-muted-foreground">Stories waiting on the GM</p>
+          <p className="text-sm text-muted-foreground">Stories awaiting GM action</p>
           <p className="text-2xl font-bold">{data.waiting_for_gm.length}</p>
         </div>
         {/* Pending applications + open invites (#3268) — GM-owned roster creation

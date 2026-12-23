@@ -179,7 +179,7 @@ export function StatusPanel({ characterId, characterName }: StatusPanelProps) {
 
         {vitals.held_breath.length > 0 && (
           <section aria-label="Breath" className="space-y-1.5">
-            <p className="text-sm font-medium">Holding your breath</p>
+            <p className="text-sm font-medium">Holding breath</p>
             <ul className="space-y-0.5 text-sm text-muted-foreground">
               {vitals.held_breath.map((held) => (
                 <li key={held.name}>
