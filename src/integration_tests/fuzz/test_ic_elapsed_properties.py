@@ -14,14 +14,13 @@ from unittest.mock import patch
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from evennia.accounts.models import AccountDB
-from evennia.utils.idmapper.models import flush_cache
 from hypothesis import given, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from evennia_extensions.factories import AccountFactory
 from world.game_clock.constants import AgeHandling
 from world.game_clock.factories import GameClockFactory
-from world.game_clock.models import GameClock
+from world.game_clock.models import GameClock, GameClockHistory
 from world.game_clock.services import (
     get_ic_elapsed,
     pause_clock,
@@ -47,11 +46,19 @@ changes = st.lists(
 )
 
 
+def _forget_the_clock() -> None:
+    """Drop the cached clock rows, as a server restart does. One generated example must not
+    read the rows of the one before it, which its rollback took out of the database."""
+    for model in (GameClock, GameClockHistory):
+        model.flush_instance_cache(force=True)
+        model.objects.flush_all_cache()
+        model.objects.flush_singleton_cache()
+
+
 class InGameTimeBetweenTwoMoments(HypothesisTestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         cls.staff_pk = AccountFactory(is_staff=True).pk
-        flush_cache()
 
     @given(
         created_paused=st.booleans(),
@@ -66,7 +73,7 @@ class InGameTimeBetweenTwoMoments(HypothesisTestCase):
         first: int,
         second: int,
     ) -> None:
-        flush_cache()
+        _forget_the_clock()
         staff = AccountDB.objects.get(pk=self.staff_pk)
         GameClockFactory(
             anchor_real_time=OPENED,
@@ -106,9 +113,7 @@ class InGameTimeBetweenTwoMoments(HypothesisTestCase):
         def elapsed() -> timedelta | None:
             return get_ic_elapsed(OPENED + timedelta(hours=first), OPENED + timedelta(hours=second))
 
-        # A server restart keeps the database and none of the cached rows.
-        flush_cache()
-        GameClock.objects.flush_singleton_cache()
+        _forget_the_clock()
         counted = elapsed()
         assert counted is not None
         assert abs(counted - timedelta(hours=expected_hours)) < timedelta(milliseconds=1)
