@@ -127,7 +127,7 @@ weak against swarms, pay them by damage absorbed instead.
 ## The defense roll and the toughness roll (#5424)
 
 The PC rolls a defense check against an NPC blow (`resolve_npc_attack`,
-`world/combat/services/npc/player_defense.py`). An NPC never rolls.
+`world/combat/services/npc/npc_attack.py`). An NPC never rolls.
 
 - **Sourced from:** `ThreatPoolEntry.defense_check_type` (nullable FK to
   `CheckType`). When null, the attack has no defense roll and lands as a hit of its own
@@ -296,6 +296,20 @@ as one of her reactions this round (each one makes her next roll harder by
 (physical, very low effort: she declared nothing to read an effort from). She still takes
 her own turn.
 
+**Mundane and technique guardians.** A mundane guard rolls the better-rated of her real
+reaction approaches (Reflexes or Melee Defense). A success stops the blow, a partial success
+stops her "Interpose: partial protection" share of it (50 percent to start), and a failure
+stops nothing. A guard who declared a protective technique rolls her own cast check instead
+and pays anima, not fatigue. If she cannot pay and did not consent to Soulfray, nothing is
+rolled or charged and the blow lands. With consent she fires anyway, into deficit, and
+accrues Soulfray. A blinking technique that blocks cleanly also moves the ward to the
+guardian's place. A redirecting technique sends the amount it saved to the declared opponent
+or object, and sends it away harmlessly when that destination is no longer valid. A redirect
+into a volatile object sets it off.
+
+**Summons.** A guard also covers an allied summon, but only through a guard-anyone
+declaration, because a declaration can name only a participant.
+
 **Interpose fatigue rises per reaction [BUILT & WIRED] (#4810).** A mundane interpose
 (declared or standing) charges its first cost, `INTERPOSE_BASE_FATIGUE_COST` x the effort
 multiplier (floored at 1), times `(1 + step x reactions she already made this round)`, with
@@ -309,6 +323,13 @@ ACTIVE) is never tried. An unavailable guardian falls through to the next; an at
 a failed roll, ends the search. Standing guards cover PC wards in combat only: not an ALLY summon
 ward, and not Sudden Harm outside combat. Absorb, reflect, blink and strike-back stay
 outside both budgets (ADR-0161). A guard laid in round N holds from round N+1.
+
+**What a guard rolls against (#5424).** The guard's roll is made against the striker's level
+plus its tier's offset (`blow_difficulty_points`), so a stronger attacker is harder to answer.
+A blow with no opponent behind it (a trap, another character) keeps the Interpose challenge's
+authored difficulty. A shelter roll (Succor) against a hazard meets the level whose damage
+range holds one tick of it (`hazard_difficulty_points`). The character's combat style skill
+adds to interpose and succor rolls while the style counts (`reaction_style_fit`).
 
 A standing guard that is declined by either budget uses the same private decline line as a
 declared one (`_narrate_reaction_declined`, below).

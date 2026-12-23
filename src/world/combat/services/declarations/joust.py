@@ -231,14 +231,12 @@ def _resolve_joust_pass(
     with that place's penalty, and takes a failed second-stage roll's effects after the
     pass.
 
-    decisive gap (>= JOUST_DECISIVE_MARGIN): loser takes the winner's lance
-    weapon damage x2 + the Unhorsed condition, which force-dismounts them.
-    narrow gap (>= JOUST_NARROW_MARGIN, < decisive): loser takes the winner's
-    lance weapon damage x1, keeps the saddle. Tie (gap 0): both jarred, no
-    damage. Damage is applied to the loser's mirror CombatOpponent via
-    ``apply_damage_to_opponent`` — the same non-bypassing pipeline every
-    normal duel attack already uses (defenses/soak/non-lethal PvP capping,
-    ADR-0023, all fire unchanged).
+    decisive gap (>= JOUST_DECISIVE_MARGIN): the loser takes the winner's damage
+    level read at the decisive impact grade, gains the Unhorsed condition and is
+    dismounted. narrow gap (below that): the loser takes the narrow grade and keeps
+    the saddle. Tie (gap 0): both jarred, no damage. Damage is applied to the loser's
+    mirror CombatOpponent via ``apply_damage_to_opponent``, the same non-bypassing
+    pipeline every normal duel attack uses (ADR-0023).
     """
     cast_a = _joust_cast(participant, action)
     cast_b = _joust_cast(other, other_action)
