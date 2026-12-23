@@ -274,7 +274,7 @@ describe('GiftStage (folio)', () => {
       expect(steps[3]).toHaveClass('chosen');
       expect(steps[3]).toHaveTextContent('Flame, Shadow');
       expect(steps[3]).toHaveTextContent('Resonance');
-      expect(screen.getAllByText('Resonance')).toHaveLength(1);
+      expect(within(steps[3]).getAllByText('Resonance')).toHaveLength(1);
       expect(steps[4]).not.toHaveClass('closed');
     });
 

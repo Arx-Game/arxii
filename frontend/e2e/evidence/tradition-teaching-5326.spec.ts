@@ -283,7 +283,7 @@ test.describe('Traditions decide what their teachers teach (#5326)', () => {
 
     // The training step: Reflection and Heroism are offered beside the ordinary Magic skill,
     // and Villainy is not.
-    const training = stepNamed(/^What .* taught you$/);
+    const training = stepNamed(/^Training from /);
     await openEntry(training);
     await expect(training).toContainText('Reflection');
     await expect(training).toContainText('Heroism');

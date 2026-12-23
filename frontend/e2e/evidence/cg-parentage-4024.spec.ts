@@ -28,8 +28,8 @@ test.describe('Upbringing parentage (#4024) on the production bundle', () => {
     await expect(page.getByText(CRADLE.parentage_note)).toBeVisible();
     await expect(page.getByText(COPY.tarot_no_parents_intro)).toBeVisible();
     await expect(page.getByText('Naming Ritual')).toBeVisible();
-    await expect(page.getByRole('heading', { name: /your family/i })).toHaveCount(0);
-    await expect(page.getByText(/your parents/i)).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Family', exact: true })).toHaveCount(0);
+    await expect(page.getByText('Parents', { exact: true })).toHaveCount(0);
     await page.waitForTimeout(400);
     await page.screenshot({ path: shot('cradle-no-known-parents-1280.png'), fullPage: true });
     expect(errors).toEqual([]);

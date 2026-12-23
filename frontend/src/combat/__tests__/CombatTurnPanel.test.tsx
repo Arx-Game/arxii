@@ -325,7 +325,7 @@ describe('CombatTurnPanel — render smoke', () => {
     });
 
     expect(screen.getByTestId('combat-turn-panel')).toBeInTheDocument();
-    expect(screen.getByText(/Round 3/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Round 3' })).toBeInTheDocument();
     expect(screen.getByTestId('your-turn-stub')).toBeInTheDocument();
   });
 

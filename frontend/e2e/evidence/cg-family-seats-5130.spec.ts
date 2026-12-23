@@ -119,7 +119,7 @@ test.describe('character creation: an established family is joined through a sea
     await expect(page.getByText(/pre-authored/i)).toHaveCount(0);
     // No way in without a seat, and no parents to name.
     await expect(page.getByText(/no specific position/i)).toHaveCount(0);
-    await expect(page.getByText(/your parents/i)).toHaveCount(0);
+    await expect(page.getByText('Parents', { exact: true })).toHaveCount(0);
     await expect(
       page.getByRole('button', { name: /A cousin of the line \(3 left\)/ })
     ).toBeVisible();

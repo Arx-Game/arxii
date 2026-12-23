@@ -43,7 +43,7 @@ const ROWS: StripRow[] = [
     door: 'Lead GM Queue',
     to: '/stories/gm-queue',
   },
-  { key: 'my_claims', label: 'Claims submitted', door: 'AGM Claims', to: '/stories/my-claims' },
+  { key: 'my_claims', label: 'Open claims', door: 'AGM Claims', to: '/stories/my-claims' },
   {
     key: 'session_requests',
     label: 'Session requests',

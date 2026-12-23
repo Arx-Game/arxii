@@ -222,7 +222,7 @@ describe('GMDashboardPage', () => {
 
     const strip = await screen.findByTestId('waiting-on-you');
     expect(strip.querySelectorAll('a')).toHaveLength(0);
-    expect(screen.getByTestId('waiting-my_claims')).toHaveTextContent('Claims submitted');
+    expect(screen.getByTestId('waiting-my_claims')).toHaveTextContent('Open claims');
   });
 
   it('renders not-a-GM message on 403', async () => {

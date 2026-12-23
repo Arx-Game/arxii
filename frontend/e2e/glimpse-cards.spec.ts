@@ -670,10 +670,10 @@ test.describe('the Glimpse gives a card from each of four parts', () => {
     const editor = page.getByTestId('glimpse-editor-dialog');
     await expect(editor.getByText('Trigger: what was happening?')).toBeVisible();
     await expect(editor.getByText('Consequence: what did it leave behind?')).toBeVisible();
-    await expect(editor.getByText('The Reflection: what did it show?')).toHaveCount(0);
+    await expect(editor.getByText('The Reflection: what was seen within?')).toHaveCount(0);
     await expect(editor.getByText('Tone: how did it feel?')).toHaveCount(0);
     // The Choosing's one answer is another path's, so this character is not asked it.
-    await expect(editor.getByText('The Choosing: how did it come about?')).toHaveCount(0);
+    await expect(editor.getByText('The Choosing: how did it take hold?')).toHaveCount(0);
     await shot(page, info, 'sheet-blacked-out-editor.png');
     const blackedOut = await write();
     expect(blackedOut.status()).toBe(400);

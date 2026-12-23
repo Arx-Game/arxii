@@ -469,7 +469,7 @@ describe('LineageStage', () => {
 
       expect(screen.getByText('Naming Ritual')).toBeInTheDocument();
       // A route that offers no family has nothing to choose under a family heading (#5331).
-      expect(screen.queryByText('Your Family')).not.toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Family' })).not.toBeInTheDocument();
     });
 
     it('shows a path picker for a multi-path upbringing and PATCHes family_path on pick', async () => {
@@ -677,7 +677,7 @@ describe('LineageStage', () => {
       expect(screen.queryByText(/What does the house expect of you\?/)).not.toBeInTheDocument();
     });
 
-    it('renders a path-scoped prompt after the Your Family heading', async () => {
+    it('renders a path-scoped prompt after the Family heading', async () => {
       const draft = createMockDraft({
         ...mockDraftWithHeritageNoUpbringing,
         selected_origin_template: mockUpbringingMultiPath,
@@ -688,7 +688,7 @@ describe('LineageStage', () => {
         queryClient,
       });
 
-      const heading = await screen.findByText('Your Family');
+      const heading = await screen.findByRole('heading', { name: 'Family' });
       // Optional and unanswered: shown folded behind its "Add:" button (#3660).
       const prompt = await screen.findByRole('button', {
         name: 'Add: What does the house expect of you?',

@@ -292,7 +292,7 @@ test.describe('A character gains resonance from the acts she took (#5327)', () =
       await expect(beat).toContainText('Law');
       await expect(beat.getByTestId('option-feeds')).toHaveCount(1);
       await expect(beat.getByTestId('option-feeds')).toHaveText(
-        'Pays you Mercy at once: This option is about sparing them.'
+        'Mercy paid at once: This option is about sparing them.'
       );
       await row.scrollIntoViewIfNeeded();
       await shot(testInfo, '01a-mission-beat-option-pays-mercy.png', row);

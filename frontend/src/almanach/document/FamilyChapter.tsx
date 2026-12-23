@@ -79,7 +79,7 @@ export interface FamilyChapterProps {
   requireRelativeAnchor?: boolean;
   /**
    * Replaces the built-in `.row3` stat fields (#3983 Plan B Task 5) — the
-   * definer plate's own "definable family"/"household" counts have no
+   * definer plate's own "family slots"/"household" counts have no
    * relationship to this component's "on record"/"open positions"/"hidden
    * truths" trio, which stays hardcoded for every other (staff) caller.
    * Omitted keeps the built-in three fields.

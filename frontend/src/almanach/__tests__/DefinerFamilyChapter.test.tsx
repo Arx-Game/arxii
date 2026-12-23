@@ -113,7 +113,7 @@ const headMotherSpouse = () => [
 ];
 
 /** A fixture with no spouse, for tests that don't need the full
- * head+mother+spouse scenario (the "definable family" count). */
+ * head+mother+spouse scenario (the "family slots" count). */
 const headMotherOnly = () => [
   kin({ key: 'head', name: 'Estuosa', relation: 'head' }),
   kin({ key: 'mother', name: 'Fiamma', relation: 'mother', is_deceased: true }),
@@ -279,7 +279,7 @@ test('the definer relation dialog never offers grandparent', () => {
   );
 });
 
-test('the "definable family" row falls back to the named kin count', () => {
+test('the "family slots" row falls back to the named kin count', () => {
   renderWithProviders(
     <DefinerFamilyChapter
       draft={baseDraft(headMotherOnly())}
@@ -296,13 +296,13 @@ test('the "definable family" row falls back to the named kin count', () => {
     />
   );
 
-  const defineField = screen.getByText('definable family').closest('.field');
+  const defineField = screen.getByText('family slots').closest('.field');
   expect(defineField).toHaveTextContent('2');
   const onRecordField = screen.getByText('on record').closest('.field');
   expect(onRecordField).toHaveTextContent('3');
 });
 
-test('the "definable family" row reads "N · M named" once the template carries starting_kin_slots', () => {
+test('the "family slots" row reads "N · M named" once the template carries starting_kin_slots', () => {
   renderWithProviders(
     <DefinerFamilyChapter
       draft={baseDraft(headMotherOnly())}
@@ -316,7 +316,7 @@ test('the "definable family" row reads "N · M named" once the template carries 
     />
   );
 
-  const defineField = screen.getByText('definable family').closest('.field');
+  const defineField = screen.getByText('family slots').closest('.field');
   expect(defineField).toHaveTextContent('5 · 2 named');
 });
 

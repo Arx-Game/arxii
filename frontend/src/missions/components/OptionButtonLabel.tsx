@@ -26,7 +26,7 @@ export function OptionButtonLabel({ option }: { option: BeatOption }) {
             className="block text-xs text-muted-foreground"
             data-testid="option-feeds"
           >
-            Pays {feed.resonance_name} at once
+            {feed.resonance_name} paid at once
             {feed.reason ? `: ${feed.reason}` : '.'}
           </span>
         ))}

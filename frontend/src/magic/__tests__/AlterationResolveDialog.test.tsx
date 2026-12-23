@@ -139,7 +139,7 @@ function renderDialog(pending = PENDING, open = true) {
 
 // Opens the "Write a new one" tab and returns the user instance.
 async function openAuthorTab(user: ReturnType<typeof userEvent.setup>) {
-  const authorTab = screen.getByRole('tab', { name: /author your own/i });
+  const authorTab = screen.getByRole('tab', { name: /write a new one/i });
   await user.click(authorTab);
 }
 
@@ -159,7 +159,7 @@ describe('AlterationResolveDialog — cosmetic scar', () => {
     renderDialog(COSMETIC_PENDING);
     await openAuthorTab(user);
 
-    expect(screen.getByText(/resolve your cosmetic touched mage scar/i)).toBeInTheDocument();
+    expect(screen.getByText(/resolve the cosmetic touched mage scar/i)).toBeInTheDocument();
     expect(screen.getByText(/carries no drawbacks/i)).toBeInTheDocument();
     expect(screen.queryByLabelText(/weakness magnitude/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/resonance bonus/i)).not.toBeInTheDocument();
@@ -267,7 +267,7 @@ describe('AlterationResolveDialog — author path', () => {
     renderDialog();
     await openAuthorTab(user);
 
-    const authorPanel = screen.getByRole('tabpanel', { name: /author your own/i });
+    const authorPanel = screen.getByRole('tabpanel', { name: /write a new one/i });
 
     // Wait for damage types to load
     await within(authorPanel).findByLabelText(/weakness damage type/i);
@@ -278,7 +278,7 @@ describe('AlterationResolveDialog — author path', () => {
     await user.type(nameInput, 'Voice of Many');
 
     // Fill in player description (must be ≥40 chars)
-    const playerDesc = within(authorPanel).getByLabelText(/how it feels to you/i);
+    const playerDesc = within(authorPanel).getByLabelText(/how it feels/i);
     const playerText =
       'The voices of the abyss whisper through your mind constantly, shaping your thoughts.';
     await user.clear(playerDesc);
@@ -315,7 +315,7 @@ describe('AlterationResolveDialog — author path', () => {
     renderDialog();
     await openAuthorTab(user);
 
-    const authorPanel = screen.getByRole('tabpanel', { name: /author your own/i });
+    const authorPanel = screen.getByRole('tabpanel', { name: /write a new one/i });
 
     // Wait for form to render
     await within(authorPanel).findByLabelText(/^name$/i);
@@ -324,7 +324,7 @@ describe('AlterationResolveDialog — author path', () => {
     await user.type(nameInput, 'Voice of Many');
 
     // Short player description — too short
-    const playerDesc = within(authorPanel).getByLabelText(/how it feels to you/i);
+    const playerDesc = within(authorPanel).getByLabelText(/how it feels/i);
     await user.type(playerDesc, 'Too short.');
 
     // Submit should be disabled
@@ -338,7 +338,7 @@ describe('AlterationResolveDialog — author path', () => {
     renderDialog();
     await openAuthorTab(user);
 
-    const authorPanel = screen.getByRole('tabpanel', { name: /author your own/i });
+    const authorPanel = screen.getByRole('tabpanel', { name: /write a new one/i });
 
     // Wait for damage types to load
     await within(authorPanel).findByLabelText(/weakness damage type/i);
@@ -347,7 +347,7 @@ describe('AlterationResolveDialog — author path', () => {
     const nameInput = within(authorPanel).getByLabelText(/^name$/i);
     await user.type(nameInput, 'Voice of Many');
 
-    const playerDesc = within(authorPanel).getByLabelText(/how it feels to you/i);
+    const playerDesc = within(authorPanel).getByLabelText(/how it feels/i);
     await user.type(
       playerDesc,
       'The voices of the abyss whisper through your mind constantly, shaping your thoughts.'
@@ -383,7 +383,7 @@ describe('AlterationResolveDialog — author path', () => {
     renderDialog();
     await openAuthorTab(user);
 
-    const authorPanel = screen.getByRole('tabpanel', { name: /author your own/i });
+    const authorPanel = screen.getByRole('tabpanel', { name: /write a new one/i });
 
     // Wait for form fields
     await within(authorPanel).findByLabelText(/social reactivity/i);
@@ -409,7 +409,7 @@ describe('AlterationResolveDialog — author path', () => {
     renderDialog(TIER4_PENDING);
     await openAuthorTab(user);
 
-    const authorPanel = screen.getByRole('tabpanel', { name: /author your own/i });
+    const authorPanel = screen.getByRole('tabpanel', { name: /write a new one/i });
 
     // Wait for form
     await within(authorPanel).findByLabelText(/visible at rest/i);
@@ -434,7 +434,7 @@ describe('AlterationResolveDialog — author path', () => {
     renderDialog();
     await openAuthorTab(user);
 
-    const authorPanel = screen.getByRole('tabpanel', { name: /author your own/i });
+    const authorPanel = screen.getByRole('tabpanel', { name: /write a new one/i });
 
     // Wait for form
     await within(authorPanel).findByLabelText(/^name$/i);
@@ -443,7 +443,7 @@ describe('AlterationResolveDialog — author path', () => {
     const nameInput = within(authorPanel).getByLabelText(/^name$/i);
     await user.type(nameInput, 'Scar of the Deep');
 
-    const playerDesc = within(authorPanel).getByLabelText(/how it feels to you/i);
+    const playerDesc = within(authorPanel).getByLabelText(/how it feels/i);
     const playerText =
       'Cold tendrils of void consciousness brush the edges of your perception at all hours.';
     await user.type(playerDesc, playerText);
@@ -458,12 +458,12 @@ describe('AlterationResolveDialog — author path', () => {
     await user.click(libraryTab);
 
     // Switch back to the author tab
-    const authorTab = screen.getByRole('tab', { name: /author your own/i });
+    const authorTab = screen.getByRole('tab', { name: /write a new one/i });
     await user.click(authorTab);
 
     // All three values must still be present
     expect(within(authorPanel).getByLabelText(/^name$/i)).toHaveValue('Scar of the Deep');
-    expect(within(authorPanel).getByLabelText(/how it feels to you/i)).toHaveValue(playerText);
+    expect(within(authorPanel).getByLabelText(/how it feels/i)).toHaveValue(playerText);
     expect(within(authorPanel).getByLabelText(/what others see/i)).toHaveValue(observerText);
   });
 });

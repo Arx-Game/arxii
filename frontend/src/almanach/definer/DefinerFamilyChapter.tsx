@@ -135,7 +135,7 @@ export function DefinerFamilyChapter({
   const row3 = (
     <>
       <div className="field">
-        <span className="label">definable family</span>
+        <span className="label">family slots</span>
         <div className="val">{familyDefineText}</div>
       </div>
       <div className="field">

@@ -48,8 +48,8 @@ import { AXIS_DISPLAY_NAME } from './glimpseParts';
 // hold the old headings, and a row beats this fallback.
 const AXIS_LEAD_IN_FALLBACK: Record<GlimpseTagOption['axis'], string> = {
   TRIGGER: 'The Circumstances Around the Glimpse:',
-  CHOOSING: 'How It Came About:',
-  REFLECTION: 'What the Glimpse Showed:',
+  CHOOSING: 'How It Took Hold:',
+  REFLECTION: 'What Was Seen Within:',
   TONE: 'How It Felt:',
   CONSEQUENCE: 'What It Left Behind:',
   WITNESS: 'Who Saw:',
