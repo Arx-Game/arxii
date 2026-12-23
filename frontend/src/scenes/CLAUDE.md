@@ -24,11 +24,11 @@ Scene management interface for RP (roleplay) scenes with filtering, viewing, and
   (`whitespace-pre-line`); the time is a hover-only `<time>` at the top right; no header
   row, role label or bubble, a hover tint instead. Left-click on the avatar, and on the
   name that opens the line (`[data-pose-actor]`, `data-testid="pose-actor"`, through
-  `ActorLine`'s `renderName`; #4791), is `PersonaMenu` with `poseActions` (Reply, Kudos)
-  first and `contextMenu={false}`, since the right button belongs to `FeedBlockFrame`'s
-  sorting menu, which both open at once; double-click on either is the add-target
-  affordance, which in a real browser never fires (#4793: the modal menu opens on the
-  first press and takes the second; the jsdom test does not see it); a read-only line
+  `ActorLine`'s `renderName`; #4791), is `PersonaMenu` with `poseActions` (Reply, Kudos,
+  "Add @Name as target") first and `contextMenu={false}`, since the right button belongs to
+  `FeedBlockFrame`'s sorting menu, which both open at once. "Add @Name as target" calls
+  `onAddTarget`, which puts `@Name` in the composer. It is a menu item and never a
+  double-click: the menu is modal, so it takes the second press (#4793). A read-only line
   renders both plain. A companion pose's name is the
   companion's and its menu is the owner's, as the avatar's is (a companion has no face or
   menu of its own, #3294); it keeps its "(via <owner>)" tell after the line. Action chips, the parent chip, reactions, badges,

@@ -273,21 +273,52 @@ test.describe('a pose is a prose line (#4128)', () => {
     await page.screenshot({ path: `${OUT}/companion-name-play-menu-1600.png` });
   });
 
-  test('a double-click on the name adds the target to the composer, as the avatar does (#4791)', async ({
+  // Regression for #4793. Adding a target was a double-click on the button the modal
+  // play menu opens from: the menu took the second press, so it never ran in a browser.
+  test('the play menu adds the target to the composer, from the portrait and the name (#4793)', async ({
     page,
   }) => {
-    // #4793: the modal play menu opens on the first press and locks pointer events,
-    // so the second press lands outside it and only dismisses it; the dblclick's
-    // target is the page root and the wrapper's handler never runs. The avatar has
-    // had this since #4128 and the name mirrors it. Expected to fail until #4793
-    // settles how add-target and the menu share the button; drop this line then.
-    test.fail();
     const [connection] = await reachReadySession(page);
+    const posed: Array<Record<string, unknown>> = [];
+    await page.route('**/api/interactions/submit-pose/', async (route) => {
+      posed.push(route.request().postDataJSON() as Record<string, unknown>);
+      await route.fulfill({ status: 201, json: { id: 501 } });
+    });
     pushForeignPose(connection, { id: 908, content: 'leans back.', line: 'Nyx leans back.' });
     const line = page.getByTestId('pose-unit').first();
     await expect(line.getByText('leans back.')).toBeVisible();
+    const composer = page.getByRole('textbox');
+    const addTarget = page.getByRole('menuitem', { name: 'Add @Nyx as target', exact: true });
 
-    await line.getByTestId('pose-actor').getByRole('button', { name: 'Nyx' }).dblclick();
+    // By touch, on the portrait.
+    await line.getByTestId('pose-avatar').getByRole('button').tap();
+    await expect(page.getByRole('menuitem').nth(2)).toHaveText('Add @Nyx as target');
+    await page.screenshot({ path: `${OUT}/add-target-1600.png` });
+    await addTarget.tap();
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(composer).toHaveValue('@Nyx');
+
+    // By keyboard, on the name.
+    await composer.fill('');
+    await line.getByTestId('pose-actor').getByRole('button', { name: 'Nyx' }).press('Enter');
+    await addTarget.press('Enter');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(composer).toHaveValue('@Nyx');
+
+    // It is the `@Nyx` a player types: the pose goes out addressed to her.
+    await composer.press('End');
+    await composer.pressSequentially(' waves.');
+    await composer.press('Enter');
+    await expect.poll(() => posed.length).toBe(1);
+    expect(posed[0].target_names).toEqual(['Nyx']);
+  });
+
+  test("the name on an action's own row adds the target too (#4793)", async ({ page }) => {
+    const [connection] = await reachReadySession(page);
+    pushForeignPose(connection, { id: 909, content: 'Nyx studies the door.', mode: 'action' });
+    const row = page.getByTestId('pose-unit-action-standalone').first();
+    await row.getByRole('button', { name: 'Nyx', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Add @Nyx as target', exact: true }).click();
     await expect(page.getByRole('menu')).toHaveCount(0);
     await expect(page.getByRole('textbox')).toHaveValue('@Nyx');
   });

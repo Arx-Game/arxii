@@ -42,6 +42,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
+  AtSign,
   Award,
   Ban,
   DoorOpen,
@@ -243,7 +244,13 @@ export interface PersonaMenuProps {
    */
   contextMenu?: boolean;
   /** This pose's own actions (#4128), listed first when the menu opens from a pose. */
-  poseActions?: { onReply?: () => void; onKudos?: () => void; kudosDisabled?: boolean };
+  poseActions?: {
+    onReply?: () => void;
+    onKudos?: () => void;
+    kudosDisabled?: boolean;
+    /** Puts `@Name` in the composer, as typing it does (#4793). */
+    onAddTarget?: () => void;
+  };
   onAttachAction?: (action: ActionAttachmentInfo) => void;
 }
 
@@ -868,6 +875,12 @@ export function PersonaMenu({
               >
                 <Award className="mr-2 h-4 w-4 shrink-0" />
                 Kudos
+              </kit.Item>
+            )}
+            {poseActions.onAddTarget && (
+              <kit.Item key="add-target" onClick={poseActions.onAddTarget}>
+                <AtSign className="mr-2 h-4 w-4 shrink-0" />
+                Add @{personaName} as target
               </kit.Item>
             )}
             <kit.Separator />

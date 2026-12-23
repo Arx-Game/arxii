@@ -268,6 +268,8 @@ export function pushForeignPose(
     /** A companion pose (#3294): the companion Nyx posed as, named in the line. */
     attributedCompanionId: number;
     attributedCompanionName: string;
+    /** `action` is an action's own row; a line without one is a pose. */
+    mode: string;
   }> = {}
 ): void {
   connection.route.send(
@@ -279,7 +281,7 @@ export function pushForeignPose(
         persona: { id: 99, name: NYX.name, thumbnail_url: '' },
         content: overrides.content ?? 'Nyx glances toward the noise, unhurried.',
         line: overrides.line,
-        mode: 'pose',
+        mode: overrides.mode ?? 'pose',
         timestamp: new Date().toISOString(),
         scene_id: overrides.sceneId === undefined ? 1 : overrides.sceneId,
         attributed_companion_id: overrides.attributedCompanionId ?? null,

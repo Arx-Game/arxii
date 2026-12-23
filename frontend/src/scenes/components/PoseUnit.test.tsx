@@ -357,20 +357,6 @@ describe('PoseUnit', () => {
     expect(screen.queryByTestId('pose-unit-detail-panel')).toBeNull();
   });
 
-  it('calls onAddTarget on double-click of the avatar (#4128: the name is in the line)', () => {
-    const onAddTarget = vi.fn();
-    const interaction = makeInteraction({ mode: 'pose' });
-
-    render(
-      <Wrapper>
-        <PoseUnit interaction={interaction} sceneId="1" onAddTarget={onAddTarget} />
-      </Wrapper>
-    );
-
-    fireEvent.doubleClick(screen.getByTestId('pose-avatar'));
-    expect(onAddTarget).toHaveBeenCalledWith('Alice');
-  });
-
   // ---------------------------------------------------------------------------
   // Standalone ACTION expand affordance (#859)
   // ---------------------------------------------------------------------------
@@ -514,25 +500,6 @@ describe('PoseUnit', () => {
 
     await userEvent.click(within(menu).getByRole('menuitem', { name: 'Reply' }));
     expect(onReply).toHaveBeenCalledWith(interaction);
-  });
-
-  it('double-clicking the name adds the target, as the avatar does (#4791)', () => {
-    const onAddTarget = vi.fn();
-    const interaction = makeInteraction({
-      mode: 'pose',
-      persona: { id: 10, name: 'Alice', thumbnail_url: '/alice.png' },
-      content: 'glances toward the noise.',
-      line: 'Alice glances toward the noise.',
-    });
-
-    render(
-      <Wrapper>
-        <PoseUnit interaction={interaction} sceneId="1" onAddTarget={onAddTarget} />
-      </Wrapper>
-    );
-
-    fireEvent.doubleClick(screen.getByTestId('pose-actor'));
-    expect(onAddTarget).toHaveBeenCalledWith('Alice');
   });
 
   it('a read-only line has a plain name with no menu (#4791)', () => {
@@ -701,7 +668,6 @@ describe('PoseUnit outcome mode', () => {
       </Wrapper>
     );
 
-    expect(screen.queryByTitle('Double-click to add as target')).toBeNull();
     expect(screen.queryByTestId('pose-unit')).toBeNull();
     expect(screen.queryByTestId('pose-unit-action-standalone')).toBeNull();
   });
