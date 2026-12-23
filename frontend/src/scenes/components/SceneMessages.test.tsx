@@ -5,40 +5,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { store } from '@/store/store';
 import * as api from '@/evennia_replacements/api';
 import { SceneMessages } from './SceneMessages';
-import type { Interaction } from '../types';
+import { makeInteraction } from '@/test/utils/interactionFixtures';
 
 // Stub PoseUnitDetailPanel to avoid combat query mocks in this test file.
 vi.mock('./PoseUnitDetailPanel', () => ({
   PoseUnitDetailPanel: () => <div data-testid="mock-detail-panel" />,
 }));
-
-function makeInteraction(overrides: Partial<Interaction> = {}): Interaction {
-  return {
-    id: 1,
-    persona: { id: 10, name: 'Alice' },
-    content: 'Hello world',
-    check_lines: [],
-    mode: 'say',
-    visibility: 'default',
-    timestamp: '2026-01-01T00:00:00Z',
-    scene: 1,
-    reactions: [],
-    is_favorited: false,
-    place: null,
-    place_name: null,
-    receiver_persona_ids: [],
-    target_persona_ids: [],
-    action_links: [],
-    pose_kind: 'standard',
-    endorsee_sheet_id: null,
-    endorsable_resonances: [],
-    pose_endorsers: [],
-    my_pose_endorsement: null,
-    entry_endorsers: [],
-    entry_endorsed_by_me: false,
-    ...overrides,
-  };
-}
 
 function Wrapper({ children }: { children: React.ReactNode }) {
   const queryClient = new QueryClient({
@@ -91,7 +63,7 @@ describe('SceneMessages', () => {
   it('calls onAddTarget when the avatar is double-clicked (#4128: the name is in the line)', () => {
     const onAddTarget = vi.fn();
     const interactions = [
-      makeInteraction({ id: 1, persona: { id: 10, name: 'Alice' } }),
+      makeInteraction(),
       makeInteraction({ id: 2, persona: { id: 20, name: 'Bob' } }),
     ];
 
@@ -110,7 +82,7 @@ describe('SceneMessages', () => {
 
   it('renders filtered interactions when provided', () => {
     const interactions = [
-      makeInteraction({ id: 1, content: 'First message', persona: { id: 10, name: 'Alice' } }),
+      makeInteraction({ content: 'First message' }),
       makeInteraction({ id: 2, content: 'Second message', persona: { id: 20, name: 'Bob' } }),
     ];
 
@@ -127,10 +99,7 @@ describe('SceneMessages', () => {
   it('collapses ACTION rows that are linked to a POSE via action_links', () => {
     // Pose references action ID 99 via action_links.
     const pose = makeInteraction({
-      id: 1,
-      mode: 'pose',
       content: 'A narrative pose.',
-      persona: { id: 10, name: 'Alice' },
       action_links: [
         {
           id: 100,
@@ -150,8 +119,6 @@ describe('SceneMessages', () => {
       id: 99,
       mode: 'action',
       content: '[Strike] using Tidal Fury -- Success',
-      persona: { id: 10, name: 'Alice' },
-      action_links: [],
     });
 
     // Unrelated action not linked to any pose — should render standalone.
@@ -160,7 +127,6 @@ describe('SceneMessages', () => {
       mode: 'action',
       content: '[Defend] using Shield -- Partial',
       persona: { id: 20, name: 'Bob' },
-      action_links: [],
     });
 
     render(

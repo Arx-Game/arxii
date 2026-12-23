@@ -2,14 +2,11 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CheckCard } from './CheckCard';
 import type { CheckCardData } from './types';
+import { makeCheckCard } from '@/test/utils/checkFixtures';
 
-function makeCard(overrides: Partial<CheckCardData> = {}): CheckCardData {
-  return {
-    check_name: '<Check>',
+function labelledCard(overrides: Partial<CheckCardData> = {}): CheckCardData {
+  return makeCheckCard({
     difficulty_word: '<Word>',
-    rank_gap: -1,
-    can_kill: false,
-    modifiers: [],
     results: [
       {
         success_level: 1,
@@ -27,12 +24,12 @@ function makeCard(overrides: Partial<CheckCardData> = {}): CheckCardData {
       },
     ],
     ...overrides,
-  };
+  });
 }
 
 describe('CheckCard', () => {
   it('shows the difficulty word with its signed gap', () => {
-    render(<CheckCard card={makeCard()} />);
+    render(<CheckCard card={labelledCard()} />);
 
     const pill = screen.getByTestId('difficulty-word');
     expect(pill).toHaveTextContent('<Word>');
@@ -40,13 +37,13 @@ describe('CheckCard', () => {
   });
 
   it('draws no pill for a contest', () => {
-    render(<CheckCard card={makeCard({ difficulty_word: null, rank_gap: null })} />);
+    render(<CheckCard card={labelledCard({ difficulty_word: null, rank_gap: null })} />);
 
     expect(screen.queryByTestId('difficulty-word')).not.toBeInTheDocument();
   });
 
   it('shows a hidden outcome as a question mark and never its label', () => {
-    render(<CheckCard card={makeCard()} />);
+    render(<CheckCard card={labelledCard()} />);
 
     expect(screen.getByText('?')).toBeInTheDocument();
     expect(screen.getByText('? Undiscovered')).toBeInTheDocument();
@@ -54,7 +51,7 @@ describe('CheckCard', () => {
   });
 
   it('marks a result that can kill', () => {
-    const card = makeCard();
+    const card = labelledCard();
     card.results[1].can_kill = true;
     render(<CheckCard card={card} />);
 
@@ -63,7 +60,7 @@ describe('CheckCard', () => {
 
   it('shows the chances only while the difficulty word has focus', async () => {
     const user = userEvent.setup();
-    render(<CheckCard card={makeCard()} />);
+    render(<CheckCard card={labelledCard()} />);
 
     expect(screen.queryByText('60%')).not.toBeInTheDocument();
     await user.tab();
@@ -74,7 +71,7 @@ describe('CheckCard', () => {
 
   it('keeps each result dot in one box with its label so a narrow row cannot split them', async () => {
     const user = userEvent.setup();
-    const card = makeCard();
+    const card = labelledCard();
     card.results[1].can_kill = true;
     render(<CheckCard card={card} />);
     await user.tab();

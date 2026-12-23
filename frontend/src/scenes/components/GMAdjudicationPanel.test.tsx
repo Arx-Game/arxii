@@ -155,31 +155,14 @@ vi.mock('sonner', () => ({
 import { GMAdjudicationPanel } from './GMAdjudicationPanel';
 import { useDispatchPlayerAction } from '@/combat/queries';
 import { toast } from 'sonner';
+import { makeSceneDetail } from '@/test/utils/sceneFixtures';
 
 function makeScene(overrides: Partial<SceneDetail> = {}): SceneDetail {
-  return {
-    id: 1,
-    name: 'Test Scene',
-    description: '',
-    date_started: '2026-01-01T00:00:00Z',
-    location: { id: 10, name: 'Room' },
-    participants: [],
-    is_active: true,
-    is_owner: false,
+  return makeSceneDetail({
     viewer_can_gm: true,
     personas: [{ id: 100, name: 'Target Persona', persona_type: 'primary', character_sheet: 55 }],
-    positions: [],
-    position_adjacency: [],
-    persona_positions: [],
-    active_round: null,
-    position_nodes: [],
-    position_edges: [],
-    running_beat: null,
-    declared_risk: null,
-    clock: null,
-    art_url: null,
     ...overrides,
-  };
+  });
 }
 
 beforeEach(() => {

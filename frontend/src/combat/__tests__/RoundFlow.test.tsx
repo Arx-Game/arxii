@@ -16,6 +16,7 @@ vi.mock('../queries', () => ({
 import * as combatQueries from '../queries';
 import { RoundFlow } from '../sections/RoundFlow';
 import type { EncounterDetail, Participant } from '../types';
+import { makeEncounter, makeParticipant } from '@/test/utils/encounterFixtures';
 
 const mockedUseEndEncounter = combatQueries.useEndEncounter as ReturnType<typeof vi.fn>;
 
@@ -32,80 +33,19 @@ function createWrapper() {
   };
 }
 
-function makeParticipant(id: number, name: string): Participant {
-  return {
-    id,
-    character_sheet_id: id + 1000,
-    persona_id: null,
-    character_name: name,
-    status: 'active',
-    health: 10,
-    max_health: 10,
-    character_status: 'healthy',
-    fatigue: null,
-    active_conditions: [],
-    audere_state: null,
-    thumbnail_url: '',
-    thumbnail_media_url: null,
-    escalation_level: null,
-    intensity_modifier: null,
-    control_modifier: null,
-    fury_control_surrendered: null,
-    current_square: null,
-    current_position: null,
-    aftermath: null,
-    reactions_used: null,
-    dodge_plan: null,
-    compulsion: null,
-    dig_deep: null,
-    conjure: null,
-    strike_weapons: null,
-    rally_eases: null,
-  };
-}
-
-function makeEncounter(
+function encounterWith(
   participants: Participant[] = [],
   actedParticipantIds: number[] = [],
   roundNumber = 1,
   overrides: Partial<EncounterDetail> = {}
 ): EncounterDetail {
   const currentRoundActions = actedParticipantIds.map((pid) => ({ participant: pid }));
-  return {
-    id: 1,
-    scene: 1,
+  return makeEncounter({
     round_number: roundNumber,
-    is_participant: true,
-    is_gm: false,
-    objective: null,
-    standoff: null,
-    gm_standoff: null,
-    standoff_summary: null,
     participants,
-    opponents: [],
     current_round_actions: currentRoundActions,
-    surge_beats: [],
-    clashes: [],
-    engagement_locks: [],
-    marks: [],
-    pending_attacks: [],
-    created_at: '2026-01-01T00:00:00Z',
-    outcome: '',
-    completed_at: null,
-    escalation_curve_name: null,
-    escalation_start_round: null,
-    escalation_tick_narration: null,
-    forced_escape: false,
-    resolution_order: [],
-    position_adjacency: [],
-    position_nodes: [],
-    position_edges: [],
-    held_positions: [],
-    volatile_objects: [],
-    is_lethal: false,
-    duel_winner: null,
     ...overrides,
-  };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -123,7 +63,7 @@ beforeEach(() => {
 
 describe('RoundFlow', () => {
   it('shows round number in summary line', () => {
-    const encounter = makeEncounter([], [], 3);
+    const encounter = encounterWith([], [], 3);
 
     render(<RoundFlow encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -131,9 +71,9 @@ describe('RoundFlow', () => {
   });
 
   it('shows acted/total count in summary line', () => {
-    const participants = [makeParticipant(1, 'Aerande'), makeParticipant(2, 'Lyris')];
+    const participants = [makeParticipant(), makeParticipant({ id: 2, character_name: 'Lyris' })];
     // Only participant 1 has acted
-    const encounter = makeEncounter(participants, [1], 1);
+    const encounter = encounterWith(participants, [1], 1);
 
     render(<RoundFlow encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -142,11 +82,11 @@ describe('RoundFlow', () => {
 
   it('renders one chip per participant', () => {
     const participants = [
-      makeParticipant(1, 'Aerande'),
-      makeParticipant(2, 'Lyris'),
-      makeParticipant(3, 'Ravan'),
+      makeParticipant(),
+      makeParticipant({ id: 2, character_name: 'Lyris' }),
+      makeParticipant({ id: 3, character_name: 'Ravan' }),
     ];
-    const encounter = makeEncounter(participants, [], 1);
+    const encounter = encounterWith(participants, [], 1);
 
     render(<RoundFlow encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -156,8 +96,8 @@ describe('RoundFlow', () => {
   });
 
   it('acted chip has checkmark and emerald styling', () => {
-    const participants = [makeParticipant(1, 'Aerande')];
-    const encounter = makeEncounter(participants, [1], 1);
+    const participants = [makeParticipant()];
+    const encounter = encounterWith(participants, [1], 1);
 
     render(<RoundFlow encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -167,8 +107,8 @@ describe('RoundFlow', () => {
   });
 
   it('pending chip has ellipsis and muted styling', () => {
-    const participants = [makeParticipant(2, 'Lyris')];
-    const encounter = makeEncounter(participants, [], 1);
+    const participants = [makeParticipant({ id: 2, character_name: 'Lyris' })];
+    const encounter = encounterWith(participants, [], 1);
 
     render(<RoundFlow encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -179,11 +119,11 @@ describe('RoundFlow', () => {
 
   it('declarations counter shows correct ratio', () => {
     const participants = [
-      makeParticipant(1, 'A'),
-      makeParticipant(2, 'B'),
-      makeParticipant(3, 'C'),
+      makeParticipant({ character_name: 'A' }),
+      makeParticipant({ id: 2, character_name: 'B' }),
+      makeParticipant({ id: 3, character_name: 'C' }),
     ];
-    const encounter = makeEncounter(participants, [1, 3], 2);
+    const encounter = encounterWith(participants, [1, 3], 2);
 
     render(<RoundFlow encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -191,7 +131,7 @@ describe('RoundFlow', () => {
   });
 
   it('shows empty message when no participants', () => {
-    const encounter = makeEncounter([], [], 1);
+    const encounter = encounterWith([], [], 1);
 
     render(<RoundFlow encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -199,7 +139,7 @@ describe('RoundFlow', () => {
   });
 
   it('collapses content when collapsed=true', () => {
-    const encounter = makeEncounter([makeParticipant(1, 'A')], [], 1);
+    const encounter = encounterWith([makeParticipant({ character_name: 'A' })], [], 1);
 
     render(<RoundFlow encounter={encounter} collapsed={true} />, { wrapper: createWrapper() });
 
@@ -208,9 +148,9 @@ describe('RoundFlow', () => {
   });
 
   it('renders escalation strip when the encounter escalates', () => {
-    const participant = { ...makeParticipant(1, 'Aria'), escalation_level: 2 };
+    const participant = makeParticipant({ character_name: 'Aria', escalation_level: 2 });
     const encounter = {
-      ...makeEncounter([participant], [], 3),
+      ...encounterWith([participant], [], 3),
       escalation_curve_name: 'Boss Ramp',
       escalation_tick_narration: 'The air itself begins to burn.',
     };
@@ -224,7 +164,7 @@ describe('RoundFlow', () => {
   });
 
   it('hides escalation strip for non-escalating encounters', () => {
-    const encounter = makeEncounter([makeParticipant(1, 'A')], [], 1);
+    const encounter = encounterWith([makeParticipant({ character_name: 'A' })], [], 1);
 
     render(<RoundFlow encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -234,7 +174,7 @@ describe('RoundFlow', () => {
 
 describe('RoundFlow — GM end-encounter control (#876)', () => {
   it('shows the End Encounter button for the GM on a live encounter', () => {
-    const encounter = makeEncounter([], [], 1, { is_gm: true, status: 'declaring' });
+    const encounter = encounterWith([], [], 1, { is_gm: true, status: 'declaring' });
 
     render(<RoundFlow encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -242,7 +182,7 @@ describe('RoundFlow — GM end-encounter control (#876)', () => {
   });
 
   it('hides the End Encounter button for non-GMs', () => {
-    const encounter = makeEncounter([], [], 1, { is_gm: false, status: 'declaring' });
+    const encounter = encounterWith([], [], 1, { is_gm: false, status: 'declaring' });
 
     render(<RoundFlow encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -250,7 +190,7 @@ describe('RoundFlow — GM end-encounter control (#876)', () => {
   });
 
   it('hides the End Encounter button on a completed encounter', () => {
-    const encounter = makeEncounter([], [], 1, {
+    const encounter = encounterWith([], [], 1, {
       is_gm: true,
       status: 'completed',
       outcome: 'abandoned',
@@ -265,7 +205,7 @@ describe('RoundFlow — GM end-encounter control (#876)', () => {
     const user = userEvent.setup();
     const mutate = vi.fn();
     mockedUseEndEncounter.mockReturnValue({ mutate, isPending: false });
-    const encounter = makeEncounter([], [], 1, { is_gm: true, status: 'declaring' });
+    const encounter = encounterWith([], [], 1, { is_gm: true, status: 'declaring' });
 
     render(<RoundFlow encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -282,7 +222,7 @@ describe('RoundFlow — GM end-encounter control (#876)', () => {
     const user = userEvent.setup();
     const mutate = vi.fn();
     mockedUseEndEncounter.mockReturnValue({ mutate, isPending: false });
-    const encounter = makeEncounter([], [], 1, { is_gm: true, status: 'declaring' });
+    const encounter = encounterWith([], [], 1, { is_gm: true, status: 'declaring' });
 
     render(<RoundFlow encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -294,7 +234,7 @@ describe('RoundFlow — GM end-encounter control (#876)', () => {
 
   it('disables the trigger while the mutation is pending', () => {
     mockedUseEndEncounter.mockReturnValue({ mutate: vi.fn(), isPending: true });
-    const encounter = makeEncounter([], [], 1, { is_gm: true, status: 'declaring' });
+    const encounter = encounterWith([], [], 1, { is_gm: true, status: 'declaring' });
 
     render(<RoundFlow encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -306,7 +246,7 @@ describe('RoundFlow — GM end-encounter control (#876)', () => {
 
 describe('SurgeBeats', () => {
   it('shows the intensity a condition fed in the cause line', () => {
-    const encounter = makeEncounter([], [], 1, {
+    const encounter = encounterWith([], [], 1, {
       escalation_curve_name: 'Standard Dramatic Escalation',
       surge_beats: [{ id: 5, narration: 'Mira surges.', amount: 2, cause: 'Anger · Intensity +2' }],
     });
@@ -318,7 +258,7 @@ describe('SurgeBeats', () => {
   });
 
   it('renders a surge beat narration line', () => {
-    const encounter = makeEncounter([], [], 1, {
+    const encounter = encounterWith([], [], 1, {
       escalation_curve_name: 'Standard Dramatic Escalation',
       surge_beats: [{ id: 1, narration: "Kira's power surges with sudden, dramatic force." }],
     });
@@ -333,7 +273,7 @@ describe('SurgeBeats', () => {
   });
 
   it('shows the roll line under a surge beat for the owner', () => {
-    const encounter = makeEncounter([], [], 1, {
+    const encounter = encounterWith([], [], 1, {
       surge_beats: [
         {
           id: 2,
@@ -359,7 +299,7 @@ describe('SurgeBeats', () => {
   });
 
   it('does not show a roll line for beats without roll fields', () => {
-    const encounter = makeEncounter([], [], 1, {
+    const encounter = encounterWith([], [], 1, {
       surge_beats: [{ id: 3, narration: "Kira's power surges with sudden, dramatic force." }],
     });
     mockedUseEndEncounter.mockReturnValue({ mutate: vi.fn(), isPending: false });
@@ -371,7 +311,7 @@ describe('SurgeBeats', () => {
   });
 
   it('reads the cause line, not the generic narration, when the beat carries one', () => {
-    const encounter = makeEncounter([], [], 1, {
+    const encounter = encounterWith([], [], 1, {
       surge_beats: [
         {
           id: 6,
@@ -396,7 +336,7 @@ describe('SurgeBeats', () => {
   });
 
   it('shows a bystander the generic line alone', () => {
-    const encounter = makeEncounter([], [], 1, {
+    const encounter = encounterWith([], [], 1, {
       surge_beats: [{ id: 7, narration: 'Kira surges.' }],
     });
     mockedUseEndEncounter.mockReturnValue({ mutate: vi.fn(), isPending: false });
@@ -408,7 +348,7 @@ describe('SurgeBeats', () => {
   });
 
   it('reads cause and caption for a zero-intensity surge with no generic narration', () => {
-    const encounter = makeEncounter([], [], 1, {
+    const encounter = encounterWith([], [], 1, {
       surge_beats: [
         {
           id: 8,
@@ -430,7 +370,7 @@ describe('SurgeBeats', () => {
   });
 
   it('shows only the roll line when a beat has no narration', () => {
-    const encounter = makeEncounter([], [], 1, {
+    const encounter = encounterWith([], [], 1, {
       surge_beats: [
         {
           id: 4,
@@ -457,7 +397,7 @@ describe('SurgeBeats', () => {
   });
 
   it('renders no card for a beat with neither narration nor roll line', () => {
-    const encounter = makeEncounter([], [], 1, {
+    const encounter = encounterWith([], [], 1, {
       surge_beats: [{ id: 5, narration: '' }],
     });
     mockedUseEndEncounter.mockReturnValue({ mutate: vi.fn(), isPending: false });
@@ -468,7 +408,7 @@ describe('SurgeBeats', () => {
   });
 
   it('renders nothing when there are no surge beats this round', () => {
-    const encounter = makeEncounter([], [], 1, {
+    const encounter = encounterWith([], [], 1, {
       escalation_curve_name: 'Standard Dramatic Escalation',
       surge_beats: [],
     });

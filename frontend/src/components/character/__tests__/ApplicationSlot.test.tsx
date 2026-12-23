@@ -15,7 +15,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { ApplicationSlot } from '../ApplicationSlot';
 import type { RosterEntryData } from '@/roster/types';
-import type { AccountData } from '@/evennia_replacements/types';
+import { makeAccount } from '@/test/utils/accountFixtures';
 
 vi.mock('../CharacterApplicationForm', () => ({
   CharacterApplicationForm: ({ entryId }: { entryId: number }) => (
@@ -36,27 +36,6 @@ function makeEntry(overrides: Partial<RosterEntryData> = {}): RosterEntryData {
     creation_provenance: 'player',
     creation_provenance_display: 'Player-created',
     created_for_table_name: null,
-    ...overrides,
-  };
-}
-
-function makeAccount(overrides: Partial<AccountData> = {}): AccountData {
-  return {
-    id: 1,
-    username: 'tester',
-    display_name: 'Tester',
-    last_login: null,
-    email: 'tester@example.com',
-    email_verified: true,
-    can_create_characters: true,
-    character_slots: { total: 4, used: 0, activity_total: 1, activity_used: 0, holders: [] },
-    is_staff: false,
-    is_gm: false,
-    is_guide: false,
-    available_characters: [],
-    pending_applications: [],
-    selected_entry_id: null,
-    selected_entry: null,
     ...overrides,
   };
 }
@@ -102,7 +81,7 @@ describe('ApplicationSlot', () => {
 
   it('renders the form when there are no pending applications and the entry is applyable', () => {
     const entry = makeEntry({ can_apply: true });
-    const account = makeAccount({ pending_applications: [] });
+    const account = makeAccount();
     render(<ApplicationSlot entry={entry} account={account} />);
 
     expect(screen.getByTestId('application-form-mock')).toBeInTheDocument();
@@ -110,7 +89,7 @@ describe('ApplicationSlot', () => {
 
   it('renders nothing when there is no pending app and the entry is not applyable', () => {
     const entry = makeEntry({ can_apply: false });
-    const account = makeAccount({ pending_applications: [] });
+    const account = makeAccount();
     const { container } = render(<ApplicationSlot entry={entry} account={account} />);
 
     expect(container).toBeEmptyDOMElement();

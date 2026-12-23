@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { SwitchableAlternateSelf } from '../../formQueries';
 import type { SwitchablePersona } from '../../personaQueries';
 import { GuiseSheetDialog } from '../GuiseSheetDialog';
+import { makeSwitchablePersona } from '@/test/utils/accountFixtures';
 
 const { portraitMutate } = vi.hoisted(() => ({ portraitMutate: vi.fn() }));
 
@@ -21,19 +22,11 @@ vi.mock('../../personaQueries', () => ({
 }));
 vi.mock('@/roster/gallery', () => ({ useMediaUsageQuery: () => ({ data: undefined }) }));
 
-const mask: SwitchablePersona = {
-  id: 7,
-  name: 'owl mask',
+const mask: SwitchablePersona = makeSwitchablePersona({
   persona_type: 'temporary',
-  is_fake_name: true,
-  thumbnail_url: null,
-  thumbnail_media_url: null,
-  guise_concept: '',
-  guise_quote: '',
-  guise_background: '',
   description: 'Slim and straight-backed.',
   has_portrait: true,
-};
+});
 
 const hollowForm: SwitchableAlternateSelf = {
   id: 3,

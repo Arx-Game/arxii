@@ -74,6 +74,7 @@ vi.mock('../../queries', () => ({
 
 import { GMStoryRail } from '../GMStoryRail';
 import { toast } from 'sonner';
+import { makeSceneDetail } from '@/test/utils/sceneFixtures';
 
 function renderRail(scene: SceneDetail) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -90,28 +91,13 @@ async function conditionsLoaded() {
 }
 
 function buildScene(overrides: Partial<SceneDetail> = {}): SceneDetail {
-  return {
+  return makeSceneDetail({
     id: 5,
-    name: 'Test Scene',
-    description: '',
-    date_started: '2026-08-29T00:00:00Z',
-    location: null,
-    participants: [],
-    is_active: true,
-    is_owner: false,
     viewer_can_gm: true,
-    positions: [],
-    position_adjacency: [],
-    persona_positions: [],
-    active_round: null,
-    position_nodes: [],
-    position_edges: [],
     running_beat: { id: 9, risk: 'moderate', clock_size: 0 },
     declared_risk: 'moderate',
-    clock: null,
-    art_url: null,
     ...overrides,
-  };
+  });
 }
 
 function buildPayloadWithClock(clockSize: number): GMStoryRailPayload {

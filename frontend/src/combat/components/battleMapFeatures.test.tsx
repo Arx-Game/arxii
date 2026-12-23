@@ -5,6 +5,7 @@ import type { PositionNodeLike } from '@/areas/components/TacticalMap';
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { BattleMap } from './BattleMap';
+import { makePositionNode } from '@/test/utils/encounterFixtures';
 
 type Feature = PositionNodeLike['features'][number];
 
@@ -12,32 +13,8 @@ function feature(id: number, name: string, overrides: Partial<Feature> = {}): Fe
   return { id, name, art_url: null, square_x: null, square_y: null, ...overrides };
 }
 
-function place(id: number, name: string, overrides: Partial<PositionNodeLike>): PositionNodeLike {
-  return {
-    id,
-    name,
-    kind: 'primary',
-    elevation_anchor_id: null,
-    layout_x: null,
-    layout_y: null,
-    rampart_element: null,
-    rampart_integrity: null,
-    rampart_max_integrity: null,
-    rampart_crack_state: null,
-    is_roofed: false,
-    screens_ranged: false,
-    area_x: null,
-    area_y: null,
-    area_w: null,
-    area_h: null,
-    terrain_name: null,
-    terrain_art_url: null,
-    features: [],
-    ...overrides,
-  } as PositionNodeLike;
-}
-
-const FLOOR = place(1, 'Floor', {
+const FLOOR = makePositionNode({
+  name: 'Floor',
   area_x: 2,
   area_y: 2,
   area_w: 10,
@@ -111,7 +88,14 @@ describe('battle map features (#4675)', () => {
   });
 
   it('draws features over the route lines, under the places', () => {
-    const gate = place(3, 'Gate', { area_x: 20, area_y: 2, area_w: 2, area_h: 2 });
+    const gate = makePositionNode({
+      id: 3,
+      name: 'Gate',
+      area_x: 20,
+      area_y: 2,
+      area_w: 2,
+      area_h: 2,
+    });
     render(
       <BattleMap
         nodes={[FLOOR, gate]}
@@ -142,14 +126,18 @@ describe('battle map features (#4675)', () => {
   });
 
   it("keeps an aerial place's unplaced features off its anchor's corner squares", () => {
-    const ground = place(5, 'Floor', {
+    const ground = makePositionNode({
+      id: 5,
+      name: 'Floor',
       area_x: 0,
       area_y: 0,
       area_w: 4,
       area_h: 2,
       features: [feature(51, 'Table')],
     });
-    const air = place(6, 'Above Floor', {
+    const air = makePositionNode({
+      id: 6,
+      name: 'Above Floor',
       kind: 'aerial',
       elevation_anchor_id: 5,
       features: [feature(61, 'Chandelier')],
@@ -171,7 +159,9 @@ describe('battle map features (#4675)', () => {
   });
 
   it('stacks unplaced features leftwards and never past the area', () => {
-    const nook = place(2, 'Nook', {
+    const nook = makePositionNode({
+      id: 2,
+      name: 'Nook',
       area_x: 0,
       area_y: 0,
       area_w: 2,

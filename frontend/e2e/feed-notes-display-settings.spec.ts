@@ -1,25 +1,11 @@
 import { test, expect, type Locator, type Page, type WebSocketRoute } from '@playwright/test';
+import { CHARACTER, NYX } from './support/gameHarness';
 
 // #4330: every note in the story column (look, item, system, error, arrive,
 // move, ambience) takes the reader's Display settings and fills the column the
 // way a pose does. Measured as computed styles in a real browser, in both
 // readers, after changing the settings through the sidebar's own controls.
 // REST and the socket are fixtures, the same shape as `feed-notes.spec.ts`.
-
-const CHARACTER = {
-  id: 1,
-  name: 'Tehom',
-  character_id: 18,
-  profile_picture_url: null,
-  primary_persona_id: 7,
-  active_persona_id: 7,
-  unread_narrative_count: 0,
-  lifecycle_state: 'ALIVE',
-  roster_type: 'Active',
-  character_type: 'PC',
-};
-
-const NYX = { persona_id: 99, name: 'Nyx', thumbnail_url: null, commands: [] as string[] };
 
 const SCENE = {
   id: 1,

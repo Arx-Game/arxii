@@ -13,42 +13,19 @@ vi.mock('sonner', () => ({
 }));
 
 import { toast } from 'sonner';
+import { makeActionRef, makeMoveAction, makePlayerAction } from '@/test/utils/playerActionFixtures';
 
 /** Successful dispatch resolution — the full wire shape the tightened prop type requires. */
 function okDispatch(): Promise<DispatchResult> {
   return Promise.resolve({ backend: 'registry', deferred: false, success: true });
 }
 
-function makeMoveAction(
-  positionId: number | null,
-  displayName: string,
-  registryKey = 'move_to_position'
-): PlayerAction {
-  return {
-    backend: 'registry',
-    display_name: displayName,
-    description: '',
-    check_card: null,
-    prerequisite_met: true,
-    prerequisite_reasons: [],
-    check_type: { id: 1, name: 'Standard' },
-    action_template: null,
-    ref: {
-      backend: 'registry',
-      challenge_instance_id: null,
-      approach_id: null,
-      technique_id: null,
-      registry_key: registryKey,
-      position_id: positionId,
-    },
-    target_spec: null,
-    enhancements: [],
-  };
-}
-
 describe('MovementActions', () => {
   it('renders one button per action', () => {
-    const actions = [makeMoveAction(1, 'Move to North Wall'), makeMoveAction(2, 'Move to Center')];
+    const actions = [
+      makeMoveAction(1, { display_name: 'Move to North Wall' }),
+      makeMoveAction(2, { display_name: 'Move to Center' }),
+    ];
     const dispatchAction = vi.fn(okDispatch);
 
     render(<MovementActions actions={actions} isLocked={false} dispatchAction={dispatchAction} />);
@@ -60,7 +37,7 @@ describe('MovementActions', () => {
   });
 
   it('click dispatches with the action ref and empty kwargs', async () => {
-    const action = makeMoveAction(5, 'Move to Balcony');
+    const action = makeMoveAction(5, { display_name: 'Move to Balcony' });
     const dispatchAction = vi.fn(okDispatch);
     const user = userEvent.setup();
 
@@ -72,7 +49,7 @@ describe('MovementActions', () => {
   });
 
   it('buttons are disabled when isLocked is true', () => {
-    const actions = [makeMoveAction(3, 'Move to Gate')];
+    const actions = [makeMoveAction(3, { display_name: 'Move to Gate' })];
     const dispatchAction = vi.fn(okDispatch);
 
     render(<MovementActions actions={actions} isLocked={true} dispatchAction={dispatchAction} />);
@@ -96,7 +73,7 @@ describe('MovementActions', () => {
 
   it('shows a toast and skips onDispatched on success:false', async () => {
     vi.clearAllMocks();
-    const action = makeMoveAction(5, 'Move to Balcony');
+    const action = makeMoveAction(5, { display_name: 'Move to Balcony' });
     const dispatchAction = vi.fn(() =>
       Promise.resolve({ backend: 'registry', deferred: false, success: false, message: 'Blocked.' })
     );
@@ -120,7 +97,7 @@ describe('MovementActions', () => {
 
   it('calls onDispatched when the dispatch resolves success:true', async () => {
     vi.clearAllMocks();
-    const action = makeMoveAction(5, 'Move to Balcony');
+    const action = makeMoveAction(5, { display_name: 'Move to Balcony' });
     const dispatchAction = vi.fn(() =>
       Promise.resolve({ backend: 'registry', deferred: false, success: true })
     );
@@ -144,21 +121,19 @@ describe('MovementActions', () => {
 
   it('keys each blocked crossing by the challenge on its wall (#4667)', () => {
     // The server's shape for a gated edge: challenge backend, no place, one challenge per edge.
-    const blocked = (challengeId: number, name: string): PlayerAction => ({
-      ...makeMoveAction(null, `Move to ${name} (blocked: Iron Railing)`),
-      backend: 'challenge',
-      is_movement: true,
-      prerequisite_met: false,
-      prerequisite_reasons: ['Gated by challenge: Iron Railing'],
-      ref: {
+    const blocked = (challengeId: number, name: string): PlayerAction =>
+      makePlayerAction({
+        display_name: `Move to ${name} (blocked: Iron Railing)`,
         backend: 'challenge',
-        challenge_instance_id: challengeId,
-        approach_id: null,
-        technique_id: null,
-        registry_key: null,
-        position_id: null,
-      },
-    });
+        is_movement: true,
+        prerequisite_met: false,
+        prerequisite_reasons: ['Gated by challenge: Iron Railing'],
+        ref: makeActionRef({
+          backend: 'challenge',
+          challenge_instance_id: challengeId,
+          position_id: null,
+        }),
+      });
 
     render(
       <MovementActions
@@ -177,11 +152,11 @@ describe('MovementActions', () => {
   });
 
   it('disables a refused move and shows why under the label', () => {
-    const refused: PlayerAction = {
-      ...makeMoveAction(7, 'Move to Gate'),
+    const refused: PlayerAction = makeMoveAction(7, {
+      display_name: 'Move to Gate',
       prerequisite_met: false,
       prerequisite_reasons: ['You have no movement left this round.'],
-    };
+    });
 
     render(
       <MovementActions actions={[refused]} isLocked={false} dispatchAction={vi.fn(okDispatch)} />
@@ -194,8 +169,11 @@ describe('MovementActions', () => {
 
   it('shows the hops left once under the Move heading', () => {
     const actions = [
-      { ...makeMoveAction(1, 'Move to North Wall'), description: '2 hops left this round.' },
-      { ...makeMoveAction(2, 'Move to Center'), description: '2 hops left this round.' },
+      makeMoveAction(1, {
+        display_name: 'Move to North Wall',
+        description: '2 hops left this round.',
+      }),
+      makeMoveAction(2, { display_name: 'Move to Center', description: '2 hops left this round.' }),
     ];
 
     render(
@@ -212,14 +190,15 @@ describe('MovementActions', () => {
 
   it('lists a move and a pass roll into the same held place as two buttons', () => {
     const actions = [
-      {
-        ...makeMoveAction(4, 'Move to Gatehouse'),
+      makeMoveAction(4, {
+        display_name: 'Move to Gatehouse',
         description: "Held by Bandit: you'd stop there.",
-      },
-      {
-        ...makeMoveAction(4, 'Get past Bandit into Gatehouse', 'pass_held_ground'),
+      }),
+      makePlayerAction({
+        display_name: 'Get past Bandit into Gatehouse',
+        ref: makeActionRef({ registry_key: 'pass_held_ground', position_id: 4 }),
         description: 'Slip past',
-      },
+      }),
     ];
 
     render(
@@ -234,14 +213,15 @@ describe('MovementActions', () => {
 
   it('offers take flight and finds the hops line on any move entry', () => {
     const actions = [
-      {
-        ...makeMoveAction(4, 'Move to Gatehouse'),
+      makeMoveAction(4, {
+        display_name: 'Move to Gatehouse',
         description: "Held by Bandit: you'd stop there.",
-      },
-      {
-        ...makeMoveAction(null, 'Take flight', 'take_flight'),
+      }),
+      makePlayerAction({
+        display_name: 'Take flight',
+        ref: makeActionRef({ registry_key: 'take_flight', position_id: null }),
         description: '1 hop left this round.',
-      },
+      }),
     ];
 
     render(
@@ -255,7 +235,10 @@ describe('MovementActions', () => {
 
   it('toasts the result message after a pass roll', async () => {
     vi.clearAllMocks();
-    const action = makeMoveAction(4, 'Get past Bandit into Gatehouse', 'pass_held_ground');
+    const action = makePlayerAction({
+      display_name: 'Get past Bandit into Gatehouse',
+      ref: makeActionRef({ registry_key: 'pass_held_ground', position_id: 4 }),
+    });
     const dispatchAction = vi.fn(() =>
       Promise.resolve({
         backend: 'registry',
@@ -278,7 +261,10 @@ describe('MovementActions', () => {
 
   it('lists two stunts to the same place as two buttons with their notes', async () => {
     const stunt = (featureId: number, approachId: number, name: string, note: string) => {
-      const action = makeMoveAction(2, name, 'perform_stunt');
+      const action = makePlayerAction({
+        display_name: name,
+        ref: makeActionRef({ registry_key: 'perform_stunt', position_id: 2 }),
+      });
       return {
         ...action,
         description: note,
@@ -288,7 +274,7 @@ describe('MovementActions', () => {
     const actions = [
       stunt(11, 5, 'Chandelier to Stage', 'Acrobatics · Hard'),
       stunt(12, 6, 'Rope to Stage', 'Climbing · Medium'),
-      makeMoveAction(2, 'Move to Stage'),
+      makeMoveAction(2, { display_name: 'Move to Stage' }),
     ];
     const dispatchAction = vi.fn(okDispatch);
     const user = userEvent.setup();
@@ -308,14 +294,14 @@ describe('MovementActions', () => {
   });
 
   it('shows a blink with its Soulfray warning and never disables it for it (#5019)', () => {
-    const blink = {
-      ...makeMoveAction(4, 'Blink to Stage (2 anima)'),
+    const blink = makeMoveAction(4, {
+      display_name: 'Blink to Stage (2 anima)',
       soulfray_warning: {
         stage_name: 'Fraying',
         stage_description: 'Your soul strains.',
         has_death_risk: true,
       },
-    };
+    });
     render(<MovementActions actions={[blink]} isLocked={false} dispatchAction={okDispatch} />);
 
     const button = screen.getByRole('button', { name: /Blink to Stage \(2 anima\)/ });

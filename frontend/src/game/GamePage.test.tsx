@@ -38,10 +38,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fetchPlayContext } from './playQueries';
 import { wsPayloadToInteraction } from '@/scenes/hooks/useSceneInteractions';
 import * as playQueries from './playQueries';
-import type { EncounterDetail } from '@/combat/types';
 import { toast } from 'sonner';
 import { throwApiError } from '@/lib/errors';
 import type { ActionAttachmentInfo } from '@/scenes/actionTypes';
+import { makeSceneDetail } from '@/test/utils/sceneFixtures';
+import { makeEncounter } from '@/test/utils/encounterFixtures';
+import { makeRosterEntry } from '@/test/utils/accountFixtures';
 
 const ACTIVE_NAME = 'Aria';
 
@@ -60,60 +62,17 @@ function dispatch(action: Parameters<typeof store.dispatch>[0]): void {
 // call the same hook.
 // ---------------------------------------------------------------------------
 
-const rosterEntry: MyRosterEntry = {
-  id: 1,
-  name: ACTIVE_NAME,
-  character_id: 42,
-  profile_picture_url: null,
-  loan: null,
-  npc_notes: null,
-  is_crowd_voice: false,
-  is_story_npc: false,
-  primary_persona_id: 7,
-  active_persona_id: 7,
-  unread_narrative_count: 0,
-  unread_direct: 0,
-  has_ambient_unread: false,
-  attention_as_of_id: 0,
-  lifecycle_state: 'ALIVE',
-  roster_type: 'Active',
-  character_type: 'PC',
-  activity_state: 'ACTIVE',
-  activity_requirement: 'NONE',
-  creation_provenance: 'player',
-  thaw_available_at: null,
-  session_count: 0,
-  room_name: null,
-};
+const rosterEntry: MyRosterEntry = makeRosterEntry({ name: ACTIVE_NAME });
 
 // A second puppet (#2156 review fix — multi-puppet threading/baseline tests
 // below need a real second roster entry so `active` can validly switch to it).
 const SECOND_NAME = 'Bianca';
-const rosterEntry2: MyRosterEntry = {
+const rosterEntry2: MyRosterEntry = makeRosterEntry({
   id: 2,
   name: SECOND_NAME,
   character_id: 43,
-  profile_picture_url: null,
-  loan: null,
-  npc_notes: null,
-  is_crowd_voice: false,
-  is_story_npc: false,
   primary_persona_id: 8,
-  active_persona_id: 8,
-  unread_narrative_count: 0,
-  unread_direct: 0,
-  has_ambient_unread: false,
-  attention_as_of_id: 0,
-  lifecycle_state: 'ALIVE',
-  roster_type: 'Active',
-  character_type: 'PC',
-  activity_state: 'ACTIVE',
-  activity_requirement: 'NONE',
-  creation_provenance: 'player',
-  thaw_available_at: null,
-  session_count: 0,
-  room_name: null,
-};
+});
 
 vi.mock('@/roster/queries', () => ({
   useMyRosterEntriesQuery: vi.fn(() => ({
@@ -1835,27 +1794,9 @@ describe('GamePage', () => {
         isError: false,
       });
       const scenesQueries = await import('@/scenes/queries');
-      vi.mocked(scenesQueries.fetchScene).mockResolvedValue({
-        id: 42,
-        name: 'Test Scene',
-        description: '',
-        date_started: '2026-09-01T00:00:00Z',
-        location: null,
-        participants: [],
-        is_active: true,
-        is_owner: false,
-        viewer_can_gm: true,
-        positions: [],
-        position_adjacency: [],
-        persona_positions: [],
-        active_round: null,
-        position_nodes: [],
-        position_edges: [],
-        running_beat: null,
-        declared_risk: null,
-        clock: null,
-        art_url: null,
-      });
+      vi.mocked(scenesQueries.fetchScene).mockResolvedValue(
+        makeSceneDetail({ id: 42, location: null, viewer_can_gm: true, art_url: null })
+      );
 
       renderWithProviders(<GamePage />);
       await waitFor(() => {
@@ -1961,16 +1902,13 @@ describe('GamePage', () => {
       // Dismiss button) for a `status: 'completed'` encounter.
       const combatQueries = await import('@/combat/queries');
       vi.mocked(combatQueries.useCombatEncounter).mockReturnValue({
-        data: {
+        data: makeEncounter({
           id: 7,
           scene: 100,
           round_number: 3,
-          is_participant: true,
-          is_gm: false,
           status: 'completed',
           outcome: 'attacker_decisive',
-          participants: [],
-        } as unknown as EncounterDetail,
+        }),
         isLoading: false,
         isError: false,
       } as ReturnType<typeof combatQueries.useCombatEncounter>);
@@ -2870,7 +2808,7 @@ describe('GamePage', () => {
 
     it('answers an offer as the account own character while a lent NPC tab is active', async () => {
       answerDispatch.mockResolvedValue({ success: true, message: 'Done.' });
-      const mira: MyRosterEntry = {
+      const mira: MyRosterEntry = makeRosterEntry({
         ...rosterEntry2,
         id: 9,
         name: 'Sergeant Mira',
@@ -2878,7 +2816,7 @@ describe('GamePage', () => {
         roster_type: 'NPC',
         is_story_npc: true,
         loan: { id: 7, scene_title: 'Low Gate', offered_by_name: 'Ravenna' },
-      };
+      });
       const { useMyRosterEntriesQuery } = await import('@/roster/queries');
       vi.mocked(useMyRosterEntriesQuery).mockReturnValue({
         data: [mira, rosterEntry],

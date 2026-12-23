@@ -13,6 +13,7 @@ import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import type { MyRosterEntry } from '@/roster/types';
 import type { EventInvitation } from '@/events/types';
 import type { OrganizationMembershipOffer } from '@/societies/types';
+import { makeRosterEntry } from '@/test/utils/accountFixtures';
 
 const mockUnreadMail = vi.fn(() => 0);
 const mockMailQuery = vi.fn();
@@ -35,57 +36,14 @@ vi.mock('@/societies/queries', () => ({
   useRespondToMembershipOffer: () => ({ mutate: mockRespondOfferMutate, isPending: false }),
 }));
 
-const aria: MyRosterEntry = {
-  id: 1,
-  name: 'Aria',
-  character_id: 42,
-  profile_picture_url: null,
-  loan: null,
-  npc_notes: null,
-  is_crowd_voice: false,
-  is_story_npc: false,
-  primary_persona_id: 7,
-  active_persona_id: 7,
-  unread_narrative_count: 0,
-  unread_direct: 0,
-  has_ambient_unread: false,
-  attention_as_of_id: 0,
-  lifecycle_state: 'ALIVE',
-  roster_type: 'Active',
-  character_type: 'PC',
-  activity_state: 'ACTIVE',
-  activity_requirement: 'NONE',
-  creation_provenance: 'player',
-  thaw_available_at: null,
-  session_count: 0,
-  room_name: null,
-};
+const aria: MyRosterEntry = makeRosterEntry();
 
-const bianca: MyRosterEntry = {
+const bianca: MyRosterEntry = makeRosterEntry({
   id: 2,
   name: 'Bianca',
   character_id: 43,
-  profile_picture_url: null,
-  loan: null,
-  npc_notes: null,
-  is_crowd_voice: false,
-  is_story_npc: false,
   primary_persona_id: 8,
-  active_persona_id: 8,
-  unread_narrative_count: 0,
-  unread_direct: 0,
-  has_ambient_unread: false,
-  attention_as_of_id: 0,
-  lifecycle_state: 'ALIVE',
-  roster_type: 'Active',
-  character_type: 'PC',
-  activity_state: 'ACTIVE',
-  activity_requirement: 'NONE',
-  creation_provenance: 'player',
-  thaw_available_at: null,
-  session_count: 0,
-  room_name: null,
-};
+});
 
 const invitation: EventInvitation = {
   id: 100,

@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NewCharacterTile } from '../NewCharacterTile';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import type { CharacterSlots } from '@/evennia_replacements/types';
-import type { MyRosterEntry } from '@/roster/types';
+import { makeRosterEntry } from '@/test/utils/accountFixtures';
 
 const mockFreeze = vi.fn();
 const mockThaw = vi.fn();
@@ -20,36 +20,13 @@ vi.mock('@/roster/queries', () => ({
   useGiveUpEntryMutation: () => ({ mutate: mockGiveUp, isPending: false }),
 }));
 
-function entry(id: number, name: string, provenance: string): MyRosterEntry {
-  return {
-    id,
-    name,
-    character_id: id + 40,
-    profile_picture_url: null,
-    loan: null,
-    npc_notes: null,
-    is_crowd_voice: false,
-    is_story_npc: false,
-    primary_persona_id: null,
-    active_persona_id: null,
-    unread_narrative_count: 0,
-    unread_direct: 0,
-    has_ambient_unread: false,
-    attention_as_of_id: 0,
-    lifecycle_state: 'ALIVE',
-    roster_type: 'Active',
-    character_type: 'PC',
-    activity_state: 'ACTIVE',
-    activity_requirement: provenance === 'player' ? 'NONE' : 'HIGH',
-    creation_provenance: provenance,
-    thaw_available_at: null,
-    session_count: 0,
-    room_name: null,
-  };
-}
-
-const aria = entry(1, 'Aria', 'player');
-const bram = entry(2, 'Bram', 'staff');
+const aria = makeRosterEntry({ character_id: 41 });
+const bram = makeRosterEntry({
+  id: 2,
+  name: 'Bram',
+  activity_requirement: 'HIGH',
+  creation_provenance: 'staff',
+});
 
 const roomy: CharacterSlots = {
   total: 4,

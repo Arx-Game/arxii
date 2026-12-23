@@ -12,7 +12,7 @@ import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { store } from '@/store/store';
 import { setAccount } from '@/store/authSlice';
 import type { MyRosterEntry } from '@/roster/types';
-import type { AccountData } from '@/evennia_replacements/types';
+import { makeAccount, makeRosterEntry } from '@/test/utils/accountFixtures';
 
 const mockUseMyRosterEntriesQuery = vi.fn();
 vi.mock('@/roster/queries', () => ({
@@ -51,52 +51,7 @@ vi.mock('../hall/WorldBand', () => ({
   WorldBand: () => <div data-testid="world-band-stub" />,
 }));
 
-const aria: MyRosterEntry = {
-  id: 1,
-  name: 'Aria',
-  character_id: 42,
-  profile_picture_url: null,
-  loan: null,
-  npc_notes: null,
-  is_crowd_voice: false,
-  is_story_npc: false,
-  primary_persona_id: 7,
-  active_persona_id: 7,
-  unread_narrative_count: 0,
-  unread_direct: 0,
-  has_ambient_unread: false,
-  attention_as_of_id: 0,
-  lifecycle_state: 'ALIVE',
-  roster_type: 'Active',
-  character_type: 'PC',
-  activity_state: 'ACTIVE',
-  activity_requirement: 'NONE',
-  creation_provenance: 'player',
-  thaw_available_at: null,
-  session_count: 0,
-  room_name: null,
-};
-
-function gmAccount(overrides: Partial<AccountData> = {}): AccountData {
-  return {
-    id: 1,
-    username: 'gmuser',
-    display_name: 'GM User',
-    last_login: null,
-    email: 'gm@example.com',
-    email_verified: true,
-    can_create_characters: true,
-    character_slots: { total: 4, used: 0, activity_total: 1, activity_used: 0, holders: [] },
-    is_staff: false,
-    is_gm: true,
-    is_guide: false,
-    available_characters: [],
-    pending_applications: [],
-    selected_entry_id: null,
-    selected_entry: null,
-    ...overrides,
-  };
-}
+const aria: MyRosterEntry = makeRosterEntry();
 
 describe('HallPage', () => {
   afterEach(() => {
@@ -127,7 +82,7 @@ describe('HallPage', () => {
   });
 
   it('renders CharactersBand alongside the WelcomePanel remedy for a zero-character GM account (#3478 fix round)', () => {
-    store.dispatch(setAccount(gmAccount({ is_gm: true, is_staff: false })));
+    store.dispatch(setAccount(makeAccount({ is_gm: true })));
     mockUseMyRosterEntriesQuery.mockReturnValue({ data: [] });
     renderWithProviders(<HallPage />);
 
@@ -137,7 +92,7 @@ describe('HallPage', () => {
   });
 
   it('renders CharactersBand alongside the WelcomePanel remedy for a zero-character staff account (#3478 fix round)', () => {
-    store.dispatch(setAccount(gmAccount({ is_gm: false, is_staff: true })));
+    store.dispatch(setAccount(makeAccount({ is_staff: true })));
     mockUseMyRosterEntriesQuery.mockReturnValue({ data: [] });
     renderWithProviders(<HallPage />);
 

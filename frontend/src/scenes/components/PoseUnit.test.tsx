@@ -12,7 +12,6 @@ import { store } from '@/store/store';
 import { dismissRoulette, enqueueRoulette, setRouletteLanded } from '@/store/rouletteSlice';
 import { startSession } from '@/store/gameSlice';
 import type { CheckLineData, CheckWheelPayload } from '@/checks/types';
-import type { MyRosterEntry } from '@/roster/types';
 import { PoseUnit } from './PoseUnit';
 import type { Interaction } from '../types';
 
@@ -56,6 +55,9 @@ vi.mock('../queries', async (importOriginal) => {
 
 import { postInteractionReaction } from '../queries';
 import { toast } from 'sonner';
+import { makeInteraction } from '@/test/utils/interactionFixtures';
+import { makeCheckLine, makeCheckWheel } from '@/test/utils/checkFixtures';
+import { makeRosterEntry } from '@/test/utils/accountFixtures';
 
 // Stub EndorsementControl so PoseUnit mount tests can assert presence/absence
 // without pulling in endorsement hook machinery. The stub renders data-* attributes
@@ -80,7 +82,7 @@ describe('the actor in the line (#3858)', () => {
   it('renders the line as the body, with the leading name set heavier', () => {
     render(
       <Wrapper>
-        <PoseUnit interaction={makeInteraction({ line: 'Alice waves.' })} sceneId="1" />
+        <PoseUnit interaction={endorsablePose({ line: 'Alice waves.' })} sceneId="1" />
       </Wrapper>
     );
     const line = screen.getByTestId('actor-line');
@@ -93,7 +95,7 @@ describe('the actor in the line (#3858)', () => {
     render(
       <Wrapper>
         <PoseUnit
-          interaction={makeInteraction({ line: 'At the long table, Quietly, Alice deals.' })}
+          interaction={endorsablePose({ line: 'At the long table, Quietly, Alice deals.' })}
           sceneId="1"
         />
       </Wrapper>
@@ -107,7 +109,7 @@ describe('the actor in the line (#3858)', () => {
   it('falls back to the recorded content on a row without a line', () => {
     render(
       <Wrapper>
-        <PoseUnit interaction={makeInteraction()} sceneId="1" />
+        <PoseUnit interaction={endorsablePose()} sceneId="1" />
       </Wrapper>
     );
     expect(screen.getByText('Hello world')).toBeInTheDocument();
@@ -118,7 +120,7 @@ describe('the actor in the line (#3858)', () => {
     render(
       <Wrapper>
         <PoseUnit
-          interaction={makeInteraction({
+          interaction={endorsablePose({
             line: 'Fang lifts his head.',
             attributed_companion: { id: 3, name: 'Fang' },
           })}
@@ -130,32 +132,12 @@ describe('the actor in the line (#3858)', () => {
   });
 });
 
-function makeInteraction(overrides: Partial<Interaction> = {}): Interaction {
-  return {
-    id: 1,
-    persona: { id: 10, name: 'Alice' },
-    content: 'Hello world',
-    mode: 'pose',
-    visibility: 'default',
-    timestamp: '2026-01-01T00:00:00Z',
-    scene: 1,
-    reactions: [],
-    is_favorited: false,
-    place: null,
-    place_name: null,
-    receiver_persona_ids: [],
-    target_persona_ids: [],
-    action_links: [],
-    check_lines: [],
-    pose_kind: 'standard',
+function endorsablePose(overrides: Partial<Interaction> = {}): Interaction {
+  return makeInteraction({
     endorsee_sheet_id: 20,
     endorsable_resonances: [{ id: 5, name: 'Courage' }],
-    pose_endorsers: [],
-    my_pose_endorsement: null,
-    entry_endorsers: [],
-    entry_endorsed_by_me: false,
     ...overrides,
-  };
+  });
 }
 
 function Wrapper({ children }: { children: React.ReactNode }) {
@@ -175,7 +157,7 @@ describe('PoseUnit', () => {
   });
 
   it('renders a POSE with two linked actions — header + 2 chips + body + reactions', async () => {
-    const interaction = makeInteraction({
+    const interaction = endorsablePose({
       mode: 'pose',
       content: 'A well-crafted pose.',
       action_links: [
@@ -225,7 +207,7 @@ describe('PoseUnit', () => {
   });
 
   it('renders a POSE without action links — narrative-only card, no chips', () => {
-    const interaction = makeInteraction({
+    const interaction = endorsablePose({
       mode: 'pose',
       content: 'A purely narrative pose.',
       action_links: [],
@@ -243,7 +225,7 @@ describe('PoseUnit', () => {
   });
 
   it('renders a standalone ACTION as chip-only card', () => {
-    const interaction = makeInteraction({
+    const interaction = endorsablePose({
       mode: 'action',
       content: '[Strike] using Tidal Fury -- Success',
       action_links: [],
@@ -260,7 +242,7 @@ describe('PoseUnit', () => {
   });
 
   it('toggles the detail panel on chip click', () => {
-    const interaction = makeInteraction({
+    const interaction = endorsablePose({
       mode: 'pose',
       content: 'A pose with an action.',
       action_links: [
@@ -300,7 +282,7 @@ describe('PoseUnit', () => {
   });
 
   it('auto-expands the detail panel on first paint when a link is critical (#996)', () => {
-    const interaction = makeInteraction({
+    const interaction = endorsablePose({
       mode: 'pose',
       content: 'A decisive blow.',
       action_links: [
@@ -330,7 +312,7 @@ describe('PoseUnit', () => {
   });
 
   it('stays collapsed on first paint when no link is critical', () => {
-    const interaction = makeInteraction({
+    const interaction = endorsablePose({
       mode: 'pose',
       content: 'A glancing blow.',
       action_links: [
@@ -359,7 +341,7 @@ describe('PoseUnit', () => {
 
   it('calls onAddTarget on double-click of the avatar (#4128: the name is in the line)', () => {
     const onAddTarget = vi.fn();
-    const interaction = makeInteraction({ mode: 'pose' });
+    const interaction = endorsablePose({ mode: 'pose' });
 
     render(
       <Wrapper>
@@ -376,7 +358,7 @@ describe('PoseUnit', () => {
   // ---------------------------------------------------------------------------
 
   it('standalone ACTION renders the expand control', () => {
-    const interaction = makeInteraction({
+    const interaction = endorsablePose({
       id: 42,
       mode: 'action',
       content: '[Frost Bolt] -- Success',
@@ -393,7 +375,7 @@ describe('PoseUnit', () => {
   });
 
   it('standalone ACTION expand reveals the detail panel with the interaction id', () => {
-    const interaction = makeInteraction({
+    const interaction = endorsablePose({
       id: 42,
       mode: 'action',
       content: '[Frost Bolt] -- Success',
@@ -418,7 +400,7 @@ describe('PoseUnit', () => {
   });
 
   it('clicking expand again collapses the detail panel', () => {
-    const interaction = makeInteraction({
+    const interaction = endorsablePose({
       id: 42,
       mode: 'action',
       content: '[Frost Bolt] -- Success',
@@ -440,7 +422,7 @@ describe('PoseUnit', () => {
   });
 
   it('POSE-mode interactions do NOT render the standalone-action-expand control', () => {
-    const interaction = makeInteraction({
+    const interaction = endorsablePose({
       mode: 'pose',
       content: 'A narrative pose.',
       action_links: [],
@@ -461,7 +443,7 @@ describe('PoseUnit', () => {
 
   it('left-clicking the avatar opens the play menu: Reply, Kudos, then the persona menu (#4128)', async () => {
     const onReply = vi.fn();
-    const interaction = makeInteraction({
+    const interaction = endorsablePose({
       mode: 'pose',
       persona: { id: 10, name: 'Alice', thumbnail_url: '/alice.png' },
     });
@@ -488,7 +470,7 @@ describe('PoseUnit', () => {
 
   it('left-clicking the name that opens the line is the same play menu as the avatar (#4791)', async () => {
     const onReply = vi.fn();
-    const interaction = makeInteraction({
+    const interaction = endorsablePose({
       mode: 'pose',
       persona: { id: 10, name: 'Alice', thumbnail_url: '/alice.png' },
       content: 'glances toward the noise.',
@@ -518,7 +500,7 @@ describe('PoseUnit', () => {
 
   it('double-clicking the name adds the target, as the avatar does (#4791)', () => {
     const onAddTarget = vi.fn();
-    const interaction = makeInteraction({
+    const interaction = endorsablePose({
       mode: 'pose',
       persona: { id: 10, name: 'Alice', thumbnail_url: '/alice.png' },
       content: 'glances toward the noise.',
@@ -536,7 +518,7 @@ describe('PoseUnit', () => {
   });
 
   it('a read-only line has a plain name with no menu (#4791)', () => {
-    const interaction = makeInteraction({
+    const interaction = endorsablePose({
       mode: 'pose',
       persona: { id: 10, name: 'Alice', thumbnail_url: '/alice.png' },
       content: 'glances toward the noise.',
@@ -556,7 +538,7 @@ describe('PoseUnit', () => {
 
   it('clicking the avatar fires onAvatarClick on the standalone ACTION branch', () => {
     const onAvatarClick = vi.fn();
-    const interaction = makeInteraction({
+    const interaction = endorsablePose({
       mode: 'action',
       persona: { id: 10, name: 'Alice', thumbnail_url: undefined },
       action_links: [],
@@ -573,7 +555,7 @@ describe('PoseUnit', () => {
   });
 
   it('a read-only line has a plain avatar and no menus', () => {
-    const interaction = makeInteraction({ mode: 'pose' });
+    const interaction = endorsablePose({ mode: 'pose' });
 
     render(
       <Wrapper>
@@ -586,7 +568,7 @@ describe('PoseUnit', () => {
   });
 
   it('right-clicking the avatar does not open the persona menu: that button is the sorting menu (#4128)', () => {
-    const interaction = makeInteraction({
+    const interaction = endorsablePose({
       mode: 'pose',
       persona: { id: 10, name: 'Alice', thumbnail_url: '/alice.png' },
     });
@@ -602,7 +584,7 @@ describe('PoseUnit', () => {
   });
 
   it('shows the time only as a hover affordance, and keeps paragraph breaks (#4128)', () => {
-    const interaction = makeInteraction({
+    const interaction = endorsablePose({
       mode: 'pose',
       content: 'first paragraph.\n\nsecond paragraph.',
       line: 'Alice first paragraph.\n\nsecond paragraph.',
@@ -621,7 +603,7 @@ describe('PoseUnit', () => {
   });
 
   it('POSE branch is a prose line, not a bubble (#4128)', () => {
-    const interaction = makeInteraction({ mode: 'pose' });
+    const interaction = endorsablePose({ mode: 'pose' });
 
     render(
       <Wrapper>
@@ -636,7 +618,7 @@ describe('PoseUnit', () => {
   });
 
   it('standalone ACTION branch still renders as a bubble', () => {
-    const interaction = makeInteraction({ mode: 'action', action_links: [] });
+    const interaction = endorsablePose({ mode: 'action', action_links: [] });
 
     render(
       <Wrapper>
@@ -651,7 +633,7 @@ describe('PoseUnit', () => {
   });
 
   it('outcome branch keeps its muted-system-notice look with no border', () => {
-    const interaction = makeInteraction({
+    const interaction = endorsablePose({
       mode: 'outcome',
       persona: { id: 99, name: 'Narrator', thumbnail_url: '' },
       content: 'The dust settles.',
@@ -672,7 +654,7 @@ describe('PoseUnit', () => {
 
 describe('PoseUnit outcome mode', () => {
   it('renders outcome narration as a combat-log line', () => {
-    const interaction = makeInteraction({
+    const interaction = endorsablePose({
       mode: 'outcome',
       persona: { id: 99, name: 'Narrator', thumbnail_url: '' },
       content: "Kira's Frost Bolt strikes the Pyromancer for 24 damage.",
@@ -689,7 +671,7 @@ describe('PoseUnit outcome mode', () => {
   });
 
   it('renders no avatar, context menu, or target affordance for outcomes', () => {
-    const interaction = makeInteraction({
+    const interaction = endorsablePose({
       mode: 'outcome',
       persona: { id: 99, name: 'Narrator', thumbnail_url: '' },
       content: 'The dust settles.',
@@ -717,7 +699,7 @@ describe('PoseUnit endorsement control mounting', () => {
   });
 
   it('ENTRY pose renders THREE endorsement controls (pose + entry + style)', () => {
-    const interaction = makeInteraction({
+    const interaction = endorsablePose({
       mode: 'pose',
       pose_kind: 'entry',
     });
@@ -734,7 +716,7 @@ describe('PoseUnit endorsement control mounting', () => {
   });
 
   it('STANDARD pose renders pose + style controls, no entry', () => {
-    const interaction = makeInteraction({
+    const interaction = endorsablePose({
       mode: 'pose',
       pose_kind: 'standard',
     });
@@ -751,7 +733,7 @@ describe('PoseUnit endorsement control mounting', () => {
   });
 
   it('OUTCOME branch renders NO endorsement controls', () => {
-    const interaction = makeInteraction({
+    const interaction = endorsablePose({
       mode: 'outcome',
       persona: { id: 99, name: 'Narrator', thumbnail_url: '' },
     });
@@ -768,7 +750,7 @@ describe('PoseUnit endorsement control mounting', () => {
   });
 
   it('standalone ACTION branch also renders pose + style endorsement controls', () => {
-    const interaction = makeInteraction({
+    const interaction = endorsablePose({
       mode: 'action',
       pose_kind: 'standard',
     });
@@ -792,7 +774,7 @@ describe('PoseUnit endorsement control mounting', () => {
   // to apply its own guard.
 
   it('whisper pose: PoseUnit forwards interaction with mode=whisper to EndorsementControl', () => {
-    const interaction = makeInteraction({ mode: 'whisper', pose_kind: 'standard' });
+    const interaction = endorsablePose({ mode: 'whisper', pose_kind: 'standard' });
     render(
       <Wrapper>
         <PoseUnit interaction={interaction} sceneId="1" />
@@ -807,7 +789,7 @@ describe('PoseUnit endorsement control mounting', () => {
   });
 
   it('very_private pose: PoseUnit forwards interaction with visibility=very_private to EndorsementControl', () => {
-    const interaction = makeInteraction({ visibility: 'very_private', pose_kind: 'standard' });
+    const interaction = endorsablePose({ visibility: 'very_private', pose_kind: 'standard' });
     render(
       <Wrapper>
         <PoseUnit interaction={interaction} sceneId="1" />
@@ -833,7 +815,7 @@ describe('PoseUnit reaction regard-bump toast', () => {
       bump_applied: true,
       bump_message: 'Your regard for Elena warms.',
     });
-    const interaction = makeInteraction({ mode: 'pose' });
+    const interaction = endorsablePose({ mode: 'pose' });
 
     render(
       <Wrapper>
@@ -854,7 +836,7 @@ describe('PoseUnit reaction regard-bump toast', () => {
       bump_applied: false,
       bump_message: null,
     });
-    const interaction = makeInteraction({ mode: 'pose' });
+    const interaction = endorsablePose({ mode: 'pose' });
 
     render(
       <Wrapper>
@@ -877,7 +859,7 @@ describe('PoseUnit reaction regard-bump toast', () => {
 // placeholder "Replying to pose {id}".
 describe('parent-reply chip', () => {
   it('renders nothing when the pose has no reply_to', () => {
-    const interaction = makeInteraction({ reply_to: null });
+    const interaction = endorsablePose({ reply_to: null });
     render(
       <Wrapper>
         <PoseUnit interaction={interaction} sceneId="1" />
@@ -887,12 +869,12 @@ describe('parent-reply chip', () => {
   });
 
   it('shows "Answering" plus the resolved parent\'s quoted excerpt, and reveals the parent content on click', () => {
-    const parent = makeInteraction({
+    const parent = endorsablePose({
       id: 5,
       content: "Kira's Frost Bolt strikes Corvin for 24 damage, leaving them Staggered.",
       timestamp: '2026-01-01T00:00:05Z',
     });
-    const interaction = makeInteraction({
+    const interaction = endorsablePose({
       id: 6,
       reply_to: { id: '5', timestamp: '2026-01-01T00:00:05Z' },
     });
@@ -923,7 +905,7 @@ describe('parent-reply chip', () => {
   });
 
   it('degrades to a plain chip with no quote when the parent is not in the loaded window', () => {
-    const interaction = makeInteraction({
+    const interaction = endorsablePose({
       id: 6,
       reply_to: { id: '999', timestamp: '2026-01-01T00:00:05Z' },
     });
@@ -954,7 +936,7 @@ describe('narration rows (#4101, demo Screen 3, F1)', () => {
   };
 
   it('renders a room narration line with no speaker name or Kudos, tagged for the narration block', () => {
-    const interaction = makeInteraction({
+    const interaction = endorsablePose({
       mode: 'emit',
       content: "The chapel floor groans and settles under Rowan's feet.",
       narrates: narratesCrossing,
@@ -984,7 +966,7 @@ describe('narration rows (#4101, demo Screen 3, F1)', () => {
   });
 
   it('renders a receiver-scoped narration as its own private block, not a pose bubble', () => {
-    const interaction = makeInteraction({
+    const interaction = endorsablePose({
       mode: 'whisper',
       content: "The stone remembers your mother's hand on this rail, Rowan.",
       narrates: narratesCrossing,
@@ -1018,34 +1000,23 @@ describe('narration rows (#4101, demo Screen 3, F1)', () => {
 // ---------------------------------------------------------------------------
 
 describe('PoseUnit check lines', () => {
-  const rolled = (overrides: Partial<CheckLineData> = {}): CheckLineData => ({
-    outcome_id: 31,
-    roller_persona_id: 7,
-    roller_name: 'Mara',
-    check_name: 'Persuasion',
-    difficulty_word: 'Hard',
-    rank_gap: -1,
-    success_level: 1,
-    success_level_name: 'Success',
-    outcome_label: 'Quiet nod',
-    can_kill: false,
-    is_critical: false,
-    ...overrides,
-  });
+  const rolled = (overrides: Partial<CheckLineData> = {}): CheckLineData =>
+    makeCheckLine({
+      outcome_id: 31,
+      roller_persona_id: 7,
+      check_name: 'Persuasion',
+      difficulty_word: 'Hard',
+      rank_gap: -1,
+      success_level_name: 'Success',
+      ...overrides,
+    });
 
   function renderAs(personaId: number | null, interaction: Interaction) {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     if (personaId !== null) {
       queryClient.setQueryData(
         ['my-roster-entries'],
-        [
-          {
-            id: 1,
-            name: 'Viewer',
-            character_id: 70,
-            active_persona_id: personaId,
-          } as MyRosterEntry,
-        ]
+        [makeRosterEntry({ name: 'Viewer', character_id: 70, active_persona_id: personaId })]
       );
       queryClient.setQueryData(['character-personas', 70], [{ id: personaId }]);
       store.dispatch(startSession('Viewer'));
@@ -1062,7 +1033,7 @@ describe('PoseUnit check lines', () => {
   it('draws an outcome row as one check line and not its raw text', () => {
     renderAs(
       null,
-      makeInteraction({
+      endorsablePose({
         mode: 'outcome',
         content: '[Check · Hard (-1)] Persuasion: Success.',
         check_lines: [rolled()],
@@ -1075,7 +1046,7 @@ describe('PoseUnit check lines', () => {
   });
 
   it("offers the modifier control only on the viewer's own roll", () => {
-    const interaction = makeInteraction({ mode: 'outcome', check_lines: [rolled()] });
+    const interaction = endorsablePose({ mode: 'outcome', check_lines: [rolled()] });
     const { unmount } = renderAs(8, interaction);
     expect(screen.queryByRole('button', { name: 'Modifiers' })).not.toBeInTheDocument();
     unmount();
@@ -1086,7 +1057,7 @@ describe('PoseUnit check lines', () => {
 
   it('names the roller on a line, not the persona who wrote the row', () => {
     // Regression for #5373. A target rolls on a row someone else's persona wrote.
-    const interaction = makeInteraction({
+    const interaction = endorsablePose({
       mode: 'outcome',
       check_lines: [rolled({ roller_persona_id: 9, roller_name: '<Target who rolled>' })],
     });
@@ -1098,7 +1069,7 @@ describe('PoseUnit check lines', () => {
   });
 
   it('renders a pose with no lines as before', () => {
-    renderAs(null, makeInteraction({ content: 'A quiet pose.' }));
+    renderAs(null, endorsablePose({ content: 'A quiet pose.' }));
 
     expect(screen.getByText('A quiet pose.')).toBeInTheDocument();
     expect(screen.queryByTestId('check-lines')).not.toBeInTheDocument();
@@ -1109,7 +1080,7 @@ describe('PoseUnit check lines', () => {
   it('shows the chips of a tagged roll beside its result, from the payload', () => {
     renderAs(
       7,
-      makeInteraction({
+      endorsablePose({
         mode: 'outcome',
         check_lines: [rolled()],
         check_context: {
@@ -1132,7 +1103,7 @@ describe('PoseUnit check lines', () => {
 
   it('shows no chip on a roll whose check_context is null, the roller included', () => {
     // The page works nothing out: the viewer rolled this line, and the server sent no context.
-    renderAs(7, makeInteraction({ mode: 'outcome', check_lines: [rolled()], check_context: null }));
+    renderAs(7, endorsablePose({ mode: 'outcome', check_lines: [rolled()], check_context: null }));
 
     expect(screen.getAllByTestId('check-line')).toHaveLength(1);
     expect(screen.queryByTestId('check-context-chips')).not.toBeInTheDocument();
@@ -1142,7 +1113,7 @@ describe('PoseUnit check lines', () => {
   it('shows the chips of a pose that was tagged with no roll', () => {
     renderAs(
       7,
-      makeInteraction({
+      endorsablePose({
         content: 'A quiet pose.',
         check_context: {
           tagged_check_id: 92,
@@ -1171,7 +1142,7 @@ describe('PoseUnit pending action lines (#5381)', () => {
 
   it('shows the sentence the server sent under the pose, and no result', () => {
     renderPose(
-      makeInteraction({
+      endorsablePose({
         content: 'Kathryn sets her cup down very carefully.',
         pending_actions: [
           {
@@ -1191,7 +1162,7 @@ describe('PoseUnit pending action lines (#5381)', () => {
 
   it('shows the sentence as sent, aim and all, and builds nothing from the other fields', () => {
     renderPose(
-      makeInteraction({
+      endorsablePose({
         content: 'Sharlotte leans closer.',
         pending_actions: [
           {
@@ -1212,38 +1183,17 @@ describe('PoseUnit pending action lines (#5381)', () => {
   });
 
   it('shows no line on a pose with no pending action, or with the field absent', () => {
-    const { unmount } = renderPose(makeInteraction({ pending_actions: [] }));
+    const { unmount } = renderPose(endorsablePose({ pending_actions: [] }));
     expect(screen.queryByTestId('pending-action-lines')).not.toBeInTheDocument();
     unmount();
 
-    renderPose(makeInteraction());
+    renderPose(endorsablePose());
     expect(screen.queryByTestId('pending-action-lines')).not.toBeInTheDocument();
   });
 });
 
 describe('PoseUnit narrator outcome while a wheel spins (#5373)', () => {
-  const WHEEL: CheckWheelPayload = {
-    title: '<Wheel>',
-    roller_name: '<Roller>',
-    roller_persona_id: 1,
-    check_name: '<Check>',
-    difficulty_word: null,
-    rank_gap: null,
-    levels: [
-      {
-        success_level: 1,
-        name: '<Good>',
-        weight: 1000,
-        percent: 100,
-        can_kill: false,
-        outcomes: [],
-      },
-    ],
-    landed_level: 1,
-    landed_outcome_index: null,
-    revealed_label: null,
-    discovery: null,
-  };
+  const WHEEL: CheckWheelPayload = makeCheckWheel();
 
   afterEach(() => {
     act(() => {
@@ -1253,7 +1203,7 @@ describe('PoseUnit narrator outcome while a wheel spins (#5373)', () => {
 
   // Regression for #5373.
   it('holds a fresh narrator line until the wheel lands', () => {
-    const interaction = makeInteraction({
+    const interaction = endorsablePose({
       mode: 'outcome',
       persona: { id: 99, name: 'Narrator', thumbnail_url: '' },
       content: 'The field falls silent.',
@@ -1277,7 +1227,7 @@ describe('PoseUnit narrator outcome while a wheel spins (#5373)', () => {
   });
 
   it('leaves an old narrator line in the feed', () => {
-    const interaction = makeInteraction({
+    const interaction = endorsablePose({
       mode: 'outcome',
       persona: { id: 99, name: 'Narrator', thumbnail_url: '' },
       content: 'The dust settled long ago.',

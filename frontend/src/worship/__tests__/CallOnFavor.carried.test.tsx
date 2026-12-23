@@ -18,11 +18,8 @@ const OPTIONS: InvocationOptions = {
       refusal: '',
       uses_left: 3,
       uses_per_week: 3,
-      check_card: {
+      check_card: makeCheckCard({
         check_name: 'Invocation',
-        difficulty_word: 'Hard',
-        rank_gap: -1,
-        can_kill: false,
         results: [
           {
             success_level: 1,
@@ -32,8 +29,7 @@ const OPTIONS: InvocationOptions = {
             outcomes: [],
           },
         ],
-        modifiers: [],
-      },
+      }),
       eased_by: [{ label: 'frayed climbing rope', size: 'Minor', direction: 'bonus' }],
       worn: {
         pieces: [
@@ -84,6 +80,7 @@ vi.mock('../queries', () => ({
 }));
 
 import { CallOnFavor } from '../components/CallOnFavor';
+import { makeCheckCard } from '@/test/utils/checkFixtures';
 
 function open() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });

@@ -4,29 +4,15 @@ import { vi } from 'vitest';
 import { WaitingStrikeControl } from './WaitingStrikeControl';
 import { waitingStrikeTechniques } from '../roundActionHelpers';
 import type { PlayerAction } from '@/scenes/actionTypes';
+import { makeActionRef, makePlayerAction } from '@/test/utils/playerActionFixtures';
 
 function technique(id: number, name: string, reach: string | null): PlayerAction {
-  return {
+  return makePlayerAction({
     backend: 'combat',
     display_name: name,
-    description: '',
-    check_card: null,
-    prerequisite_met: true,
-    prerequisite_reasons: [],
-    check_type: { id: 1, name: 'Standard' },
-    action_template: null,
-    ref: {
-      backend: 'combat',
-      challenge_instance_id: null,
-      approach_id: null,
-      technique_id: id,
-      registry_key: null,
-      position_id: null,
-    },
-    target_spec: null,
-    enhancements: [],
+    ref: makeActionRef({ backend: 'combat', technique_id: id, position_id: null }),
     reach,
-  };
+  });
 }
 
 const lunge = technique(7, 'Lunge', 'adjacent');

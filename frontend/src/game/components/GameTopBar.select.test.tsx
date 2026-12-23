@@ -25,7 +25,7 @@ import {
   setSessionConnectionStatus,
   startSession,
 } from '@/store/gameSlice';
-import type { MyRosterEntry } from '@/roster/types';
+import { makeRosterEntry } from '@/test/utils/accountFixtures';
 
 const calls: string[] = [];
 const mockMutateAsync = vi.fn(async (entryId: number) => {
@@ -54,36 +54,8 @@ vi.mock('@/home/hall/queries', () => ({
   useClockQuery: () => ({ data: undefined }),
 }));
 
-function entry(id: number, name: string): MyRosterEntry {
-  return {
-    id,
-    name,
-    character_id: 40 + id,
-    profile_picture_url: null,
-    loan: null,
-    npc_notes: null,
-    is_crowd_voice: false,
-    is_story_npc: false,
-    primary_persona_id: id,
-    active_persona_id: id,
-    unread_narrative_count: 0,
-    unread_direct: 0,
-    has_ambient_unread: false,
-    attention_as_of_id: 0,
-    lifecycle_state: 'ALIVE',
-    roster_type: 'Active',
-    character_type: 'PC',
-    activity_state: 'ACTIVE',
-    activity_requirement: 'NONE',
-    creation_provenance: 'player',
-    thaw_available_at: null,
-    session_count: 0,
-    room_name: null,
-  };
-}
-
-const aria = entry(1, 'Aria');
-const bianca = entry(2, 'Bianca');
+const aria = makeRosterEntry({ character_id: 41, primary_persona_id: 1 });
+const bianca = makeRosterEntry({ id: 2, name: 'Bianca', primary_persona_id: 2 });
 
 describe('GameTopBar character switch ordering (#3812)', () => {
   beforeEach(() => {

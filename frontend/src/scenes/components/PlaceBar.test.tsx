@@ -6,6 +6,7 @@ import { store } from '@/store/store';
 import { setAccount } from '@/store/authSlice';
 import { fetchPlaces, joinPlace, leavePlace } from '../actionQueries';
 import { PlaceBar } from './PlaceBar';
+import { makeAccount } from '@/test/utils/accountFixtures';
 
 vi.mock('@/roster/queries', () => ({ useMyRosterEntriesQuery: () => ({ data: [] }) }));
 vi.mock('../actionQueries', () => ({
@@ -24,23 +25,12 @@ const place = {
 beforeEach(() => {
   vi.clearAllMocks();
   store.dispatch(
-    setAccount({
-      id: 6,
-      username: 'tester',
-      display_name: 'Tester',
-      last_login: null,
-      email: 'tester@example.com',
-      email_verified: true,
-      can_create_characters: true,
-      character_slots: { total: 4, used: 0, activity_total: 4, activity_used: 0, holders: [] },
-      is_staff: false,
-      is_gm: false,
-      is_guide: false,
-      available_characters: [],
-      pending_applications: [],
-      selected_entry_id: null,
-      selected_entry: null,
-    })
+    setAccount(
+      makeAccount({
+        id: 6,
+        character_slots: { total: 4, used: 0, activity_total: 4, activity_used: 0, holders: [] },
+      })
+    )
   );
   vi.mocked(fetchPlaces).mockResolvedValue({ results: [place] } as never);
   vi.mocked(joinPlace).mockResolvedValue({} as never);

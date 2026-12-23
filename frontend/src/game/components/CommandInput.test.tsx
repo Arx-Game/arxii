@@ -12,6 +12,7 @@ import { draftStorageKey } from '@/game/useDraftStore';
 import type { Draft } from '@/game/useDraftStore';
 import type { CompanionSummary } from '@/companions/types';
 import type { Interaction } from '@/scenes/types';
+import { makeInteraction } from '@/test/utils/interactionFixtures';
 
 // Wrap every render call in a QueryClientProvider so useQuery hooks work in tests.
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -2240,30 +2241,14 @@ describe('mention autocomplete source', () => {
 // #3787 Task 7 -- the reply chip's Narrator leak, wiring `reply_to` into
 // `submitPose`, and the pre-emptive reachable-reply refusal (Screen 3).
 function makeReplyTarget(overrides: Partial<Interaction> = {}): Interaction {
-  return {
+  return makeInteraction({
     id: 5,
     persona: { id: 1, name: 'Narrator' },
     content: "Kira's Frost Bolt strikes Corvin for 24 damage, leaving them Staggered.",
-    check_lines: [],
     mode: 'outcome',
-    visibility: 'default',
     timestamp: '2026-01-01T00:00:05Z',
-    scene: 1,
-    reactions: [],
-    is_favorited: false,
-    place: null,
-    place_name: null,
-    receiver_persona_ids: [],
-    target_persona_ids: [],
-    pose_kind: 'standard',
-    endorsee_sheet_id: null,
-    endorsable_resonances: [],
-    pose_endorsers: [],
-    my_pose_endorsement: null,
-    entry_endorsers: [],
-    entry_endorsed_by_me: false,
     ...overrides,
-  };
+  });
 }
 
 describe('reply chip, reply_to wiring, and pre-emptive refusal (#3787)', () => {

@@ -10,6 +10,7 @@ import { handleRoomStatePayload } from '../handleRoomStatePayload';
 import { setSessionRoom, setSessionScene } from '@/store/gameSlice';
 import type { PlacedRoomObject, RoomStatePayload, SceneSummary } from '../types';
 import type { AppDispatch } from '@/store/store';
+import { makeSceneSummary } from '@/test/utils/sceneFixtures';
 
 vi.mock('@/store/gameSlice', () => ({
   setSessionRoom: vi.fn((payload) => ({ type: 'game/setSessionRoom', payload })),
@@ -33,20 +34,6 @@ describe('handleRoomStatePayload', () => {
     dbref,
     name,
     thumbnail_url,
-  });
-
-  const createSceneSummary = (
-    id: number,
-    name: string,
-    description: string = '',
-    is_owner: boolean = false,
-    has_unseen_observer: boolean = false
-  ): SceneSummary => ({
-    id,
-    name,
-    description,
-    is_owner,
-    has_unseen_observer,
   });
 
   describe('basic room state dispatch', () => {
@@ -188,7 +175,12 @@ describe('handleRoomStatePayload', () => {
 
     it('dispatches setSessionScene with scene data when present', () => {
       const character = 'TestCharacter';
-      const scene = createSceneSummary(42, 'Epic Scene', 'A dramatic scene', true);
+      const scene = makeSceneSummary({
+        id: 42,
+        name: 'Epic Scene',
+        description: 'A dramatic scene',
+        is_owner: true,
+      });
       const payload: RoomStatePayload = {
         room: createRoomStateObject('#100', 'Scene Room'),
         characters: [],
@@ -212,7 +204,7 @@ describe('handleRoomStatePayload', () => {
         characters: [],
         objects: [],
         exits: [],
-        scene: createSceneSummary(1, 'Test Scene'),
+        scene: makeSceneSummary(),
       };
 
       handleRoomStatePayload(character, payload, mockDispatch);
@@ -316,7 +308,7 @@ describe('handleRoomStatePayload', () => {
 
   describe('scene handling', () => {
     it('dispatches scene when payload.scene exists', () => {
-      const scene = createSceneSummary(10, 'Active Scene');
+      const scene = makeSceneSummary({ id: 10, name: 'Active Scene' });
       const payload: RoomStatePayload = {
         room: createRoomStateObject('#100', 'Room'),
         characters: [],
@@ -367,13 +359,12 @@ describe('handleRoomStatePayload', () => {
     });
 
     it('preserves all scene properties when dispatching', () => {
-      const scene: SceneSummary = {
+      const scene: SceneSummary = makeSceneSummary({
         id: 42,
         name: 'Full Scene',
         description: 'A complete scene with all fields',
         is_owner: true,
-        has_unseen_observer: false,
-      };
+      });
       const payload: RoomStatePayload = {
         room: createRoomStateObject('#100', 'Room'),
         characters: [],
@@ -668,13 +659,11 @@ describe('handleRoomStatePayload', () => {
           thumbnail_url: null,
         },
       ];
-      const scene: SceneSummary = {
+      const scene: SceneSummary = makeSceneSummary({
         id: 123,
         name: 'The Coronation',
         description: 'A grand ceremony is underway',
-        is_owner: false,
-        has_unseen_observer: false,
-      };
+      });
 
       const payload: RoomStatePayload = { room, characters: [], objects, exits, scene };
 
@@ -733,7 +722,7 @@ describe('handleRoomStatePayload', () => {
         characters: [],
         objects: [],
         exits: [],
-        scene: createSceneSummary(7, 'Scene'),
+        scene: makeSceneSummary({ id: 7, name: 'Scene' }),
         state_epoch: 'epoch',
         state_sequence: 3,
         resync_request_id: '550e8400-e29b-41d4-a716-446655440000',

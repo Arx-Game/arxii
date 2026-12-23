@@ -16,10 +16,8 @@ import { store } from '@/store/store';
 import { dismissRoulette, enqueueRoulette, setRouletteLanded } from '@/store/rouletteSlice';
 import type { CheckWheelPayload } from '@/checks/types';
 
-const CARD = {
+const CARD = makeCheckCard({
   check_name: 'Investigation',
-  difficulty_word: 'Hard',
-  rank_gap: -1,
   can_kill: true,
   results: [
     { success_level: 1, name: 'Success', chance_percent: 60, can_kill: false, outcomes: [] },
@@ -31,8 +29,7 @@ const CARD = {
       outcomes: [{ label: 'The fall', hidden: false, can_kill: true, weight_percent: 100 }],
     },
   ],
-  modifiers: [],
-};
+});
 
 const BEAT: BeatView = {
   instance_id: 7,
@@ -125,9 +122,8 @@ const RESOLVED: ResolvedBeat = {
     outcome_line: "Ysmay Dunhollow's invocation: Success.",
     bonus_size: 'Moderate',
     bonus_label: "Ombrin's favor (invocation: Success)",
-    check_line: {
+    check_line: makeCheckLine({
       outcome_id: 0,
-      roller_persona_id: 3,
       roller_name: 'Ysmay',
       check_name: 'Investigation',
       difficulty_word: 'Hard',
@@ -135,13 +131,11 @@ const RESOLVED: ResolvedBeat = {
       success_level: 2,
       success_level_name: 'Critical Success',
       outcome_label: '',
-      can_kill: false,
       is_critical: true,
-    },
+    }),
   },
-  check_line: {
+  check_line: makeCheckLine({
     outcome_id: 0,
-    roller_persona_id: 3,
     roller_name: 'Ysmay',
     check_name: 'Climb',
     difficulty_word: 'Normal',
@@ -149,9 +143,8 @@ const RESOLVED: ResolvedBeat = {
     success_level: -2,
     success_level_name: 'Critical Failure',
     outcome_label: '',
-    can_kill: false,
     is_critical: true,
-  },
+  }),
 };
 
 const resolveMutate = vi.fn();
@@ -170,6 +163,7 @@ vi.mock('@/worship/queries', () => ({
 }));
 
 import { BeatCard } from '../components/BeatCard';
+import { makeCheckCard, makeCheckLine, makeCheckWheel } from '@/test/utils/checkFixtures';
 
 function withProviders(children: ReactNode) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -302,13 +296,10 @@ describe('BeatCard Call on favor', () => {
 });
 
 describe('BeatCard result while a wheel spins', () => {
-  const WHEEL: CheckWheelPayload = {
-    title: '<Wheel>',
+  const WHEEL: CheckWheelPayload = makeCheckWheel({
     roller_name: 'Ysmay',
     roller_persona_id: 3,
     check_name: 'Climb',
-    difficulty_word: null,
-    rank_gap: null,
     levels: [
       {
         success_level: -2,
@@ -320,10 +311,7 @@ describe('BeatCard result while a wheel spins', () => {
       },
     ],
     landed_level: -2,
-    landed_outcome_index: null,
-    revealed_label: null,
-    discovery: null,
-  };
+  });
 
   afterEach(() => {
     act(() => {

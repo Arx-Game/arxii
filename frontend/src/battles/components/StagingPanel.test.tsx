@@ -90,6 +90,7 @@ import { fetchAvailableActions } from '@/scenes/actionQueries';
 import { useDispatchPlayerAction } from '@/combat/queries';
 import { useBattleMapBlueprintsQuery, useBattleUnitTemplatesQuery } from '../queries';
 import { StagingPanel } from './StagingPanel';
+import { makeActionRef, makePlayerAction } from '@/test/utils/playerActionFixtures';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -179,25 +180,10 @@ const MOCK_BATTLE_DETAIL: BattleDetail = {
 };
 
 function makeStagingAction(registryKey: string, displayName: string): PlayerAction {
-  return {
-    backend: 'registry',
+  return makePlayerAction({
     display_name: displayName,
-    description: '',
-    check_card: null,
-    prerequisite_met: true,
-    prerequisite_reasons: [],
-    check_type: { id: 1, name: 'Standard' },
-    action_template: null,
-    ref: {
-      backend: 'registry',
-      challenge_instance_id: null,
-      approach_id: null,
-      technique_id: null,
-      registry_key: registryKey,
-    },
-    target_spec: null,
-    enhancements: [],
-  };
+    ref: makeActionRef({ registry_key: registryKey }),
+  });
 }
 
 // ---------------------------------------------------------------------------

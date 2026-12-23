@@ -14,7 +14,6 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import type { Interaction } from '../../types';
 
 // Mock @/combat/queries — used by PersonaContextMenu's duel-challenge affordance (#1181).
 vi.mock('@/combat/queries', () => ({
@@ -76,34 +75,7 @@ vi.mock('@/progression/nominationQueries', () => ({
 }));
 
 import { PoseUnit } from '../PoseUnit';
-
-function makeInteraction(overrides: Partial<Interaction> = {}): Interaction {
-  return {
-    id: 1,
-    persona: { id: 10, name: 'Alice' },
-    content: 'Hello world',
-    check_lines: [],
-    mode: 'pose',
-    visibility: 'default',
-    timestamp: '2026-01-01T00:00:00Z',
-    scene: 1,
-    reactions: [],
-    is_favorited: false,
-    place: null,
-    place_name: null,
-    receiver_persona_ids: [],
-    target_persona_ids: [],
-    action_links: [],
-    pose_kind: 'standard',
-    endorsee_sheet_id: 20,
-    endorsable_resonances: [],
-    pose_endorsers: [],
-    my_pose_endorsement: null,
-    entry_endorsers: [],
-    entry_endorsed_by_me: false,
-    ...overrides,
-  };
-}
+import { makeInteraction } from '@/test/utils/interactionFixtures';
 
 function Wrapper({ children }: { children: ReactNode }) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -117,7 +89,7 @@ describe('PoseUnit — NominateButton gating (#2161, #3738)', () => {
 
   it("renders NominateButton on another persona's pose in a scene", () => {
     // Alice (id 10) is not the viewer (primary_persona_id 7).
-    const interaction = makeInteraction({ mode: 'pose', persona: { id: 10, name: 'Alice' } });
+    const interaction = makeInteraction({ endorsee_sheet_id: 20 });
     render(
       <Wrapper>
         <PoseUnit interaction={interaction} sceneId="1" />
@@ -129,7 +101,7 @@ describe('PoseUnit — NominateButton gating (#2161, #3738)', () => {
   it("hides NominateButton on the viewer's own pose", () => {
     // persona.id === 7 matches the mocked viewer's primary_persona_id.
     const interaction = makeInteraction({
-      mode: 'pose',
+      endorsee_sheet_id: 20,
       persona: { id: 7, name: 'ViewerChar' },
     });
     render(
@@ -141,11 +113,7 @@ describe('PoseUnit — NominateButton gating (#2161, #3738)', () => {
   });
 
   it("renders NominateButton on another persona's standalone ACTION in a scene", () => {
-    const interaction = makeInteraction({
-      mode: 'action',
-      persona: { id: 10, name: 'Alice' },
-      action_links: [],
-    });
+    const interaction = makeInteraction({ endorsee_sheet_id: 20, mode: 'action' });
     render(
       <Wrapper>
         <PoseUnit interaction={interaction} sceneId="1" />
@@ -156,9 +124,9 @@ describe('PoseUnit — NominateButton gating (#2161, #3738)', () => {
 
   it("hides NominateButton on the viewer's own standalone ACTION", () => {
     const interaction = makeInteraction({
+      endorsee_sheet_id: 20,
       mode: 'action',
       persona: { id: 7, name: 'ViewerChar' },
-      action_links: [],
     });
     render(
       <Wrapper>

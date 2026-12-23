@@ -6,32 +6,20 @@ import { anyWheelPending } from './wheelHold';
 import { toastAfterWheel } from './toastAfterWheel';
 import { EXPECTED_WHEEL_GIVE_UP_MS, WHEELS_HEADER, parseWheelsHeader } from './wheelExpectation';
 import type { CheckWheelPayload } from './types';
+import { makeCheckWheel } from '@/test/utils/checkFixtures';
 
-function wheel(rollId: string): CheckWheelPayload {
-  return {
-    title: '<Wheel>',
-    roll_id: rollId,
-    roller_name: '<Roller>',
-    roller_persona_id: 1,
-    check_name: '<Check>',
-    difficulty_word: null,
-    rank_gap: null,
-    levels: [
-      {
-        success_level: 1,
-        name: 'Success',
-        weight: 1000,
-        percent: 100,
-        can_kill: false,
-        outcomes: [],
-      },
-    ],
-    landed_level: 1,
-    landed_outcome_index: null,
-    revealed_label: null,
-    discovery: null,
-  };
-}
+const ONE_LEVEL: Partial<CheckWheelPayload> = {
+  levels: [
+    {
+      success_level: 1,
+      name: 'Success',
+      weight: 1000,
+      percent: 100,
+      can_kill: false,
+      outcomes: [],
+    },
+  ],
+};
 
 function respondWith(header: string | null) {
   const headers = new Headers();
@@ -76,7 +64,7 @@ describe('a response that lists a wheel (#5373)', () => {
     toastAfterWheel(show);
     expect(show).not.toHaveBeenCalled();
 
-    store.dispatch(enqueueRoulette(wheel('r1')));
+    store.dispatch(enqueueRoulette(makeCheckWheel({ ...ONE_LEVEL, roll_id: 'r1' })));
     expect(show).not.toHaveBeenCalled();
 
     store.dispatch(dismissRoulette());
@@ -84,7 +72,7 @@ describe('a response that lists a wheel (#5373)', () => {
   });
 
   it('does not wait for a wheel whose frame arrived before the response', async () => {
-    store.dispatch(enqueueRoulette(wheel('r2')));
+    store.dispatch(enqueueRoulette(makeCheckWheel({ ...ONE_LEVEL, roll_id: 'r2' })));
     store.dispatch(dismissRoulette());
 
     respondWith('r2:');

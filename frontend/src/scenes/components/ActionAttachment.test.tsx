@@ -64,6 +64,7 @@ vi.mock('@/game/persona-menu/personaMenuApi', () => ({
 
 import { fetchAvailableActions } from '../actionQueries';
 import { ActionAttachment } from './ActionAttachment';
+import { makeActionRef, makeMoveAction, makePlayerAction } from '@/test/utils/playerActionFixtures';
 
 function createWrapper() {
   const queryClient = new QueryClient({
@@ -74,55 +75,15 @@ function createWrapper() {
   };
 }
 
-function makeAction(
-  overrides: Partial<PlayerActionsResponse['results'][0]> = {}
-): PlayerActionsResponse['results'][0] {
-  return {
-    backend: 'registry',
-    display_name: 'Test Action',
-    description: '',
-    check_card: null,
-    prerequisite_met: true,
-    prerequisite_reasons: [],
-    check_type: { id: 1, name: 'Standard' },
-    action_template: null,
-    ref: {
-      backend: 'registry',
-      challenge_instance_id: null,
-      approach_id: null,
-      technique_id: null,
-      registry_key: 'test_action',
-    },
-    target_spec: null,
-    enhancements: [],
-    ...overrides,
-  };
-}
-
 const MOCK_ACTIONS: PlayerActionsResponse = {
   count: 2,
   next: null,
   previous: null,
   results: [
-    makeAction({
-      display_name: 'Perform',
-      ref: {
-        backend: 'registry',
-        challenge_instance_id: null,
-        approach_id: null,
-        technique_id: null,
-        registry_key: 'perform',
-      },
-    }),
-    makeAction({
+    makePlayerAction({ display_name: 'Perform', ref: makeActionRef({ registry_key: 'perform' }) }),
+    makePlayerAction({
       display_name: 'Intimidate',
-      ref: {
-        backend: 'registry',
-        challenge_instance_id: null,
-        approach_id: null,
-        technique_id: null,
-        registry_key: 'intimidate',
-      },
+      ref: makeActionRef({ registry_key: 'intimidate' }),
     }),
   ],
 };
@@ -136,18 +97,12 @@ describe('ActionAttachment', () => {
   it("offers what may be done to the composer's target, and attaches it on them (#5381)", async () => {
     vi.mocked(fetchAvailableActions).mockResolvedValue(MOCK_ACTIONS);
     personaMenuActions = [
-      makeAction({
+      makePlayerAction({
         display_name: 'Seduce',
         action_template: { id: 9, name: 'Seduce', default_delivery: 'pose' },
-        ref: {
-          backend: 'registry',
-          challenge_instance_id: null,
-          approach_id: null,
-          technique_id: null,
-          registry_key: 'seduce',
-        },
+        ref: makeActionRef({ registry_key: 'seduce' }),
       }),
-      makeAction({ display_name: 'Blackmail', prerequisite_met: false }),
+      makePlayerAction({ display_name: 'Blackmail', prerequisite_met: false }),
     ];
     const user = userEvent.setup();
     const onAttach = vi.fn();
@@ -239,27 +194,24 @@ describe('ActionAttachment', () => {
   });
 
   it('leaves out moves, stunts and the GM Add feature entry (#4675)', async () => {
-    const ref = (registry_key: string, extra: Record<string, number> = {}) => ({
-      backend: 'registry' as const,
-      challenge_instance_id: null,
-      approach_id: null,
-      technique_id: null,
-      registry_key,
-      ...extra,
-    });
     vi.mocked(fetchAvailableActions).mockResolvedValue({
       ...MOCK_ACTIONS,
       results: [
         ...MOCK_ACTIONS.results,
-        makeAction({
-          display_name: 'Move to Stage',
-          ref: ref('move_to_position', { position_id: 2 }),
-        }),
-        makeAction({
+        makeMoveAction(2, { display_name: 'Move to Stage' }),
+        makePlayerAction({
           display_name: 'Chandelier to Stage',
-          ref: ref('perform_stunt', { position_id: 2, feature_id: 11, approach_id: 5 }),
+          ref: makeActionRef({
+            registry_key: 'perform_stunt',
+            position_id: 2,
+            feature_id: 11,
+            approach_id: 5,
+          }),
         }),
-        makeAction({ display_name: 'Add feature', ref: ref('gm_attach_feature') }),
+        makePlayerAction({
+          display_name: 'Add feature',
+          ref: makeActionRef({ registry_key: 'gm_attach_feature' }),
+        }),
       ],
     });
     const user = userEvent.setup();

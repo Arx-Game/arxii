@@ -14,11 +14,10 @@ type StandoffView = components['schemas']['StandoffView'];
 
 /** A check card with its difficulty word, rank gap and two results. */
 function checkCard(word: string, gap: number): CheckCardData {
-  return {
+  return makeCheckCard({
     check_name: 'Test check',
     difficulty_word: word,
     rank_gap: gap,
-    can_kill: false,
     results: [
       {
         success_level: 1,
@@ -35,8 +34,7 @@ function checkCard(word: string, gap: number): CheckCardData {
         outcomes: [],
       },
     ],
-    modifiers: [],
-  };
+  });
 }
 
 const mutateAsync = vi.fn();
@@ -56,6 +54,7 @@ vi.mock('sonner', () => ({
 
 import { combatKeys } from '@/combat/queries';
 import { StandoffCard } from '../StandoffCard';
+import { makeCheckCard, makeCheckWheel } from '@/test/utils/checkFixtures';
 
 const STANDOFF: StandoffView = {
   place: 'Test Place',
@@ -228,28 +227,20 @@ describe('StandoffCard', () => {
     const { enqueueRoulette, setRouletteLanded, dismissRoulette } =
       await import('@/store/rouletteSlice');
     store.dispatch(
-      enqueueRoulette({
-        title: '<Wheel>',
-        roller_name: '<Roller>',
-        roller_persona_id: 1,
-        check_name: '<Check>',
-        difficulty_word: null,
-        rank_gap: null,
-        levels: [
-          {
-            success_level: 1,
-            name: 'Success',
-            weight: 1000,
-            percent: 100,
-            can_kill: false,
-            outcomes: [],
-          },
-        ],
-        landed_level: 1,
-        landed_outcome_index: null,
-        revealed_label: null,
-        discovery: null,
-      })
+      enqueueRoulette(
+        makeCheckWheel({
+          levels: [
+            {
+              success_level: 1,
+              name: 'Success',
+              weight: 1000,
+              percent: 100,
+              can_kill: false,
+              outcomes: [],
+            },
+          ],
+        })
+      )
     );
     const user = userEvent.setup();
     renderCard();
@@ -268,28 +259,21 @@ describe('StandoffCard', () => {
     const { enqueueRoulette, setRouletteLanded, dismissRoulette } =
       await import('@/store/rouletteSlice');
     store.dispatch(
-      enqueueRoulette({
-        title: '<Wheel>',
-        roller_name: '<Roller>',
-        roller_persona_id: 1,
-        check_name: '<Check>',
-        difficulty_word: null,
-        rank_gap: null,
-        levels: [
-          {
-            success_level: -1,
-            name: 'Failure',
-            weight: 1000,
-            percent: 100,
-            can_kill: false,
-            outcomes: [],
-          },
-        ],
-        landed_level: -1,
-        landed_outcome_index: null,
-        revealed_label: null,
-        discovery: null,
-      })
+      enqueueRoulette(
+        makeCheckWheel({
+          levels: [
+            {
+              success_level: -1,
+              name: 'Failure',
+              weight: 1000,
+              percent: 100,
+              can_kill: false,
+              outcomes: [],
+            },
+          ],
+          landed_level: -1,
+        })
+      )
     );
     mutateAsync.mockResolvedValue({
       backend: 'registry',

@@ -111,8 +111,8 @@ import * as inventoryHooks from '@/inventory/hooks/useInventory';
 import { apiFetch } from '@/evennia_replacements/api';
 import type { WoundSummary } from '@/vitals/woundLabels';
 import { YourTurn } from '../sections/YourTurn';
-import type { EncounterDetail, Participant } from '../types';
-import type { PlayerAction } from '@/scenes/actionTypes';
+import { makeEncounter, makeParticipant } from '@/test/utils/encounterFixtures';
+import { makeActionRef, makePlayerAction } from '@/test/utils/playerActionFixtures';
 
 function createWrapper() {
   const queryClient = new QueryClient({
@@ -148,39 +148,6 @@ function setupMocks() {
   } as never);
 }
 
-// Another participant's sheet id is null in the real payload; only the viewer's own is filled.
-function participant(id: number, name: string, sheetId: number | null): Participant {
-  return {
-    id,
-    character_sheet_id: sheetId,
-    persona_id: null,
-    character_name: name,
-    status: 'active',
-    health: null,
-    max_health: null,
-    character_status: null,
-    fatigue: null,
-    active_conditions: [],
-    audere_state: null,
-    thumbnail_url: null,
-    thumbnail_media_url: null,
-    escalation_level: null,
-    intensity_modifier: null,
-    control_modifier: null,
-    fury_control_surrendered: null,
-    current_square: null,
-    current_position: null,
-    aftermath: null,
-    reactions_used: null,
-    dodge_plan: null,
-    compulsion: null,
-    dig_deep: null,
-    conjure: null,
-    strike_weapons: null,
-    rally_eases: null,
-  };
-}
-
 function wound(overrides: Partial<WoundSummary> & { id: number }): WoundSummary {
   return {
     kind: 'major',
@@ -206,47 +173,47 @@ const WOUNDS: WoundSummary[] = [
   }),
 ];
 
-const mendAction = {
+const mendAction = makePlayerAction({
   backend: 'combat',
-  display_name: 'Field Mend',
-  description: '',
-  check_card: null,
-  prerequisite_met: true,
-  prerequisite_reasons: [],
   check_type: { id: 1, name: 'Healing' },
-  action_template: null,
-  ref: {
+  ref: makeActionRef({
     backend: 'combat',
-    challenge_instance_id: null,
-    approach_id: null,
     technique_id: MEND_TECHNIQUE_ID,
-    registry_key: null,
     clash_id: null,
     clash_action_slot: null,
-  },
-  target_spec: null,
-  enhancements: [],
+  }),
   soulfray_warning: null,
   available_fury_tiers: [],
   eligible_fury_resonances: [],
   mends: true,
-} as unknown as PlayerAction;
+});
 
 function renderYourTurn() {
-  const encounter = {
-    id: 1,
+  const encounter = makeEncounter({
     status: 'declaring',
     round_number: 3,
-    is_participant: true,
-    is_gm: false,
-    participants: [participant(5, 'Cade', 100), participant(7, 'Garrick', null)],
-    opponents: [],
-    current_round_actions: [],
-    clashes: [],
-    engagement_locks: [],
-    pending_attacks: [],
-    created_at: '2026-06-11T00:00:00Z',
-  } as unknown as EncounterDetail;
+    participants: [
+      makeParticipant({
+        id: 5,
+        character_sheet_id: 100,
+        character_name: 'Cade',
+        health: null,
+        max_health: null,
+        character_status: null,
+        thumbnail_url: null,
+      }),
+      makeParticipant({
+        id: 7,
+        // Another participant's sheet id is null in the real payload; only the viewer's own is filled.
+        character_sheet_id: null,
+        character_name: 'Garrick',
+        health: null,
+        max_health: null,
+        character_status: null,
+        thumbnail_url: null,
+      }),
+    ],
+  });
   render(
     <YourTurn
       encounterId={1}

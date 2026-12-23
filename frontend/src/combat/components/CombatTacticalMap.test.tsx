@@ -3,7 +3,6 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import type { ReactNode } from 'react';
-import type { PlayerAction } from '@/scenes/actionTypes';
 
 // ---------------------------------------------------------------------------
 // Mocks — must come before importing the component under test
@@ -56,10 +55,15 @@ import { combatKeys, useCombatEncounter, useDispatchPlayerAction } from '../quer
 import { availableActionsKeys, fetchAvailableActions } from '@/scenes/actionQueries';
 import { toast } from 'sonner';
 import { CombatTacticalMap } from './CombatTacticalMap';
-import type { EncounterDetail } from '../types';
-import { makeGMPlaceAction } from '@/test/utils/playerActionFixtures';
+import { makeGMPlaceAction, makeMoveAction } from '@/test/utils/playerActionFixtures';
 import { fetchScene, sceneKeys } from '@/scenes/queries';
-import type { SceneDetail } from '@/scenes/types';
+import { makeSceneDetail } from '@/test/utils/sceneFixtures';
+import {
+  makeEncounter,
+  makeOpponent,
+  makeParticipant,
+  makePositionNode,
+} from '@/test/utils/encounterFixtures';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -87,80 +91,7 @@ function createWrapperWithClient() {
   return { Wrapper, queryClient };
 }
 
-function makeMoveAction(positionId: number, displayName: string): PlayerAction {
-  return {
-    backend: 'registry',
-    display_name: displayName,
-    description: '',
-    check_card: null,
-    prerequisite_met: true,
-    prerequisite_reasons: [],
-    check_type: { id: 1, name: 'Standard' },
-    action_template: null,
-    ref: {
-      backend: 'registry',
-      challenge_instance_id: null,
-      approach_id: null,
-      technique_id: null,
-      registry_key: 'move_to_position',
-      position_id: positionId,
-    },
-    target_spec: null,
-    enhancements: [],
-  };
-}
-
-const BASE_ENCOUNTER = {
-  id: 7,
-  scene: 42,
-  round_number: 1,
-  is_participant: true,
-  is_gm: false,
-  current_round_actions: [],
-  surge_beats: [],
-  clashes: [],
-  engagement_locks: [],
-  resolution_order: [],
-  forced_escape: false,
-  position_adjacency: [],
-  is_lethal: false,
-  duel_winner: null,
-  created_at: '2026-05-24T00:00:00Z',
-  outcome: '',
-  completed_at: null,
-  escalation_curve_name: null,
-  escalation_start_round: null,
-  escalation_tick_narration: null,
-} as unknown as EncounterDetail;
-
-function makeEncounter(overrides: Partial<EncounterDetail>): EncounterDetail {
-  return { ...BASE_ENCOUNTER, ...overrides } as EncounterDetail;
-}
-
-function makeScene(overrides: Partial<SceneDetail>): SceneDetail {
-  return {
-    id: 1,
-    name: 'Test Scene',
-    description: '',
-    date_started: '2026-01-01T00:00:00Z',
-    location: { id: 10, name: 'Room' },
-    participants: [],
-    is_active: true,
-    is_owner: false,
-    viewer_can_gm: false,
-    personas: [],
-    positions: [],
-    position_adjacency: [],
-    persona_positions: [],
-    active_round: null,
-    position_nodes: [],
-    position_edges: [],
-    running_beat: null,
-    declared_risk: null,
-    clock: null,
-    ...overrides,
-  } as SceneDetail;
-}
+const BASE_ENCOUNTER = makeEncounter({ id: 7, scene: 42, created_at: '2026-05-24T00:00:00Z' });
 
 // ---------------------------------------------------------------------------
 // Tests
@@ -179,57 +110,18 @@ describe('CombatTacticalMap', () => {
       previous: null,
       results: [],
     });
-    vi.mocked(fetchScene).mockResolvedValue(makeScene({}));
+    vi.mocked(fetchScene).mockResolvedValue(makeSceneDetail());
   });
 
   it('renders the tactical map with the encounter position graph', () => {
     vi.mocked(useCombatEncounter).mockReturnValue({
       data: makeEncounter({
+        ...BASE_ENCOUNTER,
         participants: [],
         opponents: [],
         position_nodes: [
-          {
-            id: 101,
-            name: 'North Wall',
-            kind: 'feature',
-            elevation_anchor_id: null,
-            layout_x: null,
-            layout_y: null,
-            rampart_element: null,
-            rampart_integrity: null,
-            rampart_max_integrity: null,
-            rampart_crack_state: null,
-            is_roofed: false,
-            screens_ranged: false,
-            area_x: null,
-            area_y: null,
-            area_w: null,
-            area_h: null,
-            terrain_name: null,
-            terrain_art_url: null,
-            features: [],
-          },
-          {
-            id: 102,
-            name: 'Center',
-            kind: 'primary',
-            elevation_anchor_id: null,
-            layout_x: null,
-            layout_y: null,
-            rampart_element: null,
-            rampart_integrity: null,
-            rampart_max_integrity: null,
-            rampart_crack_state: null,
-            is_roofed: false,
-            screens_ranged: false,
-            area_x: null,
-            area_y: null,
-            area_w: null,
-            area_h: null,
-            terrain_name: null,
-            terrain_art_url: null,
-            features: [],
-          },
+          makePositionNode({ id: 101, name: 'North Wall', kind: 'feature' }),
+          makePositionNode({ id: 102, name: 'Center' }),
         ],
         position_edges: [
           {
@@ -259,93 +151,28 @@ describe('CombatTacticalMap', () => {
   it('builds occupants from participant and opponent current_position', () => {
     vi.mocked(useCombatEncounter).mockReturnValue({
       data: makeEncounter({
+        ...BASE_ENCOUNTER,
         participants: [
-          {
-            id: 1,
+          makeParticipant({
             character_sheet_id: 10,
-            persona_id: null,
-            character_name: 'Aerande',
-            status: 'active',
             health: 10,
-            max_health: 10,
             character_status: null,
-            fatigue: null,
-            active_conditions: [],
-            audere_state: null,
             thumbnail_url: 'https://example.com/aerande.png',
-            thumbnail_media_url: null,
-            escalation_level: null,
-            intensity_modifier: null,
-            control_modifier: null,
-            fury_control_surrendered: null,
-            current_square: null,
             current_position: { id: 101, name: 'North Wall' },
-            aftermath: null,
-            reactions_used: null,
-            dodge_plan: null,
-            compulsion: null,
-            dig_deep: null,
-            conjure: null,
-            strike_weapons: null,
-            rally_eases: null,
-          },
+          }),
         ],
         opponents: [
-          {
+          makeOpponent({
             id: 2,
-            objectdb_id: null,
-            persona_id: null,
             name: 'Rival Knight',
             tier: 'mook',
-            health: 10,
-            max_health: 10,
-            level: null,
-            soak_value: null,
-            probing_threshold: null,
-            phase_count: null,
-            damage_multiplier: null,
-            break_bar_current: null,
-            break_bar_threshold: null,
-            vulnerability_rounds_remaining: null,
-            morale: null,
-            max_morale: null,
-            morale_state: 'steady',
-            is_enraged: false,
-            is_wall_broken: false,
             current_phase: 0,
             status: 'active',
-            active_conditions: [],
             thumbnail_url: 'https://example.com/rival.png',
-            thumbnail_media_url: null,
-            current_square: null,
             current_position: { id: 101, name: 'North Wall' },
-            harvest_offers: [],
-            mirrors_participant_id: null,
-          },
+          }),
         ],
-        position_nodes: [
-          {
-            id: 101,
-            name: 'North Wall',
-            kind: 'feature',
-            elevation_anchor_id: null,
-            layout_x: null,
-            layout_y: null,
-            rampart_element: null,
-            rampart_integrity: null,
-            rampart_max_integrity: null,
-            rampart_crack_state: null,
-            is_roofed: false,
-            screens_ranged: false,
-            area_x: null,
-            area_y: null,
-            area_w: null,
-            area_h: null,
-            terrain_name: null,
-            terrain_art_url: null,
-            features: [],
-          },
-        ],
+        position_nodes: [makePositionNode({ id: 101, name: 'North Wall', kind: 'feature' })],
         position_edges: [],
       }),
       isLoading: false,
@@ -371,120 +198,38 @@ describe('CombatTacticalMap', () => {
   // ---------------------------------------------------------------------------
 
   const overlayParticipants = [
-    {
-      id: 1,
+    makeParticipant({
       character_sheet_id: 10,
-      persona_id: null,
-      character_name: 'Aerande',
-      status: 'active',
       health: 10,
-      max_health: 10,
       character_status: null,
-      fatigue: null,
-      active_conditions: [],
-      audere_state: null,
       thumbnail_url: null,
-      thumbnail_media_url: null,
-      escalation_level: null,
-      intensity_modifier: null,
-      control_modifier: null,
-      fury_control_surrendered: null,
-      current_square: null,
       current_position: { id: 101, name: 'North Wall' },
-      aftermath: null,
-      reactions_used: null,
-      dodge_plan: null,
-      compulsion: null,
-      dig_deep: null,
-      conjure: null,
-      strike_weapons: null,
-      rally_eases: null,
-    },
-    {
+    }),
+    makeParticipant({
       id: 3,
       character_sheet_id: 30,
-      persona_id: null,
       character_name: 'Sir Alaric',
-      status: 'active',
       health: 10,
-      max_health: 10,
       character_status: null,
-      fatigue: null,
-      active_conditions: [],
-      audere_state: null,
       thumbnail_url: null,
-      thumbnail_media_url: null,
-      escalation_level: null,
-      intensity_modifier: null,
-      control_modifier: null,
-      fury_control_surrendered: null,
-      current_square: null,
       current_position: { id: 101, name: 'North Wall' },
-      aftermath: null,
-      reactions_used: null,
-      dodge_plan: null,
-      compulsion: null,
-      dig_deep: null,
-      conjure: null,
-      strike_weapons: null,
-      rally_eases: null,
-    },
+    }),
   ];
   const overlayOpponents = [
-    {
+    makeOpponent({
       id: 2,
-      objectdb_id: null,
-      persona_id: null,
       name: 'Rival Knight',
       tier: 'mook',
-      health: 10,
-      max_health: 10,
-      level: null,
-      soak_value: null,
-      probing_threshold: null,
-      phase_count: null,
-      damage_multiplier: null,
-      break_bar_current: null,
-      break_bar_threshold: null,
-      vulnerability_rounds_remaining: null,
-      morale: null,
-      max_morale: null,
-      morale_state: 'steady',
-      is_enraged: false,
-      is_wall_broken: false,
       current_phase: 0,
       status: 'active',
-      active_conditions: [],
       audere_state: null,
       thumbnail_url: null,
-      thumbnail_media_url: null,
-      current_square: null,
       current_position: { id: 102, name: 'Center' },
-      harvest_offers: [],
-      mirrors_participant_id: null,
-    },
+    }),
   ];
-  const overlayNodes = [101, 102].map((id) => ({
-    id,
-    name: id === 101 ? 'North Wall' : 'Center',
-    kind: 'feature',
-    elevation_anchor_id: null,
-    layout_x: null,
-    layout_y: null,
-    rampart_element: null,
-    rampart_integrity: null,
-    rampart_max_integrity: null,
-    rampart_crack_state: null,
-    is_roofed: false,
-    screens_ranged: false,
-    area_x: null,
-    area_y: null,
-    area_w: null,
-    area_h: null,
-    terrain_name: null,
-    terrain_art_url: null,
-    features: [],
-  }));
+  const overlayNodes = [101, 102].map((id) =>
+    makePositionNode({ id, name: id === 101 ? 'North Wall' : 'Center', kind: 'feature' })
+  );
   const overlayEdges = [
     {
       position_a_id: 101,
@@ -500,6 +245,7 @@ describe('CombatTacticalMap', () => {
   it('marks both sides of an engagement lock and links their positions', () => {
     vi.mocked(useCombatEncounter).mockReturnValue({
       data: makeEncounter({
+        ...BASE_ENCOUNTER,
         participants: overlayParticipants,
         opponents: overlayOpponents,
         position_nodes: overlayNodes,
@@ -514,7 +260,7 @@ describe('CombatTacticalMap', () => {
             started_round: 1,
           },
         ],
-      } as Partial<EncounterDetail>),
+      }),
       isLoading: false,
       isError: false,
     } as unknown as ReturnType<typeof useCombatEncounter>);
@@ -539,6 +285,7 @@ describe('CombatTacticalMap', () => {
   it('marks the coverer and the covered ally from a declared cover maneuver', () => {
     vi.mocked(useCombatEncounter).mockReturnValue({
       data: makeEncounter({
+        ...BASE_ENCOUNTER,
         participants: overlayParticipants,
         opponents: overlayOpponents,
         position_nodes: overlayNodes,
@@ -553,7 +300,7 @@ describe('CombatTacticalMap', () => {
             combo_upgrade: null,
           },
         ],
-      } as Partial<EncounterDetail>),
+      }),
       isLoading: false,
       isError: false,
     } as unknown as ReturnType<typeof useCombatEncounter>);
@@ -586,7 +333,7 @@ describe('CombatTacticalMap', () => {
       isPending: false,
     } as unknown as ReturnType<typeof useDispatchPlayerAction>);
 
-    const moveAction = makeMoveAction(102, 'Move to Center');
+    const moveAction = makeMoveAction(102, { display_name: 'Move to Center' });
     vi.mocked(fetchAvailableActions).mockResolvedValue({
       count: 1,
       next: null,
@@ -596,51 +343,12 @@ describe('CombatTacticalMap', () => {
 
     vi.mocked(useCombatEncounter).mockReturnValue({
       data: makeEncounter({
+        ...BASE_ENCOUNTER,
         participants: [],
         opponents: [],
         position_nodes: [
-          {
-            id: 101,
-            name: 'North Wall',
-            kind: 'feature',
-            elevation_anchor_id: null,
-            layout_x: null,
-            layout_y: null,
-            rampart_element: null,
-            rampart_integrity: null,
-            rampart_max_integrity: null,
-            rampart_crack_state: null,
-            is_roofed: false,
-            screens_ranged: false,
-            area_x: null,
-            area_y: null,
-            area_w: null,
-            area_h: null,
-            terrain_name: null,
-            terrain_art_url: null,
-            features: [],
-          },
-          {
-            id: 102,
-            name: 'Center',
-            kind: 'primary',
-            elevation_anchor_id: null,
-            layout_x: null,
-            layout_y: null,
-            rampart_element: null,
-            rampart_integrity: null,
-            rampart_max_integrity: null,
-            rampart_crack_state: null,
-            is_roofed: false,
-            screens_ranged: false,
-            area_x: null,
-            area_y: null,
-            area_w: null,
-            area_h: null,
-            terrain_name: null,
-            terrain_art_url: null,
-            features: [],
-          },
+          makePositionNode({ id: 101, name: 'North Wall', kind: 'feature' }),
+          makePositionNode({ id: 102, name: 'Center' }),
         ],
         position_edges: [
           {
@@ -740,7 +448,7 @@ describe('CombatTacticalMap', () => {
       mutateAsync: mockMutateAsync,
       isPending: false,
     } as unknown as ReturnType<typeof useDispatchPlayerAction>);
-    const moveAction = makeMoveAction(102, 'Move to Center');
+    const moveAction = makeMoveAction(102, { display_name: 'Move to Center' });
     vi.mocked(fetchAvailableActions).mockResolvedValue({
       count: 1,
       next: null,
@@ -749,6 +457,7 @@ describe('CombatTacticalMap', () => {
     });
     vi.mocked(useCombatEncounter).mockReturnValue({
       data: makeEncounter({
+        ...BASE_ENCOUNTER,
         participants: [{ ...overlayParticipants[0], current_square: { x: 0, y: 0 } }],
         opponents: [],
         position_nodes: overlayNodes.map((node) => ({
@@ -760,7 +469,7 @@ describe('CombatTacticalMap', () => {
         })),
         position_edges: overlayEdges,
         held_positions: [],
-      } as Partial<EncounterDetail>),
+      }),
       isLoading: false,
       isError: false,
     } as unknown as ReturnType<typeof useCombatEncounter>);
@@ -827,81 +536,19 @@ describe('CombatTacticalMap', () => {
 
     vi.mocked(useCombatEncounter).mockReturnValue({
       data: makeEncounter({
+        ...BASE_ENCOUNTER,
         participants: [
-          {
-            id: 1,
+          makeParticipant({
             character_sheet_id: 10,
-            persona_id: null,
-            character_name: 'Aerande',
-            status: 'active',
             health: 10,
-            max_health: 10,
             character_status: null,
-            fatigue: null,
-            active_conditions: [],
-            audere_state: null,
             thumbnail_url: null,
-            thumbnail_media_url: null,
-            escalation_level: null,
-            intensity_modifier: null,
-            control_modifier: null,
-            fury_control_surrendered: null,
-            current_square: null,
-            current_position: null,
-            aftermath: null,
-            reactions_used: null,
-            dodge_plan: null,
-            compulsion: null,
-            dig_deep: null,
-            conjure: null,
-            strike_weapons: null,
-            rally_eases: null,
-          },
+          }),
         ],
         opponents: [],
         position_nodes: [
-          {
-            id: 101,
-            name: 'North Wall',
-            kind: 'feature',
-            elevation_anchor_id: null,
-            layout_x: null,
-            layout_y: null,
-            rampart_element: null,
-            rampart_integrity: null,
-            rampart_max_integrity: null,
-            rampart_crack_state: null,
-            is_roofed: false,
-            screens_ranged: false,
-            area_x: null,
-            area_y: null,
-            area_w: null,
-            area_h: null,
-            terrain_name: null,
-            terrain_art_url: null,
-            features: [],
-          },
-          {
-            id: 102,
-            name: 'Center',
-            kind: 'primary',
-            elevation_anchor_id: null,
-            layout_x: null,
-            layout_y: null,
-            rampart_element: null,
-            rampart_integrity: null,
-            rampart_max_integrity: null,
-            rampart_crack_state: null,
-            is_roofed: false,
-            screens_ranged: false,
-            area_x: null,
-            area_y: null,
-            area_w: null,
-            area_h: null,
-            terrain_name: null,
-            terrain_art_url: null,
-            features: [],
-          },
+          makePositionNode({ id: 101, name: 'North Wall', kind: 'feature' }),
+          makePositionNode({ id: 102, name: 'Center' }),
         ],
         position_edges: [],
       }),
@@ -933,6 +580,7 @@ describe('CombatTacticalMap', () => {
   it('does not show the Place toggle when no gm_place_in_position action is available', async () => {
     vi.mocked(useCombatEncounter).mockReturnValue({
       data: makeEncounter({
+        ...BASE_ENCOUNTER,
         participants: [],
         opponents: [],
         position_nodes: [],
@@ -956,7 +604,7 @@ describe('CombatTacticalMap', () => {
 
   it('draws a non-combatant scene persona as a dimmed bystander (#3557)', async () => {
     vi.mocked(fetchScene).mockResolvedValue(
-      makeScene({
+      makeSceneDetail({
         personas: [
           { id: 100, name: 'Aerande', persona_type: 'primary', character_sheet: 10 },
           { id: 200, name: 'Onlooker', persona_type: 'primary', character_sheet: 20 },
@@ -981,61 +629,18 @@ describe('CombatTacticalMap', () => {
     );
     vi.mocked(useCombatEncounter).mockReturnValue({
       data: makeEncounter({
+        ...BASE_ENCOUNTER,
         participants: [
-          {
-            id: 1,
+          makeParticipant({
             character_sheet_id: 10,
-            persona_id: null,
-            character_name: 'Aerande',
-            status: 'active',
             health: 10,
-            max_health: 10,
             character_status: null,
-            fatigue: null,
-            active_conditions: [],
-            audere_state: null,
             thumbnail_url: null,
-            thumbnail_media_url: null,
-            escalation_level: null,
-            intensity_modifier: null,
-            control_modifier: null,
-            fury_control_surrendered: null,
-            aftermath: null,
-            reactions_used: null,
-            dodge_plan: null,
-            compulsion: null,
-            dig_deep: null,
-            conjure: null,
-            strike_weapons: null,
-            rally_eases: null,
-            current_square: null,
             current_position: { id: 101, name: 'North Wall' },
-          },
+          }),
         ],
         opponents: [],
-        position_nodes: [
-          {
-            id: 101,
-            name: 'North Wall',
-            kind: 'feature',
-            elevation_anchor_id: null,
-            layout_x: null,
-            layout_y: null,
-            rampart_element: null,
-            rampart_integrity: null,
-            rampart_max_integrity: null,
-            rampart_crack_state: null,
-            is_roofed: false,
-            screens_ranged: false,
-            area_x: null,
-            area_y: null,
-            area_w: null,
-            area_h: null,
-            terrain_name: null,
-            terrain_art_url: null,
-            features: [],
-          },
-        ],
+        position_nodes: [makePositionNode({ id: 101, name: 'North Wall', kind: 'feature' })],
         position_edges: [],
       }),
       isLoading: false,
@@ -1063,7 +668,7 @@ describe('CombatTacticalMap', () => {
     // What a stranger is sent: the mask carries no sheet, and only the face Aerande
     // presents now is positioned; his own face stands nowhere.
     vi.mocked(fetchScene).mockResolvedValue(
-      makeScene({
+      makeSceneDetail({
         personas: [
           { id: 100, name: 'Aerande', persona_type: 'primary', character_sheet: 10 },
           { id: 400, name: 'a hooded man', persona_type: 'temporary', character_sheet: null },
@@ -1097,61 +702,20 @@ describe('CombatTacticalMap', () => {
     );
     vi.mocked(useCombatEncounter).mockReturnValue({
       data: makeEncounter({
+        ...BASE_ENCOUNTER,
         participants: [
-          {
-            id: 1,
+          makeParticipant({
             character_sheet_id: null,
             persona_id: 400,
             character_name: 'a hooded man',
-            status: 'active',
             health: 10,
-            max_health: 10,
             character_status: null,
-            fatigue: null,
-            active_conditions: [],
-            audere_state: null,
             thumbnail_url: null,
-            thumbnail_media_url: null,
-            escalation_level: null,
-            intensity_modifier: null,
-            control_modifier: null,
-            fury_control_surrendered: null,
-            aftermath: null,
-            reactions_used: null,
-            dodge_plan: null,
-            compulsion: null,
-            strike_weapons: null,
-            rally_eases: null,
-            dig_deep: null,
-            conjure: null,
-            current_square: null,
             current_position: { id: 101, name: 'North Wall' },
-          },
+          }),
         ],
         opponents: [],
-        position_nodes: [
-          {
-            id: 101,
-            name: 'North Wall',
-            kind: 'feature',
-            elevation_anchor_id: null,
-            layout_x: null,
-            layout_y: null,
-            rampart_element: null,
-            rampart_integrity: null,
-            rampart_max_integrity: null,
-            rampart_crack_state: null,
-            is_roofed: false,
-            screens_ranged: false,
-            area_x: null,
-            area_y: null,
-            area_w: null,
-            area_h: null,
-            terrain_name: null,
-            terrain_art_url: null,
-            features: [],
-          },
-        ],
+        position_nodes: [makePositionNode({ id: 101, name: 'North Wall', kind: 'feature' })],
         position_edges: [],
       }),
       isLoading: false,
@@ -1181,7 +745,7 @@ describe('CombatTacticalMap', () => {
 
   it('excludes an opponent with a scene persona from the bystanders by objectdb_id (#3557)', async () => {
     vi.mocked(fetchScene).mockResolvedValue(
-      makeScene({
+      makeSceneDetail({
         personas: [
           { id: 100, name: 'Rival Knight', persona_type: 'primary', character_sheet: 77 },
           { id: 200, name: 'Onlooker', persona_type: 'primary', character_sheet: 20 },
@@ -1204,63 +768,21 @@ describe('CombatTacticalMap', () => {
     );
     vi.mocked(useCombatEncounter).mockReturnValue({
       data: makeEncounter({
+        ...BASE_ENCOUNTER,
         participants: [],
         opponents: [
-          {
+          makeOpponent({
             id: 2,
             objectdb_id: 77,
-            persona_id: null,
             name: 'Rival Knight',
             tier: 'mook',
-            health: 10,
-            max_health: 10,
-            level: null,
-            soak_value: null,
-            probing_threshold: null,
             current_phase: 0,
-            phase_count: null,
-            damage_multiplier: null,
-            break_bar_current: null,
-            break_bar_threshold: null,
-            vulnerability_rounds_remaining: null,
-            morale: null,
-            max_morale: null,
-            morale_state: 'steady',
-            is_enraged: false,
-            is_wall_broken: false,
             status: 'active',
-            active_conditions: [],
             thumbnail_url: 'https://example.com/rival.png',
-            thumbnail_media_url: null,
-            current_square: null,
             current_position: { id: 101, name: 'North Wall' },
-            harvest_offers: [],
-            mirrors_participant_id: null,
-          },
+          }),
         ],
-        position_nodes: [
-          {
-            id: 101,
-            name: 'North Wall',
-            kind: 'feature',
-            elevation_anchor_id: null,
-            layout_x: null,
-            layout_y: null,
-            rampart_element: null,
-            rampart_integrity: null,
-            rampart_max_integrity: null,
-            rampart_crack_state: null,
-            is_roofed: false,
-            screens_ranged: false,
-            area_x: null,
-            area_y: null,
-            area_w: null,
-            area_h: null,
-            terrain_name: null,
-            terrain_art_url: null,
-            features: [],
-          },
-        ],
+        position_nodes: [makePositionNode({ id: 101, name: 'North Wall', kind: 'feature' })],
         position_edges: [],
       }),
       isLoading: false,
@@ -1285,7 +807,7 @@ describe('CombatTacticalMap', () => {
 
   it('excludes a character opponent from the bystanders by the face it shows (#5403)', async () => {
     vi.mocked(fetchScene).mockResolvedValue(
-      makeScene({
+      makeSceneDetail({
         personas: [
           { id: 100, name: 'Rival Knight', persona_type: 'temporary', character_sheet: null },
           { id: 200, name: 'Onlooker', persona_type: 'primary', character_sheet: 20 },
@@ -1308,63 +830,21 @@ describe('CombatTacticalMap', () => {
     );
     vi.mocked(useCombatEncounter).mockReturnValue({
       data: makeEncounter({
+        ...BASE_ENCOUNTER,
         participants: [],
         opponents: [
-          {
+          makeOpponent({
             id: 2,
-            objectdb_id: null,
             persona_id: 100,
             name: 'Rival Knight',
             tier: 'mook',
-            health: 10,
-            max_health: 10,
-            level: null,
-            soak_value: null,
-            probing_threshold: null,
             current_phase: 0,
-            phase_count: null,
-            damage_multiplier: null,
-            break_bar_current: null,
-            break_bar_threshold: null,
-            vulnerability_rounds_remaining: null,
-            morale: null,
-            max_morale: null,
-            morale_state: 'steady',
-            is_enraged: false,
-            is_wall_broken: false,
             status: 'active',
-            active_conditions: [],
             thumbnail_url: 'https://example.com/rival.png',
-            thumbnail_media_url: null,
-            current_square: null,
             current_position: { id: 101, name: 'North Wall' },
-            harvest_offers: [],
-            mirrors_participant_id: null,
-          },
+          }),
         ],
-        position_nodes: [
-          {
-            id: 101,
-            name: 'North Wall',
-            kind: 'feature',
-            elevation_anchor_id: null,
-            layout_x: null,
-            layout_y: null,
-            rampart_element: null,
-            rampart_integrity: null,
-            rampart_max_integrity: null,
-            rampart_crack_state: null,
-            is_roofed: false,
-            screens_ranged: false,
-            area_x: null,
-            area_y: null,
-            area_w: null,
-            area_h: null,
-            terrain_name: null,
-            terrain_art_url: null,
-            features: [],
-          },
-        ],
+        position_nodes: [makePositionNode({ id: 101, name: 'North Wall', kind: 'feature' })],
         position_edges: [],
       }),
       isLoading: false,

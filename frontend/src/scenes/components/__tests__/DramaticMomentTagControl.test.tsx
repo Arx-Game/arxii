@@ -17,6 +17,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { store } from '@/store/store';
 import { PoseUnit } from '../PoseUnit';
 import type { Interaction } from '../../types';
+import { makeInteraction } from '@/test/utils/interactionFixtures';
 
 // ---------------------------------------------------------------------------
 // Mock the queries module so no real network calls happen
@@ -72,33 +73,8 @@ vi.mock('../PoseUnitDetailPanel', () => ({
 // Helpers
 // ---------------------------------------------------------------------------
 
-function makeInteraction(overrides: Partial<Interaction> = {}): Interaction {
-  return {
-    id: 42,
-    persona: { id: 10, name: 'Alice' },
-    content: 'She steps forward boldly.',
-    check_lines: [],
-    mode: 'pose',
-    visibility: 'default',
-    timestamp: '2026-01-01T00:00:00Z',
-    scene: 5,
-    reactions: [],
-    is_favorited: false,
-    place: null,
-    place_name: null,
-    receiver_persona_ids: [],
-    target_persona_ids: [],
-    action_links: [],
-    dramatic_moment_tags: [],
-    pose_kind: 'standard',
-    endorsee_sheet_id: null,
-    endorsable_resonances: [],
-    pose_endorsers: [],
-    my_pose_endorsement: null,
-    entry_endorsers: [],
-    entry_endorsed_by_me: false,
-    ...overrides,
-  };
+function scenePose(overrides: Partial<Interaction> = {}): Interaction {
+  return makeInteraction({ id: 42, scene: 5, ...overrides });
 }
 
 function Wrapper({ children }: { children: React.ReactNode }) {
@@ -123,7 +99,7 @@ describe('PoseUnit — GM dramatic-moment tag control', () => {
   });
 
   it('does NOT render the tag button when canGm is false (default)', () => {
-    const interaction = makeInteraction();
+    const interaction = scenePose();
 
     render(
       <Wrapper>
@@ -135,7 +111,7 @@ describe('PoseUnit — GM dramatic-moment tag control', () => {
   });
 
   it('does NOT render the tag button when canGm is omitted', () => {
-    const interaction = makeInteraction();
+    const interaction = scenePose();
 
     render(
       <Wrapper>
@@ -147,7 +123,7 @@ describe('PoseUnit — GM dramatic-moment tag control', () => {
   });
 
   it('renders the tag button when canGm is true', () => {
-    const interaction = makeInteraction();
+    const interaction = scenePose();
 
     render(
       <Wrapper>
@@ -159,7 +135,7 @@ describe('PoseUnit — GM dramatic-moment tag control', () => {
   });
 
   it('clicking the tag button opens the DramaticMomentTagDialog', async () => {
-    const interaction = makeInteraction();
+    const interaction = scenePose();
 
     render(
       <Wrapper>
@@ -179,7 +155,7 @@ describe('PoseUnit — GM dramatic-moment tag control', () => {
   });
 
   it('renders dramatic-moment tag badges for tagged interactions', () => {
-    const interaction = makeInteraction({
+    const interaction = scenePose({
       dramatic_moment_tags: [
         { moment_type_label: 'Grand Entrance', character_sheet_id: 7 },
         { moment_type_label: 'Climactic Blow', character_sheet_id: 7 },
@@ -198,7 +174,7 @@ describe('PoseUnit — GM dramatic-moment tag control', () => {
   });
 
   it('renders no badge section when there are no dramatic-moment tags', () => {
-    const interaction = makeInteraction({ dramatic_moment_tags: [] });
+    const interaction = scenePose({ dramatic_moment_tags: [] });
 
     render(
       <Wrapper>
@@ -210,7 +186,7 @@ describe('PoseUnit — GM dramatic-moment tag control', () => {
   });
 
   it('renders badges AND the tag button when canGm is true', () => {
-    const interaction = makeInteraction({
+    const interaction = scenePose({
       dramatic_moment_tags: [{ moment_type_label: 'Grand Entrance', character_sheet_id: 7 }],
     });
 
@@ -225,7 +201,7 @@ describe('PoseUnit — GM dramatic-moment tag control', () => {
   });
 
   it('dialog loads moment type options from the query', async () => {
-    const interaction = makeInteraction();
+    const interaction = scenePose();
 
     render(
       <Wrapper>
@@ -244,7 +220,7 @@ describe('PoseUnit — GM dramatic-moment tag control', () => {
     // Radix Select sets pointer-events: none on <body> while closed;
     // disable the userEvent pointer-events guard so we can click the Select in jsdom.
     const user = userEvent.setup({ pointerEventsCheck: 0 });
-    const interaction = makeInteraction({ id: 42 });
+    const interaction = scenePose({ id: 42 });
 
     render(
       <Wrapper>
@@ -279,7 +255,7 @@ describe('PoseUnit — GM dramatic-moment tag control', () => {
   it("shows the moment type's own resonance, and sends the one the GM picks instead", async () => {
     mockFetchScene.mockResolvedValue(sceneFor(true));
     const user = userEvent.setup({ pointerEventsCheck: 0 });
-    const interaction = makeInteraction({ id: 42 });
+    const interaction = scenePose({ id: 42 });
 
     render(
       <Wrapper>
@@ -315,7 +291,7 @@ describe('PoseUnit — GM dramatic-moment tag control', () => {
 
     render(
       <Wrapper>
-        <PoseUnit interaction={makeInteraction({ id: 42 })} sceneId="5" canGm={true} />
+        <PoseUnit interaction={scenePose({ id: 42 })} sceneId="5" canGm={true} />
       </Wrapper>
     );
 
@@ -343,7 +319,7 @@ describe('PoseUnit — GM dramatic-moment tag control', () => {
 
     render(
       <Wrapper>
-        <PoseUnit interaction={makeInteraction({ id: 42 })} sceneId="5" canGm={true} />
+        <PoseUnit interaction={scenePose({ id: 42 })} sceneId="5" canGm={true} />
       </Wrapper>
     );
 

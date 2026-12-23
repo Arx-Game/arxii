@@ -13,7 +13,7 @@ import type { ReactNode } from 'react';
 import { deepLinkModalSlice } from '@/store/deepLinkModalSlice';
 import type { components } from '@/generated/api';
 import { combatKeys } from '../queries';
-import { checkCardFixture } from './checkCardFixture';
+import { makeCheckCard } from '@/test/utils/checkFixtures';
 
 type ConditionInstance = components['schemas']['ConditionInstance'];
 
@@ -60,6 +60,7 @@ vi.mock('sonner', () => ({
 
 import { CombatantsList } from '../sections/CombatantsList';
 import type { CombatMark, EncounterDetail, Participant, Opponent } from '../types';
+import { makeEncounter, makeOpponent, makeParticipant } from '@/test/utils/encounterFixtures';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -93,111 +94,8 @@ function makeCondition(overrides: Partial<ConditionInstance> = {}): ConditionIns
   } as unknown as ConditionInstance;
 }
 
-function makeParticipant(overrides: Partial<Participant> = {}): Participant {
-  return {
-    id: 1,
-    character_sheet_id: 1001,
-    persona_id: null,
-    character_name: 'Aerande',
-    status: 'active',
-    health: 8,
-    max_health: 10,
-    character_status: 'healthy',
-    fatigue: null,
-    active_conditions: [],
-    audere_state: null,
-    thumbnail_url: '',
-    thumbnail_media_url: null,
-    escalation_level: null,
-    intensity_modifier: null,
-    control_modifier: null,
-    fury_control_surrendered: null,
-    current_square: null,
-    current_position: null,
-    aftermath: null,
-    reactions_used: null,
-    dodge_plan: null,
-    compulsion: null,
-    dig_deep: null,
-    conjure: null,
-    strike_weapons: null,
-    rally_eases: null,
-    ...overrides,
-  };
-}
-
-function makeOpponent(overrides: Partial<Opponent> = {}): Opponent {
-  return {
-    id: 1,
-    objectdb_id: null,
-    persona_id: null,
-    name: 'Bog Knight',
-    tier: 'elite',
-    health: 5,
-    max_health: 10,
-    level: null,
-    soak_value: null,
-    probing_threshold: null,
-    current_phase: 1,
-    phase_count: null,
-    damage_multiplier: null,
-    break_bar_current: null,
-    break_bar_threshold: null,
-    vulnerability_rounds_remaining: null,
-    morale: null,
-    max_morale: null,
-    morale_state: 'steady',
-    is_enraged: false,
-    is_wall_broken: false,
-    active_conditions: [],
-    thumbnail_url: '',
-    thumbnail_media_url: null,
-    current_square: null,
-    current_position: null,
-    harvest_offers: [],
-    mirrors_participant_id: null,
-    ...overrides,
-  };
-}
-
-function makeEncounter(
-  participants: Participant[] = [],
-  opponents: Opponent[] = []
-): EncounterDetail {
-  return {
-    id: 1,
-    scene: 1,
-    round_number: 1,
-    is_participant: true,
-    is_gm: false,
-    objective: null,
-    standoff: null,
-    gm_standoff: null,
-    standoff_summary: null,
-    participants,
-    opponents,
-    current_round_actions: [],
-    clashes: [],
-    engagement_locks: [],
-    marks: [],
-    pending_attacks: [],
-    created_at: '2026-01-01T00:00:00Z',
-    outcome: '',
-    completed_at: null,
-    escalation_curve_name: null,
-    escalation_start_round: null,
-    escalation_tick_narration: null,
-    forced_escape: false,
-    resolution_order: [],
-    position_adjacency: [],
-    position_nodes: [],
-    position_edges: [],
-    held_positions: [],
-    volatile_objects: [],
-    is_lethal: false,
-    duel_winner: null,
-    surge_beats: [],
-  };
+function woundedOpponent(overrides: Partial<Opponent> = {}): Opponent {
+  return makeOpponent({ health: 5, current_phase: 1, ...overrides });
 }
 
 // ---------------------------------------------------------------------------
@@ -219,13 +117,9 @@ beforeEach(() => {
 
 describe('CombatantsList', () => {
   it('renders PC rows from participants', () => {
-    const encounter = makeEncounter(
-      [
-        makeParticipant({ id: 1, character_name: 'Aerande' }),
-        makeParticipant({ id: 2, character_name: 'Lyris' }),
-      ],
-      []
-    );
+    const encounter = makeEncounter({
+      participants: [makeParticipant(), makeParticipant({ id: 2, character_name: 'Lyris' })],
+    });
 
     render(<CombatantsList encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -236,8 +130,8 @@ describe('CombatantsList', () => {
   });
 
   it('shows companion guard badges on defended participants', () => {
-    const encounter = {
-      ...makeEncounter([makeParticipant({ id: 1, character_name: 'Aerande' })]),
+    const encounter = makeEncounter({
+      participants: [makeParticipant()],
       companion_orders: [
         {
           companion_id: 7,
@@ -247,7 +141,7 @@ describe('CombatantsList', () => {
           defending_participant_id: 1,
         },
       ],
-    };
+    });
 
     render(<CombatantsList encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -255,13 +149,12 @@ describe('CombatantsList', () => {
   });
 
   it('renders NPC rows from opponents', () => {
-    const encounter = makeEncounter(
-      [],
-      [
-        makeOpponent({ id: 10, name: 'Bog Knight' }),
-        makeOpponent({ id: 11, name: 'Shadow Archer' }),
-      ]
-    );
+    const encounter = makeEncounter({
+      opponents: [
+        woundedOpponent({ id: 10, name: 'Bog Knight' }),
+        woundedOpponent({ id: 11, name: 'Shadow Archer' }),
+      ],
+    });
 
     render(<CombatantsList encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -272,16 +165,15 @@ describe('CombatantsList', () => {
   });
 
   it('renders an opponent portrait when a thumbnail media URL is present', () => {
-    const encounter = makeEncounter(
-      [],
-      [
-        makeOpponent({
+    const encounter = makeEncounter({
+      opponents: [
+        woundedOpponent({
           id: 21,
           name: 'Ogre',
           thumbnail_media_url: 'https://media.example/ogre.png',
         }),
-      ]
-    );
+      ],
+    });
 
     render(<CombatantsList encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -291,16 +183,11 @@ describe('CombatantsList', () => {
   });
 
   it('renders a PC portrait when the primary persona has a thumbnail media URL', () => {
-    const encounter = makeEncounter(
-      [
-        makeParticipant({
-          id: 31,
-          character_name: 'Aerande',
-          thumbnail_media_url: 'https://media.example/aerande.png',
-        }),
+    const encounter = makeEncounter({
+      participants: [
+        makeParticipant({ id: 31, thumbnail_media_url: 'https://media.example/aerande.png' }),
       ],
-      []
-    );
+    });
 
     render(<CombatantsList encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -310,10 +197,9 @@ describe('CombatantsList', () => {
   });
 
   it('renders an initial-letter avatar for a PC without a thumbnail', () => {
-    const encounter = makeEncounter(
-      [makeParticipant({ id: 32, character_name: 'Lyris', thumbnail_media_url: null })],
-      []
-    );
+    const encounter = makeEncounter({
+      participants: [makeParticipant({ id: 32, character_name: 'Lyris' })],
+    });
 
     render(<CombatantsList encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -323,16 +209,15 @@ describe('CombatantsList', () => {
   });
 
   it('renders an initial-letter avatar for an opponent without a thumbnail', () => {
-    const encounter = makeEncounter(
-      [],
-      [
-        makeOpponent({
+    const encounter = makeEncounter({
+      opponents: [
+        woundedOpponent({
           id: 22,
           name: 'Wraith',
           thumbnail_media_url: null,
         }),
-      ]
-    );
+      ],
+    });
 
     render(<CombatantsList encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -342,7 +227,10 @@ describe('CombatantsList', () => {
   });
 
   it('NPC rows have destructive styling to distinguish from PCs', () => {
-    const encounter = makeEncounter([makeParticipant({ id: 1 })], [makeOpponent({ id: 10 })]);
+    const encounter = makeEncounter({
+      participants: [makeParticipant()],
+      opponents: [woundedOpponent({ id: 10 })],
+    });
 
     render(<CombatantsList encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -355,7 +243,7 @@ describe('CombatantsList', () => {
   });
 
   it('HP bar shows correct percentage for PC', () => {
-    const encounter = makeEncounter([makeParticipant({ id: 1, health: 5, max_health: 10 })], []);
+    const encounter = makeEncounter({ participants: [makeParticipant({ health: 5 })] });
 
     render(<CombatantsList encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -366,7 +254,7 @@ describe('CombatantsList', () => {
   });
 
   it('renders empty message when no combatants', () => {
-    const encounter = makeEncounter([], []);
+    const encounter = makeEncounter();
 
     render(<CombatantsList encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -374,7 +262,7 @@ describe('CombatantsList', () => {
   });
 
   it('collapses content when collapsed=true', () => {
-    const encounter = makeEncounter([makeParticipant({ id: 1 })], []);
+    const encounter = makeEncounter({ participants: [makeParticipant()] });
 
     render(<CombatantsList encounter={encounter} collapsed={true} />, {
       wrapper: createWrapper(),
@@ -384,15 +272,13 @@ describe('CombatantsList', () => {
   });
 
   it('renders condition badges for a participant with active_conditions', () => {
-    const encounter = makeEncounter(
-      [
+    const encounter = makeEncounter({
+      participants: [
         makeParticipant({
-          id: 1,
           active_conditions: [makeCondition({ id: 7, name: 'Bleeding Out' })],
         }) as Participant,
       ],
-      []
-    );
+    });
 
     render(<CombatantsList encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -401,15 +287,14 @@ describe('CombatantsList', () => {
   });
 
   it('renders condition badges for an opponent with active_conditions', () => {
-    const encounter = makeEncounter(
-      [],
-      [
-        makeOpponent({
+    const encounter = makeEncounter({
+      opponents: [
+        woundedOpponent({
           id: 10,
           active_conditions: [makeCondition({ id: 9, name: 'Stunned' })],
         }) as Opponent,
-      ]
-    );
+      ],
+    });
 
     render(<CombatantsList encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -418,10 +303,7 @@ describe('CombatantsList', () => {
   });
 
   it('renders no condition badges when active_conditions is empty', () => {
-    const encounter = makeEncounter(
-      [makeParticipant({ id: 1, active_conditions: [] }) as Participant],
-      []
-    );
+    const encounter = makeEncounter({ participants: [makeParticipant()] });
 
     render(<CombatantsList encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -432,15 +314,13 @@ describe('CombatantsList', () => {
   it('clicking a condition badge dispatches openDeepLink with the condition id', async () => {
     const store = makeStore();
     const user = userEvent.setup();
-    const encounter = makeEncounter(
-      [
+    const encounter = makeEncounter({
+      participants: [
         makeParticipant({
-          id: 1,
           active_conditions: [makeCondition({ id: 7, name: 'Bleeding Out' })],
         }) as Participant,
       ],
-      []
-    );
+    });
 
     render(<CombatantsList encounter={encounter} />, { wrapper: createWrapper(store) });
 
@@ -450,10 +330,10 @@ describe('CombatantsList', () => {
   });
 
   it('renders PersonaAvatar for each combatant', () => {
-    const encounter = makeEncounter(
-      [makeParticipant({ id: 1, character_name: 'Aerande' })],
-      [makeOpponent({ id: 10, name: 'Knight' })]
-    );
+    const encounter = makeEncounter({
+      participants: [makeParticipant()],
+      opponents: [woundedOpponent({ id: 10, name: 'Knight' })],
+    });
 
     render(<CombatantsList encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -466,17 +346,9 @@ describe('CombatantsList', () => {
   // ---------------------------------------------------------------------------
 
   it('renders the position name badge for a participant with current_position', () => {
-    const encounter = makeEncounter(
-      [
-        makeParticipant({
-          id: 1,
-          character_name: 'Aerande',
-          current_square: null,
-          current_position: { id: 3, name: 'Flank' },
-        }),
-      ],
-      []
-    );
+    const encounter = makeEncounter({
+      participants: [makeParticipant({ current_position: { id: 3, name: 'Flank' } })],
+    });
 
     render(<CombatantsList encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -486,10 +358,7 @@ describe('CombatantsList', () => {
   });
 
   it('renders no position badge for a participant with current_position null', () => {
-    const encounter = makeEncounter(
-      [makeParticipant({ id: 1, character_name: 'Aerande', current_position: null })],
-      []
-    );
+    const encounter = makeEncounter({ participants: [makeParticipant()] });
 
     render(<CombatantsList encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -498,17 +367,16 @@ describe('CombatantsList', () => {
   });
 
   it('renders the position name badge for an opponent with current_position', () => {
-    const encounter = makeEncounter(
-      [],
-      [
-        makeOpponent({
+    const encounter = makeEncounter({
+      opponents: [
+        woundedOpponent({
           id: 10,
           name: 'Bog Knight',
           current_square: null,
           current_position: { id: 5, name: 'Center' },
         }),
-      ]
-    );
+      ],
+    });
 
     render(<CombatantsList encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -518,10 +386,9 @@ describe('CombatantsList', () => {
   });
 
   it('renders no position badge for an opponent with current_position null', () => {
-    const encounter = makeEncounter(
-      [],
-      [makeOpponent({ id: 10, name: 'Bog Knight', current_position: null })]
-    );
+    const encounter = makeEncounter({
+      opponents: [woundedOpponent({ id: 10, name: 'Bog Knight', current_position: null })],
+    });
 
     render(<CombatantsList encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -535,7 +402,9 @@ describe('CombatantsList', () => {
 
   describe('opponent click-menu', () => {
     it('renders a menu trigger when canDeclareManeuvers and characterId are provided', () => {
-      const encounter = makeEncounter([], [makeOpponent({ id: 10, name: 'Bog Knight' })]);
+      const encounter = makeEncounter({
+        opponents: [woundedOpponent({ id: 10, name: 'Bog Knight' })],
+      });
 
       render(<CombatantsList encounter={encounter} characterId={7} canDeclareManeuvers={true} />, {
         wrapper: createWrapper(),
@@ -545,7 +414,9 @@ describe('CombatantsList', () => {
     });
 
     it('does not render a menu trigger when canDeclareManeuvers is false (GM/observer)', () => {
-      const encounter = makeEncounter([], [makeOpponent({ id: 10, name: 'Bog Knight' })]);
+      const encounter = makeEncounter({
+        opponents: [woundedOpponent({ id: 10, name: 'Bog Knight' })],
+      });
 
       render(<CombatantsList encounter={encounter} characterId={7} canDeclareManeuvers={false} />, {
         wrapper: createWrapper(),
@@ -555,7 +426,9 @@ describe('CombatantsList', () => {
     });
 
     it('does not render a menu trigger without a characterId', () => {
-      const encounter = makeEncounter([], [makeOpponent({ id: 10, name: 'Bog Knight' })]);
+      const encounter = makeEncounter({
+        opponents: [woundedOpponent({ id: 10, name: 'Bog Knight' })],
+      });
 
       render(<CombatantsList encounter={encounter} canDeclareManeuvers={true} />, {
         wrapper: createWrapper(),
@@ -571,7 +444,9 @@ describe('CombatantsList', () => {
       ['combat_mark', 'Mark'],
     ] as const)('%s dispatches with the opponent_id kwarg', async (registryKey, label) => {
       const user = userEvent.setup();
-      const encounter = makeEncounter([], [makeOpponent({ id: 10, name: 'Bog Knight' })]);
+      const encounter = makeEncounter({
+        opponents: [woundedOpponent({ id: 10, name: 'Bog Knight' })],
+      });
 
       render(<CombatantsList encounter={encounter} characterId={7} canDeclareManeuvers={true} />, {
         wrapper: createWrapper(),
@@ -589,7 +464,9 @@ describe('CombatantsList', () => {
 
     it('tags the maneuvers a compulsion judges with their difficulty word, and not Mark', async () => {
       const user = userEvent.setup();
-      const encounter = makeEncounter([], [makeOpponent({ id: 10, name: 'Bog Knight' })]);
+      const encounter = makeEncounter({
+        opponents: [woundedOpponent({ id: 10, name: 'Bog Knight' })],
+      });
       const compulsion = {
         condition_name: 'Berserk',
         wants_label: 'Attack an opponent',
@@ -606,13 +483,13 @@ describe('CombatantsList', () => {
             action_key: 'parley',
             label: 'parley',
             forbidden: true,
-            check_card: checkCardFixture({ difficulty_word: 'Daunting', rank_gap: -3 }),
+            check_card: makeCheckCard({ difficulty_word: 'Daunting', rank_gap: -3 }),
           },
           {
             action_key: 'taunt',
             label: 'taunt',
             forbidden: false,
-            check_card: checkCardFixture(),
+            check_card: makeCheckCard(),
           },
         ],
       };
@@ -638,10 +515,10 @@ describe('CombatantsList', () => {
 
     it('pins the component-to-dispatch contract: taunting an opponent sends opponent_id only', async () => {
       const user = userEvent.setup();
-      const encounter = makeEncounter(
-        [makeParticipant({ id: 1, character_sheet_id: 7 })],
-        [makeOpponent({ id: 10, name: 'Bog Knight' })]
-      );
+      const encounter = makeEncounter({
+        participants: [makeParticipant({ character_sheet_id: 7 })],
+        opponents: [woundedOpponent({ id: 10, name: 'Bog Knight' })],
+      });
 
       render(<CombatantsList encounter={encounter} characterId={7} canDeclareManeuvers={true} />, {
         wrapper: createWrapper(),
@@ -663,7 +540,9 @@ describe('CombatantsList', () => {
         success: false,
         message: 'Too far away to taunt.',
       });
-      const encounter = makeEncounter([], [makeOpponent({ id: 10, name: 'Bog Knight' })]);
+      const encounter = makeEncounter({
+        opponents: [woundedOpponent({ id: 10, name: 'Bog Knight' })],
+      });
 
       render(<CombatantsList encounter={encounter} characterId={7} canDeclareManeuvers={true} />, {
         wrapper: createWrapper(),
@@ -683,7 +562,9 @@ describe('CombatantsList', () => {
 
     it('Engage dispatches combat_engage with the opponent_id kwarg', async () => {
       const user = userEvent.setup();
-      const encounter = makeEncounter([], [makeOpponent({ id: 10, name: 'Bog Knight' })]);
+      const encounter = makeEncounter({
+        opponents: [woundedOpponent({ id: 10, name: 'Bog Knight' })],
+      });
 
       render(<CombatantsList encounter={encounter} characterId={7} canDeclareManeuvers={true} />, {
         wrapper: createWrapper(),
@@ -700,11 +581,9 @@ describe('CombatantsList', () => {
 
     it('hides Engage on an opponent already locked to someone', async () => {
       const user = userEvent.setup();
-      const encounter: EncounterDetail = {
-        ...makeEncounter(
-          [makeParticipant({ id: 1, character_name: 'Aerande' })],
-          [makeOpponent({ id: 10, name: 'Bog Knight' })]
-        ),
+      const encounter: EncounterDetail = makeEncounter({
+        participants: [makeParticipant()],
+        opponents: [woundedOpponent({ id: 10, name: 'Bog Knight' })],
         engagement_locks: [
           {
             id: 1,
@@ -715,7 +594,7 @@ describe('CombatantsList', () => {
             started_round: 1,
           },
         ],
-      };
+      });
 
       render(<CombatantsList encounter={encounter} characterId={7} canDeclareManeuvers={true} />, {
         wrapper: createWrapper(),
@@ -729,11 +608,9 @@ describe('CombatantsList', () => {
 
     it('shows Disengage only when the viewer holds the lock, and dispatches it', async () => {
       const user = userEvent.setup();
-      const encounter: EncounterDetail = {
-        ...makeEncounter(
-          [makeParticipant({ id: 1, character_name: 'Aerande', character_sheet_id: 7 })],
-          [makeOpponent({ id: 10, name: 'Bog Knight' })]
-        ),
+      const encounter: EncounterDetail = makeEncounter({
+        participants: [makeParticipant({ character_sheet_id: 7 })],
+        opponents: [woundedOpponent({ id: 10, name: 'Bog Knight' })],
         engagement_locks: [
           {
             id: 1,
@@ -744,7 +621,7 @@ describe('CombatantsList', () => {
             started_round: 1,
           },
         ],
-      };
+      });
 
       render(<CombatantsList encounter={encounter} characterId={7} canDeclareManeuvers={true} />, {
         wrapper: createWrapper(),
@@ -766,11 +643,9 @@ describe('CombatantsList', () => {
   // ---------------------------------------------------------------------------
 
   it('renders a "Locked: <PC name>" badge on an opponent named by an active engagement lock', () => {
-    const encounter: EncounterDetail = {
-      ...makeEncounter(
-        [makeParticipant({ id: 1, character_name: 'Aerande' })],
-        [makeOpponent({ id: 10, name: 'Bog Knight' })]
-      ),
+    const encounter: EncounterDetail = makeEncounter({
+      participants: [makeParticipant()],
+      opponents: [woundedOpponent({ id: 10, name: 'Bog Knight' })],
       engagement_locks: [
         {
           id: 1,
@@ -781,7 +656,7 @@ describe('CombatantsList', () => {
           started_round: 1,
         },
       ],
-    };
+    });
 
     render(<CombatantsList encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -790,11 +665,9 @@ describe('CombatantsList', () => {
   });
 
   it('renders a "Locked: <opponent name>" badge on the PC row of an active engagement lock', () => {
-    const encounter: EncounterDetail = {
-      ...makeEncounter(
-        [makeParticipant({ id: 1, character_name: 'Aerande' })],
-        [makeOpponent({ id: 10, name: 'Bog Knight' })]
-      ),
+    const encounter: EncounterDetail = makeEncounter({
+      participants: [makeParticipant()],
+      opponents: [woundedOpponent({ id: 10, name: 'Bog Knight' })],
       engagement_locks: [
         {
           id: 1,
@@ -805,7 +678,7 @@ describe('CombatantsList', () => {
           started_round: 1,
         },
       ],
-    };
+    });
 
     render(<CombatantsList encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -814,10 +687,10 @@ describe('CombatantsList', () => {
   });
 
   it('renders no engagement-lock badge when engagement_locks is empty', () => {
-    const encounter = makeEncounter(
-      [makeParticipant({ id: 1, character_name: 'Aerande' })],
-      [makeOpponent({ id: 10, name: 'Bog Knight' })]
-    );
+    const encounter = makeEncounter({
+      participants: [makeParticipant()],
+      opponents: [woundedOpponent({ id: 10, name: 'Bog Knight' })],
+    });
 
     render(<CombatantsList encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -833,17 +706,17 @@ describe('CombatantsList', () => {
 // ---------------------------------------------------------------------------
 
 describe('mark badge (#4603)', () => {
-  const mira = makeParticipant({ id: 1, character_name: 'Mira' });
+  const mira = makeParticipant({ character_name: 'Mira' });
   const tomas = makeParticipant({ id: 2, character_name: 'Tomas' });
-  const captain = makeOpponent({ id: 10, name: 'Captain' });
-  const sergeant = makeOpponent({ id: 11, name: 'Sergeant' });
+  const captain = woundedOpponent({ id: 10, name: 'Captain' });
+  const sergeant = woundedOpponent({ id: 11, name: 'Sergeant' });
 
   function withMarks(
     participants: Participant[],
     opponents: Opponent[],
     marks: CombatMark[]
   ): EncounterDetail {
-    return { ...makeEncounter(participants, opponents), marks };
+    return makeEncounter({ participants, opponents, marks });
   }
 
   it('shows "Marked by <name>" on the marked opponent row', () => {
@@ -935,7 +808,10 @@ describe('mark badge (#4603)', () => {
   });
 
   it('renders no badge when the payload has no marks field', () => {
-    const { marks: _marks, ...withoutMarks } = makeEncounter([mira], [captain]);
+    const { marks: _marks, ...withoutMarks } = makeEncounter({
+      participants: [mira],
+      opponents: [captain],
+    });
 
     render(<CombatantsList encounter={withoutMarks} />, { wrapper: createWrapper() });
 
@@ -949,7 +825,7 @@ describe('mark badge (#4603)', () => {
 
 describe('opponent state badges (#3552)', () => {
   it('renders nothing for a calm phase-one opponent', () => {
-    const encounter = makeEncounter([], [makeOpponent()]);
+    const encounter = makeEncounter({ opponents: [woundedOpponent()] });
 
     render(<CombatantsList encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -960,10 +836,9 @@ describe('opponent state badges (#3552)', () => {
   });
 
   it('shows phase, enraged and wall-broken badges from public state', () => {
-    const encounter = makeEncounter(
-      [],
-      [makeOpponent({ current_phase: 2, is_enraged: true, is_wall_broken: true })]
-    );
+    const encounter = makeEncounter({
+      opponents: [woundedOpponent({ current_phase: 2, is_enraged: true, is_wall_broken: true })],
+    });
 
     render(<CombatantsList encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -973,10 +848,9 @@ describe('opponent state badges (#3552)', () => {
   });
 
   it('shows the GM chip row only when GM fields are present', () => {
-    const encounter = makeEncounter(
-      [],
-      [
-        makeOpponent({
+    const encounter = makeEncounter({
+      opponents: [
+        woundedOpponent({
           tier: 'boss',
           current_phase: 2,
           phase_count: 3,
@@ -987,8 +861,8 @@ describe('opponent state badges (#3552)', () => {
           morale_state: 'falter',
           damage_multiplier: '1.50',
         }),
-      ]
-    );
+      ],
+    });
 
     render(<CombatantsList encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -1003,7 +877,7 @@ describe('opponent state badges (#3552)', () => {
 
 describe('opponent morale state chips (#4147)', () => {
   it('shows Faltering to a player with no morale number', () => {
-    const encounter = makeEncounter([], [makeOpponent({ morale_state: 'falter' })]);
+    const encounter = makeEncounter({ opponents: [woundedOpponent({ morale_state: 'falter' })] });
 
     render(<CombatantsList encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -1013,7 +887,7 @@ describe('opponent morale state chips (#4147)', () => {
   });
 
   it('shows Broken for a broken opponent', () => {
-    const encounter = makeEncounter([], [makeOpponent({ morale_state: 'break' })]);
+    const encounter = makeEncounter({ opponents: [woundedOpponent({ morale_state: 'break' })] });
 
     render(<CombatantsList encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -1021,7 +895,7 @@ describe('opponent morale state chips (#4147)', () => {
   });
 
   it('shows no chip for a steady opponent', () => {
-    const encounter = makeEncounter([], [makeOpponent({ morale_state: 'steady' })]);
+    const encounter = makeEncounter({ opponents: [woundedOpponent({ morale_state: 'steady' })] });
 
     render(<CombatantsList encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -1030,12 +904,15 @@ describe('opponent morale state chips (#4147)', () => {
 });
 
 describe('ally taunt menu', () => {
-  const aerande = makeParticipant({ id: 1, character_sheet_id: 7, character_name: 'Aerande' });
+  const aerande = makeParticipant({ character_sheet_id: 7 });
   const kira = makeParticipant({ id: 2, character_sheet_id: 8, character_name: 'Kira' });
 
   it('pins the component-to-dispatch contract: taunting an ally sends the ally participant id only', async () => {
     const user = userEvent.setup();
-    const encounter = makeEncounter([aerande, kira], [makeOpponent({ id: 10 })]);
+    const encounter = makeEncounter({
+      participants: [aerande, kira],
+      opponents: [woundedOpponent({ id: 10 })],
+    });
 
     render(<CombatantsList encounter={encounter} characterId={7} canDeclareManeuvers={true} />, {
       wrapper: createWrapper(),
@@ -1053,7 +930,7 @@ describe('ally taunt menu', () => {
 
   it('offers no menu on the viewer, on an inactive ally, or without maneuver rights', () => {
     const fled = makeParticipant({ id: 3, character_sheet_id: 9, status: 'fled' });
-    const encounter = makeEncounter([aerande, kira, fled], []);
+    const encounter = makeEncounter({ participants: [aerande, kira, fled] });
 
     const { rerender } = render(
       <CombatantsList encounter={encounter} characterId={7} canDeclareManeuvers={true} />,
@@ -1073,7 +950,7 @@ describe('ally taunt menu', () => {
       success: false,
       message: 'Cannot taunt yourself.',
     });
-    const encounter = makeEncounter([aerande, kira], []);
+    const encounter = makeEncounter({ participants: [aerande, kira] });
 
     render(<CombatantsList encounter={encounter} characterId={7} canDeclareManeuvers={true} />, {
       wrapper: createWrapper(),
@@ -1107,10 +984,12 @@ describe('ally taunt menu', () => {
       thread_gift_name: '',
       character_id: 7,
     };
-    const encounter = makeEncounter(
-      [],
-      [makeOpponent({ id: 10, harvest_offers: [offer] }), makeOpponent({ id: 11 })]
-    );
+    const encounter = makeEncounter({
+      opponents: [
+        woundedOpponent({ id: 10, harvest_offers: [offer] }),
+        woundedOpponent({ id: 11 }),
+      ],
+    });
 
     render(<CombatantsList encounter={encounter} characterId={7} />, { wrapper: createWrapper() });
 

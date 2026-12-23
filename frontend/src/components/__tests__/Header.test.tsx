@@ -15,6 +15,7 @@ import type { AccountData } from '@/evennia_replacements/types';
 import { gameSlice, hydrateActiveCharacter } from '@/store/gameSlice';
 import { rouletteSlice } from '@/store/rouletteSlice';
 import type { MyRosterEntry } from '@/roster/types';
+import { makeAccount, makeRosterEntry } from '@/test/utils/accountFixtures';
 
 function setupUser() {
   return { user: userEvent.setup() };
@@ -95,28 +96,6 @@ function makeStore() {
       roulette: rouletteSlice.reducer,
     },
   });
-}
-
-/** A signed-in viewer; `is_gm` and `is_staff` decide what the header shows (#4188). */
-function makeAccount(overrides: Partial<AccountData> = {}): AccountData {
-  return {
-    id: 1,
-    username: 'viewer',
-    display_name: 'Viewer',
-    last_login: null,
-    email: '',
-    email_verified: true,
-    can_create_characters: true,
-    character_slots: { total: null, used: 0, activity_total: 0, activity_used: 0, holders: [] },
-    is_staff: false,
-    is_gm: false,
-    is_guide: false,
-    available_characters: [],
-    pending_applications: [],
-    selected_entry_id: null,
-    selected_entry: null,
-    ...overrides,
-  };
 }
 
 function storeFor(account: AccountData | null) {
@@ -383,31 +362,7 @@ describe('Header', () => {
   // ---------------------------------------------------------------------------
 
   describe('docked-portrait chip (#3412)', () => {
-    const aria: MyRosterEntry = {
-      id: 1,
-      name: 'Aria',
-      character_id: 42,
-      profile_picture_url: null,
-      loan: null,
-      npc_notes: null,
-      is_crowd_voice: false,
-      is_story_npc: false,
-      primary_persona_id: 7,
-      active_persona_id: 7,
-      unread_narrative_count: 0,
-      unread_direct: 0,
-      has_ambient_unread: false,
-      attention_as_of_id: 0,
-      lifecycle_state: 'ALIVE',
-      roster_type: 'Active',
-      character_type: 'PC',
-      activity_state: 'ACTIVE',
-      activity_requirement: 'NONE',
-      creation_provenance: 'player',
-      thaw_available_at: null,
-      session_count: 0,
-      room_name: null,
-    };
+    const aria: MyRosterEntry = makeRosterEntry();
 
     it("renders no chip when there is no selection (byte-for-byte today's header)", () => {
       mockRosterEntries.mockReturnValue({ data: [aria] });

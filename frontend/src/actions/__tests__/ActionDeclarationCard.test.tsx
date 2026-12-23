@@ -73,6 +73,7 @@ import { fetchAvailableActions } from '@/scenes/actionQueries';
 import { fetchMyGoals } from '@/goals/api';
 import { fetchMyQuirks, fetchReveries } from '@/quirks/api';
 import * as magicQueries from '@/magic/queries';
+import { makeActionRef } from '@/test/utils/playerActionFixtures';
 
 const mockedFetchActions = fetchAvailableActions as ReturnType<typeof vi.fn>;
 const mockedUseApplicablePulls = magicQueries.useApplicablePulls as ReturnType<typeof vi.fn>;
@@ -112,13 +113,7 @@ const MOCK_TECHNIQUES = [
     prerequisite_reasons: [],
     check_type: { id: 1, name: 'Attack' },
     action_template: null,
-    ref: {
-      backend: 'MAGIC',
-      challenge_instance_id: null,
-      approach_id: null,
-      technique_id: 101,
-      registry_key: null,
-    },
+    ref: makeActionRef({ backend: 'MAGIC', technique_id: 101 }),
     // The live #4799 case: authored I:20 / C:40, running at I:33 / C:26 for 8 anima.
     cast_preview: { intensity: 33, control: 26, effective_anima_cost: 8 },
   },
@@ -131,13 +126,7 @@ const MOCK_TECHNIQUES = [
     prerequisite_reasons: [],
     check_type: { id: 1, name: 'Defense' },
     action_template: null,
-    ref: {
-      backend: 'MAGIC',
-      challenge_instance_id: null,
-      approach_id: null,
-      technique_id: 102,
-      registry_key: null,
-    },
+    ref: makeActionRef({ backend: 'MAGIC', technique_id: 102 }),
     cast_preview: { intensity: 4, control: 7, effective_anima_cost: 0 },
   },
 ];

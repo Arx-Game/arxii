@@ -99,6 +99,7 @@ vi.mock('@/store/hooks', () => ({
 }));
 
 import { EndorsementControl } from '../EndorsementControl';
+import { makeInteraction } from '@/test/utils/interactionFixtures';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -113,35 +114,16 @@ function createWrapper() {
   };
 }
 
-function makeInteraction(overrides: Partial<Interaction> = {}): Interaction {
-  return {
-    id: 1,
-    persona: { id: 10, name: 'Alice' },
-    content: 'Alice enters.',
-    check_lines: [],
-    mode: 'pose',
-    visibility: 'default',
-    timestamp: '2026-01-01T00:00:00Z',
-    scene: 1,
-    reactions: [],
-    is_favorited: false,
-    place: null,
-    place_name: null,
-    receiver_persona_ids: [],
-    target_persona_ids: [],
-    action_links: [],
+function entryPose(overrides: Partial<Interaction> = {}): Interaction {
+  return makeInteraction({
     pose_kind: 'entry',
     endorsee_sheet_id: 20,
     endorsable_resonances: [
       { id: 5, name: 'Courage' },
       { id: 6, name: 'Wisdom' },
     ],
-    pose_endorsers: [],
-    my_pose_endorsement: null,
-    entry_endorsers: [],
-    entry_endorsed_by_me: false,
     ...overrides,
-  };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -154,7 +136,7 @@ describe('EndorsementControl — kind="pose"', () => {
   });
 
   it('shows an Endorse button', () => {
-    render(<EndorsementControl interaction={makeInteraction()} sceneId="1" kind="pose" />, {
+    render(<EndorsementControl interaction={entryPose()} sceneId="1" kind="pose" />, {
       wrapper: createWrapper(),
     });
     expect(screen.getByRole('button', { name: /endorse/i })).toBeInTheDocument();
@@ -162,7 +144,7 @@ describe('EndorsementControl — kind="pose"', () => {
 
   it('clicking Endorse lists every resonance under its affinity, not just endorsable_resonances', async () => {
     const user = userEvent.setup();
-    render(<EndorsementControl interaction={makeInteraction()} sceneId="1" kind="pose" />, {
+    render(<EndorsementControl interaction={entryPose()} sceneId="1" kind="pose" />, {
       wrapper: createWrapper(),
     });
     await user.click(screen.getByRole('button', { name: /endorse/i }));
@@ -177,7 +159,7 @@ describe('EndorsementControl — kind="pose"', () => {
 
   it('selecting a resonance calls pose mutation with { interaction, resonance }', async () => {
     const user = userEvent.setup();
-    render(<EndorsementControl interaction={makeInteraction()} sceneId="1" kind="pose" />, {
+    render(<EndorsementControl interaction={entryPose()} sceneId="1" kind="pose" />, {
       wrapper: createWrapper(),
     });
     await user.click(screen.getByRole('button', { name: /endorse/i }));
@@ -189,7 +171,7 @@ describe('EndorsementControl — kind="pose"', () => {
   it('still offers the menu when the poser holds nothing endorsable', () => {
     render(
       <EndorsementControl
-        interaction={makeInteraction({ endorsable_resonances: [] })}
+        interaction={entryPose({ endorsable_resonances: [] })}
         sceneId="1"
         kind="pose"
       />,
@@ -202,7 +184,7 @@ describe('EndorsementControl — kind="pose"', () => {
     const user = userEvent.setup();
     render(
       <EndorsementControl
-        interaction={makeInteraction({
+        interaction={entryPose({
           my_pose_endorsement: { id: 7, resonance_id: 42, settled: false },
           pending_picks: [
             {
@@ -237,7 +219,7 @@ describe('EndorsementControl — kind="pose"', () => {
   it('treats an endorsement row that waits as a waiting pick even before the picks arrive', () => {
     render(
       <EndorsementControl
-        interaction={makeInteraction({
+        interaction={entryPose({
           my_pose_endorsement: {
             id: 7,
             resonance_id: 43,
@@ -260,7 +242,7 @@ describe('EndorsementControl — kind="pose"', () => {
     // persona.id === 7 is the viewer's own persona: the poser reading her own pose.
     render(
       <EndorsementControl
-        interaction={makeInteraction({
+        interaction={entryPose({
           persona: { id: 7, name: 'ViewerChar' },
           pending_picks: [
             {
@@ -290,7 +272,7 @@ describe('EndorsementControl — kind="pose"', () => {
   it('shows a pick the viewer may not answer as nothing at all', () => {
     const { container } = render(
       <EndorsementControl
-        interaction={makeInteraction({
+        interaction={entryPose({
           persona: { id: 7, name: 'ViewerChar' },
           pending_picks: [
             {
@@ -322,18 +304,14 @@ describe('EndorsementControl — kind="pose"', () => {
       can_undo: false,
     };
     const { rerender } = render(
-      <EndorsementControl
-        interaction={makeInteraction({ act_marks: [mark] })}
-        sceneId="1"
-        kind="pose"
-      />,
+      <EndorsementControl interaction={entryPose({ act_marks: [mark] })} sceneId="1" kind="pose" />,
       { wrapper: createWrapper() }
     );
     expect(screen.queryByRole('button', { name: /endorse/i })).toBeNull();
 
     rerender(
       <EndorsementControl
-        interaction={makeInteraction({
+        interaction={entryPose({
           act_marks: [{ ...mark, undone: true, undone_by: 'gm' as const }],
         })}
         sceneId="1"
@@ -348,7 +326,7 @@ describe('EndorsementControl — kind="pose"', () => {
     const user = userEvent.setup();
     render(
       <EndorsementControl
-        interaction={makeInteraction({
+        interaction={entryPose({
           endorsable_resonances: [{ id: 5, name: 'Cruelty' }],
           reached_resonance: { id: 5, name: 'Cruelty' },
         })}
@@ -364,7 +342,7 @@ describe('EndorsementControl — kind="pose"', () => {
   it('shows endorsed state + retract affordance when my_pose_endorsement is set and settled=false', () => {
     render(
       <EndorsementControl
-        interaction={makeInteraction({
+        interaction={entryPose({
           my_pose_endorsement: { id: 99, resonance_id: 5, settled: false },
         })}
         sceneId="1"
@@ -379,7 +357,7 @@ describe('EndorsementControl — kind="pose"', () => {
     const user = userEvent.setup();
     render(
       <EndorsementControl
-        interaction={makeInteraction({
+        interaction={entryPose({
           my_pose_endorsement: { id: 99, resonance_id: 5, settled: false },
         })}
         sceneId="1"
@@ -394,7 +372,7 @@ describe('EndorsementControl — kind="pose"', () => {
   it('retract is disabled when settled=true', () => {
     render(
       <EndorsementControl
-        interaction={makeInteraction({
+        interaction={entryPose({
           my_pose_endorsement: { id: 99, resonance_id: 5, settled: true },
         })}
         sceneId="1"
@@ -408,7 +386,7 @@ describe('EndorsementControl — kind="pose"', () => {
   it('renders pose_endorsers badges', () => {
     render(
       <EndorsementControl
-        interaction={makeInteraction({
+        interaction={entryPose({
           pose_endorsers: [
             { persona_id: 11, persona_name: 'Bob', thumbnail_url: '', resonance_id: 5 },
           ],
@@ -425,7 +403,7 @@ describe('EndorsementControl — kind="pose"', () => {
     // persona.id === 7 which is the viewer's primary_persona_id
     const { container } = render(
       <EndorsementControl
-        interaction={makeInteraction({ persona: { id: 7, name: 'ViewerChar' } })}
+        interaction={entryPose({ persona: { id: 7, name: 'ViewerChar' } })}
         sceneId="1"
         kind="pose"
       />,
@@ -436,11 +414,7 @@ describe('EndorsementControl — kind="pose"', () => {
 
   it('hides for whisper mode', () => {
     const { container } = render(
-      <EndorsementControl
-        interaction={makeInteraction({ mode: 'whisper' })}
-        sceneId="1"
-        kind="pose"
-      />,
+      <EndorsementControl interaction={entryPose({ mode: 'whisper' })} sceneId="1" kind="pose" />,
       { wrapper: createWrapper() }
     );
     expect(container.firstChild).toBeNull();
@@ -449,7 +423,7 @@ describe('EndorsementControl — kind="pose"', () => {
   it('hides for very_private visibility', () => {
     const { container } = render(
       <EndorsementControl
-        interaction={makeInteraction({ visibility: 'very_private' })}
+        interaction={entryPose({ visibility: 'very_private' })}
         sceneId="1"
         kind="pose"
       />,
@@ -469,7 +443,7 @@ describe('EndorsementControl — kind="entry"', () => {
   });
 
   it('shows an Endorse entry button', () => {
-    render(<EndorsementControl interaction={makeInteraction()} sceneId="1" kind="entry" />, {
+    render(<EndorsementControl interaction={entryPose()} sceneId="1" kind="entry" />, {
       wrapper: createWrapper(),
     });
     expect(screen.getByRole('button', { name: /endorse entry/i })).toBeInTheDocument();
@@ -477,7 +451,7 @@ describe('EndorsementControl — kind="entry"', () => {
 
   it('selecting a resonance calls entry mutation with { endorsee_sheet, scene, resonance }', async () => {
     const user = userEvent.setup();
-    render(<EndorsementControl interaction={makeInteraction()} sceneId="1" kind="entry" />, {
+    render(<EndorsementControl interaction={entryPose()} sceneId="1" kind="entry" />, {
       wrapper: createWrapper(),
     });
     await user.click(screen.getByRole('button', { name: /endorse entry/i }));
@@ -493,7 +467,7 @@ describe('EndorsementControl — kind="entry"', () => {
   it('shows entry_endorsers badges', () => {
     render(
       <EndorsementControl
-        interaction={makeInteraction({
+        interaction={entryPose({
           entry_endorsers: [
             { persona_id: 12, persona_name: 'Carol', thumbnail_url: '', resonance_id: 6 },
           ],
@@ -509,7 +483,7 @@ describe('EndorsementControl — kind="entry"', () => {
   it('does NOT show a retract button for entry endorsements', () => {
     render(
       <EndorsementControl
-        interaction={makeInteraction({
+        interaction={entryPose({
           my_pose_endorsement: { id: 99, resonance_id: 5, settled: false },
         })}
         sceneId="1"
@@ -523,7 +497,7 @@ describe('EndorsementControl — kind="entry"', () => {
   it('hides entirely when endorsable_resonances is empty', () => {
     const { container } = render(
       <EndorsementControl
-        interaction={makeInteraction({ endorsable_resonances: [] })}
+        interaction={entryPose({ endorsable_resonances: [] })}
         sceneId="1"
         kind="entry"
       />,
@@ -535,7 +509,7 @@ describe('EndorsementControl — kind="entry"', () => {
   it('shows endorsed indicator (not picker) when entry_endorsed_by_me=true', () => {
     render(
       <EndorsementControl
-        interaction={makeInteraction({ entry_endorsed_by_me: true })}
+        interaction={entryPose({ entry_endorsed_by_me: true })}
         sceneId="1"
         kind="entry"
       />,
@@ -553,7 +527,7 @@ describe('EndorsementControl — kind="entry"', () => {
     const user = userEvent.setup();
     const { container } = render(
       <EndorsementControl
-        interaction={makeInteraction({ endorsee_sheet_id: null })}
+        interaction={entryPose({ endorsee_sheet_id: null })}
         sceneId="1"
         kind="entry"
       />,
@@ -578,7 +552,7 @@ describe('EndorsementControl — kind="style"', () => {
   });
 
   it('shows an Endorse style button', () => {
-    render(<EndorsementControl interaction={makeInteraction()} sceneId="1" kind="style" />, {
+    render(<EndorsementControl interaction={entryPose()} sceneId="1" kind="style" />, {
       wrapper: createWrapper(),
     });
     expect(screen.getByRole('button', { name: /endorse style/i })).toBeInTheDocument();
@@ -586,7 +560,7 @@ describe('EndorsementControl — kind="style"', () => {
 
   it('clicking Endorse style opens a picker listing endorsable_resonances', async () => {
     const user = userEvent.setup();
-    render(<EndorsementControl interaction={makeInteraction()} sceneId="1" kind="style" />, {
+    render(<EndorsementControl interaction={entryPose()} sceneId="1" kind="style" />, {
       wrapper: createWrapper(),
     });
     await user.click(screen.getByRole('button', { name: /endorse style/i }));
@@ -598,7 +572,7 @@ describe('EndorsementControl — kind="style"', () => {
 
   it('selecting a resonance calls style mutation with { endorsee_sheet, scene, resonance }', async () => {
     const user = userEvent.setup();
-    render(<EndorsementControl interaction={makeInteraction()} sceneId="1" kind="style" />, {
+    render(<EndorsementControl interaction={entryPose()} sceneId="1" kind="style" />, {
       wrapper: createWrapper(),
     });
     await user.click(screen.getByRole('button', { name: /endorse style/i }));
@@ -612,7 +586,7 @@ describe('EndorsementControl — kind="style"', () => {
   });
 
   it('does NOT show a retract button for style endorsements', () => {
-    render(<EndorsementControl interaction={makeInteraction()} sceneId="1" kind="style" />, {
+    render(<EndorsementControl interaction={entryPose()} sceneId="1" kind="style" />, {
       wrapper: createWrapper(),
     });
     expect(screen.queryByRole('button', { name: /retract/i })).toBeNull();
@@ -621,7 +595,7 @@ describe('EndorsementControl — kind="style"', () => {
   it('hides entirely when endorsable_resonances is empty', () => {
     const { container } = render(
       <EndorsementControl
-        interaction={makeInteraction({ endorsable_resonances: [] })}
+        interaction={entryPose({ endorsable_resonances: [] })}
         sceneId="1"
         kind="style"
       />,
@@ -632,11 +606,7 @@ describe('EndorsementControl — kind="style"', () => {
 
   it('hides for whisper mode', () => {
     const { container } = render(
-      <EndorsementControl
-        interaction={makeInteraction({ mode: 'whisper' })}
-        sceneId="1"
-        kind="style"
-      />,
+      <EndorsementControl interaction={entryPose({ mode: 'whisper' })} sceneId="1" kind="style" />,
       { wrapper: createWrapper() }
     );
     expect(container.firstChild).toBeNull();
@@ -645,7 +615,7 @@ describe('EndorsementControl — kind="style"', () => {
   it('hides for very_private visibility', () => {
     const { container } = render(
       <EndorsementControl
-        interaction={makeInteraction({ visibility: 'very_private' })}
+        interaction={entryPose({ visibility: 'very_private' })}
         sceneId="1"
         kind="style"
       />,
@@ -657,7 +627,7 @@ describe('EndorsementControl — kind="style"', () => {
   it('hides and fires no mutation when endorsee_sheet_id is null (safe null guard)', async () => {
     const { container } = render(
       <EndorsementControl
-        interaction={makeInteraction({ endorsee_sheet_id: null })}
+        interaction={entryPose({ endorsee_sheet_id: null })}
         sceneId="1"
         kind="style"
       />,
@@ -669,7 +639,7 @@ describe('EndorsementControl — kind="style"', () => {
 
   it('shows an endorsed indicator (not the picker) once the style mutation succeeds', () => {
     styleMutationState = { isPending: false, isSuccess: true, isError: false, error: null };
-    render(<EndorsementControl interaction={makeInteraction()} sceneId="1" kind="style" />, {
+    render(<EndorsementControl interaction={entryPose()} sceneId="1" kind="style" />, {
       wrapper: createWrapper(),
     });
     expect(screen.getByTestId('style-endorsed-indicator')).toBeInTheDocument();
@@ -684,7 +654,7 @@ describe('EndorsementControl — kind="style"', () => {
       isError: true,
       error: new Error('You are not wearing a bound style.'),
     };
-    render(<EndorsementControl interaction={makeInteraction()} sceneId="1" kind="style" />, {
+    render(<EndorsementControl interaction={entryPose()} sceneId="1" kind="style" />, {
       wrapper: createWrapper(),
     });
     expect(screen.getByText('You are not wearing a bound style.')).toBeInTheDocument();

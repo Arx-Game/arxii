@@ -231,6 +231,12 @@ them, and a test starts from that builder and changes only what it is about.
   `self.new_fight(round_number=3)` and names only what differs from the class's fight.
   Call `make_fight` directly only when no fight is shared by the class's tests, or when
   the fight seats a character the test made first.
+- **Frontend: the `make*` builders** in `frontend/src/test/utils/*Fixtures.ts` (#5682).
+  There is one builder for each object the server sends, such as `makeEncounter`,
+  `makeInteraction` and `makePlayerAction`. Each returns a complete object and takes one
+  `overrides` argument, so a test writes `makeParticipant({ health: 4 })`. The return types come from
+  the generated API types, so a new required field is one compile error in the builder's file.
+  `frontend/src/test/utils/README.md` lists the builders and says how to add one.
 - **Do not copy the builder into a test file.** A private `_make_encounter` or
   `_make_vitals` helper is the sign: 41 combat test files each had one before #5584. When
   the builder cannot make what a test needs, add a keyword to the builder so the next test

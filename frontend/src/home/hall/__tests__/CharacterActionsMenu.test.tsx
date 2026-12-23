@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { CharacterActionsMenu } from '../CharacterActionsMenu';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
-import type { MyRosterEntry } from '@/roster/types';
+import { makeRosterEntry } from '@/test/utils/accountFixtures';
 
 const mockFreeze = vi.fn();
 const mockThaw = vi.fn();
@@ -18,35 +18,6 @@ vi.mock('@/roster/queries', () => ({
   useThawEntryMutation: () => ({ mutate: mockThaw, isPending: false }),
   useGiveUpEntryMutation: () => ({ mutate: mockGiveUp, isPending: false }),
 }));
-
-function entry(overrides: Partial<MyRosterEntry>): MyRosterEntry {
-  return {
-    id: 1,
-    name: 'Aria',
-    character_id: 41,
-    profile_picture_url: null,
-    loan: null,
-    npc_notes: null,
-    is_crowd_voice: false,
-    is_story_npc: false,
-    primary_persona_id: null,
-    active_persona_id: null,
-    unread_narrative_count: 0,
-    unread_direct: 0,
-    has_ambient_unread: false,
-    attention_as_of_id: 0,
-    lifecycle_state: 'ALIVE',
-    roster_type: 'Active',
-    character_type: 'PC',
-    activity_state: 'ACTIVE',
-    activity_requirement: 'NONE',
-    creation_provenance: 'player',
-    thaw_available_at: null,
-    session_count: 0,
-    room_name: null,
-    ...overrides,
-  };
-}
 
 async function openMenu(name = 'Aria') {
   // Radix leaves `pointer-events: none` on the body while a menu or dialog is
@@ -60,7 +31,7 @@ describe('CharacterActionsMenu', () => {
   afterEach(() => vi.clearAllMocks());
 
   it('offers Freeze for an original character and runs it after confirming', async () => {
-    renderWithProviders(<CharacterActionsMenu entry={entry({})} />);
+    renderWithProviders(<CharacterActionsMenu entry={makeRosterEntry({ character_id: 41 })} />);
     const user = await openMenu();
     await user.click(screen.getByRole('menuitem', { name: 'Freeze' }));
     expect(screen.getByText('Freeze Aria?')).toBeInTheDocument();
@@ -70,7 +41,9 @@ describe('CharacterActionsMenu', () => {
 
   it('offers Give up for a roster character', async () => {
     renderWithProviders(
-      <CharacterActionsMenu entry={entry({ creation_provenance: 'staff', name: 'Bram' })} />
+      <CharacterActionsMenu
+        entry={makeRosterEntry({ character_id: 41, creation_provenance: 'staff', name: 'Bram' })}
+      />
     );
     await openMenu('Bram');
     expect(screen.getByRole('menuitem', { name: 'Give up' })).toBeInTheDocument();
@@ -80,7 +53,13 @@ describe('CharacterActionsMenu', () => {
   it('offers Thaw for a frozen original character once the date has passed', async () => {
     const past = new Date(Date.now() - 86400000).toISOString();
     renderWithProviders(
-      <CharacterActionsMenu entry={entry({ activity_state: 'FROZEN', thaw_available_at: past })} />
+      <CharacterActionsMenu
+        entry={makeRosterEntry({
+          character_id: 41,
+          activity_state: 'FROZEN',
+          thaw_available_at: past,
+        })}
+      />
     );
     const user = await openMenu();
     await user.click(screen.getByRole('menuitem', { name: 'Thaw' }));
@@ -92,7 +71,11 @@ describe('CharacterActionsMenu', () => {
     const future = new Date(Date.now() + 10 * 86400000).toISOString();
     renderWithProviders(
       <CharacterActionsMenu
-        entry={entry({ activity_state: 'FROZEN', thaw_available_at: future })}
+        entry={makeRosterEntry({
+          character_id: 41,
+          activity_state: 'FROZEN',
+          thaw_available_at: future,
+        })}
       />
     );
     await openMenu();

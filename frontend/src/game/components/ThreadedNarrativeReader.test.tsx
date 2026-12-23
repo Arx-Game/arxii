@@ -15,6 +15,7 @@ import { markConversationRead } from '../playQueries';
 import { useViewerPersonaId } from '@/roster/persona';
 import type { Interaction } from '@/scenes/types';
 import type { FeedNote } from '@/hooks/types';
+import { makeInteraction } from '@/test/utils/interactionFixtures';
 
 vi.mock('../playQueries', () => ({
   markConversationRead: vi.fn().mockResolvedValue({ marked: 0 }),
@@ -59,30 +60,14 @@ function render(ui: ReactElement) {
   });
 }
 
-const interaction = (id: number, content: string, thread_id: string | null): Interaction => ({
-  id,
-  thread_id,
-  persona: { id: id + 10, name: `Writer ${id}` },
-  content,
-  check_lines: [],
-  mode: 'pose',
-  visibility: 'default',
-  timestamp: `2026-01-01T00:0${id}:00Z`,
-  scene: 1,
-  reactions: [],
-  is_favorited: false,
-  place: null,
-  place_name: null,
-  receiver_persona_ids: [],
-  target_persona_ids: [],
-  pose_kind: 'standard',
-  endorsee_sheet_id: null,
-  endorsable_resonances: [],
-  pose_endorsers: [],
-  my_pose_endorsement: null,
-  entry_endorsers: [],
-  entry_endorsed_by_me: false,
-});
+const interaction = (id: number, content: string, thread_id: string | null): Interaction =>
+  makeInteraction({
+    id,
+    thread_id,
+    persona: { id: id + 10, name: `Writer ${id}` },
+    content,
+    timestamp: `2026-01-01T00:0${id}:00Z`,
+  });
 
 // Anchor save/restore (#3759 Wave 6) locates poses via `getBoundingClientRect`,
 // none of which jsdom computes from real layout. `poseOffsets` maps a pose id

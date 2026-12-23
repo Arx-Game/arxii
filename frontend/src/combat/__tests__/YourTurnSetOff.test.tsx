@@ -20,6 +20,8 @@ import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { YourTurn } from '../sections/YourTurn';
 import type { EncounterDetail } from '../types';
 import type { PlayerAction } from '@/scenes/actionTypes';
+import { makeEncounter } from '@/test/utils/encounterFixtures';
+import { makePlayerAction } from '@/test/utils/playerActionFixtures';
 
 const OIL = 77;
 const MASK = 41;
@@ -45,7 +47,7 @@ const BASE_ACTION = {
 };
 
 /** The set-off action nobody has declared yet: a world interaction aimed at the oil. */
-const WORLD_INTERACTION_SET_OFF = {
+const WORLD_INTERACTION_SET_OFF = makePlayerAction({
   ...BASE_ACTION,
   backend: 'world_interaction',
   display_name: 'Set off the oil',
@@ -56,26 +58,26 @@ const WORLD_INTERACTION_SET_OFF = {
     target_object_id: OIL,
   },
   target_object_id: OIL,
-} as unknown as PlayerAction;
+});
 
 /** The same set-off once a participant has declared it: a challenge, carrying its object id. */
-const CHALLENGE_SET_OFF = {
+const CHALLENGE_SET_OFF = makePlayerAction({
   ...BASE_ACTION,
   backend: 'challenge',
   display_name: 'Set off the oil',
   ref: { ...NO_REF_FIELDS, backend: 'challenge', challenge_instance_id: 31, approach_id: 4 },
   target_object_id: OIL,
-} as unknown as PlayerAction;
+});
 
 /** A challenge at an ordinary object: no row. */
-const OTHER_CHALLENGE = {
+const OTHER_CHALLENGE = makePlayerAction({
   ...CHALLENGE_SET_OFF,
   display_name: 'Pick the lock',
   ref: { ...NO_REF_FIELDS, backend: 'challenge', challenge_instance_id: 32, approach_id: 5 },
   target_object_id: 999,
-} as unknown as PlayerAction;
+});
 
-const FIREBALL = {
+const FIREBALL = makePlayerAction({
   ...BASE_ACTION,
   backend: 'combat',
   display_name: 'Fireball',
@@ -87,19 +89,14 @@ const FIREBALL = {
   volatile_object_options: [
     { object_id: OIL, object_name: 'Spilled lamp oil', position_id: 5, position_name: 'Landing' },
   ],
-} as unknown as PlayerAction;
+});
 
 function encounterWith(
   caughtNames: string[],
   declaredSetOff: { object_id: number; object_name: string } | null = null
 ): EncounterDetail {
-  return {
-    id: 1,
+  return makeEncounter({
     status: 'declaring',
-    round_number: 1,
-    is_participant: true,
-    is_gm: false,
-    participants: [],
     opponents: [
       {
         id: 61,
@@ -120,11 +117,7 @@ function encounterWith(
       },
     ],
     declared_set_off: declaredSetOff,
-    current_round_actions: [],
-    clashes: [],
-    engagement_locks: [],
-    pending_attacks: [],
-  } as unknown as EncounterDetail;
+  });
 }
 
 /** The server's answer for each URL the turn panel reads. */
@@ -256,12 +249,12 @@ describe('YourTurn: Set off rows', () => {
         { ...listed.volatile_objects[0], id: null, persona_id: MASK, name: 'Owl Mask' },
       ],
     };
-    const byHand = {
+    const byHand = makePlayerAction({
       ...WORLD_INTERACTION_SET_OFF,
       ref: { ...WORLD_INTERACTION_SET_OFF.ref, target_object_id: null, target_persona_id: MASK },
       target_object_id: null,
       target_persona_id: MASK,
-    } as unknown as PlayerAction;
+    });
     const cast = {
       ...FIREBALL,
       volatile_object_options: [

@@ -67,6 +67,7 @@ import { useDispatchPlayerAction } from '@/combat/queries';
 import { useCastableTechniques } from '@/scenes/actionQueries';
 import { fetchScene } from '@/scenes/queries';
 import { BattleActionPanel } from './BattleActionPanel';
+import { makeSceneDetail } from '@/test/utils/sceneFixtures';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -168,24 +169,7 @@ const MOCK_BATTLE_DETAIL: BattleDetail = {
   deeds: [],
 };
 
-const MOCK_SCENE_NOT_GM = {
-  id: 1,
-  name: 'Test Scene',
-  description: '',
-  date_started: '',
-  location: null,
-  participants: [],
-  is_active: true,
-  is_owner: false,
-  viewer_can_gm: false,
-  positions: [],
-  position_adjacency: [],
-  persona_positions: [],
-  active_round: null,
-  personas: [],
-  position_nodes: [],
-  position_edges: [],
-};
+const MOCK_SCENE_NOT_GM = makeSceneDetail({ date_started: '', location: null, personas: [] });
 
 const MOCK_SCENE_GM = { ...MOCK_SCENE_NOT_GM, viewer_can_gm: true };
 

@@ -25,6 +25,7 @@ vi.mock('../api', () => ({
 }));
 
 import * as api from '../api';
+import { makeAccount } from '@/test/utils/accountFixtures';
 
 function createWrapper() {
   const queryClient = new QueryClient({
@@ -44,23 +45,11 @@ function createWrapper() {
     reducer: { auth: authSlice.reducer },
     preloadedState: {
       auth: {
-        account: {
-          id: 1,
+        account: makeAccount({
           username: 'test',
           display_name: 'test',
-          last_login: null,
-          email: 'test@example.com',
-          email_verified: true,
           can_create_characters: false,
-          character_slots: { total: 4, used: 0, activity_total: 1, activity_used: 0, holders: [] },
-          is_staff: false,
-          is_gm: false,
-          is_guide: false,
-          available_characters: [],
-          pending_applications: [],
-          selected_entry_id: null,
-          selected_entry: null,
-        },
+        }),
       },
     },
   });

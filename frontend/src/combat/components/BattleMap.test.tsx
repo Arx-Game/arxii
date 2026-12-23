@@ -1,67 +1,20 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PlayerAction } from '@/scenes/actionTypes';
-import type { PositionEdgeLike, PositionNodeLike } from '@/areas/components/TacticalMap';
+import type { PositionEdgeLike } from '@/areas/components/TacticalMap';
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { toast } from 'sonner';
 import { BattleMap } from './BattleMap';
 import type { BattleMapProps, BattleOccupant } from './BattleMap';
+import { makePositionNode } from '@/test/utils/encounterFixtures';
+import { makeMoveAction } from '@/test/utils/playerActionFixtures';
 
-function place(
-  id: number,
-  name: string,
-  overrides: Partial<PositionNodeLike> = {}
-): PositionNodeLike {
-  return {
-    id,
-    name,
-    kind: 'feature',
-    elevation_anchor_id: null,
-    layout_x: null,
-    layout_y: null,
-    rampart_element: null,
-    rampart_integrity: null,
-    rampart_max_integrity: null,
-    rampart_crack_state: null,
-    is_roofed: false,
-    screens_ranged: false,
-    area_x: null,
-    area_y: null,
-    area_w: null,
-    area_h: null,
-    terrain_name: null,
-    terrain_art_url: null,
-    ...overrides,
-  } as PositionNodeLike;
-}
-
-function moveAction(positionId: number): PlayerAction {
-  return {
-    backend: 'registry',
-    display_name: 'Move',
-    description: '',
-    check_card: null,
-    prerequisite_met: true,
-    prerequisite_reasons: [],
-    check_type: { id: 1, name: 'Standard' },
-    action_template: null,
-    ref: {
-      backend: 'registry',
-      challenge_instance_id: null,
-      approach_id: null,
-      technique_id: null,
-      registry_key: 'move_to_position',
-      position_id: positionId,
-    },
-    target_spec: null,
-    enhancements: [],
-  };
-}
-
-const FLOOR = place(1, 'Floor', { kind: 'primary', area_x: 2, area_y: 2, area_w: 4, area_h: 3 });
-const STAGE = place(2, 'Stage', {
+const FLOOR = makePositionNode({ name: 'Floor', area_x: 2, area_y: 2, area_w: 4, area_h: 3 });
+const STAGE = makePositionNode({
+  id: 2,
+  name: 'Stage',
+  kind: 'feature',
   area_x: 6,
   area_y: 2,
   area_w: 3,
@@ -70,8 +23,19 @@ const STAGE = place(2, 'Stage', {
   terrain_art_url: 'https://example.com/rug.png',
 });
 // Built before areas: drawn from its layout point.
-const DOORWAY = place(3, 'Doorway', { layout_x: -200, layout_y: 80 });
-const AIR = place(4, 'Above Floor', { kind: 'aerial', elevation_anchor_id: 1 });
+const DOORWAY = makePositionNode({
+  id: 3,
+  name: 'Doorway',
+  kind: 'feature',
+  layout_x: -200,
+  layout_y: 80,
+});
+const AIR = makePositionNode({
+  id: 4,
+  name: 'Above Floor',
+  kind: 'aerial',
+  elevation_anchor_id: 1,
+});
 const EDGES: PositionEdgeLike[] = [
   {
     position_a_id: 1,
@@ -104,7 +68,7 @@ function renderMap(overrides: Partial<BattleMapProps> = {}) {
       [4, [occupant('Liraveth')]],
     ]),
     heldPositions: [{ position_id: 2, holder_names: ['Harrow', 'Blade'] }],
-    moveActions: [moveAction(2), moveAction(3), moveAction(4)],
+    moveActions: [makeMoveAction(2), makeMoveAction(3), makeMoveAction(4)],
     ownPositionId: 1,
     onDispatchMove: vi.fn(),
     onStepToSquare: vi.fn(),
@@ -158,8 +122,24 @@ describe('BattleMap', () => {
   it('draws one chip per volatile object, with its description as the hover title', () => {
     renderMap({
       nodes: [
-        place(8, 'Landing', { area_x: 0, area_y: 0, area_w: 8, area_h: 3 }),
-        place(9, 'Stair', { area_x: 8, area_y: 0, area_w: 8, area_h: 3 }),
+        makePositionNode({
+          id: 8,
+          name: 'Landing',
+          kind: 'feature',
+          area_x: 0,
+          area_y: 0,
+          area_w: 8,
+          area_h: 3,
+        }),
+        makePositionNode({
+          id: 9,
+          name: 'Stair',
+          kind: 'feature',
+          area_x: 8,
+          area_y: 0,
+          area_w: 8,
+          area_h: 3,
+        }),
       ],
       edges: [],
       occupantsByPosition: new Map(),
@@ -180,7 +160,17 @@ describe('BattleMap', () => {
 
   it('never draws a volatile chip over a token', () => {
     renderMap({
-      nodes: [place(8, 'Landing', { area_x: 0, area_y: 0, area_w: 8, area_h: 3 })],
+      nodes: [
+        makePositionNode({
+          id: 8,
+          name: 'Landing',
+          kind: 'feature',
+          area_x: 0,
+          area_y: 0,
+          area_w: 8,
+          area_h: 3,
+        }),
+      ],
       edges: [],
       occupantsByPosition: new Map([
         [8, [occupant('Hunter', { side: 'enemy', square: { x: 1, y: 1 } })]],
@@ -212,7 +202,17 @@ describe('BattleMap', () => {
 
   it('cuts a name wider than its area, keeping the full text in its title', () => {
     renderMap({
-      nodes: [place(9, 'The Long Gallery Stair', { area_x: 0, area_y: 0, area_w: 2, area_h: 3 })],
+      nodes: [
+        makePositionNode({
+          id: 9,
+          name: 'The Long Gallery Stair',
+          kind: 'feature',
+          area_x: 0,
+          area_y: 0,
+          area_w: 2,
+          area_h: 3,
+        }),
+      ],
       edges: [],
       occupantsByPosition: new Map(),
       heldPositions: [{ position_id: 9, holder_names: ['Harrow'] }],
@@ -244,7 +244,18 @@ describe('BattleMap', () => {
 
   it('draws a plain route between places that do not touch', () => {
     renderMap({
-      nodes: [FLOOR, place(5, 'Balcony', { area_x: 2, area_y: 8, area_w: 3, area_h: 2 })],
+      nodes: [
+        FLOOR,
+        makePositionNode({
+          id: 5,
+          name: 'Balcony',
+          kind: 'feature',
+          area_x: 2,
+          area_y: 8,
+          area_w: 3,
+          area_h: 2,
+        }),
+      ],
       edges: [
         {
           position_a_id: 1,
@@ -294,9 +305,11 @@ describe('BattleMap', () => {
   });
 
   it('never moves by a stunt entry, even listed first (#4675)', () => {
-    const stunt = moveAction(2);
+    const stunt = makeMoveAction(2);
     stunt.ref.registry_key = 'perform_stunt';
-    const props = renderMap({ moveActions: [stunt, moveAction(2), moveAction(3), moveAction(4)] });
+    const props = renderMap({
+      moveActions: [stunt, makeMoveAction(2), makeMoveAction(3), makeMoveAction(4)],
+    });
     fireEvent.click(screen.getByTestId('battle-map-square-2-8-4'));
     expect(props.onDispatchMove).toHaveBeenCalledWith(props.moveActions[1], { x: 8, y: 4 });
   });

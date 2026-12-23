@@ -85,6 +85,7 @@ import * as outfitsHooks from '../../hooks/useOutfits';
 import * as inventoryHooks from '../../hooks/useInventory';
 import { toast } from 'sonner';
 import { WardrobePage } from '../WardrobePage';
+import { makeRosterEntry } from '@/test/utils/accountFixtures';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -93,33 +94,8 @@ import { WardrobePage } from '../WardrobePage';
 const ACTIVE_NAME = 'Aria';
 const CHARACTER_ID = 42;
 
-function makeRosterEntry(overrides: Partial<MyRosterEntry> = {}): MyRosterEntry {
-  return {
-    id: 1,
-    name: ACTIVE_NAME,
-    character_id: CHARACTER_ID,
-    profile_picture_url: null,
-    loan: null,
-    npc_notes: null,
-    is_crowd_voice: false,
-    is_story_npc: false,
-    primary_persona_id: null,
-    active_persona_id: null,
-    unread_narrative_count: 0,
-    unread_direct: 0,
-    has_ambient_unread: false,
-    attention_as_of_id: 0,
-    lifecycle_state: 'ALIVE',
-    roster_type: 'Active',
-    character_type: 'PC',
-    activity_state: 'ACTIVE',
-    activity_requirement: 'NONE',
-    creation_provenance: 'player',
-    thaw_available_at: null,
-    session_count: 0,
-    room_name: null,
-    ...overrides,
-  };
+function activeCharacter(overrides: Partial<MyRosterEntry> = {}): MyRosterEntry {
+  return makeRosterEntry({ name: ACTIVE_NAME, character_id: CHARACTER_ID, ...overrides });
 }
 
 function makeItem(id: number, name: string, overrides: Partial<ItemInstance> = {}): ItemInstance {
@@ -249,7 +225,7 @@ function setupHooks({
   active = ACTIVE_NAME,
 }: SetupOpts = {}) {
   vi.mocked(rosterQueries.useMyRosterEntriesQuery).mockReturnValue(
-    stubQuery([makeRosterEntry()]) as unknown as ReturnType<
+    stubQuery([activeCharacter()]) as unknown as ReturnType<
       typeof rosterQueries.useMyRosterEntriesQuery
     >
   );
@@ -443,8 +419,8 @@ describe('WardrobePage', () => {
 
     it("#3479: a live session and this tab's browsing identity can diverge -- equip targets the live session, not the browsing character", async () => {
       const user = userEvent.setup();
-      const aria = makeRosterEntry(); // id 1, name 'Aria', character_id 42
-      const bree = makeRosterEntry({ id: 2, name: 'Bree', character_id: 99 });
+      const aria = activeCharacter(); // id 1, name 'Aria', character_id 42
+      const bree = activeCharacter({ id: 2, name: 'Bree', character_id: 99 });
       vi.mocked(rosterQueries.useMyRosterEntriesQuery).mockReturnValue(
         stubQuery([aria, bree]) as unknown as ReturnType<
           typeof rosterQueries.useMyRosterEntriesQuery

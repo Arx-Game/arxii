@@ -2,8 +2,8 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { MyRosterEntry } from '@/roster/types';
 import { TechniqueBuilderPage } from '../pages/TechniqueBuilderPage';
+import { makeRosterEntry } from '@/test/utils/accountFixtures';
 
 // --- Capture the props the page hands to the (mocked) form ------------------
 const formProps = vi.fn();
@@ -54,34 +54,6 @@ vi.mock('@/evennia_replacements/api', () => ({
 }));
 vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }));
 
-function entry(character_id: number, name: string): MyRosterEntry {
-  return {
-    id: character_id,
-    name,
-    character_id,
-    profile_picture_url: null,
-    loan: null,
-    npc_notes: null,
-    is_crowd_voice: false,
-    is_story_npc: false,
-    primary_persona_id: null,
-    active_persona_id: null,
-    unread_narrative_count: 0,
-    unread_direct: 0,
-    has_ambient_unread: false,
-    attention_as_of_id: 0,
-    lifecycle_state: 'ALIVE',
-    roster_type: 'Active',
-    character_type: 'PC',
-    activity_state: 'ACTIVE',
-    activity_requirement: 'NONE',
-    creation_provenance: 'player',
-    thaw_available_at: null,
-    session_count: 0,
-    room_name: null,
-  };
-}
-
 function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -101,7 +73,9 @@ describe('TechniqueBuilderPage alt wiring (#774)', () => {
   });
 
   it('passes the single character id to the form without showing a selector', async () => {
-    useMyRosterEntriesQuery.mockReturnValue({ data: [entry(7, 'Solo')] });
+    useMyRosterEntriesQuery.mockReturnValue({
+      data: [makeRosterEntry({ id: 7, name: 'Solo', character_id: 7 })],
+    });
     renderPage();
 
     const form = await screen.findByTestId('form');
@@ -111,7 +85,10 @@ describe('TechniqueBuilderPage alt wiring (#774)', () => {
 
   it('shows a selector for multi-alt accounts and defaults to the first character', async () => {
     useMyRosterEntriesQuery.mockReturnValue({
-      data: [entry(1, 'Alice'), entry(2, 'Bob')],
+      data: [
+        makeRosterEntry({ name: 'Alice', character_id: 1 }),
+        makeRosterEntry({ id: 2, name: 'Bob', character_id: 2 }),
+      ],
     });
     renderPage();
 
@@ -122,9 +99,16 @@ describe('TechniqueBuilderPage alt wiring (#774)', () => {
 
   it('defaults to the tab browsing identity over the first roster entry (#3479)', async () => {
     useMyRosterEntriesQuery.mockReturnValue({
-      data: [entry(1, 'Alice'), entry(2, 'Bob')],
+      data: [
+        makeRosterEntry({ name: 'Alice', character_id: 1 }),
+        makeRosterEntry({ id: 2, name: 'Bob', character_id: 2 }),
+      ],
     });
-    useBrowsingIdentity.mockReturnValue({ entryId: 2, name: 'Bob', entry: entry(2, 'Bob') });
+    useBrowsingIdentity.mockReturnValue({
+      entryId: 2,
+      name: 'Bob',
+      entry: makeRosterEntry({ id: 2, name: 'Bob', character_id: 2 }),
+    });
     renderPage();
 
     const form = await screen.findByTestId('form');
@@ -134,7 +118,10 @@ describe('TechniqueBuilderPage alt wiring (#774)', () => {
   it('forwards the picked character id to the form when an alt is selected', async () => {
     const user = userEvent.setup();
     useMyRosterEntriesQuery.mockReturnValue({
-      data: [entry(1, 'Alice'), entry(2, 'Bob')],
+      data: [
+        makeRosterEntry({ name: 'Alice', character_id: 1 }),
+        makeRosterEntry({ id: 2, name: 'Bob', character_id: 2 }),
+      ],
     });
     renderPage();
 
@@ -148,7 +135,9 @@ describe('TechniqueBuilderPage alt wiring (#774)', () => {
   });
 
   it('passes the consequence pool catalog through to the form (#1320)', async () => {
-    useMyRosterEntriesQuery.mockReturnValue({ data: [entry(7, 'Solo')] });
+    useMyRosterEntriesQuery.mockReturnValue({
+      data: [makeRosterEntry({ id: 7, name: 'Solo', character_id: 7 })],
+    });
     renderPage();
 
     const form = await screen.findByTestId('form');

@@ -1,4 +1,5 @@
 import { test, expect, type Page, type WebSocketRoute } from '@playwright/test';
+import { CHARACTER, NYX } from './support/gameHarness';
 
 /**
  * #3760 Task 14 — Playwright journeys for the narrative-play-delivery
@@ -28,21 +29,6 @@ import { test, expect, type Page, type WebSocketRoute } from '@playwright/test';
  * or place (Journey 3) thread the same way a real player would after
  * receiving one.
  */
-
-const CHARACTER = {
-  id: 1,
-  name: 'Tehom',
-  character_id: 18,
-  profile_picture_url: null,
-  primary_persona_id: 7,
-  active_persona_id: 7,
-  unread_narrative_count: 0,
-  lifecycle_state: 'ALIVE',
-  roster_type: 'Active',
-  character_type: 'PC',
-};
-
-const NYX = { persona_id: 99, name: 'Nyx', thumbnail_url: null, commands: [] as string[] };
 
 /** One open game WebSocket connection, as captured by `page.routeWebSocket`. */
 interface Connection {
