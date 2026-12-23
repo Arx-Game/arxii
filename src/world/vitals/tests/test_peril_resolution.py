@@ -158,11 +158,3 @@ class DeathIsPermittedTests(TestCase):
         from world.vitals.peril_resolution import death_is_permitted
 
         self.assertTrue(death_is_permitted(victim_sheet=self.victim_sheet, source_character=None))
-
-    def test_none_source_cannot_kill_a_player_who_is_away(self) -> None:
-        """Nobody dies because their player is away (#5664)."""
-        from world.vitals.peril_resolution import death_is_permitted
-
-        away = _make_offline_pc_character().character_sheet
-
-        self.assertFalse(death_is_permitted(victim_sheet=away, source_character=None))

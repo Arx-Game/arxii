@@ -119,6 +119,16 @@ ANIMA_POOL_BY_LEVEL: tuple[tuple[int, int], ...] = tuple(
     )
 )
 
+#: Anima against lethal damage, per roll result (#5664): the result's name, the percent of
+#: the lethal damage blocked, and the anima spent for every 10 points blocked.
+LETHAL_DAMAGE_ANIMA_BY_RESULT: tuple[tuple[str, int, int], ...] = (
+    ("Critical Success", 100, 2),
+    ("Success", 100, 5),
+    ("Partial Success", 100, 10),
+    ("Failure", 50, 10),
+    ("Critical Failure", 0, 0),
+)
+
 # Minor keeps the 0.125 it always had (an eighth of a level), so a database seeded before the
 # ladder was refined and one seeded after it read the same number.
 _SIZE_FRACTION_OVERRIDES: dict[int, Decimal] = {ModifierSize.MINOR: Decimal("0.125")}

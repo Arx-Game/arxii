@@ -75,6 +75,7 @@ from world.seeds.default_rows.specs import (
     Relation,
     RowSpec,
 )
+from world.seeds.modifier_values import LETHAL_DAMAGE_ANIMA_BY_RESULT
 from world.traits.constants import CANONICAL_OUTCOME_LEVELS, LIFTED_OUTCOME_LEVELS
 from world.traits.models import Trait
 
@@ -472,13 +473,7 @@ def _anima_against_lethal_damage() -> list[DefaultSpec]:
             fields={"percent_blocked": blocked, "anima_per_ten_blocked": per_ten},
             relations=(outcome(tier),),
         )
-        for tier, blocked, per_ten in (
-            (CRITICAL, 100, 2),
-            (SUCCESS, 100, 5),
-            (PARTIAL, 100, 10),
-            (FAILURE, 50, 10),
-            (CRITICAL_FAILURE, 0, 0),
-        )
+        for tier, blocked, per_ten in LETHAL_DAMAGE_ANIMA_BY_RESULT
     ]
 
 

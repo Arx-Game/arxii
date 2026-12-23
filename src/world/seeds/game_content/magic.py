@@ -1825,15 +1825,10 @@ def _seed_soulfray_death_failure_pool(soulfray_config: SoulfrayConfig | None) ->
 def _seed_lethal_damage_anima_awards() -> None:
     """Per roll result, the percent blocked and the anima per 10 points blocked (#5664)."""
     from world.magic.models.soulfray import LethalDamageAnimaAward  # noqa: PLC0415
+    from world.seeds.modifier_values import LETHAL_DAMAGE_ANIMA_BY_RESULT  # noqa: PLC0415
     from world.traits.models import CheckOutcome  # noqa: PLC0415
 
-    for name, percent_blocked, per_ten in (
-        (_CRITICAL_SUCCESS, 100, 2),
-        ("Success", 100, 5),
-        (_PARTIAL_SUCCESS, 100, 10),
-        ("Failure", 50, 10),
-        (_CRITICAL_FAILURE, 0, 0),
-    ):
+    for name, percent_blocked, per_ten in LETHAL_DAMAGE_ANIMA_BY_RESULT:
         LethalDamageAnimaAward.objects.get_or_create(
             outcome_tier=CheckOutcome.objects.get(name=name),
             defaults={"percent_blocked": percent_blocked, "anima_per_ten_blocked": per_ten},
