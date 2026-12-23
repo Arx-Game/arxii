@@ -338,8 +338,10 @@ def advance_scene_round(
     ``acted_by`` is whose action drives this tick. Who acted is that character plus whoever
     has a declaration this round; in an OPEN round that records none, so a conscious faller
     who is not ``acted_by`` counts as having taken no action. Nobody dies because their
-    player is away (#5664): a bleeding-out participant who did not act is left out, unless a
-    hostile party drove the round, and nobody who did not act has a bleed-out advance.
+    player is away (#5664): a bleeding-out participant who did not act is left out of the
+    whole tick, unless a hostile party drove the round, and everything about them waits
+    (bleed-out, poison, and condition countdowns alike), because each further tick on a dying
+    character is another death check. Nobody who did not act has a bleed-out advance.
     """
     rnd = SceneRound.objects.select_for_update().get(pk=scene_round.pk)
     if rnd.status != RoundStatus.DECLARING:

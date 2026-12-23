@@ -28,6 +28,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from django.conf import settings
+from django.core.exceptions import ObjectDoesNotExist
 
 from world.areas.positioning.constants import (
     CATCH_THE_FALLER_NAME,
@@ -237,7 +238,6 @@ def _apply_fall_impact(
     faller's player is not connected, or when ``spared`` says they could act and took no
     action in the round it lands.
     """
-    from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
 
     from world.combat.services.damage_level import mitigate_flat_damage  # noqa: PLC0415
     from world.conditions.models import DamageType  # noqa: PLC0415
@@ -450,8 +450,10 @@ def resolve_unattended_plummets(
     fires while *departing* is still in ``room.contents``, so it is excluded from the
     catcher check. A single cheap room-bound query short-circuits ordinary rooms.
 
-    A faller who has taken no action in the room's active round is stopped at 1 health
-    (#5664).
+    A faller who has taken no action is stopped at 1 health (#5664). For a faller in a live
+    fight that is read from the fight's round, otherwise from the room's active scene round.
+    In an OPEN scene round, which records no declarations, everybody conscious counts as
+    having taken no action.
     """
     from world.conditions.models import ConditionInstance  # noqa: PLC0415
     from world.vitals.peril_designations import plummeting_condition_id  # noqa: PLC0415
@@ -483,7 +485,29 @@ def resolve_unattended_plummets(
             continue
         instance = _plummeting_instance(obj)
         if instance is not None:
-            _descend_to_floor(obj, instance, spared=obj.pk in spared)
+            _descend_to_floor(obj, instance, spared=_took_no_action(obj, spared))
+
+
+def _took_no_action(faller: ObjectDB, scene_idle: frozenset[int]) -> bool:  # noqa: OBJECTDB_PARAM
+    """Whether *faller* took no action in the round their fall is landing in.
+
+    A live fight's round answers first: a scene round opened for the fall itself knows
+    nothing of what was declared in the fight.
+    """
+    from world.combat.round_context import (  # noqa: PLC0415
+        idle_participant_character_ids,
+        resolve_combat_round_context,
+    )
+
+    try:
+        sheet = faller.sheet_data
+    except (AttributeError, ObjectDoesNotExist):
+        return False
+    context = resolve_combat_round_context(sheet)
+    if context is None:
+        return faller.pk in scene_idle
+    participant = context.participant
+    return faller.pk in idle_participant_character_ids(participant.encounter, [participant])
 
 
 def _safe_position_for(catcher: ObjectDB) -> Position | None:  # noqa: OBJECTDB_PARAM

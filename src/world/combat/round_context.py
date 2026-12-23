@@ -30,6 +30,7 @@ rather than silently picking the first arbitrary DB row.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
@@ -1063,6 +1064,28 @@ class CombatRoundContext(RoundContext):
                 action.effort_level,
             )
         return multiplier
+
+
+def idle_participant_character_ids(
+    encounter: CombatEncounter, participants: Iterable[CombatParticipant]
+) -> frozenset[int]:
+    """Character ids among ``participants`` who could act and took no action this round.
+
+    "Took no action" means no ``CombatRoundAction`` for the encounter's current round. A
+    fall that lands on such a character stops at 1 health (#5664).
+    """
+    from world.vitals.services import can_act  # noqa: PLC0415
+
+    declared = set(
+        CombatRoundAction.objects.filter(
+            participant__encounter=encounter, round_number=encounter.round_number
+        ).values_list("participant_id", flat=True)
+    )
+    return frozenset(
+        p.character_sheet.character_id
+        for p in participants
+        if p.pk not in declared and can_act(p.character_sheet)
+    )
 
 
 def resolve_combat_round_context(character: CharacterSheet) -> CombatRoundContext | None:

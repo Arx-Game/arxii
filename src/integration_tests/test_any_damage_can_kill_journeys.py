@@ -212,6 +212,29 @@ class AFallWithNoAttacker(_AnyDamageCase):
         self.assertEqual(self.health(), 1)
         self.assertFalse(self.is_bleeding_out())
 
+    def walk_the_only_catcher_out_of_a_fight(self, *, she_declares: bool) -> None:
+        """Ysmay is fighting; Hobb, who is not, could catch her and leaves."""
+        connect(self, self.ysmay)
+        self.fight(self.ysmay)
+        if she_declares:
+            ensure_interpose_content()
+            self.assertIn("interpose", self.telnet(self.ysmay, "combat interpose"))
+        self.fall()
+
+        with every_roll_fails(), self.captureOnCommitCallbacks(execute=True):
+            self.telnet(self.hobb, "door")
+
+    def test_the_last_catcher_leaves_a_fight_before_she_acts(self) -> None:
+        self.walk_the_only_catcher_out_of_a_fight(she_declares=False)
+
+        self.assertEqual(self.health(), 1)
+        self.assertFalse(self.is_bleeding_out())
+
+    def test_the_last_catcher_leaves_a_fight_after_she_acts(self) -> None:
+        self.walk_the_only_catcher_out_of_a_fight(she_declares=True)
+
+        self.assertTrue(self.is_bleeding_out())
+
     def test_in_an_open_round_somebody_elses_action_cannot_drop_her_past_1(self) -> None:
         connect(self, self.ysmay)
         rnd = open_round(self.hobb)
@@ -256,11 +279,11 @@ class AFallWithNoAttacker(_AnyDamageCase):
         self.assertEqual(self.health(), 1)
         self.assertFalse(self.is_bleeding_out())
 
-    def fight(self) -> CombatEncounter:
+    def fight(self, *fighters: ObjectDB) -> CombatEncounter:
         encounter = CombatEncounterFactory(
             room=self.room, status=RoundStatus.DECLARING, round_number=1
         )
-        for character in (self.ysmay, self.hobb):
+        for character in fighters or (self.ysmay, self.hobb):
             CombatParticipantFactory(encounter=encounter, character_sheet=character.sheet_data)
         CombatOpponentFactory(encounter=encounter, name="Ogre")
         return encounter
@@ -382,12 +405,12 @@ class AnIdlePlayerInAnOpenRound(_AnyDamageCase):
 
     def assert_held_until_she_acts(self) -> None:
         self.assertTrue(self.is_bleeding_out())
-        stage = self.stage()
+        stage, health = self.stage(), self.health()
 
         self.act(self.hobb)
 
         self.assertFalse(is_dead(self.ysmay.sheet_data))
-        self.assertEqual(self.stage(), stage)
+        self.assertEqual((self.stage(), self.health()), (stage, health))
         self.act(self.ysmay)
         self.assertTrue(is_dead(self.ysmay.sheet_data))
 

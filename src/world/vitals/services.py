@@ -1643,23 +1643,23 @@ def _resolve_peril_via_pool(
     peril's authored resist check against a death-gated candidate set, then dispatch the
     selected outcome" (no parallel implementations).
 
-    ``death_permitted`` is now supplied by the caller rather than derived internally —
-    the original gate (``death_is_permitted(source_character=instance.source_character)``)
-    assumed every peril source is an ``ObjectDB`` character, which battle Surrounded's
-    source (an abstract ``BattleUnit``) never is; a ``None`` source would silently
-    default to "not permitted" forever. Bleed-out and abandonment callers compute this
-    the same way they always did (see their bodies); Surrounded computes it via
-    ``select_surrounded_terminal_pool`` routing instead.
+    ``death_permitted`` is supplied by the caller. Bleed-out and abandonment callers take it
+    from ``death_is_permitted``, which refuses an attacker who is a player's character
+    against a protected victim, a deferred death, a story-protected victim, and, when there
+    is no attacker, a victim whose player is away. Battle Surrounded computes its own value
+    through ``select_surrounded_terminal_pool``: its source is a ``BattleUnit``, not a
+    character, so ``death_is_permitted`` would judge every Surrounded peril as having no
+    attacker and ignore whether a player's character stands on the surrounding side.
 
     The roll uses the instance's current-stage authored ``resist_check_type`` +
     ``resist_difficulty_level`` (ADR-0019 — no hardcoded difficulty). The gate is applied by
     EXCLUDING every character-loss (``die``) candidate before selection when
-    ``death_permitted`` is False, so a PC source, a death_deferred victim, or an absent
-    source can never select death (ADR-0023). The selected outcome is dispatched on its
-    ``character_loss`` flag — the single ``die`` row is the only character-loss
-    candidate, so this also covers the fallback outcome produced when the Failure tier is
-    emptied by the gate (it is non-loss → survive). Authored survival effects (e.g.
-    ``captured_alive``'s CAPTURE effect) are applied by ``apply_resolution``.
+    ``death_permitted`` is False, so a refused death can never be selected (ADR-0023). The
+    selected outcome is dispatched on its ``character_loss`` flag — the single ``die`` row
+    is the only character-loss candidate, so this also covers the fallback outcome produced
+    when the Failure tier is emptied by the gate (it is non-loss → survive). Authored
+    survival effects (e.g. ``captured_alive``'s CAPTURE effect) are applied by
+    ``apply_resolution``.
 
     Returns True iff the character died this call. On BOTH death and survival the
     instance's acute-peril condition is removed so that ``_danger_persists`` returns
