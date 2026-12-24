@@ -330,8 +330,9 @@ question on #4119.
   in memory and read again when `ban` or `unban` writes it, so `unban` needs no
   restart. `ban` takes the name of an account, and only `ban/ip` takes an address. If no
   account has the name, `ban` says so and adds it only on a typed `yes`: that keeps the
-  name from being signed up. An address is an IPv4 pattern and is matched whole. The
-  command cannot express an IPv6 address, so ban those players by account name.
+  name from being signed up. An address is an IPv4 pattern, where `*` stands for one whole
+  number, and is matched whole. `unban` takes its one ban off the list as it is when staff
+  answer the question, so a ban typed in the meantime stays. The command cannot express an IPv6 address, so ban those players by account name.
 - **Web sign-in.** `ArxAccountAdapter.pre_login` answers 403 once the password is
   accepted, with "This account is not allowed to sign in." The line gives no reason,
   and does not say whether a name or an address was banned. A sign-in through Google,
@@ -346,7 +347,8 @@ question on #4119.
   before it reads a telnet password.
 - **Open sessions.** Every `ban` ends the sessions it covers, also on an account that was
   banned before, except those of the staff member who typed it, who has to be able to
-  type `unban`. Those sessions carry a mark (`KEPT_KEY` in `server_data`), and the staff
+  type `unban`. A session whose sign-out steps fail is closed all the same, and the error is
+  logged. The kept sessions carry a mark (`KEPT_KEY` in `server_data`), and the staff
   member's web requests go on working while one is open (`kept_through_ban`). `unban` takes
   the mark off, and so does a ban on the same account by somebody else.
 - **A restart of the Server.** The Portal keeps the connections and hands them to the new

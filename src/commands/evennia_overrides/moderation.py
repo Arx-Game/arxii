@@ -1,20 +1,21 @@
 """Staff keep a player out with ``ban`` and end a session with ``boot`` (#5679).
 
-Every way in checks one list of bans (``evennia_extensions.ban_list``). Our ``ban`` writes it in
-the shape Evennia's ``unban`` reads. Evennia's own ``ban`` guesses from the line whether it holds
-a name or an address, never says that a name is nobody's, and leaves open sessions open.
+Every way in checks one list of bans (``evennia_extensions.ban_list``). Evennia's own ``ban``
+guesses from the line whether it holds a name or an address, never says that a name is nobody's,
+and leaves open sessions open. Evennia's own ``unban`` writes back the list it read before its
+question, and a ban typed in between is lost.
 Evennia's ``boot`` closes a session without a reason, which the web client takes for a dropped
 connection and reconnects, so ours ends the session through the session handler.
 """
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 
 import evennia
 from evennia.accounts.models import AccountDB
 from evennia.commands.default.admin import (
-    IPREGEX,
     CmdBan as EvenniaCmdBan,
     CmdBoot as EvenniaCmdBoot,
     CmdUnban as EvenniaCmdUnban,
@@ -22,7 +23,7 @@ from evennia.commands.default.admin import (
 )
 from evennia.utils import logger, search
 
-from evennia_extensions.ban_list import add_ban, reread_bans, stored_bans
+from evennia_extensions.ban_list import add_ban, remove_ban, stored_bans
 from server.conf.sessionhandler import BOOT_ONE_REASON, BOOT_REASON
 
 if TYPE_CHECKING:
@@ -34,7 +35,11 @@ _BY_ADDRESS = "ip"
 _BY_SESSION_ID = "sid"
 _WITHOUT_A_LINE = "quiet"
 _YES = ("y", "yes")
-_NO = ("n", "no")
+#: For a question that takes an empty line as a yes. Any other line is a no: staff who left the
+#: question open and typed their next command did not answer it.
+_YES_OR_EMPTY = ("", *_YES)
+_ADDRESS_PART = r"(?:\*|25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])"
+_ADDRESS = re.compile(rf"{_ADDRESS_PART}(?:\.{_ADDRESS_PART}){{3}}")
 
 
 class CmdBan(EvenniaCmdBan):  # noqa: COMMAND_FORMS - Evennia's staff command with no Arx action
@@ -57,8 +62,8 @@ class CmdBan(EvenniaCmdBan):  # noqa: COMMAND_FORMS - Evennia's staff command wi
     the game when the ban is made is taken out of it, and a browser that was
     signed in is treated as signed out.
 
-    An address is four numbers with dots between them, and * stands for any
-    number. An address ban refuses everybody who connects from that address, so
+    An address is four numbers with dots between them, and * stands for one
+    whole number. An address ban refuses everybody who connects from that address, so
     a ban on many addresses can also refuse players who did nothing. It cannot
     match the newer IPv6 addresses. Ban those players by account name.
 
@@ -76,16 +81,18 @@ class CmdBan(EvenniaCmdBan):  # noqa: COMMAND_FORMS - Evennia's staff command wi
             self.msg(list_bans(self, stored_bans()))
             return
         by_address = _BY_ADDRESS in self.switches
-        if by_address and not IPREGEX.fullmatch(target):
+        if by_address and not _ADDRESS.fullmatch(target):
             self.msg(
-                "An address ban takes four numbers with dots between them, and * stands for any "
-                "number. Ban a player on an IPv6 address by account name."
+                "An address ban takes four numbers from 0 to 255 with dots between them, and * "
+                "stands for one whole number. Ban a player on an IPv6 address by account name."
             )
             return
         kind = "IP" if by_address else "Name"
-        if by_address or AccountDB.objects.filter(username__iexact=target).exists():
+        name = None if by_address else self._account_name(target)
+        if by_address or name:
+            target = name or target
             answer = yield f"Are you sure you want to {kind}-ban '|w{target}|n' [Y]/N?"
-            sure = str(answer).strip().lower() not in _NO
+            sure = str(answer).strip().lower() in _YES_OR_EMPTY
         else:
             answer = yield (
                 f"No account is named {target}. A ban takes the name of an account, not of a "
@@ -97,11 +104,21 @@ class CmdBan(EvenniaCmdBan):  # noqa: COMMAND_FORMS - Evennia's staff command wi
             self.msg("Aborted.")
             return
         ban = add_ban(target, reason, by_address=by_address)
+        evennia.SESSION_HANDLER.enforce_ban(ban, typed_by=self.account)
         self.msg(f"{kind}-ban '|w{target}|n' was added. Use |wunban|n to reinstate.")
         logger.log_sec(
             f"Banned {kind}: {target} (Caller: {self.caller}, IP: {self.session.address})."
         )
-        evennia.SESSION_HANDLER.enforce_ban(ban, typed_by=self.account)
+
+    @staticmethod
+    def _account_name(typed: str) -> str | None:
+        """The name as the account has it, or None when no account has it.
+
+        The database compares capitals, and two letters can share one. A name that is the same
+        in small letters, which is how a ban is matched, comes first.
+        """
+        names = AccountDB.objects.filter(username__iexact=typed).values_list("username", flat=True)
+        return min(names, key=lambda name: name.lower() != typed.lower(), default=None)
 
 
 class CmdUnban(EvenniaCmdUnban):  # noqa: COMMAND_FORMS - Evennia's staff command with no Arx action
@@ -117,8 +134,23 @@ class CmdUnban(EvenniaCmdUnban):  # noqa: COMMAND_FORMS - Evennia's staff comman
     """
 
     def func(self) -> Generator[str, str]:
-        yield from super().func()
-        reread_bans()
+        rows = stored_bans()
+        number = self.args.strip()
+        if not number:
+            self.msg(list_bans(self, rows))
+            return
+        if not number.isdecimal() or not 0 < int(number) <= len(rows):
+            self.msg(f"{number} is not the number of a ban. Type unban to list them.")
+            return
+        row = rows[int(number) - 1]
+        banned = row[0] or row[1]
+        answer = yield f"Are you sure you want to unban {number}: '|w{banned}|n' [Y]/N?"
+        if str(answer).strip().lower() not in _YES_OR_EMPTY:
+            self.msg("Aborted.")
+            return
+        remove_ban(row)
+        self.msg(f"Cleared ban {number}: '{banned}'")
+        logger.log_sec(f"Unbanned: {banned} (Caller: {self.caller}, IP: {self.session.address}).")
         evennia.SESSION_HANDLER.release_unbanned_sessions()
 
 

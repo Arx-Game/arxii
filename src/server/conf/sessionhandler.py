@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import evennia
+from evennia.server.portal import amp
 from evennia.server.sessionhandler import ServerSessionHandler as BaseServerSessionHandler
 from evennia.utils import logger
 
@@ -56,10 +58,12 @@ class ServerSessionHandler(BaseServerSessionHandler):
         """Bring the Portal's sessions back after a restart, then end the ones a ban covers.
 
         Evennia restores a session with its account and never calls ``login``, so the check a
-        sign-in gets is made here.
+        sign-in gets is made here, also when something else in the restart goes wrong.
         """
-        super().portal_sessions_sync(portalsessionsdata)
-        self._end_banned_sessions()
+        try:
+            super().portal_sessions_sync(portalsessionsdata)
+        finally:
+            self._end_banned_sessions()
 
     def enforce_ban(self, ban: Bans, typed_by: AccountDB) -> None:
         """End the open sessions a ban covers, except those of the account that typed it.
@@ -88,8 +92,27 @@ class ServerSessionHandler(BaseServerSessionHandler):
 
     def _end_banned_sessions(self) -> None:
         for session in self._account_sessions():
-            if is_banned(session.account.username, session.address) and not self._is_kept(session):
+            if self._is_kept(session) or not is_banned(session.account.username, session.address):
+                continue
+            try:
                 self.end_session(session, REFUSED_LINE, BAN_REASON)
+            except Exception:  # noqa: BLE001 - the game's own sign-out steps can fail in any way
+                logger.log_trace(f"The sign-out of a banned session went wrong: {session}")
+                self._drop_session(session)
+
+    def _drop_session(self, session: ServerSession) -> None:
+        """Take ``session`` out of the game and have the Portal close it, and run no hook."""
+        session.logged_in = False
+        self.pop(session.sessid, None)
+        evennia.EVENNIA_SERVER_SERVICE.amp_protocol.send_AdminServer2Portal(
+            session, operation=amp.SDISCONN, reason=BAN_REASON if self._on_web(session) else ""
+        )
+
+    @staticmethod
+    def _on_web(session: ServerSession) -> bool:
+        from world.scenes.interaction_services import WEB_PROTOCOL_KEYS  # noqa: PLC0415
+
+        return str(session.protocol_key or "") in WEB_PROTOCOL_KEYS
 
     def _account_sessions(self) -> list[ServerSession]:
         """Every signed-in session. One restored for an account since deleted has none."""
@@ -120,9 +143,7 @@ class ServerSessionHandler(BaseServerSessionHandler):
         prints text is about to close, and ``reason`` on the close frame. Telnet gets the line
         as text and no reason, because it would print the reason to the player.
         """
-        from world.scenes.interaction_services import WEB_PROTOCOL_KEYS  # noqa: PLC0415
-
-        on_web = str(session.protocol_key or "") in WEB_PROTOCOL_KEYS
+        on_web = self._on_web(session)
         if line and on_web:
             session.msg(session_ended=((), {"message": line}))
         elif line:

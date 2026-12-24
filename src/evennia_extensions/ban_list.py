@@ -1,11 +1,12 @@
 """The bans staff keep with ``ban``, and the one check every way in asks (#5679).
 
-Evennia stores the list in ``ServerConfig`` under ``server_bans``. ``add_ban`` and Evennia's
-``unban`` are its only writers (``commands/evennia_overrides/moderation.py``). ``is_banned`` is
-asked on every signed-in web request, so the list is kept in memory and read again after each
-of those writes. The web, the game websocket and telnet all ask inside the Server process,
-so they share the one copy. A write from another process, such as a Django shell, is seen
-after the next ``ban`` or ``unban``, or a reload.
+The list is in ``ServerConfig`` under ``server_bans``, in the shape Evennia gave it. ``ban`` and
+``unban`` (``commands/evennia_overrides/moderation.py``) write it through ``add_ban`` and
+``remove_ban``. ``is_banned`` is asked on every signed-in web request, so the list is kept in
+memory and read again after each of those writes. The web, the game websocket and telnet all
+ask inside the Server process, so they share the one copy. A write that goes around the two
+functions, from a Django shell or on the admin page for server settings, is seen after the next
+``ban`` or ``unban``, or a reload.
 """
 
 from __future__ import annotations
@@ -108,7 +109,7 @@ def is_banned(username: str, address: str | tuple | list | None) -> bool:
 def add_ban(target: str, reason: str, *, by_address: bool) -> Bans:
     """Store a ban on an account name, or on an address pattern, and return that one ban.
 
-    The row has the shape Evennia's ``ban`` gives it, which ``unban`` and both lists read.
+    The row has the shape Evennia's ``ban`` gives it, which the list of bans prints.
     """
     pattern = ""
     if by_address:
@@ -120,6 +121,7 @@ def add_ban(target: str, reason: str, *, by_address: bool) -> Bans:
     return Bans.from_rows([row])
 
 
-def reread_bans() -> None:
-    """Take up what ``unban`` just wrote."""
+def remove_ban(row: tuple) -> None:
+    """Take one row off the list as it is now, which can have changed since it was shown."""
+    ServerConfig.objects.conf(BAN_LIST_KEY, [kept for kept in stored_bans() if kept != row])
     _ban_list.read_again()
