@@ -343,7 +343,7 @@ class PassingACharacterOn(RosterCase):
         self.assertEqual(self._names(self.ysmay), [])
         self.assertTrue(self._can_apply(self.hobb, self.marisol))
         free = CharacterSheet.objects.claimable().values_list("pk", flat=True)
-        self.assertEqual(list(free), [self.marisol.pk])
+        self.assertEqual(list(free), [self.marisol.character_sheet_id])
         self.assertEqual(self._take_up(self.hobb, self.marisol).player_number, 2)
 
 
@@ -433,11 +433,14 @@ class ReadingTheRoster(RosterCase):
         for shelf in (RosterType.INACTIVE, RosterType.RESTRICTED):
             self.shelves[shelf].sort_order = 5
             self.shelves[shelf].save(update_fields=["sort_order"])
+        # A shelf that is public but not in use is not shown to anybody.
+        self.shelves[RosterType.PENDING].is_public = True
+        self.shelves[RosterType.PENDING].save(update_fields=["is_public"])
 
         def shelves(account=None) -> list[str]:
             return [row["name"] for row in self.api(account).get("/api/roster/rosters/").json()]
 
-        # Ties read alphabetically; Pending is not in use yet, Frozen and NPC are not public.
+        # Ties read alphabetically; Frozen and NPC are not public.
         self.assertEqual(
             shelves(),
             [
