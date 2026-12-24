@@ -34,13 +34,13 @@ class ResolveSecurityCheckTests(TestCase):
                 min_value=1,
                 defaults={"max_value": 100, "points_per_level": 1},
             )
-        for rank_val, min_pts, name in [
-            (0, 0, "S0"),
-            (1, 10, "S1"),
-            (2, 25, "S2"),
-            (3, 50, "S3"),
+        for rank_val, name in [
+            (0, "S0"),
+            (1, "S1"),
+            (2, "S2"),
+            (3, "S3"),
         ]:
-            ensure_check_rank(rank_val, min_pts, name)
+            ensure_check_rank(rank_val, name)
         seed_check_resolution_tables()
         seed_stealth_check_content()
         seed_security_check_content()

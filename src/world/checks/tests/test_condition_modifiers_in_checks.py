@@ -83,13 +83,13 @@ class ConditionModifierInCheckTest(TestCase):
             min_value=1,
             defaults={"max_value": 100, "points_per_level": 1},
         )
-        for rank_val, min_pts, name in [
-            (0, 0, "A2None"),
-            (1, 10, "A2Novice"),
-            (2, 25, "A2Competent"),
-            (3, 50, "A2Expert"),
+        for rank_val, name in [
+            (0, "A2None"),
+            (1, "A2Novice"),
+            (2, "A2Competent"),
+            (3, "A2Expert"),
         ]:
-            ensure_check_rank(rank_val, min_pts, name)
+            ensure_check_rank(rank_val, name)
         # The character must have a CharacterSheet: _get_stat_modifier reads
         # self.character.sheet_data and returns 0 when it is absent, so a bare
         # CharacterFactory() (no sheet) would never see the condition fold-in.

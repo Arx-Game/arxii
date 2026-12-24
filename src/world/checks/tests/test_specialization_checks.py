@@ -45,8 +45,8 @@ class SpecializationInCheckTests(TestCase):
                 min_value=1,
                 defaults={"max_value": 100, "points_per_level": 1},
             )
-        for rank_val, min_pts, name in [(0, 0, "S0"), (1, 10, "S1"), (2, 25, "S2"), (3, 50, "S3")]:
-            ensure_check_rank(rank_val, min_pts, name)
+        for rank_val, name in [(0, "S0"), (1, "S1"), (2, "S2"), (3, "S3")]:
+            ensure_check_rank(rank_val, name)
         cls.character = CharacterSheetFactory().character
         cls.charm, _ = Trait.objects.get_or_create(
             name="spec_test_charm",

@@ -175,33 +175,34 @@ class CheckRankTests(TestCase):
     """Test check rank functionality."""
 
     def setUp(self):
-        """Set up check ranks."""
-        ensure_check_rank(0, 0, "Incompetent")
-        ensure_check_rank(1, 10, "Novice")
-        ensure_check_rank(2, 25, "Competent")
-        ensure_check_rank(3, 50, "Expert")
+        """Name four ranks, which start at 0, 18, 26 and 34 points, and the top one, at 250."""
+        ensure_check_rank(0, "Incompetent")
+        ensure_check_rank(1, "Novice")
+        ensure_check_rank(2, "Competent")
+        ensure_check_rank(3, "Expert")
+        ensure_check_rank(30, "Peerless")
 
     def test_get_rank_for_points(self):
         """Test getting rank for point values."""
-        rank = CheckRank.get_rank_for_points(5)
+        rank = CheckRank.get_rank_for_points(17)
         assert rank.name == "Incompetent"
 
-        rank = CheckRank.get_rank_for_points(15)
+        rank = CheckRank.get_rank_for_points(18)
         assert rank.name == "Novice"
 
-        rank = CheckRank.get_rank_for_points(30)
+        rank = CheckRank.get_rank_for_points(26)
         assert rank.name == "Competent"
 
-        rank = CheckRank.get_rank_for_points(60)
+        rank = CheckRank.get_rank_for_points(34)
         assert rank.name == "Expert"
 
         # Nothing is spaced past the top authored level, so points past it stay on its rank (#5350).
-        rank = CheckRank.get_rank_for_points(75)
-        assert rank.name == "Expert"
+        rank = CheckRank.get_rank_for_points(400)
+        assert rank.name == "Peerless"
 
     def test_rank_difference(self):
         """Test calculating rank differences."""
-        diff = CheckRank.get_rank_difference(30, 15)  # Competent vs Novice
+        diff = CheckRank.get_rank_difference(30, 20)  # Competent vs Novice
         assert diff == 1  # rank 2 - rank 1
 
         diff = CheckRank.get_rank_difference(5, 30)  # Incompetent vs Competent

@@ -53,13 +53,13 @@ class ExtraTraitTermTests(TestCase):
                 min_value=1,
                 defaults={"max_value": 100, "points_per_level": 1},
             )
-        for rank_val, min_pts, name in [
-            (0, 0, "ET0"),
-            (1, 10, "ET1"),
-            (2, 25, "ET2"),
-            (3, 50, "ET3"),
+        for rank_val, name in [
+            (0, "ET0"),
+            (1, "ET1"),
+            (2, "ET2"),
+            (3, "ET3"),
         ]:
-            ensure_check_rank(rank_val, min_pts, name)
+            ensure_check_rank(rank_val, name)
         cls.sheet = CharacterSheetFactory()
         cls.character = cls.sheet.character
         cls.stat, _ = Trait.objects.get_or_create(
@@ -165,10 +165,11 @@ class ExtraTraitTermTests(TestCase):
             compute_check_rating(self.character, self.check_type, extra_traits=term),
             base_rating + SKILL_VALUE,
         )
-        # Stat 20 + level 5 = 25 (rank 2); the term lifts it to 55 (rank 3).
-        base_preview = preview_check_difficulty(self.character, self.check_type, 25)
-        with_term = preview_check_difficulty(self.character, self.check_type, 25, extra_traits=term)
-        self.assertEqual(with_term, base_preview + 1)
+        # Stat 20 and half of level 1's 18 are 29 points: rank 2 (it starts at 26). The skill's 30
+        # lifts them to 59: rank 6 (58). The difficulty of 34 is where rank 3 starts.
+        base_preview = preview_check_difficulty(self.character, self.check_type, 34)
+        with_term = preview_check_difficulty(self.character, self.check_type, 34, extra_traits=term)
+        self.assertEqual((base_preview, with_term), (-1, 3))
 
     def test_involved_traits_include_term(self):
         capability = CapabilityTypeFactory(name="extra_traits_capability")

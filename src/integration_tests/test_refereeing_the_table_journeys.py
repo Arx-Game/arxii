@@ -106,8 +106,8 @@ def check_system_with_ranks() -> None:
         min_value=1,
         defaults={"max_value": 100, "points_per_level": 1},
     )
-    for rank, min_points, name in ((0, 0, "Untried"), (1, 10, "Novice"), (2, 25, "Competent")):
-        ensure_check_rank(rank, min_points, name)
+    for rank, name in ((0, "Untried"), (1, "Novice"), (2, "Competent")):
+        ensure_check_rank(rank, name)
 
 
 def outcome_lines(scene: Scene) -> list[str]:

@@ -44,13 +44,13 @@ class StatOverrideTests(TestCase):
                 min_value=1,
                 defaults={"max_value": 100, "points_per_level": 1},
             )
-        for rank_val, min_pts, name in [
-            (0, 0, "SO0"),
-            (1, 10, "SO1"),
-            (2, 25, "SO2"),
-            (3, 50, "SO3"),
+        for rank_val, name in [
+            (0, "SO0"),
+            (1, "SO1"),
+            (2, "SO2"),
+            (3, "SO3"),
         ]:
-            ensure_check_rank(rank_val, min_pts, name)
+            ensure_check_rank(rank_val, name)
 
         cls.character = CharacterSheetFactory().character
         cls.strength, _ = Trait.objects.get_or_create(

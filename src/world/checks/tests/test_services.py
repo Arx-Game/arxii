@@ -390,13 +390,13 @@ class PerformCheckTests(TestCase):
             defaults={"max_value": 100, "points_per_level": 1},
         )
         # Create CheckRank entries for the point-to-rank pipeline
-        for rank_val, min_pts, name in [
-            (0, 0, "TestNone"),
-            (1, 10, "TestNovice"),
-            (2, 25, "TestCompetent"),
-            (3, 50, "TestExpert"),
+        for rank_val, name in [
+            (0, "TestNone"),
+            (1, "TestNovice"),
+            (2, "TestCompetent"),
+            (3, "TestExpert"),
         ]:
-            ensure_check_rank(rank_val, min_pts, name)
+            ensure_check_rank(rank_val, name)
         cls.character = CharacterSheetFactory().character
         cls.strength, _ = Trait.objects.get_or_create(
             name="check_test_strength",
@@ -440,9 +440,8 @@ class PerformCheckTests(TestCase):
         result = perform_check(self.character, self.check_type, target_difficulty=0)
 
         # 0.5 x 2 = one whole width of level 1 (a character with no class level row acts at
-        # level 1). This class's ladder starts its ranks at 10, 25 and 50 points, so level 1's
-        # baseline is 10 and its width the 15 to level 2's.
-        assert result.aspect_bonus == 15
+        # level 1): the 8 points from its baseline of 18 to level 2's 26.
+        assert result.aspect_bonus == 8
 
     @patch("world.checks.services.random.randint", return_value=50)
     def test_perform_check_with_fixed_roll(self, mock_randint):
@@ -479,13 +478,13 @@ class PerformCheckEffortFatigueTests(TestCase):
             min_value=1,
             defaults={"max_value": 100, "points_per_level": 1},
         )
-        for rank_val, min_pts, name in [
-            (0, 0, "EffortNone"),
-            (1, 10, "EffortNovice"),
-            (2, 25, "EffortCompetent"),
-            (3, 50, "EffortExpert"),
+        for rank_val, name in [
+            (0, "EffortNone"),
+            (1, "EffortNovice"),
+            (2, "EffortCompetent"),
+            (3, "EffortExpert"),
         ]:
-            ensure_check_rank(rank_val, min_pts, name)
+            ensure_check_rank(rank_val, name)
         cls.character = CharacterSheetFactory().character
         cls.strength, _ = Trait.objects.get_or_create(
             name="effort_test_strength",
@@ -613,13 +612,13 @@ class PreviewCheckDifficultyTests(TestCase):
             min_value=1,
             defaults={"max_value": 100, "points_per_level": 1},
         )
-        for rank_val, min_pts, name in [
-            (0, 0, "PrevNone"),
-            (1, 10, "PrevNovice"),
-            (2, 25, "PrevCompetent"),
-            (3, 50, "PrevExpert"),
+        for rank_val, name in [
+            (0, "PrevNone"),
+            (1, "PrevNovice"),
+            (2, "PrevCompetent"),
+            (3, "PrevExpert"),
         ]:
-            ensure_check_rank(rank_val, min_pts, name)
+            ensure_check_rank(rank_val, name)
         cls.character = CharacterSheetFactory().character
         cls.strength, _ = Trait.objects.get_or_create(
             name="preview_strength",
@@ -805,13 +804,13 @@ class PerformCheckDevelopmentAwardTests(TestCase):
             min_value=1,
             defaults={"max_value": 100, "points_per_level": 1},
         )
-        for rank_val, min_pts, name in [
-            (0, 0, "DpEffortNone"),
-            (1, 10, "DpEffortNovice"),
-            (2, 25, "DpEffortCompetent"),
-            (3, 50, "DpEffortExpert"),
+        for rank_val, name in [
+            (0, "DpEffortNone"),
+            (1, "DpEffortNovice"),
+            (2, "DpEffortCompetent"),
+            (3, "DpEffortExpert"),
         ]:
-            ensure_check_rank(rank_val, min_pts, name)
+            ensure_check_rank(rank_val, name)
         cls.sheet = CharacterSheetFactory()
         cls.character = cls.sheet.character
         cls.trait, _ = Trait.objects.get_or_create(
