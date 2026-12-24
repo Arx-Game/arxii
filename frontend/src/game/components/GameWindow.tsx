@@ -239,8 +239,9 @@ function GameWindowStatus({
         <div
           className="flex shrink-0 items-center justify-between gap-3 border-b bg-amber-500/10 px-4 py-2 text-sm"
           role="status"
+          data-testid="history-banner"
         >
-          <span>History: {reference.title}</span>
+          <span>{reference.title ? `History: ${reference.title}` : 'History'}</span>
           <button
             type="button"
             className="rounded border px-3 py-1 text-xs font-medium"
@@ -967,11 +968,7 @@ export function GameWindow({
           {tavernGameWidget}
           {speakerQueueBar}
           {pendingAttachments}
-          {reference ? (
-            <div className="shrink-0 border-t bg-card px-4 py-3 text-center text-xs text-muted-foreground">
-              Draft kept
-            </div>
-          ) : (
+          {!reference && (
             <CommandInput
               character={active}
               characterSheetId={viewerSheetId}

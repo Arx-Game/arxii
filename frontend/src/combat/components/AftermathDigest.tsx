@@ -58,9 +58,10 @@ export function AftermathDigest({
     won_over: wonOverRows,
   } = digest;
   const viewerPersonaIds = useViewerPersonaIds();
-  const beatText = beat
-    ? `${beat.resolution_text || 'The beat is resolved'} (${beat.tier_name ?? 'ungraded'}, ${capitalizeFirst(beat.outcome)})`
+  const beatResult = beat
+    ? `${beat.tier_name ?? 'ungraded'}, ${capitalizeFirst(beat.outcome)}`
     : null;
+  const beatText = beat?.resolution_text ? `${beat.resolution_text} (${beatResult})` : beatResult;
 
   return (
     <div className="space-y-3" data-testid="aftermath-digest">

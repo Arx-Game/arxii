@@ -195,10 +195,9 @@ export function StandoffCard({ standoff, encounterId, characterId }: StandoffCar
         disabled={isPending}
         onClick={() => fire('standoff_fight')}
         data-testid="standoff-fight"
-        className="h-auto w-full justify-between border-destructive py-2 text-destructive hover:bg-muted hover:text-destructive focus-visible:ring-2"
+        className="h-auto w-full justify-start border-destructive py-2 text-destructive hover:bg-muted hover:text-destructive focus-visible:ring-2"
       >
-        <span>Fight</span>
-        <span className="text-xs font-normal">starts round one</span>
+        Fight
       </Button>
     </section>
   );

@@ -65,7 +65,7 @@ export function AimField({
       disabled={disabled}
       // PLACEHOLDER wording, the owner's to replace.
       placeholder="Purpose"
-      aria-label="What the action is for"
+      aria-label="Purpose"
       className="h-7 text-xs"
       data-testid="action-aim"
     />

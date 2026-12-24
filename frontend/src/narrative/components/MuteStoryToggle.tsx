@@ -35,7 +35,7 @@ export function MuteStoryToggle({ storyId }: MuteStoryToggleProps) {
 
   const isPending = muteStory.isPending || unmuteStory.isPending;
 
-  const tooltip = isMuted ? 'Unmute this story' : 'Mute this story. It stays in your dashboard.';
+  const label = isMuted ? 'Unmute story updates' : 'Mute story updates';
 
   return (
     <Button
@@ -43,8 +43,8 @@ export function MuteStoryToggle({ storyId }: MuteStoryToggleProps) {
       size="sm"
       onClick={handleClick}
       disabled={isPending}
-      aria-label={isMuted ? 'Unmute story updates' : 'Mute story updates'}
-      title={tooltip}
+      aria-label={label}
+      title={label}
       data-testid="mute-story-toggle"
       data-muted={isMuted ? 'true' : 'false'}
     >

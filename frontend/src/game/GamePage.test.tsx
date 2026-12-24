@@ -1356,7 +1356,7 @@ describe('GamePage', () => {
       renderWithProviders(<GamePage />, {
         initialEntries: ['/game?referenceKind=scene&referenceKey=scene:100'],
       });
-      expect(await screen.findByText(/^History: /)).toBeInTheDocument();
+      expect(await screen.findByTestId('history-banner')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Show hidden' })).not.toBeInTheDocument();
       expect(screen.queryByRole('toolbar', { name: 'Feed filters' })).not.toBeInTheDocument();
       expect(store.getState().game.sessions[ACTIVE_NAME].dismissedFeed).toEqual(['i:1']);
@@ -2582,14 +2582,12 @@ describe('GamePage', () => {
         ],
       });
 
-      // In reference mode: the "Reading history" banner and its "Draft
-      // preserved" composer replacement are up, and the live pose's avatar
+      // In reference mode: the history banner is up, and the live pose's avatar
       // play menu (#4128) is off the page with the live feed (the mocked
       // reference page is empty, so no avatar renders at all here).
       await waitFor(() => {
-        expect(screen.getByText(/^History: /)).toBeInTheDocument();
+        expect(screen.getByTestId('history-banner')).toBeInTheDocument();
       });
-      expect(screen.getByText(/draft kept/i)).toBeInTheDocument();
       expect(screen.queryByText('stretches languidly.')).not.toBeInTheDocument();
       expect(screen.queryByTestId('pose-avatar')).not.toBeInTheDocument();
 
@@ -2601,7 +2599,7 @@ describe('GamePage', () => {
       // which is exactly the transition ThreadedNarrativeReader's own
       // return-to-live effect (Effect B) restores the prior anchor on.
       await waitFor(() => {
-        expect(screen.queryByText(/^History: /)).not.toBeInTheDocument();
+        expect(screen.queryByTestId('history-banner')).not.toBeInTheDocument();
       });
       expect(screen.getByText('stretches languidly.')).toBeInTheDocument();
       expect(
@@ -2686,7 +2684,7 @@ describe('GamePage', () => {
         ],
       });
       await waitFor(() => {
-        expect(screen.getByText(/^History: /)).toBeInTheDocument();
+        expect(screen.getByTestId('history-banner')).toBeInTheDocument();
       });
 
       // Reference mode falls `activeConvKey` back to 'room' (`conversationTabs`
@@ -2817,7 +2815,7 @@ describe('GamePage', () => {
         ],
       });
       await waitFor(() => {
-        expect(screen.getByText(/^History: /)).toBeInTheDocument();
+        expect(screen.getByTestId('history-banner')).toBeInTheDocument();
       });
       const feed = screen.getByTestId('feed-scroll-container');
 
