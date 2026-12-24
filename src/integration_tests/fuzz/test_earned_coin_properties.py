@@ -101,7 +101,7 @@ def _outcome(level: int) -> object:
 
 
 class AJobPaysForTheActionPointsItLocks(HypothesisTestCase):
-    @settings(max_examples=20)
+    @settings(max_examples=25)
     @given(
         wage=st.integers(1, 30),
         allotment=st.integers(0, 60),
@@ -136,7 +136,7 @@ class AJobPaysForTheActionPointsItLocks(HypothesisTestCase):
         left = ActionPointPool.objects.filter(character=sheet).values_list("current").get()
         assert left == (held - locked,)
 
-    @settings(max_examples=20)
+    @settings(max_examples=25)
     @given(
         wage=st.integers(1, 30),
         held=st.integers(0, 40),
@@ -177,7 +177,7 @@ class AJobPaysForTheActionPointsItLocks(HypothesisTestCase):
 
 
 class AVentureCanLoseMoney(HypothesisTestCase):
-    @settings(max_examples=20)
+    @settings(max_examples=25)
     @given(
         invested=st.integers(0, 260_000),
         purse=st.integers(0, 2_000),
@@ -208,9 +208,10 @@ class AVentureCanLoseMoney(HypothesisTestCase):
         assert net == max(level * 2 * fortune, -purse)
         assert _purse_of(owner.character_sheet) == purse + net
 
-    @settings(max_examples=20)
+    @settings(max_examples=25)
     @given(purse=st.integers(0, 600), spent=st.integers(-5, 700))
     @example(purse=1_000, spent=500)
+    @example(purse=1_000, spent=0)
     @example(purse=1_000, spent=9)
     @example(purse=1_000, spent=10)
     @example(purse=9, spent=10)
@@ -235,13 +236,14 @@ class AVentureCanLoseMoney(HypothesisTestCase):
 
 
 class WhatAnAssetBringsIn(HypothesisTestCase):
-    @settings(max_examples=20)
+    @settings(max_examples=25)
     @given(
         weekly=st.integers(1, 1_000),
         weeks=st.integers(0, 3),
         rolled=st.integers(-3, 4),
         lever=st.integers(-150, 80),
     )
+    @example(weekly=500, weeks=1, rolled=1, lever=0)
     @example(weekly=1_000, weeks=1, rolled=2, lever=0)
     @example(weekly=1_000, weeks=1, rolled=1, lever=0)
     @example(weekly=1_000, weeks=1, rolled=0, lever=0)
@@ -287,7 +289,7 @@ class WhatAnAssetBringsIn(HypothesisTestCase):
 
 
 class MoneyGivenOutright(HypothesisTestCase):
-    @settings(max_examples=20)
+    @settings(max_examples=25)
     @given(coppers=st.none() | st.integers(1, 10**6), reward=st.integers(-5, 500))
     @example(coppers=12_345, reward=300)
     @example(coppers=None, reward=0)
@@ -328,7 +330,7 @@ class TheWeeklyDrainTakesWhatWasCarriedOver(HypothesisTestCase):
             number=number, season=season, is_current=True, started_at=timezone.now()
         )
 
-    @settings(max_examples=20)
+    @settings(max_examples=25)
     @given(
         opening=st.integers(0, 1_000),
         moves=movements,
@@ -339,6 +341,7 @@ class TheWeeklyDrainTakesWhatWasCarriedOver(HypothesisTestCase):
     @example(opening=500, moves=[], percent=100, floor=0, whole=False)
     @example(opening=500, moves=[300], percent=100, floor=0, whole=False)
     @example(opening=500, moves=[-200, 300], percent=100, floor=0, whole=False)
+    @example(opening=500, moves=[300, -200], percent=100, floor=0, whole=False)
     @example(opening=500, moves=[400, -400, -200], percent=100, floor=0, whole=False)
     @example(opening=1_000, moves=[], percent=50, floor=0, whole=False)
     @example(opening=1_000, moves=[], percent=100, floor=200, whole=False)
@@ -367,11 +370,13 @@ class TheWeeklyDrainTakesWhatWasCarriedOver(HypothesisTestCase):
         assert snapshot_purse_drains() == 1
         assert snapshot_purse_drains() == 0  # a second snapshot changes nothing
         held, spent = opening, 0
-        for move in moves:
+        for index, move in enumerate(moves):
             if move > 0:
                 transfer(amount=move, reason="wages", to_purse=purse)
             elif held + move >= 0:
-                transfer(amount=-move, reason="a hat", from_purse=purse)
+                # A bought hat and a week's upkeep count the same.
+                spent_on = "upkeep" if index % 2 else "bought a hat"
+                transfer(amount=-move, reason=spent_on, from_purse=purse)
                 spent -= move
             else:
                 continue
@@ -391,7 +396,9 @@ class TheWeeklyDrainTakesWhatWasCarriedOver(HypothesisTestCase):
         # Nobody without the card is touched, nor the coin she carries.
         assert _purse_of(neighbour) == opening
         assert CurrencyInstrumentDetails.objects.get().face_value == 70
-        assert PurseDrainWeek.objects.count() == 1
+        # One row, the holder's, and no dice thrown for a drain that is not a random one.
+        weeks = PurseDrainWeek.objects.values_list("character_sheet", "percent_drawn")
+        assert list(weeks) == [(holder.pk, None)]
 
         # The week is over: later coin is safe until the next one opens.
         transfer(amount=50, reason="wages", to_purse=purse)
@@ -403,16 +410,20 @@ class TheWeeklyDrainTakesWhatWasCarriedOver(HypothesisTestCase):
         carried = held - taken + 50  # last week's drain is not counted as spending
         assert _purse_of(holder) == carried - min(carried * percent // 100, max(0, carried - floor))
 
-    @settings(max_examples=20)
+    @settings(max_examples=25)
     @given(
         opening=st.integers(100, 1_000),
         income=st.integers(0, 500),
         cap=st.integers(1, 100),
         whole=st.booleans(),
-        data=st.data(),
+        dice=st.tuples(st.integers(1, 100), st.integers(1, 100)),
     )
+    @example(opening=500, income=0, cap=100, whole=False, dice=(37, 20))
+    @example(opening=1_000, income=0, cap=100, whole=False, dice=(10, 90))
+    @example(opening=500, income=0, cap=40, whole=False, dice=(12, 40))
+    @example(opening=500, income=300, cap=100, whole=True, dice=(50, 1))
     def test_a_failed_random_week_takes_the_share_each_holder_first_drew(
-        self, opening: int, income: int, cap: int, whole: bool, data: st.DataObject
+        self, opening: int, income: int, cap: int, whole: bool, dice: tuple[int, int]
     ) -> None:
         flush_cache()
         self._week(1)
@@ -432,23 +443,21 @@ class TheWeeklyDrainTakesWhatWasCarriedOver(HypothesisTestCase):
         for holder in holders:
             if income:
                 transfer(amount=income, reason="wages", to_purse=get_or_create_purse(holder))
-        draws = [data.draw(st.integers(1, cap)) for _ in holders]
-        left_to_draw = list(draws)
-
-        def pinned(low: int, high: int) -> int:
-            assert (low, high) == (1, cap)  # a whole percent from 1 to the card's own
-            return left_to_draw.pop()
+        draws = [min(drawn, cap) for drawn in dice]
 
         with (
-            mock.patch.object(currency_services._DRAIN_RNG, "randint", side_effect=pinned),
+            mock.patch.object(currency_services._DRAIN_RNG, "randint", side_effect=draws) as thrown,
             mock.patch.object(currency_services, "transfer", side_effect=RuntimeError),
             self.assertLogs("world.currency.services", level="ERROR"),
         ):
             run_purse_drains()
-        assert left_to_draw == []
+        # Each holder throws once, for a whole percent from 1 to the card's own.
+        assert thrown.call_args_list == [mock.call(1, cap)] * 2
         assert [_purse_of(holder) for holder in holders] == [opening + income] * 2
-        # The dice are free again: only the share each week kept can give these amounts.
-        run_purse_drains()
+        # Run again, and once more after that, the week throws no dice and takes its share once.
+        with mock.patch.object(currency_services._DRAIN_RNG, "randint", return_value=1) as thrown:
+            assert (run_purse_drains(), run_purse_drains()) == (2, 0)
+        assert thrown.call_args_list == []
 
         kept = {row.character_sheet_id: row.percent_drawn for row in PurseDrainWeek.objects.all()}
         assert sorted(kept.values()) == sorted(draws)

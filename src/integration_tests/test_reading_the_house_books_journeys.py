@@ -26,7 +26,7 @@ from world.checks.test_helpers import force_check_outcome
 from world.currency.constants import IncomeStreamKind
 from world.currency.models import OrgIncomeStream, OrgObligation
 from world.currency.services import extend_loan, record_contribution, run_weekly_economy
-from world.items.constants import BULK_YIELD_PER_QUALITY, MaterialSourceKind
+from world.items.constants import MaterialSourceKind
 from world.items.factories import MaterialCategoryFactory
 from world.items.gems.buckets import material_value
 from world.items.materials_models import StreamMaterialPool
@@ -102,6 +102,7 @@ class AWeekOnTheHousesBooks(JourneyCase):
         [debt] = books["debts"]
         self.assertEqual((debt["creditor"], debt["principal"]), ("Blighton Bank", 100_000))
         self.assertEqual((debt["arrears"], debt["in_default"]), (0, False))
+        self.assertEqual(self.bank.treasury.balance, 125)  # the week's interest, from the pool
         [obligation] = books["obligations"]
         self.assertEqual((obligation["to_organization"], obligation["percent"]), ("The Crown", 20))
 
@@ -166,10 +167,10 @@ class AWeekOnTheHousesBooks(JourneyCase):
         )
         for _ in range(2):
             run_weekly_economy()
-        # Bulk yield is flat: quality times the yield for a point of quality, each week.
+        # Bulk yield is flat: 100 a week for each point of quality, and the quality is 3.
         [pool] = StreamMaterialPool.objects.all()
         self.assertEqual((pool.income_stream, pool.material_category), (mine.income_stream, iron))
-        self.assertEqual(pool.uncollected_value, 2 * 3 * BULK_YIELD_PER_QUALITY)
+        self.assertEqual(pool.uncollected_value, 600)
 
         self.telnet(self.ysmay, "hire Old Marta")
         with force_check_outcome(CheckOutcomeFactory(name="A clean run", success_level=1)):

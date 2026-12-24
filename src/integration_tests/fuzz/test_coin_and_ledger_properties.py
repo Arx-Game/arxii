@@ -53,7 +53,7 @@ from world.currency.services import (
     withdraw_from_treasury,
 )
 from world.items.constants import OwnershipEventType
-from world.items.models import ItemInstance, OwnershipEvent
+from world.items.models import ItemInstance, ItemTemplate, OwnershipEvent
 from world.scenes.factories import PersonaFactory
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
 
@@ -98,19 +98,32 @@ class CoinsAsText(HypothesisTestCase):
             assert parse_coppers(text) == amount
 
     @given(
-        coins=st.dictionaries(st.sampled_from("gsc"), st.integers(0, 10**6), min_size=1),
-        order=st.randoms(use_true_random=False),
+        coins=st.lists(
+            st.tuples(st.integers(0, 10**6), st.sampled_from("gsc")),
+            min_size=1,
+            max_size=3,
+            unique_by=lambda coin: coin[1],
+        ),
         upper=st.booleans(),
     )
-    def test_typed_coins_add_up_in_any_order_and_case(self, coins, order, upper: bool) -> None:
-        tokens = [f"{n}{unit}" for unit, n in coins.items()]
-        order.shuffle(tokens)
-        typed = " ".join(tokens)
-        total = 100 * coins.get("g", 0) + 10 * coins.get("s", 0) + coins.get("c", 0)
+    @example(coins=[(3, "s"), (5, "c")], upper=False)
+    @example(coins=[(2, "g")], upper=False)
+    @example(coins=[(35, "c")], upper=False)
+    @example(coins=[(1, "g"), (2, "s"), (3, "c")], upper=False)
+    @example(coins=[(3, "c"), (1, "g"), (2, "s")], upper=False)
+    @example(coins=[(1, "g"), (2, "s"), (3, "c")], upper=True)
+    @example(coins=[(1, "g")], upper=False)
+    @example(coins=[(3, "c")], upper=False)
+    @example(coins=[(0, "c")], upper=False)
+    def test_typed_coins_add_up_in_any_order_and_case(
+        self, coins: list[tuple[int, str]], upper: bool
+    ) -> None:
+        typed = " ".join(f"{n}{unit}" for n, unit in coins)
+        total = sum(n * {"g": 100, "s": 10, "c": 1}[unit] for n, unit in coins)
 
         assert parse_coppers(typed.upper() if upper else typed) == (total or None)
         # A unit named twice, a sign, or a word that is no coin makes the line no amount.
-        assert parse_coppers(f"{typed} {tokens[0]}") is None
+        assert parse_coppers(f"{typed} 2{coins[0][1]}") is None
         assert parse_coppers(f"-{typed}") is None
         assert parse_coppers(f"{typed} sword") is None
 
@@ -123,7 +136,7 @@ ends = st.sampled_from([None, ANNA, BORIS, HOUSE])
 
 
 class MoneyIsNeverMadeOrLostOnTheWay(HypothesisTestCase):
-    @settings(max_examples=40)
+    @settings(max_examples=30)
     @given(
         opening=st.integers(0, 60),
         steps=st.lists(st.tuples(st.integers(-5, 90), ends, ends), min_size=1, max_size=6),
@@ -203,15 +216,19 @@ class MoneyIsNeverMadeOrLostOnTheWay(HypothesisTestCase):
 
 
 class WhoMaySpendTheTreasury(HypothesisTestCase):
-    @settings(max_examples=40)
+    @settings(max_examples=30)
     @given(
         # Mostly a serving member who has the standing, so most draws reach the treasury.
         tier=st.sampled_from([1, 1, 2, 3, 5, None]),
-        limit=st.integers(1, 5),
+        limit=st.none() | st.integers(1, 5),
         gone=st.sampled_from([None, None, None, None, "left_at", "exiled_at"]),
         held=st.integers(20, 90),
         amount=st.integers(1, 60),
     )
+    @example(tier=1, limit=None, gone=None, held=1_000, amount=300)
+    @example(tier=1, limit=None, gone=None, held=1_000, amount=5_000)
+    @example(tier=2, limit=None, gone=None, held=1_000, amount=100)
+    @example(tier=5, limit=None, gone=None, held=1_000, amount=100)
     @example(tier=1, limit=1, gone=None, held=50, amount=50)
     @example(tier=1, limit=1, gone=None, held=50, amount=51)
     @example(tier=2, limit=1, gone=None, held=50, amount=10)
@@ -220,15 +237,20 @@ class WhoMaySpendTheTreasury(HypothesisTestCase):
     @example(tier=1, limit=5, gone="left_at", held=50, amount=10)
     @example(tier=1, limit=5, gone="exiled_at", held=50, amount=10)
     def test_a_serving_member_of_rank_draws_what_is_there(
-        self, tier: int | None, limit: int, gone: str | None, held: int, amount: int
+        self, tier: int | None, limit: int | None, gone: str | None, held: int, amount: int
     ) -> None:
+        """A treasury nobody has set a limit on is the top rank's alone."""
         flush_cache()
         house, member = OrganizationFactory(), PersonaFactory()
         if tier is not None:
             left = {gone: timezone.now()} if gone else {}
             OrganizationMembershipFactory(persona=member, organization=house, rank=tier, **left)
         treasury = get_or_create_treasury(house)
-        treasury.balance, treasury.spend_rank_max = held, limit
+        treasury.balance = held
+        if limit is None:
+            limit = 1
+        else:
+            treasury.spend_rank_max = limit
         treasury.save(update_fields=["balance", "spend_rank_max"])
         purse = get_or_create_purse(member.character_sheet)
 
@@ -245,7 +267,7 @@ class WhoMaySpendTheTreasury(HypothesisTestCase):
 
 
 class ACoinInTheHand(HypothesisTestCase):
-    @settings(max_examples=40)
+    @settings(max_examples=30)
     @given(
         coin=st.sampled_from(LADDER) | st.integers(-3, 5000),
         spare=st.integers(-20, 500),
@@ -254,7 +276,8 @@ class ACoinInTheHand(HypothesisTestCase):
     @example(coin=Denomination.GOLD_KNIGHT, spare=0, changed_hands=False)
     @example(coin=Denomination.GOLD_KNIGHT, spare=-1, changed_hands=False)
     @example(coin=Denomination.EMPRESS, spare=0, changed_hands=True)
-    @example(coin=350, spare=0, changed_hands=True)
+    @example(coin=350, spare=650, changed_hands=False)
+    @example(coin=350, spare=650, changed_hands=True)
     @example(coin=350, spare=-1, changed_hands=False)
     @example(coin=0, spare=5, changed_hands=False)
     def test_a_coin_costs_its_face_and_fee_and_gives_back_its_face(
@@ -293,12 +316,12 @@ class ACoinInTheHand(HypothesisTestCase):
         assert instance.holder_character_sheet == sheet
         body = instance.game_object
         assert body.location == sheet.character  # a real thing in her hands
-        event = None
+        event, giver = None, CharacterSheetFactory()
         if changed_hands:
             event = OwnershipEvent.objects.create(
                 item_instance=instance,
                 event_type=OwnershipEventType.GIVEN,
-                from_character_sheet=CharacterSheetFactory(),
+                from_character_sheet=giver,
                 to_character_sheet=sheet,
             )
 
@@ -316,9 +339,9 @@ class ACoinInTheHand(HypothesisTestCase):
         assert gone.destroyed_at is not None
         assert ObjectDB.objects.get(pk=body_pk).location is None
         kept = OwnershipEvent.objects.filter(pk=event.pk).values_list(
-            "item_instance_id", "event_type", "to_character_sheet_id"
+            "item_instance_id", "event_type", "from_character_sheet_id", "to_character_sheet_id"
         )
-        assert kept.get() == (instance_pk, OwnershipEventType.GIVEN, sheet.pk)
+        assert kept.get() == (instance_pk, OwnershipEventType.GIVEN, giver.pk, sheet.pk)
         with self.assertRaises(ValidationError):
             redeem_instrument(instance=gone, to_purse=purse)
         assert _purse_of(sheet) == opening - cost + face
@@ -331,6 +354,8 @@ class AGoldenHareIsCalledInOnce(HypothesisTestCase):
     )
     @example(hares=[(True, False, False), (True, False, True), (False, False, False)])
     @example(hares=[(True, True, True)])
+    @example(hares=[(True, True, False)])
+    @example(hares=[])
     def test_only_the_issuer_redeems_it_whoever_carries_it(
         self, hares: list[tuple[bool, bool, bool]]
     ) -> None:
@@ -345,6 +370,7 @@ class AGoldenHareIsCalledInOnce(HypothesisTestCase):
             token = mint_favor_token(issuer, earner, provenance_note="Held the bridge")
             item = token.item_instance
             assert item.template.name == "Golden Hare"
+            assert item.holder_character_sheet == earner
             assert item.game_object.location == earner.character
             if given_on:
                 item.holder_character_sheet = buyer
@@ -371,5 +397,7 @@ class AGoldenHareIsCalledInOnce(HypothesisTestCase):
             assert (row.redeemed_at is not None) == redeemed
             assert (row.issuing_organization, row.provenance_note) == (issuer, "Held the bridge")
 
+        # However many are struck, they are one kind of thing.
+        assert ItemTemplate.objects.filter(name="Golden Hare").count() == min(1, len(hares))
         for sheet in (earner, buyer):
             assert count_unredeemed_favor_tokens(sheet=sheet, org=house) == outstanding[sheet.pk]

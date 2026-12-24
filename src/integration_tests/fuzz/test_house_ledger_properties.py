@@ -149,7 +149,7 @@ def _outcome(level: int) -> object:
 
 
 def _member(organization: object, standing: str) -> object:
-    """A member's sheet: played this week, not for a month, by nobody, or gone from the house."""
+    """A member's sheet: last played 7 days ago, or 9, or by nobody, or gone from the house."""
     persona = PersonaFactory()
     gone = {LEFT: "left_at", EXILED: "exiled_at"}.get(standing)
     OrganizationMembershipFactory(
@@ -160,14 +160,14 @@ def _member(organization: object, standing: str) -> object:
     )
     if standing != UNPLAYED:
         player = AccountFactory()
-        player.last_login = timezone.now() - timedelta(days=30 if standing == LAPSED else 1)
+        player.last_login = timezone.now() - timedelta(days=9 if standing == LAPSED else 7)
         player.save(update_fields=["last_login"])
         play_as(player, persona.character_sheet)
     return persona.character_sheet
 
 
 class WhatTheCollectorBringsHome(HypothesisTestCase):
-    @settings(max_examples=20)
+    @settings(max_examples=25)
     @given(
         grosses=st.lists(st.integers(0, 900), min_size=1, max_size=3),
         weeks=st.integers(1, 3),
@@ -193,11 +193,12 @@ class WhatTheCollectorBringsHome(HypothesisTestCase):
         OrgObligation.objects.create(
             from_organization=house, to_organization=liege, name="Crown taxes", percent=20
         )
+        _fund(house, 10_000)  # it could pay a tax, if it owed one
         for _ in range(weeks):
             run_weekly_economy()
         # The pools fill and nothing else moves: no coin lands, so no tax is owed.
         assert _pools(house) == [gross * weeks for gross in grosses]
-        assert _treasury_of(house) == _treasury_of(liege) == 0
+        assert (_treasury_of(house), _treasury_of(liege)) == (10_000, 0)
 
         gathered = weeks * sum(grosses)
         if gathered == 0:
@@ -215,7 +216,7 @@ class WhatTheCollectorBringsHome(HypothesisTestCase):
         assert result.stolen == max(0, gathered - reached)  # "some stolen en route"
         assert result.catastrophe == (percent is None)
         assert _pools(house) == [0] * len(grosses)
-        assert _treasury_of(house) == landed
+        assert _treasury_of(house) == 10_000 + landed
         declared = dict(IncomeDeclaration.objects.values_list("stream__name", "actual_amount"))
         assert sum(declared.values()) == landed
         assert bool(declared) == (percent is not None)
@@ -224,10 +225,12 @@ class WhatTheCollectorBringsHome(HypothesisTestCase):
                 share = declared.get(f"Stream {index}", 0)
                 # A share is its pool's part of the net, give or take the rounded coppers.
                 assert abs(share * gathered - landed * gross * weeks) <= len(grosses) * gathered
+                if all(landed * each * weeks % gathered == 0 for each in grosses):
+                    assert share == landed * gross * weeks // gathered
         with self.assertRaises(ValidationError):
             collect_org_income(organization=house, character=collector)
 
-    @settings(max_examples=20)
+    @settings(max_examples=25)
     @given(stops=st.lists(st.none() | st.integers(-9, 9), min_size=1, max_size=3))
     @example(stops=[None, None])
     @example(stops=[1, 0])
@@ -281,7 +284,7 @@ class WhatTheCollectorBringsHome(HypothesisTestCase):
             )
         assert (rolled.calls, graded.success_level) == ([], 3)
 
-    @settings(max_examples=20)
+    @settings(max_examples=25)
     @given(
         grosses=st.lists(st.integers(0, 2_000), min_size=1, max_size=3),
         graft=st.integers(1, 75),
@@ -349,7 +352,7 @@ class DebtTakesItsCutAtTheSource(HypothesisTestCase):
             pks.insert(0, debt.pk)
         return pks
 
-    @settings(max_examples=20)
+    @settings(max_examples=25)
     @given(
         income=st.integers(1, 1_000),
         arrears=debts,
@@ -358,6 +361,11 @@ class DebtTakesItsCutAtTheSource(HypothesisTestCase):
         percent=st.integers(1, 60),
     )
     @example(income=900, arrears=[(500, False)], in_the_pool=False, declared=None, percent=20)
+    @example(income=900, arrears=[], in_the_pool=False, declared=500, percent=20)
+    @example(income=900, arrears=[], in_the_pool=False, declared=None, percent=20)
+    @example(
+        income=900, arrears=[(500, False), (700, False)], in_the_pool=False, declared=0, percent=20
+    )
     @example(income=900, arrears=[(50_000, False)], in_the_pool=False, declared=None, percent=20)
     @example(income=900, arrears=[(500, True)], in_the_pool=False, declared=300, percent=20)
     @example(income=1_000, arrears=[(125, False)], in_the_pool=True, declared=None, percent=20)
@@ -408,12 +416,20 @@ class DebtTakesItsCutAtTheSource(HypothesisTestCase):
         if in_the_pool:
             return
 
+        # A house with coin pays its own tax, whether or not this one can.
+        neighbour, their_liege = OrganizationFactory(), OrganizationFactory()
+        OrgObligation.objects.create(
+            from_organization=neighbour, to_organization=their_liege, name="Tithe", percent=20
+        )
+        process_income_stream(_stream(neighbour, 1_000), 1_000)
+
         # What was declared is taxed at the next rollover, once, if the house can pay it.
         tax = says * percent // 100
         paid = tax if tax <= left else 0
         for _ in range(2):
             run_weekly_economy()
             assert (_treasury_of(liege), _treasury_of(house)) == (paid, left - paid)
+            assert (_treasury_of(their_liege), _treasury_of(neighbour)) == (200, 800)
         settled = IncomeDeclaration.objects.filter(pk=entry.pk).values_list("settled", flat=True)
         if tax:
             assert settled.get() == (tax <= left)
@@ -422,7 +438,7 @@ class DebtTakesItsCutAtTheSource(HypothesisTestCase):
         with self.assertRaises(ValidationError):
             process_income_stream(stream, 100)
 
-    @settings(max_examples=20)
+    @settings(max_examples=25)
     @given(
         principal=st.integers(1, 10**7),
         points=st.integers(0, 400),
@@ -466,7 +482,7 @@ class DebtTakesItsCutAtTheSource(HypothesisTestCase):
         row = DebtInstrument.objects.filter(pk=debt.pk).values_list("principal", "active").get()
         assert row == (principal - repaid, repaid < principal)
 
-    @settings(max_examples=20)
+    @settings(max_examples=25)
     @given(purse=st.integers(0, 500), given_in=st.integers(1, 600))
     @example(purse=500, given_in=200)
     @example(purse=100, given_in=101)
@@ -493,6 +509,7 @@ class DebtTakesItsCutAtTheSource(HypothesisTestCase):
             purse - given_in,
             given_in,
         )
+        assert ContributionRecord.objects.get(organization=house) == entry
         assert (entry.persona, entry.amount, entry.reason) == (member, given_in, "war chest")
         assert entry.transfer.amount == given_in
 
@@ -501,7 +518,7 @@ standings = st.sampled_from([PLAYED, PLAYED, LAPSED, UNPLAYED, LEFT, EXILED])
 
 
 class TheHouseSharesWhatItCollects(HypothesisTestCase):
-    @settings(max_examples=20)
+    @settings(max_examples=25)
     @given(
         surplus=st.integers(-10, 2_000),
         held=st.integers(0, 1_500),
@@ -573,16 +590,18 @@ class TheHouseSharesWhatItCollects(HypothesisTestCase):
         if pool:
             assert result.member_count == len(paid)
 
-    @settings(max_examples=20)
+    @settings(max_examples=25)
     @given(
-        landed=st.lists(st.integers(0, 1_200), min_size=1, max_size=2),
+        landed=st.lists(st.integers(0, 1_200), max_size=2),
         stocks=st.lists(st.none() | st.integers(0, 1_500), min_size=2, max_size=2),
         members=st.lists(standings, max_size=4),
         second_face=st.booleans(),
     )
     @example(
-        landed=[1_000], stocks=[1_000, None], members=[PLAYED, LAPSED, UNPLAYED], second_face=1
+        landed=[1_000], stocks=[1_000, None], members=[PLAYED, LAPSED, UNPLAYED], second_face=True
     )
+    @example(landed=[0], stocks=[1_000, None], members=[PLAYED], second_face=False)
+    @example(landed=[], stocks=[1_000, None], members=[PLAYED], second_face=False)
     @example(landed=[302], stocks=[1_000, None], members=[PLAYED, PLAYED], second_face=False)
     @example(landed=[1_000], stocks=[1_000, None], members=[LAPSED], second_face=False)
     @example(landed=[1_000], stocks=[10, None], members=[PLAYED], second_face=False)
@@ -613,7 +632,7 @@ class TheHouseSharesWhatItCollects(HypothesisTestCase):
         )
 
         played = members.count(PLAYED)
-        assert result.member_count == played
+        assert result.member_count == (played if landed else 0)
         shared = []
         for index, category in enumerate(categories):
             stock = stocks[index]
@@ -629,7 +648,7 @@ class TheHouseSharesWhatItCollects(HypothesisTestCase):
                 shared.append((category, each * played))
         assert result.total_by_category == shared
 
-    @settings(max_examples=20)
+    @settings(max_examples=25)
     @given(
         stocks=st.lists(
             st.tuples(st.integers(4_990, 7_000), st.none() | st.integers(0, 100)),
@@ -647,6 +666,7 @@ class TheHouseSharesWhatItCollects(HypothesisTestCase):
     ) -> None:
         flush_cache()
         house, neighbour = OrganizationFactory(), OrganizationFactory()
+        assert auto_sell_excess_materials(organization=house) == 0  # its stores are bare
         categories = [MaterialCategoryFactory(name=name) for name in ("Timber", "Iron Ore")]
         for category, (value, price) in zip(categories, stocks, strict=True):
             priced = {} if price is None else {"asking_price_pct": price}
@@ -675,7 +695,7 @@ class TheHouseSharesWhatItCollects(HypothesisTestCase):
         for row in ledger:
             assert (row.kind, row.counterparty_sheet) == (OrgMaterialLedgerKind.SALE, None)
 
-    @settings(max_examples=20)
+    @settings(max_examples=25)
     @given(
         gross=st.integers(10, 2_000),
         owed=st.lists(st.tuples(st.integers(1, 400), st.booleans()), max_size=3),
@@ -696,6 +716,7 @@ class TheHouseSharesWhatItCollects(HypothesisTestCase):
         house, bank = OrganizationFactory(), OrganizationFactory()
         CheckTypeFactory(name="Tax Collection")
         _graft(house, 10)
+        _fund(house, 400)  # coin from before, which this collection has no claim on
         member = _member(house, PLAYED if played else UNPLAYED)
         debts = [
             DebtInstrument.objects.create(
@@ -745,7 +766,7 @@ class TheHouseSharesWhatItCollects(HypothesisTestCase):
         assert result.auto_sold == sold
         held = OrgMaterialStock.objects.filter(organization=house).values_list("value", flat=True)
         assert (held.first() or 0) == (5_000 if sold else stock)
-        assert _treasury_of(house) == landed - to_bank - allowance + sold
+        assert _treasury_of(house) == 400 + landed - to_bank - allowance + sold
         sales = CurrencyTransfer.objects.filter(reason="auto-sold surplus: Iron Ore")
         assert list(sales.values_list("amount", flat=True)) == ([sold] if sold else [])
         if not percent:
@@ -753,7 +774,7 @@ class TheHouseSharesWhatItCollects(HypothesisTestCase):
 
 
 class AContractIsKeptOrDefaults(HypothesisTestCase):
-    @settings(max_examples=20)
+    @settings(max_examples=25)
     @given(
         # Mostly a deal that can be signed, by a house often short of coin afterward.
         purse=st.sampled_from([1_000, 1_000, 1_000, 999]) | st.integers(1_000, 3_000),
