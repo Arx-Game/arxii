@@ -176,7 +176,10 @@ class CovenantNameTooLongError(CovenantError):
 class AlreadyCovenantMemberError(CovenantError):
     """Raised when somebody who is already a full member is inducted again (#5765)."""
 
-    user_message = "Only someone who is not yet a full member can be inducted. Invite someone else."
+    user_message = (
+        "Only someone who is not yet a full member can be inducted. "
+        "Invite someone else, or wait until they accept."
+    )
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({user_message})
 
 

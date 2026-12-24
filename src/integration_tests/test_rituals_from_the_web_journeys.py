@@ -649,7 +649,8 @@ class SwearingACovenant(_SeededRituals):
         self.corvin_page.accept(session, {"chosen_covenant_role": self.blade.pk})
         self._refused(
             session,
-            "Only someone who is not yet a full member can be inducted. Invite someone else.",
+            "Only someone who is not yet a full member can be inducted. "
+            "Invite someone else, or wait until they accept.",
         )
 
     def test_a_member_who_vouches_does_not_stand_in_the_way(self) -> None:
