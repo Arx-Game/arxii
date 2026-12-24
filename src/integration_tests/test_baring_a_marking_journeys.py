@@ -120,13 +120,16 @@ class AMarkingUnderHerClothes(JourneyCase):
         self.assertNotIn(SERPENT, self.hobb_sees())
         self.assertIn("That is already covered.", self.telnet(self.ysmay, f"cover {SERPENT}"))
 
-        # By the body part; then a cloak put on over it closes everything again.
+        # By the body part; then a cloak put on over it closes the shirt again, so the shirt
+        # hides the skin once the cloak is off.
         self.assertIn(
             "You bare your torso for all to see.", self.telnet(self.ysmay, "reveal torso")
         )
         self.assertIn(ON_SHOW, self.hobb_sees())
         self.garment(self.ysmay, "Wool Cloak", layer=EquipmentLayer.OUTER)
         self.telnet(self.ysmay, "wear Wool Cloak")
+        self.assertNotIn(SERPENT, self.hobb_sees())
+        self.assertIn("Wool Cloak", self.telnet(self.ysmay, "remove Wool Cloak"))
         self.assertNotIn(SERPENT, self.hobb_sees())
 
     def test_what_does_not_blanket_the_skin_there_leaves_it_on_show(self) -> None:
