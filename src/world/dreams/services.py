@@ -52,7 +52,7 @@ def _character_location(sheet: CharacterSheet | None) -> ObjectDB | None:
 
 
 def active_dreamwalk_of(sheet: CharacterSheet) -> DreamwalkPresence | None:
-    """The dreamwalk ``sheet`` is on now, with its host, or None.
+    """The stored dreamwalk of ``sheet``, with its host, or None.
 
     Always reads the row. ``sheet.dreamwalk_presence`` stays remembered on the shared sheet
     after the row is gone (#5710), so nothing reads the walk through it.
@@ -60,6 +60,19 @@ def active_dreamwalk_of(sheet: CharacterSheet) -> DreamwalkPresence | None:
     from world.dreams.models import DreamwalkPresence  # noqa: PLC0415
 
     return DreamwalkPresence.objects.filter(dreamer=sheet).select_related("host").first()
+
+
+def dreamwalk_host_of(sheet: CharacterSheet) -> CharacterSheet | None:
+    """The host whose dream a dreaming ``sheet`` is in, or None while it is in its own.
+
+    The stored walk outlasts a host who wakes, and then the walker is back in their own dream.
+    """
+    from world.vitals.services import perceives_dreamside  # noqa: PLC0415
+
+    presence = active_dreamwalk_of(sheet)
+    if presence is None or not perceives_dreamside(presence.host):
+        return None
+    return presence.host
 
 
 def dreamspace_for(sheet: CharacterSheet | None) -> ObjectDB | None:
@@ -70,13 +83,11 @@ def dreamspace_for(sheet: CharacterSheet | None) -> ObjectDB | None:
     dream-engagement wake gate) must route through here so telnet and web
     never disagree.
     """
-    from world.vitals.services import perceives_dreamside  # noqa: PLC0415
-
     if sheet is None:
         return None
-    presence = active_dreamwalk_of(sheet)
-    if presence is not None and perceives_dreamside(presence.host):
-        host_location = _character_location(presence.host)
+    host = dreamwalk_host_of(sheet)
+    if host is not None:
+        host_location = _character_location(host)
         if host_location is not None:
             return get_dream_space(room=host_location)
     own_location = _character_location(sheet)

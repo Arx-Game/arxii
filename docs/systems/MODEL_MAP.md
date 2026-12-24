@@ -4564,11 +4564,12 @@
   - host -> character_sheets.CharacterSheet [FK]
 
 ### Service Functions
-- `active_dreamwalk_of(sheet: 'CharacterSheet') -> 'DreamwalkPresence | None' - The dreamwalk ``sheet`` is on now, with its host, or None.`
+- `active_dreamwalk_of(sheet: 'CharacterSheet') -> 'DreamwalkPresence | None' - The stored dreamwalk of ``sheet``, with its host, or None.`
 - `announce_dreamwalk_arrival(walker: 'CharacterSheet') -> 'None' - Tell everyone already in the walker's new dreamspace that someone arrived (#5534).`
 - `co_dreamers_for(sheet: 'CharacterSheet') -> 'list[CharacterSheet]' - Other dreamside sheets resolving to the same dreamspace as ``sheet``.`
 - `dreamspace_for(sheet: 'CharacterSheet | None') -> 'ObjectDB | None' - The dreamspace this sheet perceives, honouring an active dreamwalk.`
 - `dreamwalk_candidates_for(sheet: 'CharacterSheet') -> 'list[CharacterSheet]' - Bonded characters ``sheet`` could dreamwalk to right now (#3003).`
+- `dreamwalk_host_of(sheet: 'CharacterSheet') -> 'CharacterSheet | None' - The host whose dream a dreaming ``sheet`` is in, or None while it is in its own.`
 - `end_dreamwalk(sheet: 'CharacterSheet') -> 'ObjectDB | None' - Clear any dreamwalk and return the host's location (the wake escape lever).`
 - `get_dream_space(*, room: 'ObjectDB') -> 'ObjectDB | None' - Return the dream room for a physical waking room.`
 - `has_dream_bond(source_sheet: 'CharacterSheet', target_sheet: 'CharacterSheet') -> 'bool' - Check if the source has a thread or soul tether bond to the target.`

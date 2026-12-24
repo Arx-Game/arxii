@@ -18,10 +18,10 @@ from world.dreams.models import DreamReflection
 from world.dreams.serializers import DreamStateSerializer
 from world.dreams.services import (
     _character_location,
-    active_dreamwalk_of,
     co_dreamers_for,
     dreamspace_for,
     dreamwalk_candidates_for,
+    dreamwalk_host_of,
 )
 from world.roster.models import RosterEntry
 from world.scenes.name_search import worn_name, worn_persona_of_sheet
@@ -83,14 +83,15 @@ class CharacterDreamStateView(APIView):
             ).exists()
         )
 
-        presence = active_dreamwalk_of(sheet)
-        dreamwalk_host = _character_ref(presence.host) if presence is not None else None
+        # Someone awake is in nobody's dream, whatever walk is still stored (#5710).
+        is_dreamside = perceives_dreamside(sheet)
+        host = dreamwalk_host_of(sheet) if is_dreamside else None
 
         payload = {
-            "is_dreamside": perceives_dreamside(sheet),
+            "is_dreamside": is_dreamside,
             "dream_room": dream_room,
             "co_dreamers": [_character_ref(s) for s in co_dreamers_for(sheet)],
-            "dreamwalk_host": dreamwalk_host,
+            "dreamwalk_host": _character_ref(host) if host is not None else None,
             "dreamwalk_candidates": [_character_ref(s) for s in dreamwalk_candidates_for(sheet)],
             "can_descend": can_descend,
             "descent_name": descent_name,
