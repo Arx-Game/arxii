@@ -45,6 +45,9 @@ queue.
    authored for them, a finished character with striking features (one of them a marking
    under a mask), and a second account, `e2e_striking_viewer`, who plays a stranger to
    her; its identifiers go to `/tmp/striking-seed.json`.
+   The trade spec (#5758) uses its own `e2e_trade_account` and `e2e_trade_partner` and
+   `seed_trade_spec`: three characters in one yard, one of them masked, each with one thing
+   and 500 coppers; its names and ids go to `/tmp/trade-seed.json`.
 5. Runs the Playwright specs that need a live server, with one worker, using
    `frontend/e2e.backend.config.ts`: `e2e/account-settings.spec.ts`,
    `e2e/user-journey.spec.ts`, `e2e/motif-facets.spec.ts` (the Spellbook Facets

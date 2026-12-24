@@ -22206,17 +22206,21 @@ paths:
       - in: query
         name: status
         schema:
-          type: string
-          enum:
-          - active
-          - cancelled
-          - completed
-          - proposed
+          type: array
+          items:
+            type: string
+            enum:
+            - active
+            - cancelled
+            - completed
+            - proposed
         description: |-
           * `proposed` - Proposed
           * `active` - Active
           * `completed` - Completed
           * `cancelled` - Cancelled
+        explode: true
+        style: form
       tags:
       - items
       security:
@@ -105883,6 +105887,15 @@ components:
           type: string
           description: The face the invited party trades as (#5403).
           readOnly: true
+        partner_persona_id:
+          type: integer
+          nullable: true
+          description: |-
+            The face the other side trades as, which the room list names them by (#5758).
+
+            The page looks for it among the people in the room. A mask's own number, never the
+            character's, and none once that face is gone.
+          readOnly: true
         status:
           allOf:
           - $ref: '#/components/schemas/TradeSessionStatusEnum'
@@ -105926,6 +105939,7 @@ components:
       - initiator_coppers
       - initiator_name
       - item_stakes
+      - partner_persona_id
       - resolved_at
       - status
       - viewer_is_initiator

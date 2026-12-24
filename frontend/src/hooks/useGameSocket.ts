@@ -60,6 +60,8 @@ import {
   handleInteractionChangedPayload,
   type InteractionChangedPayload,
 } from './handleInteractionChangedPayload';
+import { handleTradeStatePayload, type TradeStatePayload } from './handleTradeStatePayload';
+import { tradeKeys } from '@/trade/queries';
 import { sceneFeedAllKey, sceneFeedSceneKey } from '@/scenes/sceneFeedCache';
 import { channelKeys } from '@/channels/queries';
 import { refreshKindledResonances, refreshReflectableDeeds } from '@/magic/queries';
@@ -272,6 +274,8 @@ function markConnectionReady(
   // #3299: channel_message frames pushed while this socket was down never
   // arrived, so the channel list's unread counts and every open lane refetch.
   queryClient.invalidateQueries({ queryKey: channelKeys.all }).catch(() => {});
+  // #5758: a trade_state frame pushed in that gap is lost the same way.
+  queryClient.invalidateQueries({ queryKey: tradeKeys.all }).catch(() => {});
   // #4321: the roster payload carries the server's session count, which every
   // tab's chip and Hall card read; this tab just added a session to it.
   refetchPresence();
@@ -483,6 +487,15 @@ function handlerFor(msgType: SocketMessageType): IncomingMessageHandler | undefi
       return ({ kwargs }) =>
         handleChannelMessageRemovedPayload(
           kwargs as unknown as ChannelMessageRemovedPayload | undefined
+        );
+
+    case WS_MESSAGE_TYPE.TRADE_STATE:
+      return ({ character, kwargs, dispatch, navigate }) =>
+        handleTradeStatePayload(
+          character,
+          kwargs as unknown as TradeStatePayload,
+          dispatch,
+          navigate
         );
 
     case WS_MESSAGE_TYPE.HAZARD_PROMPT:

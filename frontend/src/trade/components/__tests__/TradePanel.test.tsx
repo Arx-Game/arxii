@@ -50,6 +50,7 @@ function baseSession(overrides: Partial<TradeSession> = {}): TradeSession {
     viewer_is_initiator: true,
     initiator_name: 'Alice',
     counterparty_name: 'Bob',
+    partner_persona_id: 7,
     status: 'active',
     initiator_confirmed: false,
     counterparty_confirmed: false,
@@ -88,6 +89,29 @@ describe('TradePanel', () => {
     // The invited party.
     render(<TradePanel sessionId={1} actorCharacterId={200} />);
     expect(screen.getByTestId('accept-trade-button')).toBeInTheDocument();
+  });
+
+  it.each([
+    [false, 'Decline'],
+    [true, 'Cancel'],
+  ])('ends a proposed trade (viewer proposed it: %s) with %s', (viewer_is_initiator, label) => {
+    const cancelTrade = idleMutation();
+    vi.mocked(useCancelTrade).mockReturnValue(cancelTrade as never);
+    vi.mocked(useTradeSession).mockReturnValue({
+      data: baseSession({ status: 'proposed', viewer_is_initiator }),
+    } as never);
+    render(<TradePanel sessionId={1} actorCharacterId={200} />);
+    fireEvent.click(screen.getByRole('button', { name: label }));
+    expect(cancelTrade.mutateAsync).toHaveBeenCalled();
+  });
+
+  it('keeps the trade on screen when the inventory cannot be read', () => {
+    vi.mocked(useTradeSession).mockReturnValue({ data: baseSession() } as never);
+    vi.mocked(useInventory).mockReturnValue({ data: undefined, isError: true } as never);
+    render(<TradePanel sessionId={1} actorCharacterId={200} />);
+    expect(useInventory).toHaveBeenCalledWith(200, { throwOnError: false });
+    expect(screen.getByText('Items could not be loaded.')).toBeInTheDocument();
+    expect(screen.getByTestId('confirm-trade-button')).toBeEnabled();
   });
 
   it('renders both sides for an active trade', () => {

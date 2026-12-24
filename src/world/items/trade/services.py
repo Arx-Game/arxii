@@ -35,6 +35,7 @@ from world.items.trade.exceptions import (
     TradeSessionOpenAlready,
 )
 from world.items.trade.models import TradeItemStake, TradeSession
+from world.items.trade.notifications import notify_trade_changed_on_commit
 from world.scenes.name_search import worn_persona_of_sheet
 
 if TYPE_CHECKING:
@@ -78,6 +79,38 @@ def _reset_confirms(session: TradeSession) -> None:
     session.save(update_fields=["initiator_confirmed", "counterparty_confirmed"])
 
 
+def require_can_propose(
+    initiator_sheet: CharacterSheet, counterparty_sheet: CharacterSheet
+) -> None:
+    """Raise when ``propose_trade`` would refuse these two.
+
+    The one rule for the service, the action's prerequisite and the menu on a name (#5758).
+
+    Raises:
+        SelfTradeNotAllowed: The two are the same character.
+        RecipientNotAdjacent: They are not in the same place.
+        TradeSessionOpenAlready: The faces they wear already have an open trade.
+    """
+    if initiator_sheet.pk == counterparty_sheet.pk:
+        raise SelfTradeNotAllowed
+    if initiator_sheet.character.location != counterparty_sheet.character.location:
+        raise RecipientNotAdjacent
+    mine = worn_persona_of_sheet(initiator_sheet)
+    theirs = worn_persona_of_sheet(counterparty_sheet)
+    # Between these two faces (#5403): refusing across faces would say they are one person.
+    if (
+        TradeSession.objects.filter(
+            status__in=[TradeSession.Status.PROPOSED, TradeSession.Status.ACTIVE],
+        )
+        .filter(
+            models.Q(initiator_persona=mine, counterparty_persona=theirs)
+            | models.Q(initiator_persona=theirs, counterparty_persona=mine),
+        )
+        .exists()
+    ):
+        raise TradeSessionOpenAlready
+
+
 def propose_trade(
     initiator_sheet: CharacterSheet, counterparty_sheet: CharacterSheet
 ) -> TradeSession:
@@ -87,33 +120,16 @@ def propose_trade(
     to ``ACTIVE`` — nobody gets items shoved at them by a target who never
     agreed to negotiate.
     """
-    if initiator_sheet.pk == counterparty_sheet.pk:
-        raise SelfTradeNotAllowed
-    if initiator_sheet.character.location != counterparty_sheet.character.location:
-        raise RecipientNotAdjacent
-
-    mine = worn_persona_of_sheet(initiator_sheet)
-    theirs = worn_persona_of_sheet(counterparty_sheet)
     with transaction.atomic():
-        # Between these two faces (#5403): refusing across faces would say they are one person.
-        open_exists = (
-            TradeSession.objects.filter(
-                status__in=[TradeSession.Status.PROPOSED, TradeSession.Status.ACTIVE],
-            )
-            .filter(
-                models.Q(initiator_persona=mine, counterparty_persona=theirs)
-                | models.Q(initiator_persona=theirs, counterparty_persona=mine),
-            )
-            .exists()
-        )
-        if open_exists:
-            raise TradeSessionOpenAlready
-        return TradeSession.objects.create(
+        require_can_propose(initiator_sheet, counterparty_sheet)
+        session = TradeSession.objects.create(
             initiator_sheet=initiator_sheet,
-            initiator_persona=mine,
+            initiator_persona=worn_persona_of_sheet(initiator_sheet),
             counterparty_sheet=counterparty_sheet,
-            counterparty_persona=theirs,
+            counterparty_persona=worn_persona_of_sheet(counterparty_sheet),
         )
+        notify_trade_changed_on_commit(session, proposed=True)
+    return session
 
 
 def accept_trade(session: TradeSession, counterparty_sheet: CharacterSheet) -> TradeSession:
@@ -124,6 +140,7 @@ def accept_trade(session: TradeSession, counterparty_sheet: CharacterSheet) -> T
         raise TradeNotProposed
     session.status = TradeSession.Status.ACTIVE
     session.save(update_fields=["status"])
+    notify_trade_changed_on_commit(session)
     return session
 
 
@@ -185,6 +202,7 @@ def stake_item(
             item_instance=locked_item,
         )
         _reset_confirms(session)
+        notify_trade_changed_on_commit(session)
     return stake
 
 
@@ -201,6 +219,7 @@ def unstake_item(stake: TradeItemStake) -> TradeSession:
     with transaction.atomic():
         stake.delete()
         _reset_confirms(session)
+        notify_trade_changed_on_commit(session)
     return session
 
 
@@ -235,6 +254,7 @@ def set_coin_offer(session: TradeSession, party_sheet: CharacterSheet, amount: i
         session.counterparty_coppers = amount
         update_fields = ["counterparty_coppers", "initiator_confirmed", "counterparty_confirmed"]
     session.save(update_fields=update_fields)
+    notify_trade_changed_on_commit(session)
     return session
 
 
@@ -250,6 +270,7 @@ def cancel_trade(session: TradeSession, party_sheet: CharacterSheet) -> TradeSes
     session.status = TradeSession.Status.CANCELLED
     session.resolved_at = timezone.now()
     session.save(update_fields=["status", "resolved_at"])
+    notify_trade_changed_on_commit(session)
     return session
 
 
@@ -269,17 +290,25 @@ def confirm(session: TradeSession, party_sheet: CharacterSheet) -> TradeSession:
         session.save(update_fields=["counterparty_confirmed"])
 
     session.refresh_from_db()
-    if session.initiator_confirmed and session.counterparty_confirmed:
-        try:
-            execute_trade(session)
-        except TradeNotActive:
-            # A racing confirm() on the other side may have executed the trade
-            # already (both saw "both confirmed" before either write landed).
-            # If it went through, this is a no-op success, not a real failure.
-            session.refresh_from_db()
-            if session.status != TradeSession.Status.COMPLETED:
-                raise
+    try:
+        if session.initiator_confirmed and session.counterparty_confirmed:
+            _execute_unless_a_racing_confirm_did(session)
+    finally:
+        # Once, with where it ended: waiting, done, or refused with both confirms taken back.
+        notify_trade_changed_on_commit(session)
     return session
+
+
+def _execute_unless_a_racing_confirm_did(session: TradeSession) -> None:
+    try:
+        execute_trade(session)
+    except TradeNotActive:
+        # A racing confirm() on the other side may have executed the trade
+        # already (both saw "both confirmed" before either write landed).
+        # If it went through, this is a no-op success, not a real failure.
+        session.refresh_from_db()
+        if session.status != TradeSession.Status.COMPLETED:
+            raise
 
 
 def _relocate_staked_item(

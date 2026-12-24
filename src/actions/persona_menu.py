@@ -143,7 +143,16 @@ def build_persona_menu(actor: ObjectDB, persona: Persona) -> PersonaMenu:
                 )
             )
         scene_actions = _targeted_scene_actions(actor, viewer_persona, persona)
-    items += _social_items(viewer_persona)
+    items += [
+        _registry_item(
+            actor,
+            "propose_trade",
+            "Trade",
+            PersonaMenuGroupKey.SOCIAL,
+            {"target_persona_id": persona.pk},
+        ),
+        *_social_items(viewer_persona),
+    ]
     groups = [
         PersonaMenuGroup(key=PersonaMenuGroupKey.PERCEPTION),
         PersonaMenuGroup(key=PersonaMenuGroupKey.CONFLICT),

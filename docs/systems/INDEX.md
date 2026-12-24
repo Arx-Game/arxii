@@ -4021,7 +4021,9 @@ is deferred to its own follow-up (not two-party-confirm shaped).
   (mirrors `resolve_crossing_offer`'s two-phase `select_for_update` shape;
   item relocation mirrors `give()`; coin via `currency.services.transfer`)
 - **Surfaces:** 7 REGISTRY actions; `/api/items/trade-sessions/` (read-only,
-  IC-scoped); web `TradePanel` (two-column staging card)
+  IC-scoped); the `trade_state` frame to both sides after each change (#5758); web:
+  Trade in the menu on a name, `TradeWindow` on the game page with one `TradePanel`
+  (two-column staging card) per open trade
 - **Source:** `src/world/items/trade/`
 - **Details:** [trade.md](trade.md)
 

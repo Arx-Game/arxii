@@ -62,13 +62,35 @@ mutation point, whose own `select_for_update` + insufficient-funds
   `unstage_trade_item`, `set_trade_coin`, `confirm_trade`, `cancel_trade`
   (`actions/definitions/trade.py`) — thin over the services above, each
   owning its own prerequisite checks (adjacency, session/stake membership).
+  `propose_trade` asks `TradePartnerPrerequisite`, which asks the service's own
+  `require_can_propose`; the menu on a name asks the same prerequisite (ADR-4030),
+  so Trade is offered exactly when a proposal would be taken, and shows the refusal
+  otherwise (#5758). The room lines of a trade name both by the faces they trade as:
+  the other side by that face's name once they left or changed it, and an actor who no
+  longer wears it says nothing.
 - REST (read-only): `/api/items/trade-sessions/` — IC-scoped to sessions
   where the viewer's active character is either party; every mutation
-  dispatches through the actions above.
+  dispatches through the actions above. `?status=` may be given several times
+  (`?status=proposed&status=active` is the open trades). `partner_persona_id` is the
+  face the other side trades as, the number the room list has for them. The stakes are
+  read from `TradeSession.cached_item_stakes`, which any stake write drops.
+- The `trade_state` frame (#5758, `world/items/trade/notifications.py`): after each
+  change commits, both sides' characters are sent `{session_id, status, offered_by}` and
+  the page reads the trade again. The services send it, once per change, a refused swap
+  that took the confirmations back included. `offered_by` is the proposing face's name, on
+  a new proposal and for the invited side only; the frame carries no other name and no id
+  of a character, sheet or persona.
 - Web: `TradePanel` (`frontend/src/trade/components/TradePanel.tsx`) — a
   two-column staging card (your offer / their offer), an item picker sourced
   from the viewer's `carried_items` (`useInventory`), coin input, and
   confirm/cancel controls. It reads `viewer_is_initiator` and `offered_by_me` (#5403).
+  `TradeWindow` (#5758) shows one per open trade in the game page's centre column, above
+  the feed, so the line a player types on stays clear, on a phone too. A trade starts from
+  Trade in the menu on a name. The invited player gets a toast on any page, whose View opens
+  the game page as the character it is for, and answers in the window with Accept or Decline.
+  `handleTradeStatePayload` reads the trades again on each frame, and the inventory, the
+  worn things and the purse once one is done; a reconnect reads the trades again too. The
+  window goes when the trade is done or cancelled.
 - Telnet: no bespoke grammar shipped yet beyond the actions themselves being
   reachable via the generic dispatch seam — a `trade`/`stage`/`confirm`/
   `cancel` command shim is a small follow-up, not required for the web-first
@@ -85,4 +107,7 @@ mutation point, whose own `select_for_update` + insufficient-funds
   `RecipientNotAdjacent` precedent.
 - **Auto-cancel on room-leave** — the Adopted default re-checks adjacency at
   confirm/execute time instead of wiring a movement-triggered hook; either
-  side can `cancel_trade` explicitly if the other wanders off.
+  side can `cancel_trade` explicitly if the other wanders off. The same goes for a
+  player who leaves the game: the trade stays open and is there when they return. The
+  window says `<name> is not here.` while the room list has nobody under the face the
+  other side trades as, so a mask taken off reads as gone and joins nobody to it (#5758).

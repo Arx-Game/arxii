@@ -4,6 +4,9 @@ sends, and asserts what the player was told and what the ledger holds."""
 
 from __future__ import annotations
 
+from django.test import tag
+from django.urls import reverse
+
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from integration_tests.harness import JourneyCase
 from world.character_sheets.factories import CharacterSheetFactory
@@ -13,6 +16,7 @@ from world.items.constants import ContainerAccessPolicy
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.items.models import ItemInstance, OwnershipEvent
 from world.items.trade.models import TradeSession
+from world.scenes.services import create_mask, set_active_persona
 
 
 def sheet_of(character):
@@ -270,3 +274,204 @@ class TradingAcrossTheTable(JourneyCase):
         self.assertFalse(result.detail.success)
         self.assertIn("That trade is not open for staging right now.", result.detail.message)
         self.assertEqual(holder_of(self.brooch), sheet_of(self.ysmay).pk)
+
+
+TRADE_FRAME = "trade_state"
+
+
+@tag("regression")
+class BothPagesFollowTheTrade(JourneyCase):
+    """What the two browsers are given: the menu's Trade, the news of a proposal, and word of
+    every change, so that neither page needs a reload."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.steps = self.make_room("The Market Steps")
+        self.ysmay = self.make_player("Ysmay", room=self.steps)
+        self.hobb = self.make_player("Hobb", room=self.steps)
+        self.watch(self.ysmay, self.hobb)
+        self.brooch = held_item(self.ysmay, "Moth Brooch")
+        self.whistle = held_item(self.hobb, "Tin Whistle")
+        give_coppers(self.hobb, 100)
+
+    def face_of(self, character):
+        return character.sheet_data.primary_persona
+
+    def client_of(self, character):
+        client = self.api(self.account_of(character))
+        client.credentials(HTTP_X_CHARACTER_ID=str(character.pk))
+        return client
+
+    def trade_row(self, viewer, face) -> dict | None:
+        """The Trade entry of the menu ``viewer`` opens on ``face``, or None when it has none."""
+        url = reverse("actions:persona-menu", args=[viewer.pk, face.pk])
+        response = self.client_of(viewer).get(url)
+        self.assertEqual(response.status_code, 200, response.content)
+        rows = [row for row in response.json()["items"] if row["key"] == "propose_trade"]
+        return rows[0] if rows else None
+
+    def frames(self, character) -> list[dict]:
+        """The trade frames pushed to one character's browser since the last call."""
+        calls = self.mailbox(character).calls
+        frames = [kwargs[TRADE_FRAME] for _args, kwargs in calls if TRADE_FRAME in kwargs]
+        calls.clear()
+        # One keyword named for the frame, its payload in the kwargs slot the client reads.
+        self.assertEqual([args for args, _payload in frames], [()] * len(frames))
+        return [payload for _args, payload in frames]
+
+    def act(self, character, key: str, **kwargs):
+        """One step as the browser sends it, committed; the frames must wait for the commit."""
+        self.frames(self.ysmay)
+        self.frames(self.hobb)
+        with self.captureOnCommitCallbacks(execute=False) as pending:
+            detail = self.web(character, key, **kwargs).detail
+        self.assertEqual((self.frames(self.ysmay), self.frames(self.hobb)), ([], []))
+        for callback in pending:
+            callback()
+        return detail
+
+    def both_hear(self, session_id: int, status: str) -> None:
+        word = {"session_id": session_id, "status": status, "offered_by": ""}
+        self.assertEqual(self.frames(self.ysmay), [word])
+        self.assertEqual(self.frames(self.hobb), [word])
+
+    def shown_to(self, character) -> list[dict]:
+        """The open trades the page of ``character`` reads, after a reload too."""
+        response = self.client_of(character).get(
+            "/api/items/trade-sessions/?status=proposed&status=active"
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        return response.json()
+
+    def opened(self) -> int:
+        detail = self.act(self.ysmay, "propose_trade", target_persona_id=self.face_of(self.hobb).pk)
+        self.assertTrue(detail.success, detail.message)
+        session_id = detail.data["session_id"]
+        detail = self.act(self.hobb, "accept_trade", session_id=session_id)
+        self.assertTrue(detail.success, detail.message)
+        self.both_hear(session_id, "active")
+        return session_id
+
+    def test_the_menu_offers_what_the_action_would_take(self) -> None:
+        """Regression for #5758. The menu on a name in the room offers a trade; one that
+        would be refused shows the refusal, and somebody elsewhere has no entry."""
+        hobbs_face = self.face_of(self.hobb)
+        row = self.trade_row(self.ysmay, hobbs_face)
+        self.assertIsNotNone(row)
+        self.assertEqual((row["label"], row["available"], row["reason"]), ("Trade", True, ""))
+
+        self.act(self.ysmay, "propose_trade", target_persona_id=hobbs_face.pk)
+        refused = self.act(self.ysmay, "propose_trade", target_persona_id=hobbs_face.pk)
+        self.assertFalse(refused.success)
+        self.assertEqual(refused.message, "You already have an open trade with them.")
+        for viewer, face in ((self.ysmay, hobbs_face), (self.hobb, self.face_of(self.ysmay))):
+            row = self.trade_row(viewer, face)
+            self.assertEqual((row["available"], row["reason"]), (False, refused.message))
+
+        self.hobb.location = self.make_room("The Yard")
+        self.assertIsNone(self.trade_row(self.ysmay, hobbs_face))
+
+    def test_the_other_player_is_told_and_may_decline(self) -> None:
+        """Regression for #5758. Hobb's page hears of the proposal and who made it; Ysmay's
+        hears that it stands. Hobb may say no before the trade opens."""
+        detail = self.act(self.ysmay, "propose_trade", target_persona_id=self.face_of(self.hobb).pk)
+        session_id = detail.data["session_id"]
+        self.assertEqual(
+            self.frames(self.hobb),
+            [{"session_id": session_id, "status": "proposed", "offered_by": "Ysmay"}],
+        )
+        self.assertEqual(
+            self.frames(self.ysmay),
+            [{"session_id": session_id, "status": "proposed", "offered_by": ""}],
+        )
+        for viewer, partner in ((self.ysmay, self.hobb), (self.hobb, self.ysmay)):
+            (row,) = self.shown_to(viewer)
+            self.assertEqual(row["id"], session_id)
+            self.assertEqual(row["partner_persona_id"], self.face_of(partner).pk)
+
+        self.assertTrue(self.act(self.hobb, "cancel_trade", session_id=session_id).success)
+        self.both_hear(session_id, "cancelled")
+        self.assertEqual((self.shown_to(self.ysmay), self.shown_to(self.hobb)), ([], []))
+
+    def test_each_change_is_sent_to_both(self) -> None:
+        """Regression for #5758. An item or coins put in or taken out, a confirmation and the
+        swap each reach both pages, once each."""
+        session_id = self.opened()
+        self.assertEqual(self.shown_to(self.hobb)[0]["item_stakes"], [])
+        staged = self.act(
+            self.ysmay, "stage_trade_item", session_id=session_id, target=self.brooch.game_object.pk
+        )
+        self.both_hear(session_id, "active")
+        self.act(self.hobb, "set_trade_coin", session_id=session_id, amount=40)
+        self.both_hear(session_id, "active")
+        self.act(self.ysmay, "confirm_trade", session_id=session_id)
+        self.both_hear(session_id, "active")
+        (row,) = self.shown_to(self.hobb)
+        self.assertEqual(
+            (row["initiator_confirmed"], row["counterparty_coppers"], len(row["item_stakes"])),
+            (True, 40, 1),
+        )
+
+        # Hobb takes some coin back, which takes Ysmay's confirmation back.
+        self.act(self.hobb, "set_trade_coin", session_id=session_id, amount=30)
+        self.both_hear(session_id, "active")
+        self.assertFalse(self.shown_to(self.ysmay)[0]["initiator_confirmed"])
+        self.act(self.ysmay, "unstage_trade_item", stake_id=staged.data["stake_id"])
+        self.both_hear(session_id, "active")
+        self.assertEqual(self.shown_to(self.hobb)[0]["item_stakes"], [])
+
+        self.act(self.ysmay, "confirm_trade", session_id=session_id)
+        self.both_hear(session_id, "active")
+        self.act(self.hobb, "confirm_trade", session_id=session_id)
+        self.both_hear(session_id, "completed")
+        self.assertEqual((purse_balance(self.ysmay), purse_balance(self.hobb)), (30, 70))
+        self.assertEqual((self.shown_to(self.ysmay), self.shown_to(self.hobb)), ([], []))
+
+    def test_a_trade_waits_when_one_of_them_walks_away(self) -> None:
+        """Regression for #5758. The trade stays open when Hobb leaves the room. A swap tried
+        then is refused, nothing moves, and both pages hear that the confirmations are gone."""
+        session_id = self.opened()
+        self.act(
+            self.ysmay, "stage_trade_item", session_id=session_id, target=self.brooch.game_object.pk
+        )
+        self.act(self.ysmay, "confirm_trade", session_id=session_id)
+        self.hobb.location = self.make_room("The Yard")
+        detail = self.act(self.hobb, "confirm_trade", session_id=session_id)
+        self.assertFalse(detail.success)
+        self.assertEqual(detail.message, "They are not here to receive it.")
+        self.both_hear(session_id, "active")
+        (row,) = self.shown_to(self.ysmay)
+        self.assertEqual((row["initiator_confirmed"], row["counterparty_confirmed"]), (False,) * 2)
+        self.assertEqual(holder_of(self.brooch), sheet_of(self.ysmay).pk)
+
+        self.hobb.location = self.steps
+        for character in (self.ysmay, self.hobb):
+            self.assertTrue(self.act(character, "confirm_trade", session_id=session_id).success)
+        self.assertEqual(holder_of(self.brooch), sheet_of(self.hobb).pk)
+
+    def test_a_mask_stays_on_through_the_whole_trade(self) -> None:
+        """Regression for #5758. Ysmay proposes as the Owl Mask. The news, the trade Hobb reads
+        and every line he hears name the mask, also once she has taken it off."""
+        mask = create_mask(sheet_of(self.ysmay), name="Owl Mask")
+        detail = self.act(self.ysmay, "propose_trade", target_persona_id=self.face_of(self.hobb).pk)
+        session_id = detail.data["session_id"]
+        self.assertEqual(
+            self.frames(self.hobb),
+            [{"session_id": session_id, "status": "proposed", "offered_by": "Owl Mask"}],
+        )
+        (row,) = self.shown_to(self.hobb)
+        self.assertEqual((row["initiator_name"], row["partner_persona_id"]), ("Owl Mask", mask.pk))
+        self.assertNotIn("Ysmay", str(row))
+
+        # Unmasked, she is somebody else to Hobb. No line of this trade may join the two.
+        set_active_persona(sheet_of(self.ysmay), self.face_of(self.ysmay))
+        self.mailbox(self.hobb).calls.clear()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertTrue(
+                self.web(self.hobb, "accept_trade", session_id=session_id).detail.success
+            )
+            self.assertTrue(
+                self.web(self.ysmay, "cancel_trade", session_id=session_id).detail.success
+            )
+        self.assertIn("Owl Mask's trade offer", self.said(self.hobb))
+        self.assertNotIn("Ysmay", str(self.mailbox(self.hobb).calls))

@@ -35,6 +35,7 @@ class WebsocketMessageType(str, Enum):
     INTERACTION_CHANGED = "interaction_changed"
     CHANNEL_MESSAGE = "channel_message"
     CHANNEL_MESSAGE_REMOVED = "channel_message_removed"
+    TRADE_STATE = "trade_state"
 
 
 @dataclass
@@ -251,6 +252,20 @@ class ChannelMessageRemovedPayload:
 
     message_id: int
     channel_id: int
+
+
+@dataclass
+class TradeStatePayload:
+    """Slim ping for ``trade_state`` messages (#5758).
+
+    Sent to both sides after a trade changed and committed; clients refetch the trade.
+    ``offered_by`` is set only on a new proposal, for the invited side: the name of the face
+    the proposer trades as, never the character behind a mask.
+    """
+
+    session_id: int
+    status: str
+    offered_by: str
 
 
 @dataclass
