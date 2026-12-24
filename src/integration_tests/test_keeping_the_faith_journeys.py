@@ -31,7 +31,12 @@ from world.ceremonies.models import (
     WeddingConsentOffer,
     WorshipConversionOffer,
 )
-from world.ceremonies.services import CEREMONY_CHECK_TYPE_NAME, CeremonyError, finish_ceremony
+from world.ceremonies.services import (
+    CEREMONY_CHECK_TYPE_NAME,
+    CeremonyError,
+    finish_ceremony,
+    open_funeral_for,
+)
 from world.checks.factories import (
     CheckTypeFactory,
     ConsequenceEffectFactory,
@@ -107,6 +112,7 @@ def carried(character, name: str) -> ItemInstance:
     return meaningful_item_for(
         character.sheet_data,
         template__name=name,
+        template__value=10,
         game_object=obj,
     )
 
@@ -192,6 +198,8 @@ class ConductingACeremony(JourneyCase):
         )
         ceremony = self._open()
         self.assertEqual(ceremony.officiant_id, self.ysmay.sheet_data.primary_persona.pk)
+        # Her public faith is served, and nothing else behind it.
+        self.assertEqual((ceremony.being, ceremony.presented_being), (self.shepherd,) * 2)
         self.assertEqual(
             [h.honoree_sheet_id for h in ceremony.honorees.all()], [self.hobb.sheet_data.pk]
         )
@@ -230,7 +238,7 @@ class ConductingACeremony(JourneyCase):
         )
         self.assertIsNotNone(ItemInstance.objects.get(pk=chalice.pk).destroyed_at)
         self.assertGreater(pool_of(self.shepherd), pool_before)
-        self.assertEqual(ceremony.offerings.get().item_value, chalice.template.value)
+        self.assertEqual(ceremony.offerings.get().item_value, 10)  # what it was worth, on record
 
         # The speech.
         self.assertIn(
@@ -271,7 +279,7 @@ class ConductingACeremony(JourneyCase):
         self.assertIn("No ceremony is underway here.", self.telnet(self.ysmay, "ceremony/finish"))
         self.assertIn("No ceremony is underway here.", self.telnet(self.ysmay, "ceremony"))
 
-    def test_a_funeral_a_sermon_abandoned_by_staff_and_a_tier_three_rite(self) -> None:
+    def test_a_funeral_and_a_sermon_left_unfinished_honor_nobody(self) -> None:
         staff(self, self.marrow)
         self.assertIn(
             "You open a funeral in the name of The Shepherd.",
@@ -280,8 +288,10 @@ class ConductingACeremony(JourneyCase):
         shown = self.telnet(self.hobb, "ceremony")
         self.assertIn("Funeral — in the name of The Shepherd", shown)
         self.assertIn("Honoring: Wat", shown)
+        self.assertEqual(open_funeral_for(self.wat.sheet_data), self._open())
         self.assertIn("The rite is left unfinished.", self.telnet(self.ysmay, "ceremony/abandon"))
         self.assertEqual(Ceremony.objects.get().status, CeremonyStatus.ABANDONED)
+        self.assertIsNone(open_funeral_for(self.wat.sheet_data))  # his ghost's time is over
         # A rite left unfinished honors nobody.
         self.assertFalse(LegendEntry.objects.exists())
         self.assertEqual(Ceremony.objects.get().honorees.get().prestige_awarded, 0)
@@ -294,7 +304,7 @@ class ConductingACeremony(JourneyCase):
         self.assertEqual(self._open().honorees.count(), 0)
         self.assertIn("The rite is left unfinished.", self.telnet(self.marrow, "ceremony/abandon"))
 
-        # A tier 3 rite is a ceremony; a lesser rite and another being's are refused.
+    def test_a_tier_three_rite_is_a_ceremony_and_a_lesser_or_foreign_one_is_not(self) -> None:
         self.assertIn(
             "ceremony rite <rite>[,<honorees>] [=<being>]", self.telnet(self.ysmay, "ceremony/rite")
         )
@@ -321,7 +331,7 @@ class ConductingACeremony(JourneyCase):
         self.assertIn("Rite — in the name of The Shepherd", self.telnet(self.ysmay, "ceremony"))
         self.assertIn("The rite is left unfinished.", self.telnet(self.ysmay, "ceremony/abandon"))
 
-        # The web names the rite by its number, and is held to the same rules.
+    def test_the_web_names_a_rite_by_its_number_and_keeps_the_rules(self) -> None:
         named = self.web(self.ysmay, "ceremony_rite", rite_id=self.walk_of_ash.pk).detail
         self.assertEqual(named.message, "You open The Walk of Ash in the name of The Shepherd.")
         self.telnet(self.ysmay, "ceremony/abandon")
@@ -400,7 +410,8 @@ class ConductingACeremony(JourneyCase):
     def test_a_rite_left_open_is_closed_after_a_day_or_when_its_scene_ends(self) -> None:
         self.telnet(self.ysmay, "ceremony/blessing")
         abandon_stale_ceremonies()
-        rite = self._open()
+        rite = Ceremony.objects.get()
+        self.assertEqual(rite.status, CeremonyStatus.OPEN)
         rite.opened_at = timezone.now() - timedelta(days=2)
         rite.save(update_fields=["opened_at"])
         abandon_stale_ceremonies()
@@ -413,7 +424,8 @@ class ConductingACeremony(JourneyCase):
         rite.save(update_fields=["scene"])
         rite.scene.finish_scene()
         abandon_stale_ceremonies()
-        self.assertIn("No ceremony is underway here.", self.telnet(self.ysmay, "ceremony"))
+        shown = self.telnet(self.ysmay, "ceremony")
+        self.assertIn("No ceremony is underway here.", shown)  # nor one whose scene is over
 
 
 class AnsweringAConversion(JourneyCase):
@@ -437,6 +449,15 @@ class AnsweringAConversion(JourneyCase):
 
     def _open_for_hobb(self) -> WorshipConversionOffer:
         self.assertIn(
+            "You open a conversion in the name of The Shepherd.",
+            self.telnet(self.ysmay, "ceremony/conversion Hobb"),
+        )
+        offer = self._offer()
+        self.assertEqual(offer.status, ConversionOfferStatus.PENDING)
+        return offer
+
+    def test_a_conversion_has_exactly_one_convert(self) -> None:
+        self.assertIn(
             "A conversion rite has exactly one convert.",
             self.telnet(self.ysmay, "ceremony/conversion"),
         )
@@ -444,13 +465,7 @@ class AnsweringAConversion(JourneyCase):
             "A conversion rite has exactly one convert.",
             self.telnet(self.ysmay, "ceremony/conversion Hobb,Marrow"),
         )
-        self.assertIn(
-            "You open a conversion in the name of The Shepherd.",
-            self.telnet(self.ysmay, "ceremony/conversion Hobb"),
-        )
-        offer = self._offer()
-        self.assertEqual(offer.status, ConversionOfferStatus.PENDING)
-        return offer
+        self.assertFalse(Ceremony.objects.exists())
 
     def test_the_convert_accepts_and_the_rite_converts_him(self) -> None:
         self.assertIn(
@@ -639,12 +654,14 @@ class AWeddingInTheChapel(_TheChapel):
         kind = self._law_of_marriage()
         self.assertFalse(Kinsperson.objects.exists())  # the rite gives each a place in a family
         self._open()
+        asked = WeddingConsentOffer.objects.order_by("pk")
+        self.assertEqual([offer.status for offer in asked], [SeanceOfferStatus.PENDING] * 2)
         self._consent(self.hobb)
         self.assertIn("Not every spouse has consented", self.finish())
         self.assertEqual(Union.objects.count(), 0)
         self._consent(self.marrow)
 
-        self.assertIn("The rite concludes", self.finish())
+        self.assertIn("The rite concludes", self.finish())  # both consent
 
         (union,) = self._unions(self.hobb, self.marrow)
         self.assertEqual(union.kind, kind)
@@ -661,7 +678,7 @@ class AWeddingInTheChapel(_TheChapel):
         # Wed again, they are still married once.
         self._open()
         self._consent(self.hobb, self.marrow)
-        self.assertIn("The rite concludes", self.finish())
+        self.assertIn("The rite concludes", self.finish())  # a second rite
         self.assertEqual(self._unions(self.hobb, self.marrow), [union])
 
     def test_one_who_declines_ends_the_rite(self) -> None:
@@ -767,6 +784,7 @@ class CrowningATitle(_TheChapel):
             "You open a coronation in the name of The Shepherd.",
             self.telnet(self.ysmay, "ceremony/coronation Hobb=Duchy of Crownward"),
         )
+        self.assertEqual(Ceremony.objects.get().title, self.duchy)
         self.assertIn("The rite concludes", self.finish())
         record = Coronation.objects.get()
         self.assertEqual((record.honoree_sheet, record.title), (self.hobb.sheet_data, self.duchy))
@@ -776,11 +794,12 @@ class CrowningATitle(_TheChapel):
             "Hobb has already been crowned for Duchy of Crownward.",
             self.telnet(self.ysmay, "ceremony/coronation Hobb=Duchy of Crownward"),
         )
-        self.title("Empire of Everything", "empire")
+        empire = self.title("Empire of Everything", "empire")
         self.assertIn(
             "You open a coronation",
             self.telnet(self.ysmay, "ceremony/coronation Hobb=Empire of Everything"),
         )
+        self.assertEqual(Ceremony.objects.get(status=CeremonyStatus.OPEN).title, empire)
 
     def test_staff_may_crown_one_who_does_not_hold_it(self) -> None:
         staff(self, self.ysmay)
@@ -788,6 +807,7 @@ class CrowningATitle(_TheChapel):
             "You open a coronation",
             self.telnet(self.ysmay, "ceremony/coronation Marrow=Duchy of Crownward"),
         )
+        self.assertEqual(Ceremony.objects.get().title, self.duchy)
 
 
 class CallingTheDead(_TheChapel):
@@ -868,6 +888,8 @@ class CallingTheDead(_TheChapel):
             "You decline the seance's call.", self.telnet(self.wat, f"decline seance {offer.pk}")
         )
         self.assertEqual(self.wat.location, self.crypt)
+        offer.refresh_from_db()
+        self.assertEqual(offer.status, SeanceOfferStatus.DECLINED)
 
 
 class TurningFromAnOldFaith(_TheChapel):
@@ -902,8 +924,10 @@ class TurningFromAnOldFaith(_TheChapel):
         self.assertEqual(faith.public_being, self.shepherd)
         self.assertFalse(faith.public_is_sincere)
         self.assertEqual((faith.secret_being, faith.secret), (hollow, secret))
-        standing.refresh_from_db()
-        self.assertEqual((standing.favor, standing.lifetime_favor), (50, 50))
+        kept = DevotionStanding.objects.filter(pk=standing.pk).values_list(
+            "favor", "lifetime_favor"
+        )
+        self.assertEqual(list(kept), [(50, 50)])
 
     def test_an_offer_nobody_answers_changes_nothing(self) -> None:
         worships(self.hobb, self.tide)
@@ -946,6 +970,13 @@ class TurningFromAnOldFaith(_TheChapel):
         faith = WorshipDeclaration.objects.get(character_sheet=self.ysmay.sheet_data)
         self.assertEqual(faith.public_being, self.tide)
         self.assertFalse(faith.public_is_sincere)
+
+        # She goes back, and this time says that she means it.
+        self.telnet(self.ysmay, "ceremony/conversion Ysmay=The Shepherd")
+        self.web(self.ysmay, "ceremony_finish", sincere=True)
+        faith.refresh_from_db()
+        self.assertEqual(faith.public_being, self.shepherd)
+        self.assertTrue(faith.public_is_sincere)
 
 
 class PrayingAndTheVision(JourneyCase):
