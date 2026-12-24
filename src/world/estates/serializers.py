@@ -2,7 +2,7 @@
 
 Validation mirrors ``Bequest.clean()`` — DRF never calls model ``clean()`` on
 save, so the kind/target coherence rules live in both places deliberately.
-Every write goes through ``_check_will_writable``: the will's character is one the
+Every write goes through ``check_will_writable``: the will's character is one the
 account may play (or the account is staff), and no settlement window exists yet.
 """
 
@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from rest_framework import serializers
+from rest_framework.validators import UniqueValidator
 
 from web.api.permissions import account_may_play
 from world.character_sheets.models import CharacterSheet
@@ -22,30 +23,47 @@ from world.estates.services import will_is_frozen
 WILL_SEALED_MSG = "That will is sealed; its estate is being settled."
 
 
-def _check_will_writable(
-    serializer: serializers.ModelSerializer, sheet: CharacterSheet, field: str
-) -> None:
-    """Refuse a write to ``sheet``'s will by anyone but its player or staff, or once sealed.
+def _may_write_will(user: Any, sheet_id: int) -> bool:
+    """Whether ``user`` may write this character's will: its player now, or staff (#5690)."""
+    return user.is_staff or account_may_play(user, sheet_id)
 
-    ``field`` is the request field that named the will, which carries the refusal (#5690).
-    """
-    user = serializer.context["request"].user
-    if not user.is_staff and not account_may_play(user, sheet.pk):
-        raise serializers.ValidationError({field: "Only this character's player can do that."})
+
+def check_will_writable(user: Any, sheet: CharacterSheet) -> None:
+    """Refuse a create, an edit or a delete by anyone else, and any of them once sealed."""
+    if not _may_write_will(user, sheet.pk):
+        raise serializers.ValidationError("Only this character's player can do that.")  # noqa: EM101, TRY003
     if will_is_frozen(sheet):
         raise serializers.ValidationError(WILL_SEALED_MSG)
+
+
+class _WritableWillField(serializers.PrimaryKeyRelatedField):
+    """The will, or the character whose will it is, that a request names.
+
+    One the requester may not write is DRF's "invalid pk", the same as a missing one. The
+    field refuses it before any uniqueness check runs, so no refusal says what another
+    character's will holds.
+    """
+
+    def to_internal_value(self, data: Any) -> Will | CharacterSheet:
+        named = super().to_internal_value(data)
+        sheet_id = named.character_sheet_id if isinstance(named, Will) else named.pk
+        if not _may_write_will(self.context["request"].user, sheet_id):
+            self.fail("does_not_exist", pk_value=data)
+        return named
 
 
 # A row of one will: an executor or a bequest. A comment and not a docstring, because the
 # generated API schema would print a docstring as the description of both subclasses.
 class _WillRowSerializer(serializers.ModelSerializer):
+    will = _WritableWillField(queryset=Will.objects.all())
+
     def validate_will(self, will: Will) -> Will:
         """The will the row is made for. A saved row keeps its own, whatever an edit names."""
         return self.instance.will if self.instance else will
 
     def validate(self, attrs: dict) -> dict:
         will = self.instance.will if self.instance else attrs["will"]
-        _check_will_writable(self, will.character_sheet, "will")
+        check_will_writable(self.context["request"].user, will.character_sheet)
         return attrs
 
 
@@ -143,6 +161,10 @@ class BequestSerializer(_WillRowSerializer):
 
 
 class WillSerializer(serializers.ModelSerializer):
+    character_sheet = _WritableWillField(
+        queryset=CharacterSheet.objects.all(),
+        validators=[UniqueValidator(queryset=Will.objects.all())],
+    )
     bequests = BequestSerializer(many=True, read_only=True)
     executors = WillExecutorSerializer(many=True, read_only=True)
     is_frozen = serializers.SerializerMethodField()
@@ -169,7 +191,7 @@ class WillSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs: dict) -> dict:
         sheet = self.instance.character_sheet if self.instance else attrs["character_sheet"]
-        _check_will_writable(self, sheet, "character_sheet")
+        check_will_writable(self.context["request"].user, sheet)
         return attrs
 
 

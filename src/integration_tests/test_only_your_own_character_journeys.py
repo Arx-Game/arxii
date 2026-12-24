@@ -10,6 +10,7 @@ from __future__ import annotations
 from django.test import tag
 from django.utils import timezone
 from evennia.objects.models import ObjectDB
+from rest_framework.response import Response
 
 from commands import pending_actions
 from integration_tests.harness import JourneyCase
@@ -54,76 +55,108 @@ class OnlyYourOwnCharacter(JourneyCase):
     def will_of(self, character: ObjectDB) -> Will:
         return Will.objects.create(character_sheet=character.sheet_data)
 
+    def assert_answered_as_missing(self, response: Response, field: str, named: int) -> None:
+        """The request was refused as if what ``field`` names were not there."""
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(
+            response.json(), {field: [f'Invalid pk "{named}" - object does not exist.']}
+        )
+
     # -- wills ------------------------------------------------------------------
 
     def test_a_will_is_written_by_the_characters_own_player(self) -> None:
         """Regression for #5690."""
+        url = "/api/estates/wills/"
         body = {"character_sheet": self.ysmay.pk, "testament_text": "All to the crows."}
 
-        refused = self.as_hobb.post("/api/estates/wills/", body, format="json")
-        self.assertEqual(refused.status_code, 400, refused.content)
-        self.assertEqual(
-            refused.json(), {"character_sheet": ["Only this character's player can do that."]}
+        self.assert_answered_as_missing(
+            self.as_hobb.post(url, body, format="json"), "character_sheet", self.ysmay.pk
         )
         self.assertFalse(Will.objects.filter(character_sheet=self.ysmay.sheet_data).exists())
 
-        written = self.as_ysmay.post("/api/estates/wills/", body, format="json")
+        written = self.as_ysmay.post(url, body, format="json")
         self.assertEqual(written.status_code, 201, written.content)
+
+        # Hobb is told the same once she has a will. Ysmay is told she already wrote one.
+        self.assert_answered_as_missing(
+            self.as_hobb.post(url, body, format="json"), "character_sheet", self.ysmay.pk
+        )
+        again = self.as_ysmay.post(url, body, format="json")
+        self.assertEqual(again.json(), {"character_sheet": ["This field must be unique."]})
 
     def test_an_executor_is_named_by_the_characters_own_player(self) -> None:
         """Regression for #5690."""
         will = self.will_of(self.ysmay)
+        url = "/api/estates/executors/"
         body = {"will": will.pk, "persona": self.face(self.hobb)}
 
-        refused = self.as_hobb.post("/api/estates/executors/", body, format="json")
-        self.assertEqual(refused.status_code, 400, refused.content)
-        self.assertEqual(refused.json(), {"will": ["Only this character's player can do that."]})
+        self.assert_answered_as_missing(
+            self.as_hobb.post(url, body, format="json"), "will", will.pk
+        )
         self.assertFalse(WillExecutor.objects.filter(will=will).exists())
 
-        named = self.as_ysmay.post("/api/estates/executors/", body, format="json")
+        named = self.as_ysmay.post(url, body, format="json")
         self.assertEqual(named.status_code, 201, named.content)
+
+        # Hobb is told the same once he is her executor. Ysmay is told she already named him.
+        self.assert_answered_as_missing(
+            self.as_hobb.post(url, body, format="json"), "will", will.pk
+        )
+        again = self.as_ysmay.post(url, body, format="json")
+        self.assertEqual(again.status_code, 400, again.content)
+        self.assertIn("non_field_errors", again.json())
 
     def test_a_bequest_is_made_by_the_characters_own_player(self) -> None:
         """Regression for #5690."""
         will = self.will_of(self.ysmay)
+        url = "/api/estates/bequests/"
         body = {
             "will": will.pk,
             "kind": BequestKind.ALL_COIN,
             "recipient_persona": self.face(self.hobb),
         }
 
-        refused = self.as_hobb.post("/api/estates/bequests/", body, format="json")
-        self.assertEqual(refused.status_code, 400, refused.content)
-        self.assertEqual(refused.json(), {"will": ["Only this character's player can do that."]})
+        self.assert_answered_as_missing(
+            self.as_hobb.post(url, body, format="json"), "will", will.pk
+        )
         self.assertFalse(Bequest.objects.filter(will=will).exists())
 
-        made = self.as_ysmay.post("/api/estates/bequests/", body, format="json")
+        made = self.as_ysmay.post(url, body, format="json")
         self.assertEqual(made.status_code, 201, made.content)
 
     def test_a_saved_row_stays_with_its_own_will(self) -> None:
-        """Regression for #5690. Hobb edits his own rows and names Ysmay in the edit."""
+        """Regression for #5690. Hobb's player edits Hobb's rows. An edit that names Ysmay is
+        refused, and one that names another character of the same player moves nothing."""
         hers = self.will_of(self.ysmay)
         his = self.will_of(self.hobb)
         bequest = Bequest.objects.create(
             will=his, kind=BequestKind.ALL_COIN, recipient_persona_id=self.face(self.hobb)
         )
         executor = WillExecutor.objects.create(will=his, persona_id=self.face(self.hobb))
-        unwilled = self.make_player("Isolde", room=self.room)
+        his_player = self.hobb.sheet_data.roster_entry.current_tenure.player_data
+        his_other, unwilled = (
+            RosterTenureFactory(player_data=his_player, end_date=None).roster_entry.character_sheet
+            for _ in range(2)
+        )
+        others = Will.objects.create(character_sheet=his_other)
+        isolde = self.make_player("Isolde", room=self.room)
 
-        for url, body in (
-            (f"/api/estates/bequests/{bequest.pk}/", {"will": hers.pk, "order": 3}),
-            (f"/api/estates/executors/{executor.pk}/", {"will": hers.pk}),
-            (f"/api/estates/wills/{his.pk}/", {"character_sheet": unwilled.pk}),
+        for url, field, not_his, also_his in (
+            (f"/api/estates/bequests/{bequest.pk}/", "will", hers.pk, others.pk),
+            (f"/api/estates/executors/{executor.pk}/", "will", hers.pk, others.pk),
+            (f"/api/estates/wills/{his.pk}/", "character_sheet", isolde.pk, unwilled.pk),
         ):
             with self.subTest(url=url):
-                self.as_hobb.patch(url, body, format="json")
+                self.assert_answered_as_missing(
+                    self.as_hobb.patch(url, {field: not_his}, format="json"), field, not_his
+                )
+                kept = self.as_hobb.patch(url, {field: also_his}, format="json")
+                self.assertEqual(kept.status_code, 200, kept.content)
         self.assertEqual(Bequest.objects.values_list("will_id", flat=True).get(), his.pk)
         self.assertEqual(WillExecutor.objects.values_list("will_id", flat=True).get(), his.pk)
         self.assertEqual(
             Will.objects.values_list("character_sheet_id", flat=True).get(pk=his.pk), self.hobb.pk
         )
-        # The rest of his edit still went through.
-        self.assertEqual(Bequest.objects.values_list("order", flat=True).get(), 3)
 
     def test_a_sealed_will_keeps_its_rows(self) -> None:
         """Regression for #5690. Once an estate is being settled its will takes no edit, and
