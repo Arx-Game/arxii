@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
-from django.test import tag
+from django.test import override_settings, tag
 
 from evennia_extensions.factories import CharacterFactory
 from integration_tests.harness import JourneyCase
@@ -16,6 +16,7 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import CheckCallTargetStatus
 from world.checks.factories import CheckTypeFactory
 from world.checks.models import CheckCall, CheckCallTarget, CheckType
+from world.combat.interpose_content import ensure_interpose_content
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory
@@ -32,6 +33,7 @@ from world.scenes.constants import (
 from world.scenes.factories import PlaceFactory, SceneGMParticipationFactory
 from world.scenes.models import (
     Interaction,
+    PendingSuddenHarm,
     Scene,
     SceneActionDeclaration,
     SceneParticipation,
@@ -41,9 +43,11 @@ from world.scenes.models import (
     get_scene_round_defaults_config,
 )
 from world.scenes.round_services import ensure_round_for_acute_condition
+from world.scenes.sudden_harm import arm_or_apply_sudden_harm
 from world.stories.constants import BeatPredicateType
 from world.stories.factories import BeatFactory, EpisodeSceneFactory
 from world.traits.factories import CheckSystemSetupFactory
+from world.vitals.factories import CharacterVitalsFactory
 from world.vitals.peril_designations import designate_unset_peril_conditions
 
 # A roll of 95 lands in the top band of every chart CheckSystemSetupFactory builds.
@@ -702,6 +706,30 @@ class PacingTheRoom(JourneyCase):
 
         peril.delete()
         self.assertEqual(self.web(self.hobb, "end_round").detail.message, "The round ends.")
+
+    @tag("regression")
+    def test_a_blow_on_its_way_keeps_its_round(self) -> None:
+        """Regression for #5034. A blow that a friend may still take waits in the round, and the
+        blow was gone when an onlooker ended that round."""
+        with override_settings(SEED_SAMPLE_CONTENT=True):
+            ensure_interpose_content()
+        self.telnet(self.ysmay, "scene start")
+        vitals = CharacterVitalsFactory(
+            character_sheet=self.ysmay.sheet_data, health=100, max_health=100
+        )
+        amount = get_scene_round_defaults_config().sudden_harm_interpose_threshold
+        arm_or_apply_sudden_harm(self.ysmay, amount, None, source_description="a falling beam")
+        rnd = self.current_round()
+        self.assertTrue(PendingSuddenHarm.objects.filter(scene_round=rnd).exists())
+        self.assert_not_cut_short(rnd)
+
+        garrow = self.make_player("Garrow", room=self.lantern)
+        SceneGMParticipationFactory(
+            scene=active_scene(self.lantern), account=self.account_of(garrow)
+        )
+        self.assertTrue(self.web(garrow, "force_resolve_round").detail.success)
+        vitals.refresh_from_db()
+        self.assertEqual(vitals.health, 100 - amount)
 
     def assert_not_cut_short(self, rnd: SceneRound) -> None:
         """Hobb, who is no GM here, can neither end the round, force it on nor reset its pace."""
