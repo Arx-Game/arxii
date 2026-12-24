@@ -2,7 +2,7 @@ name: Spec evidence
 
 on:
   pull_request:
-    # `edited`: adding a screenshot or a `No ...:` line to the body re-runs the check.
+    # `edited`: adding an image or a `No ...:` line to the body re-runs the check.
     types: [opened, synchronize, reopened, ready_for_review, edited]
 
 permissions:
@@ -30,10 +30,9 @@ jobs:
             echo "$tracked" | sed 's/^/::error::  /'
             cat <<'MSG'
           Screenshots and evidence notes do not belong in a PR's branch. Remove
-          these files from the branch, then post the screenshots with
-          `just shot-post <pr> <png>...`: it pushes them to refs/evidence/<pr>/...,
-          which no branch and no workflow touches, and writes links that keep
-          loading into the PR body.
+          these files from the branch. CI takes the pictures instead: add or change
+          a spec in frontend/e2e/evidence/, and the frontend-e2e job puts its
+          pictures on a page linked from the job summary (ADR-5745).
           MSG
             exit 1
           fi
@@ -114,7 +113,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - name: Require a screenshot when the PR changes screen code
+      - name: Require a picture when the PR changes screen code
         env:
           EVENT_PATH: ${{ github.event_path }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -129,14 +128,21 @@ jobs:
           python3 - <<'PY'
           import json
           import os
+          from pathlib import Path
 
+          from tools.evidence_specs import changed_evidence_specs
           from tools.validate_review_evidence import frontend_screenshot_errors
 
           with open(os.environ["EVENT_PATH"], encoding="utf-8") as stream:
               body = json.load(stream)["pull_request"].get("body") or ""
           with open("/tmp/changed.txt", encoding="utf-8") as stream:
               changed = [name for name in stream.read().split("\0") if name]
-          errors = frontend_screenshot_errors(body, changed, os.environ["GITHUB_REPOSITORY"])
+          specs = changed_evidence_specs(
+              os.environ["BASE_SHA"], os.environ["HEAD_SHA"], Path.cwd()
+          )
+          errors = frontend_screenshot_errors(
+              body, changed, os.environ["GITHUB_REPOSITORY"], specs
+          )
           for error in errors:
               print(f"::error::{error}")
           if errors:
