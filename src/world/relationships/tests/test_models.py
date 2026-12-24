@@ -10,9 +10,7 @@ from world.relationships.factories import (
     RelationshipTierFactory,
     RelationshipTypeFactory,
 )
-from world.relationships.models import (
-    RelationshipType,
-)
+from world.relationships.models import CharacterRelationship, RelationshipType
 
 
 class RelationshipTypeTests(TestCase):
@@ -38,6 +36,10 @@ class CharacterRelationshipDepthTests(TestCase):
         RelationshipTierFactory(tier_number=1, depth_threshold=25)
         RelationshipTierFactory(tier_number=2, depth_threshold=100)
         RelationshipTierFactory(tier_number=3, depth_threshold=500)
+
+    def test_self_relationship_rejected(self):
+        with self.assertRaises(IntegrityError):
+            CharacterRelationship.objects.create(source=self.a, target=self.a)
 
     def test_reverse_row(self):
         self.assertEqual(self.ab.reverse.pk, self.ba.pk)

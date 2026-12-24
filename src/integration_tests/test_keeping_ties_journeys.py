@@ -9,6 +9,7 @@ told and what the rows hold. No consent gate: a tie describes her side only
 from __future__ import annotations
 
 from datetime import timedelta
+from typing import Any
 
 from evennia.utils.create import create_object
 
@@ -37,7 +38,11 @@ from world.relationships.services import (
     get_or_create_side,
     process_weekly_relationship_allocations,
 )
+from world.scenes.constants import ReactionValence
+from world.scenes.models import Interaction, ReactionEmoji
 from world.seeds.social_relationships import VERY_ATTRACTED_CONDITION_NAME
+
+TIES = "/api/relationships/relationships/"
 
 
 class KeepingTies(JourneyCase):
@@ -123,7 +128,23 @@ class KeepingTies(JourneyCase):
         self.assertIn("Lover ended.", self.telnet(self.ysmay, "relationship end Hobb=Lover"))
         self.assertEqual(self.open_labels(), [])
         self.assertIn("Lover (former)", self.telnet(self.ysmay, "relationship"))
-        # An ended label is not hers to end, change or make known any more.
+
+    def web_write(self, verb: str, **body: Any) -> Any:
+        """Ysmay's tie panel posts one change."""
+        return self.api(self.account_of(self.ysmay)).post(f"{TIES}{verb}/", body, format="json")
+
+    def assert_web_refuses(self, message: str, verb: str, **body: Any) -> None:
+        refused = self.web_write(verb, **body)
+        self.assertEqual(refused.status_code, 400, refused.data)
+        self.assertEqual(refused.data, {"success": False, "message": message, "data": {}})
+
+    def test_an_ended_label_is_past_changing(self) -> None:
+        """The typed line no longer finds it. The web still names it by its number."""
+        self.telnet(self.ysmay, "relationship declare Hobb=Lover")
+        self.telnet(self.ysmay, "relationship end Hobb=Lover")
+        ended = RelationshipLabel.objects.get()
+        self.assertTrue(ended.is_former)
+        self.assertEqual(ended.awareness, LabelAwareness.PRIVATE)
         for line in (
             "end Hobb=Lover",
             "shift Hobb=Lover to=Friend",
@@ -133,6 +154,26 @@ class KeepingTies(JourneyCase):
                 "You have not declared Lover toward them.",
                 self.telnet(self.ysmay, f"relationship {line}"),
             )
+
+        before = list(RelationshipLabel.objects.values())
+        gone = "That label has ended."
+        for verb, change in (
+            ("shift", {"new_type_id": self.friend.pk}),
+            ("awareness", {"awareness": "public"}),
+            ("end", {}),
+        ):
+            with self.subTest(verb):
+                self.assert_web_refuses(gone, verb, label_id=ended.pk, **change)
+                self.assertEqual(list(RelationshipLabel.objects.values()), before)
+
+    def test_the_web_answers_a_malformed_change_in_one_line(self) -> None:
+        self.assert_web_refuses(
+            "Provide exactly one of target_persona_id or target_companion_id.",
+            "declare",
+            type_id=self.lover.pk,
+            awareness="public",
+        )
+        self.assertFalse(RelationshipLabel.objects.exists())
 
     def test_the_lines_that_go_nowhere(self) -> None:
         usage = "relationship declare <who>=<type>"
@@ -242,6 +283,33 @@ class KeepingTies(JourneyCase):
         self.assertFalse(
             CharacterRelationship.objects.filter(target=self.ysmay.sheet_data).exists()
         )
+
+    def test_a_pose_she_has_answered_cannot_be_answered_again_on_the_web(self) -> None:
+        """A typed line looks for a pose she has not answered; a reaction names the pose."""
+        emoji = {
+            valence: ReactionEmoji.objects.create(emoji=face, valence=valence).emoji
+            for face, valence in (
+                ("\u2764", ReactionValence.POSITIVE),
+                ("\U0001f620", ReactionValence.NEGATIVE),
+            )
+        }
+        self.telnet(self.ysmay, "scene start")
+        self.telnet(self.hobb, "pose tips his hat.")
+        pose = Interaction.objects.get(persona=self.hobb.sheet_data.primary_persona)
+        self.telnet(self.ysmay, "relationship plus Hobb")
+        for valence, face in emoji.items():
+            with self.subTest(valence):
+                reaction = self.api(self.account_of(self.ysmay)).post(
+                    "/api/interaction-reactions/",
+                    {"interaction": pose.pk, "emoji": face},
+                    format="json",
+                )
+                self.assertEqual(reaction.status_code, 201, reaction.data)
+                self.assertFalse(reaction.data["bump_applied"])
+                self.assertEqual(RelationshipBump.objects.get().valence, 1)
+                side = self.her_side()
+                side.refresh_from_db()
+                self.assertEqual((side.affection, side.conflict), (1, 0))
 
     def test_a_bonded_companion_may_be_named_too(self) -> None:
         ash = CompanionFactory(owner=self.ysmay.sheet_data, name="Ash")
@@ -360,6 +428,15 @@ class KeepingTies(JourneyCase):
         for refused in (first, reply, about_wat):
             self.assertIn("Pick one of your own journal entries about them.", advance(refused))
             self.assertEqual(self.her_side().tier, 1)
+        # The typed line finds only her own entries; the web names any entry by its number.
+        by_wat = JournalEntryFactory(author=CharacterSheetFactory(), about=his)
+        self.assert_web_refuses(
+            "Pick one of your own journal entries about them.",
+            "advance",
+            relationship_id=side.pk,
+            journal_entry_id=by_wat.pk,
+        )
+        self.assertEqual(self.her_side().tier, 1)
         advance(second)
         self.assertEqual(self.her_side().tier, 2)
         points.refresh_from_db()
