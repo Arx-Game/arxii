@@ -1715,9 +1715,13 @@ def residence_trickle_tick() -> ResonanceDailyTickSummary:
     until an anima ritual harvests it (#5308), so a tick changes no balance.
 
     Per-character accruals are wrapped in nested atomic blocks so a single
-    failure doesn't poison the whole tick. Non-residence sheets are skipped.
+    failure doesn't poison the whole tick. Non-residence sheets are skipped, and so is a
+    sheet none of whose personas may live in its residence any more: a deed or an
+    organization's lease can go without the residence being cleared (#5677).
     ``residence_grants_issued`` on the summary counts the accrual rows written.
     """
+    from world.locations.constants import LocationRole  # noqa: PLC0415
+    from world.locations.services import has_standing  # noqa: PLC0415
     from world.magic.constants import TrickleSource  # noqa: PLC0415
     from world.magic.models import TrickleAccrual  # noqa: PLC0415
 
@@ -1734,6 +1738,11 @@ def residence_trickle_tick() -> ResonanceDailyTickSummary:
         matched = get_residence_resonances(sheet)
         rp = sheet.current_residence
         if rp is None or not matched:
+            continue
+        if not any(
+            has_standing(persona, rp.objectdb, at_least=LocationRole.TENANT)
+            for persona in sheet.personas.all()
+        ):
             continue
 
         for resonance in matched:

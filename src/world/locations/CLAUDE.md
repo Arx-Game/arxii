@@ -625,7 +625,7 @@ builder verbs), the web action-dispatch endpoint, and the React `RoomEditorPanel
   personal tenancy is minted first via `grant_tenancy` (`notes` forwarded to it, e.g.
   authoring "may be charged rent") — the only way "one residence per character" stays
   meaningful when access comes from a shared family/org/Academy grant. `end_tenancy`
-  clears `current_residence` when nothing else gives the persona TENANT-or-above
-  standing in that room.
+  clears `current_residence` when nothing else gives any persona of the character
+  TENANT-or-above standing in that room.
 - `LocationTenancy` is the **one** tenancy model — #670 removed the old
   `RoomProfile.tenant_persona` pointer.

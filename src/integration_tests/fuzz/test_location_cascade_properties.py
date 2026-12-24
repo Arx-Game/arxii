@@ -442,27 +442,30 @@ class WhatFadesIsReadAsItIsNow(PlacesCase):
 LADDER = (LocationRole.GUEST, LocationRole.TENANT, LocationRole.TRUSTEE)
 OWNER = len(LADDER)
 
-YSMAY, HOUSE = "ysmay", "the house"
+YSMAY, HOUSE, GUILD = "ysmay", "the house", "the guild"
 #: Everybody whose standing is read, and the holders each of them stands on a row through.
 #: The house's member is a second face of Ysmay's own character. Neither face stands on what
 #: the other one holds, because the household has never been told they are one person.
 HOLDS_THROUGH: dict[str, tuple[str, ...]] = {
     YSMAY: (YSMAY,),
-    "member": (HOUSE,),
+    "member": (HOUSE, GUILD),
     "left the house": (),
     "exiled from the house": (),
-    "stranger": (),
+    "stranger": (GUILD,),
 }
-holders = st.sampled_from([YSMAY, HOUSE])
+holders = st.sampled_from([YSMAY, HOUSE, GUILD])
 
 
 class HoldersCase(PlacesCase):
-    """Ysmay, and a house whose one member is her second face, with a past member and an exile."""
+    """Ysmay, and a house whose one member is her second face, with a past member and an exile.
+
+    Her second face is also in a guild, with somebody who is a stranger to the house.
+    """
 
     @classmethod
     def make_more(cls) -> None:
         ysmay = PersonaFactory()
-        house = OrganizationFactory()
+        house, guild = OrganizationFactory(), OrganizationFactory()
         people = {
             YSMAY: ysmay,
             "member": PersonaFactory(character_sheet=ysmay.character_sheet),
@@ -477,17 +480,19 @@ class HoldersCase(PlacesCase):
             ("exiled from the house", {"left_at": gone, "exiled_at": gone}),
         ):
             OrganizationMembershipFactory(organization=house, persona=people[name], **ended)
+        for name in ("member", "stranger"):
+            OrganizationMembershipFactory(organization=guild, persona=people[name])
         cls.people_pks = {name: persona.pk for name, persona in people.items()}
-        cls.house_pk = house.pk
+        cls.organization_pks = {HOUSE: house.pk, GUILD: guild.pk}
 
     def persona(self, name: str) -> Persona:
         return Persona.objects.get(pk=self.people_pks[name])
 
     def holder(self, name: str, *, kind: str, persona: str, organization: str) -> dict[str, object]:
         """The columns that name ``name`` as a row's holder, under that model's column names."""
-        if name == HOUSE:
-            house = Organization.objects.get(pk=self.house_pk)
-            return {kind: HolderType.ORGANIZATION, persona: None, organization: house}
+        if name in self.organization_pks:
+            held_by = Organization.objects.get(pk=self.organization_pks[name])
+            return {kind: HolderType.ORGANIZATION, persona: None, organization: held_by}
         return {kind: HolderType.PERSONA, persona: self.persona(name), organization: None}
 
     def deed(self, place: str, holder: str, **columns: object) -> LocationOwnership:
@@ -539,6 +544,15 @@ class ARoomAnswersToItsNearestDeedAndEveryGrant(HoldersCase):
     @example(deeds={WARD: HOUSE, BARONY: YSMAY}, ended_deeds=[(CHAMBER, YSMAY)], grants=[])
     # A room in no area has the deed and the grants written on it alone.
     @example(deeds={SHED: HOUSE}, ended_deeds=[], grants=[(SHED, YSMAY, LADDER[0], "never")])
+    # A member of two organizations stands through both, and each other member through one.
+    @example(
+        deeds={},
+        ended_deeds=[],
+        grants=[
+            (CHAMBER, HOUSE, LocationRole.GUEST, "never"),
+            (CHAMBER, GUILD, LocationRole.TENANT, "never"),
+        ],
+    )
     # The highest of several grants, one of them held through the house, one run out.
     @example(
         deeds={},
@@ -669,8 +683,8 @@ class ThePastOfAPlaceStaysOnRecord(HoldersCase):
         for act, place, holder, day in acts:
             when = start + timedelta(days=day)
             where = {key: row for key, row in self.at(place).items() if key != "parent_type"}
-            organization = Organization.objects.get(pk=self.house_pk) if holder == HOUSE else None
-            persona = None if holder == HOUSE else self.persona(holder)
+            organization = Organization.objects.filter(pk=self.organization_pks.get(holder)).first()
+            persona = self.persona(holder) if organization is None else None
             if act == "deed":
                 row = transfer_ownership(
                     **where,

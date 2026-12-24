@@ -1554,8 +1554,9 @@ def grant_tenancy(  # noqa: PLR0913
         notes=notes,
     )
     # Rent a room with no home yet → it becomes your home until you change it (#1514).
-    # A guest key is not a claim to live somewhere (#3902).
-    if kind in _kinds_at_or_above(LocationRole.TENANT):
+    # A guest key is not a claim to live somewhere, and a trustee may never have slept
+    # there (#3902): the trustee chooses the room if it is their home.
+    if kind == LocationRole.TENANT:
         maybe_default_residence(tenant_persona, room_profile)
     return tenancy
 
@@ -1808,7 +1809,8 @@ def end_tenancy(
 def _maybe_clear_residence_on_tenancy_end(tenancy: LocationTenancy) -> None:
     """Clear ``current_residence`` when ``tenancy`` was the last thing that let them live there.
 
-    Another tenancy, a deed or an organization's grant on the room keeps it (#5677).
+    The residence is the character's, so another tenancy, a deed or an organization's grant
+    that any of their personas holds on the room keeps it (#5677).
     """
     persona = tenancy.tenant_persona
     if persona is None or tenancy.room_profile_id is None:
@@ -1819,9 +1821,13 @@ def _maybe_clear_residence_on_tenancy_end(tenancy: LocationTenancy) -> None:
     room = tenancy.room_profile.objectdb
     lives_there_as = _kinds_at_or_above(LocationRole.TENANT)
     # The ended row is skipped by key: a planned end still reads as running today.
-    if is_owner(persona, room) or any(
-        other.pk != tenancy.pk and other.kind in lives_there_as
-        for other in tenancies_for(persona, room)
+    if any(
+        is_owner(face, room)
+        or any(
+            other.pk != tenancy.pk and other.kind in lives_there_as
+            for other in tenancies_for(face, room)
+        )
+        for face in sheet.personas.all()
     ):
         return
     from world.magic.services.gain import set_residence as set_current_residence  # noqa: PLC0415

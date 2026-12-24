@@ -11,6 +11,7 @@ have no verb or button yet, so their dispatch seam is sent here directly
 
 from __future__ import annotations
 
+from django.test import tag
 from evennia.objects.models import ObjectDB
 from evennia.utils.ansi import strip_ansi
 
@@ -51,6 +52,7 @@ from world.locations.constants import (
     LocationRole,
 )
 from world.locations.models import LocationOwnership, LocationTenancy, LocationValueModifier
+from world.locations.services import grant_tenancy
 from world.magic.factories import (
     CharacterResonanceFactory,
     CharacterTechniqueFactory,
@@ -58,7 +60,8 @@ from world.magic.factories import (
     TechniqueCapabilityGrantFactory,
     TechniqueFactory,
 )
-from world.magic.services.gain import get_residence_resonances
+from world.magic.models.trickle import TrickleAccrual
+from world.magic.services.gain import get_residence_resonances, resonance_daily_tick
 from world.mechanics.factories import (
     ApplicationFactory,
     ChallengeApproachFactory,
@@ -72,6 +75,7 @@ from world.projects.models import Project
 from world.scenes.constants import ScenePrivacyMode
 from world.scenes.factories import SceneFactory, SceneGMParticipationFactory
 from world.seeds.checks import seed_check_resolution_tables
+from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
 
 ROOM_USAGE_FIRST_LINE = "room dig <direction>="
 
@@ -761,6 +765,50 @@ class KeepingTheHousehold(HouseCase):
         self.assertEqual(lives(), settled)
         self.assertIn("Tenancy ended.", self.telnet(self.ysmay, "room/evict Hobb"))
         self.assertEqual(lives(), (self.entry.pk, None, set()))
+
+    @tag("regression")
+    def test_a_trustee_lives_there_only_when_he_says_so(self) -> None:
+        """Regression for #5677. "A trustee may hold real authority over a keep they have never
+        slept in" (#3902), so the trusteeship is no home until he calls the hall one."""
+        self.hobb.home = None
+        sheet = self.hobb.sheet_data
+
+        self.assertIn("Hobb is now a trustee here.", self.telnet(self.ysmay, "room/trustee Hobb"))
+        self.assertEqual((self.hobb.db_home_id, sheet.current_residence_id), (None, None))
+
+        self.assertIn("This is home now.", self.telnet(self.hobb, "home/set"))
+        self.assertEqual(
+            (self.hobb.db_home_id, sheet.current_residence_id),
+            (self.entry.pk, self.entry_profile.pk),
+        )
+
+    @tag("regression")
+    def test_a_home_pays_until_the_lease_that_keeps_it_is_gone(self) -> None:
+        """Regression for #5677. Hobb's guild leases the hall as well. When his own tenancy ends
+        he still lives there through the guild, and when the lease goes his days pay nothing."""
+        self.hobb.home = None
+        sheet = self.hobb.sheet_data
+        copperi = ResonanceFactory(name="Copperi")
+        for player in (self.ysmay, self.hobb):
+            CharacterResonanceFactory(character_sheet=player.sheet_data, resonance=copperi)
+        self.telnet(self.ysmay, "room/aura Copperi")
+        guild = OrganizationFactory(name="The Lamplighters")
+        OrganizationMembershipFactory(organization=guild, persona=sheet.primary_persona)
+        lease = grant_tenancy(
+            kind=LocationRole.TENANT, room_profile=self.entry_profile, tenant_organization=guild
+        )
+
+        def days_paid() -> int:
+            resonance_daily_tick()
+            return TrickleAccrual.objects.filter(character_sheet=sheet).count()
+
+        self.telnet(self.ysmay, "room/tenant Hobb")
+        self.assertEqual(days_paid(), 1)
+        self.assertIn("Tenancy ended.", self.telnet(self.ysmay, "room/evict Hobb"))
+        self.assertEqual(days_paid(), 2)
+        told = self.web(self.ysmay, "end_room_tenancy", tenancy_id=lease.pk)
+        self.assertEqual(told.detail.message, "Tenancy ended.")
+        self.assertEqual(days_paid(), 2)
 
 
 class KeepingTheHouseUp(HouseCase):
