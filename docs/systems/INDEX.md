@@ -7895,7 +7895,8 @@ point as a tenth of a level above Normal at the level of the collector's scene (
     Mirrors `CurrencyTransfer`.
 - **Services** (`world.agriculture.services`):
   - `field_production_tick()` — daily cron; accrues `base_production × level ×
-    multiplier` into each active Field's `uncollected_pool`.
+    multiplier` into each active Field's `uncollected_pool`. Its `food_accrued` is what
+    grew in that run, not what waits in the fields (#5710).
   - `collect_field_food(character, field_instance)` — active collection dispatch;
     emits `FOOD_PRE_COLLECT` (cancellable, #2218), zeroes pool, rolls a Food
     Collection check at effective difficulty (base + pool bonus + reactive
