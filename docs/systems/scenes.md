@@ -167,7 +167,8 @@ typed, and threading, muting, comprehension and search keep reading it.
   check reads, since the placeholder can never match typed text. Whisper, mutter
   and the companion emote use the formatter too. Every typed word goes in through
   `as_written` (`src/core/message_text.py`, #5759), so a brace, a dollar sign or a backslash
-  is shown as typed and never read as a marker. Say keeps `$You() $conj(say)`
+  is shown as typed and never read as a marker. In a line the game writes itself, a brace
+  that names no key of its `mapping` stays as text (`fill_template`). Say keeps `$You() $conj(say)`
   (the speaker's second-person echo, #2993 M2).
 - **Readers:** `ActorLine` (`frontend/src/scenes/components/ActorLine.tsx`) renders
   `line ?? content` as the body in `PoseUnit` and `ExplorationReader`, setting the

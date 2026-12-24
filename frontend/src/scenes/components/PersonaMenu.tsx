@@ -366,7 +366,7 @@ export function PersonaMenu({
     }) =>
       createActionRequest(sceneId ?? '', {
         ...params,
-        initiator_persona: initiatorPersonaId,
+        initiator_persona: initiatorPersonaId ?? undefined,
       }),
     onError: (error: Error) => toast.error(error.message),
     onSuccess: (data) => {

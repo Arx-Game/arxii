@@ -98,6 +98,7 @@ let mockRoomCharacters: Array<{
   dbref?: string;
   place_id?: number | null;
   persona_id?: number | null;
+  in_scene?: boolean;
 }> = [{ name: 'Bob', thumbnail_url: null, persona_id: 501 }];
 // The room's live scene as the store holds it (#3867); tests set `viewer_entered`.
 let mockScene: { id: number; viewer_entered: boolean } | null = null;
@@ -699,6 +700,32 @@ describe('CommandInput', () => {
       target_persona_id: 62,
       client_request_id: expect.any(String),
     });
+  });
+
+  // Regression for #5759: the room list describes the mask, so its name was found nowhere here.
+  it('poses to the face the mode names when that person wears a mask', () => {
+    const anonymous = 'a man wearing a stag mask';
+    mockRoomCharacters = [
+      { name: anonymous, thumbnail_url: null, persona_id: 61 },
+      { name: anonymous, thumbnail_url: null, persona_id: 62, in_scene: false },
+    ];
+    const answerTo = (targetPersonaId: number): ComposerMode => ({
+      command: 'pose',
+      targets: ['Stag Mask'],
+      targetPersonaId,
+      label: 'Pose \u2192 Stag Mask',
+    });
+    const { rerender } = render(<CommandInput character="Alice" composerMode={answerTo(61)} />);
+    const textarea = screen.getByRole('textbox');
+    fireEvent.change(textarea, { target: { value: 'bows' } });
+    fireEvent.keyDown(textarea, { key: 'Enter' });
+    expectScenelessPose('bows', { target_names: ['Stag Mask'] });
+
+    // The other one in the same mask has not joined the scene, and somebody else left the room.
+    rerender(<CommandInput character="Alice" composerMode={answerTo(62)} />);
+    expect(screen.getByText('Stag Mask has not joined the scene yet.')).toBeInTheDocument();
+    rerender(<CommandInput character="Alice" composerMode={answerTo(63)} />);
+    expect(screen.getByText(/^Stag Mask is across the room/)).toBeInTheDocument();
   });
 
   it('sends the picked targets by name with a pose', () => {

@@ -57,7 +57,7 @@ function whisperToNyx(connection: Connection, sceneId: number | null): void {
 /**
  * Review evidence for #5759: Tehom whispered to Nyx in a room with no scene and Nyx has not
  * answered. The row on the left and the composer both name Nyx, and what Tehom sends next goes
- * to her. `player-words.spec.ts` shows the same in a scene, against a live server.
+ * to her.
  */
 test('an unanswered whisper names the person it was sent to', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -135,4 +135,36 @@ test('a whisper from behind a mask is answered to the one who wrote it', async (
   await expect
     .poll(() => executeActionFrames(connection, 'whisper'))
     .toEqual([expect.objectContaining({ text: 'See whom?', target_persona_id: WRITER })]);
+});
+
+/** A pose addressed to Tehom from behind a mask is answered: the box does not refuse the mask. */
+test('a pose from behind a mask is answered to the one who wrote it', async ({
+  page,
+}, testInfo) => {
+  const WRITER = 62;
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mockRestRoutes(page);
+  const [connection] = await reachReadySession(page, {
+    scene: false,
+    characters: [{ ...NYX, persona_id: WRITER, name: 'a man wearing a stag mask' }],
+  });
+  pushLine(connection, {
+    id: 905,
+    persona: { id: WRITER, name: 'Stag Mask', thumbnail_url: '' },
+    content: 'bows to Tehom.',
+    line: 'Stag Mask bows to Tehom.',
+    mode: 'pose',
+    scene_id: null,
+    target_persona_ids: [CHARACTER.active_persona_id],
+  });
+
+  await page.getByTestId('rail-row').filter({ hasText: 'Stag Mask' }).click();
+  await page.locator('.play-composer-safe textarea').fill('bows back.');
+  await page.screenshot({ path: testInfo.outputPath('masked-pose.png') });
+  await expect(page.getByTestId('tag-refusal')).toHaveCount(0);
+  await page.locator('.play-composer-safe textarea').press('Enter');
+
+  await expect
+    .poll(() => executeActionFrames(connection, 'pose'))
+    .toEqual([expect.objectContaining({ text: 'bows back.', target_names: ['Stag Mask'] })]);
 });

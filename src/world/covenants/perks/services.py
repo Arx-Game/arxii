@@ -110,7 +110,6 @@ from django.core.exceptions import ObjectDoesNotExist
 from django.db.models import Prefetch, Q
 from django.utils import timezone
 
-from core.message_text import as_written
 from world.covenants.perks.constants import PerkBeneficiary
 from world.covenants.perks.context import SituationContext, SituationParams
 from world.covenants.perks.evaluators import SITUATION_ALLY_FINDERS, SITUATION_EVALUATORS
@@ -1255,7 +1254,7 @@ def announce_fired_perks(
         # directly to `location` via Evennia's own room-broadcast primitive
         # rather than `message_location` (which would resolve the broadcast
         # room from an unrelated caller's own location — see docstring).
-        location.msg_contents(as_written(text))
+        location.msg_contents(text)
 
 
 def record_ground_preparation_from_cast(
