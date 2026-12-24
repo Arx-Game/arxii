@@ -120,6 +120,8 @@ for (const [device, viewport] of [
       await page.getByRole('alertdialog').getByRole('button', { name: 'Withdraw' }).click();
       await expect(page.getByPlaceholder(/Why do you want/)).toBeVisible();
       await expect(page.getByText(/Application pending/)).toHaveCount(0);
+      await expect(page.getByRole('alertdialog')).toHaveCount(0);
+      await shoot(page, testInfo, `5-withdrawn-${device}.png`);
     });
   });
 }
