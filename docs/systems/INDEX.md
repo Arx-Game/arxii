@@ -6539,6 +6539,12 @@ state is node position + snapshots + already-applied consequences, never a scrat
   non-staff GM's `required_mission` write is rejected (`{"required_mission": "..."}`, 400)
   unless the template is in that same scope - see `docs/systems/stakes.md`'s API table for the
   sibling GM readiness endpoint this task also added.
+- **What a resolution tells the player (#5746):** the STORY line is the fired candidate's
+  `outcome_text`, else the taken route's (with no roll, the option's null-tier route), else a
+  generated placeholder. A resolution the player's tab did not ask for (external act, fight,
+  group decision) tags that frame `missions_changed`, and the web client re-reads journal,
+  beats and opportunities (`refreshMissionRuns`, `frontend/src/missions/queries.ts`); the
+  journal query also re-reads each time it mounts.
 - **Presence pause (#1899, #5373):** `world.missions.services.play.settle_mission_pause(sheet,
   leaving_session=)` is the one rule for a pause that follows who is present. A run is
   `is_paused` while any participant is away and resumes once every participant is here. A

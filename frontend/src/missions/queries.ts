@@ -139,6 +139,25 @@ export const missionKeys = {
 
 const FIVE_MINUTES = 5 * 60 * 1000;
 
+/**
+ * A mission moved on without this tab asking: an act done on another screen, a fight, a party
+ * decision (the server tags that text frame `missions_changed`). A first fetch still in flight
+ * is cancelled first, because invalidating alone would join it and keep its older answer.
+ */
+export function refreshMissionRuns(queryClient: QueryClient): void {
+  for (const queryKey of [
+    missionKeys.journal(),
+    [...missionKeys.all, 'beat'],
+    [...missionKeys.all, 'group-beat'],
+    missionKeys.opportunities(),
+  ]) {
+    queryClient
+      .cancelQueries({ queryKey })
+      .then(() => queryClient.invalidateQueries({ queryKey }))
+      .catch(() => {});
+  }
+}
+
 export function useMissionTemplates(
   filters: MissionTemplateFilters & { page?: number; page_size?: number } = {}
 ): UseQueryResult<PaginatedResponse<MissionTemplate>> {
@@ -475,6 +494,8 @@ export function useJournal(): UseQueryResult<PaginatedResponse<JournalEntry>> {
   return useQuery({
     queryKey: missionKeys.journalFor(entryId),
     queryFn: () => listJournal(),
+    // Acts anywhere in the game move missions on, so opening the journal or tray reads again.
+    refetchOnMount: 'always',
   });
 }
 

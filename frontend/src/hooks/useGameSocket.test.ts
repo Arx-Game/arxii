@@ -45,6 +45,7 @@ vi.mock('@/queryClient', () => ({
   queryClient: {
     cancelQueries: vi.fn(() => Promise.resolve()),
     invalidateQueries: vi.fn(() => Promise.resolve()),
+    cancelQueries: vi.fn(() => Promise.resolve()),
   },
 }));
 
@@ -889,6 +890,26 @@ describe('useGameSocket text frames become feed notes (#3856)', () => {
     });
     // The line is still an ordinary note in the feed.
     expect(noteDispatches()[0]).toMatchObject({ note: { content: 'You earned 5 Domination.' } });
+  });
+
+  // Regression for #5746. An act done elsewhere moved a mission the journal never re-read.
+  it('re-reads the missions when a line says one moved on', async () => {
+    (queryClient.invalidateQueries as ReturnType<typeof vi.fn>).mockClear();
+
+    await deliver([
+      'text',
+      ['The teacher nods.'],
+      { type: 'narrative', category: 'story', missions_changed: true },
+    ]);
+
+    await vi.waitFor(() =>
+      expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
+        queryKey: ['missions', 'journal'],
+      })
+    );
+    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ['missions', 'beat'],
+    });
   });
 
   it('refreshes nothing for an ordinary narrative line', async () => {

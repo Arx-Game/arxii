@@ -205,6 +205,16 @@ class SatisfyExternalActTests(TestCase):
 
         self.assertEqual(sender.call_args.kwargs["body"], "PLACEHOLDER the teacher nods.")
 
+    @tag("regression")
+    def test_actor_line_tells_the_web_client_a_mission_moved(self) -> None:
+        """Regression for #5746. The journal did not re-read until the page was reloaded."""
+        self._make_waiting_instance(required_act=ExternalAct.TECHNIQUE_CAST)
+
+        with patch("world.missions.services.external_acts.send_narrative_message") as sender:
+            satisfy_external_act(self.character_sheet, ExternalAct.TECHNIQUE_CAST)
+
+        self.assertEqual(sender.call_args.kwargs.get("frame_tags"), {"missions_changed": True})
+
     def test_wrong_act_is_a_noop(self) -> None:
         instance, _option = self._make_waiting_instance(required_act=ExternalAct.TECHNIQUE_CAST)
 
