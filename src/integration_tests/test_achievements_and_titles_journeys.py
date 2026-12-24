@@ -39,7 +39,7 @@ class EarningAnAchievement(JourneyCase):
         self.bouts = StatDefinitionFactory(key="bouts.won", name="Bouts Won")
         # Made as staff make one, saying nothing of it being hidden: it is unless they say not.
         self.tenth = Achievement.objects.create(
-            name="Ten Bouts", slug="ten-bouts", description="Win ten bouts."
+            name="Ten Bouts", slug="ten-bouts", description="Outlast everyone who comes."
         )
         AchievementStatRequirementFactory(achievement=self.tenth, stat=self.bouts, threshold=10)
         AchievementRewardFactory(
@@ -71,24 +71,27 @@ class EarningAnAchievement(JourneyCase):
         self.assertEqual(response.status_code, 200, response.content)
         return [(row["title"], row["reward_key"]) for row in response.json()]
 
+    def win_together(self, amount: int) -> None:
+        pair = [self.ysmay.sheet_data, self.hobb.sheet_data]
+        increment_stat_for_group(pair, self.bouts, amount=amount)
+
     def test_a_hidden_achievement_appears_when_her_character_earns_it(self) -> None:
         self.assertEqual(self.listed(self.ysmay), ["Well Known"])
-        self.assertIn("You have earned no titles.", self.telnet(self.ysmay, "sheet/titles"))
-        self.assertEqual(self.titles_of(self.ysmay), [])
-
-        pair = [self.ysmay.sheet_data, self.hobb.sheet_data]
-        increment_stat_for_group(pair, self.bouts, amount=9)
+        self.win_together(9)
         self.assertEqual(self.listed(self.ysmay), ["Well Known"])
-        increment_stat_for_group(pair, self.bouts, amount=1)
+        self.win_together(1)
 
         self.assertEqual(self.listed(self.ysmay), ["Ten Bouts", "Well Known"])
         self.assertEqual(self.listed(self.ysmay, search="Bouts"), ["Ten Bouts"])
         self.assertEqual(self.listed(self.odo), ["Well Known"])
-        detail = self.api(self.account_of(self.ysmay)).get(f"{ACHIEVEMENTS}{self.tenth.pk}/")
+        detail = self.api(self.account_of(self.ysmay)).get(f"{ACHIEVEMENTS}{self.tenth.pk}/").json()
+        self.assertEqual(detail["name"], "Ten Bouts")
         self.assertEqual(
-            [reward["reward_name"] for reward in detail.json()["rewards"]],
-            ["Champion of the Yard"],
+            [reward["reward_name"] for reward in detail["rewards"]], ["Champion of the Yard"]
         )
+
+    def test_a_discovery_made_together_reads_as_shared_for_both(self) -> None:
+        self.win_together(10)
 
         # Both found it first, and it reads as shared whichever of them is looked up.
         for finder in (self.ysmay, self.hobb):
@@ -105,6 +108,12 @@ class EarningAnAchievement(JourneyCase):
         # With no character named, the list holds everyone's.
         everyone = self.api(self.account_of(self.odo)).get(EARNED).json()["results"]
         self.assertEqual(len(everyone), 3)
+
+    def test_an_achievements_title_reads_the_same_on_telnet_and_on_the_web(self) -> None:
+        self.assertIn("You have earned no titles.", self.telnet(self.ysmay, "sheet/titles"))
+        self.assertEqual(self.titles_of(self.ysmay), [])
+
+        self.win_together(10)
 
         self.assertIn("Champion of the Yard", self.telnet(self.ysmay, "sheet/titles"))
         self.assertEqual(self.titles_of(self.ysmay), [("Champion of the Yard", "title.ten")])
