@@ -355,6 +355,41 @@ class PlayingAtTheTable(JourneyCase):
         self.assertEqual((left.status_code, left.data["state"]), (200, GameSessionState.RESOLVED))
         self.assertEqual([balance_of(who) for who in (self.ysmay, self.hobb)], [100, 100])
 
+    @tag("regression")
+    def test_a_tie_starts_a_new_hand_for_the_whole_table(self) -> None:
+        """Regression for #5700. Hobb tied and has not rolled again, so his ante comes back."""
+        maud = self.make_player("Maud", room=self.tavern)
+        fund(maud, 100)
+        self.telnet(maud, "places join The Rowdy Table")
+        self.telnet(self.ysmay, f"wager open {DICE_GAME_NAME}=10")
+        self.telnet(self.hobb, "wager join")
+        self.telnet(maud, "wager join")
+        rolls = iter([4, 4, 2, 3, 6])
+        with patch(
+            "world.tavern_games.services._TABLE_RNG.randint", side_effect=lambda *_a: next(rolls)
+        ):
+            self.assertIn("You roll a 4!", self.telnet(self.ysmay, "wager roll"))
+            self.assertIn("You roll a 4!", self.telnet(self.hobb, "wager roll"))
+            self.telnet(maud, "wager roll")
+            self.assertShownRow(self.hobb, f"rolls the dice for {DICE_GAME_NAME}: 2!")
+            self.assertShownRow(self.hobb, "The dice tie at 4. The table rolls again.")
+            table = strip_ansi(self.telnet(self.hobb, "wager"))
+            for name in ("Ysmay", "Hobb", "Maud"):
+                self.assertIn(f"{name}: waiting", table)
+            self.assertEqual(
+                [balance_of(who) for who in (self.ysmay, self.hobb, maud)], [90, 90, 90]
+            )
+
+            self.assertIn("You roll a 3!", self.telnet(self.ysmay, "wager roll"))
+            self.assertIn(
+                "You leave the table and take back your ante.",
+                self.telnet(self.hobb, "wager leave"),
+            )
+            self.assertEqual(balance_of(self.hobb), 100)
+            self.assertIn("You roll a 6!", self.telnet(maud, "wager roll"))
+        self.assertShownRow(self.ysmay, f"Maud wins the pot of 20 coppers at {DICE_GAME_NAME}!")
+        self.assertEqual([balance_of(who) for who in (self.ysmay, self.hobb, maud)], [90, 100, 110])
+
     def test_an_empty_purse_and_the_wrong_room(self) -> None:
         maud = self.make_player("Maud", room=self.tavern)
         self.assertIn(
