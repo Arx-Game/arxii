@@ -417,6 +417,8 @@ def broadcast_scene_message(scene: Scene, action: ActionType) -> None:
         scene: Scene to announce.
         action: Event type for the scene.
     """
+    from world.gm.prompt_services import account_can_gm_scene  # noqa: PLC0415
+
     location = scene.room
     if location is None:
         return
@@ -439,6 +441,7 @@ def broadcast_scene_message(scene: Scene, action: ActionType) -> None:
                 "name": scene.name,
                 "description": scene.description,
                 "is_owner": is_owner,
+                "viewer_can_gm": account_can_gm_scene(account, scene),
             },
         }
         account.msg(scene=((), payload))

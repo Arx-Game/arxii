@@ -638,6 +638,57 @@ def _record_pose_submission(  # noqa: PLR0913
     return None
 
 
+def _record_emit_submission(
+    actor: ObjectDB,
+    *,
+    text: str,
+    kwargs: dict[str, Any],
+    reply_to: ReplyTarget | None,
+    linker: _PromptLinker | None,
+) -> ActionResult | None:
+    """Record an emit sent with a request id; the room hears it on first acceptance only (#5778).
+
+    The web composer sends an emit this way when it answers a line. The row is written before
+    the room hears anything, so an answer that is refused is heard by nobody.
+    """
+    from world.scenes.interaction_services import (  # noqa: PLC0415
+        idempotent_record_interaction,
+        resolve_characters_by_name,
+    )
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    targets: list[ObjectDB] = list(kwargs.get("targets", []))
+    names = kwargs.get("target_names")
+    if names and actor.location is not None:
+        targets.extend(resolve_characters_by_name(names, actor.location, viewer=actor))
+    place, place_error = _resolve_pose_place(actor, kwargs.get("place"))
+    if place_error is not None:
+        return place_error
+    result = idempotent_record_interaction(
+        persona=active_persona_for_sheet(actor.character_sheet),
+        client_request_id=kwargs["client_request_id"],
+        comparison_fields={"content": text},
+        character=actor,
+        content=text,
+        mode=InteractionMode.EMIT,
+        target_personas=_characters_to_active_personas(targets) if targets else None,
+        place=place,
+        reply_to=reply_to,
+        on_created=linker,
+    )
+    if result.conflict:
+        return ActionResult(
+            success=False, message="This request id was already used for different text."
+        )
+    if not result.replayed:
+        message_location(
+            SceneDataManager().initialize_state_for_object(actor),
+            as_written(text),
+            echo_of=InteractionMode.EMIT if place is None else None,
+        )
+    return None
+
+
 def _deliver_mutter(
     actor: ObjectDB, receivers: list[ObjectDB], *, text: str, fragment: str, sdm: SceneDataManager
 ) -> None:
@@ -1339,6 +1390,14 @@ class EmitAction(Action):
         place = kwargs.get("place")
         if not text:
             return ActionResult(success=False, message="Emit what?")
+        if kwargs.get("client_request_id") is not None:
+            sent = _prompt_linker(prompt)
+            failure = _record_emit_submission(
+                actor, text=text, kwargs=kwargs, reply_to=reply_to, linker=sent
+            )
+            if failure is not None:
+                return failure
+            return sent.result() if sent is not None else ActionResult(success=True)
 
         sdm = context.scene_data if context else SceneDataManager()
         caller_state = sdm.initialize_state_for_object(actor)

@@ -40,6 +40,13 @@ simplified to match (no ratified pre-emptive refusal remains on the composer sid
 one case it used to catch is now allowed, and the still-refused reverse direction has no
 ratified copy to show in advance either, same as every other holder mismatch).
 
+**Correction (#5778, 2026-12-24):** an answer to table talk is now compared by who could
+read each line, writer included. Receivers leave out the writer, so comparing receivers alone
+refused every answer from one person at a table to another. Somebody may have left the table
+since; nobody new may hear the answer. The full words of a mutter have a whisper's holder, so
+only their party can answer them. On the web, a private line is grouped by its audience and not
+by its thread (`getThreadKey`), because the composer takes its audience from that group.
+
 **Decision 2: Targeting and grouping are separate concerns.** `target_persona_ids` drives
 two things and only two: the per-viewer involvement mark
 (`interaction_services._send_involvement_mark`, gated on `target_character_ids`) and

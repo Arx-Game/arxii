@@ -23,6 +23,8 @@ export interface DraftKey {
 export interface DraftMode {
   command: string;
   targets: string[];
+  /** The table a table-talk send was written to (#5778), so a retry goes to the same one. */
+  placeId?: number;
 }
 
 export interface Draft {

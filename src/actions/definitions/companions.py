@@ -658,6 +658,7 @@ class CompanionEmoteAction(Action):
             record_interaction,
         )
         from world.scenes.line_rendering import render_line  # noqa: PLC0415
+        from world.scenes.thread_services import coerce_reply_target  # noqa: PLC0415
 
         text = kwargs.get("text", "")
         if not text:
@@ -671,6 +672,8 @@ class CompanionEmoteAction(Action):
         if failure is not None:
             return failure
 
+        # A malformed reference raises, and ``run`` answers it with the shared refusal (#5778).
+        reply_to = coerce_reply_target(kwargs.get("reply_to"))
         sdm = context.scene_data if context else SceneDataManager()
         caller_state = sdm.initialize_state_for_object(actor)
 
@@ -700,6 +703,7 @@ class CompanionEmoteAction(Action):
                 content=text,
                 mode=InteractionMode.POSE,
                 attributed_companion=companion,
+                reply_to=reply_to,
             )
             if result.conflict:
                 return ActionResult(
@@ -720,6 +724,7 @@ class CompanionEmoteAction(Action):
                 content=text,
                 mode=InteractionMode.POSE,
                 attributed_companion=companion,
+                reply_to=reply_to,
             )
 
         return ActionResult(success=True)

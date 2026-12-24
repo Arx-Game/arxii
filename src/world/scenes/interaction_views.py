@@ -498,6 +498,21 @@ def _checked_pose_mood(
         return None, _bad_request(refusal.user_message)
 
 
+def _spent_voice_refusal(persona: Persona, data: Mapping[str, Any]) -> Response | None:
+    """The refusal the ``pose`` action gives a character who may not pose now (#5778).
+
+    A scene pose does not go through the action, so it asks the action's own check: a dead
+    character poses only while one of the ghost windows is open. A retry of a pose that already
+    landed is the replay it is.
+    """
+    from actions.definitions.communication import PoseAction  # noqa: PLC0415
+
+    if pose_already_submitted(persona, data["client_request_id"]):
+        return None
+    availability = PoseAction().check_availability(persona.character_sheet.character)
+    return None if availability.available else _bad_request("; ".join(availability.reasons))
+
+
 def _bad_request(detail: str) -> Response:
     return Response({"detail": detail}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -880,7 +895,7 @@ class InteractionViewSet(
         reflection, sineating, reach, mark, refusal = _checked_pose_deeds(persona, data)
         mood, mood_refusal = _checked_pose_mood(persona, data)
         pose_tag, tag_refusal = _pose_tag_or_refusal(persona, data)
-        refusal = refusal or mood_refusal or tag_refusal
+        refusal = _spent_voice_refusal(persona, data) or refusal or mood_refusal or tag_refusal
         if refusal is not None:
             return refusal
 

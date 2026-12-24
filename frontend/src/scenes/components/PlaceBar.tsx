@@ -45,10 +45,14 @@ export function PlaceBar({
     queryFn: () => fetchPlaces(sceneId),
   });
 
+  /** The page reads the seat from the list of places, so a change of seat reads it again (#5778). */
+  const refreshSeat = () => queryClient.invalidateQueries({ queryKey: ['scene-places', sceneId] });
+
   const join = useMutation({
     mutationFn: (placeId: number) => joinPlace(sceneId, placeId),
     onSuccess: (_data, placeId) => {
       if (!controlled) setLocalPlaceId(placeId);
+      refreshSeat();
       queryClient.invalidateQueries({
         queryKey: sceneFeedSceneKey(sceneId),
       });
@@ -59,6 +63,7 @@ export function PlaceBar({
     mutationFn: (placeId: number) => leavePlace(sceneId, placeId),
     onSuccess: () => {
       if (!controlled) setLocalPlaceId(null);
+      refreshSeat();
       queryClient.invalidateQueries({
         queryKey: sceneFeedSceneKey(sceneId),
       });

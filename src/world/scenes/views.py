@@ -166,7 +166,8 @@ class SceneViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         if actor.location is None:
             raise serializers.ValidationError({"detail": NOT_IN_ROOM_MESSAGE})
 
-        result = StartSceneAction().run(actor=actor)
+        # The name the page sent (#5778); a room whose scene already runs keeps that scene's.
+        result = StartSceneAction().run(actor=actor, name=serializer.validated_data.get("name"))
         if not result.success:
             raise serializers.ValidationError({"detail": result.message})
 

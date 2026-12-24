@@ -409,3 +409,27 @@ describe('countUnread for the lines of a temporary scene', () => {
     expect(countUnread([stored], 'room', { room: second.id }, 99, 0)).toBe(1);
   });
 });
+
+describe('a private line keeps the conversation of the people who heard it (#5778)', () => {
+  const answer = { thread_id: 'nested-thread', root_thread_id: 'root-thread' };
+
+  it('a whisper that is stored as an answer stays in the whisper', () => {
+    const whisper = makeInteraction({ mode: 'whisper', receiver_persona_ids: [2] });
+    expect(getThreadKey({ ...whisper, ...answer })).toBe(getThreadKey(whisper));
+    expect(getThreadKey({ ...whisper, ...answer })).toBe('whisper:2,10');
+  });
+
+  it('table talk that is stored as an answer stays at its table', () => {
+    expect(getThreadKey(makeInteraction({ place: 42, ...answer }))).toBe('place:42');
+  });
+
+  it('the full words of a mutter are kept with a whisper, and what the room heard is not', () => {
+    const full = makeInteraction({
+      mode: 'mutter',
+      receiver_persona_ids: [2],
+      target_persona_ids: [2],
+    });
+    expect(getThreadKey(full)).toBe('whisper:2,10');
+    expect(getThreadKey(makeInteraction({ mode: 'mutter' }))).toBe('room');
+  });
+});

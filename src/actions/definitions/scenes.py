@@ -255,6 +255,8 @@ class GrantSceneGMAction(Action):
             account=target_account,
             defaults={"is_gm": True},
         )
+        # The new GM's room panel shows what a GM may do as soon as they are one (#5778).
+        room._broadcast_room_state()  # noqa: SLF001
         return ActionResult(
             success=True,
             message=f"{target_sheet.character.get_display_name(actor)} is now a GM of this scene.",

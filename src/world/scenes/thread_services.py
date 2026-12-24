@@ -157,9 +157,22 @@ def _account_party(interaction: Interaction) -> tuple[int, ...]:
     return tuple(sorted((interaction.writer_account_id, *receiver_account_ids)))
 
 
+def _is_private_party(interaction: Interaction) -> bool:
+    """Whether only the people an interaction names could read it: a whisper, or the full words
+    of a mutter. The fragment of a mutter that the room heard names nobody (#5778)."""
+    if interaction.mode == InteractionMode.WHISPER:
+        return True
+    return (
+        interaction.mode == InteractionMode.MUTTER
+        and InteractionReceiver.objects.filter(
+            interaction_id=interaction.pk, timestamp=interaction.timestamp
+        ).exists()
+    )
+
+
 def holder_signature(interaction: Interaction) -> HolderSignature:
     """Return the holder identity that can safely contain an interaction."""
-    if interaction.mode == InteractionMode.WHISPER:
+    if _is_private_party(interaction):
         party = _account_party(interaction)
         return HolderSignature(
             kind=InteractionThread.HolderKind.WHISPER, party_key=",".join(map(str, party))
@@ -187,18 +200,6 @@ def holder_signature(interaction: Interaction) -> HolderSignature:
         )
 
     raise _unavailable()
-
-
-def _receiver_accounts(interaction: Interaction) -> tuple[int, ...]:
-    """Return the pinned receiver-account set for audience-preserving replies."""
-    rows = InteractionReceiver.objects.filter(
-        interaction_id=interaction.pk,
-        timestamp=interaction.timestamp,
-    )
-    account_ids = tuple(sorted(rows.values_list("account_id", flat=True)))
-    if any(account_id is None for account_id in account_ids):
-        raise _unavailable()
-    return account_ids
 
 
 def _same_holder(thread: InteractionThread, signature: HolderSignature) -> bool:
@@ -433,12 +434,12 @@ def assign_interaction_thread(
     ):
         raise _unavailable()
 
-    if target.place_id is not None and _receiver_accounts(target) != _receiver_accounts(
-        interaction
-    ):
-        raise _unavailable()
-    if target.mode == InteractionMode.WHISPER and _account_party(target) != _account_party(
-        interaction
+    # Table talk is answered among the people who could read it (#5778). A row's receivers leave
+    # out its writer, so the two rows are compared with their writers in. Somebody may have left
+    # the table since; nobody may have joined it. A whisper or a mutter needs no check here: its
+    # party is its holder, which matched above.
+    if target.place_id is not None and not set(_account_party(interaction)) <= set(
+        _account_party(target)
     ):
         raise _unavailable()
 

@@ -3468,3 +3468,193 @@ describe('the Context of a pose (#5381)', () => {
     expect(fetchMyQuirksMock).not.toHaveBeenCalled();
   });
 });
+
+describe('an answer is sent with the line it answers, in every mode (#5778)', () => {
+  const REPLY_TO = { id: 5, timestamp: '2026-01-01T00:00:05Z' };
+  const onCancelReply = vi.fn();
+  const whisper: ComposerMode = {
+    command: 'whisper',
+    targets: ['Bob'],
+    label: 'Whisper \u2192 Bob',
+    locked: true,
+  };
+  const table: ComposerMode = {
+    command: 'tt',
+    targets: [],
+    label: 'TT \u2192 The Hearth',
+    locked: true,
+    placeId: 7,
+  };
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    queryClient.clear();
+    for (const mock of [
+      sendMock,
+      executeActionMock,
+      submitPoseMock,
+      toastErrorMock,
+      companionEmoteMock,
+      onCancelReply,
+    ]) {
+      mock.mockClear();
+    }
+    companionEmoteMock.mockImplementation(() => Promise.resolve());
+    mockUseMyCompanions.mockReturnValue({ data: [] });
+    mockRoomCharacters = [{ name: 'Bob', thumbnail_url: null, dbref: '#501' }];
+  });
+
+  function write(text: string): HTMLTextAreaElement {
+    const box = screen.getByRole<HTMLTextAreaElement>('textbox');
+    fireEvent.change(box, { target: { value: text } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    return box;
+  }
+
+  function answerIn(
+    mode: ComposerMode,
+    line: Interaction | null = makeReplyTarget({ mode: 'pose' })
+  ) {
+    return render(
+      <CommandInput
+        character="Alice"
+        composerMode={mode}
+        isAtPlace
+        currentPlaceId={7}
+        replyTarget={line}
+        onCancelReply={onCancelReply}
+      />
+    );
+  }
+
+  const answerWith = (success: boolean, message: string | null = null) =>
+    act(() => {
+      emitActionResult({
+        success,
+        message,
+        data: null,
+        client_request_id: lastDispatchedRequestId(),
+      });
+    });
+
+  it.each([
+    ['say', 'say', { command: 'say', targets: [], label: 'Say' }],
+    ['whisper', 'whisper', whisper],
+    ['table talk', 'pose', table],
+    ['pose with no scene', 'pose', { command: 'pose', targets: [], label: 'Pose' }],
+    ['emit', 'emit', { command: 'emit', targets: [], label: 'Emit' }],
+  ] as [string, string, ComposerMode][])(
+    'a %s carries it, and the banner goes only when the line is taken',
+    (_name, key, mode) => {
+      answerIn(mode);
+      const box = write('Which stone.');
+      expect(executeActionMock).toHaveBeenCalledTimes(1);
+      expect(executeActionMock).toHaveBeenCalledWith(
+        'Alice',
+        key,
+        expect.objectContaining({ text: 'Which stone.', reply_to: REPLY_TO })
+      );
+      expect(sendMock).not.toHaveBeenCalled();
+      expect(onCancelReply).not.toHaveBeenCalled();
+
+      answerWith(true);
+      expect(onCancelReply).toHaveBeenCalledTimes(1);
+      expect(box.value).toBe('');
+    }
+  );
+
+  it('a refused answer keeps the banner and the text', () => {
+    answerIn(whisper);
+    const box = write('Which stone.');
+    answerWith(false, 'Cannot reply to that interaction.');
+    expect(onCancelReply).not.toHaveBeenCalled();
+    expect(screen.getByTestId('reply-context')).toBeInTheDocument();
+    expect(box.value).toBe('Which stone.');
+  });
+
+  it('a line picked while the last answer is on its way keeps its banner', () => {
+    const { rerender } = answerIn(whisper);
+    write('Which stone.');
+    rerender(
+      <CommandInput
+        character="Alice"
+        composerMode={whisper}
+        replyTarget={makeReplyTarget({ id: 6, mode: 'pose' })}
+        onCancelReply={onCancelReply}
+      />
+    );
+    answerWith(true);
+    expect(onCancelReply).not.toHaveBeenCalled();
+  });
+
+  it('a companion carries it too, and never speaks into a whisper', async () => {
+    mockUseMyCompanions.mockReturnValue({
+      data: [
+        {
+          id: 42,
+          name: 'Fenwick',
+          archetype: { id: 1, name: 'Fox' } as CompanionSummary['archetype'],
+          bonded_at: '2026-01-01T00:00:00Z',
+          released_at: null,
+          objectdb_id: null,
+          is_present: true,
+        },
+      ],
+    });
+    const { rerender } = answerIn({ command: 'pose', targets: [], label: 'Pose' });
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId('companion-selector-trigger'));
+    await user.click(screen.getByText('Fenwick'));
+    write('takes the bone.');
+    expect(companionEmoteMock).toHaveBeenCalledWith(42, 'takes the bone.', expect.any(String), {
+      reply_to: REPLY_TO,
+    });
+    await waitFor(() => expect(onCancelReply).toHaveBeenCalledTimes(1));
+
+    companionEmoteMock.mockClear();
+    rerender(<CommandInput character="Alice" composerMode={whisper} />);
+    const box = write('growls at the door.');
+    expect(companionEmoteMock).not.toHaveBeenCalled();
+    expect(executeActionMock).not.toHaveBeenCalled();
+    expect(toastErrorMock).toHaveBeenCalledTimes(1);
+    expect(box.value).toBe('growls at the door.');
+  });
+
+  it('a line of a temporary scene is answered without a link', () => {
+    answerIn(whisper, makeReplyTarget({ id: -1_800_000_000_000_001, mode: 'whisper' }));
+    write('Which stone.');
+    const sent = executeActionMock.mock.calls[0][2] as Record<string, unknown>;
+    expect(sent).not.toHaveProperty('reply_to');
+    answerWith(true);
+    expect(onCancelReply).toHaveBeenCalledTimes(1);
+  });
+
+  it('says why a whisper to nobody here does not go out', () => {
+    answerIn({ ...whisper, targets: [] }, null);
+    const box = write('Which stone.');
+    expect(executeActionMock).not.toHaveBeenCalled();
+    expect(toastErrorMock).toHaveBeenCalledWith('That person is not here to hear a whisper.');
+    expect(box.value).toBe('Which stone.');
+  });
+
+  it('table talk written to one table is not spoken at another', () => {
+    answerIn({ ...table, placeId: 8 }, null);
+    const box = write('folds.');
+    expect(executeActionMock).not.toHaveBeenCalled();
+    expect(toastErrorMock).toHaveBeenCalledWith('You are not at that place.');
+    expect(box.value).toBe('folds.');
+  });
+
+  it.each([whisper, table])('a sentence that opens with "say" stays private ($command)', (mode) => {
+    answerIn(mode, null);
+    write('say nothing to her.');
+    expect(sendMock).not.toHaveBeenCalled();
+    expect(executeActionMock.mock.calls[0][2]).toMatchObject({ text: 'say nothing to her.' });
+  });
+
+  it('a page typed in a whisper is still a page', () => {
+    answerIn(whisper, null);
+    write('page Bob=on my way');
+    expect(sendMock).toHaveBeenCalledWith('Alice', 'page Bob=on my way');
+  });
+});

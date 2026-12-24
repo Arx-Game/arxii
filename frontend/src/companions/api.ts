@@ -1,6 +1,7 @@
 /** Companion API functions (#672, #3294). */
 
 import { apiFetch } from '@/evennia_replacements/api';
+import type { ReplyFields } from '@/scenes/replyFields';
 import type { CompanionArchetypeSummary, CompanionListResponse, CompanionSummary } from './types';
 
 const BASE_URL = '/api/companions/companions';
@@ -35,11 +36,16 @@ export async function fetchCompanionArchetypes(): Promise<CompanionArchetypeSumm
 export async function companionEmote(
   companionId: number,
   text: string,
-  clientRequestId?: string
+  clientRequestId?: string,
+  replyFields: ReplyFields = {}
 ): Promise<void> {
   const res = await apiFetch(`${BASE_URL}/${companionId}/emote/`, {
     method: 'POST',
-    body: JSON.stringify(clientRequestId ? { text, client_request_id: clientRequestId } : { text }),
+    body: JSON.stringify({
+      text,
+      ...(clientRequestId ? { client_request_id: clientRequestId } : {}),
+      ...replyFields,
+    }),
   });
   if (!res.ok) {
     const data = (await res.json().catch(() => null)) as { detail?: string } | null;

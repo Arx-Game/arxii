@@ -1,7 +1,17 @@
-import { formatPersonaNames, othersIn, type Thread } from './useThreading';
+import {
+  formatPersonaNames,
+  isGameWritten,
+  isPrivateParty,
+  othersIn,
+  type Thread,
+} from './useThreading';
 import type { ComposerMode } from '@/game/components/CommandInput';
+import type { Interaction } from '../types';
 
 const NO_FACES: ReadonlySet<number> = new Set();
+
+/** The ways of speaking that the whole room hears. */
+const ROOM_MODES: ReadonlySet<string> = new Set(['pose', 'say', 'emit']);
 
 /**
  * A private or targeted thread as the player answers it: the others in it, and named by them. A
@@ -42,7 +52,12 @@ export function threadToComposerMode(
     case 'room':
       return { command: 'pose', targets: [], label: `Pose → ${roomName}` };
     case 'place':
-      return { command: 'tt', targets: [], label: `TT → ${thread.label}` };
+      return {
+        command: 'tt',
+        targets: [],
+        label: `TT → ${thread.label}`,
+        placeId: placeIdOf(thread.key),
+      };
     case 'whisper':
       return {
         command: 'whisper',
@@ -87,12 +102,62 @@ export function tabKeyToComposerMode(
   const thread = threads.find((t) => t.key === key);
   if (thread) return { ...threadToComposerMode(thread, roomName, ownPersonaIds), locked: true };
   if (key.startsWith('place:')) {
-    return { command: 'tt', targets: [], label: 'Tabletalk', locked: true };
+    return {
+      command: 'tt',
+      targets: [],
+      label: 'Tabletalk',
+      locked: true,
+      placeId: placeIdOf(key),
+    };
   }
   if (key.startsWith('whisper:')) {
     return { command: 'whisper', targets: [], label: 'Whisper', locked: true };
   }
   return { command: 'pose', targets: [], label: `Pose → ${roomName}`, locked: true };
+}
+
+/** The table a `place:<id>` conversation is held at. */
+function placeIdOf(key: string): number {
+  return Number(key.slice('place:'.length));
+}
+
+/**
+ * The composer mode while the player answers *line* (#5778): the people who could read the line
+ * read the answer, whatever conversation is selected.
+ *
+ * A whisper or a mutter is whispered back, table talk goes to its table, and a line the game
+ * wrote is answered to the room, because its writer is the Narrator and hears nothing. Any other
+ * line was heard by the room, so the way of speaking the player had chosen stands.
+ */
+export function replyComposerMode(
+  line: Interaction,
+  current: ComposerMode,
+  roomName: string,
+  ownPersonaIds: ReadonlySet<number>
+): ComposerMode {
+  if (isPrivateParty(line)) {
+    if (!ownPersonaIds.has(line.persona.id)) {
+      const name = line.persona.name;
+      return { command: 'whisper', targets: [name], label: `Whisper → ${name}`, locked: true };
+    }
+    return current.command === 'whisper'
+      ? current
+      : { command: 'whisper', targets: [], label: 'Whisper', locked: true };
+  }
+  if (line.place != null) {
+    return {
+      command: 'tt',
+      targets: [],
+      label: `TT → ${line.place_name ?? 'Place'}`,
+      locked: true,
+      placeId: line.place,
+    };
+  }
+  if (isGameWritten(line) && ROOM_MODES.has(current.command)) {
+    const mode = current.command.charAt(0).toUpperCase() + current.command.slice(1);
+    return { ...current, targets: [], label: `${mode} → ${roomName}` };
+  }
+  return current;
 }
 
 /**

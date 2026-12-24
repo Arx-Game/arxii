@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
@@ -79,5 +79,20 @@ describe('PlaceBar target menu', () => {
 
     await user.click(await screen.findByRole('button', { name: 'The hearth' }));
     expect(leavePlace).toHaveBeenCalledWith('scene-22', 73);
+  });
+});
+
+describe('PlaceBar on the scene page', () => {
+  it('reads the seat again after joining and after leaving (#5778)', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<PlaceBar sceneId="55" />);
+    const button = await screen.findByRole('button', { name: 'The hearth' });
+    expect(fetchPlaces).toHaveBeenCalledTimes(1);
+
+    await user.click(button);
+    await waitFor(() => expect(fetchPlaces).toHaveBeenCalledTimes(2));
+    await user.click(button);
+    expect(leavePlace).toHaveBeenCalledWith('55', 73);
+    await waitFor(() => expect(fetchPlaces).toHaveBeenCalledTimes(3));
   });
 });

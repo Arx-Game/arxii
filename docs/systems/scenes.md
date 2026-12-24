@@ -2460,6 +2460,48 @@ guessing its id, which the telnet path never allows. Not-found and not-present
 collapse to the same message ("You are not at that place.") — no existence probe
 that would let a client distinguish a wrong table id from a table it isn't seated at.
 
+### Answering a line on the web (#5778)
+
+While the composer shows "Replying to", every structured send carries `reply_to`: the scene
+pose, say, whisper, table talk, a pose with no scene, an emit and a companion's pose
+(`replyFields` in `frontend/src/scenes/replyFields.ts`). The banner goes when that send is
+acknowledged. A refusal keeps the banner and the text. A line of a temporary scene was never
+stored, so its answer goes out with no `reply_to`.
+
+**The people who could read a line are the people an answer goes to.** Three places hold this:
+
+- `getThreadKey` (`useThreading.ts`) puts a line's audience before the thread it is stored in.
+  A whisper and a mutter's full words are keyed by their party and table talk by its table,
+  so a private conversation never turns into a thread that the composer poses to the room from.
+- `replyComposerMode` (`threadToComposerMode.ts`) takes the composer's mode from the answered
+  line, whichever conversation is selected. A line the game wrote (`action`, `outcome`) is
+  answered to the room and to nobody by name. Picking another conversation drops the answer.
+- `assign_interaction_thread` (`thread_services.py`) refuses an answer with another audience.
+  A whisper or a mutter needs the same party. At a table everybody who hears the answer must
+  have been able to read the line, writer included, so it still goes through after somebody
+  leaves and is refused after somebody new sits down.
+
+In whisper and table talk, a typed `say ...` or `pose ...` is part of the sentence; `/say` is
+the command. A companion's pose goes to the room, so the composer refuses to send one there.
+Table talk also reaches everybody in the room as a plain "At <place>, ..." line (ADR-0306);
+that is so for an answer as for any other table talk.
+
+An emit that has a `client_request_id` is recorded before the room hears it
+(`_record_emit_submission`), so a refused one is heard by nobody.
+
+### Who may end a scene, and a pose after death, on the web (#5778)
+
+`viewer_can_gm` is true for staff, the scene's GM and its owner, the people whom the `finish`
+endpoint accepts. The scene page reads it from the scene, and the room panel from the scene in
+the `room_state` and `scene` frames. Both End buttons ask only for it. `grant_scene_gm` sends
+the room its state again, so a new GM's panel changes at once.
+
+`submit_pose` asks `PoseAction().check_availability(...)` before it records anything, so a dead
+character gets the same answer as on telnet (`GhostWindowPrerequisite`). A retry of a pose that
+already landed is still a replay.
+
+`POST /api/scenes/` passes the sent `name` to `StartSceneAction`.
+
 ### Unread of a temporary scene's lines (#5482)
 
 A temporary line has a negative id built from its send time, so a newer line has the MORE

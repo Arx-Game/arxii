@@ -81,6 +81,7 @@ import { normalizeFind } from './feedFind';
 import type { FeedNote, InteractionWsPayload } from '@/hooks/types';
 import {
   channelRowComposerMode,
+  replyComposerMode,
   threadToComposerMode,
   tabKeyToComposerMode,
 } from '@/scenes/hooks/threadToComposerMode';
@@ -991,7 +992,7 @@ export function GamePage() {
   // typed line is a pose and never a raw command by accident. The default is
   // derived here, never stored, like the row-locked modes below it. The room
   // row keeps the choice of pose, say or emit: every one of them is the room's.
-  const effectiveComposerMode = useMemo(() => {
+  const rowComposerMode = useMemo(() => {
     if (activeThreadTab === null) {
       return composerMode ?? roomComposerMode(threading.threads, roomName);
     }
@@ -1023,6 +1024,16 @@ export function GamePage() {
     selectedRow?.channel,
   ]);
 
+  // #5778: while the player answers a line, the audience is the line's own, not the row's.
+  const [replyTarget, setReplyTarget] = useState<Interaction | null>(null);
+  const effectiveComposerMode = useMemo(
+    () =>
+      replyTarget
+        ? replyComposerMode(replyTarget, rowComposerMode, roomName, ownPersonaIds)
+        : rowComposerMode,
+    [replyTarget, rowComposerMode, roomName, ownPersonaIds]
+  );
+
   // The rail's selection (#4129, decision 3): one row at a time. Choosing All
   // or the room row resets the composer to the room's pose mode, so a locked
   // whisper or a drawer whisper never survives the switch.
@@ -1030,11 +1041,13 @@ export function GamePage() {
     (key: string | null) => {
       if (!active) return;
       dispatch(setActiveThreadTab({ character: active, threadKey: key }));
+      // An answer belongs to the conversation it was begun in (#5778).
+      if (key !== activeThreadTab) setReplyTarget(null);
       if (key === null || key === 'room') {
         setComposerMode(roomComposerMode(threading.threads, roomName));
       }
     },
-    [active, dispatch, threading.threads, roomName]
+    [active, activeThreadTab, dispatch, threading.threads, roomName]
   );
 
   // The information-flow menu on a person's row (#4129, decision 5): the same
@@ -1065,7 +1078,6 @@ export function GamePage() {
   // quiet-room reader, pose names/avatars) open the same character-card
   // drawer GamePage already owns, not just PoseUnit's own avatar click.
   const cardContextValue = useMemo(() => ({ openCharacterCard: setCardPersona }), []);
-  const [replyTarget, setReplyTarget] = useState<Interaction | null>(null);
   const {
     reference,
     openReference,
@@ -1082,6 +1094,7 @@ export function GamePage() {
   const handleWhisper = useCallback(
     (name: string) => {
       if (active) dispatch(setActiveThreadTab({ character: active, threadKey: null }));
+      setReplyTarget(null);
       setComposerMode({ command: 'whisper', targets: [name], label: `Whisper → ${name}` });
       setCardPersona(null);
     },
@@ -1092,11 +1105,8 @@ export function GamePage() {
     (interaction: Interaction) => {
       setReplyTarget(interaction);
       if (active) {
-        // #3787 rework: a nested exchange is ONE conversation, not one per level --
-        // `getThreadKey` already prefers `root_thread_id` for exactly this, so
-        // the explicit read ahead of it does too rather than quietly disagreeing.
-        const key =
-          interaction.root_thread_id ?? interaction.thread_id ?? getThreadKey(interaction);
+        // The rail's own key, so the answer is written in the conversation the line is in.
+        const key = getThreadKey(interaction);
         if (key !== 'room') dispatch(setActiveThreadTab({ character: active, threadKey: key }));
       }
     },

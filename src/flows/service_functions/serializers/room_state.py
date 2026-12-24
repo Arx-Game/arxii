@@ -152,6 +152,7 @@ class SceneDataSerializer(serializers.Serializer):
     name = serializers.CharField()
     description = serializers.CharField(allow_blank=True)
     is_owner = serializers.BooleanField()
+    viewer_can_gm = serializers.BooleanField()
     has_unseen_observer = serializers.BooleanField()
     viewer_entered = serializers.BooleanField()
 
@@ -197,6 +198,7 @@ class SceneDataSerializer(serializers.Serializer):
             description = ""
 
         from world.conditions.services import has_unseen_presence  # noqa: PLC0415
+        from world.gm.prompt_services import account_can_gm_scene  # noqa: PLC0415
         from world.scenes.participation import has_entered  # noqa: PLC0415
 
         return {
@@ -204,6 +206,7 @@ class SceneDataSerializer(serializers.Serializer):
             "name": name,
             "description": description,
             "is_owner": is_owner,
+            "viewer_can_gm": account is not None and account_can_gm_scene(account, instance),
             # #5534: the presence marker for this viewer, so the badge follows whoever is
             # hidden from them here now and clears when they leave. Never stored per scene.
             "has_unseen_observer": instance.room is not None
