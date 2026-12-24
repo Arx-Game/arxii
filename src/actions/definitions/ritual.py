@@ -35,7 +35,6 @@ from actions.definitions.ritual_inputs import (
     HonoredFace,
 )
 from actions.definitions.row_inputs import RowByNumber
-from actions.definitions.soul_tether import RescueSinnerAction
 from actions.definitions.state_refusals import cannot_now
 from actions.errors import RefusalReason
 from actions.inputs.kinds import InputKind, Number, Record, Text, sent_as
@@ -113,7 +112,7 @@ class PerformRitualAction(Action):
         if not ritual_visible_to(sheet, ritual):
             return ActionResult(success=False, message=HedgeInaccessibleError.user_message)
 
-        answered = self._answered_elsewhere(actor, context, ritual, kwargs)
+        answered = self._refused_alone(sheet, ritual)
         if answered is not None:
             return answered
 
@@ -217,44 +216,17 @@ class PerformRitualAction(Action):
             return ActionResult(success=False, message=NoRitualConfigured.user_message)
         return ActionResult(success=False, message=_NEEDS_PARTNER)
 
-    def _answered_elsewhere(
-        self,
-        actor: ObjectDB,
-        context: ActionContext | None,
-        ritual: Any,
-        kwargs: dict[str, Any],
-    ) -> ActionResult | None:
-        """The answer for a ritual this action does not dispatch itself, or None."""
-        from world.magic.constants import RitualExecutionKind  # noqa: PLC0415
-        from world.magic.services.ritual_form import (  # noqa: PLC0415
-            SOUL_TETHER_RESCUE_SERVICE_PATH,
+    def _refused_alone(self, sheet: Any, ritual: Any) -> ActionResult | None:
+        """The answer for a ritual nobody performs alone, or None (#5280, #5765)."""
+        from world.magic.constants import (  # noqa: PLC0415
+            ParticipationRule,
+            RitualExecutionKind,
         )
 
         if ritual.execution_kind == RitualExecutionKind.SCENE_ACTION:
-            return self._perform_anima_ritual(actor.sheet_data, ritual)
-        refusal = self._refused_alone(ritual, kwargs)
-        if refusal is not None:
-            return refusal
-        if ritual.service_function_path == SOUL_TETHER_RESCUE_SERVICE_PATH:
-            # The rescue has its own action, which finds the scene and the bond's resonance.
-            return RescueSinnerAction().execute(actor, context, sinner=kwargs["sinner"])
-        return None
-
-    @staticmethod
-    def _refused_alone(ritual: Any, kwargs: dict[str, Any]) -> ActionResult | None:
-        """The refusal of ``ritual`` performed by one person with these kwargs, or None (#5765).
-
-        Its rule asks for others, or its service cannot do without a pick that was not made.
-        """
-        from world.magic.constants import ParticipationRule  # noqa: PLC0415
-        from world.magic.exceptions import RequiredReferenceMissingError  # noqa: PLC0415
-        from world.magic.services.ritual_form import ritual_choice  # noqa: PLC0415
-
+            return self._perform_anima_ritual(sheet, ritual)
         if ritual.participation_rule != ParticipationRule.SINGLE_ACTOR:
             return cannot_now(RefusalReason.NEEDS_OTHERS)
-        choice = ritual_choice(ritual)
-        if choice is not None and kwargs.get(choice.kwarg) is None:
-            return ActionResult(success=False, message=RequiredReferenceMissingError.user_message)
         return None
 
     def _precheck(self, ritual: Any, performer_sheet: Any, kwargs: dict[str, Any]) -> None:

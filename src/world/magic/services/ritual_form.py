@@ -7,22 +7,21 @@ dialog asks for itself, and hidden ones), and some services need a choice that n
 ``ritual_form`` answers with one shape for all of them, so the page draws what it is sent and
 holds no rule about a particular ritual.
 
-A choice a service cannot do without is listed here by its service path, beside the code that
-needs it, and not in the row: staff may rename a ritual or empty its schema and it can still be
-finished.
+A choice that a group ritual's service cannot do without is listed here by its service path,
+beside the code that needs it, and not in the row: staff may rename a ritual or empty its schema
+and it can still be finished.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from django.db.models import TextChoices
 
 from world.covenants.constants import BattleBinding, CovenantType
-from world.magic.constants import GHOST_TUTOR_SERVICE_PATH, ParticipationRule, ReferenceKind
-from world.magic.services.soul_tether import SINNER_RESONANCE_KEY, bound_sinners
+from world.magic.constants import ParticipationRule, ReferenceKind
+from world.magic.services.soul_tether import SINNER_RESONANCE_KEY
 from world.magic.types.soul_tether import SoulTetherRole
 
 if TYPE_CHECKING:
@@ -41,7 +40,6 @@ _INDUCT_INTO_ORGANIZATION = (
     "world.societies.membership_services.induct_organization_member_via_session"
 )
 _BIND_SOUL_TETHER = "world.magic.services.soul_tether.accept_soul_tether_via_session"
-SOUL_TETHER_RESCUE_SERVICE_PATH = "world.magic.services.soul_tether.perform_soul_tether_rescue"
 
 #: Rites a player begins with a button on the covenant's own page, which already knows the
 #: covenant. The Rituals page points there instead of offering a second way.
@@ -86,73 +84,6 @@ _COVENANT_PICKER = "covenant_picker"
 _SELECT = "select"
 _SHOW_IF = "show_if"
 _CHOICES_KEY = "choices"
-
-
-@dataclass(frozen=True)
-class RitualChoice:
-    """One thing the performer must pick for a ritual that one person performs."""
-
-    #: The name the page sends the picked row's number under.
-    field: str
-    #: The argument the service takes the row itself as.
-    kwarg: str
-    label: str
-    #: The rows this character may pick, each with the words it is shown by.
-    rows: Callable[[CharacterSheet], list[tuple[Model, str]]]
-
-
-def _affinities(_sheet: CharacterSheet) -> list[tuple[Model, str]]:
-    from world.magic.models import Affinity  # noqa: PLC0415
-
-    return [(row, row.name) for row in Affinity.objects.order_by("name")]
-
-
-def _own_traditions(sheet: CharacterSheet) -> list[tuple[Model, str]]:
-    rows = sheet.character_traditions.filter(
-        left_at__isnull=True, tradition__is_active=True
-    ).select_related("tradition")
-    return [(row.tradition, row.tradition.name) for row in rows]
-
-
-def _held_touchstones(sheet: CharacterSheet) -> list[tuple[Model, str]]:
-    from world.items.models import ItemInstance  # noqa: PLC0415
-
-    rows = ItemInstance.objects.filter(
-        holder_character_sheet=sheet,
-        attuned_to_character_sheet__isnull=True,
-        template__tied_resonance__isnull=False,
-    ).select_related("template")
-    return [(row, row.display_name) for row in rows.order_by("pk")]
-
-
-def _bound_sinners(sheet: CharacterSheet) -> list[tuple[Model, str]]:
-    return [(sinner, sinner.primary_persona.name) for sinner in bound_sinners(sheet)]
-
-
-_CHOICES = {
-    "world.magic.services.fall_redemption.perform_fall": RitualChoice(
-        "target_affinity", "target_affinity", "Affinity", _affinities
-    ),
-    GHOST_TUTOR_SERVICE_PATH: RitualChoice(
-        "tradition_id", "tradition", "Tradition", _own_traditions
-    ),
-    "world.magic.services.touchstones.attune_touchstone": RitualChoice(
-        "item_instance_id", "item_instance", "Item", _held_touchstones
-    ),
-    SOUL_TETHER_RESCUE_SERVICE_PATH: RitualChoice(
-        "sinner_sheet_id", "sinner", "Sinner", _bound_sinners
-    ),
-}
-
-
-def ritual_choice(ritual: Ritual) -> RitualChoice | None:
-    """The pick a one-person ritual's service cannot do without, or None."""
-    return _CHOICES.get(ritual.service_function_path)
-
-
-def chosen_row(choice: RitualChoice, sheet: CharacterSheet, pk: object) -> Model | None:
-    """The row ``pk`` names among those ``sheet`` may pick for ``choice``, or None."""
-    return next((row for row, _label in choice.rows(sheet) if row.pk == pk), None)
 
 
 def _led_organizations(sheet: CharacterSheet) -> list[tuple[Model, str]]:
@@ -263,7 +194,6 @@ def ritual_form(ritual: Ritual, sheet: CharacterSheet | None) -> dict[str, Any] 
     """
     path = ritual.service_function_path
     target = _SESSION_TARGETS.get(path)
-    choice = ritual_choice(ritual)
     alone = ritual.participation_rule == ParticipationRule.SINGLE_ACTOR
     supplied: list[dict[str, Any]] = []
     # The invitation dialog asks whom to invite; a second field for it would be sent nowhere.
@@ -271,8 +201,6 @@ def ritual_form(ritual: Ritual, sheet: CharacterSheet | None) -> dict[str, Any] 
     if target is not None:
         supplied.append(_target_field(target, sheet))
         left_out.add(_COVENANT_PICKER)
-    if choice is not None:
-        supplied.append(_select(choice.field, choice.label, choice.rows, sheet))
     supplied_names = {field["name"] for field in supplied}
     fields = supplied + [
         _drawable(field, path=path)

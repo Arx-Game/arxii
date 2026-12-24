@@ -196,7 +196,10 @@ class OneInductionAtATimeError(CovenantError):
 class CommandSeatTakenError(CovenantError):
     """Raised when two holders of a seat for one would both rise to the banners (#5765)."""
 
-    user_message = "Only one Supreme Commander and one Champion can answer the banners."
+    user_message = (
+        "Only one Supreme Commander and one Champion can answer the banners. "
+        "Cancel this ritual and begin again without the second one."
+    )
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({user_message})
 
 

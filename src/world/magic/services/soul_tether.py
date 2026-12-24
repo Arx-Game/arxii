@@ -423,14 +423,6 @@ def _weave_sineater_thread(
     )
 
 
-def bound_sinners(sineater_sheet: CharacterSheet) -> list[CharacterSheet]:
-    """The Sinners whose Soul Tether this character carries as their Sineater."""
-    bonds = CharacterRelationship.objects.filter(
-        target=sineater_sheet, is_soul_tether=True, soul_tether_role=SoulTetherRole.SINNER
-    )
-    return [bond.source for bond in bonds.select_related("source__character")]
-
-
 def ensure_sineater_thread(
     sineater_sheet: CharacterSheet,
     sinner_sheet: CharacterSheet,

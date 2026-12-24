@@ -78,10 +78,16 @@ def _sinners_with_offer(
 def _sinners_bound(
     actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
 ) -> list[CharacterSheet]:
-    from world.magic.services.soul_tether import bound_sinners  # noqa: PLC0415
+    from world.magic.constants import SoulTetherRole  # noqa: PLC0415
+    from world.relationships.models import CharacterRelationship  # noqa: PLC0415
 
     sheet = actor.character_sheet
-    return [] if sheet is None else bound_sinners(sheet)
+    if sheet is None:
+        return []
+    bonds = CharacterRelationship.objects.filter(
+        target=sheet, is_soul_tether=True, soul_tether_role=SoulTetherRole.SINNER
+    )
+    return [bond.source for bond in bonds.select_related("source__character")]
 
 
 # The Sinner who has a plea waiting, an offer waiting, or a bond with the actor as Sineater.

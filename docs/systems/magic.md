@@ -2620,11 +2620,10 @@ death check. Nobody chooses to roll, and an unconscious character rolls too.
   `participant_fields(ritual)`, not the authored blob. The form gives every field a label and
   every select its `choices` (older rows say `options`), reads the covenant types that older
   rows spell in capitals, leaves out `hidden` fields and the search for the invited people,
-  and adds the pick a service cannot do without: the covenant or organization a session is
-  about (sent as a reference, `emits_reference`), for one performer the affinity, tradition,
-  item or bound Sinner, and for a Sinner who was invited to a Soul Tether the resonance of
-  their half. A new service with such a pick is added to that module. The perform
-  view takes only a row the form offers, and the action refuses a missing one.
+  and adds the pick a group ritual's service cannot do without: the covenant or organization a
+  session is about (sent as a reference, `emits_reference`), and for a Sinner who was invited to
+  a Soul Tether the resonance of their half. A new service with such a pick is added to that
+  module. The picks of rituals for one person are not added.
   `begun_on_covenant_page` marks the rites that have a button on the covenant's page.
 - **Contribute endpoint:** `POST /api/magic/ritual-sessions/{id}/contribute/`
   (`{kind, amount?, victim_sheet_id?, lethal?}`; initiator or ACCEPTED participant;

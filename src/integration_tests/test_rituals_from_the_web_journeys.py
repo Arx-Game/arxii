@@ -1,4 +1,4 @@
-"""Journeys: every ritual the Rituals page lists is begun and finished from the web (#5765).
+"""Journeys: every group ritual the Rituals page lists is begun and finished on the web (#5765).
 
 ``ThePage`` fills in the form the server sends for a ritual, the way the Rituals page and its
 two dialogs do, and refuses to send what no field asked for. A journey that passes shows that
@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from functools import wraps
-from http import HTTPStatus
 from typing import Any
 from unittest.mock import patch
 
@@ -19,7 +18,6 @@ from django.test import override_settings, tag
 from evennia.utils.ansi import strip_ansi
 
 from integration_tests.harness import JourneyCase
-from world.checks.test_helpers import force_check_outcome
 from world.classes.factories import (
     CharacterClassFactory,
     CharacterClassLevelFactory,
@@ -40,9 +38,7 @@ from world.covenants.models import (
     CovenantRiteInstance,
     MentorBond,
 )
-from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.magic.constants import (
-    GainSource,
     ParticipationRule,
     RitualExecutionKind,
     SoulTetherRole,
@@ -52,34 +48,21 @@ from world.magic.factories import (
     CharacterAuraFactory,
     CharacterResonanceFactory,
     CharacterThreadWeavingUnlockFactory,
-    CharacterTraditionFactory,
     ResonanceFactory,
-    ResonanceTierFactory,
     RitualOfTheDuranceFactory,
     ThreadWeavingUnlockFactory,
-    TraditionFactory,
     ensure_conversion_pairs,
-    place_in_active_scene,
     set_aura_split,
     wire_covenant_lifecycle_rituals,
-    wire_fall_redemption_content,
-    wire_ghost_tutor_content,
     wire_soul_tether_content,
-    with_corruption_at_stage,
 )
 from world.magic.models import (
     CharacterResonance,
-    FallRedemptionRecord,
-    GhostTutelage,
-    ResonanceConversion,
     Ritual,
-    SoulTetherRescue,
     Thread,
 )
 from world.magic.models.sessions import RitualSession
 from world.magic.seeds_sanctum import ensure_sanctification_covenant_ritual
-from world.magic.seeds_touchstones import ATTUNEMENT_RITUAL_NAME, ensure_attunement_ritual
-from world.magic.services.resonance import grant_resonance
 from world.progression.models import (
     CharacterPathHistory,
     CharacterUnlock,
@@ -102,7 +85,6 @@ from world.societies.membership_services import (
     ensure_default_rank_ladder,
     join_organization,
 )
-from world.traits.factories import CheckOutcomeFactory
 
 RITUALS_URL = "/api/magic/rituals/"
 PERFORM_URL = "/api/magic/rituals/perform/"
@@ -302,18 +284,6 @@ class ThePage:
         self.case.assertFalse(RitualSession.objects.filter(pk=session_id).exists())
         self.case.finished.add(self.case.begun[session_id])
 
-    def perform(self, name: str, answers: dict[str, Any] | None = None) -> Any:
-        """Open the dialog for one person, fill it in and send it."""
-        ritual = self.ritual(name)
-        self.case.assertEqual(ritual["participation_rule"], ParticipationRule.SINGLE_ACTOR)
-        form = ritual["input_schema"] or {"fields": []}
-        plain, references = self._answered(form["fields"], answers or {})
-        self.case.assertEqual(references, [])
-        response = self.send_perform(ritual["id"], plain)
-        if response.status_code == HTTPStatus.OK:
-            self.case.finished.add(name)
-        return response
-
     def send_perform(self, ritual_id: int, kwargs: dict[str, Any] | None = None) -> Any:
         return self.client.post(
             f"{PERFORM_URL}?character_sheet={self.sheet.pk}",
@@ -330,9 +300,6 @@ class _SeededRituals(_PageCase):
         super().setUp()
         wire_soul_tether_content()
         wire_covenant_lifecycle_rituals()
-        wire_fall_redemption_content()
-        wire_ghost_tutor_content()
-        ensure_attunement_ritual()
         ensure_durance_registration_ritual()
         ensure_sanctification_covenant_ritual()
         RitualOfTheDuranceFactory()
@@ -379,20 +346,6 @@ class AGroupRitualIsNotPerformedAlone(_SeededRituals):
                 told = strip_ansi(self.telnet(self.ysmay, f"ritual {ritual.name}"))
                 self.assertEqual(told, NOT_ALONE)
 
-    def test_a_ritual_for_one_person_without_its_choice_is_refused_in_words(self) -> None:
-        for name in (
-            "Ritual of Falling",
-            "Summon Ghostly Tutor",
-            ATTUNEMENT_RITUAL_NAME,
-            "soul_tether_rescue",
-        ):
-            with self.subTest(ritual=name):
-                ritual = Ritual.objects.get(name=name)
-                response = self.ysmay_page.send_perform(ritual.pk)
-                self.assertEqual(response.status_code, 400, response.content)
-                told = strip_ansi(self.telnet(self.ysmay, f"ritual {name}"))
-                self.assertEqual(told, NO_CHOICE)
-
 
 @tag("regression")
 class EverySeededFormCanBeDrawn(_SeededRituals):
@@ -402,7 +355,7 @@ class EverySeededFormCanBeDrawn(_SeededRituals):
         shown = Ritual.objects.filter(client_hosted=False).exclude(
             execution_kind=RitualExecutionKind.SCENE_ACTION
         )
-        self.assertGreaterEqual(shown.count(), 12)
+        self.assertGreaterEqual(shown.count(), 10)
         for name in shown.values_list("name", flat=True):
             form = self.ysmay_page.ritual(name)["input_schema"] or {"fields": []}
             for field in [*form["fields"], *form.get("participant_fields", [])]:
@@ -703,6 +656,12 @@ class SwearingACovenant(_SeededRituals):
         for member in CharacterCovenantRole.objects.filter(covenant=covenant):
             member.covenant_role = supreme
             member.save()
+        CharacterCovenantRoleFactory(
+            character_sheet=self.wren.sheet_data,
+            covenant=covenant,
+            covenant_role=CovenantRoleFactory(covenant_type=CovenantType.BATTLE),
+            rank=covenant.ranks.get(tier=2),
+        )
         session = self.ysmay_page.begin(
             "Call the Banners",
             self.corvin,
@@ -714,9 +673,25 @@ class SwearingACovenant(_SeededRituals):
         # the second time that it is risen already.
         for _attempt in range(2):
             self._refused(
-                session, "Only one Supreme Commander and one Champion can answer the banners."
+                session,
+                "Only one Supreme Commander and one Champion can answer the banners. "
+                "Cancel this ritual and begin again without the second one.",
             )
         self.assertTrue(covenant.is_dormant)
+
+        # She does what the refusal says.
+        cancelled = self.ysmay_page.client.delete(f"{SESSIONS_URL}{session}/")
+        self.assertEqual(cancelled.status_code, 204, cancelled.content)
+        again = self.ysmay_page.begin(
+            "Call the Banners",
+            self.wren,
+            answers={"declaration": "To war."},
+            covenant=covenant,
+        )
+        ThePage(self, self.wren).accept(again)
+        self.ysmay_page.finish(again)
+        covenant.refresh_from_db()
+        self.assertFalse(covenant.is_dormant)
 
     def test_a_ritual_for_two_does_not_take_three(self) -> None:
         covenant = self._covenant(covenant_type=CovenantType.DURANCE)
@@ -942,102 +917,27 @@ class BindingASoulTether(_SeededRituals):
                 self.assertEqual(refused.json()["detail"], words)
                 self.assertEqual(self._halves(), {})
 
-    @finishes("soul_tether_rescue")
-    def test_the_sineater_pulls_the_sinner_back(self) -> None:
-        self._bind()
-        CharacterResonanceFactory(
-            character_sheet=self.corvin.sheet_data, resonance=self.dusk, balance=1000
-        )
-        place_in_active_scene(self.ysmay.sheet_data, self.corvin.sheet_data)
-        refused = self.corvin_page.perform("soul_tether_rescue", {"sinner_sheet_id": "Ysmay"})
-        self.assertEqual(refused.status_code, 400, refused.content)
-        with_corruption_at_stage(self.ysmay.sheet_data, self.dusk, stage=3)
-        with force_check_outcome(CheckOutcomeFactory(name="Success", success_level=1)):
-            response = self.corvin_page.perform("soul_tether_rescue", {"sinner_sheet_id": "Ysmay"})
-        self.assertEqual(response.status_code, 200, response.content)
-        self.assertEqual(SoulTetherRescue.objects.get().sinner_sheet, self.ysmay.sheet_data)
-        self.assertIn("Ysmay", response.json()["message"])
-
 
 @tag("regression")
-class RitualsForOnePerson(_SeededRituals):
-    """Regression for #5765."""
-
-    @finishes("Ritual of Falling")
-    def test_she_falls_to_the_affinity_she_picks(self) -> None:
-        celestial, primal, _abyssal = ensure_conversion_pairs()
-        bright = ResonanceFactory(name="Bright", affinity=celestial)
-        moss = ResonanceFactory(name="Moss", affinity=primal)
-        ResonanceConversion.objects.create(
-            source_resonance=bright, target_affinity=primal, target_resonance=moss
-        )
-        set_aura_split(self.ysmay.sheet_data.aura, celestial="56", primal="44", abyssal="0")
-        grant_resonance(self.ysmay.sheet_data, bright, 100, source=GainSource.STAFF_GRANT)
-        grant_resonance(self.ysmay.sheet_data, moss, 80, source=GainSource.STAFF_GRANT)
-        response = self.ysmay_page.perform("Ritual of Falling", {"target_affinity": primal.name})
-        self.assertEqual(response.status_code, 200, response.content)
-        self.assertEqual(FallRedemptionRecord.objects.get().to_affinity, primal)
-
-    @finishes("Summon Ghostly Tutor")
-    def test_she_summons_the_tutor_of_her_own_tradition(self) -> None:
-        tradition = TraditionFactory(name="The Ashen Court")
-        TraditionFactory(name="The Dawn Vigil")
-        CharacterTraditionFactory(character=self.ysmay.sheet_data, tradition=tradition)
-        # While staff have the tradition switched off, neither the page nor telnet offers it.
-        tradition.is_active = False
-        tradition.save()
-        form = self.ysmay_page.ritual("Summon Ghostly Tutor")["input_schema"]
-        self.assertEqual(form["fields"][0]["choices"], [])
-        tradition.is_active = True
-        tradition.save()
-        form = self.ysmay_page.ritual("Summon Ghostly Tutor")["input_schema"]
-        self.assertEqual(
-            [choice["label"] for choice in form["fields"][0]["choices"]], ["The Ashen Court"]
-        )
-        response = self.ysmay_page.perform(
-            "Summon Ghostly Tutor", {"tradition_id": "The Ashen Court"}
-        )
-        self.assertEqual(response.status_code, 200, response.content)
-        self.assertEqual(GhostTutelage.objects.get().tradition, tradition)
-
-    @finishes(ATTUNEMENT_RITUAL_NAME)
-    def test_she_attunes_an_item_she_holds(self) -> None:
-        moss = ResonanceFactory(name="Moss")
-        CharacterResonanceFactory(character_sheet=self.ysmay.sheet_data, resonance=moss)
-        template = ItemTemplateFactory(
-            name="A river stone", tied_resonance=moss, resonance_tier=ResonanceTierFactory()
-        )
-        hers = ItemInstanceFactory(template=template, holder_character_sheet=self.ysmay.sheet_data)
-        his = ItemInstanceFactory(template=template, holder_character_sheet=self.corvin.sheet_data)
-        ritual = Ritual.objects.get(name=ATTUNEMENT_RITUAL_NAME)
-        for sent in ({"item_instance_id": his.pk}, {"item_instance": his.pk}):
-            refused = self.ysmay_page.send_perform(ritual.pk, sent)
-            self.assertEqual(refused.status_code, 400, refused.content)
-            self.assertEqual(refused.json()["detail"], NO_CHOICE)
-        response = self.ysmay_page.perform(
-            ATTUNEMENT_RITUAL_NAME, {"item_instance_id": hers.display_name}
-        )
-        self.assertEqual(response.status_code, 200, response.content)
-        hers.refresh_from_db()
-        self.assertEqual(hers.attuned_to_character_sheet, self.ysmay.sheet_data)
-
-
-@tag("regression")
-class EveryRitualOnThePageIsFinishedByAJourney(_PageCase):
-    """Regression for #5765. No ritual that the Rituals page lists is without its journey."""
+class EveryGroupRitualOnThePageIsFinishedByAJourney(_PageCase):
+    """Regression for #5765. No group ritual that the Rituals page lists is without its journey."""
 
     @stub_content_root()
     def test_each_listed_ritual_has_a_journey_that_finishes_it(self) -> None:
         """Every row the game's own seeders make, read the way the page reads it."""
         seed_dev_database_with_sample_topup()
         create_missing_default_rows({spec.group for spec in default_specs()})
-        ensure_attunement_ritual()
         ysmay = self.make_player("Ysmay", room=self.make_room("The Lantern"))
         CharacterAuraFactory(character=ysmay.sheet_data)
 
         # The page leaves out a ritual with a screen of its own (RitualsListPage.tsx).
-        listed = {row["name"] for row in ThePage(self, ysmay).rituals() if not row["client_hosted"]}
-        self.assertGreaterEqual(len(listed), 13)
+        listed = {
+            row["name"]
+            for row in ThePage(self, ysmay).rituals()
+            if not row["client_hosted"]
+            and row["participation_rule"] != ParticipationRule.SINGLE_ACTOR
+        }
+        self.assertGreaterEqual(len(listed), 9)
         for name in sorted(listed):
             with self.subTest(ritual=name):
                 self.assertIn(name, FINISHED_BY)
