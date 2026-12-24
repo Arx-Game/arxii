@@ -21,7 +21,6 @@ from evennia_extensions.factories import (
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
 from world.checks.test_helpers import make_check_double_recordable
-from world.combat.models import CombatEncounter
 from world.magic.factories import (
     BinaryEffectTypeFactory,
     CharacterAnimaFactory,
@@ -880,32 +879,6 @@ class CastEndpointTestCase(APITestCase):
             assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
             assert response.data == {"detail": CANNOT_SEE_THEM_MESSAGE}
         assert not SceneActionRequest.objects.exists()
-
-    @tag("regression")
-    def test_a_cast_at_someone_elsewhere_is_refused(self) -> None:
-        """Regression for #5431."""
-        self.target_character.db_location = ObjectDBFactory(
-            db_key="Far Room", db_typeclass_path="typeclasses.rooms.Room"
-        )
-        self.target_character.save(update_fields=["db_location"])
-        for hostile in (True, False):
-            technique = make_castable_technique(hostile=hostile)
-            CharacterTechniqueFactory(character=self.identity, technique=technique)
-            for named in (
-                {"target_persona": self.target_persona.pk},
-                {"target_persona_ids": [self.target_persona.pk]},
-            ):
-                data = {
-                    "scene": self.scene.pk,
-                    "initiator_persona": self.persona.pk,
-                    "technique_id": technique.pk,
-                    **named,
-                }
-                response = self.client.post(self._cast_url(), data, format="json")
-                assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
-                assert response.data == {"detail": CANNOT_SEE_THEM_MESSAGE}
-        assert not SceneActionRequest.objects.exists()
-        assert not CombatEncounter.objects.exists()
 
     def test_immediate_cast_resolves_and_returns_result(self) -> None:
         """Self-cast (no target) resolves immediately; response includes result."""

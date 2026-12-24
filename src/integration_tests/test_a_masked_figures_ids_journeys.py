@@ -565,7 +565,8 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
         self.assertIsNone(battle.location)
         blast = make_hostile_castable_technique()
         grant_technique(self.bob.sheet_data.primary_persona, blast)
-        self.watch(self.alice, self.carol, dorn)
+        others = (self.alice, self.carol, dorn)
+        heard = [self.said(who) for who in others]
         client = self.api(self.account_of(self.bob))
         requests = "/api/action-requests/"
 
@@ -597,13 +598,21 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
                         )
         self.assertFalse(SceneActionRequest.objects.exists())
         self.assertFalse(CombatEncounter.objects.exists())
-        self.assertEqual([self.said(who) for who in (self.alice, self.carol, dorn)], [""] * 3)
+        self.assertEqual([self.said(who) for who in others], heard)
 
         for scene in (lantern, battle):
             with self.subTest(scene=scene.name, target="the mask in front of him"):
                 opened = ask(scene, self.mask.pk, "", action_key="intimidate")
                 self.assertEqual(opened.status_code, 201, opened.content)
                 self.assertEqual(opened.json()["target_name"], "Owl Mask")
+
+        # Two people who stand in no room are not together.
+        for who in (self.bob, self.carol):
+            who.location = None
+        nowhere = ask(battle, own[self.carol], "", action_key="intimidate")
+        self.assertEqual(
+            (nowhere.status_code, nowhere.json()), (400, {"detail": CANNOT_SEE_THEM_MESSAGE})
+        )
 
     def test_somebody_who_has_seen_through_the_mask_may_use_the_number(self) -> None:
         record_persona_discovery(
