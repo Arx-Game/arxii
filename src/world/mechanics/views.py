@@ -183,7 +183,7 @@ class ActingRoomMixin(ActingPersonaMixin):
 
 
 class ChallengeInstanceViewSet(ActingRoomMixin, viewsets.ReadOnlyModelViewSet):
-    """List and retrieve the revealed challenges of the acting character's room."""
+    """List and retrieve challenge instances."""
 
     queryset = ChallengeInstance.objects.select_related(
         "template", "location", "target_object"
@@ -227,11 +227,7 @@ class SituationTemplateViewSet(viewsets.ReadOnlyModelViewSet):
 
 
 class SituationInstanceViewSet(ActingRoomMixin, viewsets.ReadOnlyModelViewSet):
-    """List and retrieve the situations of the acting character's room.
-
-    A situation keeps no reveal state of its own and its row names its template, so one
-    whose template sets up a hidden trap or a challenge that has to be discovered is left out.
-    """
+    """List and retrieve situation instances."""
 
     queryset = SituationInstance.objects.select_related("template", "location").order_by("-pk")
     serializer_class = SituationInstanceSerializer
@@ -241,6 +237,8 @@ class SituationInstanceViewSet(ActingRoomMixin, viewsets.ReadOnlyModelViewSet):
     pagination_class = MechanicsPagination
 
     def open_to_players(self, queryset: QuerySet) -> QuerySet:
+        # A situation keeps no reveal state of its own and its row names its template, so one
+        # that sets up a hidden trap or a challenge that has to be discovered is left out.
         to_discover = SituationChallengeLink.objects.exclude(
             challenge_template__discovery_type=DiscoveryType.OBVIOUS
         )

@@ -78,7 +78,7 @@ describe('RegisterPage', () => {
     renderWithProviders(<RegisterPage />);
 
     await userEvent.type(screen.getByLabelText('Username'), 'tester');
-    await userEvent.tab();
+    expect(await screen.findByText('Username already taken')).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText('Email'), 'test@test.com');
     await userEvent.tab();
     await userEvent.type(screen.getByLabelText('Password'), 'secret');
