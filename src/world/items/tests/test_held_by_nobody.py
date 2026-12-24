@@ -315,14 +315,19 @@ class ReclamationOfDestroyedItemsTests(TestCase):
         self.assertEqual(last_holder(item), sheet)
 
     def test_reclamation_never_re_points_a_holder_at_a_destroyed_item(self) -> None:
-        from types import SimpleNamespace
-
+        from world.items.constants import ClaimOrigin
+        from world.items.models import ReclamationClaim
         from world.items.services.reclamation import ReclamationError, _return_item
 
         sheet = CharacterSheetFactory()
         item = _with_history(_carried(sheet), sheet)
         _fence_away(item)
-        claim = SimpleNamespace(pk=1, item_instance=item, claimant_sheet=sheet)
+        claim = ReclamationClaim.objects.create(
+            item_instance=item,
+            claimant_sheet=sheet,
+            original_claimant_sheet=sheet,
+            origin=ClaimOrigin.VICTIM_REPORT,
+        )
         with self.assertRaises(ReclamationError):
             _return_item(claim, "recovered_lawful")
         item.refresh_from_db()

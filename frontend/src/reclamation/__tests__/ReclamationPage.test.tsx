@@ -21,7 +21,7 @@ const CLAIM = {
   origin: 'victim_report',
   trace_position: 1,
   trace_complete: true,
-  steps: [{ position: 0, revealed_text: 'It passed to Rook.' }],
+  steps: [],
 };
 const REFUSAL = 'That item is out of your reach for now. Your claim stays open.';
 

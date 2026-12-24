@@ -11,7 +11,7 @@ const CLAIM = {
   origin: 'victim_report',
   trace_position: 1,
   trace_complete: true,
-  steps: [{ position: 0, revealed_text: 'The trail shows it was stolen — it passed to Rook.' }],
+  steps: [],
 };
 
 for (const [name, size] of [

@@ -570,7 +570,10 @@ def _deliver_bequest(
 
 
 def _deliver_specific_item(
-    sheet: CharacterSheet, bequest: Bequest, heir_persona: Any, named_item_ids: Collection[int]
+    sheet: CharacterSheet,
+    bequest: Bequest,
+    heir_persona: Any,
+    named_item_ids: Collection[int] = (),
 ) -> int | None:
     """Deliver a specific item bequest; invalid recipients fall through to heir.
 
