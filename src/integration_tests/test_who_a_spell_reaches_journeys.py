@@ -27,9 +27,12 @@ from world.magic.factories import (
     CharacterTechniqueFactory,
     TechniqueAppliedConditionFactory,
     TechniqueFactory,
+    ThreadFactory,
 )
 from world.magic.models import CharacterAnima
 from world.magic.models.techniques import ConditionTargetKind, Technique
+from world.mechanics.constants import PropertyHolder
+from world.mechanics.factories import AerialPropertyFactory, PrerequisiteFactory
 from world.scenes.models import Persona
 from world.scenes.place_services import ensure_scene_for_location
 from world.scenes.services import active_persona_for_sheet, create_mask, set_active_persona
@@ -40,6 +43,11 @@ from world.vitals.models import CharacterVitals
 if TYPE_CHECKING:
     from rest_framework.response import Response
 
+    from world.conditions.models import ConditionTemplate
+
+#: Existing refusals, quoted from the services that already say them.
+NOT_THIS_TARGET = "Target does not meet this technique's targeting requirement."
+NO_PULL_AT_AN_ENEMY = "Pulls cannot be declared on hostile casts."
 HARMS_A_WHOLE_ROOM = "A spell that harms everybody in a room can only be cast in a fight."
 CAST = "/api/action-requests/cast/"
 
@@ -105,6 +113,10 @@ class WhoASpellReaches(JourneyCase):
         self.scene = ensure_scene_for_location(ObjectDB.objects.get(pk=self.taproom_pk))
 
     def blessing_on(self, target_type: str) -> Technique:
+        return self.spell(target_type, self.blessing, ConditionTargetKind.ALLY)
+
+    def spell(self, target_type: str, condition: ConditionTemplate, target_kind: str) -> Technique:
+        """A spell Ysmay knows that lays ``condition`` on whoever it reaches."""
         technique = TechniqueFactory(
             effect_type=BinaryEffectTypeFactory(),
             damage_profile=False,
@@ -114,8 +126,8 @@ class WhoASpellReaches(JourneyCase):
         )
         TechniqueAppliedConditionFactory(
             technique=technique,
-            condition=self.blessing,
-            target_kind=ConditionTargetKind.ALLY,
+            condition=condition,
+            target_kind=target_kind,
             minimum_success_level=0,
         )
         CharacterTechniqueFactory(character=self.ysmay.character_sheet, technique=technique)
@@ -147,20 +159,7 @@ class WhoASpellReaches(JourneyCase):
     def test_a_spell_that_harms_a_whole_room_is_refused_outside_a_fight(self) -> None:
         """Regression for #5774. It struck everybody in the room with no fight begun."""
         curse = ConditionTemplateFactory(name="Cursed")
-        technique = TechniqueFactory(
-            effect_type=BinaryEffectTypeFactory(),
-            damage_profile=False,
-            action_template=ActionTemplateFactory(),
-            target_type=ActionTargetType.AREA,
-            anima_cost=5,
-        )
-        TechniqueAppliedConditionFactory(
-            technique=technique,
-            condition=curse,
-            target_kind=ConditionTargetKind.ENEMY,
-            minimum_success_level=0,
-        )
-        CharacterTechniqueFactory(character=self.ysmay.character_sheet, technique=technique)
+        technique = self.spell(ActionTargetType.AREA, curse, ConditionTargetKind.ENEMY)
 
         cast = self.cast(technique)
 
@@ -199,6 +198,43 @@ class WhoASpellReaches(JourneyCase):
         )
         self.assertEqual(entered.detail.message, CANNOT_SEE_THEM_MESSAGE)
         self.assertEqual((self.blessed(), self.anima_left()), ([], self.ANIMA))
+
+    @tag("regression")
+    def test_whether_she_sees_the_target_is_asked_first(self) -> None:
+        """Regression for #5774. Bram cannot fly, and the spell reaches only somebody who can.
+        Ysmay reads that while he is here, and that she cannot see him once he has left."""
+        technique = self.blessing_on(ActionTargetType.SINGLE)
+        technique.target_prerequisites.add(
+            PrerequisiteFactory(
+                property=AerialPropertyFactory(),
+                property_holder=PropertyHolder.TARGET,
+                minimum_value=1,
+            )
+        )
+        bram = self.offered()["Bram"]
+        here = self.cast_at_one(technique, bram)
+        self.assertEqual(here.json()["detail"], [NOT_THIS_TARGET])
+        self.telnet(self.bram, "out")
+
+        gone = self.cast_at_one(technique, bram)
+
+        self.assertEqual(gone.status_code, 400, gone.content)
+        self.assertEqual(gone.json()["detail"], [CANNOT_SEE_THEM_MESSAGE])
+
+    @tag("regression")
+    def test_a_typed_spell_that_pulls_a_thread_at_an_enemy_is_answered(self) -> None:
+        """Regression for #5774. A pull belongs to the fight, and she read no refusal at all."""
+        curse = ConditionTemplateFactory(name="Cursed")
+        technique = self.spell(ActionTargetType.SINGLE, curse, ConditionTargetKind.ENEMY)
+        ThreadFactory(owner=self.ysmay.character_sheet, name="Ember")
+        # A typed target is somebody who has posed in the scene.
+        self.telnet(self.hobb, "pose nods.")
+
+        told = self.telnet(self.ysmay, f"cast {technique.name} at Hobb pull=Ember")
+
+        self.assertIn(NO_PULL_AT_AN_ENEMY, told)
+        self.assertFalse(has_condition(self.hobb, curse))
+        self.assertEqual(self.anima_left(), self.ANIMA)
 
     def anima_left(self) -> int:
         return CharacterAnima.objects.get(character=self.ysmay.character_sheet).current

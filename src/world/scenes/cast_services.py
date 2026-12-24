@@ -1213,7 +1213,7 @@ def _route_other_pc_cast(  # noqa: PLR0913
     if is_technique_hostile(technique):
         if cast_pull is not None:
             msg = "Pulls cannot be declared on hostile casts."
-            raise ValidationError(msg)
+            raise InvalidCastTarget(msg)
         return _route_hostile_cast(
             scene=scene,
             initiator_persona=initiator_persona,
@@ -1278,9 +1278,9 @@ def request_technique_cast(  # noqa: PLR0913
             and a reverie to spend on it (#5381). Opened as the cast rolls, on every
             route that resolves in the scene. A hostile cast that seeds or feeds a fight
             rolls nothing here, and its context is not carried into the fight.
-        supplied_personas: For FILTERED_GROUP techniques, the player-picked subset of
-            targets. When provided alongside a FILTERED_GROUP technique, they are
-            forwarded to ``resolve_targets`` for intersection with the eligible set.
+        supplied_personas: For FILTERED_GROUP techniques, the people the player picked. All
+            of them must be in the caster's view, or the cast is refused (#5774). Those who
+            meet the technique's ``target_prerequisites`` are reached (``resolve_targets``).
             Only the immediate (benign) path is supported; a hostile FILTERED_GROUP
             raises ``InvalidCastTarget``.
         confirm_soulfray_risk: When ``False`` and the caster has an active Soulfray
@@ -1317,12 +1317,12 @@ def request_technique_cast(  # noqa: PLR0913
         A CastResult whose populated payload depends on the routing branch taken.
 
     Raises:
-        ValidationError: If the caster does not know the technique, or a pull is
-            declared on a hostile cast.
+        ValidationError: If the caster does not know the technique.
         TechniqueNotCastable: If the technique has no action template.
         InvalidCastTarget: If ``supplied_personas`` is provided for a hostile
             FILTERED_GROUP technique (a deferred path), if a hostile AREA technique is cast
-            with nobody picked, or if somebody picked is not here for the caster to see (#5774).
+            with nobody picked, if somebody picked is not here for the caster to see, or if a
+            pull is declared on a hostile cast (#5774).
     """
     knows_technique = CharacterTechnique.objects.filter(
         character_id=initiator_persona.character_sheet_id,
@@ -1344,16 +1344,17 @@ def request_technique_cast(  # noqa: PLR0913
     if not technique.action_template_id:
         raise TechniqueNotCastable
 
+    picked = _supplied_or_single(supplied_personas, target_persona)
+    if personas_out_of_view(initiator_persona, picked):
+        # Somebody picked has left or hidden since: refused before any anima is paid, and
+        # before anything is asked about the target, so the answer is always this one (#5774).
+        raise InvalidCastTarget(CANNOT_SEE_THEM_MESSAGE)
+
     validate_cast_target(
         technique=technique,
         initiator_persona=initiator_persona,
         target_personas=[target_persona] if target_persona is not None else [],
     )
-
-    picked = _supplied_or_single(supplied_personas, target_persona)
-    if personas_out_of_view(initiator_persona, picked):
-        # Somebody picked has left or hidden since: refused before any anima is paid (#5774).
-        raise InvalidCastTarget(CANNOT_SEE_THEM_MESSAGE)
 
     if supplied_personas is not None and technique.target_type == ActionTargetType.FILTERED_GROUP:
         return _route_filtered_group_cast(
