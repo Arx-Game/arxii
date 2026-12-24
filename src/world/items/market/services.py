@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 from django.utils import timezone
 
+from world.items.constants import ITEM_NAME_MAX_LENGTH
 from world.items.market.models import (
     CraftingServiceOffer,
     FinishingPass,
@@ -65,7 +66,7 @@ def _host_cut(stall: MarketStall, price: int) -> int:
     """Route the host org's cut into its treasury; returns the cut amount."""
     if stall.host_org_id is None or stall.cut_percent <= 0:
         return 0
-    return price * stall.cut_percent // 100
+    return min(price, price * stall.cut_percent // 100)
 
 
 # --- Standing-based service gating (#2995) -------------------------------------
@@ -270,7 +271,8 @@ def purchase_ware(*, listing: WareListing, buyer: Persona) -> FinishingPass:
     hand_item_over(instance, buyer.character_sheet, event=None)
 
     cut = _host_cut(listing.stall, listing.price)
-    _pay(buyer, listing.seller_persona, listing.price - cut, "market ware sale")
+    if listing.price > cut:
+        _pay(buyer, listing.seller_persona, listing.price - cut, "market ware sale")
     if cut:
         from world.currency.models import OrganizationTreasury  # noqa: PLC0415
 
@@ -320,6 +322,7 @@ def finish_ware(
     if not name and not description:
         msg = "empty finishing"
         raise MarketServiceError(msg, user_message="Give the piece a name, a description, or both.")
+    _check_name_length(name)
     instance = finishing_pass.listing.item_instance
     if name:
         instance.custom_name = name
@@ -363,6 +366,16 @@ def set_service_offer(
     return offer
 
 
+def _check_name_length(name: str) -> None:
+    """Refuse a name the item's game object cannot keep, before anything is written."""
+    if len(name) > ITEM_NAME_MAX_LENGTH:
+        msg = f"name of {len(name)} characters"
+        raise MarketServiceError(
+            msg,
+            user_message=f"A name can be at most {ITEM_NAME_MAX_LENGTH} characters long.",
+        )
+
+
 def _may_write(instance: ItemInstance, buyer: Persona, *, current: str) -> bool:
     """Whether ``buyer`` may write a name or description field: it is empty, or they are
     already the item's designer."""
@@ -375,6 +388,7 @@ def _check_commission_words(
     """Refuse text that would overwrite someone else's design (#4512)."""
     from world.items.exceptions import DesignAlreadyWritten  # noqa: PLC0415
 
+    _check_name_length(name)
     if name and not _may_write(instance, buyer, current=instance.custom_name):
         raise DesignAlreadyWritten
     if description and not _may_write(instance, buyer, current=instance.custom_description):
@@ -480,7 +494,8 @@ def run_service_craft(  # noqa: PLR0913 - the commissioner's words and dedicatio
         item_instance=item_instance,
         target=target,
     )
-    _pay(buyer, offer.crafter_persona, fee, f"crafting service: {offer.recipe_kind}")
+    if fee:
+        _pay(buyer, offer.crafter_persona, fee, f"crafting service: {offer.recipe_kind}")
     result = perform_craft(prepared)
     _write_commission_words(item_instance, buyer, name=name, description=description)
     if dedicate_to is not None:

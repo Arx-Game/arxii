@@ -170,7 +170,7 @@ eventually turf control, decides how dangerous a given deal is. Fenced goods
 leave the world: the fence is where hot trails go cold (reclamation of
 already-fenced items is a noted deferral).
 
-A fence buys only from someone standing in its own market square (#5757); elsewhere the
+A fence buys only from someone standing in the area of its own market square (#5757); elsewhere the
 action answers "Nobody here buys stolen goods."
 
 Surfaces: `market_sell_fence` action, telnet `market/fence <item>`, and

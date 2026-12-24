@@ -22,6 +22,7 @@ vi.mock('../api', async (importOriginal) => ({
 vi.mock('@/evennia_replacements/api', () => ({ apiFetch: vi.fn() }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
+import { toast } from 'sonner';
 import { apiFetch } from '@/evennia_replacements/api';
 import { dispatchMarketAction, getMarketSquares, getServiceOffers } from '../api';
 
@@ -69,7 +70,9 @@ describe('MarketPage', () => {
   });
 
   it('opens the form for the piece just bought and sends the words with its right', async () => {
-    vi.mocked(apiFetch).mockResolvedValueOnce(waiting(HAT)).mockResolvedValue(waiting(HAT, COAT));
+    vi.mocked(apiFetch).mockImplementation((url) =>
+      Promise.resolve(String(url).endsWith('?listing=7') ? waiting(COAT) : waiting(HAT))
+    );
     renderWithProviders(<MarketPage />);
     await screen.findByText('Plain Hat');
     await user.click(screen.getByRole('button', { name: 'Buy' }));
@@ -102,6 +105,16 @@ describe('MarketPage', () => {
     renderWithProviders(<MarketPage />);
     await screen.findByText('Plain Coat');
     expect(screen.queryByText('Waiting for a name')).not.toBeInTheDocument();
+  });
+
+  it('reports the purchase when the pieces waiting for a name do not load', async () => {
+    vi.mocked(apiFetch)
+      .mockResolvedValueOnce(waiting())
+      .mockResolvedValue({ ok: false, status: 500 } as Response);
+    renderWithProviders(<MarketPage />);
+    await user.click(await screen.findByRole('button', { name: 'Buy' }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Done.'));
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it('opens no form when the sale is refused', async () => {

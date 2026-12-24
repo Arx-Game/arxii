@@ -21,6 +21,7 @@ import { useBrowsingIdentity } from '@/roster/useBrowsingIdentity';
 import {
   dispatchMarketAction,
   finishingPassesQuery,
+  getFinishingPasses,
   getMarketSquares,
   getServiceOffers,
   type FinishingPass,
@@ -139,12 +140,12 @@ function SquareSection({ square, characterId, onNaming }: SquareSectionProps) {
       void queryClient.invalidateQueries({ queryKey: ['inventory'] });
       void queryClient.invalidateQueries({ queryKey: ['status', 'purse'] });
       if (key === 'market_buy_ware') {
-        const pieces = await queryClient.fetchQuery({
-          ...finishingPassesQuery(characterId),
-          staleTime: 0,
+        void queryClient.invalidateQueries({
+          queryKey: finishingPassesQuery(characterId).queryKey,
         });
-        const bought = pieces.find((piece) => piece.listing === kwargs.listing_id);
-        // The form that opens is the answer; the message gives the telnet line for it.
+        // The form that opens is the answer; the message gives the telnet line for it. The
+        // piece is bought whether or not this load succeeds, so a failure is not the sale's.
+        const [bought] = await getFinishingPasses(kwargs.listing_id as number).catch(() => []);
         if (bought) return onNaming(bought);
       }
       toast.success(message);
@@ -320,7 +321,12 @@ function FinishWareForm({
   return (
     <div className="space-y-2">
       <Label htmlFor="finish-name">Name</Label>
-      <Input id="finish-name" value={name} onChange={(event) => setName(event.target.value)} />
+      <Input
+        id="finish-name"
+        maxLength={255}
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+      />
       <Label htmlFor="finish-description">Description</Label>
       <Textarea
         placeholder="Describe it in your own words; this prose is yours."

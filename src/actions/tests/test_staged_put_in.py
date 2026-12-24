@@ -209,7 +209,8 @@ class StagedPutInTests(TestCase):
         assert self.item.contained_in == self.bag
         assert self.item.game_object.location == self.bag.game_object
         assert self.item.holder_character_sheet == before[2]
-        assert self.snapshot()[3:] == before[3:]
+        # The worn item comes off (#5757); its ownership history is untouched.
+        assert self.snapshot()[3:] == ((), before[4])
         assert decoy.game_object.location == self.actor
         tag.assert_called_once_with(self.item, self.bag, self.actor)
         # The existing action delivers the insertion line through message_location.

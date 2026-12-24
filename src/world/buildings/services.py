@@ -801,7 +801,11 @@ def _anchor_crafted_item_in_room(item_instance: ItemInstance, room_profile) -> N
     instance. A test-only ``ItemInstance`` with no ``game_object`` (no physical representation)
     skips the move — nothing to relocate — but still loses its holder.
     """
-    from world.items.services.holding import carrier_of, refresh_carried_items  # noqa: PLC0415
+    from world.items.services.holding import (  # noqa: PLC0415
+        carrier_of,
+        leave_container_and_body,
+        refresh_carried_items,
+    )
 
     former_carrier = carrier_of(item_instance)
     if item_instance.game_object is not None and not item_instance.game_object.move_to(
@@ -809,6 +813,7 @@ def _anchor_crafted_item_in_room(item_instance: ItemInstance, room_profile) -> N
     ):
         msg = f"item_instance {item_instance.pk} could not be moved into the room."
         raise DecorationPlacementError(msg, user_message="That piece can't be placed here.")
+    leave_container_and_body(item_instance)
     item_instance.holder_character_sheet = None
     item_instance.save(update_fields=["holder_character_sheet"])
     refresh_carried_items(former_carrier)

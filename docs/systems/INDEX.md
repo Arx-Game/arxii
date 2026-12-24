@@ -4002,7 +4002,7 @@ hostile floor refuses service outright.
   words and dedication rules live in `world.items.services.dedication` /
   `lineage`, the credits in `crafted_display.crafted_provenance_line`), dual_provenance_line, `_shopkeeper_regard`/`_regard_adjusted_price`/
   `_check_regard_gate` (`world.items.market.constants` bands/floor)
-- **Surfaces:** 7 `market_*` REGISTRY actions; `/api/items/market-squares/`
+- **Surfaces:** 8 `market_*` REGISTRY actions; `/api/items/market-squares/`
   + `/service-offers/` + `/finishing-passes/` (read-only; directory advertises, execution requires
   visiting; regard-gated rows hidden per-viewer); web `/market` (`CommissionDialog`, the pieces waiting for a name); telnet
   `market` namespace; seeds cluster `market`

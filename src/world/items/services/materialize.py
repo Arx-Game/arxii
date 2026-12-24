@@ -4,9 +4,9 @@ The inventory lists an item by where its game object is, and dropping, giving, s
 and stealing read the same place. So an item a character gets is created by
 ``create_item_for_character``, which makes the row and the object together (#5757).
 
-A row-only ItemInstance (``game_object`` null) is in no inventory. That is right only for
+A row-only ItemInstance (``game_object`` null) is in no inventory. That is right for
 something no character carries: a building permit, a stone still in a mine, an item in the
-custody of an org vault or a letter.
+custody of an org vault or a letter. A mined stone keeps no object when it is collected.
 """
 
 from __future__ import annotations

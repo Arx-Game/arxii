@@ -148,6 +148,12 @@ def can_spend_treasury(treasury: OrganizationTreasury, persona: Persona) -> bool
     ).exists()
 
 
+def _require_positive(amount: int) -> None:
+    if amount <= 0:
+        msg = "Transfers move a positive number of coppers."
+        raise ValidationError(msg)
+
+
 def require_funds[Holder: (CharacterPurse, OrganizationTreasury)](
     source: Holder, amount: int
 ) -> Holder:
@@ -157,6 +163,7 @@ def require_funds[Holder: (CharacterPurse, OrganizationTreasury)](
     for the whole amount first, inside its own transaction, so that no part can be refused
     after another was paid: a rollback does not restore the purse in memory (ADR-0008).
     """
+    _require_positive(amount)
     locked = type(source).objects.select_for_update().get(pk=source.pk)
     if locked.balance < amount:
         msg = f"Insufficient funds: {format_coppers(locked.balance)} on hand."
@@ -179,9 +186,7 @@ def transfer(  # noqa: PLR0913 - source/destination pairs are co-equal by design
     a void transfer (no source AND no destination), double sources or
     destinations, or insufficient funds.
     """
-    if amount <= 0:
-        msg = "Transfers move a positive number of coppers."
-        raise ValidationError(msg)
+    _require_positive(amount)
     if from_purse is not None and from_treasury is not None:
         msg = "A transfer has at most one source."
         raise ValidationError(msg)

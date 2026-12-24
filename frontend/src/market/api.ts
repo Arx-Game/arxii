@@ -77,9 +77,10 @@ export async function getServiceOffers(): Promise<ServiceOffer[]> {
   return Array.isArray(data) ? data : data.results;
 }
 
-/** The pieces the character of this tab has bought and not named yet. */
-async function getFinishingPasses(): Promise<FinishingPass[]> {
-  const res = await apiFetch('/api/items/finishing-passes/');
+/** The pieces the character of this tab has bought and not named yet, or that of one listing. */
+export async function getFinishingPasses(listingId?: number): Promise<FinishingPass[]> {
+  const query = listingId == null ? '' : `?listing=${listingId}`;
+  const res = await apiFetch(`/api/items/finishing-passes/${query}`);
   if (!res.ok) {
     throw new Error('Failed to load the pieces waiting for a name');
   }
@@ -90,7 +91,7 @@ async function getFinishingPasses(): Promise<FinishingPass[]> {
 export function finishingPassesQuery(characterId: number | undefined) {
   return {
     queryKey: ['market-finishing-passes', characterId ?? -1] as const,
-    queryFn: getFinishingPasses,
+    queryFn: () => getFinishingPasses(),
   };
 }
 

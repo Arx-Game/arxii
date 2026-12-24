@@ -50,12 +50,11 @@ def _positive_amount(kwargs: dict[str, Any]) -> int | None:
     return None
 
 
-def _square_of(
+def _area_of(
     actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
 ) -> Any:
-    """The market square the actor stands in, or None."""
+    """The area of the room the actor stands in, or None."""
     from evennia_extensions.models import RoomProfile  # noqa: PLC0415
-    from world.items.market.models import MarketSquare  # noqa: PLC0415
 
     location = actor.location
     profile = (
@@ -63,9 +62,17 @@ def _square_of(
         if location
         else None
     )
-    if profile is None or profile.area_id is None:
-        return None
-    return MarketSquare.objects.filter(area=profile.area).first()
+    return None if profile is None else profile.area
+
+
+def _square_of(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+) -> Any:
+    """The market square the actor stands in, or None."""
+    from world.items.market.models import MarketSquare  # noqa: PLC0415
+
+    area = _area_of(actor)
+    return None if area is None else MarketSquare.objects.filter(area=area).first()
 
 
 def _number_or_names(text: str) -> tuple[int | None, str]:
@@ -378,6 +385,7 @@ class BuyWareAction(_MarketAction):
     ) -> ActionResult:
         from django.core.exceptions import ValidationError  # noqa: PLC0415
 
+        from world.items.exceptions import ItemError  # noqa: PLC0415
         from world.items.market.services import (  # noqa: PLC0415
             MarketServiceError,
             purchase_ware,
@@ -389,7 +397,7 @@ class BuyWareAction(_MarketAction):
         listing = kwargs["listing"]
         try:
             finishing_pass = purchase_ware(listing=listing, buyer=persona)
-        except MarketServiceError as exc:
+        except (MarketServiceError, ItemError) as exc:
             return ActionResult(success=False, message=exc.user_message)
         except ValidationError as exc:
             return ActionResult(success=False, message=exc.messages[0])
@@ -655,9 +663,12 @@ class SellToFenceAction(_MarketAction):
         persona = _active_persona(actor)
         if persona is None:
             return ActionResult(success=False, message=_MSG_NO_PERSONA)
-        # A square of None matches no stall: every stall has one.
+        area = _area_of(actor)
+        if area is None:
+            return _cannot_now(RefusalReason.NO_FENCE)
+        # By area, since one area may hold several squares.
         fences = MarketStall.objects.filter(
-            square=_square_of(actor), stall_kind=MarketStall.StallKind.FENCE
+            square__area=area, stall_kind=MarketStall.StallKind.FENCE
         )
         if kwargs.get("stall_id") is not None:
             fences = fences.filter(pk=id_kwarg(kwargs["stall_id"]))

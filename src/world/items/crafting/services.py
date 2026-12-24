@@ -1047,6 +1047,7 @@ def prepare_craft(  # noqa: PLR0913
         recipe=recipe,
         crafter_character=crafter_character,
         crafter_character_sheet=crafter_sheet,
+        item_instance=item_instance,
         cost_multiplier=accent_cost_multiplier,
         optional_requirement_ids=optional_requirement_ids,
     )

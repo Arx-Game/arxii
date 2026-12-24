@@ -1221,7 +1221,7 @@ class WhatIsBoughtArrives(JourneyCase):
     def test_a_piece_placed_in_a_room_leaves_the_pack(self) -> None:
         """Regression for #5757. The placed piece stayed in the inventory of its owner."""
         corwen = self.thing("corwen")
-        self.assertEqual(self.pack(corwen), ["Plain Coat"])
+        self.telnet(corwen, "wear Plain Coat")
         LocationOwnershipFactory(
             on_room=True,
             room_profile=profile_of(self.thing("square_room")),
@@ -1235,6 +1235,7 @@ class WhatIsBoughtArrives(JourneyCase):
         )
         self.assertTrue(result.detail.success, result.detail.message)
         self.assertEqual(self.pack(corwen), [])
+        self.assertEqual(list(corwen.equipped_items), [])
 
     @tag("regression")
     def test_a_worn_coat_comes_off_when_it_goes_into_a_bag(self) -> None:
@@ -1272,6 +1273,18 @@ class WhatIsBoughtArrives(JourneyCase):
                 self.assertPurse(linnet, before - self.FEE)
 
     @tag("regression")
+    def test_work_offered_for_nothing_can_be_ordered(self) -> None:
+        """Regression for #5757. An offer with no fee refused every order."""
+        linnet = self.thing("linnet")
+        linnet.location = self.thing("shop")
+        offer = CraftingServiceOffer.objects.get(pk=self.keys["offer"])
+        offer.fee = 0
+        offer.save(update_fields=["fee"])
+        self.assertIn("for 0 coppers", self.commission())
+        self.assertTrue(self.item("belt").item_facets.filter(facet__name="Kestrel"))
+        self.assertPurse(linnet, self.PURSE)
+
+    @tag("regression")
     def test_a_refused_order_costs_nothing(self) -> None:
         """Regression for #5757. A refused order left the fee paid in memory."""
         corwen, linnet = self.thing("corwen"), self.thing("linnet")
@@ -1304,7 +1317,73 @@ class WhatIsBoughtArrives(JourneyCase):
         self.assertIn("Crafting is not available yet.", self.commission())
         self.assertNothingWasPaid()
 
+    @tag("regression")
+    def test_a_name_too_long_to_keep_costs_nothing(self) -> None:
+        """Regression for #5757. The name was refused by the database, after the fee."""
+        linnet = self.thing("linnet")
+        linnet.location = self.thing("shop")
+        refusal = "A name can be at most 255 characters long."
+        with force_check_outcome(CheckOutcomeFactory(name="Ok", success_level=2)):
+            result = self.web(
+                linnet,
+                "market_service_craft",
+                offer_id=self.keys["offer"],
+                item_instance_id=self.keys["belt"],
+                target_id=self.keys["kestrel"],
+                name="x" * 256,
+            )
+        self.assertFalse(result.detail.success)
+        self.assertEqual(result.detail.message, refusal)
+        self.assertEqual(self.item("belt").custom_name, "")
+        self.assertNothingWasPaid()
+
+        listing = self.list_the_coat()
+        self.web(linnet, "market_buy_ware", listing_id=listing.pk)
+        right = FinishingPass.objects.get(listing=listing)
+        result = self.web(linnet, "market_finish_ware", finishing_pass_id=right.pk, name="x" * 256)
+        self.assertEqual(result.detail.message, refusal)
+        self.assertEqual(self.item("coat").custom_name, "")
+
+    @tag("regression")
+    def test_a_piece_is_not_used_up_as_its_own_material(self) -> None:
+        """Regression for #5757. The belt being worked on was consumed, after the fee."""
+        linnet = self.thing("linnet")
+        linnet.location = self.thing("shop")
+        CraftingMaterialRequirement.objects.create(
+            recipe_id=self.keys["recipe"],
+            item_template=ItemTemplate.objects.get(name="Plain Belt"),
+            quantity=1,
+        )
+        self.assertIn("You do not have the required materials.", self.commission())
+        self.assertEqual(self.pack(linnet), ["Plain Belt"])
+        self.assertNothingWasPaid()
+
     # -- sales that are refused -----------------------------------------------
+
+    @tag("regression")
+    def test_a_stall_whose_host_takes_the_whole_price_still_sells(self) -> None:
+        """Regression for #5757. The seller's share of nothing was refused after the hand-over."""
+        corwen, linnet = self.thing("corwen"), self.thing("linnet")
+        bench = MarketStall.objects.get(pk=self.keys["bench"])
+        bench.cut_percent = 100
+        bench.save(update_fields=["cut_percent"])
+        listing = self.list_the_coat()
+        self.assertIn("You buy Plain Coat", self.telnet(linnet, f"market/buyware {listing.pk}"))
+        self.assertEqual(self.pack(linnet), ["Plain Belt", "Plain Coat"])
+        self.assertPurse(linnet, self.PURSE - self.COAT_PRICE)
+        self.assertPurse(corwen, 0)
+
+    @tag("regression")
+    def test_a_listing_with_no_price_moves_nothing(self) -> None:
+        """Regression for #5757. The piece changed hands in memory before it was refused."""
+        corwen, linnet = self.thing("corwen"), self.thing("linnet")
+        listing = self.list_the_coat()
+        listing.price = 0
+        listing.save(update_fields=["price"])
+        self.telnet(linnet, f"market/buyware {listing.pk}")
+        self.assertEqual(self.pack(corwen), ["Plain Coat"])
+        self.assertEqual(self.item("coat").holder_character_sheet, sheet_of(corwen))
+        self.assertNothingWasPaid()
 
     @tag("regression")
     def test_a_coat_she_can_pay_for_only_in_part_costs_nothing(self) -> None:
@@ -1386,8 +1465,12 @@ class WhatIsBoughtArrives(JourneyCase):
     def test_the_fence_buys_only_where_it_stands(self) -> None:
         """Regression for #5757. The fence bought from anywhere in the world."""
         linnet = self.thing("linnet")
+        # The area's second market square, which the room's first one must not hide.
+        dock = MarketSquare.objects.create(
+            name="Shadow Dock", area=MarketSquare.objects.get(pk=self.keys["square"]).area
+        )
         fence = MarketStall.objects.create(
-            square_id=self.keys["square"],
+            square=dock,
             name="The Back Door",
             stall_kind=MarketStall.StallKind.FENCE,
         )
