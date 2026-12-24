@@ -258,7 +258,9 @@ class HowHurtSheLooks(HypothesisTestCase):
     @given(maximum=st.integers(1, 400))
     def test_whole_is_the_first_row_and_nothing_left_is_the_last(self, maximum: int) -> None:
         whole = CharacterVitals(health=maximum, max_health=maximum)
+        half = CharacterVitals(health=maximum, max_health=2 * maximum)
         spent = CharacterVitals(health=0, max_health=maximum)
 
         assert whole.wound_description == "healthy appearance"
+        assert half.wound_description == "seriously wounded"
         assert spent.wound_description == "incapacitated"
