@@ -27,6 +27,7 @@ from typing import Any
 
 from django.test import SimpleTestCase
 from django.utils import timezone
+from evennia.utils.idmapper.models import flush_cache
 from hypothesis import example, given, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
@@ -34,6 +35,7 @@ from world.achievements.factories import AchievementFactory
 from world.character_creation.factories import OriginTemplateFactory, OriginTemplateSlotFactory
 from world.character_creation.models import CharacterOriginSlot
 from world.character_sheets.factories import CharacterSheetFactory
+from world.character_sheets.models import CharacterSheet
 from world.distinctions.factories import DistinctionFactory
 from world.items.factories import ItemTemplateFactory
 from world.missions.constants import MissionStatus
@@ -51,7 +53,7 @@ from world.societies.factories import (
     SocietyFactory,
     SocietyReputationFactory,
 )
-from world.societies.models import AssociationConfig
+from world.societies.models import AssociationConfig, Organization, Society
 from world.species.factories import SpeciesFactory
 
 NAMES = ("a", "b", "c", "d")
@@ -240,10 +242,24 @@ class HowAFactionSeesHer(HypothesisTestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        cls.society = SocietyFactory(name="PLACEHOLDER Quay Folk")
-        cls.org = OrganizationFactory(name="PLACEHOLDER Company", society=cls.society)
-        cls.sheet = CharacterSheetFactory()
+        society = SocietyFactory(name="PLACEHOLDER Quay Folk")
+        cls.society_pk = society.pk
+        cls.org_pk = OrganizationFactory(name="PLACEHOLDER Company", society=society).pk
+        cls.sheet_pk = CharacterSheetFactory().pk
         AssociationConfig.load()
+        flush_cache()
+
+    @property
+    def society(self) -> Society:
+        return Society.objects.get(pk=self.society_pk)
+
+    @property
+    def org(self) -> Organization:
+        return Organization.objects.get(pk=self.org_pk)
+
+    @property
+    def sheet(self) -> CharacterSheet:
+        return CharacterSheet.objects.get(pk=self.sheet_pk)
 
     def _true(self, rule: dict) -> bool:
         context = CharacterPredicateContext(
@@ -266,9 +282,16 @@ class HowAFactionSeesHer(HypothesisTestCase):
             )
 
     @given(value=st.integers(-1000, 1000))
-    @example(value=600)
-    @example(value=-600)
+    @example(value=-750)
+    @example(value=-749)
+    @example(value=-100)
+    @example(value=-99)
+    @example(value=99)
+    @example(value=100)
+    @example(value=749)
+    @example(value=750)
     def test_at_least_and_at_most_read_her_tier_in_order(self, value: int) -> None:
+        flush_cache()
         persona = self.sheet.primary_persona
         OrganizationReputationFactory(persona=persona, organization=self.org, value=value)
         SocietyReputationFactory(persona=persona, society=self.society, value=value)
@@ -301,6 +324,7 @@ class HowAFactionSeesHer(HypothesisTestCase):
     def test_membership_ties_her_for_the_authored_years_and_exile_for_good(
         self, years: int, left_days_ago: int | None, exiled: bool, below: int
     ) -> None:
+        flush_cache()
         self.assertFalse(self._associated())
         config = AssociationConfig.load()
         config.former_member_years = years
@@ -336,6 +360,7 @@ class HowAFactionSeesHer(HypothesisTestCase):
     def test_enough_recent_work_for_its_people_ties_her(
         self, missions: int, days: int, done_days_ago: list[int]
     ) -> None:
+        flush_cache()
         config = AssociationConfig.load()
         config.work_missions, config.work_days = missions, days
         config.save()
@@ -390,7 +415,8 @@ row_names = st.text(st.characters(categories=("L", "Nd")), min_size=1, max_size=
 
 class WhyARuleLetHerThrough(HypothesisTestCase):
     """ "A short second-person line ("you are Cinderi") ... composed from the authored row's
-    own display name" (``world.predicates.describe``)."""
+    own display name" (``world.predicates.describe``). The words before the name are the
+    ones players read today, carried over from the unit tests this replaced."""
 
     @given(name=row_names)
     @example(name="Cinderi")

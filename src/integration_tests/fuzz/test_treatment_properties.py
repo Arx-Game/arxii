@@ -389,9 +389,9 @@ REFUSALS: tuple[tuple[Callable[[Tending], None], type[Exception]], ...] = (
 
 
 class WhatATreatmentIsRefusedFor(HypothesisTestCase):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        cls.success = CheckOutcomeFactory(name="Success", success_level=1)
+    def setUp(self) -> None:
+        super().setUp()
+        self.success = CheckOutcomeFactory(name="Success", success_level=1)
 
     def _balance(self, tending: Tending) -> int:
         rows = CharacterResonance.objects.filter(pk=tending.balance.pk)

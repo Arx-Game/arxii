@@ -40,6 +40,7 @@ from world.pacts.services import sign_being_pact
 from world.projects.models import Project
 from world.projects.services import scan_active_projects
 from world.traits.factories import CheckOutcomeFactory
+from world.traits.models import CheckOutcome
 from world.worship.invocation_services import get_devotion_config
 from world.worship.models import DevotionStanding
 
@@ -67,10 +68,8 @@ class PactPeriodProperties(SeededLevelLadderMixin, HypothesisTestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
-        cls.outcomes = {
-            name: CheckOutcomeFactory(name=name, success_level=level)
-            for name, level in OUTCOMES.items()
-        }
+        for name, level in OUTCOMES.items():
+            CheckOutcomeFactory(name=name, success_level=level)
 
     @given(
         severity=st.integers(1, 30),
@@ -112,7 +111,7 @@ class PactPeriodProperties(SeededLevelLadderMixin, HypothesisTestCase):
         project.time_limit = timezone.now() - timedelta(minutes=1)
         project.save(update_fields=["current_progress", "time_limit"])
 
-        with force_check_outcome(self.outcomes[rolled]) as roll:
+        with force_check_outcome(CheckOutcome.objects.get(name=rolled)) as roll:
             scan_active_projects()
 
         rises_to_a_worse_stage = False

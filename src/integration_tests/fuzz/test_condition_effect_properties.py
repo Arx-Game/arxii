@@ -142,6 +142,16 @@ def _hold(target: object, held: Held) -> tuple[ConditionInstance, dict[str, obje
     return instance, owner
 
 
+def _rows(owner: dict[str, object], value: int) -> list[tuple[dict[str, object], int]]:
+    """The rows to write: the live one, and for a stage's own row one on a stage she is not
+    at, which must never count."""
+    rows = [(owner, value)]
+    if "stage" in owner:
+        later = ConditionStageFactory(condition=owner["stage"].condition, stage_order=2)
+        rows.append(({"condition": None, "stage": later}, 900))
+    return rows
+
+
 def _points(tenths: int) -> int:
     """What ``tenths`` of a level read on the doubling ladder: 10 points at level 1, 30 at
     level 2, and between two levels the same share of the step, a half rounded up."""
@@ -219,12 +229,13 @@ class WhatTheyAddUpTo(HypothesisTestCase):
         lines: dict[str, int] = {}
         for held in run:
             instance, owner = _hold(sheet.character, held)
-            ConditionModifierEffectFactory(
-                **owner,
-                modifier_target=target,
-                value=held.value,
-                scales_with_severity=held.by_severity,
-            )
+            for row_owner, value in _rows(owner, held.value):
+                ConditionModifierEffectFactory(
+                    **row_owner,
+                    modifier_target=target,
+                    value=value,
+                    scales_with_severity=held.by_severity,
+                )
             if not held.suppressed:
                 lines[instance.condition.name] = held.counts()
 
@@ -248,12 +259,13 @@ class WhatTheyAddUpTo(HypothesisTestCase):
         sheet = CharacterSheetFactory()
         for held in run:
             _instance, owner = _hold(sheet.character, held)
-            ConditionResistanceModifierFactory(
-                **owner,
-                damage_type=None if every_kind else fire,
-                modifier_value=held.value,
-                scales_with_severity=held.by_severity,
-            )
+            for row_owner, value in _rows(owner, held.value):
+                ConditionResistanceModifierFactory(
+                    **row_owner,
+                    damage_type=None if every_kind else fire,
+                    modifier_value=value,
+                    scales_with_severity=held.by_severity,
+                )
 
         total = sum(held.counts(stage_scales=False) for held in run)
         for damage_type, expected in ((fire, total), (cold, total if every_kind else 0)):
@@ -266,6 +278,7 @@ class WhatTheyAddUpTo(HypothesisTestCase):
     @given(run=holdings)
     @example(run=[Held(20), Held(-6)])
     @example(run=[Held(-200), Held(-6)])
+    @example(run=[Held(20, stage=Decimal("1.50"), on_stage=True)])
     @example(run=[Held(4, by_severity=True, severity=6, stage=Decimal("2.00"))])
     def test_a_capability_adds_tenths_of_a_level_and_stops_at_nothing(
         self, run: list[Held]
@@ -279,12 +292,13 @@ class WhatTheyAddUpTo(HypothesisTestCase):
         sheet = CharacterSheetFactory()
         for held in run:
             _instance, owner = _hold(sheet.character, held)
-            ConditionCapabilityEffectFactory(
-                **owner,
-                capability=movement,
-                level_tenths=held.value,
-                scales_with_severity=held.by_severity,
-            )
+            for row_owner, value in _rows(owner, held.value):
+                ConditionCapabilityEffectFactory(
+                    **row_owner,
+                    capability=movement,
+                    level_tenths=value,
+                    scales_with_severity=held.by_severity,
+                )
 
         status = get_capability_status(sheet, movement)
         self.assertEqual(status.level_tenths, max(0, total))

@@ -122,6 +122,10 @@ class PointsAndStages(HypothesisTestCase):
                 if change > 0:
                     result = advance_condition_severity(held, change)
                     self.assertEqual(result.stage_changed, old != new)
+                    self.assertEqual(
+                        result.outcome,
+                        AdvancementOutcome.ADVANCED if new > old else AdvancementOutcome.NO_CHANGE,
+                    )
                     self.assertEqual(result.total_severity, points)
                 else:
                     result = decay_condition_severity(held, -change)
@@ -308,6 +312,9 @@ class BreakingFree(SeededLevelLadderMixin, HypothesisTestCase):
         self.assertEqual(list(kept), [(after, 0)] if after else [])
         if not after:
             return
+        # A fight's own turns never use up the try she may make herself.
+        stamped = ConditionInstance.objects.filter(pk=held.pk, last_resist_attempt_at=None)
+        self.assertEqual(stamped.exists(), in_combat)
         # One try a minute outside a fight; the fight's own turns are its clock.
         with force_check_outcome(outcome) as again:
             second = attempt_break_free(

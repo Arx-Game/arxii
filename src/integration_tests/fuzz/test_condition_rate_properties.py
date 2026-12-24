@@ -21,12 +21,15 @@ from __future__ import annotations
 from datetime import timedelta
 from fractions import Fraction
 import math
+from unittest.mock import patch
 
 from django.utils import timezone
 from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
-from evennia_extensions.factories import ObjectDBFactory
+from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
+from flows.constants import EventName
+from flows.emit import emit_event
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
 from world.checks.factories import CheckTypeFactory
@@ -43,6 +46,7 @@ from world.conditions.services import (
     advance_condition_severity,
     apply_condition,
     bulk_apply_conditions,
+    condition_contributions,
     decay_all_conditions_tick,
     decay_condition_severity,
     get_active_conditions,
@@ -116,12 +120,17 @@ def _card_holder(
 
 class HowFastItBuilds(HypothesisTestCase):
     @FEWER
-    @given(percents=cards, gain=st.integers(1, 40), seam=st.sampled_from(("one", "batch", "dose")))
+    @given(
+        percents=cards,
+        gain=st.integers(1, 40),
+        seam=st.sampled_from(("one", "batch", "dose", "mirror")),
+    )
     @example(percents=[100], gain=3, seam="one")
     @example(percents=[-100], gain=5, seam="one")
     @example(percents=[-100, 50], gain=4, seam="batch")
     @example(percents=[-50], gain=1, seam="one")
     @example(percents=[-100], gain=2, seam="dose")
+    @example(percents=[-100], gain=3, seam="mirror")
     @example(percents=[], gain=3, seam="one")
     def test_what_lands_first(self, percents: list[int], gain: int, seam: str) -> None:
         forget_rolled_back_rows()
@@ -130,6 +139,10 @@ class HowFastItBuilds(HypothesisTestCase):
 
         if seam == "one":
             landed = apply_condition(character, condition, severity=gain).success
+        elif seam == "mirror":  # a severity that mirrors another counter lands as it is
+            landed = apply_condition(
+                character, condition, severity=gain, apply_build_rate=False
+            ).success
         elif seam == "batch":
             (result,) = bulk_apply_conditions(
                 [BulkConditionApplication(character, condition, severity=gain)]
@@ -138,7 +151,7 @@ class HowFastItBuilds(HypothesisTestCase):
         else:
             landed = imbibe(character, potency=gain, condition_template=condition).applied
 
-        built = _at_rate(gain, percents)
+        built = gain if seam == "mirror" else _at_rate(gain, percents)
         self.assertEqual(landed, built > 0)
         rows = ConditionInstance.objects.filter(target=character, condition=condition)
         self.assertEqual(list(rows.values_list("severity", flat=True)), [built] if built else [])
@@ -231,6 +244,8 @@ class HowHardItPenalises(HypothesisTestCase):
 
         left = -_at_rate(-value, percents) if value < 0 else value
         self.assertEqual(get_check_modifier(sheet, check).total_modifier, left)
+        # The line her roll shows says the scaled number too.
+        self.assertEqual(sum(row.value for row in condition_contributions(sheet, check)), left)
         self.assertEqual(opponent_condition_opposition(body, check), value)
 
 
@@ -421,7 +436,7 @@ class AfterTheFight(HypothesisTestCase):
     @given(
         damage=st.integers(0, 200),
         since=st.integers(0, 1500),
-        left=st.integers(-600, 3000).filter(bool),
+        left=st.integers(-600, 3000).filter(lambda left: left < 0 or left > 60),
         converted=st.booleans(),
     )
     @example(damage=10, since=301, left=3000, converted=True)
@@ -449,7 +464,10 @@ class AfterTheFight(HypothesisTestCase):
             last_settled_tick_at=ticked if converted else None,
         )
 
-        summary = settled_effects_tick()
+        sheet.character.location = RoomProfileFactory().objectdb
+
+        with patch("world.conditions.services.emit_event", side_effect=emit_event) as emitted:
+            summary = settled_effects_tick()
 
         runs_out = converted and left < 0
         due = converted and not runs_out and since >= seconds
@@ -457,6 +475,9 @@ class AfterTheFight(HypothesisTestCase):
         vitals.refresh_from_db()
         self.assertEqual(vitals.health, max(floor, 100 - damage) if due else 100)
         self.assertEqual(ConditionInstance.objects.filter(pk=held.pk).exists(), not runs_out)
+        # It ends as any removal does, so whatever waits on the ending hears of it.
+        heard = [call.args[0] for call in emitted.call_args_list]
+        self.assertEqual(heard.count(EventName.CONDITION_REMOVED), int(runs_out))
         self.assertEqual(
             (summary.removed, summary.ticked), (int(runs_out), int(due and damage > 0))
         )

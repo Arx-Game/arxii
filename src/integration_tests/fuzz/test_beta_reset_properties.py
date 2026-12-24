@@ -30,7 +30,9 @@ from hypothesis.extra.django import TestCase as HypothesisTestCase
 from evennia_extensions.factories import AccountFactory
 from world.beta_reset.cutover import execute_cutover, plan_cutover
 from world.beta_reset.exceptions import (
+    BackupNotVerifiedError,
     BetaResetDisabledError,
+    ConfirmationPhraseMismatchError,
     IncompleteLedgerError,
     ReleaseLatchedError,
 )
@@ -139,12 +141,27 @@ class TheFourGuards(HypothesisTestCase):
 
         self.assertTrue(CharacterTechnique.objects.filter(pk=technique.pk).exists())
 
+    def test_the_wipe_itself_asks_for_the_phrase_and_a_fresh_backup(self) -> None:
+        """All four guards are the service's own, whoever calls it."""
+        standing = NPCStandingFactory()
+        now = timezone.now()
+        for confirm, backup, refusal in (
+            (None, now, ConfirmationPhraseMismatchError),
+            ("Wipe the alpha world", now, ConfirmationPhraseMismatchError),
+            (PHRASE, None, BackupNotVerifiedError),
+            (PHRASE, now - timedelta(hours=48), BackupNotVerifiedError),
+        ):
+            with self.subTest(confirm=confirm, backup=backup), self.assertRaises(refusal):
+                wipe_pristine_world(execute=True, confirm=confirm, backup_verified_at=backup)
+        self.assertTrue(NPCStanding.objects.filter(pk=standing.pk).exists())
+
 
 #: One recorded change: (how much it added, whether play made it).
 changes = st.lists(st.tuples(st.integers(0, 9), st.booleans()), min_size=1, max_size=5)
 #: What is wrong with the ledger: nothing, a gap between two rows, a value past its last row,
 #: or a value row that is gone.
 FAULTS = ("whole", "gap", "short", "gone")
+SAYS = {"gap": "the ledger breaks", "short": "ends at", "gone": "trait value row is gone"}
 
 
 class TheProgressLedger(HypothesisTestCase):
@@ -198,6 +215,7 @@ class TheProgressLedger(HypothesisTestCase):
         else:
             (problem,) = ledger_problems(sheet)
             self.assertIn(stat.name, problem)
+            self.assertIn(SAYS[fault], problem)
             if fault == "short":
                 self.assertIn(f"ends at {level} but the value is {value}", problem)
             before = value_now()

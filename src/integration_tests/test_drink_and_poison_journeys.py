@@ -44,6 +44,9 @@ from world.vitals.models import CharacterVitals
 
 #: Blackout, the depth from which each drink rolls the stomach.
 BLACKOUT = 7
+#: What one dose takes, as ``ensure_poison_content`` authors it.
+POISONED_A_ROUND = 4
+SLOW_POISON_A_DAY = 2
 
 
 class DrinkingTooMuch(SeededLevelLadderMixin, JourneyCase):
@@ -120,6 +123,7 @@ class DrinkingTooMuch(SeededLevelLadderMixin, JourneyCase):
 
         self.assertEqual(self.drink("Dream Dust", holds=False), 1)
 
+        self.assertTold(self.ysmay, "The floor rises up to meet you.")
         self.assertIn(UNCONSCIOUS_CONDITION_NAME, self.feels())
         self.assertNotIn("Intoxicated", self.feels())
 
@@ -128,6 +132,7 @@ class DrinkingTooMuch(SeededLevelLadderMixin, JourneyCase):
 
         self.assertEqual([self.drink("Haze", holds=False) for _ in range(2)], [0, 0])
 
+        self.assertNotTold(self.ysmay, "The last drink wins.")
         self.assertEqual(self.feels(), {"Hazed": 4 * BLACKOUT})
 
 
@@ -162,7 +167,7 @@ class PoisonFastAndSlow(JourneyCase):
         self.assertEqual(self.health(), 100)
         advance_scene_round(self.scene_round())
 
-        self.assertLess(self.health(), 100)
+        self.assertEqual(self.health(), 100 - POISONED_A_ROUND)
 
     def test_slow_poison_waits_for_the_day_and_for_the_round_to_be_over(self) -> None:
         self.poisoned_with(SLOW_POISON_CONDITION_NAME)
@@ -174,7 +179,7 @@ class PoisonFastAndSlow(JourneyCase):
 
         SceneRound.objects.filter(pk=scene_round.pk).delete()
         batch_chronic_effect_tick()
-        self.assertLess(self.health(), 100)
+        self.assertEqual(self.health(), 100 - SLOW_POISON_A_DAY)
 
     def test_slow_poison_wears_her_down_and_never_fells_her(self) -> None:
         self.poisoned_with(SLOW_POISON_CONDITION_NAME)

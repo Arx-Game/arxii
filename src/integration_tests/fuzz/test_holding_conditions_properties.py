@@ -111,6 +111,7 @@ class LandingAgain(HypothesisTestCase):
     @example(run=[Landing(2), Landing(5), Landing(1)], most=2, behavior="intensity")
     @example(run=[Landing(1), Landing(1)], most=5, behavior="duration")
     @example(run=[Landing(1), Landing(1, stacks=3)], most=6, behavior="both")
+    @example(run=[Landing(3, stacks=2), Landing(2), Landing(4, rounds=1)], most=2, behavior="both")
     def test_stacks_add_up_to_the_maximum_and_bring_what_the_condition_says(
         self, run: list[Landing], most: int, behavior: str
     ) -> None:
@@ -124,13 +125,21 @@ class LandingAgain(HypothesisTestCase):
 
         held = self._land(template, run)
 
-        self.assertEqual(held.stacks, min(most, sum(landing.stacks for landing in run)))
-        before_last = sum(landing.stacks for landing in run[:-1])
-        if behavior != StackBehavior.DURATION:
-            self.assertEqual(held.severity, max(landing.severity for landing in run))
-        if behavior != StackBehavior.INTENSITY and before_last < most:
-            rounds = [landing.rounds or DEFAULT_ROUNDS for landing in run]
-            self.assertEqual(held.rounds_remaining, sum(rounds))
+        stacks, severity, rounds = 0, 0, 0
+        for landing in run:
+            lasts = landing.rounds or DEFAULT_ROUNDS
+            if stacks == most:  # no room: a weaker one changes nothing, any other refreshes
+                if landing.severity >= severity:
+                    severity, rounds = landing.severity, lasts
+                continue
+            if stacks == 0 or behavior != StackBehavior.DURATION:
+                severity = max(severity, landing.severity)
+            if stacks == 0 or behavior != StackBehavior.INTENSITY:
+                rounds += lasts
+            stacks = min(most, stacks + landing.stacks)
+        self.assertEqual(
+            (held.stacks, held.severity, held.rounds_remaining), (stacks, severity, rounds)
+        )
         # A cure that takes one stack leaves the rest, and the last one ends it.
         for left in range(held.stacks - 1, -1, -1):
             self.assertTrue(remove_condition(held.target, template, remove_all_stacks=False))
@@ -246,6 +255,25 @@ class ResistingALanding(SeededLevelLadderMixin, HypothesisTestCase):
         kept_off = resistible and level > 0
         self.assertEqual((result.success, result.message == "resisted"), (not kept_off, kept_off))
         self.assertEqual(has_condition(character, template), not kept_off)
+
+    @FEWER
+    @given(levels=st.lists(st.integers(-2, 2), min_size=2, max_size=4))
+    @example(levels=[1, 0])
+    def test_everyone_in_a_batch_resists_for_themselves(self, levels: list[int]) -> None:
+        forget_rolled_back_rows()
+        template = ConditionTemplateFactory(
+            resist_check_type=CheckTypeFactory(), resist_difficulty_level=1
+        )
+        people = [CharacterSheetFactory().character for _ in levels]
+        outcomes = [CheckOutcomeFactory(name=f"<at {n}>", success_level=n) for n in levels]
+
+        with force_check_outcome(*outcomes) as roll:
+            bulk_apply_conditions([BulkConditionApplication(who, template) for who in people])
+
+        self.assertEqual(len(roll.calls), len(levels))
+        self.assertEqual(
+            [has_condition(who, template) for who in people], [level <= 0 for level in levels]
+        )
 
 
 COUNT = 4
