@@ -77,7 +77,7 @@ def every_case(**axes: Sequence) -> Callable:
         for values in product(*axes.values()):
             test = example(**dict(zip(axes, values, strict=True)))(test)
         drawn = given(**{name: st.sampled_from(list(values)) for name, values in axes.items()})
-        return settings(phases=[Phase.explicit])(drawn(test))
+        return settings(phases=[Phase.explicit], report_multiple_bugs=False)(drawn(test))
 
     return wrap
 
