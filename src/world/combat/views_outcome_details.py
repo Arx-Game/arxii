@@ -210,10 +210,15 @@ class _RoundActionEffects:
 
     @cached_property
     def _recorded_names(self) -> dict[int, str]:
-        """The faces recorded on the action's line, by character sheet id."""
+        """The names of the fight's enemies and the faces recorded on the action's line, by
+        character sheet id. An enemy keeps the name it joined the fight with."""
+        enemies = self.action.participant.encounter.opponents_cached
         targets = self.interaction.interaction_targets.select_related("persona")
         personas = [self.interaction.persona, *(target.persona for target in targets)]
-        return {persona.character_sheet_id: persona.name for persona in personas}
+        return {
+            **{enemy.objectdb_id: enemy.name for enemy in enemies},
+            **{persona.character_sheet_id: persona.name for persona in personas},
+        }
 
     def _name_in_action(self, instance: ConditionInstance) -> str | None:
         """The name the bearer had in the action, or None when the action recorded no face.
@@ -256,10 +261,13 @@ class _RoundActionEffects:
         ally_character_sheet = target_ally.character_sheet
         status_word = self._ally_status_word(ally_character_sheet)
         if status_word is not None:
+            name = self._recorded_names.get(ally_character_sheet.pk) or display_name_of(
+                ally_character_sheet.character
+            )
             result.append(
                 EffectRow(
                     kind="status",
-                    label=f"{display_name_of(ally_character_sheet.character)} {status_word}",
+                    label=f"{name} {status_word}",
                     deep_link=DeepLinkRef(modal="participant", id=target_ally.pk),
                     is_critical=status_word != _STATE_NOT_WORKED_OUT,
                 )

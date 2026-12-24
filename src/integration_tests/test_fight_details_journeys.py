@@ -39,6 +39,7 @@ from world.magic.models.techniques import ConditionTargetKind
 from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneParticipationFactory
 from world.traits.models import CheckOutcome
+from world.vitals.constants import CharacterLifeState
 from world.vitals.models import CharacterVitals
 
 
@@ -75,16 +76,16 @@ class TheDetailsOfOneFightOfTwo(_DamageField):
         self.encounter.status = RoundStatus.BETWEEN_ROUNDS
         self.encounter.save()
 
-        oiled = ConditionTemplateFactory(name="Oiled")
+        self.oiled = ConditionTemplateFactory(name="Oiled")
         self.ablaze = ConditionTemplateFactory(name="Ablaze")
         ConditionDamageInteractionFactory(
-            condition=oiled,
+            condition=self.oiled,
             damage_type=self.fire,
             removes_condition=True,
             applies_condition=self.ablaze,
         )
         for enemy in (self.bandit, self.cutpurse):
-            apply_condition(enemy.objectdb, oiled)
+            apply_condition(enemy.objectdb, self.oiled)
 
     def burn(self, caster: ObjectDB, fight: CombatEncounter, enemy: CombatOpponent) -> int:
         return self.cast(self.lash, caster, fight, focused_opponent_target_id=enemy.pk)
@@ -146,6 +147,49 @@ class TheDetailsOfOneFightOfTwo(_DamageField):
         second = self.burn(self.hobb, self.encounter, self.bandit)
         self.assertEqual(self.effects(self.hobb, first), ["Synergy: Ablaze on Bandit"])
         self.assertEqual(self.effects(self.hobb, second), [])
+
+    def test_a_foe_and_a_fallen_friend_are_named_by_the_faces_of_the_fight(self) -> None:
+        """Regression for #5700. Bram is the foe behind one mask and Maud the friend behind
+        another. Both take their masks off before Hobb reads the details."""
+        bram = self.make_player("Bram", room=self.yard)
+        self.telnet(bram, "persona mask the Fox")
+        self.telnet(self.maud, "persona mask the Heron")
+        fox = CombatOpponentFactory(
+            encounter=self.encounter,
+            name="the Fox",
+            persona=bram.sheet_data.primary_persona,
+            health=200,
+            max_health=200,
+        )
+        apply_condition(bram, self.oiled)
+        vitals = CharacterVitals.objects.create(
+            character_sheet=self.maud.sheet_data, health=100, max_health=100, base_max_health=100
+        )
+        seat = CombatParticipantFactory(
+            encounter=self.encounter,
+            character_sheet=self.maud.sheet_data,
+            status=ParticipantStatus.ACTIVE,
+        )
+        begin_declaration_phase(self.encounter)
+        at_the_foe = self.burn(self.hobb, self.encounter, fox)
+        begin_declaration_phase(self.encounter)
+        ward = self.technique(self.ember)
+        TechniqueAppliedConditionFactory(
+            technique=ward,
+            condition=ConditionTemplateFactory(name="Shielded"),
+            target_kind=ConditionTargetKind.ALLY,
+        )
+        at_the_friend = self.cast(ward, self.hobb, self.encounter, focused_ally_target_id=seat.pk)
+        self.telnet(bram, "persona Bram")
+        self.telnet(self.maud, "persona Maud")
+        vitals.life_state = CharacterLifeState.DEAD
+        vitals.save()
+
+        self.assertEqual(self.effects(self.hobb, at_the_foe), ["Synergy: Ablaze on the Fox"])
+        self.assertEqual(
+            self.effects(self.hobb, at_the_friend),
+            ["the Heron dead", "Applied Shielded to the Heron"],
+        )
 
     def test_a_hidden_condition_is_named_to_its_bearer_the_gm_and_staff(self) -> None:
         """Regression for #5700. Hobb's ward lays a condition nobody else can see on Maud.

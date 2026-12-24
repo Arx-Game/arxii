@@ -118,7 +118,7 @@ class AFightInASceneAdaCannotSee(JourneyCase):
                 (court,) = read.json()["places"]
                 self.assertEqual(
                     (
-                        "Court" in told,
+                        duel.get_status_display() in told,
                         court["encounter_roster"] is not None,
                         court["encounter_scene_id"],
                     ),
@@ -126,6 +126,7 @@ class AFightInASceneAdaCannotSee(JourneyCase):
                 )
                 # Everyone in the battle learns that the front is taken, and no more.
                 self.assertIs(court["has_encounter"], True)
+                self.assertEqual("Court: taken" in told, not sees_it, told)
 
 
 class AFightAtAFrontOfAPrivateBattle(JourneyCase):
