@@ -56,6 +56,7 @@ from world.progression.services.dev_cost import (
     dp_cost_for_step,
 )
 from world.progression.services.skill_development import (
+    apply_skill_rust,
     award_check_development,
     calculate_check_dev_points,
     process_weekly_skill_development,
@@ -625,6 +626,11 @@ class TheWeeklyRust(HypothesisTestCase):
         more = owed + (level or 1) + 5
         expected = max(owed, min(more, STEPS[rating - 1])) if rating > 10 else owed
         self.assertEqual(self.owes(sheet, trait), expected)
+        if rating <= 10:  # the step refuses on its own, not only the week that calls it
+            row = DevelopmentPoints.objects.get(character_sheet=sheet, trait=trait)
+            self.assertEqual(
+                apply_skill_rust(row, character_level=level or 1, trait_level=rating), 0
+            )
 
     def test_only_an_idle_trait_of_a_character_in_play_rusts(self) -> None:
         """A trait she rolled or trained, a language, and every trait of an NPC or of a

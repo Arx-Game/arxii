@@ -172,6 +172,7 @@ class WhichRowsAPoolFires(HypothesisTestCase):
         sheet: CharacterSheet, applied: list[AppliedEffect], fired: list[Distinction]
     ) -> None:
         """Each row that fired granted its own distinction, at rank 1, and nothing else did."""
+        assert isinstance(applied, list), "a lazy answer would fire nothing for some callers"
         assert [effect.applied for effect in applied] == [True] * len(fired)
         held = CharacterDistinction.objects.filter(character=sheet)
         assert sorted((row.distinction_id, row.rank, row.origin) for row in held) == sorted(
