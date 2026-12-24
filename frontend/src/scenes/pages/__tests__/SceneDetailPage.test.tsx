@@ -74,12 +74,14 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
 // Mock action queries (used by ConsentPrompt + ActionPanel)
 // ---------------------------------------------------------------------------
 
-vi.mock('../../actionQueries', async () => {
+vi.mock('../../actionQueries', async (importOriginal) => {
   const { useQuery } = await import('@tanstack/react-query');
+  const { toastDispositionMessage } = await importOriginal<typeof import('../../actionQueries')>();
   const fetchAvailableActions = vi.fn(() =>
     Promise.resolve({ count: 0, next: null, previous: null, results: [] })
   );
   return {
+    toastDispositionMessage,
     fetchPendingRequests: vi.fn(() =>
       Promise.resolve({ count: 0, next: null, previous: null, results: [] })
     ),
@@ -1035,6 +1037,51 @@ describe('SceneDetailPage', () => {
       await waitFor(() => expect(createActionRequest).toHaveBeenCalledTimes(2));
     } finally {
       errorSpy.mockRestore();
+      if (stubbed) vi.mocked(useMutation).mockImplementation(stubbed);
+    }
+  });
+
+  // Regression for #5777.
+  it("shows the change in an NPC's regard from an action sent with a pose", async () => {
+    // This suite stubs useMutation; this case needs the real one to run the page's onSuccess.
+    const stubbed = vi.mocked(useMutation).getMockImplementation();
+    const actual =
+      await vi.importActual<typeof import('@tanstack/react-query')>('@tanstack/react-query');
+    vi.mocked(useMutation).mockImplementation(actual.useMutation as typeof useMutation);
+    const successSpy = vi.spyOn(toast, 'success').mockImplementation(() => 'toast-id');
+    vi.mocked(createActionRequest).mockResolvedValue({
+      status: 'resolved',
+      result: { disposition_message: "Orrin's regard for you warms slightly." },
+    } as never);
+    mockUseMyRosterEntriesQuery.mockReturnValue({
+      data: [{ id: 1, name: 'Aria', character_id: 42, primary_persona_id: 7 }],
+      isLoading: false,
+      isError: false,
+    });
+    mockGameActive = 'Aria';
+    try {
+      renderWithProviders(
+        <Routes>
+          <Route path="/scenes/:id" element={<SceneDetailPage />} />
+        </Routes>,
+        { initialEntries: ['/scenes/1'] }
+      );
+      const props = mockCommandInput.mock.calls.at(-1)?.[0] as {
+        onSubmitAction: (action: ActionAttachmentInfo, clientRequestId?: string) => void;
+      };
+      act(() =>
+        props.onSubmitAction(
+          { actionKey: 'flirt', name: 'Flirt', requiresTarget: true, targetPersonaId: 9 },
+          'attempt-1'
+        )
+      );
+
+      await waitFor(() =>
+        expect(successSpy).toHaveBeenCalledWith("Orrin's regard for you warms slightly.")
+      );
+    } finally {
+      successSpy.mockRestore();
+      vi.mocked(createActionRequest).mockReset();
       if (stubbed) vi.mocked(useMutation).mockImplementation(stubbed);
     }
   });

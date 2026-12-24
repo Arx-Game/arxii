@@ -1,4 +1,5 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Zap, X, Loader2, Check } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useAppSelector } from '@/store/hooks';
@@ -7,9 +8,11 @@ import { useActionResult } from '@/hooks/actionResultBus';
 import type { ActionResultPayload } from '@/hooks/types';
 import { isMapOnlyAction } from '@/combat/roundActionHelpers';
 import { usePersonaMenuQuery } from '@/game/persona-menu/personaMenuApi';
-import { useAvailableActionsQuery } from '../actionQueries';
+import { actionListKey, actionRoute } from '../actionRoute';
+import { fetchPeopleHere, peopleHereKeys, useAvailableActionsQuery } from '../actionQueries';
 import type { ActionAttachmentInfo, PlayerAction } from '../actionTypes';
 import { takesAim, takesThreadPull } from '../hooks/useActionSetUp';
+import { TargetPicker } from './TargetPicker';
 
 /** Who the composer's line is addressed to first, when the room names their persona. */
 export interface AttachmentTarget {
@@ -42,6 +45,8 @@ export function ActionAttachment({
   actionRequestId = null,
 }: ActionAttachmentProps) {
   const [open, setOpen] = useState(false);
+  // An action from the general list, waiting for the player to say who it is done to (#5777).
+  const [targetingAction, setTargetingAction] = useState<PlayerAction | null>(null);
 
   // Resolve active character to numeric ObjectDB pk — same pattern as FocusPanel.
   const activeCharacterName = useAppSelector((state) => state.game.active);
@@ -65,8 +70,14 @@ export function ActionAttachment({
   );
   // The generated shape drifts from the hand-written `PlayerAction` (see `PersonaMenu`).
   const targetActions = ((targetMenu?.scene_actions ?? []) as unknown as PlayerAction[]).filter(
-    (action) => action.prerequisite_met
+    (action) => action.prerequisite_met && actionRoute(action) === 'ask'
   );
+  // Who she sees here, listed by the server, as the action panel's picker lists them.
+  const { data: peopleHere = [] } = useQuery({
+    queryKey: peopleHereKeys.forCharacter(characterId ?? 0),
+    queryFn: () => fetchPeopleHere(characterId!),
+    enabled: targetingAction !== null && characterId !== null && characterId > 0,
+  });
 
   // #3760 demo-fidelity review Finding 2 — the attached action's own
   // acknowledged/pending identity (demo Screen 7's "✓ <name> · acknowledged"
@@ -102,8 +113,8 @@ export function ActionAttachment({
   );
   useActionResult(handleActionResult);
 
-  /** Attach an action; `on` is the persona it is done to, for one of the target's own. */
-  function handleSelect(action: PlayerAction, on: AttachmentTarget | null) {
+  /** Attach an action on the persona it is done to. */
+  function attach(action: PlayerAction, on: AttachmentTarget) {
     const techniqueId = action.ref.technique_id ?? undefined;
     const actionKey =
       action.ref.registry_key ??
@@ -112,23 +123,40 @@ export function ActionAttachment({
     onAttach({
       actionKey,
       name: action.display_name,
-      target: on?.name,
-      requiresTarget: on !== null,
+      target: on.name,
+      requiresTarget: true,
       techniqueId,
-      ...(on !== null
-        ? {
-            targetPersonaId: on.personaId,
-            takesPull: takesThreadPull(action),
-            takesAim: takesAim(action),
-          }
-        : {}),
+      targetPersonaId: on.personaId,
+      takesPull: takesThreadPull(action),
+      takesAim: takesAim(action),
     });
     setOpen(false);
   }
 
+  /** An action from the general list names nobody yet, so it asks who first (#5777). */
+  function askForTarget(action: PlayerAction) {
+    setOpen(false);
+    setTargetingAction(action);
+  }
+
+  function handleTargetPicked(ids: number[]) {
+    const person = peopleHere.find((p) => p.persona_id === ids[0]);
+    if (targetingAction !== null && person !== undefined) {
+      attach(targetingAction, { name: person.name, personaId: person.persona_id });
+    }
+    setTargetingAction(null);
+  }
+
   const availableActions: PlayerAction[] = (data?.results ?? [])
-    // Moves, stunts and GM placements live on the map and combat panels (#4675).
-    .filter((a) => a.prerequisite_met && !isMapOnlyAction(a));
+    // Moves, stunts and GM placements live on the map and combat panels (#4675). A line can
+    // carry only an action that is asked of somebody (#5777).
+    .filter(
+      (a) =>
+        a.prerequisite_met &&
+        !isMapOnlyAction(a) &&
+        actionRoute(a) === 'ask' &&
+        a.target_spec !== null
+    );
   const hasActions = availableActions.length > 0 || targetActions.length > 0;
 
   return (
@@ -152,7 +180,16 @@ export function ActionAttachment({
             <Zap className="h-3.5 w-3.5" />
           </button>
         </PopoverTrigger>
-        <PopoverContent side="top" align="start" className="w-56 p-2">
+        <PopoverContent
+          side="top"
+          align="start"
+          className="w-56 p-2"
+          // The target picker opens as this list closes. Handing the focus back to the button
+          // would read as a press outside the picker and close it at once.
+          onCloseAutoFocus={(event) => {
+            if (targetingAction !== null) event.preventDefault();
+          }}
+        >
           {isLoading && (
             <div className="flex items-center gap-2 p-2 text-sm text-muted-foreground">
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -171,10 +208,10 @@ export function ActionAttachment({
                   </p>
                   {targetActions.map((action) => (
                     <button
-                      key={`on-${action.ref.backend}-${action.ref.challenge_instance_id ?? ''}-${action.ref.approach_id ?? ''}-${action.ref.registry_key ?? ''}-${action.ref.technique_id ?? ''}`}
+                      key={`on-${actionListKey(action)}`}
                       type="button"
                       className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground"
-                      onClick={() => handleSelect(action, target)}
+                      onClick={() => attach(action, target)}
                     >
                       <Zap className="h-3.5 w-3.5 shrink-0" />
                       <span>{action.display_name}</span>
@@ -185,10 +222,10 @@ export function ActionAttachment({
               )}
               {availableActions.map((action) => (
                 <button
-                  key={`${action.ref.backend}-${action.ref.challenge_instance_id ?? ''}-${action.ref.approach_id ?? ''}-${action.ref.registry_key ?? ''}-${action.ref.position_id ?? ''}-${action.ref.feature_id ?? ''}`}
+                  key={actionListKey(action)}
                   type="button"
                   className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground"
-                  onClick={() => handleSelect(action, null)}
+                  onClick={() => askForTarget(action)}
                 >
                   <Zap className="h-3.5 w-3.5 shrink-0" />
                   <span>{action.display_name}</span>
@@ -198,6 +235,17 @@ export function ActionAttachment({
           )}
         </PopoverContent>
       </Popover>
+
+      {targetingAction?.target_spec && (
+        <TargetPicker
+          spec={targetingAction.target_spec}
+          card={targetingAction.check_card}
+          actionName={targetingAction.display_name}
+          candidates={peopleHere.map((p) => ({ id: p.persona_id, name: p.name }))}
+          onConfirm={handleTargetPicked}
+          onCancel={() => setTargetingAction(null)}
+        />
+      )}
 
       {/* #3760 demo-fidelity review Finding 1 (round 2): Screen 7 shows ONE
           combined pill (check icon, action name, dot separator, then

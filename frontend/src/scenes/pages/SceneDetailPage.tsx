@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { fetchScene, SceneDetail } from '../queries';
 import { fetchPlaces } from '../actionQueries';
+import { showActionResponse } from '../components/showActionResultNotes';
 import { sendAttachedAction, type AttachedActionSend } from '../attachedActionRequest';
 import { AttachedActionSubmissionGuard } from '../actionSubmissionGuard';
 import { useDetachedActionIds } from '../useDetachedActionIds';
@@ -324,9 +325,10 @@ export function SceneDetailPage() {
 
   const submitAction = useMutation({
     mutationFn: (send: AttachedActionSend) => sendAttachedAction(id, send, personaId),
-    onSuccess: (_result, variables) => {
+    onSuccess: (response, variables) => {
       attachedActionGuard.current.succeed(variables.clientRequestId);
       setActionAttachment(null);
+      showActionResponse(response);
       refreshActionOutcome(queryClient, id, activeEntry?.character_id ?? null);
     },
     onError: (error: Error, variables) => {

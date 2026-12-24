@@ -23,6 +23,30 @@ if TYPE_CHECKING:
     from flows.scene_data_manager import SceneDataManager
 
 
+def dead_gate_reason(actor: ObjectDB | None, action_key: str) -> str:
+    """Why a dead actor may not take the action ``action_key`` (#2287), or an empty string.
+
+    Empty when the action is allowed: a living actor, a whitelisted key, no sheet, or an
+    account-authorized call with ``actor is None``. ``Action.check_availability`` asks it for
+    every action; the scene's request and cast endpoints, which never reach ``Action.run()``,
+    ask it themselves (#5777).
+    """
+    if actor is None:
+        return ""
+    from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
+
+    from actions.constants import DEAD_ALLOWED_ACTION_KEYS  # noqa: PLC0415
+    from world.vitals.services import is_dead  # noqa: PLC0415
+
+    try:
+        sheet = actor.sheet_data
+    except (AttributeError, ObjectDoesNotExist):
+        return ""
+    if is_dead(sheet) and action_key not in DEAD_ALLOWED_ACTION_KEYS:
+        return "The dead cannot do that."
+    return ""
+
+
 @dataclass
 class Action:
     """A self-contained action definition.
@@ -293,25 +317,8 @@ class Action:
         return result
 
     def _dead_gate_reason(self, actor: ObjectDB | None) -> str:
-        """Refusal reason for dead actors on non-whitelisted actions (#2287).
-
-        Empty string when the action is allowed (alive actor, whitelisted key,
-        no sheet, or an account-authorized call with ``actor is None``).
-        """
-        if actor is None:
-            return ""
-        from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
-
-        from actions.constants import DEAD_ALLOWED_ACTION_KEYS  # noqa: PLC0415
-        from world.vitals.services import is_dead  # noqa: PLC0415
-
-        try:
-            sheet = actor.sheet_data
-        except (AttributeError, ObjectDoesNotExist):
-            return ""
-        if is_dead(sheet) and self.key not in DEAD_ALLOWED_ACTION_KEYS:
-            return "The dead cannot do that."
-        return ""
+        """This action's ``dead_gate_reason``."""
+        return dead_gate_reason(actor, self.key)
 
     def _offscreen_gate_reason(self, actor: ObjectDB | None) -> str:
         """Refusal/routing reason for a degraded-lifecycle actor's offscreen acts (#3412).

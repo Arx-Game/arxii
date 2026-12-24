@@ -100,6 +100,7 @@ import { SpeakerQueueBar } from '@/scenes/components/SpeakerQueueBar';
 import { ActionPanel } from '@/scenes/components/ActionPanel';
 import { PendingActionAttachments } from '@/scenes/components/PendingActionAttachments';
 import { fetchPlaces } from '@/scenes/actionQueries';
+import { showActionResponse } from '@/scenes/components/showActionResultNotes';
 import { sendAttachedAction, type AttachedActionSend } from '@/scenes/attachedActionRequest';
 import { fetchScene } from '@/scenes/queries';
 import type { ActionAttachmentInfo, AttachedActionFields } from '@/scenes/actionTypes';
@@ -1183,9 +1184,10 @@ export function GamePage() {
 
   const submitAction = useMutation({
     mutationFn: (send: AttachedActionSend) => sendAttachedAction(sceneId ?? '', send, personaId),
-    onSuccess: (_result, variables) => {
+    onSuccess: (response, variables) => {
       attachedActionGuard.current.succeed(variables.clientRequestId);
       setActionAttachment(null);
+      showActionResponse(response);
       refreshActionOutcome(queryClient, sceneId ?? null, activeEntry?.character_id ?? null);
     },
     onError: (error: Error, variables) => {

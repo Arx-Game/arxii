@@ -14,6 +14,13 @@ vi.mock('../actionQueries', async (importOriginal) => {
     ...(await importOriginal<typeof import('../actionQueries')>()),
     fetchAvailableActions,
     createActionRequest: vi.fn(),
+    // Who the server says she sees here.
+    fetchPeopleHere: vi.fn(() =>
+      Promise.resolve([
+        { persona_id: 100, name: 'Alice' },
+        { persona_id: 101, name: 'Bob' },
+      ])
+    ),
     useAvailableActionsQuery: (
       characterId: number | null,
       options: { enabled?: boolean; staleTime?: number; refetchInterval?: number } = {}
@@ -99,6 +106,9 @@ function makeAction(
   };
 }
 
+/** What the server sends with every social action: it is done to one person. */
+const AT_ONE_PERSON = { kind: 'persona', cardinality: 'single' };
+
 const MOCK_ACTIONS: PlayerActionsResponse = {
   count: 2,
   next: null,
@@ -106,6 +116,7 @@ const MOCK_ACTIONS: PlayerActionsResponse = {
   results: [
     makeAction({
       display_name: 'Perform',
+      target_spec: AT_ONE_PERSON,
       ref: {
         backend: 'registry',
         challenge_instance_id: null,
@@ -116,6 +127,7 @@ const MOCK_ACTIONS: PlayerActionsResponse = {
     }),
     makeAction({
       display_name: 'Intimidate',
+      target_spec: AT_ONE_PERSON,
       ref: {
         backend: 'registry',
         challenge_instance_id: null,
@@ -186,7 +198,8 @@ describe('ActionAttachment', () => {
     });
   });
 
-  it('attaches an action from its own list on nobody, target chosen or not (#5381)', async () => {
+  // Regression for #5777: it was attached on nobody, and sent with no target.
+  it('asks who an action from its own list is done to before it attaches it', async () => {
     vi.mocked(fetchAvailableActions).mockResolvedValue(MOCK_ACTIONS);
     const user = userEvent.setup();
     const onAttach = vi.fn();
@@ -203,13 +216,19 @@ describe('ActionAttachment', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Attach action' }));
     await user.click(await screen.findByRole('button', { name: 'Perform' }));
+    expect(onAttach).not.toHaveBeenCalled();
+    await user.click(await screen.findByText('Bob'));
 
+    expect(onAttach).toHaveBeenCalledTimes(1);
     expect(onAttach).toHaveBeenCalledWith({
       actionKey: 'perform',
       name: 'Perform',
-      target: undefined,
-      requiresTarget: false,
+      target: 'Bob',
+      requiresTarget: true,
       techniqueId: undefined,
+      targetPersonaId: 101,
+      takesPull: false,
+      takesAim: false,
     });
   });
 
@@ -278,31 +297,65 @@ describe('ActionAttachment', () => {
     expect(screen.queryByText('Add feature')).not.toBeInTheDocument();
   });
 
-  it('calls onAttach when an action is selected', async () => {
+  // Regression for #5777.
+  it('attaches nothing when the player picks nobody', async () => {
     vi.mocked(fetchAvailableActions).mockResolvedValue(MOCK_ACTIONS);
     const user = userEvent.setup();
     const onAttach = vi.fn();
-
     render(
       <ActionAttachment sceneId="1" attachment={null} onAttach={onAttach} onDetach={vi.fn()} />,
       { wrapper: createWrapper() }
     );
+    await user.click(screen.getByRole('button', { name: 'Attach action' }));
+    await user.click(await screen.findByText('Perform'));
+    await screen.findByText('Alice');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
 
+    expect(screen.queryByText('Alice')).not.toBeInTheDocument();
+    expect(onAttach).not.toHaveBeenCalled();
+  });
+
+  // Regression for #5777.
+  it('offers only what a line can carry to somebody', async () => {
+    const other = (display_name: string, backend: string) =>
+      makeAction({
+        backend,
+        display_name,
+        target_spec: AT_ONE_PERSON,
+        ref: { ...makeAction().ref, backend, registry_key: null },
+      });
+    const elsewhere = [
+      other('Cinder Lash', 'combat'),
+      other('Climb over', 'challenge'),
+      other('Force it open', 'world_interaction'),
+    ];
+    vi.mocked(fetchAvailableActions).mockResolvedValue({
+      ...MOCK_ACTIONS,
+      results: [
+        ...MOCK_ACTIONS.results,
+        ...elsewhere,
+        makeAction({ display_name: 'Set the stage: Tavern' }),
+      ],
+    });
+    personaMenuActions = [...elsewhere, makeAction({ display_name: 'Seduce' })];
+    const user = userEvent.setup();
+    render(
+      <ActionAttachment
+        sceneId="1"
+        attachment={null}
+        onAttach={vi.fn()}
+        onDetach={vi.fn()}
+        target={{ name: 'Ser Aldric', personaId: 31 }}
+      />,
+      { wrapper: createWrapper() }
+    );
     await user.click(screen.getByRole('button', { name: 'Attach action' }));
 
-    await waitFor(() => {
-      expect(screen.getByText('Perform')).toBeInTheDocument();
-    });
-
-    await user.click(screen.getByText('Perform'));
-
-    expect(onAttach).toHaveBeenCalledWith(
-      expect.objectContaining({
-        actionKey: 'perform',
-        name: 'Perform',
-        requiresTarget: false,
-      })
-    );
+    expect(await screen.findByText('Perform')).toBeInTheDocument();
+    expect(screen.getByText('Seduce')).toBeInTheDocument();
+    for (const name of ['Cinder Lash', 'Climb over', 'Force it open', 'Set the stage: Tavern']) {
+      expect(screen.queryByText(name)).not.toBeInTheDocument();
+    }
   });
 
   it('shows chip when action is attached', () => {

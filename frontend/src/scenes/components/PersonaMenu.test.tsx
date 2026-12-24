@@ -58,9 +58,9 @@ vi.mock('sonner', () => ({
   },
 }));
 
-vi.mock('../actionQueries', () => ({
-  ANIMA_RITUAL_ACTION_KEY: 'anima_ritual',
-  TREAT_CONDITION_ACTION_KEY: 'treat_condition',
+vi.mock('../actionQueries', async (importOriginal) => ({
+  // The real toastDispositionMessage: it depends only on 'sonner', mocked above.
+  ...(await importOriginal<typeof import('../actionQueries')>()),
   createActionRequest: vi.fn(() => Promise.resolve({ status: 'resolved' })),
 }));
 
@@ -863,6 +863,70 @@ describe('PersonaMenu', () => {
     const [shown] = vi.mocked(toast.success).mock.calls[0];
     render(<>{shown as ReactNode}</>);
     expect(screen.getByTestId('anima-recovery-panel')).toHaveTextContent('Recovered 3 anima');
+  });
+
+  function menuAction(display_name: string, backend: string, registry_key: string | null) {
+    return {
+      backend,
+      display_name,
+      description: '',
+      prerequisite_met: true,
+      prerequisite_reasons: [],
+      check_type: { id: 1, name: 'Standard' },
+      action_template: { id: 1, name: display_name, default_delivery: 'pose' },
+      ref: {
+        backend,
+        challenge_instance_id: null,
+        approach_id: null,
+        technique_id: backend === 'combat' ? 12 : null,
+        registry_key,
+      },
+      target_spec: { kind: 'persona', cardinality: 'single' },
+      enhancements: [],
+    };
+  }
+
+  // Regression for #5777.
+  it("leaves a fight's techniques to the turn panel, in both of its lists", async () => {
+    mockMenu({
+      scene_id: 7,
+      items: [item('look')],
+      scene_actions: [
+        menuAction('Intimidate', 'registry', 'intimidate'),
+        menuAction('Cinder Lash', 'combat', null),
+      ] as unknown as PersonaMenuData['scene_actions'],
+    });
+    renderMenu({ personaId: 10, onAttachAction: vi.fn() });
+    fireEvent.contextMenu(screen.getByText('Cassia Vell'));
+    const menu = await screen.findByRole('menu');
+
+    expect(within(menu).getAllByText('Intimidate')).toHaveLength(2);
+    expect(within(menu).queryByText('Cinder Lash')).not.toBeInTheDocument();
+  });
+
+  // Regression for #5777.
+  it("shows the change in an NPC's regard, as the action panel does", async () => {
+    vi.mocked(createActionRequest).mockResolvedValueOnce({
+      status: 'resolved',
+      result: { disposition_message: "Orrin's regard for you warms slightly." },
+    } as never);
+    const user = userEvent.setup();
+    mockMenu({
+      scene_id: 7,
+      items: [item('look')],
+      scene_actions: [
+        menuAction('Flirt', 'registry', 'flirt'),
+      ] as unknown as PersonaMenuData['scene_actions'],
+    });
+    renderMenu({ personaId: 10 });
+    fireEvent.contextMenu(screen.getByText('Cassia Vell'));
+    await screen.findByRole('menu');
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}');
+    await user.click(await screen.findByText(/^Default/));
+
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith("Orrin's regard for you warms slightly.")
+    );
   });
 
   it('renders "Attach to Pose" from scene_actions and calls onAttachAction', async () => {

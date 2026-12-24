@@ -99,11 +99,22 @@ class _SocialRequestAction(Action):
         except ValidationError as error:
             return ActionResult(success=False, message="; ".join(error.messages))
         return ActionResult(
-            success=True,
-            message=f"{self._opening_line(request)} Awaiting their response "
-            f"(request #{request.pk}).",
-            data={"request_id": request.pk},
+            success=True, message=self._message(request), data={"request_id": request.pk}
         )
+
+    def _message(self, request: SceneActionRequest) -> str:
+        """What the actor reads: that the request waits, or what an NPC's answer changed.
+
+        An NPC nobody plays has answered already, and the result line has gone out, so all
+        that is left to say is the change in their regard, as the web says it (#5777).
+        """
+        from world.scenes.request_prompts import awaiting_note  # noqa: PLC0415
+
+        waits = awaiting_note(request)
+        if waits:
+            return f"{self._opening_line(request)} {waits}"
+        result = request._auto_resolve_result  # noqa: SLF001
+        return (result.disposition_message or "") if result is not None else ""
 
     @staticmethod
     def _initiator_persona(actor: ObjectDB) -> Any:

@@ -109,10 +109,14 @@ Scene management interface for RP (roleplay) scenes with filtering, viewing, and
   Presentation only: the name is the one the server sent, never a second formatter. The
   optional `renderName` (#4791) wraps the found name in the caller's play menu; it is never
   called for a line that does not open with the name, which renders as sent.
-- **`ActionPanel.tsx`**: Scene action request panel. A challenge approach (`ref.backend ===
-'challenge'`, a wall's climb, a door's lock) resolves through the dispatch endpoint
-  (`useDispatchPlayerAction`), never a scene action request: it has no one to ask (#4606; before
-  it, the request was keyed by the button text and could never resolve).
+- **`actionRoute.ts`** (#5777): how an action leaves the page, read from `ref.backend` by the
+  action panel, the persona menu and the composer's list. A list shows only what its control can
+  send, and a request always names somebody: a control with no target yet opens `TargetPicker`.
+  Never test `ref.backend` in a list again, and take a list's React key from `actionListKey`.
+- **`ActionPanel.tsx`**: Scene action request panel. An action that asks nobody (a challenge
+  approach, a capability used on an object, an action with no `target_spec`) resolves through the
+  dispatch endpoint (`useDispatchPlayerAction`), never a scene action request (#4606, #5777). It
+  makes way for its target picker and opens again on the action's card, or on the cast.
   Since #4675 `ActionPanel` and `ActionAttachment` drop registry entries that `isMapOnlyAction`
   (`combat/roundActionHelpers.ts`) names: those carrying `position_id` or `feature_id` (moves, stunts, GM
   place) and `gm_attach_feature`. They belong to the battle map and the combat panels, and their stable ids
@@ -135,7 +139,7 @@ Scene management interface for RP (roleplay) scenes with filtering, viewing, and
   combat rail shows, and by `CombatTurnPanel` for a watcher, a standoff and a concluded fight.
   The combat turn (`YourTurn`) names every condition on her own participant row, with Break Free
   where it allows one.
-- **`ActionResult.tsx`**: the component that draws a structured action result. No screen mounts it today: the feed draws a roll as a check line (`CheckLine` in `frontend/src/checks/`, from the row's `check_lines`). What an action did to its performer besides the roll (the soulfray stage, the mishap, the anima a ritual recovered) is `ActionResultNotes.tsx`. The cast result panel draws it, `showActionResultNotes` toasts it after the action panel's and the persona menu's action results (held until a spinning wheel lands), and `ActionResult` draws it too.
+- **`ActionResult.tsx`**: the component that draws a structured action result. No screen mounts it today: the feed draws a roll as a check line (`CheckLine` in `frontend/src/checks/`, from the row's `check_lines`). What an action did to its performer besides the roll (the soulfray stage, the mishap, the anima a ritual recovered) is `ActionResultNotes.tsx`. The cast result panel draws it, `showActionResultNotes` toasts it after the every control's action results through `showActionResponse`, with the change in an NPC's regard (held until a spinning wheel lands), and `ActionResult` draws it too.
 - **`ContainmentPanel.tsx`** (#5347): what a cast's Abyss past safe did (power line, how far past safe, containment roll outcome, numbered lines for what landed). One component drawn by both the scene cast panel's result (`ActionPanel.tsx`, `cast-ledger-result`) and `ActionResult`'s structured path; it shows nothing when the cast has no `containment_lines`.
 - **`ConsentPrompt.tsx`**: Consent prompt for scene actions. An `anima_ritual` request reads "<Name> asks you to take part in their ritual." followed by the request's `ritual_partner_effect` (#5181). The persona menu's scene group offers "Anima ritual" against the chosen persona only when the menu payload's `anima_ritual_available` is true (the viewer has a ritual set up and has not performed it in the scene); a race still shows the server's own refusal sentence.
 - **`PersonaMenu.tsx`** (#4030): The one action menu for a persona — right-click

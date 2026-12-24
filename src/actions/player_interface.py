@@ -1195,7 +1195,7 @@ def _combat_actions(
         volatile_cast_targets(combat_round.participant, techniques) if combat_round else {}
     )
     for technique in techniques:
-        if not technique_performable(character, technique):
+        if not technique_performable(sheet, technique):
             continue
         template = technique.action_template  # guaranteed non-None: filtered above
         # #2014, #5394: a caster with a Path rolls the shared magic check, and one with

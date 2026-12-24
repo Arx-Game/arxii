@@ -102,6 +102,7 @@ import {
 import { reportPlayerHref } from '@/submissions/playerReportApi';
 import type { VisibleWornItem } from '@/inventory/api';
 import { ANIMA_RITUAL_ACTION_KEY, createActionRequest } from '../actionQueries';
+import { actionListKey, actionRoute } from '../actionRoute';
 import type { ActionAttachmentInfo, PlayerAction, SoulfrayWarningData } from '../actionTypes';
 import { takesAim, takesThreadPull } from '../hooks/useActionSetUp';
 import type { SceneDetail } from '../types';
@@ -109,7 +110,7 @@ import { WhisperReceiverPicker } from './WhisperReceiverPicker';
 import { TreatActionPanel } from '@/conditions/components/TreatActionPanel';
 import { GiveMissionDialog } from './GiveMissionDialog';
 import { RallyDialog } from './RallyDialog';
-import { showActionResultNotes } from './showActionResultNotes';
+import { showActionResponse } from './showActionResultNotes';
 import { useRally } from './useRally';
 import { refreshActionOutcome } from '@/scenes/actionOutcome';
 
@@ -300,7 +301,11 @@ export function PersonaMenu({
   // pre-#4030 component) was written against — e.g. position_target_shape is a
   // narrow string union there vs a bare `string` here. Typing scene_actions
   // with the hand-written PlayerAction keeps that code working as-is.
-  const sceneActions = (data?.scene_actions ?? []) as unknown as PlayerAction[];
+  // What goes out from here is a request to this persona: a fight's technique is declared on
+  // the turn panel, and a capability is used from the Actions panel (#5777).
+  const sceneActions = ((data?.scene_actions ?? []) as unknown as PlayerAction[]).filter(
+    (action) => actionRoute(action) === 'ask'
+  );
 
   const [pendingWhisper, setPendingWhisper] = useState<PendingWhisper | null>(null);
   const [blockDialogOpen, setBlockDialogOpen] = useState(false);
@@ -370,7 +375,7 @@ export function PersonaMenu({
       }),
     onError: (error: Error) => toast.error(error.message),
     onSuccess: (data) => {
-      showActionResultNotes(data.result);
+      showActionResponse(data);
       refreshActionOutcome(queryClient, sceneId, characterId);
     },
   });
@@ -724,7 +729,7 @@ export function PersonaMenu({
   // the single fallback authority.
   function renderSceneActionSubmenus(kit: MenuKit) {
     return sceneActions.map((action) => {
-      const stableKey = `${action.ref.backend}-${action.ref.challenge_instance_id ?? ''}-${action.ref.approach_id ?? ''}-${action.ref.registry_key ?? ''}`;
+      const stableKey = actionListKey(action);
       if (!action.prerequisite_met) {
         return disabledActionItem(action, stableKey);
       }
@@ -805,7 +810,7 @@ export function PersonaMenu({
         <kit.Separator />
         <kit.Label className="text-xs">Attach to Pose</kit.Label>
         {sceneActions.map((action) => {
-          const stableKey = `attach-${action.ref.backend}-${action.ref.challenge_instance_id ?? ''}-${action.ref.approach_id ?? ''}-${action.ref.registry_key ?? ''}`;
+          const stableKey = `attach-${actionListKey(action)}`;
           if (!action.prerequisite_met) {
             return disabledActionItem(action, stableKey);
           }

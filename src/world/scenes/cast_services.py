@@ -27,6 +27,7 @@ from django.db import transaction
 from django.db.models import Prefetch
 from django.utils import timezone
 
+from actions.errors import ActionDispatchError
 from actions.services import spend_or_defer_condition_uses, start_action_resolution
 from world.checks.types import ResolutionContext
 from world.combat.cast_seed import (
@@ -37,9 +38,10 @@ from world.combat.cast_seed import (
 )
 from world.combat.services import acknowledge_encounter_risk
 from world.conditions.sight import is_sight
-from world.magic.exceptions import TechniqueNotCastable
+from world.magic.exceptions import MagicError, TechniqueNotCastable
 from world.magic.models.techniques import CharacterTechnique, ConditionTargetKind
 from world.magic.narration import render_cast_outcome_narration
+from world.magic.services.capability_requirements import technique_performable
 from world.magic.services.condition_application import (
     apply_technique_conditions,
     apply_technique_treatments,
@@ -71,6 +73,7 @@ from world.scenes.interaction_services import (
     write_target_personas,
 )
 from world.scenes.narrator import get_or_create_narrator_persona
+from world.scenes.request_prompts import tell_waiting_target
 from world.scenes.types import CastResult, EnhancedSceneActionResult
 
 if TYPE_CHECKING:
@@ -1318,6 +1321,7 @@ def request_technique_cast(  # noqa: PLR0913
     Raises:
         ValidationError: If the caster does not know the technique, or a pull is
             declared on a hostile cast.
+        MagicError: If the caster cannot perform the technique now, in a fight's own words.
         TechniqueNotCastable: If the technique has no action template.
         InvalidCastTarget: If ``supplied_personas`` is provided for a hostile
             FILTERED_GROUP technique (a deferred path).
@@ -1331,6 +1335,11 @@ def request_technique_cast(  # noqa: PLR0913
     if not knows_technique:
         msg = f"Character does not know technique '{technique}'."
         raise ValidationError(msg)
+
+    # The one question a fight asks before it lets her cast (ADR-0167), asked before any route
+    # so that a hostile cast seeds no fight and a refused one costs nothing (#5777).
+    if not technique_performable(initiator_persona.character_sheet, technique):
+        raise MagicError(ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF).user_message)
 
     if preferred_resonance is not None:
         # #5231: refuse a resonance the Gift's thread does not hold before any route, so a
@@ -1479,6 +1488,7 @@ def _route_hostile_cast(  # noqa: PLR0913 - cohesive hostile-cast routing params
             cast_openly=cast_openly,
             cast_resonance=preferred_resonance,
         )
+        tell_waiting_target(request)
         return CastResult(request=request)
     with transaction.atomic():
         request = _create_cast_request(
