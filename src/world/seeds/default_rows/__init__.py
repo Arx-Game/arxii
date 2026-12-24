@@ -36,7 +36,6 @@ from world.seeds.default_rows.condition_rows import condition_rows
 from world.seeds.default_rows.corrections import corrections
 from world.seeds.default_rows.facts import Facts, read_facts
 from world.seeds.default_rows.first_rows import feeling_links, first_rows
-from world.seeds.default_rows.first_steps_rows import first_steps_rows
 from world.seeds.default_rows.magic_rows import magic_rows
 from world.seeds.default_rows.named_rows import modifier_categories, named_rows
 from world.seeds.default_rows.notes import GROUP_NOTES
@@ -80,7 +79,6 @@ def _specs(facts: Facts) -> tuple[DefaultSpec, ...]:
         *named_rows(),
         *condition_rows(facts),
         *play_rows(facts),
-        *first_steps_rows(facts),
         *pressure_rows(),
         *people_rows(facts),
         *system_rows(),
