@@ -6,12 +6,24 @@ the GM were told."""
 
 from __future__ import annotations
 
-from django.test import tag
-from evennia.utils.ansi import strip_ansi
+from datetime import timedelta
 
-from evennia_extensions.factories import CharacterFactory
+from django.test import tag
+from django.utils import timezone
+from evennia.objects.models import ObjectDB
+from evennia.utils.ansi import strip_ansi
+from rest_framework.response import Response
+
+from evennia_extensions.factories import AccountFactory, CharacterFactory, RoomProfileFactory
 from integration_tests.harness import JourneyCase
+from world.boundaries.factories import TreasuredSubjectFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.covenants.factories import (
+    CharacterCovenantRoleFactory,
+    CovenantFactory,
+    CovenantManagerRankFactory,
+    CovenantRankFactory,
+)
 from world.gm.constants import GMLevel
 from world.gm.factories import (
     GMLevelCapFactory,
@@ -19,16 +31,20 @@ from world.gm.factories import (
     GMTableFactory,
     seed_default_gm_level_caps,
 )
+from world.gm.services import join_table
 from world.instances.models import InstancedRoom
 from world.narrative.models import NarrativeMessageDelivery
 from world.progression.models import XPTransaction
 from world.progression.types import ProgressionReason
 from world.stories.constants import (
     AssistantClaimStatus,
+    BeatKind,
     BeatOutcome,
     BeatPredicateType,
     BeatVisibility,
     CanonReviewStatus,
+    SessionRequestStatus,
+    StakeSubjectKind,
     StoryMaturity,
     StoryOwner,
 )
@@ -38,11 +54,26 @@ from world.stories.factories import (
     ChapterFactory,
     EpisodeFactory,
     GroupStoryProgressFactory,
+    StakeFactory,
     StoryFactory,
     StoryProgressFactory,
     TransitionFactory,
 )
-from world.stories.models import CanonReview, EpisodeResolution
+from world.stories.models import (
+    Beat,
+    CanonReview,
+    Chapter,
+    Episode,
+    EpisodeResolution,
+    SessionRequest,
+    Story,
+)
+from world.stories.services.beats import evaluate_auto_beats
+from world.stories.services.progress import (
+    advance_progress_to_episode,
+    create_character_progress,
+    create_global_progress,
+)
 from world.stories.tests.played_by import play_as
 from world.stories.types import StoryStatus
 
@@ -108,8 +139,8 @@ class RunningAStory(_StoryTable):
         )
         told = self.telnet(self.ysmay, f"story beats {self.first.pk}")
         self.assertIn(f"Beats:\n  [{self.beat.pk}] Find out who knocked (unsatisfied)", told)
-        # A secret beat with no hint is listed, but not by name.
-        self.assertIn(f"  [{hidden.pk}] (Hidden Beat) (unsatisfied)", told)
+        # A Secret beat is not listed at all (#5764).
+        self.assertNotIn(f"[{hidden.pk}]", told)
         self.assertIn(
             "That's not one of your active stories.",
             self.telnet(self.ysmay, f"story beats {self.second.pk}"),
@@ -360,6 +391,507 @@ class RunningAStory(_StoryTable):
         theirs.refresh_from_db()
         advanced = [p for p in (ours, theirs) if p.current_episode_id == closing.pk]
         self.assertEqual(len(advanced), 1)
+
+
+class AGMTakesOnAStory(JourneyCase):
+    """A GM takes on a covenant's story and a player's own, writes them, starts them, runs a
+    Secret beat and schedules the session; when the GM changes, the new one can and the old one
+    cannot.
+
+    Every story here is made the way the game makes it, so it starts inactive, with no episode,
+    and its GM is not among its ``owners``.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.lantern = self.make_room("The Lantern")
+        self.ravenna = self.make_player("Ravenna", room=self.lantern)
+        self.bram = self.make_player("Bram", room=self.lantern)
+        self.ysmay = self.make_player("Ysmay", room=self.lantern)
+        self.wick = self.make_player("Wick", room=self.lantern)
+        self.hobb = self.make_player("Hobb", room=self.lantern)
+        self.watch(self.ysmay, self.wick, self.hobb)
+        self.staff = AccountFactory(is_staff=True)
+        self.ravenna_gm = GMProfileFactory(account=self.account_of(self.ravenna))
+        self.bram_gm = GMProfileFactory(account=self.account_of(self.bram))
+        self.table = GMTableFactory(gm=self.ravenna_gm, name="Ravenna's Table")
+        self.gm = self.api(self.account_of(self.ravenna))
+        self.other_gm = self.api(self.account_of(self.bram))
+        self.member = self.api(self.account_of(self.wick))
+        self.stranger = self.api(self.account_of(self.hobb))
+
+    # --- the steps, each on the seam a person takes it by ---------------------------------
+
+    def covenant_story(self) -> Story:
+        """Ysmay's covenant asks for a GM and Ravenna claims the request."""
+        covenant = CovenantFactory(name="The Ash Compact")
+        CharacterCovenantRoleFactory(
+            character_sheet=self.ysmay.sheet_data,
+            covenant=covenant,
+            rank=CovenantManagerRankFactory(covenant=covenant),
+        )
+        CharacterCovenantRoleFactory(
+            character_sheet=self.wick.sheet_data,
+            covenant=covenant,
+            rank=CovenantRankFactory(covenant=covenant),
+        )
+        asked = self.web(self.ysmay, "request_gm_for_covenant", covenant_id=covenant.pk)
+        self.assertTrue(asked.detail.success, asked.detail.message)
+        request = covenant.gm_requests.get()
+        claimed = self.web(self.ravenna, "claim_group_story_request", request_id=request.pk)
+        self.assertTrue(claimed.detail.success, claimed.detail.message)
+        story = Story.objects.get(covenant=covenant)
+        self.assertEqual(story.status, StoryStatus.INACTIVE)
+        return story
+
+    def personal_story(self, player: ObjectDB) -> Story:
+        """A story of ``player``'s own with no GM yet, as the model makes one."""
+        story = Story.objects.create(
+            title="The Lantern Debt",
+            description="Who knocked.",
+            owner=StoryOwner.CHARACTER,
+            character_sheet=player.sheet_data,
+        )
+        create_character_progress(story=story, character_sheet=player.sheet_data)
+        return story
+
+    def offer_and_accept(self, story: Story, player: ObjectDB, client, gm_profile) -> None:
+        offer = self.api(self.account_of(player)).post(
+            f"/api/stories/{story.pk}/offer-to-gm/",
+            {"gm_profile_id": gm_profile.pk},
+            format="json",
+        )
+        self.assertEqual(offer.status_code, 201, offer.content)
+        accepted = client.post(
+            f"/api/story-gm-offers/{offer.data['id']}/accept/", {}, format="json"
+        )
+        self.assertEqual(accepted.status_code, 200, accepted.content)
+
+    def write(self, client, route: str, body: dict) -> Response:
+        return client.post(f"/api/{route}/", body, format="json")
+
+    def written(self, client, route: str, body: dict) -> Response:
+        response = self.write(client, route, body)
+        self.assertEqual(response.status_code, 201, response.content)
+        return response
+
+    def two_episodes(self, client, story: Story) -> tuple[Episode, Episode]:
+        """A chapter of two episodes with a way from the first to the second."""
+        order = story.chapters.count() + 1
+        self.written(
+            client, "chapters", {"story": story.pk, "title": f"Debts {order}", "order": order}
+        )
+        chapter = Chapter.objects.get(story=story, order=order)
+        for place, title in ((1, "The First Knock"), (2, "The Second Knock")):
+            self.written(
+                client, "episodes", {"chapter": chapter.pk, "title": title, "order": place}
+            )
+        first, second = chapter.episodes.order_by("order")
+        self.written(
+            client, "transitions", {"source_episode": first.pk, "target_episode": second.pk}
+        )
+        return first, second
+
+    def beat_body(self, episode: Episode, **fields: object) -> dict:
+        return {
+            "episode": episode.pk,
+            "predicate_type": BeatPredicateType.GM_MARKED,
+            "internal_description": "The collector answers to the regent.",
+            "player_hint": "Who sent the collector",
+            "visibility": BeatVisibility.SECRET,
+            "order": 1,
+            **fields,
+        }
+
+    def start(self, client, episode: Episode) -> Response:
+        return client.post(f"/api/episodes/{episode.pk}/start/", {}, format="json")
+
+    def running_covenant_story(self) -> tuple[Story, Episode]:
+        """The claimed story as it stands once it runs: written, active, on its first episode."""
+        story = self.covenant_story()
+        chapter = ChapterFactory(story=story, title="Debts", order=1)
+        first = EpisodeFactory(chapter=chapter, title="The First Knock", order=1)
+        second = EpisodeFactory(chapter=chapter, title="The Second Knock", order=2)
+        TransitionFactory(source_episode=first, target_episode=second)
+        story.status = StoryStatus.ACTIVE
+        story.save(update_fields=["status"])
+        advance_progress_to_episode(story.group_progress_records.get(), first)
+        return story, first
+
+    def beat_with_visibility(self, episode: Episode, visibility: str, order: int) -> Beat:
+        """A beat its GM marks, which is what makes the episode need a session."""
+        return BeatFactory(
+            episode=episode,
+            order=order,
+            visibility=visibility,
+            predicate_type=BeatPredicateType.GM_MARKED,
+            player_hint="Who sent the collector",
+        )
+
+    def session_request(self, story: Story, episode: Episode) -> SessionRequest:
+        """The request the game opens by itself for an episode with such a beat."""
+        self.beat_with_visibility(episode, BeatVisibility.HINTED, 1)
+        evaluate_auto_beats(story.group_progress_records.get())
+        return SessionRequest.objects.get(episode=episode)
+
+    def queue(self, client) -> dict:
+        response = client.get("/api/stories/gm-queue/")
+        self.assertEqual(response.status_code, 200, response.content)
+        return response.json()
+
+    # --- 3: writing for a story the GM took on --------------------------------------------
+
+    @tag("regression")
+    def test_the_gm_writes_for_a_story_she_claimed_and_a_stranger_does_not(self) -> None:
+        """Regression for #5764. The checks asked only who owns the story, and claiming one
+        makes nobody its owner."""
+        story = self.covenant_story()
+        first, _second = self.two_episodes(self.gm, story)
+        beat = self.written(self.gm, "beats", self.beat_body(first))
+        stake_body = {
+            "beat": beat.data["id"],
+            "subject_kind": StakeSubjectKind.CUSTOM,
+            "subject_label": "The covenant's name",
+            "player_summary": "The covenant's good name.",
+            "severity": 1,
+        }
+        seed_default_gm_level_caps()
+        self.ravenna_gm.level = GMLevel.SENIOR
+        self.ravenna_gm.save(update_fields=["level"])
+        self.written(self.gm, "stakes", stake_body)
+        chapter_url = f"/api/chapters/{first.chapter_id}/"
+        episode_url = f"/api/episodes/{first.pk}/"
+        beat_url = f"/api/beats/{beat.data['id']}/"
+        for url in (chapter_url, episode_url, beat_url):
+            changed = self.gm.patch(url, {"order": 4}, format="json")
+            self.assertEqual(changed.status_code, 200, changed.content)
+
+        for client in (self.other_gm, self.member, self.stranger):
+            for url in (chapter_url, episode_url):
+                self.assertEqual(client.patch(url, {"order": 9}, format="json").status_code, 403)
+                self.assertEqual(client.delete(url).status_code, 403)
+            self.assertEqual(client.patch(beat_url, {"order": 9}, format="json").status_code, 404)
+            self.assertEqual(self.write(client, "beats", self.beat_body(first)).status_code, 400)
+            self.assertEqual(self.write(client, "stakes", stake_body).status_code, 400)
+        self.assertEqual(Beat.objects.filter(episode=first).count(), 1)
+
+    @tag("regression")
+    def test_when_the_gm_changes_the_new_one_writes_and_the_old_one_does_not(self) -> None:
+        """Regression for #5764. Every way a story changes GM: the table is handed on, staff
+        move the story, and the GM gives it up. The first GM is among the ``owners`` here, as
+        the GM of a character made for a table was, and still loses the story."""
+        bram_table = GMTableFactory(gm=self.bram_gm, name="Bram's Table")
+
+        def hand_on_the_table(story: Story) -> None:
+            response = self.api(self.staff).post(
+                f"/api/gm/tables/{self.table.pk}/transfer_ownership/",
+                {"new_gm": self.bram_gm.pk},
+                format="json",
+            )
+            self.assertEqual(response.status_code, 200, response.content)
+
+        def staff_move_the_story(story: Story) -> None:
+            response = self.api(self.staff).post(
+                f"/api/stories/{story.pk}/assign-to-table/",
+                {"table": bram_table.pk},
+                format="json",
+            )
+            self.assertEqual(response.status_code, 200, response.content)
+
+        def give_it_up(story: Story) -> None:
+            response = self.gm.post(f"/api/stories/{story.pk}/surrender/", {}, format="json")
+            self.assertEqual(response.status_code, 200, response.content)
+            self.offer_and_accept(story, self.ysmay, self.other_gm, self.bram_gm)
+
+        for change in (staff_move_the_story, give_it_up, hand_on_the_table):
+            with self.subTest(change=change.__name__):
+                story = self.personal_story(self.ysmay)
+                self.offer_and_accept(story, self.ysmay, self.gm, self.ravenna_gm)
+                story.owners.add(self.account_of(self.ravenna))
+                first, _second = self.two_episodes(self.gm, story)
+                change(story)
+
+                url = f"/api/episodes/{first.pk}/"
+                body = {"story": story.pk, "title": "The Reckoning", "order": 7}
+                self.assertEqual(self.gm.patch(url, {"order": 5}, format="json").status_code, 403)
+                self.assertEqual(self.write(self.gm, "chapters", body).status_code, 400)
+                changed = self.other_gm.patch(url, {"order": 5}, format="json")
+                self.assertEqual(changed.status_code, 200, changed.content)
+                self.written(self.other_gm, "chapters", body)
+
+    # --- 4 and 5: the story starts to run -------------------------------------------------
+
+    @tag("regression")
+    def test_the_gm_starts_a_story_on_its_first_episode_and_it_reaches_her_queue(self) -> None:
+        """Regression for #5764. No page, request or command could set the first episode, and
+        nothing made a story active, so the queue and the dashboard stayed empty."""
+        story = self.covenant_story()
+        first, second = self.two_episodes(self.gm, story)
+        self.assertEqual(self.queue(self.gm)["episodes_ready_to_run"], [])
+
+        for client in (self.other_gm, self.member, self.stranger):
+            self.assertEqual(self.start(client, first).status_code, 403)
+        story.refresh_from_db()
+        self.assertEqual(story.status, StoryStatus.INACTIVE)
+
+        started = self.start(self.gm, first)
+        self.assertEqual(started.status_code, 200, started.content)
+        story.refresh_from_db()
+        self.assertEqual(story.status, StoryStatus.ACTIVE)
+        ready = self.queue(self.gm)["episodes_ready_to_run"]
+        self.assertEqual([row["episode_id"] for row in ready], [first.pk])
+        self.assertEqual(self.queue(self.other_gm)["episodes_ready_to_run"], [])
+        mine = self.member.get("/api/stories/my-active/").json()["group_stories"]
+        self.assertEqual([row["current_episode_title"] for row in mine], ["The First Knock"])
+
+        again = self.start(self.gm, second)
+        self.assertEqual(again.status_code, 400)
+        self.assertIn("already on an episode", again.json()["detail"])
+
+    @tag("regression")
+    def test_a_personal_and_a_global_story_start_the_same_way(self) -> None:
+        """Regression for #5764. One request starts a story whatever kind it is, and the
+        author page is told where the story stands."""
+        personal = self.personal_story(self.ysmay)
+        self.offer_and_accept(personal, self.ysmay, self.gm, self.ravenna_gm)
+        first, _second = self.two_episodes(self.gm, personal)
+        page = self.gm.get(f"/api/stories/{personal.pk}/").json()
+        self.assertIsNone(page["progress"]["current_episode_id"])
+        self.assertIsNone(self.member.get(f"/api/stories/{personal.pk}/").json()["progress"])
+        told = self.telnet(self.ravenna, f"story start {first.pk}")
+        self.assertIn("The story starts on 'The First Knock'.", told)
+        personal.refresh_from_db()
+        self.assertEqual(personal.status, StoryStatus.ACTIVE)
+        page = self.gm.get(f"/api/stories/{personal.pk}/").json()
+        self.assertEqual(page["progress"]["current_episode_id"], first.pk)
+        self.assertIn(
+            "Only the story's Lead GM or staff may do that.",
+            self.telnet(self.hobb, f"story start {first.pk}"),
+        )
+
+        metaplot = Story.objects.create(
+            title="The Long Night", description="", owner=StoryOwner.GLOBAL
+        )
+        create_global_progress(story=metaplot)
+        staff = self.api(self.staff)
+        opening, _next = self.two_episodes(staff, metaplot)
+        self.assertEqual(self.start(self.gm, opening).status_code, 403)
+        started = self.start(staff, opening)
+        self.assertEqual(started.status_code, 200, started.content)
+        metaplot.refresh_from_db()
+        self.assertEqual(metaplot.status, StoryStatus.ACTIVE)
+
+    @tag("regression")
+    def test_a_story_already_under_way_is_active_once_a_gm_takes_it(self) -> None:
+        """Regression for #5764. A story that stands on an episode starts to run when it gets
+        its GM; a story that ended stays ended."""
+        story = self.personal_story(self.ysmay)
+        episode = EpisodeFactory(chapter=ChapterFactory(story=story, order=1), order=1)
+        progress = story.progress_records.get()
+        progress.current_episode = episode
+        progress.save(update_fields=["current_episode"])
+        self.offer_and_accept(story, self.ysmay, self.gm, self.ravenna_gm)
+        story.refresh_from_db()
+        self.assertEqual(story.status, StoryStatus.ACTIVE)
+
+        self.assertEqual(
+            self.gm.post(f"/api/stories/{story.pk}/complete/", {}, format="json").status_code, 200
+        )
+        self.assertEqual(
+            self.gm.post(f"/api/stories/{story.pk}/surrender/", {}, format="json").status_code, 200
+        )
+        taken = self.gm.post(
+            f"/api/stories/{story.pk}/assign-to-table/", {"table": self.table.pk}, format="json"
+        )
+        self.assertEqual(taken.status_code, 200, taken.content)
+        story.refresh_from_db()
+        self.assertEqual(story.status, StoryStatus.COMPLETED)
+
+    # --- 6: a Secret beat ------------------------------------------------------------------
+
+    @tag("regression")
+    def test_the_gm_marks_the_secret_beat_she_wrote_and_nobody_else_learns_of_it(self) -> None:
+        """Regression for #5764. A Secret beat was left out for everybody but staff, the GM who
+        wrote it included. To a player it answers exactly as a beat that is not there."""
+        _story, first = self.running_covenant_story()
+        secret = self.beat_with_visibility(first, BeatVisibility.SECRET, 1).pk
+        hinted = self.beat_with_visibility(first, BeatVisibility.HINTED, 2).pk
+        missing = Beat.objects.order_by("-pk").first().pk + 1000
+
+        listed = self.gm.get("/api/beats/", {"episode": first.pk}).json()
+        self.assertEqual({row["id"] for row in listed["results"]}, {secret, hinted})
+        for client in (self.member, self.stranger, self.other_gm):
+            listed = client.get("/api/beats/", {"episode": first.pk}).json()
+            self.assertEqual((listed["count"], listed["results"][0]["id"]), (1, hinted))
+            for method, path in (
+                ("get", ""),
+                ("patch", ""),
+                ("post", "mark/"),
+                ("post", "contribute/"),
+                ("get", "stakes-summary/"),
+                ("get", "readiness/"),
+                ("get", "stake-availability/"),
+            ):
+                with self.subTest(method=method, path=path):
+                    answers = [
+                        getattr(client, method)(f"/api/beats/{pk}/{path}", {}, format="json")
+                        for pk in (secret, missing)
+                    ]
+                    self.assertEqual([a.status_code for a in answers], [404, 404])
+                    self.assertEqual(answers[0].json(), answers[1].json())
+
+        told = self.telnet(self.wick, f"story beats {first.pk}")
+        self.assertIn(f"[{hinted}] Who sent the collector", told)
+        self.assertNotIn(f"[{secret}]", told)
+
+        marked = self.gm.post(
+            f"/api/beats/{secret}/mark/", {"outcome": BeatOutcome.SUCCESS}, format="json"
+        )
+        self.assertEqual(marked.status_code, 201, marked.content)
+
+    @tag("regression")
+    def test_a_request_that_names_a_secret_beat_is_refused_as_if_there_were_none(self) -> None:
+        """Regression for #5764. Every request and typed line that takes a beat by its number
+        answers a Secret one as it answers a number no beat has."""
+        story, first = self.running_covenant_story()
+        secret = self.beat_with_visibility(first, BeatVisibility.SECRET, 1).pk
+        missing = Beat.objects.order_by("-pk").first().pk + 1000
+        horse = TreasuredSubjectFactory(owner=self.wick.sheet_data.roster_entry.current_tenure)
+        StakeFactory(
+            beat_id=secret,
+            subject_kind=horse.subject_kind,
+            subject_label=horse.subject_label,
+            subject_sheet=horse.subject_sheet,
+        )
+
+        def shown(client, route: str, body: dict, pk: int) -> tuple[int, str]:
+            answer = client.post(f"/api/{route}/", body, format="json")
+            return answer.status_code, answer.content.decode().replace(str(pk), "N")
+
+        bodies = {
+            "stakes": lambda pk: {"beat": pk, "subject_kind": "custom", "severity": 1},
+            "treasured-signoffs": lambda pk: {"beat": pk, "treasured_subject": horse.pk},
+            "assistant-gm-claims/request": lambda pk: {"beat": pk},
+            "protected-subjects": lambda pk: {
+                "story": story.pk,
+                "beat": pk,
+                "subject_kind": "custom",
+                "subject_label": "A ring",
+            },
+            "episode-progression-requirements": lambda pk: {
+                "episode": first.pk,
+                "beat": pk,
+                "required_outcome": "success",
+            },
+        }
+        for route, body in bodies.items():
+            for client in (self.member, self.other_gm):
+                with self.subTest(route=route):
+                    named = shown(client, route, body(secret), secret)
+                    nothing = shown(client, route, body(missing), missing)
+                    self.assertEqual(named, nothing)
+                    self.assertGreaterEqual(named[0], 400)
+        pending = self.member.get("/api/stories/my-pending-signoffs/", {"beats": [secret]})
+        self.assertEqual(pending.json(), [])
+
+        for character, line in (
+            (self.wick, "story signoff {}=" + horse.subject_label),
+            (self.wick, "story mark {}=success"),
+            (self.bram, "story mark {}=success"),
+        ):
+            with self.subTest(line=line):
+                self.watch(character)
+                named, nothing = (
+                    self.telnet(character, line.format(pk)).replace(str(pk), "N")
+                    for pk in (secret, missing)
+                )
+                self.assertEqual(named, nothing)
+        for key in ("run_beat", "declare_stakes", "mark_beat"):
+            with self.subTest(key=key):
+                named, nothing = (
+                    self.web(self.bram, key, beat_id=pk, outcome="success").detail.message
+                    for pk in (secret, missing)
+                )
+                self.assertEqual(named, nothing)
+
+    # --- 7 and 8: the session --------------------------------------------------------------
+
+    @tag("regression")
+    def test_the_covenant_reads_its_story_while_a_session_is_arranged(self) -> None:
+        """Regression for #5764. The page asks for the session request and the story log. Only
+        a character with a part of their own in the story was answered."""
+        story, first = self.running_covenant_story()
+        self.session_request(story, first)
+        mine = self.member.get("/api/stories/my-active/").json()["group_stories"][0]
+        request_id = mine["open_session_request_id"]
+        self.assertIsNotNone(request_id)
+
+        for path in (
+            f"/api/session-requests/{request_id}/",
+            f"/api/stories/{story.pk}/",
+            f"/api/stories/{story.pk}/log/",
+            f"/api/episodes/{first.pk}/",
+        ):
+            with self.subTest(path=path):
+                answer = self.member.get(path)
+                self.assertEqual(answer.status_code, 200, answer.content)
+        url = f"/api/session-requests/{request_id}/"
+        self.assertEqual(self.stranger.get(url).status_code, 404)
+        self.assertEqual(self.stranger.get("/api/session-requests/").json()["count"], 0)
+        self.assertEqual(self.other_gm.get(url).status_code, 404)
+        self.assertEqual(self.member.post(f"{url}cancel/", {}, format="json").status_code, 403)
+
+        seat = self.table.memberships.get(persona__character_sheet=self.wick.sheet_data)
+        self.assertEqual(
+            self.member.delete(f"/api/gm/table-memberships/{seat.pk}/").status_code, 204
+        )
+        self.assertEqual(self.member.get(url).status_code, 404)
+
+    @tag("regression")
+    def test_the_gm_of_the_table_schedules_the_session_whoever_that_is_now(self) -> None:
+        """Regression for #5764. The queue listed only requests that name a GM, and nothing
+        ever named one."""
+        story, first = self.running_covenant_story()
+        self.session_request(story, first)
+        row = self.queue(self.gm)["assigned_session_requests"][0]
+        self.assertEqual((row["episode_id"], row["status"]), (first.pk, "open"))
+        url = f"/api/session-requests/{row['session_request_id']}/create-event/"
+        room = RoomProfileFactory()
+        body = {
+            "name": "The First Knock",
+            "scheduled_real_time": (timezone.now() + timedelta(days=7)).isoformat(),
+            "host_persona": self.bram.sheet_data.primary_persona.pk,
+            "location_id": room.pk,
+        }
+        self.assertIn(self.other_gm.post(url, body, format="json").status_code, (403, 404))
+        self.assertEqual(self.member.post(url, body, format="json").status_code, 403)
+
+        moved = self.api(self.staff).post(
+            f"/api/gm/tables/{self.table.pk}/transfer_ownership/",
+            {"new_gm": self.bram_gm.pk},
+            format="json",
+        )
+        self.assertEqual(moved.status_code, 200, moved.content)
+        self.assertEqual(self.queue(self.gm)["assigned_session_requests"], [])
+        self.assertIn(self.gm.post(url, body, format="json").status_code, (403, 404))
+        self.assertEqual(len(self.queue(self.other_gm)["assigned_session_requests"]), 1)
+        scheduled = self.other_gm.post(url, body, format="json")
+        self.assertEqual(scheduled.status_code, 201, scheduled.content)
+        request = SessionRequest.objects.get(pk=row["session_request_id"])
+        self.assertEqual(request.status, SessionRequestStatus.SCHEDULED)
+
+    def test_another_guest_of_the_table_is_not_let_into_a_players_own_story(self) -> None:
+        """A personal story's session is its player's and its GM's, not the whole table's."""
+        story = self.personal_story(self.ysmay)
+        self.offer_and_accept(story, self.ysmay, self.gm, self.ravenna_gm)
+        first, _second = self.two_episodes(self.gm, story)
+        self.written(self.gm, "beats", self.beat_body(first, kind=BeatKind.SITUATION))
+        self.assertEqual(self.start(self.gm, first).status_code, 200)
+        join_table(self.table, self.wick.sheet_data.primary_persona)
+        request = SessionRequest.objects.get(episode=first)
+        url = f"/api/session-requests/{request.pk}/"
+        self.assertEqual(self.api(self.account_of(self.ysmay)).get(url).status_code, 200)
+        self.assertEqual(self.member.get(url).status_code, 404)
 
 
 class CallingTheCanon(_StoryTable):

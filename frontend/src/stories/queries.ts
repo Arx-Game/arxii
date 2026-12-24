@@ -191,11 +191,12 @@ export const storiesKeys = {
 // Dashboard hooks
 // ---------------------------------------------------------------------------
 
-export function useMyActiveStories() {
+/** `optional`: the page shows without this answer, so a failure stays with the caller. */
+export function useMyActiveStories({ optional = false }: { optional?: boolean } = {}) {
   return useQuery({
     queryKey: storiesKeys.myActive(),
     queryFn: api.getMyActiveStories,
-    throwOnError: true,
+    throwOnError: !optional,
   });
 }
 
@@ -566,12 +567,13 @@ export function useSessionRequests(params?: ListSessionRequestsParams) {
   });
 }
 
+/** Never throws: the card it feeds has words for an answer that did not come (#5764). */
 export function useSessionRequest(id: number) {
   return useQuery({
     queryKey: storiesKeys.sessionRequest(id),
     queryFn: () => api.getSessionRequest(id),
     enabled: id > 0,
-    throwOnError: true,
+    throwOnError: false,
   });
 }
 
@@ -595,6 +597,21 @@ export function useResolveEpisode() {
       qc.invalidateQueries({ queryKey: storiesKeys.groupProgress() }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.globalProgress() }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.storyLog(storyId) }).catch(() => {});
+    },
+  });
+}
+
+export function useStartStory() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ episodeId }: { episodeId: number; storyId: number }) =>
+      api.startStoryOnEpisode(episodeId),
+    onSuccess: (_, { storyId }) => {
+      qc.invalidateQueries({ queryKey: storiesKeys.story(storyId) }).catch(() => {});
+      qc.invalidateQueries({ queryKey: storiesKeys.storyList() }).catch(() => {});
+      qc.invalidateQueries({ queryKey: storiesKeys.beatList() }).catch(() => {});
+      qc.invalidateQueries({ queryKey: storiesKeys.myActive() }).catch(() => {});
+      qc.invalidateQueries({ queryKey: storiesKeys.gmQueue() }).catch(() => {});
     },
   });
 }

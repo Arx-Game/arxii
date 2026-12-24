@@ -49,7 +49,7 @@ def _api_user(player_data=None, *, is_staff=False):
     """A minimal request.user stand-in matching world.consent's test convention.
 
     ``id`` mirrors the account id when a ``player_data`` is given (needed by
-    ``world.stories.permissions.user_owns_beat_story``'s
+    ``world.stories.permissions.user_owns_or_leads_story``'s
     ``story.owners.filter(id=user.id)`` walk); ``None`` otherwise, which
     simply never matches any story owner.
     """

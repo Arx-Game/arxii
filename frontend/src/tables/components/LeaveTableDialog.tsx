@@ -3,6 +3,9 @@
  *
  * Mirror of RemoveFromTableDialog but framed from the player's perspective.
  * Personal stories at this table are auto-detached on leave.
+ *
+ * `memberships` are the viewer's own at this table, from the server. A player with
+ * two characters here says which one leaves.
  */
 
 import { useState } from 'react';
@@ -16,7 +19,10 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
+import { extractErrorMessage } from '@/lib/errors';
 import { useLeaveTable } from '../queries';
+import type { GMTable } from '../types';
 
 // ---------------------------------------------------------------------------
 // Props
@@ -25,9 +31,10 @@ import { useLeaveTable } from '../queries';
 interface LeaveTableDialogProps {
   tableId: number;
   tableName: string;
-  membershipId: number;
+  memberships: GMTable['viewer_memberships'];
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onLeft: () => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -37,14 +44,18 @@ interface LeaveTableDialogProps {
 export function LeaveTableDialog({
   tableId,
   tableName,
-  membershipId,
+  memberships,
   open,
   onOpenChange,
+  onLeft,
 }: LeaveTableDialogProps) {
   const [error, setError] = useState<string | null>(null);
+  const [chosenId, setChosenId] = useState<number | null>(null);
+  const membershipId = memberships.length === 1 ? memberships[0].id : chosenId;
   const leaveMutation = useLeaveTable();
 
   function handleConfirm() {
+    if (membershipId === null) return;
     setError(null);
     leaveMutation.mutate(
       { membershipId, tableId },
@@ -52,9 +63,10 @@ export function LeaveTableDialog({
         onSuccess: () => {
           toast.success(`You have left ${tableName}`);
           onOpenChange(false);
+          onLeft();
         },
-        onError: () => {
-          setError('Failed to leave table. Please try again.');
+        onError: (err: unknown) => {
+          setError(extractErrorMessage(err, 'Failed to leave table. Please try again.'));
         },
       }
     );
@@ -75,6 +87,25 @@ export function LeaveTableDialog({
           state. Story history is preserved.
         </p>
 
+        {memberships.length > 1 && (
+          <div className="space-y-1">
+            <Label htmlFor="leave-as">Who leaves</Label>
+            <select
+              id="leave-as"
+              className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+              value={chosenId ?? ''}
+              onChange={(e) => setChosenId(e.target.value ? Number(e.target.value) : null)}
+            >
+              <option value="">Choose a character</option>
+              {memberships.map((membership) => (
+                <option key={membership.id} value={membership.id}>
+                  {membership.persona_name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
         {error && <p className="text-sm text-destructive">{error}</p>}
 
         <DialogFooter>
@@ -85,7 +116,7 @@ export function LeaveTableDialog({
             type="button"
             variant="destructive"
             onClick={handleConfirm}
-            disabled={leaveMutation.isPending}
+            disabled={leaveMutation.isPending || membershipId === null}
           >
             {leaveMutation.isPending ? 'Leaving…' : 'Leave Table'}
           </Button>

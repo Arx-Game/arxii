@@ -29,7 +29,11 @@ from world.stories.constants import (
     GroupStoryRequestStatus,
     StoryMaturity,
 )
-from world.stories.exceptions import GroupStoryRequestError, StoryError
+from world.stories.exceptions import (
+    GroupStoryRequestError,
+    StoryError,
+    StoryNotStartableError,
+)
 from world.stories.models import (
     AssistantGMClaim,
     Beat,
@@ -37,9 +41,10 @@ from world.stories.models import (
     GroupStoryRequest,
     Story,
 )
+from world.stories.permissions import beat_is_hidden_from
 from world.stories.services.beats import record_gm_marked_outcome
 from world.stories.services.completion import complete_story
-from world.stories.services.episodes import resolve_episode
+from world.stories.services.episodes import resolve_episode, start_story
 from world.stories.services.maturity import promote_episode_maturity
 from world.stories.services.progress import get_active_progress_for_story
 
@@ -60,7 +65,8 @@ _NO_DECLARE_PERMISSION = (
     "Only the story's Lead GM, staff, an approved Assistant GM, "
     "or this scene's GM may declare stakes."
 )
-_NO_PROGRESS = "No active progress record found for this story."
+_NO_PROGRESS = StoryNotStartableError.NO_PROGRESS
+_NO_SUCH_BEAT = "No beat with that ID exists."
 _NO_REQUEST_GM_PERMISSION = "You lack the authority to request a GM for this covenant."
 _NO_CLAIM_PERMISSION = "You must have a GM profile to claim a group story request."
 _NO_WITHDRAW_REQUEST_PERMISSION = "You lack the authority to withdraw this covenant's GM request."
@@ -186,8 +192,15 @@ def _beat_or_error(beat_id: Any) -> tuple[Beat | None, ActionResult | None]:
         Beat,
         beat_id,
         missing_msg="A beat is required.",
-        not_found_msg="No beat with that ID exists.",
+        not_found_msg=_NO_SUCH_BEAT,
     )
+
+
+def _beat_refusal(account: AccountDB | None, beat: Beat, message: str) -> ActionResult:
+    """Refuse *message*, or say there is no such beat when it is a Secret one the account
+    may not know of (#5764)."""
+    hidden = beat_is_hidden_from(account, beat)
+    return ActionResult(success=False, message=_NO_SUCH_BEAT if hidden else message)
 
 
 def _target_maturity_or_error(target: Any) -> tuple[StoryMaturity | None, ActionResult | None]:
@@ -264,6 +277,43 @@ class CompleteStoryAction(Action):
             return ActionResult(success=False, message=exc.user_message)
 
         return ActionResult(success=True, message=f"Story '{story.title}' completed.")
+
+
+@dataclass
+class StartStoryAction(Action):
+    """Place a story that stands on no episode on its first one (#5764).
+
+    The web reaches the same service through ``POST /api/episodes/{id}/start/``.
+    """
+
+    key: str = "start_story"
+    name: str = "Start Story"
+    icon: str = "play"
+    category: str = "story"
+    target_type: TargetType = TargetType.SELF
+    costs_turn: bool = False
+    inputs: ClassVar[dict[str, InputKind]] = {"episode": _EPISODE}
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        episode, error = _episode_or_error(kwargs.get("episode_id"))
+        if error:
+            return error
+
+        denial = _lead_gm_deny_result(resolve_account_or_none(actor), _story_for_object(episode))
+        if denial:
+            return denial
+
+        try:
+            start_story(episode)
+        except StoryNotStartableError as exc:
+            return ActionResult(success=False, message=exc.user_message)
+
+        return ActionResult(success=True, message=f"The story starts on '{episode.title}'.")
 
 
 @dataclass
@@ -420,7 +470,7 @@ class MarkBeatAction(Action):
             return error
 
         if not _actor_may_mark_beat(account, beat):
-            return ActionResult(success=False, message=_NO_MARK_PERMISSION)
+            return _beat_refusal(account, beat, _NO_MARK_PERMISSION)
 
         outcome, error = _beat_outcome_or_error(kwargs.get("outcome"))
         if error:
@@ -543,18 +593,15 @@ class DeclareStakesAction(Action):
 
         scene = get_active_scene(actor.location)
         if scene is None:
-            return ActionResult(success=False, message="There is no active scene here.")
+            return _beat_refusal(account, beat, "There is no active scene here.")
 
         if not _actor_may_declare_stakes(account, beat, scene):
-            return ActionResult(success=False, message=_NO_DECLARE_PERMISSION)
+            return _beat_refusal(account, beat, _NO_DECLARE_PERMISSION)
 
         # The scene-GM permission leg is bounded by this linkage: only beats
         # whose episode is attached to THIS scene can be declared here.
         if not EpisodeScene.objects.filter(episode=beat.episode, scene=scene).exists():
-            return ActionResult(
-                success=False,
-                message="That beat's episode is not linked to this scene.",
-            )
+            return _beat_refusal(account, beat, "That beat's episode is not linked to this scene.")
 
         if beat.outcome != BeatOutcome.UNSATISFIED:
             return ActionResult(

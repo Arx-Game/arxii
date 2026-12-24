@@ -4,6 +4,8 @@ Public API:
     resolve_episode(*, progress, gm_notes="", resolved_by=None)
         - evaluates eligibility, selects the transition, creates an
           EpisodeResolution row, and advances progress.
+    start_story(episode)
+        - places a story that stands on no episode on this one.
 """
 
 from typing import Any
@@ -12,9 +14,12 @@ from django.db import transaction
 
 from world.gm.models import GMProfile
 from world.stories.constants import StoryMaturity, StoryOwner
-from world.stories.exceptions import NoEligibleTransitionError
-from world.stories.models import EpisodeResolution, Era, Transition
-from world.stories.services.progress import advance_progress_to_episode
+from world.stories.exceptions import NoEligibleTransitionError, StoryNotStartableError
+from world.stories.models import Episode, EpisodeResolution, Era, Transition
+from world.stories.services.progress import (
+    advance_progress_to_episode,
+    get_active_progress_for_story,
+)
 from world.stories.services.transitions import get_eligible_transitions
 from world.stories.types import AnyStoryProgress
 
@@ -134,6 +139,32 @@ def resolve_episode(
     on_story_advanced(progress.story)
 
     return resolution
+
+
+def start_story(episode: Episode) -> AnyStoryProgress:
+    """Place the story of ``episode`` on it: how every kind of story starts (#5764).
+
+    Works for CHARACTER, GROUP and GLOBAL owners. Only a story that stands on no episode is
+    started; from there ``resolve_episode`` moves it on. The story becomes active in
+    ``advance_progress_to_episode``, and the episode's beats are evaluated as they are when a
+    run is created on an episode, which also opens the session request when one is due.
+
+    Raises ``StoryNotStartableError`` when the story has no active run, or is under way.
+    """
+    from world.stories.services.beats import evaluate_auto_beats  # noqa: PLC0415
+    from world.stories.services.reactivity import on_story_advanced  # noqa: PLC0415
+
+    story = episode.chapter.story
+    progress = get_active_progress_for_story(story)
+    if progress is None or not progress.is_active:
+        raise StoryNotStartableError(StoryNotStartableError.NO_PROGRESS)
+    if progress.current_episode_id is not None:
+        raise StoryNotStartableError(StoryNotStartableError.UNDER_WAY)
+    with transaction.atomic():
+        advance_progress_to_episode(progress, episode)
+        evaluate_auto_beats(progress)
+    on_story_advanced(story)
+    return progress
 
 
 def _reconcile_status_after_advance(progress: AnyStoryProgress) -> None:

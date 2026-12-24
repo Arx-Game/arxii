@@ -221,7 +221,11 @@ function StoryMainPane({ story, onEdited, onDeleted }: StoryMainPaneProps) {
       </div>
 
       {/* Inline progress-state context — always visible regardless of tab */}
-      <ProgressStateBanner storyId={story.id} owner={story.owner ?? 'unassigned'} />
+      <ProgressStateBanner
+        storyId={story.id}
+        owner={story.owner ?? 'unassigned'}
+        progress={story.progress}
+      />
 
       {/* Tree / DAG tabs */}
       <Tabs defaultValue="tree" data-testid="author-view-tabs">

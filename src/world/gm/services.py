@@ -360,9 +360,18 @@ def archive_table(table: GMTable) -> None:
 
 @transaction.atomic
 def transfer_ownership(table: GMTable, new_gm: GMProfile) -> None:
-    """Reassign a table to a different GM. Staff-only action."""
+    """Reassign a table to a different GM. Staff-only action.
+
+    The table's stories go with it: the new GM runs them and the old one no longer does.
+    """
+    from world.stories.services.tables import drop_former_gm  # noqa: PLC0415
+
+    former_gm = table.gm
     table.gm = new_gm
     table.save(update_fields=["gm"])
+    if former_gm != new_gm:
+        for story in table.primary_stories.all():
+            drop_former_gm(story=story, gm=former_gm)
 
 
 # Staff-tunable threshold (days) for idle-table detection (#2004).
@@ -1190,6 +1199,7 @@ def gm_attention(account: AccountDB) -> GMAttention:
         CrossoverInvite,
         StoryGMOffer,
     )
+    from world.stories.permissions import stories_run_by  # noqa: PLC0415
     from world.stories.views import _collect_gm_queue  # noqa: PLC0415
 
     gm_profile = account.gm_profile
@@ -1199,7 +1209,8 @@ def gm_attention(account: AccountDB) -> GMAttention:
             offered_to=gm_profile, status=StoryGMOfferStatus.PENDING
         ).count(),
         crossover_invites=CrossoverInvite.objects.filter(
-            to_story__owners=account, status=CrossoverInviteStatus.PENDING
+            to_story__in=stories_run_by(account).values("pk"),
+            status=CrossoverInviteStatus.PENDING,
         )
         .exclude(from_gm__account=account)
         .distinct()

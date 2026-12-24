@@ -61,6 +61,21 @@ class StoryNotAssignedError(StoryError):
     )
 
 
+class StoryNotStartableError(StoryError):
+    """Raised when a story cannot be started on an episode: no run to place, or one under way."""
+
+    NO_PROGRESS = "No active progress record found for this story."
+    UNDER_WAY = "This story is already on an episode."
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self._message = message
+
+    @property
+    def user_message(self) -> str:
+        return self._message
+
+
 class MaturityPromotionError(StoryError):
     """Raised when a node fails its maturity-promotion validation."""
 

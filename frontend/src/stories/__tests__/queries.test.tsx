@@ -18,6 +18,7 @@ import {
   useMarkBeat,
   useMyActiveStories,
   useResolveEpisode,
+  useSessionRequest,
   useEpisode,
   useStory,
 } from '../queries';
@@ -146,6 +147,7 @@ const mockStory = {
   updated_at: '2026-04-19T00:00:00Z',
   completed_at: null,
   primary_table: null,
+  progress: null,
 };
 
 const mockBeatCompletion = {
@@ -198,6 +200,15 @@ const mockContribution = {
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
+
+describe('useSessionRequest (#5764)', () => {
+  it('hands a failure to the card and does not throw it at the page', async () => {
+    vi.mocked(api.getSessionRequest).mockRejectedValue(new Error('404'));
+    const { result } = renderHook(() => useSessionRequest(5), { wrapper: createWrapper() });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.data).toBeUndefined();
+  });
+});
 
 describe('Stories Query Hooks', () => {
   beforeEach(() => {

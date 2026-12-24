@@ -21,8 +21,11 @@ export type StoryDetailBase = components['schemas']['StoryDetail'];
 // types this as `number` (non-null) because spectacular cannot infer
 // nullability from a read-only PrimaryKeyRelatedField, but the backing model
 // is `null=True` and the API does return null for stories without a table.
-export type StoryDetail = Omit<StoryDetailBase, 'primary_table'> & {
+// `progress` is the same entry the my-active dashboard gives a player, for the story's
+// Lead GM and staff; null for everybody else and for a story with no run (#5764).
+export type StoryDetail = Omit<StoryDetailBase, 'primary_table' | 'progress'> & {
   readonly primary_table: number | null;
+  readonly progress: MyActiveStoryEntry | null;
 };
 export type Story = StoryDetail;
 

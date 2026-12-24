@@ -82,6 +82,7 @@ const mockStory = {
   updated_at: '2026-04-19T00:00:00Z',
   completed_at: null,
   primary_table: null,
+  progress: null,
 };
 
 const mockStoryNote = {

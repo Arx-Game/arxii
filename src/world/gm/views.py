@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
+
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Count, Q, QuerySet
@@ -102,6 +104,7 @@ from world.gm.serializers import (
     NarrateGMPromptSerializer,
     OverrideStandoffProposalSerializer,
     PromoteGMInputSerializer,
+    StaffGMTableCreateSerializer,
     TableHookSerializer,
     TableHookWriteSerializer,
     TableUpdateRequestCreateSerializer,
@@ -341,7 +344,8 @@ class GMTableViewSet(viewsets.ModelViewSet):
     → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
     clears when nobody is logged in as the character, #5288).
 
-    A GM opens tables of their own, and a table's GM and staff change it (``CanWriteGMTable``).
+    A GM opens tables of their own, staff open one for the GM they name, and a table's GM and
+    staff change it (``CanWriteGMTable``).
     Delete, archive and transfer ownership are staff-only lifecycle actions.
     """
 
@@ -384,23 +388,25 @@ class GMTableViewSet(viewsets.ModelViewSet):
             ).distinct()
         )
 
-    def _get_viewer_member_table_ids(self) -> set[int]:
-        """Return GMTable ids where the requesting user has an active membership.
+    def _get_viewer_memberships(self) -> dict[int, list[GMTableMembership]]:
+        """The requesting user's own active memberships, by GMTable id.
 
-        One query per request — used by ``GMTableSerializer.get_viewer_role``
-        to avoid per-row ``.exists()`` calls.
+        One query per request — used by ``GMTableSerializer`` for ``viewer_role`` and
+        ``viewer_memberships`` to avoid a query per row.
         """
         user = self.request.user
-        if not user.is_authenticated:
-            return set()
-        return set(
-            GMTableMembership.objects.filter(
-                persona__character_sheet_id__in=played_sheet_ids(user),
-                left_at__isnull=True,
-            )
-            .values_list("table_id", flat=True)
-            .distinct()
-        )
+        own: dict[int, list[GMTableMembership]] = defaultdict(list)
+        if user.is_authenticated:
+            for membership in (
+                GMTableMembership.objects.filter(
+                    persona__character_sheet_id__in=played_sheet_ids(user),
+                    left_at__isnull=True,
+                )
+                .select_related("persona")
+                .order_by("pk")
+            ):
+                own[membership.table_id].append(membership)
+        return own
 
     def _get_viewer_story_participant_table_ids(self) -> set[int]:
         """Return GMTable ids where the requesting user participates in a story.
@@ -424,17 +430,24 @@ class GMTableViewSet(viewsets.ModelViewSet):
 
     def get_serializer_context(self) -> dict:
         context = super().get_serializer_context()
-        context["viewer_member_table_ids"] = self._get_viewer_member_table_ids()
+        context["viewer_memberships"] = self._get_viewer_memberships()
+        context["viewer_member_table_ids"] = set(context["viewer_memberships"])
         context["viewer_story_participant_table_ids"] = (
             self._get_viewer_story_participant_table_ids()
         )
         return context
 
+    def get_serializer_class(self) -> type[BaseSerializer]:
+        """Only the body staff open a table with can name its GM."""
+        if self.action == "create" and self.request.user.is_staff:
+            return StaffGMTableCreateSerializer
+        return super().get_serializer_class()
+
     def perform_create(self, serializer: BaseSerializer) -> None:
-        """Open the table for the caller, whatever GM the body names (#5693)."""
-        serializer.instance = create_table(
-            self.request.user.gm_profile, **serializer.validated_data
-        )
+        """Open the table for the caller, or for the GM staff name (#5693, #5764)."""
+        data = dict(serializer.validated_data)
+        gm = data.pop("gm", None) or self.request.user.gm_profile
+        serializer.instance = create_table(gm, **data)
 
     @action(detail=True, methods=["post"], permission_classes=[IsAdminUser])
     def archive(self, request: Request, pk: str | None = None) -> Response:

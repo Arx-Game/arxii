@@ -120,6 +120,16 @@ describe('ProgressStateBanner — Task F1', () => {
     expect(screen.getByTestId('progress-state-banner')).toHaveAttribute('data-state', 'active');
   });
 
+  it("shows the entry the server gives the GM, who is in nobody's dashboard (#5764)", () => {
+    mockDashboard('data');
+
+    renderWithProviders(
+      <ProgressStateBanner storyId={3} owner="character" progress={makeEntry()} />
+    );
+
+    expect(screen.getByTestId('progress-state-episode')).toHaveTextContent('The Gathering Storm');
+  });
+
   it('renders the GM-attention pause (on_hold / frontier) with distinct attention copy', () => {
     mockDashboard('data', {
       character_stories: [

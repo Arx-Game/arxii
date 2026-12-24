@@ -3713,8 +3713,8 @@ def finalize_gm_character(
         owner=StoryOwner.CHARACTER,
         character_sheet=sheet,
     )
-    story.owners.add(draft.account)
-    story.invalidate_owner_cache()
+    # The GM is not written into ``owners``: they run the story through its table, for as long
+    # as the table is theirs (#5764).
 
     # Link character to the story.
     StoryParticipation.objects.create(

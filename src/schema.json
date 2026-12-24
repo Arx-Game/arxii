@@ -765,7 +765,7 @@ paths:
         Read-only ViewSet for AggregateBeatContribution.
 
         Writes go through record_aggregate_contribution service (Wave 11 action endpoints).
-        Read access: the contributing character's account, story Lead GM (owner), or staff.
+        Read access: the contributing character's account, the people running the story, or staff.
       parameters:
       - in: query
         name: beat
@@ -829,7 +829,7 @@ paths:
         Read-only ViewSet for AggregateBeatContribution.
 
         Writes go through record_aggregate_contribution service (Wave 11 action endpoints).
-        Read access: the contributing character's account, story Lead GM (owner), or staff.
+        Read access: the contributing character's account, the people running the story, or staff.
       parameters:
       - in: path
         name: id
@@ -2127,7 +2127,7 @@ paths:
           POST /api/assistant-gm-claims/{id}/cancel/  — cancel_claim
           POST /api/assistant-gm-claims/{id}/complete/ — complete_claim
 
-        Read access: the claiming AGM (assistant_gm.account), Lead GM (story owner), or staff.
+        Read access: the claiming AGM (assistant_gm.account), the people running the story, or staff.
       parameters:
       - in: query
         name: assistant_gm
@@ -2197,7 +2197,7 @@ paths:
           POST /api/assistant-gm-claims/{id}/cancel/  — cancel_claim
           POST /api/assistant-gm-claims/{id}/complete/ — complete_claim
 
-        Read access: the claiming AGM (assistant_gm.account), Lead GM (story owner), or staff.
+        Read access: the claiming AGM (assistant_gm.account), the people running the story, or staff.
       parameters:
       - in: path
         name: id
@@ -2688,7 +2688,7 @@ paths:
         the given party — reuses ``stake_availability``. Never a reason, never
         which stake or player (ADR-0033): the response is exactly
         ``{available, blocked, needs_signoff}``. Access mirrors ``BeatViewSet``
-        (staff or the beat's story owner) since this is a GM planning tool.
+        (staff or the people running the beat's story) since this is a GM planning tool.
       parameters:
       - in: path
         name: beat_id
@@ -2982,7 +2982,7 @@ paths:
 
         Pillar 9 is visibility *at opt-in*, not global enumeration (beats can
         be SECRET; an open wager list leaks GM plans): readable by staff, the
-        beat's story owner, or a participant of a scene linked to the beat's
+        people running the beat's story, or a participant of a scene linked to the beat's
         episode. The payload leaks only player_summary/severity plus
         declared/effective risk and readiness; branch contents
         (StakeResolution rows) are never included.
@@ -11197,7 +11197,7 @@ paths:
         Named NPCs a GM may stand as an opponent (#4373), by name.
 
         The beat dialog's and the GM Add Opponent form's named NPC picker. ``?story=`` or
-        ``?episode=`` (an owned story, or one of its episodes) or ``?encounter=`` (an encounter
+        ``?episode=`` (a story the caller runs, or one of its episodes) or ``?encounter=`` (an encounter
         on one of the story's beats, for its scene GMs) scopes it to the personas that story
         already uses (``story_npc_personas``). Staff see every persona when they name no story.
         A player character who opted in to being read and pressed is offered to any scene GM, with
@@ -11249,7 +11249,7 @@ paths:
         Named NPCs a GM may stand as an opponent (#4373), by name.
 
         The beat dialog's and the GM Add Opponent form's named NPC picker. ``?story=`` or
-        ``?episode=`` (an owned story, or one of its episodes) or ``?encounter=`` (an encounter
+        ``?episode=`` (a story the caller runs, or one of its episodes) or ``?encounter=`` (an encounter
         on one of the story's beats, for its scene GMs) scopes it to the personas that story
         already uses (``story_npc_personas``). Staff see every persona when they name no story.
         A player character who opted in to being read and pressed is offered to any scene GM, with
@@ -13529,7 +13529,7 @@ paths:
 
         Queryset scoping:
           - Staff: all invites.
-          - GM: invites they sent (from_gm.account == user) or received (to_story.owners == user).
+          - GM: invites they sent (from_gm.account == user) or received, for a story they run.
       parameters:
       - in: query
         name: event
@@ -13620,7 +13620,7 @@ paths:
 
         Queryset scoping:
           - Staff: all invites.
-          - GM: invites they sent (from_gm.account == user) or received (to_story.owners == user).
+          - GM: invites they sent (from_gm.account == user) or received, for a story they run.
       parameters:
       - in: path
         name: id
@@ -15229,6 +15229,32 @@ paths:
     get:
       operationId: episodes_scenes_retrieve
       description: Get all scenes for an episode
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this episode.
+        required: true
+      tags:
+      - episodes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EpisodeDetail'
+          description: ''
+  /api/episodes/{id}/start/:
+    post:
+      operationId: episodes_start_create
+      description: |-
+        POST /api/episodes/{id}/start/ — place the story on this episode, its first (#5764).
+
+        Lead GM or staff. The one way a Personal, a Group and a Global story starts; a story
+        already on an episode is moved on by ``resolve``. No request body.
       parameters:
       - in: path
         name: id
@@ -19377,7 +19403,8 @@ paths:
         → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
         clears when nobody is logged in as the character, #5288).
 
-        A GM opens tables of their own, and a table's GM and staff change it (``CanWriteGMTable``).
+        A GM opens tables of their own, staff open one for the GM they name, and a table's GM and
+        staff change it (``CanWriteGMTable``).
         Delete, archive and transfer ownership are staff-only lifecycle actions.
       parameters:
       - in: query
@@ -19429,7 +19456,8 @@ paths:
         → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
         clears when nobody is logged in as the character, #5288).
 
-        A GM opens tables of their own, and a table's GM and staff change it (``CanWriteGMTable``).
+        A GM opens tables of their own, staff open one for the GM they name, and a table's GM and
+        staff change it (``CanWriteGMTable``).
         Delete, archive and transfer ownership are staff-only lifecycle actions.
       tags:
       - gm
@@ -19461,7 +19489,8 @@ paths:
         → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
         clears when nobody is logged in as the character, #5288).
 
-        A GM opens tables of their own, and a table's GM and staff change it (``CanWriteGMTable``).
+        A GM opens tables of their own, staff open one for the GM they name, and a table's GM and
+        staff change it (``CanWriteGMTable``).
         Delete, archive and transfer ownership are staff-only lifecycle actions.
       parameters:
       - in: path
@@ -19493,7 +19522,8 @@ paths:
         → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
         clears when nobody is logged in as the character, #5288).
 
-        A GM opens tables of their own, and a table's GM and staff change it (``CanWriteGMTable``).
+        A GM opens tables of their own, staff open one for the GM they name, and a table's GM and
+        staff change it (``CanWriteGMTable``).
         Delete, archive and transfer ownership are staff-only lifecycle actions.
       parameters:
       - in: path
@@ -19531,7 +19561,8 @@ paths:
         → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
         clears when nobody is logged in as the character, #5288).
 
-        A GM opens tables of their own, and a table's GM and staff change it (``CanWriteGMTable``).
+        A GM opens tables of their own, staff open one for the GM they name, and a table's GM and
+        staff change it (``CanWriteGMTable``).
         Delete, archive and transfer ownership are staff-only lifecycle actions.
       parameters:
       - in: path
@@ -19568,7 +19599,8 @@ paths:
         → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
         clears when nobody is logged in as the character, #5288).
 
-        A GM opens tables of their own, and a table's GM and staff change it (``CanWriteGMTable``).
+        A GM opens tables of their own, staff open one for the GM they name, and a table's GM and
+        staff change it (``CanWriteGMTable``).
         Delete, archive and transfer ownership are staff-only lifecycle actions.
       parameters:
       - in: path
@@ -19597,7 +19629,8 @@ paths:
         → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
         clears when nobody is logged in as the character, #5288).
 
-        A GM opens tables of their own, and a table's GM and staff change it (``CanWriteGMTable``).
+        A GM opens tables of their own, staff open one for the GM they name, and a table's GM and
+        staff change it (``CanWriteGMTable``).
         Delete, archive and transfer ownership are staff-only lifecycle actions.
       parameters:
       - in: path
@@ -19781,7 +19814,8 @@ paths:
         → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
         clears when nobody is logged in as the character, #5288).
 
-        A GM opens tables of their own, and a table's GM and staff change it (``CanWriteGMTable``).
+        A GM opens tables of their own, staff open one for the GM they name, and a table's GM and
+        staff change it (``CanWriteGMTable``).
         Delete, archive and transfer ownership are staff-only lifecycle actions.
       parameters:
       - in: path
@@ -39723,7 +39757,8 @@ paths:
           POST /api/session-requests/{id}/resolve/      — resolve_session_request
 
         Wave 7 auto-creates requests; manual creation is admin-only.
-        Read access: players with StoryParticipation, assigned/story-owning GMs, staff.
+        Read access: the players whose story it is (``stories_of_characters``), the people running
+        it now, the assigned GM, staff.
       parameters:
       - in: query
         name: assigned_gm
@@ -39797,7 +39832,8 @@ paths:
           POST /api/session-requests/{id}/resolve/      — resolve_session_request
 
         Wave 7 auto-creates requests; manual creation is admin-only.
-        Read access: players with StoryParticipation, assigned/story-owning GMs, staff.
+        Read access: the players whose story it is (``stories_of_characters``), the people running
+        it now, the assigned GM, staff.
       parameters:
       - in: path
         name: id
@@ -66502,6 +66538,11 @@ components:
             the sets fall back to lazy ``.exists()`` queries — keeps the test
             ergonomics while letting the viewset path stay query-free per-row.
           readOnly: true
+        viewer_memberships:
+          type: array
+          items:
+            $ref: '#/components/schemas/ViewerMembership'
+          readOnly: true
       required:
       - archived_at
       - created_at
@@ -66512,6 +66553,7 @@ components:
       - name
       - status
       - story_count
+      - viewer_memberships
       - viewer_role
     GMTableMembership:
       type: object
@@ -67334,6 +67376,7 @@ components:
           type: integer
         current_episode:
           type: integer
+          readOnly: true
           nullable: true
           description: Null while the story is at the frontier or before start.
         started_at:
@@ -67347,6 +67390,7 @@ components:
         is_active:
           type: boolean
       required:
+      - current_episode
       - id
       - last_advanced_at
       - started_at
@@ -67358,10 +67402,6 @@ components:
       properties:
         story:
           type: integer
-        current_episode:
-          type: integer
-          nullable: true
-          description: Null while the story is at the frontier or before start.
         is_active:
           type: boolean
       required:
@@ -67667,6 +67707,7 @@ components:
           type: integer
         current_episode:
           type: integer
+          readOnly: true
           nullable: true
           description: Null while the story is at the frontier (unauthored) or before
             start.
@@ -67681,6 +67722,7 @@ components:
         is_active:
           type: boolean
       required:
+      - current_episode
       - gm_table
       - id
       - last_advanced_at
@@ -67694,11 +67736,6 @@ components:
           type: integer
         gm_table:
           type: integer
-        current_episode:
-          type: integer
-          nullable: true
-          description: Null while the story is at the frontier (unauthored) or before
-            start.
         is_active:
           type: boolean
       required:
@@ -86877,10 +86914,6 @@ components:
       properties:
         story:
           type: integer
-        current_episode:
-          type: integer
-          nullable: true
-          description: Null while the story is at the frontier or before start.
         is_active:
           type: boolean
     PatchedGroupStoryProgressRequest:
@@ -86891,11 +86924,6 @@ components:
           type: integer
         gm_table:
           type: integer
-        current_episode:
-          type: integer
-          nullable: true
-          description: Null while the story is at the frontier (unauthored) or before
-            start.
         is_active:
           type: boolean
     PatchedManageTrainingUpdateRequest:
@@ -88802,10 +88830,6 @@ components:
         beat:
           type: integer
           nullable: true
-          description: 'For beat-level refinement: protection applies only while this
-            beat is unsatisfied. Null = story-level (whole arc). SET_NULL (not CASCADE)
-            — a deleted beat must not silently erase the protection; it degrades to
-            story-level instead.'
         is_active:
           type: boolean
         notes:
@@ -102012,6 +102036,16 @@ components:
         chapters_count:
           type: integer
           readOnly: true
+        progress:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          description: |-
+            Where the story stands, for its Lead GM and staff; null for everybody else (#5764).
+
+            The entry ``MyActiveStoriesView`` gives a player, so the author page reads one shape.
+            ``current_episode_id`` is null until the story is started.
+          readOnly: true
         created_at:
           type: string
           format: date-time
@@ -102041,6 +102075,7 @@ components:
       - id
       - owners
       - primary_table
+      - progress
       - tenure_id
       - title
       - updated_at
@@ -102489,10 +102524,6 @@ components:
         beat:
           type: integer
           nullable: true
-          description: 'For beat-level refinement: protection applies only while this
-            beat is unsatisfied. Null = story-level (whole arc). SET_NULL (not CASCADE)
-            — a deleted beat must not silently erase the protection; it degrades to
-            story-level instead.'
         is_active:
           type: boolean
         notes:
@@ -102549,10 +102580,6 @@ components:
         beat:
           type: integer
           nullable: true
-          description: 'For beat-level refinement: protection applies only while this
-            beat is unsatisfied. Null = story-level (whole arc). SET_NULL (not CASCADE)
-            — a deleted beat must not silently erase the protection; it degrades to
-            story-level instead.'
         is_active:
           type: boolean
         notes:
@@ -107613,6 +107640,20 @@ components:
       - can_kick
       - can_manage_ranks
       - can_request_gm
+    ViewerMembership:
+      type: object
+      description: 'One of the viewer''s own memberships at a table: what the Leave
+        button ends (#5764).'
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        persona_name:
+          type: string
+          readOnly: true
+      required:
+      - id
+      - persona_name
     Visibility076Enum:
       enum:
       - private

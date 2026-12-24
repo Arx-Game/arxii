@@ -27,6 +27,7 @@ function makeTable(viewerRole: GMTableViewerRole): GMTable {
     member_count: 1,
     story_count: 0,
     viewer_role: viewerRole,
+    viewer_memberships: [],
   };
 }
 

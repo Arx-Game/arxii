@@ -626,6 +626,21 @@ export async function resolveEpisode(
 }
 
 /**
+ * POST /api/episodes/{id}/start/
+ * Places a story that stands on no episode on this one (Lead GM or staff, #5764).
+ * Returns 200 with the Episode.
+ */
+export async function startStoryOnEpisode(episodeId: number): Promise<Episode> {
+  const res = await apiFetch(`/api/episodes/${episodeId}/start/`, {
+    method: 'POST',
+    headers: jsonHeaders(),
+    body: JSON.stringify({}),
+  });
+  if (!res.ok) await throwApiError(res, 'Failed to start the story');
+  return res.json() as Promise<Episode>;
+}
+
+/**
  * POST /api/episodes/{id}/promote/
  * Body: { target: "pitch" | "outline" | "plot" } (a MaturityEnum value).
  * Returns 200 with the updated Episode (EpisodeDetail shape).

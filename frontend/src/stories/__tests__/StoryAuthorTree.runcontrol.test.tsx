@@ -34,7 +34,7 @@ import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { StoryAuthorTree } from '../components/StoryAuthorTree';
-import type { Beat, ChapterList, EpisodeList, Story } from '../types';
+import type { Beat, ChapterList, EpisodeList, MyActiveStoryEntry, Story } from '../types';
 
 // ---------------------------------------------------------------------------
 // Mocks — the tree renders the CRUD form dialogs too, which touch many
@@ -56,6 +56,7 @@ vi.mock('../queries', async (importOriginal) => {
     useDeleteTransition: vi.fn(),
     // Run-control wiring (F2):
     useMarkBeat: vi.fn(),
+    useStartStory: vi.fn(),
   };
 });
 
@@ -85,7 +86,12 @@ const story: Story = {
   updated_at: '2026-01-01T00:00:00Z',
   completed_at: null,
   primary_table: null,
+  progress: null,
 };
+
+function standingOn(episodeId: number | null): Story {
+  return { ...story, progress: { current_episode_id: episodeId } as MyActiveStoryEntry };
+}
 
 const chapter: ChapterList = {
   id: 10,
@@ -182,6 +188,7 @@ function setup({ beats = [makeBeat()] }: SetupOptions = {}) {
   vi.mocked(queries.useDeleteBeat).mockReturnValue(noopMutation);
   vi.mocked(queries.useDeleteTransition).mockReturnValue(noopMutation);
   vi.mocked(queries.useMarkBeat).mockReturnValue(noopMutation);
+  vi.mocked(queries.useStartStory).mockReturnValue(noopMutation);
 }
 
 async function expandEpisode(user: ReturnType<typeof userEvent.setup>) {
@@ -198,6 +205,29 @@ async function expandEpisode(user: ReturnType<typeof userEvent.setup>) {
 describe('StoryAuthorTree run-control wiring — Task F2', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('starts a story that stands on no episode from the episode row (#5764)', async () => {
+    const user = userEvent.setup();
+    setup();
+    const mutate = vi.fn();
+    vi.mocked(queries.useStartStory).mockReturnValue({ ...noopMutation, mutate });
+
+    renderWithProviders(<StoryAuthorTree story={standingOn(null)} />);
+    await user.click(
+      await screen.findByRole('button', { name: 'Start the story on The Reckoning' })
+    );
+
+    expect(mutate).toHaveBeenCalledWith({ episodeId: 100, storyId: 1 }, expect.any(Object));
+  });
+
+  it('offers no start once the story is under way, or to a viewer who does not lead it', () => {
+    setup();
+    const { unmount } = renderWithProviders(<StoryAuthorTree story={standingOn(100)} />);
+    expect(screen.queryByRole('button', { name: /start the story/i })).not.toBeInTheDocument();
+    unmount();
+    renderWithProviders(<StoryAuthorTree story={story} />);
+    expect(screen.queryByRole('button', { name: /start the story/i })).not.toBeInTheDocument();
   });
 
   it('shows the Mark trigger on a GM_MARKED beat row when can_mark is true', async () => {

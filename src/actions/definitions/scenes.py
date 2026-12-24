@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from django.contrib.auth.models import AnonymousUser
+
 from actions.base import Action
 from actions.definitions.row_inputs import RowByNumber
 from actions.errors import NOT_IN_ROOM_MESSAGE
@@ -340,16 +342,20 @@ class MarkDecisiveCheckAction(Action):
             create_decisive_check_marker,
         )
         from world.stories.models import Beat  # noqa: PLC0415
+        from world.stories.permissions import beat_is_hidden_from  # noqa: PLC0415
 
         if not beat_id:
             return ActionResult(success=False, message="Usage: scene decisive <beat-id>")
 
+        no_such_beat = ActionResult(success=False, message=f"No beat found with id {beat_id}.")
         try:
             beat = Beat.objects.get(pk=int(beat_id))
         except (Beat.DoesNotExist, ValueError, TypeError):
-            return ActionResult(success=False, message=f"No beat found with id {beat_id}.")
+            return no_such_beat
 
         account = resolve_account(actor)
+        if beat_is_hidden_from(account, beat):
+            return no_such_beat
         try:
             create_decisive_check_marker(scene=scene, beat=beat, created_by=account)
         except DecisiveCheckError as exc:
@@ -467,10 +473,12 @@ class TruncatePrecaptureAction(Action):
 # -- the telnet verbs of ``scene`` (#5350) ------------------------------------------------------
 
 
-def _all_beats(
-    _actor: ObjectDB,  # noqa: OBJECTDB_PARAM - a scope takes the actor
+def _known_beats(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - a scope takes the actor
 ) -> Any:
-    return Beat.objects.all()
+    from world.stories.permissions import beats_seen_by  # noqa: PLC0415
+
+    return beats_seen_by(actor.active_account or AnonymousUser(), Beat.objects.all())
 
 
 @dataclass
@@ -515,7 +523,7 @@ class MarkDecisiveBeatAction(MarkDecisiveCheckAction):
 
     key: str = "mark_decisive_beat"
 
-    inputs: ClassVar[dict[str, InputKind]] = {"beat": Record(RowByNumber(Beat, _all_beats))}
+    inputs: ClassVar[dict[str, InputKind]] = {"beat": Record(RowByNumber(Beat, _known_beats))}
 
     def execute(
         self,

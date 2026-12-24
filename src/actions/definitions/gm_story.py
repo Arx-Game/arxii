@@ -48,7 +48,7 @@ from world.gm.constants import GMLevel
 from world.societies.constants import RenownRisk
 from world.stories.constants import BeatKind
 from world.stories.models import Beat, BeatStagedBattle
-from world.stories.permissions import CanMarkBeat
+from world.stories.permissions import CanMarkBeat, beat_is_hidden_from
 
 if TYPE_CHECKING:
     from evennia.accounts.models import AccountDB
@@ -167,15 +167,17 @@ class RunBeatAction(Action):
         except (Beat.DoesNotExist, ValueError, TypeError):
             return ActionResult(success=False, message=_NO_SUCH_BEAT)
 
-        if beat.kind not in _RUNNABLE_KINDS:
-            return ActionResult(success=False, message=_NOT_RUNNABLE_KIND)
-
-        if beat.kind == BeatKind.TASK and beat.required_mission_id is None:
-            return ActionResult(success=False, message=_NOT_RUNNABLE_KIND)
-
         account = resolve_account_or_none(actor)
         if not _actor_may_run_beat(account, beat):
-            return ActionResult(success=False, message=_NO_BEAT_PERMISSION)
+            hidden = beat_is_hidden_from(account, beat)
+            return ActionResult(
+                success=False, message=_NO_SUCH_BEAT if hidden else _NO_BEAT_PERMISSION
+            )
+
+        if beat.kind not in _RUNNABLE_KINDS or (
+            beat.kind == BeatKind.TASK and beat.required_mission_id is None
+        ):
+            return ActionResult(success=False, message=_NOT_RUNNABLE_KIND)
 
         scene = get_active_scene(actor.location)
         if scene is None:

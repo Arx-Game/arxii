@@ -20,7 +20,13 @@ from world.stories.constants import (
     StoryOwner,
 )
 from world.stories.exceptions import ProgressionRequirementNotMetError
-from world.stories.models import Episode, GlobalStoryProgress, GroupStoryProgress, StoryProgress
+from world.stories.models import (
+    Episode,
+    GlobalStoryProgress,
+    GroupStoryProgress,
+    Story,
+    StoryProgress,
+)
 from world.stories.types import (
     AnyStoryProgress,
     MyActiveStoriesResult,
@@ -217,6 +223,16 @@ def _serialize_progress_entry(progress: AnyStoryProgress, owner: str) -> MyActiv
         "scheduled_event_id": summary.scheduled_event_id,
         "scheduled_real_time": summary.scheduled_real_time,
     }
+
+
+def progress_entry_for_story(story: Story) -> MyActiveStoryEntry | None:
+    """The dashboard entry of a story's active run, or None when it has none (#5764)."""
+    from world.stories.services.progress import get_active_progress_for_story  # noqa: PLC0415
+
+    progress = get_active_progress_for_story(story)
+    if progress is None or not progress.is_active:
+        return None
+    return _serialize_progress_entry(progress, story.owner)
 
 
 def _collect_character_stories(sheet_ids: list[int]) -> list[MyActiveStoryEntry]:

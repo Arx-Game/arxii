@@ -13,6 +13,7 @@ from world.gm.models import GMProfile, GMTable
 from world.stories.constants import GroupStoryRequestStatus, StoryGMOfferStatus, StoryOwner
 from world.stories.exceptions import GroupStoryRequestError, StoryGMOfferError
 from world.stories.models import GroupStoryProgress, GroupStoryRequest, Story, StoryGMOffer
+from world.stories.services.progress import activate_running_story
 
 if TYPE_CHECKING:
     from world.covenants.models import Covenant
@@ -27,12 +28,30 @@ _KIND_DECLINED = "declined"
 def assign_story_to_table(*, story: Story, table: GMTable) -> Story:
     """Assign a story to a GM's table. Sets primary_table; clears any prior assignment.
 
+    The one place a story that exists gets its GM. A story already under way starts to run
+    here (``activate_running_story``); the GM it had loses it (``drop_former_gm``).
+
     Service trusts pre-validated inputs — permission gating happens in the
     serializer/view layer per canonical pattern.
     """
+    if story.primary_table_id is not None and story.primary_table.gm_id != table.gm_id:
+        drop_former_gm(story=story, gm=story.primary_table.gm)
     story.primary_table = table
     story.save(update_fields=["primary_table", "updated_at"])
+    activate_running_story(story)
     return story
+
+
+def drop_former_gm(*, story: Story, gm: GMProfile) -> None:
+    """Take a GM who no longer runs ``story`` off its ``owners`` and ``active_gms`` (#5764).
+
+    The GM's rights come from the table, so they end with it. A GM who made the story's
+    character for a table was also written into ``owners``, which would outlast the table.
+    Every other owner stays.
+    """
+    story.owners.remove(gm.account)
+    story.invalidate_owner_cache()
+    story.active_gms.remove(gm)
 
 
 @transaction.atomic
@@ -42,8 +61,10 @@ def detach_story_from_table(*, story: Story) -> Story:
     Story history and participations are preserved. The story becomes orphaned
     (no active oversight) until a GM accepts it via the Wave 3 offer flow. The offer that
     brought it to the table is withdrawn, so it no longer reads as the player's agreement to
-    that GM (``gm.services.agreed_seats``, #5693).
+    that GM (``gm.services.agreed_seats``, #5693). The GM's own rights end too.
     """
+    if story.primary_table is not None:
+        drop_former_gm(story=story, gm=story.primary_table.gm)
     story.primary_table = None
     story.save(update_fields=["primary_table", "updated_at"])
     for offer in story.gm_offers.filter(status=StoryGMOfferStatus.ACCEPTED):
@@ -112,8 +133,7 @@ def accept_story_offer(*, offer: StoryGMOffer, response_note: str = "") -> Story
         offer.response_note = response_note
         offer.responded_at = timezone.now()
         offer.save(update_fields=["status", "response_note", "responded_at", "updated_at"])
-        offer.story.primary_table = table
-        offer.story.save(update_fields=["primary_table", "updated_at"])
+        assign_story_to_table(story=offer.story, table=table)
         _send_offer_notification(offer, kind=_KIND_ACCEPTED)
     return offer
 

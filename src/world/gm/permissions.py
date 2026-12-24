@@ -66,8 +66,8 @@ class IsGMOrStaff(BasePermission):
 class CanWriteGMTable(IsAuthenticated):
     """Who writes a GM table (#5693); what a reader sees is the queryset's question.
 
-    A GM opens a table of their own. The table's GM and staff change it. Only staff delete one,
-    as only staff archive or transfer one.
+    A GM opens a table of their own, and staff open one for a GM they name (#5764). The table's
+    GM and staff change it. Only staff delete one, as only staff archive or transfer one.
     """
 
     message = "Only GMs open tables, and only the GM running a table or staff may change it."
@@ -75,7 +75,11 @@ class CanWriteGMTable(IsAuthenticated):
     def has_permission(self, request: Request, view: APIView) -> bool:
         if not super().has_permission(request, view):
             return False
-        return view.action != _CREATE_ACTION or request.user.gm_profile_or_none is not None
+        return (
+            view.action != _CREATE_ACTION
+            or request.user.is_staff
+            or request.user.gm_profile_or_none is not None
+        )
 
     def has_object_permission(self, request: Request, view: APIView, obj: GMTable) -> bool:
         if request.method in SAFE_METHODS or request.user.is_staff:

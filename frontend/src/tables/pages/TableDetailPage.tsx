@@ -19,7 +19,7 @@
  */
 
 import { useState } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
@@ -45,6 +45,7 @@ import { TableBeings } from '../components/TableBeings';
 function TableDetailInner({ tableId }: { tableId: number }) {
   const { data: table, isLoading } = useTable(tableId);
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
 
   // Dialog state
   const [removeOpen, setRemoveOpen] = useState(false);
@@ -74,12 +75,6 @@ function TableDetailInner({ tableId }: { tableId: number }) {
   }
 
   const isGMOrStaff = table.viewer_role === 'gm' || table.viewer_role === 'staff';
-
-  // My membership ID is needed for "leave" — we can only derive it if the
-  // viewer is a member. The membership list will surface it when rendered.
-  // For simplicity, the Leave button is shown but delegates the ID lookup
-  // to TableMemberRoster's onRemove callback (which we repurpose as "leave").
-  // TODO: pass viewer_membership_id from the backend for cleaner UX.
 
   function handleRemoveMember(membershipId: number, personaName: string) {
     setRemoveMembership({ id: membershipId, name: personaName });
@@ -131,8 +126,8 @@ function TableDetailInner({ tableId }: { tableId: number }) {
           </div>
         )}
 
-        {/* Leave button (member/guest only) */}
-        {(table.viewer_role === 'member' || table.viewer_role === 'guest') && (
+        {/* Leave button: a guest has a story here but no seat to give up */}
+        {!isGMOrStaff && table.viewer_memberships.length > 0 && (
           <Button
             variant="outline"
             size="sm"
@@ -237,9 +232,10 @@ function TableDetailInner({ tableId }: { tableId: number }) {
       <LeaveTableDialog
         tableId={table.id}
         tableName={table.name}
-        membershipId={0} /* TODO: derive from viewer's active membership */
+        memberships={table.viewer_memberships}
         open={leaveOpen}
         onOpenChange={setLeaveOpen}
+        onLeft={() => navigate('/tables')}
       />
 
       <ArchiveTableDialog

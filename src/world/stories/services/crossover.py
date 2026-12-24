@@ -34,8 +34,10 @@ if TYPE_CHECKING:
 
 
 def _story_owned_by(story: Story, account: AccountDB) -> bool:
-    """True if account is an owner (Lead GM) of the story."""
-    return story.owners.filter(id=account.id).exists()
+    """True if account runs the story: an owner, or the GM of its table."""
+    from world.stories.permissions import user_owns_or_leads_story  # noqa: PLC0415
+
+    return user_owns_or_leads_story(account, story)
 
 
 def create_crossover_invite(
@@ -278,14 +280,15 @@ def _create_episode_scene_link(*, episode: Episode, scene: Scene) -> EpisodeScen
 def _enroll_lead_gm_on_scene(invite: CrossoverInvite, scene: Scene) -> None:
     """Mark the invited story's Lead GM(s) as scene GMs (SceneParticipation.is_gm=True).
 
-    A story may have multiple owners; each gets enrolled. ``get_or_create``
-    avoids duplicates if the owner is already a participant.
+    The GM of the story's table and each owner get enrolled. ``get_or_create``
+    avoids duplicates if one is already a participant.
     """
     from world.scenes.models import SceneParticipation  # noqa: PLC0415
+    from world.stories.permissions import accounts_running  # noqa: PLC0415
 
-    for owner in invite.to_story.owners.all():
+    for account in accounts_running(invite.to_story):
         SceneParticipation.objects.get_or_create(
             scene=scene,
-            account=owner,
+            account=account,
             defaults={"is_gm": True},
         )

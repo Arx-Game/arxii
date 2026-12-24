@@ -29,11 +29,15 @@ def resolve_routed_beat(
     always optional, so the "no beat_id" case is the caller's own concern.
     Returns the resolved ``Beat`` on success. On refusal returns the exact
     user-facing message the caller should surface: a shared "no such beat"
-    text when the id doesn't resolve, or *permission_denied_message* (each
-    caller's own wording) when the actor may not route onto that beat.
+    text when the id doesn't resolve or names a Secret beat the actor may not
+    know of, or *permission_denied_message* (each caller's own wording) when the
+    actor may not route onto that beat.
     """
     from world.stories.models import Beat  # noqa: PLC0415
-    from world.stories.permissions import account_may_route_beat  # noqa: PLC0415
+    from world.stories.permissions import (  # noqa: PLC0415
+        account_may_route_beat,
+        beat_is_hidden_from,
+    )
 
     try:
         beat = Beat.objects.filter(pk=beat_id).first()
@@ -41,6 +45,7 @@ def resolve_routed_beat(
         beat = None
     if beat is None:
         return _NO_SUCH_BEAT
-    if not account_may_route_beat(resolve_account_or_none(actor), beat):
-        return permission_denied_message
+    account = resolve_account_or_none(actor)
+    if not account_may_route_beat(account, beat):
+        return _NO_SUCH_BEAT if beat_is_hidden_from(account, beat) else permission_denied_message
     return beat

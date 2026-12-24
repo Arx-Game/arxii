@@ -380,7 +380,7 @@ class PlacementPersonaViewSet(ReadOnlyModelViewSet):
     """Named NPCs a GM may stand as an opponent (#4373), by name.
 
     The beat dialog's and the GM Add Opponent form's named NPC picker. ``?story=`` or
-    ``?episode=`` (an owned story, or one of its episodes) or ``?encounter=`` (an encounter
+    ``?episode=`` (a story the caller runs, or one of its episodes) or ``?encounter=`` (an encounter
     on one of the story's beats, for its scene GMs) scopes it to the personas that story
     already uses (``story_npc_personas``). Staff see every persona when they name no story.
     A player character who opted in to being read and pressed is offered to any scene GM, with
@@ -397,6 +397,7 @@ class PlacementPersonaViewSet(ReadOnlyModelViewSet):
         from world.standoffs.services.character_profile import (  # noqa: PLC0415
             opted_in_personas,
         )
+        from world.stories.permissions import user_owns_or_leads_story  # noqa: PLC0415
         from world.stories.services.cast import story_npc_personas  # noqa: PLC0415
 
         user = self.request.user
@@ -417,7 +418,7 @@ class PlacementPersonaViewSet(ReadOnlyModelViewSet):
             return Persona.objects.none()
         allowed = (
             user.is_staff
-            or story.owners.filter(id=user.id).exists()
+            or user_owns_or_leads_story(user, story)
             or (
                 encounter is not None
                 and encounter.scene is not None

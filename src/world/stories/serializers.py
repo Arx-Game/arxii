@@ -1,7 +1,8 @@
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, cast
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import Prefetch
+from django.db.models import Prefetch, QuerySet
 from drf_spectacular.utils import extend_schema_field
 from evennia.objects.models import ObjectDB
 from rest_framework import serializers
@@ -86,7 +87,7 @@ from world.stories.models import (
     TrustCategory,
     TrustCategoryFeedbackRating,
 )
-from world.stories.permissions import user_owns_or_leads_story
+from world.stories.permissions import beats_seen_by, user_leads_story, user_owns_or_leads_story
 from world.stories.types import (
     AnyStoryProgress,
     ConnectionType,
@@ -285,6 +286,7 @@ class StoryDetailSerializer(serializers.ModelSerializer):
     tenure_id = serializers.SerializerMethodField()
     primary_table = serializers.PrimaryKeyRelatedField(read_only=True)
     chapters_count = serializers.IntegerField(source="chapters.count", read_only=True)
+    progress = serializers.SerializerMethodField()
 
     def validate_scope(self, value: str) -> str:
         """A GM who is not staff may not set a scope wider than their level allows (rule 30)."""
@@ -321,6 +323,7 @@ class StoryDetailSerializer(serializers.ModelSerializer):
             "tenure_id",
             "primary_table",
             "chapters_count",
+            "progress",
             "created_at",
             "updated_at",
             "completed_at",
@@ -354,6 +357,21 @@ class StoryDetailSerializer(serializers.ModelSerializer):
         if not user_runs_story(request.user, obj):
             owners = [account for account in owners if account.pk == request.user.pk]
         return [str(account) for account in owners]
+
+    def get_progress(self, obj: Story) -> dict[str, Any] | None:
+        """Where the story stands, for its Lead GM and staff; null for everybody else (#5764).
+
+        The entry ``MyActiveStoriesView`` gives a player, so the author page reads one shape.
+        ``current_episode_id`` is null until the story is started.
+        """
+        from world.stories.services.dashboards import progress_entry_for_story  # noqa: PLC0415
+
+        request = self.context.get("request")
+        if request is None:
+            return None
+        if not request.user.is_staff and not user_leads_story(request.user, obj):
+            return None
+        return progress_entry_for_story(obj)
 
     def get_tenure_id(self, obj: Story) -> int | None:
         """The current tenure of this CHARACTER-owned story's character (whoever is
@@ -491,8 +509,6 @@ def _refuse_unless_lead_gm(serializer: serializers.Serializer, *episodes: Episod
     DRF never asks ``has_object_permission`` on a create, and on an update it asks only about
     the stored row, so every episode the body names is checked here. Staff lead every story.
     """
-    from world.stories.permissions import user_leads_story  # noqa: PLC0415
-
     user = serializer.context["request"].user
     if user.is_staff:
         return
@@ -502,10 +518,30 @@ def _refuse_unless_lead_gm(serializer: serializers.Serializer, *episodes: Episod
         raise serializers.ValidationError(msg)
 
 
+def _runs_every_story(user: Any, episodes: Sequence[Episode | None]) -> bool:
+    """Whether ``user`` runs the story of every episode named, and none is missing."""
+    return all(
+        episode is not None and user_owns_or_leads_story(user, episode.chapter.story)
+        for episode in episodes
+    )
+
+
+class SeenBeatField(serializers.PrimaryKeyRelatedField):
+    """A beat named by its number in a request body (#5764).
+
+    A SECRET beat the caller may not know of is answered as a number no beat has
+    (``beats_seen_by``), before any refusal that would say it exists.
+    """
+
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(queryset=Beat.objects.all(), **kwargs)
+
+    def get_queryset(self) -> QuerySet[Beat]:
+        return beats_seen_by(self.context["request"].user, super().get_queryset())
+
+
 def _refuse_unless_running(serializer: serializers.Serializer, story: Story) -> None:
     """Refuse a new part of a story the caller neither owns nor leads (#5693)."""
-    from world.stories.permissions import user_owns_or_leads_story  # noqa: PLC0415
-
     user = serializer.context["request"].user
     if not user.is_staff and not user_owns_or_leads_story(user, story):
         msg = "You can only add to a story you run."
@@ -881,7 +917,8 @@ class GroupStoryProgressSerializer(serializers.ModelSerializer):
             "last_advanced_at",
             "is_active",
         ]
-        read_only_fields = ["id", "started_at", "last_advanced_at"]
+        # The episode is set by starting the story and by resolving an episode (#5764).
+        read_only_fields = ["id", "current_episode", "started_at", "last_advanced_at"]
 
     def validate(self, attrs: Any) -> Any:
         """Enforce owner invariant via model's clean() — surfaces as 400."""
@@ -913,7 +950,8 @@ class GlobalStoryProgressSerializer(serializers.ModelSerializer):
             "last_advanced_at",
             "is_active",
         ]
-        read_only_fields = ["id", "started_at", "last_advanced_at"]
+        # The episode is set by starting the story and by resolving an episode (#5764).
+        read_only_fields = ["id", "current_episode", "started_at", "last_advanced_at"]
 
     def validate(self, attrs: Any) -> Any:
         """Enforce owner invariant via model's clean() — surfaces as 400."""
@@ -1559,16 +1597,14 @@ class BeatSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({field_name: _STAKES_LOCKED_MESSAGE})
 
     def _check_beat_ownership(self, user: Any, is_staff: bool, merged: dict[str, Any]) -> None:
-        """Reject the write unless staff or the requesting user owns the episode's story.
+        """Reject the write unless staff or the requesting user runs the episode's story.
 
         #1770 PR1 review, fold-in: DRF never calls has_object_permission on
         create, so IsBeatStoryOwnerOrStaff alone lets any authenticated user
-        POST a Beat onto anyone's episode. Enforce the same ownership walk here
-        via the shared predicate. On re-point (the episode FK is being changed),
-        both the old and new episode's story must be owned by the requesting user.
+        POST a Beat onto anyone's episode. The same rule is asked here. On
+        re-point (the episode FK is being changed), the requesting user must run
+        both the old and new episode's story.
         """
-        from world.stories.permissions import user_owns_episode_story  # noqa: PLC0415
-
         if is_staff:
             return
         episode = merged.get("episode")
@@ -1576,12 +1612,8 @@ class BeatSerializer(serializers.ModelSerializer):
         is_repoint = (
             old_episode is not None and episode is not None and old_episode.pk != episode.pk
         )
-        owners_ok = episode is not None and user_owns_episode_story(cast(Any, user), episode)
-        if is_repoint:
-            owners_ok = owners_ok and user_owns_episode_story(
-                cast(Any, user), cast(Episode, old_episode)
-            )
-        if not owners_ok:
+        named = [episode, old_episode] if is_repoint else [episode]
+        if not _runs_every_story(user, named):
             msg = "You do not have permission to author a beat on this episode."
             raise serializers.ValidationError(msg)
 
@@ -1824,6 +1856,8 @@ class EpisodeProgressionRequirementSerializer(serializers.ModelSerializer):
     transition fires from the episode.
     """
 
+    beat = SeenBeatField()
+
     class Meta:
         model = EpisodeProgressionRequirement
         fields = [
@@ -1851,6 +1885,8 @@ class TransitionRequiredOutcomeSerializer(serializers.ModelSerializer):
     must be blank — exactly one predicate shape per row; validation mirrors
     TransitionRequiredOutcome.clean().
     """
+
+    beat = SeenBeatField()
 
     class Meta:
         model = TransitionRequiredOutcome
@@ -1949,7 +1985,7 @@ class OutcomeInputSerializer(serializers.Serializer):
     round-trips stake-level routing instead of silently dropping it.
     """
 
-    beat = serializers.PrimaryKeyRelatedField(queryset=Beat.objects.all())
+    beat = SeenBeatField()
     required_outcome = serializers.ChoiceField(
         choices=BeatOutcome.choices, required=False, allow_blank=True, default=""
     )
@@ -2338,13 +2374,13 @@ class RequestClaimInputSerializer(serializers.Serializer):
     """Input for POST /api/assistant-gm-claims/request/.
 
     Validates:
-        - beat exists (PrimaryKeyRelatedField).
+        - beat exists, and is no Secret beat of a story somebody else runs (SeenBeatField).
         - beat.agm_eligible is True.
 
     Stores ``beat`` instance in validated_data.
     """
 
-    beat = serializers.PrimaryKeyRelatedField(queryset=Beat.objects.all())
+    beat = SeenBeatField()
     framing_note = serializers.CharField(required=False, allow_blank=True, default="")
 
     def validate_beat(self, beat: Beat) -> Beat:
@@ -3315,21 +3351,17 @@ def _check_stake_beat_lock(beat: Any, old_beat: Any, is_repoint: bool) -> None:
 def _check_stake_beat_ownership(
     user: Any, is_staff: bool, beat: Any, old_beat: Any, is_repoint: bool
 ) -> None:
-    """Reject the write unless staff or the requesting user owns the beat's story.
+    """Reject the write unless staff or the requesting user runs the beat's story.
 
     #1770 PR1 review: DRF never calls has_object_permission on create, so
     IsStakeBeatStoryOwnerOrStaff alone lets any authenticated user POST a Stake
-    onto anyone's beat. On re-point, both the old and new beat's story must be
-    owned by the requesting user.
+    onto anyone's beat. On re-point, the requesting user must run both the old and
+    new beat's story.
     """
-    from world.stories.permissions import user_owns_beat_story  # noqa: PLC0415
-
     if is_staff:
         return
-    owners_ok = beat is not None and user_owns_beat_story(user, beat)
-    if is_repoint:
-        owners_ok = owners_ok and user_owns_beat_story(user, old_beat)
-    if not owners_ok:
+    named = [beat, old_beat] if is_repoint else [beat]
+    if not _runs_every_story(user, [row and row.episode for row in named]):
         msg = "You do not have permission to author a stake on this beat."
         raise serializers.ValidationError(msg)
 
@@ -3421,6 +3453,7 @@ class StakeSerializer(serializers.ModelSerializer):
     ``outcomes`` (PR2) exposes the read-only resolution audit rows.
     """
 
+    beat = SeenBeatField()
     outcomes = StakeOutcomeSerializer(many=True, read_only=True)
 
     class Meta:
@@ -3833,7 +3866,7 @@ class StakeRewardLineSerializer(serializers.ModelSerializer):
     def _check_reward_line_ownership(
         self, user: Any, is_staff: bool, resolution: Any, old_resolution: Any, is_repoint: bool
     ) -> None:
-        """Reject the write unless staff or the requesting user owns the resolution's beat story.
+        """Reject the write unless staff or the requesting user runs the resolution's beat story.
 
         #1770 PR3 review: DRF never calls has_object_permission on create, so
         IsStakeRewardLineBeatStoryOwnerOrStaff alone would let any authenticated
@@ -3841,18 +3874,10 @@ class StakeRewardLineSerializer(serializers.ModelSerializer):
         — a non-owner probing a foreign resolution must get the permission
         error, never learn the lock state.
         """
-        from world.stories.permissions import user_owns_beat_story  # noqa: PLC0415
-
         if is_staff:
             return
-        owners_ok = resolution is not None and user_owns_beat_story(
-            cast(Any, user), resolution.stake.beat
-        )
-        if is_repoint:
-            owners_ok = owners_ok and user_owns_beat_story(
-                cast(Any, user), old_resolution.stake.beat
-            )
-        if not owners_ok:
+        named = [resolution, old_resolution] if is_repoint else [resolution]
+        if not _runs_every_story(user, [row and row.stake.beat.episode for row in named]):
             msg = "You do not have permission to author a reward line on this resolution."
             raise serializers.ValidationError(msg)
 
@@ -3976,14 +4001,10 @@ class StakeResolutionSerializer(serializers.ModelSerializer):
         owned. Ownership before lock (#1770 review): a non-owner probing a
         foreign stake must get the permission error, never learn the lock state.
         """
-        from world.stories.permissions import user_owns_beat_story  # noqa: PLC0415
-
         if is_staff:
             return
-        owners_ok = stake is not None and user_owns_beat_story(cast(Any, user), stake.beat)
-        if is_repoint:
-            owners_ok = owners_ok and user_owns_beat_story(cast(Any, user), old_stake.beat)
-        if not owners_ok:
+        named = [stake, old_stake] if is_repoint else [stake]
+        if not _runs_every_story(user, [row and row.beat.episode for row in named]):
             msg = "You do not have permission to author a resolution on this stake."
             raise serializers.ValidationError(msg)
 
@@ -4254,6 +4275,7 @@ class TreasuredSignoffSerializer(serializers.ModelSerializer):
     """
 
     active = serializers.BooleanField(read_only=True)
+    beat = SeenBeatField()
 
     class Meta:
         model = TreasuredSignoff
@@ -4319,6 +4341,8 @@ class StoryProtectedSubjectSerializer(serializers.ModelSerializer):
     cannot cover create, since DRF never calls object-level permissions for a
     row that does not exist yet.
     """
+
+    beat = SeenBeatField(required=False, allow_null=True)
 
     class Meta:
         model = StoryProtectedSubject
@@ -4484,9 +4508,7 @@ class CustodyClearanceRequestSerializer(serializers.Serializer):
     requesting_story = serializers.PrimaryKeyRelatedField(
         queryset=Story.objects.all(), required=False, allow_null=True
     )
-    requesting_beat = serializers.PrimaryKeyRelatedField(
-        queryset=Beat.objects.all(), required=False, allow_null=True
-    )
+    requesting_beat = SeenBeatField(required=False, allow_null=True)
     message = serializers.CharField(required=False, allow_blank=True, default="")
 
     def validate(self, attrs: Any) -> Any:
