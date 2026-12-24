@@ -77,8 +77,9 @@ export interface ComposerMode {
   command: string; // "pose" | "say" | "tt" | "whisper"
   targets: string[]; // persona names for @targeting
   /**
-   * The face behind `targets[0]` (#5759). A whisper goes to this persona, never to the name: a
-   * mask reads one way on a line and another in the room, and two people can wear the same one.
+   * The face behind `targets[0]` (#5759). A whisper goes to this persona, and a pose finds them
+   * in the room by it, never by the name: a mask reads one way on a line and another in the
+   * room, and two people can wear the same one.
    */
   targetPersonaId?: number;
   label: string; // "Pose -> The Grand Ballroom"
@@ -877,11 +878,17 @@ export function CommandInput({
   const tagRefusal = useMemo(
     () =>
       composerMode && composerMode.targets.length > 0
-        ? tagReachability(composerMode.targets, roomCharacters, composerMode.command, {
-            isAtPlace: isAtPlace ?? false,
-            currentPlaceId,
-            currentPlaceName,
-          })
+        ? tagReachability(
+            composerMode.targets,
+            roomCharacters,
+            composerMode.command,
+            {
+              isAtPlace: isAtPlace ?? false,
+              currentPlaceId,
+              currentPlaceName,
+            },
+            composerMode.targetPersonaId
+          )
         : null,
     [composerMode, roomCharacters, isAtPlace, currentPlaceId, currentPlaceName]
   );

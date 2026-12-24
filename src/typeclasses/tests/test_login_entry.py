@@ -13,7 +13,7 @@ import contextlib
 from unittest.mock import Mock, create_autospec, patch
 
 from django.conf import settings
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.utils import timezone
 from evennia.accounts.accounts import DefaultAccount
 from evennia.server.serversession import ServerSession
@@ -190,6 +190,22 @@ class PuppetCharacterInSessionTests(LoginEntryTestCase):
 
         self.assertFalse(ok)
         self.assertIn("Unable to control Bianca", message)
+
+    @tag("regression")
+    def test_asking_again_for_the_character_a_session_holds_changes_nothing(self) -> None:
+        """Regression for #5759. The web client asks again until it is answered, so a repeat
+        must neither let go of the character nor tell anyone it was taken up again."""
+        sibling = _session()
+        self.session.puppet = self.char_a
+        self.account.sessions.all = lambda: [self.session, sibling]
+
+        for _ in range(3):
+            ok, message = self.account.puppet_character_in_session(self.char_a, self.session)
+            self.assertTrue(ok, message)
+
+        self.assertIs(self.session.puppet, self.char_a)
+        self.session.msg.assert_not_called()
+        sibling.msg.assert_not_called()
 
     def test_switching_puppets_sends_a_lifecycle_frame(self) -> None:
         self.session.puppet = self.char_a

@@ -2,7 +2,7 @@
 
 from unittest.mock import MagicMock, Mock, create_autospec, patch
 
-from django.test import TestCase, tag
+from django.test import TestCase
 import evennia
 from evennia.server.serversession import ServerSession
 
@@ -116,21 +116,6 @@ class PuppetCharacterBroadcastTests(TestCase):
             assert payload["session_id"] == 10
             assert payload["character_id"] == self.character.id
             assert payload["character_name"] == self.character.key
-
-    @tag("regression")
-    def test_asking_again_for_the_character_a_session_holds_changes_nothing(self) -> None:
-        """Regression for #5759. The web client asks again until it is answered, so a repeat
-        must neither let go of the character nor tell anyone it was taken up again."""
-        holds, sibling = _session_mock(10, puppet=self.character), _session_mock(11)
-        self.account.sessions.all = lambda: [holds, sibling]
-
-        for _ in range(3):
-            success, _msg = self.account.puppet_character_in_session(self.character, holds)
-            assert success
-
-        assert holds.puppet is self.character
-        holds.msg.assert_not_called()
-        sibling.msg.assert_not_called()
 
     def test_failed_puppet_does_not_broadcast(self) -> None:
         sess1 = MagicMock(sessid=10, puppet=None)

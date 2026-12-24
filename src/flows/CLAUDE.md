@@ -44,10 +44,6 @@ Database-driven workflow engine that replaces hardcoded command logic. All game 
   reaches the whole room; tagging it would leave a room occupant outside the
   Place with no render at all. Personas at the Place see both, which is a
   mitigation, not the fix. The real fix is place-aware room delivery.
-  **Words a player wrote are never a template (#5759).** `send_message`, `message_location`
-  and a room's `msg_contents` read their text for `$You()` and `{key}`. Put a player's words
-  (a line, a name, a title) in through `core.message_text.as_written`, or as a `mapping`
-  value, never both and never in a bare f-string. What is saved stays as it was typed.
 - **`movement.py`**: room traversal, following, arrival/departure messages
 - **`perception.py`**: looking, searching, inventory, object examination
 - **`perception_registry.py`** (#2997): broadcast-exclusion registry —

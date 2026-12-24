@@ -26,8 +26,10 @@ from world.scenes.line_rendering import render_line
 from world.scenes.models import Interaction
 from world.scenes.services import active_persona_for_sheet
 
-#: Any text at all, and text thick with the characters a template reads.
-anything = st.text(alphabet=st.characters(exclude_categories=()), max_size=60)
+#: Any text the database can hold, and text thick with the characters a template reads.
+anything = st.text(
+    alphabet=st.characters(exclude_categories=("Cs",), exclude_characters="\0"), max_size=60
+)
 TEMPLATE_MARKS = ("{", "}", "$", "\\", "(", ")", '"', "=", ",", "!", ":", "{caller}", "$You()", " ")
 template_marks = st.lists(st.sampled_from(TEMPLATE_MARKS), max_size=14).map("".join)
 written = st.one_of(anything, template_marks, st.text(alphabet=printable, max_size=40))

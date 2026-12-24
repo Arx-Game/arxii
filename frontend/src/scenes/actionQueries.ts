@@ -147,12 +147,8 @@ export async function createActionRequest(
     /** Multi-target dispatch (#572) — mutually exclusive with target_persona_id. */
     target_persona_ids?: number[];
     technique_id?: number;
-    /**
-     * The face the action is done as (`actingPersonaId`). Required here, because the server
-     * refuses a social action without one and two senders once left it out (#5759). Null while
-     * the played character is not loaded: nothing is sent, and the server's refusal is shown.
-     */
-    initiator_persona: number | null;
+    /** The face the action is done as (`actingPersonaId`); null while it is not loaded. */
+    initiator_persona?: number | null;
     /** Audience routing override (#903); omit to use the template default. */
     delivery?: string;
     /** Explicit WHISPER audience as persona ids (#907); empty/omitted = target alone. */

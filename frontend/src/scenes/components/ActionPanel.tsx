@@ -364,7 +364,7 @@ export function ActionPanel({ sceneId }: Props) {
     ) =>
       createActionRequest(sceneId, {
         ...params,
-        initiator_persona: initiatorPersonaId,
+        initiator_persona: initiatorPersonaId ?? undefined,
       }),
     // A refused request (a target whose consent settings close the action, #5412) reaches
     // the player as the server's own sentence, as it does from the persona menu.
