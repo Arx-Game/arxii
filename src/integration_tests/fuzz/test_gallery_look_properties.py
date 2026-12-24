@@ -13,7 +13,7 @@ From the docstrings of ``world.roster.services.gallery``:
 from __future__ import annotations
 
 from evennia.utils.idmapper.models import flush_cache
-from hypothesis import example, given, strategies as st
+from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 import pytest
 
@@ -28,10 +28,12 @@ widths = st.integers(1, 4000)
 
 
 class TheFrame(HypothesisTestCase):
+    @settings(max_examples=30)
     @given(size=sizes, x=corners, y=corners, width=widths, nsfw=st.booleans())
     @example(size=(1000, 1000), x=100, y=50, width=400, nsfw=False)
     @example(size=(600, 1000), x=500, y=900, width=400, nsfw=False)
     @example(size=(400, 400), x=0, y=0, width=900, nsfw=False)
+    @example(size=(1000, 1000), x=0, y=0, width=10, nsfw=False)
     @example(size=(1000, 1000), x=0, y=0, width=59, nsfw=False)
     @example(size=(1000, 1000), x=0, y=0, width=60, nsfw=False)
     @example(size=None, x=5, y=6, width=300, nsfw=False)

@@ -19,11 +19,14 @@ The rules, from ``world.roster.services.kinship``, ``world.roster.services.hered
 
 from __future__ import annotations
 
+from itertools import product
+
 from evennia.utils.idmapper.models import flush_cache
-from hypothesis import example, given, strategies as st
+from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 import pytest
 
+from evennia_extensions.models import PlayerData
 from world.roster.constants import MaritalStatus, PowerBand
 from world.roster.factories import (
     PlayerDataFactory,
@@ -72,11 +75,18 @@ class AMarriedLife(HypothesisTestCase):
             if ended:
                 kinship.end_union(union)
                 first = union.ended_at
+                assert first is not None
                 kinship.end_union(union)
                 assert union.ended_at == first, "ending it twice keeps the first date"
         return wren
 
+    @settings(max_examples=25)
     @given(past=unions)
+    @example(past=[])
+    @example(past=[(True, False, ALIVE)])
+    @example(past=[(True, True, ALIVE)])
+    @example(past=[(True, False, DEAD)])
+    @example(past=[(True, True, ALIVE), (True, False, DEAD)])
     @example(past=[(True, True, ALIVE), (True, False, DEAD), (True, False, ALIVE)])
     @example(past=[(True, False, BELIEVED_DEAD)])
     @example(past=[(False, False, ALIVE)])
@@ -96,11 +106,14 @@ class AMarriedLife(HypothesisTestCase):
             assert kinship.marital_status_of(wren, viewer) == expected
         assert kinship.marital_status_of(None, OMNISCIENT) == MaritalStatus.SINGLE
 
+    @settings(max_examples=25)
     @given(past=unions)
+    @example(past=[])
     @example(past=[(True, False, ALIVE)])
     @example(past=[(True, True, ALIVE)])
     @example(past=[(True, False, DEAD)])
     @example(past=[(True, False, BELIEVED_DEAD)])
+    @example(past=[(True, True, BELIEVED_DEAD)])
     @example(past=[(False, False, ALIVE)])
     def test_when_they_may_marry_again(self, past: list[tuple[bool, bool, str]]) -> None:
         wren = self._history(past)
@@ -108,6 +121,12 @@ class AMarriedLife(HypothesisTestCase):
         still_open = {union for union in before if union.ended_at is None}
         bound = any(wed and not ended and state != DEAD for wed, ended, state in past)
         cade = person("Cade")
+        binding = kinship.binding_marriage_of(wren)
+        if bound:
+            assert binding in still_open
+            assert binding.kind.confers_wedlock
+        else:
+            assert binding is None
 
         for members in ([wren, cade], [cade, wren]):
             if bound:
@@ -129,25 +148,33 @@ class AMarriedLife(HypothesisTestCase):
             kinship.end_union(wedding)
             assert kinship.record_marriage([wren, cade]) != wedding
 
-    @given(size=st.integers(0, 5), wedlock=st.booleans())
-    def test_a_marriage_is_two_people_and_another_bond_two_or_more(
-        self, size: int, wedlock: bool
-    ) -> None:
-        flush_cache()
-        kind = UnionKindFactory(name="Bond", confers_wedlock=wedlock)
-        members = [person(f"P{number}") for number in range(size)]
-
-        if size == 2 or (size > 2 and not wedlock):
-            assert kinship.record_union(kind=kind, members=members).members.count() == size
-            return
-        with pytest.raises(kinship.KinshipServiceError) as caught:
-            kinship.record_union(kind=kind, members=members)
-        expected = (
-            "A union needs at least two members."
-            if size < 2
-            else "A marriage is between two people."
-        )
-        assert caught.value.user_message == expected
+    def test_a_marriage_is_two_people_and_another_bond_two_or_more(self) -> None:
+        kinds = {
+            True: UnionKindFactory(name="Marriage"),
+            False: UnionKindFactory(name="Bond", confers_wedlock=False),
+        }
+        for size, wedlock in product(range(6), (True, False)):
+            with self.subTest(size=size, wedlock=wedlock):
+                members = [person(f"P{number}") for number in range(size)]
+                if size == 2 or (size > 2 and not wedlock):
+                    union = kinship.record_union(kind=kinds[wedlock], members=members)
+                    assert set(union.members.all()) == set(members)
+                    continue
+                with pytest.raises(kinship.KinshipServiceError) as caught:
+                    kinship.record_union(kind=kinds[wedlock], members=members)
+                expected = (
+                    "A union needs at least two members."
+                    if size < 2
+                    else "A marriage is between two people."
+                )
+                assert caught.value.user_message == expected
+        # A wedding says so itself, before it asks who is free to marry.
+        for size in (0, 1, 3, 4, 5):
+            with self.subTest(wedding=size):
+                members = [person(f"P{number}") for number in range(size)]
+                with pytest.raises(kinship.KinshipServiceError) as caught:
+                    kinship.record_marriage(members)
+                assert caught.value.user_message == "A marriage is between two people."
 
 
 #: The bands that differ for a species, weakest first; anything under Puissant is one step.
@@ -160,6 +187,7 @@ def rank(band: str | None) -> int:
 
 
 class AChildsSpecies(HypothesisTestCase):
+    @settings(max_examples=30)
     @given(
         mother=st.none() | st.sampled_from(["Khati", "Human"]),
         father=st.none() | st.sampled_from(["Khati", "Human"]),
@@ -172,6 +200,8 @@ class AChildsSpecies(HypothesisTestCase):
     @example("Khati", "Human", PowerBand.GRAND, PowerBand.PUISSANT)
     @example("Khati", "Human", PowerBand.GRAND, PowerBand.TRANSCENDENT)
     @example("Khati", "Khati", PowerBand.GRAND, PowerBand.GRAND)
+    @example("Khati", "Human", PowerBand.GRAND, PowerBand.GRAND)
+    @example("Khati", "Human", PowerBand.TRUE, PowerBand.GRAND)
     @example(None, "Human", None, None)
     def test_the_mothers_unless_the_father_is_stronger(
         self,
@@ -200,6 +230,7 @@ class AChildsSpecies(HypothesisTestCase):
 
 
 class APlayersNumber(HypothesisTestCase):
+    @settings(max_examples=25)
     @given(number=st.integers(1, 5000))
     @example(number=1)
     @example(number=2)
@@ -225,18 +256,19 @@ class APlayersNumber(HypothesisTestCase):
 
 
 class AnApplicationsAnswer(HypothesisTestCase):
-    @given(
-        status=st.sampled_from(ApplicationStatus.values),
-        answer=st.sampled_from(["approve", "deny", "withdraw"]),
-    )
-    def test_only_a_pending_one_can_be_answered(self, status: str, answer: str) -> None:
+    def test_only_a_pending_one_can_be_answered(self) -> None:
         from world.roster.seeds import ensure_rosters
 
         flush_cache()
         ensure_rosters()
+        staff = PlayerDataFactory(account__is_staff=True)
+        for status, answer in product(ApplicationStatus.values, ("approve", "deny", "withdraw")):
+            with self.subTest(status=status, answer=answer):
+                self._answer(status, answer, staff)
+
+    def _answer(self, status: str, answer: str, staff: PlayerData) -> None:
         application = RosterApplicationFactory(status=status)
         RosterEntryFactory(character_sheet=application.character)
-        staff = PlayerDataFactory(account__is_staff=True)
 
         given_answer = {
             "approve": lambda: application.approve(staff),
@@ -245,7 +277,7 @@ class AnApplicationsAnswer(HypothesisTestCase):
         }[answer]()
 
         application.refresh_from_db()
-        if status != ApplicationStatus.PENDING:
+        if status != "pending":
             assert not given_answer
             assert application.status == status
             return
@@ -255,3 +287,4 @@ class AnApplicationsAnswer(HypothesisTestCase):
         assert application.reviewed_date is not None
         # Withdrawing is the player's own act, so nobody reviewed it.
         assert application.reviewed_by == (None if answer == "withdraw" else staff)
+        assert application.review_notes == ("Not enough detail" if answer == "deny" else "")

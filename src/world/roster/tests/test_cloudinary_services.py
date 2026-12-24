@@ -9,6 +9,7 @@ from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, tag
 
+from evennia_extensions.models import Media, MediaType
 from world.roster.factories import (
     CharacterFactory,
     RosterEntryFactory,
@@ -58,6 +59,51 @@ class TestCloudinaryGalleryService(TestCase):
         # Verify it was saved to the tenure
         self.tenure.refresh_from_db()
         assert self.tenure.photo_folder == expected
+
+    @patch.object(cloudinary.config(), "cloud_name", "test_cloud")
+    @patch("cloudinary.uploader.upload")
+    def test_upload_image_success(self, mock_upload):
+        """Test successful image upload."""
+        # Mock successful Cloudinary response
+        mock_upload.return_value = {
+            "public_id": "test/image123",
+            "secure_url": "https://res.cloudinary.com/test/image/upload/test/image123.jpg",
+        }
+
+        # Create test image file
+        image_file = SimpleUploadedFile(
+            "test.jpg",
+            b"fake image content",
+            content_type="image/jpeg",
+        )
+
+        media = CloudinaryGalleryService.upload_image(
+            player_data=self.tenure.player_data,
+            image_file=image_file,
+            media_type=MediaType.PHOTO,
+            title="Test Image",
+            description="Test description",
+            tenure=self.tenure,
+        )
+
+        assert isinstance(media, Media)
+        assert media.player_data == self.tenure.player_data
+        assert media.cloudinary_public_id == "test/image123"
+        assert (
+            media.cloudinary_url == "https://res.cloudinary.com/test/image/upload/test/image123.jpg"
+        )
+        assert media.media_type == MediaType.PHOTO
+        assert media.title == "Test Image"
+        assert media.description == "Test description"
+        assert TenureMedia.objects.filter(tenure=self.tenure, media=media).exists()
+
+        # Verify upload was called correctly
+        mock_upload.assert_called_once()
+        call_args = mock_upload.call_args
+        assert call_args[0][0] == image_file
+        assert "public_id" in call_args[1]
+        assert "folder" in call_args[1]
+        assert call_args[1]["resource_type"] == "image"
 
     @tag("regression")
     @patch.object(cloudinary.config(), "cloud_name", "test_cloud")

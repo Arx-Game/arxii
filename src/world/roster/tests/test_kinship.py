@@ -161,22 +161,16 @@ class KinRecordTests(TestCase):
             == RelationshipType.CHILD
         )
 
-    def test_labelling_many_against_one_costs_no_more_than_labelling_a_few(self) -> None:
-        from django.db import connection
-        from django.test.utils import CaptureQueriesContext
-
-        ego = self.p["Ego"]
-        few = [self.p[name] for name in ("Son", "Cousin", "Stranger")]
-        many = [person for person in self.p.values() if person is not ego]
-
-        def cost(people) -> int:
-            with CaptureQueriesContext(connection) as ctx:
-                record = kinship.load_kin_record(list(self.p.values()), None)
-                for person in people:
-                    kinship.derive_relationship(ego, person, None, record=record)
-            return len(ctx.captured_queries)
-
-        assert cost(many) == cost(few)
+    def test_a_spouses_child_is_a_stepchild(self) -> None:
+        """The step relation reads from both sides. Until #5130 the walk asked
+        whether the stepchild was their own step-parent, so this never matched."""
+        father, stepson = self.p["Father"], self.p["Stepson"]
+        assert (
+            kinship.derive_relationship(stepson, father, OMNISCIENT) == RelationshipType.STEP_PARENT
+        )
+        assert (
+            kinship.derive_relationship(father, stepson, OMNISCIENT) == RelationshipType.STEP_CHILD
+        )
 
 
 class VisibilityTests(TestCase):

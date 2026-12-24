@@ -52,12 +52,12 @@ class GalleryCase(JourneyCase):
         self.hobbs_player = self.account_of(self.hobb)
         self.entry = self.ysmay.sheet_data.roster_entry
         self.wren = PlayerDataFactory(account=AccountFactory(is_staff=True)).account
-        for patcher in (
-            patch.object(cloudinary.config(), "cloud_name", "arx"),
-            patch(STORE, side_effect=stored),
-        ):
+        for patcher in (patch.object(cloudinary.config(), "cloud_name", "arx"),):
             patcher.start()
             self.addCleanup(patcher.stop)
+        upload = patch(STORE, side_effect=stored)
+        self.uploaded = upload.start()
+        self.addCleanup(upload.stop)
         destroy = patch(DESTROY)
         self.destroyed = destroy.start()
         self.addCleanup(destroy.stop)
@@ -73,8 +73,8 @@ class GalleryCase(JourneyCase):
     def _change(self, picture: int, *, by: AccountDB | None = None, **change: object) -> Response:
         return self.api(by or self.player).patch(f"{GALLERY}{picture}/", change, format="json")
 
-    def _look(self, picture: int, *, wear: bool = False) -> None:
-        response = self._change(picture, crop=FRAME, wear=wear)
+    def _look(self, picture: int, *, by: AccountDB | None = None, wear: bool = False) -> None:
+        response = self._change(picture, by=by, crop=FRAME, wear=wear)
         self.assertEqual(response.status_code, 200, response.content)
 
     def _seen_by(self, account: AccountDB) -> list[int]:
@@ -128,7 +128,7 @@ class WearingALook(GalleryCase):
     def test_what_cannot_be_worn(self) -> None:
         plain = self._add()[0]
         theirs = self._add(by=self.hobbs_player, to=self.hobb.sheet_data.roster_entry)[0]
-        self._change(theirs, by=self.hobbs_player, crop=FRAME)
+        self._look(theirs, by=self.hobbs_player)
         url = f"/api/roster/entries/{self.entry.pk}/set_profile_picture/"
         for picture in (plain, theirs):
             refused = self.api(self.player).post(url, {"tenure_media_id": picture}, format="json")
@@ -154,17 +154,40 @@ class WearingALook(GalleryCase):
         self.assertIsNone(mine["profile_picture_url"])
         self.assertEqual(self._seen_by(successor), [])
 
+        # What the entry still points at is nobody's face: the next change wears her own look.
+        first, second = self._add(2, by=successor)
+        self._look(first, by=successor)
+        self._look(second, by=successor)
+        self._change(first, by=successor, crop=None)
+        self.assertEqual(self._worn(), second)
+        self.assertIn("c_crop,x_0,y_0,w_200,h_250", self._portrait())
+
 
 class ACharactersOwnArt(GalleryCase):
+    def test_staffs_picture_is_the_characters_and_staffs_to_delete(self) -> None:
+        own = self._add()[0]
+        art = self._add(by=self.wren)[0]
+        link = TenureMedia.objects.get(pk=art)
+        self.assertEqual((link.is_character_art, link.roster_entry), (True, self.entry))
+        self.assertFalse(TenureMedia.objects.get(pk=own).is_character_art)
+        self.assertEqual(self._seen_by(self.hobbs_player), [own, art])
+
+        refused = self.api(self.player).delete(f"{GALLERY}{art}/")
+        self.assertEqual(refused.status_code, 403)
+        self.assertEqual(refused.json()["detail"], "You can't delete that picture.")
+        self.assertEqual(self._seen_by(self.hobbs_player), [own, art])
+
+        file = link.media.cloudinary_public_id
+        gone = self.api(self.wren).delete(f"{GALLERY}{art}/")
+        self.assertEqual(gone.json(), {"outcome": "deleted"})
+        self.destroyed.assert_called_once_with(file)
+        self.assertEqual(self._seen_by(self.hobbs_player), [own])
+
     def test_her_player_hides_it_and_her_next_player_sees_it_again(self) -> None:
         own = self._add()[0]
         art = self._add(by=self.wren)[0]
-        self.assertTrue(TenureMedia.objects.get(pk=art).is_character_art)
-        self.assertFalse(TenureMedia.objects.get(pk=own).is_character_art)
-        self._change(art, by=self.wren, crop=FRAME, wear=True)
+        self._look(art, by=self.wren, wear=True)
         self.assertEqual(self._worn(), art)
-        self.assertEqual(self._seen_by(self.hobbs_player), [own, art])
-        self.assertEqual(self.api(self.player).delete(f"{GALLERY}{art}/").status_code, 403)
 
         # Hidden, it comes off her face and out of everybody else's sight.
         self.api(self.player).post(f"{GALLERY}{art}/hide/")
@@ -174,6 +197,7 @@ class ACharactersOwnArt(GalleryCase):
         url = f"/api/roster/entries/{self.entry.pk}/set_profile_picture/"
         refused = self.api(self.player).post(url, {"tenure_media_id": art}, format="json")
         self.assertEqual(refused.status_code, 400)
+        self.assertIn("That picture can't be worn as a look.", refused.content.decode())
         self.api(self.player).post(f"{GALLERY}{art}/show/")
         self.assertEqual(self._seen_by(self.hobbs_player), [own, art])
 
@@ -183,39 +207,53 @@ class ACharactersOwnArt(GalleryCase):
         self.assertEqual(self._seen_by(self.hobbs_player), [art])
         self.assertEqual(self._seen_by(successor), [art])
 
-        gone = self.api(self.wren).delete(f"{GALLERY}{art}/")
-        self.assertEqual(gone.json(), {"outcome": "deleted"})
-        self.assertEqual(self._seen_by(successor), [])
-
 
 class KeepingTheFiles(GalleryCase):
-    def _usage(self) -> int:
-        return self.api(self.player).get(f"{GALLERY}usage/").json()["used_bytes"]
+    def _usage(self) -> dict[str, int]:
+        return self.api(self.player).get(f"{GALLERY}usage/").json()
 
     def test_a_file_two_characters_use_outlives_one_of_them(self) -> None:
-        shared, alone = self._add(2)
+        self.player.player_data.media_quota_bytes = 1000
+        self.player.player_data.save()
+        shared, alone, orphaned = self._add(3)
         media = TenureMedia.objects.get(pk=shared).media
         second = RosterTenureFactory(player_data=self.player.player_data)
         elsewhere = TenureMedia.objects.create(tenure=second, media=media)
         self._add(by=self.hobbs_player, to=self.hobb.sheet_data.roster_entry)
-        self.assertEqual(self._usage(), 200)
+        # Another player's file is not counted.
+        self.assertEqual(self._usage(), {"used_bytes": 300, "quota_bytes": 1000})
 
-        for picture in (shared, alone):
-            refused = self.api(self.hobbs_player).delete(f"{GALLERY}{picture}/")
-            self.assertEqual(refused.status_code, 403)
         client = self.api(self.player)
         alone_file = TenureMedia.objects.get(pk=alone).media.cloudinary_public_id
         self.assertEqual(client.delete(f"{GALLERY}{shared}/").json(), {"outcome": "unlinked"})
         # What the store is told to destroy is the file's fate, so the call is the outcome.
         self.destroyed.assert_not_called()
         self.assertTrue(TenureMedia.objects.filter(pk=elsewhere.pk).exists())
-        self.assertEqual(self._usage(), 200)
-        # The store losing its answer does not bring the picture back.
-        self.destroyed.side_effect = Exception("Cloudinary is down")
+        self.assertEqual(self._seen_by(self.player), [alone, orphaned])
+        self.assertEqual(self._usage()["used_bytes"], 300)
+        # A file only she uses goes, and its storage comes back.
         self.assertEqual(client.delete(f"{GALLERY}{alone}/").json(), {"outcome": "deleted"})
         self.destroyed.assert_called_once_with(alone_file)
-        self.assertEqual(self._usage(), 100)
+        self.assertEqual(self._usage()["used_bytes"], 200)
+        # The store losing its answer does not bring the picture back.
+        self.destroyed.side_effect = Exception("Cloudinary is down")
+        self.assertEqual(client.delete(f"{GALLERY}{orphaned}/").json(), {"outcome": "deleted"})
+        self.assertEqual(self._usage()["used_bytes"], 100)
         self.assertEqual(self._seen_by(self.player), [])
+
+    def test_only_who_uploaded_a_file_may_delete_it(self) -> None:
+        picture = self._add()[0]
+        media = TenureMedia.objects.get(pk=picture).media
+        # A stranger to the gallery, then the player of a gallery the same file hangs in.
+        stranger = self.api(self.hobbs_player).delete(f"{GALLERY}{picture}/")
+        self.assertEqual(stranger.status_code, 403)
+        hobbs = self.hobb.sheet_data.roster_entry
+        lent = TenureMedia.objects.create(tenure=hobbs.current_tenure, media=media)
+        refused = self.api(self.hobbs_player).delete(f"{GALLERY}{lent.pk}/")
+        self.assertEqual(refused.status_code, 403)
+        self.assertEqual(refused.json()["detail"], "You can't delete that picture.")
+        self.destroyed.assert_not_called()
+        self.assertEqual(TenureMedia.objects.filter(media=media).count(), 2)
 
     def test_the_order_is_the_players_and_has_to_name_every_picture(self) -> None:
         first, second, third = self._add(3)
@@ -243,55 +281,71 @@ class KeepingTheFiles(GalleryCase):
             FILES, {"media_type": "photo", "image_file": file, **extra}, format="multipart"
         )
 
-    def test_what_the_store_accepts(self) -> None:
+    def test_a_stored_file_keeps_its_words_its_artist_and_its_size(self) -> None:
         artist = ArtistFactory()
         kept = self._upload(title="At the ball", created_by=artist.pk)
         self.assertEqual(kept.status_code, 201, kept.content)
-        self.assertEqual(kept.json()["created_by"]["name"], artist.name)
+        self.assertEqual(kept.json()["created_by"]["id"], artist.pk)
         media = Media.objects.get(pk=kept.json()["id"])
         self.assertEqual(media.player_data, self.player.player_data)
         self.assertEqual((media.title, media.file_size_bytes), ("At the ball", 100))
         self.assertEqual((media.width, media.height), (1000, 1500))
-        self.assertEqual(self.api(self.player).post(FILES, {}, format="multipart").status_code, 400)
 
-        # A picture's kind is checked by what it is as well as by its name.
-        for refused in (self._upload(name="a.txt"), self._upload(kind="text/plain")):
-            self.assertEqual(refused.status_code, 400, refused.content)
-        # The file, the player's storage, then the store itself.
-        player_data = self.player.player_data
+    def _assert_refused(self, response: Response, why: str) -> None:
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(response.json()["image_file"], [why])
+
+    def _to_gallery(self, size: int) -> Response:
+        """The Gallery page's own upload, whose only size check is the store's."""
+        image = SimpleUploadedFile("a.png", b"x" * size, "image/png")
+        body = {"roster_entry": self.entry.pk, "images": [image]}
+        return self.api(self.player).post(GALLERY, body, format="multipart")
+
+    def test_what_is_not_a_picture_is_refused(self) -> None:
+        none = self.api(self.player).post(FILES, {"media_type": "photo"}, format="multipart")
+        self._assert_refused(none, "No file was submitted.")
+        # A picture's kind is checked by its name, and by what it says it is.
+        named = self._upload(name="a.txt")
+        self.assertEqual(named.status_code, 400)
+        self.assertIn("File extension", named.json()["image_file"][0])
+        self._assert_refused(self._upload(kind="text/plain"), "Unsupported file type.")
+        self.uploaded.assert_not_called()
+
+    def test_a_file_too_large_or_past_the_players_storage_is_refused(self) -> None:
+        large = "This file is larger than the per-file limit."
         with override_settings(MAX_PLAYER_MEDIA_FILE_BYTES=1000):
-            large = self._upload(size=1001)
-        self.assertIn("This file is larger than the per-file limit.", large.content.decode())
-        player_data.media_quota_bytes = 150
-        player_data.save()
+            self._assert_refused(self._upload(size=1001), large)
+            on_page = self._to_gallery(1001)
+        self.assertEqual((on_page.status_code, on_page.json()["detail"]), (400, large))
+        self.uploaded.assert_not_called()
+
+        # The store said the first file took 100 bytes, so 50 of the 150 are left.
+        self.player.player_data.media_quota_bytes = 150
+        self.player.player_data.save()
+        self.assertEqual(self._upload(size=1).status_code, 201)
+        full = "This upload would exceed your media quota."
+        self._assert_refused(self._upload(size=51), full)
+        self.uploaded.assert_called_once()
         self.assertEqual(self._upload(size=50).status_code, 201)
-        full = self._upload(size=1)
-        self.assertIn("This upload would exceed your media quota.", full.content.decode())
-        player_data.media_quota_bytes = 10_000
-        player_data.save()
-        with patch(STORE, side_effect=Exception("Cloudinary is down")):
-            down = self._upload()
-        self.assertIn("Failed to upload image.", down.content.decode())
-        with patch.object(cloudinary.config(), "cloud_name", ""):
-            unset = self._upload()
-        self.assertIn("Cloudinary is not configured", unset.content.decode())
-        for refused in (large, full, down, unset):
-            self.assertEqual(refused.status_code, 400)
-        self.assertEqual(Media.objects.filter(player_data=player_data).count(), 2)
 
-        # Staff upload for the game, past both limits.
-        staff_data = self.wren.player_data
-        staff_data.media_quota_bytes = 1
-        staff_data.save()
+    def test_staff_upload_past_both_limits(self) -> None:
+        self.wren.player_data.media_quota_bytes = 1
+        self.wren.player_data.save()
         with override_settings(MAX_PLAYER_MEDIA_FILE_BYTES=1000):
-            self.assertEqual(self._upload(by=self.wren, size=2000).status_code, 201)
+            kept = self._upload(by=self.wren, size=2000)
+        self.assertEqual(kept.status_code, 201, kept.content)
+        self.assertEqual(Media.objects.get(pk=kept.json()["id"]).file_size_bytes, 100)
+
+    def test_a_store_that_cannot_answer_says_so(self) -> None:
+        with patch(STORE, side_effect=Exception("Cloudinary is down")):
+            self._assert_refused(self._upload(), "Failed to upload image.")
+        with patch.object(cloudinary.config(), "cloud_name", ""):
+            self._assert_refused(self._upload(), "Cloudinary is not configured")
+        self.assertFalse(Media.objects.filter(player_data=self.player.player_data).exists())
 
     def test_the_gallery_page_says_why_an_upload_was_refused(self) -> None:
         self.player.player_data.media_quota_bytes = 0
         self.player.player_data.save()
-        image = SimpleUploadedFile("a.png", b"x", "image/png")
-        refused = self.api(self.player).post(
-            GALLERY, {"roster_entry": self.entry.pk, "images": [image]}, format="multipart"
-        )
+        refused = self._to_gallery(1)
         self.assertEqual(refused.status_code, 400)
         self.assertEqual(refused.json()["detail"], "This upload would exceed your media quota.")

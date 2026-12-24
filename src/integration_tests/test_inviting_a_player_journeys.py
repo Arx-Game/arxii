@@ -184,12 +184,15 @@ class APlayerInvitesAFriend(JourneyCase):
     def _claim(self, token: str) -> Response:
         return self.api(self.friend).post(f"{GAME_INVITES}claim/", {"token": token}, format="json")
 
-    def test_the_friend_reads_the_note_and_claims_the_invite_once(self) -> None:
+    def test_the_friend_reads_the_note_before_they_have_an_account(self) -> None:
         self.assertEqual(self.api().get(STATUS).json(), {"open": True})
         invite = self._invite()
         self.assertEqual((invite["status"], invite["expires_at"]), ("pending", None))
-        self.assertEqual(self._read(invite["token"]).json()["message"], "We need a healer!")
+        page = self._read(invite["token"])
+        self.assertEqual((page.status_code, page.json()["message"]), (200, "We need a healer!"))
 
+    def test_the_friend_claims_the_invite_once(self) -> None:
+        invite = self._invite()
         claimed = self._claim(invite["token"])
         self.assertEqual((claimed.status_code, claimed.json()["status"]), (200, "claimed"))
         self.assertIsNotNone(claimed.json()["claimed_at"])
@@ -201,6 +204,7 @@ class APlayerInvitesAFriend(JourneyCase):
             f"{GAME_INVITES}claim/", {"token": invite["token"]}, format="json"
         )
         self.assertEqual(somebody.status_code, 400)
+        self.assertEqual(GameInvite.objects.get(pk=invite["id"]).invited_account, self.friend)
 
     def test_a_player_sees_and_revokes_only_their_own_invites(self) -> None:
         invite = self._invite()
@@ -214,7 +218,7 @@ class APlayerInvitesAFriend(JourneyCase):
         self.assertEqual(self._read(invite["token"]).status_code, 200)
         self.assertEqual(self.api(self.ysmay).post(url).status_code, 200)
         row = GameInvite.objects.get(pk=invite["id"])
-        self.assertEqual(row.revoked_by, self.ysmay)
+        self.assertEqual((row.status, row.revoked_by), ("revoked", self.ysmay))
         self.assertIsNotNone(row.revoked_at)
         self.assertEqual(self._read(invite["token"]).status_code, 404)
         self.assertEqual(self._claim(invite["token"]).status_code, 400)
