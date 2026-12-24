@@ -645,8 +645,9 @@ class MissionTakeAction(MissionCommandAction):
         )
         if giver is None:
             return ["There is no notice board here."]
-        if waits_for_board(giver, actor):
-            return ["You took a posting from this board recently. Come back later."]
+        available_at = waits_for_board(giver, actor)
+        if available_at is not None:
+            return [BoardTakeError.waiting(available_at).user_message]
         postings = postings_for_giver(giver, actor)
         if not postings:
             return ["There are no postings you're eligible for on this board."]

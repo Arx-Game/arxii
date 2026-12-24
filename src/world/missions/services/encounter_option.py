@@ -20,6 +20,7 @@ from world.missions.models import MissionDeedRecord, MissionParticipant
 from world.missions.services.resolution import (
     _route_graded_outcome,
     mission_level,
+    spawn_mission_instance_room,
     tell_party_the_ending,
 )
 from world.missions.types import PresentedOption
@@ -40,7 +41,11 @@ _ERR_NO_SCENE = "There is no active scene for this fight."
 
 
 def _scene_for_run(instance: MissionInstance, actor: MissionParticipant) -> Scene:
-    """The scene running the run's beat, else the active scene where the actor stands."""
+    """The scene running the run's beat, else the active scene where the actor stands.
+
+    Raises ``BeatActionError``, which the player reads, when there is none.
+    """
+    from world.missions.services.play import BeatActionError  # noqa: PLC0415
     from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
     from world.scenes.models import Scene  # noqa: PLC0415
 
@@ -54,7 +59,7 @@ def _scene_for_run(instance: MissionInstance, actor: MissionParticipant) -> Scen
             return scene
     scene = get_active_scene(actor.character.character.location)
     if scene is None:
-        raise ValueError(_ERR_NO_SCENE)
+        raise BeatActionError(_ERR_NO_SCENE)
     return scene
 
 
@@ -73,6 +78,9 @@ def start_encounter_for_option(
     to find its way back to this option pick. The run pauses
     (``is_paused=True``) for the duration of the fight -
     ``resolve_beat_option`` refuses further picks until it unpauses.
+
+    The scene is found before the option's own room opens (#5780): no scene runs in there yet.
+    The fight is held in that room, and everybody who is put into the fight is brought into it.
     """
     from world.combat.encounter_prep import spawn_opponent_lines  # noqa: PLC0415
     from world.combat.models import CombatEncounter  # noqa: PLC0415
@@ -83,6 +91,15 @@ def start_encounter_for_option(
     )
 
     scene = _scene_for_run(instance, actor)
+    # The actor first: the room is theirs, and it leads back to where they stand.
+    party = sorted(
+        instance.participants.select_related("character"), key=lambda member: member.pk != actor.pk
+    )
+    room = None
+    if option.spawns_instance:
+        for member in party:
+            spawn_mission_instance_room(instance, option, member.character.character)
+        room = instance.spawned_room.objectdb
     deed = MissionDeedRecord.objects.create(
         instance=instance,
         actor=actor.character,
@@ -90,15 +107,15 @@ def start_encounter_for_option(
         option=option,
         outcome=None,
     )
-    encounter = CombatEncounter.objects.create(scene=scene, scenario_deed=deed)
+    encounter = CombatEncounter.objects.create(scene=scene, room=room, scenario_deed=deed)
     finalize_new_encounter(encounter)
     update_encounter_settings(encounter, risk_level=option.encounter_risk_level)
 
     # The stat block freezes during spawn.  Add the scenario's already-selected
     # party before spawning so scaling uses the intended covenant party rather
     # than an empty encounter (or whichever player happens to join first).
-    for mission_participant in instance.participants.select_related("character"):
-        add_participant(encounter, mission_participant.character)
+    for member in party:
+        add_participant(encounter, member.character)
 
     spawn_opponent_lines(
         encounter,

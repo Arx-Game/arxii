@@ -6570,7 +6570,9 @@ state is node position + snapshots + already-applied consequences, never a scrat
   vote.
   `_presented_pick` is the one reading of what a player picked, for the vote, the roll, its
   line and the story. `resolution.lock_run` makes the second of two answers at the same moment
-  wait and then find the beat resolved.
+  wait and then find the beat resolved, or the run paused by the fight that the first one
+  started. An act elsewhere (`satisfy_external_act`) takes the same lock. A choice that fails
+  leaves nothing in memory, and an ENCOUNTER option finds its scene before it opens a room.
   `resolve_group_node(..., stories=, reader=)` tells every participant the text of what happened and
   hands it to the caller. `is_group_beat` / `play.refuse_group_beat` refuse one player's choice
   for the group. `resolution.move_to_node` is the one way a run reaches a node (snapshots for
@@ -6593,7 +6595,8 @@ state is node position + snapshots + already-applied consequences, never a scrat
   fight holds paused (a pending ENCOUNTER deed) is skipped; the fight's end lifts that.
 - **ENCOUNTER option: objective-first (#3565, ADR-0258):** picking (or a group vote landing
   on) an ENCOUNTER option creates a `CombatEncounter` in the scene via the same service
-  `RunBeatAction._run_encounter_beat` uses, spawns the option's authored
+  `RunBeatAction._run_encounter_beat` uses. An option with a room of its own
+  (`spawns_instance`) holds the fight there and brings the whole party in (#5780). It spawns the option's authored
   `MissionOptionOpponentLine` roster (`world.combat.encounter_prep.spawn_opponent_lines`),
   pauses the run (`MissionInstance.is_paused`), and stamps the pending
   `MissionDeedRecord` on `CombatEncounter.scenario_deed` (SET_NULL) - never

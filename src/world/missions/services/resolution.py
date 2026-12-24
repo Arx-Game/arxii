@@ -328,8 +328,10 @@ def write_node_snapshots(
     ]
 
 
-def lock_run(instance: MissionInstance) -> tuple[str, int | None]:
-    """Lock the run's row until the transaction ends; its status and current node id now (#5780).
+def lock_run(instance: MissionInstance) -> tuple[str, int | None, bool]:
+    """Lock the run's row until the transaction ends (#5780).
+
+    Returns its status, its current node id and whether it is paused, as they are now.
 
     Two requests can act on one run at the same moment. The second waits here for the first
     to commit, and then has to go by what this returns: ``instance`` may hold older values.
@@ -338,7 +340,7 @@ def lock_run(instance: MissionInstance) -> tuple[str, int | None]:
         type(instance)
         .objects.select_for_update()
         .filter(pk=instance.pk)
-        .values_list("status", "current_node_id")
+        .values_list("status", "current_node_id", "is_paused")
         .get()
     )
 
@@ -583,7 +585,7 @@ def _emit_candidate_roulette(
     )
 
 
-def _spawn_mission_instance_room(
+def spawn_mission_instance_room(
     instance: MissionInstance, option: MissionOption, character: ObjectDB
 ) -> None:
     """Spawn (once per run) the instanced room and move the actor in (#886).
@@ -676,13 +678,24 @@ def option_check_difficulty(option: MissionOption, instance: MissionInstance) ->
     return _authored_check_difficulty(instance, option)
 
 
-def _teardown_spawned_room(instance: MissionInstance) -> None:
-    """Complete the run's instanced room, if one was spawned (#886)."""
+def teardown_spawned_room(instance: MissionInstance) -> None:
+    """Complete the run's instanced room, if one was spawned (#886).
+
+    A room that held a fight is kept, and nobody can walk out of it. A member whom nobody is
+    playing goes home, as they do when the room is deleted (#5780).
+    """
     from world.instances.services import complete_instanced_room  # noqa: PLC0415
 
     if instance.spawned_room_id is None:
         return
-    complete_instanced_room(instance.spawned_room.objectdb)
+    room = instance.spawned_room.objectdb
+    complete_instanced_room(room)
+    for member in instance.participants.select_related("character"):
+        character = member.character.character
+        if character.db.prelogout_location == room:
+            character.db.prelogout_location = None
+        if character.location == room:
+            character.move_to(character.home, quiet=True)
 
 
 def _finish_terminal(
@@ -727,7 +740,7 @@ def _finish_terminal(
         instance.completed_at = timezone.now()
         instance.current_node = None
         instance.save()
-    _teardown_spawned_room(instance)
+    teardown_spawned_room(instance)
     on_mission_complete_for_beat(instance, route=route, option=option, beat_outcome=beat_outcome)
     # Crisis seam (#2238): a run minted from a DomainCrisis resolves it on
     # terminal completion. Cheap no-op for every run without a source crisis.
@@ -859,11 +872,11 @@ def resolve_option(  # noqa: PLR0913
     """
     character = actor.character.character
 
-    if option.spawns_instance:
-        _spawn_mission_instance_room(instance, option, character)
-
     if option.option_kind == OptionKind.ENCOUNTER:
         return _resolve_encounter_option(instance, node, option, actor, advance=advance)
+
+    if option.spawns_instance:
+        spawn_mission_instance_room(instance, option, character)
 
     if option.option_kind in (OptionKind.BRANCH, OptionKind.EXTERNAL_ACT):
         return _resolve_branch(instance, node, option, character, advance=advance)

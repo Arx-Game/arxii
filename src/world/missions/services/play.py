@@ -21,7 +21,8 @@ or no longer standing in the right room for.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -31,6 +32,7 @@ from django.db.models import Min
 from django.utils import timezone
 
 from actions.types import WeightedConsequence
+from core.identity_map import CacheGuard
 from world.checks.display import describe_check
 from world.checks.outcome_tiers import nearest_tier_row
 from world.checks.types import ModifierBreakdown
@@ -65,6 +67,7 @@ from world.missions.services.resolution import (
     lock_run,
     option_check_difficulty,
     resolve_option,
+    teardown_spawned_room,
 )
 from world.missions.types import (
     BeatOption,
@@ -202,12 +205,7 @@ def abandon_mission(instance: MissionInstance, character: ObjectDB) -> MissionIn
         instance.completed_at = timezone.now()
         instance.current_node = None
         instance.save()
-        if instance.spawned_room_id is not None:
-            # Reuse the instanced-room lifecycle service so an abandoned run
-            # doesn't strand its spawned room (mirrors resolution teardown).
-            from world.instances.services import complete_instanced_room  # noqa: PLC0415
-
-            complete_instanced_room(instance.spawned_room.objectdb)
+        teardown_spawned_room(instance)
     return instance
 
 
@@ -561,6 +559,27 @@ def refuse_group_beat(instance: MissionInstance) -> None:
         raise BeatActionError(_ERR_GROUP_DECISION.format(pk=instance.pk))
 
 
+@contextmanager
+def _put_back_if_it_fails(instance: MissionInstance, character: ObjectDB) -> Iterator[None]:
+    """Give the run and the character their old values in memory when the block raises (#5780).
+
+    The database rolls back; the identity map does not. The character is put back and not
+    dropped from memory, because the player's session holds that very object. Enter it under
+    the run's lock: another request may change the run until then, and nobody who waits for
+    the lock meets what the failed choice left.
+    """
+    guard = CacheGuard()
+    guard.keep(instance, character)
+    try:
+        with transaction.atomic():
+            yield
+    except BaseException:
+        guard.restore()
+        if character.location is not None:
+            character.location.contents_cache.init()
+        raise
+
+
 def resolve_beat_option(  # noqa: PLR0913 - the option, its approach and what rides the roll
     instance: MissionInstance,
     character: ObjectDB,
@@ -616,21 +635,26 @@ def resolve_beat_option(  # noqa: PLR0913 - the option, its approach and what ri
 
     report = OptionRollReport()
     with transaction.atomic():
-        # The same choice sent twice at once: the second finds that the run has moved on.
-        if lock_run(instance) != (MissionStatus.ACTIVE, node.pk):
+        # The same choice sent twice at once: the second finds that the run has moved on, or
+        # that a fight the first one started has paused it.
+        status, node_id, is_paused = lock_run(instance)
+        if is_paused:
+            raise BeatActionError(_paused_message(instance))
+        if (status, node_id) != (MissionStatus.ACTIVE, node.pk):
             raise BeatActionError(_ERR_OPTION_NOT_LIVE)
-        # #2048, #5780: the choice is allowed, and has no result yet.
-        activate_stakes_for_party(instance)
-        deed = resolve_option(
-            instance,
-            node,
-            presented.option,
-            participant,
-            chosen_approach=presented.approach,
-            invocation=invocation,
-            roll_report=report,
-            check_context=check_context,
-        )
+        with _put_back_if_it_fails(instance, character):
+            # #2048, #5780: the choice is allowed, and has no result yet.
+            activate_stakes_for_party(instance)
+            deed = resolve_option(
+                instance,
+                node,
+                presented.option,
+                participant,
+                chosen_approach=presented.approach,
+                invocation=invocation,
+                roll_report=report,
+                check_context=check_context,
+            )
 
     outcome_name = deed.outcome.name if deed.outcome_id else None
     story_text = _story_text_for(presented, deed, instance.template.name)
