@@ -277,23 +277,22 @@ def get_gift_options(tradition: Tradition, path: Path) -> list[Gift]:
     empty picker behind it (#4545). A fixed query count, no per-gift query loop.
     """
     path_grants = list(
-        PathGiftGrant.objects.filter(path=path, gift__kind=GiftKind.MAJOR)
-        .select_related("gift")
-        .prefetch_related(
-            Prefetch(
-                "starter_techniques",
-                queryset=cg_takeable_techniques(),
-                to_attr="cached_starter_techniques",
-            )
-        )
+        PathGiftGrant.objects.filter(path=path, gift__kind=GiftKind.MAJOR).select_related("gift")
     )
+    # The link rows, not a prefetch: two Gifts may list one technique (#5789).
+    takeable: dict[int, set[int]] = {}
+    for grant_id, technique_id in PathGiftGrant.starter_techniques.through.objects.filter(
+        pathgiftgrant__in=[grant.pk for grant in path_grants],
+        technique__in=cg_takeable_techniques(),
+    ).values_list("pathgiftgrant_id", "technique_id"):
+        takeable.setdefault(grant_id, set()).add(technique_id)
     listings = tradition_listings([grant.gift_id for grant in path_grants])
     offered = [
         grant.gift
         for grant in path_grants
         if any(
-            offered_to_tradition(technique.pk, tradition.pk, listings)
-            for technique in grant.cached_starter_techniques
+            offered_to_tradition(technique_id, tradition.pk, listings)
+            for technique_id in takeable.get(grant.pk, ())
         )
     ]
     return sorted(offered, key=lambda gift: (gift.name, gift.pk))

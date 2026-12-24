@@ -10,12 +10,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from django.core.exceptions import ValidationError
-from django.db.models import Prefetch
 
 from actions.constants import ActionTargetType
 from flows.consts import FlowActionChoices
 from flows.models.flows import FlowStepDefinition
-from flows.models.triggers import TriggerDefinition
 from world.conditions.models import ConditionTemplate
 from world.magic.models.techniques import ConditionTargetKind, Technique
 from world.magic.services.hostility import is_technique_hostile
@@ -217,12 +215,10 @@ def protective_condition_and_flavor(technique: Technique) -> tuple[ConditionTemp
     installs Aegis Field / Mirror Ward / Phase Step (see
     `world/magic/effect_palette_content.py`); no new authored field is introduced.
 
-    Traverses one batched query (select_related + nested Prefetch, no N+1 — the
-    prefetch-string lint hook requires the Prefetch()+to_attr form, see
-    `tools/lint_prefetch_string.py`): for each of the technique's applied conditions,
-    walks that condition's reactive triggers, then each trigger's flow's
-    CALL_SERVICE_FUNCTION steps, matching the step's `variable_name` (a dotted
-    service-function path) against the known handler families.
+    Reads the triggers and their steps with one prefetch, no N+1: for each of the
+    technique's applied conditions, walks that condition's reactive triggers, then each
+    trigger's flow's CALL_SERVICE_FUNCTION steps, matching the step's `variable_name` (a
+    dotted service-function path) against the known handler families.
 
     Returns the ``(ConditionTemplate, flavor)`` of the FIRST matching step
     encountered — authored techniques carry at most one protective handler in
@@ -238,24 +234,15 @@ def protective_condition_and_flavor(technique: Technique) -> tuple[ConditionTemp
     applied_conditions = technique.condition_applications.select_related(
         "condition"
     ).prefetch_related(
-        Prefetch(
-            "condition__reactive_triggers",
-            queryset=TriggerDefinition.objects.select_related("flow_definition").prefetch_related(
-                Prefetch(
-                    "flow_definition__steps",
-                    queryset=FlowStepDefinition.objects.filter(
-                        action=FlowActionChoices.CALL_SERVICE_FUNCTION,
-                    ),
-                    to_attr="cached_call_service_steps",
-                )
-            ),
-            to_attr="cached_reactive_triggers",
-        )
+        "condition__reactive_triggers__flow_definition__steps"  # noqa: PREFETCH_STRING
     )
 
     for applied in applied_conditions:
-        for trigger in applied.condition.cached_reactive_triggers:
-            for step in trigger.flow_definition.cached_call_service_steps:
+        for trigger in applied.condition.reactive_triggers.all():
+            # Every step is kept, for every later reader, and the kind is looked at here.
+            for step in trigger.flow_definition.steps.all():
+                if step.action != FlowActionChoices.CALL_SERVICE_FUNCTION:
+                    continue
                 function_name = step.variable_name.rsplit(".", 1)[-1]
                 flavor = _PROTECTIVE_FLAVOR_BY_HANDLER.get(function_name)
                 if flavor is not None:
@@ -352,15 +339,11 @@ def protective_magnitude(condition_template: ConditionTemplate) -> ProtectiveMag
     """
     triggers = condition_template.reactive_triggers.select_related(
         "flow_definition"
-    ).prefetch_related(
-        Prefetch(
-            "flow_definition__steps",
-            queryset=FlowStepDefinition.objects.filter(action=FlowActionChoices.MODIFY_PAYLOAD),
-            to_attr="cached_modify_payload_steps",
-        )
-    )
+    ).prefetch_related("flow_definition__steps")  # noqa: PREFETCH_STRING
     for trigger in triggers:
-        for step in trigger.flow_definition.cached_modify_payload_steps:
+        for step in trigger.flow_definition.steps.all():
+            if step.action != FlowActionChoices.MODIFY_PAYLOAD:
+                continue
             magnitude = _protective_magnitude_from_step(step)
             if magnitude is not None:
                 return magnitude
@@ -399,15 +382,12 @@ def position_target_shape(technique: Technique) -> str:
     """
     step_paths: list[str] = []
     applications = technique.condition_applications.select_related("condition").prefetch_related(
-        Prefetch(
-            "condition__reactive_triggers__flow_definition__steps",
-            to_attr="prefetched_shape_steps",
-        )
+        "condition__reactive_triggers__flow_definition__steps"  # noqa: PREFETCH_STRING
     )
     for applied in applications:
         for trigger in applied.condition.reactive_triggers.all():
             step_paths.extend(
-                step.variable_name or "" for step in trigger.flow_definition.prefetched_shape_steps
+                step.variable_name or "" for step in trigger.flow_definition.steps.all()
             )
     joined = " ".join(step_paths)
     if any(handler in joined for handler in _PAIR_HANDLERS):

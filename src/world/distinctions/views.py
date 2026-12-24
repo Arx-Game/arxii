@@ -113,11 +113,7 @@ class DistinctionViewSet(viewsets.ReadOnlyModelViewSet):
                     queryset=Distinction.objects.filter(is_active=True),
                     to_attr="cached_variants",
                 ),
-                Prefetch(
-                    "mutually_exclusive_with",
-                    queryset=Distinction.objects.all(),
-                    to_attr="prefetched_exclusive",
-                ),
+                "mutually_exclusive_with",  # noqa: PREFETCH_STRING
                 Prefetch(
                     "item_grants",
                     queryset=DistinctionItemGrant.objects.filter(

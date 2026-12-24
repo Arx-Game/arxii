@@ -164,8 +164,7 @@ def trigger_link(group: str, name: str, trigger: str) -> LinkSpec:
 
 
 def _forget_triggers(template: models.Model) -> None:
-    for name in ("reactive_handler", "cached_reactive_triggers"):
-        pop_cached_rows(ConditionTemplate, template.pk, name)
+    pop_cached_rows(ConditionTemplate, template.pk, "reactive_handler")
 
 
 def feelings(group: str, name: str, *feelings: str) -> list[LinkSpec]:

@@ -292,9 +292,8 @@ class DecorationTemplateViewSet(viewsets.ReadOnlyModelViewSet):
     search_fields = ["name", "description"]
 
     def get_queryset(self):
-        # to_attr prefetches are safe here: the catalog relations are stable
-        # admin-authored data, not per-request values (the leak class to avoid
-        # on SharedMemoryModel parents).
+        # The to_attr prefetch is safe here: the increments are stable admin-authored
+        # data, not per-request values (the leak class to avoid on SharedMemoryModel parents).
         return (
             ProjectTemplate.objects.filter(project_kind=ProjectKind.INTERIOR_DESIGN)
             .prefetch_related(
@@ -303,7 +302,7 @@ class DecorationTemplateViewSet(viewsets.ReadOnlyModelViewSet):
                     queryset=ProjectTemplatePolishIncrement.objects.select_related("category"),
                     to_attr="prefetched_increments",
                 ),
-                Prefetch("tier_prerequisites", to_attr="prefetched_tier_prereqs"),
+                "tier_prerequisites",  # noqa: PREFETCH_STRING
             )
             .order_by("name")
         )

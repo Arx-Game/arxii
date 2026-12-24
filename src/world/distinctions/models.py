@@ -365,7 +365,7 @@ class Distinction(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             )
         )
 
-    @cached_property
+    @PrunedCachedProperty
     def cached_tags(self) -> list["DistinctionTag"]:
         """Fallback for Prefetch(..., to_attr='cached_tags').
 
@@ -395,7 +395,7 @@ class Distinction(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         """
         return list(self.variants.filter(is_active=True))
 
-    @cached_property
+    @PrunedCachedProperty
     def cached_mutually_exclusive_with(self) -> list["Distinction"]:
         """Fallback for Prefetch(..., to_attr='cached_mutually_exclusive_with').
 

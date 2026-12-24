@@ -18,8 +18,6 @@ no prefetch, ``flow.steps.all()`` supplies it once).
 from collections import defaultdict
 from typing import Any
 
-from django.db.models import Prefetch
-
 from flows.consts import FlowActionChoices
 from flows.models import FlowDefinition, FlowStepDefinition, TriggerDefinition
 
@@ -52,7 +50,7 @@ def flow_interactions(flow: FlowDefinition) -> dict[str, Any]:
 
 def _run_by(flow: FlowDefinition) -> list[dict[str, Any]]:
     triggers = TriggerDefinition.objects.filter(flow_definition=flow).prefetch_related(
-        Prefetch("installing_templates", to_attr="prefetched_installing_templates")
+        "installing_templates"  # noqa: PREFETCH_STRING
     )
     return [
         {
@@ -61,7 +59,7 @@ def _run_by(flow: FlowDefinition) -> list[dict[str, Any]]:
             "event_name": trigger.event_name,
             "installing_templates": [
                 {"id": template.pk, "name": template.name}
-                for template in trigger.prefetched_installing_templates
+                for template in trigger.installing_templates.all()
             ],
         }
         for trigger in triggers

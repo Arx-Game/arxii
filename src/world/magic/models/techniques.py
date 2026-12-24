@@ -22,7 +22,7 @@ from django.utils.functional import cached_property
 from actions.constants import ActionCategory, ActionTargetType
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
-from evennia_extensions.cached_property import PopsParentRowsMixin
+from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
 from world.achievements.models import DiscoverableContent
 from world.checks.constants import (
     VOW_ONLY_SIZE_REFUSAL,
@@ -408,7 +408,7 @@ class Restriction(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             errors["surroundings_max"] = "'At most' cannot be below 'at least'."
         return errors
 
-    @cached_property
+    @PrunedCachedProperty
     def cached_allowed_effect_types(self) -> list:
         """Effect types this restriction can apply to. Supports Prefetch(to_attr=)."""
         return list(self.allowed_effect_types.all())
@@ -892,7 +892,7 @@ class Technique(NaturalKeyMixin, DiscoverableContent, CreditedContent, SharedMem
                 )
                 raise ValidationError({"is_ultimate": msg})
 
-    @cached_property
+    @PrunedCachedProperty
     def cached_restrictions(self) -> list:
         """Restrictions for this technique. Supports Prefetch(to_attr=)."""
         return list(self.restrictions.all())

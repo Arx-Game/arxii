@@ -6,7 +6,6 @@ from collections import defaultdict
 from typing import TYPE_CHECKING
 
 from django.db import transaction
-from django.db.models import Prefetch
 
 from world.combat.constants import EncounterType, OpponentStatus, ParticipantStatus
 from world.combat.models import (
@@ -282,10 +281,7 @@ def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
         )
         .select_related("opponent", "threat_entry")
         .prefetch_related(
-            Prefetch(
-                "threat_entry__conditions_applied",
-                to_attr="cached_conditions",
-            ),
+            "threat_entry__conditions_applied",  # noqa: PREFETCH_STRING
         )
     ):
         npc_actions[npc_action.opponent_id].append(npc_action)

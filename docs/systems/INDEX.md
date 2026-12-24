@@ -12362,7 +12362,9 @@ Extensions to Evennia models for additional data storage.
   face the staff console's "Restart game" control. `@shutdown` stays a real shutdown.
 - **`KeepsPrefetchedLists`** (`core.prefetched_lists`, ADR-5771): every `ArxSharedMemoryModel` drops the
   lists a plain `prefetch_related` keeps, and the parent's side of a one-to-one, when a row in
-  them is written or deleted. A list that is simply a parent's rows needs nothing declared.
+  them is written or deleted. A list that is simply a parent's rows needs nothing declared. Two
+  owners that share a row of a many-to-many both show it (`keep_owners_apart`, ADR-5789), and an
+  edit from either side drops the lists on both.
 - **`PrunedCachedProperty`** (`evennia_extensions.cached_property`) — the sanctioned
   `to_attr` target for `Prefetch(to_attr=...)` onto an identity-mapped
   (`SharedMemoryModel`) model; see `evennia_extensions/CACHED_PROPERTY_STANDARD.md`

@@ -13,7 +13,7 @@ from django.utils.functional import cached_property
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
-from evennia_extensions.cached_property import PopsParentRowsMixin
+from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
 from world.contributors.models import CreditedContent
 from world.items.constants import GearArchetype
 from world.magic.constants import (
@@ -204,7 +204,7 @@ class Gift(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             counts[aff_name] = counts.get(aff_name, 0) + 1
         return counts
 
-    @cached_property
+    @PrunedCachedProperty
     def cached_resonances(self) -> list:
         """Resonances for this gift. Supports Prefetch(to_attr=)."""
         return list(self.resonances.all())
