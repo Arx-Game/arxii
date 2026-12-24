@@ -130,7 +130,8 @@ Consent: `template_is_offensive` classifies routes; offensive jobs refuse at
 ISSUE time (`TargetConsentError`) when the target is a PC — or a PC-led org /
 domain (owner org's `can_manage_ranks` members' tenures) — who hasn't opted
 into the `espionage` category. Defensive templates (quash-only, soothe-only)
-and NPC targets are ungated.
+and NPC targets are ungated. An organization's job on itself, its own domain or its own
+crisis asks nobody (#5709).
 
 Seeds: `world/seeds/spy_tasks.py` (`spy_tasks` cluster) — fourteen
 PLACEHOLDER templates (incl. Sweep for Schemes / Counter the Scheme / Fan the

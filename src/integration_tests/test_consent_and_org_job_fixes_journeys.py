@@ -49,6 +49,8 @@ from world.societies.houses.services import create_domain
 from world.societies.models import Organization
 from world.tasking.constants import TaskTargetKind
 from world.tasking.factories import (
+    OrgTaskFactory,
+    TaskFulfillmentFactory,
     TaskOutcomeRouteFactory,
     TaskTemplateFactory,
 )
@@ -343,3 +345,25 @@ class JobsAgainstAPredatorBand(LeadingTheLedger):
         scout = self.template(TaskTargetKind.PREDATOR, scout_predator=True)
         self.assertEqual(self.issue(scout).status_code, 400)
         self.assertFalse(OrgTask.objects.exists())
+
+
+class SweepingHerOwnHouse(LeadingTheLedger):
+    @tag("regression")
+    def test_a_leader_sweeps_her_own_house_and_its_land(self) -> None:
+        """Regression for #5709. A sweep of the organization that issues it asks nobody."""
+        hostile = OrgTaskFactory(
+            template=TaskTemplateFactory(name="Case Our Books", target_kind=TaskTargetKind.ORG),
+            org=self.house,
+            target_kind=TaskTargetKind.ORG,
+            target_org=self.ledger,
+        )
+        TaskFulfillmentFactory(task=hostile, is_active=True)
+        sweep = self.template(TaskTargetKind.ORG, reveal_schemes=True)
+        report = self.run_job(sweep, target_org=self.ledger)
+        self.assertIn("Case Our Books", report)
+        self.assertIn("House Hobb", report)
+        on_land = self.template(TaskTargetKind.DOMAIN, reveal_schemes=True)
+        self.run_job(on_land, target_domain=self.domain("The March", self.ledger))
+        # Hobb's house has opened nothing, so sweeping it is still refused.
+        refused = self.issue(sweep, target_org=self.house)
+        self.assertEqual((refused.status_code, refused.data["detail"]), (400, CLOSED))

@@ -46,6 +46,7 @@ if TYPE_CHECKING:
     from world.assets.models import NPCAsset
     from world.character_sheets.models import CharacterSheet
     from world.checks.types import CheckResult
+    from world.roster.models import RosterTenure
     from world.scenes.models import Persona
     from world.societies.models import Organization
     from world.tasking.models import TaskOutcomeRoute, TaskTemplate
@@ -82,51 +83,59 @@ def _pc_tenure_for_sheet(sheet_id):
     ).first()
 
 
-def _consent_owner_tenures(target_persona, target_org, target_domain, target_crisis=None) -> list:
-    """PC tenures whose espionage consent gates this target (#2833 addendum).
+def _whose_affair(task: OrgTask) -> tuple[list[Persona], Organization | None]:
+    """The people and the organization a job's target belongs to (#2833 addendum)."""
+    target = task.get_active_target()
+    if target is None:
+        return [], None
+    if task.target_kind == TaskTargetKind.PERSONA:
+        return [target], None
+    if task.target_kind == TaskTargetKind.ORG:
+        return [], target
+    if task.target_kind == TaskTargetKind.DOMAIN:
+        return [], target.owner_org
+    if task.target_kind == TaskTargetKind.CRISIS:
+        return [], target.target_org
+    return [], None
 
-    Persona target: the persona's own player. Org/domain target: the target
-    org's (or the domain's owner org's) PC leadership — an NPC-run org has
-    no PC leadership tenures and is always-on."""
+
+def _consent_owner_tenures(task: OrgTask) -> list[RosterTenure]:
+    """PC tenures whose espionage consent gates this job (#2833 addendum).
+
+    A person is asked themselves; an organization is asked through its PC leadership. An NPC,
+    or an organization no PC leads, has no tenure and is always-on. An organization's work on
+    itself, its own land or its own crisis is nobody else's affair, so nobody is asked (#5709).
+    """
     from world.societies.models import OrganizationMembership  # noqa: PLC0415
 
-    if target_persona is not None:
-        tenure = _pc_tenure_for_sheet(target_persona.character_sheet_id)
-        return [tenure] if tenure else []
-    org = target_org
-    if org is None and target_domain is not None:
-        org = target_domain.owner_org
-    if org is None and target_crisis is not None:
-        org = target_crisis.target_org
-    if org is None:
-        return []
-    leaders = OrganizationMembership.objects.filter(
-        organization=org,
-        left_at__isnull=True,
-        exiled_at__isnull=True,
-        rank__can_manage_ranks=True,
-    ).select_related("persona")
-    tenures = [_pc_tenure_for_sheet(m.persona.character_sheet_id) for m in leaders]
-    return [t for t in tenures if t is not None]
+    people, org = _whose_affair(task)
+    sheet_ids = [persona.character_sheet_id for persona in people]
+    if org is not None and org.pk != task.org_id:
+        sheet_ids += OrganizationMembership.objects.filter(
+            organization=org,
+            left_at__isnull=True,
+            exiled_at__isnull=True,
+            rank__can_manage_ranks=True,
+        ).values_list("persona__character_sheet_id", flat=True)
+    tenures = [_pc_tenure_for_sheet(sheet_id) for sheet_id in sheet_ids]
+    return [tenure for tenure in tenures if tenure is not None]
 
 
-def _assert_target_consent(  # noqa: PLR0913 - one kwarg per discriminator leg
-    template, issuer, target_persona, *, target_org=None, target_domain=None, target_crisis=None
-) -> None:
+def _assert_target_consent(task: OrgTask) -> None:
     """#2833: offensive jobs against a PC (or PC-led org/domain) route through
-    the espionage consent category AT ISSUE TIME — the task refuses creation,
+    the espionage consent category AT ISSUE TIME: the task refuses creation,
     so there is never an offscreen surprise. NPC targets and defensive jobs
     (quash/soothe-only templates) are ungated."""
     from world.consent.models import SocialConsentCategory  # noqa: PLC0415
     from world.consent.services import consent_blocks_targeting  # noqa: PLC0415
     from world.tasking.spy_payouts import template_is_offensive  # noqa: PLC0415
 
-    if not template_is_offensive(template):
+    if not template_is_offensive(task.template):
         return
-    owner_tenures = _consent_owner_tenures(target_persona, target_org, target_domain, target_crisis)
+    owner_tenures = _consent_owner_tenures(task)
     if not owner_tenures:
         return  # NPC target / NPC-led org: always-on
-    issuer_tenure = _pc_tenure_for_sheet(issuer.character_sheet_id)
+    issuer_tenure = _pc_tenure_for_sheet(task.issued_by.character_sheet_id)
     category = SocialConsentCategory.objects.filter(key="espionage").first()
     for owner_tenure in owner_tenures:
         if consent_blocks_targeting(
@@ -159,14 +168,6 @@ def create_task(  # noqa: PLR0913 - the six target kwargs are co-equal discrimin
     target_band=None,
 ) -> OrgTask:
     """Create an OPEN task instance. Caller (view/action) gates leadership."""
-    _assert_target_consent(
-        template,
-        issued_by,
-        target_persona,
-        target_org=target_org,
-        target_domain=target_domain,
-        target_crisis=target_crisis,
-    )
     task = OrgTask(
         template=template,
         org=org,
@@ -179,6 +180,7 @@ def create_task(  # noqa: PLR0913 - the six target kwargs are co-equal discrimin
         target_crisis=target_crisis,
         target_band=target_band,
     )
+    _assert_target_consent(task)
     task.derived_difficulty = _steward_difficulty(task)
     task.full_clean()
     task.save()
