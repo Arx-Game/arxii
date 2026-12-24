@@ -946,6 +946,9 @@
 - `add_unit(*, battle: 'Battle', side: 'BattleSide', name: 'str', descriptor: 'str' = '', quality: 'str' = UnitQuality.TRAINED, commander: 'CharacterSheet | None' = None, summoned_by: 'CharacterSheet | None' = None, strength: 'int' = 100, morale: 'int' = 70, place: 'BattlePlace | None' = None, properties: 'Iterable[Property]' = (), capability_values: 'Iterable[tuple[CapabilityType, int]]' = (), individual_count: 'int | None' = None) -> 'BattleUnit' - Add an abstract typed unit to a battle side.`
 - `assign_unit_commander(*, unit: 'BattleUnit', commander: 'CharacterSheet | None') -> 'BattleUnit' - Assign (or clear, with ``commander=None``) a unit's commander (#1711).`
 - `available(owner, key, event, *, role='', actor=None, round_number=None, facts=None, slot='', pose=None)`
+- `battle_goes_on_if_everyone_is_back(battle: 'Battle') -> 'None' - End a pause once nobody it could wait for is away: the rule of a fight (#5770).`
+- `battle_pause_line(battle: 'Battle') -> 'str' - What telnet reads of the pause; empty while the battle is not paused.`
+- `battle_waiting_for(battle: 'Battle') -> 'list[str]' - The names of the characters a paused battle waits for (#5770).`
 - `begin_battle_round(*, battle: 'Battle') -> 'BattleRound' - Close any open round and open a new DECLARING round.`
 - `check_victory(*, battle: 'Battle') -> 'BattleOutcome | None' - Check whether any side has reached its victory threshold.`
 - `conclude_battle(*, battle: 'Battle', outcome: 'str') -> 'Battle' - Set the battle's outcome, end the backing scene, and resolve the one`
@@ -956,15 +959,17 @@
 - `eject_vehicle_occupants(*, vehicle: 'BattleVehicle', source_character: 'ObjectDB | None' = None) -> 'None' - Eject every unit/participant embedded on *vehicle*'s place, applying the`
 - `enlist_participant(*, battle: 'Battle', character_sheet: 'CharacterSheet', side: 'BattleSide', place: 'BattlePlace | None' = None) -> 'BattleParticipant' - Enlist a player character in a battle on one side.`
 - `maybe_conclude_on_timer(*, battle: 'Battle') -> 'BattleOutcome | None' - Conclude the battle when the round limit is exhausted.`
-- `maybe_pause_battle_for_disconnect(character_sheet: 'CharacterSheet') -> 'None' - Pause the character's live Battle on disconnect, unless it's large-scale`
 - `notify_battle_state_changed(battle: 'Battle') -> 'None' - Slim BATTLE_STATE ping -> connected participants; clients refetch the REST aggregate.`
 - `open_champion_duel(*, battle_place: 'BattlePlace', challenger_participant: 'BattleParticipant', opponent_kwargs: 'dict', tier: 'str' = OpponentTier.BOSS) -> 'CombatEncounter' - Bind *battle_place* to a new lethal PC-vs-boss duel (#1710).`
 - `open_place_encounter(*, battle_place: 'BattlePlace') -> 'CombatEncounter' - Bind *battle_place* to a new general party-scale combat encounter (#2008).`
 - `open_siege_engine_encounter(*, battle_place: 'BattlePlace', participant: 'BattleParticipant', opponent_kwargs: 'dict', tier: 'str' = OpponentTier.ELITE) -> 'CombatEncounter' - Bind *battle_place* to a discrete siege-engine skirmish (#1713).`
+- `pause_line(what: 'str', names: 'list[str]') -> 'str' - What telnet says: "The fight is paused. The fight waits for Wynn and Tobias.".`
 - `places_overlap(place_a: 'BattlePlace', place_b: 'BattlePlace') -> 'bool' - Whether two BattlePlaces' footprints intersect on the battle map (#1714).`
+- `players_away(seated: 'Iterable[CharacterSheet]') -> 'dict[int, list[CharacterSheet]]' - Whom the fight these characters are seated in waits for (#5770).`
 - `resolve_battle_beats(battle: 'Battle') -> 'None' - Resolve the one beat linked to a concluded battle (#3559).`
 - `run_battle_conclusion_hooks(battle: 'Battle') -> 'None' - Invoke every registered conclusion hook with ``battle``.`
 - `set_battle_side_posture(*, side: 'BattleSide', posture: 'str') -> 'BattleSide' - Set a battle side's tactical posture (#1711).`
+- `settle_battle_pause(character_sheet: 'CharacterSheet', *, leaving: 'bool' = False) -> 'None' - A connection to ``character_sheet`` was lost for good, or came back (#1899, #5770).`
 - `take_damage(vitals: 'CharacterVitals', amount: 'int', *, source_character: 'ObjectDB | None' = None) -> 'DamageTaken' - Lower a character's health by a blow of ``amount``; every source of damage calls this.`
 
 
@@ -3168,7 +3173,6 @@
 - `join_and_declare_taunt(encounter: 'CombatEncounter', character_sheet: 'CharacterSheet', target: 'CombatOpponent | CombatParticipant') -> 'CombatRoundAction' - Join the fight ``target`` is in and declare a Taunt at them (#5328).`
 - `join_encounter(encounter: 'CombatEncounter', character_sheet: 'CharacterSheet', *, covenant_role: 'CovenantRole | None' = None) -> 'CombatParticipant' - Allow a PC to join an active combat encounter.`
 - `leave_encounter(participant: 'CombatParticipant') -> 'None' - Allow a participant to voluntarily leave an Open Encounter between rounds.`
-- `maybe_pause_encounter_for_disconnect(character_sheet: 'CharacterSheet') -> 'None' - Pause the character's live CombatEncounter, if any, on disconnect (#1899).`
 - `maybe_resolve_on_ready(encounter: 'CombatEncounter') -> 'RoundResolutionResult | None' - Resolve the round now when nobody is left to wait for (#2120, #5753).`
 - `minimum_break_bar_threshold() -> 'int' - Pacing floor for a boss's break-bar threshold (#2642, batch-3 F-7a).`
 - `own_opponent_level(*, sheet: 'CharacterSheet | None' = None, creature_template: 'CreatureTemplate | None' = None, companion_archetype: 'CompanionArchetype | None' = None) -> 'int | None' - The level the opponent brings with it, or None when it declares none (#5405).`

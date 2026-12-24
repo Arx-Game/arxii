@@ -700,6 +700,7 @@ class Character(ObjectParent, DefaultCharacter):
             "friends", lambda: notify_friends_of_status(self, online=True), joining
         )
         self._run_entry_step("mission_pause", self._settle_mission_pause, joining)
+        self._run_entry_step("fight_pause", self._settle_fight_pauses, joining)
 
     def _settle_mission_pause(self) -> None:
         """A mission paused by someone being away resumes once this return makes the party whole."""
@@ -708,6 +709,16 @@ class Character(ObjectParent, DefaultCharacter):
         sheet = self.character_sheet
         if sheet is not None:
             settle_mission_pause(sheet)
+
+    def _settle_fight_pauses(self) -> None:
+        """A fight or battle that waited for this character goes on (#5770)."""
+        from world.battles.services import settle_battle_pause
+        from world.combat.services.encounter.pause import settle_fight_pause
+
+        sheet = self.character_sheet
+        if sheet is not None:
+            settle_fight_pause(sheet)
+            settle_battle_pause(sheet)
 
     def _reconcile_alignment(self) -> None:
         """Apply the presence-tied tier condition for the place she logs in to (#3771)."""
@@ -1394,12 +1405,12 @@ class Character(ObjectParent, DefaultCharacter):
 
             sheet = self.character_sheet
             if sheet is not None:
-                from world.battles.services import maybe_pause_battle_for_disconnect
-                from world.combat.services import maybe_pause_encounter_for_disconnect
+                from world.battles.services import settle_battle_pause
+                from world.combat.services.encounter.pause import settle_fight_pause
                 from world.missions.services.play import settle_mission_pause
 
-                maybe_pause_encounter_for_disconnect(sheet)
-                maybe_pause_battle_for_disconnect(sheet)
+                settle_fight_pause(sheet, leaving=True)
+                settle_battle_pause(sheet, leaving=True)
                 settle_mission_pause(sheet, leaving_session=session)
 
 

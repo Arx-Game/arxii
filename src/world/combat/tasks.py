@@ -25,8 +25,20 @@ def check_and_resolve_timed_encounters() -> list[int]:
     resolved in its own transaction to prevent one failure from
     blocking others.
 
+    First asks each fight that waits for a lost connection whether it still has to (#5770).
+
     Returns list of resolved encounter IDs.
     """
+    from world.combat.services.encounter.pause import go_on_if_everyone_is_back  # noqa: PLC0415
+
+    for waiting in CombatEncounter.objects.filter(
+        is_paused=True, paused_for_absence=True, completed_at__isnull=True
+    ):
+        try:
+            go_on_if_everyone_is_back(waiting)
+        except Exception:
+            logger.exception("Failed to ask whether encounter %d still waits", waiting.pk)
+
     now = timezone.now()
 
     # Find candidates without locking
@@ -46,10 +58,12 @@ def check_and_resolve_timed_encounters() -> list[int]:
                 enc = CombatEncounter.objects.select_for_update().get(
                     pk=enc_id,
                     status=RoundStatus.DECLARING,  # Re-check under lock
+                    is_paused=False,
                 )
-                deadline = enc.round_started_at + timedelta(
-                    minutes=enc.pace_timer_minutes,
+                counts_from = max(
+                    enc.round_started_at, enc.timer_restarted_at or enc.round_started_at
                 )
+                deadline = counts_from + timedelta(minutes=enc.pace_timer_minutes)
                 if now >= deadline and not would_fail_again(enc):
                     resolve_or_put_back(enc)
                     resolved_ids.append(enc_id)

@@ -35,10 +35,12 @@ from django.utils import timezone
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import SharedMemoryModel, flush_cache
 
-from actions.factories import ActionTemplateFactory
+from actions.factories import (
+    ActionTemplateFactory,
+)
 from commands import pending_actions
 from evennia_extensions.factories import ObjectDBFactory
-from integration_tests.harness import JourneyCase
+from integration_tests.harness import ComesAndGoes, JourneyCase
 from world.areas.positioning.factories import (
     PositionEdgeFactory,
     PositionFactory,
@@ -46,9 +48,17 @@ from world.areas.positioning.factories import (
 )
 from world.areas.positioning.models import PositionEdge, Rampart
 from world.areas.positioning.services import damage_barrier, damage_rampart
-from world.battles.factories import BattleFactory, BattlePlaceFactory
-from world.battles.services import open_place_encounter
-from world.checks.factories import CheckTypeFactory
+from world.battles.constants import BattleOutcome, BattleParticipantStatus
+from world.battles.factories import (
+    BattleFactory,
+    BattleParticipantFactory,
+    BattlePlaceFactory,
+    BattleSideFactory,
+)
+from world.battles.services import conclude_battle, open_place_encounter
+from world.checks.factories import (
+    CheckTypeFactory,
+)
 from world.checks.test_helpers import force_every_check_outcome
 from world.combat.beat_wiring import wire_encounter_beat_triggers
 from world.combat.constants import (
@@ -120,7 +130,9 @@ from world.missions.services.run import staff_assign_mission
 from world.scenes.constants import RoundStatus, SceneAction
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.scenes.models import Scene
-from world.scenes.tests.cast_test_helpers import make_hostile_castable_technique
+from world.scenes.tests.cast_test_helpers import (
+    make_hostile_castable_technique,
+)
 from world.seeds.modifier_values import seed_level_seam_tables
 from world.traits.factories import CheckSystemSetupFactory
 from world.traits.models import CheckOutcome
@@ -254,7 +266,7 @@ class _TheYard(JourneyCase):
         self.assertIn("You declare a desperate flee.", told)
 
 
-class ADuelBetweenPlayersGoesOn(_TheYard):
+class _ADuel(_TheYard):
     """Wynn challenges Tobias and Tobias accepts, in a room with no scene."""
 
     def accept_a_duel(self) -> CombatEncounter:
@@ -284,6 +296,8 @@ class ADuelBetweenPlayersGoesOn(_TheYard):
             told = self.telnet(striker, "combat ready")
         self.assertIn("You are ready.", told)
 
+
+class ADuelBetweenPlayersGoesOn(_ADuel):
     @tag("regression")
     def test_an_accepted_duel_opens_round_one_with_a_start_time(self) -> None:
         """Regression for #5753. The declaring round had number 0 and no start time."""
@@ -597,7 +611,7 @@ class ALethalDuelGoesOn(_TheYard):
         self.assertIsNone(fight.duel_winner)
 
 
-class AFightWithAGmStaysWithTheGm(_TheYard):
+class _AFightWithAGm(_TheYard):
     """Orla runs the Yard's scene; Wynn and Tobias face a brute she put there."""
 
     def setUp(self) -> None:
@@ -625,9 +639,18 @@ class AFightWithAGmStaysWithTheGm(_TheYard):
             response = self.gm.post(f"/api/combat/{self.fight_pk}/begin_round/")
         self.assertEqual(response.status_code, 200, response.content)
 
+    def the_timer_runs_out(self) -> list[int]:
+        fight = CombatEncounter.objects.get(pk=self.fight_pk)
+        fight.round_started_at = timezone.now() - timedelta(days=1)
+        fight.save(update_fields=["round_started_at"])
+        with self.commits():
+            return check_and_resolve_timed_encounters()
+
     def on_ready_pace(self) -> None:
         self.telnet(self.orla, "encounter pace ready")
 
+
+class AFightWithAGmStaysWithTheGm(_AFightWithAGm):
     def test_the_gm_opens_round_one_and_round_two_on_the_default_pace(self) -> None:
         self.assertEqual(self.fight_now().pace_mode, PaceMode.TIMED)
         self.begin()
@@ -786,13 +809,6 @@ class AFightWithAGmStaysWithTheGm(_TheYard):
         sent = self.rows_sent_by(flees)
         self.assertDeclaring(1)
         return sent
-
-    def the_timer_runs_out(self) -> list[int]:
-        fight = self.fight_now()
-        fight.round_started_at = timezone.now() - timedelta(days=1)
-        fight.save(update_fields=["round_started_at"])
-        with self.commits():
-            return check_and_resolve_timed_encounters()
 
     def assertLeavesNothing(self, tries: Callable[[], object]) -> None:  # noqa: N802 - unittest style
         """``tries`` a round on the default pace, which fails after Wynn's cast."""
@@ -1427,6 +1443,275 @@ class RoundsOpenByOneFunction(_TheYard):
             self.telnet(self.wynn, "say Come on, then.")
 
         self.assertDeclaring(2)
+
+
+ROUND = timedelta(minutes=10)
+
+
+@tag("regression")
+class AFightWaitsForAPlayerWhoLostTheConnection(ComesAndGoes, _AFightWithAGm):
+    """A timed fight, run by Orla, in which Wynn and Tobias are both here."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        for character in (self.wynn, self.tobias):
+            self.arrive(character)
+        self.begin()
+
+    def shown(self) -> dict[str, Any]:
+        """The fight as Wynn's page reads it."""
+        response = self.api(self.account_of(self.wynn)).get(f"/api/combat/{self.fight_pk}/")
+        self.assertEqual(response.status_code, 200, response.content)
+        return response.json()
+
+    def assertPausedFor(self, *names: str) -> None:  # noqa: N802 - unittest style
+        shown = self.shown()
+        self.assertTrue(shown["is_paused"])
+        self.assertEqual(shown["waiting_for"], list(names))
+
+    def assertGoesOn(self) -> None:  # noqa: N802 - unittest style
+        shown = self.shown()
+        self.assertFalse(shown["is_paused"])
+        self.assertEqual(shown["waiting_for"], [])
+
+    def test_the_fight_goes_on_when_the_player_is_back(self) -> None:
+        """Regression for #5770. It stayed paused until staff resumed it."""
+        self.leave(self.tobias)
+        self.assertTrue(self.shown()["is_paused"])
+        self.arrive(self.tobias)
+        self.assertGoesOn()
+
+        self.leave(self.tobias)
+        self.assertPausedFor("Tobias")
+
+    def test_the_timer_of_the_round_starts_again(self) -> None:
+        """Regression for #5770. Nobody loses the round to the pause."""
+        self.leave(self.tobias)
+        an_hour_on = timezone.now() + timedelta(hours=1)
+        with patch("django.utils.timezone.now", return_value=an_hour_on):
+            self.arrive(self.tobias)
+            self.assertEqual(check_and_resolve_timed_encounters(), [])
+        self.assertDeclaring(1)
+        self.assertLess(self.fight_now().round_started_at, an_hour_on)
+
+        with patch("django.utils.timezone.now", return_value=an_hour_on + ROUND):
+            self.assertEqual(check_and_resolve_timed_encounters(), [self.fight_pk])
+
+    def test_it_waits_for_everybody_who_is_away(self) -> None:
+        """Regression for #5770."""
+        self.leave(self.tobias)
+        self.leave(self.wynn)
+        self.arrive(self.wynn)
+        self.assertPausedFor("Tobias")
+
+        self.arrive(self.tobias)
+
+        self.assertGoesOn()
+
+    def test_a_gms_own_pause_stays_when_a_player_drops_and_returns(self) -> None:
+        """Regression for #5770. The two pauses looked the same."""
+        self.assertIn("Encounter paused.", self.telnet(self.orla, "encounter pause"))
+
+        self.leave(self.tobias)
+        self.assertPausedFor()
+        self.arrive(self.tobias)
+
+        self.assertPausedFor()
+        self.assertIn("Encounter resumed.", self.telnet(self.orla, "encounter pause"))
+        self.assertGoesOn()
+
+    def test_a_paused_fight_resolves_no_round_on_any_pace(self) -> None:
+        """Regression for #5770. On Ready pace the rounds went on under "The fight is
+        paused.", and a GM could resolve one."""
+        self.on_ready_pace()
+        self.telnet(self.orla, "encounter pause")
+        self.guard(self.wynn)
+        self.guard(self.tobias)
+        self.assertDeclaring(1)
+        self.assertIn("The fight is paused.", self.telnet(self.orla, "encounter resolve"))
+        self.assertDeclaring(1)
+
+        with self.commits():
+            self.assertIn("Encounter resumed.", self.telnet(self.orla, "encounter pause"))
+
+        self.assertEqual(self.fight_now().status, RoundStatus.BETWEEN_ROUNDS)
+
+    def test_a_gm_reads_on_the_web_that_the_fight_is_paused(self) -> None:
+        """Regression for #5770. The answer named no pause."""
+        self.telnet(self.orla, "encounter pause")
+
+        refused = self.gm.post(f"/api/combat/{self.fight_pk}/resolve_round/")
+
+        self.assertEqual(
+            (refused.status_code, refused.json()["detail"]), (400, "The fight is paused.")
+        )
+
+    def test_the_timer_resolves_a_round_that_a_gm_tried_during_the_pause(self) -> None:
+        """The pause held the round, so its end counts as a change (#5770)."""
+        self.telnet(self.orla, "encounter pause")
+        self.telnet(self.orla, "encounter resolve")
+        self.telnet(self.orla, "encounter pause")
+
+        self.assertEqual(self.the_timer_runs_out(), [self.fight_pk])
+
+    def test_an_error_in_one_paused_fight_does_not_stop_the_timer_for_another(self) -> None:
+        """Regression for #5770."""
+        CombatEncounterFactory(is_paused=True, paused_for_absence=True)
+
+        with (
+            patch("world.combat.services.encounter.pause._away_from", side_effect=RuntimeError),
+            self.assertLogs("world.combat.tasks", "ERROR"),
+        ):
+            resolved = self.the_timer_runs_out()
+
+        self.assertEqual(resolved, [self.fight_pk])
+
+    def test_the_line_lists_three_names_with_a_comma_before_the_last(self) -> None:
+        """Regression for #5770."""
+        ysmay = self.make_player("Ysmay", room=self.yard)
+        add_participant(self.fight_now(), ysmay.sheet_data)
+        self.arrive(ysmay)
+        self.connect_telnet(self.orla)
+        self.watch(self.orla)
+
+        for character in (self.wynn, self.tobias, ysmay):
+            self.leave(character)
+
+        self.assertTold(self.orla, "The fight waits for Wynn, Tobias, and Ysmay.")
+
+    def test_a_gm_who_resumes_it_is_not_overruled_by_another_arrival(self) -> None:
+        """Regression for #5770. Staff could always go on without the absent player."""
+        self.leave(self.tobias)
+        self.assertIn("Encounter resumed.", self.telnet(self.orla, "encounter pause"))
+        self.leave(self.wynn)
+        self.telnet(self.orla, "encounter pause")
+
+        self.arrive(self.wynn)
+
+        self.assertGoesOn()
+
+    def test_a_second_window_keeps_the_player_here(self) -> None:
+        """Regression for #5770. Closing one of two connections is not leaving."""
+        self.arrive(self.tobias)
+        self.leave(self.tobias)
+        self.assertGoesOn()
+
+        self.leave(self.tobias)
+        self.assertPausedFor("Tobias")
+
+    def test_a_fighter_who_is_down_does_not_hold_the_fight(self) -> None:
+        """Regression for #5770."""
+        vitals = CharacterVitals.objects.get(character_sheet=self.tobias.sheet_data)
+        vitals.life_state = CharacterLifeState.DEAD
+        vitals.save(update_fields=["life_state"])
+
+        self.leave(self.tobias)
+
+        self.assertGoesOn()
+
+    def test_the_fight_goes_on_when_the_gm_removes_the_one_it_waits_for(self) -> None:
+        """Regression for #5770. Nobody who is still in the fight was away any more."""
+        self.leave(self.tobias)
+
+        with self.commits():
+            self.gm.post(
+                f"/api/combat/{self.fight_pk}/remove_participant/",
+                {"participant_id": self.seat(self.tobias).pk},
+                format="json",
+            )
+
+        self.assertGoesOn()
+
+    def test_it_goes_on_when_the_absent_player_gives_the_character_up(self) -> None:
+        """Regression for #5770. No hook runs then, so the timer sweep asks."""
+        self.leave(self.tobias)
+        tenure = self.tobias.sheet_data.roster_entry.current_tenure
+        tenure.end_date = timezone.now()
+        tenure.save()
+
+        check_and_resolve_timed_encounters()
+
+        self.assertGoesOn()
+
+    def test_a_character_nobody_plays_never_pauses_a_fight(self) -> None:
+        """Regression for #5770."""
+        tenure = self.tobias.sheet_data.roster_entry.current_tenure
+        tenure.end_date = timezone.now()
+        tenure.save()
+
+        self.leave(self.tobias)
+
+        self.assertGoesOn()
+
+    def test_telnet_says_that_it_is_paused_and_for_whom(self) -> None:
+        """Regression for #5770. Nobody was told."""
+        self.connect_telnet(self.wynn)
+        self.watch(self.wynn)
+
+        self.leave(self.tobias)
+
+        self.assertTold(self.wynn, "The fight is paused. The fight waits for Tobias.")
+        self.assertIn(
+            "The fight is paused. The fight waits for Tobias.", self.telnet(self.wynn, "combat")
+        )
+
+        self.arrive(self.tobias)
+
+        self.assertTold(self.wynn, "The fight goes on.")
+        self.assertNotIn("paused", self.telnet(self.wynn, "combat"))
+
+
+@tag("regression")
+class ABattleWaitsForAPlayerWhoLostTheConnection(ComesAndGoes, _TheYard):
+    """Wynn and Tobias are enlisted in a small battle."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.battle = BattleFactory()
+        side = BattleSideFactory(battle=self.battle)
+        for character in (self.wynn, self.tobias):
+            BattleParticipantFactory(
+                battle=self.battle, side=side, character_sheet=character.sheet_data
+            )
+            self.arrive(character)
+
+    def assertShows(self, *, paused: bool, waiting_for: list[str]) -> None:  # noqa: N802
+        response = self.api(self.account_of(self.wynn)).get(f"/api/battles/{self.battle.pk}/")
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["is_paused"], paused)
+        self.assertEqual(response.json()["waiting_for"], waiting_for)
+
+    def test_it_goes_on_when_the_player_is_back(self) -> None:
+        """Regression for #5770. Nothing ever took the pause away."""
+        self.leave(self.tobias)
+        self.arrive(self.tobias)
+        self.assertShows(paused=False, waiting_for=[])
+
+        self.leave(self.tobias)
+        self.assertShows(paused=True, waiting_for=["Tobias"])
+        self.assertIn(
+            "The battle is paused. The battle waits for Tobias.", self.telnet(self.wynn, "battle")
+        )
+
+    def test_a_battle_that_ends_is_paused_no_more(self) -> None:
+        """Regression for #5770. Its page would have gone on waiting for Tobias."""
+        self.leave(self.tobias)
+
+        conclude_battle(battle=self.battle, outcome=BattleOutcome.DEFENDER_MARGINAL)
+
+        self.assertShows(paused=False, waiting_for=[])
+
+    def test_a_fighter_who_is_out_of_it_does_not_hold_the_battle(self) -> None:
+        """Regression for #5770."""
+        seat = self.battle.participants.get(character_sheet=self.tobias.sheet_data)
+        self.leave(self.tobias)
+        self.leave(self.wynn)
+        seat.status = BattleParticipantStatus.INCAPACITATED
+        seat.save(update_fields=["status"])
+
+        self.arrive(self.wynn)
+
+        self.assertShows(paused=False, waiting_for=[])
 
 
 class AFailedRoundAndAChoiceAtTheSameMoment(TransactionTestCase):

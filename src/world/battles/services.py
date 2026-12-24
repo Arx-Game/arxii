@@ -76,6 +76,7 @@ from world.combat.constants import OpponentTier, RiskLevel
 from world.conditions.models import CapabilityType
 from world.mechanics.meters import available
 from world.mechanics.models import Property
+from world.roster.services.presence import pause_line, players_away
 from world.scenes.constants import RoundStatus
 from world.vitals.health import take_damage
 
@@ -1057,7 +1058,8 @@ def conclude_battle(*, battle: Battle, outcome: str) -> Battle:
 
     battle.outcome = outcome
     battle.concluded_at = timezone.now()
-    battle.save(update_fields=["outcome", "concluded_at"])
+    battle.is_paused = False
+    battle.save(update_fields=["outcome", "concluded_at", "is_paused"])
 
     # End the backing scene.
     scene = battle.scene
@@ -1097,27 +1099,96 @@ def conclude_battle(*, battle: Battle, outcome: str) -> Battle:
     return battle
 
 
-def maybe_pause_battle_for_disconnect(character_sheet: CharacterSheet) -> None:
-    """Pause the character's live Battle on disconnect, unless it's large-scale
-    and the character isn't mid-Audere-Majora-crossing (#1899)."""
+def _away_from(battle: Battle) -> dict[int, list[CharacterSheet]]:
+    """Whom a pause of this battle waits for, by player (``players_away``).
+
+    A large battle goes on without most of them: there only a character in the middle of an
+    Audere Majora crossing is waited for (#1899).
+    """
     from world.magic.audere_majora import is_mid_audere_majora_crossing  # noqa: PLC0415
 
-    participant = BattleParticipant.objects.filter(
+    fighters = [
+        participant.character_sheet
+        for participant in BattleParticipant.objects.filter(
+            battle=battle, status=BattleParticipantStatus.ACTIVE
+        )
+        .select_related("character_sheet__character")
+        .order_by("pk")
+    ]
+    away = players_away(fighters)
+    if len(fighters) < LARGE_SCALE_BATTLE_PARTICIPANT_THRESHOLD:
+        return away
+    crossing = {
+        player_id: [sheet for sheet in sheets if is_mid_audere_majora_crossing(sheet)]
+        for player_id, sheets in away.items()
+    }
+    return {player_id: sheets for player_id, sheets in crossing.items() if sheets}
+
+
+def battle_waiting_for(battle: Battle) -> list[str]:
+    """The names of the characters a paused battle waits for (#5770)."""
+    if not battle.is_paused:
+        return []
+    from world.scenes.services import persona_names_for_sheets  # noqa: PLC0415
+
+    sheets = [sheet.pk for away in _away_from(battle).values() for sheet in away]
+    names = persona_names_for_sheets(sheets)
+    return [names[pk] for pk in sheets if pk in names]
+
+
+def battle_pause_line(battle: Battle) -> str:
+    """What telnet reads of the pause; empty while the battle is not paused."""
+    return pause_line("battle", battle_waiting_for(battle)) if battle.is_paused else ""
+
+
+def _set_battle_pause(battle: Battle, *, paused: bool) -> None:
+    """Write the pause, let the pages read the battle again, and tell telnet clients."""
+    from world.scenes.interaction_services import send_text_to_non_web  # noqa: PLC0415
+
+    battle.is_paused = paused
+    battle.save(update_fields=["is_paused"])
+    line = battle_pause_line(battle) or "The battle goes on."
+
+    def tell() -> None:
+        notify_battle_state_changed(battle)
+        for participant in battle.participants.select_related("character_sheet__character"):
+            send_text_to_non_web(participant.character_sheet.character, line)
+
+    transaction.on_commit(tell)
+
+
+def battle_goes_on_if_everyone_is_back(battle: Battle) -> None:
+    """End a pause once nobody it could wait for is away: the rule of a fight (#5770).
+
+    Nobody pauses a battle by hand, so every pause of one waits for a lost connection.
+    """
+    if battle.is_paused and not _away_from(battle):
+        _set_battle_pause(battle, paused=False)
+
+
+def settle_battle_pause(character_sheet: CharacterSheet, *, leaving: bool = False) -> None:
+    """A connection to ``character_sheet`` was lost for good, or came back (#1899, #5770).
+
+    The battle's half of ``world.combat.services.encounter.pause.settle_fight_pause``.
+    """
+    from world.roster.services.npc_lending import current_player_of  # noqa: PLC0415
+
+    seats = BattleParticipant.objects.filter(
         character_sheet=character_sheet,
         status=BattleParticipantStatus.ACTIVE,
         battle__concluded_at__isnull=True,
-    ).first()
-    if participant is None:
-        return
-    battle = participant.battle
-    participant_count = BattleParticipant.objects.filter(
-        battle=battle, status=BattleParticipantStatus.ACTIVE
-    ).count()
-    is_large_scale = participant_count >= LARGE_SCALE_BATTLE_PARTICIPANT_THRESHOLD
-    if is_large_scale and not is_mid_audere_majora_crossing(character_sheet):
-        return
-    battle.is_paused = True
-    battle.save(update_fields=["is_paused"])
+    ).select_related("battle")
+    for seat in seats:
+        battle = seat.battle
+        if not leaving:
+            was_paused = battle.is_paused
+            battle_goes_on_if_everyone_is_back(battle)
+            if was_paused and battle.is_paused:
+                _set_battle_pause(battle, paused=True)  # it waits for another
+            continue
+        player = current_player_of(character_sheet)
+        if player is not None and player.pk in _away_from(battle):
+            _set_battle_pause(battle, paused=True)
 
 
 def maybe_conclude_on_timer(*, battle: Battle) -> BattleOutcome | None:

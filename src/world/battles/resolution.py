@@ -1662,8 +1662,12 @@ def resolve_battle_round(*, battle_round: BattleRound) -> BattleRoundResult:
     battle_round.completed_at = timezone.now()
     battle_round.save(update_fields=["status", "completed_at"])
 
-    from world.battles.services import notify_battle_state_changed  # noqa: PLC0415
+    from world.battles.services import (  # noqa: PLC0415
+        battle_goes_on_if_everyone_is_back,
+        notify_battle_state_changed,
+    )
 
+    battle_goes_on_if_everyone_is_back(battle)
     transaction.on_commit(lambda: notify_battle_state_changed(battle))
 
     return result

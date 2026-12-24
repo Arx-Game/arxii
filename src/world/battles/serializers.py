@@ -387,6 +387,7 @@ class BattleDetailSerializer(serializers.ModelSerializer):
     campaign_story_id = serializers.IntegerField(read_only=True, allow_null=True)
     scene_id = serializers.IntegerField(read_only=True)
     deeds = serializers.SerializerMethodField()
+    waiting_for = serializers.SerializerMethodField()
 
     class Meta:
         model = Battle
@@ -396,6 +397,7 @@ class BattleDetailSerializer(serializers.ModelSerializer):
             "outcome",
             "risk_level",
             "is_paused",
+            "waiting_for",
             "round",
             "sides",
             "places",
@@ -430,6 +432,12 @@ class BattleDetailSerializer(serializers.ModelSerializer):
         if current is None:
             return None
         return {"number": current.round_number, "status": current.status}
+
+    def get_waiting_for(self, obj: Battle) -> list[str]:
+        """The names of the characters a paused battle waits for (#5770)."""
+        from world.battles.services import battle_waiting_for  # noqa: PLC0415
+
+        return battle_waiting_for(obj)
 
     def get_deeds(self, obj: Battle) -> list:
         """Legendary deeds scoped to this battle's backing scene (#1735).
