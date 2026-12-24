@@ -751,9 +751,8 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   hours, then self-expires), or `release_companion`. A death is narrated
   publicly in the scene and named in the owner's private aftermath digest
   (`AftermathDigest.companions_lost`). Proven by
-  `world/companions/tests/test_defeat_consequences.py`,
-  `world/companions/tests/test_combat_bridge_e2e.py`, and
-  `world/companions/tests/test_deployment.py`.
+  `integration_tests/test_a_companion_in_the_fight_journeys.py` (`WhatADefeatCosts`)
+  and `world/companions/tests/test_defeat_consequences.py`.
 
 - **Players can mark a target (#4603, first half of Part E of #4573):** `combat mark <opp>` and
   the web opponent menu's "Mark" lay a `CombatMark` for the round without using the round's
