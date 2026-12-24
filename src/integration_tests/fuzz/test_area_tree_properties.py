@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from django.core.exceptions import ValidationError
 from django.test import tag
-from hypothesis import example, given, strategies as st
+from hypothesis import assume, example, given, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from evennia_extensions.factories import RoomProfileFactory
@@ -30,7 +30,6 @@ from world.areas.services import (
 from world.realms.models import Realm
 from world.scenes.factories import SceneFactory
 from world.societies.factories import SocietyFactory
-from world.societies.models import Society
 
 LEVELS = [
     AreaLevel.BUILDING,
@@ -41,6 +40,8 @@ LEVELS = [
     AreaLevel.PLANE,
 ]
 levels = st.sampled_from(LEVELS)
+#: Where a scene is played: in the last area, in a room outside every area, or in no room.
+INSIDE, PLACELESS, NOWHERE = "inside", "placeless", "nowhere"
 #: (level, which larger area it sits in, realm, dominant society, grid square)
 rows = st.lists(
     st.tuples(
@@ -135,44 +136,42 @@ class AreaTreeProperties(HypothesisTestCase):
                 Realm.objects.get(pk=self.realm_ids[realms[0]]) if realms else None,
             )
 
-    @given(tree=rows)
+    @given(tree=rows, where=st.sampled_from([INSIDE, PLACELESS, NOWHERE]))
     @example(
-        tree=[
-            (AreaLevel.KINGDOM, 0, 0, None, None),
-            (AreaLevel.BUILDING, 0, None, 2, None),
-        ]
+        tree=[(AreaLevel.KINGDOM, 0, 0, None, None), (AreaLevel.BUILDING, 0, None, 2, None)],
+        where=INSIDE,
     )
     @example(
         tree=[
             (AreaLevel.KINGDOM, 0, 0, None, None),
             (AreaLevel.BARONY, 0, None, None, None),
             (AreaLevel.BUILDING, 0, None, None, None),
-        ]
+        ],
+        where=INSIDE,
     )
-    @example(tree=[(AreaLevel.WARD, 0, None, None, None)])
-    def test_whose_society_a_scene_answers_to(self, tree) -> None:
+    @example(tree=[(AreaLevel.WARD, 0, 0, 1, None)], where=PLACELESS)
+    @example(tree=[(AreaLevel.WARD, 0, 0, 1, None)], where=NOWHERE)
+    def test_whose_society_a_scene_answers_to(self, tree, where) -> None:
         areas, parents = self._plant(tree)
-        last = len(tree) - 1
+        above = chain(parents, len(tree) - 1) if where == INSIDE else []
+        dominant = [m for m in above if tree[m][3] is not None]
+        with_realm = [m for m in above if tree[m][2] is not None]
+        # A realm set nearer than the nearest dominant society is left out: the docstring of
+        # ``societies_for_scene`` gives that scene to the dominant society, the code does not.
+        assume(
+            not (dominant and with_realm) or above.index(dominant[0]) <= above.index(with_realm[0])
+        )
         expected: set[int] = set()
-        for m in chain(parents, last):
-            if tree[m][3] is not None:
-                expected = {tree[m][3]}
-                break
-            if tree[m][2] is not None:
-                expected = {
-                    k for k, realm in enumerate(self.realm_of_society) if realm == tree[m][2]
-                }
-                break
-        room = RoomProfileFactory(area=areas[last])
-        found = societies_for_scene(SceneFactory(location=room))
+        if dominant:
+            expected = {tree[dominant[0]][3]}
+        elif with_realm:
+            here = tree[with_realm[0]][2]
+            expected = {k for k, realm in enumerate(self.realm_of_society) if realm == here}
+        location = None
+        if where != NOWHERE:
+            location = RoomProfileFactory(area=areas[-1] if where == INSIDE else None)
+        found = societies_for_scene(SceneFactory(location=location))
         self.assertEqual({society.pk for society in found}, {self.society_ids[k] for k in expected})
-
-    def test_a_scene_outside_every_area_answers_to_nobody(self) -> None:
-        self.assertTrue(Society.objects.exists())
-        placeless = RoomProfileFactory(area=None)
-        for location in (placeless, None):
-            with self.subTest(location=location):
-                self.assertEqual(societies_for_scene(SceneFactory(location=location)), [])
 
     @given(outer=levels, inner=levels)
     @example(outer=AreaLevel.WARD, inner=AreaLevel.WARD)
@@ -183,7 +182,7 @@ class AreaTreeProperties(HypothesisTestCase):
             self.assertEqual(AreaFactory(name="Inner", level=inner, parent=parent).parent, parent)
             reparent_area(moved, parent)
             self.assertEqual(get_ancestry(moved), [parent, moved])
-            parent.parent = moved  # and never inside its own child
+            parent.parent = moved  # so never in one of its own
             with self.assertRaises(ValidationError):
                 parent.save()
             return

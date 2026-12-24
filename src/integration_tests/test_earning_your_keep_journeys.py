@@ -1336,6 +1336,17 @@ class CatchingUpOnTidings(JourneyCase):
         foreign.societies_aware.add(SocietyFactory(name="The Rival Court"))
         self.assertNotIn("foreign whisper", self.telnet(self.ysmay, "tidings local"))
 
+        # Someone who walks in hears the two freshest things, and no more.
+        for title in ("won the regatta", "mended the bridge"):
+            LegendEntryFactory(title=title).societies_aware.add(crown)
+        hobb = self.make_player("Hobb", room=self.lantern)
+        self.watch(hobb)
+        hobb.move_to(square, quiet=True)
+        self.assertTold(hobb, "A crier's voice carries over the square:")
+        self.assertTold(hobb, "won the regatta")
+        self.assertTold(hobb, "mended the bridge")
+        self.assertNotTold(hobb, "crowned the tourney")
+
     @override_settings(SEED_SAMPLE_CONTENT=True)
     def test_the_crier_calls_the_birthdays_of_the_next_three_weeks(self) -> None:
         """The digest names living, active characters whose birthday is within three

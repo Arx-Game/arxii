@@ -73,6 +73,7 @@ class EventSpreadProperties(HypothesisTestCase):
     @example(dishes=[("none", True, True, 3)])
     @example(dishes=[("none", False, True, 1), ("none", True, False, 1)])
     @example(dishes=[("none", True, True, 1)] * 13)
+    @example(dishes=[("Masterwork", True, True, 1)] * 13)
     def test_the_spread_is_worth_the_quality_of_what_was_set_out(self, dishes) -> None:
         character = CharacterSheetFactory._meta.model.objects.get(pk=self.sheet_id).character
         vessels = {key: ItemInstance.objects.get(pk=pk) for key, pk in self.vessel_ids.items()}
@@ -90,7 +91,7 @@ class EventSpreadProperties(HypothesisTestCase):
                 tag_catered_provision(item, vessels[set_out], character)
             if edible and set_out:
                 counted.append(TIERS[tier])
-        worth = min(sum(counted), 12) if len(counted) > 12 else sum(counted)
+        worth = sum(counted[:12])
         self.assertLessEqual(abs(_catering_score(self.event) - worth), 0.5 + 1e-9)
 
     @given(payments=st.lists(st.integers(min_value=1, max_value=3_000_000), max_size=4))

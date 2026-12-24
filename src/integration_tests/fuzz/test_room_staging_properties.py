@@ -14,7 +14,7 @@ from datetime import timedelta
 
 from django.core.exceptions import ValidationError
 from django.utils import timezone
-from hypothesis import example, given, strategies as st
+from hypothesis import assume, example, given, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from evennia_extensions.factories import CharacterFactory, RoomProfileFactory
@@ -60,6 +60,8 @@ ways = st.lists(
     max_size=4,
     unique_by=lambda way: frozenset(way[:2]),
 )
+#: (which of two layouts, which of its two places)
+ends = st.tuples(st.integers(0, 1), st.integers(0, 1))
 HALL = (PositionKind.PRIMARY, (5, -3), {0: 100, 1: 50})
 LEDGE = (PositionKind.ELEVATED, None, {})
 
@@ -173,23 +175,34 @@ class RoomStagingProperties(HypothesisTestCase):
         self.assertFalse(PositionBlueprint.objects.exists())
         self._check(room, places, ways)
 
-    def test_a_way_joins_places_of_one_layout(self) -> None:
-        keep, tavern = (
-            add_blueprint_position(create_blueprint(name), "Gate") for name in ("Keep", "Tavern")
-        )
-        for one, other in ((keep, tavern), (tavern, keep)):
-            self._refused("same blueprint", connect_blueprint_positions, one, other)
-        cellar = add_blueprint_position(keep.blueprint, "Cellar")
-        # A row that names the ends backwards or another layout's place is refused.
-        for one, other in ((cellar, keep), (keep, tavern)):
-            with self.assertRaises(ValidationError):
-                BlueprintEdge(
-                    blueprint=keep.blueprint, position_a=one, position_b=other
-                ).full_clean()
-        # Whichever end is named first, the service writes the same row.
-        edge = connect_blueprint_positions(cellar, keep)
-        self.assertEqual((edge.position_a, edge.position_b), (keep, cellar))
-        self.assertEqual(edge.blueprint, keep.blueprint)
+    @given(one=ends, other=ends)
+    @example(one=(0, 0), other=(1, 0))
+    @example(one=(0, 1), other=(0, 0))
+    def test_a_way_joins_two_places_of_one_layout(self, one, other) -> None:
+        assume(one != other)
+        layouts = [create_blueprint(name) for name in ("The Keep", "The Tavern")]
+        drawn = {
+            (n, place): add_blueprint_position(layout, f"Place {place}")
+            for n, layout in enumerate(layouts)
+            for place in (0, 1)
+        }
+        first, second = drawn[one], drawn[other]
+        if one[0] != other[0]:
+            self._refused("same blueprint", connect_blueprint_positions, first, second)
+            by_hand = sorted((first, second), key=lambda place: place.pk)
+        else:
+            # Whichever end is named first, the service writes the same row.
+            edge = connect_blueprint_positions(first, second)
+            in_order = (drawn[one[0], 0], drawn[one[0], 1])
+            self.assertEqual((edge.position_a, edge.position_b), in_order)
+            self.assertEqual(edge.blueprint, layouts[one[0]])
+            edge.delete()
+            by_hand = sorted((first, second), key=lambda place: -place.pk)
+        # A row that names another layout's place, or the ends backwards, is refused.
+        with self.assertRaises(ValidationError):
+            BlueprintEdge(
+                blueprint=by_hand[0].blueprint, position_a=by_hand[0], position_b=by_hand[1]
+            ).full_clean()
 
     @given(
         shelters=st.lists(

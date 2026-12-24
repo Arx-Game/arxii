@@ -1,9 +1,10 @@
 """Fuzz: the overworld route and what a leg of it costs, as properties (#1855).
 
 From ``docs/systems/travel.md``: the route search "returns ordered list of route edges, or
-None if unreachable", over the routes of one travel mode; ``is_bidirectional`` means "travel
-works both directions" and an inactive route is one staff have closed; and
-``ap_cost = ceil(time * AP_PER_IC_HOUR)``, at least 1.
+None if unreachable within ``OVERWORLD_MAX_HOPS``", over the routes of one travel mode;
+``is_bidirectional`` means "travel works both directions" and an inactive route is one staff
+have closed; and ``ap_cost = ceil(time * AP_PER_IC_HOUR)``, at least 1. Every hub here is a
+transit stop: the search ignores ``is_transit_stop``, which is a bug and not a rule.
 """
 
 from __future__ import annotations

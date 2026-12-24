@@ -232,6 +232,6 @@ change; the owner can override any of them.
 
 ## Tests
 
-`world/messengers/tests/` (models and constraints, services, API smoke),
+`world/messengers/tests/` (constraints, services, API smoke),
 `integration_tests/test_missives_journeys.py` (send, arrive, read, reply, accept and refuse
 through telnet, web dispatch and REST).

@@ -10,10 +10,12 @@ from __future__ import annotations
 from django.urls import reverse
 from evennia.objects.models import ObjectDB
 from evennia.utils.ansi import strip_ansi
+from evennia.utils.idmapper.models import flush_cache
 
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
 from integration_tests.harness import AdminJourneyCase, JourneyCase
 from world.areas.factories import AreaFactory
+from world.areas.models import Area
 from world.gm.factories import GMProfileFactory
 from world.instances.factories import InstancedRoomFactory
 from world.instances.models import InstancedRoom
@@ -25,13 +27,24 @@ DOOR = "Darkened Interior"
 
 
 class AnErrandBehindADoor(JourneyCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        hallway = cls.make_room("Inn Hallway")
+        ward = AreaFactory(name="Harbor Ward")
+        RoomProfileFactory(objectdb=hallway, area=ward)
+        cls.ward_id = ward.pk
+        cls.object_ids = [
+            hallway.pk,
+            *(cls.make_player(name, room=hallway).pk for name in ("Ysmay", "Hobb", "Wren")),
+        ]
+        flush_cache()
+
     def setUp(self) -> None:
         super().setUp()
-        self.hallway = self.make_room("Inn Hallway")
-        self.ward = AreaFactory(name="Harbor Ward")
-        RoomProfileFactory(objectdb=self.hallway, area=self.ward)
-        self.ysmay, self.hobb, self.wren = (
-            self.make_player(name, room=self.hallway) for name in ("Ysmay", "Hobb", "Wren")
+        self.ward = Area.objects.get(pk=self.ward_id)
+        self.hallway, self.ysmay, self.hobb, self.wren = (
+            ObjectDB.objects.get(pk=pk) for pk in self.object_ids
         )
 
     def open_door(self, **kwargs: object) -> ObjectDB:
@@ -66,7 +79,7 @@ class AnErrandBehindADoor(JourneyCase):
         self.assertFalse(ObjectDB.objects.filter(pk=parlor.pk).exists())
         self.assertFalse(InstancedRoom.objects.exists())
 
-    def test_the_gm_who_opened_the_room_goes_in(self) -> None:
+    def test_a_door_opened_for_a_gm_admits_that_gm(self) -> None:
         gm = GMProfileFactory()
         self.hobb.db_account = gm.account
         self.hobb.save()
@@ -80,6 +93,7 @@ class AnErrandBehindADoor(JourneyCase):
         parlor = self.open_door()
         SceneFactory(room=parlor)
         complete_instanced_room(parlor)
+        self.assertIsNotNone(InstancedRoom.objects.get(room_id=parlor.pk).completed_at)
         self.assertTrue(ObjectDB.objects.filter(pk=parlor.pk).exists())
         self.assertEqual(self.hallway.exits, [])
         # It is over once: someone who walks in afterwards is left where they are.
@@ -93,12 +107,17 @@ class AnErrandBehindADoor(JourneyCase):
         home = self.make_room("Ysmay's Rooms")
         self.ysmay.home = home
         self.ysmay.save()
+        # Hobb has another home, so only the errand sends anyone to Ysmay's.
+        self.hobb.home = self.make_room("Hobb's Garret")
+        self.hobb.save()
         cell = self.open_door(return_location=None, anchor_room=None)
-        self.ysmay.location = cell
-        self.ysmay.save()
-        self.connect_telnet(self.ysmay)
+        for guest in (self.ysmay, self.hobb):
+            guest.location = cell
+            guest.save()
+            self.connect_telnet(guest)
         complete_instanced_room(cell)
-        self.assertEqual(self.ysmay.location, home)
+        for guest in (self.ysmay, self.hobb):
+            self.assertEqual(guest.location, home, guest.key)
 
     def test_the_room_lies_where_its_door_is_unless_an_area_is_named(self) -> None:
         def area_of(room: ObjectDB) -> object:

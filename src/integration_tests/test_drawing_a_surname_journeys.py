@@ -11,12 +11,13 @@ suit in the singular, or ``Down`` and the suit in lower case when reversed.
 
 from __future__ import annotations
 
+from django.core.exceptions import ValidationError
 from django.urls import reverse
 
 from evennia_extensions.factories import AccountFactory
 from integration_tests.harness import AdminJourneyCase, JourneyCase
 from world.character_creation.constants import Stage
-from world.character_creation.services import finalize_character
+from world.character_creation.models import DraftApplication
 from world.character_creation.tests.finalization_fixtures import FinalizationTestMixin
 from world.character_sheets.models import CharacterSheet
 from world.tarot.constants import ArcanaType, TarotSuit
@@ -87,11 +88,15 @@ class DrawingASurname(FinalizationTestMixin, JourneyCase):
             self.assertEqual(self._pick(draft, card_name, is_reversed=True), turned)
             self.assertEqual(self._lineage_errors(draft), [])
 
-        draft.refresh_from_db()
-        character = finalize_character(draft, add_to_roster=True)
+        submitted = self.client.post(f"/api/character-creation/drafts/{draft.pk}/submit/")
+        self.assertEqual(submitted.status_code, 201, submitted.content)
+        application = DraftApplication.objects.get(draft=draft)
+        staff = self.api(AccountFactory(is_staff=True))
+        for step in ("claim", "approve"):
+            told = staff.post(f"/api/character-creation/applications/{application.pk}/{step}/")
+            self.assertEqual(told.status_code, 200, told.content)
         CharacterSheet.flush_instance_cache()
-        sheet = CharacterSheet.objects.get(pk=character.pk)
-        self.assertEqual(character.db_key, "Marcus Downcoin")
+        sheet = CharacterSheet.objects.get(character__db_key="Marcus Downcoin")
         self.assertEqual(sheet.tarot_card.name, "King of Coins")
         self.assertTrue(sheet.tarot_reversed)
 
@@ -107,6 +112,7 @@ class DrawingASurname(FinalizationTestMixin, JourneyCase):
         default = self.client.get(RITUAL_URL)
         self.assertEqual(default.status_code, 200, default.content)
         self.assertIn("Mirrormask", default.json()["flavor_text"])
+        self.assertIsNone(default.json()["codex_entry_id"])
         NamingRitualConfig.objects.create(flavor_text="The lamps gutter as you draw.")
         written = self.client.get(RITUAL_URL).json()
         self.assertEqual(
@@ -161,4 +167,6 @@ class StaffAuthorTheDeck(AdminJourneyCase):
         self.client.post(url, blank | {"flavor_text": "First."})
         second = self.client.post(url, blank | {"flavor_text": "Second."})
         self.assertEqual(second.status_code, 403)
+        with self.assertRaises(ValidationError):  # the row itself refuses too
+            NamingRitualConfig(flavor_text="Second.").clean()
         self.assertEqual(NamingRitualConfig.objects.get().flavor_text, "First.")

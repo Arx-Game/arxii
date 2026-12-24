@@ -12,7 +12,9 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from django.utils import timezone
+from evennia.objects.models import ObjectDB
 from evennia.utils.ansi import strip_ansi
+from evennia.utils.idmapper.models import flush_cache
 
 from evennia_extensions.factories import AccountFactory, ObjectDBFactory
 from integration_tests.harness import JourneyCase
@@ -41,20 +43,35 @@ NO_COMPLETE = "This event cannot be completed from its current status."
 
 
 class AnEveningAtTheHall(JourneyCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        hall = cls.make_room("The Feast Hall")
+        ysmay, hobb = (cls.make_player(name, room=hall) for name in ("Ysmay", "Hobb"))
+        cls.hosted_at = timezone.now() + timedelta(days=7)
+        gala = create_event(
+            name="The Grand Gala",
+            location_id=hall.room_profile.pk,
+            scheduled_real_time=cls.hosted_at,
+            scheduled_ic_time=datetime(1012, 1, 14, 20, 0, tzinfo=UTC),
+            host_persona=cls.persona(ysmay),
+        )
+        cls.hall_id, cls.ysmay_id, cls.hobb_id = hall.pk, ysmay.pk, hobb.pk
+        cls.gala_id = gala.pk
+        cls.build_more(ysmay)
+        flush_cache()
+
+    @classmethod
+    def build_more(cls, ysmay) -> None:
+        """What a subclass adds to the world before the identity map is emptied."""
+
     def setUp(self) -> None:
         super().setUp()
-        self.hall = self.make_room("The Feast Hall")
-        self.ysmay = self.make_player("Ysmay", room=self.hall)
-        self.hobb = self.make_player("Hobb", room=self.hall)
-        self.watch(self.hobb)
-        self.hosted_at = timezone.now() + timedelta(days=7)
-        self.gala = create_event(
-            name="The Grand Gala",
-            location_id=self.hall.room_profile.pk,
-            scheduled_real_time=self.hosted_at,
-            scheduled_ic_time=datetime(1012, 1, 14, 20, 0, tzinfo=UTC),
-            host_persona=self.persona(self.ysmay),
+        self.hall, self.ysmay, self.hobb = (
+            ObjectDB.objects.get(pk=pk) for pk in (self.hall_id, self.ysmay_id, self.hobb_id)
         )
+        self.gala = Event.objects.get(pk=self.gala_id)
+        self.watch(self.hobb)
 
     @staticmethod
     def persona(character):
@@ -172,7 +189,10 @@ class RunningItFromTheWebPage(AnEveningAtTheHall):
         self.assertEqual(self.step(self.host, "start"), (400, EventStatus.DRAFT))
         staff = self.api(AccountFactory(is_staff=True))
         self.assertEqual(self.step(staff, "schedule"), (200, EventStatus.SCHEDULED))
+        before = timezone.now()
         self.assertEqual(self.step(self.host, "start"), (200, EventStatus.ACTIVE))
+        self.assertTrue(before <= self.gala.started_at <= timezone.now())
+        self.assertIsNone(self.gala.ended_at)
 
         self.assertFalse(self.guest.get(self.url).json()["is_gm"])
         scene = Scene.objects.get(event=self.gala)
@@ -180,6 +200,7 @@ class RunningItFromTheWebPage(AnEveningAtTheHall):
         self.assertTrue(self.guest.get(self.url).json()["is_gm"])
         self.assertEqual(self.step(self.guest, "cancel"), (403, EventStatus.ACTIVE))
         self.assertEqual(self.step(self.guest, "complete"), (200, EventStatus.COMPLETED))
+        self.assertTrue(self.gala.started_at <= self.gala.ended_at <= timezone.now())
 
     def test_the_host_calls_it_off(self) -> None:
         self.assertEqual(self.step(self.host, "cancel"), (200, EventStatus.CANCELLED))
@@ -250,13 +271,15 @@ class RunningItFromTheWebPage(AnEveningAtTheHall):
 class SpendingOnTheEvening(AnEveningAtTheHall):
     """What Ysmay spends and sets out shows on House Lavish, whose standing is 10,000."""
 
+    @classmethod
+    def build_more(cls, ysmay) -> None:
+        house = OrganizationFactory(name="House Lavish", family=FamilyFactory(name="Lavish"))
+        OrganizationMembershipFactory(organization=house, persona=cls.persona(ysmay), rank=1)
+        HouseStature.objects.create(organization=house, true_total=10_000, perceived_total=10_000)
+
     def setUp(self) -> None:
         super().setUp()
-        house = OrganizationFactory(name="House Lavish", family=FamilyFactory(name="Lavish"))
-        OrganizationMembershipFactory(organization=house, persona=self.persona(self.ysmay), rank=1)
-        self.stature = HouseStature.objects.create(
-            organization=house, true_total=10_000, perceived_total=10_000
-        )
+        self.stature = HouseStature.objects.get(organization__name="House Lavish")
 
     def thing(self, name: str, *, container: bool = False, edible: bool = False) -> ItemInstance:
         return ItemInstanceFactory(

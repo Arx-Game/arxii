@@ -11,6 +11,8 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from django.utils import timezone
+from evennia.objects.models import ObjectDB
+from evennia.utils.idmapper.models import flush_cache
 
 from actions.constants import (
     OFFSCREEN_REASON_CAPTURED,
@@ -32,11 +34,21 @@ URL = "/api/journals/entries/"
 
 
 class TheReadingRoom(JourneyCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        lantern = cls.make_room("The Lantern")
+        cls.people_ids = [
+            lantern.pk,
+            *(cls.make_player(name, room=lantern).pk for name in ("Ysmay", "Hobb")),
+        ]
+        flush_cache()
+
     def setUp(self) -> None:
         super().setUp()
-        self.lantern = self.make_room("The Lantern")
-        self.ysmay = self.make_player("Ysmay", room=self.lantern)
-        self.hobb = self.make_player("Hobb", room=self.lantern)
+        self.lantern, self.ysmay, self.hobb = (
+            ObjectDB.objects.get(pk=pk) for pk in self.people_ids
+        )
         self.writer = self.api(self.account_of(self.ysmay))
         self.reader = self.api(self.account_of(self.hobb))
 

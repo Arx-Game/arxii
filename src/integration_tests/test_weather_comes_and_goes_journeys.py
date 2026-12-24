@@ -11,13 +11,16 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from django.utils import timezone
+from evennia.objects.models import ObjectDB
 from evennia.utils.ansi import strip_ansi
+from evennia.utils.idmapper.models import flush_cache
 
 from evennia_extensions.constants import RoomEnclosure
 from evennia_extensions.factories import RoomProfileFactory
 from integration_tests.harness import JourneyCase
 from world.areas.constants import AreaLevel
 from world.areas.factories import AreaFactory
+from world.areas.models import Area
 from world.conditions.factories import ensure_radiant_damage_type
 from world.game_clock.factories import GameClockFactory
 from world.game_clock.models import GameClock, ScheduledTaskRecord
@@ -35,7 +38,6 @@ from world.weather.factories import (
     WeatherTypeShelterFactory,
 )
 from world.weather.models import WeatherType
-from world.weather.services import clear_region_weather
 from world.weather.tasks import WEATHER_TASK_KEY, roll_and_echo_weather
 
 NO_WEATHER = "The weather here is unremarkable."
@@ -44,18 +46,25 @@ NO_WEATHER = "The weather here is unremarkable."
 class TheWeatherWhereSheStands(JourneyCase):
     """A warm region at noon in midsummer, an open street in it, and Ysmay in the street."""
 
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        region = AreaFactory(level=AreaLevel.BARONY, climate=ClimateFactory(temperature=50))
+        ward = AreaFactory(level=AreaLevel.WARD, parent=region)
+        street = cls.make_room("The Street")
+        RoomProfileFactory(
+            objectdb=street, area=ward, enclosure=RoomEnclosure.OPEN_AIR, is_outdoor=True
+        )
+        cls.region_id, cls.ward_id, cls.street_id = region.pk, ward.pk, street.pk
+        cls.ysmay_id = cls.make_player("Ysmay", room=street).pk
+        flush_cache()
+
     def setUp(self) -> None:
         super().setUp()
-        self.region = AreaFactory(level=AreaLevel.BARONY, climate=ClimateFactory(temperature=50))
-        self.ward = AreaFactory(level=AreaLevel.WARD, parent=self.region)
-        self.street = self.make_room("The Street")
-        RoomProfileFactory(
-            objectdb=self.street,
-            area=self.ward,
-            enclosure=RoomEnclosure.OPEN_AIR,
-            is_outdoor=True,
+        self.region, self.ward = (Area.objects.get(pk=pk) for pk in (self.region_id, self.ward_id))
+        self.street, self.ysmay = (
+            ObjectDB.objects.get(pk=pk) for pk in (self.street_id, self.ysmay_id)
         )
-        self.ysmay = self.make_player("Ysmay", room=self.street)
 
     # -- the world's hands ----------------------------------------------------
 
@@ -170,7 +179,12 @@ class TheWeatherWhereSheStands(JourneyCase):
         self.set_clock(hour=23)
         told = strip_ansi(self.telnet(self.ysmay, "time"))
         self.assertIn("It is Night in Summer", told)
-        self.assertIn("The moon: ", told)
+        # New at the start of the year 2000 and every thirty days from there, so on these
+        # two nights it is half a cycle and a whole one along.
+        for day, moon in ((14, "Full Moon"), (29, "New Moon")):
+            self.set_clock(day=day, hour=23)
+            told = strip_ansi(self.telnet(self.ysmay, "time"))
+            self.assertIn(f"The moon: {moon}", told)
 
     def test_a_ward_with_weather_of_its_own_reads_its_own(self) -> None:
         self.set_clock()
@@ -217,6 +231,9 @@ class TheWeatherWhereSheStands(JourneyCase):
         self.assertEqual(self.sky(), "Rain")
 
     def test_with_no_clock_the_sky_turns_every_two_hours(self) -> None:
+        # Without a clock no day is a feast day, so the feast's sky never comes.
+        madness = WeatherTypeFactory(name="Moon Madness", is_automated=False)
+        FeastDayFactory(ic_month=10, ic_day=31, weather_type=madness)
         sun = WeatherTypeFactory(name="Sun")
         roll_and_echo_weather()
         self.assertEqual(self.sky(), "Sun")
@@ -257,15 +274,15 @@ class TheWeatherWhereSheStands(JourneyCase):
         roll_and_echo_weather()
         self.assertEqual(self.sky(), "Overcast")
 
-        # Overcast leads nowhere yet, so the weights decide.
-        self.retire(clear, overcast)
+        # Overcast leads nowhere, so everything that suits may come, by its weight.
+        self.retire(overcast)
         roll_and_echo_weather()
         self.assertEqual(self.sky(), "Storm")
 
         # A storm leads only to snow, which this region is too warm for.
         snow = WeatherTypeFactory(name="Snow", max_temperature=20)
         WeatherTransitionFactory(from_type=storm, to_type=snow, weight=5)
-        self.retire(storm)
+        self.retire(storm, clear)
         WeatherTypeFactory(name="Fog")
         roll_and_echo_weather()
         self.assertEqual(self.sky(), "Fog")
@@ -279,6 +296,7 @@ class TheWeatherWhereSheStands(JourneyCase):
         WeatherTypeExposureFactory(weather_type=storm, stat_key=StatKey.WIND, value=30)
         roll_and_echo_weather()
         self.assertEqual((self.feels(StatKey.WET), self.feels(StatKey.WIND)), (40, 30))
+        self.assertIn("wet", self.telnet(self.ysmay, "comfort").lower())
         # A roll that comes again replaces the rows it wrote and adds nothing to them.
         roll_and_echo_weather()
         self.assertEqual(self.feels(StatKey.WET), 40)
@@ -296,14 +314,7 @@ class TheWeatherWhereSheStands(JourneyCase):
         WeatherTypeFactory(name="Clear")
         roll_and_echo_weather()
         self.assertEqual((self.feels(StatKey.WET), self.feels(StatKey.WIND)), (0, 0))
-
-    def test_clearing_the_sky_takes_its_rain_with_it(self) -> None:
-        storm = WeatherTypeFactory(name="Storm")
-        WeatherTypeExposureFactory(weather_type=storm, stat_key=StatKey.WET, value=40)
-        roll_and_echo_weather()
-        clear_region_weather(self.region)
-        self.assertEqual(self.sky(), NO_WEATHER)
-        self.assertEqual(self.feels(StatKey.WET), 0)
+        self.assertNotIn("wet", self.telnet(self.ysmay, "comfort").lower())
 
     def test_an_overcast_sky_shades_her_from_the_sun(self) -> None:
         """Cloud cover is area-wide shelter (ADR-0180)."""
@@ -317,6 +328,11 @@ class TheWeatherWhereSheStands(JourneyCase):
         shaded = felt_sun_exposure(self.ysmay, self.street)
         self.assertEqual((bare.shade, shaded.shade), (0, 6))
         self.assertEqual(shaded.residual, bare.residual - 6)
+        # Like the rain, the shade fades in a day if no roll comes again.
+        for row in LocationValueModifier.objects.filter(area=self.region):
+            row.applied_at = timezone.now() - timedelta(days=1)
+            row.save()
+        self.assertEqual(felt_sun_exposure(self.ysmay, self.street).shade, 0)
         self.retire(overcast)
         WeatherTypeFactory(name="Clear")
         roll_and_echo_weather()

@@ -192,3 +192,13 @@ class PositionReachProperties(HypothesisTestCase):
         for ends in ((high, low), (low, low), (low, places[ELSEWHERE])):
             with self.assertRaises(ValidationError):
                 PositionEdge(position_a=ends[0], position_b=ends[1]).full_clean()
+        # A form with an end left blank is told so; the other end has nothing to clash with.
+        for ends in ((low, None), (None, high), (None, None)):
+            with self.assertRaises(ValidationError) as refused:
+                PositionEdge(position_a=ends[0], position_b=ends[1]).full_clean()
+            blank = {
+                name
+                for name, end in zip(("position_a", "position_b"), ends, strict=True)
+                if end is None
+            }
+            self.assertEqual(set(refused.exception.error_dict), blank)

@@ -76,6 +76,8 @@ class SettingOutOnAVoyage(JourneyCase):
         invite = VoyageInvite.objects.get()
         told = self.telnet(self.hobb, f"voyage decline {invite.pk}")
         self.assertIn("You declined the voyage invitation.", told)
+        invite.refresh_from_db()
+        self.assertEqual(invite.response, VoyageInvite.Response.DECLINED)
 
     def test_the_party_leader_ends_the_voyage(self) -> None:
         self.telnet(self.ysmay, "voyage Stonebridge")

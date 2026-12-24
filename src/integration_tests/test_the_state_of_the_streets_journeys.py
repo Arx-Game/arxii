@@ -11,7 +11,9 @@ from __future__ import annotations
 from datetime import timedelta
 
 from django.utils import timezone
+from evennia.objects.models import ObjectDB
 from evennia.utils.ansi import strip_ansi
+from evennia.utils.idmapper.models import flush_cache
 
 from evennia_extensions.factories import RoomProfileFactory
 from integration_tests.harness import JourneyCase
@@ -42,19 +44,32 @@ STREETS = {
 
 
 class RopewalkRow(JourneyCase):
-    def setUp(self) -> None:
-        super().setUp()
-        self.row = AreaFactory(name="Ropewalk Row", level=AreaLevel.NEIGHBORHOOD)
-        self.yard = self.make_room("The Ropewalk")
-        RoomProfileFactory(objectdb=self.yard, area=self.row)
-        self.ysmay, self.hobb = (
-            self.make_player(name, room=self.yard) for name in ("Ysmay", "Hobb")
-        )
-        for name, holder in (("Loft", self.ysmay), ("Forge", self.ysmay), ("Inn", self.hobb)):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        row = AreaFactory(name="Ropewalk Row", level=AreaLevel.NEIGHBORHOOD)
+        yard = cls.make_room("The Ropewalk")
+        RoomProfileFactory(objectdb=yard, area=row)
+        ysmay, hobb = (cls.make_player(name, room=yard) for name in ("Ysmay", "Hobb"))
+        for name, holder in (("Loft", ysmay), ("Forge", ysmay), ("Inn", hobb)):
             LocationOwnershipFactory(
-                area=AreaFactory(name=name, level=AreaLevel.BUILDING, parent=self.row),
+                area=AreaFactory(name=name, level=AreaLevel.BUILDING, parent=row),
                 holder_persona=holder.sheet_data.primary_persona,
             )
+        cls.row_id, cls.ysmay_id, cls.hobb_id = row.pk, ysmay.pk, hobb.pk
+        cls.build_more()
+        flush_cache()
+
+    @classmethod
+    def build_more(cls) -> None:
+        """What a subclass adds to the world before the identity map is emptied."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.row = Area.objects.get(pk=self.row_id)
+        self.ysmay, self.hobb = (
+            ObjectDB.objects.get(pk=pk) for pk in (self.ysmay_id, self.hobb_id)
+        )
 
     def purse(self, who, balance: int | None = None) -> int:
         purse = get_or_create_purse(who.sheet_data)
@@ -66,8 +81,8 @@ class RopewalkRow(JourneyCase):
 
 
 class TheStateOfTheStreets(RopewalkRow):
-    def setUp(self) -> None:
-        super().setUp()
+    @classmethod
+    def build_more(cls) -> None:
         for outcome in ("Failure", "Partial Success", "Success", "Critical Success"):
             ensure_canonical_check_outcome(outcome)
 
@@ -123,13 +138,17 @@ class TheStateOfTheStreets(RopewalkRow):
             start_cleanup_project(area=ward, owner_persona=self.ysmay.sheet_data.primary_persona)
 
     def test_crime_wears_the_streets_down_to_blight_and_no_further(self) -> None:
-        self.set_streets(1)
         city = AreaFactory(name="Arx", level=AreaLevel.BARONY, dominant_society=SocietyFactory())
         self.row.parent = city
         self.row.save()
         theft, gossip = CrimeKindFactory(), CrimeKindFactory()
         AreaLawFactory(area=city, crime_kind=theft, heat_weight=5)
         thief = self.hobb.sheet_data.primary_persona
+        # Streets nobody has tended have no good state to lose.
+        accrue_heat(persona=thief, crime_kind=theft, area=self.row)
+        self.assertFalse(AreaQuality.objects.exists())
+
+        self.set_streets(1)
         # What no law here forbids harms nothing.
         accrue_heat(persona=thief, crime_kind=gossip, area=self.row)
         self.assert_streets(1)
@@ -156,14 +175,18 @@ class TheStateOfTheStreets(RopewalkRow):
 
 
 class RaisingTheRowToAWard(RopewalkRow):
-    def setUp(self) -> None:
-        super().setUp()
+    @classmethod
+    def build_more(cls) -> None:
         AreaElevationRequirement.objects.create(
             to_level=AreaLevel.WARD, min_held_buildings=2, min_order_stat=10, cost_coppers=500
         )
         LocationOwnershipFactory(
-            area=self.row, holder_persona=self.ysmay.sheet_data.primary_persona
+            area=Area.objects.get(pk=cls.row_id),
+            holder_persona=ObjectDB.objects.get(pk=cls.ysmay_id).sheet_data.primary_persona,
         )
+
+    def setUp(self) -> None:
+        super().setUp()
         self.set_order(10)
         self.purse(self.ysmay, 10_000)
 

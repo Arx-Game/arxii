@@ -34,7 +34,7 @@ from world.journals.services import (
     create_journal_entry,
     create_journal_response,
 )
-from world.progression.models import ExperiencePointsData
+from world.progression.models import CharacterXP, ExperiencePointsData
 from world.relationships.constants import LabelAwareness, TypeValence
 from world.relationships.factories import RelationshipTypeFactory
 from world.relationships.models import RelationshipType
@@ -134,6 +134,9 @@ class JournalRewardProperties(HypothesisTestCase):
         for side, sheet in enumerate(sheets):
             points = ExperiencePointsData.objects.filter(account_id=self.account_ids[side]).first()
             self.assertEqual(points.total_earned if points else 0, earned[side])
+            # The account holds the balance and the character the record of earning it (#3748).
+            record = CharacterXP.objects.filter(character=sheet, transferable=True).first()
+            self.assertEqual(record.total_earned if record else 0, earned[side])
             tracked = dict(
                 StatTracker.objects.filter(character_sheet=sheet).values_list("stat__key", "value")
             )

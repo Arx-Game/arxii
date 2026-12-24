@@ -3,7 +3,6 @@
 from django.test import TestCase, override_settings
 
 from world.areas.cleanup_services import (
-    erode_area_quality,
     start_cleanup_project,
 )
 from world.areas.combat_erosion import erode_on_encounter_completed
@@ -29,18 +28,6 @@ def _ensure_check_outcomes():
     ]
     for name, level in names_and_levels:
         CheckOutcomeFactory(name=name, success_level=level)
-
-
-class CleanupServiceTests(TestCase):
-    """The one erosion rule no player can reach: an untended area has nothing to lose."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        cls.area = AreaFactory(name="Cleanup Neighborhood", level=AreaLevel.NEIGHBORHOOD)
-
-    def test_erode_area_quality_no_quality_row_is_noop(self):
-        erode_area_quality(self.area)
-        self.assertFalse(AreaQuality.objects.filter(area=self.area).exists())
 
 
 class CombatErosionTests(TestCase):
