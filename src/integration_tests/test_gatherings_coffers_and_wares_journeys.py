@@ -43,6 +43,12 @@ from world.currency.services import get_or_create_purse, get_or_create_treasury,
 from world.events.constants import EventStatus, InvitationResponse
 from world.events.models import Event, EventGrandeurContribution, EventInvitation
 from world.events.services import create_event
+from world.forms.factories import (
+    CharacterFormFactory,
+    CharacterFormValueFactory,
+    FormTraitFactory,
+    FormTraitOptionFactory,
+)
 from world.gm.constants import GMLevel, GMTableStatus
 from world.gm.factories import GMProfileFactory, GMTableFactory
 from world.gm.models import GMTableMembership
@@ -69,7 +75,13 @@ from world.items.market.models import (
     WareListing,
 )
 from world.items.market.services import FENCE_RATE_PCT, MATERIAL_SALE_RATE_PCT
-from world.items.models import EquippedItem, ItemInstance, ItemTemplate, QualityTier
+from world.items.models import (
+    EquippedItem,
+    ItemInstance,
+    ItemTemplate,
+    ItemTemplateAppearanceEffect,
+    QualityTier,
+)
 from world.items.org_vault_models import VaultHolding, VaultTransit
 from world.items.services.org_vault import get_or_create_org_vault
 from world.locations.factories import LocationOwnershipFactory
@@ -1140,6 +1152,46 @@ class WhatIsBoughtArrives(JourneyCase):
         result = self.web(linnet, "market_buy_stock", listing_id=self.keys["pie"])
         self.assertTrue(result.detail.success, result.detail.message)
         self.assertEqual(self.pack(linnet), ["Hot Pie", "Plain Belt"])
+
+    @tag("regression")
+    def test_a_drink_and_a_dye_from_a_stall_have_all_their_uses(self) -> None:
+        """Regression for #5757. A bought drink or dye was in no inventory and had no uses."""
+        linnet = self.thing("linnet")
+        hair = FormTraitFactory(name="hair_color", is_cosmetic=True)
+        black, red = (FormTraitOptionFactory(trait=hair, name=name) for name in ("black", "red"))
+        form = CharacterFormFactory(character=sheet_of(linnet))
+        worn = CharacterFormValueFactory(form=form, trait=hair, option=black)
+        cider = ItemTemplateFactory(
+            name="Mulled Cider",
+            is_consumable=True,
+            max_charges=3,
+            on_use_pool=effect_pool("Warmed"),
+        )
+        dye = ItemTemplateFactory(name="Madder Dye", is_consumable=True, max_charges=2)
+        ItemTemplateAppearanceEffect.objects.create(
+            item_template=dye, trait=hair, target_option=red
+        )
+
+        stall = MarketStall.objects.get(name="The Cookshop")
+        for template, uses in ((cider, 3), (dye, 2)):
+            listing = stall.stock_listings.create(template=template, price=self.PIE_PRICE)
+            told = self.telnet(linnet, f"market/buy {listing.pk}")
+            self.assertIn(f"You buy {template.name} for {self.PIE_PRICE} coppers.", told)
+            self.assertIn(template.name, self.telnet(linnet, "inventory"))
+            for left in range(uses - 1, 0, -1):
+                self.assertIn(
+                    f"You use {template.name}.", self.telnet(linnet, f"use {template.name}")
+                )
+                self.assertEqual(ItemInstance.objects.get(template=template).charges, left)
+            # The last use empties it, and nothing is left to use.
+            self.assertIn(f"You use {template.name}.", self.telnet(linnet, f"use {template.name}"))
+            self.assertEqual(self.pack(linnet), ["Plain Belt"])
+            self.assertIn(
+                f"'{template.name}' not found.", self.telnet(linnet, f"use {template.name}")
+            )
+        self.assertTrue(has_condition(linnet, ConditionTemplate.objects.get(name="Warmed")))
+        worn.refresh_from_db()
+        self.assertEqual(worn.option, red)
 
     @tag("regression")
     def test_a_coat_bought_from_its_maker_leaves_him_and_dresses_her(self) -> None:
