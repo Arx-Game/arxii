@@ -16888,7 +16888,12 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** @description Initiator-only fire. Returns {result_kind, result_id} envelope. */
+    /**
+     * @description Initiator-only fire. Returns {result_kind, result_id} envelope.
+     *
+     *     ``result_id`` is null for a rite that answers with something other than one row: the
+     *     Durance returns a receipt for each person it raised, its registration a report.
+     */
     post: operations['magic_rituals_sessions_fire_create'];
     delete?: never;
     options?: never;
@@ -53393,6 +53398,8 @@ export interface components {
        *     Imbue button could not succeed on any server.
        */
       readonly is_imbuing: boolean;
+      /** @description True for a rite that has its own button on the covenant's page (#5765). */
+      readonly begun_on_covenant_page: boolean;
     };
     /**
      * @description Write serializer for the nested check_config on a PATCH.

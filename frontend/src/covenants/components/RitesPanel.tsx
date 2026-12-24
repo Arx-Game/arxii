@@ -175,6 +175,7 @@ export function RitesPanel({ covenantId, isActiveMember, characterSheetId }: Rit
         <RitualSessionDraftDialog
           ritual={openRitual}
           characterSheetId={characterSheetId}
+          sessionReferences={[{ kind: 'COVENANT', ref_covenant_id: covenantId }]}
           open={true}
           onOpenChange={(next) => {
             if (!next) setOpenRiteId(null);

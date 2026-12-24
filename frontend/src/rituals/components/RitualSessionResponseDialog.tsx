@@ -52,6 +52,7 @@ import { Button } from '@/components/ui/button';
 import { useQuery } from '@tanstack/react-query';
 import { apiFetch } from '@/evennia_replacements/api';
 import { extractErrorMessage } from '@/lib/errors';
+import { allAnswered, splitAnswers } from '../answers';
 import { RitualForm } from './RitualForm';
 import { useAcceptRitualSession, useDeclineRitualSession } from '@/rituals/queries';
 import type { RitualSessionDetail } from '../api';
@@ -156,16 +157,6 @@ function extractSessionKwargsForDependsOn(sessionKwargs: unknown): Record<string
 }
 
 // ---------------------------------------------------------------------------
-// Module-level constants
-// ---------------------------------------------------------------------------
-
-/** Maps emits_reference kind to the correct id key for the reference object. */
-const REF_ID_KEY: Record<string, 'ref_covenant_id' | 'ref_covenant_role_id'> = {
-  COVENANT: 'ref_covenant_id',
-  COVENANT_ROLE: 'ref_covenant_role_id',
-};
-
-// ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
 
@@ -258,29 +249,13 @@ export function RitualSessionResponseDialog({
   }
 
   function handleAccept() {
-    // Split form values: fields with emits_reference become references entries;
-    // remaining non-null values go into participant_kwargs.
-    const participant_kwargs: Record<string, unknown> = {};
-    const references: Array<Record<string, unknown>> = [];
-    const fieldByName = new Map((effectiveSchema?.fields ?? []).map((f) => [f.name, f]));
-    for (const [k, v] of Object.entries(participantValues)) {
-      if (v === null || v === undefined) continue;
-      const emits = fieldByName.get(k)?.emits_reference;
-      if (emits) {
-        const idKey = REF_ID_KEY[emits];
-        if (idKey) references.push({ kind: emits, [idKey]: v });
-      } else {
-        participant_kwargs[k] = v;
-      }
-    }
-
+    const own = splitAnswers(effectiveSchema?.fields ?? [], participantValues);
     acceptMutation.mutate(
       {
         id: session.id,
         body: {
-          participant_kwargs:
-            Object.keys(participant_kwargs).length > 0 ? participant_kwargs : undefined,
-          references: references.length > 0 ? references : undefined,
+          participant_kwargs: own.kwargs,
+          references: own.references,
         },
       },
       {
@@ -295,16 +270,7 @@ export function RitualSessionResponseDialog({
   const hasSchema = effectiveSchema && effectiveSchema.fields.length > 0;
 
   // Required-field validation: all required participant_fields must have a value
-  const canAccept = !hasSchema
-    ? true
-    : effectiveSchema.fields
-        .filter((f) => f.required === true)
-        .every((f) => {
-          const v = participantValues[f.name];
-          if (v === null || v === undefined) return false;
-          if (typeof v === 'string') return v.trim().length > 0;
-          return true;
-        });
+  const canAccept = allAnswered(effectiveSchema?.fields ?? [], participantValues);
 
   const isPending = acceptMutation.isPending || declineMutation.isPending;
 

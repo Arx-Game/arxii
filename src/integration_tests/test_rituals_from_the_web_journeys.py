@@ -1,0 +1,692 @@
+"""Journeys: every seeded ritual can be begun and finished from the web (#5765).
+
+``ThePage`` fills in the form the server sends for a ritual, the way the Rituals page and its
+two dialogs do, and refuses to send what no field asked for. A journey that passes shows that
+the form alone is enough: nothing here knows a service's argument names.
+
+Names and numbers are placeholders.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+from unittest.mock import patch
+
+from django.test import override_settings, tag
+from evennia.utils.ansi import strip_ansi
+
+from integration_tests.harness import JourneyCase
+from world.checks.test_helpers import force_check_outcome
+from world.classes.factories import (
+    CharacterClassFactory,
+    CharacterClassLevelFactory,
+    PathFactory,
+)
+from world.classes.models import PathStage
+from world.combat.factories import CombatEncounterFactory
+from world.covenants.constants import BattleBinding, CovenantType
+from world.covenants.factories import (
+    CharacterCovenantRoleFactory,
+    CovenantFactory,
+    CovenantRankFactory,
+    CovenantRoleFactory,
+)
+from world.covenants.models import (
+    CharacterCovenantRole,
+    Covenant,
+    CovenantRiteInstance,
+    MentorBond,
+)
+from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
+from world.magic.constants import (
+    GainSource,
+    ParticipationRule,
+    RitualExecutionKind,
+    SoulTetherRole,
+    TargetKind,
+)
+from world.magic.factories import (
+    CharacterAuraFactory,
+    CharacterResonanceFactory,
+    CharacterThreadWeavingUnlockFactory,
+    CharacterTraditionFactory,
+    ResonanceFactory,
+    ResonanceTierFactory,
+    RitualOfTheDuranceFactory,
+    ThreadWeavingUnlockFactory,
+    TraditionFactory,
+    ensure_conversion_pairs,
+    place_in_active_scene,
+    set_aura_split,
+    wire_covenant_lifecycle_rituals,
+    wire_fall_redemption_content,
+    wire_ghost_tutor_content,
+    wire_soul_tether_content,
+    with_corruption_at_stage,
+)
+from world.magic.models import (
+    FallRedemptionRecord,
+    GhostTutelage,
+    ResonanceConversion,
+    Ritual,
+    SoulTetherRescue,
+    Thread,
+)
+from world.magic.models.sessions import RitualSession
+from world.magic.seeds_sanctum import ensure_sanctification_covenant_ritual
+from world.magic.seeds_touchstones import ATTUNEMENT_RITUAL_NAME, ensure_attunement_ritual
+from world.magic.services.resonance import grant_resonance
+from world.progression.models import (
+    CharacterPathHistory,
+    CharacterUnlock,
+    ClassLevelAdvancement,
+    ClassLevelUnlock,
+)
+from world.relationships.factories import RelationshipTypeFactory
+from world.relationships.models import CharacterRelationship
+from world.scenes.constants import RoundStatus
+from world.scenes.factories import SceneFactory
+from world.seeds.character_creation import ensure_durance_registration_ritual
+from world.societies.factories import OrganizationFactory
+from world.societies.membership_services import (
+    active_membership_for_persona,
+    ensure_default_rank_ladder,
+    join_organization,
+)
+from world.traits.factories import CheckOutcomeFactory
+
+RITUALS_URL = "/api/magic/rituals/"
+PERFORM_URL = "/api/magic/rituals/perform/"
+SESSIONS_URL = "/api/magic/rituals/sessions/"
+NOT_ALONE = "This ritual takes more than one person."
+NO_CHOICE = "A required choice was not provided."
+#: The field types the web client can draw (``frontend/src/rituals/components/fields/index.ts``).
+DRAWN_TYPES = {
+    "text",
+    "textarea",
+    "int",
+    "select",
+    "scene_picker",
+    "resonance_picker",
+    "covenant_picker",
+    "covenant_role_picker",
+    "soul_tether_role_picker",
+}
+REFERENCE_KEYS = {
+    "COVENANT": "ref_covenant_id",
+    "COVENANT_ROLE": "ref_covenant_role_id",
+    "ORGANIZATION": "ref_organization_id",
+}
+
+
+class ThePage:
+    """The Rituals page of one player: reads each form from the server and sends its answers."""
+
+    def __init__(self, case: JourneyCase, character: Any) -> None:
+        self.case = case
+        self.sheet = character.sheet_data
+        self.client = case.api(case.account_of(character))
+        self.client.credentials(HTTP_X_CHARACTER_ID=str(self.sheet.pk))
+
+    def ritual(self, name: str) -> dict[str, Any]:
+        response = self.client.get(RITUALS_URL, {"page_size": 100})
+        self.case.assertEqual(response.status_code, 200, response.content)
+        return next(row for row in response.json()["results"] if row["name"] == name)
+
+    def _answered(
+        self, fields: list[dict[str, Any]], answers: dict[str, Any]
+    ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        """The answers as the dialog sends them: plain values, and typed references."""
+        left = dict(answers)
+        plain: dict[str, Any] = {}
+        references: list[dict[str, Any]] = []
+        sent: dict[str, Any] = {}
+        for field in fields:
+            self.case.assertIn(field["type"], DRAWN_TYPES, field)
+            self.case.assertTrue(field.get("label"), field)
+            shown_if = field.get("show_if") or {}
+            if any(sent.get(key) != value for key, value in shown_if.items()):
+                continue
+            value = left.pop(field["name"], None)
+            if value is None:
+                self.case.assertFalse(field.get("required"), f"nothing answers {field}")
+                continue
+            if field["type"] == "select":
+                offered = {choice["label"]: choice["value"] for choice in field["choices"]}
+                value = offered[value]
+            sent[field["name"]] = value
+            if field.get("emits_reference"):
+                kind = field["emits_reference"]
+                references.append({"kind": kind, REFERENCE_KEYS[kind]: value})
+            else:
+                plain[field["name"]] = value
+        self.case.assertEqual(left, {}, "the form asks for none of these")
+        return plain, references
+
+    def begin(
+        self,
+        name: str,
+        *invited: Any,
+        answers: dict[str, Any] | None = None,
+        mine: dict[str, Any] | None = None,
+        covenant: Covenant | None = None,
+    ) -> int:
+        """Open the invitation dialog, fill it in and send it; returns the session's number.
+
+        ``answers`` are the ritual's own fields and ``mine`` are the choices every participant
+        makes. ``covenant`` is given when the dialog was opened from that covenant's page.
+        """
+        ritual = self.ritual(name)
+        self.case.assertNotEqual(ritual["participation_rule"], ParticipationRule.SINGLE_ACTOR)
+        form = ritual["input_schema"] or {"fields": []}
+        given = []
+        fields = form["fields"]
+        if covenant is not None:
+            given = [{"kind": "COVENANT", "ref_covenant_id": covenant.pk}]
+            fields = [f for f in fields if f.get("emits_reference") != "COVENANT"]
+        plain, references = self._answered(fields, answers or {})
+        own_fields = [
+            field
+            for field in form.get("participant_fields", [])
+            if field.get("applies_to") != "candidate_only"
+        ]
+        own, own_references = self._answered(own_fields, mine or {})
+        response = self.client.post(
+            SESSIONS_URL,
+            {
+                "ritual_id": ritual["id"],
+                "invitee_persona_ids": [each.sheet_data.primary_persona.pk for each in invited],
+                "session_kwargs": plain,
+                "session_references": given + references,
+                "initiator_participant_kwargs": own,
+                "initiator_references": own_references,
+            },
+            format="json",
+        )
+        self.case.assertEqual(response.status_code, 201, response.content)
+        return response.json()["id"]
+
+    def accept(self, session_id: int, mine: dict[str, Any] | None = None) -> None:
+        fields = self.client.get(f"{SESSIONS_URL}{session_id}/").json()["participant_fields"]
+        own, references = self._answered(fields, mine or {})
+        response = self.client.post(
+            f"{SESSIONS_URL}{session_id}/accept/",
+            {"participant_kwargs": own, "references": references},
+            format="json",
+        )
+        self.case.assertEqual(response.status_code, 200, response.content)
+
+    def fire(self, session_id: int) -> Any:
+        return self.client.post(f"{SESSIONS_URL}{session_id}/fire/", {}, format="json")
+
+    def finish(self, session_id: int) -> None:
+        response = self.fire(session_id)
+        self.case.assertEqual(response.status_code, 200, response.content)
+        self.case.assertFalse(RitualSession.objects.filter(pk=session_id).exists())
+
+    def perform(self, name: str, answers: dict[str, Any] | None = None) -> Any:
+        """Open the dialog for one person, fill it in and send it."""
+        ritual = self.ritual(name)
+        self.case.assertEqual(ritual["participation_rule"], ParticipationRule.SINGLE_ACTOR)
+        form = ritual["input_schema"] or {"fields": []}
+        plain, references = self._answered(form["fields"], answers or {})
+        self.case.assertEqual(references, [])
+        return self.send_perform(ritual["id"], plain)
+
+    def send_perform(self, ritual_id: int, kwargs: dict[str, Any] | None = None) -> Any:
+        return self.client.post(
+            f"{PERFORM_URL}?character_sheet={self.sheet.pk}",
+            {"ritual_id": ritual_id, "kwargs": kwargs or {}},
+            format="json",
+        )
+
+
+@override_settings(SEED_SAMPLE_CONTENT=True)
+class _SeededRituals(JourneyCase):
+    """Ysmay, Corvin and Wren stand in one room, in a game with every ritual seeded."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        wire_soul_tether_content()
+        wire_covenant_lifecycle_rituals()
+        wire_fall_redemption_content()
+        wire_ghost_tutor_content()
+        ensure_attunement_ritual()
+        ensure_durance_registration_ritual()
+        ensure_sanctification_covenant_ritual()
+        RitualOfTheDuranceFactory()
+        self.room = self.make_room("The Lantern")
+        self.ysmay, self.corvin, self.wren = (
+            self.make_player(name, room=self.room) for name in ("Ysmay", "Corvin", "Wren")
+        )
+        for character in (self.ysmay, self.corvin, self.wren):
+            # A character with no aura is shown the hedge rites only.
+            set_aura_split(
+                CharacterAuraFactory(character=character.sheet_data),
+                celestial="10",
+                primal="80",
+                abyssal="10",
+            )
+        self.ysmay_page, self.corvin_page = ThePage(self, self.ysmay), ThePage(self, self.corvin)
+        self.class_ = CharacterClassFactory()
+
+    def _level(self, character: Any, level: int) -> None:
+        CharacterClassLevelFactory(
+            character=character.sheet_data,
+            character_class=self.class_,
+            level=level,
+            is_primary=True,
+        )
+
+
+@tag("regression")
+class AGroupRitualIsNotPerformedAlone(_SeededRituals):
+    """Regression for #5765."""
+
+    def test_it_is_refused_in_words_on_the_web_and_at_the_command_line(self) -> None:
+        group = Ritual.objects.exclude(participation_rule=ParticipationRule.SINGLE_ACTOR)
+        self.assertGreaterEqual(group.count(), 10)
+        self.assertEqual(
+            set(group.values_list("participation_rule", flat=True)),
+            set(ParticipationRule.values) - {ParticipationRule.SINGLE_ACTOR},
+        )
+        for ritual in group:
+            with self.subTest(ritual=ritual.name):
+                response = self.ysmay_page.send_perform(ritual.pk)
+                self.assertEqual(response.status_code, 400, response.content)
+                self.assertEqual(response.json(), {"detail": NOT_ALONE})
+                told = strip_ansi(self.telnet(self.ysmay, f"ritual {ritual.name}"))
+                self.assertEqual(told, NOT_ALONE)
+
+    def test_a_ritual_for_one_person_without_its_choice_is_refused_in_words(self) -> None:
+        for name in (
+            "Ritual of Falling",
+            "Summon Ghostly Tutor",
+            ATTUNEMENT_RITUAL_NAME,
+            "soul_tether_rescue",
+        ):
+            with self.subTest(ritual=name):
+                ritual = Ritual.objects.get(name=name)
+                response = self.ysmay_page.send_perform(ritual.pk)
+                self.assertEqual(response.status_code, 400, response.content)
+                told = strip_ansi(self.telnet(self.ysmay, f"ritual {name}"))
+                self.assertEqual(told, NO_CHOICE)
+
+
+@tag("regression")
+class EverySeededFormCanBeDrawn(_SeededRituals):
+    """Regression for #5765."""
+
+    def test_every_field_has_a_type_a_label_and_its_choices(self) -> None:
+        shown = Ritual.objects.filter(client_hosted=False).exclude(
+            execution_kind=RitualExecutionKind.SCENE_ACTION
+        )
+        self.assertGreaterEqual(shown.count(), 12)
+        for name in shown.values_list("name", flat=True):
+            form = self.ysmay_page.ritual(name)["input_schema"] or {"fields": []}
+            for field in [*form["fields"], *form.get("participant_fields", [])]:
+                with self.subTest(ritual=name, field=field["name"]):
+                    self.assertIn(field["type"], DRAWN_TYPES)
+                    self.assertTrue(field["label"])
+                    if field["type"] == "select":
+                        self.assertIsInstance(field["choices"], list)
+
+    def test_only_the_rites_with_a_button_on_the_covenants_page_point_there(self) -> None:
+        pointed = {
+            row["name"]
+            for row in self.ysmay_page.client.get(RITUALS_URL, {"page_size": 100}).json()["results"]
+            if row.get("begun_on_covenant_page")
+        }
+        self.assertEqual(pointed, {"Covenant Induction", "Call the Banners", "Renew the Oath"})
+
+
+@tag("regression")
+class SwearingACovenant(_SeededRituals):
+    """Regression for #5765."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.shield, self.blade = (
+            CovenantRoleFactory(name=name, covenant_type=CovenantType.DURANCE)
+            for name in ("Shield", "Blade")
+        )
+        self._level(self.ysmay, 4)
+        self._level(self.corvin, 4)
+        self._level(self.wren, 1)
+
+    def _roles(self, covenant: Covenant) -> dict[int, str]:
+        rows = CharacterCovenantRole.objects.filter(covenant=covenant, left_at__isnull=True)
+        return {row.character_sheet_id: row.covenant_role.name for row in rows}
+
+    def _covenant(self, **fields: Any) -> Covenant:
+        """A covenant Ysmay leads and Corvin belongs to."""
+        covenant = CovenantFactory(level=4, **fields)
+        role = CovenantRoleFactory(covenant_type=covenant.covenant_type)
+        leader = CovenantRankFactory(covenant=covenant, tier=1, can_invite=True)
+        member = CovenantRankFactory(covenant=covenant, tier=2)
+        for character, rank in ((self.ysmay, leader), (self.corvin, member)):
+            CharacterCovenantRoleFactory(
+                character_sheet=character.sheet_data,
+                covenant=covenant,
+                covenant_role=role,
+                rank=rank,
+            )
+        return covenant
+
+    def test_a_covenant_is_founded_with_the_roles_both_founders_chose(self) -> None:
+        session = self.ysmay_page.begin(
+            "Covenant Formation",
+            self.corvin,
+            answers={
+                "name": "The Lantern Oath",
+                "covenant_type": CovenantType.DURANCE.label,
+                "sworn_objective": "Keep the light.",
+            },
+            mine={"chosen_covenant_role": self.shield.pk},
+        )
+        self.corvin_page.accept(session, {"chosen_covenant_role": self.blade.pk})
+        self.ysmay_page.finish(session)
+
+        covenant = Covenant.objects.get(name="The Lantern Oath")
+        self.assertEqual(covenant.covenant_type, CovenantType.DURANCE)
+        self.assertEqual(
+            self._roles(covenant),
+            {self.ysmay.sheet_data.pk: "Shield", self.corvin.sheet_data.pk: "Blade"},
+        )
+
+    def test_a_battle_covenant_is_founded_with_its_binding(self) -> None:
+        banner = CovenantRoleFactory(name="Banner", covenant_type=CovenantType.BATTLE)
+        form = self.ysmay_page.ritual("Covenant Formation")["input_schema"]
+        binding = next(f for f in form["fields"] if f["name"] == "battle_binding")
+        self.assertTrue(binding["required"])
+        session = self.ysmay_page.begin(
+            "Covenant Formation",
+            self.corvin,
+            answers={
+                "name": "The Iron Muster",
+                "covenant_type": CovenantType.BATTLE.label,
+                "battle_binding": BattleBinding.STANDING.label,
+                "sworn_objective": "Hold the pass.",
+            },
+            mine={"chosen_covenant_role": banner.pk},
+        )
+        self.corvin_page.accept(session, {"chosen_covenant_role": banner.pk})
+        self.ysmay_page.finish(session)
+        covenant = Covenant.objects.get(name="The Iron Muster")
+        self.assertEqual(covenant.battle_binding, BattleBinding.STANDING)
+
+    def test_a_member_is_inducted_from_the_covenants_page(self) -> None:
+        covenant = self._covenant(covenant_type=CovenantType.DURANCE)
+        self._level(self.make_player("Odalys", room=self.room), 4)
+        candidate = self.ysmay.search("Odalys")
+        session = self.ysmay_page.begin("Covenant Induction", candidate, covenant=covenant)
+        ThePage(self, candidate).accept(session, {"chosen_covenant_role": self.blade.pk})
+        self.ysmay_page.finish(session)
+        self.assertEqual(self._roles(covenant)[candidate.sheet_data.pk], "Blade")
+
+    def test_the_banners_are_called_from_the_covenants_page(self) -> None:
+        covenant = self._covenant(
+            covenant_type=CovenantType.BATTLE,
+            battle_binding=BattleBinding.STANDING,
+            is_dormant=True,
+        )
+        session = self.ysmay_page.begin(
+            "Call the Banners",
+            self.corvin,
+            answers={"declaration": "To war."},
+            covenant=covenant,
+        )
+        self.corvin_page.accept(session)
+        self.ysmay_page.finish(session)
+        covenant.refresh_from_db()
+        self.assertFalse(covenant.is_dormant)
+
+    def test_the_oath_is_renewed_in_a_fight_from_the_covenants_page(self) -> None:
+        covenant = self._covenant(covenant_type=CovenantType.DURANCE)
+        session = self.ysmay_page.begin("Renew the Oath", self.corvin, covenant=covenant)
+        self.corvin_page.accept(session)
+        # Outside a fight the rite answers in words, on the web and at the command line.
+        refused = self.ysmay_page.fire(session)
+        self.assertEqual(refused.status_code, 400, refused.content)
+        told = strip_ansi(self.telnet(self.ysmay, f"ritual fire {session}"))
+        self.assertEqual(told, refused.json()["detail"])
+
+        scene = SceneFactory(room=self.room, is_active=True)
+        CombatEncounterFactory(room=self.room, scene=scene, status=RoundStatus.DECLARING)
+        self.ysmay_page.finish(session)
+        self.assertEqual(CovenantRiteInstance.objects.get().covenant, covenant)
+
+    def test_a_mentors_vow_is_sworn_with_the_one_who_begins_it_as_the_mentor(self) -> None:
+        covenant = self._covenant(covenant_type=CovenantType.DURANCE)
+        session = self.ysmay_page.begin(
+            "Mentor's Vow", self.wren, answers={"target_covenant": covenant.pk}
+        )
+        ThePage(self, self.wren).accept(session)
+        self.ysmay_page.finish(session)
+        bond = MentorBond.objects.get()
+        self.assertEqual(
+            (bond.covenant, bond.mentor_sheet, bond.sidekick_sheet),
+            (covenant, self.ysmay.sheet_data, self.wren.sheet_data),
+        )
+
+    def test_a_ritual_for_two_does_not_take_three(self) -> None:
+        covenant = self._covenant(covenant_type=CovenantType.DURANCE)
+        ritual = Ritual.objects.get(name="Mentor's Vow")
+        response = self.ysmay_page.client.post(
+            SESSIONS_URL,
+            {
+                "ritual_id": ritual.pk,
+                "invitee_persona_ids": [
+                    each.sheet_data.primary_persona.pk for each in (self.corvin, self.wren)
+                ],
+                "session_references": [{"kind": "COVENANT", "ref_covenant_id": covenant.pk}],
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(
+            response.json()["detail"],
+            "The number of participants does not satisfy this ritual's requirements.",
+        )
+        self.assertFalse(RitualSession.objects.exists())
+
+
+@tag("regression")
+class JoiningAndRising(_SeededRituals):
+    """Regression for #5765."""
+
+    def test_a_guild_inducts_a_member(self) -> None:
+        guild = OrganizationFactory(name="The Lamplighters")
+        ladder = ensure_default_rank_ladder(guild)
+        join_organization(guild, self.ysmay.sheet_data.primary_persona, rank=ladder[0])
+        # One she belongs to and may not lead is not offered.
+        other = OrganizationFactory(name="The Ferrymen")
+        join_organization(
+            other,
+            self.ysmay.sheet_data.primary_persona,
+            rank=ensure_default_rank_ladder(other)[-1],
+        )
+        form = self.ysmay_page.ritual("Organization Induction")["input_schema"]
+        self.assertEqual(
+            [choice["label"] for choice in form["fields"][0]["choices"]], ["The Lamplighters"]
+        )
+        session = self.ysmay_page.begin(
+            "Organization Induction", self.corvin, answers={"organization": "The Lamplighters"}
+        )
+        self.corvin_page.accept(session)
+        self.ysmay_page.finish(session)
+        self.assertIsNotNone(
+            active_membership_for_persona(guild, self.corvin.sheet_data.primary_persona)
+        )
+
+    def test_a_guild_member_without_the_rank_is_refused_in_words(self) -> None:
+        guild = OrganizationFactory(name="The Lamplighters")
+        ensure_default_rank_ladder(guild)
+        join_organization(guild, self.corvin.sheet_data.primary_persona)
+        ritual = Ritual.objects.get(name="Organization Induction")
+        response = self.corvin_page.client.post(
+            SESSIONS_URL,
+            {
+                "ritual_id": ritual.pk,
+                "invitee_persona_ids": [self.wren.sheet_data.primary_persona.pk],
+                "session_references": [{"kind": "ORGANIZATION", "ref_organization_id": guild.pk}],
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400, response.content)
+        told = strip_ansi(
+            self.telnet(
+                self.corvin,
+                "ritual draft Organization Induction invite=Wren organization=The Lamplighters",
+            )
+        )
+        self.assertEqual(told, response.json()["detail"])
+
+    def test_the_durance_raises_the_one_who_was_invited(self) -> None:
+        path = PathFactory(stage=PathStage.PROSPECT)
+        for character, level in ((self.ysmay, 10), (self.corvin, 1)):
+            self._level(character, level)
+            CharacterPathHistory.objects.create(character=character.sheet_data, path=path)
+        session = self.ysmay_page.begin("Ritual of the Durance", self.corvin)
+        self.corvin_page.accept(session)
+        SceneFactory(room=self.room, is_active=True)
+        refused = self.ysmay_page.fire(session)
+        self.assertEqual(refused.status_code, 400, refused.content)
+        ClassLevelUnlock.objects.create(character_class=self.class_, target_level=2)
+        CharacterUnlock.objects.create(
+            character=self.corvin.sheet_data, character_class=self.class_, target_level=2
+        )
+        with patch(
+            "world.progression.services.spends.check_requirements_for_unlock",
+            return_value=(True, []),
+        ):
+            self.ysmay_page.finish(session)
+        self.assertEqual(
+            ClassLevelAdvancement.objects.get().character_sheet, self.corvin.sheet_data
+        )
+
+    def test_the_registration_enters_the_one_who_was_invited(self) -> None:
+        OrganizationFactory(name="Shroudwatch Academy")
+        SceneFactory(room=self.room, is_active=True)
+        session = self.ysmay_page.begin("Ritual of the Durance: Registration", self.corvin)
+        self.corvin_page.accept(session)
+        self.ysmay_page.finish(session)
+        sheet = self.corvin.sheet_data
+        sheet.refresh_from_db()
+        self.assertIsNotNone(sheet.durance_entered_at)
+
+
+@tag("regression")
+class BindingASoulTether(_SeededRituals):
+    """Regression for #5765. Ysmay is Abyssal and holds two resonances."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        _celestial, primal, abyssal = ensure_conversion_pairs()
+        self.ruin = ResonanceFactory(name="Ruin", affinity=abyssal)
+        self.dusk = ResonanceFactory(name="Dusk", affinity=abyssal)
+        self.moss = ResonanceFactory(name="Moss", affinity=primal)
+        set_aura_split(self.ysmay.sheet_data.aura, celestial="10", primal="10", abyssal="80")
+        for resonance in (self.ruin, self.dusk):
+            CharacterResonanceFactory(character_sheet=self.ysmay.sheet_data, resonance=resonance)
+        CharacterThreadWeavingUnlockFactory(
+            character=self.ysmay.sheet_data,
+            unlock=ThreadWeavingUnlockFactory(
+                target_kind=TargetKind.RELATIONSHIP_TRACK,
+                unlock_type=RelationshipTypeFactory(),
+                unlock_trait=None,
+            ),
+        )
+
+    def _bind(self) -> None:
+        # The picker lists her resonances and sends the number of the one she picks.
+        rows = self.ysmay_page.client.get(
+            "/api/magic/character-resonances/", {"character_sheet": self.ysmay.sheet_data.pk}
+        ).json()
+        picked = next(row for row in rows if row["resonance_name"] == "Dusk")
+        self.assertNotEqual(picked["id"], picked["resonance"])
+        session = self.ysmay_page.begin(
+            "accept_soul_tether",
+            self.corvin,
+            answers={"resonance_id": picked["resonance"]},
+            mine={"soul_tether_role": SoulTetherRole.SINNER},
+        )
+        self.corvin_page.accept(session, {"soul_tether_role": SoulTetherRole.SINEATER})
+        self.ysmay_page.finish(session)
+
+    def test_the_tether_holds_the_resonance_that_was_picked(self) -> None:
+        self._bind()
+        bond = CharacterRelationship.objects.get(
+            source=self.ysmay.sheet_data, target=self.corvin.sheet_data
+        )
+        self.assertTrue(bond.is_soul_tether)
+        self.assertEqual(bond.soul_tether_role, SoulTetherRole.SINNER)
+        thread = Thread.objects.get(
+            owner=self.ysmay.sheet_data, target_kind=TargetKind.RELATIONSHIP_CAPSTONE
+        )
+        self.assertEqual(thread.resonance, self.dusk)
+
+    def test_the_sineater_pulls_the_sinner_back(self) -> None:
+        self._bind()
+        CharacterResonanceFactory(
+            character_sheet=self.corvin.sheet_data, resonance=self.dusk, balance=1000
+        )
+        place_in_active_scene(self.ysmay.sheet_data, self.corvin.sheet_data)
+        refused = self.corvin_page.perform("soul_tether_rescue", {"sinner_sheet_id": "Ysmay"})
+        self.assertEqual(refused.status_code, 400, refused.content)
+        with_corruption_at_stage(self.ysmay.sheet_data, self.dusk, stage=3)
+        with force_check_outcome(CheckOutcomeFactory(name="Success", success_level=1)):
+            response = self.corvin_page.perform("soul_tether_rescue", {"sinner_sheet_id": "Ysmay"})
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(SoulTetherRescue.objects.get().sinner_sheet, self.ysmay.sheet_data)
+
+
+@tag("regression")
+class RitualsForOnePerson(_SeededRituals):
+    """Regression for #5765."""
+
+    def test_she_falls_to_the_affinity_she_picks(self) -> None:
+        celestial, primal, _abyssal = ensure_conversion_pairs()
+        bright = ResonanceFactory(name="Bright", affinity=celestial)
+        moss = ResonanceFactory(name="Moss", affinity=primal)
+        ResonanceConversion.objects.create(
+            source_resonance=bright, target_affinity=primal, target_resonance=moss
+        )
+        set_aura_split(self.ysmay.sheet_data.aura, celestial="56", primal="44", abyssal="0")
+        grant_resonance(self.ysmay.sheet_data, bright, 100, source=GainSource.STAFF_GRANT)
+        grant_resonance(self.ysmay.sheet_data, moss, 80, source=GainSource.STAFF_GRANT)
+        response = self.ysmay_page.perform("Ritual of Falling", {"target_affinity": primal.name})
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(FallRedemptionRecord.objects.get().to_affinity, primal)
+
+    def test_she_summons_the_tutor_of_her_own_tradition(self) -> None:
+        tradition = TraditionFactory(name="The Ashen Court")
+        TraditionFactory(name="The Dawn Vigil")
+        CharacterTraditionFactory(character=self.ysmay.sheet_data, tradition=tradition)
+        form = self.ysmay_page.ritual("Summon Ghostly Tutor")["input_schema"]
+        self.assertEqual(
+            [choice["label"] for choice in form["fields"][0]["choices"]], ["The Ashen Court"]
+        )
+        response = self.ysmay_page.perform(
+            "Summon Ghostly Tutor", {"tradition_id": "The Ashen Court"}
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(GhostTutelage.objects.get().tradition, tradition)
+
+    def test_she_attunes_an_item_she_holds(self) -> None:
+        moss = ResonanceFactory(name="Moss")
+        CharacterResonanceFactory(character_sheet=self.ysmay.sheet_data, resonance=moss)
+        template = ItemTemplateFactory(
+            name="A river stone", tied_resonance=moss, resonance_tier=ResonanceTierFactory()
+        )
+        hers = ItemInstanceFactory(template=template, holder_character_sheet=self.ysmay.sheet_data)
+        his = ItemInstanceFactory(template=template, holder_character_sheet=self.corvin.sheet_data)
+        ritual = Ritual.objects.get(name=ATTUNEMENT_RITUAL_NAME)
+        refused = self.ysmay_page.send_perform(ritual.pk, {"item_instance_id": his.pk})
+        self.assertEqual(refused.status_code, 400, refused.content)
+        response = self.ysmay_page.perform(
+            ATTUNEMENT_RITUAL_NAME, {"item_instance_id": hers.display_name}
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        hers.refresh_from_db()
+        self.assertEqual(hers.attuned_to_character_sheet, self.ysmay.sheet_data)

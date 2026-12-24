@@ -277,6 +277,7 @@ _KWARG_TARGET_RESONANCE = "target_resonance"
 _KWARG_FROM_RESONANCE = "from_resonance"
 _KWARG_AMOUNT = "amount"
 _KWARG_THREAD_ID = "thread_id"
+_KWARG_TRADITION_ID = "tradition_id"
 
 # =============================================================================
 # Lookup Table ViewSets (Read-Only)
@@ -1585,11 +1586,11 @@ class RitualViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         return RitualSerializer
 
     def get_serializer_context(self) -> dict:
-        """Add the ritual ids the character the requester acts as knows, once for the page."""
+        """Add the character the requester acts as and the ritual ids they know, once a page."""
         context = super().get_serializer_context()
-        context["known_ritual_ids"] = known_ritual_ids_for_persona(
-            self.request.user, self.acting_persona
-        )
+        persona = self.acting_persona
+        context["known_ritual_ids"] = known_ritual_ids_for_persona(self.request.user, persona)
+        context["acting_sheet"] = None if persona is None else persona.character_sheet
         return context
 
     def get_queryset(self):
@@ -1661,18 +1662,21 @@ def _resolve_retune_kwargs(kwargs: dict) -> Response | None:
     return None
 
 
-def _model_ref_dict(pairs: list[tuple[str, object]]) -> dict:
-    """``asdict`` dict factory that sends a model instance as its ``{id, name}`` reference.
+def _model_ref(value: object) -> object:
+    """A model instance as its ``{id, name}`` reference; anything else unchanged.
 
-    A service result may carry the rows it acted on (the Ritual of Falling returns its
-    from/to ``Affinity``); the JSON encoder cannot serialize a model.
+    A service result may be, or carry, the rows it acted on (the Rite of Attunement returns the
+    item, the Ritual of Falling its from/to ``Affinity``); the JSON encoder cannot serialize a
+    model.
     """
     from django.db.models import Model  # noqa: PLC0415
 
-    return {
-        key: ({"id": value.pk, "name": str(value)} if isinstance(value, Model) else value)
-        for key, value in pairs
-    }
+    return {"id": value.pk, "name": str(value)} if isinstance(value, Model) else value
+
+
+def _model_ref_dict(pairs: list[tuple[str, object]]) -> dict:
+    """``asdict`` dict factory that sends each model instance as its reference."""
+    return {key: _model_ref(value) for key, value in pairs}
 
 
 class RitualPerformView(APIView):
@@ -1743,7 +1747,7 @@ class RitualPerformView(APIView):
         """
         from world.magic.models import Tradition  # noqa: PLC0415
 
-        tradition_id = kwargs.pop("tradition_id", None)
+        tradition_id = kwargs.pop(_KWARG_TRADITION_ID, None)
         if not isinstance(tradition_id, int):
             return Response(
                 {"detail": "Summoning a ghost tutor requires a tradition."},
@@ -1806,11 +1810,34 @@ class RitualPerformView(APIView):
         error = self._resolve_target_resonance_kwargs(kwargs)
         if error is not None:
             return error
-        if is_ghost_tutor_ritual(
-            name=ritual.name, service_function_path=ritual.service_function_path
+        if (
+            is_ghost_tutor_ritual(
+                name=ritual.name, service_function_path=ritual.service_function_path
+            )
+            and _KWARG_TRADITION_ID in kwargs
         ):
-            return self._resolve_ghost_tutor_kwargs(sheet, kwargs)
-        return self._resolve_target_affinity_kwargs(kwargs)
+            error = self._resolve_ghost_tutor_kwargs(sheet, kwargs)
+        else:
+            error = self._resolve_target_affinity_kwargs(kwargs)
+        if error is None:
+            self._resolve_chosen_row(sheet, ritual, kwargs)
+        return error
+
+    @staticmethod
+    def _resolve_chosen_row(sheet: CharacterSheet, ritual: Ritual, kwargs: dict) -> None:
+        """Turn the picked row's id into the row, in place, for a ritual whose form offers one.
+
+        Only a row the form offers this character is taken. One that is missing or not offered
+        is left out, and the action refuses the ritual in words (#5765).
+        """
+        from world.magic.services.ritual_form import chosen_row, ritual_choice  # noqa: PLC0415
+
+        choice = ritual_choice(ritual)
+        if choice is None or choice.kwarg in kwargs:
+            return
+        row = chosen_row(choice, sheet, kwargs.pop(choice.field, None))
+        if row is not None:
+            kwargs[choice.kwarg] = row
 
     @staticmethod
     def _resolve_owned_thread_kwargs(sheet: CharacterSheet, kwargs: dict) -> Response | None:
@@ -1956,7 +1983,7 @@ class RitualPerformView(APIView):
             payload["result"] = (
                 asdict(result, dict_factory=_model_ref_dict)
                 if dataclasses.is_dataclass(result)
-                else result
+                else _model_ref(result)
             )
         return Response(payload, status=status.HTTP_200_OK)
 
@@ -3401,19 +3428,13 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         Response: RitualSessionDetailSerializer (201) — includes the new
         session's id so the frontend can navigate to its detail page.
         """
-        from world.magic.exceptions import (  # noqa: PLC0415
-            RitualSessionError,
-        )
+        from world.magic.services.sessions import SESSION_REFUSALS  # noqa: PLC0415
 
         serializer = RitualSessionDraftSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
-        from world.covenants.exceptions import CovenantError  # noqa: PLC0415
-
         try:
             self.perform_create(serializer)
-        except RitualSessionError as exc:
-            return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
-        except CovenantError as exc:
+        except SESSION_REFUSALS as exc:
             return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
         out = RitualSessionDetailSerializer(
             serializer.instance, context={"request": request, "view": self}
@@ -3595,22 +3616,24 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
 
     @action(detail=True, methods=["post"])
     def fire(self, request: Request, pk: int | None = None) -> Response:
-        """Initiator-only fire. Returns {result_kind, result_id} envelope."""
-        from world.covenants.exceptions import CovenantError  # noqa: PLC0415
+        """Initiator-only fire. Returns {result_kind, result_id} envelope.
+
+        ``result_id`` is null for a rite that answers with something other than one row: the
+        Durance returns a receipt for each person it raised, its registration a report.
+        """
+        from django.db.models import Model  # noqa: PLC0415
+
         from world.magic.constants import ParticipationRule  # noqa: PLC0415
-        from world.magic.exceptions import (  # noqa: PLC0415
-            RitualSessionError,
-            SoulTetherError,
+        from world.magic.services.sessions import (  # noqa: PLC0415
+            SESSION_REFUSALS,
+            fire_session,
         )
-        from world.magic.services.sessions import fire_session  # noqa: PLC0415
 
         session = self.get_object()
         rule = session.ritual.participation_rule
         try:
             result = fire_session(session=session)
-        except (RitualSessionError, SoulTetherError) as exc:
-            return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
-        except CovenantError as exc:
+        except SESSION_REFUSALS as exc:
             return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
         if rule == ParticipationRule.FORMATION:
             result_kind = "covenant"
@@ -3621,7 +3644,7 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             result_kind = "capstone"
         else:
             result_kind = "unknown"
-        result_id = result.pk if result is not None else None
+        result_id = result.pk if isinstance(result, Model) else None
         return Response(
             {"result_kind": result_kind, "result_id": result_id},
             status=status.HTTP_200_OK,

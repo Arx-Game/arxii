@@ -84,6 +84,7 @@ const knownRitual: RitualWithSchema = {
   description: 'Binds a soul to this plane.',
   narrative_prose: 'The sineater reaches across the veil.',
   execution_kind: 'SERVICE',
+  participation_rule: 'SINGLE_ACTOR',
   input_schema: null,
   client_hosted: false,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -95,6 +96,7 @@ const authoredRitual: RitualWithSchema = {
   description: 'A personal recovery rite.',
   narrative_prose: 'Breath in, breath out.',
   execution_kind: 'SCENE_ACTION',
+  participation_rule: 'SINGLE_ACTOR',
   input_schema: null,
   client_hosted: false,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -106,6 +108,7 @@ const knownRitual2: RitualWithSchema = {
   description: 'A dangerous ritual.',
   narrative_prose: null,
   execution_kind: 'FLOW',
+  participation_rule: 'SINGLE_ACTOR',
   input_schema: null,
   client_hosted: false,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -117,6 +120,7 @@ const clientHostedRitual: RitualWithSchema = {
   description: 'Hosted by Thread Detail page.',
   narrative_prose: 'Weave threads into resonance.',
   execution_kind: 'FLOW',
+  participation_rule: 'SINGLE_ACTOR',
   input_schema: null,
   client_hosted: true,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

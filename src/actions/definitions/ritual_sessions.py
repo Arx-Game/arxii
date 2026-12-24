@@ -112,8 +112,10 @@ class DraftRitualSessionAction(_SessionAction):
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
     ) -> ActionResult:
         from commands.ritual_adapters import get_adapter  # noqa: PLC0415
-        from world.magic.exceptions import RitualSessionError  # noqa: PLC0415
-        from world.magic.services.sessions import draft_session  # noqa: PLC0415
+        from world.magic.services.sessions import (  # noqa: PLC0415
+            SESSION_REFUSALS,
+            draft_session,
+        )
         from world.scenes.name_search import worn_persona  # noqa: PLC0415
 
         ritual = kwargs["ritual"]
@@ -137,7 +139,7 @@ class DraftRitualSessionAction(_SessionAction):
             )
         except CommandError as err:
             return ActionResult(success=False, message=str(err))
-        except RitualSessionError as exc:
+        except SESSION_REFUSALS as exc:
             return ActionResult(success=False, message=exc.user_message)
         invite_list = ", ".join(
             each.character.get_display_name(actor)
@@ -284,12 +286,11 @@ class FireRitualSessionAction(_SessionAction):
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
     ) -> ActionResult:
-        from world.magic.exceptions import (  # noqa: PLC0415
-            RitualSessionError,
-            SoulTetherError,
-            ThresholdNotMetError,
+        from world.magic.exceptions import ThresholdNotMetError  # noqa: PLC0415
+        from world.magic.services.sessions import (  # noqa: PLC0415
+            SESSION_REFUSALS,
+            fire_session,
         )
-        from world.magic.services.sessions import fire_session  # noqa: PLC0415
         from world.progression.exceptions import ClassLevelAdvancementError  # noqa: PLC0415
 
         session: RitualSession = kwargs["session"]
@@ -304,7 +305,7 @@ class FireRitualSessionAction(_SessionAction):
             )
         except ClassLevelAdvancementError as exc:
             return ActionResult(success=False, message=_advancement_error_message(exc))
-        except (RitualSessionError, SoulTetherError) as exc:
+        except SESSION_REFUSALS as exc:
             return ActionResult(success=False, message=exc.user_message)
         return ActionResult(
             success=True,

@@ -72,7 +72,9 @@ class CovenantLifecycleRitualsSeedTests(TestCase):
         covenant_type_field = next(
             f for f in ritual.input_schema["fields"] if f["name"] == "covenant_type"
         )
-        self.assertEqual(set(covenant_type_field["options"]), {"DURANCE", "BATTLE"})
+        self.assertEqual(
+            set(covenant_type_field["options"]), {CovenantType.DURANCE, CovenantType.BATTLE}
+        )
 
     def test_renew_the_oath_has_covenant_rite_sidecar(self) -> None:
         """perform_covenant_rite reads session.ritual.covenant_rite — the sidecar

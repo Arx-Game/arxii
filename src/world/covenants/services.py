@@ -1059,10 +1059,14 @@ def create_covenant_via_session(*, session: RitualSession) -> Covenant:
     is in-mutator iteration on a tightly-scoped per-row set, not a cached
     handler lookup — acceptable exception to spec §3.9.
     """
-    name: str = session.session_kwargs["name"]
-    covenant_type: str = session.session_kwargs["covenant_type"]
-    sworn_objective: str = session.session_kwargs["sworn_objective"]
+    from world.covenants.constants import CovenantType  # noqa: PLC0415
+
+    name: str = session.session_kwargs.get("name", "")
+    covenant_type: str = session.session_kwargs.get("covenant_type", "")
+    sworn_objective: str = session.session_kwargs.get("sworn_objective", "")
     battle_binding: str = session.session_kwargs.get("battle_binding", "")
+    if not name or not sworn_objective or covenant_type not in CovenantType.values:
+        raise RequiredReferenceMissingError
 
     founders: list[CovenantFounder] = []
     participants = list(session.participants.filter(state=ParticipantState.ACCEPTED))
@@ -2209,7 +2213,9 @@ def establish_mentor_bond_via_session(*, session: RitualSession) -> MentorBond:
 
     Reads the session-level COVENANT reference to get the target covenant.
     Discriminates the two ACCEPTED participants by participant_kwargs["role"]
-    ("mentor" vs "sidekick") and delegates to establish_mentor_bond.
+    ("mentor" vs "sidekick") and delegates to establish_mentor_bond. Nobody is asked for a
+    role: without one, whoever began the vow is the mentor and the one invited the
+    sidekick (#5765).
 
     Per spec §4.6: the .filter() calls on session.references and
     session.participants (related managers) are in-mutator iteration on
@@ -2230,7 +2236,8 @@ def establish_mentor_bond_via_session(*, session: RitualSession) -> MentorBond:
     sidekick_sheet: CharacterSheet | None = None
 
     for p in session.participants.filter(state=ParticipantState.ACCEPTED):
-        role = p.participant_kwargs.get("role")
+        began_it = p.character_sheet_id == session.initiator_id
+        role = p.participant_kwargs.get("role") or ("mentor" if began_it else "sidekick")
         if role == "mentor":  # noqa: STRING_LITERAL
             mentor_sheet = p.character_sheet
         elif role == "sidekick":  # noqa: STRING_LITERAL
