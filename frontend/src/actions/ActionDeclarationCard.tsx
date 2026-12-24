@@ -681,7 +681,7 @@ function ICChip({ intensity, control }: ICChipProps) {
   return (
     <span
       data-testid="ic-chip"
-      title={isOverburn ? 'Intensity exceeds Control: overburn risk' : 'Control covers Intensity'}
+      title={isOverburn ? 'Intensity exceeds Control: overburn risk' : undefined}
       className={cn(
         'inline-flex items-center rounded border px-2 py-0.5 font-mono text-xs',
         isOverburn

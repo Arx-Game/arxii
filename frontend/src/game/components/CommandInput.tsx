@@ -1794,7 +1794,6 @@ export function CommandInput({
           aria-live="polite"
         >
           <strong className="text-destructive">{heldNote.reason}</strong>
-          <span className="text-muted-foreground">{heldNote.hint}</span>
         </div>
       )}
       <RichTextInput

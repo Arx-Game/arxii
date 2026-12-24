@@ -37,7 +37,6 @@ const TARGET_LIST = new RegExp(
 const LEADING_AT_WORD = new RegExp(`^@(${NAME_CHARS})`, 'u');
 const NAME_WORD = new RegExp(NAME_CHARS, 'gu');
 const PLUS_COMMAND = /^\+\p{L}/u;
-const DRAFT_KEPT = 'Your draft is kept.';
 
 export interface ComposerLineContext {
   /**
@@ -73,7 +72,6 @@ export type ComposerLine =
   | {
       kind: 'held';
       reason: string;
-      hint: string;
       /**
        * Whether more follows the `@` word. A lone `@wor` at the end of the line may
        * still be mid-word, so the note waits for a send attempt there.
@@ -117,7 +115,6 @@ function heldForWord(word: string, settled: boolean): ComposerLine {
   return {
     kind: 'held',
     reason: `No one called ${word} is here. There is no ${word} command.`,
-    hint: DRAFT_KEPT,
     settled,
   };
 }
@@ -129,7 +126,6 @@ function readTargetList(trimmed: string, names: string[], people: Set<string>): 
   return {
     kind: 'held',
     reason: `No one called ${joinWithOr(missing)} is here.`,
-    hint: DRAFT_KEPT,
     settled: true,
   };
 }

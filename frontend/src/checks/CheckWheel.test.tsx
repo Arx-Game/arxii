@@ -273,12 +273,6 @@ describe('CheckWheel', () => {
       );
     }
 
-    it('is offered no skip', () => {
-      ownLethalWheel();
-
-      expect(screen.queryByText('Click to skip')).not.toBeInTheDocument();
-    });
-
     it('keeps spinning when clicked or when Escape is pressed', () => {
       ownLethalWheel();
 

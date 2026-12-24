@@ -83,7 +83,6 @@ test.describe('@ and + mark a command, and a person present wins (#4346)', () =>
     const held = page.getByTestId('line-held');
     await typeLine(page, '@desc here = A cold room');
     await expect(held).toContainText('No one called desc is here. There is no desc command.');
-    await expect(held).toContainText('Your draft is kept.');
     await expect(editor).toHaveValue('@desc here = A cold room');
     await expect(page.getByRole('button', { name: 'Send' })).toBeDisabled();
     expect(sentText(connection)).not.toContain('@desc here = A cold room');

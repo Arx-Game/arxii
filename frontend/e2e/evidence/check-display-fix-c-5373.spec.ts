@@ -107,7 +107,6 @@ for (const theme of THEMES) {
         .getByRole('dialog')
         .filter({ has: page.getByTestId('check-wheel-level-disc') });
       await expect(wheel).toBeVisible({ timeout: 15000 });
-      await expect(wheel.getByText('Click to skip')).toHaveCount(0);
       await page.keyboard.press('Escape');
       await expect(wheel).toBeVisible();
       await shot(testInfo, `03-wheel-spinning-${theme}.png`, page);

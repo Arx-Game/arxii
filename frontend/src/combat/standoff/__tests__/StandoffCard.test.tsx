@@ -409,11 +409,11 @@ describe('StandoffCard', () => {
     expect(screen.getByText(/at Test Place/)).toBeInTheDocument();
   });
 
-  it('draws the fight row as an outline with its caption and no morale', () => {
+  it('draws the fight row as an outline with no morale', () => {
     renderCard(withGroup({ morale_state: 'falter' }));
     expect(screen.getByTestId('morale-state-chip')).toHaveTextContent('Faltering');
     const fight = screen.getByTestId('standoff-fight');
-    expect(fight).toHaveTextContent('starts round one');
+    expect(fight).toHaveTextContent(/^Fight$/);
     expect(fight.className).toMatch(/border-destructive/);
     expect(fight.className).not.toMatch(/bg-destructive/);
     expect(document.body.textContent).not.toMatch(/morale/i);

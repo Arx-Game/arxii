@@ -235,13 +235,9 @@ function RitualSessionDetailInner({ sessionId }: DetailInnerProps) {
           ))}
         </div>
         {/* Threshold status */}
-        <p className="mt-2 text-sm text-muted-foreground">
-          {thresholdMet ? (
-            <span className="font-medium text-green-700">Ready to fire.</span>
-          ) : (
-            <span>Waiting for replies.</span>
-          )}
-        </p>
+        {!thresholdMet && (
+          <p className="mt-2 text-sm text-muted-foreground">Waiting for replies.</p>
+        )}
       </section>
 
       {/* Actions */}
@@ -251,7 +247,6 @@ function RitualSessionDetailInner({ sessionId }: DetailInnerProps) {
             <Button
               onClick={handleFire}
               disabled={!thresholdMet || fireMutation.isPending}
-              title={!thresholdMet ? 'Not ready yet' : undefined}
               data-testid="fire-button"
             >
               {fireMutation.isPending ? 'Firing…' : 'Fire Ritual'}
