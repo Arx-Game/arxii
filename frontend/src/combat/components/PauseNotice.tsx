@@ -15,13 +15,12 @@ export function PauseNotice({
   waitingFor: string[];
 }) {
   return (
-    <p
-      className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-foreground"
-      role="status"
+    <output
+      className="block rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-foreground"
       data-testid="pause-notice"
     >
       {`The ${what} is paused.`}
-      {waitingFor.length > 0 && ` It waits for ${names.format(waitingFor)}.`}
-    </p>
+      {waitingFor.length > 0 && ` The ${what} waits for ${names.format(waitingFor)}.`}
+    </output>
   );
 }

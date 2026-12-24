@@ -401,8 +401,8 @@ describe('CombatTurnPanel: a paused fight says whom it waits for (#5770)', () =>
   }
 
   it.each([
-    [['Bram'], 'The fight is paused. It waits for Bram.'],
-    [['Bram', 'Orla'], 'The fight is paused. It waits for Bram and Orla.'],
+    [['Bram'], 'The fight is paused. The fight waits for Bram.'],
+    [['Bram', 'Orla'], 'The fight is paused. The fight waits for Bram and Orla.'],
     [[], 'The fight is paused.'],
   ])('waiting for %j', (waiting_for, words) => {
     mockEncounter({ is_paused: true, waiting_for });

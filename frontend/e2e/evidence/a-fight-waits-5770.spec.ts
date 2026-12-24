@@ -9,8 +9,9 @@ import { CHARACTER, mockRestRoutes, reachReadySession } from '../support/gameHar
  * Expected, from the issue: "Players on the web and on telnet see that the fight is paused and
  * whom it waits for." A GM's own pause waits for nobody, so its notice names nobody.
  *
- * REST is answered here; that the server pauses and resumes is shown on a real server in the
- * pull request.
+ * REST is answered here, and so is the frame that says a fight changed. That the server pauses,
+ * resumes and sends that frame is what `frontend/e2e/a-duel-goes-on.spec.ts` shows, against a
+ * live server.
  */
 
 const ENCOUNTER_ID = 77;
@@ -118,7 +119,7 @@ async function openTheFight(page: Page, pause: Pause) {
     await page.route(`**/api/${path}`, (route) => route.fulfill({ json }));
   }
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await reachReadySession(page);
+  return reachReadySession(page);
 }
 
 async function openCombat(page: Page) {
@@ -140,7 +141,7 @@ for (const [name, size] of [
     await openCombat(page);
 
     const notice = page.getByTestId('pause-notice');
-    await expect(notice).toHaveText('The fight is paused. It waits for Tobias and Orla.');
+    await expect(notice).toHaveText('The fight is paused. The fight waits for Tobias and Orla.');
     await notice.scrollIntoViewIfNeeded();
     await expect(notice).toBeInViewport({ ratio: 1 });
     await page.screenshot({ path: testInfo.outputPath(`waits-${name}.png`) });
@@ -160,4 +161,28 @@ test('a fight that goes on shows no notice', async ({ page }, testInfo) => {
   await expect(page.getByTestId('round-flow-summary')).toBeVisible();
   await expect(page.getByTestId('pause-notice')).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('goes-on.png') });
+});
+
+test('the notice goes from an open page when the player is back', async ({ page }, testInfo) => {
+  const [connection] = await openTheFight(page, { is_paused: true, waiting_for: ['Tobias'] });
+  await openCombat(page);
+  const notice = page.getByTestId('pause-notice');
+  await expect(notice).toHaveText('The fight is paused. The fight waits for Tobias.');
+  // A page that loads again loses this, so it tells that both pictures show one page.
+  await page.evaluate(() => Object.assign(window, { setBeforeTheReturn: 'still here' }));
+  await page.screenshot({ path: testInfo.outputPath('1-before-the-return.png') });
+
+  // Tobias is back: the next read of the fight says so, and the server sends this frame
+  // (`combat_encounter_state`, `world/combat/services/encounter/state_ping.py`).
+  await page.route(`**/api/combat/${ENCOUNTER_ID}/`, (route) =>
+    route.fulfill({ json: fight({ is_paused: false, waiting_for: [] }) })
+  );
+  connection.route.send(
+    JSON.stringify(['combat_encounter_state', [], { encounter_id: ENCOUNTER_ID, round_number: 2 }])
+  );
+
+  await expect(notice).toHaveCount(0);
+  await expect(page.getByTestId('round-flow-summary')).toBeVisible();
+  expect(await page.evaluate(() => Reflect.get(window, 'setBeforeTheReturn'))).toBe('still here');
+  await page.screenshot({ path: testInfo.outputPath('2-after-the-return.png') });
 });

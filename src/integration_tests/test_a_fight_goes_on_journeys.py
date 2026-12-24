@@ -1423,8 +1423,10 @@ class AFightWaitsForAPlayerWhoLostTheConnection(_AFightWithAGm, _ComesAndGoes):
 
         self.leave(self.tobias)
 
-        self.assertTold(self.wynn, "The fight is paused. It waits for Tobias.")
-        self.assertIn("The fight is paused. It waits for Tobias.", self.telnet(self.wynn, "combat"))
+        self.assertTold(self.wynn, "The fight is paused. The fight waits for Tobias.")
+        self.assertIn(
+            "The fight is paused. The fight waits for Tobias.", self.telnet(self.wynn, "combat")
+        )
 
         self.arrive(self.tobias)
 
@@ -1460,7 +1462,9 @@ class ABattleWaitsForAPlayerWhoLostTheConnection(_ComesAndGoes):
 
         self.leave(self.tobias)
         self.assertShows(paused=True, waiting_for=["Tobias"])
-        self.assertIn("It waits for Tobias.", self.telnet(self.wynn, "battle"))
+        self.assertIn(
+            "The battle is paused. The battle waits for Tobias.", self.telnet(self.wynn, "battle")
+        )
 
     def test_a_battle_that_ends_is_paused_no_more(self) -> None:
         """Regression for #5770. Its page would have gone on waiting for Tobias."""

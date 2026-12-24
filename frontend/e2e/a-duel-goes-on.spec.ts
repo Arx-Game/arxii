@@ -13,6 +13,9 @@ import { test, expect, type Browser, type Page } from '@playwright/test';
  * The rolls are real. The test checks what every roll shares: a round opens as soon as the
  * last one has resolved, nobody presses anything for it, and the duel ends. How many rounds
  * the last blow or the flight takes is up to the dice, so both have a generous limit.
+ *
+ * Between the third and the fourth round one player's window closes and opens again (#5770):
+ * the other's page says whom the fight waits for, and the notice goes with no reload.
  */
 
 interface Seed {
@@ -39,6 +42,8 @@ interface Encounter {
   outcome: string;
   pace_mode: string;
   duel_winner: { id: number; name: string } | null;
+  is_paused: boolean;
+  waiting_for: string[];
 }
 
 async function logIn(page: Page, username: string) {
@@ -115,6 +120,42 @@ async function acceptInTheToast(page: Page) {
   await page.getByTestId('duel-toast-accept-btn').click({ timeout: 40000 });
 }
 
+/**
+ * Bram's window closes, and he enters again: Ansa's page says that the fight waits for him,
+ * and stops saying so without loading again. Prints both moments. Returns his new window.
+ */
+async function leavesAndComesBack(browser: Browser, seed: Seed, ansa: Page, bram: Page) {
+  const notice = ansa.getByTestId('pause-notice');
+  await expect(notice).toHaveCount(0);
+  // A page that loads again loses this value.
+  const mark = `set before the pause at ${new Date().toISOString()}`;
+  await ansa.evaluate((value) => Object.assign(window, { pauseMark: value }), mark);
+
+  await bram.context().close();
+  console.log(`${new Date().toISOString()} ${seed.challenged_name}'s window is closed`);
+  await expect(notice).toHaveText(
+    `The fight is paused. The fight waits for ${seed.challenged_name}.`,
+    { timeout: 20000 }
+  );
+  console.log(`${new Date().toISOString()} the notice shows: "${await notice.textContent()}"`);
+  expect(await newestFight(ansa)).toMatchObject({
+    is_paused: true,
+    waiting_for: [seed.challenged_name],
+  });
+  await ansa.screenshot({ path: shotPath('waits') });
+
+  const back = await enterAs(browser, CHALLENGED_ACCOUNT, seed.challenged_name);
+  console.log(`${new Date().toISOString()} ${seed.challenged_name} is in the world again`);
+  await expect(notice).toHaveCount(0, { timeout: 20000 });
+  console.log(`${new Date().toISOString()} the notice is gone`);
+  const kept = await ansa.evaluate(() => String(Reflect.get(window, 'pauseMark')));
+  console.log(`window.pauseMark on the same page: "${kept}"`);
+  expect(kept).toBe(mark);
+  expect(await newestFight(ansa)).toMatchObject({ is_paused: false, waiting_for: [] });
+  await ansa.screenshot({ path: shotPath('goes-on') });
+  return back;
+}
+
 function shotPath(name: string): string {
   return `test-results/duel-${name}.png`;
 }
@@ -126,7 +167,7 @@ test.describe('a duel goes on to its end (#5753)', () => {
     test.setTimeout(480_000);
     const seed = readSeed();
     const ansa = await enterAs(browser, CHALLENGER_ACCOUNT, seed.challenger_name);
-    const bram = await enterAs(browser, CHALLENGED_ACCOUNT, seed.challenged_name);
+    let bram = await enterAs(browser, CHALLENGED_ACCOUNT, seed.challenged_name);
 
     await challenge(ansa, seed);
     await acceptInTheToast(bram);
@@ -149,6 +190,9 @@ test.describe('a duel goes on to its end (#5753)', () => {
       await seesRound(ansa, round + 1);
     }
     await ansa.screenshot({ path: shotPath('round-4') });
+
+    bram = await leavesAndComesBack(browser, seed, ansa, bram);
+    await openCombat(bram);
 
     // From here Ansa strikes until a blow ends it.
     let fight = await newestFight(ansa);

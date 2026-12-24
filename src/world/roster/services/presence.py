@@ -85,12 +85,12 @@ def players_away(seated: Iterable[CharacterSheet]) -> dict[int, list[CharacterSh
 
 
 def pause_line(what: str, names: list[str]) -> str:
-    """ "The fight is paused. It waits for Wynn and Tobias." for the telnet side of a pause."""
+    """What telnet says: "The fight is paused. The fight waits for Wynn and Tobias"."""
     line = f"The {what} is paused."
     if not names:
         return line
     listed = " and ".join([", ".join(names[:-1]), names[-1]]) if len(names) > 1 else names[0]
-    return f"{line} It waits for {listed}."
+    return f"{line} The {what} waits for {listed}."
 
 
 def disconnect_everywhere(character: ObjectDB) -> int:  # noqa: OBJECTDB_PARAM
