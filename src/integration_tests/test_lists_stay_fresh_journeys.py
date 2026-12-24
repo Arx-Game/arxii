@@ -49,7 +49,13 @@ from world.events.factories import EventFactory
 from world.events.services import set_room_description_overlay
 from world.gm.factories import GMProfileFactory
 from world.gm.services import set_looking_for_table
-from world.items.factories import ItemSubstanceFactory, ItemTemplateFactory
+from world.items.factories import (
+    ItemInstanceFactory,
+    ItemSubstanceFactory,
+    ItemTemplateFactory,
+    OutfitFactory,
+    OutfitSlotFactory,
+)
 from world.items.market.models import MarketSquare, MarketStall, WareListing
 from world.items.market.services import list_ware
 from world.items.models import ItemInstance
@@ -75,6 +81,7 @@ from world.mechanics.factories import (
 from world.mechanics.models import ChallengeInstance, ChallengeTemplateProperty
 from world.mechanics.services import get_available_actions
 from world.mechanics.types import CapabilitySource
+from world.missions.constants import NodeLocationMode
 from world.missions.factories import (
     MissionNodeFactory,
     MissionOptionFactory,
@@ -89,6 +96,8 @@ from world.missions.models import (
     MissionOptionRouteReward,
     MissionTemplate,
 )
+from world.missions.services.run import staff_assign_mission
+from world.relationships.constants import LabelAwareness
 from world.relationships.factories import RelationshipConditionFactory, RelationshipTypeFactory
 from world.relationships.models import RelationshipLabel
 from world.relationships.services import (
@@ -144,6 +153,7 @@ from world.travel.services import (
     respond_to_voyage_invite,
     start_voyage,
 )
+from world.worship.factories import WorshippedBeingFactory
 
 if TYPE_CHECKING:
     from rest_framework.test import APIClient
@@ -311,6 +321,37 @@ class TheMarketPageStaysFresh(FreshListCase):
         )
         self.assertShows("stalls", "The Ironmonger" in self.stalls(), True)
 
+    def test_a_new_stall_comes_with_its_people(self) -> None:
+        """Regression for #5771. A stall added in the admin was missing, and with it the name
+        of its owner, what its shopkeeper keeps back and who sells there."""
+        corwen = face(self.corwen)
+        maude = face(self.make_player("Maude", room=self.corwen.location))
+        self.assertNotIn("The Ironmonger", self.stalls())
+        page = self.admin_page("marketsquare", self.keys["square"])
+        for name, person in (
+            ("The Tannery", {"owner_persona": corwen.pk}),
+            ("The Ironmonger", {"shopkeeper_persona": maude.pk}),
+        ):
+            self.add_inline(page, "stalls", name=name, stall_kind="square", cut_percent=0, **person)
+        ironmonger = MarketStall.objects.get(name="The Ironmonger")
+        for name, regard in (("Iron Nails", None), ("Rare Blade", 500)):
+            ironmonger.stock_listings.create(
+                template=ItemTemplateFactory(name=name), price=5, min_regard=regard
+            )
+        coat = ItemInstance.objects.get(pk=self.keys["coat"])
+        tannery = MarketStall.objects.get(name="The Tannery")
+        list_ware(seller=corwen, stall=tannery, item_instance=coat, price=40)
+
+        (square,) = self.read(self.URL, self.linnet)
+        shown = {row["name"]: row for row in square["stalls"]}
+        owned, kept = (shown.get(stall.name, {}) for stall in (tannery, ironmonger))
+        self.assertShows("owner of the stall", owned.get("owner_name"), "Corwen")
+        sellers = [row["seller_name"] for row in owned.get("ware_listings", [])]
+        self.assertShows("seller of the piece", sellers, ["Corwen"])
+        # Maude has no regard for Linnet, so the blade kept for her friends is not offered.
+        stock = [row["template_name"] for row in kept.get("stock_listings", [])]
+        self.assertShows("what the shopkeeper offers", stock, ["Iron Nails"])
+
     def test_the_telnet_market_lists_what_the_page_lists(self) -> None:
         """Regression for #5771. The page's old list of stalls was read by telnet too."""
         self.stalls()
@@ -428,6 +469,7 @@ class TheOrganizationPageStaysFresh(FreshListCase):
     def test_a_title_and_lands_that_change_hands_are_shown(self) -> None:
         """Regression for #5771. A new title, domain or holding was missing until a restart."""
         from world.realms.models import Realm
+        from world.roster.factories import KinspersonFactory
 
         self.assertEqual(self.house("titles"), [])
         self.assertEqual([row["name"] for row in self.house("domains")], ["Varnmoor"])
@@ -437,9 +479,12 @@ class TheOrganizationPageStaysFresh(FreshListCase):
             tier=TitleTier.BARONY,
             realm=Realm.objects.create(name="Arx").pk,
             house=self.keys["house"],
+            holder=KinspersonFactory(name="Aldith").pk,
         )
         shown = [row["name"] for row in self.house("titles")]
         self.assertShows("titles", shown, ["Baron of Varnmoor"])
+        named = ["Aldith" in row["holder_name"] for row in self.house("titles")]
+        self.assertShows("holder of the title", named, [True])
 
         add_holding(
             domain=Domain.objects.get(pk=self.keys["domain"]),
@@ -477,6 +522,11 @@ class TheOrganizationPageStaysFresh(FreshListCase):
         self.assertShows("crises on the land", on_land.pk in shown, True)
         self.assertShows("crises on the house", on_house.pk in shown, True)
         self.assertShows("ways out", [len(card["options"]) for card in cards], [1, 1])
+        for crisis in (on_land, on_house):
+            crisis.chosen_option = crisis_type.options.get()
+            crisis.save()
+        shown = [card["chosen_kind"] for card in self.house("open_crises")]
+        self.assertShows("the way out that was chosen", shown, ["pay", "pay"])
 
         self.add_inline(
             self.admin_page("domaincrisistype", self.keys["crisis_type"]),
@@ -513,7 +563,9 @@ class TheOrganizationPageStaysFresh(FreshListCase):
         question = HouseCharterQuestion.objects.create(
             name="House Quiddity", prompt="What is your house proud of?", max_picks=1
         )
-        pride = HouseCharterOption.objects.create(definition=question, name="Pride")
+        pride = HouseCharterOption.objects.create(
+            definition=question, name="Pride", being=WorshippedBeingFactory(name="The Heron")
+        )
         ledger = HouseFeature.objects.create(name="Black Ledger", slug="black-ledger")
         staff = self.make_player("Warden", room=self.make_room("The Office"))
         account = self.account_of(staff)
@@ -528,12 +580,17 @@ class TheOrganizationPageStaysFresh(FreshListCase):
             observances=[{"ic_month": 3, "ic_day": 4, "name": "The Long Night", "lore": ""}],
         )
         self.assertTrue(result.detail.success, result.detail.message)
+        kept_under = {"question of a facet": "facets", "being of a facet": "facets"}
         for name, key, expected in (
             ("facets", "option", ["Pride"]),
+            ("question of a facet", "definition", ["House Quiddity"]),
+            ("being of a facet", "being_name", ["The Heron"]),
             ("features", "name", ["Black Ledger"]),
             ("observances", "name", ["The Long Night"]),
         ):
-            self.assertShows(name, [row[key] for row in self.house(name)], expected)
+            self.assertShows(
+                name, [row[key] for row in self.house(kept_under.get(name, name))], expected
+            )
 
     def test_a_second_look_asks_the_database_no_more(self) -> None:
         """Regression for #5771. A second look at the page asks for the visitor and the
@@ -606,8 +663,9 @@ class TheOtherPagesStayFresh(FreshListCase):
         deed = LegendEntryFactory(persona=face(self.hobb))
         url = f"/api/societies/deeds/{deed.pk}/"
         self.assertEqual(self.read(url)["honors"], [])
-        LegendHonorFactory(deed=deed, honorer=face(self.ysmay))
-        self.assertEqual(len(self.read(url)["honors"]), 1)
+        honor = LegendHonorFactory(deed=deed, honorer=face(self.ysmay))
+        shown = [(row["honorer"]["name"], row["journal"]["id"]) for row in self.read(url)["honors"]]
+        self.assertEqual(shown, [("Ysmay", honor.journal_entry_id)])
 
     def test_the_honorees_and_speeches_of_a_ceremony(self) -> None:
         """Regression for #5771. A speech never reached the room's ceremony card."""
@@ -705,6 +763,115 @@ class TheOtherPagesStayFresh(FreshListCase):
         self.assertEqual(self.read(url)["carries"], [])
         row = ItemSubstanceFactory(item_instance=ring)
         self.assertEqual(self.read(url)["carries"], [row.substance.name])
+
+    def test_every_page_that_shows_a_piece_shows_what_it_carries(self) -> None:
+        """Regression for #5771. Each page that shows a piece kept the substances of its first
+        reading. Every page has a ring of its own, which no other page reads before it."""
+        sheet = self.ysmay.sheet_data
+        wardrobe = ItemInstanceFactory(template=ItemTemplateFactory(name="Oak Wardrobe"))
+
+        def in_an_outfit(ring: ItemInstance) -> Any:
+            outfit = OutfitFactory(character_sheet=sheet, wardrobe=wardrobe)
+            return OutfitSlotFactory(
+                outfit=outfit, item_instance=ring, body_region="torso", equipment_layer="base"
+            )
+
+        rings = {
+            page: wearable(self.ysmay, f"Ring {number}")
+            for number, page in enumerate(
+                (
+                    "one piece",
+                    "a piece somebody looks at",
+                    "one outfit",
+                    "the slots of an outfit",
+                    "one slot of an outfit",
+                    "all outfits",
+                    "the inventory",
+                )
+            )
+        }
+        items = "/api/items"
+        slots = {page: in_an_outfit(ring) for page, ring in rings.items() if "outfit" in page}
+        # The two lists read every ring they hold, so they come last.
+        pages = {
+            "one piece": f"{items}/inventory/{rings['one piece'].pk}/",
+            "a piece somebody looks at": (
+                f"{items}/visible-item-detail/{rings['a piece somebody looks at'].pk}/"
+            ),
+            "one outfit": f"{items}/outfits/{slots['one outfit'].outfit_id}/",
+            "the slots of an outfit": (
+                f"{items}/outfit-slots/?outfit={slots['the slots of an outfit'].outfit_id}"
+            ),
+            "one slot of an outfit": f"{items}/outfit-slots/{slots['one slot of an outfit'].pk}/",
+            "all outfits": f"{items}/outfits/?character_sheet={sheet.pk}",
+            "the inventory": f"{items}/inventory/?character={self.ysmay.pk}",
+        }
+
+        def carried(shown: Any, ring: ItemInstance) -> list[str] | None:
+            """What the page says the ring carries, wherever on the page the ring stands."""
+            if isinstance(shown, dict):
+                if "carries" in shown and shown["id"] == ring.pk:
+                    return shown["carries"]
+                shown = list(shown.values())
+            if isinstance(shown, list):
+                found = (carried(part, ring) for part in shown)
+                return next((answer for answer in found if answer is not None), None)
+            return None
+
+        for page, url in pages.items():
+            ring = rings[page]
+            self.assertEqual(carried(self.read(url), ring), [], page)
+            row = ItemSubstanceFactory(item_instance=ring)
+            self.assertShows(page, carried(self.read(url), ring), [row.substance.name])
+
+    def test_every_page_that_shows_a_tie_shows_its_labels(self) -> None:
+        """Regression for #5771. The page of one tie, the list of ties and the character sheet
+        each kept the labels of their first reading. So did the other side of a tie, which says
+        whether a label is mutual. Every page is read by a player of its own."""
+        friend = RelationshipTypeFactory(name="Friend")
+        ties = "/api/relationships/relationships/"
+
+        def declare(who: ObjectDB, toward: ObjectDB) -> None:
+            self.post(
+                self.api(self.account_of(who)),
+                f"{ties}declare/",
+                target_persona_id=face(toward).pk,
+                type_id=friend.pk,
+                awareness=LabelAwareness.PUBLIC,
+            )
+
+        def pair(name: str) -> tuple[ObjectDB, ObjectDB, int]:
+            """Two players of their own, and the first one's side of the tie between them."""
+            one, other = (
+                self.make_player(f"{who} of {name}", room=self.lantern) for who in ("Edda", "Finn")
+            )
+            get_or_create_side(source=face(other), target=face(one))
+            return one, other, get_or_create_side(source=face(one), target=face(other)).pk
+
+        def labels(who: ObjectDB, url: str) -> list[tuple[str, bool]]:
+            shown = self.read(url, self.api(self.account_of(who)))
+            if isinstance(shown, dict) and "ties" in shown:
+                shown = shown["ties"]
+            (tie,) = shown if isinstance(shown, list) else [shown]
+            return [(label["type_name"], label["is_mutual"]) for label in tie["labels"]]
+
+        for page in ("one tie", "all ties", "the character sheet"):
+            one, other, side = pair(page)
+            url = {
+                "one tie": f"{ties}{side}/",
+                "all ties": ties,
+                "the character sheet": f"/api/character-sheets/{one.sheet_data.pk}/",
+            }[page]
+            self.assertEqual(labels(one, url), [])
+            declare(one, other)
+            self.assertShows(page, labels(one, url), [("Friend", False)])
+
+        one, other, side = pair("both sides")
+        declare(one, other)
+        url = f"{ties}{side}/"
+        self.assertEqual(labels(one, url), [("Friend", False)])
+        declare(other, one)
+        self.assertShows("the other side of a tie", labels(one, url), [("Friend", True)])
 
     def test_the_labels_of_a_tie(self) -> None:
         """Regression for #5771. A label declared after the page was read never showed, and
@@ -827,6 +994,38 @@ class TheOtherPagesStayFresh(FreshListCase):
         self.assertNotIn("Hobb", told())
         RitualSessionParticipantFactory(session=session, character_sheet=self.hobb.sheet_data)
         self.assertIn("Hobb", told())
+
+    def test_where_a_mission_goes_on_after_staff_move_it(self) -> None:
+        """The rooms of a mission's step, and of a choice, are many-to-many lists that #5771
+        kept as they are: an edit of the list drops it by itself. The rooms here belong to one
+        step or choice each; a room that two of them share is #5789."""
+        ford, mill, weir = (self.make_room(f"The {name}") for name in ("Ford", "Mill", "Weir"))
+        step = MissionNodeFactory(is_entry=True, location_mode=NodeLocationMode.ROOMS)
+        step.locations.set([get_room_profile(self.lantern)])
+        choice = MissionOptionFactory(node=step)
+        staff_assign_mission(step.template, self.ysmay)
+        reader = self.api(self.account_of(self.ysmay))
+
+        def where() -> list[str]:
+            (story,) = self.read("/api/missions/journal/", reader)
+            return story["compass_rooms"]
+
+        self.assertEqual(where(), ["The Lantern"])
+        for rooms, expected in (([ford, weir], ["The Ford", "The Weir"]), ([weir], ["The Weir"])):
+            # The Studio writes the rooms of a step.
+            response = self.staff.patch(
+                f"/api/missions/nodes/{step.pk}/",
+                {"locations": [get_room_profile(room).pk for room in rooms]},
+                format="json",
+            )
+            self.assertEqual(response.status_code, 200, response.content)
+            self.assertCountEqual(where(), expected)
+        for room, expected in ((mill, ["The Mill"]), (ford, ["The Ford"])):
+            # A choice with rooms of its own goes by those, and they are set in the admin.
+            self.save_admin(
+                self.admin_page("missionoption", choice.pk), locations=get_room_profile(room).pk
+            )
+            self.assertEqual(where(), expected)
 
     # -- what a new player reads ------------------------------------------------
 
@@ -999,22 +1198,23 @@ class TheOtherPagesStayFresh(FreshListCase):
         later fight."""
         from world.combat.test_helpers import make_fight
 
-        guard = TechniqueFactory(action_category="physical", intensity=4)
-        laid = []
-        for _fight in range(2):
-            fight = make_fight()
-            CombatRoundAction.objects.create(
-                participant=fight.participant,
-                round_number=fight.encounter.round_number,
-                physical_passive=guard,
-            )
-            resolve_round(fight.encounter)
-            laid.append(ConditionInstance.objects.filter(target=fight.sheet.character).count())
-            TechniqueAppliedConditionFactory(
-                technique=guard, target_kind="self", base_severity=2, minimum_success_level=1
-            )
-            invalidate_technique_payload_caches(guard)
-        self.assertEqual(laid, [0, 1])
+        for category in ("physical", "social", "mental"):
+            guard = TechniqueFactory(action_category=category, intensity=4)
+            laid = []
+            for _fight in range(2):
+                fight = make_fight()
+                CombatRoundAction.objects.create(
+                    participant=fight.participant,
+                    round_number=fight.encounter.round_number,
+                    **{f"{category}_passive": guard},
+                )
+                resolve_round(fight.encounter)
+                laid.append(ConditionInstance.objects.filter(target=fight.sheet.character).count())
+                TechniqueAppliedConditionFactory(
+                    technique=guard, target_kind="self", base_severity=2, minimum_success_level=1
+                )
+                invalidate_technique_payload_caches(guard)
+            self.assertShows(f"conditions of a {category} passive", laid, [0, 1])
 
 
 def face(character: ObjectDB) -> Persona:
