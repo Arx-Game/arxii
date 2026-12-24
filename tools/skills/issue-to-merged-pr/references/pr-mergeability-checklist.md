@@ -135,7 +135,10 @@ an ordinary comment.
 
 The **code reviewer** (`.github/workflows/claude-code-review.yml`, #4417) runs
 one Opus reviewer and leaves one review thread per confirmed finding on the
-exact diff lines, also as `github-actions[bot]`. Each thread starts with a
+exact diff lines, also as `github-actions[bot]`. It always ends with one
+comment that starts with `## Code review`. A PR without that comment was not
+reviewed: the run fails, and putting the PR in draft and back starts a new one.
+Each thread starts with a
 `**[category]**` tag naming the kind of mistake. Each thread
 needs an answer: fix the code and reply with the commit, or reply with why the
 finding is wrong. Then resolve the thread yourself; the ruleset requires every
