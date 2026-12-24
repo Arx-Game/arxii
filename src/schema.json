@@ -96322,8 +96322,9 @@ components:
       description: |-
         Serialize roster tenure information.
 
-        No nested media (#4151): this is served to anyone by the roster list, and art is
-        shown only to accounts. A character's pictures come from its Gallery endpoint.
+        This is served to anyone by the roster list. So it has no nested media (#4151): art is
+        shown only to accounts, and a character's pictures come from its Gallery endpoint. And it
+        has nothing that staff keep about a tenure (#5792); staff read that in the admin.
       properties:
         id:
           type: integer
@@ -96353,28 +96354,13 @@ components:
           format: date-time
           readOnly: true
           nullable: true
-        approved_by:
-          type: integer
-          readOnly: true
-          nullable: true
-        tenure_notes:
-          type: string
-          readOnly: true
-          description: Notes about this specific tenure
-        photo_folder:
-          type: string
-          readOnly: true
-          description: Cloudinary folder for this tenure's photos
       required:
       - applied_date
-      - approved_by
       - approved_date
       - end_date
       - id
-      - photo_folder
       - player_number
       - start_date
-      - tenure_notes
     RosterTenureLookup:
       type: object
       description: Lightweight serializer for searching tenures.
