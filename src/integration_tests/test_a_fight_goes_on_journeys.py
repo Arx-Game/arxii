@@ -1049,7 +1049,7 @@ class ANewSceneIsAnnounced(_TheYard):
         event = EventFactory(name="The Harvest Ball", location=self.yard.room_profile)
         with self.commits():
             start_event(event)
-        page = self.connect_session(self.account_of(self.wynn))
+        page = self.mailbox(self.wynn)
 
         with self.commits():
             complete_event(event)

@@ -5,8 +5,7 @@ Lane lies beyond the Yard. Wren is Ysmay's player's other character and stands i
 Each test changes one thing. The expected results come from the issue: a page shows who and
 what is there now, leaving a room by any way takes the character off their place, a page's
 scene and table belong to the character that page plays, a new scene gathers only lines written
-in its own room, a walk ends when the character is no longer on its route, and a spell reaches
-the people the caster can see and pick.
+in its own room, and a walk ends when the character is no longer on its route.
 """
 
 from __future__ import annotations
@@ -21,8 +20,6 @@ from evennia.objects.models import ObjectDB
 from evennia.utils import create as evennia_create
 from evennia.utils.idmapper.models import flush_cache
 
-from actions.constants import CANNOT_SEE_THEM_MESSAGE, ActionTargetType
-from actions.factories import ActionTemplateFactory
 from evennia_extensions.factories import GMCharacterFactory
 from integration_tests.harness import JourneyCase
 from world.areas.positioning.factories import PositionFactory
@@ -33,10 +30,9 @@ from world.areas.positioning.services import (
     edge_blocks_crossing,
 )
 from world.character_sheets.factories import MoodOptionFactory
-from world.checks.test_helpers import force_check_outcome
 from world.companions.factories import CompanionFactory
 from world.conditions.factories import ConditionCategoryFactory, ConditionTemplateFactory
-from world.conditions.services import apply_condition, has_condition
+from world.conditions.services import apply_condition
 from world.covenants.constants import CovenantType
 from world.covenants.factories import (
     CharacterCovenantRoleFactory,
@@ -49,15 +45,6 @@ from world.events.constants import EventStatus
 from world.events.factories import EventFactory
 from world.events.services import start_event
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
-from world.magic.factories import (
-    BinaryEffectTypeFactory,
-    CharacterAnimaFactory,
-    CharacterTechniqueFactory,
-    TechniqueAppliedConditionFactory,
-    TechniqueFactory,
-)
-from world.magic.models import CharacterAnima
-from world.magic.models.techniques import ConditionTargetKind, Technique
 from world.magic.services.moods import mood_words
 from world.scenes.constants import InteractionMode, SceneAction, SceneClockClosedReason
 from world.scenes.factories import (
@@ -75,19 +62,14 @@ from world.scenes.models import (
 from world.scenes.place_models import InteractionReceiver, Place, PlacePresence
 from world.scenes.place_services import ensure_scene_for_location
 from world.scenes.services import active_persona_for_sheet, create_mask, set_active_persona
-from world.traits.factories import CheckSystemSetupFactory
-from world.traits.models import CheckOutcome
 from world.vitals.constants import SLEEPING_CONDITION_NAME
 from world.vitals.factories import grant_dreamside_opening
-from world.vitals.models import CharacterVitals
 
 if TYPE_CHECKING:
     from rest_framework.response import Response
 
 #: Existing refusals, quoted from the services that already say them.
-HARMS_A_WHOLE_ROOM = "A spell that harms everybody in a room can only be cast in a fight."
 NOT_AT_A_PLACE = "You are not at a place. Join one first."
-CAST = "/api/action-requests/cast/"
 
 
 def face_of(character: ObjectDB) -> Persona:
@@ -749,205 +731,3 @@ class TheAutomaticWalk(_TheTaproom):
 
         self.assertEqual(self.ysmay.location, self.taproom)
         self.assertEqual(self._waiting, [])
-
-
-class ASpellOnEverybody(_TheTaproom):
-    """Item 9: who a spell on a group reaches. Ysmay casts; nobody has posed."""
-
-    ANIMA = 20
-
-    def setUp(self) -> None:
-        super().setUp()
-        CheckSystemSetupFactory.create()
-        self.blessing = ConditionTemplateFactory(name="Blessed")
-        for character in (self.ysmay, self.hobb, self.bram):
-            CharacterVitals.objects.create(
-                character_sheet=character.character_sheet,
-                health=50,
-                max_health=50,
-                base_max_health=50,
-            )
-        CharacterAnimaFactory(
-            character=self.ysmay.character_sheet, current=self.ANIMA, maximum=self.ANIMA
-        )
-        self.scene = ensure_scene_for_location(self.taproom)
-
-    def blessing_on(self, target_type: str) -> Technique:
-        technique = TechniqueFactory(
-            effect_type=BinaryEffectTypeFactory(),
-            damage_profile=False,
-            action_template=ActionTemplateFactory(),
-            target_type=target_type,
-            anima_cost=5,
-        )
-        TechniqueAppliedConditionFactory(
-            technique=technique,
-            condition=self.blessing,
-            target_kind=ConditionTargetKind.ALLY,
-            minimum_success_level=0,
-        )
-        CharacterTechniqueFactory(character=self.ysmay.character_sheet, technique=technique)
-        return technique
-
-    def cast(self, technique: Technique, picked: list[int] | None = None) -> Response:
-        sent: dict[str, Any] = {
-            "scene": self.scene.pk,
-            "initiator_persona": face_of(self.ysmay).pk,
-            "technique_id": technique.pk,
-        }
-        if picked is not None:
-            sent["target_persona_ids"] = picked
-        with force_check_outcome(CheckOutcome.objects.get(name="Success")):
-            return self.api(self.account_of(self.ysmay)).post(CAST, sent, format="json")
-
-    def offered(self) -> dict[str, int]:
-        """The picker's list, as Ysmay's page reads it: a name and a persona id."""
-        people = self.api(self.account_of(self.ysmay)).get(
-            f"/api/actions/characters/{self.ysmay_pk}/people-here/"
-        )
-        return {row["name"]: row["persona_id"] for row in people.json()}
-
-    def blessed(self) -> list[str]:
-        everyone = (self.ysmay, self.hobb, self.bram, self.wren)
-        return [each.key for each in everyone if has_condition(each, self.blessing)]
-
-    @tag("regression")
-    def test_a_spell_that_harms_a_whole_room_is_refused_outside_a_fight(self) -> None:
-        """Regression for #5774. It struck everybody in the room with no fight begun."""
-        curse = ConditionTemplateFactory(name="Cursed")
-        technique = TechniqueFactory(
-            effect_type=BinaryEffectTypeFactory(),
-            damage_profile=False,
-            action_template=ActionTemplateFactory(),
-            target_type=ActionTargetType.AREA,
-            anima_cost=5,
-        )
-        TechniqueAppliedConditionFactory(
-            technique=technique,
-            condition=curse,
-            target_kind=ConditionTargetKind.ENEMY,
-            minimum_success_level=0,
-        )
-        CharacterTechniqueFactory(character=self.ysmay.character_sheet, technique=technique)
-
-        cast = self.cast(technique)
-
-        self.assertEqual(cast.status_code, 400, cast.content)
-        self.assertEqual(cast.json()["detail"], [HARMS_A_WHOLE_ROOM])
-        self.assertIn(HARMS_A_WHOLE_ROOM, self.telnet(self.ysmay, f"cast {technique.name}"))
-        self.assertFalse(has_condition(self.hobb, curse))
-        self.assertEqual(self.anima_left(), self.ANIMA)
-
-    def cast_at_one(self, technique: Technique, persona_id: int) -> Response:
-        sent = {
-            "scene": self.scene.pk,
-            "initiator_persona": face_of(self.ysmay).pk,
-            "technique_id": technique.pk,
-            "target_persona": persona_id,
-        }
-        with force_check_outcome(CheckOutcome.objects.get(name="Success")):
-            return self.api(self.account_of(self.ysmay)).post(CAST, sent, format="json")
-
-    @tag("regression")
-    def test_a_spell_at_one_person_who_has_left_is_refused(self) -> None:
-        """Regression for #5774. A person who had posed and left was still reached."""
-        technique = self.blessing_on(ActionTargetType.SINGLE)
-        bram = self.offered()["Bram"]
-        self.telnet(self.bram, "pose bows.")
-        self.telnet(self.bram, "out")
-
-        typed = self.telnet(self.ysmay, f"cast {technique.name} at Bram")
-        cast = self.cast_at_one(technique, bram)
-
-        self.assertIn(CANNOT_SEE_THEM_MESSAGE, typed)
-        self.assertEqual(cast.status_code, 400, cast.content)
-        self.assertIn(CANNOT_SEE_THEM_MESSAGE, str(cast.json()))
-        entered = self.web(
-            self.ysmay, "entrance", technique_id=technique.pk, target_persona_id=bram
-        )
-        self.assertEqual(entered.detail.message, CANNOT_SEE_THEM_MESSAGE)
-        self.assertEqual((self.blessed(), self.anima_left()), ([], self.ANIMA))
-
-    def anima_left(self) -> int:
-        return CharacterAnima.objects.get(character=self.ysmay.character_sheet).current
-
-    @tag("regression")
-    def test_a_picked_person_who_has_not_posed_is_reached(self) -> None:
-        """Regression for #5774. The anima was paid and the person was dropped."""
-        self.assertEqual(sorted(self.offered()), ["Bram", "Hobb", "Ysmay"])
-
-        cast = self.cast(
-            self.blessing_on(ActionTargetType.FILTERED_GROUP), [self.offered()["Hobb"]]
-        )
-
-        self.assertEqual(cast.status_code, 201, cast.content)
-        self.assertEqual(self.blessed(), ["Hobb"])
-
-    @tag("regression")
-    def test_a_caster_who_picks_herself_is_reached(self) -> None:
-        """Regression for #5774. The picker offers the caster, and the spell passed her by."""
-        offered = self.offered()
-        technique = self.blessing_on(ActionTargetType.FILTERED_GROUP)
-        self.assertEqual(self.cast(technique, [offered["Ysmay"], offered["Bram"]]).status_code, 201)
-        self.assertEqual(self.blessed(), ["Ysmay", "Bram"])
-
-    @tag("regression")
-    def test_a_spell_on_the_room_reaches_who_is_in_it_now(self) -> None:
-        """Regression for #5774. It reached who had posed: gone people, and not quiet ones."""
-        self.telnet(self.bram, "pose bows.")
-        self.telnet(self.bram, "out")
-
-        cast = self.cast(self.blessing_on(ActionTargetType.AREA))
-
-        self.assertEqual(cast.status_code, 201, cast.content)
-        self.assertEqual(self.blessed(), ["Hobb"])
-
-    @tag("regression")
-    def test_a_picked_person_who_has_left_is_refused_before_the_anima_is_paid(self) -> None:
-        """Regression for #5774. The cast went ahead and the anima was spent."""
-        picked = self.offered()
-        self.telnet(self.bram, "pose bows.")
-        self.telnet(self.bram, "out")
-
-        cast = self.cast(
-            self.blessing_on(ActionTargetType.FILTERED_GROUP), [picked["Hobb"], picked["Bram"]]
-        )
-
-        self.assertEqual(cast.status_code, 400, cast.content)
-        self.assertIn(CANNOT_SEE_THEM_MESSAGE, str(cast.json()))
-        self.assertEqual((self.blessed(), self.anima_left()), ([], self.ANIMA))
-
-    @tag("regression")
-    def test_a_hidden_person_is_neither_offered_nor_reached(self) -> None:
-        """Regression for #5774. Somebody who posed and then hid was still reached."""
-        self.telnet(self.bram, "pose bows.")
-        veil = ConditionTemplateFactory(
-            name="Veil",
-            category=ConditionCategoryFactory(name="Veiled", conceals_from_perception=True),
-        )
-        apply_condition(self.bram, veil)
-
-        self.assertEqual(sorted(self.offered()), ["Hobb", "Ysmay"])
-        cast = self.cast(self.blessing_on(ActionTargetType.AREA))
-
-        self.assertEqual(cast.status_code, 201, cast.content)
-        self.assertEqual(self.blessed(), ["Hobb"])
-        self.assertNotIn("Bram", cast.content.decode())
-
-    @tag("regression")
-    def test_a_masked_person_is_reached_and_stays_masked(self) -> None:
-        """Regression for #5774. A mask put on after the last pose was not reached."""
-        create_mask(self.bram.character_sheet, name="The Heron")
-        offered = self.offered()
-        self.assertEqual(sorted(offered), ["Hobb", "The Heron", "Ysmay"])
-
-        cast = self.cast(self.blessing_on(ActionTargetType.FILTERED_GROUP), [offered["The Heron"]])
-
-        self.assertEqual(cast.status_code, 201, cast.content)
-        self.assertEqual(self.blessed(), ["Bram"])
-        self.assertNotIn("Bram", cast.content.decode())
-        # The mask comes off: the old face is no longer somebody she can pick.
-        set_active_persona(self.bram.character_sheet, self.bram.character_sheet.primary_persona)
-        again = self.cast(self.blessing_on(ActionTargetType.FILTERED_GROUP), [offered["The Heron"]])
-        self.assertEqual(again.status_code, 400)
-        self.assertNotIn("Bram", again.content.decode())

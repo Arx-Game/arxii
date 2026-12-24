@@ -932,7 +932,6 @@ class EntranceAction(_SocialTemplateAction):
         """
         from actions.types import ActionResult as _ActionResult  # noqa: PLC0415
         from world.magic.exceptions import MagicError  # noqa: PLC0415
-        from world.magic.services.targeting import InvalidCastTarget  # noqa: PLC0415
         from world.scenes.cast_services import request_technique_cast  # noqa: PLC0415
         from world.scenes.models import Interaction  # noqa: PLC0415
 
@@ -948,7 +947,7 @@ class EntranceAction(_SocialTemplateAction):
                 soulfray_consented=False,
                 originated_as_entrance=True,
             )
-        except (MagicError, InvalidCastTarget) as exc:
+        except MagicError as exc:
             # user_message, never str(exc) — exception detail must not reach players.
             return _ActionResult(success=False, message=exc.user_message)
 

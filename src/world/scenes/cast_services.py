@@ -27,7 +27,6 @@ from django.db import transaction
 from django.db.models import Prefetch
 from django.utils import timezone
 
-from actions.constants import CANNOT_SEE_THEM_MESSAGE, ActionTargetType
 from actions.services import spend_or_defer_condition_uses, start_action_resolution
 from world.checks.types import ResolutionContext
 from world.combat.cast_seed import (
@@ -56,7 +55,6 @@ from world.magic.services.place_conditions import tell_deferred_place_resists
 from world.magic.services.targeting import (
     InvalidCastTarget,
     derive_target_relationship,
-    personas_out_of_view,
     resolve_targets,
     validate_cast_target,
 )
@@ -93,8 +91,6 @@ if TYPE_CHECKING:
     from world.quirks.types import CheckContext, OpenedCheckContext
     from world.scenes.models import Interaction, Persona, Scene
     from world.vitals.models import Wound
-
-HOSTILE_AREA_MESSAGE = "A spell that harms everybody in a room can only be cast in a fight."
 
 
 def _supplied_or_single(
@@ -571,6 +567,7 @@ def _cast_targets_by_kind(
     technique: Technique,
     caster_persona: Persona,
     target_persona: Persona | None,
+    scene: Scene,
     supplied_personas: list[Persona] | None,
 ) -> dict[str, list]:
     """The characters a scene cast's conditions land on, keyed by the technique's relationship."""
@@ -588,6 +585,7 @@ def _cast_targets_by_kind(
     resolved_personas = resolve_targets(
         technique=technique,
         initiator_persona=caster_persona,
+        scene=scene,
         supplied_personas=_supplied_or_single(supplied_personas, target_persona),
     )
     return {relationship: [p.character_sheet.character for p in resolved_personas]}
@@ -846,6 +844,7 @@ def _resolve_and_pose_cast(  # noqa: PLR0913 - one cohesive cast resolution
         technique=technique,
         caster_persona=caster_persona,
         target_persona=target_persona,
+        scene=scene,
         supplied_personas=supplied_personas,
     )
     from world.covenants.added_effects import vow_added_effects_for_cast  # noqa: PLC0415
@@ -1322,9 +1321,10 @@ def request_technique_cast(  # noqa: PLR0913
             declared on a hostile cast.
         TechniqueNotCastable: If the technique has no action template.
         InvalidCastTarget: If ``supplied_personas`` is provided for a hostile
-            FILTERED_GROUP technique (a deferred path), if a hostile AREA technique is cast
-            with nobody picked, or if somebody picked is not here for the caster to see (#5774).
+            FILTERED_GROUP technique (a deferred path).
     """
+    from actions.constants import ActionTargetType  # noqa: PLC0415
+
     knows_technique = CharacterTechnique.objects.filter(
         character_id=initiator_persona.character_sheet_id,
         technique=technique,
@@ -1350,11 +1350,6 @@ def request_technique_cast(  # noqa: PLR0913
         initiator_persona=initiator_persona,
         target_personas=[target_persona] if target_persona is not None else [],
     )
-
-    picked = _supplied_or_single(supplied_personas, target_persona)
-    if personas_out_of_view(initiator_persona, picked):
-        # Somebody picked has left or hidden since: refused before any anima is paid (#5774).
-        raise InvalidCastTarget(CANNOT_SEE_THEM_MESSAGE)
 
     if supplied_personas is not None and technique.target_type == ActionTargetType.FILTERED_GROUP:
         return _route_filtered_group_cast(
@@ -1398,10 +1393,6 @@ def request_technique_cast(  # noqa: PLR0913
             check_context=check_context,
             chosen_wound=chosen_wound,
         )
-
-    if technique.target_type == ActionTargetType.AREA and is_technique_hostile(technique):
-        # Harm to other people starts or joins a fight, and this route does neither (#5774).
-        raise InvalidCastTarget(HOSTILE_AREA_MESSAGE)
 
     return _route_immediate_cast(
         scene=scene,
@@ -1534,8 +1525,7 @@ def _maybe_seat_caster_after_benign_cast(  # noqa: PLR0913 - cohesive seating pa
     Enumerates the target sheets by targeting mode:
     - SINGLE: the single ``target_persona``.
     - FILTERED_GROUP: the ``supplied_personas`` list.
-    - AREA: the same list, which ``_route_immediate_cast`` reads before the cast resolves,
-      because what the cast does may hide or move the people it reached (#5774).
+    - AREA: ``resolve_targets`` (a pure query) to enumerate affected scene personas.
     """
     if result is None:
         return False
@@ -1553,6 +1543,18 @@ def _maybe_seat_caster_after_benign_cast(  # noqa: PLR0913 - cohesive seating pa
         target_sheets = [p.character_sheet for p in supplied_personas]
     elif target_persona is not None:
         target_sheets = [target_persona.character_sheet]
+    else:
+        # AREA cast: enumerate affected personas via the pure query.
+        from actions.constants import ActionTargetType  # noqa: PLC0415
+
+        if technique.target_type == ActionTargetType.AREA:
+            resolved = resolve_targets(
+                technique=technique,
+                initiator_persona=initiator_persona,
+                scene=scene,
+                supplied_personas=[],
+            )
+            target_sheets = [p.character_sheet for p in resolved]
 
     if not target_sheets:
         return False
@@ -1613,16 +1615,6 @@ def _route_immediate_cast(  # noqa: PLR0913 - cohesive immediate-cast routing pa
         if warning is not None:
             return CastResult(soulfray_warning=warning)
 
-    reached = supplied_personas
-    if (
-        reached is None
-        and target_persona is None
-        and technique.target_type == ActionTargetType.AREA
-    ):
-        reached = resolve_targets(
-            technique=technique, initiator_persona=initiator_persona, supplied_personas=[]
-        )
-
     with transaction.atomic():
         request = _create_cast_request(
             scene=scene,
@@ -1666,7 +1658,7 @@ def _route_immediate_cast(  # noqa: PLR0913 - cohesive immediate-cast routing pa
             initiator_persona=initiator_persona,
             target_persona=target_persona,
             technique=technique,
-            supplied_personas=reached,
+            supplied_personas=supplied_personas,
             result=result,
         ),
     )

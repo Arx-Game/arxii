@@ -2,7 +2,6 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase
 
 from actions.constants import ActionTargetType
-from evennia_extensions.factories import RoomFactory
 from world.conditions.factories import ConditionCategoryFactory
 from world.magic.factories import (
     BinaryEffectTypeFactory,
@@ -23,8 +22,7 @@ from world.mechanics.factories import (
     ObjectPropertyFactory,
     PrerequisiteFactory,
 )
-from world.scenes.factories import PersonaFactory
-from world.scenes.tests.cast_test_helpers import stand_in_room
+from world.scenes.factories import InteractionFactory, PersonaFactory, SceneFactory
 
 
 class TechniqueTargetTypeTests(TestCase):
@@ -270,9 +268,9 @@ class ResolveTargetsTests(TestCase):
         TechniqueAppliedConditionFactory(technique=tech, target_kind=ConditionTargetKind.SELF)
         return tech
 
-    def _put_in_room(self, room, persona):
-        """Stand the persona's character in ``room``, wearing that face."""
-        stand_in_room(persona, room)
+    def _add_persona_to_scene(self, scene, persona):
+        """Create an Interaction linking persona to scene so _collect_scene_personas sees them."""
+        InteractionFactory(scene=scene, persona=persona)
 
     # --- SELF target_type ---
 
@@ -280,10 +278,12 @@ class ResolveTargetsTests(TestCase):
         """target_type=SELF → [initiator_persona] regardless of supplied_personas."""
         tech = self._make_self_technique(target_type=ActionTargetType.SELF)
         initiator = PersonaFactory()
+        scene = SceneFactory()
         other = PersonaFactory()
         result = resolve_targets(
             technique=tech,
             initiator_persona=initiator,
+            scene=scene,
             supplied_personas=[other],
         )
         self.assertEqual(result, [initiator])
@@ -294,11 +294,13 @@ class ResolveTargetsTests(TestCase):
         """target_type=SINGLE → supplied_personas[:1]."""
         tech = self._make_ally_technique(target_type=ActionTargetType.SINGLE)
         initiator = PersonaFactory()
+        scene = SceneFactory()
         target1 = PersonaFactory()
         target2 = PersonaFactory()
         result = resolve_targets(
             technique=tech,
             initiator_persona=initiator,
+            scene=scene,
             supplied_personas=[target1, target2],
         )
         self.assertEqual(result, [target1])
@@ -307,29 +309,32 @@ class ResolveTargetsTests(TestCase):
         """target_type=SINGLE with no supplied → empty list."""
         tech = self._make_ally_technique(target_type=ActionTargetType.SINGLE)
         initiator = PersonaFactory()
+        scene = SceneFactory()
         result = resolve_targets(
             technique=tech,
             initiator_persona=initiator,
+            scene=scene,
             supplied_personas=[],
         )
         self.assertEqual(result, [])
 
     # --- AREA target_type ---
 
-    def test_area_ally_technique_returns_all_others_in_the_room(self):
-        """AREA + ALLY relationship → everybody in the room except the initiator."""
+    def test_area_ally_technique_returns_all_others_in_scene(self):
+        """AREA + ALLY relationship → all personas in scene except the initiator."""
         tech = self._make_ally_technique(target_type=ActionTargetType.AREA)
         initiator = PersonaFactory()
         ally1 = PersonaFactory()
         ally2 = PersonaFactory()
-        room = RoomFactory()
-        self._put_in_room(room, initiator)
-        self._put_in_room(room, ally1)
-        self._put_in_room(room, ally2)
+        scene = SceneFactory()
+        self._add_persona_to_scene(scene, initiator)
+        self._add_persona_to_scene(scene, ally1)
+        self._add_persona_to_scene(scene, ally2)
 
         result = resolve_targets(
             technique=tech,
             initiator_persona=initiator,
+            scene=scene,
             supplied_personas=[],
         )
         result_ids = {p.pk for p in result}
@@ -338,7 +343,7 @@ class ResolveTargetsTests(TestCase):
         self.assertIn(ally2.pk, result_ids)
 
     def test_area_enemy_technique_excludes_initiator(self):
-        """AREA + ENEMY relationship → everybody in the room excluding the initiator."""
+        """AREA + ENEMY relationship → all scene personas excluding the initiator."""
         # Explicitly mark as ENEMY by adding an ENEMY condition application.
         tech = TechniqueFactory(
             target_type=ActionTargetType.AREA,
@@ -348,13 +353,14 @@ class ResolveTargetsTests(TestCase):
         TechniqueAppliedConditionFactory(technique=tech, target_kind=ConditionTargetKind.ENEMY)
         initiator = PersonaFactory()
         enemy1 = PersonaFactory()
-        room = RoomFactory()
-        self._put_in_room(room, initiator)
-        self._put_in_room(room, enemy1)
+        scene = SceneFactory()
+        self._add_persona_to_scene(scene, initiator)
+        self._add_persona_to_scene(scene, enemy1)
 
         result = resolve_targets(
             technique=tech,
             initiator_persona=initiator,
+            scene=scene,
             supplied_personas=[],
         )
         result_ids = {p.pk for p in result}
@@ -366,72 +372,96 @@ class ResolveTargetsTests(TestCase):
         tech = self._make_self_technique(target_type=ActionTargetType.AREA)
         initiator = PersonaFactory()
         other = PersonaFactory()
-        room = RoomFactory()
-        self._put_in_room(room, initiator)
-        self._put_in_room(room, other)
+        scene = SceneFactory()
+        self._add_persona_to_scene(scene, initiator)
+        self._add_persona_to_scene(scene, other)
 
         result = resolve_targets(
             technique=tech,
             initiator_persona=initiator,
+            scene=scene,
             supplied_personas=[],
         )
         result_sheet_ids = {p.character_sheet_id for p in result}
         self.assertEqual(len(result), 1)
         self.assertIn(initiator.character_sheet_id, result_sheet_ids)
 
-    def test_area_self_relationship_initiator_not_in_the_room(self):
-        """AREA + SELF returns [initiator] even when the initiator is not in the room."""
+    def test_area_self_relationship_initiator_no_interaction(self):
+        """AREA + SELF returns [initiator] even if initiator has no Interaction in scene."""
         tech = self._make_self_technique(target_type=ActionTargetType.AREA)
         initiator = PersonaFactory()
         other = PersonaFactory()
-        room = RoomFactory()
-        # Only the other is in the room, NOT the initiator.
-        self._put_in_room(room, other)
+        scene = SceneFactory()
+        # Only add other to scene, NOT initiator.
+        self._add_persona_to_scene(scene, other)
 
         result = resolve_targets(
             technique=tech,
             initiator_persona=initiator,
+            scene=scene,
             supplied_personas=[],
         )
-        # Should return initiator even though they are not there.
+        # Should return initiator even though they have no Interaction in scene.
         result_sheet_ids = {p.character_sheet_id for p in result}
         self.assertEqual(len(result), 1)
         self.assertIn(initiator.character_sheet_id, result_sheet_ids)
 
-    def test_area_only_counts_people_in_the_room(self):
-        """AREA does not include people who are somewhere else (#5774)."""
+    def test_area_only_counts_personas_present_in_scene(self):
+        """AREA does not include personas that never posted in the scene."""
         tech = self._make_ally_technique(target_type=ActionTargetType.AREA)
         initiator = PersonaFactory()
-        in_room = PersonaFactory()
-        elsewhere = PersonaFactory()
-        room = RoomFactory()
-        self._put_in_room(room, initiator)
-        self._put_in_room(room, in_room)
-        # elsewhere is never put there
+        in_scene = PersonaFactory()
+        not_in_scene = PersonaFactory()
+        scene = SceneFactory()
+        self._add_persona_to_scene(scene, initiator)
+        self._add_persona_to_scene(scene, in_scene)
+        # not_in_scene is never added
 
         result = resolve_targets(
             technique=tech,
             initiator_persona=initiator,
+            scene=scene,
             supplied_personas=[],
         )
         result_ids = {p.pk for p in result}
-        self.assertIn(in_room.pk, result_ids)
-        self.assertNotIn(elsewhere.pk, result_ids)
+        self.assertIn(in_scene.pk, result_ids)
+        self.assertNotIn(not_in_scene.pk, result_ids)
 
     # --- FILTERED_GROUP target_type ---
+
+    def test_filtered_group_intersects_supplied_with_area_eligible(self):
+        """FILTERED_GROUP → only supplied_personas that are in the scene's eligible set."""
+        tech = self._make_ally_technique(target_type=ActionTargetType.FILTERED_GROUP)
+        initiator = PersonaFactory()
+        in_scene = PersonaFactory()
+        not_in_scene = PersonaFactory()
+        scene = SceneFactory()
+        self._add_persona_to_scene(scene, initiator)
+        self._add_persona_to_scene(scene, in_scene)
+
+        result = resolve_targets(
+            technique=tech,
+            initiator_persona=initiator,
+            scene=scene,
+            supplied_personas=[in_scene, not_in_scene],
+        )
+        result_ids = {p.pk for p in result}
+        self.assertIn(in_scene.pk, result_ids)
+        self.assertNotIn(not_in_scene.pk, result_ids)
 
     def test_filtered_group_respects_relationship_exclusion(self):
         """FILTERED_GROUP with ENEMY relationship excludes the initiator even if supplied."""
         tech = TechniqueFactory(target_type=ActionTargetType.FILTERED_GROUP)
         initiator = PersonaFactory()
         enemy = PersonaFactory()
-        room = RoomFactory()
-        self._put_in_room(room, initiator)
-        self._put_in_room(room, enemy)
+        scene = SceneFactory()
+        self._add_persona_to_scene(scene, initiator)
+        self._add_persona_to_scene(scene, enemy)
 
         result = resolve_targets(
             technique=tech,
             initiator_persona=initiator,
+            scene=scene,
             supplied_personas=[initiator, enemy],
         )
         result_ids = {p.pk for p in result}
@@ -483,12 +513,12 @@ class TargetPrerequisitesEnforcementTest(TestCase):
         TechniqueAppliedConditionFactory(technique=technique, target_kind=ConditionTargetKind.ALLY)
         prereq = self._aerial_prerequisite()
         technique.target_prerequisites.add(prereq)
-        room = RoomFactory()
+        scene = SceneFactory()
         caster_persona = PersonaFactory()
         flying_persona = PersonaFactory()
         grounded_persona = PersonaFactory()
         for persona in (caster_persona, flying_persona, grounded_persona):
-            stand_in_room(persona, room)
+            InteractionFactory(scene=scene, persona=persona)
         ObjectPropertyFactory(
             object=flying_persona.character_sheet.character, property=prereq.property
         )
@@ -496,6 +526,7 @@ class TargetPrerequisitesEnforcementTest(TestCase):
         result = resolve_targets(
             technique=technique,
             initiator_persona=caster_persona,
+            scene=scene,
             supplied_personas=[],
         )
         result_ids = {p.pk for p in result}
@@ -508,7 +539,7 @@ class TargetPrerequisitesEnforcementTest(TestCase):
 
         Mirrors test_area_cast_silently_filters_non_matching_targets above, but supplies
         the candidate personas explicitly via supplied_personas rather than relying on
-        room-wide AREA expansion (mirroring
+        scene-wide AREA expansion (mirroring
         test_filtered_group_intersects_supplied_with_area_eligible).
         """
         technique = TechniqueFactory(
@@ -519,12 +550,12 @@ class TargetPrerequisitesEnforcementTest(TestCase):
         TechniqueAppliedConditionFactory(technique=technique, target_kind=ConditionTargetKind.ALLY)
         prereq = self._aerial_prerequisite()
         technique.target_prerequisites.add(prereq)
-        room = RoomFactory()
+        scene = SceneFactory()
         caster_persona = PersonaFactory()
         flying_persona = PersonaFactory()
         grounded_persona = PersonaFactory()
         for persona in (caster_persona, flying_persona, grounded_persona):
-            stand_in_room(persona, room)
+            InteractionFactory(scene=scene, persona=persona)
         ObjectPropertyFactory(
             object=flying_persona.character_sheet.character, property=prereq.property
         )
@@ -532,6 +563,7 @@ class TargetPrerequisitesEnforcementTest(TestCase):
         result = resolve_targets(
             technique=technique,
             initiator_persona=caster_persona,
+            scene=scene,
             supplied_personas=[flying_persona, grounded_persona],
         )
         result_ids = {p.pk for p in result}

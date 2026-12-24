@@ -109,8 +109,8 @@ magic." Each is a filed issue — work these, not micro-hardening tickets.
      `EffectType.base_power`, which Defense carries at 10, so all 54 Defense techniques
      routed as attacks and a self-shield could not name its own caster. Hostility now reads
      the payload rows only.
-   - **AoE expansion:** standalone AREA auto-expands via `resolve_targets` to
-     everybody the caster can see in the room (#5774; relationship-derived: SELF→caster only, ALLY/ENEMY→all others).
+   - **AoE expansion:** standalone AREA auto-expands via `resolve_targets` to all eligible
+     personas in the scene (relationship-derived: SELF→caster only, ALLY/ENEMY→all others).
      Combat AoE uses the new `CombatRoundActionTarget` join table (`world/combat/models.py`);
      AREA auto-expands to all active opponents, FILTERED_GROUP uses the stored/supplied subset.
    - **Frontend target picker:** the existing `TargetPicker.tsx` (multi-select capable) is now

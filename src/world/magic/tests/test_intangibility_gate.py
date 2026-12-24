@@ -7,7 +7,6 @@ run on the SQLite fast tier without hitting the PG-only DISTINCT ON path.
 from django.test import TestCase
 
 from actions.constants import ActionTargetType
-from evennia_extensions.factories import RoomFactory
 from world.conditions.factories import (
     ConditionCategoryFactory,
     ConditionInstanceFactory,
@@ -20,11 +19,14 @@ from world.magic.factories import (
 )
 from world.magic.models.techniques import ConditionTargetKind
 from world.magic.services.targeting import resolve_targets
-from world.scenes.factories import PersonaFactory
+from world.scenes.factories import InteractionFactory, PersonaFactory, SceneFactory
 
 
 class IntangibilityGateCastTests(TestCase):
     """An incorporeal bearer is protected by resistance, never by leaving the target set."""
+
+    def _add_to_scene(self, scene, persona):
+        InteractionFactory(scene=scene, persona=persona)
 
     def _make_intangibility_instance(self, character_objectdb):
         """Build an active intangibility ConditionInstance directly via factory (SQLite-safe)."""
@@ -45,17 +47,17 @@ class IntangibilityGateCastTests(TestCase):
         intangible = PersonaFactory()
         tangible = PersonaFactory()
 
-        room = RoomFactory()
-        for persona in (initiator, intangible, tangible):
-            persona.character_sheet.active_persona = persona
-            persona.character_sheet.save(update_fields=["active_persona"])
-            persona.character_sheet.character.location = room
+        scene = SceneFactory()
+        self._add_to_scene(scene, initiator)
+        self._add_to_scene(scene, intangible)
+        self._add_to_scene(scene, tangible)
 
         self._make_intangibility_instance(intangible.character_sheet.character)
 
         result = resolve_targets(
             technique=tech,
             initiator_persona=initiator,
+            scene=scene,
             supplied_personas=[],
         )
 

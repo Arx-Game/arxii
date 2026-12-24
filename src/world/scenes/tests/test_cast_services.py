@@ -84,7 +84,6 @@ from world.scenes.tests.cast_test_helpers import (
     make_benign_castable_technique,
     make_cast_pull_fixture,
     make_hostile_castable_technique,
-    stand_in_room,
 )
 from world.scenes.types import CastResult, EnhancedSceneActionResult
 from world.traits.factories import CheckSystemSetupFactory
@@ -791,7 +790,6 @@ class TestCastPullCourtRegardModulationE2E(CastScenarioMixin):
         so a strictly higher value proves the amplified pull reached the check.
         """
         servant = PersonaFactory()
-        stand_in_room(servant, self.scene.room)
         CharacterAnimaFactory(character=servant.character_sheet, current=20, maximum=30)
         CharacterVitals.objects.create(
             character_sheet=servant.character_sheet,
@@ -843,7 +841,6 @@ class TestCastPullCourtRegardModulationE2E(CastScenarioMixin):
         FLAT_BONUS through request_technique_cast — the real production entrypoint —
         not merely when _charge_cast_pull is invoked directly."""
         indifferent_target = PersonaFactory()
-        stand_in_room(indifferent_target, self.scene.room)
         CharacterVitals.objects.create(
             character_sheet=indifferent_target.character_sheet,
             health=50,
@@ -853,7 +850,6 @@ class TestCastPullCourtRegardModulationE2E(CastScenarioMixin):
         baseline_points = self._cast_against(indifferent_target)
 
         regarded_target = PersonaFactory()
-        stand_in_room(regarded_target, self.scene.room)
         CharacterVitals.objects.create(
             character_sheet=regarded_target.character_sheet,
             health=50,
