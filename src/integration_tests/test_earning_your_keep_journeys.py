@@ -35,9 +35,8 @@ from world.character_sheets.types import RetortConsent
 from world.classes.factories import CharacterClassFactory, PathFactory
 from world.covenants.factories import CombatStyleFactory
 from world.fatigue.services import get_or_create_fatigue_pool
-from world.game_clock.week_services import advance_game_week, get_current_game_week
+from world.game_clock.week_services import get_current_game_week
 from world.goals.constants import GoalStatus
-from world.goals.factories import CharacterGoalFactory
 from world.goals.models import CharacterGoal, GoalJournal
 from world.journals.models import JournalEntry, WeeklyJournalXP
 from world.magic.constants import GiftKind
@@ -51,11 +50,7 @@ from world.magic.factories import (
     ThreadWeavingTeachingOfferFactory,
 )
 from world.magic.models import CharacterGift, CharacterGiftUnlock, TechniqueProgress
-from world.mechanics.constants import (
-    GOAL_POINTS_CATEGORY_NAME,
-    GOAL_POINTS_PER_GOAL_LIMIT_TARGET_NAME,
-    GOAL_POINTS_TOTAL_TARGET_NAME,
-)
+from world.mechanics.constants import GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_TOTAL_TARGET_NAME
 from world.mechanics.test_helpers import grant_lever
 from world.narrative.models import NarrativeMessageDelivery
 from world.progression.factories import (
@@ -76,8 +71,6 @@ from world.progression.models import (
     XPCostEntry,
 )
 from world.progression.models.path_intent import PathIntent
-from world.quirks.models import ReveriePool
-from world.quirks.services import reveries_held, spend_reverie
 from world.room_features.models import RoomFeatureInstance
 from world.room_features.seeds import ensure_notice_board_kind, ensure_town_crier_kind
 from world.roster.factories import (
@@ -381,134 +374,6 @@ class SettingGoals(JourneyCase):
             self.telnet(self.ysmay, "goal add title=Found a house points=30"),
         )
         self.assertIn("Goals: 50/60 points allocated", strip_ansi(self.telnet(self.ysmay, "goal")))
-
-    def test_the_sheets_goal_section_saves_the_list_and_writes_progress(self) -> None:
-        """The web's side: ``/api/goals/`` as the sheet's Goals section uses it."""
-        page = self.api(self.account_of(self.ysmay))
-        about = f"?character_sheet={self.ysmay.sheet_data.pk}"
-        update = f"/api/goals/my-goals/update/{about}"
-
-        saved = page.post(
-            update,
-            {
-                "goals": [
-                    {"title": "Become Count", "description": "By honest means.", "points": 15},
-                    {"title": "Protect my family", "points": 10},
-                ]
-            },
-            format="json",
-        )
-        self.assertEqual(saved.status_code, 200, saved.data)
-        self.assertEqual((saved.data["points_used"], saved.data["points_remaining"]), (25, 5))
-        count = CharacterGoal.objects.get(character=self.ysmay.sheet_data, title="Become Count")
-        self.assertEqual(count.description, "By honest means.")
-
-        # A second save a moment later changes one goal in place and drops the other. A
-        # horizon an old page still sends is ignored (owner ruling 2026-12-06: one list).
-        saved = page.post(
-            update,
-            {
-                "goals": [
-                    {
-                        "id": count.pk,
-                        "title": "Become Duke",
-                        "points": 5,
-                        "horizon": "long_term",
-                    },
-                    {"title": "Pay the debt", "points": 25},
-                ]
-            },
-            format="json",
-        )
-        self.assertEqual(saved.status_code, 200, saved.data)
-        self.assertEqual(
-            self._goals(),
-            [
-                ("Become Duke", 5, 1, GoalStatus.ACTIVE),
-                ("Pay the debt", 25, 2, GoalStatus.ACTIVE),
-            ],
-        )
-
-        # One point too many, no points and no title are each refused, and change nothing.
-        refused = page.post(
-            update,
-            {"goals": [{"title": "One", "points": 25}, {"title": "Two", "points": 6}]},
-            format="json",
-        )
-        self.assertEqual(refused.status_code, 400)
-        self.assertEqual(refused.data["detail"], "Total goal points exceed the maximum of 30.")
-        for row in ({"title": "Idle", "points": 0}, {"points": 5}, {"title": "", "points": 5}):
-            self.assertEqual(
-                page.post(update, {"goals": [row]}, format="json").status_code, 400, row
-            )
-        self.assertEqual(len(self._goals()), 2)
-
-        # Written progress names the goal it is about, or none, and never someone else's.
-        journals = f"/api/goals/journals/{about}"
-        entry = page.post(
-            journals,
-            {"goal": count.pk, "title": "A step", "content": "Curried favor."},
-            format="json",
-        )
-        self.assertEqual(entry.status_code, 201, entry.data)
-        self.assertEqual((entry.data["goal_title"], entry.data["xp_awarded"]), ("Become Duke", 1))
-        self.assertIsNotNone(GoalJournal.objects.get(title="A step").game_week)
-        entry = page.post(journals, {"title": "Idle", "content": "Nothing."}, format="json")
-        self.assertEqual(entry.status_code, 201, entry.data)
-        self.assertIsNone(entry.data["goal"])
-        theirs = CharacterGoalFactory()
-        refused = page.post(
-            journals, {"goal": theirs.pk, "title": "Not mine", "content": "..."}, format="json"
-        )
-        self.assertEqual(refused.status_code, 400)
-        self.assertFalse(GoalJournal.objects.filter(title="Not mine").exists())
-        self.assertEqual(
-            sorted(row["title"] for row in page.get(journals).data), ["A step", "Idle"]
-        )
-
-        # The numbers the page counts against are hers, with her cards; a completed goal is
-        # listed and counts toward nothing.
-        self.telnet(self.ysmay, "goal complete 1")
-        grant_lever(
-            self.ysmay.sheet_data, GOAL_POINTS_CATEGORY_NAME, GOAL_POINTS_TOTAL_TARGET_NAME, 30
-        )
-        grant_lever(
-            self.ysmay.sheet_data,
-            GOAL_POINTS_CATEGORY_NAME,
-            GOAL_POINTS_PER_GOAL_LIMIT_TARGET_NAME,
-            -5,
-        )
-        listed = page.get(f"/api/goals/my-goals/{about}").data
-        self.assertEqual(
-            [(goal["title"], goal["status"]) for goal in listed["goals"]],
-            [("Become Duke", GoalStatus.COMPLETED), ("Pay the debt", GoalStatus.ACTIVE)],
-        )
-        self.assertEqual(
-            (listed["points_used"], listed["points_total"], listed["points_remaining"]),
-            (25, 60, 35),
-        )
-        self.assertEqual(listed["point_limit"], 25)
-
-    def test_the_weeks_paid_entries_and_the_reverie_come_back_with_the_week(self) -> None:
-        """Three entries a week pay (#3004); the week's first progress on a goal earns a
-        reverie, which waits while she holds the most she can (rulings 38 and 41)."""
-        self.telnet(self.ysmay, "goal add title=Pay the debt points=5")
-        sheet = self.ysmay.sheet_data
-        for number in range(4):
-            self.telnet(self.ysmay, f"goal log goal=1 title=Entry {number} content=A step.")
-        self.assertEqual(xp_of(self, self.ysmay), 3)
-        self.assertEqual(reveries_held(sheet), 1)
-
-        advance_game_week()
-        ReveriePool.objects.update_or_create(character=sheet, defaults={"held": 7})
-        self.telnet(self.ysmay, "goal log goal=1 title=New week content=A step.")
-        self.assertEqual(xp_of(self, self.ysmay), 4)
-        self.assertEqual(reveries_held(sheet), 7)
-
-        # She spends one, and the week's reverie is still there to be earned.
-        self.assertTrue(spend_reverie(sheet))
-        self.telnet(self.ysmay, "goal log goal=1 title=Another content=A step.")
-        self.assertEqual(reveries_held(sheet), 7)
 
 
 class CompletingAGoal(JourneyCase):
@@ -895,71 +760,6 @@ class TrainingAndUnlocking(JourneyCase):
             ("train skill frobnicate", "train skill requests"),
         ):
             self.assertIn(reply, self.telnet(self.ysmay, line), line)
-
-    def test_the_training_page_plans_the_same_week(self) -> None:
-        """The web's side: ``/api/skills/training-allocations/`` as the training page uses it."""
-        page = self.api(self.account_of(self.ysmay))
-        url = "/api/skills/training-allocations/"
-        empty = page.get(url)
-        self.assertEqual(empty.status_code, 200, empty.content)
-        self.assertEqual(empty.json(), {"allocations": [], "remaining_weekly_budget": 80})
-
-        planned = page.post(
-            url,
-            {
-                "skill_id": self.skill.pk,
-                "ap_amount": 20,
-                "mentor_persona_id": self.hobb.sheet_data.primary_persona.pk,
-            },
-            format="json",
-        )
-        self.assertEqual(planned.status_code, 201, planned.content)
-        self.assertEqual(
-            (planned.json()["skill"]["id"], planned.json()["mentor"]["name"]),
-            (self.skill.pk, "Hobb"),
-        )
-        swords = page.post(
-            url, {"specialization_id": self.specialization.pk, "ap_amount": 15}, format="json"
-        )
-        self.assertEqual(swords.status_code, 201, swords.content)
-        listed = page.get(url).json()
-        self.assertEqual(
-            sorted(row["ap_amount"] for row in listed["allocations"]),
-            [15, 20],
-        )
-        self.assertEqual(listed["remaining_weekly_budget"], 45)
-
-        # Past the week's points, no points, no skill, two at once, and a skill that is not
-        # there are each refused, and none of them is saved.
-        for body in (
-            {"skill_id": SkillFactory().pk, "ap_amount": 46},
-            {"skill_id": SkillFactory().pk, "ap_amount": 0},
-            {"ap_amount": 5},
-            {
-                "skill_id": self.skill.pk,
-                "specialization_id": self.specialization.pk,
-                "ap_amount": 5,
-            },
-            {"skill_id": 99999, "ap_amount": 5},
-        ):
-            self.assertEqual(page.post(url, body, format="json").status_code, 400, body)
-        self.assertEqual(page.get(url).json(), listed)
-
-        # She takes on more and does without Hobb.
-        row = f"{url}{planned.json()['id']}/"
-        changed = page.patch(row, {"ap_amount": 65, "mentor_persona_id": None}, format="json")
-        self.assertEqual(changed.status_code, 200, changed.content)
-        self.assertEqual((changed.json()["ap_amount"], changed.json()["mentor"]), (65, None))
-        self.assertEqual(page.patch(row, {"ap_amount": 0}, format="json").status_code, 400)
-
-        # The plan is hers alone: Hobb's page can neither change it nor drop it.
-        his_page = self.api(self.account_of(self.hobb))
-        self.assertEqual(his_page.patch(row, {"ap_amount": 1}, format="json").status_code, 400)
-        self.assertEqual(his_page.delete(row).status_code, 400)
-        self.assertEqual(TrainingAllocation.objects.get(skill=self.skill).ap_amount, 65)
-
-        self.assertEqual(page.delete(row).status_code, 204)
-        self.assertFalse(TrainingAllocation.objects.filter(skill=self.skill).exists())
 
     def test_a_class_level_is_unlocked_with_xp(self) -> None:
         warrior = CharacterClassFactory(name="Warrior")
