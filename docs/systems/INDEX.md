@@ -6545,6 +6545,8 @@ state is node position + snapshots + already-applied consequences, never a scrat
   group decision) tags that frame `missions_changed`, and the web client re-reads journal,
   beats and opportunities (`refreshMissionRuns`, `frontend/src/missions/queries.ts`); the
   journal query also re-reads each time it mounts.
+  A terminal result is kept client-side (`useEndedMissions`) so the Stories tray still shows it
+  after the mission leaves the active list, until the player presses Continue.
 - **Presence pause (#1899, #5373):** `world.missions.services.play.settle_mission_pause(sheet,
   leaving_session=)` is the one rule for a pause that follows who is present. A run is
   `is_paused` while any participant is away and resumes once every participant is here. A

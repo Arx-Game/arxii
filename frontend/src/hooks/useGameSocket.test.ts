@@ -45,7 +45,6 @@ vi.mock('@/queryClient', () => ({
   queryClient: {
     cancelQueries: vi.fn(() => Promise.resolve()),
     invalidateQueries: vi.fn(() => Promise.resolve()),
-    cancelQueries: vi.fn(() => Promise.resolve()),
   },
 }));
 
