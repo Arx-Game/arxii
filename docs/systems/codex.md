@@ -335,7 +335,8 @@ restored_ap = offer.cancel()
   `summary` and `quote`, the companion's stories, the search, the shared-link preview
   (`web/link_previews.py`), the character creation perspectives and the magic milestones. Staff are sent every name on all
   of them.
-  Link text that matches no entry is sent as typed. A new surface that sends codex text uses
+  Link text that matches no entry is sent as typed. A link left unfinished at the end of a text,
+  such as a summary cut to its length, is sent to nobody (`CUT_LINK_RE`). A new surface that sends codex text uses
   `readable_texts`
 - **The companion (#4198, ADR-4198):** `CodexEntryDetailSerializer.companion` is what the
   entry's owner shows beside the prose: `rail` (groups of `{text, entry_id, anchor, href}` lines

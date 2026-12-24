@@ -901,6 +901,27 @@ class TestOnlyReadableTextIsServed(CodexAPITestCase):
         self.assertEqual(self._found("the road to"), ["Old Roads"])
 
     @tag("regression")
+    def test_an_unfinished_link_at_the_end_of_a_text_is_left_out(self):
+        """Regression for #5700. A summary cut to its length can end inside a link."""
+        self.linking_entry.summary = "The road to [[Restricted En"
+        self.linking_entry.quote = "I have seen [[Restricted Entry]"
+        self.linking_entry.save()
+
+        for account in (None, self.account):
+            with self.subTest("page", signed_in=account is not None):
+                data = self._read(account=account)
+                self.assertEqual(data["summary"], "The road to ")
+                self.assertEqual(data["quote"], "I have seen ")
+            with self.subTest("list", signed_in=account is not None):
+                self.client.force_authenticate(user=account)
+                rows = self.client.get("/api/codex/entries/").json()
+                summaries = {row["name"]: row["summary"] for row in rows}
+                self.assertEqual(summaries["Old Roads"], "The road to ")
+        with self.subTest("search"):
+            self.assertEqual(self._found("Restricted En"), ["Restricted Entry"])
+            self.assertEqual(self._found("the road to"), ["Old Roads"])
+
+    @tag("regression")
     def test_a_shared_name_leads_to_the_entry_the_reader_can_open(self):
         """Regression for #5700. Hidden entries of the same name do not hide the open one."""
         _before, opened, _after = (

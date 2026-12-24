@@ -12,13 +12,13 @@ read through ``visibility_of`` and written through ``is_public`` plus an
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-import re
 from typing import TYPE_CHECKING
 
 from django.db import transaction
 from django.db.models import Q
 
 from world.codex.models import CodexCategory, CodexEntry, CodexSubject, OrganizationCodexGrant
+from world.codex.services import CUT_LINK_RE
 from world.worship.constants import (
     PANTHEON_CODEX_CATEGORY_NAME,
     PANTHEON_CODEX_SUBJECT_NAME,
@@ -62,10 +62,6 @@ def obscure_organization_of(being: WorshippedBeing) -> Organization | None:
     return grant.organization if grant is not None else None
 
 
-#: A ``[[link]]`` that the summary's length limit cut before its closing brackets.
-_CUT_LINK_RE = re.compile(r"\[\[[^\]]*\]?\Z")
-
-
 def ensure_codex_entry(being: WorshippedBeing) -> CodexEntry:
     """The being's Codex page, created under the pantheon subject when absent."""
     if being.codex_entry is not None:
@@ -81,7 +77,7 @@ def ensure_codex_entry(being: WorshippedBeing) -> CodexEntry:
     entry = CodexEntry.objects.create(
         subject=subject,
         name=being.name,
-        summary=_CUT_LINK_RE.sub("", being.description[:300]),
+        summary=CUT_LINK_RE.sub("", being.description[:300]),
         lore_content=being.description,
     )
     being.codex_entry = entry

@@ -31,6 +31,11 @@ if TYPE_CHECKING:
 #: rule the web client uses to draw the links (``ContentSections.tsx``).
 WIKILINK_RE = re.compile(r"\[\[([^\[\]]+)\]\]")
 
+#: A ``[[link`` with no closing brackets at the end of a text, left where a length limit cut
+#: it. ``WIKILINK_RE`` does not see it. It stays within one line, so a stray ``[[`` never
+#: takes the paragraphs after it along.
+CUT_LINK_RE = re.compile(r"\[\[[^\[\]\r\n]*\]?[\r\n]*\Z")
+
 #: What a reader is sent in place of the name of an entry they cannot open.
 HIDDEN_ENTRY_NAME = "???"
 
@@ -336,10 +341,12 @@ def resolve_codex_links(
 def mask_hidden_links(content: str, links: Sequence[dict]) -> str:
     """``content`` as its reader is sent it: ``[[???]]`` where they cannot open the entry.
 
-    ``links`` is what ``resolve_codex_links`` gave that reader for this same content.
+    ``links`` is what ``resolve_codex_links`` gave that reader for this same content. An
+    unfinished link at the end leads nowhere, so nobody is sent it (``CUT_LINK_RE``).
     """
     in_order = iter(links)
-    return WIKILINK_RE.sub(lambda _match: next(in_order)["match_text"], content)
+    masked = WIKILINK_RE.sub(lambda _match: next(in_order)["match_text"], content)
+    return CUT_LINK_RE.sub("", masked)
 
 
 def readable_texts(
