@@ -14,6 +14,7 @@ from types import SimpleNamespace
 
 from django.conf import settings
 from django.contrib.auth import SESSION_KEY, get_user
+from django.contrib.sessions.backends.base import UpdateError
 from django.db import DatabaseError, connection
 from evennia.accounts.models import AccountDB
 from evennia.server.portal.webclient import CLOSE_NORMAL, WebSocketClient
@@ -248,9 +249,18 @@ class SecureWebSocketClient(WebSocketClient):
         super().init_session(protocol_key, address, sessionhandler)
 
     def onOpen(self):  # noqa: N802
-        """Log websocket-open before the normal Evennia session setup."""
+        """Log websocket-open before the normal Evennia session setup.
+
+        When the database gives no answer about the browser's sign-in, the connection is
+        dropped and the web client tries again (#5699). Autobahn keeps a connection open when
+        ``onOpen`` raises.
+        """
         self._emit_portal_event("websocket_open")
-        super().onOpen()
+        try:
+            super().onOpen()
+        except DatabaseError:
+            logger.log_trace("SecureWebSocketClient: the sign-in could not be read")
+            self.dropConnection(abort=True)
 
     def onPing(self, payload):  # noqa: N802
         """Record a received protocol ping without retaining its payload."""
@@ -402,8 +412,8 @@ class SecureWebSocketClient(WebSocketClient):
             return csession
 
         except DatabaseError:
-            # No answer is not the answer "signed out". A socket that is opening fails, and the
-            # web client tries again. Every other caller goes on without the browser session.
+            # No answer is not the answer "signed out". ``onOpen`` drops the connection, and
+            # every other caller goes on without the browser session.
             raise
         except Exception as e:  # noqa: BLE001
             logger.log_err(
@@ -419,7 +429,7 @@ class SecureWebSocketClient(WebSocketClient):
         """
         try:
             self._save_game_sign_in()
-        except DatabaseError:
+        except (DatabaseError, UpdateError):
             # The player is in the game. Only the browser's saved sign-in is missing.
             logger.log_trace("SecureWebSocketClient: the game sign-in was not saved")
         self._emit_portal_event("authenticated")

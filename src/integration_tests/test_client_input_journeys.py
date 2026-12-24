@@ -96,6 +96,20 @@ class CheckedClientInput(GameWireCase):
         self.assertNotIn(left.protocol.sessid, handler)
         self.assertNotIn(left.protocol.sessid, self.wire.portal)
 
+    def test_an_opening_socket_fails_when_the_database_does_not_answer(self) -> None:
+        """Regression for #5699. It stayed open and silent, so the web client never retried."""
+        browser = self.browser()
+        self.sign_in(browser)
+        browser.get(ACCOUNT)
+        cookie = browser.cookies["sessionid"].value
+        with self.browser_sessions_out_of_reach():
+            socket = self.wire.open_socket(address=HOME_ADDRESS, cookie=cookie)
+        self.assertTrue(socket.transport.disconnecting)
+        self.assertFalse(socket.signed_in)
+        # Dropped with no close frame: a frame with a reason could tell the client to stay out.
+        self.assertIsNone(socket.close)
+        self.assert_plays(self.open_game(browser))
+
     def test_a_typed_sign_in_finishes_when_the_database_does_not_answer(self) -> None:
         """Regression for #5699. The Portal stopped halfway through the sign-in."""
         browser = self.browser()
