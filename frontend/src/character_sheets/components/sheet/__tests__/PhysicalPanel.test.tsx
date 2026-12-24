@@ -4,11 +4,10 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import type { CharacterSheetPayload } from '@/character_sheets/api';
 import { PhysicalPanel } from '../PhysicalPanel';
+import { makeCharacterSheet } from '@/test/utils/characterSheetFixtures';
 
-const sheet = {
-  identity: {},
+const sheet = makeCharacterSheet({
   appearance: {
     height_inches: null,
     height_band: null,
@@ -22,7 +21,7 @@ const sheet = {
     ],
   },
   natural_weapons: [],
-} as unknown as CharacterSheetPayload;
+});
 
 describe('PhysicalPanel', () => {
   // Regression for #5403.
@@ -37,7 +36,7 @@ describe('PhysicalPanel', () => {
   });
 
   it('draws a customized coloring after its words (#5611)', () => {
-    const streaked = {
+    const streaked = makeCharacterSheet({
       ...sheet,
       appearance: {
         ...sheet.appearance,
@@ -51,7 +50,7 @@ describe('PhysicalPanel', () => {
           },
         ],
       },
-    } as unknown as CharacterSheetPayload;
+    });
     render(<PhysicalPanel sheet={streaked} vitals={null} isPrivileged={false} worn={[]} />);
     const value = screen.getByText('Hair Color', { selector: 'dt' }).nextElementSibling;
     expect(value).toHaveTextContent('Auburn, deep, with light blonde streaks');

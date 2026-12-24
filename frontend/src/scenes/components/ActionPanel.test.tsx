@@ -178,10 +178,9 @@ import {
 import { useThreads, usePullBurnPreview } from '@/magic/queries';
 import { fetchMyGoals } from '@/goals/api';
 import { fetchMyQuirks, fetchReveries } from '@/quirks/api';
-import type { Thread } from '@/magic/types';
 import { throwApiError } from '@/lib/errors';
 import { ActionPanel } from './ActionPanel';
-import { makePullPreview } from '@/test/utils/threadFixtures';
+import { makePullPreview, makeThread } from '@/test/utils/threadFixtures';
 import { makeQuirk } from '@/test/utils/quirkFixtures';
 
 function createWrapper() {
@@ -298,7 +297,7 @@ describe('ActionPanel', () => {
     vi.clearAllMocks();
     vi.mocked(useThreads).mockReturnValue({
       data: {
-        results: [{ id: 7, resonance: 4 } as Thread, { id: 9, resonance: 4 } as Thread],
+        results: [makeThread({ id: 7, resonance: 4 }), makeThread({ id: 9, resonance: 4 })],
       },
     } as unknown as ReturnType<typeof useThreads>);
     vi.mocked(fetchMyGoals).mockResolvedValue(NO_GOALS);

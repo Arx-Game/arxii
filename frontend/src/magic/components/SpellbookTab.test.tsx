@@ -24,7 +24,6 @@ import { vi } from 'vitest';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { SpellbookTab } from './SpellbookTab';
 import type {
-  CharacterSheetPayload,
   CharacterSheetMagic,
   CharacterSheetAura,
   CharacterSheetDistinction,
@@ -141,6 +140,7 @@ import type { CharacterAura } from '@/magic/auraQueries';
 import type { AuraPicture } from '@/magic/auraPicture';
 import * as cgQueries from '@/character-creation/queries';
 import { makeGlimpseTag } from '@/test/utils/characterCreationFixtures';
+import { makeCharacterSheet } from '@/test/utils/characterSheetFixtures';
 
 function mockMotifStyleQueries() {
   vi.mocked(magicQueries.useMotifStyleBindings).mockReturnValue({
@@ -250,7 +250,7 @@ function mockPayload(
     data:
       magic === undefined
         ? undefined
-        : ({ magic, distinctions: options.distinctions ?? [] } as CharacterSheetPayload),
+        : makeCharacterSheet({ magic, distinctions: options.distinctions ?? [] }),
     isLoading: options.isLoading ?? false,
   } as unknown as ReturnType<typeof queries.useCharacterSheetQuery>);
 }

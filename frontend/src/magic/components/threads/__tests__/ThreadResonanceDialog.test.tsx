@@ -325,7 +325,7 @@ describe('ThreadResonanceDialog', () => {
       renderDialog({
         ...threadWithRows,
         resonances: [{ resonance_id: 1, resonance_name: 'Bene', amount: 40, leads: true }],
-      } as Thread);
+      });
       await screen.findByText('Lumen (same affinity)');
       expect(screen.queryByTestId('resonance-from')).not.toBeInTheDocument();
     });
