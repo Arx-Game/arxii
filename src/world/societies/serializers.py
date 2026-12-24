@@ -268,7 +268,7 @@ class OrganizationSerializer(serializers.ModelSerializer):
         # Read the organization's own kept lists, which OrganizationViewSet fills for a
         # whole page (2026-07 audit) and any write to one of their rows drops (#5771), so
         # the house payload costs zero extra queries per org on a list.
-        liege_edge = obj.cached_liege_edge
+        liege_edge = obj.liege_edge
         titles = sorted(obj.cached_titles, key=lambda t: (t.tier, t.name))
         payload = {
             "family_name": obj.family.name,

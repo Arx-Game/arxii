@@ -29,11 +29,7 @@ from django.utils.functional import cached_property
 from core.managers import ArxSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
-from evennia_extensions.cached_property import (
-    PoppedCachedProperty,
-    PopsParentRowsMixin,
-    PrunedCachedProperty,
-)
+from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
 from world.checks.constants import EffectType
 from world.checks.models import OutcomeTierAward
 from world.contributors.models import CreditedContent
@@ -645,14 +641,19 @@ class Organization(NaturalKeyMixin, SharedMemoryModel):
 
         return list(open_crises().filter(org=self))
 
-    @PoppedCachedProperty
-    def cached_liege_edge(self) -> "FealtyEdge | None":
-        """The oath this organization has sworn, with its liege, or None. One row and not a
-        list, because the key is one-to-one; the reverse accessor ``fealty`` would go on
-        answering with an oath that was released."""
+    @PrunedCachedProperty
+    def cached_liege_edges(self) -> "list[FealtyEdge]":
+        """The oath this organization has sworn, with its liege, in a list of at most one.
+        The reverse accessor ``fealty`` would go on answering with an oath that was released,
+        and Django reads a prefetched one-to-one key again on every page."""
         from world.societies.houses.models import FealtyEdge  # noqa: PLC0415
 
-        return FealtyEdge.objects.filter(vassal=self).select_related("liege").first()
+        return list(FealtyEdge.objects.filter(vassal=self).select_related("liege"))
+
+    @property
+    def liege_edge(self) -> "FealtyEdge | None":
+        """The oath this organization has sworn, or None."""
+        return next(iter(self.cached_liege_edges), None)
 
     @PrunedCachedProperty
     def cached_vassal_edges(self) -> "list[FealtyEdge]":

@@ -111,7 +111,7 @@ class FamilySerializer(serializers.ModelSerializer):
         org = house_for_family(obj)
         if org is None:
             return {"facets": [], "features": [], "liege_name": ""}
-        liege = org.cached_liege_edge
+        liege = org.liege_edge
         return {
             "facets": [facet_payload(facet) for facet in org.cached_facets],
             "features": [

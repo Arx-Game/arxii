@@ -910,7 +910,7 @@ def _realm_payload(house: Organization, titles: list[Title], all_rows: list[Ladd
             **facts,
         }
     top = _family_top(titles)
-    fealty = house.cached_liege_edge
+    fealty = house.liege_edge
     sworn_to = fealty.liege.name if fealty is not None else ""
     obligation_pct = None
     if fealty is not None and fealty.obligation_id is not None:

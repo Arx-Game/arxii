@@ -152,7 +152,7 @@ class FealtyEdge(PopsParentRowsMixin, SharedMemoryModel):
     """Vassal → liege edge in the realm tree (#1884). One liege per vassal."""
 
     parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
-        ("vassal", "cached_liege_edge"),
+        ("vassal", "cached_liege_edges"),
         ("liege", "cached_vassal_edges"),
     ]
 

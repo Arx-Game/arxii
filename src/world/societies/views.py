@@ -13,6 +13,7 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from evennia_extensions.cached_property import fill_cold_lists
 from web.api.mixins import ActingPersonaMixin
 from world.roster.selectors import played_by
 from world.societies.filters import (
@@ -80,6 +81,11 @@ class SocietiesPagination(PageNumberPagination):
     page_size = 50
 
 
+def _oaths_sworn_by(organization_ids: list[int]) -> list[tuple[int, FealtyEdge]]:
+    edges = FealtyEdge.objects.filter(vassal_id__in=organization_ids).select_related("liege")
+    return [(edge.vassal_id, edge) for edge in edges]
+
+
 class OrganizationViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
     """List/retrieve organizations the requester is an active member of.
 
@@ -140,11 +146,6 @@ class OrganizationViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
                 to_attr="cached_features",
             ),
             Prefetch(
-                "fealty",
-                queryset=FealtyEdge.objects.select_related("liege"),
-                to_attr="cached_liege_edge",
-            ),
-            Prefetch(
                 "vassal_edges",
                 queryset=FealtyEdge.objects.select_related("vassal"),
                 to_attr="cached_vassal_edges",
@@ -173,6 +174,13 @@ class OrganizationViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
             memberships__left_at__isnull=True,
             memberships__exiled_at__isnull=True,
         ).distinct()
+
+    def paginate_queryset(self, queryset):
+        """A page of organizations with the oaths of those nobody has read yet, in one query."""
+        page = super().paginate_queryset(queryset)
+        if page is not None:
+            fill_cold_lists(page, "cached_liege_edges", _oaths_sworn_by)
+        return page
 
     @action(detail=True, methods=[HTTPMethod.POST], url_path="crisis-option")
     def crisis_option(self, request, pk=None):

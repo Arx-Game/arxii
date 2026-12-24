@@ -33,13 +33,7 @@ from world.events.filters import (
     OrganizationSearchFilter,
     SocietySearchFilter,
 )
-from world.events.models import (
-    Event,
-    EventGrandeurContribution,
-    EventHost,
-    EventInvitation,
-    EventModification,
-)
+from world.events.models import Event, EventGrandeurContribution, EventHost, EventInvitation
 from world.events.permissions import (
     IsEventHostGMOrStaff,
     IsEventHostOrStaff,
@@ -190,11 +184,6 @@ class EventViewSet(_EventActorMixin, ModelViewSet):
                 "grandeur_contributions",
                 queryset=EventGrandeurContribution.objects.select_related("contributed_by"),
                 to_attr="grandeur_contributions_cached",
-            ),
-            Prefetch(
-                "modification",
-                queryset=EventModification.objects.all(),
-                to_attr="cached_modification",
             ),
         )
 

@@ -133,9 +133,9 @@ class Event(SharedMemoryModel):
 
     @PoppedCachedProperty
     def cached_modification(self) -> "EventModification | None":
-        """What the event changes about its room, or None (#5771). One row and not a list,
-        because the key is one-to-one; the reverse accessor would go on answering with a row
-        staff removed. Any ``EventModification`` write drops it."""
+        """What the event changes about its room, or None (#5771). The reverse accessor
+        ``modification`` would go on answering with a row staff removed. Any
+        ``EventModification`` write drops it (``PopsParentRowsMixin``)."""
         return EventModification.objects.filter(event=self).first()
 
 
