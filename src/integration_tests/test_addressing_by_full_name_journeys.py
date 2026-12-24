@@ -65,9 +65,13 @@ class _HallCase(JourneyCase):
         return told, row.content, self.targets()
 
     def sent(self, name: str) -> list[tuple[bool, str | None, list[str]]]:
-        """What the web composer gets back, and who is addressed, naming ``name``: the scene
+        """What the web composer gets back, and who is addressed, naming ``name``."""
+        posted = self.posted(f"@{name} nods.", target_names=[name])
+        return [(done, refusal, targets) for done, refusal, _, targets in posted]
+
+    def posted(self, text: str, **named: list[str]) -> list[tuple[bool, str | None, str, list]]:
+        """What the web composer gets back, the line recorded and who is addressed: the scene
         pose over REST, then the pose, the table talk and the say it sends on the socket."""
-        text = f"@{name} nods."
         response = self.api(self.account_of(self.wren)).post(
             "/api/interactions/submit-pose/",
             {
@@ -75,21 +79,23 @@ class _HallCase(JourneyCase):
                 "persona_id": self.wren.sheet_data.primary_persona.pk,
                 "scene_id": self.scene.pk,
                 "content": text,
-                "target_names": [name],
+                **named,
             },
             format="json",
         )
-        answers = [(response.status_code == 201, response.data.get("detail"), self.targets())]
+        done = response.status_code == 201
+        answers = [(done, response.data.get("detail"), self.last_row().content, self.targets())]
         for key, extra in (("pose", {}), ("pose", {"place": self.table.pk}), ("say", {})):
             detail = self.web(
                 self.wren,
                 key,
                 text=text,
-                target_names=[name],
                 client_request_id=str(uuid.uuid4()),
+                **named,
                 **extra,
             ).detail
-            answers.append((detail.success, detail.message, self.targets()))
+            row = self.last_row()
+            answers.append((detail.success, detail.message, row.content, self.targets()))
         return answers
 
     def conceal(self, character: ObjectDB) -> None:
@@ -127,6 +133,9 @@ class AddressingByFullNameJourneys(_HallCase):
                 with self.subTest(verb=verb, line=line):
                     _, content, targets = self.typed(f"{verb} {line}")
                     self.assertEqual((content, targets), (line, []))
+            # The composer reads no name in it, so what it sends has no ``target_names``.
+            with self.subTest(verb="web", line=line):
+                self.assertEqual(self.posted(line), [(True, None, line, [])] * 4)
 
     def test_the_web_names_the_same_person(self) -> None:
         """Regression for #5703. A say sent by the web carried no target at all."""
