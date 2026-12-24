@@ -197,7 +197,7 @@ function ResponseItem({ response }: { response: JournalEntrySummary }) {
         ) : null}
         <span>{response.author_name}</span>
       </div>
-      <h4 className="m-0 font-body text-[1.05rem] font-semibold">{response.title}</h4>
+      <h4 className="m-0 font-serif text-[1.05rem] font-semibold">{response.title}</h4>
       <p className="jr-body m-0">{response.body}</p>
     </div>
   );

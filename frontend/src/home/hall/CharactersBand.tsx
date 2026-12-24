@@ -94,16 +94,14 @@ function CharacterCard({ entry, isDocked, onSelect }: CharacterCardProps) {
             {getInitials(entry.name)}
           </AvatarFallback>
         </Avatar>
-        <span className="theme-heading text-sm font-semibold [font-variant:small-caps]">
-          {entry.name}
-        </span>
+        <span className="theme-heading text-sm font-semibold">{entry.name}</span>
         {isDocked && (
-          <span className="font-body text-xs text-muted-foreground">
+          <span className="font-serif text-xs text-muted-foreground">
             {inWorld ? 'In the world' : dockedStateLabel(entry.lifecycle_state)}
           </span>
         )}
         {entry.activity_state === 'FROZEN' && (
-          <span className="font-body text-xs text-muted-foreground">Frozen</span>
+          <span className="font-serif text-xs text-muted-foreground">Frozen</span>
         )}
       </button>
       <PersonaTiles

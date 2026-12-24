@@ -31,7 +31,7 @@ export function CastPowerRows({
           data-testid={`${testId}-part`}
         >
           <span>{part.label}</span>
-          <span className="font-mono">{signedPart(part, index)}</span>
+          <span className="tabular-nums">{signedPart(part, index)}</span>
         </div>
       ))}
       <div
@@ -39,7 +39,7 @@ export function CastPowerRows({
         data-testid={`${testId}-total`}
       >
         <span>Power</span>
-        <span className="font-mono">{total}</span>
+        <span className="tabular-nums">{total}</span>
       </div>
     </div>
   );

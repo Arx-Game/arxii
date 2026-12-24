@@ -123,7 +123,7 @@ export function ClashCard({ clash, opponentName }: ClashCardProps) {
               <span className="truncate">
                 {c.character_name} ({c.action_slot.toLowerCase()})
               </span>
-              <span className="ml-2 font-mono">
+              <span className="ml-2 tabular-nums">
                 {c.progress_delta >= 0 ? '+' : ''}
                 {c.progress_delta}
               </span>

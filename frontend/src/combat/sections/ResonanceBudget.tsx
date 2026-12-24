@@ -42,7 +42,7 @@ function ResonanceRow({ resonance }: ResonanceRowProps) {
     <div className="space-y-1" data-testid={`resonance-row-${resonance.id}`}>
       <div className="flex items-center justify-between">
         <span className="truncate text-xs text-foreground">{name}</span>
-        <span className="ml-2 shrink-0 font-mono text-xs text-foreground">
+        <span className="ml-2 shrink-0 text-xs tabular-nums text-foreground">
           {balance}
           <span className="text-muted-foreground"> / {lifetime}</span>
         </span>

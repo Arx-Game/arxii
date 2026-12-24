@@ -32,17 +32,13 @@
 
 .codex-rail-label {
   color: hsl(var(--muted-foreground));
-  font-size: 0.7rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 0.875rem;
 }
 
 /* The section label takes the Lore box's amber through Tailwind classes on the element
    (a utility emitted later would beat a colour set here, #4191). */
 .codex-section-label {
-  font-size: 0.7rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 0.875rem;
   font-weight: 600;
 }
 

@@ -124,7 +124,7 @@ export function ExitEditorDialog({ open, onOpenChange, exit, runAction }: ExitEd
             />
           </div>
 
-          <p className="mt-1 font-body text-xs italic text-muted-foreground">
+          <p className="mt-1 font-serif text-xs italic text-muted-foreground">
             The rest is sketched — the backing systems don't have a builder action yet.
           </p>
           <div className="flex items-center justify-between gap-2">

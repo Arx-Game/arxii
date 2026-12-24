@@ -27,7 +27,7 @@ export function ChallengeMeter({
     <div className="min-w-28 space-y-1 text-xs">
       <div className="flex justify-between gap-2">
         <span className="font-medium">{meter.stage || label} </span>
-        <span className="font-mono tabular-nums">
+        <span className="tabular-nums">
           {value}
           {compact ? '/' : ' / '}
           {high}

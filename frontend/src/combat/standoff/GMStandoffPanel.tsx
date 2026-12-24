@@ -34,7 +34,7 @@ function readLabel(rule: GMGroupView['faction_rules'][number]): string {
 
 /** The "edited here" mark beside a value a placement changed over its template. */
 function EditedMark({ text = 'edited here' }: { text?: string }) {
-  return <span className="font-mono text-[10px] text-violet-700 dark:text-violet-300">{text}</span>;
+  return <span className="text-[10px] text-violet-700 dark:text-violet-300">{text}</span>;
 }
 
 function fmt(n: number): string {
@@ -144,7 +144,7 @@ function GroupBox({ encounterId, group }: { encounterId: number; group: GMGroupV
       data-testid="gm-standoff-group"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <span className="font-display text-sm font-semibold">{group.name}</span>
+        <span className="font-serif text-sm font-semibold">{group.name}</span>
         <span className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
           {group.state === 'proposed' && (
             <span className="rounded bg-violet-500/15 px-1 py-0.5 text-[10px] text-violet-700 dark:text-violet-300">

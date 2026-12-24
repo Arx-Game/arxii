@@ -118,7 +118,7 @@ export function StandoffCard({ standoff, encounterId, characterId }: StandoffCar
       className="standoff-card flex flex-col gap-3 rounded-md border border-border bg-muted/30 p-3"
       data-testid="standoff-card"
     >
-      <h3 className="font-display text-sm font-bold tracking-wide text-foreground">
+      <h3 className="font-serif text-sm font-bold text-foreground">
         Standoff
         {standoff.place ? (
           <span className="font-normal text-muted-foreground"> at {standoff.place}</span>
@@ -245,7 +245,7 @@ function GroupSection({
       <div className="flex min-w-0 flex-col gap-2 rounded-md border border-border bg-card p-3">
         <ChallengeMeter meter={group.progress} />
         <div className="flex items-baseline justify-between gap-2">
-          <span className="font-display text-sm font-semibold">{group.name}</span>
+          <span className="font-serif text-sm font-semibold">{group.name}</span>
           <span className="text-xs text-muted-foreground">x{group.member_count}</span>
         </div>
         {(group.morale_state !== 'steady' || group.emboldened || group.state === 'proposed') && (
@@ -273,8 +273,8 @@ function GroupSection({
               data-testid="standoff-cause-tile"
               className="standoff-tile flex flex-col items-center justify-center gap-1 rounded-md border-2 border-dashed border-destructive bg-card p-1.5 text-center text-xs"
             >
-              <b className="font-display text-[13px]">{group.cause}</b>
-              <span className="font-mono text-[10px] text-muted-foreground">cause</span>
+              <b className="font-serif text-[13px]">{group.cause}</b>
+              <span className="text-[10px] text-muted-foreground">cause</span>
               {group.cause_gloss ? (
                 <span className="text-[10px] text-muted-foreground">{group.cause_gloss}</span>
               ) : null}
@@ -285,8 +285,8 @@ function GroupSection({
               key={drive.label}
               className="standoff-tile flex flex-col items-center justify-center gap-1 rounded-md border-2 border-accent bg-card p-1.5 text-center text-xs"
             >
-              <b className="font-display text-[13px]">{drive.label}</b>
-              <span className="font-mono text-[10px] text-muted-foreground">{drive.strength}</span>
+              <b className="font-serif text-[13px]">{drive.label}</b>
+              <span className="text-[10px] text-muted-foreground">{drive.strength}</span>
             </div>
           ))}
           {Array.from({ length: group.hidden_count }, (_, i) => (
@@ -295,7 +295,7 @@ function GroupSection({
               data-testid="standoff-facedown-tile"
               role="img"
               aria-label="Hidden, not yet read"
-              className="standoff-facedown flex items-center justify-center rounded-md font-display text-2xl"
+              className="standoff-facedown flex items-center justify-center rounded-md font-serif text-2xl"
             >
               ?
             </div>

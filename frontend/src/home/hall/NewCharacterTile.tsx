@@ -78,7 +78,7 @@ export function NewCharacterTile({ slots, characters }: NewCharacterTileProps) {
   return (
     <Plate className="flex flex-col gap-3 p-3" data-testid="new-character-tile">
       {!exempt && (
-        <span className="theme-heading text-sm font-semibold [font-variant:small-caps]">
+        <span className="theme-heading text-sm font-semibold">
           {slots.used} of {slots.total}
         </span>
       )}
@@ -104,7 +104,7 @@ export function NewCharacterTile({ slots, characters }: NewCharacterTileProps) {
         )}
       </div>
       {full && (
-        <ul className="flex flex-col gap-1 font-body text-sm" aria-label="Holding your slots">
+        <ul className="flex flex-col gap-1 font-serif text-sm" aria-label="Holding your slots">
           {occupants.map((holder) => (
             <HolderRow
               key={`${holder.kind}-${holder.roster_entry_id ?? holder.name}`}

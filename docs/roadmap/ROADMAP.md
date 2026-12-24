@@ -337,7 +337,7 @@ limits, IC-vs-UI placement, etc. — see [`design-tenets.md`](design-tenets.md).
   Frontend: the Hall's `OffscreenActsPlate` (journal/goals link-out for the docked
   character); `MyRosterEntrySerializer` gained `lifecycle_state` (plain read-only
   mirror of the sheet column, no migration) so the plate can render world-voice
-  refusal prose (Garamond/serif body voice, PLACEHOLDER copy) for a
+  refusal prose (serif body voice, PLACEHOLDER copy) for a
   CAPTURED/DEAD/RETIRED/UNKNOWN docked character instead of the act rows; the
   persona-switcher's `setActivePersona` fetcher now surfaces the response's
   `{"detail"}` (via `readErrorDetail`) so a failed switch's toast carries the real

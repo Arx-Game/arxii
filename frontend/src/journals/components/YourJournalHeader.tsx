@@ -44,7 +44,7 @@ export function YourJournalHeader({ name, onWrite }: YourJournalHeaderProps) {
         <div className="jr-sans text-[.6875rem] uppercase tracking-[.14em] text-muted-foreground">
           Your journal
         </div>
-        <h1 className="m-0 font-display text-[1.6rem] font-semibold tracking-[.04em]">{name}</h1>
+        <h1 className="m-0 font-serif text-[1.6rem] font-semibold">{name}</h1>
       </div>
 
       <div className="flex flex-wrap items-center gap-x-2 gap-y-2">

@@ -34,7 +34,9 @@ export function PrestigeBreakdownCard({ prestige }: Props) {
               </div>
               <div
                 className={
-                  prestige[row.key] < 0 ? 'font-mono text-destructive' : 'font-mono text-foreground'
+                  prestige[row.key] < 0
+                    ? 'tabular-nums text-destructive'
+                    : 'tabular-nums text-foreground'
                 }
               >
                 {prestige[row.key].toLocaleString()}

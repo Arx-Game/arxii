@@ -196,7 +196,7 @@ function DossierInner({ orgId }: { orgId: number }) {
                     )}
                   </span>
                   <span
-                    className={`font-mono ${shift.delta_perceived < 0 ? 'text-destructive' : ''}`}
+                    className={`tabular-nums ${shift.delta_perceived < 0 ? 'text-destructive' : ''}`}
                   >
                     {shift.delta_perceived > 0 ? '+' : ''}
                     {shift.delta_perceived}

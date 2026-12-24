@@ -5,8 +5,8 @@
  * Scoped under `.refsheet` so none of it leaks onto other pages. The design language is
  * the Arx Folio system the Gatefold landing page and character creation already speak
  * (see `frontend/src/home/home.css` and `frontend/src/character-creation/cg.css`):
- * Cinzel for inscription, EB Garamond for reading, the UI sans for instruments; entries
- * rather than cards; ledger lines rather than stat tiles; render-or-vanish.
+ * the serif for reading, the sans for instruments; entries rather than cards; ledger lines
+ * rather than stat tiles; render-or-vanish.
  *
  * It does NOT reuse cg.css's classes. Those are scoped under `.interview` and shaped for
  * a wizard that *chooses* — its `.entry` is a selection control with a chosen state and
@@ -22,15 +22,12 @@
  */
 
 .refsheet {
-  font-family: 'EB Garamond', Georgia, 'Times New Roman', serif;
+  font-family: theme('fontFamily.serif');
   font-size: 1.1875rem;
   line-height: 1.62;
   color: hsl(var(--foreground));
   background: hsl(var(--background));
 
-  /* Instruments (dense, operated) keep the UI sans; everything read is Garamond. */
-  --sheet-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --sheet-caps: 'Cinzel', Georgia, serif;
   --sheet-hair: hsl(var(--border) / 0.6);
 }
 
@@ -147,10 +144,8 @@
   padding: 0.2rem 0.6rem;
   border: 1px solid var(--plate-accent);
   color: var(--plate-accent);
-  font-family: var(--sheet-caps);
-  font-size: 0.6875rem;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
 }
 .refsheet-plate hr {
   border: 0;
@@ -197,10 +192,9 @@
 
 .refsheet-name {
   margin: 0;
-  font-family: var(--sheet-caps);
+  font-family: theme('fontFamily.serif');
   font-weight: 700;
   font-size: clamp(2rem, 4.5vw, 3.5rem);
-  letter-spacing: 0.04em;
   line-height: 1.08;
   text-wrap: balance;
   color: #f1e6d6;
@@ -212,7 +206,6 @@
   margin-top: 0.35rem;
   font-weight: 400;
   font-size: clamp(1rem, 1.6vw, 1.45rem);
-  letter-spacing: 0.06em;
   color: #c4b8a6;
 }
 .refsheet-concept {
@@ -250,11 +243,9 @@
   border: 1px solid rgb(255 255 255 / 18%);
   background: rgb(255 255 255 / 5%);
   color: #c4b8a6;
-  font-family: var(--sheet-caps);
-  font-size: 0.625rem;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   text-align: left;
   line-height: 1.2;
 }
@@ -302,11 +293,9 @@
   border-bottom: 1px solid hsl(var(--border));
 }
 .refsheet-sections button {
-  font-family: var(--sheet-caps);
-  font-size: 0.8125rem;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
   color: hsl(var(--muted-foreground));
   background: none;
   border: 0;
@@ -331,11 +320,9 @@
   margin-inline: 0.5rem;
 }
 .refsheet-sections-yours {
-  font-family: var(--sheet-caps);
-  font-size: 0.6875rem;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
   color: hsl(var(--accent));
   align-self: center;
 }
@@ -390,18 +377,15 @@
 /* ---------- typographic furniture ---------- */
 
 .refsheet-eyebrow {
-  font-family: var(--sheet-caps);
-  font-size: 0.8125rem;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   font-weight: 600;
-  letter-spacing: 0.25em;
-  text-transform: uppercase;
   color: hsl(var(--accent));
 }
 .refsheet-heading {
-  font-family: var(--sheet-caps);
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
   font-size: 1.375rem;
-  letter-spacing: 0.08em;
   color: hsl(var(--primary));
   margin: 0;
   line-height: 1.25;
@@ -427,13 +411,11 @@
   margin-top: 0.4rem;
 }
 .refsheet-subheading {
-  font-family: var(--sheet-caps);
+  font-family: theme('fontFamily.serif');
   font-size: 0.9375rem;
   font-weight: 600;
-  letter-spacing: 0.08em;
   color: hsl(var(--foreground));
   margin: 0;
-  text-transform: none;
 }
 .refsheet-note {
   color: hsl(var(--muted-foreground));
@@ -464,9 +446,8 @@
   border-bottom: 1px solid hsl(var(--border));
   color: hsl(var(--muted-foreground));
   cursor: pointer;
-  font-family: var(--sheet-caps);
-  font-size: 0.8125rem;
-  letter-spacing: 0.06em;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   padding: 0 0 1px;
 }
 .refsheet-quiet-door:hover,
@@ -487,11 +468,9 @@
 }
 .refsheet-glance dt {
   margin: 0;
-  font-family: var(--sheet-caps);
-  font-size: 0.625rem;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
   color: hsl(var(--muted-foreground));
   padding-top: 0.3rem;
 }
@@ -515,10 +494,9 @@
   border-top: 1px solid var(--sheet-hair);
 }
 .refsheet-entry-name {
-  font-family: var(--sheet-caps);
+  font-family: theme('fontFamily.serif');
   font-size: 1rem;
   font-weight: 600;
-  letter-spacing: 0.04em;
 }
 .refsheet-entry-gloss {
   color: hsl(var(--muted-foreground));
@@ -537,11 +515,9 @@
   gap: 0.4rem;
 }
 .refsheet-tag {
-  font-family: var(--sheet-caps);
-  font-size: 0.625rem;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
   color: hsl(var(--muted-foreground));
   border: 1px solid hsl(var(--border));
   padding: 0.15rem 0.5rem;
@@ -673,10 +649,9 @@
 /* The cast's per-face extras (#3957): the label chips sit under the name, and the
    thread line is the quietest thing on the card. */
 .refsheet-face-thread {
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   color: hsl(var(--muted-foreground));
-  font-family: var(--sheet-caps);
-  letter-spacing: 0.04em;
+  font-family: theme('fontFamily.serif');
 }
 
 /* Distinctions as pills — the trait chips an OC sheet always carries. A disadvantage
@@ -721,10 +696,9 @@
   object-fit: cover;
 }
 .refsheet-face-who {
-  font-family: var(--sheet-caps);
-  font-size: 0.8125rem;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   font-weight: 600;
-  letter-spacing: 0.04em;
 }
 .refsheet-face-how {
   font-size: 0.9375rem;
@@ -789,11 +763,9 @@
 }
 .refsheet-band > summary::after {
   content: 'Fold';
-  font-family: var(--sheet-caps);
-  font-size: 0.625rem;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
   color: hsl(var(--primary));
   margin-left: auto;
 }
@@ -814,11 +786,9 @@
   border-top: 1px solid var(--sheet-hair);
 }
 .refsheet-prompt-q {
-  font-family: var(--sheet-caps);
-  font-size: 0.6875rem;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
   color: hsl(var(--primary));
 }
 .refsheet-prompt-a {
@@ -829,7 +799,7 @@
 /* ---------- instruments (numbers, operated not read) ---------- */
 
 .refsheet-instrument {
-  font-family: var(--sheet-sans);
+  font-family: theme('fontFamily.sans');
   font-size: 0.875rem;
   line-height: 1.45;
 }
@@ -871,11 +841,9 @@
 }
 .refsheet-bonus-heading {
   margin: 0;
-  font-family: var(--sheet-caps);
-  font-size: 0.6875rem;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   font-weight: 600;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
   color: hsl(var(--accent));
 }
 .refsheet-bonus {
@@ -894,7 +862,6 @@
   background: transparent;
   color: inherit;
   font: inherit;
-  letter-spacing: inherit;
   text-align: left;
   text-decoration: underline dotted hsl(var(--accent));
   text-underline-offset: 4px;
@@ -928,16 +895,14 @@
   box-shadow: 0 6px 24px rgb(0 0 0 / 18%);
 }
 .refsheet.popover b {
-  font-family: var(--sheet-caps);
-  font-size: 0.78rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   color: hsl(var(--accent));
   display: block;
   margin-bottom: 0.25rem;
 }
 .refsheet-bonus-total {
-  font-family: var(--sheet-sans);
+  font-family: theme('fontFamily.sans');
   font-size: 0.9375rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -1026,7 +991,7 @@
   color: var(--aura-warn);
   border-radius: 999px;
   padding: 0.1rem 0.65rem;
-  font-family: var(--sheet-sans);
+  font-family: theme('fontFamily.sans');
   font-size: 0.78rem;
   font-weight: 600;
 }
@@ -1116,7 +1081,7 @@
   padding: 0;
   cursor: pointer;
   color: var(--plate-accent);
-  font-family: var(--sheet-caps);
+  font-family: theme('fontFamily.serif');
   font-size: 1.75rem;
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
@@ -1167,17 +1132,15 @@
   width: 100%;
 }
 
-/* A field: a label in small caps and a line to write on, the same shape the Reading
+/* A field: a label and a line to write on, the same shape the Reading
    Room uses. Never a boxed input — the sheet has one box and it is the plateau. */
 .refsheet-field {
   display: grid;
   gap: 0.3rem;
 }
 .refsheet-field label {
-  font-family: var(--sheet-caps);
-  font-size: 0.75rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   color: hsl(var(--muted-foreground));
 }
 .refsheet-input {
@@ -1318,7 +1281,7 @@ button.refsheet-personal-name[aria-expanded='true'] {
 }
 /* How an entry is known, beside its name on another player's list. */
 .refsheet-personal-sub {
-  font-family: var(--sheet-sans);
+  font-family: theme('fontFamily.sans');
   font-size: 0.8rem;
   color: hsl(var(--muted-foreground));
   white-space: nowrap;
@@ -1363,7 +1326,7 @@ button.refsheet-personal-name[aria-expanded='true'] {
 }
 .refsheet-uses-when,
 .refsheet-uses-what {
-  font-family: var(--sheet-sans);
+  font-family: theme('fontFamily.sans');
   font-size: 0.8125rem;
   line-height: 1.5;
   color: hsl(var(--muted-foreground));
@@ -1402,10 +1365,8 @@ button.refsheet-personal-name[aria-expanded='true'] {
   display: flex;
   align-items: baseline;
   gap: 0.6rem;
-  font-family: var(--sheet-caps);
-  font-size: 0.75rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   color: hsl(var(--muted-foreground));
 }
 .refsheet-entry-points input {
@@ -1418,9 +1379,8 @@ button.refsheet-personal-name[aria-expanded='true'] {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.6rem;
-  font-family: var(--sheet-caps);
-  font-size: 0.8125rem;
-  letter-spacing: 0.06em;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   color: hsl(var(--destructive));
 }
 .refsheet-quiet-door:disabled {
@@ -1447,7 +1407,7 @@ button.refsheet-personal-name[aria-expanded='true'] {
 .refsheet .entry-vis .choice-row {
   display: inline-flex;
   border: 1px solid hsl(var(--border));
-  font-family: var(--sheet-sans);
+  font-family: theme('fontFamily.sans');
   font-size: 0.8rem;
   line-height: 1.4;
 }
@@ -1468,7 +1428,7 @@ button.refsheet-personal-name[aria-expanded='true'] {
 }
 .refsheet .entry-vis select {
   max-width: 100%;
-  font-family: var(--sheet-sans);
+  font-family: theme('fontFamily.sans');
   font-size: 0.8rem;
   line-height: 1.4;
   color: hsl(var(--foreground));
@@ -1486,7 +1446,7 @@ button.refsheet-personal-name[aria-expanded='true'] {
   background: transparent;
   border: 0;
   padding: 0.1rem 0.2rem;
-  font-family: var(--sheet-sans);
+  font-family: theme('fontFamily.sans');
   font-size: 0.8rem;
   color: hsl(var(--muted-foreground));
   cursor: pointer;

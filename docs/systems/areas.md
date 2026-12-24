@@ -351,13 +351,14 @@ through every footprint whatever the view, which is how the anchor is chosen.
 
 **Names by tier and county lines (owner ruling 2026-12-07).** Each tier's name reads as that
 tier's at a glance (`nameStyles.ts`: `NAME_STYLES`, `nameTierOfLevel`, by `AreaLevel` 65 and
-above, 60, 56, 53, and below). Empire and kingdom names sprawl: Cinzel capitals set wide (34px
+above, 60, 56, 53, and below). Every tier is set in Brygada 1918. Empire and
+kingdom names sprawl: capitals set wide (34px
 and 24px), in translucent crimson and blue, drawn first so everything else lies over them, and
 kept clear only of each other, a kingdom's name moving a row up or down off its empire's while
-it stays over its own land. Duchy names are solid Cinzel at 18px, county names EB Garamond
-italic at 16px, barony and capital names EB Garamond at 13px; those three share one layer and
+it stays over its own land. Duchy names are solid and bold at 18px, county names
+italic at 16px, barony and capital names at 13px; those three share one layer and
 never cross. `placeNames` measures each name in its own style (`Label.tier`), and the page loads
-the two faces before redrawing, since a canvas never asks for a web font. Every county the view
+the faces before redrawing, since a canvas never asks for a web font. Every county the view
 draws has its edge line, in every view but Geography, while County is on or the county is the
 anchor (`countyLines`, `edgeSegments`): drawn on the names layer at `COUNTY_LINE_PX` (1.5) at
 every zoom, because a line on the map canvas grows with the zoom and vanished far out, and a

@@ -116,7 +116,7 @@ function AvailableRow({ perk, onBuy }: { perk: AvailableThreadPerk; onBuy: () =>
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <span className="font-semibold">{perk.staff_name}</span>
-        <span className="whitespace-nowrap font-mono text-xs text-amber-700 dark:text-amber-300">
+        <span className="whitespace-nowrap text-xs text-amber-700 dark:text-amber-300">
           {pointsLabel(perk.cost)}
         </span>
       </div>

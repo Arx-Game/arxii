@@ -53,7 +53,7 @@ export function WriterPlate({
         <div className="jr-sans jr-plate-soft text-[.6875rem] uppercase tracking-[.14em]">
           Journal of
         </div>
-        <h1 className="jr-plate-strong m-0 font-display text-[clamp(1.6rem,4vw,2.4rem)] font-semibold tracking-[.04em]">
+        <h1 className="jr-plate-strong m-0 font-serif text-[clamp(1.6rem,4vw,2.4rem)] font-semibold">
           {name ?? 'No entries yet'}
         </h1>
         <div className="jr-sans jr-plate-soft text-[.875rem]">

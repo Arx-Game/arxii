@@ -3,16 +3,14 @@
 <head>
 <meta charset="utf-8">
 <title>Preview: {{ template.name }}</title>
-<link rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600&family=EB+Garamond&display=swap">
 <style>
-  /* A minimal echo of the CG leaf's paper/ink/Cinzel-Garamond treatment
+  /* A minimal echo of the CG leaf's paper and ink
      (frontend/src/character-creation/cg.css) for a read-only, no-JS preview -
      never the full CG stylesheet, which is scoped to the React app. */
   body {
     background: #ece3d0;
     color: #2a231a;
-    font-family: 'EB Garamond', Georgia, serif;
+    font-family: Georgia, serif;
     font-size: 1.15rem;
     line-height: 1.6;
     max-width: 42rem;
@@ -20,17 +18,13 @@
     padding: 2rem 1.5rem 4rem;
   }
   h1, h2 {
-    font-family: 'Cinzel', Georgia, serif;
     font-weight: 600;
   }
   h2 {
     font-size: 1.1rem;
   }
   .cg-label {
-    font-family: 'Cinzel', Georgia, serif;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
     font-size: 0.8rem;
     color: #6b5a3d;
     margin: 0 0 0.25rem;

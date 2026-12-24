@@ -356,7 +356,7 @@ export function JournalsPage() {
     }
     return (
       <header className="mb-4 flex flex-wrap items-baseline justify-between gap-4">
-        <h1 className="m-0 font-display text-[1.6rem] font-semibold tracking-[.04em]">Journals</h1>
+        <h1 className="m-0 font-serif text-[1.6rem] font-semibold">Journals</h1>
         <div className="flex flex-wrap items-center gap-2">
           {onStream ? (
             <button

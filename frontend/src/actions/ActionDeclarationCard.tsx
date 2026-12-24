@@ -687,7 +687,7 @@ function ICChip({ intensity, control }: ICChipProps) {
           : 'Control meets or exceeds Intensity: comfortable cast'
       }
       className={cn(
-        'inline-flex items-center rounded border px-2 py-0.5 font-mono text-xs',
+        'inline-flex items-center rounded border px-2 py-0.5 text-xs',
         isOverburn
           ? 'border-amber-500/40 bg-amber-500/20 text-amber-700 dark:text-amber-300'
           : 'border-border bg-muted text-muted-foreground'

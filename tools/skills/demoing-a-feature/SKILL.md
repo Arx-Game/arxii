@@ -59,8 +59,8 @@ one page, no controls:
 2. **The walkthrough.** Two to three screens, in the order the user meets them,
    each captioned `Screen N · <stage> · <what happens>`, followed by one more item
    captioned `Screen N · what finalize writes`, which is a table, not a drawing. Drawn in the project's
-   own grammar (for CG that is `frontend/src/character-creation/cg.css`: Cinzel
-   labels, EB Garamond body, paper pinned to Arx, realm ink), not a component
+   own grammar (for CG that is `frontend/src/character-creation/cg.css`: the
+   fonts named in `frontend/src/fonts.ts`, paper pinned to Arx, realm ink), not a component
    library default. The finalize table lists each row the design writes or
    changes, with no marks for rows that stay as they are; it is the bridge to the
    ledger in the spec.

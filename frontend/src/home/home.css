@@ -8,7 +8,7 @@
  */
 
 .gatefold {
-  font-family: 'EB Garamond', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-size: 1.1875rem;
   line-height: 1.62;
   color: hsl(var(--foreground));
@@ -45,18 +45,12 @@
   margin: 0 auto;
 }
 .gatefold-cover h1 {
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 700;
   font-size: clamp(5rem, 17vw, 14rem);
-  letter-spacing: 0.08em;
   line-height: 0.95;
   margin: 0 0 1.5rem -0.05em;
   color: #e8e2d4;
-}
-@media (min-width: 75rem) {
-  .gatefold-cover h1 {
-    letter-spacing: 0.05em;
-  }
 }
 .gatefold-hero-prose {
   max-width: 34rem;
@@ -78,6 +72,7 @@
   gap: 0.75rem;
   color: #8b93a3;
   font-size: 1rem;
+  white-space: nowrap;
 }
 .gatefold-hero-plays::after {
   content: '';
@@ -143,21 +138,18 @@
 }
 
 .gatefold-leaf h2 {
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
   font-size: clamp(1.5rem, 2.6vw, 1.9rem);
-  letter-spacing: 0.1em;
   color: hsl(var(--primary));
   margin: 0 0 0.4rem;
   text-wrap: balance;
 }
 .gatefold-chapter-no {
-  font-family: 'Cinzel', Georgia, serif;
-  font-size: 0.8125rem;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   font-weight: 600;
-  letter-spacing: 0.25em;
   color: hsl(var(--muted-foreground));
-  text-transform: uppercase;
   display: block;
   margin-bottom: 1rem;
 }
@@ -167,12 +159,12 @@
 }
 
 .gatefold-dropcap::first-letter {
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 700;
   font-size: 4.85em;
   float: left;
   line-height: 0.76;
-  padding: 0.08em 0.06em 0 0;
+  padding: 0.08em 0.1em 0 0;
   color: hsl(var(--primary));
 }
 @supports (initial-letter: 3) {
@@ -181,13 +173,11 @@
     float: none;
     font-size: unset;
     line-height: unset;
-    padding: 0 0.06em 0 0;
+    padding: 0 0.1em 0 0;
   }
 }
 .gatefold-caps {
-  text-transform: uppercase;
   font-size: 0.82em;
-  letter-spacing: 0.08em;
   font-weight: 500;
 }
 
@@ -200,10 +190,9 @@
   padding: 0.9rem 0 !important;
 }
 .gatefold-realm-name {
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-size: 1.2rem;
   font-weight: 600;
-  letter-spacing: 0.05em;
 }
 .gatefold-realm-desc {
   margin: 0 0 1rem;
@@ -218,10 +207,9 @@
   margin-bottom: 0.5rem;
 }
 .gatefold-begin-item h4 {
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-size: 1.05rem;
   font-weight: 600;
-  letter-spacing: 0.04em;
   margin: 0 0 0.4rem;
   color: hsl(var(--primary));
 }
@@ -244,10 +232,9 @@
   border-bottom: 1px solid hsl(var(--border));
 }
 .gatefold-entry-name {
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
   font-size: 1.05rem;
-  letter-spacing: 0.04em;
 }
 .gatefold-entry-name a {
   color: hsl(var(--primary));
@@ -276,10 +263,9 @@
   margin: 2rem 0 0;
 }
 .gatefold-scene-record h3 {
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-size: 1.05rem;
   font-weight: 600;
-  letter-spacing: 0.05em;
   color: hsl(var(--primary));
   margin: 0 0 0.9rem;
 }
@@ -304,8 +290,6 @@
   font-style: normal;
   font-size: 0.875rem;
   color: hsl(var(--muted-foreground));
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
 }
 
 /* fleuron + door */
@@ -323,9 +307,8 @@
   padding: clamp(4rem, 10vh, 7rem) clamp(1.25rem, 4vw, 3rem) clamp(4rem, 10vh, 7rem);
 }
 .gatefold-colophon h2 {
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
-  letter-spacing: 0.1em;
   font-size: clamp(1.8rem, 3.5vw, 2.4rem);
   color: hsl(var(--primary));
   margin: 0 -0.1em 1.25rem 0;
@@ -337,11 +320,9 @@
 }
 .gatefold-btn {
   display: inline-block;
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
   font-size: 0.9375rem;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
   background: hsl(var(--primary));
   color: hsl(var(--primary-foreground));
   border: 1px solid hsl(var(--primary));
@@ -361,12 +342,10 @@
   text-underline-offset: 4px;
 }
 .gatefold-imprint {
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   color: hsl(var(--primary));
   font-size: 0.875rem;
   font-weight: 600;
-  letter-spacing: 0.22em;
   margin: 3rem -0.22em 0 0;
-  text-transform: uppercase;
   text-wrap: balance;
 }

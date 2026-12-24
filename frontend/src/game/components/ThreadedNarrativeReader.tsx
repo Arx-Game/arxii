@@ -1308,11 +1308,11 @@ export function ThreadedNarrativeReader({
   return (
     <div
       ref={rootRef}
-      className="min-h-0 flex-1 [&_.text-sm]:text-[length:var(--play-prose-size,14px)]"
+      className="min-h-0 flex-1 [&_.text-sm]:text-[length:var(--play-prose-size)]"
       aria-label="Story reader"
       style={{
-        fontSize: 'var(--play-prose-size, 14px)',
-        fontFamily: 'var(--play-prose-family, ui-sans-serif)',
+        fontSize: 'var(--play-prose-size)',
+        fontFamily: 'var(--play-prose-family)',
       }}
     >
       <div className="mx-auto w-full max-w-[var(--play-reading-measure,none)] space-y-[var(--play-density-gap,0.75rem)] px-4 py-4">

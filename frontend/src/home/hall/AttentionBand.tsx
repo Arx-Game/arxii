@@ -204,7 +204,7 @@ export function AttentionBand({ characters }: { characters: MyRosterEntry[] }) {
             const offers = offersByEntry.get(entry.id) ?? [];
             return (
               <div key={entry.id}>
-                <PlateHead as="h3" className="mb-1 text-[0.7rem]">
+                <PlateHead as="h3" className="mb-1">
                   {entry.name}
                 </PlateHead>
                 <ul className="divide-y">

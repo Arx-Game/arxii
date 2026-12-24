@@ -7,9 +7,8 @@
  * never re-orders or trims the list, just renders it.
  *
  * Each entry carries its own small level tag (the prototype's `.lvl`
- * treatment) via `PlateHead` — sized down for an inline badge rather than a
- * full section label, but the same small-caps/tracked/muted primitive
- * everywhere else in the Atlas uses for this kind of tag (#3477 fix round 1).
+ * treatment) via `PlateHead`, the label primitive everywhere else in the Atlas
+ * uses for this kind of tag (#3477 fix round 1).
  *
  * Between two entries an area level can still fit (a city straight above a
  * room, say), the separator carries an insert point (2026-09-09, the reviewer
@@ -46,11 +45,7 @@ export interface FolioCrumbProps {
 function LevelTag({ level }: { level?: string }) {
   if (!level) return null;
   return (
-    <PlateHead
-      as="span"
-      className="ml-1.5 text-[0.6rem] tracking-[0.12em]"
-      data-testid="folio-crumb-level"
-    >
+    <PlateHead as="span" className="ml-1.5" data-testid="folio-crumb-level">
       {level}
     </PlateHead>
   );
@@ -83,7 +78,7 @@ export function FolioCrumb({ entries, onSelect, onInsertBetween, children }: Fol
   };
   return (
     <div
-      className="sticky top-0 z-10 flex items-baseline gap-2 border-b bg-background px-4 py-2 font-body text-sm text-muted-foreground"
+      className="sticky top-0 z-10 flex items-baseline gap-2 border-b bg-background px-4 py-2 font-serif text-sm text-muted-foreground"
       data-testid="folio-crumb"
     >
       <span className="flex flex-wrap items-baseline gap-1">
