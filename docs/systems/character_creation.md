@@ -1101,7 +1101,10 @@ offers no gift on the Path named by `?path_id=`, or on any Path when none is nam
   strength, and at most one Celestial or Abyssal pick, what she does to others, each with at least
   one point, checked by `resonance_weights_error` with "Pick the feeling that gives you strength.",
   "Pick one feeling." and "Pick one resonance for what you do to others, or none."; a draft saved
-  under the old rule reads the Gift stage incomplete),
+  under the old rule reads the Gift stage incomplete. A side pressed with no resonance picked for
+  it is not in the list: `GiftStage` says "Pick a resonance for ..." under that side, reads the
+  step unfinished and keeps the player on the stage until a card or "Neither" is picked, #5746;
+  a reload still reads the saved list),
   `magic_skills` (skill id to the training points spent),
   `glimpse_story`) are stored in `draft_data` JSON via draft PATCH — see `GiftStage` (frontend)
   and `compute_magic_errors` (validation). The three Anima Check keys (`anima_check_stat_id`,
