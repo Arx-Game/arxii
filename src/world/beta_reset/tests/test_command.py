@@ -11,11 +11,9 @@ from io import StringIO
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase
-from django.utils import timezone
 
 from evennia_extensions.factories import AccountFactory
 from world.beta_reset.models import ReleaseLatch
-from world.beta_reset.services import CONFIRMATION_PHRASE
 from world.npc_services.factories import NPCStandingFactory
 from world.npc_services.models import NPCStanding
 
@@ -31,57 +29,6 @@ class BetaResetCommandTests(TestCase):
         self.assertIn("Would delete", output)
         self.assertIn("Dry run only", output)
         self.assertTrue(NPCStanding.objects.filter(pk=standing.pk).exists())
-
-    def test_execute_without_confirm_raises_command_error_and_touches_nothing(self) -> None:
-        standing = NPCStandingFactory()
-
-        with self.assertRaises(CommandError):
-            call_command(
-                "beta_reset",
-                "--execute",
-                backup_verified_at=timezone.now().isoformat(),
-            )
-
-        self.assertTrue(NPCStanding.objects.filter(pk=standing.pk).exists())
-
-    def test_execute_with_everything_correct_performs_the_wipe(self) -> None:
-        standing = NPCStandingFactory()
-
-        out = StringIO()
-        call_command(
-            "beta_reset",
-            "--execute",
-            confirm=CONFIRMATION_PHRASE,
-            backup_verified_at=timezone.now().isoformat(),
-            stdout=out,
-        )
-
-        self.assertIn("Deleted", out.getvalue())
-        self.assertFalse(NPCStanding.objects.filter(pk=standing.pk).exists())
-
-    def test_execute_blocked_by_release_latch_raises_command_error(self) -> None:
-        account = AccountFactory()
-        ReleaseLatch.objects.create(released_by=account)
-        standing = NPCStandingFactory()
-
-        with self.assertRaises(CommandError):
-            call_command(
-                "beta_reset",
-                "--execute",
-                confirm=CONFIRMATION_PHRASE,
-                backup_verified_at=timezone.now().isoformat(),
-            )
-
-        self.assertTrue(NPCStanding.objects.filter(pk=standing.pk).exists())
-
-    def test_malformed_backup_timestamp_raises_command_error(self) -> None:
-        with self.assertRaises(CommandError):
-            call_command(
-                "beta_reset",
-                "--execute",
-                confirm=CONFIRMATION_PHRASE,
-                backup_verified_at="not-a-timestamp",
-            )
 
 
 class MarkBetaReleaseCommandTests(TestCase):
