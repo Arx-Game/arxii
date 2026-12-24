@@ -24,6 +24,7 @@ from integration_tests.test_scene_permission_checks_journeys import (
     YSMAYS_LINE,
     ScenePermissionJourneyCase,
 )
+from world.beta_reset.services import CONFIRMATION_PHRASE, wipe_pristine_world
 from world.magic.factories import ResonanceFactory
 from world.magic.models import PoseEndorsement
 from world.roster.constants import NPCLoanStatus
@@ -116,6 +117,15 @@ class DeletingAPrivateScene(ScenePermissionJourneyCase):
 
         assert list(Scene.objects.values_list("pk", flat=True)) == [self.supper_pk]
 
+    def test_the_beta_reset_still_clears_a_private_scene(self) -> None:
+        """The reset deletes the lines before the scenes, so nothing refuses it."""
+        wipe_pristine_world(
+            execute=True, confirm=CONFIRMATION_PHRASE, backup_verified_at=timezone.now()
+        )
+
+        assert not Interaction.objects.filter(pk=self.line_pk).exists()
+        assert not Scene.objects.filter(pk=self.supper_pk).exists()
+
     @tag("regression")
     def test_the_admin_page_of_a_line_keeps_it_in_its_private_scene(self) -> None:
         """Regression for #5741. Staff may edit the line, and its scene stays."""
@@ -177,6 +187,36 @@ class MarkingALineByItsNumber(ScenePermissionJourneyCase):
         self.assertIn("Favorited.", self.telnet(self.hobb, "react favorite Ysmay pose=1"))
         self.assertIn("Favorited.", self.telnet(self.wren, "react favorite Ysmay pose=3"))
         self.assertIn("No visible pose #3", self.telnet(self.hobb, "react favorite Ysmay pose=3"))
+
+    def test_a_staff_player_does_not_reach_a_very_private_line_they_heard(self) -> None:
+        """Very private admits no staff (#1219), on telnet as on the website."""
+        self.telnet(self.ysmay, "whisper Wren=Behind the clock.")
+        self.make_private(self.wren_pk, "Behind the clock.")
+        self.assertIn("Behind the clock.", self.telnet(self.wren, "endorse poses Ysmay"))
+
+        wrens = self.account_of(self.wren)
+        wrens.is_staff = True
+        wrens.save()
+
+        self.assertNotIn("Behind the clock.", self.telnet(self.wren, "endorse poses Ysmay"))
+        self.assertIn("No visible pose #3", self.telnet(self.wren, "react favorite Ysmay pose=3"))
+        assert not InteractionFavorite.objects.exists()
+
+    def test_a_private_scene_lists_its_poses_to_those_in_it(self) -> None:
+        """Bram walks in on a private scene: no numbered poses until he has posed there."""
+        cellar = self.character(self.cellar_pk)
+        bram = self.make_player("Bram", room=self.character(self.square_pk))
+        for character in (self.ysmay, self.hobb):
+            character.location = cellar
+        self.telnet(self.ysmay, "scene start")
+        assert Scene.objects.active_for_room(cellar).get().privacy_mode == ScenePrivacyMode.PRIVATE
+        self.telnet(self.ysmay, "pose lights a lamp.")
+        bram.location = cellar
+
+        outside = self.telnet(bram, "endorse poses Ysmay")
+        self.assertIn("No endorseable poses from Ysmay", outside)
+        self.telnet(bram, "pose sits down.")
+        self.assertIn("lights a lamp.", self.telnet(bram, "endorse poses Ysmay"))
 
     def test_a_pick_made_before_the_pose_was_hidden_is_still_answered(self) -> None:
         """The number of a pose already picked still names the pick, for the one who made it and
