@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import logging
 from typing import TYPE_CHECKING
 
 from django.db import transaction
 
-from actions.errors import ActionDispatchError
 from world.combat.constants import OpponentStatus, PaceMode, ParticipantStatus
 from world.combat.models import (
     CombatEncounter,
@@ -23,8 +21,6 @@ from world.scenes.constants import RoundStatus
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
-
-logger = logging.getLogger(__name__)
 
 
 def toggle_action_ready(action: CombatRoundAction) -> CombatRoundAction:
@@ -95,22 +91,28 @@ def ask_after_a_choice(sheet: CharacterSheet) -> None:
     """Take this character's fight on, if what they just did leaves nobody to wait for.
 
     Also opens the next round of a fight that goes on by itself, should its opening have
-    failed or been cut off by a restart. A round that refuses to resolve or open (a technique
-    with no check authored, for one) is logged and never reported as a failure of the choice,
-    which has already been carried out.
+    failed or been cut off by a restart.
+
+    It runs once the choice has committed, which outside a transaction is at once. The choice
+    stands by then, so no fault of the round is reported as a failure of it: whatever the
+    round raises is logged (``robust``), its own transaction is rolled back, and the fighters'
+    next action tries again. A round refuses in more ways than one: a technique with no check
+    is an ``ActionDispatchError``, missing flee rules are a ``FleeConfig.DoesNotExist``.
     """
     from world.combat.round_context import resolve_combat_round_context  # noqa: PLC0415
-    from world.combat.services.encounter.going_on import reopen_if_stranded  # noqa: PLC0415
 
     fighting = resolve_combat_round_context(sheet)
     if fighting is None:
         return
     encounter = fighting.participant.encounter
-    try:
-        reopen_if_stranded(encounter)
-        maybe_resolve_on_ready(encounter)
-    except (ActionDispatchError, ValueError):
-        logger.exception("The round of encounter %s could not go on", encounter.pk)
+    transaction.on_commit(lambda: _take_the_fight_on(encounter), robust=True)
+
+
+def _take_the_fight_on(encounter: CombatEncounter) -> None:
+    from world.combat.services.encounter.going_on import reopen_if_stranded  # noqa: PLC0415
+
+    reopen_if_stranded(encounter)
+    maybe_resolve_on_ready(encounter)
 
 
 def _fighters_who_can_act(encounter: CombatEncounter) -> list[CombatParticipant]:

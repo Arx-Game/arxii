@@ -324,10 +324,10 @@ def resolve_duel_end(
 
     Lethal PC-vs-NPC (real, non-mirror opponent): if the opponent is ``DEFEATED``
     the PC wins (VICTORY); if the PC participant is down (``not can_act``) the NPC
-    wins (``duel_winner`` stays null, DEFEAT). If either side left the fight, it ends
-    the way any fight does (``_classify_encounter_outcome``): FLED for a PC who fled,
-    VICTORY for one whose foe did. A still-fighting PC and a still-alive opponent
-    means the duel is ongoing → None.
+    wins (``duel_winner`` stays null, DEFEAT). A PC who fled ends it as FLED with no
+    winner, whether or not the foe left too; a foe who left alone ends it the way any
+    fight ends (``_classify_encounter_outcome``), normally as a VICTORY. A
+    still-fighting PC and a still-alive opponent means the duel is ongoing → None.
 
     Returns the completed encounter, or None if the duel has not ended.
     """
@@ -378,7 +378,12 @@ def resolve_duel_end(
     if pc is not None and (
         pc.status == ParticipantStatus.FLED or not hostile_opponents_remain(encounter)
     ):
-        outcome = _classify_encounter_outcome(encounter)
+        # A player who fled has not won, though the foe left as well.
+        outcome = (
+            EncounterOutcome.FLED
+            if pc.status == ParticipantStatus.FLED
+            else _classify_encounter_outcome(encounter)
+        )
         winner_sheet = pc.character_sheet if outcome == EncounterOutcome.VICTORY else None
         return _complete_duel(encounter, winner_sheet=winner_sheet, outcome=outcome)
 

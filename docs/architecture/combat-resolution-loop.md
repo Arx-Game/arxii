@@ -1961,7 +1961,8 @@ hand and opens its rounds. Pause stops only the Timed clock, as before.
 
 ```
 a player acts → dispatch_player_action → the action runs
-  → ask_after_a_choice (the one place that asks after an action; a failure is logged)
+  → ask_after_a_choice (the one place that asks after an action; once the action has
+       committed, so whatever the round raises is logged and never reaches the player)
   → maybe_resolve_on_ready: Ready pace only; locks the encounter, reads it again
        waits for every fighter who has a choice to make, however long that takes
        does not wait for: the ready, those who cannot act, those busy with a technique or
@@ -1982,8 +1983,8 @@ a player acts → dispatch_player_action → the action runs
 - **It cannot loop.** A round resolves with no choice made only while a longer technique runs,
   and only a player's own choice starts one.
 - **A duel ends** (`resolve_duel_end`) when a duelist is defeated, when one flees (the one who
-  stayed wins a duel between players; a lethal duel ends as Fled), or when a lethal duel's foe
-  leaves the fight.
+  stayed wins a duel between players; a lethal duel ends as Fled, also when its foe leaves in the
+  same round), or when a lethal duel's foe alone leaves the fight.
 - Changes that are not a fighter's own dispatched action ask for themselves (`ask_on_commit`,
   `ask_after_a_choice`): a GM removing a fighter or an opponent, a ritual performed on the web,
   and a decided Audere Majora crossing.

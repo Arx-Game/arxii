@@ -338,11 +338,15 @@ class PaceModeReadyActionTest(TestCase):
         self._declare_passive(self.first_participant, ready=True)
         self._declare_passive(self.second_participant, ready=False)
         # Drive the wire under test: dispatch -> ReadyAction toggles (False -> True)
-        # -> the dispatcher asks, and nobody is left to wait for (#5753).
-        self._dispatch_ready(self.second)
+        # -> the dispatcher asks once that commits, and nobody is left to wait for (#5753).
+        with self.captureOnCommitCallbacks(execute=True):
+            self._dispatch_ready(self.second)
 
+        # Round one resolved, and round two opened by itself: the scene has no GM (#5753).
         self.encounter.refresh_from_db()
-        self.assertNotEqual(self.encounter.status, RoundStatus.DECLARING)
+        self.assertEqual(
+            (self.encounter.status, self.encounter.round_number), (RoundStatus.DECLARING, 2)
+        )
 
     def test_lone_ready_participant_does_not_resolve(self) -> None:
         self._declare_passive(self.first_participant, ready=True)

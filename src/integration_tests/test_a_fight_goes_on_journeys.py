@@ -28,7 +28,6 @@ from django.utils import timezone
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
 
-from actions.errors import ActionDispatchError
 from actions.factories import ActionTemplateFactory
 from evennia_extensions.factories import ObjectDBFactory
 from integration_tests.harness import JourneyCase
@@ -59,7 +58,12 @@ from world.combat.factories import (
     seed_scaling_defaults,
     wire_flee_config,
 )
-from world.combat.models import CombatEncounter, CombatOpponent, CombatParticipant
+from world.combat.models import (
+    CombatEncounter,
+    CombatOpponent,
+    CombatParticipant,
+    FleeConfig,
+)
 from world.combat.services import (
     add_participant,
     begin_declaration_phase,
@@ -454,6 +458,21 @@ class ALethalDuelGoesOn(_TheYard):
         )
         self.assertEqual(fight.duel_winner, self.wynn.sheet_data)
 
+    @tag("regression")
+    def test_when_the_foe_leaves_in_the_same_round_nobody_wins(self) -> None:
+        """Regression for #5753. The player who fled was recorded as the winner."""
+        ogre = CombatOpponent.objects.get(encounter=self.fight_now())
+        ogre.status = OpponentStatus.FLED
+        ogre.save(update_fields=["status"])
+
+        self.flees(self.wynn, "Success")
+
+        fight = self.fight_now()
+        self.assertEqual(
+            (fight.status, fight.outcome), (RoundStatus.COMPLETED, EncounterOutcome.FLED)
+        )
+        self.assertIsNone(fight.duel_winner)
+
 
 class AFightWithAGmStaysWithTheGm(_TheYard):
     """Orla runs the Yard's scene; Wynn and Tobias face a brute she put there."""
@@ -580,19 +599,34 @@ class AFightWithAGmStaysWithTheGm(_TheYard):
         self.assertEqual(removed.status_code, 200, removed.content)
         self.assertEqual(self.fight_now().status, RoundStatus.BETWEEN_ROUNDS)
 
+    @tag("regression")
     def test_a_round_that_fails_to_resolve_spoils_no_choice_and_can_be_tried_again(self) -> None:
+        """Regression for #5753. The choice is saved, so no fault of the round may make it look
+        refused. Here no flee rules are authored, which only a resolving flight finds out."""
+        FleeConfig.objects.all().delete()
+        flush_cache()
         self.on_ready_pace()
         self.begin()
         self.guard(self.wynn)
-        broken = patch(
-            "world.combat.services.rounds.resolution._resolve_actions",
-            side_effect=ActionDispatchError(ActionDispatchError.TECHNIQUE_NOT_COMBAT_READY),
-        )
-        with broken, self.assertLogs("world.combat.services.encounter.readiness", "ERROR"):
-            self.guard(self.tobias)
+
+        with (
+            self.assertLogs("django.test", "ERROR") as logged,
+            self.commits(),
+        ):
+            told = self.telnet(self.tobias, "combat flee")
+
+        self.assertIn("You declare a desperate flee.", told)
+        self.assertIn("ask_after_a_choice", logged.output[0])
         self.assertDeclaring(1)
 
-        with self.commits():
+        # Any action of a fighter tries again; the round goes on once it can.
+        with override_settings(SEED_SAMPLE_CONTENT=True):
+            wire_flee_config()
+        flush_cache()
+        with (
+            force_every_check_outcome(ensure_canonical_check_outcome("Failure")),
+            self.commits(),
+        ):
             self.telnet(self.wynn, "say Again.")
 
         self.assertEqual(self.fight_now().status, RoundStatus.BETWEEN_ROUNDS)
@@ -879,7 +913,10 @@ class RoundsOpenByOneFunction(_TheYard):
         """A restart between the two commits must not strand the fight."""
         with self.commits():
             begin_declaration_phase(self.fight_between_rounds())
-        self.web(self.wynn, "combat_interpose")  # what follows its commit never runs
+        with self.captureOnCommitCallbacks() as after_the_choice:
+            self.web(self.wynn, "combat_interpose")
+        for resolves in after_the_choice:
+            resolves()  # the round resolves, and what follows its own commit never runs
         self.assertEqual(self.fight_now().status, RoundStatus.BETWEEN_ROUNDS)
 
         with self.commits():

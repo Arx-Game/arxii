@@ -85,6 +85,10 @@ uv run python tools/journey_inventory.py > docs/testing/journey-inventory.md
 # What no journey reaches (design input, never a gate; runs weekly on main too):
 just coverage-journeys
 
+# Fights, duels and mission fights on a running server with a throwaway database, over
+# telnet and REST, each round's row read by SQL (#5753; the module's docstring has the steps):
+uv run python src/integration_tests/live_fights.py
+
 # Which test group notices each small change to one function (never a gate):
 just mutate src/world/magic/services/primum.py --functions points_to_power \
     --kept integration_tests.fuzz.test_primum_curve_fuzz \
