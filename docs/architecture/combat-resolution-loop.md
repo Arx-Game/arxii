@@ -1984,11 +1984,16 @@ a player acts → dispatch_player_action → the action runs
   and only a player's own choice starts one.
 - **A round that fails to resolve leaves nothing behind.** The database rolls back, the rows in
   memory are put back (`FightInMemory` in `services/encounter/failed_try.py`), and its lines are
-  never sent (`core.outgoing.sent_on_commit` holds every `msg` until the commit). It is tried
-  again only once a declaration or a seat has changed.
+  never sent (`core.outgoing.sent_on_commit` holds every `msg` until the commit). Every caller
+  of `resolve_round` in play goes through `resolve_or_put_back`: Ready pace, the timer and a GM
+  on either client. The encounter stays locked until memory is put back. Ready pace and the
+  timer try again only once a declaration or a seat has changed, or a crossing that held the
+  round is decided; a GM can always try.
 - **A duel has two fighters** (`duel_is_closed_to`). Nobody else can join, be added, or be
   brought in by a hostile cast, and only the two whose bodies the duel holds decide it.
-- **A player who flees leaves as an opponent too**, if a hostile cast had made them one.
+- **A player who flees, leaves or is removed leaves as an opponent too**, if a hostile cast had
+  made them one, and is one again when they come back (`struck_body_follows_the_seat`). A cast
+  at them while they are out is refused (`TargetOutOfFight`).
 - **A duel ends** (`resolve_duel_end`) when a duelist is defeated, when one flees (the one who
   stayed wins a duel between players; a lethal duel ends as Fled, also when its foe leaves in the
   same round), or when a lethal duel's foe alone leaves the fight.

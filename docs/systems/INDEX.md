@@ -10372,6 +10372,8 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     encounter, so two fighters ready together resolve one round. `dispatch_player_action` asks
     after every action a fighter takes; no action asks on its own. A round that fails leaves
     nothing in memory or in the feed, and is tried again only when a declaration changes.
+  - `resolve_or_put_back(encounter)` (#5753) — how play resolves a round: the timer, a GM's
+    Resolve Round on either client, and Ready pace. It is `resolve_round` with that guard.
   - `duel_is_closed_to(encounter, sheet)` (#5753) — a duel with both its fighters takes nobody else.
   - `fight_goes_on_by_itself(encounter)` (#5753) — the one rule for who opens the rounds: a duel
     between two players and any fight in a scene with no GM open their own, on Ready pace. The

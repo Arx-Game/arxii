@@ -1146,6 +1146,12 @@ class DuelTakesNobodyElse(MagicError):
     user_message = CLOSED_DUEL_MESSAGE
 
 
+class TargetOutOfFight(MagicError):
+    """A hostile cast at somebody who has fled or left the scene's fight (#5753)."""
+
+    user_message = "They are already out of this fight."
+
+
 class ManifestChoiceError(MagicError):
     """A player's pick of what a manifesting technique brings is refused (#4341).
 

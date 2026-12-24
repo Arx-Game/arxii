@@ -31,6 +31,7 @@ from world.combat.models import (
 from world.combat.services.declarations.round_action import upsert_round_action
 from world.combat.services.declarations.social_check import _record_combat_consequence
 from world.combat.services.encounter.config import get_flee_config
+from world.combat.services.encounter.participant import struck_body_follows_the_seat
 from world.combat.services.techniques.kindled_deed import award_rolled
 from world.combat.types import ActionOutcome
 from world.conditions.services import spend_contributing_conditions
@@ -97,21 +98,6 @@ def declare_flee(participant: CombatParticipant) -> CombatRoundAction:
         },
     )
     return action
-
-
-def _take_the_struck_body_out(participant: CombatParticipant) -> None:
-    """A hostile cast made its target an opponent; one who flees leaves as that too (#5753).
-
-    A duelist's body (``mirrors_participant``) stays: ``resolve_duel_end`` reads the flight.
-    """
-    for body in CombatOpponent.objects.filter(
-        encounter=participant.encounter,
-        objectdb=participant.character_sheet.character,
-        mirrors_participant__isnull=True,
-        status=OpponentStatus.ACTIVE,
-    ):
-        body.status = OpponentStatus.FLED
-        body.save(update_fields=["status"])
 
 
 def _create_flee_interaction(
@@ -282,7 +268,7 @@ def _resolve_flee(
     if escaped:
         participant.status = ParticipantStatus.FLED
         participant.save(update_fields=["status"])
-        _take_the_struck_body_out(participant)
+        struck_body_follows_the_seat(participant)
 
         # Release any active engagement lock the fleeing PC held (#3386):
         # fleeing shouldn't leave a phantom pairing behind.

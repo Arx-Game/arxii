@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from world.combat.constants import PaceMode
 from world.combat.models import CombatEncounter
+from world.combat.services.encounter.readiness import resolve_or_put_back, would_fail_again
 from world.scenes.constants import RoundStatus
 
 logger = logging.getLogger(__name__)
@@ -49,10 +50,8 @@ def check_and_resolve_timed_encounters() -> list[int]:
                 deadline = enc.round_started_at + timedelta(
                     minutes=enc.pace_timer_minutes,
                 )
-                if now >= deadline:
-                    from world.combat.services import resolve_round  # noqa: PLC0415
-
-                    resolve_round(enc)
+                if now >= deadline and not would_fail_again(enc):
+                    resolve_or_put_back(enc)
                     resolved_ids.append(enc_id)
                     logger.info(
                         "Auto-resolved timed encounter %d (round %d)",
@@ -62,9 +61,8 @@ def check_and_resolve_timed_encounters() -> list[int]:
         except CombatEncounter.DoesNotExist:
             pass  # Already resolved by GM or status changed
         except Exception:
-            # Note: ActionDispatchError (e.g. technique missing action_template) is a
-            # configuration error — it will recur every tick until the technique is fixed.
-            # The real upstream guard is serializer validation on technique authoring (later task).
+            # A configuration error (a technique with no action_template) would recur every
+            # tick, so the round waits until its declarations change (``would_fail_again``).
             logger.exception("Failed to auto-resolve encounter %d", enc_id)
 
     return resolved_ids
