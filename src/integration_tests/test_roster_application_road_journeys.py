@@ -398,9 +398,7 @@ class TheRoadToARosterCharacter(JourneyCase):
         self.api(self.staff).post(
             f"/api/roster/applications/{denied.pk}/review/", {"action": "deny"}, format="json"
         )
-        first, second = (
-            GMRosterInviteFactory(roster_entry=ysmay, created_by=gm) for _ in range(2)
-        )
+        first, second = (GMRosterInviteFactory(roster_entry=ysmay, created_by=gm) for _ in range(2))
 
         # With nothing waiting, the answer stands.
         refused = self._claim(self.corin, first)
