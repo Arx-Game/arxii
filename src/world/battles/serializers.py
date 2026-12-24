@@ -129,9 +129,9 @@ class BattlePlaceSerializer(serializers.ModelSerializer):
     def get_encounter_roster(self, obj: BattlePlace) -> dict | None:
         """Compact front-fight roster: status/outcome/participants/opponents (#2008).
 
-        None when no CombatEncounter is bound, or the reader may not view its scene.
-        One query each for participants and opponents per bound place — battles carry a
-        small, bounded number of fronts, so this is not an unbounded-loop N+1.
+        None when no CombatEncounter is bound. One query each for participants
+        and opponents per bound place — battles carry a small, bounded number of
+        fronts, so this is not an unbounded-loop N+1.
         """
         encounter = self._viewable_encounter(obj)
         if encounter is None:
