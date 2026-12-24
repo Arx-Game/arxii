@@ -28,9 +28,11 @@ from actions.inputs.kinds import InputKind
 from actions.types import ActionResult, TargetType
 
 if TYPE_CHECKING:
+    from django.core.exceptions import ValidationError
     from evennia.objects.models import ObjectDB
 
     from actions.types import ActionContext
+    from world.magic.exceptions import MagicError
     from world.magic.models import Resonance, Technique
     from world.magic.types import SoulfrayWarning
     from world.magic.types.pull import CastPullDeclaration
@@ -117,6 +119,13 @@ def _drop_waiting_cast(sheet_pk: int, technique_id: int) -> None:
     pending = peek_pending(sheet_pk)
     if pending is not None and pending.technique_id == technique_id:
         pop_pending(sheet_pk)
+
+
+def _cast_refusal_text(exc: MagicError | ValidationError) -> str:
+    """The sentence a refused cast carries. Never ``str(exc)``: that detail is not for players."""
+    from world.magic.exceptions import MagicError  # noqa: PLC0415
+
+    return exc.user_message if isinstance(exc, MagicError) else "; ".join(exc.messages)
 
 
 @dataclass
@@ -222,6 +231,8 @@ class CastTechniqueAction(Action):
         if resonance_refusal is not None:
             return ActionResult(success=False, message=resonance_refusal)
 
+        from django.core.exceptions import ValidationError  # noqa: PLC0415
+
         from world.magic.exceptions import MagicError  # noqa: PLC0415
 
         chosen_wound, wound_refusal = self._named_wound(focused_wound_id, target)
@@ -241,12 +252,12 @@ class CastTechniqueAction(Action):
                 cast_openly=cast_openly,
                 chosen_wound=chosen_wound,
             )
-        except MagicError as exc:
+        except (MagicError, ValidationError) as exc:
             # Surface magic-layer failures (e.g. invalid/inert pull
-            # declarations) as clean failure results; anything else propagates
-            # so programming errors stay visible. user_message, never str(exc)
-            # (exception detail must not reach players).
-            return ActionResult(success=False, message=exc.user_message)
+            # declarations) and the technique's own target rules as clean
+            # failure results; anything else propagates so programming errors
+            # stay visible.
+            return ActionResult(success=False, message=_cast_refusal_text(exc))
 
         if cast.soulfray_warning is not None and not confirm_soulfray_risk:
             from commands.pending_actions import PendingCast, register_pending  # noqa: PLC0415

@@ -27,6 +27,7 @@ from actions.factories import ActionEnhancementFactory, ActionTemplateFactory
 from actions.models import ActionTemplate
 from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef
+from commands import pending_actions
 from evennia_extensions.factories import CharacterFactory
 from integration_tests.harness import JourneyCase
 from world.character_sheets.factories import CharacterSheetFactory
@@ -61,6 +62,7 @@ from world.mechanics.factories import (
     ApplicationFactory,
     ChallengeApproachFactory,
     ChallengeTemplateFactory,
+    PrerequisiteFactory,
     PropertyFactory,
     TraitCapabilityDerivationFactory,
 )
@@ -203,6 +205,8 @@ class _TheLanternHall(JourneyCase):
         super().setUp()
         ResultChart.clear_cache()
         self.addCleanup(ResultChart.clear_cache)
+        # The cooldown between two casts lives in memory, so another test's cast would count.
+        pending_actions._LAST_ACTED.clear()
         self.seed_social_engagement()
         self.success = CheckOutcome.objects.get(name="Success")
         self.maren = self.person("maren")
@@ -273,6 +277,8 @@ class NoRequestNamesNobody(_TheLanternHall):
 
     def test_a_boosted_action_with_its_target_reaches_them(self) -> None:
         """Regression for #5777. The technique and the target travel in one request."""
+        self.connect_telnet(self.tobin)
+        self.watch(self.tobin)
         response = self.post(
             REQUESTS,
             action_key="intimidate",
@@ -281,6 +287,9 @@ class NoRequestNamesNobody(_TheLanternHall):
         )
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.assertTold(
+            self.tobin, "Maren is trying to intimidate Tobin. The technique is Silver Tongue. Type"
+        )
         (asked,) = (
             self.api(self.account_of(self.tobin))
             .get(f"{REQUESTS}?status=pending&role=incoming")
@@ -351,6 +360,19 @@ class ACastDoesWhatItSays(_TheLanternHall):
 
         self.assertTrue(self.carries(self.tobin, "warded"))
         self.assertFalse(self.carries(self.maren, "warded"))
+
+    def test_a_ward_she_cannot_wear_is_refused_in_words(self) -> None:
+        """Regression for #5777. The ward asks something of whoever it lands on, so cast with
+        nobody named it asks it of Maren, and the refusal costs nothing."""
+        self.technique("ward").target_prerequisites.add(PrerequisiteFactory(name="Winged"))
+
+        web = self.cast("ward", target_persona=None)
+        typed = self.telnet(self.maren, "cast Ash Ward")
+
+        refusal = "Target does not meet this technique's targeting requirement."
+        self.assertEqual(web.json(), {"detail": [refusal]})
+        self.assertEqual(typed, refusal)
+        self.assertEqual(self.anima(), ANIMA)
 
     def test_an_attack_with_no_target_still_strikes_nobody(self) -> None:
         response = self.cast("lash", target_persona=None)
@@ -479,7 +501,6 @@ class ATelnetPlayerIsAsked(_TheLanternHall):
             self.assertIn("You accept", self.telnet(self.tobin, "accept"))
         self.tobin_plays_on_telnet()
         self.telnet(self.maren, "persuade Tobin")
-        self.assertTold(self.tobin, "Maren is trying to persuade Tobin.")
 
         with force_every_check_outcome(self.success):
             told = self.telnet(self.tobin, "accept")
@@ -487,6 +508,7 @@ class ATelnetPlayerIsAsked(_TheLanternHall):
         self.assertIn("Wait before trying persuasion again.", told)
         self.assertNotIn("You accept", told)
         self.assertEqual(self.waiting(), 1, "the offer stays open")
+        self.assertTold(self.tobin, "Maren is trying to persuade Tobin.")
 
     def test_a_cast_that_would_pull_him_into_a_deadly_fight_says_so(self) -> None:
         """Regression for #5777. The cast waits for Tobin to accept the risk, and he was told

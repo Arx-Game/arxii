@@ -305,8 +305,12 @@ class ResolveTargetsTests(TestCase):
         )
         self.assertEqual(result, [target1])
 
-    def test_single_type_empty_supplied_returns_empty(self):
-        """target_type=SINGLE with no supplied → empty list."""
+    def test_single_ally_type_empty_supplied_returns_the_caster(self):
+        """target_type=SINGLE for an ally with no supplied → the caster (#5777).
+
+        ``ACastDoesWhatItSays`` in the #5777 journeys has the other half: an attack with
+        nobody named strikes nobody.
+        """
         tech = self._make_ally_technique(target_type=ActionTargetType.SINGLE)
         initiator = PersonaFactory()
         scene = SceneFactory()
@@ -316,7 +320,7 @@ class ResolveTargetsTests(TestCase):
             scene=scene,
             supplied_personas=[],
         )
-        self.assertEqual(result, [])
+        self.assertEqual(result, [initiator])
 
     # --- AREA target_type ---
 

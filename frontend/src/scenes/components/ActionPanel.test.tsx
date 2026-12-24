@@ -2182,6 +2182,38 @@ describe('ActionPanel', () => {
   });
 
   // Regression for #5777.
+  it('says that a capability used in a fight is declared for the round', async () => {
+    const { postDispatchAction } = await import('@/combat/api');
+    vi.mocked(fetchAvailableActions).mockResolvedValue({
+      count: 1,
+      next: null,
+      previous: null,
+      results: [
+        makeAction({
+          backend: 'world_interaction',
+          display_name: 'Force it open',
+          ref: shutterRef(61),
+        }),
+      ],
+    });
+    vi.mocked(postDispatchAction).mockResolvedValue({
+      backend: 'world_interaction',
+      deferred: true,
+      message: 'Action declared for round resolution.',
+      success: null,
+      data: null,
+    });
+    const user = userEvent.setup();
+    render(<ActionPanel sceneId="42" />, { wrapper: createWrapper() });
+    await user.click(screen.getByRole('button'));
+    await user.click(await screen.findByText('Force it open'));
+
+    await waitFor(() =>
+      expect(toastSuccessMock).toHaveBeenCalledWith('Action declared for round resolution.')
+    );
+  });
+
+  // Regression for #5777.
   it("runs a GM's action on the room at once, and shows what it says", async () => {
     const { postDispatchAction } = await import('@/combat/api');
     const ref = {

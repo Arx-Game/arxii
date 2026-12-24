@@ -84,12 +84,13 @@ def _what_is_asked(request: SceneActionRequest, reader: CharacterSheet) -> str:
     if request.is_standalone_cast:
         return _cast_sentence(request, actor, reader)
     if request.action_template_id is not None:
-        return attempt_line(
+        line = attempt_line(
             request,
             actor_name=actor,
             target_name=request.target_persona.name,
             viewer_sheet=reader,
         )
+        return f"{line} The technique is {request.technique.name}." if request.technique else line
     from world.scenes.action_serializers import action_display_name  # noqa: PLC0415
 
     return f"{actor} wants to use {action_display_name(request.action_key)} on you."

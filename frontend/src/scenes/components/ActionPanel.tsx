@@ -287,8 +287,7 @@ export function ActionPanel({ sceneId }: Props) {
 
   // What the action being set up goes out with (#1275, #1919, #5381): the effort, the thread
   // pull asked about its target, and what it is for. The composer's attached action uses the
-  // same hook, so both send the same fields. The effort also applies to an action with no
-  // target, which goes out from the list.
+  // same hook, so both send the same fields.
   const setUp = useActionSetUp({
     characterId,
     sceneId,
@@ -461,8 +460,11 @@ export function ActionPanel({ sceneId }: Props) {
           toast.error(result.message ?? 'That did not work.');
           return;
         }
-        // A challenge's result is a line in the scene; anything else has only its own words.
-        if (action.ref.backend === 'registry' && result.message) toast.success(result.message);
+        // A challenge or a capability writes its result into the scene. One declared for a
+        // fight's round has no result yet, and a registry action has only its own words.
+        if ((result.deferred || action.ref.backend === 'registry') && result.message) {
+          toast.success(result.message);
+        }
         invalidateActionOutcomeQueries();
         queryClient.invalidateQueries({ queryKey: sceneKeys.detail(sceneId) }).catch(() => {});
         if (characterId !== null) {

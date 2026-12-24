@@ -7,6 +7,7 @@ import { useBrowsingIdentity } from '@/roster/useBrowsingIdentity';
 import { extractErrorMessage } from '@/lib/errors';
 import { useTreatmentCandidates } from '../queries';
 import { createActionRequest, TREAT_CONDITION_ACTION_KEY } from '@/scenes/actionQueries';
+import { showActionResponse } from '@/scenes/components/showActionResultNotes';
 import { refreshActionOutcome } from '@/scenes/actionOutcome';
 import { WoundOption } from '@/vitals/components/WoundPicker';
 import { selectedWoundId } from '@/vitals/woundLabels';
@@ -164,6 +165,7 @@ export function TreatActionPanel({ sceneId, targetPersonaId, targetName }: Props
     },
     onSuccess: (response) => {
       setOfferedRequestId(response.request_id ?? null);
+      showActionResponse(response);
       refreshActionOutcome(queryClient, sceneId, characterId);
     },
   });
