@@ -48,8 +48,8 @@ _HINT = "Address the room to reach them, or send a whisper. Your draft is kept."
 
 
 def _persona_at_place(place) -> object:
-    """Build a Persona whose character sits at ``place`` (a genuine PlacePresence)."""
-    persona = PersonaFactory()
+    """Build a Persona whose character sits at ``place`` (a genuine PlacePresence) and wears it."""
+    persona = CharacterSheetFactory().primary_persona
     PlacePresenceFactory(place=place, persona=persona)
     return persona
 
