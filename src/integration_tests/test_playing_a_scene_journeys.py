@@ -9,6 +9,8 @@ from unittest.mock import PropertyMock, patch
 from uuid import uuid4
 
 from django.test import tag
+from rest_framework.response import Response
+from rest_framework.test import APIClient
 
 from evennia_extensions.factories import CharacterFactory
 from integration_tests.harness import JourneyCase
@@ -360,20 +362,53 @@ class SpeakingInTheRoom(JourneyCase):
                     self.assert_heard_as_written(self.hobb, before, heard.replace("{}", written))
             with self.subTest(key="submit-pose", written=written):
                 before = len(self.mailbox(self.hobb).lines)
-                posed = client.post(
-                    SUBMIT_POSE,
-                    {
-                        "client_request_id": str(uuid4()),
-                        "content": written,
-                        "scene": self.scene.pk,
-                        "persona_id": active_persona_for_sheet(self.ysmay.sheet_data).pk,
-                    },
-                    format="json",
-                )
+                posed = self.pose_from_the_scene_page(client, written)
                 self.assertEqual(posed.status_code, 201, posed.content)
                 self.assertEqual(posed.json()["content"], written)
-                self.assert_heard_as_written(self.hobb, before, written)
+                self.assert_heard_as_written(self.hobb, before, f"Ysmay {written}")
         self.assertEqual({row[1] for row in feed_of(self.scene)}, set(LOOKS_LIKE_A_TEMPLATE))
+
+    def pose_from_the_scene_page(self, client: APIClient, content: str) -> Response:
+        """Ysmay sends *content* the way the web client sends a pose into a scene."""
+        return client.post(
+            SUBMIT_POSE,
+            {
+                "client_request_id": str(uuid4()),
+                "content": content,
+                "scene_id": self.scene.pk,
+                "persona_id": active_persona_for_sheet(self.ysmay.sheet_data).pk,
+            },
+            format="json",
+        )
+
+    @tag("regression")
+    def test_a_pose_from_the_scene_page_opens_with_the_name_each_reader_knows(self) -> None:
+        """Regression for #5759. On telnet a pose sent from a scene on the web reads as the same
+        pose typed there: her name in front, once, and the mask's name while she wears one. The
+        web page draws the saved pose, so the telnet line is marked as its echo there."""
+        client = self.api(self.account_of(self.ysmay))
+        echo = {"type": "pose", "interaction_echo": True}
+        for content, heard in (
+            ("waves.", "Ysmay waves."),
+            ("'s cup is empty.", "Ysmay's cup is empty."),
+            ("Ysmay sits.", "Ysmay sits."),
+        ):
+            with self.subTest(content=content):
+                self.assertEqual(self.pose_both_ways(client, content), [(heard, echo)] * 2)
+
+        self.telnet(self.ysmay, "persona mask Owl Mask")
+        self.assertEqual(
+            self.pose_both_ways(client, "waves."),
+            [("a person wearing an Owl Mask waves.", echo)] * 2,
+        )
+
+    def pose_both_ways(self, client: APIClient, content: str) -> list[object]:
+        """What Hobb was sent as text when Ysmay typed *content*, then sent it from the web."""
+        calls = self.mailbox(self.hobb).calls
+        before = len(calls)
+        self.telnet(self.ysmay, f"pose {content}")
+        self.assertEqual(self.pose_from_the_scene_page(client, content).status_code, 201)
+        return [args[0] for args, _kwargs in calls[before:] if args[0] is not None]
 
     @tag("regression")
     def test_a_line_the_game_tells_the_room_keeps_a_players_braces(self) -> None:

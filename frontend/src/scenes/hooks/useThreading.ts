@@ -160,6 +160,19 @@ export function formatPersonaNames(personas: Array<{ name: string }>): string {
     .join(', ')}...`;
 }
 
+/**
+ * What a conversation is called for the player in it: a whisper or a thread of poses by the others
+ * in it, the room and a table by their own name. A conversation always has a name, so one whose
+ * other party is unknown keeps its writers'. The rail and the scene page's list both read it.
+ */
+export function threadNameFor(thread: Thread, ownPersonaIds: ReadonlySet<number>): string {
+  if (thread.type !== 'whisper' && thread.type !== 'target') return thread.label;
+  const others = othersIn(thread, ownPersonaIds);
+  if (others.length === 0) return thread.label;
+  const names = formatPersonaNames(others);
+  return thread.type === 'whisper' ? `Whisper: ${names}` : names;
+}
+
 function getThreadLabel(
   _key: string,
   type: string,

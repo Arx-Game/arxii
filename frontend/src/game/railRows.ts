@@ -2,9 +2,9 @@ import type { FeedNote } from '@/hooks/types';
 import type { JoinedChannel } from '@/channels/types';
 import type { Interaction } from '@/scenes/types';
 import {
-  formatPersonaNames,
   groupThreads,
   othersIn,
+  threadNameFor,
   type Thread,
   type ThreadPersona,
   type UseThreadingOpts,
@@ -116,11 +116,10 @@ function rowFromThread(
       latestTimestamp: thread.latestTimestamp,
     };
   }
-  const others = thread.type === 'target' ? othersIn(thread, ownPersonaIds) : [];
   return {
     key: thread.key,
     kind: thread.type === 'place' ? 'place' : 'thread',
-    label: others.length > 0 ? formatPersonaNames(others) : thread.label,
+    label: threadNameFor(thread, ownPersonaIds),
     person: null,
     unreadCount: thread.unreadCount,
     latestTimestamp: thread.latestTimestamp,

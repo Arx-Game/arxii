@@ -72,8 +72,8 @@ queue.
    finished character's Physical page as its player and as a stranger.
    `e2e/player-words.spec.ts` (#5759) plays two people at once: one sends an action attached
    to a pose from the scene page, answers a whisper from the list of conversations before and
-   after the other has written, and sends lines with braces, and each line is read on the
-   other's screen.
+   after the other has written, answers a thread of poses from the list on both pages, and sends
+   lines with braces, and each line is read on the other's screen.
    Every other spec mocks the API and runs against `vite preview` under
    `frontend/playwright.config.ts`. A new spec that talks
    to :4001 must be added to the spec list in the workflow, and its rows to

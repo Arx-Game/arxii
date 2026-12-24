@@ -1293,6 +1293,7 @@ export function CommandInput({
         if (isEntrance && entranceTechnique && sceneId !== undefined) {
           createActionRequest(sceneId, {
             action_key: 'entrance',
+            initiator_persona: personaId,
             technique_id: entranceTechnique.techniqueId,
             target_persona_id: entranceTechnique.targetPersonaId,
             entry_interaction_id: typeof response?.id === 'number' ? response.id : undefined,

@@ -52,7 +52,7 @@ describe('actionQueries', () => {
       const responseData = { status: 'pending', request_id: 5 };
       vi.mocked(apiFetch).mockResolvedValue(mockOkResponse(responseData));
 
-      const body = { action_key: 'intimidate', target_persona_id: 3 };
+      const body = { action_key: 'intimidate', initiator_persona: 33, target_persona_id: 3 };
       const result = await createActionRequest('42', body);
 
       expect(apiFetch).toHaveBeenCalledWith('/api/action-requests/', {
@@ -61,6 +61,7 @@ describe('actionQueries', () => {
           scene: 42,
           action_key: 'intimidate',
           target_persona: 3,
+          initiator_persona: 33,
         }),
       });
       expect(result).toEqual(responseData);
@@ -87,7 +88,7 @@ describe('actionQueries', () => {
     it('omits target_persona when target_persona_id is undefined', async () => {
       vi.mocked(apiFetch).mockResolvedValue(mockOkResponse({ status: 'pending' }));
 
-      await createActionRequest('42', { action_key: 'perform' });
+      await createActionRequest('42', { action_key: 'perform', initiator_persona: null });
 
       expect(apiFetch).toHaveBeenCalledWith('/api/action-requests/', {
         method: 'POST',
@@ -101,9 +102,9 @@ describe('actionQueries', () => {
     it('throws the fallback message when the error response has no detail', async () => {
       vi.mocked(apiFetch).mockResolvedValue(mockErrorResponse());
 
-      await expect(createActionRequest('42', { action_key: 'x' })).rejects.toThrow(
-        'Failed to perform action'
-      );
+      await expect(
+        createActionRequest('42', { action_key: 'x', initiator_persona: 33 })
+      ).rejects.toThrow('Failed to perform action');
     });
 
     it('surfaces the backend detail on a 400 (#2183: e.g. "already in the fight")', async () => {
@@ -112,15 +113,19 @@ describe('actionQueries', () => {
         json: () => Promise.resolve({ detail: "You're already in the fight." }),
       } as Response);
 
-      await expect(createActionRequest('42', { action_key: 'enter_combat' })).rejects.toThrow(
-        "You're already in the fight."
-      );
+      await expect(
+        createActionRequest('42', { action_key: 'enter_combat', initiator_persona: 33 })
+      ).rejects.toThrow("You're already in the fight.");
     });
 
     it('sends target_persona_ids array when multi-target body provided', async () => {
       vi.mocked(apiFetch).mockResolvedValue(mockOkResponse({ status: 'pending' }));
 
-      await createActionRequest('42', { action_key: 'sweep', target_persona_ids: [3, 7, 11] });
+      await createActionRequest('42', {
+        action_key: 'sweep',
+        initiator_persona: 33,
+        target_persona_ids: [3, 7, 11],
+      });
 
       expect(apiFetch).toHaveBeenCalledWith('/api/action-requests/', {
         method: 'POST',
@@ -128,6 +133,7 @@ describe('actionQueries', () => {
           scene: 42,
           action_key: 'sweep',
           target_persona_ids: [3, 7, 11],
+          initiator_persona: 33,
         }),
       });
     });
@@ -135,7 +141,11 @@ describe('actionQueries', () => {
     it('omits target_persona_ids when array is empty', async () => {
       vi.mocked(apiFetch).mockResolvedValue(mockOkResponse({ status: 'pending' }));
 
-      await createActionRequest('42', { action_key: 'sweep', target_persona_ids: [] });
+      await createActionRequest('42', {
+        action_key: 'sweep',
+        initiator_persona: 33,
+        target_persona_ids: [],
+      });
 
       const call = vi.mocked(apiFetch).mock.calls[0];
       const body = JSON.parse((call[1] as { body: string }).body);

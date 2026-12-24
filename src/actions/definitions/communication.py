@@ -562,8 +562,14 @@ def _record_say_submission(  # noqa: PLR0913
     return None
 
 
-def _broadcast_pose(actor: ObjectDB, caller_state: Any, text: str, place: Place | None) -> None:
-    """Render and broadcast a pose using the actor's currently visible name."""
+def broadcast_pose(
+    actor: ObjectDB, caller_state: Any, text: str, place: Place | None = None
+) -> None:
+    """Tell the room a pose, opened with the name each listener knows the actor by.
+
+    The ``pose`` action and the web's ``submit-pose`` both send it from here, so a pose reads
+    the same on telnet whichever way it was sent (#5759).
+    """
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
     sheet = actor.character_sheet
@@ -945,14 +951,14 @@ class PoseAction(Action):
                 place=place,
                 target_personas=target_personas,
                 reply_to=reply_to,
-                broadcast=lambda: _broadcast_pose(actor, caller_state, text, place),
+                broadcast=lambda: broadcast_pose(actor, caller_state, text, place),
                 client_request_id=client_request_id,
                 after_first_acceptance=_reflect,
             )
             if failure is not None:
                 return failure
         else:
-            _broadcast_pose(actor, caller_state, text, place)
+            broadcast_pose(actor, caller_state, text, place)
             interaction = record_interaction(
                 character=actor,
                 content=text,

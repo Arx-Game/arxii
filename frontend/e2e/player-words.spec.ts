@@ -12,7 +12,10 @@ import { test, expect, type Browser, type Locator, type Page } from '@playwright
  *
  * - An action attached to a pose on the scene page goes out with the pose, as the face she wears.
  * - A whisper is answered from the list of conversations: before the other person has answered,
- *   after, on the game page and on the scene page. It reaches the other person every time.
+ *   after, on the game page and on the scene page. It reaches the other person every time, and
+ *   both lists name them.
+ * - A thread of poses is answered from the list on both pages: the list and the box name the
+ *   other person, and the server saves the answer as addressed to them alone.
  * - Braces, a dollar sign and a backslash read as typed on both screens, and the box is free
  *   for the next line.
  */
@@ -78,6 +81,8 @@ async function openScene(page: Page): Promise<void> {
   // The game page shows the same poses, so wait for what only the scene page has.
   await expect(threadSidebar(page)).toBeVisible();
   await expect(poseBy(page, SEED.other_name)).toBeVisible();
+  // The first poses of the scene come from the saved history, so the list is whole.
+  await expect(page.getByText('takes a seat by the lamp.')).toHaveCount(2);
 }
 
 function threadSidebar(page: Page): Locator {
@@ -102,6 +107,37 @@ async function send(page: Page, line: string): Promise<void> {
 /** The conversation row on the left of the game page that is named after *name* alone. */
 function railWhisper(page: Page, name: string): Locator {
   return page.getByTestId('rail-row').filter({ hasText: name }).filter({ hasText: 'whisper' });
+}
+
+/** The whisper in the scene page's list that is named after *name* alone. */
+function sceneWhisper(page: Page, name: string): Locator {
+  return threadSidebar(page).getByRole('button', { name: `Whisper: ${name}`, exact: true });
+}
+
+/** The row of a thread of poses that is named after *name* alone. */
+function railThread(page: Page, name: string): Locator {
+  return page
+    .getByTestId('rail-row')
+    .filter({ hasText: name })
+    .filter({ hasText: 'thread' })
+    .first();
+}
+
+/** Answer the chosen thread of poses: the box names *name*, and the server saves them as addressed. */
+async function answerThread(page: Page, name: string, personaId: number, line: string) {
+  await expect(
+    page.locator('.play-composer-safe').getByText(`Pose \u2192 ${name}`, { exact: true })
+  ).toBeVisible();
+  const posed = page.waitForResponse(
+    (res) => res.url().includes('/submit-pose/') && res.request().method() === 'POST'
+  );
+  await composer(page).fill(line);
+  await page.locator('.play-composer-safe').getByRole('button', { name: 'Send' }).click();
+  const answer = await posed;
+  expect(answer.request().postDataJSON().target_names).toEqual([name]);
+  expect(answer.status()).toBe(201);
+  expect((await answer.json()).target_persona_ids).toEqual([personaId]);
+  await expect(composer(page)).toHaveValue('');
 }
 
 test('an action attached to a pose on the scene page is sent with it', async () => {
@@ -152,6 +188,14 @@ test('a whisper is answered from the list, and reaches the other person', async 
   await expect(other.getByText(`Second word ${mark}.`)).toBeVisible();
   await writer.screenshot({ path: test.info().outputPath('unanswered-whisper.png') });
 
+  // The scene page's list names the same person.
+  await openScene(writer);
+  await expect(sceneWhisper(writer, SEED.other_name)).toBeVisible();
+  await sceneWhisper(writer, SEED.other_name).scrollIntoViewIfNeeded();
+  await writer.screenshot({ path: test.info().outputPath('unanswered-whisper-scene-page.png') });
+  await enter(writer, SEED.writer_name);
+  await railWhisper(writer, SEED.other_name).click();
+
   await railWhisper(other, SEED.writer_name).click();
   await send(other, `An answer ${mark}.`);
   await expect(writer.getByText(`An answer ${mark}.`)).toBeVisible();
@@ -161,13 +205,46 @@ test('a whisper is answered from the list, and reaches the other person', async 
   await expect(other.getByText(`Third word ${mark}.`)).toBeVisible();
 
   await openScene(writer);
-  await threadSidebar(writer)
-    .getByRole('button', { name: /^Whisper: / })
-    .click();
+  await sceneWhisper(writer, SEED.other_name).click();
   await send(writer, `Last word ${mark}.`);
   await expect(other.getByText(`Last word ${mark}.`)).toBeVisible();
   await writer.screenshot({ path: test.info().outputPath('answered-whisper-writer.png') });
   await other.screenshot({ path: test.info().outputPath('answered-whisper-other.png') });
+});
+
+test('an answer in a thread of poses goes to the other person in it', async () => {
+  await enter(writer, SEED.writer_name);
+  await enter(other, SEED.other_name);
+  const mark = Date.now();
+
+  // The writer replies to the other person's pose, which makes a thread both have written in.
+  await poseBy(writer, SEED.other_name).getByTestId('pose-avatar').getByRole('button').click();
+  await writer.getByRole('menuitem', { name: 'Reply', exact: true }).click();
+  await send(writer, `raises a cup in reply. ${mark}`);
+
+  // Each of them answers from the list. It names the other person, and so does the box.
+  await railThread(writer, SEED.other_name).click();
+  await answerThread(writer, SEED.other_name, SEED.other_persona_id, `drinks first. ${mark}`);
+  await expect(other.getByText(`drinks first. ${mark}`).first()).toBeVisible();
+  await writer.screenshot({ path: test.info().outputPath('thread-writer.png') });
+
+  // "All" shows every line of the room, whichever row it is listed under.
+  await writer.locator('[data-rail-key="all"]').getByRole('button').click();
+  await railThread(other, SEED.writer_name).click();
+  await answerThread(other, SEED.writer_name, SEED.writer_persona_id, `drinks second. ${mark}`);
+  await expect(writer.getByText(`drinks second. ${mark}`).first()).toBeVisible();
+  await other.screenshot({ path: test.info().outputPath('thread-other.png') });
+  await other.locator('[data-rail-key="all"]').getByRole('button').click();
+
+  // The scene page's list and box name the same person.
+  await openScene(writer);
+  await threadSidebar(writer)
+    .getByRole('button', { name: SEED.other_name, exact: true })
+    .first()
+    .click();
+  await answerThread(writer, SEED.other_name, SEED.other_persona_id, `drinks last. ${mark}`);
+  await expect(other.getByText(`drinks last. ${mark}`).first()).toBeVisible();
+  await writer.screenshot({ path: test.info().outputPath('thread-scene-page.png') });
 });
 
 test('braces, a dollar sign and a backslash read as typed', async () => {

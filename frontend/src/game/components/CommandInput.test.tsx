@@ -1188,6 +1188,7 @@ describe('CommandInput', () => {
     await waitFor(() => expect(createActionRequestMock).toHaveBeenCalled());
     expect(createActionRequestMock).toHaveBeenCalledWith('1', {
       action_key: 'entrance',
+      initiator_persona: 9,
       technique_id: 7,
       target_persona_id: 3,
       entry_interaction_id: 123,

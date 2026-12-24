@@ -153,7 +153,7 @@ export function TreatActionPanel({ sceneId, targetPersonaId, targetName }: Props
     mutationFn: (candidate: TreatmentCandidate) => {
       return createActionRequest(sceneId, {
         action_key: TREAT_CONDITION_ACTION_KEY,
-        initiator_persona: initiatorPersonaId ?? undefined,
+        initiator_persona: initiatorPersonaId,
         target_persona_id: targetPersonaId ?? undefined,
         treatment_id: candidate.treatment.id,
         ...targetIdField(candidate),

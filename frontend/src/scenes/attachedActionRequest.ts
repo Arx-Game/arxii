@@ -32,7 +32,7 @@ export function sendAttachedAction(
     action_key: action.actionKey,
     target_persona_id: action.targetPersonaId,
     technique_id: action.techniqueId,
-    initiator_persona: initiatorPersonaId ?? undefined,
+    initiator_persona: initiatorPersonaId,
     ...context,
     // The server stores the action with this send, so its readers read that the action is
     // being tried until the target answers.
