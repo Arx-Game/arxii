@@ -964,8 +964,8 @@ issues:
   rather than pending (#3559/#3561)
 - `src/world/battles/tests/test_beat_wiring.py` (#1785) — Battle conclusion
   classify/activate/resolve wiring, `scale_by_party_level=False` carve-out
-- `src/world/vitals/tests/test_life_state.py` (PR2) — `_mark_dead` →
-  `lifecycle_state DEAD` propagation
+- `src/integration_tests/test_survivability_journey.py` — a death in a fight sets
+  `lifecycle_state DEAD` through `_mark_dead`
 - `src/world/items/tests/test_usage_service.py` (PR2) — `forfeit_item_instance`
   soft-delete + `TRANSFERRED` event + idempotency
 - `src/world/stories/tests/test_stakes_optin.py` — boundary-seam stub contract +

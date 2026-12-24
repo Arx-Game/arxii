@@ -1492,10 +1492,10 @@ data already on the page:
   `@tag("postgres")`), `EscalationTickTests` (declared-this-round vs.
   `afk_peril_override` gating), `RescueResolutionTests` (RESCUE clears Surrounded)
 - `src/world/vitals/tests/test_peril_pools.py::EnsureSurroundedContentTests` (#1733) —
-  idempotent seeding of the condition + its 3 stages + 3 pools
-- `src/world/vitals/tests/test_services.py::AdvanceStagedPerilTests` — regression pin for
-  the `_advance_staged_peril_condition` extraction shared by `advance_bleed_out` and
-  `advance_surrounded` (#1733 Task 3)
+  the pool a player's own foe draws from holds no death
+- `src/integration_tests/fuzz/test_who_may_die_properties.py::WhoseDeathIsAllowed` (#5676) —
+  each failed roll moves a bleed-out on one stage and the last kills only where a death is
+  allowed, through `_advance_staged_peril_condition`, which `advance_surrounded` shares
 - `src/integration_tests/pipeline/test_battle_peril_rescue_e2e.py`
   (`BattlePerilRescueE2EJourneyTest`, #1733) — two telnet journeys: isolated STRIKE
   failure → Surrounded entry → AFK-driven escalation (`afk_peril_override`) → successful
