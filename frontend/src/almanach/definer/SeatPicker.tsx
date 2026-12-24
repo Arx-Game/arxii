@@ -8,7 +8,8 @@
  * parent's claim (`comes_with`) reads a dash — never a button either way.
  *
  * It shows one realm, the starting area's: the server refuses a house in any
- * other (#5773).
+ * other (#5773). A starting area with no realm takes a house in any, so the
+ * heading then offers "Change realm" (`onSelectRealm`).
  */
 import { useState, type ReactNode } from 'react';
 
@@ -33,6 +34,8 @@ export interface SeatPickerProps {
    * (`DefinerAlmanach`) so the right rail can react to the same pick. */
   selectedTitleId: number | null;
   onSelectRow: (row: LadderRow) => void;
+  /** Left out when the starting area names the realm. */
+  onSelectRealm?: (realmId: number) => void;
   onClaim: (row: LadderRow) => void;
 }
 
@@ -67,10 +70,13 @@ export function SeatPicker({
   isOpen,
   selectedTitleId,
   onSelectRow,
+  onSelectRealm,
   onClaim,
 }: SeatPickerProps) {
   const { data: realmsPayload } = useRealms();
-  const realm = realmsPayload?.results.find((r) => r.id === realmId);
+  const realms = realmsPayload?.results ?? [];
+  const realm = realms.find((r) => r.id === realmId);
+  const realmName = realm?.name ?? `Realm ${realmId}`;
   const { data: payload } = useLadder(realmId, DEFINER_LADDER_MODE);
   const rows = payload?.rows ?? [];
   const unclaimedByTier = payload?.unclaimed_by_tier ?? {};
@@ -79,6 +85,7 @@ export function SeatPicker({
   const effectivePressedTier = pressedTier ?? fallbackTier;
 
   const [tierOpen, setTierOpen] = useState(false);
+  const [realmOpen, setRealmOpen] = useState(false);
 
   const tiers = levelBarTiers(rows);
 
@@ -123,7 +130,40 @@ export function SeatPicker({
             </ul>
           )}
         </span>{' '}
-        of {realm?.name ?? `Realm ${realmId}`}
+        of{' '}
+        {onSelectRealm ? (
+          <span className="switcher">
+            <button
+              type="button"
+              className="lnk"
+              aria-label="Change realm"
+              aria-haspopup="listbox"
+              aria-expanded={realmOpen}
+              onClick={() => setRealmOpen((open) => !open)}
+            >
+              {realmName}
+            </button>
+            {realmOpen && (
+              <ul className="switcher-list" role="listbox" aria-label="Realms">
+                {realms.map((r) => (
+                  <li key={r.id} role="option" aria-selected={r.id === realmId}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRealmOpen(false);
+                        onSelectRealm(r.id);
+                      }}
+                    >
+                      {r.name}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </span>
+        ) : (
+          realmName
+        )}
         {liegeName !== '' && <span className="tier">vassal of {houseHeading(liegeName)}</span>}
       </h3>
       <LevelBar

@@ -1,7 +1,9 @@
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect, type Page, type Route } from '@playwright/test';
-import { CRADLE, DRAFT_ID, mockCg } from './fixtures/cgLineage';
+import { CRADLE, DRAFT_ID, TAKEN_IN, mockCg } from './fixtures/cgLineage';
+import { CLAIMABLE_TITLES, buildDraft } from './fixtures/definer';
+import { CHARTER, REALM, REALM_ID, buildLadderRows } from './fixtures/inferna';
 
 /**
  * Pictures for #5773, on the production bundle with every `/api/**` call answered by
@@ -10,6 +12,7 @@ import { CRADLE, DRAFT_ID, mockCg } from './fixtures/cgLineage';
  * A character that waits for staff shows its stages and takes no input; an age that no
  * longer fits is named on the stage list; the door that submits again names the unfinished
  * stage; a withdrawn character names no date; and the staff page prints the server's reason.
+ * A starting area with no realm lets the player choose the realm of their house.
  */
 const here = path.dirname(fileURLToPath(import.meta.url));
 const shot = (name: string) =>
@@ -193,4 +196,43 @@ test('staff read why an approval was refused', async ({ page }) => {
   await page.getByRole('button', { name: 'Approve', exact: true }).click();
   await expect(page.getByRole('alert')).toHaveText(PENDING_HOUSE);
   await page.screenshot({ path: shot('staff-refusal.png') });
+});
+
+test('a starting area with no realm lets the player choose the realm', async ({ page }) => {
+  const upbringing = { ...TAKEN_IN, allows_name_family: false, claimable_kind_ids: [] };
+  const draft = await mockCg(page, upbringing);
+  Object.assign(draft, {
+    selected_area: { ...buildDraft().selected_area, realm_id: null },
+    family_path: 'claimed',
+  });
+  const answers: Record<string, unknown> = {
+    '/api/character-creation/drafts/': [draft],
+    '/api/character-creation/origin-templates/': [upbringing],
+    '/api/character-creation/house-titles/': CLAIMABLE_TITLES,
+    '/api/almanach/realms/': {
+      count: 2,
+      next: null,
+      previous: null,
+      results: [{ ...REALM, id: 41, name: 'Umbros' }, REALM],
+    },
+    '/api/almanach/realms/41/ladder/': { rows: [], unclaimed_by_tier: {} },
+    '/api/almanach/realms/41/charter/': CHARTER,
+    [`/api/almanach/realms/${REALM_ID}/ladder/`]: {
+      rows: buildLadderRows(false),
+      unclaimed_by_tier: REALM.unclaimed_by_tier,
+    },
+    [`/api/almanach/realms/${REALM_ID}/charter/`]: CHARTER,
+  };
+  await page.route('**/api/**', async (route: Route) => {
+    const answer = answers[new URL(route.request().url()).pathname];
+    if (answer && route.request().method() === 'GET') await route.fulfill({ json: answer });
+    else await route.fallback();
+  });
+  await page.goto('/characters/create');
+  await page.getByRole('button', { name: 'Change realm' }).click();
+  await page.getByRole('listbox', { name: 'Realms' }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: shot('realm-choice.png') });
+  await page.getByRole('button', { name: 'Inferna', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Claim Fervor' })).toBeVisible();
+  await page.screenshot({ path: shot('realm-chosen.png') });
 });

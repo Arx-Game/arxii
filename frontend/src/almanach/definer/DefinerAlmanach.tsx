@@ -243,9 +243,10 @@ export function DefinerAlmanach({ draft }: { draft: CharacterDraft }) {
     reset,
   } = useDefinerDraft(draft.id);
 
-  // The starting area's realm: the server refuses a house in any other (#5773).
-  const effectiveRealmId =
-    draft.selected_area?.realm_id ?? written.realm_id ?? realms[0]?.id ?? null;
+  // The starting area's realm: the server refuses a house in any other (#5773). An area
+  // with no realm takes a house in any, so the player chooses one.
+  const areaRealmId = draft.selected_area?.realm_id ?? null;
+  const effectiveRealmId = areaRealmId ?? written.realm_id ?? realms[0]?.id ?? null;
   const [openStep, setStep] = useState<DefinerStep>(written.title_id != null ? 'house' : 'seat');
   const [justSubmitted, setJustSubmitted] = useState<HouseClaimStatus | null>(null);
   // Which barony's own page `DefinerLandsLeaf` has disclosed — lifted up
@@ -374,6 +375,7 @@ export function DefinerAlmanach({ draft }: { draft: CharacterDraft }) {
             isOpen={isOpen}
             selectedTitleId={selectedRow?.title_id ?? null}
             onSelectRow={handleSelectRow}
+            onSelectRealm={areaRealmId == null ? (id) => set('realm_id', id) : undefined}
             onClaim={handleClaim}
           />
         </main>

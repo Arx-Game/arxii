@@ -149,8 +149,17 @@ const fervorOpen = rows.map((row) =>
     : row
 );
 let ladderRows: LadderRow[] = rows;
+const infernaRealm = {
+  id: 1,
+  name: 'Inferna',
+  formal_name: 'Grand Principality of Inferna',
+  default_tithe_pct: 10,
+  unclaimed_by_tier: {},
+};
+let mockRealms = [infernaRealm];
 afterEach(() => {
   ladderRows = rows;
+  mockRealms = [infernaRealm];
 });
 
 vi.mock('@/character-creation/queries', () => ({
@@ -159,19 +168,7 @@ vi.mock('@/character-creation/queries', () => ({
 }));
 
 vi.mock('../queries', () => ({
-  useRealms: () => ({
-    data: {
-      results: [
-        {
-          id: 1,
-          name: 'Inferna',
-          formal_name: 'Grand Principality of Inferna',
-          default_tithe_pct: 10,
-          unclaimed_by_tier: {},
-        },
-      ],
-    },
-  }),
+  useRealms: () => ({ data: { results: mockRealms } }),
   // Every row here stands in realm 1.
   useLadder: (realmId: number) => ({
     data: { rows: realmId === 1 ? ladderRows : [], unclaimed_by_tier: { duchy: 0, county: 1 } },
@@ -349,14 +346,20 @@ describe('a seat the character may take (#5773)', () => {
     lands: { 2: { title_id: 2, land_name: '', description: 'Ash and vines.' } },
   };
 
-  function show(id: number, stored: object | null, kinds: number[] = [], ceiling = '') {
+  function show(
+    id: number,
+    stored: object | null,
+    kinds: number[] = [],
+    ceiling = '',
+    area: { realm_id: number | null } = inferna
+  ) {
     window.localStorage.clear();
     if (stored) window.localStorage.setItem(`almanach-founder-${id}`, JSON.stringify(stored));
     renderWithProviders(
       <DefinerAlmanach
         draft={createMockDraft({
           id,
-          selected_area: inferna,
+          selected_area: { ...mockStartingArea, ...area },
           selected_origin_template: upbringing(kinds, ceiling),
         })}
       />
@@ -382,6 +385,17 @@ describe('a seat the character may take (#5773)', () => {
     show(601, { ...written, title_id: null, realm_id: 9 });
     expect(claimSolfatara()).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Change realm' })).not.toBeInTheDocument();
+  });
+
+  test('a starting area with no realm lets the player choose the realm', async () => {
+    mockRealms = [{ ...infernaRealm, id: 2, name: 'Umbros' }, infernaRealm];
+    show(606, null, [], '', { realm_id: null });
+    expect(claimSolfatara()).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Change realm' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Inferna' }));
+    await userEvent.click(claimSolfatara() as HTMLElement);
+    const stored = JSON.parse(window.localStorage.getItem('almanach-founder-606') ?? '{}');
+    expect(stored).toMatchObject({ title_id: 2, realm_id: 1 });
   });
 
   test('a kind of family the upbringing does not offer has no Claim button', () => {

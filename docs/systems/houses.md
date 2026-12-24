@@ -322,8 +322,9 @@ describes.
   family or path is not built. A GM cannot finalize such a draft for a table, because that
   path has no staff review.
 - **The seat the page offers is one the server takes (#5773).** The Definer Almanach lists the
-  realm of the starting area only, and `canClaim` (`almanach/definer/steps.ts`) puts a Claim
-  button on a vacant chain top within the route's rank, of a kind of family the route offers.
+  realm of the starting area only. An area with no realm keeps the "Change realm" list, because
+  the server takes a house in any realm there. `canClaim` (`almanach/definer/steps.ts`) puts a
+  Claim button on a vacant chain top within the route's rank, of a kind of family the route offers.
   When the seat on the browser's draft is no longer one of those, the page opens at the seat.
   "The Seat" in the contents goes back to it at any time. What was written stays through a
   change of seat; lands, picks and principles that the new charter does not take are not filed.
