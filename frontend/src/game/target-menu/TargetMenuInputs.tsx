@@ -418,14 +418,14 @@ function ChoiceAvailability({
   candidates: TargetMenuCandidate[];
   nextCursor: string | null;
 }) {
+  if (isLoading || error || !activeEntry || requiredCount === 0 || eligibleCount > 0) return null;
+  const text =
+    candidates.flatMap((candidate: TargetMenuCandidate) => candidate.reasons).join(' ') ||
+    (nextCursor === null ? 'No choices.' : '');
+  if (!text) return null;
   return (
-    <>
-      {!isLoading && !error && activeEntry && requiredCount > 0 && eligibleCount === 0 ? (
-        <p role="status" className="text-sm text-muted-foreground">
-          {candidates.flatMap((candidate: TargetMenuCandidate) => candidate.reasons).join(' ') ||
-            (nextCursor !== null ? 'More choices may be available.' : 'No choices.')}
-        </p>
-      ) : null}
-    </>
+    <p role="status" className="text-sm text-muted-foreground">
+      {text}
+    </p>
   );
 }

@@ -312,6 +312,8 @@ test('history thread drill-down, four screens (#3772)', async ({ page }) => {
   // The anchored pose actually carries the highlight the reader applies to
   // a deep-link target - a mechanical check, not a screenshot's say-so.
   await expect(page.locator('[data-pose-id="11"][data-highlighted="true"]')).toBeVisible();
+  // The banner keeps the conversation's title once the address bar has its key (#5694).
+  await expect(page.getByText('History: Scene 412', { exact: true })).toBeVisible();
   // The neighboring thread ('a9') is a real second thread, collapsed by
   // default: its root excerpt shows in the collapsed header, but its
   // second pose stays hidden until pressed.

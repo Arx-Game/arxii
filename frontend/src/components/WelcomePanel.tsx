@@ -24,7 +24,7 @@ export function WelcomePanel() {
     <section className="container mx-auto py-8">
       <Card>
         <CardHeader>
-          <CardTitle>Welcome back, {account.display_name || account.username}</CardTitle>
+          <CardTitle>{account.display_name || account.username}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4 text-sm">
           {hasCharacters && (

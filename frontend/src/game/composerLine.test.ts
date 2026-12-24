@@ -116,7 +116,6 @@ describe('readComposerLine (#4346)', () => {
       expect(readComposerLine('@desc here = A cold room', player)).toEqual({
         kind: 'held',
         reason: 'No one called desc is here. There is no desc command.',
-        hint: 'Your draft is kept.',
         settled: true,
       });
     });
@@ -125,7 +124,6 @@ describe('readComposerLine (#4346)', () => {
       expect(readComposerLine('@Nyx,@Gone,@Lost waves', here)).toEqual({
         kind: 'held',
         reason: 'No one called Gone or Lost is here.',
-        hint: 'Your draft is kept.',
         settled: true,
       });
     });

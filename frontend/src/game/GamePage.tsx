@@ -473,6 +473,10 @@ interface ReferencePageParam {
 /** Keep the historical reader and browser navigation in sync. */
 function usePlayReference() {
   const [searchParams, setSearchParams] = useSearchParams();
+  // The address bar holds the conversation's key and never its title, so the titles opened
+  // here are kept by key. A link opened fresh has none, and the banner then names no title:
+  // the key ("scene:412") is not a name a player knows.
+  const titles = useRef(new Map<string, string>());
   const [reference, setReference] = useState<{
     kind: string;
     key: string;
@@ -486,7 +490,7 @@ function usePlayReference() {
       ? {
           kind,
           key,
-          title: searchParams.get('referenceTitle') ?? key,
+          title: searchParams.get('referenceTitle') ?? '',
           poseId: searchParams.get('referencePose') ?? undefined,
           timestamp: searchParams.get('referenceTimestamp') ?? undefined,
         }
@@ -502,7 +506,7 @@ function usePlayReference() {
         ? {
             kind,
             key,
-            title: searchParams.get('referenceTitle') ?? key,
+            title: searchParams.get('referenceTitle') ?? titles.current.get(key) ?? '',
             poseId: searchParams.get('referencePose') ?? undefined,
             timestamp: searchParams.get('referenceTimestamp') ?? undefined,
           }
@@ -512,6 +516,7 @@ function usePlayReference() {
 
   const openReference = useCallback(
     (next: { kind: string; key: string; title: string; poseId?: string; timestamp?: string }) => {
+      titles.current.set(next.key, next.title);
       setReference(next);
       setSearchParams((current) => {
         const params = new URLSearchParams(current);
