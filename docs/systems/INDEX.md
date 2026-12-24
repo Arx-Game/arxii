@@ -6581,7 +6581,8 @@ state is node position + snapshots + already-applied consequences, never a scrat
   fight holds paused (a pending ENCOUNTER deed) is skipped; the fight's end lifts that.
 - **ENCOUNTER option: objective-first (#3565, ADR-0258):** picking (or a group vote landing
   on) an ENCOUNTER option creates a `CombatEncounter` in the scene via the same service
-  `RunBeatAction._run_encounter_beat` uses, spawns the option's authored
+  `RunBeatAction._run_encounter_beat` uses. An option with a room of its own
+  (`spawns_instance`) holds the fight there and brings the whole party in (#5780). It spawns the option's authored
   `MissionOptionOpponentLine` roster (`world.combat.encounter_prep.spawn_opponent_lines`),
   pauses the run (`MissionInstance.is_paused`), and stamps the pending
   `MissionDeedRecord` on `CombatEncounter.scenario_deed` (SET_NULL) - never

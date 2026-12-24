@@ -66,6 +66,7 @@ from world.missions.services.resolution import (
     lock_run,
     option_check_difficulty,
     resolve_option,
+    teardown_spawned_room,
 )
 from world.missions.types import (
     BeatOption,
@@ -203,12 +204,7 @@ def abandon_mission(instance: MissionInstance, character: ObjectDB) -> MissionIn
         instance.completed_at = timezone.now()
         instance.current_node = None
         instance.save()
-        if instance.spawned_room_id is not None:
-            # Reuse the instanced-room lifecycle service so an abandoned run
-            # doesn't strand its spawned room (mirrors resolution teardown).
-            from world.instances.services import complete_instanced_room  # noqa: PLC0415
-
-            complete_instanced_room(instance.spawned_room.objectdb)
+        teardown_spawned_room(instance)
     return instance
 
 

@@ -79,6 +79,7 @@ def start_encounter_for_option(
     ``resolve_beat_option`` refuses further picks until it unpauses.
 
     The scene is found before the option's own room opens (#5780): no scene runs in there yet.
+    The fight is held in that room, and everybody who is put into the fight is brought into it.
     """
     from world.combat.encounter_prep import spawn_opponent_lines  # noqa: PLC0415
     from world.combat.models import CombatEncounter  # noqa: PLC0415
@@ -89,8 +90,15 @@ def start_encounter_for_option(
     )
 
     scene = _scene_for_run(instance, actor)
+    # The actor first: the room is theirs, and it leads back to where they stand.
+    party = sorted(
+        instance.participants.select_related("character"), key=lambda member: member.pk != actor.pk
+    )
+    room = None
     if option.spawns_instance:
-        spawn_mission_instance_room(instance, option, actor.character.character)
+        for member in party:
+            spawn_mission_instance_room(instance, option, member.character.character)
+        room = instance.spawned_room.objectdb
     deed = MissionDeedRecord.objects.create(
         instance=instance,
         actor=actor.character,
@@ -98,15 +106,15 @@ def start_encounter_for_option(
         option=option,
         outcome=None,
     )
-    encounter = CombatEncounter.objects.create(scene=scene, scenario_deed=deed)
+    encounter = CombatEncounter.objects.create(scene=scene, room=room, scenario_deed=deed)
     finalize_new_encounter(encounter)
     update_encounter_settings(encounter, risk_level=option.encounter_risk_level)
 
     # The stat block freezes during spawn.  Add the scenario's already-selected
     # party before spawning so scaling uses the intended covenant party rather
     # than an empty encounter (or whichever player happens to join first).
-    for mission_participant in instance.participants.select_related("character"):
-        add_participant(encounter, mission_participant.character)
+    for member in party:
+        add_participant(encounter, member.character)
 
     spawn_opponent_lines(
         encounter,

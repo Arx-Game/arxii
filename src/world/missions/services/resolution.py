@@ -677,13 +677,24 @@ def option_check_difficulty(option: MissionOption, instance: MissionInstance) ->
     return _authored_check_difficulty(instance, option)
 
 
-def _teardown_spawned_room(instance: MissionInstance) -> None:
-    """Complete the run's instanced room, if one was spawned (#886)."""
+def teardown_spawned_room(instance: MissionInstance) -> None:
+    """Complete the run's instanced room, if one was spawned (#886).
+
+    A room that held a fight is kept, and nobody can walk out of it. A member whom nobody is
+    playing goes home, as they do when the room is deleted (#5780).
+    """
     from world.instances.services import complete_instanced_room  # noqa: PLC0415
 
     if instance.spawned_room_id is None:
         return
-    complete_instanced_room(instance.spawned_room.objectdb)
+    room = instance.spawned_room.objectdb
+    complete_instanced_room(room)
+    for member in instance.participants.select_related("character"):
+        character = member.character.character
+        if character.db.prelogout_location == room:
+            character.db.prelogout_location = None
+        if character.location == room:
+            character.move_to(character.home, quiet=True)
 
 
 def _finish_terminal(
@@ -728,7 +739,7 @@ def _finish_terminal(
         instance.completed_at = timezone.now()
         instance.current_node = None
         instance.save()
-    _teardown_spawned_room(instance)
+    teardown_spawned_room(instance)
     on_mission_complete_for_beat(instance, route=route, option=option, beat_outcome=beat_outcome)
     # Crisis seam (#2238): a run minted from a DomainCrisis resolves it on
     # terminal completion. Cheap no-op for every run without a source crisis.

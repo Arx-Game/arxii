@@ -81,6 +81,8 @@ def _seed_and_resolve(instance, node, picks, votes=None):
     Mirrors the play surface's ballot collection for the engine tests (#1036):
     GROUP_VOTE tallies the votes (fallback to picks), JOINT runs every pick.
     """
+    instance.current_node = node
+    instance.save(update_fields=["current_node"])
     votes = votes or {}
     for participant, option in picks.items():
         MissionGroupBallot.objects.create(
@@ -709,14 +711,14 @@ class GroupResolveJointTerminalRewardTests(TestCase):
 
 
 class ResolveGroupNodePauseGateTests(TestCase):
-    """The pause gate (#1899) is the first line of ``resolve_group_node`` —
+    """The pause gate (#1899) is in ``resolve_group_node`` —
     both the lazy on-access path and the cron backstop sweep call into this
     single function, so gating here covers both callers.
     """
 
     def test_paused_instance_returns_empty_list(self) -> None:
-        instance = MissionInstanceFactory(is_paused=True)
         node = MissionNodeFactory()
+        instance = MissionInstanceFactory(is_paused=True, current_node=node)
 
         result = resolve_group_node(instance, node)
 
@@ -725,8 +727,8 @@ class ResolveGroupNodePauseGateTests(TestCase):
     def test_unpaused_instance_with_no_ballots_returns_empty_list(self) -> None:
         """Baseline: confirms the pause check doesn't break the pre-existing
         no-ballots-means-nothing-to-resolve behavior."""
-        instance = MissionInstanceFactory(is_paused=False)
         node = MissionNodeFactory()
+        instance = MissionInstanceFactory(is_paused=False, current_node=node)
 
         result = resolve_group_node(instance, node)
 

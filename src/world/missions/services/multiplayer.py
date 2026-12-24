@@ -39,7 +39,12 @@ from typing import TYPE_CHECKING, NamedTuple
 from django.db import transaction
 from django.db.models import Sum
 
-from world.missions.constants import SUCCESS_TIER_LEVEL, ConflictMode, JointCombine
+from world.missions.constants import (
+    SUCCESS_TIER_LEVEL,
+    ConflictMode,
+    JointCombine,
+    MissionStatus,
+)
 from world.missions.models import MissionOptionRoute
 from world.missions.services.resolution import (
     _route_next_node,
@@ -194,16 +199,13 @@ def resolve_group_node(
     id, for a caller that answers one of them.
 
     Ballots are deleted after resolution. Returns the resulting deeds; an empty
-    list when no ballots exist (nothing to resolve) OR when ``instance`` is
-    paused (#1899) — a disconnect-pause freezes group resolution too, and this
-    is the single choke point both the lazy on-access path
+    list when no ballots exist (nothing to resolve) OR when the run is over, no
+    longer on ``node`` or paused (#1899) — a disconnect-pause freezes group
+    resolution too, and this is the single choke point both the lazy on-access path
     (``_resolve_group_if_ready``) and the cron backstop sweep
     (``resolve_expired_group_votes``) call into, so gating here covers both
     callers rather than just one.
     """
-    if instance.is_paused:
-        return []
-
     from world.missions.models import MissionGroupBallot  # noqa: PLC0415
 
     route_text = ""
@@ -211,9 +213,11 @@ def resolve_group_node(
     # creates a fresh (non-idempotent) deed, so a mid-resolution raise must roll
     # back any partial deeds rather than leave the node wedged with stale ballots
     # that a retry would double-resolve. The ballots are read under the run's lock: of two
-    # answers at the same moment, the second waits here and then finds none (#5780).
+    # answers at the same moment, the second waits here and then finds that the run has moved
+    # on (#5780). Its own ballot may be there: help can be all that the beat still needed.
     with transaction.atomic():
-        lock_run(instance)
+        if lock_run(instance) != (MissionStatus.ACTIVE, node.pk, False):
+            return []
         ballots = list(
             MissionGroupBallot.objects.filter(instance=instance, node=node)
             .select_related(

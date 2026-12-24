@@ -26,12 +26,12 @@ from typing import Any
 from unittest.mock import patch
 
 from django.db import connection
-from django.test import TransactionTestCase, tag
+from django.test import TransactionTestCase, override_settings, tag
 from django.utils import timezone
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
 
-from evennia_extensions.factories import ObjectDBFactory
+from evennia_extensions.factories import AccountFactory, ObjectDBFactory
 from evennia_extensions.models import RoomProfile
 from integration_tests.harness import JourneyCase
 from world.checks.constants import EffectType
@@ -42,9 +42,10 @@ from world.checks.factories import (
 )
 from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
 from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
-from world.combat.constants import RiskLevel
-from world.combat.factories import seed_scaling_defaults
-from world.combat.models import CombatEncounter
+from world.combat.beat_wiring import wire_encounter_beat_triggers
+from world.combat.constants import EncounterOutcome, RiskLevel
+from world.combat.factories import CreatureTemplateFactory, seed_scaling_defaults
+from world.combat.models import CombatEncounter, EncounterOutcomeMapping
 from world.conditions.factories import CapabilityTypeFactory, ConditionTemplateFactory
 from world.conditions.models import ConditionInstance
 from world.currency.services import get_or_create_purse
@@ -76,12 +77,14 @@ from world.missions.factories import (
     MissionNodeFactory,
     MissionNodeSupportOptionFactory,
     MissionOptionFactory,
+    MissionOptionOpponentLineFactory,
     MissionOptionRouteCandidateFactory,
     MissionOptionRouteFactory,
     MissionOptionRouteRewardFactory,
     MissionTemplateFactory,
 )
 from world.missions.models import (
+    MissionDeedRecord,
     MissionGroupBallot,
     MissionInstance,
     MissionNode,
@@ -1007,6 +1010,73 @@ class AFightThatOpensItsOwnRoom(_TheBrokenWeir):
         self.assertEqual(failed.status_code, 500, failed.content)
         self.assertNothingHappened(run)
 
+    @tag("regression")
+    def test_a_fight_holds_everybody_in_its_own_room_and_lets_them_go(self) -> None:
+        """Regression for #5780. The one who acted stood alone in the new room, and the
+        enemies and the others stayed at the weir.
+
+        Wren's player loses the connection during the fight. There is no way out of the room
+        afterwards, so she is not left to wake there."""
+        seed_scaling_defaults()
+        SceneFactory(room=self.who("room"), is_active=True)
+        run = self.wading_opens_a_room(
+            option_kind=OptionKind.ENCOUNTER, encounter_risk_level=RiskLevel.MODERATE
+        )
+        MissionOptionOpponentLineFactory(
+            option=MissionOption.objects.get(pk=self.pks["wade"]),
+            creature_template=CreatureTemplateFactory(name="<Weir Eel>"),
+            count=1,
+        )
+        for name in ("hobb", "wren"):
+            share_mission(run, self.who(name))
+        for who in self.party:
+            self.plays(who, [self.connect_session(self.account_of(who))])
+        for name in ("ysmay", "hobb", "wren"):
+            self.pick(name, run, "wade")
+        for name in ("ysmay", "hobb", "wren"):
+            self.vote(name, run, "wade")
+
+        fight = CombatEncounter.objects.get()
+        eel = fight.opponents.get().objectdb
+        self.assertEqual([who.location.key for who in (*self.party, eel)], ["<Under the Weir>"] * 4)
+        self.assertEqual(fight.room, eel.location)
+
+        self.plays(self.who("wren"), [])
+        self.who("wren").at_post_unpuppet()
+        self.finish_with_a_gm(fight)
+
+        self.assertEqual(MissionInstance.objects.get(pk=run.pk).status, MissionStatus.RESOLVED)
+        self.assertEqual(
+            [self.who(name).location.pk for name in ("ysmay", "hobb")], [self.pks["room"]] * 2
+        )
+        wren = self.who("wren")
+        wren.at_pre_puppet(self.account_of(wren), session=None)
+        self.assertEqual(wren.location, wren.home)
+
+    def plays(self, who: ObjectDB, sessions: list[Any]) -> None:
+        """``who`` has these connections on them, and no other."""
+        connected = patch.object(who.sessions, "all", return_value=sessions)
+        connected.start()
+        self.addCleanup(connected.stop)
+
+    def finish_with_a_gm(self, fight: CombatEncounter) -> None:
+        """A GM ends the fight, and staff wrote that such an ending ends the mission."""
+        tier = CheckOutcome.objects.order_by("pk").first()
+        EncounterOutcomeMapping.objects.create(
+            outcome=EncounterOutcome.ABANDONED,
+            risk_level=RiskLevel.MODERATE,
+            check_outcome=tier,
+        )
+        MissionOptionRouteFactory(
+            option=MissionOption.objects.get(pk=self.pks["wade"]),
+            outcome_tier=tier,
+            target_node=None,
+        )
+        with override_settings(SEED_SAMPLE_CONTENT=True):
+            wire_encounter_beat_triggers()
+        ended = self.api(AccountFactory(is_staff=True)).post(f"/api/combat/{fight.pk}/end/")
+        self.assertEqual(ended.status_code, 200, ended.content)
+
 
 class ReadingANoticeBoard(_TheBrokenWeir):
     def board_with_a_wait_of(self, wait: timedelta) -> ObjectDB:
@@ -1087,19 +1157,27 @@ class AnsweringAtTheSameMoment(TransactionTestCase):
         self.addCleanup(self.weir.doCleanups)
         self.weir.make_wading_the_ending()
 
-    def together(self, seam: str, *requests: Callable[[], Any]) -> list[Any]:
+    def together(
+        self, seam: str, *requests: Callable[[], Any], one_by_one: bool = False
+    ) -> list[Any]:
         """Send ``requests`` at once, each held where it calls ``seam`` until all have come.
 
         A request that waits for another one's lock never comes, so the wait ends after two
-        seconds and the request that holds the lock goes on.
+        seconds and the request that holds the lock goes on. ``one_by_one`` lets the first
+        one be answered before the others go on.
         """
         meeting = threading.Barrier(len(requests))
+        first: list[int] = []
+        answered = threading.Event()
         module, _, name = seam.rpartition(".")
         real = getattr(import_module(module), name)
 
         def held(*args: Any, **kwargs: Any) -> Any:
             with contextlib.suppress(threading.BrokenBarrierError):
-                meeting.wait(timeout=2)
+                if meeting.wait(timeout=2) == 0:
+                    first.append(threading.get_ident())
+                elif one_by_one:
+                    answered.wait(timeout=20)
             return real(*args, **kwargs)
 
         def send(request: Callable[[], Any]) -> Any:
@@ -1107,6 +1185,8 @@ class AnsweringAtTheSameMoment(TransactionTestCase):
                 return request()
             finally:
                 connection.close()
+                if threading.get_ident() in first:
+                    answered.set()
 
         with patch(seam, held), ThreadPoolExecutor(len(requests)) as pool:
             return [done.result() for done in [pool.submit(send, r) for r in requests]]
@@ -1129,6 +1209,28 @@ class AnsweringAtTheSameMoment(TransactionTestCase):
         self.weir.did("ysmay", run, "report", style="accurate")
         self.assertEqual(self.weir.purses(), [END_MONEY, END_MONEY, 0])
         self.assertEqual(self.weir.story_of("hobb").count(WADED), 1)
+
+    @tag("postgres", "regression")
+    def test_the_last_answer_sent_twice_at_once_ends_a_beat_once(self) -> None:
+        """Regression for #5780. Hobb had helped, so Ysmay's pick was all that the beat waited
+        for. When it arrived a second time, the mission ended a second time."""
+        run = self.weir.start("hobb")
+        self.weir.go_to(run, "mill")
+
+        def pick() -> Any:
+            with self.weir.rolled():
+                return self.weir.post("ysmay", run, "group-pick", option_id=self.weir.pks["door"])
+
+        with self.weir.rolled():
+            self.weir.help_with("hobb", run, "[Brace the door]")
+        answers = self.together(
+            "world.missions.services.play.activate_stakes_for_party", pick, pick, one_by_one=True
+        )
+        self.assertEqual([answer.status_code for answer in answers], [200, 200])
+        her_deeds = MissionDeedRecord.objects.filter(actor=self.weir.who("ysmay").sheet_data)
+        self.assertEqual(her_deeds.count(), 1)
+        self.weir.did("ysmay", run, "report", style="accurate")
+        self.assertEqual(self.weir.purses(), [END_MONEY, END_MONEY, 0])
 
     @tag("postgres", "regression")
     def test_a_choice_sent_twice_at_once_counts_once(self) -> None:
