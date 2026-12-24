@@ -7,9 +7,10 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.events.constants import EventStatus
 from world.events.factories import EventFactory, EventHostFactory, EventInvitationFactory
 from world.events.models import EventInvitation
+from world.events.services import start_event
 from world.roster.factories import RosterTenureFactory
-from world.scenes.factories import PersonaFactory
-from world.scenes.models import Block, Mute
+from world.scenes.factories import PersonaFactory, SceneParticipationFactory
+from world.scenes.models import Block, Mute, Scene
 
 
 class EventViewSetTestCase(APITestCase):
@@ -389,3 +390,58 @@ class EventInvitationListVisibilityTestCase(APITestCase):
         response = self.client.get(self.list_url)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertNotIn(self.invitation.id, self._invitation_ids(response))
+
+
+class EventDetailQueryCountTestCase(APITestCase):
+    """Regression guard for the per-event N+1 in ``get_is_gm``.
+
+    Prior implementation fired one ``Scene.objects.filter(...).exists()`` per
+    detail view. After the refactor, ``EventViewSet.get_serializer_context``
+    pre-computes ``viewer_gm_event_ids`` once per request, so ``get_is_gm`` is
+    a set-membership check (zero queries) regardless of how many events the
+    user is GM for.
+    """
+
+    def setUp(self) -> None:
+        self.account = AccountFactory()
+        self.client.force_authenticate(user=self.account)
+
+        # Make the requesting user a scene GM for several events so the
+        # viewer-GM set has multiple rows. The new implementation should
+        # remain O(1) in queries even as this set grows.
+        self.target_event = EventFactory(status=EventStatus.SCHEDULED)
+        EventHostFactory(event=self.target_event)
+        start_event(self.target_event)
+        target_scene = Scene.objects.get(event=self.target_event)
+        SceneParticipationFactory(scene=target_scene, account=self.account, is_gm=True)
+
+        for _ in range(3):
+            other = EventFactory(status=EventStatus.SCHEDULED)
+            EventHostFactory(event=other)
+            start_event(other)
+            other_scene = Scene.objects.get(event=other)
+            SceneParticipationFactory(scene=other_scene, account=self.account, is_gm=True)
+
+    def test_event_retrieve_query_count_with_gm_check(self) -> None:
+        """Detail endpoint query count is independent of viewer-GM set size."""
+        url = f"/api/events/{self.target_event.id}/"
+        # Warmup pass: prime any per-process / per-request caches that aren't
+        # part of the steady-state query count (auth-backend lookups, etc.).
+        warmup = self.client.get(url)
+        self.assertEqual(warmup.status_code, status.HTTP_200_OK)
+        self.assertTrue(warmup.data["is_gm"])
+
+        # Lock the steady-state count. The exact number is documentary —
+        # the regression invariant is that it does NOT grow with the size of
+        # the viewer-GM set: increasing the loop above to 30 events should
+        # leave this number unchanged. Steady-state queries:
+        #   1. session lookup
+        #   2. event detail (with select_related / prefetch)
+        #   3. ``_get_viewer_gm_event_ids`` — single query for the GM-event set
+        # The active-persona-ids lookup that previously fired here is now a
+        # cached_property on the Account typeclass — populated once per
+        # account per process by the warmup, free thereafter.
+        with self.assertNumQueries(3):
+            response = self.client.get(url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(response.data["is_gm"])

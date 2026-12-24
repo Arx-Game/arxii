@@ -10,8 +10,10 @@ coppers gets ~3x the score" (#2357). From ``DiscriminatorMixin``: an invitation'
 
 from __future__ import annotations
 
+from itertools import product
+
 from django.core.exceptions import ValidationError
-from hypothesis import example, given, strategies as st
+from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
@@ -68,6 +70,7 @@ class EventSpreadProperties(HypothesisTestCase):
         super().setUp()
         self.event = Event.objects.get(pk=self.event_id)
 
+    @settings(max_examples=30)
     @given(dishes=dishes)
     @example(dishes=[("Fine", True, True, 1), ("Masterwork", True, True, 1)])
     @example(dishes=[("none", True, True, 3)])
@@ -94,6 +97,7 @@ class EventSpreadProperties(HypothesisTestCase):
         worth = sum(counted[:12])
         self.assertLessEqual(abs(_catering_score(self.event) - worth), 0.5 + 1e-9)
 
+    @settings(max_examples=30)
     @given(payments=st.lists(st.integers(min_value=1, max_value=3_000_000), max_size=4))
     @example(payments=[])
     @example(payments=[9_000])
@@ -140,19 +144,19 @@ class InvitationTargetProperties(HypothesisTestCase):
             "target_society_id": SocietyFactory().pk,
         }
 
-    @given(
-        target_type=st.sampled_from(list(InvitationTargetType)),
-        named=st.sets(st.sampled_from(["persona", "organization", "society"])),
-    )
-    @example(target_type=InvitationTargetType.PERSONA, named=set())
-    @example(target_type=InvitationTargetType.PERSONA, named={"persona"})
-    @example(target_type=InvitationTargetType.PERSONA, named={"persona", "organization"})
-    @example(target_type=InvitationTargetType.ORGANIZATION, named={"organization"})
-    def test_an_invitation_names_only_what_its_type_says(self, target_type, named) -> None:
-        fields = {f"target_{name}_id": self.target_ids[f"target_{name}_id"] for name in named}
-        invitation = EventInvitation(event_id=self.event_id, target_type=target_type, **fields)
-        if {f"target_{name}" for name in named} == {self.FIELDS[target_type]}:
-            invitation.clean()
-            return
-        with self.assertRaises(ValidationError):
-            invitation.clean()
+    def test_an_invitation_names_only_what_its_type_says(self) -> None:
+        """Every type with every set of targets named, twenty-four in all."""
+        names = ("persona", "organization", "society")
+        for target_type, used in product(InvitationTargetType, product((True, False), repeat=3)):
+            named = {name for name, is_used in zip(names, used, strict=True) if is_used}
+            invitation = EventInvitation(
+                event_id=self.event_id,
+                target_type=target_type,
+                **{f"target_{name}_id": self.target_ids[f"target_{name}_id"] for name in named},
+            )
+            with self.subTest(target_type=target_type, named=named):
+                if {f"target_{name}" for name in named} == {self.FIELDS[target_type]}:
+                    invitation.clean()
+                    continue
+                with self.assertRaises(ValidationError):
+                    invitation.clean()

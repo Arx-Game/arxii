@@ -21,7 +21,13 @@ from integration_tests.harness import JourneyCase
 from world.currency.services import get_or_create_purse, transfer
 from world.events.constants import EventStatus, InvitationResponse
 from world.events.models import Event, EventInvitation
-from world.events.services import add_host, create_event, set_room_description_overlay
+from world.events.services import (
+    add_host,
+    create_event,
+    designate_catering_container,
+    set_room_description_overlay,
+)
+from world.events.types import EventError
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.items.models import ItemInstance
 from world.roster.factories import FamilyFactory
@@ -33,12 +39,12 @@ from world.societies.factories import (
     OrganizationMembershipFactory,
     SocietyFactory,
 )
-from world.societies.houses.constants import GRAND_DISPLAY_ELEVATION_PER_POINT
 from world.societies.houses.models import HouseStature
 
 HALL_TAKEN = "Another event is scheduled within 6 hours at this location."
 NO_SCHEDULE = "This event cannot be scheduled from its current status."
 NO_START = "This event cannot be started from its current status."
+CATER_SHUT = "Food can only be set out at a scheduled or active event."
 NO_COMPLETE = "This event cannot be completed from its current status."
 
 
@@ -169,7 +175,10 @@ class KeepingTheHallsCalendar(AnEveningAtTheHall):
         peerage = SocietyFactory(name="The Peerage")
         told = self.telnet(self.hobb, f"event invite {self.gala.pk} society={peerage.pk}")
         self.assertIn("You invite The Peerage to 'The Grand Gala'.", told)
-        self.assertIn("The Peerage", self.telnet(self.hobb, f"event show {self.gala.pk}"))
+        shown = self.telnet(self.hobb, f"event show {self.gala.pk}")
+        self.assertIn("The Peerage", shown)
+        self.assertIn("Ysmay (primary)", shown)
+        self.assertNotIn("Hobb (primary)", shown)
 
 
 class RunningItFromTheWebPage(AnEveningAtTheHall):
@@ -193,14 +202,17 @@ class RunningItFromTheWebPage(AnEveningAtTheHall):
         self.assertEqual(self.step(self.host, "start"), (200, EventStatus.ACTIVE))
         self.assertTrue(before <= self.gala.started_at <= timezone.now())
         self.assertIsNone(self.gala.ended_at)
+        self.assertEqual(self.step(self.host, "complete"), (200, EventStatus.COMPLETED))
+        self.assertTrue(self.gala.started_at <= self.gala.ended_at <= timezone.now())
 
+    def test_the_scenes_gm_may_end_the_evening_and_not_call_it_off(self) -> None:
+        self.run_event("schedule", "start")
         self.assertFalse(self.guest.get(self.url).json()["is_gm"])
         scene = Scene.objects.get(event=self.gala)
         SceneParticipationFactory(scene=scene, account=self.account_of(self.hobb), is_gm=True)
         self.assertTrue(self.guest.get(self.url).json()["is_gm"])
         self.assertEqual(self.step(self.guest, "cancel"), (403, EventStatus.ACTIVE))
         self.assertEqual(self.step(self.guest, "complete"), (200, EventStatus.COMPLETED))
-        self.assertTrue(self.gala.started_at <= self.gala.ended_at <= timezone.now())
 
     def test_the_host_calls_it_off(self) -> None:
         self.assertEqual(self.step(self.host, "cancel"), (200, EventStatus.CANCELLED))
@@ -225,26 +237,35 @@ class RunningItFromTheWebPage(AnEveningAtTheHall):
         self.assertEqual(detail["scheduled_ic_display"], "Dreaming 14 (1/14/1012)")
         self.assertEqual(self.api().post("/api/events/", {"name": "Mine"}).status_code, 403)
 
-    def test_the_guest_list_is_the_hosts_to_keep(self) -> None:
-        url = "/api/events/invitations/"
-        hobb = {
+    GUESTS_URL = "/api/events/invitations/"
+
+    def invite(self, page, character, **fields: object):
+        body = {
             "event": self.gala.pk,
             "target_type": "persona",
-            "target_id": self.persona(self.hobb).pk,
+            "target_id": self.persona(character).pk,
         }
-        self.assertEqual(self.guest.post(url, hobb, format="json").status_code, 403)
-        sent = self.host.post(
-            url, hobb | {"invited_by_persona": self.persona(self.ysmay).pk}, format="json"
-        )
+        return page.post(self.GUESTS_URL, body | fields, format="json")
+
+    def hobbs_invitation(self) -> tuple[EventInvitation, str]:
+        """Hobb is invited: the invitation and its address."""
+        self.assertEqual(self.invite(self.host, self.hobb).status_code, 201)
+        invitation = EventInvitation.objects.get(event=self.gala)
+        return invitation, f"{self.GUESTS_URL}{invitation.pk}/"
+
+    def test_the_host_alone_invites_and_each_guest_once(self) -> None:
+        self.assertEqual(self.invite(self.guest, self.hobb).status_code, 403)
+        sent = self.invite(self.host, self.hobb, invited_by_persona=self.persona(self.ysmay).pk)
         self.assertEqual(sent.status_code, 201, sent.content)
         self.assertEqual(sent.json()["target_name"], "Hobb")
         invitation = EventInvitation.objects.get(event=self.gala)
         self.assertEqual(invitation.invited_by, self.persona(self.ysmay))
-        self.assertEqual(self.host.post(url, hobb, format="json").status_code, 409)
-        nobody = self.host.post(url, hobb | {"target_id": 999999}, format="json")
+        self.assertEqual(self.invite(self.host, self.hobb).status_code, 409)
+        nobody = self.invite(self.host, self.hobb, target_id=999999)
         self.assertEqual(nobody.status_code, 404)
 
-        row = f"{url}{invitation.pk}/"
+    def test_the_guest_alone_answers(self) -> None:
+        invitation, row = self.hobbs_invitation()
         for page, answer, code, stands in (
             (self.guest, "maybe", 400, InvitationResponse.PENDING),
             (self.host, "accept", 400, InvitationResponse.PENDING),
@@ -256,16 +277,16 @@ class RunningItFromTheWebPage(AnEveningAtTheHall):
             invitation.refresh_from_db()
             self.assertEqual(invitation.response, stands)
 
+    def test_the_host_alone_strikes_a_guest_and_nobody_once_it_has_begun(self) -> None:
+        _, row = self.hobbs_invitation()
         self.assertEqual(self.guest.delete(row).status_code, 403)
         self.assertEqual(self.host.delete(row).status_code, 204)
         self.assertFalse(EventInvitation.objects.exists())
 
-        self.host.post(url, hobb, format="json")
-        row = f"{url}{EventInvitation.objects.get().pk}/"
+        _, row = self.hobbs_invitation()
         self.run_event("schedule", "start")
         self.assertEqual(self.host.delete(row).status_code, 400)
-        late = hobb | {"target_id": self.persona(self.ysmay).pk}
-        self.assertEqual(self.host.post(url, late, format="json").status_code, 400)
+        self.assertEqual(self.invite(self.host, self.ysmay).status_code, 400)
 
 
 class SpendingOnTheEvening(AnEveningAtTheHall):
@@ -319,13 +340,14 @@ class SpendingOnTheEvening(AnEveningAtTheHall):
         self.assertIn("You invest in the venue", self.spend(100_000))
         self.run_event("complete")
         # 100,000 coppers are 100 points, and their square root is a score of 10.
-        self.assertEqual(self.standing(), 10_000 + 10 * GRAND_DISPLAY_ELEVATION_PER_POINT)
+        # Each point of score lifts the standing by 150.
+        self.assertEqual(self.standing(), 11_500)
         self.assertIn(shut, self.spend(1_000))
         self.assertEqual(self.coins(), 100_000)
 
     def test_a_little_coin_changes_nothing_and_calling_it_off_returns_none(self) -> None:
         transfer(
-            amount=30_000,
+            amount=45_000,
             reason="journey seed",
             to_purse=get_or_create_purse(self.ysmay.sheet_data),
         )
@@ -337,15 +359,16 @@ class SpendingOnTheEvening(AnEveningAtTheHall):
         self.host_at("Winter Ball", 24)
         ball = Event.objects.get(name="Winter Ball")
         self.run_event("schedule", event=ball)
-        self.telnet(self.ysmay, f"event grandeur {ball.pk} category=decor amount=25000")
+        # 40,000 is a score of 6, which would show on the house if the ball were held.
+        self.telnet(self.ysmay, f"event grandeur {ball.pk} category=decor amount=40000")
         self.assertEqual(self.coins(), 1_000)
         self.run_event("cancel", event=ball)
         self.assertEqual(self.coins(), 1_000)
-        self.assertEqual(ball.grandeur_contributions.get().amount_spent, 25_000)
+        self.assertEqual(ball.grandeur_contributions.get().amount_spent, 40_000)
         self.assertEqual(self.standing(), 10_000)
 
-    def test_a_vessel_set_out_remembers_the_evening_and_feeds_the_standing(self) -> None:
-        amphora = self.thing("Amphora", container=True)
+    def test_a_vessel_set_out_remembers_each_evening(self) -> None:
+        self.thing("Amphora", container=True)
         self.thing("Pewter Spoon")
         self.assertIn("There is no event here.", self.telnet(self.ysmay, "event cater Amphora"))
         self.run_event("schedule", "start")
@@ -359,7 +382,38 @@ class SpendingOnTheEvening(AnEveningAtTheHall):
         looked = strip_ansi(self.telnet(self.ysmay, "look Amphora"))
         self.assertEqual(looked.count(souvenir), 1)
         self.assertNotIn("catering", self.telnet(self.ysmay, "look Pewter Spoon"))
+        self.run_event("complete")
+        self.assertIn("There is no event here.", self.telnet(self.ysmay, "event cater Amphora"))
 
+        # The vessel serves again and remembers both evenings.
+        self.host_at("Harvest Ball", 24)
+        self.run_event("schedule", event=Event.objects.get(name="Harvest Ball"))
+        self.telnet(self.ysmay, "event cater Amphora")
+        looked = strip_ansi(self.telnet(self.ysmay, "look Amphora"))
+        self.assertIn(souvenir, looked)
+        self.assertIn("This Amphora was used for catering at Harvest Ball.", looked)
+
+    def test_only_a_vessel_is_set_out_and_only_while_the_event_is_on(self) -> None:
+        """The rule itself; on the line, the search for a vessel or an event refuses first."""
+        amphora, spoon = self.thing("Amphora", container=True), self.thing("Pewter Spoon")
+        self.gala.status = EventStatus.ACTIVE
+        with self.assertRaises(EventError) as refused:
+            designate_catering_container(self.gala, self.ysmay, spoon)
+        self.assertEqual(
+            refused.exception.user_message, "Only a container can be flagged for catering."
+        )
+        for status in (EventStatus.DRAFT, EventStatus.COMPLETED, EventStatus.CANCELLED):
+            self.gala.status = status
+            with self.assertRaises(EventError) as refused:
+                designate_catering_container(self.gala, self.ysmay, amphora)
+            self.assertEqual(refused.exception.user_message, CATER_SHUT, status)
+        self.assertFalse(self.gala.catering.exists())
+
+    def test_the_dishes_set_out_feed_the_standing(self) -> None:
+        amphora = self.thing("Amphora", container=True)
+        self.thing("Pewter Spoon")
+        self.run_event("schedule", "start")
+        self.telnet(self.ysmay, "event cater Amphora")
         dishes = [self.thing(f"Dish {n}", edible=True) for n in range(6)]
         self.telnet(self.ysmay, "put Pewter Spoon in Amphora")
         for dish in dishes:
@@ -371,14 +425,5 @@ class SpendingOnTheEvening(AnEveningAtTheHall):
         self.telnet(self.ysmay, "put Dish 0 in Amphora")
         self.telnet(self.ysmay, "get Dish 1 from Amphora")
         self.run_event("complete")
-        self.assertEqual(self.standing(), 10_000 + 6 * GRAND_DISPLAY_ELEVATION_PER_POINT)
+        self.assertEqual(self.standing(), 10_900)  # six dishes, 150 each
         self.assertTrue(ItemInstance.objects.filter(pk=amphora.pk).exists())
-        self.assertIn("There is no event here.", self.telnet(self.ysmay, "event cater Amphora"))
-
-        # The vessel serves again and remembers both evenings.
-        self.host_at("Harvest Ball", 24)
-        self.run_event("schedule", event=Event.objects.get(name="Harvest Ball"))
-        self.telnet(self.ysmay, "event cater Amphora")
-        looked = strip_ansi(self.telnet(self.ysmay, "look Amphora"))
-        self.assertIn(souvenir, looked)
-        self.assertIn("This Amphora was used for catering at Harvest Ball.", looked)
