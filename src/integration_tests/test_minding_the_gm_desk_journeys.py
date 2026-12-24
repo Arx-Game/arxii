@@ -200,6 +200,14 @@ class KeepingATable(JourneyCase):
         )
         self.assertEqual(for_bram.status_code, 201, for_bram.content)
         self.assertEqual(for_bram.data["gm"], self.bram_gm.pk)
+        url = f"/api/gm/tables/{for_bram.data['id']}/"
+        read_back = self.api(self.account_of(self.bram)).get(url)
+        self.assertEqual(read_back.status_code, 200, read_back.content)
+        self.assertEqual(
+            {key: read_back.data[key] for key in ("name", "gm", "viewer_role")},
+            {"name": "The Anvil", "gm": self.bram_gm.pk, "viewer_role": "gm"},
+        )
+        self.assertEqual(hobb.get(url).status_code, 404)
         nobody = staff_api.post("/api/gm/tables/", {"name": "The Void"}, format="json")
         self.assertEqual(nobody.status_code, 400)
         self.assertTrue(nobody.data["gm"])

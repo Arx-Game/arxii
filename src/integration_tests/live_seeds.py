@@ -1538,6 +1538,8 @@ NEW_GM_SPEC_COVENANT = "The Lamplit Accord"
 NEW_GM_SPEC_AREA = "Saltmarsh"
 NEW_GM_SPEC_ROOM = "The Ferry Landing"
 NEW_GM_SPEC_GM = "Odile Marrack"
+NEW_GM_SPEC_STAFF = "e2e_new_gm_staff"
+NEW_GM_SPEC_ROLE = "Ferry Warden"
 NEW_GM_SPEC_LEADER = ("e2e_new_gm_leader", "Perrin Sallow")
 NEW_GM_SPEC_MEMBER = ("e2e_new_gm_member", "Tibalt Rook")
 NEW_GM_SPEC_STRANGER = ("e2e_new_gm_stranger", "Corwen Ashby")
@@ -1559,6 +1561,7 @@ def seed_new_gm_spec(*, username: str) -> NewGMSeed:
         CovenantFactory,
         CovenantManagerRankFactory,
         CovenantRankFactory,
+        CovenantRoleFactory,
     )
     from world.covenants.models import Covenant  # noqa: PLC0415
     from world.events.models import Event  # noqa: PLC0415
@@ -1580,7 +1583,10 @@ def seed_new_gm_spec(*, username: str) -> NewGMSeed:
         gm_account = _attested_player_account(username)
         _played_character(gm_account, NEW_GM_SPEC_GM, room)
         gm = GMProfile.objects.filter(account=gm_account).first() or GMProfileFactory(
-            account=gm_account
+            account=gm_account,
+            # Named: each seed step is a process of its own whose factory numbering starts at 0
+            # again, so an account the factory numbers is one an earlier step already made.
+            approved_by=_levels_account(NEW_GM_SPEC_STAFF, staff=True),
         )
         leader, member = (
             _played_character(_attested_player_account(account), name, room)
@@ -1592,6 +1598,7 @@ def seed_new_gm_spec(*, username: str) -> NewGMSeed:
         covenant = Covenant.objects.filter(name=NEW_GM_SPEC_COVENANT).first()
         if covenant is None:
             covenant = CovenantFactory(name=NEW_GM_SPEC_COVENANT)
+            role = CovenantRoleFactory(name=NEW_GM_SPEC_ROLE, slug="new-gm-spec-ferry-warden")
             for tenure, rank in (
                 (leader, CovenantManagerRankFactory(covenant=covenant)),
                 (member, CovenantRankFactory(covenant=covenant)),
@@ -1599,6 +1606,7 @@ def seed_new_gm_spec(*, username: str) -> NewGMSeed:
                 CharacterCovenantRoleFactory(
                     character_sheet=tenure.roster_entry.character_sheet,
                     covenant=covenant,
+                    covenant_role=role,
                     rank=rank,
                 )
         for model, mine in (

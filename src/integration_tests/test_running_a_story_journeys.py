@@ -61,6 +61,7 @@ from world.stories.factories import (
     EpisodeSceneFactory,
     GroupStoryProgressFactory,
     StakeFactory,
+    StakeRewardLineFactory,
     StoryFactory,
     StoryProgressFactory,
     TransitionFactory,
@@ -757,6 +758,41 @@ class AGMTakesOnAStory(JourneyCase):
         )
         self.assertEqual(marked.status_code, 201, marked.content)
 
+    def test_an_assistant_is_given_the_secret_beat_her_claim_is_approved_for(self) -> None:
+        """Bram asks to run a beat, and Ravenna then makes it Secret. He gets it back when she
+        approves his claim, without her private description, and no other Secret beat."""
+        _story, first = self.running_covenant_story()
+        self.beat_with_visibility(first, BeatVisibility.SECRET, 1)
+        claimed = self.beat_with_visibility(first, BeatVisibility.HINTED, 2)
+        claimed.internal_description = "The collector answers to the regent."
+        claimed.agm_eligible = True
+        claimed.save(update_fields=["internal_description", "agm_eligible"])
+        url = f"/api/beats/{claimed.pk}/"
+
+        asked = self.written(
+            self.other_gm, "assistant-gm-claims/request", {"beat": claimed.pk}
+        ).json()
+        self.assertEqual(asked["status"], AssistantClaimStatus.REQUESTED)
+        hidden = self.gm.patch(url, {"visibility": BeatVisibility.SECRET}, format="json")
+        self.assertEqual(hidden.status_code, 200, hidden.content)
+        self.assertEqual(self.other_gm.get("/api/beats/").json()["results"], [])
+        self.assertEqual(self.other_gm.get(url).status_code, 404)
+
+        approve = f"/api/assistant-gm-claims/{asked['id']}/approve/"
+        self.assertEqual(self.other_gm.post(approve, {}, format="json").status_code, 403)
+        self.assertEqual(self.other_gm.get("/api/beats/").json()["results"], [])
+        approved = self.gm.post(approve, {}, format="json")
+        self.assertEqual(approved.status_code, 200, approved.content)
+
+        listed = self.other_gm.get("/api/beats/").json()["results"]
+        self.assertEqual([row["id"] for row in listed], [claimed.pk])
+        self.assertIsNone(listed[0]["internal_description"])
+        self.assertNotIn("regent", self.other_gm.get(url).content.decode())
+        self.assertEqual(
+            self.gm.get(url).json()["internal_description"], "The collector answers to the regent."
+        )
+        self.assertEqual(self.stranger.get("/api/beats/").json()["results"], [])
+
     @tag("regression")
     def test_a_request_that_names_a_secret_beat_is_refused_as_if_there_were_none(self) -> None:
         """Regression for #5764. Every request and typed line that takes a beat by its number
@@ -1027,11 +1063,9 @@ class AGMTakesOnAStory(JourneyCase):
     @tag("regression")
     def test_writing_a_story_does_not_grade_it(self) -> None:
         """Regression for #5764. Whoever runs a story writes its beats and episodes, but an
-        outcome is recorded by marking, a Plot episode is promoted, and a contract that has run
-        is not taken apart."""
+        outcome is recorded by marking and a Plot episode is promoted."""
         _story, first = self.running_covenant_story()
         beat = self.beat_with_visibility(first, BeatVisibility.HINTED, 1)
-        stake = StakeFactory(beat=beat)
         self.gm.patch(f"/api/beats/{beat.pk}/", {"outcome": BeatOutcome.SUCCESS}, format="json")
         self.gm.patch(f"/api/episodes/{first.pk}/", {"maturity": StoryMaturity.PLOT}, format="json")
         beat.refresh_from_db()
@@ -1039,11 +1073,34 @@ class AGMTakesOnAStory(JourneyCase):
         self.assertEqual(beat.outcome, BeatOutcome.UNSATISFIED)
         self.assertEqual(first.maturity, StoryMaturity.PITCH)
 
-        marked = self.gm.post(
-            f"/api/beats/{beat.pk}/mark/", {"outcome": BeatOutcome.SUCCESS}, format="json"
-        )
-        self.assertEqual(marked.status_code, 201, marked.content)
-        self.assertEqual(self.gm.delete(f"/api/stakes/{stake.pk}/").status_code, 400)
+    @tag("regression")
+    def test_the_stakes_of_a_completed_beat_are_not_taken_apart(self) -> None:
+        """Regression for #5764. The GM deletes a stake, its branch or its reward line while the
+        beat is open. Once the beat is marked, each is refused and is still there."""
+        _story, first = self.running_covenant_story()
+        for order, marked in ((1, False), (2, True)):
+            beat = self.beat_with_visibility(first, BeatVisibility.HINTED, order)
+            reward = StakeRewardLineFactory(resolution__stake__beat=beat)
+            if marked:
+                done = self.gm.post(
+                    f"/api/beats/{beat.pk}/mark/", {"outcome": BeatOutcome.SUCCESS}, format="json"
+                )
+                self.assertEqual(done.status_code, 201, done.content)
+            for route, row in (
+                ("stake-reward-lines", reward),
+                ("stake-resolutions", reward.resolution),
+                ("stakes", reward.resolution.stake),
+            ):
+                with self.subTest(route=route, marked=marked):
+                    model, pk = type(row), row.pk
+                    answer = self.gm.delete(f"/api/{route}/{pk}/")
+                    if marked:
+                        self.assertEqual(answer.status_code, 400, answer.content)
+                        self.assertIn("This beat has completed", answer.content.decode())
+                        self.assertEqual(self.gm.get(f"/api/{route}/{pk}/").status_code, 200)
+                    else:
+                        self.assertEqual(answer.status_code, 204, answer.content)
+                    self.assertEqual(model.objects.filter(pk=pk).exists(), marked)
 
     @tag("regression")
     def test_a_fight_and_a_decisive_check_keep_a_secret_beat_from_the_players(self) -> None:
