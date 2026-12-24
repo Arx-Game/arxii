@@ -191,6 +191,23 @@ retries the send, and staff can hand over a verification link directly (below).
   unverified address answers 401 with a pending `verify_email` step; `postLogin`
   returns `verify_email` for it and `LoginPage` goes to `/register/verify-email`,
   where the mail can be sent again (#5751).
+- `postLogin` sends what stands in the box "Username or Email" as `username`. allauth
+  looks that field up among the usernames and the addresses alike, so a username with an
+  `@` works too. It is one request, because allauth counts every failed one (#5788).
+- `POST /api/auth/browser/v1/auth/email/verify` answers 200 for an address that is
+  verified already, so a second click on the link shows "Email Verified!" with the way to
+  sign in. A wrong key or one that is too old gets 400 (#5788).
+- **Where a sign-in leads** (#5788): `frontend/src/lib/siteAddress.ts` decides.
+  - The route guards send a signed-out reader to `/login?next=<the page they opened>`.
+  - After a password or a second step, `GuestOnlyRoute` opens that page. After a provider,
+    `AuthCallbackPage` opens it.
+  - `SERVER_PATHS` lists the addresses that the server answers, for example `/admin/` and
+    `/arxmush-archive/`. Those open with a full page load. The router opens the others.
+  - `ownAddress` turns an address of another site into `/`.
+- **Every address that a mail names is a page of the web client.**
+  `test_every_address_we_hand_out_is_a_page_of_the_web_client` compares
+  `HEADLESS_FRONTEND_URLS`, the addresses in the source and the sent mails with the
+  routes in `App.tsx`.
 
 ---
 
@@ -330,7 +347,7 @@ Django's stock `AdminSite.login` with allauth's `secure_admin_login`, which
 sends an unauthenticated visitor to `LOGIN_URL` with `?next=` instead of
 rendering `/admin/login/` directly; `ArxAdminSite.admin_view` carries the same
 redirect for every other staff page so an unauthenticated hit collapses to one
-path instead of two. `LoginPage` honours a same-origin relative `next` after a
+path instead of two. `GuestOnlyRoute` honours a same-origin relative `next` after a
 successful sign-in, so a 2FA-enrolled staff account reaches the admin only
 after clearing 2FA the normal way. A staff member already signed in on the
 site reaches the admin as before.

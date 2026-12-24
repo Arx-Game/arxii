@@ -108,7 +108,7 @@ caller in this codebase sends one today.
 - **Backend**: `world.roster.email_backend.ResendAPIEmailBackend`, configured in
   `settings.py`
 - **Templates**: HTML and plain text versions in `src/world/templates/roster/email/`
-- **Security**: Uses Django's built-in token system for password resets
+- **Security**: The password reset link carries allauth's key, which the page `/reset-password/:key` reads (#5788)
 
 ### Email Templates
 Templates are located in `src/world/templates/roster/email/`:

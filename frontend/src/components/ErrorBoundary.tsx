@@ -7,6 +7,8 @@ import { Home, RefreshCw } from 'lucide-react';
 
 interface Props {
   children: ReactNode;
+  /** The boundary clears its error when one of these changes. */
+  resetKeys?: unknown[];
 }
 
 function ErrorFallback({
@@ -78,13 +80,14 @@ function ErrorFallback({
   );
 }
 
-export function ErrorBoundary({ children }: Props) {
+export function ErrorBoundary({ children, resetKeys }: Props) {
   return (
     <QueryErrorResetBoundary>
       {({ reset }) => (
         <ReactErrorBoundary
           FallbackComponent={ErrorFallback}
           onReset={reset}
+          resetKeys={resetKeys}
           onError={(error, errorInfo) => {
             console.error('🚨 Uncaught React Error:');
             console.error('Error:', error);

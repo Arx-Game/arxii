@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { Routes, Route, Navigate, useParams } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { GMRoute } from './components/GMRoute';
@@ -397,14 +397,16 @@ export function CombatRouteRedirect() {
 }
 
 function App() {
+  const { pathname } = useLocation();
   return (
     <Layout>
       {/* Route-level boundary (2026-07 audit): ~130 queries use throwOnError
           with only main.tsx's root boundary above the Layout — one transient
           failure on any unwrapped page replaced the ENTIRE app (nav included)
           with the fallback. Catching inside Layout keeps the chrome alive;
-          the root boundary remains the last resort. */}
-      <ErrorBoundary>
+          the root boundary remains the last resort. The path is its reset key, so
+          an error on one page is gone on the next (#5788). */}
+      <ErrorBoundary resetKeys={[pathname]}>
         <Routes>
           {/* #5137 — `/` is the Hall for every signed-in account, connected to
               the world or not (GatefoldPage), so there is no second Hall

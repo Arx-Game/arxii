@@ -96,14 +96,12 @@ class EmailVerificationAPIView(APIView):
                 # Extract the email address pk from the signed key
                 max_age = 60 * 60 * 24 * app_settings.EMAIL_CONFIRMATION_EXPIRE_DAYS
                 pk = signing.loads(key, max_age=max_age, salt=app_settings.SALT)
-                # Check if this email is already verified
+                # The address is verified, so opening the link again is a success (#5788).
+                # Only a key this server signed gets here.
                 try:
                     email_address = EmailAddress.objects.get(pk=pk)
                     if email_address.verified:
-                        return Response(
-                            {"detail": "Email address is already verified"},
-                            status=status.HTTP_400_BAD_REQUEST,
-                        )
+                        return Response({"detail": "Email address is already verified"})
                 except EmailAddress.DoesNotExist:
                     pass  # Will be caught by from_key below
 

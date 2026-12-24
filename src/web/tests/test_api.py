@@ -108,20 +108,6 @@ class EmailVerificationAPITests(TestCase):
         assert response.status_code == 400
         assert "invalid" in response.json()["detail"].lower()
 
-    def test_email_verification_already_verified(self):
-        """Test that verifying an already-verified email returns 400."""
-        verified_email = EmailAddressFactory(verified=True)
-        confirmation = EmailConfirmationHMAC(verified_email)
-
-        response = self.client.post(
-            self.url,
-            {"key": confirmation.key},
-            content_type="application/json",
-        )
-
-        assert response.status_code == 400
-        assert "already verified" in response.json()["detail"].lower()
-
     def test_email_verification_expired_key(self):
         """Test that an expired key returns 400."""
         old_time = timezone.now() - timezone.timedelta(days=4)

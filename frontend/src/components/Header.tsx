@@ -30,9 +30,10 @@ import { NO_DESCRIPTION } from '@/components/ui/dialog';
 /**
  * Who sees a row (#4188): nothing for everyone, `auth` for any account, `gm`
  * for an account holding a GMProfile (assistant GMs hold one too, so this is
- * the whole GM gate), `staff` for `is_staff`.
+ * the whole GM gate), `staff` for `is_staff`, and `not-gm` for any account without a
+ * GMProfile: a GM finds that row in the GMing group (ADR-4188).
  */
-type NavRequirement = 'auth' | 'gm' | 'staff';
+type NavRequirement = 'auth' | 'gm' | 'staff' | 'not-gm';
 
 interface NavLink {
   to: string;
@@ -66,6 +67,8 @@ function canSee(link: NavLink, viewer: Viewer): boolean {
       return viewer.isGM;
     case 'staff':
       return viewer.isStaff;
+    case 'not-gm':
+      return viewer.account && !viewer.isGM;
   }
 }
 
@@ -101,6 +104,7 @@ const dropdownGroups: NavDropdown[] = [
       { to: '/scenes', label: 'Scenes' },
       { to: '/events', label: 'Events' },
       { to: '/stories/my-active', label: 'My Stories', requires: 'auth' },
+      { to: '/tables', label: 'Tables', requires: 'not-gm' },
       { to: '/books', label: 'Books', requires: 'auth' },
       { to: '/channels', label: 'Channels', requires: 'auth' },
     ],

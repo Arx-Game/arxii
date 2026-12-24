@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAppDispatch } from '@/store/hooks';
 import { setAccount } from '@/store/authSlice';
+import { addressAfterSignIn, loginAddress, ownAddress, useGoTo } from '@/lib/siteAddress';
 import { fetchAccount } from './api';
 
 export function AuthCallbackPage() {
   const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
+  const goTo = useGoTo();
   const queryClient = useQueryClient();
   const dispatch = useAppDispatch();
   const [error, setError] = useState<string | null>(null);
@@ -33,12 +34,7 @@ export function AuthCallbackPage() {
           // Invalidate queries to refresh data
           queryClient.invalidateQueries({ queryKey: ['account'] });
 
-          // Check if email is verified
-          if (!account.email_verified) {
-            navigate('/account/unverified');
-          } else {
-            navigate('/');
-          }
+          goTo(addressAfterSignIn(account, searchParams.get('next')));
         } else {
           // No account returned - authentication may have failed
           setError('Authentication failed. Please try again.');
@@ -50,14 +46,17 @@ export function AuthCallbackPage() {
     }
 
     handleCallback();
-  }, [searchParams, navigate, queryClient, dispatch]);
+  }, [searchParams, goTo, queryClient, dispatch]);
 
   if (error) {
     return (
       <div className="mx-auto max-w-sm text-center">
         <h1 className="mb-4 text-xl font-bold text-red-600">Login Failed</h1>
         <p className="mb-4">{error}</p>
-        <a href="/login" className="text-blue-500 hover:underline">
+        <a
+          href={loginAddress(ownAddress(searchParams.get('next')))}
+          className="text-blue-500 hover:underline"
+        >
           Try again
         </a>
       </div>

@@ -136,12 +136,10 @@ async function handleLoginFailure(res: Response): Promise<LoginResult> {
 }
 
 export async function postLogin(data: { login: string; password: string }): Promise<LoginResult> {
-  // Django-allauth headless API expects 'username' or 'email' fields, not 'login'
-  // Transform the login field to the appropriate field type
-  const isEmail = data.login.includes('@');
-  const requestData = isEmail
-    ? { email: data.login, password: data.password }
-    : { username: data.login, password: data.password };
+  // The server looks a `username` up among the names and the email addresses alike, so one
+  // request serves both. It counts failed sign-ins, so a second try with `email` would
+  // count one mistyped password twice (#5788).
+  const requestData = { username: data.login, password: data.password };
 
   const res = await apiFetch('/api/auth/browser/v1/auth/login', {
     method: 'POST',
@@ -408,51 +406,37 @@ export async function fetchSocialProviders(): Promise<SocialProvider[]> {
   return data.providers;
 }
 
-export async function initiateSocialLogin(
+/**
+ * Goes to the provider's own page. The server answers this POST with a redirect to it, which
+ * only a form that the browser itself posts can follow. The provider sends the reader back to
+ * `/auth/callback`, which goes on to `next`.
+ */
+export function initiateSocialLogin(
   providerId: string,
-  process: 'login' | 'connect' = 'login'
-): Promise<void> {
-  // Get the callback URL - this is where the user returns after OAuth
-  const callbackUrl = `${window.location.origin}/auth/callback`;
+  process: 'login' | 'connect' = 'login',
+  next = '/'
+): void {
+  const callbackUrl = new URL('/auth/callback', window.location.origin);
+  if (next !== '/') callbackUrl.searchParams.set('next', next);
 
-  // The allauth headless redirect endpoint expects form data
-  const formData = new URLSearchParams();
-  formData.append('provider', providerId);
-  formData.append('callback_url', callbackUrl);
-  formData.append('process', process);
-
-  // For social auth, we need to redirect the browser to the provider
-  // Build the URL and redirect manually
-  const res = await fetch('/api/auth/browser/v1/auth/provider/redirect', {
-    method: 'POST',
-    credentials: 'include',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded',
-      'X-CSRFToken': getCSRFToken(),
-    },
-    body: formData.toString(),
-    redirect: 'manual', // Don't auto-follow redirects
-  });
-
-  // allauth returns a redirect response with the provider URL
-  if (res.type === 'opaqueredirect' || res.status === 302) {
-    // The redirect URL is in the Location header, but we can't read it due to CORS
-    // Instead, we need to use a different approach - let the browser handle it
-    // by navigating directly
-    window.location.href = `/api/auth/browser/v1/auth/provider/redirect?provider=${providerId}&callback_url=${encodeURIComponent(callbackUrl)}&process=${process}`;
-    return;
+  const form = document.createElement('form');
+  form.method = 'POST';
+  form.action = '/api/auth/browser/v1/auth/provider/redirect';
+  const fields = {
+    provider: providerId,
+    callback_url: callbackUrl.href,
+    process,
+    csrfmiddlewaretoken: getCSRFToken(),
+  };
+  for (const [name, value] of Object.entries(fields)) {
+    const input = document.createElement('input');
+    input.type = 'hidden';
+    input.name = name;
+    input.value = value;
+    form.append(input);
   }
-
-  // Try to get redirect URL from response body
-  if (res.ok) {
-    const data = await res.json();
-    if (data.data?.url) {
-      window.location.href = data.data.url;
-      return;
-    }
-  }
-
-  throw new Error('Failed to initiate social login');
+  document.body.append(form);
+  form.submit();
 }
 
 // Account linking - fetch connected social accounts

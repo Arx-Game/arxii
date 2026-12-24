@@ -148,6 +148,23 @@ describe('GMDashboardPage', () => {
     expect(screen.getByText('gm')).toBeInTheDocument();
   });
 
+  // Regression for #5788. A GM reached the Story Author only from the mission studio.
+  it('links to the story tools beside each other', async () => {
+    vi.mocked(apiFetch).mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve(mockDashboard),
+    } as Response);
+    render(withProviders(<GMDashboardPage />));
+    expect(await screen.findByRole('link', { name: 'Story Builder' })).toHaveAttribute(
+      'href',
+      '/gm/story-builder'
+    );
+    expect(screen.getByRole('link', { name: 'Story Author' })).toHaveAttribute(
+      'href',
+      '/stories/author'
+    );
+  });
+
   it('renders the pending applications and open invites tiles, linking to /tables (#3268)', async () => {
     vi.mocked(apiFetch).mockResolvedValueOnce({
       ok: true,

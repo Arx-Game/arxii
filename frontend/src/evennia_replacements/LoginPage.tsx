@@ -7,22 +7,17 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SubmitButton } from '@/components/SubmitButton';
 import { Button } from '@/components/ui/button';
+import { ownAddress } from '@/lib/siteAddress';
 import { fetchSocialProviders, initiateSocialLogin } from './api';
 
-/** Only a same-origin, absolute path is a safe post-login redirect target, anything
- * else (a `//host` or `/\host` scheme-relative URL, an absolute URL with a scheme, a
- * relative path) falls back to '/'. */
-function safeNext(value: string | null): string {
-  if (value && value.startsWith('/') && !value.startsWith('//') && !value.startsWith('/\\')) {
-    return value;
-  }
-  return '/';
+/** Whether `login` has the shape of an email address. A username may hold an `@` too. */
+function looksLikeEmail(login: string): boolean {
+  return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(login);
 }
 
 export function LoginPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const next = safeNext(searchParams.get('next'));
   const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
   const [mfaStep, setMfaStep] = useState(false);
@@ -35,32 +30,21 @@ export function LoginPage() {
   });
 
   const handleSocialLogin = (providerId: string) => {
-    initiateSocialLogin(providerId, 'login');
+    initiateSocialLogin(providerId, 'login', ownAddress(searchParams.get('next')));
   };
 
-  const goToDestination = (accountData: { email_verified: boolean }) => {
-    if (!accountData.email_verified) {
-      navigate('/account/unverified');
-    } else {
-      navigate(next);
-    }
-  };
-
+  // A finished sign-in needs nothing here: GuestOnlyRoute sends the account on.
   const mutation = useLogin((result) => {
     if (result.kind === 'mfa_required') {
       setMfaStep(true);
       return;
     }
     if (result.kind === 'verify_email') {
-      navigate('/register/verify-email', { state: { email: login.includes('@') ? login : '' } });
-      return;
+      navigate('/register/verify-email', { state: { email: looksLikeEmail(login) ? login : '' } });
     }
-    goToDestination(result.account);
   });
 
-  const mfa = useCompleteMfaLogin((account) => {
-    goToDestination(account);
-  });
+  const mfa = useCompleteMfaLogin();
 
   if (mfaStep) {
     return (

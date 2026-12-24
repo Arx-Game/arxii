@@ -527,7 +527,8 @@ The board and journal feeds did that until #5585.
   shelves (e.g. NPC) never surface to players (#2728).
 
 ### Entries (`/api/roster/entries/`)
-- `GET /api/roster/entries/` - List roster entries with character data
+- `GET /api/roster/entries/` - List roster entries with character data; `?gender=` compares
+  the gender's key (`male`, `female`, `non_binary`), #5788
 - `GET /api/roster/entries/{id}/` - Entry detail
 - `GET /api/roster/entries/mine/` - Current user's characters (authenticated).
   `MyRosterEntrySerializer` annotates `unread_narrative_count` (#3412 slice 2 — the

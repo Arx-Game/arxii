@@ -193,9 +193,14 @@ function GMDashboardContent() {
     <div className="mx-auto max-w-4xl space-y-6 p-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">GM Dashboard</h1>
-        <Button asChild size="sm" variant="outline">
-          <Link to="/gm/story-builder">Story Builder</Link>
-        </Button>
+        <div className="flex gap-2">
+          <Button asChild size="sm" variant="outline">
+            <Link to="/gm/story-builder">Story Builder</Link>
+          </Button>
+          <Button asChild size="sm" variant="outline">
+            <Link to="/stories/author">Story Author</Link>
+          </Button>
+        </div>
       </div>
 
       {/* Waiting on you (#4188): the strip the page opens on. */}

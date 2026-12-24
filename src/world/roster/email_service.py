@@ -8,13 +8,12 @@ import logging
 import re
 from typing import TYPE_CHECKING
 
+from allauth.account import app_settings as account_settings
+from allauth.account.utils import user_pk_to_url_str
 from django.conf import settings
-from django.contrib.auth.tokens import default_token_generator
 from django.core.mail import send_mail
 from django.template.loader import render_to_string
-from django.utils.encoding import force_bytes
 from django.utils.html import strip_tags
-from django.utils.http import urlsafe_base64_encode
 
 from world.roster.models import RosterApplication, RosterTenure
 
@@ -285,38 +284,26 @@ class RosterEmailService(EmailServiceBase):
             return False
 
     @classmethod
-    def send_password_reset_email(
-        cls,
-        user: "AbstractUser",
-        domain: str | None = None,
-    ) -> bool:
+    def send_password_reset_email(cls, user: "AbstractUser") -> bool:
         """
-        Send password reset email using Django's built-in token system.
+        Send a password reset email whose link opens the web client's reset page.
+
+        The page hands its key to allauth, so the key is allauth's (#5788).
 
         Args:
             user: The User account to send reset email to
-            domain: Domain for the reset URL (optional)
 
         Returns:
             bool: True if email was sent successfully
         """
         try:
-            if not domain:
-                domain = settings.SITE_URL.replace("https://", "").replace("http://", "")
-
-            token = default_token_generator.make_token(user)
-            uid = urlsafe_base64_encode(force_bytes(user.pk))
+            token = account_settings.PASSWORD_RESET_TOKEN_GENERATOR().make_token(user)
+            key = f"{user_pk_to_url_str(user)}-{token}"
+            address = settings.HEADLESS_FRONTEND_URLS["account_reset_password_from_key"]
 
             subject = "[Arx II] Password Reset Request"
 
-            context = {
-                "user": user,
-                "domain": domain,
-                "uid": uid,
-                "token": token,
-                "protocol": "https",
-                "reset_url": f"https://{domain}/account/password/reset/key/{uid}-{token}/",
-            }
+            context = {"user": user, "reset_url": address.format(key=key)}
 
             html_message = render_to_string("roster/email/password_reset.html", context)
             plain_message = mail_text(html_message)
