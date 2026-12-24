@@ -669,8 +669,9 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   (PERCEIVED_ONLY, pushed only to that character) plus a telnet `character.msg`, built
   by `build_aftermath_digest` (`world/combat/aftermath.py`) purely from rows the
   completion seam already wrote (aftermath `ConsequenceOutcome`, conditions still held,
-  `LegendEntry`, `BeatCompletion`), never a new persisted row. ACTIVE and FLED
-  participants get one; REMOVED does not, but an ABANDONED (GM force-end) encounter
+  `LegendEntry`, `BeatCompletion`), never a new persisted row. ACTIVE, FLED
+  and beaten participants get one; any other REMOVED does not, but an ABANDONED
+  (GM force-end) encounter
   still delivers. Also on `ParticipantSerializer.aftermath` for the web client, gated
   to the owner, scene GM, or staff on a COMPLETED encounter, with a SECRET beat's line
   further gated to GM/staff. `SceneDetailPage`'s `lingeringEncounterId` keeps the combat

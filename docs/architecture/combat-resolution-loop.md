@@ -1539,7 +1539,8 @@ deliberately left alone — out of scope, and it has no consumed-cost consequenc
 
 `complete_encounter`'s last step, after cleanup and the acute-peril scene-round
 hand-off, is `deliver_aftermath_digests(encounter)`. For every `CombatParticipant`
-whose status is ACTIVE or FLED (REMOVED gets nothing), it builds an
+whose status is ACTIVE or FLED, or whose body was beaten (#5770; any other REMOVED row
+gets nothing), it builds an
 `AftermathDigest` via `build_aftermath_digest`, renders it to text via
 `render_aftermath_digest`, then pushes it two ways: a private Narrator OUTCOME
 interaction (`InteractionVisibility.PERCEIVED_ONLY`, `receivers=[persona]`, sent
@@ -1999,7 +2000,7 @@ a player acts → dispatch_player_action → the action runs
   stayed wins a duel between players; a lethal duel ends as Fled, also when its foe leaves in the
   same round), or when a lethal duel's foe alone leaves the fight.
 - Changes that are not a fighter's own dispatched action ask for themselves (`ask_on_commit`,
-  `ask_after_a_choice`): a GM removing a fighter, a ritual performed on the web,
+  `ask_after_a_choice`): a GM removing a fighter or an opponent, a ritual performed on the web,
   and a decided Audere Majora crossing.
 - If the next round could not open (an error, a restart between the two commits), the next
   action of any of its fighters opens it (`reopen_if_stranded`).
@@ -2019,7 +2020,8 @@ turn. `_resolve_npc_attacks` asks again before each attack row of one opponent.
   although the seat is still `ACTIVE`. When the round ends, such a player's part in the fight
   ends (`take_the_beaten_out`): nobody waits for them, and they cannot join it again. The same
   holds for a bystander beaten before they took a seat (`is_beaten`). A hostile cast of theirs is
-  refused (`CasterBeaten`), a heal still lands, and they read the aftermath of the fight. The last
+  refused (`CasterBeaten`), a heal still lands, and they read the aftermath of the fight, in the
+  feed and on the page. It says Defeat when the fight had no foe but players (`_outcome_for`). The last
   player left has nobody to fight in their own body, so the fight ends (`hostile_opponents_remain`).
   A duel ends by its own rules.
 - What the fighter had declared is not resolved, so nothing is charged for it. An attack that

@@ -1219,6 +1219,29 @@ class AFightACastBegan(_TheYard):
         self.assertEqual(body.status, OpponentStatus.FLED)
 
     @tag("regression")
+    def test_the_round_goes_on_when_a_gm_takes_out_the_one_it_waited_for(self) -> None:
+        """Regression for #5770. Tobias never joined, and the round waited for him until
+        Wynn did something more."""
+        self.begin_with_a_cast()
+        fight = self.fight_now()
+        CombatOpponentFactory(encounter=fight, name="Brute", threat_pool=None)
+        SceneParticipationFactory(scene=fight.scene, account=self.account_of(self.orla), is_gm=True)
+        with self.commits():
+            self.telnet(self.wynn, "combat ready")
+        self.assertDeclaring(1)
+        struck = fight.opponents.get(objectdb=self.tobias)
+
+        with self.commits():
+            removed = self.api(self.account_of(self.orla)).post(
+                f"/api/combat/{fight.pk}/remove_opponent/",
+                {"opponent_id": struck.pk},
+                format="json",
+            )
+
+        self.assertEqual(removed.status_code, 200, removed.content)
+        self.assertEqual(self.fight_now().status, RoundStatus.BETWEEN_ROUNDS)
+
+    @tag("regression")
     def test_a_player_who_fled_and_came_back_can_be_struck(self) -> None:
         """Regression for #5753. The seat was his again and the row the cast made was not."""
         body = self.tobias_joins_and_the_fight_has_a_brute()
@@ -1788,6 +1811,35 @@ class ABeatenFighterTakesNoFurtherTurn(_ABrawl):
         self.assertEqual(self.fight_now().status, RoundStatus.COMPLETED)
         self.assertShownRow(self.tobias, "Aftermath: Victory.")
 
+    def test_a_beaten_player_sees_the_summary_on_the_page(self) -> None:
+        """Regression for #5770. The panel of a finished fight had one for a player who fled
+        and none for him. A player whom the GM removed has none on purpose."""
+        ysmay = self.make_player("Ysmay", room=self.yard)
+        add_participant(self.fight_now(), ysmay.sheet_data)
+        self.tobias_is_beaten()
+        removed = self.gm.post(
+            f"/api/combat/{self.fight_pk}/remove_participant/",
+            {"participant_id": self.seat(ysmay).pk},
+            format="json",
+        )
+        self.assertEqual(removed.status_code, 200, removed.content)
+        self.one_health_left(self.brute)
+        self.strikes(self.wynn, self.brute)
+        self.resolve()
+
+        self.assertEqual(self.summaries_shown_to(self.tobias), {"Tobias": "victory"})
+        self.assertEqual(self.summaries_shown_to(ysmay), {})
+
+    def summaries_shown_to(self, character: ObjectDB) -> dict[str, str]:
+        """Whose summary the panel of the fight shows ``character``, and how it says it ended."""
+        page = self.api(self.account_of(character)).get(f"/api/combat/{self.fight_pk}/")
+        self.assertEqual(page.status_code, 200, page.content)
+        return {
+            seat["character_name"]: seat["aftermath"]["outcome"]
+            for seat in page.json()["participants"]
+            if seat["aftermath"] is not None
+        }
+
     def test_a_fight_that_casts_began_ends_when_one_player_is_left(self) -> None:
         """Regression for #5770. Each player had cast at the other, so the winner's own body
         still stood in the fight as if it were a foe."""
@@ -1804,6 +1856,7 @@ class ABeatenFighterTakesNoFurtherTurn(_ABrawl):
             )
         self.begin()
         self.strikes(self.wynn, bodies["Tobias"])
+        self.watch(self.wynn, self.tobias)
 
         self.resolve()
 
@@ -1811,6 +1864,9 @@ class ABeatenFighterTakesNoFurtherTurn(_ABrawl):
         self.assertEqual(
             (fight.status, fight.outcome), (RoundStatus.COMPLETED, EncounterOutcome.VICTORY)
         )
+        self.assertShownRow(self.wynn, "Aftermath: Victory.")
+        self.assertShownRow(self.tobias, "Aftermath: Defeat.")
+        self.assertEqual(self.summaries_shown_to(self.tobias), {"Tobias": "defeat"})
 
     def test_a_combo_loses_its_bonus_when_a_partner_falls_before_their_turn(self) -> None:
         """Regression for #5770. The one who acts after the blow still had the bonus, for a
@@ -1888,6 +1944,7 @@ class ABeatenDuelistTakesNoFurtherTurn(_ADuel):
             body.save(update_fields=["health"])
             self.web(striker, "combat_strike", opponent_id=body.pk)
         self.telnet(self.wynn, "combat ready")
+        self.watch(self.wynn, self.tobias)
         with (
             force_every_check_outcome(ensure_canonical_check_outcome("Critical Success")),
             self.commits(),
@@ -1898,6 +1955,8 @@ class ABeatenDuelistTakesNoFurtherTurn(_ADuel):
         self.assertEqual(fight.status, RoundStatus.COMPLETED)
         self.assertEqual(self.body_of(self.wynn).status, OpponentStatus.ACTIVE)
         self.assertEqual(fight.duel_winner, self.wynn.sheet_data)
+        self.assertShownRow(self.wynn, "Aftermath: Victory.")
+        self.assertShownRow(self.tobias, "Aftermath: Defeat.")
 
 
 @tag("regression")
