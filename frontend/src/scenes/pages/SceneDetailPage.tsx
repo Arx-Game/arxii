@@ -186,6 +186,15 @@ function useSceneEncounterRail(sceneIdNum: number) {
   };
 }
 
+/** The page has a composer only for a played character in an active scene; without one nothing takes a target. */
+function addTargetHandler(
+  isActive: boolean,
+  activeCharacter: string | null,
+  addTarget: (personaName: string) => void
+): ((personaName: string) => void) | undefined {
+  return isActive && activeCharacter ? addTarget : undefined;
+}
+
 export function SceneDetailPage() {
   const { id = '' } = useParams();
   const { data: scene, refetch } = useQuery<SceneDetail>({
@@ -564,7 +573,7 @@ export function SceneDetailPage() {
                 sceneId={id}
                 roomName={roomName}
                 onComposerModeChange={handleComposerModeChange}
-                onAddTarget={isActive && activeCharacter ? setPendingTarget : undefined}
+                onAddTarget={addTargetHandler(isActive, activeCharacter, setPendingTarget)}
                 onAttachAction={handleActionAttach}
                 canGm={scene?.viewer_can_gm}
                 onAvatarClick={setCardPersona}

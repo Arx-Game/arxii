@@ -1,5 +1,10 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { mockRestRoutes, pushForeignPose, reachReadySession } from './support/gameHarness';
+import {
+  CHARACTER,
+  mockRestRoutes,
+  pushForeignPose,
+  reachReadySession,
+} from './support/gameHarness';
 
 // #4128: a pose is a prose line, and the line's controls live behind the two
 // buttons. Each of these depends on layout or on real pointer timing, which
@@ -321,6 +326,22 @@ test.describe('a pose is a prose line (#4128)', () => {
     await page.getByRole('menuitem', { name: 'Add @Nyx', exact: true }).click();
     await expect(page.getByRole('menu')).toHaveCount(0);
     await expect(page.getByRole('textbox')).toHaveValue('@Nyx');
+  });
+
+  test("the menu on the player's own line has no item to add a target (#4793)", async ({
+    page,
+  }) => {
+    const [connection] = await reachReadySession(page);
+    pushForeignPose(connection, {
+      id: 910,
+      content: 'nods.',
+      line: 'Tehom nods.',
+      persona: { id: CHARACTER.primary_persona_id, name: CHARACTER.name },
+    });
+    const line = page.getByTestId('pose-unit').first();
+    await line.getByTestId('pose-actor').getByRole('button', { name: 'Tehom' }).click();
+    await expect(page.getByRole('menuitem', { name: 'View sheet' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: /^Add @/ })).toHaveCount(0);
   });
 
   test('a read-only line from History renders the name plain, with no menu (#4791)', async ({

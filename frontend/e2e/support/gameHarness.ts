@@ -270,6 +270,8 @@ export function pushForeignPose(
     attributedCompanionName: string;
     /** `action` is an action's own row; a line without one is a pose. */
     mode: string;
+    /** Who posed; Nyx unless it is the player's own line (`CHARACTER`). */
+    persona: { id: number; name: string };
   }> = {}
 ): void {
   connection.route.send(
@@ -278,7 +280,7 @@ export function pushForeignPose(
       [],
       {
         id: overrides.id ?? 902,
-        persona: { id: 99, name: NYX.name, thumbnail_url: '' },
+        persona: { ...(overrides.persona ?? { id: 99, name: NYX.name }), thumbnail_url: '' },
         content: overrides.content ?? 'Nyx glances toward the noise, unhurried.',
         line: overrides.line,
         mode: overrides.mode ?? 'pose',
