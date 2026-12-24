@@ -43649,10 +43649,8 @@ export interface components {
     /**
      * @description Read serializer for an appeal to an organization (#3293).
      *
-     *     ``signons`` is a nested read; the queryset that feeds list/retrieve
-     *     prefetches ``signons__member_persona`` for it. Mutating endpoints
-     *     (signon/resolve/withdraw) re-fetch and drop the stale prefetch cache
-     *     before re-serializing (see ``OrgAppealViewSet``).
+     *     ``signons`` reads the appeal's kept list, which the list/retrieve queryset fills and a
+     *     new sign-on drops (``OrgAppeal.cached_signons``).
      */
     OrgAppeal: {
       readonly id: number;
@@ -43682,10 +43680,8 @@ export interface components {
     /**
      * @description Read serializer for an appeal to an organization (#3293).
      *
-     *     ``signons`` is a nested read; the queryset that feeds list/retrieve
-     *     prefetches ``signons__member_persona`` for it. Mutating endpoints
-     *     (signon/resolve/withdraw) re-fetch and drop the stale prefetch cache
-     *     before re-serializing (see ``OrgAppealViewSet``).
+     *     ``signons`` reads the appeal's kept list, which the list/retrieve queryset fills and a
+     *     new sign-on drops (``OrgAppeal.cached_signons``).
      */
     OrgAppealRequest: {
       /** @description The organization this appeal was lodged with. */
