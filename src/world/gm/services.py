@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any, cast
 from django.contrib.auth.models import AbstractBaseUser, AnonymousUser
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Exists, F, OuterRef, Q, Subquery
 from django.utils import timezone
 
 from world.gm.constants import (
@@ -384,25 +384,79 @@ def idle_tables(threshold_days: int = IDLE_TABLE_THRESHOLD_DAYS) -> QuerySet[GMT
     )
 
 
-@transaction.atomic
-def table_seats_sheet(table: GMTable, sheet: CharacterSheet) -> bool:
-    """Whether any face of ``sheet`` holds an active membership at ``table`` (#4397)."""
+def seats_of_sheet(table: GMTable, sheet: CharacterSheet) -> QuerySet[GMTableMembership]:
+    """The active memberships any face of ``sheet`` holds at ``table`` (#4397)."""
     return GMTableMembership.objects.filter(
         table=table, persona__character_sheet=sheet, left_at__isnull=True
-    ).exists()
+    )
+
+
+def agreed_seats(seats: QuerySet[GMTableMembership]) -> QuerySet[GMTableMembership]:
+    """The ``seats`` whose character's player agreed to play with the table's GM (#5693).
+
+    A GM seats a character alone, so a seat is no agreement. Each of these is an act of the
+    player the character has now, and any one is enough:
+
+    - this GM accepted the player's offer of the character's story, and it is at this table;
+    - the player claimed this GM's invite to the character;
+    - the player sent the table a request from this seat.
+
+    A character made for the table needs no act: its player applied for it knowing the table.
+    A GM's own character is never agreed, so nobody reads as a GM what their character does
+    not know.
+    """
+    from world.roster.models import RosterTenure  # noqa: PLC0415
+    from world.stories.constants import StoryGMOfferStatus  # noqa: PLC0415
+    from world.stories.models import StoryGMOffer  # noqa: PLC0415
+
+    sheet = OuterRef("persona__character_sheet")
+    player = OuterRef("player_account")
+    gm = OuterRef("table__gm")
+    tenure = RosterTenure.objects.filter(roster_entry__character_sheet=sheet, end_date__isnull=True)
+    return (
+        seats.alias(
+            player_account=Subquery(tenure.values("player_data__account")[:1]),
+            playing_since=Subquery(tenure.values("start_date")[:1]),
+        )
+        .exclude(player_account=F("table__gm__account"))
+        .filter(
+            Q(persona__character_sheet__roster_entry__created_for_table=F("table"))
+            | Exists(
+                StoryGMOffer.objects.filter(
+                    status=StoryGMOfferStatus.ACCEPTED,
+                    offered_to=gm,
+                    offered_by_account=player,
+                    story__character_sheet=sheet,
+                    story__primary_table=OuterRef("table"),
+                )
+            )
+            | Exists(
+                GMRosterInvite.objects.filter(
+                    created_by=gm, claimed_by=player, roster_entry__character_sheet=sheet
+                )
+            )
+            | Exists(
+                TableUpdateRequest.objects.filter(
+                    membership=OuterRef("pk"), created_at__gte=OuterRef("playing_since")
+                )
+            )
+        )
+    )
 
 
 def may_read_table_hooks(user: AccountDB | None, table: GMTable) -> bool:
-    """Staff, or the GM who runs ``table`` (#4397): the one test behind a player's hooks.
+    """Staff, or the GM who runs ``table`` (#4397): who a player's hooks are shown to at all.
 
     A member of the table is not a reader; a player reads their own shelf, which hides what
-    they are not aware of (``secrets_owned_by``).
+    they are not aware of (``secrets_owned_by``). The GM also needs the player's agreement
+    (``agreed_seats``).
     """
     if user is None or not user.is_authenticated:
         return False
     return bool(user.is_staff) or table.gm.account_id == user.pk
 
 
+@transaction.atomic
 def join_table(table: GMTable, persona: Persona) -> GMTableMembership:
     """Add a persona to a table. Idempotent — returns existing active
     membership if one exists. Rejects TEMPORARY personas.

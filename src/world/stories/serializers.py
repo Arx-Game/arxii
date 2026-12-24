@@ -485,6 +485,33 @@ class ChapterDetailSerializer(serializers.ModelSerializer):
         return _gm_text_gate(self, data, instance.story, str(instance.maturity))
 
 
+def _refuse_unless_lead_gm(serializer: serializers.Serializer, *episodes: Episode | None) -> None:
+    """Refuse a routing write that names an episode of a story the caller does not lead (#5693).
+
+    DRF never asks ``has_object_permission`` on a create, and on an update it asks only about
+    the stored row, so every episode the body names is checked here. Staff lead every story.
+    """
+    from world.stories.permissions import user_leads_story  # noqa: PLC0415
+
+    user = serializer.context["request"].user
+    if user.is_staff:
+        return
+    named = [episode for episode in episodes if episode is not None]
+    if not all(user_leads_story(user, episode.chapter.story) for episode in named):
+        msg = "You can only change the routing of stories at your tables."
+        raise serializers.ValidationError(msg)
+
+
+def _refuse_unless_running(serializer: serializers.Serializer, story: Story) -> None:
+    """Refuse a new part of a story the caller neither owns nor leads (#5693)."""
+    from world.stories.permissions import user_owns_or_leads_story  # noqa: PLC0415
+
+    user = serializer.context["request"].user
+    if not user.is_staff and not user_owns_or_leads_story(user, story):
+        msg = "You can only add to a story you run."
+        raise serializers.ValidationError(msg)
+
+
 class ChapterCreateSerializer(serializers.ModelSerializer):
     """Serializer for creating chapters"""
 
@@ -510,11 +537,12 @@ class ChapterCreateSerializer(serializers.ModelSerializer):
         return value.strip()
 
     def validate(self, data: Any) -> Any:  # type: ignore[invalid-method-override]
-        """Validate chapter order is unique within story"""
-        story = data.get("story")
+        """The caller runs the story, and the order is unique within it"""
+        story = data["story"]
         order = data.get("order")
+        _refuse_unless_running(self, story)
 
-        if story and cast(Any, Chapter).objects.filter(story=story, order=order).exists():
+        if cast(Any, Chapter).objects.filter(story=story, order=order).exists():
             msg = f"Chapter with order {order} already exists for this story"
             raise serializers.ValidationError(
                 msg,
@@ -627,11 +655,12 @@ class EpisodeCreateSerializer(serializers.ModelSerializer):
         return value.strip()
 
     def validate(self, data: Any) -> Any:  # type: ignore[invalid-method-override]
-        """Validate episode order is unique within chapter"""
-        chapter = data.get("chapter")
+        """The caller runs the story, and the order is unique within the chapter"""
+        chapter = data["chapter"]
         order = data.get("order")
+        _refuse_unless_running(self, chapter.story)
 
-        if chapter and cast(Any, Episode).objects.filter(chapter=chapter, order=order).exists():
+        if cast(Any, Episode).objects.filter(chapter=chapter, order=order).exists():
             msg = f"Episode with order {order} already exists for this chapter"
             raise serializers.ValidationError(
                 msg,
@@ -1776,6 +1805,11 @@ class TransitionSerializer(serializers.ModelSerializer):
             return None
         return obj.target_episode.title
 
+    def validate(self, attrs: Any) -> Any:  # type: ignore[override]
+        """The caller leads the story at both ends."""
+        _refuse_unless_lead_gm(self, attrs.get("source_episode"), attrs.get("target_episode"))
+        return attrs
+
     def to_representation(self, instance: Transition) -> dict[str, object]:
         data = super().to_representation(instance)
         if not _viewer_may_see_gm_text(self, instance.source_episode.chapter.story):
@@ -1799,6 +1833,12 @@ class EpisodeProgressionRequirementSerializer(serializers.ModelSerializer):
             "required_outcome",
         ]
         read_only_fields = ["id"]
+
+    def validate(self, attrs: Any) -> Any:  # type: ignore[override]
+        """The caller leads the episode's story and the beat's."""
+        beat = attrs.get("beat")
+        _refuse_unless_lead_gm(self, attrs.get("episode"), beat and beat.episode)
+        return attrs
 
 
 class TransitionRequiredOutcomeSerializer(serializers.ModelSerializer):
@@ -1826,7 +1866,11 @@ class TransitionRequiredOutcomeSerializer(serializers.ModelSerializer):
         read_only_fields = ["id"]
 
     def validate(self, attrs: Any) -> Any:
-        """Mirror the model clean(): exactly one predicate shape per row."""
+        """The caller leads both stories; exactly one predicate shape, as the model clean()."""
+        transition, named_beat = attrs.get("transition"), attrs.get("beat")
+        _refuse_unless_lead_gm(
+            self, transition and transition.source_episode, named_beat and named_beat.episode
+        )
         existing: dict[str, Any] = {}
         if self.instance is not None:
             for field_name in (
@@ -2026,24 +2070,10 @@ class SaveTransitionWithOutcomesInputSerializer(serializers.Serializer):
             msg = "target_episode must be different from source_episode."
             raise serializers.ValidationError({"target_episode": msg})
 
-        # Lead GM permission check: only the Lead GM of the source episode's story
-        # (or staff) may save transitions. This runs here because save-with-outcomes
-        # is a detail=False action — no URL object exists for has_object_permission
-        # to inspect. The view-level IsLeadGMOnTransitionStoryOrStaff.has_permission
-        # only confirms a GMProfile exists; the authoritative check is here.
-        request = self.context.get("request")
-        if request is not None and not request.user.is_staff:
-            from world.gm.models import GMProfile  # noqa: PLC0415
-
-            story = source_episode.chapter.story
-            try:
-                gm_profile = request.user.gm_profile
-            except GMProfile.DoesNotExist:
-                msg = "Only GMs can save transitions."
-                raise serializers.ValidationError({"non_field_errors": [msg]}) from None
-            if not story.primary_table_id or story.primary_table.gm_id != gm_profile.pk:
-                msg = "You can only save transitions on stories at your tables."
-                raise serializers.ValidationError({"non_field_errors": [msg]})
+        # save-with-outcomes is a detail=False action, so has_object_permission has no row to
+        # ask about: whether the caller leads every story the body names is decided here.
+        rule_episodes = [row["beat"].episode for row in attrs["outcomes"]]
+        _refuse_unless_lead_gm(self, source_episode, target_episode, *rule_episodes)
 
         # Pass source_episode into nested outcome serializer context (belt-and-suspenders;
         # the child serializer receives context via the serializer chain).
@@ -2542,8 +2572,8 @@ class AssignStoryToTableInputSerializer(serializers.Serializer):
     """Input for POST /api/stories/{id}/assign-to-table/.
 
     Validates that the requesting user is the Lead GM of the destination table
-    (or staff). The story-side permission (can this story be assigned?) is
-    handled by the view's get_object() / queryset scoping.
+    (or staff). The story-side permission (may this story leave where it is?) is
+    ``IsLeadGMOfDestinationTableOrStaff.has_object_permission``.
     """
 
     table = serializers.PrimaryKeyRelatedField(

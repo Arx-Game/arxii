@@ -15,6 +15,7 @@ from rest_framework.decorators import action
 from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.serializers import BaseSerializer
 from rest_framework.views import APIView
 
 from actions.definitions.communication import EmitAction, PemitAction
@@ -62,7 +63,13 @@ from world.gm.models import (
     GuideProfile,
     TableUpdateRequest,
 )
-from world.gm.permissions import CanViewGMPromptQueue, IsGM, IsGMOrStaff
+from world.gm.permissions import (
+    CanViewGMPromptQueue,
+    CanWriteGMTable,
+    CanWriteGMTableMembership,
+    IsGM,
+    IsGMOrStaff,
+)
 from world.gm.prompt_services import (
     narration_location_for,
     prompt_visible_to,
@@ -103,7 +110,9 @@ from world.gm.serializers import (
 )
 from world.gm.services import (
     TableRequestError,
+    agreed_seats,
     archive_table,
+    create_table,
     find_situations,
     gm_application_queue,
     gm_attention,
@@ -126,6 +135,13 @@ from world.roster.models.applications import RosterApplication
 from world.scenes.models import Scene
 from world.secrets.constants import SecretProvenance
 from world.stories.pagination import StandardResultsSetPagination
+
+#: What a table's GM is told while a character's player has not agreed to them (#5693).
+HOOKS_NEED_AGREEMENT = (
+    "This character's player has not agreed to play at this table yet. The hooks open when the "
+    "player offers you the character's story, claims your invite to the character, or sends "
+    "this table a request."
+)
 
 
 class GMApplicationViewSet(
@@ -325,7 +341,8 @@ class GMTableViewSet(viewsets.ModelViewSet):
     → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
     clears when nobody is logged in as the character, #5288).
 
-    Archive and transfer ownership are staff-only lifecycle actions.
+    A GM opens tables of their own, and a table's GM and staff change it (``CanWriteGMTable``).
+    Delete, archive and transfer ownership are staff-only lifecycle actions.
     """
 
     queryset = GMTable.objects.select_related("gm__account").order_by("-created_at")
@@ -333,7 +350,7 @@ class GMTableViewSet(viewsets.ModelViewSet):
     filterset_class = GMTableFilter
     filter_backends = [DjangoFilterBackend]
     pagination_class = StandardResultsSetPagination
-    permission_classes = [IsAuthenticated]
+    permission_classes = [CanWriteGMTable]
 
     def _annotate_counts(self, qs: QuerySet[GMTable]) -> QuerySet[GMTable]:
         """Annotate ``member_count`` and ``story_count`` once per queryset.
@@ -413,6 +430,12 @@ class GMTableViewSet(viewsets.ModelViewSet):
         )
         return context
 
+    def perform_create(self, serializer: BaseSerializer) -> None:
+        """Open the table for the caller, whatever GM the body names (#5693)."""
+        serializer.instance = create_table(
+            self.request.user.gm_profile, **serializer.validated_data
+        )
+
     @action(detail=True, methods=["post"], permission_classes=[IsAdminUser])
     def archive(self, request: Request, pk: str | None = None) -> Response:
         table = self.get_object()
@@ -450,10 +473,14 @@ class GMTableViewSet(viewsets.ModelViewSet):
         ``author_truth``. Only staff or the GM who runs the table read this (a member does not:
         it shows what a subject does not know), and only for a character seated at the table
         (any face of theirs with an active membership); anyone else is refused and a stranger
-        to the table is not found.
+        to the table is not found. The GM is refused until the character's player has agreed
+        to the table (``agreed_seats``, #5693).
         """
         from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
-        from world.gm.services import may_read_table_hooks, table_seats_sheet  # noqa: PLC0415
+        from world.gm.services import (  # noqa: PLC0415
+            may_read_table_hooks,
+            seats_of_sheet,
+        )
         from world.secrets.models import Secret, SecretCategory  # noqa: PLC0415
         from world.secrets.services import (  # noqa: PLC0415
             SecretError,
@@ -470,8 +497,11 @@ class GMTableViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_403_FORBIDDEN,
             )
         sheet = get_object_or_404(CharacterSheet, pk=int(sheet_pk))
-        if not table_seats_sheet(table, sheet):
+        seats = seats_of_sheet(table, sheet)
+        if not seats.exists():
             raise Http404
+        if not request.user.is_staff and not agreed_seats(seats).exists():
+            return Response({"detail": HOOKS_NEED_AGREEMENT}, status=status.HTTP_403_FORBIDDEN)
         if request.method == "GET":
             context = {"truths_by_hook": truths_by_hook(sheet)}
             return Response(
@@ -512,7 +542,14 @@ class GMTableViewSet(viewsets.ModelViewSet):
         )
 
 
-class GMTableMembershipViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
+class GMTableMembershipViewSet(
+    ActingPersonaMixin,
+    mixins.CreateModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.ListModelMixin,
+    mixins.DestroyModelMixin,
+    viewsets.GenericViewSet,
+):
     """GM table membership management.
 
     Staff sees all memberships. GMs (table owners) see all memberships at their
@@ -524,7 +561,8 @@ class GMTableMembershipViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     → the roster tenure the account holds on that sheet (#5288).
 
     Creation uses the join_table service to apply temporary-persona validation.
-    Destroy is a soft-leave — the record remains with left_at set.
+    Destroy is a soft-leave — the record remains with left_at set. A membership is never
+    changed: who may start and end one is ``CanWriteGMTableMembership`` (#5693).
     """
 
     queryset = GMTableMembership.objects.select_related("table__gm", "persona").order_by("-pk")
@@ -532,7 +570,7 @@ class GMTableMembershipViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     filterset_class = GMTableMembershipFilter
     filter_backends = [DjangoFilterBackend]
     pagination_class = StandardResultsSetPagination
-    permission_classes = [IsAuthenticated]
+    permission_classes = [CanWriteGMTableMembership]
 
     def get_queryset(self) -> QuerySet[GMTableMembership]:
         qs = super().get_queryset()
@@ -549,6 +587,18 @@ class GMTableMembershipViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
                 table__memberships__left_at__isnull=True,
             )
         ).distinct()
+
+    def get_serializer_context(self) -> dict:
+        """Read once which seats at the caller's own tables have their player's agreement."""
+        context = super().get_serializer_context()
+        user = self.request.user
+        if user.is_authenticated:
+            context["agreed_seat_ids"] = set(
+                agreed_seats(GMTableMembership.objects.filter(table__gm__account=user)).values_list(
+                    "pk", flat=True
+                )
+            )
+        return context
 
     def perform_create(self, serializer: serializers.Serializer) -> None:
         """Create membership via service to enforce TEMPORARY rejection.
