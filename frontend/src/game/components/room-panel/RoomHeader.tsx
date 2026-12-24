@@ -70,7 +70,7 @@ export function RoomHeader({
         <p className="mt-1 text-xs text-muted-foreground" role="status" aria-live="polite">
           {roomStateResyncStatus === 'pending' && 'Refreshing…'}
           {roomStateResyncStatus === 'success' && 'Room refreshed.'}
-          {roomStateResyncStatus === 'partial' && 'Room refresh failed. Retry.'}
+          {roomStateResyncStatus === 'partial' && 'The room may be out of date. Retry.'}
           {roomStateResyncStatus === 'failure' &&
             (roomStateResyncError ?? 'Room refresh failed. Retry.')}
         </p>
