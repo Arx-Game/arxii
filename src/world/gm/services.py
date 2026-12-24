@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 import logging
 import secrets
 from typing import TYPE_CHECKING, Any, cast
@@ -11,8 +11,7 @@ from typing import TYPE_CHECKING, Any, cast
 from django.contrib.auth.models import AbstractBaseUser, AnonymousUser
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Exists, F, OuterRef, Q, Subquery, Value
-from django.db.models.functions import Coalesce
+from django.db.models import Q
 from django.utils import timezone
 
 from world.gm.constants import (
@@ -385,92 +384,18 @@ def idle_tables(threshold_days: int = IDLE_TABLE_THRESHOLD_DAYS) -> QuerySet[GMT
     )
 
 
-def seats_of_sheet(table: GMTable, sheet: CharacterSheet) -> QuerySet[GMTableMembership]:
-    """The active memberships any face of ``sheet`` holds at ``table`` (#4397)."""
+def table_seats_sheet(table: GMTable, sheet: CharacterSheet) -> bool:
+    """Whether any face of ``sheet`` holds an active membership at ``table`` (#4397)."""
     return GMTableMembership.objects.filter(
         table=table, persona__character_sheet=sheet, left_at__isnull=True
-    )
-
-
-def agreed_seats(seats: QuerySet[GMTableMembership]) -> QuerySet[GMTableMembership]:
-    """The ``seats`` whose character's player agreed to play with the table's GM (#5693).
-
-    A GM seats a character alone, so a seat is no agreement. Each of these is an act of the
-    player the character has now, and any one is enough:
-
-    - this GM accepted the player's offer of the character's story, and it is at this table;
-    - the player claimed this GM's invite to the character;
-    - the player sent the table a request from this seat.
-
-    Leaving the table ends every agreement. Taking the story off the table, by the player
-    or by the GM, ends only the agreement that came from offering it
-    (``detach_story_from_table`` withdraws the offer); a claimed invite, a request and a
-    character made for the table stay in force, because the player still sits there. The GM
-    can seat the character or pick the story up again alone, and that opens nothing.
-
-    A character made for the table needs no act, and opens before anybody plays it: its player
-    applies for it knowing the table. A GM's own character is never agreed, so nobody reads as
-    a GM what their character does not know.
-    """
-    from world.roster.models import RosterTenure  # noqa: PLC0415
-    from world.stories.constants import StoryGMOfferStatus  # noqa: PLC0415
-    from world.stories.models import StoryGMOffer  # noqa: PLC0415
-
-    sheet = OuterRef("persona__character_sheet")
-    player = OuterRef("player_account")
-    gm = OuterRef("table__gm")
-    tenure = RosterTenure.objects.filter(roster_entry__character_sheet=sheet, end_date__isnull=True)
-    left = GMTableMembership.objects.filter(
-        table=OuterRef("table"), persona__character_sheet=sheet, left_at__isnull=False
-    )
-    return (
-        seats.alias(
-            player_account=Subquery(tenure.values("player_data__account")[:1]),
-            playing_since=Subquery(tenure.values("start_date")[:1]),
-            has_left=Exists(left),
-            last_left=Coalesce(
-                Subquery(left.order_by("-left_at").values("left_at")[:1]),
-                Value(datetime.min.replace(tzinfo=UTC)),
-            ),
-        )
-        .filter(Q(player_account__isnull=True) | ~Q(player_account=F("table__gm__account")))
-        .filter(
-            Q(
-                persona__character_sheet__roster_entry__created_for_table=F("table"),
-                has_left=False,
-            )
-            | Exists(
-                StoryGMOffer.objects.filter(
-                    status=StoryGMOfferStatus.ACCEPTED,
-                    offered_to=gm,
-                    offered_by_account=player,
-                    story__character_sheet=sheet,
-                    story__primary_table=OuterRef("table"),
-                )
-            )
-            | Exists(
-                GMRosterInvite.objects.filter(
-                    created_by=gm,
-                    claimed_by=player,
-                    roster_entry__character_sheet=sheet,
-                    claimed_at__gt=OuterRef("last_left"),
-                )
-            )
-            | Exists(
-                TableUpdateRequest.objects.filter(
-                    membership=OuterRef("pk"), created_at__gte=OuterRef("playing_since")
-                )
-            )
-        )
-    )
+    ).exists()
 
 
 def may_read_table_hooks(user: AccountDB | None, table: GMTable) -> bool:
-    """Staff, or the GM who runs ``table`` (#4397): who a player's hooks are shown to at all.
+    """Staff, or the GM who runs ``table`` (#4397): the one test behind a player's hooks.
 
     A member of the table is not a reader; a player reads their own shelf, which hides what
-    they are not aware of (``secrets_owned_by``). The GM also needs the player's agreement
-    (``agreed_seats``).
+    they are not aware of (``secrets_owned_by``).
     """
     if user is None or not user.is_authenticated:
         return False
@@ -637,9 +562,7 @@ def surrender_character_story(gm: GMProfile, story: Story) -> None:
     Clears the Story's ``primary_table`` so the story becomes orphaned.
 
     Semantics:
-    - ``detach_story_from_table`` sets the Story's ``primary_table`` to None and withdraws
-      the accepted offer, so taking the story again alone is no agreement of the player's
-      (``agreed_seats``, #5693).
+    - ``detach_story_from_table`` sets the Story's ``primary_table`` to None.
     - Existing ``StoryParticipation`` records remain ACTIVE — the character
       is still in the story, there's simply no one overseeing it.
     - ``actively_overseen()`` will exclude the character from default

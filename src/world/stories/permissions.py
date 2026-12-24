@@ -20,6 +20,7 @@ from world.stories.models import (
     Beat,
     CustodyClearance,
     Episode,
+    EpisodeScene,
     GroupStoryProgress,
     Story,
     StoryNote,
@@ -109,7 +110,7 @@ class IsChapterStoryOwnerOrStaff(permissions.BasePermission):
 
 class IsEpisodeStoryOwnerOrStaff(permissions.BasePermission):
     """
-    Permission class for Episode model.
+    Permission class for Episode, and for EpisodeScene through its episode.
     Delegates to story ownership through chapter.
     """
 
@@ -128,7 +129,8 @@ class IsEpisodeStoryOwnerOrStaff(permissions.BasePermission):
 
         # Delegate to story permissions
         story_permission = IsStoryOwnerOrStaff()
-        return story_permission.has_object_permission(request, view, obj.chapter.story)
+        episode = obj.episode if isinstance(obj, EpisodeScene) else obj
+        return story_permission.has_object_permission(request, view, episode.chapter.story)
 
 
 class IsParticipationOwnerOrStoryOwnerOrStaff(permissions.BasePermission):
@@ -389,8 +391,6 @@ class CanViewBeatStakesSummary(permissions.BasePermission):
 
     def has_object_permission(self, request: Request, view: APIView, obj: Model) -> bool:
         """Staff, story owner, or a participant of a scene linked to the beat's episode."""
-        from world.stories.models import EpisodeScene  # noqa: PLC0415
-
         user = request.user
         if not user.is_authenticated:
             return False
@@ -654,13 +654,7 @@ class IsLeadGMOnStoryOrStaff(permissions.BasePermission):
             # Chapter (or anything else exposing .story).
             story = obj.story
 
-        try:
-            gm_profile = request.user.gm_profile
-        except GMProfile.DoesNotExist:
-            return False
-        if not story.primary_table_id:
-            return False
-        return story.primary_table.gm_id == gm_profile.pk
+        return user_leads_story(request.user, story)
 
 
 class CanMarkBeat(permissions.BasePermission):
@@ -720,12 +714,7 @@ def account_may_route_beat(account: AbstractBaseUser | AnonymousUser | None, bea
         return False
     if account.is_staff:
         return True
-    story = beat.episode.chapter.story
-    try:
-        gm_profile = account.gm_profile
-    except GMProfile.DoesNotExist:
-        return False
-    return bool(story.primary_table_id and story.primary_table.gm_id == gm_profile.pk)
+    return user_leads_story(account, beat.episode.chapter.story)
 
 
 class CanAssignMissionToBeat(permissions.BasePermission):
@@ -782,14 +771,7 @@ class IsLeadGMOnClaimStoryOrStaff(permissions.BasePermission):
             return False
         if request.user.is_staff:
             return True
-        try:
-            gm_profile = request.user.gm_profile
-        except GMProfile.DoesNotExist:
-            return False
-        story = obj.beat.episode.chapter.story
-        if not story.primary_table_id:
-            return False
-        return story.primary_table.gm_id == gm_profile.pk
+        return user_leads_story(request.user, obj.beat.episode.chapter.story)
 
 
 class IsSessionRequestGMOrStaff(permissions.BasePermission):
@@ -990,13 +972,8 @@ class CanDetachStoryFromTable(permissions.BasePermission):
         story = cast(Any, obj)
 
         # Lead GM of the story's current primary_table.
-        if story.primary_table_id is not None:
-            try:
-                gm_profile = request.user.gm_profile
-            except GMProfile.DoesNotExist:
-                gm_profile = None
-            if gm_profile is not None and story.primary_table.gm_id == gm_profile.pk:
-                return True
+        if user_leads_story(request.user, story):
+            return True
 
         # CHARACTER-owned story owner: the user plays the story's character.
         if story.character_sheet_id is not None and account_may_play(
@@ -1209,13 +1186,8 @@ def classify_story_log_viewer_role(
     if user.is_staff:
         return VIEWER_ROLE_STAFF
 
-    # user is authenticated (AbstractBaseUser = AccountDB) — gm_profile is a OneToOne reverse.
-    try:
-        gm_profile = user.gm_profile
-        if story.primary_table_id is not None and story.primary_table.gm_id == gm_profile.pk:
-            return VIEWER_ROLE_LEAD_GM
-    except GMProfile.DoesNotExist:
-        pass
+    if user_leads_story(user, story):
+        return VIEWER_ROLE_LEAD_GM
 
     if _story_log_user_has_access(user, story, progress):
         return VIEWER_ROLE_PLAYER
@@ -1245,13 +1217,7 @@ def can_view_story_gm_text(user: AbstractBaseUser | AnonymousUser, story: Story)
         return False
     if user.is_staff:
         return True
-    try:
-        gm_profile = user.gm_profile
-        if story.primary_table_id is not None and story.primary_table.gm_id == gm_profile.pk:
-            return True
-    except GMProfile.DoesNotExist:
-        pass
-    return user.pk in story.owner_account_ids
+    return user_leads_story(user, story) or user.pk in story.owner_account_ids
 
 
 def _story_log_user_has_access(
@@ -1441,7 +1407,7 @@ class CanReplyToBulletinPost(permissions.BasePermission):
 # ---------------------------------------------------------------------------
 
 
-def user_runs_story(user: AbstractBaseUser | AnonymousUser, story: Story) -> bool:
+def user_is_staff_or_story_gm(user: AbstractBaseUser | AnonymousUser, story: Story) -> bool:
     """Whether ``user`` is staff or one of the story's GMs: an active GM of it, or the Lead
     GM of its primary table. Owning the story is not running it."""
     if not user.is_authenticated:

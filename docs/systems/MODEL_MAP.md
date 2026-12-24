@@ -5246,7 +5246,6 @@
 
 ### Service Functions
 - `account_is_table_gm_for_sheet(account: 'AccountDB | None', sheet: 'CharacterSheet') -> 'bool' - The #2631 table-access rule: an ACTIVE membership for ``sheet`` at one of`
-- `agreed_seats(seats: 'QuerySet[GMTableMembership]') -> 'QuerySet[GMTableMembership]' - The ``seats`` whose character's player agreed to play with the table's GM (#5693).`
 - `approve_application_as_gm(gm: 'GMProfile', application: 'RosterApplication') -> 'None' - Approve a roster application on behalf of the overseeing GM.`
 - `archive_table(table: 'GMTable') -> 'None' - Mark a table archived. Sets archived_at timestamp.`
 - `award_gm_story_reward(*, gm_profile: 'GMProfile', players_served: 'int', per_player_xp: 'int', event_cap: 'int', description: 'str') -> 'XPTransaction | None' - Award GM Story Reward XP to ``gm_profile.account`` (#2123).`
@@ -5273,7 +5272,7 @@
 - `impact_tier_problem(user, tier: 'str') -> 'str | None' - Why ``user`` may not tell a story of scope ``tier``, or None when they may (#4599).`
 - `join_table(table: 'GMTable', persona: 'Persona') -> 'GMTableMembership' - Add a persona to a table. Idempotent — returns existing active`
 - `leave_table(membership: 'GMTableMembership') -> 'None' - Soft-leave a membership. No-op if already left.`
-- `may_read_table_hooks(user: 'AccountDB | None', table: 'GMTable') -> 'bool' - Staff, or the GM who runs ``table`` (#4397): who a player's hooks are shown to at all.`
+- `may_read_table_hooks(user: 'AccountDB | None', table: 'GMTable') -> 'bool' - Staff, or the GM who runs ``table`` (#4397): the one test behind a player's hooks.`
 - `offer_gm_summon(gm_profile: 'GMProfile | None', target_sheet: 'CharacterSheet', *, room: 'RoomProfile', scene: 'Scene | None' = None, gm_display_name: 'str' = '') -> 'GMSummonOffer' - Create or replace a pending GM summon offer for ``target_sheet`` (#3071).`
 - `played_sheet_ids(user: 'AbstractBaseUser | AnonymousUser') -> 'QuerySet[RosterEntry]' - The sheet ids of the characters ``user`` plays now, as a lazy subquery (#5288).`
 - `promote_gm(profile: 'GMProfile', new_level: 'str', *, changed_by: 'AccountDB', reason: 'str') -> 'GMLevelChange' - Set profile.level (promotion OR demotion), writing the audit row.`
@@ -5282,7 +5281,6 @@
 - `search_challenge_templates(query: 'str', *, limit: 'int' = 15) -> 'list[ChallengeTemplate]'`
 - `search_situation_kinds(query: 'str', actor_level_index: 'int') -> 'list[SituationKind]' - Return SituationKinds matching *query* within the actor's breadth.`
 - `search_situation_templates(query: 'str', *, limit: 'int' = 15) -> 'list[SituationTemplate]'`
-- `seats_of_sheet(table: 'GMTable', sheet: 'CharacterSheet') -> 'QuerySet[GMTableMembership]' - The active memberships any face of ``sheet`` holds at ``table`` (#4397).`
 - `set_looking_for_table(player_data: 'PlayerData', looking: 'bool') -> 'None' - Set or clear the looking-for-table flag on a player's profile (#2431).`
 - `signoff_table_update_request(request: 'TableUpdateRequest', gm_profile: 'GMProfile', *, approve: 'bool', notes: 'str' = '') -> 'TableUpdateRequest' - Approve or reject a PENDING request — the GM's yes/no judgment call (#2631).`
 - `soft_leave_memberships_for_retired_persona(persona: 'Persona') -> 'int' - Future integration hook: called when a persona is retired.`
@@ -5290,6 +5288,7 @@
 - `submit_distinction_change_request(membership: 'GMTableMembership', *, action: 'str', reasoning: 'str', distinction: 'Distinction | None' = None, character_distinction: 'CharacterDistinction | None' = None) -> 'TableUpdateRequest' - Submit a distinction add/rank-up/remove for table-GM sign-off (#2631).`
 - `submit_profile_text_request(membership: 'GMTableMembership', *, field: 'str', proposed_text: 'str', reasoning: 'str') -> 'TableUpdateRequest' - Submit a profile prose rewrite for the table GM's sign-off (#2631).`
 - `surrender_character_story(gm: 'GMProfile', story: 'Story') -> 'None' - GM surrenders oversight of a story.`
+- `table_seats_sheet(table: 'GMTable', sheet: 'CharacterSheet') -> 'bool' - Whether any face of ``sheet`` holds an active membership at ``table`` (#4397).`
 - `table_update_requests_for(account: 'AccountDB') -> 'QuerySet[TableUpdateRequest]' - The sheet-update requests ``account`` may judge as a table GM.`
 - `table_update_review_pool_q(account: 'AccountDB') -> 'Q' - The review pool (#2631 ruling), as a filter on ``TableUpdateRequest``.`
 - `touch_gm_activity(gm_profile: 'GMProfile') -> 'None' - Stamp ``GMProfile.last_active_at`` to now (#2004).`

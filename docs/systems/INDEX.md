@@ -3299,7 +3299,7 @@ secret-tab display) + the #1269 distinction migration + the **act-anchor cross-l
   subject, `Secret.clean`); `author_truth` (subject-unaware, under a hook), `hooks_for_subject`
   + `truths_by_hook`; read and written by the table GM at
   `GET/POST /api/gm/tables/<table>/players/<sheet>/hooks/` (`gm.services.may_read_table_hooks`,
-  `seats_of_sheet`, and `agreed_seats` for the GM, #5693); the Hooks tab on the table page. See secrets.md "Hooks and truths".
+  `table_seats_sheet`); the Hooks tab on the table page. See secrets.md "Hooks and truths".
 - **Codex boundary:** cut on *authorship* — Codex = canon lore (lore-authority, reviewed);
   Secret = self-serve hidden fact about a concrete entity
 - **Source:** `src/world/secrets/`
