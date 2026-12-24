@@ -107,7 +107,8 @@ class TheWeatherWhereSheStands(JourneyCase):
     def test_the_tick_brings_weather_that_suits_the_climate(self) -> None:
         self.set_clock(minute=5)
         WeatherTypeFactory(name="Snow", max_temperature=20)
-        WeatherTypeFactory(name="Eclipse", is_automated=False)
+        # So heavy that a roll which took it into account would all but always land on it.
+        WeatherTypeFactory(name="Eclipse", is_automated=False, selection_weight=1_000_000)
         sun = WeatherTypeFactory(name="White Sun", min_temperature=30)
         WeatherEmitFactory(weather_type=sun, text="The roofs shimmer.", in_summer=True, at_day=True)
         WeatherEmitFactory(weather_type=sun, text="Frost glitters.", in_winter=True, at_night=True)
@@ -151,10 +152,12 @@ class TheWeatherWhereSheStands(JourneyCase):
             self.set_clock(month=month, hour=hour)
             told = self.telnet(self.ysmay, "time")
             self.assertEqual([line for line in lines if line in told], [text])
-        self.set_clock(month=4, hour=12)  # nothing is written for a spring day
-        told = self.telnet(self.ysmay, "time")
-        self.assertIn("Storm", told)
-        self.assertFalse([line for line in lines if line in told])
+        # Nothing is written for a spring day, nor for a summer night.
+        for month, hour in ((4, 12), (7, 23)):
+            self.set_clock(month=month, hour=hour)
+            told = self.telnet(self.ysmay, "time")
+            self.assertIn("Storm", told)
+            self.assertFalse([line for line in lines if line in told])
 
     def test_the_web_panel_reads_the_same_conditions(self) -> None:
         page = self.api(self.account_of(self.ysmay))
@@ -205,10 +208,13 @@ class TheWeatherWhereSheStands(JourneyCase):
 
     def test_a_region_nothing_suits_keeps_its_sky(self) -> None:
         self.set_clock()
+        roll_and_echo_weather()  # nothing at all to roll, in a region with no sky yet
+        self.assertEqual(self.sky(), NO_WEATHER)
         sun = WeatherTypeFactory(name="Sun")
         roll_and_echo_weather()
         self.retire(sun)
         WeatherTypeFactory(name="Blizzard", max_temperature=0)
+        WeatherTypeFactory(name="Firestorm", min_temperature=200)
         roll_and_echo_weather()
         self.assertEqual(self.sky(), "Sun")
 
@@ -333,6 +339,9 @@ class TheWeatherWhereSheStands(JourneyCase):
             row.applied_at = timezone.now() - timedelta(days=1)
             row.save()
         self.assertEqual(felt_sun_exposure(self.ysmay, self.street).shade, 0)
+        # A new sky takes away the shade the last one brought, before it has faded.
+        roll_and_echo_weather()
+        self.assertEqual(felt_sun_exposure(self.ysmay, self.street).shade, 6)
         self.retire(overcast)
         WeatherTypeFactory(name="Clear")
         roll_and_echo_weather()
