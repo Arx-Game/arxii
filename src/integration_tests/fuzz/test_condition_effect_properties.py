@@ -145,7 +145,7 @@ def _hold(target: object, held: Held) -> tuple[ConditionInstance, dict[str, obje
     stage = None
     if held.stage is not None:
         stage = ConditionStageFactory(
-            condition=template, stage_order=1, name="Numbness", severity_multiplier=held.stage
+            condition=template, stage_order=2, name="Numbness", severity_multiplier=held.stage
         )
     instance = ConditionInstanceFactory(
         target=target,
@@ -162,12 +162,13 @@ def _hold(target: object, held: Held) -> tuple[ConditionInstance, dict[str, obje
 
 
 def _rows(owner: dict[str, object], value: int) -> list[tuple[dict[str, object], int]]:
-    """The rows to write: the live one, and for a stage's own row one on a stage she is not
-    at, which must never count."""
+    """The rows to write: the live one, and for a stage's own row one on the stage before it
+    and one on the stage after, which must never count."""
     rows = [(owner, value)]
     if "stage" in owner:
-        later = ConditionStageFactory(condition=owner["stage"].condition, stage_order=2)
-        rows.append(({"condition": None, "stage": later}, 900))
+        for order in (1, 3):
+            other = ConditionStageFactory(condition=owner["stage"].condition, stage_order=order)
+            rows.append(({"condition": None, "stage": other}, 900))
     return rows
 
 
@@ -201,12 +202,13 @@ class WhatTheyAddToACheck(HypothesisTestCase):
         lines: dict[str, int] = {}
         for held in run:
             instance, owner = _hold(target, held)
-            ConditionCheckModifierFactory(
-                **owner,
-                **reach,
-                modifier_value=held.value,
-                scales_with_severity=held.by_severity,
-            )
+            for row_owner, value in _rows(owner, held.value):
+                ConditionCheckModifierFactory(
+                    **row_owner,
+                    **reach,
+                    modifier_value=value,
+                    scales_with_severity=held.by_severity,
+                )
             if not held.suppressed:
                 name = instance.condition.name
                 lines[name if held.stage is None else f"{name} (Numbness)"] = held.counts()
