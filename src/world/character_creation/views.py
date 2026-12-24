@@ -918,7 +918,7 @@ class CGOriginTemplateViewSet(viewsets.ReadOnlyModelViewSet):
                 "family_templates__charter_questions",  # noqa: PREFETCH_STRING
                 Prefetch(
                     "family_templates__charter_questions__options",
-                    queryset=HouseCharterOption.objects.select_related("being"),
+                    queryset=HouseCharterOption.objects.all(),
                     to_attr="cached_options",
                 ),
                 "family_templates__features",  # noqa: PREFETCH_STRING

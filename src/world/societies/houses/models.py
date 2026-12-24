@@ -1918,7 +1918,7 @@ class HouseCharterQuestion(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     def cached_options(self) -> list["HouseCharterOption"]:
         """Every authored answer, offered or not, in display order (#5771). Any
         ``HouseCharterOption`` write drops it (``PopsParentRowsMixin``)."""
-        return list(self.options.select_related("being"))
+        return list(self.options.all())
 
 
 class HouseCharterOption(PopsParentRowsMixin, NaturalKeyMixin, CreditedContent, SharedMemoryModel):
