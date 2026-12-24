@@ -179,6 +179,22 @@ class TheWaitingSheet(FinalizationTestMixin, JourneyCase):
         self.assertEqual(returned["status"], ApplicationStatus.SUBMITTED)
         self.assertEqual(returned["draft_summary"]["background"], background)
 
+    @tag("regression")
+    def test_an_approval_brings_her_the_reviewers_comment(self) -> None:
+        """Regression for #5687. The comment was saved on a conversation the player can no
+        longer open, because approval deletes the draft."""
+        application = self._submit()
+        review_url = f"/api/character-creation/applications/{application.pk}/"
+        staff = self.api(self.staff)
+        self.assertEqual(staff.post(f"{review_url}claim/").status_code, 200)
+        mail.outbox.clear()
+        comment = "Ask for Magister Orrin at the gate."
+        approved = staff.post(f"{review_url}approve/", {"comment": comment}, format="json")
+        self.assertEqual(approved.status_code, 200, approved.content)
+        [email] = mail.outbox
+        self.assertEqual(email.to, [self.account.email])
+        self.assertIn(comment, email.body)
+
     def test_a_withdrawn_draft_has_no_waiting_sheet(self) -> None:
         self._submit()
         withdrawn = self.player.post(f"/api/character-creation/drafts/{self.draft.pk}/withdraw/")

@@ -3433,7 +3433,7 @@ def approve_application(
     from world.character_creation.email_service import CGEmailService  # noqa: PLC0415
 
     try:
-        CGEmailService.send_application_approved(application)
+        CGEmailService.send_application_approved(application, comment=comment)
     except Exception:
         logger.exception("Failed to send CG approval email for application %s", application.pk)
 

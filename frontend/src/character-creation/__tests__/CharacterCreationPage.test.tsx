@@ -369,7 +369,9 @@ describe('CharacterCreationPage', () => {
   });
 
   describe('Restarting (#5203)', () => {
-    async function openRestart(application: { status: string } | null) {
+    async function openRestart(
+      application: { status: string; submission_notes: string; comments: [] } | null
+    ) {
       vi.mocked(getDraftApplication).mockResolvedValue(application as never);
       const queryClient = createTestQueryClient();
       seedCharacterCreationQueries(queryClient, {
@@ -393,7 +395,11 @@ describe('CharacterCreationPage', () => {
     });
 
     it('says a restart withdraws a submitted application before asking', async () => {
-      const dialog = await openRestart({ status: 'submitted' });
+      const dialog = await openRestart({
+        status: 'submitted',
+        submission_notes: '',
+        comments: [],
+      });
       await waitFor(() =>
         expect(dialog).toHaveTextContent(/This withdraws your application, deletes everything/)
       );

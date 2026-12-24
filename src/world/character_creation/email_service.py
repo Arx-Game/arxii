@@ -81,16 +81,19 @@ class CGEmailService(EmailServiceBase):
         return ok
 
     @classmethod
-    def send_application_approved(cls, application: DraftApplication) -> bool:
+    def send_application_approved(cls, application: DraftApplication, *, comment: str) -> bool:
+        """Tell the applicant. Approval deletes the draft and its Review page, so a comment
+        the reviewer left is readable here and nowhere else."""
         email = cls._applicant_email(application)
         if not email:
             return False
         character_name = cls._character_name(application)
+        message = f"{character_name} has been approved! Log in and enter the game to start playing."
+        if comment:
+            message += f"\n\nThe reviewer wrote:\n\n{comment}"
         return cls._send_email(
             subject=f"Application approved: {character_name}",
-            message=(
-                f"{character_name} has been approved! Log in and enter the game to start playing."
-            ),
+            message=message,
             recipient_list=[email],
         )
 

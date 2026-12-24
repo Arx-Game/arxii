@@ -956,12 +956,12 @@ links "Review Sheet" (the waiting sheet) and then "View Application" (the thread
 revisions view puts "Review Sheet" beside Resubmit.
 
 **The conversation with staff (#5687).** Review prints the application's conversation under
-the character's name in every state the application can be in: `ApplicationThread`, the
-component the staff page uses, read only here. A player answers with the note sent on
-resubmission. "View Application" scrolls to it. `GET .../drafts/{id}/application/` serves it to
-the draft's account and nobody else; staff read it at `/staff/applications/<id>`, whose summary
+the character's name for as long as the draft exists: `ApplicationThread`, the component the
+staff page uses, read only here. A player answers with the note sent on resubmission.
+"View Application" scrolls to it. `GET .../drafts/{id}/application/` serves it to the draft's
+account and nobody else; staff read it at `/staff/applications/<id>`, whose summary
 (`DraftApplicationDetailSerializer.get_draft_summary`) names the Path, the tradition and the
-gift.
+gift. Approval deletes the draft, so the approval email carries the reviewer's comment.
 
 **Review shows the whole character (#5203).** Before submitting, the Review stage reads the
 same payload at any point in creation through `GET /api/character-creation/drafts/{id}/review/`
@@ -1004,7 +1004,7 @@ service function:
 
 - `handle_submission` — confirmation to the applicant + notification to staff; called from
   `submit_draft_for_review`
-- `send_application_approved` — called from `approve_application`
+- `send_application_approved` — called from `approve_application`; carries the reviewer's comment, if any
 - `send_revisions_requested` — called from `request_revisions`; carries the reviewer's comment
   (#5687)
 - `send_application_denied` — called from `deny_application`
