@@ -801,6 +801,7 @@ class StaffEditRoomAction(_WorldBuilderAction):
         **kwargs: Any,
     ) -> ActionResult:
         from evennia_extensions.constants import RoomEnclosure  # noqa: PLC0415
+        from world.buildings.handover_services import open_waiting_ways_in  # noqa: PLC0415
         from world.locations.services import RoomEditError, set_room_display_data  # noqa: PLC0415
 
         profile = _resolve_room_profile(kwargs.get("room_id"))
@@ -824,6 +825,8 @@ class StaffEditRoomAction(_WorldBuilderAction):
         flags_error = _apply_room_profile_flags(profile, kwargs, RoomEnclosure)
         if flags_error is not None:
             return ActionResult(success=False, message=flags_error)
+        if kwargs.get("is_outdoor") or is_public:
+            open_waiting_ways_in(profile)
         if kwargs.get("art_id") is not None:
             from evennia_extensions.models import ObjectDisplayData  # noqa: PLC0415
 
@@ -848,7 +851,8 @@ class StaffPublishRoomAction(_WorldBuilderAction):
     ``origin=AUTHORED`` rooms (dug via ``staff_dig_room``) are ever born
     unpublished (see ``world.areas.grid_services.create_room``), but this
     action doesn't gate on origin — stamping a PLAYER room (already
-    published at creation) is a harmless no-op refresh.
+    published at creation) is a harmless no-op refresh. Buildings of the ward
+    that had no street to open on get their exits here (#5766).
     """
 
     key: str = "staff_publish_room"
@@ -863,11 +867,14 @@ class StaffPublishRoomAction(_WorldBuilderAction):
     ) -> ActionResult:
         from django.utils import timezone  # noqa: PLC0415
 
+        from world.buildings.handover_services import open_waiting_ways_in  # noqa: PLC0415
+
         profile = _resolve_room_profile(kwargs.get("room_id"))
         if profile is None:
             return ActionResult(success=False, message=_NO_SUCH_ROOM_MSG)
         profile.published_at = timezone.now()
         profile.save(update_fields=["published_at"])
+        open_waiting_ways_in(profile)
         return ActionResult(success=True, message=f"{profile.objectdb.db_key} published.")
 
 

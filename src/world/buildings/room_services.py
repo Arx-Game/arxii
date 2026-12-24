@@ -333,11 +333,21 @@ def _exit_pair(exit_obj: DefaultObject) -> list[DefaultObject]:
 
 
 def unlink_rooms(*, persona: Persona, exit_obj: DefaultObject) -> None:
-    """Remove an exit (and its reverse sibling), refusing to strand rooms."""
+    """Remove an exit (and its reverse sibling), refusing to strand rooms.
+
+    The building's last way in from outside counts too (#5766): its owner cannot make
+    another, because ``link_rooms`` joins rooms of one building only.
+    """
+    from world.buildings.handover_services import ways_in  # noqa: PLC0415
+
     source = exit_obj.db_location
     building = _require_building_trustee(persona, source)
     pair = _exit_pair(exit_obj)
-    stranded = _stranded_rooms(building, drop_exit_ids=frozenset(e.pk for e in pair))
+    dropped = frozenset(e.pk for e in pair)
+    stranded = _stranded_rooms(building, drop_exit_ids=dropped)
+    entries = set(ways_in(building.area_id).values_list("pk", flat=True))
+    if building.entry_room is not None and entries and entries <= dropped:
+        stranded.append(building.entry_room.objectdb.db_key)
     if stranded:
         names = ", ".join(sorted(stranded))
         msg = f"Removing that exit would cut off: {names}. Link them another way first."

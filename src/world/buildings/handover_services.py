@@ -1,0 +1,135 @@
+"""Handing a building to its owner: the deed and the way in (#5766).
+
+A building that a character is granted, builds or buys passes through ``hand_over_building``,
+so nobody owns a place they cannot build in or walk to. The deed is the ``LocationOwnership``
+of its area, beside ``Building.owner_persona``. The way in is an exit pair between a street of
+its ward and its entry room. A street is a public outdoor room that is live in the world; that is
+also where a permit may be used. A building in a ward without a street gets its way in when
+staff publish the first one, or mark a published room as outdoor (``open_waiting_ways_in``).
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from django.db import transaction
+from django.db.models import Exists, OuterRef, QuerySet
+
+from evennia_extensions.models import RoomProfile
+from world.areas.constants import AreaLevel, GridOrigin
+from world.areas.grid_services import create_exit_pair
+from world.areas.services import area_subtree_pks, containing_areas
+from world.buildings.models import Building
+
+if TYPE_CHECKING:
+    from evennia.objects.models import ObjectDB
+
+    from world.scenes.models import Persona
+
+_EXIT_TYPECLASS = "typeclasses.exits.Exit"
+WAY_OUT_NAME = "out"
+
+
+@transaction.atomic
+def hand_over_building(building: Building, persona: Persona, *, notes: str) -> None:
+    """Give ``persona`` the deed to ``building``, and give the building a way in.
+
+    ``LocationOwnership`` of the area gates every building command, and
+    ``Building.owner_persona`` is what upkeep and prestige read, so the two move together. Any
+    earlier owner's deed ends.
+    """
+    from world.locations.services import transfer_ownership  # noqa: PLC0415
+
+    transfer_ownership(area=building.area, to_persona=persona, notes=notes)
+    building.owner_persona = persona
+    building.save(update_fields=["owner_persona"])
+    open_way_in(building)
+
+
+def ways_in(area_id: int | OuterRef) -> QuerySet[ObjectDB]:
+    """The exits that lead into the building of area ``area_id`` from outside it."""
+    from evennia.objects.models import ObjectDB  # noqa: PLC0415
+
+    return ObjectDB.objects.filter(
+        db_typeclass_path=_EXIT_TYPECLASS,
+        db_location__isnull=False,
+        db_destination__room_profile__area_id=area_id,
+    ).exclude(db_location__room_profile__area_id=area_id)
+
+
+@transaction.atomic
+def open_way_in(building: Building) -> None:
+    """Join ``building`` to a street of its ward, unless something already leads into it.
+
+    Does nothing when the ward has no street yet. The exit takes the name of the building's
+    kind, with a number when the street already uses that name.
+    """
+    entry = building.entry_room
+    if entry is None or ways_in(building.area_id).exists():
+        return
+    street = _street_for(building)
+    if street is None:
+        return
+    create_exit_pair(
+        name=_unused_exit_name(street, building.kind.name),
+        aliases=(),
+        reverse_name=_unused_exit_name(entry, WAY_OUT_NAME),
+        reverse_aliases=(),
+        room_a=street.objectdb,
+        room_b=entry.objectdb,
+    )
+
+
+def open_waiting_ways_in(room_profile: RoomProfile) -> None:
+    """Open the buildings that had no street, now that ``room_profile`` may be one."""
+    around = [area.pk for area in containing_areas(room_profile.area)]
+    if not around or not _streets().filter(pk=room_profile.pk).exists():
+        return
+    waiting = Building.objects.filter(
+        ~Exists(ways_in(OuterRef("area_id"))), area__parent_id__in=around, entry_room__isnull=False
+    )
+    for building in waiting.select_related("area__parent", "entry_room", "kind").order_by("pk"):
+        open_way_in(building)
+
+
+def _streets() -> QuerySet[RoomProfile]:
+    """The public outdoor rooms that are live in the world and part of no building."""
+    return RoomProfile.objects.filter(
+        is_outdoor=True,
+        is_public=True,
+        published_at__isnull=False,
+        area__level__gt=AreaLevel.BUILDING,
+    ).exclude(area__origin=GridOrigin.STORY)
+
+
+def _street_for(building: Building) -> RoomProfile | None:
+    """The street ``building`` opens on: one of the ward's own rooms first, then the oldest.
+
+    The row is locked, so two houses finished at the same moment do not pick the same name.
+    """
+    ward = building.area.parent
+    if ward is None:
+        return None
+    return (
+        _streets()
+        .filter(area_id__in=area_subtree_pks(ward))
+        .select_for_update(of=("self",))
+        .order_by("-area__level", "pk")
+        .first()
+    )
+
+
+def _unused_exit_name(room_profile: RoomProfile, name: str) -> str:
+    """``name``, or the first of "name 2", "name 3"... that no exit of the room answers to."""
+    from evennia.objects.models import ObjectDB  # noqa: PLC0415
+
+    taken: set[str] = set()
+    for key, tag in ObjectDB.objects.filter(
+        db_typeclass_path=_EXIT_TYPECLASS, db_location_id=room_profile.pk
+    ).values_list("db_key", "db_tags__db_key"):
+        taken.update(word.casefold() for word in (key, tag) if word)
+    candidate, number = name, 1
+    while candidate.casefold() in taken:
+        number += 1
+        candidate = f"{name} {number}"
+    return candidate

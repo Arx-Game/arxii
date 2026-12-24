@@ -2301,7 +2301,8 @@ symmetric.
   the room-state payload (`RoomStatePayloadSerializer._exit_hidden_from_looker`)
   — for anyone but a story-runner (GM/Staff, `is_story_runner`). `staff_publish_room`
   (kwarg `room_id`) stamps `published_at=now()`; idempotent (a re-publish just
-  refreshes the stamp), no unpublish verb, no separate "done" flag.
+  refreshes the stamp), no unpublish verb, no separate "done" flag. Publishing an outdoor
+  room also opens the buildings of its ward that had no street (#5766, Buildings below).
   `staff_remove_room` refuses an
   already-exported room (report-never-delete pipeline territory, not the canvas);
   `staff_unlink_rooms`'s stranding guard is the narrower "would this drop leave an
@@ -3782,7 +3783,8 @@ Character identity, appearance, demographics, and guise system.
   the birthday digest lives in tidings. Sheet API: identity carries public
   `age` (apparent) + `birthday`, owner/staff-only `chronological_age`/
   `biological_age`/`withered_years`; owner actions `GET …/maturation/` +
-  `POST …/spend-maturation-point/`.
+  `POST …/spend-maturation-point/` (the character's present player and staff:
+  `can_edit_character_sheet`, #5766).
 - **The Reference Sheet (#3898):** the web sheet is an artist's reference sheet on the
   Folio system — a night plate (art, name + titles, concept, quote, two glance lines,
   the looks strip) over nine sections, six public (Gallery added by #4151) and three
@@ -7037,7 +7039,18 @@ unified NPCServiceOffer PERMIT effect handler. Buildings spawn from completed
   - `activate_permit(permit_details, site_room, acting_persona, target_size, target_grandeur) -> Project`
     — consumes the permit, spawns the construction project
   - `complete_building_construction(project) -> Building` — runs at project completion;
-    spawns Building, snapshots materials, deletes consumed instances
+    spawns Building, snapshots materials, deletes consumed instances, and hands the
+    building to the project's owner (`hand_over_building`)
+  - `hand_over_building(building, persona, *, notes)` (`world.buildings.handover_services`,
+    #5766) — the one place a character is given a building, whether granted, built or
+    bought: the deed (`transfer_ownership` of the area) and `Building.owner_persona` move
+    together, then `open_way_in(building)` makes an exit pair between a street of the ward
+    and `entry_room`, unless an exit already leads in. A street is an outdoor, public,
+    published room of the ward's areas, outside any building (the ward's own rooms first,
+    then the oldest). The street's exit is named after the `BuildingKind`, numbered when
+    the name is taken ("House", "House 2"); the way back is "out". A ward with no street
+    leaves the house waiting: `open_waiting_ways_in(room_profile)`, called by
+    `staff_publish_room` and `staff_edit_room`, opens every waiting building of the ward
   - `contribution_value_for_construction(contribution) -> int` — material/money
     value formula (materials ~110% baseline, lore-bearing materials scale by
     `lore_value`)
@@ -7113,7 +7126,8 @@ unified NPCServiceOffer PERMIT effect handler. Buildings spawn from completed
     deletes the room's exits both ways, then evicts tenants + contents to
     `entry_room`; #3657 tranche 19: the exits had moved with the contents, an
     exit being one, and outlived the room in the entry hall)
-  - `link_rooms` / `unlink_rooms` (connectivity-guarded) / `rename_exit`
+  - `link_rooms` / `unlink_rooms` (connectivity-guarded, the last way in from outside
+    included, #5766) / `rename_exit`
   - `place_room(persona, room, grid_x, grid_y, floor=None)` (#670 PR2) —
     cosmetic map re-placement (web canvas drag); only guard is cell collision
   - `space_used(building)` / `space_remaining(building)` / `building_for_room(room)`
@@ -7209,7 +7223,8 @@ unified NPCServiceOffer PERMIT effect handler. Buildings spawn from completed
   needs no new plumbing). **Key functions**
   (`world.buildings.property_grant_services`): `grant_property_house(persona,
   profile) -> Building` (creates the Area/Building/entry-room shape
-  `complete_building_construction` produces, minus the permit/project),
+  `complete_building_construction` produces, minus the permit/project, and ends in
+  the same `hand_over_building`),
   `start_building_activation(*, persona, building) -> Project` (owner-gated,
   `BUILDING_ACTIVATION` kind, `SINGLE_THRESHOLD`, cost = `profile.
   activation_cost_floor_coppers × building.target_size`), `complete_building_
@@ -7236,12 +7251,10 @@ unified NPCServiceOffer PERMIT effect handler. Buildings spawn from completed
   `WareListing`/`purchase_ware` when it lands). **Key function**
   (`world.buildings.services`): `purchase_building(*, persona, listing) -> BuildingListing`
   — validates `is_available`, debits the buyer's purse into the listing's (or the
-  placeholder) treasury via `transfer()`, calls the existing `world.locations.services.
-  transfer_ownership(area=building.area, to_persona=persona)` (ends any prior active
-  `LocationOwnership`, cascades most-specific-wins to every room — unchanged mechanism),
-  **also** stamps `Building.owner_persona` (the polish/prestige + upkeep-purse anchor —
-  `upkeep_services`/`polish_services` read this field, not `LocationOwnership`, so both
-  must move together), flips the listing sold. Raises typed `BuildingPurchaseError`.
+  placeholder) treasury via `transfer()`, calls `hand_over_building` (above; ends any
+  prior active `LocationOwnership`, cascades most-specific-wins to every room, and moves
+  `Building.owner_persona`, which `upkeep_services`/`polish_services` read), flips the
+  listing sold. Raises typed `BuildingPurchaseError`.
   Action: `PurchaseBuildingAction` (key `purchase_building`, `target_type=SELF`, kwarg
   `listing_id`, gated only by `HasCharacterSheetPrerequisite` — funds/availability are
   checked service-side). Dev seed: `ensure_placeholder_building_listing` (cluster
