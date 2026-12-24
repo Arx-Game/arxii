@@ -7,6 +7,7 @@ from rest_framework.filters import SearchFilter
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
+from evennia_extensions.shared_rows import shared_rows
 from web.api.mixins import ActingPersonaMixin
 from world.achievements.models import (
     Achievement,
@@ -89,10 +90,7 @@ class CharacterAchievementViewSet(ActingPersonaMixin, ReadOnlyModelViewSet):
                 queryset=AchievementReward.objects.select_related("reward"),
                 to_attr="cached_rewards",
             ),
-            Prefetch(
-                "achievement__discovery__shared_with_tenures",
-                to_attr="cached_shared_tenures",
-            ),
+            shared_rows("achievement__discovery__cached_shared_tenures"),
         )
 
     def filter_queryset(self, queryset):  # type: ignore[override]

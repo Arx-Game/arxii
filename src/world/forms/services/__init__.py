@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 from django.db import transaction
 from django.db.models import Prefetch, Q, QuerySet
 
+from evennia_extensions.shared_rows import shared_rows
 from world.forms.constants import AlternateSelfRevertKind, TransformationCause
 from world.forms.models import (
     ActiveAlternateSelf,
@@ -633,11 +634,7 @@ def get_cg_form_options(
         SpeciesFormTrait.objects.filter(species_id__in=species_pks, is_available_in_cg=True)
         .select_related("trait")
         .prefetch_related(
-            Prefetch(
-                "allowed_options",
-                queryset=FormTraitOption.objects.order_by("sort_order", "display_name"),
-                to_attr="cached_allowed_options",
-            ),
+            shared_rows("cached_allowed_options"),
             Prefetch(
                 "trait__options",
                 queryset=FormTraitOption.objects.order_by("sort_order", "display_name"),

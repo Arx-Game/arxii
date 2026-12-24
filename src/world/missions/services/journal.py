@@ -35,6 +35,7 @@ from typing import TYPE_CHECKING
 
 from django.db.models import Count
 
+from evennia_extensions.shared_rows import shared_rows
 from world.missions.constants import MissionStatus, NodeLocationMode
 from world.missions.models import MissionDeedRecord, MissionOption, MissionParticipant
 from world.missions.types import JournalDeed, JournalEntry, JournalInvite, JournalSummons
@@ -75,8 +76,7 @@ def journal_for(character: ObjectDB) -> list[JournalEntry]:
             "instance__target_project",
             "instance__source_beat__episode__chapter__story",
         )
-        # A set() on the step drops its locations. Deleting a room does not.
-        .prefetch_related("instance__current_node__locations__objectdb")  # noqa: PREFETCH_STRING
+        .prefetch_related(shared_rows("instance__current_node__cached_locations"))
         .order_by("instance_id", "pk")
     )
     if not participations:
@@ -268,7 +268,7 @@ def _options_by_node(
     options_by_node: dict[int, list[MissionOption]] = defaultdict(list)
     if current_node_ids:
         option_rows = MissionOption.objects.filter(node_id__in=current_node_ids).prefetch_related(
-            "locations__objectdb"  # noqa: PREFETCH_STRING - set() drops it, deleting a target does not
+            shared_rows("cached_locations")
         )
         for option in option_rows:
             options_by_node[option.node_id].append(option)
@@ -371,7 +371,7 @@ def _node_default_compass(instance: MissionInstance, node: MissionNode) -> tuple
             names = [node.target_area.name]
     else:
         # NodeLocationMode.ROOMS
-        names = [room.objectdb.db_key for room in node.locations.all()]
+        names = [room.objectdb.db_key for room in node.cached_locations]
     return names, anywhere
 
 
@@ -396,7 +396,7 @@ def _compass_for(
     inherits_node_default = not options
 
     for option in options:
-        override = list(option.locations.all())
+        override = option.cached_locations
         if not override:
             inherits_node_default = True
         elif not option.visibility_rule:  # ungated → publicly knowable

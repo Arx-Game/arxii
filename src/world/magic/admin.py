@@ -16,6 +16,7 @@ from django.urls import reverse
 from django.utils.html import format_html
 from django.utils.text import Truncator
 
+from evennia_extensions.shared_rows import shared_rows
 from flows.constants import EventName
 from flows.models.triggers import TriggerDefinition
 from web.admin.authoring.identity_map import keep_for_this_admin_post
@@ -748,9 +749,7 @@ class RestrictionAdmin(admin.ModelAdmin):
         return (
             super()
             .get_queryset(request)
-            .prefetch_related(
-                Prefetch("allowed_effect_types", to_attr="cached_allowed_effect_types")
-            )
+            .prefetch_related(shared_rows("cached_allowed_effect_types"))
         )
 
     @admin.display(description="Effect Types")

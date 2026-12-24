@@ -12,6 +12,7 @@ from core.managers import GuardedSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
+from evennia_extensions.shared_rows import SharedRows
 from world.checks.models import OutcomeTierAward
 from world.contributors.models import CreditedContent
 from world.forms.constants import (
@@ -264,6 +265,7 @@ class SpeciesFormTrait(NaturalKeyMixin, SharedMemoryModel):
         related_name="species_restrictions",
         help_text="If empty, all options are available. If set, only these options are shown.",
     )
+    cached_allowed_options = SharedRows("allowed_options")
 
     objects = NaturalKeyManager()
 
@@ -279,31 +281,16 @@ class SpeciesFormTrait(NaturalKeyMixin, SharedMemoryModel):
     def __str__(self):
         return f"{self.species.name} - {self.trait.display_name}"
 
-    @PrunedCachedProperty
-    def cached_allowed_options(self) -> list["FormTraitOption"]:
-        """
-        Get allowed options for this species-trait combination.
-
-        The target for Prefetch(..., to_attr=); without a prefetch it loads itself, once
-        (#5403). Every writer of the options drops it: ``set_allowed_options`` (the seeds),
-        ``SpeciesFormTraitAdmin.save_related`` and an admin data import's merge
-        (``core.row_caches.forget_row_lists``). A deleted option drops out on read.
-        """
-        return list(self.allowed_options.all())
-
     def set_allowed_options(self, options: Iterable[FormTraitOption]) -> None:
-        """Replace the options this species may pick for the trait, and drop the cached
-        list of them so the next read has the new ones (#5403)."""
+        """Replace the options this species may pick for the trait. The edit drops the cached
+        list of them (``SharedRows``, #5789)."""
         self.allowed_options.set(options)
-        self.__dict__.pop("cached_allowed_options", None)  # noqa: STRING_LITERAL - the cached property's own name
 
     def get_available_options(self):
         """
         Get options available for this species-trait combination.
 
         Returns allowed_options if set, otherwise all options for the trait.
-        Uses cached_allowed_options when available (via Prefetch to_attr or
-        cached_property fallback).
         """
         allowed = self.cached_allowed_options
         if allowed:
@@ -674,6 +661,7 @@ class AlternateSelf(SharedMemoryModel):
             "Majora; list this self's ultimates under ultimate techniques instead."
         ),
     )
+    cached_techniques = SharedRows("techniques")
     ultimate_techniques = models.ManyToManyField(
         "arxii.Technique",
         blank=True,

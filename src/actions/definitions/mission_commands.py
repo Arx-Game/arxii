@@ -618,13 +618,9 @@ class MissionTakeAction(MissionCommandAction):
         room = actor.location
         if room is None:
             raise CommandError(NOT_IN_ROOM_MESSAGE)
-        giver = (
-            MissionGiver.objects.filter(
-                target__db_location=room, giver_kind=GiverKind.BOARD, is_active=True
-            )
-            .prefetch_related("templates")  # noqa: PREFETCH_STRING - read by .filter(), which asks
-            .first()
-        )
+        giver = MissionGiver.objects.filter(
+            target__db_location=room, giver_kind=GiverKind.BOARD, is_active=True
+        ).first()
         if giver is None:
             return ["There is no notice board here."]
         postings = postings_for_giver(giver, actor)

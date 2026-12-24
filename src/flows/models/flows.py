@@ -1,11 +1,12 @@
 from collections.abc import Callable, Iterable
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any, Optional, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Optional, cast
 
 from django.db import models
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
 from flows.consts import ITEM_REF, OPERATOR_MAP, RESULT_VARIABLE_KEY, FlowActionChoices, FlowState
 from flows.execution.prompts import register_pending_prompt
 from flows.flow_event import FlowEvent
@@ -64,6 +65,12 @@ class FlowDefinition(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     def __str__(self) -> str:
         return str(self.name)
 
+    @PrunedCachedProperty
+    def cached_steps(self) -> list["FlowStepDefinition"]:
+        """The steps in the order they were made. Any step's write drops the list
+        (``PopsParentRowsMixin``)."""
+        return list(self.steps.order_by("pk"))
+
     @staticmethod
     def emit_event_definition(event_name: str) -> "FlowDefinition":
         """Create an unsaved FlowDefinition that emits ``event_name``."""
@@ -79,7 +86,7 @@ class FlowDefinition(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         return flow_def
 
 
-class FlowStepDefinition(NaturalKeyMixin, SharedMemoryModel):
+class FlowStepDefinition(PopsParentRowsMixin, NaturalKeyMixin, SharedMemoryModel):
     """Represents a single step in a flow definition.
 
     The ``variable_name`` field is a generic reference whose meaning depends on
@@ -127,6 +134,8 @@ class FlowStepDefinition(NaturalKeyMixin, SharedMemoryModel):
     )
 
     objects = NaturalKeyManager()
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("flow", "cached_steps")]
 
     class NaturalKeyConfig:
         fields = ["flow", "variable_name", "parent"]

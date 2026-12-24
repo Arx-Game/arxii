@@ -21,6 +21,7 @@ from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from evennia_extensions.cached_property import PrunedCachedProperty
 from evennia_extensions.mixins import RelatedCacheClearingMixin
+from evennia_extensions.shared_rows import SharedRows
 from world.contributors.models import CreditedContent
 from world.traits.models import TraitType
 
@@ -110,6 +111,7 @@ class Path(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         related_name="child_paths",
         help_text="Paths that can evolve into this one",
     )
+    cached_parent_paths = SharedRows("parent_paths")
 
     is_active = models.BooleanField(
         default=True,
@@ -177,19 +179,6 @@ class Path(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         """
         return list(self.stats.order_by("name"))
 
-    @cached_property
-    def cached_parent_paths(self) -> list["Path"]:
-        """
-        Get parent paths for this path.
-
-        This cached_property serves as the target for Prefetch(..., to_attr=).
-        When prefetched, Django populates this directly. When accessed without
-        prefetch, falls back to a fresh query.
-
-        To invalidate: del instance.cached_parent_paths
-        """
-        return list(self.parent_paths.all())
-
 
 class CharacterClass(NaturalKeyMixin, SharedMemoryModel):
     """
@@ -225,6 +214,7 @@ class CharacterClass(NaturalKeyMixin, SharedMemoryModel):
         related_name="classes_requiring_trait",
         help_text="Core traits associated with this class",
     )
+    cached_core_traits = SharedRows("core_traits")
 
     objects = NaturalKeyManager()
 
@@ -240,19 +230,6 @@ class CharacterClass(NaturalKeyMixin, SharedMemoryModel):
 
     def __str__(self):
         return f"{self.name} (min level {self.minimum_level})"
-
-    @cached_property
-    def cached_core_traits(self) -> list:
-        """
-        Get core traits for this class.
-
-        This cached_property serves as the target for Prefetch(..., to_attr=).
-        When prefetched, Django populates this directly. When accessed without
-        prefetch, falls back to a fresh query.
-
-        To invalidate: del instance.cached_core_traits
-        """
-        return list(self.core_traits.all())
 
 
 class CharacterClassLevel(RelatedCacheClearingMixin, SharedMemoryModel):

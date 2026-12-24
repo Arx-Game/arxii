@@ -42,7 +42,6 @@ def link_trophy(item: ItemInstance, entries: Iterable[LegendEntry]) -> bool:
     if not mine:
         return False
     item.legend_deeds.add(*mine)
-    del item.cached_trophy_deeds  # examine's "Trophy of" line reads it
     if item.game_object is None and sheet.character is not None:
         materialize_item_game_object(item, sheet)
     return True

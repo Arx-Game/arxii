@@ -69,6 +69,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from evennia_extensions.models import RoomProfile
+from evennia_extensions.shared_rows import shared_rows
 from world.areas.services import area_subtree_pks
 from world.checks.consequence_resolution import deal_outcome_lethal_hit
 from world.checks.gm_words import gm_word_difficulty
@@ -180,13 +181,11 @@ def build_option_list(
     """
     # select_related("challenge") so the CHALLENGE-branch FK walk in
     # present_options_for_character doesn't fire one query per option.
-    # prefetch_related("locations") so the location conjunct doesn't fire
+    # shared_rows("cached_locations") so the location conjunct doesn't fire
     # one M2M query per option.
     options = (
         node.options.select_related("challenge")
-        .prefetch_related(
-            "locations"  # noqa: PREFETCH_STRING - set() drops it, deleting a target does not
-        )
+        .prefetch_related(shared_rows("cached_locations"))
         .order_by("order", "pk")
     )
     here = _current_room_profile(viewer.character.character)
@@ -222,7 +221,7 @@ def option_is_locally_live(
     descendant of it; INSTANCE → live only inside the room this run
     spawned; nowhere before.
     """
-    override_ids = [room.pk for room in option.locations.all()]
+    override_ids = [room.pk for room in option.cached_locations]
     if override_ids:
         return current_room_profile is not None and current_room_profile.pk in override_ids
 
@@ -241,7 +240,7 @@ def option_is_locally_live(
             and current_room_profile.area_id in area_subtree_pks(node.target_area)
         )
     # NodeLocationMode.ROOMS
-    return profile_pk is not None and any(room.pk == profile_pk for room in node.locations.all())
+    return profile_pk is not None and any(room.pk == profile_pk for room in node.cached_locations)
 
 
 def present_options_for_character(

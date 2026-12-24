@@ -55465,16 +55465,7 @@ components:
         core_trait_ids:
           type: array
           items:
-            type: array
-            items: {}
-            description: |-
-              Get core traits for this class.
-
-              This cached_property serves as the target for Prefetch(..., to_attr=).
-              When prefetched, Django populates this directly. When accessed without
-              prefetch, falls back to a fresh query.
-
-              To invalidate: del instance.cached_core_traits
+            type: integer
           readOnly: true
       required:
       - core_trait_ids
@@ -71643,7 +71634,6 @@ components:
           type: array
           items:
             type: string
-            description: Display label (e.g., 'Male')
           readOnly: true
         family:
           type: integer
@@ -71690,7 +71680,6 @@ components:
           type: array
           items:
             type: string
-            description: Display label (e.g., 'Male')
           readOnly: true
         parent_names:
           type: array

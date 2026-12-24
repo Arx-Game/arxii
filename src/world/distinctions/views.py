@@ -18,6 +18,7 @@ from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from evennia_extensions.shared_rows import shared_rows
 from world.character_creation.constants import OfferArrival
 from world.character_creation.models import CharacterDraft, DistinctionOffer
 from world.character_creation.offers import (
@@ -34,7 +35,6 @@ from world.distinctions.models import (
     Distinction,
     DistinctionCategory,
     DistinctionEffect,
-    DistinctionTag,
 )
 from world.distinctions.serializers import (
     DistinctionCategorySerializer,
@@ -103,21 +103,13 @@ class DistinctionViewSet(viewsets.ReadOnlyModelViewSet):
                     ),
                     to_attr="cached_effects",
                 ),
-                Prefetch(
-                    "tags",
-                    queryset=DistinctionTag.objects.all(),
-                    to_attr="cached_tags",
-                ),
+                shared_rows("cached_tags"),
                 Prefetch(
                     "variants",
                     queryset=Distinction.objects.filter(is_active=True),
                     to_attr="cached_variants",
                 ),
-                Prefetch(
-                    "mutually_exclusive_with",
-                    queryset=Distinction.objects.all(),
-                    to_attr="prefetched_exclusive",
-                ),
+                shared_rows("cached_mutually_exclusive_with"),
                 Prefetch(
                     "item_grants",
                     queryset=DistinctionItemGrant.objects.filter(
@@ -685,11 +677,7 @@ class DraftDistinctionViewSet(viewsets.ViewSet):
             Distinction.objects.filter(id__in=requested_ids, is_active=True)
             .select_related("category", "parent_distinction")
             .prefetch_related(
-                Prefetch(
-                    "mutually_exclusive_with",
-                    queryset=Distinction.objects.all(),
-                    to_attr="cached_mutually_exclusive_with",
-                ),
+                shared_rows("cached_mutually_exclusive_with"),
                 Prefetch(
                     "parent_distinction__variants",
                     queryset=Distinction.objects.all(),

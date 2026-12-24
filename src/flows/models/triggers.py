@@ -6,6 +6,7 @@ from django.utils.functional import cached_property
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from evennia_extensions.shared_rows import SharedRows
 from flows.constants import EventName
 from flows.filters.validator import validate_filter_schema
 from flows.flow_event import FlowEvent
@@ -61,6 +62,8 @@ class TriggerDefinition(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
 
     class NaturalKeyConfig:
         fields = ["name"]
+
+    cached_installing_templates = SharedRows("installing_templates")
 
     class Meta:
         app_label = "arxii"

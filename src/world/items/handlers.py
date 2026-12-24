@@ -35,6 +35,8 @@ from typing import TYPE_CHECKING
 from django.db.models import Prefetch
 from evennia.objects.models import ObjectDB
 
+from evennia_extensions.shared_rows import shared_rows
+
 if TYPE_CHECKING:
     from typeclasses.characters import Character
     from world.character_sheets.models import CharacterSheet
@@ -278,7 +280,6 @@ class CharacterCarriedItemsHandler:
                 disguise_kit_prefetch,
                 item_substances_prefetch,
             )
-            from world.societies.models import LegendEntry  # noqa: PLC0415
 
             qs = (
                 ItemInstance.objects.filter(game_object__db_location=self._character)
@@ -319,11 +320,7 @@ class CharacterCarriedItemsHandler:
                         to_attr="cached_item_facets",
                     ),
                     # Examine's trophy line and a shown keepsake (#4530).
-                    Prefetch(
-                        "legend_deeds",
-                        queryset=LegendEntry.objects.filter(is_active=True),
-                        to_attr="cached_trophy_deeds",
-                    ),
+                    shared_rows("cached_legend_deeds"),
                     Prefetch(
                         "keepsakes",
                         queryset=Keepsake.objects.filter(shown_on_examine=True),

@@ -65,6 +65,7 @@ class ArxiiConfig(AppConfig):
 
     def ready(self) -> None:
         """Run every ``world.*`` sub-package's ``ready()`` hook, in order."""
+        from evennia_extensions.shared_rows import drop_lists_on_edit  # noqa: PLC0415
         import world.agriculture.apps as agriculture_apps  # noqa: PLC0415
         import world.areas.apps as areas_apps  # noqa: PLC0415
         import world.assets.apps as assets_apps  # noqa: PLC0415
@@ -118,3 +119,5 @@ class ArxiiConfig(AppConfig):
         gm_apps.ready()
         # #3417 — new registration, no ordering dependency on the handshakes above.
         _register_flow_service_functions()
+        # #5789 — every model is loaded now, so every many-to-many relation has both ends.
+        drop_lists_on_edit()

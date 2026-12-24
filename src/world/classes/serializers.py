@@ -88,7 +88,7 @@ class CharacterClassSerializer(CharacterClassListSerializer):
     """Full serializer for character class detail with core traits."""
 
     core_trait_ids = serializers.PrimaryKeyRelatedField(
-        source="cached_core_traits", many=True, read_only=True
+        source="cached_core_traits", many=True, read_only=True, pk_field=serializers.IntegerField()
     )
 
     class Meta(CharacterClassListSerializer.Meta):

@@ -20,6 +20,7 @@ from core.managers import ArxSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
+from evennia_extensions.shared_rows import SharedRows
 from world.areas.worldmap.constants import Terrain
 from world.contributors.models import CreditedContent
 from world.currency.constants import IncomeStreamKind
@@ -1641,6 +1642,7 @@ class HouseTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             "empty = the question is not offered. Installation-specific: excluded from export."
         ),
     )
+    cached_served_house_choices = SharedRows("served_house_choices")
     founds_a_crew = models.BooleanField(
         default=False,
         help_text=(
@@ -1689,6 +1691,7 @@ class HouseTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         related_name="house_templates",
         help_text="Holdings materialized on the title's seat domain at finalization.",
     )
+    cached_holdings = SharedRows("holdings")
     starting_kin_slots = models.PositiveSmallIntegerField(
         default=3,
         help_text="KinSlotPool capacity minted for the new family. PLACEHOLDER.",
@@ -1699,12 +1702,14 @@ class HouseTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         related_name="templates",
         help_text="Required catalog choices for claims on this template (#2079).",
     )
+    cached_charter_questions = SharedRows("charter_questions")
     features = models.ManyToManyField(
         "arxii.HouseFeature",
         blank=True,
         related_name="templates",
         help_text="Cultural facts stamped on materialized houses (#2079).",
     )
+    cached_features = SharedRows("features")
 
     objects = NaturalKeyManager()
 

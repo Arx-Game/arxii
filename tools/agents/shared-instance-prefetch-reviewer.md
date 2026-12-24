@@ -27,7 +27,13 @@ silently.
    Hobb, Hobb for 20 damage."), so the brute's blow landed from two positions away
    through the harpy's attack, past the reach check. On `main` before that, every
    opponent with two actions on one PC narrated its blows as one doubled line.
-   Fix: `attach_npc_action_targets` reads the join table rows and maps ids.
+   Fix: `attach_npc_action_targets` reads the join table rows and maps ids. The same fault
+   was found on about 30 pages in #5789 (two openings of a family that both ask for a woman,
+   two deeds of one kind in the news). The repair for a list the owner keeps is
+   `SharedRows` (`evennia_extensions/shared_rows.py`): the model declares
+   `cached_tags = SharedRows("tags")` and the queryset uses
+   `prefetch_related(shared_rows("cached_tags"))`. A list that depends on the request reads
+   the join table (`get_gift_options`).
 
 2. **`to_attr` lists that outlive a change.** Django's prefetch skips any instance whose
    `to_attr` (or a same-named `cached_property`) is already in `__dict__`. A page load
@@ -49,7 +55,8 @@ the sharing happen on purpose, shows it.
    `prefetch_related_objects`) and every read of a `to_attr` or prefetched cache name.
 
 2. **Many-to-many or reverse FK onto shared rows.** For each, ask: can two parents in
-   one queryset link the same related row? (Two attacks on one PC, two scenes with one
+   one queryset link the same related row? (A `shared_rows(...)` prefetch is safe: skip it.)
+   (Two attacks on one PC, two scenes with one
    persona, two rows naming one position.) If yes, the grouped lists are wrong. Say
    which parent loses its rows. A FK forward lookup (`select_related`) is safe.
 
@@ -77,5 +84,5 @@ the sharing happen on purpose, shows it.
    `StaleEdgeCacheTests`).
 
 6. **Report** each site: file:line, the shared model, the wrong outcome a player sees,
-   severity, and the fix shape (read the join rows and map ids; read from the database;
+   severity, and the fix shape (`SharedRows`; read the join rows and map ids; read from the database;
    pop the cache in the writer).

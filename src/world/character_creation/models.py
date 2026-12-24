@@ -28,6 +28,7 @@ from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from evennia_extensions.cached_property import PrunedCachedProperty
 from evennia_extensions.mixins import CachedPropertiesMixin, RelatedCacheClearingMixin
+from evennia_extensions.shared_rows import SharedRows
 from world.character_creation.constants import (
     AGE_MAX,
     AGE_MIN,
@@ -895,6 +896,7 @@ class OriginTemplate(CachedPropertiesMixin, NaturalKeyMixin, CreditedContent, Sh
         related_name="upbringings",
         help_text="Family Templates the name path offers (#3648); one is auto-picked.",
     )
+    cached_family_templates = SharedRows("family_templates")
     closed_distinctions = models.ManyToManyField(
         "arxii.Distinction",
         blank=True,

@@ -23,6 +23,7 @@ from actions.constants import ActionCategory, ActionTargetType
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from evennia_extensions.cached_property import PopsParentRowsMixin
+from evennia_extensions.shared_rows import SharedRows
 from world.achievements.models import DiscoverableContent
 from world.checks.constants import (
     VOW_ONLY_SIZE_REFUSAL,
@@ -274,6 +275,7 @@ class Restriction(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         related_name="available_restrictions",
         help_text="Effect types this restriction can be applied to.",
     )
+    cached_allowed_effect_types = SharedRows("allowed_effect_types")
     inflicted_condition = models.ForeignKey(
         _CONDITION_TEMPLATE_MODEL,
         on_delete=models.PROTECT,
@@ -407,11 +409,6 @@ class Restriction(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         if lowest is not None and highest is not None and lowest > highest:
             errors["surroundings_max"] = "'At most' cannot be below 'at least'."
         return errors
-
-    @cached_property
-    def cached_allowed_effect_types(self) -> list:
-        """Effect types this restriction can apply to. Supports Prefetch(to_attr=)."""
-        return list(self.allowed_effect_types.all())
 
 
 class PriceComponentRequirement(SharedMemoryModel):
@@ -583,6 +580,7 @@ class Technique(NaturalKeyMixin, DiscoverableContent, CreditedContent, SharedMem
         limit_choices_to={"kind": RestrictionKind.DESIGN},
         help_text="Restrictions applied to this technique for power bonuses.",
     )
+    cached_restrictions = SharedRows("restrictions")
     level = models.PositiveIntegerField(
         default=1,
         help_text="The level of this technique (determines tier).",
@@ -891,11 +889,6 @@ class Technique(NaturalKeyMixin, DiscoverableContent, CreditedContent, SharedMem
                     "technique. Remove it from those first."
                 )
                 raise ValidationError({"is_ultimate": msg})
-
-    @cached_property
-    def cached_restrictions(self) -> list:
-        """Restrictions for this technique. Supports Prefetch(to_attr=)."""
-        return list(self.restrictions.all())
 
     @cached_property
     def cached_variants(self) -> list:

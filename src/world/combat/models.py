@@ -22,6 +22,7 @@ from evennia_extensions.cached_property import (
     pop_cached_rows,
 )
 from evennia_extensions.mixins import RelatedCacheClearingMixin
+from evennia_extensions.shared_rows import SharedRows
 from world.achievements.models import DiscoverableContent
 from world.areas.positioning.constants import NPC_TRAVERSAL_CHOICES
 
@@ -564,6 +565,7 @@ class ThreatPoolEntry(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         blank=True,
         related_name="threat_pool_entries",
     )
+    cached_conditions_applied = SharedRows("conditions_applied")
     effect_properties = models.ManyToManyField(
         "arxii.Property",
         blank=True,
@@ -2577,6 +2579,7 @@ class CombatPull(SharedMemoryModel):
         through="arxii.CombatPullThread",
         related_name="combat_pulls",
     )
+    cached_threads = SharedRows("threads", select_related=("resonance",))
     resonance_spent = models.PositiveIntegerField()
     anima_spent = models.PositiveIntegerField()
     burned_for = models.CharField(
@@ -2604,7 +2607,7 @@ class CombatPull(SharedMemoryModel):
         )
 
 
-class CombatPullThread(SharedMemoryModel):
+class CombatPullThread(PopsParentRowsMixin, SharedMemoryModel):
     """One thread in a committed combat pull, with the resonance that pays for it (#5123).
 
     The payer is a fact about a (pull, thread) pair, and may be a resonance the thread
@@ -2631,6 +2634,8 @@ class CombatPullThread(SharedMemoryModel):
         default=0,
         help_text="The kindled strength rank the payer had when the pull was committed; 0 = none.",
     )
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("pull", "cached_threads")]
 
     class Meta:
         constraints = [

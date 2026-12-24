@@ -14,6 +14,7 @@ from django.utils.functional import cached_property
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from evennia_extensions.cached_property import PopsParentRowsMixin
+from evennia_extensions.shared_rows import SharedRows
 from world.contributors.models import CreditedContent
 from world.items.constants import GearArchetype
 from world.magic.constants import (
@@ -91,6 +92,9 @@ class Gift(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             "grant names no resonance: the thread takes the first of these the character "
             "holds, else the first."
         ),
+    )
+    cached_resonances = SharedRows(
+        "resonances", select_related=("affinity", "modifier_target__codex_entry")
     )
     creator = models.ForeignKey(
         CHARACTER_SHEET_MODEL,
@@ -203,11 +207,6 @@ class Gift(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             aff_name = resonance.affinity.name
             counts[aff_name] = counts.get(aff_name, 0) + 1
         return counts
-
-    @cached_property
-    def cached_resonances(self) -> list:
-        """Resonances for this gift. Supports Prefetch(to_attr=)."""
-        return list(self.resonances.all())
 
     @cached_property
     def cached_techniques(self) -> list:

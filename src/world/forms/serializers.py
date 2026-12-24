@@ -160,7 +160,7 @@ class AlternateSelfSerializer(serializers.ModelSerializer):
         return obj.combat_profile_id is not None
 
     def get_has_techniques(self, obj: AlternateSelf) -> bool:
-        return obj.techniques.exists()
+        return bool(obj.cached_techniques)
 
     def get_resonance_name(self, obj: AlternateSelf) -> str | None:
         return obj.resonance.name if obj.resonance_id is not None else None

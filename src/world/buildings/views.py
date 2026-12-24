@@ -25,6 +25,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from evennia_extensions.models import ObjectDisplayData, RoomProfile, RoomSizeTier
+from evennia_extensions.shared_rows import shared_rows
 from web.api.mixins import ActingPersonaMixin
 from world.buildings.models import (
     ArchitecturalStyle,
@@ -303,7 +304,7 @@ class DecorationTemplateViewSet(viewsets.ReadOnlyModelViewSet):
                     queryset=ProjectTemplatePolishIncrement.objects.select_related("category"),
                     to_attr="prefetched_increments",
                 ),
-                Prefetch("tier_prerequisites", to_attr="prefetched_tier_prereqs"),
+                shared_rows("cached_tier_prerequisites"),
             )
             .order_by("name")
         )

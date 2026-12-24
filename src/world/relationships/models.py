@@ -12,12 +12,12 @@ from __future__ import annotations
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
-from django.utils.functional import cached_property
 
 from core.managers import ArxSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
+from evennia_extensions.shared_rows import SharedRows
 from world.contributors.models import CreditedContent
 from world.magic.constants import SoulTetherRole
 from world.relationships.constants import (
@@ -73,17 +73,13 @@ class RelationshipCondition(SharedMemoryModel):
         related_name="gated_by_conditions",
         help_text="Modifier types that only apply when this condition exists",
     )
+    cached_gates_modifiers = SharedRows("gates_modifiers")
 
     class Meta:
         ordering = ["display_order", "name"]
 
     def __str__(self) -> str:
         return self.name
-
-    @cached_property
-    def cached_gates_modifiers(self) -> list:
-        """Modifier targets gated by this condition. Supports Prefetch(to_attr=)."""
-        return list(self.gates_modifiers.all())
 
 
 class RelationshipType(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
@@ -242,6 +238,7 @@ class CharacterRelationship(PopsParentRowsMixin, SharedMemoryModel):
     conditions = models.ManyToManyField(
         RelationshipCondition, blank=True, related_name="character_relationships"
     )
+    cached_conditions = SharedRows("conditions")
     scene_depth = models.PositiveIntegerField(default=0, help_text="Depth from scenes together.")
     invested_depth = models.PositiveIntegerField(default=0, help_text="Depth from weekly AP.")
     tier = models.PositiveSmallIntegerField(default=0, help_text="The tier this side claimed.")
@@ -378,17 +375,6 @@ class CharacterRelationship(PopsParentRowsMixin, SharedMemoryModel):
 
     def next_tier(self) -> RelationshipTier | None:
         return RelationshipTier.objects.filter(tier_number=self.tier + 1).first()
-
-    @property
-    def cached_conditions(self) -> list[RelationshipCondition]:
-        try:
-            return self._cached_conditions
-        except AttributeError:
-            return list(self.conditions.all())
-
-    @cached_conditions.setter
-    def cached_conditions(self, value: list[RelationshipCondition]) -> None:
-        self._cached_conditions = value
 
 
 class RelationshipLabel(PopsParentRowsMixin, SharedMemoryModel):

@@ -169,7 +169,7 @@ def issue_permit(offer: NPCServiceOffer, persona: Persona) -> EffectResult:
         max_target_size=details.default_max_target_size,
         issued_by_role=offer.role,
     )
-    permit.approved_wards.set(details.default_approved_wards.all())
+    permit.approved_wards.set(details.cached_default_approved_wards)
 
     OwnershipEvent.objects.create(
         item_instance=instance,

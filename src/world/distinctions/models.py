@@ -30,6 +30,7 @@ from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from evennia_extensions.cached_property import PrunedCachedProperty, pop_cached_rows
 from evennia_extensions.mixins import RelatedCacheClearingMixin
+from evennia_extensions.shared_rows import SharedRows
 from world.character_creation.constants import FinalTouchesPrompt
 from world.checks.constants import (
     AUTHORABLE_SIZE_CEILING,
@@ -209,6 +210,7 @@ class Distinction(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         blank=True,
         help_text="Distinctions that are mutually exclusive with this one.",
     )
+    cached_mutually_exclusive_with = SharedRows("mutually_exclusive_with")
 
     # Automation flags
     is_automatic = models.BooleanField(
@@ -227,6 +229,7 @@ class Distinction(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         related_name="distinctions",
         help_text="Tags for filtering and searching.",
     )
+    cached_tags = SharedRows("tags")
 
     # Status
     is_active = models.BooleanField(
@@ -365,15 +368,6 @@ class Distinction(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             )
         )
 
-    @cached_property
-    def cached_tags(self) -> list["DistinctionTag"]:
-        """Fallback for Prefetch(..., to_attr='cached_tags').
-
-        When prefetched, Django populates this directly. When accessed without
-        prefetch, falls back to a fresh query.
-        """
-        return list(self.tags.all())
-
     def add_tag(self, tag: "DistinctionTag") -> None:
         """Put ``tag`` on this distinction, and drop the cached list of its tags."""
         self.tags.add(tag)
@@ -381,9 +375,8 @@ class Distinction(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
 
     def drop_cached_tags(self) -> None:
         """Forget the cached list of this distinction's tags, so the next read has them
-        as they now are (#5557). A character's sun tier is read from that list, so every
-        writer of ``tags`` calls this: ``add_tag`` (the seeds), the admin's
-        ``save_related`` and the Distinction Builder's save."""
+        as they now are (#5557). An edit of ``tags`` does it by itself (``SharedRows``,
+        #5789), so a new writer need not call this."""
         self.__dict__.pop("cached_tags", None)  # noqa: STRING_LITERAL - the cached property's own name
 
     @cached_property
@@ -394,15 +387,6 @@ class Distinction(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         prefetch, falls back to a fresh query.
         """
         return list(self.variants.filter(is_active=True))
-
-    @cached_property
-    def cached_mutually_exclusive_with(self) -> list["Distinction"]:
-        """Fallback for Prefetch(..., to_attr='cached_mutually_exclusive_with').
-
-        When prefetched, Django populates this directly. When accessed without
-        prefetch, falls back to a fresh query.
-        """
-        return list(self.mutually_exclusive_with.all())
 
     @cached_property
     def cached_codex_grants(self) -> list:

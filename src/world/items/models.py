@@ -32,6 +32,7 @@ from evennia_extensions.cached_property import (
     pop_cached_rows,
 )
 from evennia_extensions.mixins import RelatedCacheClearingMixin
+from evennia_extensions.shared_rows import SharedRows
 from world.checks.constants import (
     VOW_ONLY_SIZE_REFUSAL,
     ModifierSize,
@@ -1284,6 +1285,7 @@ class ItemInstance(SharedMemoryModel):
         related_name="linked_items",
         help_text="Deeds that made this item legendary (#2359). Provenance-preserving link.",
     )
+    cached_legend_deeds = SharedRows("legend_deeds")
 
     objects = ItemInstanceManager()
 
@@ -1434,14 +1436,10 @@ class ItemInstance(SharedMemoryModel):
         """
         return list(self.lineage.select_related("source_item"))
 
-    @PrunedCachedProperty
-    def cached_trophy_deeds(self) -> list[LegendEntry]:
-        """The active deeds this item is a trophy of (#4530), for examine. The carried-items
-        handler prefetches it; otherwise it queries.
-
-        To invalidate: del instance.cached_trophy_deeds
-        """
-        return list(self.legend_deeds.filter(is_active=True))
+    @property
+    def trophy_deeds(self) -> list[LegendEntry]:
+        """The active deeds this item is a trophy of (#4530), for examine."""
+        return [deed for deed in self.cached_legend_deeds if deed.is_active]
 
     @PrunedCachedProperty
     def cached_shown_keepsakes(self) -> list[Keepsake]:

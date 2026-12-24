@@ -30,6 +30,7 @@ from evennia_extensions.cached_property import (
     PopsParentRowsMixin,
     PrunedCachedProperty,
 )
+from evennia_extensions.shared_rows import SharedRows
 from world.combat.constants import RiskLevel
 from world.contributors.models import CreditedContent
 from world.missions.constants import (
@@ -263,6 +264,7 @@ class MissionTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             "authoring tool."
         ),
     )
+    cached_categories = SharedRows("categories")
     themes = models.ManyToManyField(
         MissionTheme,
         blank=True,
@@ -441,6 +443,7 @@ class MissionNode(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             "per-option via ``MissionOption.locations``."
         ),
     )
+    cached_locations = SharedRows("locations", select_related=("objectdb",))
     target_area = models.ForeignKey(
         "arxii.Area",
         null=True,
@@ -727,6 +730,7 @@ class MissionOption(PopsParentRowsMixin, NaturalKeyMixin, CreditedContent, Share
             "rooms — choosing either resolves the node down that route)."
         ),
     )
+    cached_locations = SharedRows("locations", select_related=("objectdb",))
     themes = models.ManyToManyField(
         MissionTheme,
         blank=True,
@@ -1657,6 +1661,7 @@ class MissionRenownAward(NaturalKeyMixin, SharedMemoryModel):
             "reputation deltas fire (Magnitude-only or Risk-only event)."
         ),
     )
+    cached_archetypes = SharedRows("archetypes")
     contract_holder_only = models.BooleanField(
         default=True,
         help_text=(
@@ -2281,6 +2286,7 @@ class MissionAssistPattern(SharedMemoryModel):
         related_name="assist_patterns",
         help_text="Context axis: match when the node has a CHECK option using any of these.",
     )
+    cached_check_types = SharedRows("check_types")
     challenge_categories = models.ManyToManyField(
         "arxii.ChallengeCategory",
         blank=True,
@@ -2289,6 +2295,7 @@ class MissionAssistPattern(SharedMemoryModel):
             "Context axis: match when the node has a CHALLENGE option in any of these categories."
         ),
     )
+    cached_challenge_categories = SharedRows("challenge_categories")
     support_check_type = models.ForeignKey(
         CHECK_TYPE_MODEL,
         on_delete=models.PROTECT,
@@ -2559,6 +2566,7 @@ class MissionGiver(PopsParentRowsMixin, SharedMemoryModel):
             "availability_rule, so per-attachment overrides aren't needed (Option A)."
         ),
     )
+    cached_templates = SharedRows("templates")
 
     def clean(self) -> None:
         super().clean()

@@ -19,6 +19,7 @@ from rest_framework import serializers
 
 from actions.models import ConsequencePool
 from actions.serializers import TargetSpecSerializer
+from web.api.fields import KeptRowsRelatedField
 from world.character_sheets.models import CharacterSheet
 from world.checks.constants import AUTHORABLE_SIZE_CEILING, ModifierSize
 
@@ -449,7 +450,7 @@ class TechniqueSerializer(serializers.ModelSerializer):
         source="cached_effect_summary",
         read_only=True,
     )
-    restriction_ids = serializers.PrimaryKeyRelatedField(
+    restriction_ids = KeptRowsRelatedField(
         source="restrictions",
         many=True,
         queryset=Restriction.objects.filter(kind=RestrictionKind.DESIGN),

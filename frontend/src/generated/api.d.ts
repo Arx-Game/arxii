@@ -33129,7 +33129,7 @@ export interface components {
       description?: string;
       /** @description Minimum level required to have this class (0-10) */
       minimum_level?: number;
-      readonly core_trait_ids: unknown[][];
+      readonly core_trait_ids: number[];
     };
     /** @description Lighter serializer for character class lists. */
     CharacterClassList: {

@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING
 
 from django.core.exceptions import ObjectDoesNotExist
 
+from evennia_extensions.shared_rows import shared_rows
 from world.game_clock.services import format_ic_month_day
 from world.secrets.models import Secret
 from world.societies.models import LegendEntry, OrganizationMembership, SocietyReputation
@@ -102,7 +103,7 @@ def _deed_item(entry: LegendEntry) -> PublicFeedItem:
         headline=entry.title,
         subject=entry.persona.name,
         occurred_at=entry.updated_at,
-        category=_category_for(entry.archetypes.all()),
+        category=_category_for(entry.cached_archetypes),
     )
 
 
@@ -112,7 +113,7 @@ def _scandal_item(secret: Secret) -> PublicFeedItem:
         headline=secret.content,
         subject=secret.subject_name,  # the face the scandal is about (#5403)
         occurred_at=secret.updated_date,
-        category=_category_for(secret.archetypes.all()),
+        category=_category_for(secret.cached_archetypes),
     )
 
 
@@ -130,14 +131,14 @@ def public_feed_for_societies(
     deeds = (
         LegendEntry.objects.filter(is_active=True, societies_aware__id__in=society_ids)
         .select_related("persona")
-        .prefetch_related("archetypes")  # noqa: PREFETCH_STRING - set() drops it, deleting a target does not
+        .prefetch_related(shared_rows("cached_archetypes"))
         .order_by("-updated_at")
         .distinct()[:limit]
     )
     scandals = (
         Secret.objects.filter(societies_exposed__id__in=society_ids)
         .select_related("subject_persona", "subject_sheet")
-        .prefetch_related("archetypes")  # noqa: PREFETCH_STRING - set() drops it, deleting a target does not
+        .prefetch_related(shared_rows("cached_archetypes"))
         .order_by("-updated_date")
         .distinct()[:limit]
     )
@@ -382,7 +383,7 @@ def house_feed_for(organization, *, limit: int = _DEFAULT_LIMIT) -> list[PublicF
     deeds = (
         LegendEntry.objects.filter(persona_id__in=member_persona_ids, is_active=True)
         .select_related("persona")
-        .prefetch_related("archetypes")  # noqa: PREFETCH_STRING - set() drops it, deleting a target does not
+        .prefetch_related(shared_rows("cached_archetypes"))
         .order_by("-updated_at")[:limit]
     )
     sheet_ids = OrganizationMembership.objects.filter(
@@ -393,7 +394,7 @@ def house_feed_for(organization, *, limit: int = _DEFAULT_LIMIT) -> list[PublicF
     scandals = (
         Secret.objects.filter(subject_sheet_id__in=sheet_ids, societies_exposed__isnull=False)
         .select_related("subject_sheet__character")
-        .prefetch_related("archetypes")  # noqa: PREFETCH_STRING - set() drops it, deleting a target does not
+        .prefetch_related(shared_rows("cached_archetypes"))
         .order_by("-updated_date")
         .distinct()[:limit]
     )

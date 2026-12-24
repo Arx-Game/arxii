@@ -7,6 +7,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import viewsets
 from rest_framework.permissions import IsAuthenticated
 
+from evennia_extensions.shared_rows import shared_rows
 from world.classes.filters import PathFilter
 from world.classes.models import Aspect, CharacterClass, Path, PathAspect
 from world.classes.serializers import (
@@ -16,7 +17,6 @@ from world.classes.serializers import (
     PathListSerializer,
     PathSerializer,
 )
-from world.traits.models import Trait
 
 
 class PathViewSet(viewsets.ReadOnlyModelViewSet):
@@ -40,11 +40,7 @@ class PathViewSet(viewsets.ReadOnlyModelViewSet):
                 queryset=PathAspect.objects.select_related("aspect"),
                 to_attr="cached_path_aspects",
             ),
-            Prefetch(
-                "parent_paths",
-                queryset=Path.objects.all(),
-                to_attr="cached_parent_paths",
-            ),
+            shared_rows("cached_parent_paths"),
         )
 
     def get_serializer_class(self):
@@ -70,11 +66,7 @@ class CharacterClassViewSet(viewsets.ReadOnlyModelViewSet):
     def get_queryset(self):
         """Return visible classes with related data."""
         queryset = CharacterClass.objects.prefetch_related(
-            Prefetch(
-                "core_traits",
-                queryset=Trait.objects.all(),
-                to_attr="cached_core_traits",
-            ),
+            shared_rows("cached_core_traits"),
         )
         # Default to non-hidden only unless staff
         if not self.request.user.is_staff:

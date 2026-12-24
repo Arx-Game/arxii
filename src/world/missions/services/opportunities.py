@@ -86,7 +86,7 @@ def _here_postings(character: ObjectDB, room: ObjectDB | None) -> list[Opportuni
         return []
     boards = MissionGiver.objects.filter(
         target__db_location=room, giver_kind=GiverKind.BOARD, is_active=True
-    ).prefetch_related("templates")  # noqa: PREFETCH_STRING - read by .filter(), which asks
+    )
     rows: list[OpportunityRow] = []
     for board in boards:
         rows.extend(
@@ -132,7 +132,7 @@ def _nearby_givers(character: ObjectDB, room: ObjectDB | None) -> list[Opportuni
         Q(giver_kind=GiverKind.BOARD, target__db_location_id__in=area_room_ids)
         | (~Q(giver_kind=GiverKind.BOARD) & Q(target_id__in=area_room_ids)),
         is_active=True,
-    ).prefetch_related("templates")  # noqa: PREFETCH_STRING - read by .filter(), which asks
+    )
     try:
         persona = persona_for_character(cast("Character", character))
     except MissingPrimaryPersonaError:

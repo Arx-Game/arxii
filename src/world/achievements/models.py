@@ -12,6 +12,7 @@ from django.utils.functional import cached_property
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from evennia_extensions.shared_rows import SharedRows
 from world.achievements.constants import (
     ComparisonType,
     ConditionEventType,
@@ -300,6 +301,7 @@ class Discovery(SharedMemoryModel):
         "player's full discovery record is the union of their tenures' "
         "'discoveries' (primary) and 'shared_discoveries' (shared credit) (#3055).",
     )
+    cached_shared_tenures = SharedRows("shared_with_tenures")
     discoverer_faces = models.ManyToManyField(
         "arxii.Persona",
         blank=True,
@@ -317,18 +319,6 @@ class Discovery(SharedMemoryModel):
 
     def __str__(self) -> str:
         return f"Discovery: {self.achievement.name}"
-
-    @cached_property
-    def cached_shared_tenures(self) -> list["RosterTenure"]:
-        """Co-discoverer tenures (excluding the primary discoverer).
-
-        This cached_property serves as the target for Prefetch(..., to_attr=). When
-        prefetched, Django populates this directly. When accessed without prefetch,
-        falls back to a fresh query. See Achievement.cached_rewards for the pattern.
-
-        To invalidate: del instance.cached_shared_tenures
-        """
-        return list(self.shared_with_tenures.all())
 
 
 class CharacterAchievement(SharedMemoryModel):

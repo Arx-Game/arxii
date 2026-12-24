@@ -4987,6 +4987,7 @@
 - `revert_audere_alternate_self(sheet: 'CharacterSheet') -> 'bool' - Revert the self she took on through the Audere reveal, when Audere ends (#4731).`
 - `revert_audere_alternate_selves(sheet_ids: 'list[int]') -> 'None' - Revert every Audere-assumed AUTOMATIC self worn among ``sheet_ids``, in one query.`
 - `revert_to_true_form(character: 'Any') -> 'None' - Revert a character to their true form.`
+- `shared_rows(path: 'str') -> 'Prefetch' - The prefetch that fills a ``SharedRows`` list, named by its path from the queryset.`
 - `switch_form(character: 'Any', target_form: 'CharacterForm') -> 'None' - Switch a character to a different form.`
 
 
@@ -9224,6 +9225,7 @@
 - `record_petition_outcome(standing: 'NPCStanding', *, succeeded: 'bool', escalation_threshold: 'int') -> 'bool' - Increment/reset ``consecutive_failed_petitions``; report threshold crossing.`
 - `resolve_offer(session: 'InteractionSession', offer: 'NPCServiceOffer') -> 'EffectResult' - Grant ``offer`` in ``session`` — dispatch its effect, update rapport.`
 - `serialize_npc_session_state(session: 'InteractionSession', *, last_result_message: 'str' = '') -> 'dict' - Compose the response payload from a (live or freshly-closed) session.`
+- `shared_rows(path: 'str') -> 'Prefetch' - The prefetch that fills a ``SharedRows`` list, named by its path from the queryset.`
 - `start_interaction(*, role: 'NPCRole', persona: 'Persona', character: 'Character', npc_persona: 'Persona | None' = None) -> 'InteractionSession' - Begin an interaction with an NPC of ``role``.`
 - `template_visible_to(template: 'MissionTemplate', character: 'ObjectDB', *, persona: 'Persona | None' = None) -> 'bool' - True if ``character`` may see / be offered ``template``.`
 
@@ -10064,6 +10066,7 @@
 - `release_face(persona: 'Persona') -> 'None' - Take ``persona`` off every tie that names it, keeping the name it had (#5403).`
 - `set_allocation(*, side: 'CharacterRelationship', ap_amount: 'int') -> 'RelationshipAllocation' - Set this week's standing AP on one side, against the whole weekly budget (#3957).`
 - `set_summary(*, side: 'CharacterRelationship', summary: 'str') -> 'CharacterRelationship'`
+- `shared_rows(path: 'str') -> 'Prefetch' - The prefetch that fills a ``SharedRows`` list, named by its path from the queryset.`
 - `shift_label(*, label: 'RelationshipLabel', new_type: 'RelationshipType', note: 'str' = '') -> 'RelationshipLabel' - Change one label into another: the old row ends, the new one remembers it.`
 - `soul_tether_active(a_sheet: 'CharacterSheet', b_sheet: 'CharacterSheet') -> 'bool' - Check whether two characters have an active Soul Tether bond.`
 - `spend_xp_for_character(sheet: 'CharacterSheet', amount: 'int', description: 'str', *, reason: 'str' = ProgressionReason.XP_PURCHASE, gm: 'AccountDB | None' = None) -> 'XPTransaction | None' - Debit the account's pool for something bought for ``sheet``, and attribute it.`
@@ -12912,6 +12915,7 @@
 - `hub_feed_for_room(room: 'ObjectDB | None', *, limit: 'int' = 30) -> 'list[PublicFeedItem]' - The civic-hub scope (#1450): the local slice of awareness at ``room``.`
 - `public_feed_for(persona: 'Persona', *, limit: 'int' = 30) -> 'list[PublicFeedItem]' - Recent public events the persona's societies are aware of, newest first (viewer scope).`
 - `public_feed_for_societies(society_ids: 'Iterable[int]', *, limit: 'int' = 30) -> 'list[PublicFeedItem]' - The core read: recent deeds + scandals known to ``society_ids``, newest first.`
+- `shared_rows(path: 'str') -> 'Prefetch' - The prefetch that fills a ``SharedRows`` list, named by its path from the queryset.`
 
 
 ## world.traits

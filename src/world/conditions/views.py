@@ -20,6 +20,7 @@ from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from evennia_extensions.shared_rows import shared_rows
 from flows.models.triggers import TriggerDefinition
 from web.api.mixins import ActingPersonaMixin
 from world.checks.exceptions import ModifierConfigError, log_missing_row
@@ -143,11 +144,7 @@ class ConditionTemplateViewSet(viewsets.ReadOnlyModelViewSet):
         # Backs ConditionTemplateSerializer.reactive_trigger_ids (#3417 task
         # 12) - this list endpoint is unpaginated, so every row serializes;
         # without the prefetch that's an N+1 across the whole template table.
-        Prefetch(
-            "reactive_triggers",
-            queryset=TriggerDefinition.objects.all(),
-            to_attr="cached_reactive_triggers",
-        ),
+        shared_rows("cached_reactive_triggers"),
     )
     permission_classes = [IsAuthenticated]
     pagination_class = None
@@ -172,11 +169,7 @@ class ConditionTemplateViewSet(viewsets.ReadOnlyModelViewSet):
                 # prefetched too (#3417 task 12), same reasoning as the
                 # queryset-level Prefetch above.
                 queryset=ConditionTemplate.objects.prefetch_related(
-                    Prefetch(
-                        "reactive_triggers",
-                        queryset=TriggerDefinition.objects.all(),
-                        to_attr="cached_reactive_triggers",
-                    )
+                    shared_rows("cached_reactive_triggers")
                 ),
                 to_attr="cached_conditions",
             )

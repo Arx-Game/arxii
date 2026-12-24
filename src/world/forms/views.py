@@ -15,6 +15,7 @@ from rest_framework.response import Response
 from actions.constants import ActionBackend
 from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef
+from evennia_extensions.shared_rows import shared_rows
 from web.api.mixins import ActingPersonaMixin
 from world.forms.filters import BuildFilterSet
 from world.forms.models import (
@@ -184,7 +185,7 @@ class AlternateSelfViewSet(
         sheet = persona.character_sheet if persona is not None else None
         queryset = AlternateSelf.objects.select_related(
             "persona", "persona__thumbnail", "thumbnail", "form", "combat_profile"
-        ).prefetch_related("techniques")  # noqa: PREFETCH_STRING - set() drops it, deleting a target does not
+        ).prefetch_related(shared_rows("cached_techniques"))
         if sheet is not None:
             return queryset.filter(character=sheet).order_by("display_name")
         return queryset.none()

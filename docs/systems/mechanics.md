@@ -710,11 +710,10 @@ through it. A repeat read costs no query: the lists are kept on the rows the ide
 (`cached_object_properties` on the object, `cached_properties` on `Persona`, `ConditionTemplate`
 and `ConditionStage`), and a holder or template read cold is filled in one query for all the cold
 rows. `ObjectProperty` is a `PopsParentRowsMixin`, so every write to it drops the object's list.
-The three `properties` many-to-manys are plain auto-through tables with no `save()` on write, so
-each writer calls `forget_listed_properties(...)` after it writes: the admin `save_related` of
-`ConditionTemplateAdmin` (template and its stages), `ConditionStageAdmin` and `PersonaAdmin`, the
-power builder's condition property ticks and the Soulfray stage builder. A new writer of any of
-the three does the same; a bare `.add()` or `.set()` leaves a list already read stale.
+The lists of `ConditionTemplate` and `ConditionStage` are `SharedRows` (#5789), which every edit of
+the relation drops. `Persona.properties` is a plain auto-through table with no `save()` on write, so
+each writer of it calls `forget_listed_properties(...)` after it writes, as `PersonaAdmin` does in
+`save_related`; a bare `.add()` or `.set()` on a persona leaves a list already read stale.
 
 **When it reads.** The facts are read only when an opponent-scoped target exists
 (`opponent_targets_exist(targets)`); with none in the game no opponent is looked at.

@@ -7,6 +7,8 @@ from http import HTTPMethod
 import logging
 from typing import TYPE_CHECKING, Any, cast
 
+from evennia_extensions.shared_rows import shared_rows
+
 if TYPE_CHECKING:
     from evennia.accounts.models import AccountDB
 
@@ -162,7 +164,7 @@ from world.magic.types.cg_catalog import TechniqueOptions
 from world.roster.models import FamilyKind
 from world.societies.houses.models import HouseCharterOption
 from world.societies.models import Vacancy
-from world.species.models import Language, Species, SpeciesStatBonus
+from world.species.models import Species, SpeciesStatBonus
 from world.stories.pagination import StandardResultsSetPagination
 
 _NO_APPLICATION_DETAIL = "No application found."
@@ -279,16 +281,6 @@ class BeginningsViewSet(viewsets.ReadOnlyModelViewSet):
             Beginnings.objects.filter(is_active=True)
             .select_related("starting_area")
             .prefetch_related(
-                Prefetch(
-                    "allowed_species",
-                    queryset=Species.objects.all(),
-                    to_attr="cached_allowed_species",
-                ),
-                Prefetch(
-                    "starting_languages",
-                    queryset=Language.objects.all(),
-                    to_attr="cached_starting_languages",
-                ),
                 Prefetch(
                     "codex_grants",
                     queryset=BeginningsCodexGrant.objects.all(),
@@ -911,22 +903,21 @@ class CGOriginTemplateViewSet(viewsets.ReadOnlyModelViewSet):
         return (
             OriginTemplate.objects.filter(is_active=True)
             .prefetch_related(
-                # The many-to-many lists below are written through their own row (the
-                # admin's ``set()``), which drops them; deleting a target does not. The
-                # nested serializer reads them as ``.all()``. A question's answers are rows
-                # of their own, so they are a kept list each answer's save drops (#5771).
-                "family_templates__charter_questions",  # noqa: PREFETCH_STRING
+                # Two Upbringings may offer one house template, and two templates one question
+                # (#5789). A question's answers are rows of their own (#5771).
+                shared_rows("cached_family_templates"),
+                shared_rows("cached_family_templates__cached_charter_questions"),
                 Prefetch(
-                    "family_templates__charter_questions__options",
+                    "cached_family_templates__cached_charter_questions__options",
                     queryset=HouseCharterOption.objects.all(),
                     to_attr="cached_options",
                 ),
-                "family_templates__features",  # noqa: PREFETCH_STRING
-                "family_templates__served_house_choices",  # noqa: PREFETCH_STRING
+                shared_rows("cached_family_templates__cached_features"),
+                shared_rows("cached_family_templates__cached_served_house_choices"),
                 # The definer's template option (#3983) also renders what the
                 # seat produces and its succession law; one query each, not per row.
-                "family_templates__holdings",  # noqa: PREFETCH_STRING
-                "family_templates__default_succession_law",  # noqa: PREFETCH_STRING
+                shared_rows("cached_family_templates__cached_holdings"),
+                "cached_family_templates__default_succession_law",  # noqa: PREFETCH_STRING - a key, not a list
                 Prefetch(
                     "slots",
                     queryset=OriginTemplateSlot.objects.order_by("sort_order", "id"),

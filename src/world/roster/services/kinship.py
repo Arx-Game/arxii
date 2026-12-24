@@ -23,6 +23,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from evennia_extensions.shared_rows import shared_rows
 from world.roster.constants import (
     KIN_AT_A_REMOVE,
     DefinitionTier,
@@ -595,14 +596,14 @@ def mint_from_pool(
         is_appable=True,
         created_by=created_by,
     )
-    person.allowed_genders.set(locked.allowed_genders.all())
+    person.allowed_genders.set(locked.cached_allowed_genders)
     FamilyMembership.objects.create(
         kinsperson=person,
         family=locked.family,
         basis=MembershipBasis.BORN,
         started_at=timezone.now(),
     )
-    for parent in locked.parents.all():
+    for parent in locked.cached_parents:
         ParentageEdge.objects.create(child=person, parent=parent)
     return person
 
@@ -616,7 +617,7 @@ def _check_slot_constraints(node: Kinsperson, sheet: CharacterSheet) -> None:
     if node.age_max is not None and sheet_age > node.age_max:
         msg = f"sheet age {sheet_age} above slot maximum {node.age_max}"
         raise KinshipServiceError(msg, user_message="Your age is above this position's range.")
-    allowed = list(node.allowed_genders.all())
+    allowed = node.cached_allowed_genders
     if allowed and sheet.gender not in allowed:
         msg = "sheet gender not in slot's allowed set"
         raise KinshipServiceError(
@@ -1560,12 +1561,11 @@ def open_slots_for(family: Family) -> tuple[list[Kinsperson], list[KinSlotPool]]
     nodes = list(
         Kinsperson.objects.filter(
             family=family, is_appable=True, sheet__isnull=True
-        ).prefetch_related("allowed_genders")  # noqa: PREFETCH_STRING - set() drops it, deleting a target does not
+        ).prefetch_related(shared_rows("cached_allowed_genders"))
     )
     pools = list(
         KinSlotPool.objects.filter(family=family, count_remaining__gt=0).prefetch_related(
-            "parents",  # noqa: PREFETCH_STRING - set() drops it, deleting a target does not
-            "allowed_genders",  # noqa: PREFETCH_STRING - set() drops it, deleting a target does not
+            shared_rows("cached_parents"), shared_rows("cached_allowed_genders")
         )
     )
     return nodes, pools

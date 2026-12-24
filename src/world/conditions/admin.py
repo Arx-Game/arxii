@@ -717,8 +717,8 @@ class ConditionTemplateAdmin(admin.ModelAdmin):
         per-instance to drop here.
         """
         super().save_related(request, form, formsets, change)
-        # The condition's own properties and each stage's: a many-to-many write calls no
-        # ``save()``, so the reader's cached lists are dropped here (#5350).
+        # The condition's own properties and each stage's (#5350). The write drops the lists
+        # by itself since #5789; this covers a writer that goes round the relation.
         forget_listed_properties(
             form.instance,
             *(

@@ -11,6 +11,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import BooleanField, Exists, ExpressionWrapper, F, OuterRef, Prefetch, Q, Sum
 from django.utils import timezone
 
+from evennia_extensions.shared_rows import shared_rows
 from world.progression.services.xp_ledger import spend_xp_for_character
 from world.relationships.constants import (
     AWARENESS_RANK,
@@ -827,29 +828,28 @@ def relationship_gated_contributions(
         )
         .filter(is_active=True)
         .prefetch_related(
-            # Both many-to-many lists are dropped by a set() or add() on their own row,
-            # not by deleting a target.
-            "conditions__gates_modifiers",  # noqa: PREFETCH_STRING
+            shared_rows("cached_conditions"),
+            shared_rows("cached_conditions__cached_gates_modifiers"),
             Prefetch(
                 "temporary_conditions",
                 queryset=TemporaryRelationshipCondition.objects.select_related("condition"),
                 to_attr="cached_temporary_conditions",
             ),
-            "cached_temporary_conditions__condition__gates_modifiers",  # noqa: PREFETCH_STRING - the same list
+            shared_rows("cached_temporary_conditions__condition__cached_gates_modifiers"),
         )
     )
     now = timezone.now()
     # By condition, so a condition held toward two faces now known as one counts once.
     active_conditions: dict[int, RelationshipCondition] = {}
     for relationship in relationships:
-        for condition in relationship.conditions.all():
+        for condition in relationship.cached_conditions:
             active_conditions[condition.pk] = condition
         for temp in relationship.cached_temporary_conditions:
             if temp.expires_at > now:
                 active_conditions[temp.condition_id] = temp.condition
     contributions: list[ModifierContribution] = []
     for condition in active_conditions.values():
-        for target in condition.gates_modifiers.all():
+        for target in condition.cached_gates_modifiers:
             value = get_modifier_total(perceived, target)
             if value:
                 contributions.append(

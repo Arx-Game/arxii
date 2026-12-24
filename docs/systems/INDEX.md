@@ -12367,6 +12367,13 @@ Extensions to Evennia models for additional data storage.
   and ADR-0298. `PoppedCachedProperty` is the same for a value that is not a list of rows (an object's
   `conditions` handler). Both are read again after the write that dropped them is rolled back (#5642).
   `fill_cold_lists(owners, name, load)` fills one kept list on many owners in one query.
+- **`SharedRows`** (`evennia_extensions.shared_rows`, #5789) — the kept list of a many-to-many
+  relation, for rows that several owners share. A model declares `cached_tags = SharedRows("tags")`,
+  a queryset fills it with `prefetch_related(shared_rows("cached_tags"))` (or a longer path), and a
+  reader reads `row.cached_tags`. Use it in place of `prefetch_related("tags")`, which gives a
+  shared row to one owner twice and to the other not at all. `set()`, `add()`, `remove()` and
+  `clear()` from either side, and the deletion of a listed row, drop the list with no call from
+  the writer. `web.api.fields.KeptRowsRelatedField` reads such a list in a writable serializer.
 - **Integrates with:** accounts, characters, Evennia core, codex (`CodexEntry.art`),
   character_creation (`StartingArea.crest_art`, `Beginnings.art`)
 - **Source:** `src/evennia_extensions/`

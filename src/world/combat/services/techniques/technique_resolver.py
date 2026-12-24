@@ -759,7 +759,7 @@ class CombatTechniqueResolver:
         pulls = self.participant.character_sheet.character.combat_pulls.active_for_encounter(
             self.participant.encounter
         )
-        threads = {thread.pk: thread for pull in pulls for thread in pull.threads.all()}
+        threads = {thread.pk: thread for pull in pulls for thread in pull.cached_threads}
         return tuple(threads.values())
 
     def _level_context(self, ledger: PowerLedger | None) -> LevelTermContext:

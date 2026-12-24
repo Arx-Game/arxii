@@ -479,7 +479,7 @@ def _effect_reaches(
     from world.magic.services.resonance import _anchor_in_action  # noqa: PLC0415
 
     if effect.authored_value is None:
-        return any(_anchor_in_action(thread, use) for thread in pull.threads.all())
+        return any(_anchor_in_action(thread, use) for thread in pull.cached_threads)
     return _anchor_in_action(effect.source_thread, use)
 
 

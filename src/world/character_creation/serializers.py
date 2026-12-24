@@ -1307,7 +1307,7 @@ class CGOriginTemplateSerializer(serializers.ModelSerializer):
         never raises ``NameError`` on import.
         """
         return FamilyTemplateSerializer(
-            obj.family_templates.all(), many=True, context=self.context
+            obj.cached_family_templates, many=True, context=self.context
         ).data
 
     @extend_schema_field(serializers.ListField(child=serializers.IntegerField()))
@@ -3572,9 +3572,11 @@ class SuccessionLawOptionSerializer(serializers.Serializer):
 class HouseTemplateOptionSerializer(serializers.ModelSerializer):
     """A realm template a CG house claim may build from."""
 
-    charter_questions = HouseCharterQuestionSerializer(many=True, read_only=True)
-    features = HouseFeatureSerializer(many=True, read_only=True)
-    holdings = HoldingKindOptionSerializer(many=True, read_only=True)
+    charter_questions = HouseCharterQuestionSerializer(
+        source="cached_charter_questions", many=True, read_only=True
+    )
+    features = HouseFeatureSerializer(source="cached_features", many=True, read_only=True)
+    holdings = HoldingKindOptionSerializer(source="cached_holdings", many=True, read_only=True)
     default_succession_law = serializers.SerializerMethodField()
     starting_kin_slots = serializers.IntegerField(read_only=True)
 
@@ -3647,7 +3649,7 @@ class FamilyTemplateSerializer(HouseTemplateOptionSerializer):
 
     @extend_schema_field(serializers.ListField(child=serializers.DictField()))
     def get_served_house_choices(self, obj) -> list[dict]:
-        return [{"id": org.id, "name": org.name} for org in obj.served_house_choices.all()]
+        return [{"id": org.id, "name": org.name} for org in obj.cached_served_house_choices]
 
 
 class CGVacancySerializer(serializers.ModelSerializer):

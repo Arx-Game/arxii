@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 
 from django.db import transaction
 
+from evennia_extensions.shared_rows import shared_rows
 from world.checks.consequence_resolution import apply_resolution
 from world.checks.gm_words import normal_at_own_level
 from world.checks.services import load_difficulty_tables, perform_check
@@ -154,16 +155,14 @@ def _pattern_support_moves(node: MissionNode, character: ObjectDB, level: int) -
     node_ct_ids = _node_check_type_ids(node)
     node_cat_ids = _node_challenge_category_ids(node)
 
-    patterns = (
-        MissionAssistPattern.objects.filter(is_active=True)
-        .prefetch_related("check_types")  # noqa: PREFETCH_STRING - set() drops it, deleting a target does not
-        .prefetch_related("challenge_categories")  # noqa: PREFETCH_STRING - as above
+    patterns = MissionAssistPattern.objects.filter(is_active=True).prefetch_related(
+        shared_rows("cached_check_types"), shared_rows("cached_challenge_categories")
     )
     moves: list[SupportMove] = []
     tables = load_difficulty_tables()
     for pattern in patterns:
-        pattern_ct_ids = {ct.pk for ct in pattern.check_types.all()}
-        pattern_cat_ids = {cc.pk for cc in pattern.challenge_categories.all()}
+        pattern_ct_ids = {ct.pk for ct in pattern.cached_check_types}
+        pattern_cat_ids = {cc.pk for cc in pattern.cached_challenge_categories}
         if not pattern_ct_ids and not pattern_cat_ids:
             continue
         ct_match = bool(pattern_ct_ids & node_ct_ids)

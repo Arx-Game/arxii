@@ -219,8 +219,7 @@ class DistinctionListSerializer(serializers.ModelSerializer):
         draft_distinctions = draft.draft_data.get("distinctions", [])
         draft_distinction_ids = {d.get("distinction_id") for d in draft_distinctions}
 
-        # Use prefetched to_attr list (set by viewset's Prefetch)
-        excluded_ids = {exc.id for exc in obj.prefetched_exclusive}
+        excluded_ids = {exc.id for exc in obj.cached_mutually_exclusive_with}
 
         # Check if any of the character's distinctions are in the excluded set
         return bool(draft_distinction_ids & excluded_ids)
@@ -235,8 +234,7 @@ class DistinctionListSerializer(serializers.ModelSerializer):
         draft_distinctions = draft.draft_data.get("distinctions", [])
         draft_distinction_ids = {d.get("distinction_id") for d in draft_distinctions}
 
-        # Uses prefetched to_attr list from viewset
-        for exc in obj.prefetched_exclusive:
+        for exc in obj.cached_mutually_exclusive_with:
             if exc.id in draft_distinction_ids:
                 return f"Unavailable because mutually exclusive with {exc.name}"
 

@@ -130,7 +130,7 @@ def _trophy_and_keepsake(instance: ItemInstance) -> list[str]:
     """ "Trophy of <deed>." for each active deed the piece is linked to, and the holder's
     keepsake words when they chose to show them (#4530). The words are the player's own and
     are shown as written; examine never says what a keepsake is worth."""
-    sentences = [f"Trophy of {deed.title}." for deed in instance.cached_trophy_deeds]
+    sentences = [f"Trophy of {deed.title}." for deed in instance.trophy_deeds]
     holder = instance.holder_character_sheet
     if holder is None:
         return sentences

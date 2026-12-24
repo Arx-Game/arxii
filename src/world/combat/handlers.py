@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 from django.db.models import F, Prefetch
 from django.utils.functional import cached_property
 
+from evennia_extensions.shared_rows import shared_rows
 from world.combat.constants import ClashStatus
 from world.combat.models import (
     Clash,
@@ -31,7 +32,6 @@ from world.combat.models import (
     CombatRoundAction,
 )
 from world.magic.constants import EffectKind
-from world.magic.models import Thread
 
 if TYPE_CHECKING:
     from typeclasses.characters import Character
@@ -57,13 +57,12 @@ class CharacterCombatPullHandler:
             .select_related("encounter", "participant")
             .prefetch_related(
                 # A pull may mix resonances (#5066): what each paid, and which resonances
-                # a round's cast pulled, are read off the threads. Neither list can go stale:
-                # both are written once, with the pull, before anybody can read it.
-                Prefetch(  # noqa: PREFETCH_STRING - read as pull.threads.all() by every reader
-                    "threads", queryset=Thread.objects.select_related("resonance")
-                ),
+                # a round's cast pulled, are read off the threads. A pull of a fight that is over
+                # may name the same thread as one of this fight (#5789).
+                shared_rows("cached_threads"),
                 # What each thread was paid by (#5123): the payer, not the thread's
-                # leading resonance, is who was charged and whose drift a cast carries.
+                # leading resonance, is who was charged and whose drift a cast carries. The rows
+                # are written once, with the pull, before anybody can read it.
                 Prefetch(  # noqa: PREFETCH_STRING - read as pull.pull_threads.all()
                     "pull_threads",
                     queryset=CombatPullThread.objects.select_related("paying_resonance"),

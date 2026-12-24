@@ -27,6 +27,7 @@ from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
 
+from evennia_extensions.shared_rows import shared_rows
 from world.checks.services import difficulty_points, perform_check_with_modifiers
 from world.missions.constants import MissionStatus
 from world.missions.models import MissionInstance
@@ -506,7 +507,7 @@ def available_offers(
             "train_offer_details",
         )
         .prefetch_related(
-            "permit_offer_details__default_approved_wards",  # noqa: PREFETCH_STRING - set() drops it, deleting a target does not
+            shared_rows("permit_offer_details__cached_default_approved_wards"),
         )
         .filter(role=session.role)
         .order_by("pk")

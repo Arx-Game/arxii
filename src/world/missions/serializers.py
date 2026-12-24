@@ -14,6 +14,7 @@ from django.core.exceptions import ObjectDoesNotExist, ValidationError as Django
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from web.api.fields import KeptRowsRelatedField
 from world.checks.serializers import CheckCardSerializer, CheckLineSerializer
 from world.missions.constants import (
     DeedRewardSink,
@@ -92,6 +93,8 @@ class MissionTemplateSerializer(serializers.ModelSerializer):
     weight into the front door (``base_weight``): a scenario is reached only
     through its beat, never the quest board.
     """
+
+    serializer_related_field = KeptRowsRelatedField
 
     story_id = serializers.SerializerMethodField(read_only=True)
 
@@ -917,6 +920,8 @@ class MissionGiverSerializer(serializers.ModelSerializer):
     template self-gates at draw time via its own ``availability_rule``
     (Option A), so there are no per-attachment overrides here.
     """
+
+    serializer_related_field = KeptRowsRelatedField
 
     is_publishable = serializers.BooleanField(read_only=True)
 

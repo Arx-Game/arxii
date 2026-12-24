@@ -245,7 +245,7 @@ class KinSlotSerializer(serializers.ModelSerializer):
     """An open appable position (CG slot browser)."""
 
     allowed_genders = serializers.SlugRelatedField(
-        many=True, read_only=True, slug_field="display_name"
+        source="cached_allowed_genders", many=True, read_only=True, slug_field="display_name"
     )
 
     class Meta:
@@ -288,7 +288,7 @@ class KinSlotPoolSerializer(serializers.ModelSerializer):
     """An open slot pool (CG slot browser)."""
 
     allowed_genders = serializers.SlugRelatedField(
-        many=True, read_only=True, slug_field="display_name"
+        source="cached_allowed_genders", many=True, read_only=True, slug_field="display_name"
     )
     parent_names = serializers.SerializerMethodField()
 
@@ -307,4 +307,4 @@ class KinSlotPoolSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     def get_parent_names(self, obj: KinSlotPool) -> list[str]:
-        return [p.display_name for p in obj.parents.all()]
+        return [p.display_name for p in obj.cached_parents]

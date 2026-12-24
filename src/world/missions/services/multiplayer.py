@@ -39,6 +39,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from django.db import transaction
 from django.db.models import Sum
 
+from evennia_extensions.shared_rows import shared_rows
 from world.missions.constants import SUCCESS_TIER_LEVEL, ConflictMode, JointCombine
 from world.missions.models import MissionOptionRoute
 from world.missions.services.resolution import (
@@ -125,13 +126,13 @@ def build_group_option_list(
     ``build_option_list``'s single-participant behavior is unchanged (it
     delegates to the same extracted helper + conjunct).
     """
-    # select_related("challenge") + prefetch "locations" so neither the
+    # select_related("challenge") + prefetch the locations so neither the
     # CHALLENGE-branch FK walk (in present_options_for_character) nor the
     # location conjunct's per-option ``locations`` M2M fires a query per option
     # per participant — the options list is built once and reused.
     options = list(
         node.options.select_related("challenge")
-        .prefetch_related("locations")  # noqa: PREFETCH_STRING - set() drops it, deleting a target does not
+        .prefetch_related(shared_rows("cached_locations"))
         .order_by("order", "pk")
     )
 

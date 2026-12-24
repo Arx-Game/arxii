@@ -28,6 +28,7 @@ from core.mixins import DiscriminatorMixin
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from evennia_extensions.cached_property import PopsParentRowsMixin
+from evennia_extensions.shared_rows import SharedRows
 from world.contributors.models import CreditedContent
 from world.npc_services.constants import (
     DrawMode,
@@ -935,6 +936,7 @@ class PermitOfferDetails(SharedMemoryModel):
             "onto BuildingPermitDetails.approved_wards at issuance time."
         ),
     )
+    cached_default_approved_wards = SharedRows("default_approved_wards")
     default_max_target_size = models.PositiveSmallIntegerField(
         default=10,
         help_text=(

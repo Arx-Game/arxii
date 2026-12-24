@@ -26,6 +26,7 @@ from evennia.accounts.models import AccountDB
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
+from evennia_extensions.shared_rows import SharedRows
 from world.roster.constants import (
     DefinitionTier,
     MembershipBasis,
@@ -292,6 +293,7 @@ class Kinsperson(SharedMemoryModel):
         related_name="+",
         help_text="Slot constraint: allowed claimant genders. Empty = unconstrained.",
     )
+    cached_allowed_genders = SharedRows("allowed_genders")
     deferred_definer = models.ForeignKey(
         _SHEET_FK,
         on_delete=models.SET_NULL,
@@ -755,6 +757,7 @@ class KinSlotPool(SharedMemoryModel):
         related_name="kin_slot_pools",
         help_text="The parent-set minted children link to.",
     )
+    cached_parents = SharedRows("parents")
     count_remaining = models.PositiveIntegerField(
         help_text="Slots left in this pool; claiming decrements.",
     )
@@ -764,6 +767,7 @@ class KinSlotPool(SharedMemoryModel):
         related_name="+",
         help_text="Constraint on minted claimants. Empty = unconstrained.",
     )
+    cached_allowed_genders = SharedRows("allowed_genders")
     age_min = models.PositiveIntegerField(null=True, blank=True)
     age_max = models.PositiveIntegerField(null=True, blank=True)
 

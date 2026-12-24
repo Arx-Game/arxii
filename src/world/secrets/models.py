@@ -16,6 +16,7 @@ from django.core.exceptions import ValidationError
 from django.db import models
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
+from evennia_extensions.shared_rows import SharedRows
 from world.secrets.constants import SecretLevel, SecretProvenance
 
 if TYPE_CHECKING:
@@ -214,6 +215,7 @@ class Secret(SharedMemoryModel):
         related_name="secrets",
         help_text="Moral framings that drive the diffuse per-society reputation hit on reveal.",
     )
+    cached_archetypes = SharedRows("archetypes")
     # One-shot tracking: societies this secret has already been exposed to, so re-exposure never
     # double-fires the reputation hit (mirrors LegendEntry.societies_aware).
     societies_exposed = models.ManyToManyField(

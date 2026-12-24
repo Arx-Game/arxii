@@ -30,6 +30,7 @@ from evennia_extensions.cached_property import (
     PrunedCachedProperty,
 )
 from evennia_extensions.mixins import RelatedCacheClearingMixin
+from evennia_extensions.shared_rows import SharedRows
 from world.achievements.models import DiscoverableContent
 from world.checks.constants import ModifierSize
 from world.checks.models import OutcomeTierAward
@@ -57,7 +58,6 @@ from world.mechanics.derived_amount_models import DerivedAmountMixin
 
 if TYPE_CHECKING:
     from world.conditions.handlers import ConditionTemplateReactiveHandler
-    from world.mechanics.models import Property
     from world.scenes.models import Persona
 
 # FK string constants reused across many fields / NaturalKeyConfig dependency
@@ -565,6 +565,8 @@ class ConditionTemplate(NaturalKeyMixin, CreditedContent, DiscoverableContent, S
             "E.g., Werewolf Battleform grants 'clawed', 'bestial', 'large'."
         ),
     )
+    # The one property reader asks this for every holder carrying the condition (#5350).
+    cached_properties = SharedRows("properties")
 
     # === Reactive Triggers ===
     reactive_triggers = models.ManyToManyField(
@@ -577,6 +579,7 @@ class ConditionTemplate(NaturalKeyMixin, CreditedContent, DiscoverableContent, S
             "Trigger.source_condition CASCADE on ConditionInstance deletion."
         ),
     )
+    cached_reactive_triggers = SharedRows("reactive_triggers")
 
     # === Aftermath / Decay (Scope 6 §4.1) ===
     parent_condition = models.ForeignKey(
@@ -871,17 +874,6 @@ class ConditionTemplate(NaturalKeyMixin, CreditedContent, DiscoverableContent, S
         return 1 if self.stack_behavior == StackBehavior.DURATION else stacks
 
     @PrunedCachedProperty
-    def cached_properties(self) -> list[Property]:
-        """The properties this condition lists, loaded once (#5350).
-
-        The one property reader asks it for every holder carrying the condition. Every writer
-        of ``properties`` drops it through ``forget_listed_properties``
-        (``world.mechanics.property_reader``): the admin's ``save_related`` and the staff
-        builders. A deleted property drops out on read.
-        """
-        return list(self.properties.all())
-
-    @PrunedCachedProperty
     def cached_stages(self) -> list[ConditionStage]:
         """This condition's stages (ADR-0298).
 
@@ -1063,6 +1055,8 @@ class ConditionStage(
         blank=True,
         related_name="condition_stages_carrying",
     )
+    # The one property reader asks this for every holder in the stage (#5350).
+    cached_properties = SharedRows("properties")
     on_entry_conditions = models.ManyToManyField(
         _CONDITION_TEMPLATE_FK,
         through="arxii.ConditionStageOnEntry",
@@ -1126,17 +1120,6 @@ class ConditionStage(
 
     # Clears the condition's cached_stages on save and delete (ADR-0298).
     related_cache_fields: ClassVar[list[str]] = ["condition"]
-
-    @PrunedCachedProperty
-    def cached_properties(self) -> list[Property]:
-        """The properties this stage lists, loaded once (#5350).
-
-        The one property reader asks it for every holder carrying the stage as its current
-        one. Every writer of ``properties`` drops it through ``forget_listed_properties``
-        (``world.mechanics.property_reader``): the admin's ``save_related`` and the staff
-        builders. A deleted property drops out on read.
-        """
-        return list(self.properties.all())
 
     @PrunedCachedProperty
     def cached_on_entry_rows(self) -> list[ConditionStageOnEntry]:

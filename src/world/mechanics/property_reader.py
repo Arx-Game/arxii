@@ -24,9 +24,9 @@ and the properties each condition template and stage lists (``cached_properties`
 holder or a template read cold has its list filled in one query for all the cold rows at once.
 
 Writers drop the lists. A stored row's own writers do it (``ObjectProperty`` is a
-``PopsParentRowsMixin``). A tag or a listed property is a plain many-to-many, so each writer
-of one calls ``forget_listed_properties`` after it writes: the admin pages' ``save_related``
-and the staff builders.
+``PopsParentRowsMixin``), and an edit of a template's or a stage's properties does too
+(``SharedRows``, #5789). A persona's tags are a plain many-to-many, so each writer of one calls
+``forget_listed_properties`` after it writes.
 """
 
 from collections.abc import Sequence
@@ -85,9 +85,10 @@ def read_properties(
 def forget_listed_properties(*owners: Any) -> None:
     """Drop the cached list of properties each owner lists, after a write to its ``properties``.
 
-    Every writer of a condition template's, a condition stage's or a persona's ``properties``
-    calls it with the rows it wrote, since a many-to-many write calls no ``save()`` of the
-    owner. A write inside a transaction drops the list again on commit.
+    Every writer of a persona's ``properties`` calls it with the rows it wrote, since a
+    many-to-many write calls no ``save()`` of the owner. A condition template's and a stage's
+    list is a ``SharedRows``, which an edit drops by itself. A write inside a transaction drops
+    the list again on commit.
     """
     for owner in owners:
         pop_cached_rows(type(owner), owner.pk, LISTED)

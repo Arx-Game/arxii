@@ -12,6 +12,7 @@ from enum import StrEnum
 
 from django.db.models import Prefetch
 
+from evennia_extensions.shared_rows import shared_rows
 from world.conditions.constants import BreakFreeMode
 from world.conditions.models import (
     ConditionCapabilityEffect,
@@ -119,10 +120,11 @@ def condition_template_prefetches(*, prefix: str = "") -> list[Prefetch]:
     ``prefix`` is the path from the queryset model to the template. For
     example, ``condition__`` is used by a technique payload queryset. The
     normal Django prefetch cache is used deliberately; condition-owned rows
-    must not be copied into identity-mapped ``to_attr`` attributes.
+    must not be copied into identity-mapped ``to_attr`` attributes. Properties and
+    reactive triggers are shared between templates, so they are kept lists (``SharedRows``).
     """
     stage_queryset = ConditionStage.objects.prefetch_related(
-        Prefetch("properties"),  # noqa: PREFETCH_STRING - set() drops it, deleting a target does not
+        shared_rows("cached_properties"),
         Prefetch(
             "on_entry_assocs",
             queryset=ConditionStageOnEntry.objects.select_related("condition").order_by("pk"),
@@ -159,8 +161,8 @@ def condition_template_prefetches(*, prefix: str = "") -> list[Prefetch]:
             queryset=ConditionResonanceEffect.objects.all(),
         ),
         Prefetch(f"{prefix}stages", queryset=stage_queryset),
-        Prefetch(f"{prefix}properties"),
-        Prefetch(f"{prefix}reactive_triggers"),
+        shared_rows(f"{prefix}cached_properties"),
+        shared_rows(f"{prefix}cached_reactive_triggers"),
         Prefetch(f"{prefix}damage_interactions"),
         Prefetch(f"{prefix}interactions_as_primary"),
         Prefetch(f"{prefix}interactions_as_secondary"),
@@ -170,9 +172,9 @@ def condition_template_prefetches(*, prefix: str = "") -> list[Prefetch]:
 
 
 def _related_values(template: ConditionTemplate, relation_name: str) -> list[object]:
-    """Read a relation through Django's normal, invalidatable prefetch cache."""
+    """Read a relation through Django's normal, invalidatable prefetch cache, or a kept list."""
     relation = getattr(template, relation_name)
-    return list(relation.all())
+    return relation if isinstance(relation, list) else list(relation.all())
 
 
 def _stage_values(template: ConditionTemplate) -> list[ConditionStage]:
@@ -198,8 +200,8 @@ def inspect_condition_template(template: ConditionTemplate) -> ConditionMechanic
         ("conditiondamagedealtmodifier_set", "damage_dealt_modifier"),
         ("conditiondamageovertime_set", "damage_over_time"),
         ("conditionresonanceeffect_set", "resonance_effect"),
-        ("properties", "property"),
-        ("reactive_triggers", "reactive_trigger"),
+        ("cached_properties", "property"),
+        ("cached_reactive_triggers", "reactive_trigger"),
         ("damage_interactions", "damage_interaction"),
         ("interactions_as_primary", "condition_interaction"),
         ("interactions_as_secondary", "condition_interaction"),

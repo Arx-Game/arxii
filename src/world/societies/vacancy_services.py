@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 from django.db.models import Q, QuerySet
 
+from evennia_extensions.shared_rows import shared_rows
 from world.societies.houses.services import HousesServiceError
 from world.societies.models import Vacancy
 
@@ -50,15 +51,11 @@ def reachable_vacancies(draft: CharacterDraft, *, require_open: bool = True) -> 
     return (
         queryset.select_related("organization__family", "rank", "kin_pool", "kin_node")
         .prefetch_related(
-            # Plain-string prefetches on this fresh per-request queryset, same
-            # convention as ``roster.services.kinship.open_slots_for`` - the
-            # nested ``KinSlotPoolSerializer``/``KinSlotSerializer`` read these
-            # M2Ms, so a kin-basis row would otherwise cost one extra query
-            # each for ``allowed_genders`` (and ``parents``, on a pool). A set() on
-            # its own row drops each list; deleting a target does not.
-            "kin_pool__allowed_genders",  # noqa: PREFETCH_STRING
-            "kin_pool__parents",  # noqa: PREFETCH_STRING
-            "kin_node__allowed_genders",  # noqa: PREFETCH_STRING
+            # The nested ``KinSlotPoolSerializer``/``KinSlotSerializer`` read these, so a
+            # kin-basis row would otherwise cost one extra query for each list.
+            shared_rows("kin_pool__cached_allowed_genders"),
+            shared_rows("kin_pool__cached_parents"),
+            shared_rows("kin_node__cached_allowed_genders"),
         )
         .distinct()
         .order_by("organization__name", "sort_order", "name")

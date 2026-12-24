@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 from django.db.models import Prefetch
 
+from evennia_extensions.shared_rows import shared_rows
 from world.combat.constants import EncounterType, OpponentStatus, ParticipantStatus
 from world.combat.models import (
     CombatEncounter,
@@ -288,10 +289,7 @@ def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
         )
         .select_related("opponent", "threat_entry")
         .prefetch_related(
-            Prefetch(
-                "threat_entry__conditions_applied",
-                to_attr="cached_conditions",
-            ),
+            shared_rows("threat_entry__cached_conditions_applied"),
         )
     ):
         npc_actions[npc_action.opponent_id].append(npc_action)

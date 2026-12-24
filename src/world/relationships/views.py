@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from django.db.models import Prefetch
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
@@ -15,7 +14,6 @@ from rest_framework.response import Response
 from rest_framework.viewsets import GenericViewSet, ReadOnlyModelViewSet
 
 from web.api.mixins import ActingPersonaMixin
-from world.mechanics.models import ModifierTarget
 from world.relationships.constants import TieAudience
 from world.relationships.faces import face_is_known
 from world.relationships.filters import RelationshipCapstoneFilter
@@ -107,13 +105,7 @@ def _ap_pools_for(sheet_ids: set[int]) -> dict[int, dict[str, int]]:
 class RelationshipConditionViewSet(ReadOnlyModelViewSet):
     """List and retrieve relationship conditions."""
 
-    queryset = RelationshipCondition.objects.prefetch_related(
-        Prefetch(
-            "gates_modifiers",
-            queryset=ModifierTarget.objects.all(),
-            to_attr="cached_gates_modifiers",
-        ),
-    )
+    queryset = RelationshipCondition.objects.all()
     serializer_class = RelationshipConditionSerializer
     permission_classes = [IsAuthenticated]
     pagination_class = None

@@ -43,7 +43,8 @@ from django.db.models import SET_NULL, Model
 from django.db.models.deletion import Collector
 from evennia.utils.idmapper.models import SharedMemoryModel
 
-from evennia_extensions.cached_property import PopsParentRowsMixin
+from evennia_extensions.cached_property import PopsParentRowsMixin, pop_cached_rows
+from evennia_extensions.shared_rows import owners_listing
 
 
 def _null_links(objs: list[Any], attname: str, deleted: set[Any]) -> None:
@@ -122,9 +123,13 @@ class IdentityMapCollector(Collector):
             for obj in objs
             if isinstance(obj, PopsParentRowsMixin)
         ]
+        # A many-to-many list holds rows its owner does not own (``SharedRows``, #5789).
+        shared = owners_listing(self.data)
         result = super().delete()
         for model, pks in deleted.items():
             clear_set_null_referrers(model, pks, using=self.using)
         for obj, ids in listed:
             obj._pop_parent_rows(ids)  # noqa: SLF001 - the mixin's own pair
+        for owner, pk, name in shared:
+            pop_cached_rows(owner, pk, name)
         return result

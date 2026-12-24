@@ -22,6 +22,7 @@ from evennia.objects.models import ObjectDB
 from rest_framework import serializers
 from rest_framework.request import Request
 
+from evennia_extensions.shared_rows import shared_rows
 from world.character_sheets.models import (
     CharacterSheet,
     Gender,
@@ -1056,7 +1057,7 @@ _MAGIC_PREFETCH_RELATED: tuple[str | Prefetch, ...] = (
     Prefetch(
         "character_gifts",
         queryset=CharacterGift.objects.select_related("gift").prefetch_related(
-            Prefetch("gift__resonances", to_attr="cached_resonances")
+            shared_rows("gift__cached_resonances")
         ),
         to_attr="cached_character_gifts",
     ),

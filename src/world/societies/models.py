@@ -30,6 +30,7 @@ from core.managers import ArxSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
+from evennia_extensions.shared_rows import SharedRows
 from world.checks.constants import EffectType
 from world.checks.models import OutcomeTierAward
 from world.contributors.models import CreditedContent
@@ -2457,6 +2458,7 @@ class LegendEntry(AbstractLegendRecord):
             "reputation deltas when new societies become aware."
         ),
     )
+    cached_archetypes = SharedRows("archetypes")
 
     class Meta:
         verbose_name = "Legend Entry"

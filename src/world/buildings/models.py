@@ -32,6 +32,7 @@ from django.utils import timezone
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
+from evennia_extensions.shared_rows import SharedRows
 from world.buildings import room_constants
 from world.buildings.constants import ConditionTier
 from world.contributors.models import CreditedContent
@@ -1228,6 +1229,7 @@ class ProjectTemplate(SharedMemoryModel):
             "this template can be commissioned. Empty = no prereqs."
         ),
     )
+    cached_tier_prerequisites = SharedRows("tier_prerequisites")
     base_cost = models.PositiveIntegerField(
         default=0,
         help_text="Gold cost to commission this project (Phase E will wire deduction).",

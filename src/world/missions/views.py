@@ -46,6 +46,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer
 
+from evennia_extensions.shared_rows import shared_rows
 from web.api.mixins import ActingPersonaMixin
 from world.combat.models import EncounterOutcomeMapping
 from world.missions.filters import (
@@ -219,16 +220,10 @@ class MissionTemplateViewSet(ScenarioScopedQuerysetMixin, viewsets.ModelViewSet)
     only mutates MissionTemplate's own fields.
     """
 
-    # `prefetch_related("categories")` is intentionally a bare string here
-    # rather than `Prefetch(..., to_attr=...)`: DRF's default M2M serialization
-    # reads `.categories.all()`, which uses the prefetched cache for bare-string
-    # prefetches. Switching to `to_attr` would require a custom serializer field
-    # to read from the alias, which is more code than the perf win warrants for
-    # a simple PK-list M2M.
     queryset = (
         MissionTemplate.objects.all()
         .select_related("story_scenario", "story_scenario__story")
-        .prefetch_related("categories")  # noqa: PREFETCH_STRING - set() drops it, deleting a target does not
+        .prefetch_related(shared_rows("cached_categories"))
         .order_by("pk")
     )
     permission_classes = [IsAuthenticated, IsStaffOrScenarioOwner]
@@ -653,9 +648,7 @@ class MissionGiverViewSet(viewsets.ModelViewSet):
     """
 
     queryset = (
-        MissionGiver.objects.all()
-        .prefetch_related("templates")  # noqa: PREFETCH_STRING - set() drops it, deleting a target does not
-        .order_by("pk")
+        MissionGiver.objects.all().prefetch_related(shared_rows("cached_templates")).order_by("pk")
     )
     serializer_class = MissionGiverSerializer
     permission_classes = [IsAuthenticated, IsAdminUser]
@@ -1197,13 +1190,9 @@ class MissionBoardViewSet(ActingPersonaMixin, viewsets.ViewSet):
 
         if object_pk is None:
             return None
-        return (
-            MissionGiver.objects.filter(
-                target_id=object_pk, giver_kind=GiverKind.BOARD, is_active=True
-            )
-            .prefetch_related("templates")  # noqa: PREFETCH_STRING - read by .filter(), which asks
-            .first()
-        )
+        return MissionGiver.objects.filter(
+            target_id=object_pk, giver_kind=GiverKind.BOARD, is_active=True
+        ).first()
 
     @extend_schema(
         responses={

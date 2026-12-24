@@ -316,6 +316,6 @@ def keepsake_state(sheet: CharacterSheet, item: ItemInstance) -> KeepsakeState:
         counts_now=counts_now,
         status=status,
         subjects=subject_choices(sheet),
-        trophy_of=[deed.title for deed in item.cached_trophy_deeds],
+        trophy_of=[deed.title for deed in item.trophy_deeds],
         carried_days=(timezone.now() - item.held_since).days,
     )

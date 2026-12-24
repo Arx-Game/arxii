@@ -42,6 +42,7 @@ from actions.definitions.thread_perks import (
     ShowThreadPerkAction,
 )
 from actions.errors import InputRefused
+from evennia_extensions.shared_rows import shared_rows
 from web.api.mixins import ActingPersonaMixin, acting_sheet
 from web.api.permissions import PlaysCatalogSheet, named_sheet, query_character_sheet_id
 from world.character_sheets.models import CharacterSheet
@@ -428,9 +429,8 @@ class RestrictionViewSet(viewsets.ReadOnlyModelViewSet):
     model table.
     """
 
-    # Use Prefetch with to_attr for SharedMemoryModel to avoid cache pollution
     queryset = Restriction.objects.filter(kind=RestrictionKind.DESIGN).prefetch_related(
-        Prefetch("allowed_effect_types", to_attr="cached_allowed_effect_types")
+        shared_rows("cached_allowed_effect_types")
     )
     serializer_class = RestrictionSerializer
     permission_classes = [IsAuthenticated]
@@ -511,13 +511,7 @@ class GiftViewSet(viewsets.ModelViewSet):
         a gift holds) to any authenticated user. Staff see the full catalog.
         """
         queryset = Gift.objects.prefetch_related(
-            Prefetch(
-                "resonances",
-                queryset=Resonance.objects.select_related(
-                    "affinity", "modifier_target__codex_entry"
-                ),
-                to_attr="cached_resonances",
-            ),
+            shared_rows("cached_resonances"),
         ).order_by("name")
         technique_qs = Technique.objects.select_related("effect_type")
         count_filter = Q()
@@ -605,11 +599,7 @@ class TechniqueViewSet(viewsets.ModelViewSet):
         queryset = (
             Technique.objects.select_related("gift", "effect_type")
             .prefetch_related(
-                Prefetch(
-                    "restrictions",
-                    queryset=Restriction.objects.all(),
-                    to_attr="cached_restrictions",
-                ),
+                shared_rows("cached_restrictions"),
             )
             .order_by("name")
         )
@@ -943,13 +933,7 @@ class CharacterGiftViewSet(viewsets.ModelViewSet):
         if not user.is_staff:
             technique_qs = technique_qs.filter(is_ultimate=False)
         queryset = CharacterGift.objects.select_related("gift").prefetch_related(
-            Prefetch(
-                "gift__resonances",
-                queryset=Resonance.objects.select_related(
-                    "affinity", "modifier_target__codex_entry"
-                ),
-                to_attr="cached_resonances",
-            ),
+            shared_rows("gift__cached_resonances"),
             Prefetch(
                 "gift__techniques",
                 queryset=technique_qs,
