@@ -66,6 +66,7 @@ import { sceneFeedAllKey, sceneFeedSceneKey } from '@/scenes/sceneFeedCache';
 import { channelKeys } from '@/channels/queries';
 import { refreshKindledResonances, refreshReflectableDeeds } from '@/magic/queries';
 import { refreshPlaceState } from '@/conditions/queries';
+import { refreshMissionRuns } from '@/missions/queries';
 
 import { useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -648,6 +649,10 @@ function dispatchLegacyText(
     if (kwargs?.earned_resonance === true) {
       refreshReflectableDeeds(queryClient);
       refreshKindledResonances(queryClient);
+    }
+    // A mission moved on by something other than this tab's own pick (#5746).
+    if (kwargs?.missions_changed === true) {
+      refreshMissionRuns(queryClient);
     }
     dispatch(addFeedNote({ character, note: legacyFeedNote(message, kwargs) }));
   } else {

@@ -22,7 +22,7 @@ import { CallOnFavor } from '@/worship/components/CallOnFavor';
 import type { InvocationChoice } from '@/worship/types';
 
 import { ApiValidationError, flattenErrorMessage } from '../api';
-import { useCastGroupVote, useGroupBeat, useSubmitGroupPick } from '../queries';
+import { useCastGroupVote, useEndedMissions, useGroupBeat, useSubmitGroupPick } from '../queries';
 import type { GroupBeatView, ResolvedBeat } from '../types';
 import { BeatTrack } from './BeatTrack';
 import { InvitePicker } from './InvitePicker';
@@ -50,11 +50,16 @@ export function GroupBeatCard({
 }: GroupBeatCardProps) {
   const { data: result, isLoading } = useGroupBeat(instanceId, roomKey);
   const [resolved, setResolved] = useState<ResolvedBeat | null>(null);
+  const { dismiss } = useEndedMissions();
 
   // If the server resolved the beat (or we captured a resolution), show it.
   const resolvedBeat = resolved ?? result?.resolved ?? null;
   if (resolvedBeat) {
-    return <ResolvedView resolved={resolvedBeat} onContinue={() => setResolved(null)} />;
+    const onContinue = () => {
+      dismiss(instanceId);
+      setResolved(null);
+    };
+    return <ResolvedView resolved={resolvedBeat} onContinue={onContinue} />;
   }
 
   if (isLoading) {

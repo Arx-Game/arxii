@@ -3843,6 +3843,13 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
   otherwise calls `world.missions.services.run.staff_assign_mission()` verbatim (no new
   missions-app surface). Deliberately NOT best-effort — a misconfigured template raises and rolls
   back the whole finalization transaction (a content-authoring bug, not contention).
+- **First steps missions (placeholders, #5747, ADR-5747):** migration 0227 adds two missions
+  whose every text is `[PLACEHOLDER]`. The first is the `prelude_mission` of each Beginning that
+  had none: home, using the room, the Academy. The second, learning an anima ritual, is offered
+  by the ritual teacher to a character who finished the first. It also adds a home room and an
+  Academy room with exits to the starting room, and places the teacher. The home is one room
+  everybody shares, with no tenants, until housing is designed. The Required content line
+  `first-steps-placeholders` lists every row that still holds the mark.
 - **Colors with a shade, a pattern or an Uncanny color (#5611, ADR-5611):** `DraftColoring`
   (one row per draft and color feature: the pick's exact shade, a pattern and the second
   color), written through `DraftColoringViewSet` (`/api/character-creation/draft-colorings/`)
@@ -6536,6 +6543,14 @@ state is node position + snapshots + already-applied consequences, never a scrat
   non-staff GM's `required_mission` write is rejected (`{"required_mission": "..."}`, 400)
   unless the template is in that same scope - see `docs/systems/stakes.md`'s API table for the
   sibling GM readiness endpoint this task also added.
+- **What a resolution tells the player (#5746):** the STORY line is the fired candidate's
+  `outcome_text`, else the taken route's (with no roll, the option's null-tier route), else a
+  generated placeholder. A resolution the player's tab did not ask for (external act, fight,
+  group decision) tags that frame `missions_changed`, and the web client re-reads journal,
+  beats and opportunities (`refreshMissionRuns`, `frontend/src/missions/queries.ts`); the
+  journal query also re-reads each time it mounts.
+  A terminal result is kept client-side (`useEndedMissions`) so the Stories tray still shows it
+  after the mission leaves the active list, until the player presses Continue.
 - **Presence pause (#1899, #5373):** `world.missions.services.play.settle_mission_pause(sheet,
   leaving_session=)` is the one rule for a pause that follows who is present. A run is
   `is_paused` while any participant is away and resumes once every participant is here. A

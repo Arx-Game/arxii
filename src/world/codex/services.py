@@ -60,7 +60,8 @@ def grant_codex_entry(
     On ``newly_known``, fires ``achievements.discovery.announce_access_change`` (the same
     discovery/achievement ceremony a learned Technique gets — gated on a live, non-staff
     tenure and excluded for CG-catalog content, see ``announce_access_change``) and
-    increments the ``codex.entries_learned`` stat (#2899).
+    increments the ``codex.entries_learned`` stat (#2899). A character nobody plays yet, such
+    as one still being made, gets the entry and the stat with no message (#5746).
 
     **Not for "the character can now start researching this."** Two callers
     deliberately create UNCOVERED rows and must keep doing so: the
@@ -82,12 +83,15 @@ def grant_codex_entry(
         from world.achievements.discovery import announce_access_change  # noqa: PLC0415
         from world.achievements.models import StatDefinition  # noqa: PLC0415
 
-        announce_access_change(
-            roster_entry.character_sheet,
-            gained=[entry],
-            lost=[],
-            source=AccessChangeSource.CODEX_LEARNING,
-        )
+        # Creation grants a couple of dozen entries before anybody plays the character. Nobody
+        # is there to tell, and they would all print at the first entry into the world (#5746).
+        if roster_entry.current_tenure is not None:
+            announce_access_change(
+                roster_entry.character_sheet,
+                gained=[entry],
+                lost=[],
+                source=AccessChangeSource.CODEX_LEARNING,
+            )
         stat_def, _ = StatDefinition.objects.get_or_create(
             key="codex.entries_learned",
             defaults={

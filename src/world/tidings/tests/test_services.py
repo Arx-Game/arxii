@@ -3,6 +3,7 @@
 from django.test import TestCase, tag
 from django.utils import timezone
 
+from actions.definitions.tidings import _format
 from evennia_extensions.factories import RoomProfileFactory
 from world.areas.constants import AreaLevel
 from world.areas.factories import AreaFactory
@@ -10,6 +11,9 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.justice.constants import CaseStatus, SentenceKind, Verdict
 from world.justice.models import JusticeCase
 from world.justice.tests.test_services import JusticeFixtureMixin
+from world.predators.constants import MenaceStage
+from world.predators.factories import PredatorBandFactory
+from world.predators.models import MenaceEvent
 from world.secrets.factories import SecretFactory
 from world.societies.factories import (
     LegendEntryFactory,
@@ -19,8 +23,11 @@ from world.societies.factories import (
     SocietyFactory,
     SocietyReputationFactory,
 )
+from world.societies.houses.constants import StatureShiftCause
+from world.societies.houses.models import StatureShift
 from world.tidings.constants import FeedItemKind
 from world.tidings.services import (
+    PublicFeedItem,
     hub_feed_for_room,
     public_feed_for,
     public_feed_for_societies,
@@ -188,7 +195,7 @@ class VerdictFeedTests(JusticeFixtureMixin, TestCase):
         verdicts = [item for item in items if item.kind == FeedItemKind.VERDICT]
         self.assertEqual(len(verdicts), 1)
         self.assertEqual(verdicts[0].subject, self.persona.name)
-        self.assertEqual(verdicts[0].category, "justice")
+        self.assertIsNone(verdicts[0].category)
 
     def test_humiliation_headline_never_narrates_the_humiliation(self) -> None:
         """Neutral procedural wording only — never what the humiliation was."""
@@ -228,3 +235,35 @@ class VerdictFeedTests(JusticeFixtureMixin, TestCase):
         serialized = PublicFeedItemSerializer(item).data
 
         self.assertEqual(serialized["kind"], FeedItemKind.VERDICT)
+
+
+@tag("regression")
+class NoCodeWordsInTheFeedTests(TestCase):
+    """Regression for #5746. The label of a public event is a word, not a stored value."""
+
+    def test_a_repriced_house_and_a_growing_menace_are_labelled_in_words(self) -> None:
+        house = OrganizationFactory(name="Katta")
+        StatureShift.objects.create(organization=house, cause=StatureShiftCause.BAND_CHANGE)
+        band = PredatorBandFactory()
+        MenaceEvent.objects.create(band=band, stage=MenaceStage.RUMORS, headline="Lights")
+        society = SocietyFactory()
+
+        lines = [_format(item) for item in public_feed_for_societies([society.pk])]
+
+        repriced = next(line for line in lines if "Katta" in line)
+        menace = next(line for line in lines if "Lights" in line)
+        self.assertIn(f"[|r{StatureShiftCause.BAND_CHANGE.label}|n] Katta", repriced)
+        self.assertIn(f"[|r{MenaceStage.RUMORS.label}|n]", menace)
+
+    def test_a_kind_with_no_label_of_its_own_reads_as_its_kind(self) -> None:
+        line = _format(
+            PublicFeedItem(
+                kind=FeedItemKind.VERDICT,
+                headline="sentenced",
+                subject="Ysmay",
+                occurred_at=timezone.now(),
+                category=None,
+            )
+        )
+
+        self.assertIn("[|rVERDICT|n] Ysmay", line)

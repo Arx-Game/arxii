@@ -37,7 +37,7 @@ def _format(item: PublicFeedItem) -> str:
     elif item.kind == FeedItemKind.DEED:
         tag = "|gDEED|n"
     else:
-        tag = "|rSCANDAL|n"
+        tag = f"|r{FeedItemKind(item.kind).label.upper()}|n"
     return f"  [{tag}] {item.subject}: {item.headline}"
 
 
