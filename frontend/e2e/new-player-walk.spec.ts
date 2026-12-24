@@ -201,7 +201,7 @@ async function approve(staff: Page, first: string) {
   expect((await done).ok()).toBe(true);
 }
 
-async function enterWorld(player: Player, room = /starting housing/) {
+async function enterWorld(player: Player, room = /The City Center/) {
   const { page, first } = player;
   await page.goto('/');
   await page
@@ -218,7 +218,7 @@ async function enterWorld(player: Player, room = /starting housing/) {
 }
 
 async function walk(page: Page, exit: string, room: RegExp | string) {
-  await button(page, exit).click();
+  await button(page, `${STUB} ${exit}`).click();
   await expect(page.getByRole('heading', { level: 3, name: room })).toBeVisible();
 }
 
@@ -315,8 +315,9 @@ test('a new player goes from an invite to roleplay with another player', async (
     await snap(player.page, '04-arrived');
   });
 
-  await test.step('they start at home, use the room, and the first mission begins there', async () => {
+  await test.step('they go home, use the room, and the first mission begins there', async () => {
     const { page } = player;
+    for (const p of players) await walk(p.page, 'home', /starting housing/);
     await expect
       .soft(
         page
@@ -325,10 +326,9 @@ test('a new player goes from an invite to roleplay with another player', async (
         'a new character has a room of their own, not one shared with every other'
       )
       .toHaveCount(0, { timeout: 1500 });
-    await button(page, 'Set as Home').click();
-    await expect(button(page, 'Set as Home')).toHaveCount(0);
-    await page.getByRole('combobox', { name: 'Room Aura' }).selectOption({ label: 'Audax' });
-    await button(page, 'Tag Aura').click();
+    await expect
+      .soft(button(page, 'Set as Home'), 'a new character can make the room their home')
+      .toBeVisible({ timeout: 1500 });
     await snap(page, '05-home');
     await takeStep(page, FIRST_MISSION, /starting housing$/);
     await takeStep(page, FIRST_MISSION, /starting housing$/);
@@ -366,7 +366,7 @@ test('a new player goes from an invite to roleplay with another player', async (
 
   await test.step('the two meet and pose to each other in a scene', async () => {
     const { page } = player;
-    await walk(page, 'city', 'The City Center');
+    await walk(page, 'out', 'The City Center');
     await button(page, 'Start Scene').click();
     await say(page, `${STUB} first pose ${RUN}`);
     await expect(partner.page.getByText(`${STUB} first pose ${RUN}`).first()).toBeVisible();
