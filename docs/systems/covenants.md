@@ -516,6 +516,8 @@ ADR-0213 for the rationale.
   (existing behavior), then — independently — a vacant SECONDARY slot from
   MINOR-standing memberships. Manual engagement sticks per lane; a fill no-ops
   when that lane already has an engaged row for the Durance type.
+  A minor vow that the secondary rules refuse (the same role as the engaged primary, or a
+  deeper thread) stays dark without an error (#5794).
 - **Co-presence counts a minor guest** — a lone core member with an engaged
   minor guest is no longer "dark" for co-presence purposes; a Minor Member
   credits legend fully while engaged (no code needed — legend credit is already

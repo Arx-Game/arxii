@@ -247,6 +247,32 @@ class LeadingTheLanternOath(JourneyCase):
         self.assertFalse(self.vow("Wren").engaged)
 
     @tag("regression")
+    def test_a_guest_who_holds_the_same_role_twice_still_speaks(self) -> None:
+        """Regression for #5794. The second vow stays dark, and the line reaches the room."""
+        hobb = self.who("Hobb")
+        role = self.vow("Hobb").covenant_role
+        guesting = CovenantFactory(name="The Second Oath", covenant_type=CovenantType.DURANCE)
+        rank = CovenantRankFactory(covenant=guesting, tier=1)
+        for name, standing in (
+            ("Hobb", MembershipStanding.MINOR),
+            ("Corvin", MembershipStanding.CORE),
+        ):
+            CharacterCovenantRoleFactory(
+                character_sheet=self.who(name).sheet_data,
+                covenant=guesting,
+                covenant_role=role,
+                rank=rank,
+                standing=standing,
+            )
+
+        told = self.telnet(hobb, "say Good evening.")
+
+        self.assertIn('You say "Good evening."', told)
+        self.assertTrue(self.vow("Hobb").engaged)
+        guest = guesting.memberships.get(character_sheet=hobb.sheet_data)
+        self.assertEqual((guest.engaged, guest.is_secondary), (False, False))
+
+    @tag("regression")
     def test_a_second_champion_is_told_that_the_seat_is_taken(self) -> None:
         """Regression for #5794. The one other refusal that Engage meets is in words too."""
         banner = CovenantFactory(

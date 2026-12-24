@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from contextlib import suppress
 from functools import partial
 import logging
 from typing import TYPE_CHECKING
@@ -20,6 +21,7 @@ from world.covenants.exceptions import (
     ChampionEngagedError,
     CommandSeatTakenError,
     CourtPactExistsError,
+    CovenantError,
     CovenantLevelTooLowError,
     CovenantNameConflictError,
     CovenantNameTooLongError,
@@ -1685,7 +1687,10 @@ def _auto_engage_durance(
             can_engage_membership=partial(can_engage_membership, as_secondary=True),
         )
         if chosen is not None:
-            set_engaged_membership(membership=chosen, as_secondary=True)
+            # Nobody asked for this vow, so a refusal (the same role as the engaged primary, or
+            # a deeper thread) leaves it dark and never stops what the character was doing.
+            with suppress(CovenantError):
+                set_engaged_membership(membership=chosen, as_secondary=True)
 
 
 def _auto_engage_court(
