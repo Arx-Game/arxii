@@ -315,9 +315,9 @@ export function StrengthStep({
             onPick={chooseOutward}
           />
           {sidePending && sideLabel && (
-            <p className="strength-skipped" id={PENDING_SIDE_ID} role="status" tabIndex={-1}>
+            <output className="strength-skipped" id={PENDING_SIDE_ID} tabIndex={-1}>
               Pick a resonance for {text(sideLabel.key, sideLabel.fallback).toLowerCase()}.
-            </p>
+            </output>
           )}
         </>
       )}
