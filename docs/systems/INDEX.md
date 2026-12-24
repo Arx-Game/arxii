@@ -6558,7 +6558,8 @@ state is node position + snapshots + already-applied consequences, never a scrat
   `resolution.finish_run` gives every part of an ending a choice reaches: the linked beat with
   its stakes, reward lines, renown. `resolution._apply_route_consequence` applies a route's
   consequence with or without dice. `report_mission` pays every deed of the run once, under a
-  row lock.
+  row lock; a random turn that comes up again on a later visit is the same reward. A track that
+  ends the run gives no route's rewards.
 - **Presence pause (#1899, #5373):** `world.missions.services.play.settle_mission_pause(sheet,
   leaving_session=)` is the one rule for a pause that follows who is present. A run is
   `is_paused` while any participant is away and resumes once every participant is here. A

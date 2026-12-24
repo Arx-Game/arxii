@@ -152,7 +152,11 @@ def _resolved_lines(instance: MissionInstance, resolved: Any) -> list[str]:
     return lines
 
 
-def _group_result_lines(instance: MissionInstance, result: Any) -> list[str]:
+def _group_result_lines(
+    instance: MissionInstance,
+    result: Any,
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+) -> list[str]:
     from world.missions.services.multiplayer import PHASE_VOTE  # noqa: PLC0415
 
     if result.resolved is not None:
@@ -168,17 +172,25 @@ def _group_result_lines(instance: MissionInstance, result: Any) -> list[str]:
         lines.extend(_feeds_lines(opt))
     verb = "vote" if view.phase == PHASE_VOTE else "pick"  # noqa: STRING_LITERAL
     lines.append(f"Use 'mission {verb} {instance.pk} option=<n>'.")
-    lines.extend(_support_lines(instance, view))
+    lines.extend(_support_lines(instance, view, actor))
     return lines
 
 
-def _support_lines(instance: MissionInstance, view: GroupBeatView) -> list[str]:
+def _support_lines(
+    instance: MissionInstance,
+    view: GroupBeatView,
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+) -> list[str]:
     """Who has helped at this beat, and the ways to help open to the reader, by the number
-    ``mission support`` takes (#2046). A move they do not qualify for shows its rumor alone."""
+    ``mission support`` takes (#2046). A move they do not qualify for shows its rumor alone,
+    and whoever has helped is offered nothing more at this beat."""
     lines = [
         f"Help given by {support.character_name}: {support.label}"
         for support in view.declared_supports
     ]
+    helpers = [support.participant_id for support in view.declared_supports]
+    if instance.participants.filter(character_id=actor.pk, pk__in=helpers).exists():
+        return lines
     moves = list(enumerate(view.support_moves, 1))
     ways = [
         f"  {i}) {move.label} (rolls {move.check_type_name})"
@@ -304,7 +316,7 @@ class MissionBeatAction(MissionCommandAction):
             return concluded
         try:
             if is_group_beat(instance):
-                return _group_result_lines(instance, group_beat(instance, actor))
+                return _group_result_lines(instance, group_beat(instance, actor), actor)
             beat = beat_for(instance, actor)
         except BeatActionError as exc:
             raise CommandError(exc.user_message) from exc
@@ -543,7 +555,7 @@ class MissionPickAction(MissionCommandAction):
             )
         except BeatActionError as exc:
             raise CommandError(exc.user_message) from exc
-        return [f"You pick '{option.label}'.", *_group_result_lines(instance, result)]
+        return [f"You pick '{option.label}'.", *_group_result_lines(instance, result, actor)]
 
 
 @dataclass
@@ -564,7 +576,7 @@ class MissionVoteAction(MissionCommandAction):
             result = cast_group_vote(instance, actor, option_id=option.option_id)
         except BeatActionError as exc:
             raise CommandError(exc.user_message) from exc
-        return [f"You vote for '{option.label}'.", *_group_result_lines(instance, result)]
+        return [f"You vote for '{option.label}'.", *_group_result_lines(instance, result, actor)]
 
 
 @dataclass
@@ -596,7 +608,10 @@ class MissionSupportAction(MissionCommandAction):
             )
         except BeatActionError as exc:
             raise CommandError(exc.user_message) from exc
-        return [f"You declare support: {move.label}.", *_group_result_lines(instance, result)]
+        return [
+            f"You declare support: {move.label}.",
+            *_group_result_lines(instance, result, actor),
+        ]
 
 
 # ---------------------------------------------------------------------------
@@ -619,6 +634,7 @@ class MissionTakeAction(MissionCommandAction):
             BoardTakeError,
             postings_for_giver,
             take_from_board,
+            waits_for_board,
         )
 
         room = actor.location
@@ -633,6 +649,8 @@ class MissionTakeAction(MissionCommandAction):
         )
         if giver is None:
             return ["There is no notice board here."]
+        if waits_for_board(giver, actor):
+            return ["You took a posting from this board recently. Come back later."]
         postings = postings_for_giver(giver, actor)
         if not postings:
             return ["There are no postings you're eligible for on this board."]

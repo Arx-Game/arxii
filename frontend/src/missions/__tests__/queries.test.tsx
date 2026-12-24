@@ -18,6 +18,7 @@ import {
   missionKeys,
   useCreateMissionNode,
   useJournal,
+  useTakeBoardPosting,
   useDeleteMissionNode,
   useGraphCheck,
   useOutcomeTiers,
@@ -30,6 +31,7 @@ import {
 vi.mock('../api', () => ({
   listMissionTemplates: vi.fn(),
   listJournal: vi.fn(),
+  takeBoardPosting: vi.fn(),
   getMissionTemplate: vi.fn(),
   listMissionNodes: vi.fn(),
   listMissionOptions: vi.fn(),
@@ -67,6 +69,26 @@ function wrapper() {
     <QueryClientProvider client={qc}>{children}</QueryClientProvider>
   );
 }
+
+describe('useTakeBoardPosting', () => {
+  // Regression for #5780. The opportunities tab went on listing the board that now waits.
+  it('reads the opportunities again', async () => {
+    vi.mocked(api.takeBoardPosting).mockResolvedValue({ instance_id: 5, template_id: 2 });
+    const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 300_000 } } });
+    qc.setQueryData(missionKeys.opportunitiesFor(null), { here: [] });
+    const { result } = renderHook(() => useTakeBoardPosting(9), {
+      wrapper: ({ children }) => (
+        <Provider store={store}>
+          <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+        </Provider>
+      ),
+    });
+    await act(async () => {
+      await result.current.mutateAsync(2);
+    });
+    expect(qc.getQueryState(missionKeys.opportunitiesFor(null))?.isInvalidated).toBe(true);
+  });
+});
 
 describe('useJournal', () => {
   // Regression for #5746. The journal opened on a copy cached before the mission moved on.

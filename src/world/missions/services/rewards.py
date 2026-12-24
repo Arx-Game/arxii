@@ -414,25 +414,34 @@ def _route_line(  # noqa: PLR0913
 def link_mission_trophies(
     deed: MissionDeedRecord, *, extra_entries: Sequence[LegendEntry] = ()
 ) -> None:
-    """Link the items a deed's reward lines granted to the Legend deed it minted (#4530).
+    """Link the items a run's reward lines granted to the Legend deeds it minted (#4530).
 
     A mission that mints a deed and grants an item in the same run makes the item a trophy of
-    that deed, when the run ended at Success or better; a Partial Success or worse links
-    nothing. The deeds are the ones linked to the mission deed (``deed.legend_entries``, the
-    route's renown awards) and ``extra_entries`` (the cron's Legend-points deed, minted
-    later); a deed credited to someone other than the item's holder never links. Whichever
-    of the item grant and the deed comes second calls this, so the order does not matter.
+    that deed, when the mission deed that minted it was a Success or better; a Partial Success
+    or worse links nothing. The item may be won on another deed of the run, as on a random turn
+    halfway (#5780). The Legend deeds are the ones linked to the run's mission deeds
+    (``legend_entries``, the route's renown awards) and ``extra_entries`` (the cron's
+    Legend-points deed, minted later for ``deed``); a deed credited to someone other than the
+    item's holder never links. Whichever of the item grant and the deed comes second calls
+    this, so the order does not matter.
     """
-    outcome = deed.outcome
-    if outcome is None or outcome.success_level <= 0:
-        return
     from world.items.services.trophies import link_trophy  # noqa: PLC0415
 
-    entries = [*deed.legend_entries.select_related("persona"), *extra_entries]
+    def succeeded(minting: MissionDeedRecord) -> bool:
+        return minting.outcome is not None and minting.outcome.success_level > 0
+
+    entries = [
+        entry
+        for minting in deed.instance.deeds.filter(legend_entries__isnull=False).distinct()
+        if succeeded(minting)
+        for entry in minting.legend_entries.select_related("persona")
+    ]
+    if succeeded(deed):
+        entries.extend(extra_entries)
     if not entries:
         return
-    for line in deed.reward_lines.filter(
-        sink=DeedRewardSink.ITEM, granted_item__isnull=False
+    for line in MissionDeedRewardLine.objects.filter(
+        deed__instance=deed.instance, sink=DeedRewardSink.ITEM, granted_item__isnull=False
     ).select_related("granted_item"):
         link_trophy(line.granted_item, entries)
 

@@ -675,6 +675,8 @@ export function useTakeBoardPosting(boardObjectId: number) {
     mutationFn: (templateId: number) => takeBoardPosting(boardObjectId, templateId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: missionKeys.boardPostings(boardObjectId) }).catch(() => {});
+      // The opportunities tab lists the same board, which now makes the taker wait (#5780).
+      qc.invalidateQueries({ queryKey: missionKeys.opportunities() }).catch(() => {});
       qc.invalidateQueries({ queryKey: missionKeys.journal() }).catch(() => {});
     },
   });

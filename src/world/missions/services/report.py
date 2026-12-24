@@ -99,17 +99,27 @@ def _report_functionary(character: ObjectDB, role: NPCRole) -> Functionary | Non
 def _rewarded_deeds(instance: MissionInstance) -> list[MissionDeedRecord]:
     """Every deed of the run that carries reward lines, in the order they were done (#5780).
 
-    A random turn halfway pays on its own deed and the ending on another. A line has no paid
-    mark of its own: the run's status is the mark. ``report_mission`` pays the lines of a
-    RESOLVED run and makes it COMPLETE in one transaction, under a lock.
+    A random turn halfway pays on its own deed and the ending on another. A mission can come
+    back to a beat, and a random turn that comes up again there is the same reward: only its
+    first deed counts. A line has no paid mark of its own: the run's status is the mark.
+    ``report_mission`` pays the lines of a RESOLVED run and makes it COMPLETE in one
+    transaction, under a lock.
     """
-    return list(instance.deeds.filter(reward_lines__isnull=False).distinct().order_by("pk"))
+    deeds: list[MissionDeedRecord] = []
+    turns_seen: set[int] = set()
+    for deed in instance.deeds.filter(reward_lines__isnull=False).distinct().order_by("pk"):
+        if deed.route_candidate_id in turns_seen:
+            continue
+        if deed.route_candidate_id is not None:
+            turns_seen.add(deed.route_candidate_id)
+        deeds.append(deed)
+    return deeds
 
 
-def _base_money_for(instance: MissionInstance, reporter: ObjectDB) -> int:
-    """Total authored IMMEDIATE/MONEY the reporter is due on this run."""
+def _base_money_for(deeds: list[MissionDeedRecord], reporter: ObjectDB) -> int:
+    """Total authored IMMEDIATE/MONEY the reporter is due on ``deeds``."""
     total = MissionDeedRewardLine.objects.filter(
-        deed__instance=instance,
+        deed__in=deeds,
         recipient_id=reporter.pk,
         kind=DeedRewardKind.IMMEDIATE,
         sink=DeedRewardSink.MONEY,
@@ -312,7 +322,7 @@ def _apply_style_payout(
     Returns ``(embellish_success, dodge_success)`` — each None unless its style ran.
     """
     deeds = _rewarded_deeds(instance)
-    base_money = _base_money_for(instance, reporter)
+    base_money = _base_money_for(deeds, reporter)
 
     embellish_success: bool | None = None
     if style == ReportStyle.EMBELLISHED:

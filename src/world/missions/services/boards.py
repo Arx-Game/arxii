@@ -61,7 +61,7 @@ def postings_for_giver(giver: MissionGiver, character: ObjectDB) -> list[BoardPo
 
     Returns an empty list when the character has no eligible templates
     (RESTRICTED + failing predicate, or all inactive), and while they wait out this board's
-    cooldown: nothing on it can be taken until then (#5780).
+    cooldown (#5780).
     """
     if waits_for_board(giver, character):
         return []

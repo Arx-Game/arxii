@@ -2004,7 +2004,7 @@ class MissionNodeSnapshot(SharedMemoryModel):
 class MissionTrackProgress(SharedMemoryModel):
     """Per-run counter for a track node (#3568): successes and failures so far.
 
-    Reset to 0/0 by ``enter_node`` (a re-entry is a fresh track, matching
+    Reset to 0/0 by ``move_to_node`` (a re-entry is a fresh track, matching
     ``MissionNodeSnapshot``'s per-visit semantics); advanced by
     ``resolution._advance_track``. Play state, resettable.
     """

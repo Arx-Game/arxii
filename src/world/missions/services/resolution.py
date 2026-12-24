@@ -355,12 +355,8 @@ def enter_node(instance: MissionInstance, node: MissionNode) -> None:
 
     ``move_to_node`` records the arrival. Then any durable EXTERNAL_ACT option authored on *node*
     is taken (#1035) — a durable-act beat the contract holder's sheet
-    already satisfies auto-resolves with no player action. Local import: this
-    module is the one ``resolve_option``/``enter_node`` live in, and
-    ``external_acts`` imports both of those at module scope, so importing it
-    back at module scope here would cycle — deferred to call time instead,
-    mirroring the existing ``activate_stakes_for_instance`` import in
-    ``services/play.py``.
+    already satisfies auto-resolves with no player action. ``external_acts`` imports this
+    module, so it is imported at call time.
     """
     move_to_node(instance, node)
 
@@ -1070,8 +1066,8 @@ def _route_graded_outcome(  # noqa: PLR0913
 
     On a track node (#3568) a CHECK/CONTEST deed never routes or terminates
     itself - ``node.is_track`` hands the graded deed to ``_advance_track``
-    instead, once the deed exists (the deed carries the tier). No terminal
-    reward lines are emitted for a counted deed (``is_terminal`` stays False).
+    instead, once the deed exists (the deed carries the tier). A counted deed gives no
+    route's rewards: the track ends the run, not a route.
     """
     routes = MissionOptionRoute.objects.filter(option=option)
     # A tier above Critical Success with no route of its own takes the route of the

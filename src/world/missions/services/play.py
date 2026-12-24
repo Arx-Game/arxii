@@ -51,6 +51,7 @@ from world.missions.services._situation import mission_situation_ctx
 from world.missions.services.beat import activate_stakes_for_party
 from world.missions.services.invocation import beat_invocation, option_rolls_check
 from world.missions.services.multiplayer import (
+    GROUP_RESOLVED_TEXT,
     PHASE_VOTE,
     group_answers,
     is_group_beat,
@@ -687,28 +688,32 @@ def _story_text_for(presented: PresentedOption, deed: MissionDeedRecord, templat
     if deed.outcome_id is None and deed.option.option_kind == OptionKind.ENCOUNTER:
         return presented.ic_framing
 
-    candidate = deed.route_candidate
-    if candidate is not None and candidate.outcome_text:
-        return candidate.outcome_text
-
-    outcome_name = deed.outcome.name if deed.outcome_id else None
-    routes = MissionOptionRoute.objects.filter(option=presented.option)
-    # The route the deed took, as the resolution read it: with no roll, the option's
-    # null-tier route; else its tier's own, or for a tier above Critical Success with
-    # none, the nearest lower success tier's (#5381).
-    route = (
-        routes.filter(outcome_tier__isnull=True).first()
-        if outcome_name is None
-        else nearest_tier_row(routes, deed.outcome)
-    )
-    if route is not None and route.outcome_text:
-        return route.outcome_text
-    outcome_clause = f" The outcome: {outcome_name}." if outcome_name else ""
+    authored = authored_text_for(deed)
+    if authored:
+        return authored
+    outcome_clause = f" The outcome: {deed.outcome.name}." if deed.outcome_id else ""
     return _PLACEHOLDER_STORY_TEXT.format(
         template=template_name,
         label=presented.ic_framing,
         outcome_clause=outcome_clause,
     )
+
+
+def authored_text_for(deed: MissionDeedRecord) -> str:
+    """What staff wrote for ``deed``: its fired random turn's text, else its route's, else ""."""
+    candidate = deed.route_candidate
+    if candidate is not None and candidate.outcome_text:
+        return candidate.outcome_text
+    routes = MissionOptionRoute.objects.filter(option=deed.option)
+    # The route the deed took, as the resolution read it: with no roll, the option's
+    # null-tier route; else its tier's own, or for a tier above Critical Success with
+    # none, the nearest lower success tier's (#5381).
+    route = (
+        routes.filter(outcome_tier__isnull=True).first()
+        if deed.outcome_id is None
+        else nearest_tier_row(routes, deed.outcome)
+    )
+    return route.outcome_text if route is not None else ""
 
 
 # ---------------------------------------------------------------------------
@@ -856,13 +861,15 @@ def _resolved_group_result(
 
     ``stories`` is what ``resolve_group_node`` told each participant (#887, #5780): the
     requesting character reads the same words in the answer. The instance
-    position/status was updated in-place by ``resolve_group_node``.
+    position/status was updated in-place by ``resolve_group_node``. ``stories`` is empty when
+    somebody else's answer, or the sweep, resolved the beat a moment earlier: that resolution
+    has told everybody already.
     """
     is_terminal = instance.current_node_id is None
     resolved = ResolvedBeat(
         instance_id=instance.pk,
         outcome_name=None,
-        story_text=stories[character.pk],
+        story_text=stories.get(character.pk, GROUP_RESOLVED_TEXT),
         is_terminal=is_terminal,
         next_beat=None if is_terminal else beat_for(instance, character),
         epilogue=instance.template.epilogue if is_terminal else "",

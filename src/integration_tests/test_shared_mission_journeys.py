@@ -34,12 +34,15 @@ from world.checks.factories import (
     ConsequenceEffectFactory,
     ConsequenceFactory,
 )
-from world.checks.test_helpers import force_every_check_outcome
+from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
 from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
 from world.conditions.factories import CapabilityTypeFactory, ConditionTemplateFactory
 from world.conditions.models import ConditionInstance
 from world.currency.services import get_or_create_purse
 from world.gm.factories import GMTableFactory
+from world.items.factories import ItemTemplateFactory
+from world.items.models import ItemInstance
+from world.justice.factories import CrimeKindFactory
 from world.mechanics.factories import (
     ApplicationFactory,
     ChallengeApproachFactory,
@@ -49,6 +52,8 @@ from world.mechanics.factories import (
 )
 from world.missions.constants import (
     ConflictMode,
+    DeedRewardKind,
+    DeedRewardSink,
     ExternalAct,
     GiverKind,
     JointCombine,
@@ -87,6 +92,7 @@ from world.societies.constants import (
     RenownRisk,
     StakeSeverity,
 )
+from world.societies.models import LegendEntry
 from world.stories.constants import (
     BeatOutcome,
     BeatPredicateType,
@@ -328,6 +334,7 @@ class HelpingFriendsWithAMission(_TheBrokenWeir):
         with self.rolled():
             told = self.help_with("hobb", run, "[Hold the rope]")
             self.assertIn("Help given by Hobb: [Hold the rope]", told)
+            self.assertNotIn("You can help", told)
 
             self.pick("ysmay", run, "wade")
             self.vote("ysmay", run, "wade")
@@ -502,6 +509,30 @@ class ReadingWhatTheGroupDid(_TheBrokenWeir):
             self.assertIn(DOOR_BREAKS, self.story_of(name))
 
     @tag("regression")
+    def test_a_player_who_failed_also_reads_that_the_group_succeeded(self) -> None:
+        """Regression for #5780. One success is enough at the mill, and Hobb read only his own."""
+        run = self.start("hobb")
+        self.go_to(run, "mill")
+        success = CheckOutcome.objects.filter(success_level=1).order_by("pk").first()
+        failure = CheckOutcome.objects.filter(success_level=-1).order_by("pk").first()
+        self.pick("ysmay", run, "door")
+        with force_check_outcome(success, failure):
+            resolved = self.pick("hobb", run, "door")["resolved"]
+        self.assertEqual(resolved["story_text"], f"{DOOR_HOLDS}\n\n{DOOR_BREAKS}")
+        self.assertIn(DOOR_BREAKS, self.story_of("ysmay"))
+        self.assertNotIn(DOOR_HOLDS, self.story_of("ysmay"))
+
+    def test_an_answer_that_comes_as_the_beat_resolves_is_still_answered(self) -> None:
+        """Somebody else's answer resolved the beat between this one's check and its turn."""
+        run = self.start("hobb")
+        self.pick("ysmay", run, "wade")
+        self.pick("hobb", run, "wade")
+        self.vote("ysmay", run, "wade")
+        with patch("world.missions.services.play.resolve_group_node", return_value=[]):
+            resolved = self.vote("hobb", run, "wade")["resolved"]
+        self.assertEqual(resolved["story_text"], FILLER)
+
+    @tag("regression")
     def test_while_picking_each_player_sees_their_own_options_once(self) -> None:
         """Regression for #5780. Every option was listed once per player."""
         run = self.start("hobb", "wren")
@@ -649,6 +680,61 @@ class PayingWhatStaffWrote(_TheBrokenWeir):
             self.did("ysmay", run, "report", style="embellished")
         promised = TURN_MONEY + END_MONEY
         self.assertEqual(self.purses(), [promised * 2, promised, 0])
+
+    def test_a_random_turn_that_comes_up_again_is_paid_once(self) -> None:
+        """The issue's rule: the report pays each reward of the mission once."""
+        turn = MissionOption.objects.get(pk=self.pks["search"]).routes.get().candidates.get()
+        turn.target_node_id = self.pks["bank"]
+        turn.save()
+        run = self.start()
+        self.go_to(run, "bank")
+        for _lap in range(3):
+            self.did("ysmay", run, "resolve", option_id=self.pks["search"])
+        self.go_to(run, "mill")
+        with self.rolled():
+            self.did("ysmay", run, "resolve", option_id=self.pks["door"])
+        self.did("ysmay", run, "report", style="accurate")
+        self.assertEqual(self.purses(), [TURN_MONEY + END_MONEY, 0, 0])
+
+    @tag("regression")
+    def test_what_was_won_halfway_belongs_to_the_deed_the_run_is_known_for(self) -> None:
+        """Regression for #5780. The keepsake came from the reeds and the legend from the mill."""
+        template = MissionTemplate.objects.get(pk=self.pks["template"])
+        template.risk_tier = 4
+        template.save()
+        MissionRenownAward.objects.filter(route__option_id=self.pks["door"]).delete()
+        for route in MissionOption.objects.get(pk=self.pks["door"]).routes.filter(
+            outcome_tier__success_level__gte=1
+        ):
+            MissionRenownAward.objects.create(
+                route=route, magnitude=RenownMagnitude.HIGH, risk=RenownRisk.HIGH
+            )
+        turn = MissionOption.objects.get(pk=self.pks["search"]).routes.get().candidates.get()
+        MissionOptionRouteRewardFactory(
+            route=None,
+            candidate=turn,
+            sink=DeedRewardSink.ITEM,
+            amount=None,
+            item_template=ItemTemplateFactory(name="<A Drowned Ring>"),
+        )
+        theft = CrimeKindFactory(slug="weir-theft", name="<Theft>")
+        MissionOptionRouteRewardFactory(
+            route=None,
+            candidate=turn,
+            kind=DeedRewardKind.PROPAGATION,
+            sink=DeedRewardSink.CRIME_WATCH,
+            amount=None,
+            ref=theft.slug,
+        )
+        run = self.start()
+        with self.rolled():
+            for option in ("wade", "search", "door"):
+                self.did("ysmay", run, "resolve", option_id=self.pks[option])
+        (legend,) = LegendEntry.objects.filter(persona=self.who("ysmay").sheet_data.primary_persona)
+        self.assertEqual([crime.crime_kind for crime in legend.crime_tags.all()], [theft])
+        self.did("ysmay", run, "report", style="accurate")
+        ring = ItemInstance.objects.get(template__name="<A Drowned Ring>")
+        self.assertEqual(list(ring.legend_deeds.all()), [legend])
 
     def test_a_mission_that_pays_only_halfway_pays_that(self) -> None:
         MissionOptionRouteReward.objects.filter(route__option_id=self.pks["door"]).delete()
@@ -854,6 +940,10 @@ class ReadingANoticeBoard(_TheBrokenWeir):
         told = self.telnet(self.who("ysmay"), "mission take 1")
         self.assertIn("You accept the posting: <The Broken Weir>.", told)
         self.assertEqual((listed("ysmay"), listed("hobb")), (0, 1))
+        self.assertEqual(
+            self.telnet(self.who("ysmay"), "mission take 1"),
+            "You took a posting from this board recently. Come back later.",
+        )
         a_month_on = timezone.now() + timedelta(days=30)
         with patch("world.missions.services.boards.timezone.now") as later:
             later.return_value = a_month_on

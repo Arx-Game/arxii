@@ -116,7 +116,7 @@ def _narrate_encounter_resolution(
 ) -> None:
     """STORY prose to every participant + a source-ambiguous ambient stir.
 
-    Mirrors ``multiplayer._emit_group_resolution_narrative``: reuses
+    Mirrors ``multiplayer._tell_party_the_story``: reuses
     ``play._story_text_for`` for the fired route's outcome_text (a fired
     candidate's override first, else the route's own) so the fight's
     completion narrates exactly like a rolled CHECK's resolution.

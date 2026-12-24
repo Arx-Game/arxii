@@ -77,6 +77,10 @@ PHASE_PICK = "pick"
 PHASE_VOTE = "vote"
 
 
+#: What a player reads when staff wrote nothing for what the group came to.
+GROUP_RESOLVED_TEXT = "The party's effort resolves."
+
+
 def is_group_beat(instance: MissionInstance) -> bool:
     """Whether the run's current node is decided by several players together."""
     return instance.current_node_id is not None and instance.participants.count() > 1
@@ -372,14 +376,19 @@ def _tell_party_the_story(
 ) -> dict[int, str]:
     """Tell every participant what just happened, and stir the room (#887, #5780).
 
-    Whoever acted reads the text of their own deed. Everybody else reads what the group's
-    effort came to: ``route_text`` on a node that everybody plays, and on a vote the one deed's
-    text. Returns the text each was told, by character id. Bystanders in the anchor room get
-    the source-ambiguous stir; a run with no anchor room stirs nothing.
+    On a vote everybody reads the one deed's text. On a node that everybody plays, whoever
+    acted reads the text of their own deed and then ``route_text``, what the group came to:
+    one player can fail while the group succeeds. Whoever helped reads ``route_text``.
+    Returns the text each was told, by character id. Bystanders in the anchor room get the
+    source-ambiguous stir; a run with no anchor room stirs nothing.
     """
-    from world.missions.services.play import _story_text_for  # noqa: PLC0415
+    from world.missions.services.play import (  # noqa: PLC0415
+        _story_text_for,
+        authored_text_for,
+    )
 
     presented_by_owner_option = {(p.owner.pk, p.option.pk): p for p in presented}
+    joint = deeds[0].node.conflict_mode == ConflictMode.JOINT
     own_texts: dict[int, str] = {}
     for deed in deeds:
         # A player who has walked away since their pick has no live entry: the text needs none.
@@ -391,8 +400,11 @@ def _tell_party_the_story(
             ic_framing=deed.option.authored_ic_framing,
             owner=deed.actor.character,
         )
-        own_texts[deed.actor_id] = _story_text_for(entry, deed, instance.template.name)
-    group_text = route_text or own_texts[deeds[0].actor_id]
+        text = _story_text_for(entry, deed, instance.template.name)
+        if joint and route_text:
+            text = "\n\n".join(dict.fromkeys(filter(None, (authored_text_for(deed), route_text))))
+        own_texts[deed.actor_id] = text
+    group_text = route_text or GROUP_RESOLVED_TEXT if joint else own_texts[deeds[0].actor_id]
 
     told: dict[int, str] = {}
     listeners: dict[str, list[CharacterSheet]] = {}
