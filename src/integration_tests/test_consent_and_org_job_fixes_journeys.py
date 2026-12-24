@@ -1,0 +1,204 @@
+"""Journeys for five fixes to consent settings and to the jobs an organization issues (#5709).
+
+Ysmay leads the Ledger and runs its agent Wren. She issues jobs from the task board over the
+API, reads the reports there, and sets her own consent terms on the Privacy page and by
+``consent``. Hobb plays the other side: he leads House Hobb and has opened nothing.
+"""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from typing import Any
+
+from django.test import tag
+from django.utils import timezone
+from evennia.objects.models import ObjectDB
+from evennia.utils.idmapper.models import flush_cache
+
+from evennia_extensions.factories import CharacterFactory
+from integration_tests.harness import JourneyCase
+from world.areas.factories import AreaFactory
+from world.assets.factories import NPCAssetFactory
+from world.assets.models import NPCAsset
+from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import force_every_check_outcome
+from world.consent.constants import ConsentMode
+from world.consent.models import SocialConsentCategory, SocialConsentCategoryRule
+from world.locations.constants import LocationParentType
+from world.locations.models import LocationOwnership
+from world.scenes.factories import PersonaFactory
+from world.seeds.consent import seed_social_consent_categories
+from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
+from world.societies.houses.services import create_domain
+from world.societies.models import Organization
+from world.tasking.constants import TaskTargetKind
+from world.tasking.factories import (
+    TaskOutcomeRouteFactory,
+    TaskTemplateFactory,
+)
+from world.tasking.models import OrgTask
+from world.tasking.services import resolve_due_tasks
+from world.traits.factories import CheckOutcomeFactory
+from world.traits.models import CheckOutcome
+
+BOARD = "/api/tasking/tasks/"
+RULES = "/api/consent/category-rules/"
+CLOSED = "They are not open to that kind of play."
+NOT_AN_ASKING_GROUP = "Ask me is only offered for things done to your character."
+# What ``str(persona)`` adds after a name.
+TYPE_LABELS = ("(Primary)", "(Established)")
+
+
+class LeadingTheLedger(JourneyCase):
+    """The Ledger, its leader and its agent, in a town where Hobb leads a house of his own."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        seed_social_consent_categories()
+        office = cls.make_room("The Counting House")
+        ysmay, hobb = (cls.make_player(name, room=office) for name in ("Ysmay", "Hobb"))
+        ledger, house = (OrganizationFactory(name=name) for name in ("The Ledger", "House Hobb"))
+        for org, leader in ((ledger, ysmay), (house, hobb)):
+            OrganizationMembershipFactory(
+                organization=org, persona=leader.sheet_data.primary_persona, rank=1
+            )
+        wren = NPCAssetFactory(
+            promoter_persona=ysmay.sheet_data.primary_persona,
+            asset_persona=PersonaFactory(name="Wren"),
+        )
+        cls.office_pk, cls.ysmay_pk, cls.hobb_pk = office.pk, ysmay.pk, hobb.pk
+        cls.ledger_pk, cls.house_pk, cls.wren_pk = ledger.pk, house.pk, wren.pk
+        cls.win_pk = CheckOutcomeFactory(name="<win>", success_level=2).pk
+        flush_cache()
+
+    @property
+    def office(self) -> Any:
+        return ObjectDB.objects.get(pk=self.office_pk)
+
+    @property
+    def ysmay(self) -> Any:
+        return ObjectDB.objects.get(pk=self.ysmay_pk)
+
+    @property
+    def hobb(self) -> Any:
+        return ObjectDB.objects.get(pk=self.hobb_pk)
+
+    @property
+    def persona(self) -> Any:
+        return self.ysmay.sheet_data.primary_persona
+
+    @property
+    def ledger(self) -> Organization:
+        return Organization.objects.get(pk=self.ledger_pk)
+
+    @property
+    def house(self) -> Organization:
+        return Organization.objects.get(pk=self.house_pk)
+
+    @property
+    def wren(self) -> NPCAsset:
+        return NPCAsset.objects.get(pk=self.wren_pk)
+
+    @property
+    def win(self) -> CheckOutcome:
+        return CheckOutcome.objects.get(pk=self.win_pk)
+
+    def page(self) -> Any:
+        """Ysmay's own browser."""
+        return self.api(self.account_of(self.ysmay))
+
+    def assertNamesOnly(self, text: str, *names: str) -> None:  # noqa: N802 - unittest style
+        for name in names:
+            self.assertIn(name, text)
+        for label in TYPE_LABELS:
+            self.assertNotIn(label, text)
+
+    # -- a job, from issue to report ------------------------------------------------------
+
+    def template(self, kind: str = TaskTargetKind.NONE, **route: Any) -> Any:
+        """A kind of job whose winning route does what ``route`` says."""
+        template = TaskTemplateFactory(
+            name=f"<{kind} job {' '.join(route)}>", duration=timedelta(days=1), target_kind=kind
+        )
+        if route:
+            TaskOutcomeRouteFactory(template=template, outcome_tier=self.win, **route)
+        return template
+
+    def issue(self, template: Any, **target: Any) -> Any:
+        """Ysmay issues the job from the board; ``target`` is the field and the row."""
+        body = {"template": template.pk, "org": self.ledger_pk}
+        body |= {field: row.pk for field, row in target.items()}
+        with force_every_check_outcome(self.win):
+            return self.page().post(BOARD, body, format="json")
+
+    def run_job(self, template: Any, **target: Any) -> str:
+        """Issue the job, send Wren, let the deadline pass, and read the report on the board."""
+        issued = self.issue(template, **target)
+        self.assertEqual(issued.status_code, 201, issued.data)
+        task_pk = issued.data["id"]
+        with force_every_check_outcome(self.win):
+            sent = self.page().post(
+                f"{BOARD}{task_pk}/assign/", {"npc_asset": self.wren_pk}, format="json"
+            )
+            self.assertEqual(sent.status_code, 200, sent.data)
+            task = OrgTask.objects.get(pk=task_pk)
+            task.deadline = timezone.now() - timedelta(minutes=1)
+            task.save(update_fields=["deadline"])
+            self.assertEqual(resolve_due_tasks(), 1)
+        return self.page().get(f"{BOARD}{task_pk}/").data["fulfillment"]["report"]
+
+    def domain(self, name: str, owner: Organization) -> Any:
+        return create_domain(area=AreaFactory(), name=name, owner_org=owner)
+
+    def owned(self, area: Any, **holder: Any) -> None:
+        LocationOwnership.objects.create(parent_type=LocationParentType.AREA, area=area, **holder)
+
+    def mark(self, name: str) -> Any:
+        """An NPC in the counting house, by its own face."""
+        character = CharacterFactory(db_key=name, location=self.office)
+        return CharacterSheetFactory(character=character).primary_persona
+
+
+class AskMeOnlyWhereTheGameAsks(LeadingTheLedger):
+    def rule(self, key: str) -> SocialConsentCategoryRule | None:
+        return SocialConsentCategoryRule.objects.filter(category__key=key).first()
+
+    def make_rule(self, key: str, mode: str) -> Any:
+        tenure = self.ysmay.sheet_data.roster_entry.tenures.get()
+        page = self.page()
+        preference = page.post("/api/consent/preferences/", {"tenure": tenure.pk}, format="json")
+        category = SocialConsentCategory.objects.get(key=key)
+        body = {"preference": preference.data["id"], "category": category.pk, "mode": mode}
+        return page.post(RULES, body, format="json")
+
+    @tag("regression")
+    def test_editing_a_rule_refuses_ask_me_on_a_group_that_never_asks(self) -> None:
+        """Regression for #5709. The edit is refused as a new rule is, and changes nothing."""
+        made = self.make_rule("hostile", ConsentMode.ALLOWLIST)
+        self.assertEqual(made.status_code, 201, made.data)
+        rule = f"{RULES}{made.data['id']}/"
+        makeover = SocialConsentCategory.objects.get(key="makeover")
+        for body in (
+            {"mode": ConsentMode.ASK},
+            # Naming a group that does ask does not move the rule, so it is refused too.
+            {"mode": ConsentMode.ASK, "category": makeover.pk},
+        ):
+            answer = self.page().patch(rule, body, format="json")
+            self.assertEqual(answer.status_code, 400, answer.data)
+            self.assertEqual(answer.data, {"mode": [NOT_AN_ASKING_GROUP]})
+            self.assertEqual(self.rule("hostile").mode, ConsentMode.ALLOWLIST)
+        # Another mode still goes through.
+        answer = self.page().patch(rule, {"mode": ConsentMode.RIVALS}, format="json")
+        self.assertEqual(answer.status_code, 200, answer.data)
+
+    @tag("regression")
+    def test_typing_ask_is_refused_on_a_group_that_never_asks(self) -> None:
+        """Regression for #5709. ``consent category <group>=ask`` is refused, and still works
+        on a group that asks."""
+        told = self.telnet(self.ysmay, "consent category hostile=ask")
+        self.assertIn(NOT_AN_ASKING_GROUP, told)
+        self.assertIsNone(self.rule("hostile"))
+
+        self.assertIn("set to ask", self.telnet(self.ysmay, "consent category makeover=ask"))
+        self.assertEqual(self.rule("makeover").mode, ConsentMode.ASK)
