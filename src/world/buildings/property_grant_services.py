@@ -66,7 +66,7 @@ def grant_property_house(persona: Persona, profile: PropertyGrantProfile) -> Bui
     now = timezone.now()
     with transaction.atomic():
         area = Area.objects.create(
-            name=f"{profile.name} grant for {persona}",
+            name=f"{profile.building_kind.name} at {ward.name}",
             level=AreaLevel.BUILDING,
             parent=ward,
         )

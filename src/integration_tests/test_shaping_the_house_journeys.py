@@ -12,6 +12,7 @@ have no verb or button yet, so their dispatch seam is sent here directly
 from __future__ import annotations
 
 from datetime import timedelta
+from unittest.mock import Mock, patch
 
 from django.test import tag
 from django.utils import timezone
@@ -983,6 +984,20 @@ class TheWayIntoANewHouse(JourneyCase):
         self.assertIn("You don't own this room.", self.telnet(self.hobb, "room/dig east=Nook"))
         self.telnet(self.ysmay, "out")
         self.assertEqual(self.ysmay.location, self.street)
+
+    def test_the_name_of_a_granted_house_does_not_say_whose_it_is(self) -> None:
+        """Regression for #5766. ``where`` printed "grant for Ysmay" beside whoever stood there."""
+        house = self.house_for(self.ysmay)
+        self.telnet(self.hobb, "cottage")
+        self.assertEqual(self.hobb.location, self.hall_of(house))
+
+        online = [Mock(puppet=self.hobb)]
+        with patch("evennia.SESSION_HANDLER.get_sessions", return_value=online):
+            told = strip_ansi(self.telnet(self.hobb, "where"))
+
+        self.assertIn("Hobb: ", told)
+        self.assertIn("Cottage at Lantern Ward", told)
+        self.assertNotIn("grant for", told)
 
     def test_two_houses_on_one_street_have_different_names(self) -> None:
         """Regression for #5766. Each house of a ward has an exit of its own name."""
