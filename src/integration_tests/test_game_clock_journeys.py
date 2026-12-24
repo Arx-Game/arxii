@@ -582,3 +582,15 @@ class ADelayStillEndsWhileTheClockIsPaused(JourneyCase):
         self.assertIn("You grit your teeth and endure", self.telnet(self.hobb, "hazard endure"))
         self.assertAlmostEqual(self._hold(self.hobb), timedelta(minutes=80), delta=second)
         self.assertAlmostEqual(self._letter_takes(self.hobb), timedelta(minutes=10), delta=second)
+
+    def test_with_no_clock_the_hold_and_the_letter_count_in_real_time(self) -> None:
+        """A game with no clock keeps what it had (#5712): four hours and thirty minutes."""
+        sun_reconcile_tick()
+        GameClock.objects.get().delete()
+        self.assertIsNone(get_ic_now())
+
+        self.assertIn("You grit your teeth and endure", self.telnet(self.ysmay, "hazard endure"))
+
+        second = timedelta(seconds=1)
+        self.assertAlmostEqual(self._hold(self.ysmay), timedelta(hours=4), delta=second)
+        self.assertAlmostEqual(self._letter_takes(self.ysmay), timedelta(minutes=30), delta=second)
