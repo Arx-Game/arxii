@@ -98,7 +98,8 @@ class StrikingFeaturesAddUp(HypothesisTestCase):
         # Marked twice, she still has the one true body.
         body = CharacterForm.objects.get(character=sheet)
         self.assertEqual((body.form_type, scar.form, brand.form), (FormType.TRUE, body, body))
-        self.assertEqual(CharacterFormState.objects.get(character=sheet).active_form, body)
+        states = CharacterFormState.objects.filter(character=sheet)
+        self.assertEqual([state.active_form for state in states], [body])
         features = {
             EYES: {"trait": FormTraitFactory(name="eye_color", display_name="Eye Color")},
             TAIL: {"trait": FormTraitFactory(name="tail", display_name="Tail")},
