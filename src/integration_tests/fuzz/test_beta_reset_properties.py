@@ -141,7 +141,7 @@ class TheFourGuards(HypothesisTestCase):
 
 
 #: One recorded change: (how much it added, whether play made it).
-changes = st.lists(st.tuples(st.integers(1, 9), st.booleans()), min_size=1, max_size=5)
+changes = st.lists(st.tuples(st.integers(0, 9), st.booleans()), min_size=1, max_size=5)
 #: What is wrong with the ledger: nothing, a gap between two rows, a value past its last row,
 #: or a value row that is gone.
 FAULTS = ("whole", "gap", "short", "gone")
@@ -152,6 +152,7 @@ class TheProgressLedger(HypothesisTestCase):
     @example(changes=[(3, False), (2, True)], fault="whole", off_by=1)
     @example(changes=[(3, False), (1, True), (2, False), (4, True)], fault="whole", off_by=1)
     @example(changes=[(20, True)], fault="whole", off_by=1)
+    @example(changes=[(0, False), (5, True)], fault="whole", off_by=1)
     @example(changes=[(3, False)], fault="whole", off_by=1)
     @example(changes=[(3, False), (2, True)], fault="gap", off_by=1)
     @example(changes=[(3, False), (2, True)], fault="short", off_by=2)
