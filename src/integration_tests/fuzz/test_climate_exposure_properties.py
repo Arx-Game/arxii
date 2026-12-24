@@ -28,6 +28,9 @@ from world.weather.services import month_temperature_shift
 
 weights = st.integers(min_value=-100, max_value=100)
 
+#: The axes a climate feeds, each of which a fixture of the ward may add to or take from.
+FITTED = (StatKey.HEAT, StatKey.COLD, StatKey.WET, StatKey.DRY)
+
 #: The season's shift for each month, typed from ``MONTH_TEMPERATURE_SHIFT``'s own table.
 SHIFTS = {
     1: -50,
@@ -56,23 +59,30 @@ class ClimateExposureProperties(HypothesisTestCase):
     @given(
         climate_weights=st.tuples(weights, weights),
         month=st.none() | st.integers(min_value=1, max_value=12),
-        fixture=weights,
+        fixture=st.tuples(st.sampled_from(FITTED), weights),
         enclosure=st.sampled_from(RoomEnclosure.values),
         ward_has_its_own=st.booleans(),
     )
-    @example((50, -50), None, 0, "walled", False)  # a desert is hot and dry
-    @example((50, 0), None, -30, "walled", False)  # a fixture fights the heat before the floor
-    @example((50, 0), None, -70, "sealed", False)  # and never cools past nothing
-    @example((0, 0), 1, 0, "walled", False)  # a mild land is cold in the first month
-    @example((60, 40), 1, 0, "walled", True)  # a hot land has no winter
-    @example((50, 40), None, 0, "open_air", False)  # rain is felt in the open; no wind comes
-    @example((50, 0), None, 0, "sealed", False)  # walls keep no heat out
-    @example((-50, 0), None, 0, "walled", False)  # a cold land is cold with no season
-    @example((0, 0), 7, 0, "walled", False)  # and a mild one is hot in midsummer
+    @example((50, -50), None, (StatKey.HEAT, 0), "walled", False)  # a desert is hot and dry
+    # A fixture fights the heat before the floor, and never cools past nothing.
+    @example((50, 0), None, (StatKey.HEAT, -30), "walled", False)
+    @example((50, 0), None, (StatKey.HEAT, -70), "sealed", False)
+    # What an axis lacks is nothing, and never a debt a fixture has to pay off first.
+    @example((-50, 0), None, (StatKey.HEAT, 30), "walled", False)
+    @example((50, 0), None, (StatKey.COLD, 30), "walled", False)
+    @example((0, 50), None, (StatKey.DRY, 30), "walled", False)
+    @example((0, -50), None, (StatKey.WET, 30), "open_air", False)
+    @example((0, 0), 1, (StatKey.HEAT, 0), "walled", False)  # a mild land is cold in midwinter
+    @example((60, 40), 1, (StatKey.HEAT, 0), "walled", True)  # a hot land has no winter
+    @example((50, 40), None, (StatKey.HEAT, 0), "open_air", False)  # rain in the open; no wind
+    @example((50, 0), None, (StatKey.HEAT, 0), "sealed", False)  # walls keep no heat out
+    @example((-50, 0), None, (StatKey.HEAT, 0), "walled", False)  # cold with no season
+    @example((0, 0), 7, (StatKey.HEAT, 0), "walled", False)  # a mild land is hot in midsummer
     def test_the_climate_splits_onto_the_exposure_axes(
         self, climate_weights, month, fixture, enclosure, ward_has_its_own
     ) -> None:
         temperature, moisture = climate_weights
+        fitted, fixture_value = fixture
         region, ward = Area.objects.get(pk=self.region_id), Area.objects.get(pk=self.ward_id)
         climate = ClimateFactory(temperature=temperature, moisture=moisture)
         # The other climate is the region's, and the ward's own shadows it.
@@ -88,24 +98,35 @@ class ClimateExposureProperties(HypothesisTestCase):
             shift = SHIFTS[month]
         room = RoomProfileFactory(area=ward, enclosure=enclosure).objectdb
         LocationValueModifier.objects.create(
-            parent_type=LocationParentType.AREA, area=ward, stat_key=StatKey.HEAT, value=fixture
+            parent_type=LocationParentType.AREA, area=ward, stat_key=fitted, value=fixture_value
         )
 
         warmth = temperature + shift
         feels = {key: felt_exposure(room, stat_key=key) for key in StatKey}
-        heat = max(0, warmth)
-        self.assertEqual(feels[StatKey.HEAT], max(heat + fixture, 0))
-        self.assertEqual(feels[StatKey.COLD], -warmth if warmth < 0 else 0)
-        self.assertEqual(feels[StatKey.DRY], -moisture if moisture < 0 else 0)
-        rained_on = enclosure == RoomEnclosure.OPEN_AIR and moisture > 0
-        self.assertEqual(feels[StatKey.WET], moisture if rained_on else 0)
+
+        def with_the_fixture(key: StatKey, from_the_climate: int) -> int:
+            own = fixture_value if key == fitted else 0
+            return max(0, max(0, from_the_climate) + own)
+
+        self.assertEqual(feels[StatKey.HEAT], with_the_fixture(StatKey.HEAT, warmth))
+        self.assertEqual(feels[StatKey.COLD], with_the_fixture(StatKey.COLD, -warmth))
+        self.assertEqual(feels[StatKey.DRY], with_the_fixture(StatKey.DRY, -moisture))
+        # Under a roof the climate's rain reads as nothing; what the place adds still counts.
+        rain = moisture if enclosure == RoomEnclosure.OPEN_AIR else 0
+        self.assertEqual(feels[StatKey.WET], with_the_fixture(StatKey.WET, rain))
         self.assertEqual(feels[StatKey.WIND], 0)
         axes = (StatKey.HEAT, StatKey.COLD, StatKey.WET, StatKey.DRY, StatKey.WIND)
         self.assertEqual(room_discomfort(room), sum(feels[key] for key in axes))
         self.assertEqual(comfort_points(room), -room_discomfort(room))
 
     def test_each_month_shifts_by_its_own_amount(self) -> None:
-        self.assertEqual({month: month_temperature_shift(month) for month in SHIFTS}, SHIFTS)
+        """Coldest in the first month, hottest in the seventh, warmer each month up to it and
+        colder each month after."""
+        shifts = [month_temperature_shift(month) for month in range(1, 13)]
+        self.assertEqual(shifts, [SHIFTS[month] for month in range(1, 13)])
+        self.assertEqual(shifts[:7], sorted(set(shifts[:7])))
+        self.assertEqual(shifts[6:], sorted(set(shifts[6:]), reverse=True))
+        self.assertTrue(shifts[0] < 0 < shifts[6])
 
     @given(month=st.integers().filter(lambda month: not 1 <= month <= 12))
     def test_a_month_outside_the_year_shifts_nothing(self, month: int) -> None:

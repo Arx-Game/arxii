@@ -62,7 +62,7 @@ class AnErrandBehindADoor(JourneyCase):
         errand = MissionInstanceFactory(spawned_room_id=parlor.pk)
         MissionParticipantFactory(instance=errand, character=self.hobb.sheet_data)
 
-        self.telnet(self.wren, DOOR)
+        self.assertIn("You cannot go that way.", self.telnet(self.wren, DOOR))
         self.assertEqual(self.wren.location, self.hallway)
         for guest in (self.ysmay, self.hobb):
             self.telnet(guest, DOOR)
@@ -84,7 +84,7 @@ class AnErrandBehindADoor(JourneyCase):
         self.hobb.db_account = gm.account
         self.hobb.save()
         room = self.open_door(owner=None, gm_owner=gm)
-        self.telnet(self.wren, DOOR)
+        self.assertIn("You cannot go that way.", self.telnet(self.wren, DOOR))
         self.assertEqual(self.wren.location, self.hallway)
         self.telnet(self.hobb, DOOR)
         self.assertEqual(self.hobb.location, room)
