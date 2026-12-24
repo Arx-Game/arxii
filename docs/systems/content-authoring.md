@@ -241,6 +241,23 @@ written half filled. A field the model no longer has is skipped with a warning.
 `CONTENT_MODELS` is an allowlist by model. `EXPORT_FILTERS` and `EXPORT_FIELD_EXCLUSIONS`
 (`content_export.py`) also keep per-player rows and some columns out of an export (ADR-0171).
 
+## The dev seed
+
+`seed_dev_database()` (`world/seeds/database.py`) fills a developer install. It is
+idempotent, creates only what is missing, and never overwrites. It runs from `arx seed dev`
+and from the superuser **Load sane defaults** button (`web/admin/seed_views.py`).
+
+1. `CONFIG_PREREQUISITES` (`config_prerequisites.py`) creates the rows the code names by
+   string, before the content load, so a content fixture for the same row wins (ADR-0171).
+2. The content repo loads.
+3. Each seeder in `CLUSTER_SEEDERS` (`clusters.py`) runs in order. `checks` is first, and a
+   new cluster is a new entry there. `character_creation` comes after `magic`, whose starter
+   Gift and resonance it needs.
+
+The **Game Setup** hub shows what each cluster holds (`seeded_models_by_cluster`); see
+`src/web/admin/REFERENCE.md`. Sample world content is made only under `SEED_SAMPLE_CONTENT`
+(ADR-0142, ADR-0168).
+
 ## Where the deeper detail lives
 
 - `src/web/admin/CLAUDE.md` and `src/web/admin/REFERENCE.md` - the full
