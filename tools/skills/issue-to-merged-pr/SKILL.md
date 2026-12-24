@@ -596,8 +596,9 @@ and address (or consciously drop) these findings directly.
 Only file a follow-up for something that genuinely needs its own PR — a
 separable system, scope well beyond this issue, or an open design question
 needing a human call — and say what the blocker is in the issue body.
-**A decided extension of the approved spec is not a follow-up**: it is in scope
-(Step 2's three kinds) and is built in this PR; it does not wait on anyone.
+**An extension of the approved spec is never a follow-up issue.** Step 2's three
+kinds say what happens to it: it is built in this PR when the spec's promise is
+untrue without it, and otherwise it is left out and named in one line.
 For each such follow-up, call
 `scripts/file-followup.sh <title> <body-path> <labels...>` NOW (before
 opening the PR) and collect the issue numbers.
