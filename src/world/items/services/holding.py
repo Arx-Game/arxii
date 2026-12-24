@@ -17,6 +17,8 @@ from django.utils import timezone
 from world.items.exceptions import NotReachable
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from evennia.objects.models import ObjectDB
 
     from world.character_sheets.models import CharacterSheet
@@ -88,16 +90,23 @@ def can_hand_over(item: ItemInstance, giver: CharacterSheet, receiver: Character
 def leave_contents(
     bag: ItemInstance,
     place: ObjectDB,  # noqa: OBJECTDB_PARAM - the character or the room the bag was with
+    *,
+    stays: Callable[[ItemInstance], bool] = lambda _inner: True,
 ) -> None:
-    """Take what is in ``bag`` out and lay it at ``place``, when only the bag changes hands.
+    """Take out of ``bag`` what does not change hands with it, and lay it at ``place``.
 
-    Call it after ``hand_item_over``, with the ``carrier_of`` the bag had before. The holder
-    of each piece stays its holder, and what is in a pouch stays in the pouch. Raises
-    ``NotReachable`` when a piece will not move. The caller owns the transaction.
+    A sale, an inheritance and a reclaimed bag use it, after ``hand_item_over``, with the
+    ``carrier_of`` the bag had before. ``stays`` says which piece stays behind, every piece
+    unless one is given. One that stays keeps its holder and what is in it. One that goes
+    along is asked the same about its own contents. Raises ``NotReachable`` when a piece will
+    not move. The caller owns the transaction.
     """
     from world.items.models import ItemInstance  # noqa: PLC0415
 
     for inner in ItemInstance.objects.in_play().filter(contained_in=bag):
+        if not stays(inner):
+            leave_contents(inner, place, stays=stays)
+            continue
         if inner.game_object is not None and not inner.game_object.move_to(place, quiet=True):
             raise NotReachable
         leave_container_and_body(inner)

@@ -29,8 +29,6 @@ from world.estates.models import (
 if TYPE_CHECKING:
     from collections.abc import Collection
 
-    from evennia.objects.models import ObjectDB
-
     from world.estates.models import Bequest
     from world.items.models import ItemInstance
     from world.scenes.models import Persona
@@ -573,7 +571,7 @@ def _deliver_specific_item(
     sheet: CharacterSheet,
     bequest: Bequest,
     heir_persona: Any,
-    named_item_ids: Collection[int] = (),
+    named_item_ids: Collection[int],
 ) -> int | None:
     """Deliver a specific item bequest; invalid recipients fall through to heir.
 
@@ -708,27 +706,36 @@ def _hand_down(
     item: ItemInstance,
     sheet: CharacterSheet,
     target_persona: Persona,
-    named_item_ids: Collection[int] = (),
+    named_item_ids: Collection[int],
 ) -> None:
     """Put ``item`` in the hands of ``target_persona``, with what it contains (#5775).
 
     What a bag holds stays in it and goes along, as in a gift of a full bag, and the heir
     becomes the holder of each piece. A piece with a line of its own in the will
-    (``named_item_ids``) waits for that line. ``_leave_behind`` names what does not go along.
+    (``named_item_ids``) waits for that line. What belongs to somebody else, and what the
+    heir's consent refuses, is laid where the bag was.
 
     An item that will not move stays with the deceased and is logged for staff, and the rest
-    of the estate settles, what is in the item included. Its savepoint undoes the ledger row
-    written for it.
+    of the estate settles. Its savepoint undoes the ledger row written for it.
     """
     from world.items.exceptions import NaturalWeaponNotRemovable, NotReachable  # noqa: PLC0415
     from world.items.models import ItemInstance  # noqa: PLC0415
-    from world.items.services.holding import carrier_of  # noqa: PLC0415
+    from world.items.services.holding import carrier_of, leave_contents  # noqa: PLC0415
 
     ItemInstance.objects.select_for_update().get(pk=item.pk)
     place = carrier_of(item) or sheet.character
+    goes_along = (None, sheet.pk, target_persona.character_sheet_id)
+
+    def stays(inner: ItemInstance) -> bool:
+        return inner.holder_character_sheet_id not in goes_along or not _persona_can_receive_item(
+            target_persona, inner
+        )
+
     try:
         with transaction.atomic():
             _flip_item(item, sheet, target_persona)
+            if place != target_persona.character_sheet.character:
+                leave_contents(item, place, stays=stays)
     except (NaturalWeaponNotRemovable, NotReachable):
         logger.exception(
             "Estate of sheet %s: item %s (%s) would not move to sheet %s and stays with the "
@@ -738,52 +745,12 @@ def _hand_down(
             item.display_name,
             target_persona.character_sheet_id,
         )
-    else:
-        if place != target_persona.character_sheet.character:
-            _leave_behind(item, place, sheet, target_persona)
     contents = ItemInstance.objects.in_play().filter(
         contained_in=item, holder_character_sheet=sheet
     )
     for inner in contents.exclude(pk__in=named_item_ids):
         if _persona_can_receive_item(target_persona, inner):
             _hand_down(inner, sheet, target_persona, named_item_ids)
-
-
-def _leave_behind(
-    bag: ItemInstance,
-    place: ObjectDB,  # noqa: OBJECTDB_PARAM - the body or the room the bag was in
-    sheet: CharacterSheet,
-    target_persona: Persona,
-) -> None:
-    """Take out of a bag that went to an heir what must not go along, and lay it at ``place``.
-
-    That is what belongs to somebody else, and what the heir's consent refuses.
-    """
-    from world.items.models import ItemInstance  # noqa: PLC0415
-    from world.items.services.holding import (  # noqa: PLC0415
-        leave_container_and_body,
-        refresh_carried_items,
-    )
-
-    theirs = (None, sheet.pk, target_persona.character_sheet_id)
-    for inner in ItemInstance.objects.in_play().filter(contained_in=bag):
-        if inner.holder_character_sheet_id in theirs and _persona_can_receive_item(
-            target_persona, inner
-        ):
-            _leave_behind(inner, place, sheet, target_persona)
-        elif inner.game_object.move_to(place, quiet=True):
-            leave_container_and_body(inner)
-            refresh_carried_items(place)
-        else:
-            logger.error(
-                "Estate of sheet %s: item %s (%s) would not come out of item %s and went along "
-                "to sheet %s.",
-                sheet.pk,
-                inner.pk,
-                inner.display_name,
-                bag.pk,
-                target_persona.character_sheet_id,
-            )
 
 
 def _flip_item(item: ItemInstance, sheet: CharacterSheet, target_persona: Persona) -> None:

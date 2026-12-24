@@ -43,10 +43,8 @@ from world.fatigue.models import FatiguePool
 from world.fatigue.services import get_or_create_fatigue_pool
 from world.fatigue.tests import setup_stat
 from world.game_clock.factories import GameClockFactory
-from world.game_clock.models import ScheduledTaskRecord
 from world.game_clock.services import get_ic_now
-from world.game_clock.task_registry import clear_registry, get_registered_tasks, run_due_tasks
-from world.game_clock.tasks import register_all_tasks
+from world.game_clock.task_registry import run_due_tasks
 from world.mechanics.constants import FATIGUE_REGAIN_CATEGORY_NAME
 from world.mechanics.test_helpers import lever_target
 from world.traits.models import TraitCategory
@@ -134,14 +132,7 @@ class _YsmayAtHome(JourneyCase):
 class TheRegainEveryEightHours(_YsmayAtHome):
     def setUp(self) -> None:
         super().setUp()
-        clear_registry()
-        self.addCleanup(clear_registry)
-        register_all_tasks()
-        # The tick runs every task that is due; this journey is about one of them.
-        for task in get_registered_tasks():
-            ScheduledTaskRecord.objects.create(
-                task_key=task.task_key, enabled=task.task_key == REGAIN_TASK
-            )
+        self.only_task(REGAIN_TASK)
 
     def tick(self) -> list[str]:
         """One tick of the scheduler, as ``GameTickScript.at_repeat`` runs it."""

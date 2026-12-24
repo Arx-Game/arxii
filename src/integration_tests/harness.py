@@ -206,6 +206,23 @@ class JourneyCase(TestCase):
         action_services._SOCIAL_ENGAGEMENT_CATEGORY = None  # noqa: SLF001
         self.addCleanup(setattr, action_services, "_SOCIAL_ENGAGEMENT_CATEGORY", None)
 
+    def only_task(self, task_key: str) -> None:
+        """Switch off every scheduled task but one, so a tick (``run_due_tasks``) runs that one."""
+        from world.game_clock.models import ScheduledTaskRecord  # noqa: PLC0415
+        from world.game_clock.task_registry import (  # noqa: PLC0415
+            clear_registry,
+            get_registered_tasks,
+        )
+        from world.game_clock.tasks import register_all_tasks  # noqa: PLC0415
+
+        clear_registry()
+        self.addCleanup(clear_registry)
+        register_all_tasks()
+        for task in get_registered_tasks():
+            ScheduledTaskRecord.objects.create(
+                task_key=task.task_key, enabled=task.task_key == task_key
+            )
+
     # -- what the game told whom ----------------------------------------------
 
     def watch(self, *objects: ObjectDB) -> None:

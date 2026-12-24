@@ -128,9 +128,8 @@ def pry_adornment(  # noqa: PLR0913 — keyword-only adornment + crafter + check
 
     Reuses ``perform_check`` (skill feeds the roll). The gem *leaves the piece regardless*
     of outcome, so the host's ``lore_value`` drops by the gem's worth. On success the gem
-    is **freed** to the pryer's inventory (``hand_item_over``, whose refusals pass through and
-    leave the piece as it was, with the points spent); on a botch it **shatters**
-    (destroyed). Spends the ``ap_cost`` up front. Same high-risk/high-reward spine as gem cutting.
+    is **freed** to the pryer's inventory; on a botch it **shatters** (destroyed). Spends
+    the ``ap_cost`` up front. Same high-risk/high-reward spine as gem cutting.
     """
     from world.action_points.models import ActionPointPool  # noqa: PLC0415
 
@@ -145,21 +144,20 @@ def pry_adornment(  # noqa: PLR0913 — keyword-only adornment + crafter + check
             raise CraftingCostUnaffordable(msg)
 
     with transaction.atomic():
-        check_result = perform_check_with_modifiers(crafter_character, check_type, base_difficulty)
-        shattered = check_result.success_level < min_success_level
-        if not shattered:
-            # First, so a stone that will not move leaves the piece as it was (#5775).
-            hand_item_over(gem_instance, crafter_character_sheet, event=None)
-
         host.lore_value = max(0, (host.lore_value or 0) - worth)
         host.save(update_fields=["lore_value"])
-        adornment.delete()  # the setting goes either way
-        if shattered:
-            # #4099: the stone leaves play by the canonical destroy rule (soft-delete if it
-            # has a history, else its whole footprint), never a bare delete that would leave
-            # its game object behind.
+
+        check_result = perform_check_with_modifiers(crafter_character, check_type, base_difficulty)
+        if check_result.success_level < min_success_level:
+            # #4099: the setting goes either way; the stone leaves play by the canonical
+            # destroy rule (soft-delete if it has a history, else its whole footprint),
+            # never a bare delete that would leave its game object behind.
+            adornment.delete()
             destroy_consumed_item_instance(gem_instance, note="Shattered while being pried.")
             return PryResult(shattered=True, freed_gem=None, worth_removed=worth)
+
+        adornment.delete()  # remove the setting; the stone survives
+        hand_item_over(gem_instance, crafter_character_sheet, event=None)
         return PryResult(shattered=False, freed_gem=gem_instance, worth_removed=worth)
 
 

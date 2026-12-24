@@ -27,14 +27,13 @@ from world.items.constants import (
     ClaimStatus,
     OwnershipEventType,
 )
-from world.items.exceptions import NaturalWeaponNotRemovable, NotReachable
 from world.items.models import (
     ClaimTraceStep,
     ItemInstance,
     OwnershipEvent,
     ReclamationClaim,
 )
-from world.items.services.holding import hand_item_over
+from world.items.services.holding import carrier_of, hand_item_over, leave_contents
 from world.items.services.provenance import stolen_victim
 
 if TYPE_CHECKING:
@@ -47,6 +46,8 @@ if TYPE_CHECKING:
 _CLAIM_SETTLED_MSG = "That claim is settled."
 #: The item cannot be brought to the claimant now (#5775). The claim waits.
 _OUT_OF_REACH_MSG = "That item is out of your reach for now. Your claim stays open."
+#: The item was the claimant's again after the theft (#5775). The claim ends.
+_CAME_HOME_MSG = "That item already came back to you. The claim is settled."
 
 
 class ReclamationError(Exception):
@@ -96,15 +97,31 @@ def open_trace_for_estate_claim(estate_claim: EstateClaim) -> ReclamationClaim:
     )
 
 
+def _require_open(claim: ReclamationClaim) -> None:
+    """Refuse a settled claim, and settle one whose item already came home (#5775).
+
+    The item came home when the ledger shows it passing to the claimant after the theft. What
+    the owner did with it since, a sale for one, is no theft, so the claim takes nothing.
+    """
+    if claim.status != ClaimStatus.OPEN:
+        msg = f"claim {claim.pk} is not open"
+        raise ReclamationError(msg, user_message=_CLAIM_SETTLED_MSG)
+    claimants = (claim.claimant_sheet_id, claim.original_claimant_sheet_id)
+    if any(event.to_character_sheet_id in claimants for event in _theft_chain(claim)):
+        claim.status = ClaimStatus.RELEASED
+        claim.resolved_at = timezone.now()
+        claim.save(update_fields=["status", "resolved_at"])
+        msg = f"claim {claim.pk}: the item came home after the theft"
+        raise ReclamationError(msg, user_message=_CAME_HOME_MSG)
+
+
 def assign_claim(claim: ReclamationClaim, new_claimant: CharacterSheet) -> ReclamationClaim:
     """A claim is a sellable document: the trace + lawful route move with it.
 
     ``original_claimant_sheet`` never moves — assignment transfers the claim,
     NOT the immunity (a bounty hunter stealing it back is still a thief).
     """
-    if claim.status != ClaimStatus.OPEN:
-        msg = f"claim {claim.pk} is not open"
-        raise ReclamationError(msg, user_message=_CLAIM_SETTLED_MSG)
+    _require_open(claim)
     new_claim = ReclamationClaim.objects.create(
         item_instance=claim.item_instance,
         claimant_sheet=new_claimant,
@@ -180,9 +197,7 @@ def advance_trace(claim: ReclamationClaim, *, check_level: int | None = None) ->
     live play rolls the tracing check type (degrading to success when the
     content is unseeded — the mystery floor must never hard-block).
     """
-    if claim.status != ClaimStatus.OPEN:
-        msg = f"claim {claim.pk} is not open"
-        raise ReclamationError(msg, user_message=_CLAIM_SETTLED_MSG)
+    _require_open(claim)
     now = timezone.now()
     if claim.trace_chilled_until and claim.trace_chilled_until > now:
         msg = f"claim {claim.pk} trace is chilled"
@@ -319,9 +334,7 @@ def record_steal_back(claim: ReclamationClaim, taker_sheet: CharacterSheet) -> R
 
 
 def _require_traced(claim: ReclamationClaim) -> None:
-    if claim.status != ClaimStatus.OPEN:
-        msg = f"claim {claim.pk} is not open"
-        raise ReclamationError(msg, user_message=_CLAIM_SETTLED_MSG)
+    _require_open(claim)
     if not trace_complete(claim):
         msg = f"claim {claim.pk} trace incomplete"
         raise ReclamationError(msg, user_message="You have not yet traced the item to its holder.")
@@ -331,10 +344,10 @@ def _require_traced(claim: ReclamationClaim) -> None:
 def _return_item(claim: ReclamationClaim, status: str) -> None:
     """Put the item in the claimant's hands and write a RECOVERED ledger row.
 
-    An item that cannot be brought to the claimant raises ``ReclamationError`` and changes
-    nothing, so the claim stays open (#5775): its object will not move, or it is in the
-    custody of an org vault or a letter. A piece of furniture placed in a room is taken out
-    of that room's decoration.
+    An item in the custody of an org vault or a letter raises ``ReclamationError`` and changes
+    nothing, so the claim stays open (#5775). A piece of furniture placed in a room is taken
+    out of that room's decoration. Of what is in a bag, only what is the claimant's own goes
+    along; the rest stays with whoever had the bag.
 
     Clears ``has_unresolved_stolen_provenance`` going forward (the victim
     re-appears as a recipient), releasing downstream holders from the
@@ -362,11 +375,11 @@ def _return_item(claim: ReclamationClaim, status: str) -> None:
         from_character_sheet=previous_holder,
         to_character_sheet=claim.original_claimant_sheet,
     )
-    try:
-        hand_item_over(item, claim.claimant_sheet, event=event)
-    except (NaturalWeaponNotRemovable, NotReachable) as exc:
-        msg = f"claim {claim.pk}: item {item.pk} will not move"
-        raise ReclamationError(msg, user_message=_OUT_OF_REACH_MSG) from exc
+    place = carrier_of(item)
+    hand_item_over(item, claim.claimant_sheet, event=event)
+    if place is not None and place != claim.claimant_sheet.character:
+        own = (claim.claimant_sheet_id, claim.original_claimant_sheet_id)
+        leave_contents(item, place, stays=lambda inner: inner.holder_character_sheet_id not in own)
     _take_out_of_decoration(item)
     claim.status = status
     claim.resolved_at = timezone.now()

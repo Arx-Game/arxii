@@ -248,7 +248,7 @@ class DestroyedItemRefusedTests(TestCase):
             item=self.item,
         )
         heir = CharacterSheetFactory().primary_persona
-        self.assertIsNone(_deliver_specific_item(self.sheet, bequest, heir))
+        self.assertIsNone(_deliver_specific_item(self.sheet, bequest, heir, ()))
         self.item.refresh_from_db()
         self.assertIsNone(self.item.holder_character_sheet_id)
 

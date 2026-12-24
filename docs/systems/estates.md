@@ -61,10 +61,10 @@ WIRED]** as of #1985.
   with `hand_item_over`, so it leaves the dead character's body and pack. What is in a bag
   stays in it and goes to the same heir, except a piece with a line of its own in the will.
   A piece that belongs to somebody else or that the heir's consent refuses is laid where the
-  bag was (`_leave_behind`). An item that lies in a room or that somebody else carries comes
+  bag was (`holding.leave_contents`). An item that lies in a room or that somebody else carries comes
   to the heir too; one the heir already carries stays where it is, worn or not. A building
   permit stays without a game object. An item that will not move keeps the deceased as its
-  holder, is logged as an error with its id, and the rest settles, its contents included;
+  holder, is logged as an error with its id, and the rest settles;
   nothing tries it again, so staff hand it over.
 - **Org heirs / escheat**: coin → treasury; buildings → `LocationOwnership` (org)
   with `Building.owner_persona` nulled; items → ownership CLEARED (free loot — the

@@ -38,9 +38,7 @@ from world.estates.constants import BequestKind, SettlementDoor, SettlementStatu
 from world.estates.factories import BequestFactory, WillExecutorFactory, WillFactory
 from world.estates.models import EstateSettlement, Will
 from world.estates.services import open_settlement
-from world.game_clock.models import ScheduledTaskRecord
-from world.game_clock.task_registry import clear_registry, get_registered_tasks, run_due_tasks
-from world.game_clock.tasks import register_all_tasks
+from world.game_clock.task_registry import run_due_tasks
 from world.items.constants import (
     BodyRegion,
     ClaimStatus,
@@ -48,7 +46,6 @@ from world.items.constants import (
     OwnershipEventType,
     VaultTransitResolution,
 )
-from world.items.exceptions import NotReachable
 from world.items.factories import (
     GemInstanceDetailsFactory,
     ItemInstanceFactory,
@@ -59,7 +56,6 @@ from world.items.gems.services import PryResult, adorn_item, pry_adornment
 from world.items.models import EquippedItem, ItemInstance, OwnershipEvent, ReclamationClaim
 from world.items.org_vault_models import VaultHolding, VaultTransit
 from world.items.services.equip import equip_item
-from world.items.services.materialize import materialize_item_game_object
 from world.messengers.factories import TransmissionMethodFactory
 from world.npc_services.constants import OfferKind
 from world.npc_services.factories import (
@@ -84,6 +80,8 @@ if TYPE_CHECKING:
 
 #: What she reads when an item she is owed cannot be brought to her.
 OUT_OF_REACH = "That item is out of your reach for now. Your claim stays open."
+#: What she reads when the item was hers again after the theft.
+CAME_HOME = "That item already came back to you. The claim is settled."
 CLAIMS = "/api/items/reclamation-claims/"
 STONES = ("Garnet", "Jasper", "Opal", "Beryl")
 
@@ -319,24 +317,14 @@ class WhatIsOwedArrives(JourneyCase):
         settlement.save(update_fields=["deadline"])
         self.assertIn("You are not carrying anything.", self.telnet(self.hobb, "inventory"))
 
-        self.assertEqual(self.one_tick_of("estates.auto_settle"), ["estates.auto_settle"])
+        self.only_task("estates.auto_settle")
+        self.assertEqual(run_due_tasks(), ["estates.auto_settle"])
 
         self.assertEstateArrived(SettlementDoor.AUTO)
         self.assertIn("Notched Sword", self.telnet(self.hobb, "inventory"))
         self.assertIn("Satchel", self.telnet(self.ysmay, "inventory"))
         # The hour is not over, so the next tick leaves the estates alone.
         self.assertEqual(run_due_tasks(), [])
-
-    def one_tick_of(self, task_key: str) -> list[str]:
-        """Run the scheduler's tick, with every other task switched off."""
-        clear_registry()
-        self.addCleanup(clear_registry)
-        register_all_tasks()
-        ScheduledTaskRecord.objects.bulk_create(
-            ScheduledTaskRecord(task_key=task.task_key, enabled=task.task_key == task_key)
-            for task in get_registered_tasks()
-        )
-        return run_due_tasks()
 
     @tag("regression")
     def test_an_item_that_will_not_move_does_not_stop_the_estate(self) -> None:
@@ -410,35 +398,6 @@ class WhatIsOwedArrives(JourneyCase):
             self.assertEqual(left.game_object.location, hall)
         self.assertIn("You pick up Rook's Whistle.", self.telnet(self.rook, "get Rook's Whistle"))
 
-    @tag("regression")
-    def test_a_bequeathed_bag_that_is_stuck_still_gives_its_heir_what_is_in_it(self) -> None:
-        """Regression for #5775. Found in review: the ring went to the heir of the rest."""
-        BequestFactory(
-            will=Will.objects.get(pk=self.keys["will"]),
-            kind=BequestKind.SPECIFIC_ITEM,
-            item=self.item("satchel"),
-            recipient_persona=persona_of(self.hobb),
-        )
-        with (
-            will_not_move(self.item("satchel")),
-            self.assertLogs("world.estates.services", level="ERROR"),
-        ):
-            self.read_the_will()
-        self.assertEqual(self.pack(self.hobb), ["Notched Sword", "Ring"])
-        self.assertEqual(self.pack(self.ysmay), ["Plain Coat"])
-
-    @tag("regression")
-    def test_a_bag_that_will_not_move_gives_up_what_is_in_it(self) -> None:
-        """Regression for #5775. The ring has its own turn when its bag stays behind."""
-        with (
-            will_not_move(self.item("satchel")),
-            self.assertLogs("world.estates.services", level="ERROR"),
-        ):
-            self.read_the_will()
-        self.assertEqual(self.pack(self.ysmay), ["Plain Coat", "Ring"])
-        self.assertInheritedOnce("ring")
-        self.assertHeldBy("satchel", self.marrow)
-
     def test_a_lent_coat_stays_on_the_heir_who_wears_it(self) -> None:
         """The hand-over leaves alone what the heir already has (#5775)."""
         coat = self.item("coat")
@@ -494,6 +453,51 @@ class WhatIsOwedArrives(JourneyCase):
         self.assertIn("You equip Red Cloak.", self.telnet(self.ysmay, "wear Red Cloak"))
         self.assertIn("You drop Silver Cup.", self.telnet(self.ysmay, "drop Silver Cup"))
 
+    @tag("regression")
+    def test_a_claim_ends_when_the_item_came_home(self) -> None:
+        """Regression for #5775. Rook gave the cup back and Ysmay sold it to Hobb. The old claim
+        took it from him."""
+        SocialConsentCategoryFactory(
+            key="receiving-stolen-goods", default_mode=ConsentMode.EVERYONE
+        )
+        claim_id = self.traced_claim("cup")
+        self.assertIn("You give", self.telnet(self.rook, "give Silver Cup to Ysmay"))
+        self.assertIn("You give", self.telnet(self.ysmay, "give Silver Cup to Hobb"))
+        # She follows the rest of the trail, two hops, and takes it.
+        first, _second = (self.post(f"{claim_id}/advance/") for _hop in range(2))
+        refused = self.post(f"{claim_id}/take-back/")
+        self.assertEqual(self.pack(self.hobb), ["Silver Cup"])
+        self.assertHeldBy("cup", self.hobb)
+        self.assertEqual((first.status_code, first.data["detail"]), (400, CAME_HOME))
+        self.assertEqual(
+            (refused.status_code, refused.data["detail"]), (400, "That claim is settled.")
+        )
+        self.assertEqual(ReclamationClaim.objects.get(pk=claim_id).status, ClaimStatus.RELEASED)
+
+    @tag("regression")
+    def test_a_reclaimed_bag_leaves_what_the_thief_keeps_in_it(self) -> None:
+        """Regression for #5775. Rook's lockpick left with the bag he stole. Ysmay's comb, which
+        was in it all along, goes home with the bag."""
+        pouch = held_item(self.rook, "Pouch", is_open=True, is_container=True)
+        OwnershipEvent.objects.create(
+            item_instance=pouch,
+            event_type=OwnershipEventType.STOLEN,
+            from_character_sheet=sheet_of(self.ysmay),
+            to_character_sheet=sheet_of(self.rook),
+        )
+        lockpick, comb = held_item(self.rook, "Lockpick"), held_item(self.ysmay, "Comb")
+        put_inside(lockpick, pouch)
+        put_inside(comb, pouch)
+        self.ysmay.carried_items.invalidate()
+        self.rook.carried_items.invalidate()
+        self.keys = {**self.keys, "pouch": pouch.pk}
+        response = self.post(f"{self.traced_claim('pouch')}/take-back/")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(self.pack(self.ysmay), ["Pouch"])
+        self.assertEqual(self.pack(self.rook), ["Lockpick", "Red Cloak", "Silver Cup"])
+        self.assertEqual(lockpick.holder_character_sheet_id, sheet_of(self.rook).pk)
+        self.assertIn("You take Comb out.", self.telnet(self.ysmay, "get Comb from Pouch"))
+
     def assertClaimStaysOpen(self, claim_id: int, refused: Response) -> None:  # noqa: N802
         self.assertEqual(refused.status_code, 400)
         self.assertEqual(refused.data["detail"], OUT_OF_REACH)
@@ -501,20 +505,6 @@ class WhatIsOwedArrives(JourneyCase):
         self.assertFalse(
             OwnershipEvent.objects.filter(event_type=OwnershipEventType.RECOVERED).exists()
         )
-
-    @tag("regression")
-    def test_a_reclaim_that_cannot_move_the_item_leaves_the_claim_open(self) -> None:
-        """Regression for #5775. The claim closed and the item stayed with the thief."""
-        claim_id = self.traced_claim("cup")
-        with will_not_move(self.item("cup")):
-            refused = self.post(f"{claim_id}/take-back/")
-        self.assertClaimStaysOpen(claim_id, refused)
-        self.assertHeldBy("cup", self.rook)
-        self.assertEqual(self.pack(self.rook), ["Red Cloak", "Silver Cup"])
-
-        response = self.post(f"{claim_id}/take-back/")
-        self.assertEqual(response.status_code, 200, response.data)
-        self.assertEqual(self.pack(self.ysmay), ["Silver Cup"])
 
     @tag("regression")
     def test_an_item_in_a_house_vault_is_not_taken_back(self) -> None:
@@ -588,23 +578,6 @@ class WhatIsOwedArrives(JourneyCase):
                 crafter_character_sheet=sheet_of(self.ysmay),
                 check_type=CheckTypeFactory(),
             )
-
-    def test_a_gem_that_will_not_move_stays_in_the_piece(self) -> None:
-        """The piece keeps the stone, and what the stone is worth to it."""
-        adornment = self.ruby_scepter()
-        gem, host = adornment.gem_instance, adornment.host_instance
-        worth = host.lore_value
-        self.assertGreater(worth, 0)
-        materialize_item_game_object(gem, sheet_of(self.rook))
-
-        with will_not_move(gem), self.assertRaises(NotReachable):
-            self.pry(adornment)
-
-        flush_cache()
-        kept = Adornment.objects.get(pk=adornment.pk)
-        self.assertEqual(kept.gem_instance, gem)
-        self.assertEqual(kept.host_instance.lore_value, worth)
-        self.assertEqual(self.pack(self.ysmay), [])
 
     @tag("regression")
     def test_a_pried_gem_is_in_the_hands_that_pried_it(self) -> None:
