@@ -1289,6 +1289,8 @@ class ReadableInteractionField(serializers.PrimaryKeyRelatedField):
     ``InteractionQuerySet.markable_by`` is the gate, shared with telnet's pose numbers.
     """
 
+    default_error_messages = {"does_not_exist": "That line does not exist."}
+
     def to_internal_value(self, data: Any) -> Interaction:
         line = super().to_internal_value(data)
         request = self.context["request"]

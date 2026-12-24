@@ -1771,8 +1771,9 @@ def scene_takes_pose_from(scene: Scene, *, sheet: CharacterSheet, account: Accou
 
     A pose makes its writer a participant, and a participant reads the whole log, so the scene
     must be the one running in the character's room. A scene no room answers with (a battle's,
-    or one held nowhere) takes poses only from those already in it: its participants and, for a
-    battle, the characters who enlisted in it, the fallen included.
+    or one held nowhere) takes poses only from those already in it. For a battle those are the
+    characters who enlisted in it, the fallen included, and the GM's account: a player who
+    joined as one character does not bring another. For any other scene they are its participants.
     """
     room = sheet.character.location
     if get_active_scene(room) == scene:
@@ -1781,10 +1782,12 @@ def scene_takes_pose_from(scene: Scene, *, sheet: CharacterSheet, account: Accou
         return False
     if scene.location_id is not None and (room is None or room.pk != scene.location_id):
         return False
-    return (
-        any(part.account_id == account.pk for part in scene.participations_cached)
-        or sheet.battle_participations.filter(battle__scene=scene).exists()
-    )
+    from world.battles.models import Battle  # noqa: PLC0415 - battles imports scenes
+
+    battle = Battle.objects.filter(scene=scene).first()
+    if battle is not None:
+        return scene.is_gm(account) or battle.participants.filter(character_sheet=sheet).exists()
+    return any(part.account_id == account.pk for part in scene.participations_cached)
 
 
 def ensure_scene_participation(scene: Scene, character: ObjectDB) -> None:

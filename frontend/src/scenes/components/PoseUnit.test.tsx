@@ -871,6 +871,25 @@ describe('PoseUnit reaction regard-bump toast', () => {
 
     expect(toast.success).not.toHaveBeenCalled();
   });
+
+  it("shows the server's sentence when a reaction is refused (#5695)", async () => {
+    const { postInteractionReaction: realPost } =
+      await vi.importActual<typeof import('../queries')>('../queries');
+    vi.mocked(postInteractionReaction).mockImplementation(realPost);
+    const refusal = 'That line does not exist.';
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ interaction: [refusal] }), { status: 400 })
+    );
+
+    render(
+      <Wrapper>
+        <PoseUnit interaction={makeInteraction({ mode: 'pose' })} sceneId="1" />
+      </Wrapper>
+    );
+    fireEvent.click(await screen.findByText('\u{1F44D}'));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(refusal));
+  });
 });
 
 // #3787 Task 7 -- the parent-reply chip (demo Screen 2), replacing the
