@@ -15,25 +15,30 @@ The rules, from ``docs/systems/checks.md`` and the docstrings of ``collect_check
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
+from typing import Any
 from unittest.mock import patch
 
-from hypothesis import example, given, strategies as st
+from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from evennia_extensions.factories import AccountFactory, CharacterFactory
 from evennia_extensions.models import PlayerData
 from world.character_sheets.factories import CharacterSheetFactory
-from world.checks.constants import ModifierSourceKind
+from world.character_sheets.models import CharacterSheet
+from world.checks.constants import ModifierLane, ModifierSourceKind
 from world.checks.factories import CheckTypeAspectFactory, CheckTypeFactory
+from world.checks.models import CheckType
+from world.checks.modifier_models import ModifierTaper
+from world.checks.modifier_values import load_taper_rules
 from world.checks.services import (
     collect_check_modifiers,
     perform_check,
     perform_check_with_modifiers,
     preview_check_difficulty,
 )
-from world.checks.types import ModifierContribution
+from world.checks.types import ModifierBreakdown, ModifierContribution
 from world.classes.factories import AspectFactory
 from world.conditions.constants import DurationType
 from world.conditions.factories import (
@@ -95,17 +100,9 @@ class EverythingSheCarriesCountsOnce(HypothesisTestCase):
         ensure_level_ladder()
         CheckSystemSetupFactory.create()
 
-    @given(carried=carried_things)
-    @example(carried=NOTHING)
-    # The spec's card: +10 Diplomacy is 10 on a full-weight check, 5 at half, 0 unweighted (#4827).
-    @example(carried=Carried(0, 0, False, 10, Decimal(1), 0, True, 0, 0))
-    @example(carried=Carried(0, 0, False, 10, Decimal("0.5"), 0, True, 0, 0))
-    @example(carried=Carried(0, 0, False, -5, Decimal("0.5"), 0, True, 0, 0))
-    @example(carried=Carried(0, 0, False, 10, Decimal(0), 0, True, 0, 0))
-    @example(carried=Carried(-3, 0, False, 0, Decimal(1), 0, True, 0, 2))
-    @example(carried=Carried(0, 3, True, 10, Decimal(1), 0, True, 0, 0))
-    @example(carried=Carried(1, 2, False, 4, Decimal(1), 8, False, 16, 0))
-    def test_each_thing_counts_once_under_its_own_name(self, carried: Carried) -> None:
+    @staticmethod
+    def _bring(carried: Carried) -> tuple[CharacterSheet, CheckType, dict[str, Any]]:
+        """Her, the check, and what the caller hands the gathering seam."""
         sheet = CharacterSheetFactory(rollmod=carried.rollmod)
         check_type = CheckTypeFactory()
         aspect = AspectFactory(name="<Aspect>")
@@ -117,11 +114,12 @@ class EverythingSheCarriesCountsOnce(HypothesisTestCase):
         SceneCheckModifier.objects.create(
             scene=scene, check_type=check_type, modifier_value=carried.surroundings
         )
-        frightened = ConditionTemplateFactory(name="<Condition>")
-        ConditionCheckModifierFactory(
-            condition=frightened, check_type=check_type, modifier_value=carried.condition
-        )
-        ConditionInstanceFactory(target=sheet.character, condition=frightened)
+        if carried.condition:
+            frightened = ConditionTemplateFactory(name="<Condition>")
+            ConditionCheckModifierFactory(
+                condition=frightened, check_type=check_type, modifier_value=carried.condition
+            )
+            ConditionInstanceFactory(target=sheet.character, condition=frightened)
         targets = (
             ModifierTargetFactory(
                 category=ModifierCategoryFactory(name="roll_modifier"), target_check_type=check_type
@@ -132,23 +130,40 @@ class EverythingSheCarriesCountsOnce(HypothesisTestCase):
             ("<Card>", targets[0], carried.distinction),
             ("<Aspect card>", targets[1], carried.aspect_bonus),
         ):
-            card = DistinctionFactory(name=name)
-            DistinctionEffectFactory(distinction=card, target=target, value_per_rank=value)
-            create_distinction_modifiers(
-                CharacterDistinctionFactory(character=sheet, distinction=card)
-            )
+            if value:
+                card = DistinctionFactory(name=name)
+                DistinctionEffectFactory(distinction=card, target=target, value_per_rank=value)
+                create_distinction_modifiers(
+                    CharacterDistinctionFactory(character=sheet, distinction=card)
+                )
             target.is_active = not carried.switched_off
             target.save()
+        caller = ModifierContribution(
+            source_kind=ModifierSourceKind.EFFORT, source_label="<Caller>", value=carried.caller
+        )
         gathered = {
             "scene": scene if carried.in_the_scene else None,
-            "extra_contributions": [
-                ModifierContribution(
-                    source_kind=ModifierSourceKind.EFFORT,
-                    source_label="<Caller>",
-                    value=carried.caller,
-                )
-            ],
+            "extra_contributions": [caller] if carried.caller else None,
         }
+        return sheet, check_type, gathered
+
+    def _shown(self, carried: Carried) -> tuple[ModifierBreakdown, list[tuple[str, str, int]]]:
+        """What the seam gathers, and each row as its kind, its name and its value."""
+        sheet, check_type, gathered = self._bring(carried)
+        breakdown = collect_check_modifiers(sheet, check_type, **gathered)
+        rows = [(row.source_kind, row.source_label, row.value) for row in breakdown.contributions]
+        return breakdown, rows
+
+    @settings(max_examples=30)
+    @given(carried=carried_things)
+    @example(carried=NOTHING)
+    # In the scene and out of it.
+    @example(carried=replace(NOTHING, surroundings=8))
+    @example(carried=replace(NOTHING, surroundings=8, in_the_scene=False))
+    @example(carried=Carried(1, 2, False, 4, Decimal(1), 8, False, 16, 0))
+    @example(carried=Carried(-3, 2, False, 4, Decimal("0.5"), 8, True, 16, 2))
+    def test_each_thing_counts_once_under_its_own_name(self, carried: Carried) -> None:
+        sheet, check_type, gathered = self._bring(carried)
 
         breakdown = collect_check_modifiers(sheet, check_type, **gathered)
 
@@ -169,6 +184,76 @@ class EverythingSheCarriesCountsOnce(HypothesisTestCase):
         )
         self.assertEqual(rolled.total_points, LEVEL_ONE_TERM + 2 + sum(named.values()))
 
+    def test_a_condition_and_a_staff_roll_modifier_are_a_row_each(self) -> None:
+        condition = (ModifierSourceKind.CONDITION, "<Condition>", -3)
+        rollmod = (ModifierSourceKind.ROLLMOD, "Roll modifier", 2)
+        for what, carried, expected, total in (
+            ("both", replace(NOTHING, condition=-3, rollmod=2), [condition, rollmod], -1),
+            ("no roll modifier", replace(NOTHING, condition=-3), [condition], -3),
+            ("no condition", replace(NOTHING, rollmod=2), [rollmod], 2),
+            ("neither", replace(NOTHING, in_the_scene=False), [], 0),
+        ):
+            with self.subTest(what):
+                breakdown, rows = self._shown(replace(carried, in_the_scene=False))
+                self.assertCountEqual(rows, expected)
+                self.assertEqual(breakdown.total, total)
+
+    def test_a_distinction_on_a_check_counts_on_that_check_while_its_target_is_on(self) -> None:
+        carried = replace(NOTHING, distinction=3, in_the_scene=False)
+        breakdown, rows = self._shown(carried)
+        self.assertEqual(rows, [(ModifierSourceKind.CHARACTER, "<Card>", 3)])
+        self.assertEqual(breakdown.total, 3)
+
+        breakdown, rows = self._shown(replace(carried, switched_off=True))
+        self.assertEqual((rows, breakdown.total), ([], 0))
+
+        sheet, _, _ = self._bring(carried)
+        # She holds the card, and this is another check.
+        self.assertEqual(collect_check_modifiers(sheet, CheckTypeFactory()).contributions, [])
+
+    def test_a_distinction_on_an_aspect_counts_at_the_checks_weight_for_it(self) -> None:
+        """The spec's card: +10 Diplomacy is 10 at full weight and 5 at half (#4827)."""
+        card = replace(NOTHING, aspect_bonus=10, in_the_scene=False)
+        half = Decimal("0.5")
+        for what, carried, points in (
+            ("full weight", card, 10),
+            ("half weight", replace(card, aspect_weight=half), 5),
+            # -2.5 loses its half.
+            ("a part of a point", replace(card, aspect_bonus=-5, aspect_weight=half), -2),
+            ("a check without the Aspect", replace(card, aspect_weight=Decimal(0)), 0),
+            ("without the card", replace(card, aspect_bonus=0), 0),
+            ("a target switched off", replace(card, switched_off=True), 0),
+        ):
+            with self.subTest(what):
+                breakdown, rows = self._shown(carried)
+                named = (ModifierSourceKind.CHARACTER, "<Aspect card> (<Aspect>)", points)
+                self.assertEqual(rows, [named] if points else [])
+                self.assertEqual(breakdown.total, points)
+
+    def test_a_pile_of_conditions_is_a_plain_sum_until_staff_write_a_taper(self) -> None:
+        sheet, check_type = CharacterSheetFactory(), CheckTypeFactory()
+        for _ in range(3):
+            blessing = ConditionTemplateFactory()
+            ConditionCheckModifierFactory(
+                condition=blessing, check_type=check_type, modifier_value=10
+            )
+            ConditionInstanceFactory(target=sheet.character, condition=blessing)
+
+        self.assertEqual(collect_check_modifiers(sheet, check_type).total, 30)
+
+        seven_eighths = Decimal("0.8750")
+        ModifierTaper.objects.create(
+            lane=ModifierLane.CHECK,
+            source_kind=ModifierSourceKind.CONDITION,
+            ratio=seven_eighths,
+            floor=Decimal("0.6667"),
+        )
+        rules = {kind: rule.ratio for kind, rule in load_taper_rules().items()}
+        self.assertEqual(rules, {ModifierSourceKind.CONDITION: seven_eighths})
+        # 10, 8.75 and 7.66.
+        self.assertEqual(collect_check_modifiers(sheet, check_type).total, 26)
+
+    @settings(max_examples=30)
     @given(
         on_her=st.integers(min_value=-120, max_value=120),
         on_the_player=st.integers(min_value=-120, max_value=120),
@@ -196,8 +281,10 @@ class EverythingSheCarriesCountsOnce(HypothesisTestCase):
         self.assertEqual(result.effective_roll, max(1, min(100, face + on_her + on_the_player)))
         self.assertEqual(result.total_points, LEVEL_ONE_TERM)
 
+    @settings(max_examples=30)
     @given(added=st.lists(worths, max_size=3), extra=worths)
     @example(added=[5, 3], extra=2)
+    @example(added=[], extra=7)
     def test_somebody_with_no_sheet_rolls_with_what_the_caller_adds(
         self, added: list[int], extra: int
     ) -> None:
@@ -221,6 +308,7 @@ class AOnceOnlyConditionIsSpentByTheRollItHelped(HypothesisTestCase):
         ensure_level_ladder()
         CheckSystemSetupFactory.create()
 
+    @settings(max_examples=30)
     @given(
         held=st.lists(st.tuples(st.booleans(), st.integers(-5, 5)), max_size=3),
         silent=st.booleans(),
@@ -229,6 +317,8 @@ class AOnceOnlyConditionIsSpentByTheRollItHelped(HypothesisTestCase):
     @example(held=[(True, 3)], silent=True)
     # One that changed nothing was not used, and one that lasts is never used up.
     @example(held=[(True, 0), (False, 3)], silent=False)
+    @example(held=[(True, 3), (True, 0)], silent=False)
+    @example(held=[(True, 3), (False, 3)], silent=False)
     def test_only_a_real_roll_it_changed_spends_it(
         self, held: list[tuple[bool, int]], silent: bool
     ) -> None:
@@ -249,9 +339,13 @@ class AOnceOnlyConditionIsSpentByTheRollItHelped(HypothesisTestCase):
             on_her = ConditionInstance.objects.filter(target=sheet.character)
             return set(on_her.values_list("pk", flat=True))
 
-        collect_check_modifiers(sheet, check_type)
+        breakdown = collect_check_modifiers(sheet, check_type)
+        self.assertEqual(still_held(), lasting | spent, "gathering for a check spends nothing")
+        # Each row names the condition it came from, which is how the roll knows what to spend.
+        named = {row.condition_instance_id for row in breakdown.contributions if row.value}
+        self.assertLessEqual(spent, named)
         preview_check_difficulty(sheet.character, check_type)
-        self.assertEqual(still_held(), lasting | spent, "looking at a check spends nothing")
+        self.assertEqual(still_held(), lasting | spent, "a preview spends nothing")
 
         first = perform_check_with_modifiers(sheet.character, check_type, silent=silent)
         self.assertEqual(first.total_points, LEVEL_ONE_TERM + sum(value for _, value in held))

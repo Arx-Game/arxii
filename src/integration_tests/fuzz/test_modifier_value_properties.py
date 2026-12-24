@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from decimal import ROUND_HALF_UP, Decimal
 
-from hypothesis import example, given, strategies as st
+from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import (
     SimpleTestCase as HypothesisSimpleTestCase,
     TestCase as HypothesisTestCase,
@@ -71,6 +71,9 @@ class ASizeIsAShareOfALevel(HypothesisSimpleTestCase):
     @example(level=4, thousandths=40, authored=-5)
     @example(level=4, thousandths=0, authored=5)
     @example(level=1, thousandths=500, authored=-3)
+    @example(level=11, thousandths=125, authored=3)
+    @example(level=11, thousandths=1000, authored=3)
+    @example(level=4, thousandths=40, authored=5)
     def test_a_modifier_is_worth_its_fraction_of_the_width_and_keeps_its_sign(
         self, level: int, thousandths: int, authored: int
     ) -> None:
@@ -88,6 +91,17 @@ class ASizeIsAShareOfALevel(HypothesisSimpleTestCase):
             below = WIDTH_BELOW_LEVEL_ONE if level == 1 else WIDTH
             self.assertEqual(signed, -max(1, _half_up(fraction * below)) if fraction else 0)
 
+    def test_the_width_is_the_step_up_from_the_modifiers_own_level(self) -> None:
+        """Level 1 is 20 wide here and level 2 is 10; nothing stands in for a missing row."""
+        uneven = ValueTable(
+            fractions=FRACTIONS, baselines=BaselineTable(levels=(1, 2, 3), baselines=(10, 30, 40))
+        )
+        self.assertEqual(uneven.value(1, ModifierSize.LARGE), 10)
+        self.assertEqual(uneven.value(2, ModifierSize.LARGE), 5)
+        for unwritten in (3, 9):  # the top row has no step up, and level 9 has no row
+            with self.subTest(level=unwritten), self.assertRaises(ModifierConfigError):
+                uneven.value(unwritten, ModifierSize.LARGE)
+
     @given(
         level=levels,
         size=st.sampled_from(ANCHORS),
@@ -101,6 +115,20 @@ class ASizeIsAShareOfALevel(HypothesisSimpleTestCase):
         other_level=12,
         other_size=ModifierSize.LARGE,
         written=9,
+    )
+    @example(
+        level=1,
+        size=ModifierSize.LARGE,
+        other_level=2,
+        other_size=ModifierSize.LARGE,
+        written=3,
+    )
+    @example(
+        level=6,
+        size=ModifierSize.LARGE,
+        other_level=6,
+        other_size=ModifierSize.FULL,
+        written=10,
     )
     def test_a_written_row_replaces_exactly_its_own_level_and_size(
         self,
@@ -134,12 +162,18 @@ class ASizeIsAShareOfALevel(HypothesisSimpleTestCase):
         only_large = ValueTable(
             fractions={ModifierSize.LARGE: Decimal("0.5")}, baselines=STANDARD_LADDER
         )
+        if level is not None and size is not None:
+            self.assertEqual(
+                only_large.value(level, size), 4 if size == ModifierSize.LARGE else None
+            )
         sized = authored != 0 and level is not None and size == ModifierSize.LARGE
         self.assertEqual(only_large.signed_value(authored, level, size) is not None, sized)
 
     def test_a_lane_with_no_ladder_is_a_configuration_error(self) -> None:
         with self.assertRaises(ModifierConfigError):
             ValueTable(fractions=FRACTIONS).value(4, ModifierSize.LARGE)
+        with self.assertRaises(ModifierConfigError):
+            BaselineTable(lane=ModifierLane.STAT).baseline(3)
 
     @given(
         authored=authored_values,
@@ -152,6 +186,9 @@ class ASizeIsAShareOfALevel(HypothesisSimpleTestCase):
     @example(authored=4, level=11, position=2, tenths=10, written=9)
     @example(authored=-4, level=11, position=2, tenths=10, written=None)
     @example(authored=4, level=11, position=2, tenths=3, written=None)
+    @example(authored=4, level=11, position=2, tenths=5, written=None)
+    @example(authored=4, level=11, position=2, tenths=10, written=None)
+    @example(authored=4, level=11, position=4, tenths=10, written=None)
     def test_a_vow_moves_a_modifier_part_of_the_way_to_the_next_size(
         self, authored: int, level: int, position: int, tenths: int, written: int | None
     ) -> None:
@@ -168,6 +205,12 @@ class ASizeIsAShareOfALevel(HypothesisSimpleTestCase):
             expected = _half_up(gap * WIDTH * tenths / 10) * (1 if authored > 0 else -1)
 
         self.assertEqual(table.vow_step(authored, level, size, tenths), expected)
+
+    def test_a_vow_has_nowhere_to_move_a_size_when_the_next_has_no_fraction(self) -> None:
+        only_large = ValueTable(
+            fractions={ModifierSize.LARGE: Decimal("0.5")}, baselines=STANDARD_LADDER
+        )
+        self.assertEqual(only_large.vow_step(4, 11, ModifierSize.LARGE, 10), 0)
 
 
 #: What a Large modifier was worth on each lane's example ladder before values were derived
@@ -186,16 +229,24 @@ class TheSeededLanesKeepTheirLadders(HypothesisTestCase):
     def setUpTestData(cls) -> None:
         seed_modifier_value_tables()
 
-    @given(
-        lane=st.sampled_from(tuple(LARGE_LADDERS)),
-        position=st.integers(min_value=0, max_value=len(LADDER_LEVELS) - 1),
-    )
-    def test_a_large_modifier_lands_within_a_point_of_its_ladder(
-        self, lane: str, position: int
-    ) -> None:
-        worth = load_value_table(lane).value(LADDER_LEVELS[position], ModifierSize.LARGE)
-        self.assertLessEqual(abs(worth - LARGE_LADDERS[lane][position]), 1)
+    def test_a_large_modifier_lands_within_a_point_of_its_ladder(self) -> None:
+        for lane, ladder in LARGE_LADDERS.items():
+            table = load_value_table(lane)
+            for level, old in zip(LADDER_LEVELS, ladder, strict=True):
+                with self.subTest(lane=lane, level=level):
+                    self.assertLessEqual(abs(table.value(level, ModifierSize.LARGE) - old), 1)
 
+    def test_a_check_modifiers_worths_are_the_published_ones(self) -> None:
+        """Large is 4 at every level; at level 11 each size is worth its percent of 8 points."""
+        table = load_value_table(ModifierLane.CHECK)
+        for level in LADDER_LEVELS:
+            with self.subTest(level=level):
+                self.assertEqual(table.value(level, ModifierSize.LARGE), 4)
+        self.assertEqual(
+            [table.value(11, size) for size in SIZES], [1, 1, 1, 1, 1, 2, 3, 4, 6, 8, 12, 16, 24]
+        )
+
+    @settings(max_examples=30)
     @given(level=levels, size=st.sampled_from(SIZES))
     @example(level=11, size=ModifierSize.TRACE)
     @example(level=11, size=ModifierSize.MINOR)

@@ -88,27 +88,48 @@ def _by_the_rule(drawn: list[Row]) -> int:
 
 
 class EachExtraModifierCountsALittleLess(HypothesisTestCase):
+    def test_the_shares_fall_by_seven_eighths_to_a_floor_of_two_thirds(self) -> None:
+        self.assertEqual(
+            [LIGHT.weight(position) for position in range(6)], [*SHARES, TWO_THIRDS, TWO_THIRDS]
+        )
+
     @given(drawn=rows)
-    # Ten equal buffs are worth 73 and not 100; a smaller one drawn first still counts second.
-    @example(drawn=[(CONDITION, 10, 0)] * 10)
+    # A smaller one drawn first still counts second: 20 and 3.5 are 24, and 4 and 17.5 are 22.
     @example(drawn=[(CONDITION, 4, 0), (CONDITION, 20, 0)])
-    # Bonuses against penalties, and one kind against another, are separate piles.
-    @example(drawn=[(CONDITION, 10, 0), (CONDITION, -10, 0)] * 2)
-    @example(drawn=[(CONDITION, 10, 0), (EQUIPMENT, 10, 0)])
-    # A vow's step beside a tapered pile.
-    @example(drawn=[(CONDITION, 10, 0), (CONDITION, 20, 5)])
+    @example(drawn=[(CONDITION, 10, 0)])
     def test_a_pile_is_worth_what_the_owners_rule_gives(self, drawn: list[Row]) -> None:
         self.assertEqual(_pile(drawn).total, _by_the_rule(drawn))
 
     def test_ten_equal_buffs_are_worth_seventy_three(self) -> None:
         """The spec's own figure: ten +10 buffs count 73, not 100 (#4594)."""
-        self.assertEqual(_pile([(CONDITION, 10, 0)] * 10).total, 73)
+        pile = _pile([(CONDITION, 10, 0)] * 10)
+        self.assertEqual(pile.total, 73)
+        counted = [row.counted for row in pile.counted()]
+        self.assertEqual(counted[:2], [Decimal(10), Decimal("8.75")])
+        self.assertGreaterEqual(min(counted), Decimal("6.667"), "each still adds two thirds")
+
+    def test_what_is_never_tapered_together_counts_in_full(self) -> None:
+        effort, rollmod = ModifierSourceKind.EFFORT, ModifierSourceKind.ROLLMOD
+        for what, drawn, total in (
+            # 10 and 8.75 on each side, which cancel.
+            ("bonuses and penalties", [(CONDITION, 10, 0), (CONDITION, -10, 0)] * 2, 0),
+            ("two kinds", [(CONDITION, 10, 0), (EQUIPMENT, 10, 0)], 20),
+            ("her own standing", [(effort, 10, 0), (effort, 10, 0), (rollmod, 5, 0)], 25),
+            # 10 of 20 is the vow's: the pile is 10 and 8.75, and the vow's 10 rides on top.
+            ("a vow's part", [(CONDITION, 10, 0), (CONDITION, 20, 5)], 29),
+        ):
+            with self.subTest(what):
+                self.assertEqual(_pile(drawn).total, total)
 
     @given(drawn=rows)
+    @example(drawn=[(CONDITION, 10, 0)] * 10)
+    @example(drawn=[(CONDITION, -4, 0), (ModifierSourceKind.ROLLMOD, 2, 0)])
     def test_with_no_rules_a_pile_is_a_plain_sum(self, drawn: list[Row]) -> None:
-        self.assertEqual(_pile(drawn, tapered=False).total, sum(value for _, value, _ in drawn))
+        pile = _pile(drawn, tapered=False)
+        self.assertEqual(pile.total, sum(value for _, value, _ in drawn))
 
     @given(drawn=rows)
+    # 18.75 and the capability's 7: 26 in all, and the caller adds 19.
     @example(drawn=[(CONDITION, 10, 0), (CONDITION, 10, 0), (ModifierSourceKind.CAPABILITY, 7, 0)])
     def test_the_part_a_caller_adds_leaves_out_what_the_roll_counts_itself(
         self, drawn: list[Row]
@@ -117,7 +138,11 @@ class EachExtraModifierCountsALittleLess(HypothesisTestCase):
         self.assertEqual(_pile(drawn).extra_modifiers_total, _by_the_rule(fed))
 
     @given(drawn=rows)
-    @example(drawn=[(CONDITION, 10, 0)] * 10 + [(CONDITION, -7, 0)] * 2)
+    @example(
+        drawn=[(CONDITION, 10, 0)] * 10
+        + [(CONDITION, -7, 0)] * 2
+        + [(ModifierSourceKind.EFFORT, 3, 0)]
+    )
     def test_the_stored_numbers_add_up_to_what_the_roll_counted(self, drawn: list[Row]) -> None:
         """Each stored row is a whole number within a point of what it counted for."""
         pile = _pile(drawn)
@@ -125,6 +150,7 @@ class EachExtraModifierCountsALittleLess(HypothesisTestCase):
 
         self.assertEqual(sum(stored), pile.total)
         for value, counted, (kind, authored, _) in zip(stored, pile.counted(), drawn, strict=True):
+            self.assertIsInstance(value, int)
             self.assertLess(abs(value - counted.counted), 1)
             if kind not in TAPERED:
                 self.assertEqual(value, authored)
@@ -154,7 +180,11 @@ class AModifierReadsAsASizeWord(HypothesisTestCase):
     )
     @example(value=2, own_size=None, roller_level=3, sized_table=True)
     @example(value=0, own_size=ModifierSize.LARGE, roller_level=3, sized_table=True)
+    @example(value=0, own_size=None, roller_level=3, sized_table=False)
     @example(value=-5, own_size=None, roller_level=3, sized_table=False)
+    @example(value=5, own_size=ModifierSize.LARGE, roller_level=3, sized_table=False)
+    @example(value=2, own_size=ModifierSize.FULL, roller_level=3, sized_table=True)
+    @example(value=5, own_size=None, roller_level=3, sized_table=True)
     def test_its_own_size_else_the_nearest_and_the_smaller_on_a_tie(
         self, value: int, own_size: ModifierSize | None, roller_level: int, sized_table: bool
     ) -> None:
