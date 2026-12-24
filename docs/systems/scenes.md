@@ -138,10 +138,14 @@ from #1341 — are a private bookmark and an account-keyed emoji reaction, not a
 in-character presence. Being able to react to a scene your character wasn't present for
 is intentional product behavior. Only `react_to_window` (the IC reaction-window system,
 `world/scenes/reaction_services.py`) is perception-gated. Both still need a line the account may
-read (#5695): `ReadableInteractionField` (`interaction_serializers.py`) runs the id through
-`Interaction.objects.visible_to` and answers a line it refuses as one that does not exist. It does
-not use `readable_by`, because a player who has been blocked must not learn of the block from a
-refusal (#2996).
+read (#5695, #5741). `InteractionQuerySet.markable_by` is the one check. On the website
+`ReadableInteractionField` (`interaction_serializers.py`) asks it, and a line it refuses is answered
+as one that does not exist. On telnet the numbered pose list (`visible_poses_of_faces`,
+`world/magic/services/gain.py`) asks it, so `endorse poses`, `endorse pose`, `endorse withdraw` and
+every `react` verb hold only lines the player may read. A number keeps counting the lines left out. A
+whisper also needs a receiver row there, so a GM or staff member does not list other people's
+whispers. `markable_by` is `visible_to` and not `readable_by`, because a player who has been blocked
+must not learn of the block from a refusal (#2996).
 
 ### The actor in the line (#3858, ADR-0299)
 
@@ -342,6 +346,14 @@ carries a required scene). However, non-scene interactions legitimately remain
 sceneless — the `scene__isnull=True` branch in `Interaction.objects.visible_to`
 (`world/scenes/managers.py`) treats them as public-visible and this is intentional,
 unchanged behaviour.
+
+**Deleting a scene (#5741):** a line outlives its scene and a line in no scene is public, so a scene
+that is not public and holds lines is not deleted. `SceneQuerySet.holding_private_lines` is the rule.
+`Scene.delete` and `SceneQuerySet.delete` raise `SceneHoldsLinesError` (`world/scenes/exceptions.py`),
+the API answers 409 with its `user_message`, and `SceneAdmin.get_deleted_objects` shows the same line on
+the delete page and for the bulk action. One such scene in a bulk delete stops all of it. The admin page
+of a line shows its scene read-only while that scene is not public. Cutting a pre-scene line back out
+(`truncate_precaptured`) is not affected: that line returns to what it was before the scene.
 
 **Events obey the invariant:** The rule is enforced at config time (create/edit)
 and at start time. `Event.is_public` is *calendar visibility* (a different axis
@@ -947,7 +959,8 @@ decision record: `world/scenes/CLAUDE.md` and ADR-0235.
   scene GM may also PATCH `level` alone, #5405). Every other field is read-only in an edit
   (`SceneUpdateSerializer`, #5695): the room or the event sets `privacy_mode` when the scene starts,
   and no endpoint changes it, the location or whether the scene is over by an edit
-- `DELETE /api/scenes/{id}/` - Delete scene (staff only, #5695)
+- `DELETE /api/scenes/{id}/` - Delete scene (staff only, #5695; 409 for a scene that is not public and
+  holds lines, #5741)
 - `POST /api/scenes/{id}/finish/` - Finish an active scene (owner/GM/staff)
 - `GET /api/scenes/spotlight/` - Active scenes + recently finished (last 7 days)
 - `GET /api/scenes/{id}/highlight-reel/` - Highlight reel (#1241, re-ranked #2161): one
@@ -1232,7 +1245,15 @@ character they now hold was in the scene) counts only for what happened inside t
 `RosterTenure` on that character, so a roster character's next player reads none of the previous
 player's private-scene poses, while an account that was in the scene (a `SceneParticipation` row, a
 pinned writer or receiver) keeps its history. The REST detail has no object permission of its own
-(`CanViewInteraction` was removed), so it opens exactly what the list shows. Muted faces stay in:
+(`CanViewInteraction` was removed), so it opens exactly what the list shows.
+
+Deleting a line (`delete_interaction`) and marking it very private (`mark_very_private`) follow the
+player too, not whoever plays the character now (#5741). `InteractionQuerySet.written_by_player` finds
+the lines a player wrote, and `of_party` adds the ones they were told. The account recorded on the line
+decides. A line with no account recorded goes to the account whose tenure covers its time
+(`in_own_tenure`, which reads share). Anyone else gets a 403.
+
+Muted faces stay in:
 their rows come back with the text blanked
 (`get_content`), and the detail endpoint is the one deliberate reveal. The journeys in
 `src/integration_tests/test_play_reader_authorization_journeys.py` hold each rule (block, mute,

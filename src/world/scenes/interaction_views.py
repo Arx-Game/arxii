@@ -836,14 +836,7 @@ class InteractionViewSet(
 
     def destroy(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         interaction = self.get_object()
-        persona_ids = get_account_personas(request)
-        if not persona_ids or interaction.persona_id not in persona_ids:
-            return Response(
-                {"detail": "You are not the writer of this interaction."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        writer_persona = Persona.objects.get(pk=interaction.persona_id)
-        deleted = delete_interaction(interaction, writer_persona)
+        deleted = delete_interaction(interaction, cast("AccountDB", request.user))
         if not deleted:
             return Response(
                 {"detail": "Cannot delete this interaction (too old or not yours)."},
@@ -854,16 +847,11 @@ class InteractionViewSet(
     @action(detail=True, methods=[HTTPMethod.POST], url_path="mark-private")
     def mark_private(self, request: Request, pk: int | None = None) -> Response:
         interaction = self.get_object()
-        persona_ids = get_account_personas(request)
-        if not persona_ids:
+        if not mark_very_private(interaction, cast("AccountDB", request.user)):
             return Response(
-                {"detail": "No personas found for your account."},
-                status=status.HTTP_400_BAD_REQUEST,
+                {"detail": "Only a player who wrote or was told a line can make it very private."},
+                status=status.HTTP_403_FORBIDDEN,
             )
-        # Try each persona -- mark_very_private checks receiver/writer internally
-        personas = Persona.objects.filter(pk__in=persona_ids)
-        for persona in personas:
-            mark_very_private(interaction, persona)
         serializer = self.get_serializer(interaction)
         return Response(serializer.data)
 

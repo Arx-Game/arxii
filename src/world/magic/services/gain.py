@@ -112,7 +112,6 @@ from world.magic.types import (
 from world.magic.types.marking import GainFatigueCharge
 from world.scenes.constants import (
     InteractionMode,
-    InteractionVisibility,
     PoseKind,
     ScenePrivacyMode,
 )
@@ -672,9 +671,10 @@ def get_endorseable_poses_in_scene(
     shifts when private poses exist earlier in the timeline.
 
     Visibility rules:
-    - WHISPER: only visible if the endorser has an InteractionReceiver row.
-    - VERY_PRIVATE: only visible if the endorser has SceneParticipation.
-    - All other: visible (endorser is in the scene).
+    - Every line: the endorser's player may read it (``InteractionQuerySet.markable_by``, the
+      check the website's favorites and reactions use, #5741).
+    - WHISPER: also needs an InteractionReceiver row, so a GM or staff member who may read
+      the log does not find other people's whispers in the list.
     """
     return visible_poses_of_faces(endorser_sheet, {face.pk}, scene)
 
@@ -687,11 +687,6 @@ def visible_poses_of_faces(
     """``get_endorseable_poses_in_scene`` over several faces the viewer knows are one person."""
     endorser_account = player_of_sheet(endorser_sheet)
 
-    is_participant = (
-        endorser_account is not None
-        and SceneParticipation.objects.filter(scene=scene, account=endorser_account).exists()
-    )
-
     all_interactions = list(
         Interaction.objects.filter(
             scene=scene,
@@ -701,6 +696,8 @@ def visible_poses_of_faces(
         .select_related("persona")
         .order_by("timestamp", "pk")
     )
+    if not all_interactions:
+        return []
 
     # Batch-fetch the whisper PKs the endorser received to avoid per-row queries
     whisper_pks = {iact.pk for iact in all_interactions if iact.mode == InteractionMode.WHISPER}
@@ -713,12 +710,24 @@ def visible_poses_of_faces(
             ).values_list("interaction_id", flat=True)
         )
 
+    readable_pks = set(
+        Interaction.objects.filter(pk__in=[iact.pk for iact in all_interactions])
+        .markable_by(
+            endorser_account,
+            # The oldest line's own time, so a scene older than the feed's 90 days is still read.
+            since=all_interactions[0].timestamp.isoformat(),
+            in_scenes=Scene.objects.filter(pk=scene.pk),
+        )
+        .values_list("pk", flat=True)
+    )
+
     result: list[tuple[int, Interaction]] = []
     for idx, interaction in enumerate(all_interactions, start=1):
-        if interaction.mode == InteractionMode.WHISPER:
-            if interaction.pk not in received_whisper_pks:
-                continue
-        elif interaction.visibility == InteractionVisibility.VERY_PRIVATE and not is_participant:
+        if interaction.pk not in readable_pks:
+            continue
+        if interaction.mode == InteractionMode.WHISPER and (
+            interaction.pk not in received_whisper_pks
+        ):
             continue
         result.append((idx, interaction))
 
