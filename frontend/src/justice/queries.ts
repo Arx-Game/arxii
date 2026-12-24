@@ -3,6 +3,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 
 import { reactToWindow } from '@/scenes/queries';
 import {
@@ -62,6 +63,9 @@ export function useSubmitEvidenceMutation() {
       postEvidence(caseId, manufactured),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['justice'] }).catch(() => {});
+    },
+    onError: (error: Error) => {
+      toast.error(error.message);
     },
   });
 }

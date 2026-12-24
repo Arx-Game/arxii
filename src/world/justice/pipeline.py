@@ -12,6 +12,7 @@ from __future__ import annotations
 import random
 from typing import TYPE_CHECKING
 
+from django.db import transaction
 from django.utils import timezone
 
 from world.justice.constants import (
@@ -31,6 +32,7 @@ from world.justice.constants import (
     EXILE_TERM_DAYS_MIN,
     EXILE_TERM_DAYS_PER_WEIGHT_DIV,
     FINE_COPPERS_PER_WEIGHT,
+    FORGE_EVIDENCE_CHECK_NAME,
     GUARD_ENCOUNTER_PCT_NPC_TRANSACTION,
     GUARD_ENCOUNTER_PCT_PUBLIC_INTERACTION,
     GUARD_ENCOUNTER_PCT_ROOM_ARRIVAL,
@@ -341,23 +343,46 @@ def submit_exculpatory(
 ) -> ExculpatoryEvidence:
     """Add evidence FOR release. Past the threshold, the captive walks — no trial.
 
-    Real evidence carries fixed weight. Manufactured evidence is check-banded
-    (``check_level`` injectable) and risks later exposure — on the SUBMITTER.
+    Real evidence carries fixed weight, and a character submits it once in a case whatever
+    face they wear (#5728). Manufactured evidence is worth what the submitter's "Forge
+    Evidence" check comes to (``check_level`` injects a band for tests) and risks later
+    exposure — on the SUBMITTER.
     """
     if case.status != CaseStatus.AWAITING_TRIAL:
         msg = f"case {case.pk} is not awaiting trial"
         raise JusticePipelineError(msg, user_message="That case is closed.")
     if manufactured:
-        level = check_level if check_level is not None else 0
+        level = (
+            check_level
+            if check_level is not None
+            else _roll_levels([submitter], FORGE_EVIDENCE_CHECK_NAME)[0]
+        )
         weight = max(0, min(EVIDENCE_WEIGHT_MANUFACTURED_MAX, (level + 1) * 4))
     else:
         weight = EVIDENCE_WEIGHT_REAL
-    evidence = ExculpatoryEvidence.objects.create(
-        case=case, submitter_persona=submitter, weight=weight, manufactured=manufactured
-    )
+    with transaction.atomic():
+        # The case row is held so that two submissions at once are counted one after the other.
+        JusticeCase.objects.select_for_update().get(pk=case.pk)
+        if not manufactured and _has_submitted_real_evidence(case, submitter):
+            msg = f"persona {submitter.pk} already submitted evidence on case {case.pk}"
+            raise JusticePipelineError(
+                msg, user_message="You have already submitted evidence in this case."
+            )
+        evidence = ExculpatoryEvidence.objects.create(
+            case=case, submitter_persona=submitter, weight=weight, manufactured=manufactured
+        )
     if exculpatory_total(case) >= release_threshold(case):
         _release(case, CaseStatus.RELEASED_EVIDENCE)
     return evidence
+
+
+def _has_submitted_real_evidence(case: JusticeCase, submitter: Persona) -> bool:
+    """Whether this character, under any of their faces, has real evidence in the case."""
+    return ExculpatoryEvidence.objects.filter(
+        case=case,
+        manufactured=False,
+        submitter_persona__character_sheet_id=submitter.character_sheet_id,
+    ).exists()
 
 
 def expose_exculpatory(evidence: ExculpatoryEvidence) -> None:
@@ -418,7 +443,11 @@ def initiate_trial(
         raise JusticePipelineError(msg, user_message="Only the accused may call for their trial.")
 
     participants: list[Persona] = [case.persona, *(helpers or [])]
-    levels = check_levels if check_levels is not None else _argument_levels(participants)
+    levels = (
+        check_levels
+        if check_levels is not None
+        else _roll_levels(participants, ADVOCACY_CHECK_TYPE_NAME)
+    )
     defense = sum(max(0, level) * ADVOCACY_WEIGHT_PER_LEVEL for level in levels)
     defense += exculpatory_total(case)
     margin = defense - case.prosecution_weight
@@ -455,11 +484,12 @@ def initiate_trial(
     return case
 
 
-def _argument_levels(participants: list[Persona]) -> list[int]:
+def _roll_levels(participants: list[Persona], check_name: str) -> list[int]:
+    """How well each character does at the named check: 0 where nobody has authored it."""
     from world.checks.models import CheckType  # noqa: PLC0415
     from world.checks.services import perform_check_with_modifiers  # noqa: PLC0415
 
-    check_type = CheckType.objects.filter(name=ADVOCACY_CHECK_TYPE_NAME).first()
+    check_type = CheckType.objects.filter(name=check_name).first()
     levels: list[int] = []
     for persona in participants:
         sheet = persona.character_sheet

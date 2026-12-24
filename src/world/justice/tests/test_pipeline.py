@@ -155,11 +155,10 @@ class EvidenceTests(JusticeFixtureMixin, TestCase):
 
     def test_threshold_release(self):
         case = self._case(weight=40)  # threshold = 20
-        helper = PersonaFactory()
-        submit_exculpatory(case, helper)  # 10
+        submit_exculpatory(case, PersonaFactory())  # 10
         case.refresh_from_db()
         self.assertEqual(case.status, CaseStatus.AWAITING_TRIAL)
-        submit_exculpatory(case, helper)  # 20 → released
+        submit_exculpatory(case, PersonaFactory())  # 20 → released
         case.refresh_from_db()
         self.assertEqual(case.status, CaseStatus.RELEASED_EVIDENCE)
 
@@ -177,7 +176,7 @@ class EvidenceTests(JusticeFixtureMixin, TestCase):
         helper = PersonaFactory()
         evidence = submit_exculpatory(case, helper, manufactured=True, check_level=2)
         submit_exculpatory(case, helper)
-        submit_exculpatory(case, helper)
+        submit_exculpatory(case, PersonaFactory())
         case.refresh_from_db()
         released_status = case.status
         with patch("world.justice.services.accrue_heat") as mock_accrue:
