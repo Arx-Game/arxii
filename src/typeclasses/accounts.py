@@ -29,12 +29,14 @@ from django.utils.functional import cached_property
 import evennia
 from evennia.accounts.accounts import DefaultAccount, DefaultGuest
 from evennia.typeclasses.attributes import ModelAttributeBackend
+from evennia.utils import logger
 from evennia.utils.utils import lazy_property, make_iter
 
 from commands.utils import commands_frame
 from core.descriptors import ReverseOneToOneOrNone
 from core.wire_options import LifecycleEvent, TextFrameType
 from evennia_extensions.account_setup import heal_account_setup
+from evennia_extensions.ban_list import REFUSED_LINE, is_banned
 from evennia_extensions.nicks import NickHandler
 
 TELNET_BLOCKED_BY_2FA_MESSAGE = (
@@ -115,6 +117,11 @@ class Account(DefaultAccount):
     """
 
     @classmethod
+    def is_banned(cls, **kwargs) -> bool:
+        """Evennia asks here before it makes an account on telnet; the one ban check answers."""
+        return is_banned(kwargs.get("username", ""), kwargs.get("ip", ""))
+
+    @classmethod
     def authenticate(cls, username, password, ip="", **kwargs):
         """Telnet password sign-in, with the opt-in 2FA block (#3591, ADR-0266).
 
@@ -133,6 +140,11 @@ class Account(DefaultAccount):
         """
         from allauth.mfa.utils import is_mfa_enabled
 
+        if cls.is_banned(username=username, ip=ip):
+            # Evennia would count this as a failed password, and after a few of those it turns
+            # the address away for five minutes, which ``unban`` could not lift (#5679).
+            logger.log_sec(f"Sign-in refused (banned): {username} (IP: {ip}).")
+            return None, [REFUSED_LINE]
         account, errors = super().authenticate(username, password, ip=ip, **kwargs)
         if account is None:
             return account, errors
@@ -719,8 +731,6 @@ class Account(DefaultAccount):
         )
 
         # Log the creation (copied from base implementation)
-        from evennia.utils import logger
-
         logger.log_sec(
             f"Character Created: {character} (Caller: {self}, IP: {kwargs.get('ip')}).",
         )

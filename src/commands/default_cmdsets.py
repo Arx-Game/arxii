@@ -112,6 +112,7 @@ from commands.evennia_overrides.items import (
     CmdWear,
     CmdWithdraw,
 )
+from commands.evennia_overrides.moderation import CmdBan, CmdBoot, CmdUnban
 from commands.evennia_overrides.movement import CmdDrop, CmdGet, CmdGive, CmdHome
 from commands.evennia_overrides.perception import CmdGlance, CmdInventory, CmdLook
 from commands.evennia_overrides.system import CmdAccounts, CmdNoMatch
@@ -295,6 +296,10 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             # Evennia's own fallback, suggestions included.
             CmdNoMatch,
             CmdAccounts,
+            # #5679: Evennia's, taught to reach the web client.
+            CmdBan,
+            CmdUnban,
+            CmdBoot,
             # #5346: Evennia's sethelp, staff-only and able to add an entry only.
             CmdSetHelp,
             CmdGet,

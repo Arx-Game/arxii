@@ -135,7 +135,7 @@ validate the `SignupInput` form) — but `is_open_for_signup(request)` only rece
 `request`, not that parsed input. Django's `HttpRequest.body` is a cached property
 (read once, stashed on `request._body`); re-reading it inside the adapter is a free
 re-read of the same bytes, not a second consumption of the request stream. The
-adapter re-parses the JSON body itself (`_invite_fields_from_request`) to read
+adapter re-parses the JSON body itself (`_signup_fields_from_request`) to read
 `email`/`invite_token`. Proven against the real endpoint (not just the adapter in
 isolation) by `world/registration/tests/test_signup_journey.py`, which posts to
 `/api/auth/browser/v1/auth/signup` exactly as the React signup form does.
@@ -318,6 +318,48 @@ two-factor authentication is on. Sign in through the web client." Enforced in
 `super().authenticate(...)` first and only substitutes the refusal after the
 parent has already matched the password; the React web client and the game
 socket authenticate by Django session and never pass through this method.
+
+### Bans and boot (#5679)
+
+Staff type `ban` and `unban`, which keep one list for the whole game, and `boot`,
+which ends a session. Nothing on the web has a control for them; that is a design
+question on #4119.
+
+- **One check.** `evennia_extensions/ban_list.py:is_banned(username, address)` is
+  the only reader of the list. The list is Evennia's own `server_bans` setting, held
+  in memory and read again when `ban` or `unban` writes it, so `unban` needs no
+  restart. An address is an IPv4 pattern and is matched whole. The command cannot
+  express an IPv6 address, so ban those players by account name.
+- **Web sign-in.** `ArxAccountAdapter.pre_login` answers 403 once the password is
+  accepted, with "This account is not allowed to sign in." The line gives no reason,
+  and does not say whether a name or an address was banned. A sign-in through Google,
+  Discord or Facebook comes back to `/auth/callback` with the code `sign_in_refused`, and
+  that page shows the same line. Nobody can sign up from a banned address or with a banned
+  name: `is_open_for_signup` gives its usual refusal before an account is made.
+- **Every other web request.** `web/banned_account.py:BannedAccountMiddleware` sets
+  `request.user` to an anonymous user. The browser's session is kept, so it works
+  again after `unban`.
+- **The game websocket and telnet.** `server/conf/sessionhandler.py:login` refuses
+  the sign-in, shows the line and closes. `Account.authenticate` asks the same check
+  before it reads a telnet password.
+- **Open sessions.** A new ban ends the sessions it covers, except those of the staff
+  member who typed it, who has to be able to type `unban`. Their web requests go on
+  working too while such a session is open (`kept_through_ban`).
+- **`boot`** ends the sessions and shows "Staff ended this session." with the reason,
+  or nothing with `boot/quiet`. The player may sign in again. `boot/sid` ends one session
+  and has its own close reason, so the player's other characters stay in the game.
+- **One game connection for browsers.** Evennia also mounts a long-polling client at
+  `/webclientdata`. Ours never used it, and `AJAX_CLIENT_CLASS` now answers 404 there
+  (`server/portal/no_ajax_client.py`).
+- **The player's address.** `X-Real-IP`, set by the proxy, on web requests, on the
+  websocket and on the sign-in check for the Arx I archive
+  (`server/portal/client_address.py`, `infra/ansible/roles/caddy/templates/`). Telnet
+  connects directly.
+- **allauth's app URLs** (`/api/auth/app/`) are not mounted: `HEADLESS_CLIENTS` holds
+  only `browser`. They take a token in a header and load its account after the
+  middleware has run, so mounting them again needs a ban check of their own.
+
+Tests: `integration_tests/test_ban_and_boot_journeys.py`.
 
 ### Admin
 

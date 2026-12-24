@@ -153,6 +153,8 @@ SITE_ID = os.environ.get("SITE_ID", 1)
 MIDDLEWARE += [
     "allauth.account.middleware.AccountMiddleware",
     "evennia.web.utils.middleware.SharedLoginMiddleware",
+    # After the last middleware that can sign a request in (#5679).
+    "web.banned_account.BannedAccountMiddleware",
     "django_htmx.middleware.HtmxMiddleware",
     # Lists the wheels a request sent to its own account in X-Wheels (#5373).
     "web.wheel_header.WheelHeaderMiddleware",
@@ -176,6 +178,13 @@ if ARX_PORT_BASE:
 
 # Reject unsupported telnet framing at the Portal boundary.
 TELNET_PROTOCOL_CLASS = "server.portal.telnet.ValidatedTelnetProtocol"
+
+# Refuses banned accounts at sign-in and ends sessions on purpose (#5679)
+SERVER_SESSION_HANDLER_CLASS = "server.conf.sessionhandler.ServerSessionHandler"
+
+# The game has one connection for browsers, the websocket. Evennia mounts a second one for
+# browsers without websockets, which our client never uses and our checks do not cover (#5679).
+AJAX_CLIENT_CLASS = "server.portal.no_ajax_client.NoAjaxClient"
 
 # Custom WebSocket client that reads session from cookies instead of URL parameters
 WEBSOCKET_PROTOCOL_CLASS = "server.portal.secure_websocket.SecureWebSocketClient"
@@ -457,6 +466,10 @@ MFA_SECRETS_KEY = env("MFA_SECRETS_KEY")
 
 # Django-allauth headless configuration
 HEADLESS_ONLY = True  # Use headless API mode with custom email verification
+# allauth also mounts a second set of sign-in URLs for phone apps, which carry a token in a
+# header instead of the browser's cookie. We have no such app, and those requests load their
+# account after the middleware that turns a banned one away (#5679).
+HEADLESS_CLIENTS = ("browser",)
 HEADLESS_FRONTEND_URLS = {
     "account_confirm_email": FRONTEND_URL
     + "/verify-email/{key}",  # Go to frontend, which will call API
