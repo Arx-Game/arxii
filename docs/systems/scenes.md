@@ -455,93 +455,6 @@ live room state when the viewer's character stands in the scene's room. Public-s
 over the API and staff or GM reads are not watching (owner ruling, 2026-12-14) and announce
 nothing.
 
-## Scene rounds
-
-A `SceneRound` is a turn structure outside combat, anchored to a room. One round at a time is
-active in a room. Its `mode` decides how actions are gated: `OPEN` resolves at once with no quota,
-`POSE_ORDER` resolves at once and advances when enough distinct actors have acted, and `STRICT`
-takes declarations and resolves them as a batch once the quorum has declared. `mode` and
-`start_reason` are independent, and nothing rewrites one from the other. Danger is not a mode: an
-acute peril ensures a STRICT round with `start_reason=DANGER`. Staff tune the defaults in the
-`SceneRoundDefaultsConfig` singleton.
-
-The service functions, the AFK and downed-victim rules, and the abandonment grace are in
-`src/world/scenes/REFERENCE.md` (`round_services.py`). Two reactive defenses work inside a scene
-round, each naming one ally:
-
-- **Succor** shelters an ally from a round-ticked hazard. Telnet `scene succor <ally>`, action
-  `scene_succor`.
-- **Interpose** guards an ally from one-shot harm such as a trap. Telnet `scene interpose <ally>`,
-  action `scene_interpose`. Harm at or above `sudden_harm_interpose_threshold` with a bystander
-  present is held as a `PendingSuddenHarm` until the round resolves, and lands in full if nobody
-  declares. `PendingSuddenHarm.source_sheet` records who caused it.
-
-## Reaction windows
-
-A `ReactionWindow` is a timed reaction on one scene interaction, open until the scene closes. Each
-persona reacts once per window (`WindowReaction`). The window's `ReactionWindowKind` supplies the
-choices and the effects through a `ReactionKindConfig`, which the owning app registers from its
-`AppConfig.ready()` with `reaction_services.register_reaction_kind`. So `scenes` never imports the
-consumer.
-
-| Kind | What it is | Registered by |
-|------|------------|---------------|
-| `ENTRANCE` | Acclaiming an entrance | `magic` |
-| `KUDOS` | Kudos on a pose, opened by the first reaction (`react-to-interaction`) | `progression` |
-| `SPREAD_ASSIST` | Acclaim the Telling; the sidecar `SpreadAssistTarget` boosts a deed's spread | `societies` |
-| `WITNESS` | A bystander reacts to a public crime | `justice` |
-
-A kind that needs more data per window carries a 1:1 sidecar model. Do not widen
-`ReactionWindow`.
-
-**WITNESS windows.** The sidecar is `justice.WitnessReactionTarget`, which names the
-`LegendEntry`. The kind is hidden (`public=False`), so no view shows who reported. "Report" acts
-at once: one `justice.report_witnessed_crime` call for each `DeedCrimeTag` on the deed, against
-the persona the actor wore at the time. "Intervene" and "ignore" do nothing mechanical.
-
-`societies.services.create_solo_deed` and `create_legend_event` open the window when all of these
-hold: the caller passes a stored `interaction`, the deed's room is publicly listed, and the deed
-has a `DeedCrimeTag`. A window has one deed, the first one it was opened for. So a shared event
-with several tagged participants exposes only the first to a report.
-
-A hidden kind never appears in the interaction feed. A bystander finds it through
-`GET /api/reaction-windows/pending/`, where `kind` defaults to `witness`. It is scoped to the
-caller's active persona (never the primary one) and uses the same eligibility as reacting: scene
-participation plus sight of the interaction. It leaves out the persona's own deeds, windows
-already answered and settled windows, and never lists reactors.
-
-Only combat aftermath produces such a deed today (`_apply_aftermath_rules` passes the
-encounter's outcome interaction in its `ResolutionContext`). Two gaps:
-
-- A scene action cannot fire `LEGEND_AWARD`: its `ResolutionContext` has no `participants`, and
-  its result interaction is created after the consequences apply.
-- No authored `LEGEND_AWARD` effect carries crime kinds yet, so content is needed before a player
-  meets a window.
-
-## Places
-
-A `Place` is a named sub-location in a room, and `PlacePresence` says which persona is at it.
-`JoinPlaceAction` and `LeavePlaceAction` (`actions/definitions/places.py`) are the one seam: both
-`PlaceViewSet` and telnet `places` dispatch through them.
-
-## Speaker queue
-
-A turn-order aid for gatherings such as court, sermons and question sessions. It gates nothing:
-players pose, say and react freely whether or not a queue is open. A room has one active queue,
-and position 1 is the current speaker. `speaker_queue_services.py` is the only writer.
-
-| Act | Who may |
-|-----|---------|
-| Open, join, leave | Anyone in the room |
-| Close | The opener or a staff account |
-| Advance | The current speaker, the opener or a staff account |
-| Skip a named speaker | Anyone, so an absent speaker cannot block the queue |
-
-Telnet is `queue open|close|join|leave|next|skip <name>`, the web is `SpeakerQueueViewSet` with
-`SpeakerQueueBar`, and both go through the actions in `actions/definitions/speaker_queue.py`. The
-queue closes when the scene finishes, and a persona leaves it on departing the room
-(`Room.at_object_leave`) or disconnecting (`Character.at_post_unpuppet`).
-
 ## Scene level (#5405, ADR-5405)
 
 A check with no target is measured from the scene's level. `Scene.level` is a nullable column
@@ -1038,9 +951,7 @@ decision record: `world/scenes/CLAUDE.md` and ADR-0235.
   weekly settlement — a pose's standing outlives the week it was posed in; never shown,
   since a nomination is invisible to its nominee), reaction count as tie-break, and
   recency last, capped at 10. Source set is filtered through `Interaction.objects.readable_by`,
-  so hidden poses never appear. Reveal a pose via `GET /api/interactions/{id}/`. The web shows it
-  with `HighlightReel`, on the scene page and in the `/game` sidebar's Room tab
-  (`SceneHighlightsPanel`).
+  so hidden poses never appear. Reveal a pose via `GET /api/interactions/{id}/`.
 - `GET /api/scenes/{id}/gm-rail/` - GM story rail (#3434): the running beat's authored
   material + protected subjects + room clue placements, composed per-viewer. View-level
   gate (`world.scenes.rail_services.viewer_qualifies_for_rail`) - staff, or
@@ -1578,11 +1489,11 @@ add_present_as_co_owners(scene, room) -> None
 from world.scenes.scene_admin_services import finish_scene_full
 
 # Full scene-finish orchestration. Idempotent — returns immediately if already finished.
-# Steps: expire pending GM prompts → scene.finish_scene() → close scene clocks →
-#        clear scene.running_beat → on_scene_finished() →
-#        teardown conjured obstacles, ramparts and hazards → revalidate Durance engagements →
-#        close the speaker queue → expire scene-scoped conditions, feelings and moods →
-#        release bound NPCs → broadcast_scene_message(scene, SceneAction.END).
+# Steps: scene.finish_scene() → clear scene.running_beat if set (#3425) →
+#        on_scene_finished() → deferred fatigue resets →
+#        teardown conjured obstacles/ramparts → revalidate Durance engagements →
+#        clear speaker queue → expire_scene_scoped_conditions(participants) (#2514) →
+#        broadcast_scene_message(scene, SceneAction.END).
 # by_account is accepted for call-site symmetry but is not forwarded downstream.
 finish_scene_full(scene, by_account=None) -> None
 ```
@@ -1908,9 +1819,6 @@ scene round [open|pose_order|strict]      — SetRoundModeAction; any knobs opti
 scene decisive <beat-id>                  — MarkDecisiveCheckAction (#1748)
 scene decisive cancel                     — cancel the pending decisive marker
 scene decisive status                     — show pending decisive marker
-scene succor <ally>                       — shelter an ally from a hazard this round
-scene interpose <ally>                    — guard an ally from sudden harm this round
-scene capture [<n>]                       — list or truncate pre-scene poses
 ```
 
 Example: `scene round strict quorum=70 cap=2 lock=on`
