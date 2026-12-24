@@ -247,6 +247,7 @@ class LandingAgain(HypothesisTestCase):
         self.assertEqual((result.instance, row.condition), (row, template))
         self.assertEqual((row.severity, row.rounds_remaining), (severity, rounds or 3))
         self.assertEqual((row.source_character, row.source_description), (caster, words))
+        self.assertIsNone(row.source_vow, "nobody here has engaged a vow to record")
 
     @FEWER
     @given(
