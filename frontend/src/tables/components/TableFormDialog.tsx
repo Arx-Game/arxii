@@ -1,8 +1,8 @@
 /**
  * TableFormDialog — create + edit table dialog.
  *
- * Create mode: triggered from TablesListPage (GM-only). GMProfile.id is passed
- * as the `gmProfileId` prop so the form can set gm=<id> on creation.
+ * Create mode: triggered from TablesListPage (GM-only). The server makes the caller
+ * the table's GM.
  *
  * Edit mode: triggered from TableDetailPage "Edit" button.
  */
@@ -37,7 +37,6 @@ import type { GMTable } from '../types';
 
 interface CreateModeProps {
   mode: 'create';
-  gmProfileId: number;
   children: React.ReactNode;
 }
 
@@ -103,11 +102,7 @@ export function TableFormDialog(props: TableFormDialogProps) {
       );
     } else {
       createMutation.mutate(
-        {
-          gm: (props as CreateModeProps).gmProfileId,
-          name: name.trim(),
-          description: description.trim(),
-        },
+        { name: name.trim(), description: description.trim() },
         {
           onSuccess: () => {
             toast.success('Table created');

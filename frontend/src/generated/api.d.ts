@@ -9915,7 +9915,7 @@ export interface paths {
      *     Records which beats (and required outcomes) must be satisfied before any
      *     outbound transition fires from an episode.
      *
-     *     Read: any authenticated user.
+     *     Read: the people running the episode's story, and staff.
      *     Write: Lead GM on the episode's story, or staff.
      */
     get: operations['episode_progression_requirements_list'];
@@ -9926,7 +9926,7 @@ export interface paths {
      *     Records which beats (and required outcomes) must be satisfied before any
      *     outbound transition fires from an episode.
      *
-     *     Read: any authenticated user.
+     *     Read: the people running the episode's story, and staff.
      *     Write: Lead GM on the episode's story, or staff.
      */
     post: operations['episode_progression_requirements_create'];
@@ -9949,7 +9949,7 @@ export interface paths {
      *     Records which beats (and required outcomes) must be satisfied before any
      *     outbound transition fires from an episode.
      *
-     *     Read: any authenticated user.
+     *     Read: the people running the episode's story, and staff.
      *     Write: Lead GM on the episode's story, or staff.
      */
     get: operations['episode_progression_requirements_retrieve'];
@@ -9959,7 +9959,7 @@ export interface paths {
      *     Records which beats (and required outcomes) must be satisfied before any
      *     outbound transition fires from an episode.
      *
-     *     Read: any authenticated user.
+     *     Read: the people running the episode's story, and staff.
      *     Write: Lead GM on the episode's story, or staff.
      */
     put: operations['episode_progression_requirements_update'];
@@ -9970,7 +9970,7 @@ export interface paths {
      *     Records which beats (and required outcomes) must be satisfied before any
      *     outbound transition fires from an episode.
      *
-     *     Read: any authenticated user.
+     *     Read: the people running the episode's story, and staff.
      *     Write: Lead GM on the episode's story, or staff.
      */
     delete: operations['episode_progression_requirements_destroy'];
@@ -9982,7 +9982,7 @@ export interface paths {
      *     Records which beats (and required outcomes) must be satisfied before any
      *     outbound transition fires from an episode.
      *
-     *     Read: any authenticated user.
+     *     Read: the people running the episode's story, and staff.
      *     Write: Lead GM on the episode's story, or staff.
      */
     patch: operations['episode_progression_requirements_partial_update'];
@@ -12202,7 +12202,8 @@ export interface paths {
      *     → the roster tenure the account holds on that sheet (#5288).
      *
      *     Creation uses the join_table service to apply temporary-persona validation.
-     *     Destroy is a soft-leave — the record remains with left_at set.
+     *     Destroy is a soft-leave — the record remains with left_at set. A membership is never
+     *     changed: who may start and end one is ``CanWriteGMTableMembership`` (#5693).
      */
     get: operations['gm_table_memberships_list'];
     put?: never;
@@ -12218,7 +12219,8 @@ export interface paths {
      *     → the roster tenure the account holds on that sheet (#5288).
      *
      *     Creation uses the join_table service to apply temporary-persona validation.
-     *     Destroy is a soft-leave — the record remains with left_at set.
+     *     Destroy is a soft-leave — the record remains with left_at set. A membership is never
+     *     changed: who may start and end one is ``CanWriteGMTableMembership`` (#5693).
      */
     post: operations['gm_table_memberships_create'];
     delete?: never;
@@ -12246,24 +12248,11 @@ export interface paths {
      *     → the roster tenure the account holds on that sheet (#5288).
      *
      *     Creation uses the join_table service to apply temporary-persona validation.
-     *     Destroy is a soft-leave — the record remains with left_at set.
+     *     Destroy is a soft-leave — the record remains with left_at set. A membership is never
+     *     changed: who may start and end one is ``CanWriteGMTableMembership`` (#5693).
      */
     get: operations['gm_table_memberships_retrieve'];
-    /**
-     * @description GM table membership management.
-     *
-     *     Staff sees all memberships. GMs (table owners) see all memberships at their
-     *     tables. Authenticated players see all memberships at tables where any of
-     *     their personas has an active membership — this gives them the member roster
-     *     for tables they belong to.
-     *
-     *     Persona-to-account chain: GMTableMembership.persona → Persona.character_sheet
-     *     → the roster tenure the account holds on that sheet (#5288).
-     *
-     *     Creation uses the join_table service to apply temporary-persona validation.
-     *     Destroy is a soft-leave — the record remains with left_at set.
-     */
-    put: operations['gm_table_memberships_update'];
+    put?: never;
     post?: never;
     /**
      * @description GM table membership management.
@@ -12277,26 +12266,13 @@ export interface paths {
      *     → the roster tenure the account holds on that sheet (#5288).
      *
      *     Creation uses the join_table service to apply temporary-persona validation.
-     *     Destroy is a soft-leave — the record remains with left_at set.
+     *     Destroy is a soft-leave — the record remains with left_at set. A membership is never
+     *     changed: who may start and end one is ``CanWriteGMTableMembership`` (#5693).
      */
     delete: operations['gm_table_memberships_destroy'];
     options?: never;
     head?: never;
-    /**
-     * @description GM table membership management.
-     *
-     *     Staff sees all memberships. GMs (table owners) see all memberships at their
-     *     tables. Authenticated players see all memberships at tables where any of
-     *     their personas has an active membership — this gives them the member roster
-     *     for tables they belong to.
-     *
-     *     Persona-to-account chain: GMTableMembership.persona → Persona.character_sheet
-     *     → the roster tenure the account holds on that sheet (#5288).
-     *
-     *     Creation uses the join_table service to apply temporary-persona validation.
-     *     Destroy is a soft-leave — the record remains with left_at set.
-     */
-    patch: operations['gm_table_memberships_partial_update'];
+    patch?: never;
     trace?: never;
   };
   '/api/gm/table-update-requests/': {
@@ -12399,7 +12375,8 @@ export interface paths {
      *     → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
      *     clears when nobody is logged in as the character, #5288).
      *
-     *     Archive and transfer ownership are staff-only lifecycle actions.
+     *     A GM opens tables of their own, and a table's GM and staff change it (``CanWriteGMTable``).
+     *     Delete, archive and transfer ownership are staff-only lifecycle actions.
      */
     get: operations['gm_tables_list'];
     put?: never;
@@ -12413,7 +12390,8 @@ export interface paths {
      *     → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
      *     clears when nobody is logged in as the character, #5288).
      *
-     *     Archive and transfer ownership are staff-only lifecycle actions.
+     *     A GM opens tables of their own, and a table's GM and staff change it (``CanWriteGMTable``).
+     *     Delete, archive and transfer ownership are staff-only lifecycle actions.
      */
     post: operations['gm_tables_create'];
     delete?: never;
@@ -12439,7 +12417,8 @@ export interface paths {
      *     → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
      *     clears when nobody is logged in as the character, #5288).
      *
-     *     Archive and transfer ownership are staff-only lifecycle actions.
+     *     A GM opens tables of their own, and a table's GM and staff change it (``CanWriteGMTable``).
+     *     Delete, archive and transfer ownership are staff-only lifecycle actions.
      */
     get: operations['gm_tables_retrieve'];
     /**
@@ -12452,7 +12431,8 @@ export interface paths {
      *     → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
      *     clears when nobody is logged in as the character, #5288).
      *
-     *     Archive and transfer ownership are staff-only lifecycle actions.
+     *     A GM opens tables of their own, and a table's GM and staff change it (``CanWriteGMTable``).
+     *     Delete, archive and transfer ownership are staff-only lifecycle actions.
      */
     put: operations['gm_tables_update'];
     post?: never;
@@ -12466,7 +12446,8 @@ export interface paths {
      *     → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
      *     clears when nobody is logged in as the character, #5288).
      *
-     *     Archive and transfer ownership are staff-only lifecycle actions.
+     *     A GM opens tables of their own, and a table's GM and staff change it (``CanWriteGMTable``).
+     *     Delete, archive and transfer ownership are staff-only lifecycle actions.
      */
     delete: operations['gm_tables_destroy'];
     options?: never;
@@ -12481,7 +12462,8 @@ export interface paths {
      *     → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
      *     clears when nobody is logged in as the character, #5288).
      *
-     *     Archive and transfer ownership are staff-only lifecycle actions.
+     *     A GM opens tables of their own, and a table's GM and staff change it (``CanWriteGMTable``).
+     *     Delete, archive and transfer ownership are staff-only lifecycle actions.
      */
     patch: operations['gm_tables_partial_update'];
     trace?: never;
@@ -12505,7 +12487,8 @@ export interface paths {
      *     → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
      *     clears when nobody is logged in as the character, #5288).
      *
-     *     Archive and transfer ownership are staff-only lifecycle actions.
+     *     A GM opens tables of their own, and a table's GM and staff change it (``CanWriteGMTable``).
+     *     Delete, archive and transfer ownership are staff-only lifecycle actions.
      */
     post: operations['gm_tables_archive_create'];
     delete?: never;
@@ -12529,7 +12512,8 @@ export interface paths {
      *     ``author_truth``. Only staff or the GM who runs the table read this (a member does not:
      *     it shows what a subject does not know), and only for a character seated at the table
      *     (any face of theirs with an active membership); anyone else is refused and a stranger
-     *     to the table is not found.
+     *     to the table is not found. The GM is refused until the character's player has agreed
+     *     to the table (``agreed_seats``, #5693).
      */
     get: operations['gm_tables_players_hooks_list'];
     put?: never;
@@ -12541,7 +12525,8 @@ export interface paths {
      *     ``author_truth``. Only staff or the GM who runs the table read this (a member does not:
      *     it shows what a subject does not know), and only for a character seated at the table
      *     (any face of theirs with an active membership); anyone else is refused and a stranger
-     *     to the table is not found.
+     *     to the table is not found. The GM is refused until the character's player has agreed
+     *     to the table (``agreed_seats``, #5693).
      */
     post: operations['gm_tables_players_hooks_create'];
     delete?: never;
@@ -12569,7 +12554,8 @@ export interface paths {
      *     → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
      *     clears when nobody is logged in as the character, #5288).
      *
-     *     Archive and transfer ownership are staff-only lifecycle actions.
+     *     A GM opens tables of their own, and a table's GM and staff change it (``CanWriteGMTable``).
+     *     Delete, archive and transfer ownership are staff-only lifecycle actions.
      */
     post: operations['gm_tables_transfer_ownership_create'];
     delete?: never;
@@ -26741,9 +26727,10 @@ export interface paths {
     /**
      * @description POST /api/stories/{id}/assign-to-table/ — assign a story to a GM's table.
      *
-     *     Lead GM of the destination table (or staff) calls this to take ownership
-     *     of a story. The serializer validates that the caller owns the destination
-     *     table. Returns 200 with the updated Story on success.
+     *     A GM takes a story that has no table, or moves one between their own tables;
+     *     staff move any story (``IsLeadGMOfDestinationTableOrStaff``). The serializer
+     *     validates that the caller owns the destination table. Returns 200 with the
+     *     updated Story on success.
      */
     post: operations['stories_assign_to_table_create'];
     delete?: never;
@@ -27346,12 +27333,18 @@ export interface paths {
     /**
      * @description ViewSet for StoryParticipation model.
      *     Manages character participation in stories.
+     *
+     *     Lists the caller's own characters' rows and those of the stories the caller runs
+     *     (#5693); staff see every row.
      */
     get: operations['story_participations_list'];
     put?: never;
     /**
      * @description ViewSet for StoryParticipation model.
      *     Manages character participation in stories.
+     *
+     *     Lists the caller's own characters' rows and those of the stories the caller runs
+     *     (#5693); staff see every row.
      */
     post: operations['story_participations_create'];
     delete?: never;
@@ -27370,17 +27363,26 @@ export interface paths {
     /**
      * @description ViewSet for StoryParticipation model.
      *     Manages character participation in stories.
+     *
+     *     Lists the caller's own characters' rows and those of the stories the caller runs
+     *     (#5693); staff see every row.
      */
     get: operations['story_participations_retrieve'];
     /**
      * @description ViewSet for StoryParticipation model.
      *     Manages character participation in stories.
+     *
+     *     Lists the caller's own characters' rows and those of the stories the caller runs
+     *     (#5693); staff see every row.
      */
     put: operations['story_participations_update'];
     post?: never;
     /**
      * @description ViewSet for StoryParticipation model.
      *     Manages character participation in stories.
+     *
+     *     Lists the caller's own characters' rows and those of the stories the caller runs
+     *     (#5693); staff see every row.
      */
     delete: operations['story_participations_destroy'];
     options?: never;
@@ -27388,6 +27390,9 @@ export interface paths {
     /**
      * @description ViewSet for StoryParticipation model.
      *     Manages character participation in stories.
+     *
+     *     Lists the caller's own characters' rows and those of the stories the caller runs
+     *     (#5693); staff see every row.
      */
     patch: operations['story_participations_partial_update'];
     trace?: never;
@@ -28068,8 +28073,8 @@ export interface paths {
      *     Records which beat outcomes must be satisfied for a specific transition to
      *     be eligible when the source episode is resolved.
      *
-     *     Read: any authenticated user.
-     *     Write: Lead GM on the transition's source episode's story, or staff.
+     *     Read: the people running the transition's source episode's story, and staff.
+     *     Write: Lead GM on that story, or staff.
      */
     get: operations['transition_required_outcomes_list'];
     put?: never;
@@ -28079,8 +28084,8 @@ export interface paths {
      *     Records which beat outcomes must be satisfied for a specific transition to
      *     be eligible when the source episode is resolved.
      *
-     *     Read: any authenticated user.
-     *     Write: Lead GM on the transition's source episode's story, or staff.
+     *     Read: the people running the transition's source episode's story, and staff.
+     *     Write: Lead GM on that story, or staff.
      */
     post: operations['transition_required_outcomes_create'];
     delete?: never;
@@ -28102,8 +28107,8 @@ export interface paths {
      *     Records which beat outcomes must be satisfied for a specific transition to
      *     be eligible when the source episode is resolved.
      *
-     *     Read: any authenticated user.
-     *     Write: Lead GM on the transition's source episode's story, or staff.
+     *     Read: the people running the transition's source episode's story, and staff.
+     *     Write: Lead GM on that story, or staff.
      */
     get: operations['transition_required_outcomes_retrieve'];
     /**
@@ -28112,8 +28117,8 @@ export interface paths {
      *     Records which beat outcomes must be satisfied for a specific transition to
      *     be eligible when the source episode is resolved.
      *
-     *     Read: any authenticated user.
-     *     Write: Lead GM on the transition's source episode's story, or staff.
+     *     Read: the people running the transition's source episode's story, and staff.
+     *     Write: Lead GM on that story, or staff.
      */
     put: operations['transition_required_outcomes_update'];
     post?: never;
@@ -28123,8 +28128,8 @@ export interface paths {
      *     Records which beat outcomes must be satisfied for a specific transition to
      *     be eligible when the source episode is resolved.
      *
-     *     Read: any authenticated user.
-     *     Write: Lead GM on the transition's source episode's story, or staff.
+     *     Read: the people running the transition's source episode's story, and staff.
+     *     Write: Lead GM on that story, or staff.
      */
     delete: operations['transition_required_outcomes_destroy'];
     options?: never;
@@ -28135,8 +28140,8 @@ export interface paths {
      *     Records which beat outcomes must be satisfied for a specific transition to
      *     be eligible when the source episode is resolved.
      *
-     *     Read: any authenticated user.
-     *     Write: Lead GM on the transition's source episode's story, or staff.
+     *     Read: the people running the transition's source episode's story, and staff.
+     *     Write: Lead GM on that story, or staff.
      */
     patch: operations['transition_required_outcomes_partial_update'];
     trace?: never;
@@ -28151,7 +28156,7 @@ export interface paths {
     /**
      * @description ViewSet for Transition — guarded episode graph edges.
      *
-     *     Read: any authenticated user (Lead GM, players, staff).
+     *     Read: whoever may read the source episode's story.
      *     Write (create/update/delete): Lead GM on the source episode's story, or staff.
      *
      *     The source episode's story is resolved via source_episode -> chapter -> story ->
@@ -28162,7 +28167,7 @@ export interface paths {
     /**
      * @description ViewSet for Transition — guarded episode graph edges.
      *
-     *     Read: any authenticated user (Lead GM, players, staff).
+     *     Read: whoever may read the source episode's story.
      *     Write (create/update/delete): Lead GM on the source episode's story, or staff.
      *
      *     The source episode's story is resolved via source_episode -> chapter -> story ->
@@ -28185,7 +28190,7 @@ export interface paths {
     /**
      * @description ViewSet for Transition — guarded episode graph edges.
      *
-     *     Read: any authenticated user (Lead GM, players, staff).
+     *     Read: whoever may read the source episode's story.
      *     Write (create/update/delete): Lead GM on the source episode's story, or staff.
      *
      *     The source episode's story is resolved via source_episode -> chapter -> story ->
@@ -28195,7 +28200,7 @@ export interface paths {
     /**
      * @description ViewSet for Transition — guarded episode graph edges.
      *
-     *     Read: any authenticated user (Lead GM, players, staff).
+     *     Read: whoever may read the source episode's story.
      *     Write (create/update/delete): Lead GM on the source episode's story, or staff.
      *
      *     The source episode's story is resolved via source_episode -> chapter -> story ->
@@ -28206,7 +28211,7 @@ export interface paths {
     /**
      * @description ViewSet for Transition — guarded episode graph edges.
      *
-     *     Read: any authenticated user (Lead GM, players, staff).
+     *     Read: whoever may read the source episode's story.
      *     Write (create/update/delete): Lead GM on the source episode's story, or staff.
      *
      *     The source episode's story is resolved via source_episode -> chapter -> story ->
@@ -28218,7 +28223,7 @@ export interface paths {
     /**
      * @description ViewSet for Transition — guarded episode graph edges.
      *
-     *     Read: any authenticated user (Lead GM, players, staff).
+     *     Read: whoever may read the source episode's story.
      *     Write (create/update/delete): Lead GM on the source episode's story, or staff.
      *
      *     The source episode's story is resolved via source_episode -> chapter -> story ->
@@ -38099,7 +38104,7 @@ export interface components {
      */
     GMTable: {
       readonly id: number;
-      gm: number;
+      readonly gm: number;
       readonly gm_username: string;
       name: string;
       description?: string;
@@ -38135,8 +38140,9 @@ export interface components {
       /**
        * @description The persona's CharacterSheet pk (#2631: the sheet page finds the viewer's own).
        *
-       *     Null for another member who may not link the persona to its character (#5403). The
-       *     table's GM, who runs the story, gets it.
+       *     Null for a viewer who may not link the persona to its character (#5403). The table's
+       *     GM gets it once the character's player has agreed to the table (``agreed_seats``,
+       *     #5693); the view reads those seats once for the request.
        */
       readonly character_sheet: number | null;
       /** Format: date-time */
@@ -38159,7 +38165,6 @@ export interface components {
      *       request.user vs. table.gm.account and membership/participation lookups
      */
     GMTableRequest: {
-      gm: number;
       name: string;
       description?: string;
     };
@@ -48938,11 +48943,6 @@ export interface components {
       /** @description OOC information for players: style, expectations, boundaries. */
       ooc_info?: string;
     };
-    /** @description Serializer for persona memberships at GM tables. */
-    PatchedGMTableMembershipRequest: {
-      table?: number;
-      persona?: number;
-    };
     /**
      * @description Serializer for GM tables.
      *
@@ -48953,7 +48953,6 @@ export interface components {
      *       request.user vs. table.gm.account and membership/participation lookups
      */
     PatchedGMTableRequest: {
-      gm?: number;
       name?: string;
       description?: string;
     };
@@ -76152,32 +76151,6 @@ export interface operations {
       };
     };
   };
-  gm_table_memberships_update: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description A unique integer value identifying this GM Table Membership. */
-        id: number;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['GMTableMembershipRequest'];
-      };
-    };
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GMTableMembership'];
-        };
-      };
-    };
-  };
   gm_table_memberships_destroy: {
     parameters: {
       query?: never;
@@ -76196,32 +76169,6 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
-      };
-    };
-  };
-  gm_table_memberships_partial_update: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description A unique integer value identifying this GM Table Membership. */
-        id: number;
-      };
-      cookie?: never;
-    };
-    requestBody?: {
-      content: {
-        'application/json': components['schemas']['PatchedGMTableMembershipRequest'];
-      };
-    };
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['GMTableMembership'];
-        };
       };
     };
   };

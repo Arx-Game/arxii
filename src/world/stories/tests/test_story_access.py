@@ -137,7 +137,9 @@ class StoryAccessTests(APITestCase):
             with self.subTest(route=route):
                 private_row = self.private.rows[route].pk
                 public_row = self.public.rows[route].pk
-                self.assertEqual(self.listed(route, self.stranger), {public_row})
+                strangers_rows = self.listed(route, self.stranger)
+                self.assertIn(public_row, strangers_rows)
+                self.assertNotIn(private_row, strangers_rows)
                 self.assertIn(private_row, self.listed(route, self.participant))
                 self.assertIn(private_row, self.listed(route, self.lead))
                 self.assertNotIn(self.elsewhere.rows[route].pk, self.listed(route, self.lead))

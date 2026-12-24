@@ -27,6 +27,7 @@ from world.ceremonies.services import (
     open_ceremony,
     respond_to_wedding_consent_offer,
 )
+from world.character_sheets.types import ProfileTextField
 from world.conditions.constants import DurationType, ReactiveMoment
 from world.conditions.control_loss import condition_source_name
 from world.conditions.factories import (
@@ -55,6 +56,7 @@ from world.events.constants import EventStatus
 from world.events.services import create_event
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory, GMTableFactory, GMTableMembershipFactory
+from world.gm.services import submit_profile_text_request
 from world.items.constants import OrgMaterialLedgerKind
 from world.items.factories import (
     FashionPresentationFactory,
@@ -520,15 +522,27 @@ class NamedAlterEgoPayloadJourneyTests(_StagCase):
 
     def test_a_table_roster_does_not_tell_the_other_members(self) -> None:
         table = GMTableFactory()
-        GMTableMembershipFactory(table=table, persona=self.vess)
+        seat = GMTableMembershipFactory(table=table, persona=self.vess)
         GMTableMembershipFactory(table=table, persona=self.wren.sheet_data.primary_persona)
         url = f"/api/gm/table-memberships/?table={table.pk}"
 
         rows = self.read(self.wren, url)["results"]
         sheets = {row["persona_name"]: row["character_sheet"] for row in rows}
         self.assertEqual(sheets, {"Vess": None, "Wren": self.wren.sheet_data.pk})
-        gm_rows = self.api(table.gm.account).get(url).json()["results"]
-        self.assertNotIn(None, [row["character_sheet"] for row in gm_rows])
+
+        # The table's GM is told once Vess's player sends the table a request (#5693).
+        def told_to_gm() -> dict[str, int | None]:
+            rows = self.api(table.gm.account).get(url).json()["results"]
+            return {row["persona_name"]: row["character_sheet"] for row in rows}
+
+        self.assertIsNone(told_to_gm()["Vess"])
+        submit_profile_text_request(
+            seat,
+            field=ProfileTextField.BACKGROUND,
+            proposed_text="A quieter past.",
+            reasoning="The last scene.",
+        )
+        self.assertEqual(told_to_gm()["Vess"], self.rook_sheet.pk)
 
     def test_the_house_ledger_names_the_face_that_is_a_member(self) -> None:
         house = OrganizationFactory()

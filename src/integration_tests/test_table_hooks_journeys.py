@@ -1,13 +1,18 @@
 """Journeys for a table GM reading a player's hooks (#4397): the GM reads them with the truths
 underneath, writes a truth the player still cannot see, adds a hook; a member, another GM and a
-stranger are refused; a character not seated at the table is not found."""
+stranger are refused; a character not seated at the table is not found; the GM who seated a
+character waits for its player's word (#5693)."""
 
 from __future__ import annotations
 
 from django.urls import reverse
+from evennia.objects.models import ObjectDB
 
 from integration_tests.harness import JourneyCase
+from world.character_sheets.types import ProfileTextField
+from world.gm.constants import TableRequestKind
 from world.gm.factories import GMProfileFactory, GMTableFactory
+from world.gm.models import GMTableMembership
 from world.gm.services import join_table
 from world.secrets.factories import SecretFactory
 from world.secrets.services import secrets_owned_by
@@ -24,7 +29,8 @@ class ATableGMReadsHooks(JourneyCase):
         self.table = GMTableFactory(
             gm=GMProfileFactory(account=self.gm_account), name="The Lantern"
         )
-        join_table(self.table, self.calista.sheet_data.primary_persona)
+        seat = join_table(self.table, self.calista.sheet_data.primary_persona)
+        self.sends_the_table_a_request(self.calista, seat)
         self.dreams = SecretFactory(
             subject_sheet=self.calista.sheet_data, content="Dreams that tell."
         )
@@ -32,6 +38,21 @@ class ATableGMReadsHooks(JourneyCase):
         self.url = reverse(
             "gm:gm-table-player-hooks", args=[self.table.pk, self.calista.sheet_data.pk]
         )
+
+    def sends_the_table_a_request(self, character: ObjectDB, seat: GMTableMembership) -> None:
+        """The player asks this table's GM to change their sheet: their agreement to the table."""
+        response = self.api(self.account_of(character)).post(
+            reverse("gm:gm-table-update-request-list"),
+            {
+                "membership": seat.pk,
+                "kind": TableRequestKind.PROFILE_TEXT,
+                "field": ProfileTextField.BACKGROUND,
+                "proposed_text": "Raised on the river.",
+                "reasoning": "The last scene.",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201, response.content)
 
     def test_the_gm_reads_the_hooks_and_writes_the_truth_the_player_cannot_see(self) -> None:
         gm = self.api(self.gm_account)
@@ -78,6 +99,27 @@ class ATableGMReadsHooks(JourneyCase):
     def test_a_character_not_at_the_table_is_not_found(self) -> None:
         url = reverse("gm:gm-table-player-hooks", args=[self.table.pk, self.wat.sheet_data.pk])
         self.assertEqual(self.api(self.gm_account).get(url).status_code, 404)
+
+    def test_a_seat_the_gm_gave_alone_opens_no_hooks_until_the_player_agrees(self) -> None:
+        """#5693: the GM seats Wat, whose player has said nothing to this table."""
+        wat = self.wat.sheet_data
+        SecretFactory(subject_sheet=wat, content="A debt he hides.")
+        gm = self.api(self.gm_account)
+        response = gm.post(
+            reverse("gm:gm-table-membership-list"),
+            {"table": self.table.pk, "persona": wat.primary_persona.pk},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+        url = reverse("gm:gm-table-player-hooks", args=[self.table.pk, wat.pk])
+        refused = gm.get(url)
+        self.assertEqual(refused.status_code, 403)
+        self.assertIn("has not agreed to play at this table yet", refused.data["detail"])
+        self.assertEqual(gm.post(url, {"content": "A new hook."}, format="json").status_code, 403)
+
+        seat = GMTableMembership.objects.get(pk=response.data["id"])
+        self.sends_the_table_a_request(self.wat, seat)
+        self.assertEqual([h["content"] for h in gm.get(url).data], ["A debt he hides."])
 
     def test_staff_read_any_table(self) -> None:
         staff = self.account_of(self.wat)

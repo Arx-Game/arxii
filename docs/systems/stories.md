@@ -1126,10 +1126,11 @@ All ViewSets support standard REST verbs (GET list/detail, POST create, PATCH/PU
 | ViewSet | Base URL | Writable by |
 |---------|----------|-------------|
 | StoryViewSet | `/api/stories/` | Story owners, staff |
-| ChapterViewSet | `/api/chapters/` | Story owners, staff |
-| EpisodeViewSet | `/api/episodes/` | Story owners, staff |
+| ChapterViewSet | `/api/chapters/` | Story owners, staff; the Lead GM may add one |
+| EpisodeViewSet | `/api/episodes/` | Story owners, staff; the Lead GM may add one |
 | BeatViewSet | `/api/beats/` | Story owners, staff |
-| TransitionViewSet | `/api/transitions/` | Story owners, staff |
+| TransitionViewSet | `/api/transitions/` | Lead GM of every story the row touches, staff |
+| EpisodeProgressionRequirementViewSet, TransitionRequiredOutcomeViewSet | `/api/episode-progression-requirements/`, `/api/transition-required-outcomes/` | Lead GM of every story the row touches, staff |
 | StoryProgressViewSet | `/api/story-progress/` | Story owners, staff |
 | GroupStoryProgressViewSet | `/api/group-story-progress/` | Lead GM of table, staff |
 | GlobalStoryProgressViewSet | `/api/global-story-progress/` | Staff only |
@@ -1137,6 +1138,29 @@ All ViewSets support standard REST verbs (GET list/detail, POST create, PATCH/PU
 | AssistantGMClaimViewSet | `/api/assistant-gm-claims/` | Read-only (AGM creates via custom action) |
 | SessionRequestViewSet | `/api/session-requests/` | Read-only |
 | StoryNoteViewSet | `/api/story-notes/` | **Append-only** (list + retrieve + create only; PATCH/PUT/DELETE → 405). Access gated by `CanAccessStoryNotes`: staff, story owner, active GM, or Lead GM of the story's primary table. `?story=<id>` filter (`StoryNoteFilter`). `author_account` stamped server-side. OOC authorial memory — never plain-player-visible |
+
+**Who reads a story's parts (#5693).** `StoryScopedMixin` in `views.py` gives each part's
+viewset the rows of the stories the caller may see, through its `story_path`:
+
+- Chapters, episodes, episode scenes, beats and transitions follow the story
+  (`permissions.stories_readable_by`): a public story, one the acting character takes part in
+  or that is their own, and one the caller runs.
+- Stakes, resolutions, reward lines, contract activations, protected subjects, progression
+  requirements and required outcomes are for the people running the story
+  (`permissions.stories_run_by`: its owners and its Lead GM).
+
+Staff read every row. A new viewset over a part of a story uses the mixin. `?search=` on
+stories, chapters and episodes reads titles only, because their other text is hidden from
+players field by field.
+
+**Who adds to a story.** DRF asks no object permission on a create, so each create serializer
+refuses in `validate`: `_refuse_unless_running` (owner or Lead GM) for a chapter or an episode,
+`_refuse_unless_lead_gm` for a routing row, which checks every episode and beat it names.
+
+**Who takes a story to a table.** `assign_to_table` needs the caller to lead the destination
+table, and the story to have no table or to be at one the caller already leads
+(`IsLeadGMOfDestinationTableOrStaff`). Only staff move a global story. A story changes GMs
+through the player's offer (`offer_to_gm`) or staff.
 
 ---
 
@@ -1311,9 +1335,10 @@ dispatches `ClaimGroupStoryRequestAction`.
 
 **Leak analysis** (binding — see the issue's spec for the full table): the request
 `message` is broadcast to the whole (staff-vetted) GM pool, same trust posture as other
-GM-queue fields. Auto-created `GMTableMembership` rows on claim are GM-unilateral — a
-pre-existing gap (`join_table`), not widened here; a member can `gm table leave` /
-`covenant leave` afterward. Covenant identity in the open queue is not new exposure
+GM-queue fields. Auto-created `GMTableMembership` rows on claim are GM-unilateral:
+`join_table` has no step where a player agrees. Such a membership does not open the character's
+hooks to the GM (`agreed_seats`, #5693); a member can `gm table leave` / `covenant leave`
+afterward. Covenant identity in the open queue is not new exposure
 (already public via the covenant list/detail pages).
 
 ## GM surrender lifecycle (#2004)

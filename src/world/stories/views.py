@@ -3695,7 +3695,7 @@ class TreasuredSignoffViewSet(viewsets.ModelViewSet):
 # ---------------------------------------------------------------------------
 
 
-class StoryProtectedSubjectViewSet(viewsets.ModelViewSet):
+class StoryProtectedSubjectViewSet(StoryScopedMixin, viewsets.ModelViewSet):
     """ViewSet for StoryProtectedSubject — GM-authored custody protection (#2001 Task 6).
 
     Owner-scoped, 404-not-filtered (mirrors ``world.boundaries``'s privacy
@@ -3727,20 +3727,6 @@ class StoryProtectedSubjectViewSet(viewsets.ModelViewSet):
     pagination_class = StandardResultsSetPagination
     ordering_fields = ["created_at"]
     ordering = ["-created_at", "-pk"]
-
-    def get_queryset(self) -> QuerySet[StoryProtectedSubject]:
-        """Scope to stories the requester owns/leads (Lead GM); staff sees all."""
-        qs = super().get_queryset()
-        user = self.request.user
-        if not user.is_authenticated:
-            return qs.none()
-        if user.is_staff:
-            return qs
-        gm_profile = user.gm_profile_or_none
-        filters_q = models.Q(story__owners=user)
-        if gm_profile is not None:
-            filters_q |= models.Q(story__primary_table__gm=gm_profile)
-        return qs.filter(filters_q).distinct()
 
     @extend_schema(responses={204: None})
     def destroy(self, request: Request, *args: Any, **kwargs: Any) -> Response:

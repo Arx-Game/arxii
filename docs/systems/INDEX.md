@@ -3299,7 +3299,7 @@ secret-tab display) + the #1269 distinction migration + the **act-anchor cross-l
   subject, `Secret.clean`); `author_truth` (subject-unaware, under a hook), `hooks_for_subject`
   + `truths_by_hook`; read and written by the table GM at
   `GET/POST /api/gm/tables/<table>/players/<sheet>/hooks/` (`gm.services.may_read_table_hooks`,
-  `table_seats_sheet`); the Hooks tab on the table page. See secrets.md "Hooks and truths".
+  `seats_of_sheet`, and `agreed_seats` for the GM, #5693); the Hooks tab on the table page. See secrets.md "Hooks and truths".
 - **Codex boundary:** cut on *authorship* — Codex = canon lore (lore-authority, reviewed);
   Secret = self-serve hidden fact about a concrete entity
 - **Source:** `src/world/secrets/`
@@ -4422,8 +4422,10 @@ GM at a given level may author (#2000, ADR-0097).
   `get_display_name` append an unconditional `(GM)` tag
   (`typeclasses/gm_characters.py`'s `_MechanicallyImmuneCharacterMixin`)), `GMTableViewSet`
   (`/api/gm/tables/`; staff sees all, GMs their own,
-  players tables where an active persona holds membership; `archive`/`transfer_ownership`
-  staff-only actions), `GMTableMembershipViewSet`, `GMRosterInviteViewSet`,
+  players tables where an active persona holds membership; `CanWriteGMTable`: a GM opens
+  their own, the table's GM and staff change it; delete and `archive`/`transfer_ownership`
+  staff-only), `GMTableMembershipViewSet` (`CanWriteGMTableMembership`: the table's GM or
+  staff add, those two or the character's own player end, no update), `GMRosterInviteViewSet`,
   `GMApplicationQueueView`/`GMApplicationActionView` (a GM's own pending-application
   queue), `GMInviteClaimView`, `DemandRansomView`, `GMSummonOfferViewSet`
   (`/api/gm/summon-offers/`, read-only, #3071, see "GM summon" below),

@@ -188,8 +188,16 @@ every later reader with the first request's list).
 
 **Who reads it.** `gm.services.may_read_table_hooks`: staff, or the GM who runs the table. A
 member of the table is refused (403; the route shows what a subject does not know), and a
-character with no active `GMTableMembership` at the table (`table_seats_sheet`, any of their
+character with no active `GMTableMembership` at the table (`seats_of_sheet`, any of their
 faces) is not found. Another GM does not see the table at all (the viewset's own scoping, 404).
+
+A GM adds a character to their table without asking its player, so a membership alone opens
+nothing: the GM is refused (403) until the character's player has agreed (`agreed_seats`,
+#5693). Any one of these is agreement: the GM accepted the player's offer of the character's
+story and it is at this table; the player claimed this GM's invite to the character; the player
+sent the table a request from this membership; the character was made for the table. Only the
+character's current player counts, and a GM's own character never does. Until then the
+membership list also keeps a masked member's sheet id from the GM.
 
 **The write.** `POST` the same route with `{content, consequences?, level?, category?}` to add a
 hook (`author_secret`, `GM_AUTHORED`, aware), or with `hook: <id>` to write a truth under one

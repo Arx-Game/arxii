@@ -5,7 +5,8 @@
  * pick's secret, a staff-written one, a line the player left) with the truths
  * the GM wrote under it. The GM adds a hook, or a truth under one; a truth is
  * unknown to the player until it is revealed, so this surface shows what the
- * player cannot see and never renders for a member or a guest.
+ * player cannot see and never renders for a member or a guest. A member whose
+ * player has not agreed to the table shows why their hooks are closed (#5693).
  */
 
 import { useState } from 'react';
@@ -16,6 +17,8 @@ import type { GMTable, GMTableMembership, TableHook } from '../types';
 interface TableHooksProps {
   table: GMTable;
 }
+
+const NOT_AGREED = "This character's player has not agreed to play at this table yet.";
 
 export function TableHooks({ table }: TableHooksProps) {
   const { data, isLoading } = useTableMembers(table.id, { active: true });
@@ -43,11 +46,23 @@ export function TableHooks({ table }: TableHooksProps) {
 }
 
 function MemberHooks({ tableId, membership }: { tableId: number; membership: GMTableMembership }) {
-  // The tab is the GM's and staff's, who always get the sheet id.
-  const sheetId = membership.character_sheet!;
-  const { data: hooks, isLoading } = usePlayerHooks(tableId, sheetId);
+  // A masked member's sheet id stays null until their player agrees to the table.
+  const sheetId = membership.character_sheet ?? 0;
+  const { data: hooks, isLoading, error } = usePlayerHooks(tableId, sheetId);
   const add = useAddPlayerHook(tableId, sheetId);
   const [newHook, setNewHook] = useState('');
+  const closed = sheetId ? error?.message : NOT_AGREED;
+
+  if (closed) {
+    return (
+      <section aria-labelledby={`hooks-${membership.id}`} className="rounded border p-3">
+        <h3 id={`hooks-${membership.id}`} className="font-medium">
+          {membership.persona_name}
+        </h3>
+        <p className="mt-2 text-sm text-muted-foreground">{closed}</p>
+      </section>
+    );
+  }
 
   return (
     <section aria-labelledby={`hooks-${membership.id}`} className="rounded border p-3">

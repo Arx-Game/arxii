@@ -43,7 +43,6 @@ export interface GMTable extends GMTableBase {
 // ---------------------------------------------------------------------------
 
 export interface GMTableCreateBody {
-  gm: number;
   name: string;
   description?: string;
 }
