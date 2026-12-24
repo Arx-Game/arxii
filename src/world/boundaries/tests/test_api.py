@@ -86,6 +86,14 @@ class ContentThemeViewSetTests(TestCase):
         response = self.client.get("/api/boundaries/content-themes/")
         assert response.status_code in (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN)
 
+    def test_content_themes_read_only(self):
+        response = self.client.post(
+            "/api/boundaries/content-themes/",
+            {"key": "new-theme", "name": "New"},
+            format="json",
+        )
+        assert response.status_code == status.HTTP_405_METHOD_NOT_ALLOWED
+
 
 class PlayerBoundaryViewSetTests(TestCase):
     @classmethod
@@ -125,6 +133,19 @@ class PlayerBoundaryViewSetTests(TestCase):
         assert response.status_code == status.HTTP_201_CREATED, response.data
         created = PlayerBoundary.objects.get(pk=response.data["id"])
         assert created.owner_id == self.player.pk
+
+    def test_hard_line_must_be_private(self):
+        response = self.client.post(
+            "/api/boundaries/player-boundaries/",
+            {
+                "kind": BoundaryKind.HARD_LINE,
+                "theme": self.theme.pk,
+                "detail": "x",
+                "visibility_mode": PlayerBoundary.VisibilityMode.PUBLIC,
+            },
+            format="json",
+        )
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
 
     def test_non_owner_retrieve_returns_404_no_leak(self):
         boundary = PlayerBoundaryFactory(

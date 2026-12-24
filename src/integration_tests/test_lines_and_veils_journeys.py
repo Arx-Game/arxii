@@ -41,10 +41,15 @@ class DrawingLinesAndVeils(JourneyCase):
         rows = self.hers.get(THEMES).json()["results"]
         return next(row["id"] for row in rows if row["key"] == key)
 
+    def boundary(self, response) -> PlayerBoundary:
+        return PlayerBoundary.objects.get(pk=response.json()["id"])
+
     def write(self, **fields):
         return self.hers.post(MINE, fields, format="json")
 
     def test_a_hard_line_names_a_theme_and_is_never_shared(self) -> None:
+        offered = [row["key"] for row in self.hers.get(THEMES).json()["results"]]
+        self.assertIn("torture", offered)
         torture = self.theme("torture")
         no_theme = self.write(kind=BoundaryKind.HARD_LINE, detail="Never.")
         self.assertEqual(no_theme.status_code, 400)
@@ -61,6 +66,10 @@ class DrawingLinesAndVeils(JourneyCase):
 
         self.assertEqual(drawn.status_code, 201, drawn.content)
         self.assertEqual(drawn.json()["visibility_mode"], PRIVATE)
+        written = self.boundary(drawn)
+        self.assertEqual(
+            (written.owner, written.theme_id), (self.account_of(self.ysmay).player_data, torture)
+        )
         line = f"{MINE}{drawn.json()['id']}/"
         # Nor can it be opened up afterwards.
         opened = self.hers.patch(line, {"visibility_mode": PUBLIC}, format="json")
@@ -75,6 +84,7 @@ class DrawingLinesAndVeils(JourneyCase):
         url = f"{MINE}{note.json()['id']}/"
         corrected = self.hers.patch(url, {"detail": "Implied only."}, format="json")
         self.assertEqual(corrected.status_code, 200, corrected.content)
+        self.assertEqual(self.boundary(note).detail, "Implied only.")
         locket = self.hers.post(
             TREASURED,
             {
@@ -87,6 +97,10 @@ class DrawingLinesAndVeils(JourneyCase):
             format="json",
         )
         self.assertEqual(locket.status_code, 201, locket.content)
+        self.assertEqual(
+            [row["owner"] for row in self.hers.get(TREASURED).json()["results"]],
+            [self.tenure_of(self.ysmay).pk],
+        )
 
         scene = SceneFactory(participants=[self.account_of(self.ysmay)])
         page = (
@@ -109,9 +123,11 @@ class DrawingLinesAndVeils(JourneyCase):
         )
 
         self.assertEqual(self.hers.delete(url).status_code, 204)
+        self.assertFalse(PlayerBoundary.objects.filter(pk=note.json()["id"]).exists())
         self.assertEqual(self.hers.get(MINE).json()["results"], [])
         self.assertEqual(self.his.get(page).json()["advisories"], [])
 
     def test_the_list_of_themes_is_staffs_to_write(self) -> None:
         refused = self.hers.post(THEMES, {"key": "mine", "name": "Mine"}, format="json")
         self.assertEqual(refused.status_code, 405)
+        self.assertNotIn("mine", [row["key"] for row in self.hers.get(THEMES).json()["results"]])
