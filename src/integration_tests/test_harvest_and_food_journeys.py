@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from evennia.utils.idmapper.models import flush_cache
 
-from actions.errors import NOT_IN_ROOM_MESSAGE
 from evennia_extensions.factories import RoomProfileFactory
 from flows.constants import EventName
 from flows.consts import FlowActionChoices
@@ -77,6 +76,7 @@ class BringingInTheHarvest(JourneyCase):
             "house": house,
             "vale": vale,
             "field_room": field_room,
+            "hall": hall,
             "field": field,
             "ysmay": cls.make_player("Ysmay", room=field_room),
             "hobb": cls.make_player("Hobb", room=hall),
@@ -164,18 +164,25 @@ class BringingInTheHarvest(JourneyCase):
     def test_there_must_be_a_field(self) -> None:
         self.grow(50)
         self.assertIn("There's no field here to collect from.", self.telnet(self.hobb, "harvest"))
-        missing = self.web(self.hobb, "collect_food", field_instance_id=999999).detail
-        self.assertFalse(missing.success)
-        self.assertEqual(missing.message, "There's no field here to collect from.")
+        # A number that is no field is refused, even to someone standing in a field.
+        missing = self.web(self.ysmay, "collect_food", field_instance_id=999999).detail
+        self.assertEqual(
+            (missing.success, missing.message), (False, "There's no field here to collect from.")
+        )
         self.hobb.location = None
         self.hobb.save()
         nowhere = self.web(self.hobb, "collect_food").detail
-        self.assertEqual((nowhere.success, nowhere.message), (False, NOT_IN_ROOM_MESSAGE))
+        self.assertEqual(
+            (nowhere.success, nowhere.message), (False, "You must be in a room to do that.")
+        )
         self.assertEqual(self.waiting(), 50)
 
     def test_the_web_names_the_field_by_its_number(self) -> None:
         self.calm()
         self.grow(50)
+        # There is no field in the hall, so only the number can tell which one she means.
+        self.ysmay.location = self.hall
+        self.ysmay.save()
 
         with force_check_outcome(self.clean):
             response = self.api(self.account_of(self.ysmay)).post(
@@ -185,7 +192,7 @@ class BringingInTheHarvest(JourneyCase):
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(response.json()["detail"], "You collected 50 food.")
         self.assertEqual(response.json()["landed"], 50)
-        self.assertEqual(self.stored(), 50)
+        self.assertEqual((self.waiting(), self.stored()), (0, 50))
 
     def test_authored_content_can_turn_the_gatherers_away(self) -> None:
         self.grow(50)
@@ -207,19 +214,19 @@ class BringingInTheHarvest(JourneyCase):
         with force_check_outcome(self.clean) as heavy:
             self.telnet(self.ysmay, "harvest")
         self.assertEqual(heavy.target_difficulty, normal + 1)
-        self.grow(50)
+        self.grow(100)
         self.authored(
             EventName.FOOD_PRE_COLLECT,
             (
                 FlowActionChoices.MODIFY_PAYLOAD,
-                {"field": "difficulty_modifier", "op": "set", "value": 3},
+                {"field": "difficulty_modifier", "op": "set", "value": 10},
             ),
         )
 
         with force_check_outcome(self.clean) as harder:
             self.telnet(self.ysmay, "harvest")
 
-        self.assertEqual(harder.target_difficulty, normal + 3)
+        self.assertEqual(harder.target_difficulty, normal + 1 + 10)
 
     def test_authored_content_hears_how_the_harvest_went(self) -> None:
         any_harvest = self.authored(EventName.FOOD_COLLECTED)
@@ -258,11 +265,17 @@ class BringingInTheHarvest(JourneyCase):
             "Cannot transfer food to the same domain.",
             self.telnet(self.ysmay, "domain transfer Eastmarch to Eastmarch amount=10"),
         )
-        nowhere = {"source_id": eastmarch.pk, "destination_id": self.vale.pk, "amount": 10}
+        ends = {"source_id": eastmarch.pk, "destination_id": self.vale.pk, "amount": 10}
+        # Naming it by number does not help someone who does not run it (#5350).
+        outsider = self.web(self.hobb, "transfer_food", **ends).detail
+        self.assertEqual(
+            (outsider.success, outsider.message), (False, f"'{eastmarch.pk}' not found.")
+        )
         for end in ("source_id", "destination_id"):
-            unknown = self.web(self.ysmay, "transfer_food", **{**nowhere, end: 999999}).detail
+            unknown = self.web(self.ysmay, "transfer_food", **{**ends, end: 999999}).detail
             self.assertEqual((unknown.success, unknown.message), (False, "'999999' not found."))
         self.assertEqual(self.stored(), 0)
+        self.assertEqual(FoodStockpile.objects.get(domain=eastmarch).stored, 500)
 
         self.assertIn(
             "Transferred 60 food from Eastmarch to Westrock Vale.",

@@ -111,7 +111,8 @@ class GrowingAndGatheringProperties(HypothesisTestCase):
         waiting=st.integers(0, 200),
         days=st.integers(1, 3),
     )
-    @settings(max_examples=20, deadline=None)
+    @example(base=10, level=2, scalar=1, waiting=0, days=1)
+    @settings(max_examples=25, deadline=None)
     def test_a_field_grows_base_times_level_times_scalar_each_day(
         self, base: int, level: int, scalar: int, waiting: int, days: int
     ) -> None:
@@ -139,6 +140,9 @@ class GrowingAndGatheringProperties(HypothesisTestCase):
         in_a_domain=st.booleans(),
     )
     @example(
+        pool=100, success=1, unrest=0, granary=1, already=0, in_a_domain=True
+    )  # a calm domain loses nothing
+    @example(
         pool=100, success=1, unrest=40, granary=1, already=0, in_a_domain=True
     )  # 40 percent skimmed
     @example(
@@ -149,7 +153,7 @@ class GrowingAndGatheringProperties(HypothesisTestCase):
     )  # nothing comes home
     # A field in no domain has nowhere to store what comes home.
     @example(pool=100, success=0, unrest=0, granary=1, already=0, in_a_domain=False)
-    @settings(max_examples=40, deadline=None)
+    @settings(max_examples=30, deadline=None)
     def test_a_harvest_empties_the_field_and_lands_what_the_roll_and_unrest_leave(  # noqa: PLR0913
         self,
         pool: int,
@@ -181,10 +185,15 @@ class GrowingAndGatheringProperties(HypothesisTestCase):
         self.assertEqual(result.catastrophe, success == min(BANDS))
         self.assertEqual(_stored(domain), already + min(kept, room))
 
-    @given(steps=st.integers(0, 40), part=st.integers(0, 49))
-    @example(steps=0, part=0)
+    @given(steps=st.integers(0, 100), part=st.integers(0, 49))
+    @example(steps=0, part=0)  # exactly 50 waiting
+    @example(steps=0, part=49)
+    @example(steps=1, part=0)
+    @example(steps=2, part=0)  # 150 waiting
     @example(steps=30, part=0)
-    @settings(max_examples=30, deadline=None)
+    @example(steps=31, part=0)  # one step past the cap
+    @example(steps=99, part=0)  # 5000 waiting
+    @settings(max_examples=25, deadline=None)
     def test_each_full_step_of_waiting_food_is_one_point_harder_up_to_thirty(
         self, steps: int, part: int
     ) -> None:
@@ -192,14 +201,35 @@ class GrowingAndGatheringProperties(HypothesisTestCase):
         field = _field(pool=50 + 50 * steps + part)
         self.assertEqual(_pool_difficulty_bonus(field), min(steps, 30))
 
-    @given(pool=st.integers(0, 50))
-    @settings(max_examples=10, deadline=None)
-    def test_a_pool_up_to_the_threshold_is_no_harder(self, pool: int) -> None:
-        flush_cache()
-        self.assertEqual(_pool_difficulty_bonus(_field(pool=pool)), 0)
+    def test_a_pool_up_to_the_threshold_is_no_harder(self) -> None:
+        field = _field(pool=0)
+        for pool in (0, 1, 49, 50):
+            with self.subTest(pool=pool):
+                field.field_details.uncollected_pool = pool
+                self.assertEqual(_pool_difficulty_bonus(field), 0)
 
 
 class SendingFoodProperties(HypothesisTestCase):
+    def test_a_transfer_that_cannot_be_made_moves_nothing(self) -> None:
+        house = OrganizationFactory()
+        source, target, bare = _domain(house), _domain(house), _domain(house)
+        _granary(target, 2)
+        for domain, stored in ((source, 99), (target, 50)):
+            FoodStockpile.objects.create(domain=domain, stored=stored)
+
+        for why, sender, receiver, amount in (
+            ("one more than it holds", source, target, 100),
+            ("to itself", source, source, 10),
+            ("nothing", source, target, 0),
+            ("less than nothing", source, target, -1),
+            ("from a domain with no store", bare, target, 10),
+        ):
+            with self.subTest(why):
+                with self.assertRaises(ValueError):
+                    transfer_food(source_domain=sender, target_domain=receiver, amount=amount)
+                self.assertEqual((_stored(source), _stored(target)), (99, 50))
+                self.assertFalse(FoodTransfer.objects.exists())
+
     @given(
         held=st.one_of(st.none(), st.integers(0, 300)),
         waiting=st.one_of(st.none(), st.integers(0, 150)),
@@ -209,7 +239,8 @@ class SendingFoodProperties(HypothesisTestCase):
     )
     @example(held=300, waiting=None, amount=100, granary=0, to_itself=False)  # nowhere to put it
     @example(held=300, waiting=50, amount=100, granary=2, to_itself=False)
-    @settings(max_examples=40, deadline=None)
+    @example(held=100, waiting=50, amount=100, granary=2, to_itself=False)  # all it has
+    @settings(max_examples=30, deadline=None)
     def test_food_leaves_in_full_and_lands_as_far_as_there_is_room(
         self,
         held: int | None,
@@ -241,6 +272,7 @@ class SendingFoodProperties(HypothesisTestCase):
         before = waiting or 0
         landed = min(amount, max(0, granary * GRANARY_ROOM - before))
         self.assertEqual((result.landed, result.overflow), (landed, amount - landed))
+        self.assertFalse(result.cancelled)
         self.assertEqual(_stored(source), held - amount)
         self.assertEqual(_stored(target), before + landed)
         sent = FoodTransfer.objects.get()
@@ -261,11 +293,14 @@ class TheWeeklyMealProperties(HypothesisTestCase):
             max_size=3,
         )
     )
+    @example(domains=[])
     @example(domains=[(200, 100, 20, 40)])  # a fed week recovers
     @example(domains=[(200, 100, 20, 60)])  # and leaves a high prosperity alone
     @example(domains=[(200, 100, 1, 49)])  # stopping at 0 unrest and at 50 prosperity
     @example(domains=[(100, 100, 10, 50)])  # exactly enough is enough
-    @example(domains=[(50, 100, 98, 3), (None, 100, 10, 50)])  # short, and no stockpile
+    @example(domains=[(50, 100, 10, 50)])  # a short week empties the store
+    @example(domains=[(None, 100, 10, 50)])  # and having no stockpile is a short week
+    @example(domains=[(50, 100, 98, 3), (None, 100, 10, 50)])  # unrest stops at 100
     @settings(max_examples=30, deadline=None)
     def test_a_domain_eats_and_its_mood_follows(
         self, domains: list[tuple[int | None, int, int, int]]
@@ -304,9 +339,14 @@ class TheWeeklyMealProperties(HypothesisTestCase):
 class ProvisioningProperties(HypothesisTestCase):
     """Three domains at most: with four or more the rounded shares can miss by one (#5697)."""
 
-    def _assert_fed(self, need: int, ratio: float, held: list[tuple[Domain, int]]) -> None:
+    @staticmethod
+    def _share_met(need: int, held: list[tuple[Domain, int]]) -> float:
         total = sum(stored for _domain_row, stored in held)
-        self.assertAlmostEqual(ratio, 1.0 if need == 0 else min(1.0, total / need))
+        return 1.0 if need == 0 else min(1.0, total / need)
+
+    def _assert_taken(self, need: int, held: list[tuple[Domain, int]]) -> None:
+        """The need is taken from the stores, each giving in proportion to what it holds."""
+        total = sum(stored for _domain_row, stored in held)
         given = {domain.pk: stored - _stored(domain) for domain, stored in held}
         self.assertEqual(sum(given.values()), min(need, total))
         if need and total >= need:
@@ -320,7 +360,8 @@ class ProvisioningProperties(HypothesisTestCase):
         stores=st.lists(st.one_of(st.none(), st.integers(0, 60)), max_size=3),
     )
     @example(engaged=3, stores=[100, 50])
-    @example(engaged=3, stores=[5, 5, None])
+    @example(engaged=3, stores=[5, 5])
+    @example(engaged=1, stores=[100, 50, None])
     @example(engaged=1, stores=[])
     @example(engaged=0, stores=[100])
     @settings(max_examples=25, deadline=None)
@@ -349,7 +390,9 @@ class ProvisioningProperties(HypothesisTestCase):
 
         covenant.refresh_from_db()
         self.assertAlmostEqual(covenant.provisioning_ratio, ratio)
-        self._assert_fed(engaged * MEMBER_FOOD, ratio, held)
+        need = engaged * MEMBER_FOOD
+        self.assertAlmostEqual(ratio, self._share_met(need, held))
+        self._assert_taken(need, held)
 
     @given(
         crew=st.integers(0, 12),
@@ -358,6 +401,10 @@ class ProvisioningProperties(HypothesisTestCase):
         ),
         owned=st.booleans(),
     )
+    @example(crew=10, houses=[(True, 500)], owned=True)
+    @example(crew=10, houses=[(True, 25)], owned=True)  # half of what they need
+    @example(crew=0, houses=[(True, 500)], owned=True)  # nobody to feed
+    @example(crew=10, houses=[], owned=True)  # an owner who belongs to no house
     @example(crew=10, houses=[(True, 500), (True, 100)], owned=True)
     @example(crew=10, houses=[(False, 500)], owned=True)  # a member who does not lead
     @example(crew=10, houses=[(True, 500)], owned=False)
@@ -399,6 +446,8 @@ class ProvisioningProperties(HypothesisTestCase):
 
         voyage.refresh_from_db()
         self.assertAlmostEqual(voyage.provisioning_ratio, ratio)
-        self._assert_fed(crew * CREW_FOOD, ratio, held)
+        need = crew * CREW_FOOD
+        self.assertAlmostEqual(ratio, self._share_met(need, held))
+        self._assert_taken(need, held)
         for domain, stored in refused:
             self.assertEqual(_stored(domain), stored)
