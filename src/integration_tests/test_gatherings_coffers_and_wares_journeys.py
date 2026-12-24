@@ -213,6 +213,26 @@ class HostingAGathering(JourneyCase):
         running = self._type_an_event("Thawing Supper", days=10)
         self.assertEqual(self._in_game_date(running), "Choosing 13 (2/13/1012)")
 
+    @tag("regression")
+    def test_an_event_moved_to_another_day_takes_the_date_of_that_day(self) -> None:
+        """Regression for #5712. It kept the in-game date of the day it was moved from."""
+        GameClockFactory(anchor_ic_time=datetime(1012, 1, 14, 20, tzinfo=UTC))
+        event = self._type_an_event("Midwinter Salon", days=10)
+        self.assertEqual(self._in_game_date(event), "Choosing 13 (2/13/1012)")
+        host = self.api(self.account_of(self.ysmay))
+
+        moved = host.patch(
+            f"/api/events/{event.pk}/",
+            {"scheduled_real_time": (event.scheduled_real_time + timedelta(days=2)).isoformat()},
+            format="json",
+        )
+        self.assertEqual(moved.status_code, 200, moved.content)
+        self.assertEqual(self._in_game_date(event), "Choosing 19 (2/19/1012)")
+
+        # Another change leaves the date alone.
+        host.patch(f"/api/events/{event.pk}/", {"description": "Bring a coat."}, format="json")
+        self.assertEqual(self._in_game_date(event), "Choosing 19 (2/19/1012)")
+
     def test_a_guest_cannot_run_the_host_s_event(self) -> None:
         told = self.telnet(self.hobb, f"event schedule {self.gala.pk}")
         self.assertIn("Only the event host or staff can do that.", told)

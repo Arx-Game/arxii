@@ -62,6 +62,12 @@ def validate_location_gap(
     return not qs.exists()
 
 
+def ic_time_of_event(scheduled_real_time: datetime) -> datetime:
+    """The in-game date of an event at this real time: the one a running clock will show by
+    then or a paused clock shows, else, with no clock, the real one (#5712)."""
+    return get_ic_date_for_real_time(scheduled_real_time) or scheduled_real_time
+
+
 def create_event(  # noqa: PLR0913 - event creation requires all scheduling fields
     *,
     name: str,
@@ -76,9 +82,8 @@ def create_event(  # noqa: PLR0913 - event creation requires all scheduling fiel
 ) -> Event:
     """Create an event with a primary host.
 
-    If scheduled_ic_time is not provided, it is read from the game clock: the date a
-    running clock will show at the event's real time, or the date a paused clock shows
-    (#5712). With no clock the real time is stored.
+    If scheduled_ic_time is not provided, it is read from the game clock
+    (``ic_time_of_event``).
     Validates the location gap constraint before creating.
 
     Raises:
@@ -88,7 +93,7 @@ def create_event(  # noqa: PLR0913 - event creation requires all scheduling fiel
         raise EventError(EventError.LOCATION_GAP)
 
     if scheduled_ic_time is None:
-        scheduled_ic_time = get_ic_date_for_real_time(scheduled_real_time) or scheduled_real_time
+        scheduled_ic_time = ic_time_of_event(scheduled_real_time)
 
     event = Event.objects.create(
         name=name,

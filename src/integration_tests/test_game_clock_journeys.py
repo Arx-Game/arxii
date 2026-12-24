@@ -583,6 +583,43 @@ class ADelayStillEndsWhileTheClockIsPaused(JourneyCase):
         self.assertAlmostEqual(self._hold(self.hobb), timedelta(minutes=80), delta=second)
         self.assertAlmostEqual(self._letter_takes(self.hobb), timedelta(minutes=10), delta=second)
 
+    @tag("regression")
+    def test_the_sweep_reaches_everybody_when_one_leaves_the_sun(self) -> None:
+        """Regression for #5712. The sweep removed the condition of a character who had logged
+        out, went on with the removed row and raised, so nobody after them was reached."""
+        sun_reconcile_tick()
+        self.ysmay.db_location = None  # where logging out leaves a character
+        self.ysmay.save()
+
+        self._the_sun_burns(self.hobb)
+        self._the_sun_burns(self.hobb)
+
+        self.assertEqual(self.hobb.location, self.cellar)
+
+    @tag("regression")
+    def test_the_rescue_is_back_once_the_hold_is_over(self) -> None:
+        """Regression for #5712. Whoever typed ``hazard endure`` once was never rescued again.
+        Two rounds of harm after the hold carry her to shelter, as if she had not answered;
+        harm that she endured does not count."""
+        sun_reconcile_tick()
+        state = HazardResponseState.objects.get(condition_instance__target=self.ysmay)
+        self.assertIn("You grit your teeth and endure", self.telnet(self.ysmay, "hazard endure"))
+        for _sweep in range(2):
+            vitals = self.ysmay.sheet_data.vitals
+            vitals.health -= 5
+            vitals.save(update_fields=["health"])
+            sun_reconcile_tick()
+        self.assertEqual(self.ysmay.location, self.plaza)
+
+        # The hold ran out a minute ago.
+        state.endured_until = timezone.now() - timedelta(minutes=1)
+        state.save(update_fields=["endured_until"])
+        self._the_sun_burns(self.ysmay)
+        self.assertEqual(self.ysmay.location, self.plaza)
+        self._the_sun_burns(self.ysmay)
+
+        self.assertEqual(self.ysmay.location, self.cellar)
+
     def test_with_no_clock_the_hold_and_the_letter_count_in_real_time(self) -> None:
         """A game with no clock keeps what it had (#5712): four hours and thirty minutes."""
         sun_reconcile_tick()

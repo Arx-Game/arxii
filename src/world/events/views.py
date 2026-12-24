@@ -49,7 +49,7 @@ from world.events.serializers import (
     OrganizationSearchSerializer,
     SocietySearchSerializer,
 )
-from world.events.services import validate_location_gap
+from world.events.services import ic_time_of_event, validate_location_gap
 from world.events.types import EventError
 from world.game_clock.constants import TimePhase
 from world.scenes.block_services import blocked_player_ids_for
@@ -291,18 +291,16 @@ class EventViewSet(_EventActorMixin, ModelViewSet):
 
         data = serializer.validated_data
 
-        # If scheduled_real_time changed, validate location gap
         new_real_time = data.get("scheduled_real_time")
-        if (
-            new_real_time
-            and new_real_time != event.scheduled_real_time
-            and not validate_location_gap(
-                event.location_id, new_real_time, exclude_event_id=event.id
-            )
-        ):
+        if not new_real_time or new_real_time == event.scheduled_real_time:
+            serializer.save()
+            return
+        if not validate_location_gap(event.location_id, new_real_time, exclude_event_id=event.id):
             raise DRFValidationError(EventError.LOCATION_GAP)
-
-        serializer.save()
+        # The in-game date moves with the day, unless the host names one (#5712).
+        serializer.save(
+            scheduled_ic_time=data.get("scheduled_ic_time") or ic_time_of_event(new_real_time)
+        )
 
     def _get_viewer_gm_event_ids(self) -> set[int]:
         """Return the set of event IDs where the requesting user is a scene GM.
