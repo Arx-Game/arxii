@@ -38,7 +38,7 @@ All models use `SharedMemoryModel` from `evennia.utils.idmapper.models`.
 | `round_limit` | PositiveSmallIntegerField | Default 10; auto-concludes at expiry |
 | `outcome` | CharField | `BattleOutcome` choice; default UNRESOLVED |
 | `concluded_at` | DateTimeField (null) | Timestamp when concluded |
-| `is_paused` | BooleanField | Default False; set when a participant disconnects (#1899) - see `maybe_pause_battle_for_disconnect` |
+| `is_paused` | BooleanField | Default False; the battle waits for a participant who lost the connection (#1899) and goes on when everyone still fighting is back (#5770). `settle_battle_pause` runs when a character drops and when one connects; the rule is `players_away`, shared with `CombatEncounter`. With 10 or more participants only a character in the middle of an Audere Majora crossing is waited for. The payload's `waiting_for` holds the names |
 | `afk_peril_override` | BooleanField | Default False; when True, Surrounded peril escalates every round regardless of declaration (#1733, see ADR-0074) |
 | `risk_level` | CharField | `RiskLevel` choice; default LOW. Stakes axis for companion death-gating (#1873) - EXTREME/LETHAL make companion death possible on defeat. Mirrors `CombatEncounter.risk_level` |
 | `region` | FK → `arxii.Area` (null, `on_delete=SET_NULL`) | Optional region anchor for ambient weather resolution (#1715); battles are otherwise location-less (ADR-0081) - this is additive, not a return to room-graph coupling |

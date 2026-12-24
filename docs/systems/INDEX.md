@@ -6546,6 +6546,8 @@ state is node position + snapshots + already-applied consequences, never a scrat
   It is called from `Character.at_post_unpuppet` (when the last session leaves) and from the
   first-session entry step of `at_post_puppet`, so a reload does not leave a run paused. A run a scenario
   fight holds paused (a pending ENCOUNTER deed) is skipped; the fight's end lifts that.
+  Fights and battles have a rule of their own (`players_away`, #5770): there the player has to be
+  on a character seated in that fight. See `docs/architecture/combat-resolution-loop.md`.
 - **ENCOUNTER option: objective-first (#3565, ADR-0258):** picking (or a group vote landing
   on) an ENCOUNTER option creates a `CombatEncounter` in the scene via the same service
   `RunBeatAction._run_encounter_beat` uses, spawns the option's authored

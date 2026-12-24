@@ -1,0 +1,27 @@
+/**
+ * PauseNotice: that a fight or battle is paused, and whose return it waits for (#5770).
+ *
+ * `waitingFor` is empty when a GM paused the fight; then only the first sentence shows. The
+ * telnet line (`pause_line` in `world/roster/services/presence.py`) says the same words.
+ */
+
+const names = new Intl.ListFormat('en-GB', { style: 'long', type: 'conjunction' });
+
+export function PauseNotice({
+  what,
+  waitingFor,
+}: {
+  what: 'fight' | 'battle';
+  waitingFor: string[];
+}) {
+  return (
+    <p
+      className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-foreground"
+      role="status"
+      data-testid="pause-notice"
+    >
+      {`The ${what} is paused.`}
+      {waitingFor.length > 0 && ` It waits for ${names.format(waitingFor)}.`}
+    </p>
+  );
+}

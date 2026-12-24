@@ -2,7 +2,7 @@
 
 from unittest.mock import MagicMock, create_autospec, patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from twisted.internet.task import LoopingCall
 
 
@@ -147,6 +147,55 @@ class EnsureGameTickScriptRearmTests(TestCase):
         after = GameTickScript.objects.get(db_key=SCRIPT_KEY).ndb._task
         self.assertIs(after, task)
         self.assertTrue(after.running)
+
+    def _stored_at_five_minutes(self, *, autostart: bool):
+        """The row as production holds it: made when a tick was five minutes long."""
+        from evennia.utils.create import create_script
+
+        from world.game_clock.scripts import SCRIPT_KEY, GameTickScript
+
+        script = create_script(
+            GameTickScript, key=SCRIPT_KEY, persistent=True, interval=300, autostart=autostart
+        )
+        script.db_interval = 300
+        script.save(update_fields=["db_interval"])
+        return script
+
+    @tag("regression")
+    def test_a_start_of_the_server_brings_an_old_interval_up_to_date(self) -> None:
+        """Regression for #5770. The stored script went on ticking every five minutes, so a
+        round's timer was up to five minutes late. The start finds the row without a timer
+        after a hard kill, paused by the server after a reload, or already ticking."""
+        from world.game_clock.scripts import GameTickScript, ensure_game_tick_script
+
+        for state in ("no timer", "paused by a reload", "ticking"):
+            with self.subTest(state=state):
+                script = self._stored_at_five_minutes(autostart=state != "no timer")
+                if state == "paused by a reload":
+                    script._pause_task(auto_pause=True)
+
+                ensure_game_tick_script()
+
+                script = GameTickScript.objects.get()
+                self.assertEqual(script.interval, 30)
+                self.assertTrue(script.ndb._task.running)
+                self.assertEqual(script.ndb._task.interval, 30)
+                self.assertLessEqual(script.time_until_next_repeat(), 30)
+                script.delete()
+
+    @tag("regression")
+    def test_a_script_paused_by_hand_stays_paused_and_ticks_at_the_new_pace_later(self) -> None:
+        """Regression for #5770."""
+        from world.game_clock.scripts import GameTickScript, ensure_game_tick_script
+
+        self._stored_at_five_minutes(autostart=True).pause()
+
+        ensure_game_tick_script()
+
+        script = GameTickScript.objects.get()
+        self.assertIsNone(script.time_until_next_repeat())
+        script.unpause()
+        self.assertEqual(script.ndb._task.interval, 30)
 
     def test_leaves_a_running_timer_alone(self) -> None:
         from evennia.utils.create import create_script

@@ -11,6 +11,7 @@ from world.combat.models import (
     CombatParticipant,
     RoundChallengeDeclaration,
 )
+from world.combat.services.rounds.waiting_strikes import is_stopped
 from world.conditions.reactive_narration import presented_names
 from world.mechanics.types import ChallengeResolutionResult
 
@@ -85,6 +86,8 @@ def _resolve_declared_challenges(
     # Any declarations for participants not in resolution_order (e.g. DYING without
     # final-round) come after, preserving their insertion order.
     ordered.extend(decl_by_participant.values())
+    # One who was stopped this round takes no action on an object either (#5770).
+    ordered = [decl for decl in ordered if not is_stopped(decl.participant)]
 
     # Batched, not one active_persona_for_sheet call per declaration (#4091 fix
     # round 2) -- this builds the whole request list in one comprehension.

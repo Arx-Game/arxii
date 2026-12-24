@@ -55,6 +55,7 @@ const MOCK_DETAIL: BattleDetail = {
   outcome: null,
   risk_level: 'high',
   is_paused: false,
+  waiting_for: [],
   round: null,
   sides: [
     {

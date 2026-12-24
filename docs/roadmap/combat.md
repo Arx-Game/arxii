@@ -48,11 +48,15 @@ with no GM (one a hostile cast began, or a mission's), is on Ready pace and open
 round by itself; with a GM, the web's Begin Round shows between rounds on every pace. Every
 choice that makes a fighter ready can be the one that resolves the round, a fighter who cannot
 act or is busy with a longer technique is not waited for, and a flight ends a duel. Still open:
-a fight paused by a disconnect stays paused until the GM resumes it; a Timed round can resolve
-up to five minutes late; a fight waits for a
+a fight waits for a
 fighter who is away, and a flight is rolled when the round resolves, so a duelist left waiting can
 only yield and a mission party with a member away needs staff to end the fight; a fight
 that two players began by casting at each other has no winner rule: it ends when neither can go on, or the last one standing flees.
+
+**Fights finish their rounds (#5770):** a fighter who was beaten, knocked out or killed, or who
+fled, takes no further turn in that round. A fight or battle that paused for a lost connection goes
+on when everybody still fighting is back, and says whom it waits for; a GM's own pause stays. In a
+fight a knockout counts the fight's rounds. A Timed round ends within about 30 seconds of its timer.
 
 **Lethal NPC duels are reachable (#3068):**
 `world.combat.duels.create_lethal_duel` — previously a zero-caller service, flagged unreachable by

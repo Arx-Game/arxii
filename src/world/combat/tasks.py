@@ -45,6 +45,7 @@ def check_and_resolve_timed_encounters() -> list[int]:
                 enc = CombatEncounter.objects.select_for_update().get(
                     pk=enc_id,
                     status=RoundStatus.DECLARING,  # Re-check under lock
+                    is_paused=False,
                 )
                 deadline = enc.round_started_at + timedelta(
                     minutes=enc.pace_timer_minutes,

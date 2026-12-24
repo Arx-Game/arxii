@@ -33,7 +33,7 @@ The part of a wound a heal can still mend: `NEVER_TO_FULL_FRACTION` (0.75) of it
 _Avoid_: heal cap, mend cap (for the per-wound amount that is left)
 
 **Wake arc** (#2287):
-An unconscious character's recovery loop: one Endurance check per round (`attempt_wake`), difficulty scaled to injury and easing per round and with healing, with a guaranteed-wake deadline (`ConditionInstance.expires_at`) as the ceiling. The benign mirror of Bleeding Out's staged resists.
+An unconscious character's recovery loop: one Endurance check per round (`attempt_wake`), difficulty scaled to injury and easing per round and with healing, with a guaranteed wake as the ceiling: a deadline (`ConditionInstance.expires_at`), or in a fight a number of the fight's rounds (`rounds_remaining`, #5770). The benign mirror of Bleeding Out's staged resists.
 _Avoid_: recovery timer, KO timer
 
 **Dreamside** (#2287):

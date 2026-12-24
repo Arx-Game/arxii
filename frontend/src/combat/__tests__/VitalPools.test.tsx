@@ -120,6 +120,7 @@ function makeEncounter(participants: Participant[] = []): EncounterDetail {
     is_lethal: false,
     duel_winner: null,
     surge_beats: [],
+    waiting_for: [],
   };
 }
 

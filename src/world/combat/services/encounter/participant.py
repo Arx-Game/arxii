@@ -6,8 +6,13 @@ from typing import TYPE_CHECKING
 
 from django.db import transaction
 
-from world.combat.constants import EncounterOutcome, EncounterType, ParticipantStatus
-from world.combat.models import CombatEncounter, CombatParticipant
+from world.combat.constants import (
+    EncounterOutcome,
+    EncounterType,
+    OpponentStatus,
+    ParticipantStatus,
+)
+from world.combat.models import CombatEncounter, CombatOpponent, CombatParticipant
 from world.combat.services.encounter.completion import complete_encounter
 from world.combat.services.encounter.encounter_risk import acknowledge_encounter_risk
 from world.combat.services.encounter.engagement import _ensure_combat_engagement
@@ -35,6 +40,24 @@ def fighting_seat(sheet: CharacterSheet) -> CombatParticipant | None:
         .order_by("pk")
         .first()
     )
+
+
+def running_fight_of(sheet: CharacterSheet) -> CombatEncounter | None:
+    """The fight the character is in and still up in: from a seat, or as an opponent."""
+    seat = fighting_seat(sheet)
+    if seat is not None:
+        return seat.encounter
+    faced = (
+        CombatOpponent.objects.filter(
+            objectdb_id=sheet.pk,
+            status=OpponentStatus.ACTIVE,
+            encounter__completed_at__isnull=True,
+        )
+        .select_related("encounter")
+        .order_by("pk")
+        .first()
+    )
+    return faced.encounter if faced is not None else None
 
 
 def _create_participant(
@@ -73,6 +96,10 @@ def _create_participant(
         participant.status = status
         participant.save(update_fields=["covenant_role", "status"])
     _ensure_combat_engagement(participant)
+
+    from world.vitals.services import count_wake_in_rounds  # noqa: PLC0415
+
+    count_wake_in_rounds(character_sheet)
 
     from world.combat.escalation import check_hated_foe_surges_for_new_participant  # noqa: PLC0415
 
@@ -115,6 +142,12 @@ def remove_participant(participant: CombatParticipant, *, by_gm: bool = False) -
         EngagementType.COMBAT,
         source=participant.encounter,
     )
+    from world.vitals.services import settle_wake_into_clock  # noqa: PLC0415
+
+    settle_wake_into_clock(participant.character_sheet)
+    from world.combat.services.encounter.pause import go_on_if_everyone_is_back  # noqa: PLC0415
+
+    go_on_if_everyone_is_back(participant.encounter)
     # They may have been the last one the round waited for (#5753).
     from world.combat.services.encounter.readiness import ask_on_commit  # noqa: PLC0415
 

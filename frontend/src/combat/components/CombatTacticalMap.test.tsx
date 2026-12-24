@@ -118,6 +118,7 @@ const BASE_ENCOUNTER = {
   is_gm: false,
   current_round_actions: [],
   surge_beats: [],
+  waiting_for: [],
   clashes: [],
   engagement_locks: [],
   resolution_order: [],

@@ -222,8 +222,11 @@ unconscious and with healing), guaranteed wake at the `expires_at` deadline stam
 knockout tier (`wake_guaranteed_rounds × SECONDS_PER_ROUND`; the hourly
 `conditions.expiration_cleanup` task is the force-wake backstop). Out of combat the attempt is
 rate-limited via `ConditionInstance.last_resist_attempt_at`; `tick_round_for_targets` grants one
-free roll per combat round. Dying (active Bleeding Out) blocks waking. Surface: `WakeAction`
-(key `wake`) / telnet `wake`.
+free roll per combat round. In a fight the rounds are the fight's own, however long each takes
+(#5770): `count_wake_in_rounds` keeps them in `rounds_remaining` with no `expires_at`, each round
+end counts one and rolls once, `wake` gives no extra roll, and `settle_wake_into_clock` turns what
+is left into a deadline when the fight ends or the fighter is taken out. Dying (active Bleeding
+Out) blocks waking. Surface: `WakeAction` (key `wake`) / telnet `wake`.
 
 **Dreamside perception:** while Unconscious, `perceives_dreamside` is True and the player's view
 relocates to the liminal dream room (`get_dream_room`) — web room-state push, room-target look,

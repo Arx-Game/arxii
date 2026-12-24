@@ -85,6 +85,7 @@ One unified round — no artificial offensive/defensive split.
    - ~Rank 20: No covenant role (unbuffed normal humans)
    - Slow debuffs/effects add ranks (e.g., +10) to resolution order
    - Fast PCs can kill minions before they act, or buff allies before the boss resolves
+     (built in #5770: each slot asks whether its fighter was stopped earlier in the round)
 
 ### Three-Category Actions
 Each round, a PC has three action categories: **Physical, Social, Mental**.

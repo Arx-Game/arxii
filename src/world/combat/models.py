@@ -166,6 +166,14 @@ class CombatEncounter(AbstractRound):
         help_text="Minutes before auto-resolving in timed mode.",
     )
     is_paused = models.BooleanField(default=False)
+    paused_for_absence = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text=(
+            "The pause waits for a player who lost the connection and ends when they are "
+            "back (#5770). Clear on a pause a GM set, which only a GM ends."
+        ),
+    )
     escalation_curve = models.ForeignKey(
         "arxii.EscalationCurve",
         on_delete=models.PROTECT,

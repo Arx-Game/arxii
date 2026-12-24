@@ -18,6 +18,7 @@ from world.combat.models import (
     CombatParticipant,
     CombatRoundAction,
 )
+from world.combat.services.combos.combo_upgrade import drop_combos_without
 from world.combat.services.declarations.charge import _resolve_charge_movement
 from world.combat.services.npc.npc_action import _resolve_npc_action
 from world.combat.services.npc.npc_movement import (
@@ -32,7 +33,11 @@ from world.combat.services.npc.npc_tactics import (
     run_move_plan,
 )
 from world.combat.services.rounds.maneuvers import _STANDALONE_MANEUVER_RESOLVERS
-from world.combat.services.rounds.waiting_strikes import fire_waiting_strikes
+from world.combat.services.rounds.waiting_strikes import (
+    fire_waiting_strikes,
+    is_stopped,
+    say_stopped,
+)
 from world.combat.services.techniques.pc_action import _resolve_pc_action
 from world.combat.types import ActionOutcome
 from world.conditions.control_loss import trigger_lines_after_action
@@ -162,6 +167,10 @@ def _resolve_npc_attacks(  # noqa: PLR0913 - the slot carries the loop's check s
     encounter = entity.encounter
     attacked = False
     for npc_action in attack_rows:
+        # Its last attack may have been answered: a ward that strikes back, a redirected blow.
+        if is_stopped(entity):
+            say_stopped(entity)
+            break
         # Re-fit first, so the defenders are the targets this strike will land on. The
         # resolver's own re-fit then finds nothing to change.
         if not refit_targets(npc_action):
@@ -187,6 +196,29 @@ def _resolve_npc_attacks(  # noqa: PLR0913 - the slot carries the loop's check s
         outcomes.append(outcome)
         attacked = True
     return attacked
+
+
+def _falls_away(
+    entity: CombatParticipant | CombatOpponent,
+    pc_actions: dict[int, CombatRoundAction],
+    attack_rows: list[CombatOpponentAction],
+    still_to_act: list[CombatRoundAction],
+) -> None:
+    """What a fighter who was stopped before their turn had declared does not happen (#5770).
+
+    Nothing of it has been paid for: a slot charges fatigue, anima and items as it resolves.
+    The room reads one line for an attack; that the fighter fell, it has read already.
+    """
+    if isinstance(entity, CombatOpponent):
+        if attack_rows:
+            say_stopped(entity)
+        return
+    action = pc_actions.get(entity.pk)
+    if action is None:
+        return
+    if _pc_attack_defenders(action):
+        say_stopped(entity)
+    drop_combos_without(entity, still_to_act)
 
 
 def _resolve_actions(  # noqa: PLR0913 - resolution needs all check params
@@ -215,15 +247,30 @@ def _resolve_actions(  # noqa: PLR0913 - resolution needs all check params
 
     Waiting strikes (#4608) fire inside the slots: on an NPC's arrival in reach after a
     hop, and before any attack resolves against a waiter (``fire_waiting_strikes``).
+
+    The order was fixed when the round began, so each slot first asks whether its fighter can
+    still go on (``is_stopped``, #5770). One who was beaten, knocked out or killed, or who
+    fled, takes no turn. This is the one place that asks for a slot, whatever fills it: an
+    action, a wind-up or a longer technique that matured, or a companion's order.
     """
     npc_moves = npc_moves or {}
+    # The row of one who is sustaining declares a longer action; it is not this round's.
+    pc_actions = {pk: row for pk, row in pc_actions.items() if pk not in sustaining_participant_ids}
     outcomes: list[ActionOutcome] = []
-    for entity_type, entity in resolution_order:
+    for turn, (entity_type, entity) in enumerate(resolution_order, start=1):
         # A wound trigger a slot sets off is told after the slot's own lines (#4802).
         with trigger_lines_after_action():
-            if entity_type == ENTITY_TYPE_PC and isinstance(entity, CombatParticipant):
+            if is_stopped(entity):
+                later = [e.pk for kind, e in resolution_order[turn:] if kind == ENTITY_TYPE_PC]
+                _falls_away(
+                    entity,
+                    pc_actions,
+                    npc_actions.get(entity.pk, []),
+                    [pc_actions[pk] for pk in later if pk in pc_actions],
+                )
+            elif entity_type == ENTITY_TYPE_PC and isinstance(entity, CombatParticipant):
                 action = pc_actions.get(entity.pk)
-                if action is not None and entity.pk not in sustaining_participant_ids:
+                if action is not None:
                     outcomes.extend(
                         _resolve_pc_slot(
                             entity, action, offense_check_fn, defense_check_type, defense_check_fn

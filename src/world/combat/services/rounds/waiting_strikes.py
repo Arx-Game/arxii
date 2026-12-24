@@ -32,6 +32,7 @@ from world.combat.constants import (
     WAITING_STRIKE_NARRATION,
     WAITING_STRIKE_NEVER_CAME_NARRATION,
     CombatManeuver,
+    EncounterType,
     OpponentMoveKind,
     OpponentStatus,
     ParticipantStatus,
@@ -75,12 +76,32 @@ def combatant_name(combatant: Combatant) -> str:
 
 
 def is_stopped(combatant: Combatant) -> bool:
-    """True when ``combatant`` can no longer go on this round (defeated, downed, fled)."""
+    """True when ``combatant`` can no longer go on this round (defeated, downed, fled).
+
+    In a duel between players each one's body is a ``CombatOpponent`` of its own
+    (``mirrors_participant``) and the blows land there, so a duelist is also asked about it.
+    """
     if isinstance(combatant, CombatOpponent):
         return combatant.status != OpponentStatus.ACTIVE
     from world.vitals.services import can_act  # noqa: PLC0415
 
-    return combatant.status != ParticipantStatus.ACTIVE or not can_act(combatant.character_sheet)
+    if combatant.status != ParticipantStatus.ACTIVE or not can_act(combatant.character_sheet):
+        return True
+    return (
+        combatant.encounter.encounter_type == EncounterType.DUEL
+        and combatant.mirror_surface.filter(status=OpponentStatus.DEFEATED).exists()
+    )
+
+
+def say_stopped(combatant: Combatant) -> None:
+    """Tell the room that ``combatant``'s attack falls away: "{name} is stopped before striking."
+
+    Nothing is said of one who fled: the room has read that they left.
+    """
+    if combatant.status in (OpponentStatus.FLED, ParticipantStatus.FLED):
+        return
+    line = STOPPED_BEFORE_STRIKING_NARRATION.format(name=combatant_name(combatant))
+    _say(combatant.encounter, line)
 
 
 def _position_of(combatant: Combatant) -> Position | None:
@@ -318,7 +339,7 @@ def fire_waiting_strikes(  # noqa: PLR0913 - the resolve loop's check seams ride
             result.outcomes.append(outcome)
         if is_stopped(mover):
             result.mover_stopped = True
-            _say(encounter, STOPPED_BEFORE_STRIKING_NARRATION.format(name=combatant_name(mover)))
+            say_stopped(mover)
             break
     return result
 

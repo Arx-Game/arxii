@@ -135,10 +135,14 @@ time through the clock's current anchor, so they count a pause on resume and nev
 ## Scheduler
 
 ### GameTickScript (Evennia Script)
-Persistent script that ticks every 5 minutes, calling `run_due_tasks()`.
+Persistent script that ticks every 30 seconds (`TICK_INTERVAL`), calling `run_due_tasks()`.
+No task may be registered for a shorter interval, and none runs more often than its own. A tick
+with nothing to do reads every `ScheduledTaskRecord` in one query, plus one for the IC clock.
 Created automatically in `at_server_start()`, and **re-armed there too** (#4001):
 `ensure_game_tick_script` checks `time_until_next_repeat()` and calls `start()` when
-the row exists without a live timer. Evennia only restores a persistent script's
+the row exists without a live timer. The interval is stored on the row, so the same call
+brings a row made under an older `TICK_INTERVAL` up to date; one that staff paused by hand
+stays paused (#5770). Evennia only restores a persistent script's
 timer at boot from a `_paused_time` the previous graceful stop stored, so after any
 hard kill the row stayed `db_is_active=True` with no timer, forever; production ran
 that way from the 2026-08-23 SIGKILL recovery until #3993. The tick's first two

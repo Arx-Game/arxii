@@ -13,8 +13,9 @@ from world.game_clock.task_registry import run_due_tasks
 
 logger = logging.getLogger("world.game_clock.scheduler")
 
-# Tick interval in seconds (5 minutes)
-TICK_INTERVAL = 300
+# Tick interval in seconds. It is the shortest interval a task is registered for: a timed
+# combat round ends on the first tick after its timer (#5770).
+TICK_INTERVAL = 30
 
 # Canonical key for the singleton GameTickScript
 SCRIPT_KEY = "game_tick_script"
@@ -82,19 +83,31 @@ def ensure_game_tick_script() -> None:
     row stays ``db_is_active=True`` with no timer across every later boot.
     Production ran that way from the 2026-08-23 SIGKILL recovery until #3993,
     with the tick-level connection heal (#3327) deployed and never ticking.
+
+    The interval is stored on the row too, so a row made under an older
+    ``TICK_INTERVAL`` is brought up to date here (#5770).
     """
     from evennia.utils.create import create_script
 
     script = GameTickScript.objects.first()
     if script:
+        stale = script.interval != TICK_INTERVAL
         # None means no live timer: Evennia's public view of ``ndb._task``.
-        if script.time_until_next_repeat() is not None:
+        if script.time_until_next_repeat() is not None and not stale:
             logger.info("GameTickScript already exists and is ticking.")
             return
         # A pause staff chose is not a lost timer; Evennia's own boot unpause
         # (auto_unpause=True) leaves it alone, and so does this.
         if script.attributes.get("_manually_paused"):
+            if stale:
+                # Only the row: it ticks at the new pace once staff let it go on.
+                script.db_interval = TICK_INTERVAL
+                script.save(update_fields=["db_interval"])
             logger.warning("GameTickScript is paused by hand; leaving it paused.")
+            return
+        if stale:
+            script.start(interval=TICK_INTERVAL)
+            logger.warning("GameTickScript now ticks every %d seconds.", TICK_INTERVAL)
             return
         script.start()
         logger.warning("GameTickScript existed without a running timer; re-armed it.")

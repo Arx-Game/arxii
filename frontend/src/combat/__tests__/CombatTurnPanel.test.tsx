@@ -200,6 +200,7 @@ function mockEncounter(overrides?: Partial<EncounterDetail>) {
     is_lethal: false,
     duel_winner: null,
     surge_beats: [],
+    waiting_for: [],
     ...overrides,
   };
   mockedUseCombatEncounter.mockReturnValue({
@@ -383,6 +384,37 @@ describe('CombatTurnPanel — render smoke', () => {
 
     expect(screen.getByTestId('your-turn-stub')).toHaveTextContent('enc=7');
     expect(screen.getByTestId('your-turn-stub')).toHaveTextContent('round=5');
+  });
+});
+
+describe('CombatTurnPanel: a paused fight says whom it waits for (#5770)', () => {
+  function renderPanel() {
+    render(
+      <CombatTurnPanel
+        encounterId={1}
+        characterId={42}
+        characterSheetId={100}
+        onPositionShapeChange={vi.fn()}
+      />,
+      { wrapper: createWrapper() }
+    );
+  }
+
+  it.each([
+    [['Bram'], 'The fight is paused. It waits for Bram.'],
+    [['Bram', 'Orla'], 'The fight is paused. It waits for Bram and Orla.'],
+    [[], 'The fight is paused.'],
+  ])('waiting for %j', (waiting_for, words) => {
+    mockEncounter({ is_paused: true, waiting_for });
+    renderPanel();
+    expect(screen.getByTestId('pause-notice')).toHaveTextContent(words);
+    expect(screen.getByTestId('pause-notice').textContent).toBe(words);
+  });
+
+  it('says nothing while the fight is not paused', () => {
+    mockEncounter({ is_paused: false, waiting_for: [] });
+    renderPanel();
+    expect(screen.queryByTestId('pause-notice')).toBeNull();
   });
 });
 

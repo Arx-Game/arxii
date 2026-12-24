@@ -33,6 +33,7 @@ const MOCK_BATTLE: BattleDetail = {
   outcome: 'attacker_decisive',
   risk_level: 'high',
   is_paused: false,
+  waiting_for: [],
   round: null,
   sides: [
     {

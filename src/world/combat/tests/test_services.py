@@ -13,7 +13,11 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import EffectType
 from world.checks.factories import CheckTypeFactory, ConsequenceEffectFactory, ConsequenceFactory
 from world.checks.outcome_models import ConsequenceOutcome
-from world.checks.test_helpers import SeededLevelLadderMixin, force_check_outcome
+from world.checks.test_helpers import (
+    SeededLevelLadderMixin,
+    force_check_outcome,
+    make_player_character,
+)
 from world.checks.types import CheckResult
 from world.combat.constants import (
     ActionCategory,
@@ -858,47 +862,47 @@ class SceneParticipationOnCombatEntryTest(TestCase):
         )
 
 
-class MaybePauseEncounterForDisconnectTests(TestCase):
+class SettleFightPauseTests(TestCase):
     def test_pauses_live_encounter(self) -> None:
-        from world.combat.services import maybe_pause_encounter_for_disconnect
+        from world.combat.services.encounter.pause import settle_fight_pause
 
-        sheet = CharacterSheetFactory()
+        sheet = make_player_character(CharacterSheetFactory())
         encounter = make_fight(pcs=[sheet], opponents=0).encounter
 
-        maybe_pause_encounter_for_disconnect(sheet)
+        settle_fight_pause(sheet, leaving=True)
 
         encounter.refresh_from_db()
         assert encounter.is_paused is True
 
     def test_no_active_participant_is_a_noop(self) -> None:
-        from world.combat.services import maybe_pause_encounter_for_disconnect
+        from world.combat.services.encounter.pause import settle_fight_pause
 
-        sheet = CharacterSheetFactory()
+        sheet = make_player_character(CharacterSheetFactory())
         # No CombatParticipant row at all — must not raise.
-        maybe_pause_encounter_for_disconnect(sheet)
+        settle_fight_pause(sheet, leaving=True)
 
     def test_completed_encounter_is_not_paused(self) -> None:
         from django.utils import timezone
 
-        from world.combat.services import maybe_pause_encounter_for_disconnect
+        from world.combat.services.encounter.pause import settle_fight_pause
 
-        sheet = CharacterSheetFactory()
+        sheet = make_player_character(CharacterSheetFactory())
         encounter = make_fight(pcs=[sheet], opponents=0, completed_at=timezone.now()).encounter
 
-        maybe_pause_encounter_for_disconnect(sheet)
+        settle_fight_pause(sheet, leaving=True)
 
         encounter.refresh_from_db()
         assert encounter.is_paused is False
 
     def test_fled_participant_is_not_paused(self) -> None:
-        from world.combat.services import maybe_pause_encounter_for_disconnect
+        from world.combat.services.encounter.pause import settle_fight_pause
 
-        sheet = CharacterSheetFactory()
+        sheet = make_player_character(CharacterSheetFactory())
         encounter = make_fight(
             pcs=[sheet], opponents=0, seat_fields={"status": ParticipantStatus.FLED}
         ).encounter
 
-        maybe_pause_encounter_for_disconnect(sheet)
+        settle_fight_pause(sheet, leaving=True)
 
         encounter.refresh_from_db()
         assert encounter.is_paused is False

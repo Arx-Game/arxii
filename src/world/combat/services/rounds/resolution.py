@@ -38,6 +38,7 @@ from world.combat.services.encounter.completion import (
 )
 from world.combat.services.encounter.encounter_outcome import _classify_encounter_outcome
 from world.combat.services.encounter.going_on import open_next_round_on_commit
+from world.combat.services.encounter.pause import go_on_if_everyone_is_back
 from world.combat.services.encounter.state_ping import notify_encounter_changed_on_commit
 from world.combat.services.npc.npc_selection import ensure_opponent_plans, select_npc_actions
 from world.combat.services.npc.npc_targeting import attach_npc_action_targets
@@ -432,6 +433,7 @@ def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
         enc.round_started_at = None
         enc.save(update_fields=["status", "round_started_at"])
     if enc.status == RoundStatus.BETWEEN_ROUNDS:
+        go_on_if_everyone_is_back(enc)
         open_next_round_on_commit(enc)
     encounter.refresh_from_db()
     # After the commit, so a map that refetches reads this round's outcome (#4644).

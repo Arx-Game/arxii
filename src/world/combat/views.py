@@ -111,6 +111,7 @@ from world.combat.services import (
     update_encounter_settings,
 )
 from world.combat.services.declarations.rally import rally_resonance_choices
+from world.combat.services.encounter.pause import toggle_pause
 from world.conditions.models import ConditionInstance
 from world.covenants.models import CovenantRole
 from world.gm.permissions import IsGMOrStaff
@@ -920,8 +921,7 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
     def pause(self, request: Request, pk: int | None = None) -> Response:
         """Pause or unpause the encounter timer."""
         encounter = self.get_object()
-        encounter.is_paused = not encounter.is_paused
-        encounter.save(update_fields=["is_paused"])
+        toggle_pause(encounter)
         # save() updates the identity map — no re-fetch needed
         return self._serialize_encounter(request, encounter)
 

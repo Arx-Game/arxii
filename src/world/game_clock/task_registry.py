@@ -14,6 +14,12 @@ from world.game_clock.models import ScheduledTaskRecord
 
 logger = logging.getLogger("world.game_clock.scheduler")
 
+#: A tick that comes this little early is still the tick a task is due on. Ticks are
+#: ``TICK_INTERVAL`` apart give or take milliseconds, so without it a task registered for
+#: exactly that interval would miss every other tick (#5770). Ticks themselves never come
+#: closer together, so no task runs more often than it is registered for.
+TICK_SLACK = timedelta(seconds=1)
+
 
 class FrequencyType(Enum):
     REAL = "real"
@@ -122,10 +128,13 @@ def run_due_tasks(*, ic_now: datetime | None = None) -> list[str]:
     now = timezone.now()
     executed: list[str] = []
 
+    # One query for every record: a tick comes every 30 seconds and most have nothing to do.
+    records = {record.task_key: record for record in ScheduledTaskRecord.objects.all()}
+
     for task_def in sorted(_registry, key=lambda task: task.phase):
-        record, _ = ScheduledTaskRecord.objects.get_or_create(
-            task_key=task_def.task_key,
-        )
+        record = records.get(task_def.task_key)
+        if record is None:
+            record, _ = ScheduledTaskRecord.objects.get_or_create(task_key=task_def.task_key)
         if not record.enabled:
             continue
 
@@ -174,7 +183,7 @@ def _is_task_due(
     if task_def.frequency_type == FrequencyType.REAL:
         if record.last_run_at is None:
             return True
-        return (now - record.last_run_at) >= task_def.interval
+        return (now - record.last_run_at) >= task_def.interval - TICK_SLACK
 
     # IC-frequency tasks
     if ic_now is None:

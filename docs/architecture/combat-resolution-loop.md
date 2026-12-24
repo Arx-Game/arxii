@@ -1957,7 +1957,7 @@ rounds:
 
 The pace is set once, when round one opens, and only in place of the default (Timed). If staff
 chose Manual before that, or a GM or staff changes the pace later, that person has the fight in
-hand and opens its rounds. Pause stops only the Timed clock, as before.
+hand and opens its rounds. Pause stops only the Timed clock (see the next section).
 
 ```
 a player acts → dispatch_player_action → the action runs
@@ -1990,3 +1990,59 @@ a player acts → dispatch_player_action → the action runs
   and a decided Audere Majora crossing.
 - If the next round could not open (an error, a restart between the two commits), the next
   action of any of its fighters opens it (`reopen_if_stranded`).
+
+## Implementation addendum: fights finish their rounds (#5770)
+
+### A fighter who was stopped takes no turn
+
+The turn order and the attacks are read once, when the round begins. `_resolve_actions` therefore
+asks `is_stopped` at the start of every slot, before it looks at what fills the slot. That is one
+question for a declared action, a wind-up or longer technique that matured, and a companion's
+turn. `_resolve_npc_attacks` asks again before each attack row of one opponent.
+
+- `is_stopped` means defeated, fled, removed, dead or unable to act. In a duel between players
+  the blows land on the mirror `CombatOpponent`, so a duelist whose mirror is `DEFEATED` is
+  stopped too, although the seat is still `ACTIVE`.
+- What the fighter had declared is not resolved, so nothing is charged for it. An attack that
+  falls away is told with the waiting strike's line, "{name} is stopped before striking."
+  Nothing is told for anything else, nor for one who fled.
+- `drop_combos_without` takes the combo rider from partners who have not acted yet.
+- The passes after the slots ask as well: a stopped fighter's clash contribution and object
+  action are dropped. A beaten opponent's attack opens no clash.
+- A lieutenant is an opponent of its own. It goes on when its boss falls.
+
+### A pause that waits for a lost connection
+
+`CombatEncounter.is_paused` stops the Timed clock. `paused_for_absence` says whose pause it is.
+`services/encounter/pause.py` is the only writer of both.
+
+| What happens | GM's pause (`paused_for_absence` clear) | Lost connection (set) |
+|---|---|---|
+| A fighter's last connection drops | stays as it is | the fight pauses, or goes on waiting |
+| A fighter is back | stays as it is | resumes once nobody is waited for |
+| A fighter is removed, or a round resolves | stays as it is | resumes once nobody is waited for |
+| A GM presses the button | resumes | resumes |
+
+`players_away` (`world/roster/services/presence.py`) decides who is waited for, for fights and
+battles alike: a player character who is still seated, can act, and whose player has no session on
+any character seated in this fight. An NPC, or a character nobody plays, is never waited for. Only
+a drop starts a pause, so a GM who lets the fight go on without somebody is not overruled when
+another player reconnects. When such a pause ends in a declaring round, `round_started_at` is set
+again and the round has its full time.
+
+The encounter payload carries `waiting_for`, the names. Telnet reads the same in a line when the
+pause changes and in `combat`.
+
+### A knockout counts the rounds of the fight
+
+`ConditionInstance.rounds_remaining` on Unconscious holds the rounds until the character surely
+wakes, and `expires_at` is empty, so the hourly sweep passes the row by. `attempt_wake` takes one
+off at the end of each round and rolls once. The round of the blow does not count: the row counts
+only when it is older than `round_started_at`. `count_wake_in_rounds` starts the count (the
+knockout, or taking a seat while already unconscious). `settle_wake_into_clock` turns what is left
+back into seconds when the fight ends or the fighter is removed.
+
+### The clock
+
+`GameTickScript` ticks every 30 seconds, so `combat.timer_check` ends a Timed round on the first
+tick after its timer.

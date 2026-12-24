@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from world.combat.models import CombatEncounter, CombatRoundAction, ComboDefinition
 from world.combat.services.combos.combo_detection import (
     _available_combo_for_action,
@@ -9,6 +11,11 @@ from world.combat.services.combos.combo_detection import (
     _set_up_combo_for_action,
     detect_available_combos,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from world.combat.models import CombatParticipant
 
 
 def _revalidate_combo_upgrades(
@@ -38,6 +45,26 @@ def _revalidate_combo_upgrades(
             # A set-up for a finisher is not a complete composition (#5424).
             valid = _set_up_combo_for_action(action, action.combo_upgrade)
         if not valid:
+            action.combo_upgrade = None
+            action.save(update_fields=["combo_upgrade_id"])
+
+
+def drop_combos_without(fallen: CombatParticipant, actions: Iterable[CombatRoundAction]) -> None:
+    """Take back the combos that ``fallen``, stopped before their turn, had a part in (#5770).
+
+    ``actions`` are those of the fighters still to act. The fallen one's part never happened,
+    so none of them earns the rider for it.
+    """
+    upgraded = [action for action in actions if action.combo_upgrade_id is not None]
+    if not upgraded:
+        return
+    broken = {
+        available.combo.pk
+        for available in detect_available_combos(fallen.encounter, fallen.encounter.round_number)
+        if any(match.participant.pk == fallen.pk for match in available.slot_matches)
+    }
+    for action in upgraded:
+        if action.combo_upgrade_id in broken:
             action.combo_upgrade = None
             action.save(update_fields=["combo_upgrade_id"])
 
