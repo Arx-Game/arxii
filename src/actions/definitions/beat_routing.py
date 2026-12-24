@@ -17,7 +17,8 @@ if TYPE_CHECKING:
 
     from world.stories.models import Beat
 
-_NO_SUCH_BEAT = "No such beat."
+#: The one answer for a number no beat has, and for a Secret beat the caller may not know of.
+NO_SUCH_BEAT = "No beat with that ID exists."
 
 
 def resolve_routed_beat(
@@ -44,8 +45,8 @@ def resolve_routed_beat(
     except (TypeError, ValueError):
         beat = None
     if beat is None:
-        return _NO_SUCH_BEAT
+        return NO_SUCH_BEAT
     account = resolve_account_or_none(actor)
     if not account_may_route_beat(account, beat):
-        return _NO_SUCH_BEAT if beat_is_hidden_from(account, beat) else permission_denied_message
+        return NO_SUCH_BEAT if beat_is_hidden_from(account, beat) else permission_denied_message
     return beat

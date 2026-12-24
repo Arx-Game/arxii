@@ -16,6 +16,7 @@ from django.core.exceptions import ObjectDoesNotExist
 from django.db.models import Model
 
 from actions.base import Action
+from actions.definitions.beat_routing import NO_SUCH_BEAT
 from actions.definitions.covenant_inputs import OwnCovenant, acting_membership
 from actions.inputs.kinds import Choice, IdUnder, InputKind, Number, Record, Text, sent_as
 from actions.inputs.shapes import NamedRow
@@ -24,7 +25,6 @@ from commands.utils.gm_resolution import resolve_account_or_none
 from world.gm.models import GMProfile
 from world.societies.constants import RenownRisk
 from world.stories.constants import (
-    AssistantClaimStatus,
     BeatOutcome,
     GroupStoryRequestStatus,
     StoryMaturity,
@@ -35,13 +35,16 @@ from world.stories.exceptions import (
     StoryNotStartableError,
 )
 from world.stories.models import (
-    AssistantGMClaim,
     Beat,
     Episode,
     GroupStoryRequest,
     Story,
 )
-from world.stories.permissions import beat_is_hidden_from, user_leads_story
+from world.stories.permissions import (
+    beat_is_hidden_from,
+    user_leads_story,
+    user_may_mark_beat,
+)
 from world.stories.services.beats import record_gm_marked_outcome
 from world.stories.services.completion import complete_story
 from world.stories.services.episodes import resolve_episode, start_story
@@ -66,7 +69,6 @@ _NO_DECLARE_PERMISSION = (
     "or this scene's GM may declare stakes."
 )
 _NO_PROGRESS = StoryNotStartableError.NO_PROGRESS
-_NO_SUCH_BEAT = "No beat with that ID exists."
 _NO_REQUEST_GM_PERMISSION = "You lack the authority to request a GM for this covenant."
 _NO_CLAIM_PERMISSION = "You must have a GM profile to claim a group story request."
 _NO_WITHDRAW_REQUEST_PERMISSION = "You lack the authority to withdraw this covenant's GM request."
@@ -87,24 +89,6 @@ def _actor_is_lead_gm(account: AccountDB | None, story: Story) -> bool:
     if account is None:
         return False
     return account.is_staff or user_leads_story(account, story)
-
-
-def _actor_may_mark_beat(account: AccountDB | None, beat: Beat) -> bool:
-    """Return True for staff, Lead GM, or an approved AssistantGMClaim holder."""
-    story = _story_for_object(beat)
-    if _actor_is_lead_gm(account, story):
-        return True
-    if account is None:
-        return False
-    try:
-        gm_profile = account.gm_profile
-    except (GMProfile.DoesNotExist, AttributeError):
-        return False
-    return AssistantGMClaim.objects.filter(
-        beat=beat,
-        assistant_gm=gm_profile,
-        status=AssistantClaimStatus.APPROVED,
-    ).exists()
 
 
 def _lead_gm_deny_result(account: AccountDB | None, story: Story) -> ActionResult | None:
@@ -184,7 +168,7 @@ def _beat_or_error(beat_id: Any) -> tuple[Beat | None, ActionResult | None]:
         Beat,
         beat_id,
         missing_msg="A beat is required.",
-        not_found_msg=_NO_SUCH_BEAT,
+        not_found_msg=NO_SUCH_BEAT,
     )
 
 
@@ -192,7 +176,7 @@ def _beat_refusal(account: AccountDB | None, beat: Beat, message: str) -> Action
     """Refuse *message*, or say there is no such beat when it is a Secret one the account
     may not know of (#5764)."""
     hidden = beat_is_hidden_from(account, beat)
-    return ActionResult(success=False, message=_NO_SUCH_BEAT if hidden else message)
+    return ActionResult(success=False, message=NO_SUCH_BEAT if hidden else message)
 
 
 def _target_maturity_or_error(target: Any) -> tuple[StoryMaturity | None, ActionResult | None]:
@@ -461,7 +445,7 @@ class MarkBeatAction(Action):
         if error:
             return error
 
-        if not _actor_may_mark_beat(account, beat):
+        if not user_may_mark_beat(account, beat):
             return _beat_refusal(account, beat, _NO_MARK_PERMISSION)
 
         outcome, error = _beat_outcome_or_error(kwargs.get("outcome"))
@@ -480,7 +464,7 @@ class MarkBeatAction(Action):
             return ActionResult(success=False, message=_NO_PROGRESS)
 
         # Whoever is actually marking (Lead GM or an approved AGM — already
-        # gated by _actor_may_mark_beat above) is the GM credited with GM
+        # gated by user_may_mark_beat above) is the GM credited with GM
         # Story Reward XP (#2123), never silently the Lead GM.
         try:
             gm_profile = account.gm_profile
@@ -526,7 +510,7 @@ def _actor_may_declare_stakes(account: AccountDB | None, beat: Beat, scene: Scen
     to the current scene via EpisodeScene: a scene GM can declare exactly
     the beats attached to their own scene, nothing else.
     """
-    return _actor_may_mark_beat(account, beat) or scene.is_gm(account)
+    return user_may_mark_beat(account, beat) or scene.is_gm(account)
 
 
 def _present_participant_sheets(scene: Scene) -> list[CharacterSheet]:

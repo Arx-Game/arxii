@@ -12397,8 +12397,7 @@ export interface paths {
      *     → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
      *     clears when nobody is logged in as the character, #5288).
      *
-     *     A GM opens tables of their own, staff open one for the GM they name, and a table's GM and
-     *     staff change it (``CanWriteGMTable``).
+     *     A GM opens tables of their own, and a table's GM and staff change it (``CanWriteGMTable``).
      *     Delete, archive and transfer ownership are staff-only lifecycle actions.
      */
     get: operations['gm_tables_list'];
@@ -12413,8 +12412,7 @@ export interface paths {
      *     → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
      *     clears when nobody is logged in as the character, #5288).
      *
-     *     A GM opens tables of their own, staff open one for the GM they name, and a table's GM and
-     *     staff change it (``CanWriteGMTable``).
+     *     A GM opens tables of their own, and a table's GM and staff change it (``CanWriteGMTable``).
      *     Delete, archive and transfer ownership are staff-only lifecycle actions.
      */
     post: operations['gm_tables_create'];
@@ -12441,8 +12439,7 @@ export interface paths {
      *     → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
      *     clears when nobody is logged in as the character, #5288).
      *
-     *     A GM opens tables of their own, staff open one for the GM they name, and a table's GM and
-     *     staff change it (``CanWriteGMTable``).
+     *     A GM opens tables of their own, and a table's GM and staff change it (``CanWriteGMTable``).
      *     Delete, archive and transfer ownership are staff-only lifecycle actions.
      */
     get: operations['gm_tables_retrieve'];
@@ -12456,8 +12453,7 @@ export interface paths {
      *     → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
      *     clears when nobody is logged in as the character, #5288).
      *
-     *     A GM opens tables of their own, staff open one for the GM they name, and a table's GM and
-     *     staff change it (``CanWriteGMTable``).
+     *     A GM opens tables of their own, and a table's GM and staff change it (``CanWriteGMTable``).
      *     Delete, archive and transfer ownership are staff-only lifecycle actions.
      */
     put: operations['gm_tables_update'];
@@ -12472,8 +12468,7 @@ export interface paths {
      *     → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
      *     clears when nobody is logged in as the character, #5288).
      *
-     *     A GM opens tables of their own, staff open one for the GM they name, and a table's GM and
-     *     staff change it (``CanWriteGMTable``).
+     *     A GM opens tables of their own, and a table's GM and staff change it (``CanWriteGMTable``).
      *     Delete, archive and transfer ownership are staff-only lifecycle actions.
      */
     delete: operations['gm_tables_destroy'];
@@ -12489,8 +12484,7 @@ export interface paths {
      *     → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
      *     clears when nobody is logged in as the character, #5288).
      *
-     *     A GM opens tables of their own, staff open one for the GM they name, and a table's GM and
-     *     staff change it (``CanWriteGMTable``).
+     *     A GM opens tables of their own, and a table's GM and staff change it (``CanWriteGMTable``).
      *     Delete, archive and transfer ownership are staff-only lifecycle actions.
      */
     patch: operations['gm_tables_partial_update'];
@@ -12515,8 +12509,7 @@ export interface paths {
      *     → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
      *     clears when nobody is logged in as the character, #5288).
      *
-     *     A GM opens tables of their own, staff open one for the GM they name, and a table's GM and
-     *     staff change it (``CanWriteGMTable``).
+     *     A GM opens tables of their own, and a table's GM and staff change it (``CanWriteGMTable``).
      *     Delete, archive and transfer ownership are staff-only lifecycle actions.
      */
     post: operations['gm_tables_archive_create'];
@@ -12581,8 +12574,7 @@ export interface paths {
      *     → the roster tenure the account holds on that sheet (not ``db_account``, which Evennia
      *     clears when nobody is logged in as the character, #5288).
      *
-     *     A GM opens tables of their own, staff open one for the GM they name, and a table's GM and
-     *     staff change it (``CanWriteGMTable``).
+     *     A GM opens tables of their own, and a table's GM and staff change it (``CanWriteGMTable``).
      *     Delete, archive and transfer ownership are staff-only lifecycle actions.
      */
     post: operations['gm_tables_transfer_ownership_create'];

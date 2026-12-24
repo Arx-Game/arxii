@@ -327,9 +327,14 @@ def _settlement_sheets(
 def _authored_legend_context(
     pool: ConsequencePool | None, beat: Beat
 ) -> tuple[LegendSourceType, str]:
-    """Return authored source/title text for settlement, if present."""
+    """Return authored source/title text for settlement, if present.
+
+    A deed is public, so one with no text of its own is called after the story. The beat's
+    ``internal_description`` is the GM's (#5764).
+    """
     from world.societies.models import LegendSourceType  # noqa: PLC0415
 
+    beat_text = beat.player_resolution_text or beat.episode.chapter.story.title
     if pool is not None:
         from world.checks.consequence_resolution import resolve_pool_consequences  # noqa: PLC0415
         from world.checks.constants import EffectType  # noqa: PLC0415
@@ -341,15 +346,13 @@ def _authored_legend_context(
                 .first()
             )
             if effect is not None:
-                description = effect.legend_description_template or beat.player_resolution_text
-                return effect.legend_source_type, description or beat.internal_description
+                return effect.legend_source_type, effect.legend_description_template or beat_text
 
     source, _ = LegendSourceType.objects.get_or_create(
         name="Story",
         defaults={"description": "Legend earned by completing a story beat."},
     )
-    description = beat.player_resolution_text or beat.internal_description
-    return source, description
+    return source, beat_text
 
 
 def _settle_completion_legend(  # noqa: PLR0913

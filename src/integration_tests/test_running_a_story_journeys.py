@@ -16,8 +16,11 @@ from rest_framework.response import Response
 
 from evennia_extensions.factories import AccountFactory, CharacterFactory, RoomProfileFactory
 from integration_tests.harness import JourneyCase
+from world.battles.factories import BattleMapBlueprintFactory
+from world.battles.models import Battle
 from world.boundaries.factories import TreasuredSubjectFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
 from world.combat.factories import CombatEncounterFactory
 from world.covenants.factories import (
     CharacterCovenantRoleFactory,
@@ -40,6 +43,8 @@ from world.narrative.models import NarrativeMessageDelivery
 from world.progression.models import XPTransaction
 from world.progression.types import ProgressionReason
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
+from world.societies.constants import RenownRisk
+from world.societies.models import LegendEntry
 from world.stories.constants import (
     AssistantClaimStatus,
     BeatKind,
@@ -56,6 +61,7 @@ from world.stories.constants import (
 from world.stories.factories import (
     AssistantGMClaimFactory,
     BeatFactory,
+    BeatStagedBattleFactory,
     ChapterFactory,
     EpisodeFactory,
     EpisodeSceneFactory,
@@ -68,11 +74,13 @@ from world.stories.factories import (
 )
 from world.stories.models import (
     Beat,
+    BeatCompletion,
     CanonReview,
     Chapter,
     Episode,
     EpisodeResolution,
     SessionRequest,
+    StakeContractActivation,
     Story,
     Transition,
 )
@@ -148,7 +156,7 @@ class RunningAStory(_StoryTable):
         )
         told = self.telnet(self.ysmay, f"story beats {self.first.pk}")
         self.assertIn(f"Beats:\n  [{self.beat.pk}] Find out who knocked (unsatisfied)", told)
-        # A Secret beat is not listed at all (#5764).
+        # A Secret beat that asks nothing of her is not listed (#5764).
         self.assertNotIn(f"[{hidden.pk}]", told)
         self.assertIn(
             "That's not one of your active stories.",
@@ -846,13 +854,9 @@ class AGMTakesOnAStory(JourneyCase):
         story, first = self.running_covenant_story()
         secret = self.beat_with_visibility(first, BeatVisibility.SECRET, 1).pk
         missing = Beat.objects.order_by("-pk").first().pk + 1000
+        # The horse is Wick's, and it is not at stake on this beat.
         horse = TreasuredSubjectFactory(owner=self.wick.sheet_data.roster_entry.current_tenure)
-        StakeFactory(
-            beat_id=secret,
-            subject_kind=horse.subject_kind,
-            subject_label=horse.subject_label,
-            subject_sheet=horse.subject_sheet,
-        )
+        StakeFactory(beat_id=secret, subject_label="The regent's ring")
 
         def shown(client, route: str, body: dict, pk: int) -> tuple[int, str]:
             answer = client.post(f"/api/{route}/", body, format="json")
@@ -903,6 +907,106 @@ class AGMTakesOnAStory(JourneyCase):
                     for pk in (secret, missing)
                 )
                 self.assertEqual(named, nothing)
+
+    @tag("regression")
+    def test_a_player_signs_off_her_own_subject_on_a_secret_beat(self) -> None:
+        """Regression for #5764. The stakes waited for a sign-off nobody could give. The rule of
+        #1853: the beat reads "(Hidden Beat)" with the player's own subject, and nothing else."""
+        _story, first = self.running_covenant_story()
+        secret = self.beat_with_visibility(first, BeatVisibility.SECRET, 1).pk
+        horse = TreasuredSubjectFactory(
+            owner=self.wick.sheet_data.roster_entry.current_tenure, subject_label="Her old horse"
+        )
+        StakeFactory(
+            beat_id=secret,
+            subject_kind=horse.subject_kind,
+            subject_label=horse.subject_label,
+            subject_sheet=horse.subject_sheet,
+        )
+        pending_url, signoffs = "/api/stories/my-pending-signoffs/", "/api/treasured-signoffs/"
+        signoff = {"beat": secret, "treasured_subject": horse.pk}
+
+        def waiting_for_a_signoff() -> int:
+            counts = self.gm.get(
+                f"/api/beats/{secret}/stake-availability/", {"sheets": [self.wick.sheet_data.pk]}
+            )
+            return counts.json()["needs_signoff"]
+
+        told = self.telnet(self.wick, f"story beats {first.pk}")
+        self.assertIn(
+            f"  [{secret}] (Hidden Beat)\n      SIGN-OFF NEEDED: Her old horse", strip_ansi(told)
+        )
+        self.assertNotIn("Who sent the collector", told)
+        self.assertNotIn("unsatisfied", told)
+        self.assertEqual(
+            self.member.get(pending_url, {"beats": [secret]}).json(),
+            [{"beat_id": secret, "treasured_subject_ids": [horse.pk]}],
+        )
+        self.assertEqual(self.member.get(f"/api/beats/{secret}/").status_code, 404)
+
+        # Nobody else learns of it, by their own list or by naming her subject.
+        self.assertIn("No beats yet", self.telnet(self.ysmay, f"story beats {first.pk}"))
+        self.assertEqual(self.stranger.get(pending_url, {"beats": [secret]}).json(), [])
+        self.assertEqual(self.write(self.stranger, "treasured-signoffs", signoff).status_code, 400)
+        self.assertEqual(waiting_for_a_signoff(), 1)
+
+        given = self.member.post(signoffs, signoff, format="json")
+        self.assertEqual(given.status_code, 201, given.content)
+        self.assertEqual(waiting_for_a_signoff(), 0)
+        line = f"story signoff {secret}=Her old horse"
+        self.assertIn(
+            f"Withdrawn: Her old horse on beat {secret}.",
+            self.telnet(self.wick, f"story/withdraw signoff {secret}=Her old horse"),
+        )
+        self.assertEqual(waiting_for_a_signoff(), 1)
+        self.assertIn(f"Signed off: Her old horse on beat {secret}.", self.telnet(self.wick, line))
+        self.assertEqual(waiting_for_a_signoff(), 0)
+
+    @tag("regression")
+    def test_the_private_text_of_a_beat_names_no_battle_and_no_deed(self) -> None:
+        """Regression for #5764. A battle with no name of its own and a deed with no text of
+        its own took the GM's private description, and players read both."""
+        _story, first = self.running_covenant_story()
+        seed_default_gm_level_caps()
+        self.ravenna_gm.level = GMLevel.SENIOR
+        self.ravenna_gm.save(update_fields=["level"])
+        private = "The collector answers to the regent."
+        scene = SceneFactory(room=self.lantern, is_active=True)
+        SceneParticipationFactory(scene=scene, account=self.account_of(self.ravenna), is_gm=True)
+
+        siege = self.beat_with_visibility(first, BeatVisibility.HINTED, 1)
+        siege.kind, siege.internal_description = BeatKind.ENCOUNTER, private
+        siege.save(update_fields=["kind", "internal_description"])
+        BeatStagedBattleFactory(
+            beat=siege, name="", blueprint=BattleMapBlueprintFactory(name="The Ferry Gate")
+        )
+        run = self.web(self.ravenna, "run_beat", beat_id=siege.pk)
+        self.assertTrue(run.detail.success, run.detail.message)
+        battle = Battle.objects.get(pk=run.detail.data["battle_id"])
+        with self.subTest(named="battle"):
+            self.assertEqual(battle.name, "The Ferry Gate")
+
+        # A deed is paid by the danger against a character's level.
+        CharacterClassLevelFactory(
+            character=self.ysmay.sheet_data, character_class=CharacterClassFactory(), level=5
+        )
+        self.ysmay.sheet_data.invalidate_class_level_cache()
+        debt = self.personal_story(self.ysmay)
+        self.offer_and_accept(debt, self.ysmay, self.gm, self.ravenna_gm)
+        knock, _second = self.two_episodes(self.gm, debt)
+        self.assertEqual(self.start(self.gm, knock).status_code, 200)
+        errand = self.beat_with_visibility(knock, BeatVisibility.HINTED, 1)
+        errand.internal_description, errand.player_resolution_text = private, ""
+        errand.save(update_fields=["internal_description", "player_resolution_text"])
+        marked = self.gm.post(
+            f"/api/beats/{errand.pk}/mark/",
+            {"outcome": BeatOutcome.SUCCESS, "danger_declared_after": RenownRisk.HIGH},
+            format="json",
+        )
+        self.assertEqual(marked.status_code, 201, marked.content)
+        deed = LegendEntry.objects.get(persona=self.ysmay.sheet_data.primary_persona)
+        with self.subTest(named="deed"):
+            self.assertEqual((deed.title, deed.description), (debt.title, debt.title))
 
     # --- 7 and 8: the session --------------------------------------------------------------
 
@@ -982,6 +1086,55 @@ class AGMTakesOnAStory(JourneyCase):
         url = f"/api/session-requests/{request.pk}/"
         self.assertEqual(self.api(self.account_of(self.ysmay)).get(url).status_code, 200)
         self.assertEqual(self.member.get(url).status_code, 404)
+
+    @tag("regression")
+    def test_an_edited_beat_does_not_ask_again_for_a_session_the_gm_called_off(self) -> None:
+        """Regression for #5764. Each corrected word opened the cancelled request again."""
+        _story, first = self.running_covenant_story()
+        beat = self.beat_with_visibility(first, BeatVisibility.HINTED, 1)
+        url = f"/api/beats/{beat.pk}/"
+        # The first edit of an episode that never asked opens its request.
+        self.assertEqual(self.gm.patch(url, {"order": 2}, format="json").status_code, 200)
+        (row,) = self.queue(self.gm)["assigned_session_requests"]
+        called_off = self.gm.post(
+            f"/api/session-requests/{row['session_request_id']}/cancel/", {}, format="json"
+        )
+        self.assertEqual(called_off.status_code, 200, called_off.content)
+
+        self.assertEqual(self.gm.patch(url, {"order": 3}, format="json").status_code, 200)
+        self.assertEqual(self.queue(self.gm)["assigned_session_requests"], [])
+        self.assertEqual(SessionRequest.objects.filter(episode=first).count(), 1)
+
+        # A beat written after that is new work, and it does ask.
+        self.written(self.gm, "beats", self.beat_body(first, order=4))
+        self.assertEqual(len(self.queue(self.gm)["assigned_session_requests"]), 1)
+
+    @tag("regression")
+    def test_the_covenant_reads_its_story_when_it_is_private(self) -> None:
+        """Regression for #5764. The story was listed for its members, and its page was not
+        there for them."""
+        story, first = self.running_covenant_story()
+        beat = self.beat_with_visibility(first, BeatVisibility.HINTED, 1)
+        paths = (
+            f"/api/stories/{story.pk}/",
+            f"/api/episodes/{first.pk}/",
+            f"/api/beats/{beat.pk}/",
+        )
+        for privacy in (StoryPrivacy.PRIVATE, StoryPrivacy.INVITE_ONLY):
+            story.privacy = privacy
+            story.save(update_fields=["privacy"])
+            mine = self.member.get("/api/stories/my-active/").json()["group_stories"]
+            self.assertEqual([row["story_id"] for row in mine], [story.pk])
+            for path in paths:
+                with self.subTest(privacy=privacy, path=path):
+                    answer = self.member.get(path)
+                    self.assertEqual(answer.status_code, 200, answer.content)
+                    self.assertEqual(self.stranger.get(path).status_code, 404)
+
+        seat = self.table.memberships.get(persona__character_sheet=self.wick.sheet_data)
+        self.member.delete(f"/api/gm/table-memberships/{seat.pk}/")
+        for path in paths:
+            self.assertEqual(self.member.get(path).status_code, 404)
 
     # --- 3 and 6, where a story meets another system ----------------------------------------
 
@@ -1148,6 +1301,52 @@ class AGMTakesOnAStory(JourneyCase):
                     else:
                         self.assertEqual(answer.status_code, 204, answer.content)
                     self.assertEqual(model.objects.filter(pk=pk).exists(), marked)
+
+    @tag("regression")
+    def test_what_was_played_is_not_deleted_and_the_rest_is(self) -> None:
+        """Regression for #5764. Deleting a chapter, an episode or a beat took the record of
+        what happened to the players with it."""
+        story, first = self.running_covenant_story()
+        marked = self.beat_with_visibility(first, BeatVisibility.HINTED, 1)
+        done = self.gm.post(
+            f"/api/beats/{marked.pk}/mark/", {"outcome": BeatOutcome.SUCCESS}, format="json"
+        )
+        self.assertEqual(done.status_code, 201, done.content)
+        # A chapter where an episode was resolved, and one where a contract is open.
+        resolved = EpisodeFactory(chapter=ChapterFactory(story=story, order=2), order=1)
+        EpisodeResolution.objects.create(episode=resolved, gm_table=self.table)
+        staked = EpisodeFactory(chapter=ChapterFactory(story=story, order=3), order=1)
+        open_beat = self.beat_with_visibility(staked, BeatVisibility.HINTED, 1)
+        StakeContractActivation.objects.create(
+            beat=open_beat,
+            party_average_level=1,
+            declared_target_level=1,
+            declared_risk=RenownRisk.LOW,
+            effective_risk=RenownRisk.LOW,
+            is_ready=True,
+        )
+        for route, row in (
+            ("beats", marked),
+            ("episodes", first),
+            ("chapters", first.chapter),
+            ("episodes", resolved),
+            ("chapters", resolved.chapter),
+            ("beats", open_beat),
+            ("episodes", staked),
+            ("chapters", staked.chapter),
+        ):
+            with self.subTest(route=route, pk=row.pk):
+                answer = self.gm.delete(f"/api/{route}/{row.pk}/")
+                self.assertEqual(answer.status_code, 400, answer.content)
+                self.assertEqual(
+                    answer.json(), ["This was already played, so it stays in the story."]
+                )
+        self.assertTrue(BeatCompletion.objects.filter(beat=marked).exists())
+
+        spare = EpisodeFactory(chapter=ChapterFactory(story=story, order=4), order=1)
+        loose = self.beat_with_visibility(spare, BeatVisibility.HINTED, 1)
+        for route, row in (("beats", loose), ("episodes", spare), ("chapters", spare.chapter)):
+            self.assertEqual(self.gm.delete(f"/api/{route}/{row.pk}/").status_code, 204)
 
     @tag("regression")
     def test_a_fight_and_a_decisive_check_keep_a_secret_beat_from_the_players(self) -> None:

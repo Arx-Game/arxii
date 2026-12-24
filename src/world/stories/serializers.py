@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, cast
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import Prefetch, QuerySet
+from django.db.models import Prefetch, Q, QuerySet
 from drf_spectacular.utils import extend_schema_field
 from evennia.objects.models import ObjectDB
 from rest_framework import serializers
@@ -538,6 +538,32 @@ class SeenBeatField(serializers.PrimaryKeyRelatedField):
 
     def get_queryset(self) -> QuerySet[Beat]:
         return beats_seen_by(self.context["request"].user, super().get_queryset())
+
+
+class SignoffBeatField(SeenBeatField):
+    """The beat of a sign-off: a SECRET one too, when it waits for the subject named with it.
+
+    The player learns of such a beat from their own subject (#1853). Any other Secret beat is
+    still answered as a number no beat has.
+    """
+
+    def to_internal_value(self, data: Any) -> Beat:
+        from world.stories.services.boundaries import (  # noqa: PLC0415
+            player_pending_treasured_signoffs,
+        )
+
+        try:
+            return super().to_internal_value(data)
+        except serializers.ValidationError:
+            if not str(data).isdecimal():
+                raise
+            entries = player_pending_treasured_signoffs(
+                self.context["request"].user.player_data, Beat.objects.filter(pk=data)
+            )
+            named = str(self.parent.initial_data.get("treasured_subject"))
+            if named not in {str(pk) for entry in entries for pk in entry.treasured_subject_ids}:
+                raise
+            return Beat.objects.get(pk=data)
 
 
 class SeenStakeField(serializers.PrimaryKeyRelatedField):
@@ -3430,6 +3456,21 @@ def refuse_closed_contract(beat: Beat) -> None:
         raise serializers.ValidationError(msg)
 
 
+def refuse_if_played(beats: QuerySet[Beat], episodes: QuerySet[Episode] | None = None) -> None:
+    """Refuse to delete a part of a story when anything in it was played (#5764).
+
+    A completed beat, a resolved episode and an open contract are the record of what happened
+    to a player, and deleting the part would delete them with it.
+    """
+    played = beats.filter(
+        Q(completions__isnull=False)
+        | Q(stake_activations__isnull=False, stake_activations__resolved_at__isnull=True)
+    ).exists()
+    if played or (episodes is not None and episodes.filter(resolutions__isnull=False).exists()):
+        msg = "This was already played, so it stays in the story."
+        raise serializers.ValidationError(msg)
+
+
 def _check_stake_beat_ownership(
     user: Any, is_staff: bool, beat: Any, old_beat: Any, is_repoint: bool
 ) -> None:
@@ -4345,7 +4386,7 @@ class TreasuredSignoffSerializer(serializers.ModelSerializer):
     """
 
     active = serializers.BooleanField(read_only=True)
-    beat = SeenBeatField()
+    beat = SignoffBeatField()
 
     class Meta:
         model = TreasuredSignoff

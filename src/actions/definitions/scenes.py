@@ -9,6 +9,7 @@ from django.contrib.auth.models import AnonymousUser
 from django.db.models import Q, QuerySet
 
 from actions.base import Action
+from actions.definitions.beat_routing import NO_SUCH_BEAT
 from actions.definitions.row_inputs import RowByNumber
 from actions.errors import NOT_IN_ROOM_MESSAGE
 from actions.inputs.kinds import InputKind, Number, Record, Text
@@ -347,7 +348,7 @@ class MarkDecisiveCheckAction(Action):
         if not beat_id:
             return ActionResult(success=False, message="Usage: scene decisive <beat-id>")
 
-        no_such_beat = ActionResult(success=False, message=f"No beat found with id {beat_id}.")
+        no_such_beat = ActionResult(success=False, message=NO_SUCH_BEAT)
         try:
             beat = Beat.objects.get(pk=int(beat_id))
         except (Beat.DoesNotExist, ValueError, TypeError):

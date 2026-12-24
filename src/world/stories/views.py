@@ -252,6 +252,7 @@ from world.stories.serializers import (
     UpdateBulletinReplyInputSerializer,
     WithdrawOfferInputSerializer,
     refuse_closed_contract,
+    refuse_if_played,
     stakes_summary_for_beat,
 )
 from world.stories.services.canon_review import clear_canon_review, request_changes
@@ -429,6 +430,7 @@ class StoryViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         - Staff: all stories.
         - GM (table owner): all stories at tables they own.
         - CHARACTER-owned: story.character_sheet is the character the user is acting as.
+        - GROUP-owned: that character holds a seat at the table that runs it.
         - Participant: active StoryParticipation of the character the user is acting as.
         - Story owner (M2M): user in story.owners.
         - GLOBAL owner: visible to all authenticated users (public metaplot).
@@ -455,19 +457,10 @@ class StoryViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         # Stories the user owns (by account M2M).
         owned_q = models.Q(owners=user)
 
-        # CHARACTER-owned: story belongs to the character the user is acting as, found
-        # through the selection and not through db_account (#5288).
-        acting_sheet_ids = _acting_sheet_ids(self.acting_persona)
-        character_sheet_q = models.Q(
-            owner=StoryOwner.CHARACTER,
-            character_sheet_id__in=acting_sheet_ids,
-        )
-
-        # Stories that character actively participates in.
-        participant_q = models.Q(
-            participants__character_id__in=acting_sheet_ids,
-            participants__is_active=True,
-        )
+        # The stories of the character the user is acting as, found through the selection and
+        # not through db_account (#5288): their own, their table's and those they take part in.
+        own = stories_of_characters(_acting_sheet_ids(self.acting_persona))
+        character_q = models.Q(pk__in=own.values("pk"))
 
         # GLOBAL-owned stories are publicly browsable by any authenticated user.
         global_q = models.Q(owner=StoryOwner.GLOBAL)
@@ -480,9 +473,7 @@ class StoryViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
 
         public_privacy_q = models.Q(privacy=StoryPrivacy.PUBLIC)
 
-        return qs.filter(
-            gm_q | owned_q | character_sheet_q | participant_q | global_q | public_privacy_q
-        ).distinct()
+        return qs.filter(gm_q | owned_q | character_q | global_q | public_privacy_q).distinct()
 
     def get_serializer_class(self) -> type[BaseSerializer]:
         """Return appropriate serializer based on action"""
@@ -903,6 +894,13 @@ class ChapterViewSet(StoryScopedMixin, viewsets.ModelViewSet):
             return ChapterCreateSerializer
         return ChapterDetailSerializer
 
+    def perform_destroy(self, instance: Chapter) -> None:
+        """A chapter with anything played in it stays, as ``BeatViewSet``'s."""
+        refuse_if_played(
+            Beat.objects.filter(episode__chapter=instance), Episode.objects.filter(chapter=instance)
+        )
+        super().perform_destroy(instance)
+
     @action(detail=True, methods=[HTTPMethod.GET])
     def episodes(self, request: Request, pk: int | None = None) -> Response:
         """Get all episodes for a chapter.
@@ -972,6 +970,13 @@ class EpisodeViewSet(StoryScopedMixin, viewsets.ModelViewSet):
         if page is not None:
             return self.get_paginated_response(serializer.data)
         return Response(serializer.data)
+
+    def perform_destroy(self, instance: Episode) -> None:
+        """An episode with anything played in it stays, as ``BeatViewSet``'s."""
+        refuse_if_played(
+            Beat.objects.filter(episode=instance), Episode.objects.filter(pk=instance.pk)
+        )
+        super().perform_destroy(instance)
 
     @action(detail=True, methods=[HTTPMethod.GET])
     def scenes(self, request: Request, pk: int | None = None) -> Response:
@@ -1566,10 +1571,16 @@ class SessionRequestViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
         return Response(SessionRequestSerializer(updated).data, status=status.HTTP_200_OK)
 
 
-def _open_due_session_request(episode: Episode) -> None:
-    """Ask for a session when what was just written makes the running episode need one (#5764)."""
+def _open_due_session_request(episode: Episode, *, edited: bool = False) -> None:
+    """Ask for a session when what was just written makes the running episode need one (#5764).
+
+    An edit asks only for the episode's first one: a request the GM cancelled or closed is not
+    opened again by a corrected word.
+    """
     from world.stories.services.scheduling import maybe_create_session_request  # noqa: PLC0415
 
+    if edited and episode.session_requests.exists():
+        return
     progress = get_active_progress_for_story(episode.chapter.story)
     if progress is not None and progress.current_episode_id == episode.pk:
         maybe_create_session_request(progress)
@@ -1620,7 +1631,12 @@ class BeatViewSet(StoryScopedMixin, viewsets.ModelViewSet):
 
     def perform_update(self, serializer: BaseSerializer) -> None:
         super().perform_update(serializer)
-        _open_due_session_request(serializer.instance.episode)
+        _open_due_session_request(serializer.instance.episode, edited=True)
+
+    def perform_destroy(self, instance: Beat) -> None:
+        """A beat that was played stays: it is what happened to a player."""
+        refuse_if_played(Beat.objects.filter(pk=instance.pk))
+        super().perform_destroy(instance)
 
     @action(
         detail=True,
@@ -2252,7 +2268,7 @@ class TransitionViewSet(StoryScopedMixin, viewsets.ModelViewSet):
             outcomes=outcome_inputs,
             existing_transition=existing,
         )
-        _open_due_session_request(source_episode)
+        _open_due_session_request(source_episode, edited=existing is not None)
         out_ser = TransitionSerializer(transition, context={"request": request})
         http_status = status.HTTP_200_OK if existing is not None else status.HTTP_201_CREATED
         return Response(out_ser.data, status=http_status)
@@ -4105,7 +4121,8 @@ class PlayerPendingTreasuredSignoffsView(APIView):
             return Response([])
         player_data = cast(PlayerData, request.user.player_data)
         beat_ids = [b for b in request.query_params.getlist("beats") if b.isdigit()]
-        beats = list(beats_seen_by(request.user, Beat.objects.filter(pk__in=beat_ids)))
+        # A Secret beat too: the answer names the caller's own subject and nothing of the beat.
+        beats = list(Beat.objects.filter(pk__in=beat_ids))
         entries = player_pending_treasured_signoffs(player_data, beats)
         return Response(PendingTreasuredSignoffsSerializer(entries, many=True).data)
 

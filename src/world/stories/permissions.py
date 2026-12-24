@@ -637,31 +637,7 @@ class CanMarkBeat(permissions.BasePermission):
 
     def has_object_permission(self, request: Request, view: APIView, obj: Model) -> bool:
         """Check Lead GM, staff, or AGM with approved claim."""
-        if not request.user.is_authenticated:
-            return False
-        if request.user.is_staff:
-            return True
-
-        # Walk beat -> episode -> chapter -> story to find Lead GM.
-        story = obj.episode.chapter.story
-        try:
-            gm_profile = request.user.gm_profile
-        except GMProfile.DoesNotExist:
-            return False
-
-        if story.primary_table_id and story.primary_table.gm_id == gm_profile.pk:
-            return True
-
-        # AGM with an APPROVED claim on this beat.
-        return (
-            cast(Any, AssistantGMClaim)
-            .objects.filter(
-                beat=obj,
-                assistant_gm=gm_profile,
-                status=AssistantClaimStatus.APPROVED,
-            )
-            .exists()
-        )
+        return user_may_mark_beat(request.user, cast(Beat, obj))
 
 
 def account_may_route_beat(account: AbstractBaseUser | AnonymousUser | None, beat: Beat) -> bool:
@@ -1529,12 +1505,27 @@ def beats_approved_for(user: AbstractBaseUser | AnonymousUser) -> QuerySet[Beat]
     """The beats a GM approved ``user`` to run as their Assistant GM.
 
     The approval gives them that beat whatever the story's privacy is, and nothing else of the
-    story: they mark it (``CanMarkBeat``), so they have to find it (#5764).
+    story: they mark it (``user_may_mark_beat``), so they have to find it (#5764).
     """
     approved = AssistantGMClaim.objects.filter(
         assistant_gm__account_id=user.pk, status=AssistantClaimStatus.APPROVED
     )
     return Beat.objects.filter(pk__in=approved.values("beat_id"))
+
+
+def user_may_mark_beat(user: AbstractBaseUser | AnonymousUser | None, beat: Beat) -> bool:
+    """Whether ``user`` may mark ``beat`` or run it into a scene.
+
+    Staff, the story's Lead GM, or an Assistant GM approved for this beat. The one rule for the
+    web (``CanMarkBeat``) and for the actions that mark, run and declare.
+    """
+    if user is None or not user.is_authenticated:
+        return False
+    return (
+        user.is_staff
+        or user_leads_story(user, beat.episode.chapter.story)
+        or beats_approved_for(user).filter(pk=beat.pk).exists()
+    )
 
 
 def beats_seen_by(user: AbstractBaseUser | AnonymousUser, beats: QuerySet[Beat]) -> QuerySet[Beat]:
@@ -1560,22 +1551,27 @@ def beat_is_hidden_from(user: AbstractBaseUser | AnonymousUser | None, beat: Bea
     return not seen.exists()
 
 
+def _held_by_characters(sheet_ids: Collection[int] | QuerySet[RosterEntry]) -> Q:
+    """A Personal story of one of the characters, and a Group story whose table seats one."""
+    seated = GroupStoryProgress.objects.filter(
+        gm_table__memberships__persona__character_sheet_id__in=sheet_ids,
+        gm_table__memberships__left_at__isnull=True,
+        is_active=True,
+    )
+    return Q(owner=StoryOwner.CHARACTER, character_sheet_id__in=sheet_ids) | Q(
+        owner=StoryOwner.GROUP, pk__in=seated.values("story_id")
+    )
+
+
 def stories_of_characters(sheet_ids: Collection[int] | QuerySet[RosterEntry]) -> QuerySet[Story]:
     """The stories that are these characters' own (#5764).
 
     A Personal story of one of them, a Group story whose table seats one of them, and a story
     one of them takes part in: the stories ``MyActiveStoriesView`` lists for their player.
     """
-    seated = GroupStoryProgress.objects.filter(
-        gm_table__memberships__persona__character_sheet_id__in=sheet_ids,
-        gm_table__memberships__left_at__isnull=True,
-        is_active=True,
-    )
     taking_part = StoryParticipation.objects.filter(character_id__in=sheet_ids, is_active=True)
     return Story.objects.filter(
-        Q(owner=StoryOwner.CHARACTER, character_sheet_id__in=sheet_ids)
-        | Q(owner=StoryOwner.GROUP, pk__in=seated.values("story_id"))
-        | Q(pk__in=taking_part.values("story_id"))
+        _held_by_characters(sheet_ids) | Q(pk__in=taking_part.values("story_id"))
     )
 
 
@@ -1584,10 +1580,11 @@ def stories_readable_by(
 ) -> QuerySet[Story]:
     """The stories whose parts ``user`` may read as the characters in ``sheet_ids`` (#5693).
 
-    A public story, a story ``user`` runs, a Personal story of one of the characters, and a
-    story one of them actively takes part in (an invite-only story wants a participant its
-    owner trusts). The one read rule: a list filters by it and ``IsStoryOwnerOrStaff`` asks it
-    about a single story. Staff read every story, and the caller lets them past.
+    A public story, a story ``user`` runs, a Personal story of one of the characters, a Group
+    story whose table seats one of them, and a story one of them actively takes part in (an
+    invite-only story wants a participant its owner trusts). The one read rule: a list filters
+    by it and ``IsStoryOwnerOrStaff`` asks it about a single story. Staff read every story, and
+    the caller lets them past.
     """
     taking_part = StoryParticipation.objects.filter(
         character_id__in=sheet_ids, is_active=True
@@ -1595,7 +1592,7 @@ def stories_readable_by(
     return Story.objects.filter(
         Q(privacy=StoryPrivacy.PUBLIC)
         | Q(pk__in=stories_run_by(user).values("pk"))
-        | Q(owner=StoryOwner.CHARACTER, character_sheet_id__in=sheet_ids)
+        | _held_by_characters(sheet_ids)
         | Q(pk__in=taking_part.values("story_id"))
     )
 

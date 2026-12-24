@@ -57,6 +57,17 @@ vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
+let isStaff = true;
+
+vi.mock('@/store/hooks', () => ({
+  useAccount: vi.fn(() => ({
+    id: 1,
+    username: 'testuser',
+    is_staff: isStaff,
+    available_characters: [],
+  })),
+}));
+
 import * as api from '../api';
 import { toast } from 'sonner';
 
@@ -157,6 +168,7 @@ function make403Error(): Error & { status: number } {
 describe('StoryAuthorPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    isStaff = true;
     vi.mocked(api.listChapters).mockResolvedValue({
       count: 0,
       results: [],
@@ -350,6 +362,22 @@ describe('StoryAuthorPage', () => {
     await waitFor(() => {
       expect(toast.success).toHaveBeenCalledWith('Story deleted');
     });
+  });
+
+  it('gives a GM no button for the row only staff write (#5764)', async () => {
+    isStaff = false;
+    const user = userEvent.setup();
+    mockStoryListSuccess(storyList);
+    vi.mocked(api.getStory).mockResolvedValue(storyDetail);
+
+    render(<StoryAuthorPage />, { wrapper: createWrapper() });
+
+    expect(await screen.findByText('Select a story from the sidebar.')).toBeInTheDocument();
+    expect(screen.queryByTestId('new-story-btn')).not.toBeInTheDocument();
+    await user.click(screen.getAllByTestId('story-sidebar-item')[0]);
+    expect(await screen.findByTestId('story-author-tree')).toBeInTheDocument();
+    expect(screen.queryByTestId('edit-story-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('delete-story-btn')).not.toBeInTheDocument();
   });
 
   it('shows Tree tab by default and DAG tab when toggled', async () => {

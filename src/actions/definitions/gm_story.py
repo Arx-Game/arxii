@@ -31,7 +31,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import logging
-from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.exceptions import ObjectDoesNotExist
@@ -39,6 +38,7 @@ from django.db import transaction
 from django.db.models import Q
 
 from actions.base import Action
+from actions.definitions.beat_routing import NO_SUCH_BEAT
 from actions.definitions.gm_stories import _actor_is_lead_gm
 from actions.inputs.kinds import InputKind, Number
 from actions.prerequisites import IsSceneGMPrerequisite, MinimumGMLevelPrerequisite, Prerequisite
@@ -48,7 +48,7 @@ from world.gm.constants import GMLevel
 from world.societies.constants import RenownRisk
 from world.stories.constants import BeatKind
 from world.stories.models import Beat, BeatStagedBattle
-from world.stories.permissions import CanMarkBeat, beat_is_hidden_from
+from world.stories.permissions import beat_is_hidden_from, user_may_mark_beat
 
 if TYPE_CHECKING:
     from evennia.accounts.models import AccountDB
@@ -62,7 +62,6 @@ _NOT_RUNNABLE_KIND = (
     "Only ENCOUNTER and SITUATION beats, or a TASK beat with a scenario, can be run into a scene."
 )
 _NO_BEAT = "A beat is required."
-_NO_SUCH_BEAT = "No beat with that ID exists."
 _NO_BEAT_PERMISSION = "You do not have authority over this beat's story."
 _NO_ACTIVE_SCENE = "There is no active scene here."
 _ALREADY_RUNNING_OTHER = "This scene is already running a different beat."
@@ -86,23 +85,6 @@ _RISK_MAP: dict[str, str] = {
 _RUNNABLE_KINDS = (BeatKind.ENCOUNTER, BeatKind.SITUATION, BeatKind.TASK)
 
 
-def _actor_may_run_beat(account: AccountDB | None, beat: Beat) -> bool:
-    """Whether *account* may run *beat* into a scene.
-
-    Reuses ``CanMarkBeat.has_object_permission`` via a duck-typed request shim
-    rather than re-deriving the Lead-GM/staff/approved-AGM chain a third time.
-    ``BeatSerializer.get_can_mark`` is the precedent for calling this
-    permission outside DRF -- it passes a real ``Request``; here there is no
-    HTTP request at all (a REGISTRY action dispatch), so a minimal object
-    exposing only ``.user`` stands in, since ``has_object_permission`` reads
-    only ``request.user``.
-    """
-    if account is None:
-        return False
-    request = SimpleNamespace(user=account)
-    return CanMarkBeat().has_object_permission(request, None, beat)  # type: ignore[arg-type]
-
-
 @dataclass
 class RunBeatAction(Action):
     """GM: instantiate a beat's authored session prep into the live scene (#3425).
@@ -113,7 +95,7 @@ class RunBeatAction(Action):
     ``ChallengeInstance`` rows, the same tier as ``SetSituationAction``/
     ``PlaceChallengeAction``). A further check that the acting GM actually runs
     the beat's *story* (not just this scene) is re-verified in ``execute()`` via
-    ``_actor_may_run_beat`` -- the prerequisite chain alone only proves general
+    ``user_may_mark_beat`` -- the prerequisite chain alone only proves general
     GM standing over this scene, not story-level authority over an arbitrary
     beat id supplied in the kwargs.
 
@@ -165,13 +147,13 @@ class RunBeatAction(Action):
                 pk=beat_id
             )
         except (Beat.DoesNotExist, ValueError, TypeError):
-            return ActionResult(success=False, message=_NO_SUCH_BEAT)
+            return ActionResult(success=False, message=NO_SUCH_BEAT)
 
         account = resolve_account_or_none(actor)
-        if not _actor_may_run_beat(account, beat):
+        if not user_may_mark_beat(account, beat):
             hidden = beat_is_hidden_from(account, beat)
             return ActionResult(
-                success=False, message=_NO_SUCH_BEAT if hidden else _NO_BEAT_PERMISSION
+                success=False, message=NO_SUCH_BEAT if hidden else _NO_BEAT_PERMISSION
             )
 
         if beat.kind not in _RUNNABLE_KINDS or (
@@ -385,17 +367,9 @@ class RunBeatAction(Action):
                 "already_staged": True,
             }
 
-        description = beat.internal_description.strip()
-        if staged.name:
-            name = staged.name
-        elif description:
-            name = description.splitlines()[0][:100]
-        else:
-            name = f"Beat #{beat.pk}"
-
         with transaction.atomic():
             battle = stage_battle(
-                name=name,
+                name=staged.name or staged.blueprint.name,
                 risk_level=_RISK_MAP.get(beat.risk, "low"),
                 blueprint=staged.blueprint,
                 campaign_story=beat.episode.chapter.story,
@@ -574,7 +548,7 @@ class GMListRunnableBeatsAction(Action):
     active (per ``get_active_progress_for_story``) on stories the acting GM
     runs: staff see every table-assigned story; a non-staff GM sees only
     stories where they are the Lead GM (``primary_table.gm``) -- the same
-    Lead-GM chain ``CanMarkBeat``/``RunBeatAction`` gate on, so nothing
+    Lead-GM chain ``user_may_mark_beat``/``RunBeatAction`` gate on, so nothing
     appears here that ``run_beat`` would then refuse.
     ``internal_description`` is never included in the row payload (GM-only
     authoring text stays off this list surface).

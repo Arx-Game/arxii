@@ -458,26 +458,6 @@ class GMTableSerializer(serializers.ModelSerializer):
         return GMTableViewerRole.NONE
 
 
-_GM_FIELD = "gm"
-
-
-class StaffGMTableCreateSerializer(GMTableSerializer):
-    """The body staff open a table with: ``gm`` names who runs it (#5764).
-
-    Staff who are GMs themselves may leave it out and open their own.
-    """
-
-    class Meta(GMTableSerializer.Meta):
-        read_only_fields = [f for f in GMTableSerializer.Meta.read_only_fields if f != _GM_FIELD]
-        extra_kwargs = {_GM_FIELD: {"required": False}}
-
-    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        if _GM_FIELD not in attrs and self.context["request"].user.gm_profile_or_none is None:
-            msg = "Choose the GM who runs this table."
-            raise serializers.ValidationError({_GM_FIELD: msg})
-        return attrs
-
-
 class GMTableMembershipSerializer(serializers.ModelSerializer):
     """Serializer for persona memberships at GM tables."""
 

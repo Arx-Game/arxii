@@ -5,6 +5,9 @@
  *   Left:  sidebar listing user's stories (or all if staff)
  *   Right: selected story header + chapter/episode/beat tree OR DAG view
  *
+ * The story's own row is staff's to make, edit and delete, so those three buttons are
+ * shown to staff only (#5764). A GM writes the story's chapters, episodes and beats.
+ *
  * Permission gating: the endpoint 403s for non-Lead-GM. Same throwOnError:false
  * pattern as GMQueuePage and StaffWorkloadPage.
  */
@@ -30,6 +33,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { useAccount } from '@/store/hooks';
 import { listStories, getStory } from '../api';
 import { storiesKeys, useDeleteStory } from '../queries';
 import type { Story, StoryList } from '../types';
@@ -129,6 +133,7 @@ function StoryMainPane({ story, onEdited, onDeleted }: StoryMainPaneProps) {
     targetId: number;
   } | null>(null);
   const deleteMutation = useDeleteStory();
+  const isStaff = useAccount()?.is_staff ?? false;
 
   function handleDelete() {
     deleteMutation.mutate(story.id, {
@@ -174,50 +179,52 @@ function StoryMainPane({ story, onEdited, onDeleted }: StoryMainPaneProps) {
             <p className="mt-1 text-sm text-muted-foreground">{story.description}</p>
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-1"
-            onClick={() => setEditOpen(true)}
-            data-testid="edit-story-btn"
-          >
-            <Pencil className="h-3.5 w-3.5" />
-            Edit
-          </Button>
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <Button
-                variant="outline"
-                size="sm"
-                className="gap-1 text-destructive hover:text-destructive"
-                data-testid="delete-story-btn"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                Delete
-              </Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Delete Story?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  This will permanently delete &quot;{story.title}&quot; and all its chapters,
-                  episodes, and beats. This action cannot be undone.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction
-                  onClick={handleDelete}
-                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                  disabled={deleteMutation.isPending}
+        {isStaff && (
+          <div className="flex shrink-0 items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1"
+              onClick={() => setEditOpen(true)}
+              data-testid="edit-story-btn"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              Edit
+            </Button>
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-1 text-destructive hover:text-destructive"
+                  data-testid="delete-story-btn"
                 >
-                  {deleteMutation.isPending ? 'Deleting…' : 'Delete Story'}
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-        </div>
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Delete
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Delete Story?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    This will permanently delete &quot;{story.title}&quot; and all its chapters,
+                    episodes, and beats. This action cannot be undone.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                  <AlertDialogAction
+                    onClick={handleDelete}
+                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                    disabled={deleteMutation.isPending}
+                  >
+                    {deleteMutation.isPending ? 'Deleting…' : 'Delete Story'}
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          </div>
+        )}
       </div>
 
       {/* Inline progress-state context — always visible regardless of tab */}
@@ -322,6 +329,7 @@ export function StoryAuthorPage() {
   const [selectedStoryId, setSelectedStoryId] = useState<number | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [storyVersion, setStoryVersion] = useState(0);
+  const isStaff = useAccount()?.is_staff ?? false;
 
   // Load story list — let API permission gating surface naturally.
   // Use throwOnError: false so we can render the 403 page ourselves.
@@ -360,16 +368,18 @@ export function StoryAuthorPage() {
         <aside className="w-full shrink-0 md:w-56" data-testid="stories-sidebar">
           <div className="mb-3 flex items-center justify-between">
             <p className="text-sm font-medium text-muted-foreground">My Stories</p>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 w-7 p-0"
-              onClick={() => setCreateOpen(true)}
-              aria-label="New Story"
-              data-testid="new-story-btn"
-            >
-              <Plus className="h-4 w-4" />
-            </Button>
+            {isStaff && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 w-7 p-0"
+                onClick={() => setCreateOpen(true)}
+                aria-label="New Story"
+                data-testid="new-story-btn"
+              >
+                <Plus className="h-4 w-4" />
+              </Button>
+            )}
           </div>
 
           {stories.length === 0 ? (
@@ -409,7 +419,9 @@ export function StoryAuthorPage() {
               className="flex min-h-48 items-center justify-center text-sm text-muted-foreground"
               data-testid="no-story-selected"
             >
-              Select a story from the sidebar or create a new one.
+              {isStaff
+                ? 'Select a story from the sidebar or create a new one.'
+                : 'Select a story from the sidebar.'}
             </div>
           )}
         </main>

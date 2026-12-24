@@ -177,7 +177,7 @@ class KeepingATable(JourneyCase):
     @tag("regression")
     def test_the_first_table_is_opened_on_the_web_and_a_refusal_is_said(self) -> None:
         """Regression for #5764. A GM with no table sent GM number 0 and was refused. The
-        server takes the GM from the account; staff may still name another GM."""
+        server takes the GM from the account."""
         hobb = self.api(self.account_of(self.hobb))
         opened = hobb.post("/api/gm/tables/", {"name": "The Lantern"}, format="json")
         self.assertEqual(opened.status_code, 201, opened.content)
@@ -193,24 +193,6 @@ class KeepingATable(JourneyCase):
         self.assertEqual(
             ysmay.post("/api/gm/tables/", {"name": "Hers"}, format="json").status_code, 403
         )
-
-        staff_api = self.api(self.account_of(self.marrow))
-        for_bram = staff_api.post(
-            "/api/gm/tables/", {"name": "The Anvil", "gm": self.bram_gm.pk}, format="json"
-        )
-        self.assertEqual(for_bram.status_code, 201, for_bram.content)
-        self.assertEqual(for_bram.data["gm"], self.bram_gm.pk)
-        url = f"/api/gm/tables/{for_bram.data['id']}/"
-        read_back = self.api(self.account_of(self.bram)).get(url)
-        self.assertEqual(read_back.status_code, 200, read_back.content)
-        self.assertEqual(
-            {key: read_back.data[key] for key in ("name", "gm", "viewer_role")},
-            {"name": "The Anvil", "gm": self.bram_gm.pk, "viewer_role": "gm"},
-        )
-        self.assertEqual(hobb.get(url).status_code, 404)
-        nobody = staff_api.post("/api/gm/tables/", {"name": "The Void"}, format="json")
-        self.assertEqual(nobody.status_code, 400)
-        self.assertTrue(nobody.data["gm"])
 
     @tag("regression")
     def test_a_player_leaves_with_the_membership_the_page_was_given(self) -> None:

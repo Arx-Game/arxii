@@ -459,7 +459,7 @@ plus a mirroring `clean()`.
 |-------|------|-------|
 | `beat` | O2O → Beat | CASCADE; one staged battle per beat |
 | `blueprint` | FK → battles.BattleMapBlueprint | PROTECT; the map this beat's battle is cloned from at run time |
-| `name` | CharField (blank) | Battle name; blank uses the first line of the beat's `internal_description` |
+| `name` | CharField (blank) | Battle name; blank uses the name of the blueprint |
 | `region` | FK → areas.Area (nullable) | SET_NULL; optional region the battle is set in (`Battle.region`) |
 | `party_side_role` | CharField (`BattleSideRole`) | Default DEFENDER; which side the running scene's party is enlisted on |
 
@@ -549,8 +549,7 @@ location=scene.room)` (`world.battles.staging`), sets
 `resolve_battle_beats` scope to this one beat - see battles.md's "Stakes /
 Beat Wiring"), links the battle's scene to the beat's episode via
 `EpisodeScene`, and grants the running GM `is_gm` on that scene (mirroring
-`CreateBattleAction`). `name` falls back to the first line of the beat's
-`internal_description`, then to `f"Beat #{beat.pk}"`, when
+`CreateBattleAction`). `name` falls back to the blueprint's name when
 `staged.name` is blank. Every authored `BeatStagedBattleUnit` line then spawns
 via `spawn_units_from_template` onto the matching `BattleSide`, at the named
 blueprint place when one is given (an unknown place name logs and spawns the
@@ -1146,8 +1145,8 @@ All ViewSets support standard REST verbs (GET list/detail, POST create, PATCH/PU
 viewset the rows of the stories the caller may see, through its `story_path`:
 
 - Chapters, episodes, episode scenes, beats and transitions follow the story
-  (`permissions.stories_readable_by`): a public story, one the acting character takes part in
-  or that is their own, and one the caller runs.
+  (`permissions.stories_readable_by`): a public story, one the acting character takes part in,
+  their own, a group's whose table seats them, and one the caller runs.
 - Stakes, resolutions, reward lines, contract activations, protected subjects, progression
   requirements and required outcomes are for the people running the story
   (`permissions.stories_run_by`: its owners and its Lead GM).
@@ -1167,15 +1166,21 @@ and the fight's objective follow it, so a beat that is refused reads like a beat
 exist. The approval gives an Assistant GM that one beat to read and mark whatever the story's
 privacy is, and nothing else of the story (`beats_approved_for`). The GM of a scene linked to
 the beat's episode also knows it there (`scene decisive`). A completed SECRET beat still appears
-in the story log.
+in the story log. One player does learn of such a beat early: the one whose treasured subject
+is at stake on it (#1853). `story beats` lists it for them as `(Hidden Beat)` with their subject,
+`my-pending-signoffs` answers for it, and `story signoff` and `/api/treasured-signoffs/` take
+their sign-off (`SignoffBeatField`). None of them says anything else about the beat.
 
 **What writing does not do.** `Beat.outcome` and `Episode.maturity` are read-only on the row:
 `mark` and the grading services write the one, `promote` the other. A stake, a branch or a reward
-of a locked or completed contract is not deleted (`refuse_closed_contract`).
+of a locked or completed contract is not deleted (`refuse_closed_contract`), and a chapter, an
+episode or a beat is not deleted once a beat in it was completed, an episode in it was resolved
+or a contract in it is open (`refuse_if_played`).
 
 **When a session request opens.** `maybe_create_session_request` runs when the story starts or
 moves to an episode, when a beat completes, and when a beat or a transition of the running
-episode is written.
+episode is written. An edit asks only for an episode that never had a request, so one the GM
+cancelled stays cancelled.
 
 **Who reads a session request.** Whoever runs the story, the GM named in `assigned_gm`, and
 the people whose story it is (`stories_of_characters`): the character of a personal story, the

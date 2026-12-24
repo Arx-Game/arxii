@@ -66,7 +66,7 @@ class RunBeatActionBattleJourneyTests(RunBeatActionTestBase):
 
         battle = Battle.objects.get(pk=result.data["battle_id"])
         self.assertEqual(battle.story_beat_id, self.beat.pk)
-        self.assertEqual(battle.name, "Hold the gate until dawn")
+        self.assertEqual(battle.name, "Siege of the Gate")
         self.assertEqual(battle.risk_level, "high")
         self.assertEqual(list(battle.places.values_list("name", flat=True)), ["Outer Gate"])
         self.assertTrue(
