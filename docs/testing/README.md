@@ -48,9 +48,27 @@ The Playwright specs in `frontend/e2e/` fall into four groups, and each runs in 
 | Fixture-backed | The production build served by `vite preview`, with REST and the socket answered by each spec's own fixtures (`e2e/support/gameHarness.ts` for the play page) | CI's `frontend-e2e` job on every PR that changes `frontend/`, through `e2e.fixture.config.ts`; locally `pnpm build && pnpm test:e2e:fixtures` |
 | Live server | Specs that talk to a running server on :4001, listed one per line in `frontend/e2e/live-specs.txt` | `real-test.yml`, after it seeds a throwaway database; locally `--config e2e.backend.config.ts` |
 | Run by hand | Live-server specs whose seed the real-test workflow does not write, listed in `frontend/e2e/manual-specs.txt` | nowhere automatically |
-| Evidence | `frontend/e2e/evidence/`, one-off specs that take a PR's review screenshots | by the agent preparing that PR |
+| Evidence | `frontend/e2e/evidence/`, one-off specs that take the pictures of a changed screen, each answering the API with its own fixtures; the older ones that need a server are listed in `manual-specs.txt` | CI's `frontend-e2e` job runs the ones a PR adds or changes, through `e2e.evidence.config.ts`, and links one page with their pictures in the job summary (#5745, ADR-5745) |
 
 A new spec is fixture-backed unless it is added to one of the two list files, so a spec that needs a server has to be listed or the fixture job will fail it. A fixture has to carry every field the serializer always sends: a missing list (`techniques` on a dodge plan, `harvest_offers` on an opponent, `carries` on an item) is read as `.length` or `.find` and takes the page down to the error screen. The play page's header widgets (the unread badge, the ritual inbox) do the same when their load fails, which is why the harness answers them.
+
+### Pictures of a changed screen
+
+A PR that changes a screen adds or changes a spec in `frontend/e2e/evidence/`. The spec
+answers the API with its own fixtures and saves each picture with
+`page.screenshot({ path: testInfo.outputPath('name.png') })`; `ci-pictures-5745.spec.ts`
+is the smallest example. A test that saves none gets one picture of its last screen. CI
+keeps the page for 30 days, and nobody uploads a picture. To see the page before a push:
+
+```bash
+pnpm --dir frontend build
+cd frontend && pnpm exec playwright test --config e2e.evidence.config.ts <name>
+# then open frontend/test-results/evidence-pictures.html
+```
+
+A spec there that needs a server goes in `live-specs.txt` or `manual-specs.txt` like any
+other. CI then takes no picture of it, and it does not satisfy the `frontend-screenshot`
+check.
 
 ## Recipes
 
