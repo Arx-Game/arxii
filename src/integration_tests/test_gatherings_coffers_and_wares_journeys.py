@@ -342,7 +342,7 @@ class RisingAndFallingInACovenant(JourneyCase):
         told = self.telnet(self.ysmay, "covenant standdown")
         self.assertIn("The banners are lowered; the covenant stands down.", told)
         told = self.telnet(self.ysmay, "covenant engage")
-        self.assertIn("No covenant members present to engage with.", told)
+        self.assertIn("This battle covenant is dormant", told)
 
     def test_the_coffers_take_from_anyone_and_pay_out_by_rank(self) -> None:
         give_coppers(self.hobb, 500)
@@ -550,7 +550,7 @@ class RisingAndFallingInACovenant(JourneyCase):
         self.banner.is_dormant = True
         self.banner.save(update_fields=["is_dormant"])
         told = self.telnet(self.ysmay, "covenant engage")
-        self.assertIn("No covenant members present to engage with.", told)
+        self.assertIn("This battle covenant is dormant", told)
         engaged = CharacterCovenantRole.objects.filter(pk=self.ysmay_vow.pk).values_list(
             "engaged", flat=True
         )
