@@ -2494,6 +2494,11 @@ the command. A companion's pose goes to the room, so the composer refuses to sen
 Table talk also reaches everybody in the room as a plain "At <place>, ..." line (ADR-0306);
 that is so for an answer as for any other table talk.
 
+On the scene page, Tabletalk follows `viewer_place_id` in the live room state while the
+character stands in the scene's room, so a seat taken by a typed command or in another client
+counts at once. Without a live connection there, the page reads the seat from the list of places
+(`viewer_is_present`), which it asks for again after a change of seat on that page.
+
 An emit that has a `client_request_id` is recorded before the room hears it
 (`_record_emit_submission`), so a refused one is heard by nobody.
 
