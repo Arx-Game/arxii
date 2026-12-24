@@ -133,6 +133,7 @@ from world.species.moon_provisioning import (
     ensure_lycan_blood_condition,
     ensure_moon_control_loss_trigger,
 )
+from world.species.moon_sensitivity import is_moon_bound
 from world.species.tasks import moon_reconcile_tick
 from world.traits.factories import CheckSystemSetupFactory, ensure_level_ladder
 from world.traits.services import ensure_canonical_check_outcome
@@ -933,6 +934,9 @@ class MoonTrigger(_ControlLossCase):
     def test_a_character_without_lycan_blood_never_rolls(self) -> None:
         """Tam stands on the same hill under the same full moon, with no lycan blood."""
         tam = self.make_player("Tam", room=self.wynn.location)
+        ConditionInstanceFactory(target=tam, condition=ConditionTemplateFactory())
+        self.assertTrue(is_moon_bound(self.sheet))
+        self.assertFalse(is_moon_bound(tam.sheet_data))  # an ordinary condition binds nobody
         self.watch(tam)
         with (
             self.captureOnCommitCallbacks(execute=True),

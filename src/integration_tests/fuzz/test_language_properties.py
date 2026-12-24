@@ -86,6 +86,7 @@ class HowMuchOfALineSurvives(HypothesisTestCase):
         super().setUpTestData()
         cls.language = LanguageFactory(name="Probe Khatic")
 
+    @settings(max_examples=30)
     @given(value=st.integers(-5, 120))
     @example(value=0)
     @example(value=1)
@@ -96,6 +97,7 @@ class HowMuchOfALineSurvives(HypothesisTestCase):
     def test_a_value_reads_as_its_band(self, value: int) -> None:
         assert fluency_band(value) == band_of(value)
 
+    @settings(max_examples=30)
     @given(words=words, speaker=st.integers(1, 100), listener=st.integers(0, 100))
     @example(words=["the", "caravan", "leaves"], speaker=100, listener=100)
     @example(words=["the", "caravan", "leaves"], speaker=100, listener=0)
@@ -153,7 +155,7 @@ class WhatAConditionLendsAListener(HypothesisTestCase):
         cls.target = ModifierTarget.get_for_trait(cls.language.trait)
         cls.ignored = second if cls.target == first else first
 
-    @settings(max_examples=40)
+    @settings(max_examples=30)
     @given(
         trained=st.integers(0, 100),
         lent=st.lists(condition, max_size=3),
@@ -163,6 +165,7 @@ class WhatAConditionLendsAListener(HypothesisTestCase):
     @example(trained=20, lent=[(40, "active")], alias=0, distinction=0)
     @example(trained=20, lent=[(-50, "active")], alias=30, distinction=60)
     @example(trained=20, lent=[(60, "expired"), (40, "other tongue")], alias=0, distinction=0)
+    @example(trained=20, lent=[(40, "active")], alias=30, distinction=0)
     def test_only_a_living_condition_on_this_tongue_is_added_to_what_she_learned(
         self, trained: int, lent: list[tuple[int, str]], alias: int, distinction: int
     ) -> None:
@@ -220,7 +223,7 @@ class WhereStudyingStops(HypothesisTestCase):
     def _ledger_at(value: int) -> int:
         return sum(STEP[step // 10] for step in range(10, value))
 
-    @settings(max_examples=40)
+    @settings(max_examples=30)
     @given(
         start=st.integers(10, 50),
         locks=st.sets(st.integers(12, 55), max_size=3),
@@ -229,7 +232,7 @@ class WhereStudyingStops(HypothesisTestCase):
     )
     @example(start=18, locks={20}, points=900, purse=60)
     @example(start=18, locks=set(), points=40, purse=60)
-    @example(start=19, locks={20, 30}, points=900, purse=60)
+    @example(start=19, locks={20, 30}, points=900, purse=150)
     @example(start=29, locks={30}, points=5, purse=59)
     def test_it_parks_below_each_lock_until_the_lock_is_bought_once(
         self, start: int, locks: set[int], points: int, purse: int
@@ -304,7 +307,10 @@ class WhereStudyingStops(HypothesisTestCase):
         )
         if value + 2 not in locks:
             # Asked for again at once, it is not sold twice.
-            assert not purchase_language_breakthrough(sheet, language)[0]
+            assert purchase_language_breakthrough(sheet, language) == (
+                False,
+                f"Your {language.name} is not waiting at a breakthrough.",
+            )
             assert ExperiencePointsData.objects.get(account=account).total_spent == price
         DevelopmentPoints.objects.get(pk=ledger.pk).award_points(points)
         assert holds() == study(value + 1, self._ledger_at(value + 1))

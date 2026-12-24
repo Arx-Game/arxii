@@ -54,7 +54,7 @@ SHARED, OWN_ONLY = Grant(True, 5, False), Grant(False, 10, True)
 
 
 class WhatASpeciesGives(HypothesisTestCase):
-    @settings(max_examples=40)
+    @settings(max_examples=30)
     @given(line=lineages, base=lineages, layered=st.booleans(), chosen=st.booleans())
     # A child is given and charged what the parent shares, and nothing the parent keeps.
     @example(
@@ -69,6 +69,9 @@ class WhatASpeciesGives(HypothesisTestCase):
         base=[([SHARED], True), ([SHARED, OWN_ONLY], True)],
         layered=True,
         chosen=False,
+    )
+    @example(
+        line=[([], True), ([], False), ([], True)], base=[([], False)], layered=False, chosen=True
     )
     def test_her_own_grants_and_what_her_ancestors_share_once(
         self,

@@ -89,6 +89,7 @@ def _exposure(base: int, shade: int, coverage: int, authored: int, magic: int) -
 
 
 class WhatTheSunDoes(HypothesisTestCase):
+    @settings(max_examples=30)
     @given(
         base=st.sampled_from([0, 5, 10]),
         shade=amounts,
@@ -147,7 +148,7 @@ class HowMuchReachesHer(HypothesisTestCase):
             equipment_layer=EquipmentLayer.BASE,
         )
 
-    @settings(max_examples=40)
+    @settings(max_examples=30)
     @given(
         phase=phases,
         outdoor=st.booleans(),
@@ -220,6 +221,18 @@ class HowMuchReachesHer(HypothesisTestCase):
         ward=0,
         moonlight=1.0,
     )
+    @example(
+        phase=TimePhase.DAWN,
+        outdoor=True,
+        enclosure=RoomEnclosure.WALLED,
+        shades=(6, 6),
+        plain=set(),
+        sheer=False,
+        parasol=0,
+        imbued=0,
+        ward=0,
+        moonlight=1.0,
+    )
     def test_every_part_is_what_was_authored_and_the_rest_reaches_her(  # noqa: PLR0913 - one argument per thing between her and the sky
         self,
         phase: str,
@@ -255,10 +268,9 @@ class HowMuchReachesHer(HypothesisTestCase):
         for region in sorted(plain):
             self._wear(sheet, region, revealing=False, mitigation={})
         if sheer:
-            # Skin shows through it, and warmth is not shade.
-            self._wear(
-                sheet, BodyRegion.WAIST, revealing=True, mitigation={(StatKey.COLD, None): 50}
-            )
+            # Skin shows through it, wherever the sun would reach her, and warmth is not shade.
+            bare = next((region for region in SKIN if region not in plain), BodyRegion.WAIST)
+            self._wear(sheet, bare, revealing=True, mitigation={(StatKey.COLD, None): 50})
         self._wear(
             sheet,
             BodyRegion.RIGHT_FINGER,

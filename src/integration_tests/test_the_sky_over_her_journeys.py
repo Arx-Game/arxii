@@ -48,6 +48,7 @@ from world.species.factories import (
     ensure_sunlight_exposure_content,
 )
 from world.species.moon_constants import MOONLIT_UNEASE_NAME
+from world.species.moon_sensitivity import reconcile_cani_unease
 from world.species.tasks import moon_reconcile_tick, sun_reconcile_tick
 from world.vitals.factories import CharacterVitalsFactory
 
@@ -215,6 +216,7 @@ class TheMoonOnACani(_UnderTheSky):
         with self.sky(TimePhase.NIGHT, moon=1.0):
             moon_reconcile_tick()
             moon_reconcile_tick()
+            reconcile_cani_unease(hobb)  # looked at one by one, he is still no Cani
         self.assertEqual(self.said(ulla).count(line), 1)
         self.assertIsNotNone(self.condition(ulla, MOONLIT_UNEASE_NAME))
         self.assertNotTold(hobb, line)

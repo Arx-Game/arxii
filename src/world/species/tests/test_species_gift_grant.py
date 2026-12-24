@@ -31,3 +31,8 @@ class SpeciesGiftGrantModelTests(TestCase):
         SpeciesGiftGrant.objects.create(species=self.species, gift=self.minor_gift)
         with self.assertRaises(IntegrityError):
             SpeciesGiftGrant.objects.create(species=self.species, gift=self.minor_gift)
+
+    def test_grant_accepts_minor_gift(self):
+        """A MINOR gift should pass full_clean() without raising."""
+        grant = SpeciesGiftGrant(species=self.species, gift=self.minor_gift)
+        grant.full_clean()  # Should not raise
