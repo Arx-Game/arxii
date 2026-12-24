@@ -24,11 +24,14 @@ from rest_framework import status
 from evennia_extensions.factories import AccountFactory, CharacterFactory, EmailAddressFactory
 from integration_tests.harness import JourneyCase
 from world.character_sheets.factories import CharacterSheetFactory
+from world.gm.factories import GMRosterInviteFactory, GMTableFactory
+from world.gm.models import GMProfile, GMRosterInvite
 from world.registration.services import issue_invite
 from world.roster.email_service import RosterEmailService
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterFactory
 from world.roster.models import ApplicationStatus, RosterApplication, RosterEntry, RosterTenure
 from world.roster.models.choices import ActivityRequirement, RosterType
+from world.stories.factories import StoryFactory, StoryParticipationFactory
 
 SITE = "https://arx.test"
 STAFF_ADDRESS = "staff@example.com"
@@ -335,3 +338,67 @@ class TheRoadToARosterCharacter(JourneyCase):
                 "withdraw the pending application for Ysmay."
             ],
         )
+
+    # -- the character's GM ---------------------------------------------------
+
+    def _gm_of(self, entry: RosterEntry) -> GMProfile:
+        """A GM whose table runs a story ``entry``'s character takes part in."""
+        table = GMTableFactory(name="The Lantern")
+        StoryParticipationFactory(
+            story=StoryFactory(primary_table=table), character=entry.character_sheet
+        )
+        return table.gm
+
+    def _claim(self, account: AccountDB, invite: GMRosterInvite):
+        return self.api(account).post(
+            "/api/gm/invites/claim/", {"code": invite.code}, format="json"
+        )
+
+    @tag("regression")
+    def test_a_gms_invite_can_be_claimed_after_a_withdrawal(self) -> None:
+        """Regression for #5751. A withdrawal closed the character's invites to that player."""
+        ysmay = self._on_offer("Ysmay")
+        gm = self._gm_of(ysmay)
+        withdrawn = self._applied(self.corin, ysmay)
+        self._withdraw(self.api(self.corin), withdrawn)
+
+        claimed = self._claim(self.corin, GMRosterInviteFactory(roster_entry=ysmay, created_by=gm))
+
+        self.assertIn(claimed.status_code, (200, 201), claimed.content)
+        withdrawn.refresh_from_db()
+        self.assertEqual(withdrawn.status, ApplicationStatus.WITHDRAWN)
+        waiting = RosterApplication.objects.get(
+            player_data__account=self.corin, status=ApplicationStatus.PENDING
+        )
+        self.assertEqual(waiting.character, ysmay.character_sheet)
+
+    @tag("regression")
+    def test_a_gms_invite_joins_the_application_sent_after_a_withdrawal(self) -> None:
+        """Regression for #5751. With a withdrawn and a waiting one, the claim answered 500."""
+        ysmay = self._on_offer("Ysmay")
+        gm = self._gm_of(ysmay)
+        self._withdraw(self.api(self.corin), self._applied(self.corin, ysmay))
+        self.assertEqual(self._apply(self.corin, ysmay).status_code, status.HTTP_204_NO_CONTENT)
+
+        claimed = self._claim(self.corin, GMRosterInviteFactory(roster_entry=ysmay, created_by=gm))
+
+        self.assertIn(claimed.status_code, (200, 201), claimed.content)
+        waiting = RosterApplication.objects.get(
+            player_data__account=self.corin, status=ApplicationStatus.PENDING
+        )
+        self.assertIn(APPLICATION_TEXT, waiting.application_text)
+        self.assertIn("Claimed invite from", waiting.application_text)
+
+    @tag("regression")
+    def test_the_gms_list_names_the_character_applied_for(self) -> None:
+        """Regression for #5751. The GM's list of applications showed no character name."""
+        ysmay = self._on_offer("Ysmay")
+        gm = self._gm_of(ysmay)
+        self._applied(self.corin, ysmay)
+
+        for reader in (gm.account, self.staff):
+            with self.subTest(reader=reader.username):
+                listed = self.api(reader).get("/api/gm/queue/")
+                self.assertEqual(listed.status_code, status.HTTP_200_OK, listed.content)
+                (row,) = listed.json()["results"]
+                self.assertEqual(row["character_key"], "Ysmay")
