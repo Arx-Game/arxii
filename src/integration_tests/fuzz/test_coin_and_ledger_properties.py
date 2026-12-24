@@ -242,6 +242,8 @@ class WhoMaySpendTheTreasury(HypothesisTestCase):
         """A treasury nobody has set a limit on is the top rank's alone."""
         flush_cache()
         house, member = OrganizationFactory(), PersonaFactory()
+        # The house always has a head who may spend; her standing is nobody else's.
+        OrganizationMembershipFactory(persona=PersonaFactory(), organization=house, rank=1)
         if tier is not None:
             left = {gone: timezone.now()} if gone else {}
             OrganizationMembershipFactory(persona=member, organization=house, rank=tier, **left)
