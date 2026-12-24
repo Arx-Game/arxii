@@ -145,7 +145,7 @@ class TestCharacterSheetViewSet(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         """Create shared test data for all tests in the class."""
-        # Original creator: player_number=1
+        # Original creator, who has given the character up: player_number=1
         cls.original_player = PlayerDataFactory()
         cls.roster_entry = RosterEntryFactory()
         # RosterEntryFactory auto-creates a CharacterSheet for the character.
@@ -153,9 +153,10 @@ class TestCharacterSheetViewSet(TestCase):
             player_data=cls.original_player,
             roster_entry=cls.roster_entry,
             player_number=1,
+            end_date=timezone.now(),
         )
 
-        # Second player who picked up the character: player_number=2
+        # Second player, who has the character now: player_number=2
         cls.second_player = PlayerDataFactory()
         cls.second_tenure = RosterTenureFactory(
             player_data=cls.second_player,
@@ -218,23 +219,23 @@ class TestCharacterSheetViewSet(TestCase):
             with self.subTest(viewer="staff", page=page):
                 assert self.client.get(url + page).status_code < 500
 
-    def test_can_edit_true_for_original_account(self) -> None:
-        """Original creator (player_number=1) gets can_edit=true."""
+    def test_can_edit_false_for_former_original_account(self) -> None:
+        """The first player gets can_edit=false once they no longer have the character."""
         self.client.force_authenticate(user=self.original_player.account)
         url = f"/api/character-sheets/{self.roster_entry.character_sheet.character.pk}/"
         response = self.client.get(url)
 
         assert response.status_code == 200
-        assert response.data["can_edit"] is True
+        assert response.data["can_edit"] is False
 
-    def test_can_edit_false_for_second_player(self) -> None:
-        """Second player (player_number=2) gets can_edit=false."""
+    def test_can_edit_true_for_current_player(self) -> None:
+        """The player who has the character now gets can_edit=true, whatever their number."""
         self.client.force_authenticate(user=self.second_player.account)
         url = f"/api/character-sheets/{self.roster_entry.character_sheet.character.pk}/"
         response = self.client.get(url)
 
         assert response.status_code == 200
-        assert response.data["can_edit"] is False
+        assert response.data["can_edit"] is True
 
     def test_can_edit_true_for_staff(self) -> None:
         """Staff users get can_edit=true regardless of tenure."""
