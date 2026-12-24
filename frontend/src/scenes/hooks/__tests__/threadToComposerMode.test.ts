@@ -152,6 +152,15 @@ describe('a conversation that holds answers keeps its audience (#5778)', () => {
     expect(mode.targets).toEqual(['Ben']);
   });
 
+  it('names the one person a whisper reaches when several heard the words', () => {
+    const thread = threadOf([
+      line({ id: 1, mode: 'mutter', persona: by(BEN), receiver_persona_ids: [ALISE.id, CARO.id] }),
+    ]);
+    const mode = threadToComposerMode(thread, ROOM, OWN_FACES);
+    expect(mode.targets).toEqual(['Ben']);
+    expect(mode.label).toBe('Whisper → Ben');
+  });
+
   it('speaks at the table in table talk whose lines are stored as answers', () => {
     const thread = threadOf([
       line({ id: 1, place: 7, place_name: 'The Hearth', receiver_persona_ids: [BEN.id] }),

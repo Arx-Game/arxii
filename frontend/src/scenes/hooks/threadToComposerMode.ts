@@ -25,7 +25,9 @@ function answeredThread(thread: Thread, ownPersonaIds: ReadonlySet<number>): Thr
       ? { ...thread, type: 'room' }
       : { ...thread, participantPersonas: [] };
   }
-  return { ...thread, participantPersonas: others, label: formatPersonaNames(others) };
+  // A whisper goes to one person, so with several the box names the one it reaches (#5778).
+  const answered = thread.type === 'whisper' ? others.slice(0, 1) : others;
+  return { ...thread, participantPersonas: answered, label: formatPersonaNames(answered) };
 }
 
 /**

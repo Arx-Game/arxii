@@ -1214,6 +1214,9 @@ def _is_delivery_receiver_scoped(interaction: Interaction, *, has_receivers: boo
     """
     if interaction.mode == InteractionMode.MUTTER:
         return has_receivers
+    if interaction.mode == InteractionMode.EMIT and has_receivers:
+        # A GM's private emit (#5778): an emit the room heard names no receiver.
+        return True
     return (
         interaction.mode == InteractionMode.WHISPER
         or interaction.place_id is not None

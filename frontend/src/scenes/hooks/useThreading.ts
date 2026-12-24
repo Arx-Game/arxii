@@ -79,24 +79,26 @@ export interface ThreadingState {
   resetForNewScene: () => void;
 }
 
-/** Words only the people they name could read: a whisper, or the full words of a mutter. */
-export function isPrivateParty(interaction: Interaction): boolean {
-  return (
-    (interaction.mode === 'whisper' || interaction.mode === 'mutter') &&
-    interaction.receiver_persona_ids.length > 0
-  );
-}
-
 /** A line the game wrote about what happened (a fight's blow, a roll), not anybody's words. */
 export function isGameWritten(interaction: Interaction): boolean {
   return interaction.mode === 'action' || interaction.mode === 'outcome';
 }
 
+/**
+ * Words only the people they name could read: a whisper, the full words of a mutter, a GM's
+ * private emit. Only such a line names receivers; table talk does too, and is its table's.
+ */
+export function isPrivateParty(interaction: Interaction): boolean {
+  return (
+    interaction.receiver_persona_ids.length > 0 &&
+    (interaction.mode === 'whisper' || (interaction.place == null && !isGameWritten(interaction)))
+  );
+}
+
 export function getThreadKey(interaction: Interaction): string {
-  // #5778: who could read a line comes before what it answers. A whisper, a mutter's full words
-  // and table talk stay in the conversation of the people who heard them, so a line that is
+  // #5778: who could read a line comes before what it answers. Private words and table talk stay in the conversation of the people who heard them, so a line that is
   // stored as an answer never leaves that conversation for one the composer poses to the room
-  // from. Everything below was heard by the whole room.
+  // from. Everything below was heard by the whole room, or was written by the game.
   if (isPrivateParty(interaction)) {
     const ids = [interaction.persona.id, ...interaction.receiver_persona_ids].sort((a, b) => a - b);
     return `whisper:${ids.join(',')}`;

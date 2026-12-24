@@ -2471,15 +2471,23 @@ stored, so its answer goes out with no `reply_to`.
 **The people who could read a line are the people an answer goes to.** Three places hold this:
 
 - `getThreadKey` (`useThreading.ts`) puts a line's audience before the thread it is stored in.
-  A whisper and a mutter's full words are keyed by their party and table talk by its table,
-  so a private conversation never turns into a thread that the composer poses to the room from.
+  A whisper, a mutter's full words and a GM's private emit are keyed by their party, and table
+  talk by its table, so a private conversation never turns into a thread that the composer poses to the room from.
 - `replyComposerMode` (`threadToComposerMode.ts`) takes the composer's mode from the answered
   line, whichever conversation is selected. A line the game wrote (`action`, `outcome`) is
   answered to the room and to nobody by name. Picking another conversation drops the answer.
 - `assign_interaction_thread` (`thread_services.py`) refuses an answer with another audience.
-  A whisper or a mutter needs the same party. At a table everybody who hears the answer must
-  have been able to read the line, writer included, so it still goes through after somebody
-  leaves and is refused after somebody new sits down.
+  Everybody who hears an answer to private words must have been able to read them, writer
+  included. An answer at a table still goes through after somebody leaves, and is refused after
+  somebody new sits down. A mutter to two people is answered with a whisper to its speaker. An
+  answered line keeps its own holder in the child thread, so table talk about a pose to the room
+  can be answered at the table.
+
+A whisper sent while the banner names a line the room heard goes out with no `reply_to`: it is
+not part of the room's thread. A private line the Narrator wrote (`narrate_privately`) has nobody
+to whisper back to, and the composer says so.
+
+A private emit is pushed only to its writer and receivers (`_is_delivery_receiver_scoped`).
 
 In whisper and table talk, a typed `say ...` or `pose ...` is part of the sentence; `/say` is
 the command. A companion's pose goes to the room, so the composer refuses to send one there.
@@ -2493,8 +2501,9 @@ An emit that has a `client_request_id` is recorded before the room hears it
 
 `viewer_can_gm` is true for staff, the scene's GM and its owner, the people whom the `finish`
 endpoint accepts. The scene page reads it from the scene, and the room panel from the scene in
-the `room_state` and `scene` frames. Both End buttons ask only for it. `grant_scene_gm` sends
-the room its state again, so a new GM's panel changes at once.
+the `room_state` and `scene` frames. Both End buttons ask only for it. `grant_scene_gm`, and
+`start_scene` in a room whose scene already runs, send the room its state again, so a new GM's
+panel changes at once.
 
 `submit_pose` asks `PoseAction().check_availability(...)` before it records anything, so a dead
 character gets the same answer as on telnet (`GhostWindowPrerequisite`). A retry of a pose that

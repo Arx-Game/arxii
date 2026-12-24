@@ -158,12 +158,14 @@ def _account_party(interaction: Interaction) -> tuple[int, ...]:
 
 
 def _is_private_party(interaction: Interaction) -> bool:
-    """Whether only the people an interaction names could read it: a whisper, or the full words
-    of a mutter. The fragment of a mutter that the room heard names nobody (#5778)."""
+    """Whether only the people an interaction names could read it (#5778): a whisper, the full
+    words of a mutter, a GM's private emit. Table talk is held by its table instead, and a line
+    the game wrote about what happened holds nobody's words."""
     if interaction.mode == InteractionMode.WHISPER:
         return True
     return (
-        interaction.mode == InteractionMode.MUTTER
+        interaction.place_id is None
+        and interaction.mode not in (InteractionMode.ACTION, InteractionMode.OUTCOME)
         and InteractionReceiver.objects.filter(
             interaction_id=interaction.pk, timestamp=interaction.timestamp
         ).exists()
@@ -372,11 +374,14 @@ def _thread_for_target(
         target.save(update_fields=["thread"])
         return thread
 
-    if not _same_holder(existing, signature):
-        raise _unavailable()
-
     if thread_anchor_id(existing.pk) == target.pk:
+        if not _same_holder(existing, signature):
+            raise _unavailable()
         return existing
+
+    # The target may be held by fewer people than the thread it answers in: a line said at a
+    # table about the room's pose, or a whisper back to one of the people who heard a mutter
+    # (#5778). The child thread takes the target's own holder, so it never widens.
 
     thread = InteractionThread.objects.create(
         parent_id=existing.pk,
@@ -429,18 +434,20 @@ def assign_interaction_thread(
 
     target_signature = holder_signature(target)
     interaction_signature = holder_signature(interaction)
-    if target_signature != interaction_signature and not _reachable_from_place(
-        interaction_signature, target_signature
+    private = target_signature.kind != InteractionThread.HolderKind.SCENE
+    same_kind = target_signature.kind == interaction_signature.kind
+    both_parties = same_kind and target_signature.kind == InteractionThread.HolderKind.WHISPER
+    if (
+        target_signature != interaction_signature
+        and not both_parties
+        and not _reachable_from_place(interaction_signature, target_signature)
     ):
         raise _unavailable()
 
-    # Table talk is answered among the people who could read it (#5778). A row's receivers leave
-    # out its writer, so the two rows are compared with their writers in. Somebody may have left
-    # the table since; nobody may have joined it. A whisper or a mutter needs no check here: its
-    # party is its holder, which matched above.
-    if target.place_id is not None and not set(_account_party(interaction)) <= set(
-        _account_party(target)
-    ):
+    # Private words are answered among the people who could read them (#5778). A row's receivers
+    # leave out its writer, so the two rows are compared with their writers in. Fewer people may
+    # hear the answer (somebody left the table, a mutter had two listeners); nobody new may.
+    if private and not set(_account_party(interaction)) <= set(_account_party(target)):
         raise _unavailable()
 
     thread = _thread_for_target(target, target_signature)

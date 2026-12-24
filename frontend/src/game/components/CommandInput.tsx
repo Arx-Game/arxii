@@ -537,16 +537,18 @@ export function CommandInput({
     },
     [replyTarget]
   );
-  const settleAnswer = useCallback(
-    (clientRequestId: string) => {
-      const answered = answeredRef.current;
-      if (answered?.clientRequestId !== clientRequestId) return;
-      answeredRef.current = null;
-      // The player may have picked another line to answer since; that one is still to be sent.
-      if (replyTarget?.id === answered.lineId) onCancelReply?.();
-    },
-    [replyTarget, onCancelReply]
-  );
+  // Read through a ref: a REST send settles from the render it was sent in, and the player may
+  // have picked another line to answer since. That one is still to be sent.
+  const bannerRef = useRef({ lineId: replyTarget?.id, drop: onCancelReply });
+  useEffect(() => {
+    bannerRef.current = { lineId: replyTarget?.id, drop: onCancelReply };
+  }, [replyTarget, onCancelReply]);
+  const settleAnswer = useCallback((clientRequestId: string) => {
+    const answered = answeredRef.current;
+    if (answered?.clientRequestId !== clientRequestId) return;
+    answeredRef.current = null;
+    if (bannerRef.current.lineId === answered.lineId) bannerRef.current.drop?.();
+  }, []);
   // Every structured send of this composer goes out here, so each carries the line it answers.
   const executeAction = useCallback(
     (
@@ -555,7 +557,7 @@ export function CommandInput({
       kwargs: { client_request_id: string } & Record<string, unknown>
     ) => {
       markAnswer(kwargs.client_request_id);
-      runAction(name, key, { ...kwargs, ...replyFields(replyTarget) });
+      runAction(name, key, { ...kwargs, ...replyFields(replyTarget, key) });
     },
     [markAnswer, runAction, replyTarget]
   );

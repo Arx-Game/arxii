@@ -1145,11 +1145,9 @@ export function GamePage() {
   // #3810: `placesData` is kept ONLY to resolve a display NAME for the current
   // place (cosmetic, used only in the pre-emptive refusal's hint text). The
   // load-bearing boolean/id come from Redux's room_state push instead of this
-  // query's own `viewer_is_present` field, which is never invalidated by
-  // anyone's join/leave (confirmed: no caller anywhere calls
-  // queryClient.invalidateQueries(['scene-places', ...])) and so goes stale
-  // for up to the query's 5-minute staleTime, including for the viewer's OWN
-  // moves. `currentPlaceId` below is correct the instant a fresh room_state
+  // query's own `viewer_is_present` field, which is read again only when the
+  // viewer changes seat from the place bar (#5778), never when anyone else or a
+  // typed command does. `currentPlaceId` below is correct the instant a fresh room_state
   // frame arrives instead.
   const { data: placesData } = useQuery({
     queryKey: ['scene-places', placesRoomId, ...(active ? [active] : [])],

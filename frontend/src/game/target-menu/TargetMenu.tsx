@@ -1,4 +1,5 @@
 import { Fragment, type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   Dialog,
@@ -65,6 +66,7 @@ function MenuEntries({
   onConfirmAuthored,
   actorIsCurrent,
   targetIsCurrent,
+  onDone,
 }: {
   actorId: number;
   entries: TargetMenuEntry[];
@@ -72,6 +74,7 @@ function MenuEntries({
   onConfirmAuthored: (entry: TargetMenuEntry) => void;
   actorIsCurrent: boolean;
   targetIsCurrent: boolean;
+  onDone: () => void;
 }) {
   const { mutateAsync, isPending } = useDispatchPlayerAction(actorId);
   return (
@@ -96,6 +99,7 @@ function MenuEntries({
             })
               .then((result) => {
                 openKitEditorAfter(result, actorId);
+                onDone();
                 if (isDispatchFailure(result)) {
                   toastAfterWheel(() =>
                     toast.error(result.message ?? `Couldn't ${entry.label.toLowerCase()}.`)
@@ -127,6 +131,12 @@ function MenuEntries({
 /** Server-composed actions for a target, fetched once each time the menu opens. */
 export function TargetMenu({ partition, actorId, target, children }: TargetMenuProps) {
   const [open, setOpen] = useState(false);
+  const queryClient = useQueryClient();
+  // The scene page reads the player's seat from the list of places (#5778).
+  const refreshSeat = () => {
+    if (target.kind === 'places')
+      void queryClient.invalidateQueries({ queryKey: ['scene-places'] });
+  };
   const activeCharacterId = useAppSelector((state) => {
     const active = state.game.active;
     return active === null
@@ -180,6 +190,7 @@ export function TargetMenu({ partition, actorId, target, children }: TargetMenuP
         <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
         <ContextMenuContent className="max-h-[min(32rem,80vh)] min-w-56 overflow-y-auto">
           <TargetMenuBody
+            onDone={refreshSeat}
             data={data}
             error={error}
             isLoading={isLoading}
@@ -302,6 +313,7 @@ function TargetMenuBody({
   targetIsCurrent,
   onConfirmAuthored,
   onChooseInputs,
+  onDone,
 }: {
   data: TargetMenuData | null;
   error: unknown;
@@ -310,6 +322,7 @@ function TargetMenuBody({
   targetIsCurrent: boolean;
   onConfirmAuthored: (entry: TargetMenuEntry) => void;
   onChooseInputs: (entry: TargetMenuEntry) => void;
+  onDone: () => void;
 }) {
   return (
     <>
@@ -341,6 +354,7 @@ function TargetMenuBody({
               entries={entries}
               actorIsCurrent={actorIsCurrent}
               targetIsCurrent={targetIsCurrent}
+              onDone={onDone}
               onConfirmAuthored={(entry) => {
                 onConfirmAuthored(entry);
               }}

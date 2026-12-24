@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
@@ -476,5 +477,33 @@ describe('TargetMenu', () => {
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: 'wooden chest' }));
     expect(onClick).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a seat taken from the menu (#5778)', () => {
+  it('reads the list of places again, where the scene page finds the seat', async () => {
+    const readPlaces = vi.fn(() => Promise.resolve([]));
+    function Page() {
+      useQuery({ queryKey: ['scene-places', '55'], queryFn: readPlaces });
+      return (
+        <TargetMenu partition="p" actorId={7} target={{ kind: 'places', target_id: 73 }}>
+          <button>The hearth</button>
+        </TargetMenu>
+      );
+    }
+    mockDispatch.mockReturnValue({
+      mutateAsync: vi.fn().mockResolvedValue({ success: true, deferred: false, message: null }),
+      isPending: false,
+    } as never);
+    mockFetch.mockResolvedValue({
+      ...menu,
+      target: { kind: 'places', target_id: 73 },
+      entries: [{ ...menu.entries[0], key: 'join_place', label: 'Join' }],
+    } as never);
+    renderWithProviders(<Page />);
+    await waitFor(() => expect(readPlaces).toHaveBeenCalledTimes(1));
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'The hearth' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Join' }));
+    await waitFor(() => expect(readPlaces).toHaveBeenCalledTimes(2));
   });
 });

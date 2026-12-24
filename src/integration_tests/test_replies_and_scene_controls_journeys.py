@@ -24,7 +24,8 @@ from actions.types import ActionResult
 from evennia_extensions.factories import ObjectDBFactory
 from integration_tests.harness import JourneyCase
 from world.companions.factories import CompanionFactory
-from world.gm.factories import GMProfileFactory
+from world.gm.constants import GMLevel
+from world.gm.factories import GMProfileFactory, GMTableFactory, GMTableMembershipFactory
 from world.scenes.constants import InteractionMode, ScenePrivacyMode
 from world.scenes.factories import PlaceFactory, SceneFactory, SceneParticipationFactory
 from world.scenes.models import Interaction, Scene
@@ -229,6 +230,58 @@ class AnsweringALine(TheLanternEvening):
         self.assertEqual(refused.json()["detail"], CANNOT_REPLY)
         self.assert_no_row_for_bram("I will be there.", "nods about midnight.")
         self.assertNotTold(self.person("Bram"), "midnight tonight")
+
+    @tag("regression")
+    def test_a_mutter_to_two_is_answered_to_the_one_who_spoke(self) -> None:
+        """Regression for #5778. Hobb and Corin both heard Ysmay; Hobb whispers back to her
+        alone, which is fewer people than heard the mutter, and she can answer him in turn."""
+        self.telnet(self.person("Ysmay"), "mutter Hobb,Corin=The gate is unwatched after dusk.")
+        muttered = self.line("The gate is unwatched after dusk.")
+        told = self.whisper("Hobb", "Ysmay", "Until when.", **self.answering(muttered))
+        self.assertTrue(told.success, told.message)
+        self.assert_answers("Until when.", muttered, read_by="Ysmay")
+
+        until = self.line("Until when.")
+        told = self.whisper("Ysmay", "Hobb", "The first bell.", **self.answering(until))
+        self.assertTrue(told.success, told.message)
+        self.assert_answers("The first bell.", until, read_by="Hobb")
+        wider = self.whisper("Ysmay", "Bram", "The gate, tonight.", **self.answering(until))
+        self.assertFalse(wider.success)
+        self.assertNotTold(self.person("Bram"), "The gate, tonight.")
+
+    @tag("regression")
+    def test_a_table_answer_to_the_room_is_answered_at_the_table(self) -> None:
+        """Regression for #5778. Hobb answers Bram's pose at the table, and Ysmay answers Hobb
+        there. Hobb's line sits in a thread of the room's, and hers was refused."""
+        self.telnet(self.person("Bram"), "pose drops his cup.")
+        self.send(
+            "Hobb",
+            "pose",
+            "laughs under his breath.",
+            place=self.hearth_pk,
+            **self.answering(self.line("drops his cup.")),
+        )
+        laughed = self.line("laughs under his breath.")
+        told = self.send(
+            "Ysmay", "pose", "hides a smile.", place=self.hearth_pk, **self.answering(laughed)
+        )
+        self.assertTrue(told.success, told.message)
+        self.assert_answers("hides a smile.", laughed, read_by="Hobb")
+        self.assert_no_row_for_bram("laughs under his breath.", "hides a smile.")
+
+    @tag("regression")
+    def test_a_gms_private_words_are_answered_in_private(self) -> None:
+        """Regression for #5778. Corin's ``pemit`` was for Hobb alone. A pose to the room was
+        stored as an answer to it; a whisper back is one."""
+        GMProfileFactory(account=self.person("Corin").db_account, level=GMLevel.STARTING)
+        self.telnet(self.person("Corin"), "pemit Hobb=The wine tastes of almonds.")
+        told_hobb = self.line("The wine tastes of almonds.")
+        refused = self.pose("Hobb", "stares at the wine.", **self.answering(told_hobb))
+        self.assertEqual(refused.status_code, 400, refused.content)
+        told = self.whisper("Hobb", "Corin", "Who poured it.", **self.answering(told_hobb))
+        self.assertTrue(told.success, told.message)
+        self.assert_answers("Who poured it.", told_hobb, read_by="Corin")
+        self.assert_no_row_for_bram("The wine tastes of almonds.", "Who poured it.")
 
     @tag("regression")
     def test_no_way_of_speaking_to_the_room_answers_private_words(self) -> None:
@@ -447,6 +500,25 @@ class RunningTheSceneFromTheWeb(TheLanternEvening):
             has.return_value = True
             told = self.telnet(self.person("Ysmay"), "scene gm Hobb")
         self.assertIn("Hobb is now a GM of this scene.", told)
+        frames = self.room_frames(hobb)
+        self.assertTrue(frames, "Hobb's room panel was sent nothing")
+        self.assertTrue(frames[-1]["viewer_can_gm"])
+
+    @tag("regression")
+    def test_a_table_gm_who_comes_late_is_told_at_once(self) -> None:
+        """Regression for #5778. Hobb runs a table that Ysmay belongs to. Joining the running
+        scene makes him its GM, and his room panel hears of it."""
+        hobb = self.person("Hobb")
+        table = GMTableFactory(gm=GMProfileFactory(account=hobb.db_account))
+        GMTableMembershipFactory(
+            table=table, persona=active_persona_for_sheet(self.person("Ysmay").sheet_data)
+        )
+        self.watch(hobb)
+        self.connect_telnet(hobb)
+        with patch.object(type(hobb), "has_account", new_callable=PropertyMock) as has:
+            has.return_value = True
+            self.telnet(hobb, "scene start")
+        self.assertTrue(self.scene().is_gm(hobb.db_account))
         frames = self.room_frames(hobb)
         self.assertTrue(frames, "Hobb's room panel was sent nothing")
         self.assertTrue(frames[-1]["viewer_can_gm"])

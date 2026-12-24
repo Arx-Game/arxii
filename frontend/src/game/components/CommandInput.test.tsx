@@ -3539,7 +3539,6 @@ describe('an answer is sent with the line it answers, in every mode (#5778)', ()
 
   it.each([
     ['say', 'say', { command: 'say', targets: [], label: 'Say' }],
-    ['whisper', 'whisper', whisper],
     ['table talk', 'pose', table],
     ['pose with no scene', 'pose', { command: 'pose', targets: [], label: 'Pose' }],
     ['emit', 'emit', { command: 'emit', targets: [], label: 'Emit' }],
@@ -3563,8 +3562,48 @@ describe('an answer is sent with the line it answers, in every mode (#5778)', ()
     }
   );
 
-  it('a refused answer keeps the banner and the text', () => {
+  const heardByAlice = makeReplyTarget({ mode: 'whisper', receiver_persona_ids: [2] });
+
+  it('a whisper carries the whisper it answers', () => {
+    answerIn(whisper, heardByAlice);
+    write('Which stone.');
+    expect(executeActionMock.mock.calls[0][2]).toMatchObject({ reply_to: REPLY_TO });
+    expect(onCancelReply).not.toHaveBeenCalled();
+    answerWith(true);
+    expect(onCancelReply).toHaveBeenCalledTimes(1);
+  });
+
+  it('a whisper about a line the room heard goes to its listener without a link', () => {
     answerIn(whisper);
+    write('Watch him.');
+    expect(executeActionMock.mock.calls[0][1]).toBe('whisper');
+    expect(executeActionMock.mock.calls[0][2]).not.toHaveProperty('reply_to');
+    answerWith(true);
+    expect(onCancelReply).toHaveBeenCalledTimes(1);
+  });
+
+  it('a scene pose that lands late leaves the banner of the line picked since', async () => {
+    let land: () => void = () => {};
+    submitPoseMock.mockImplementationOnce(() => new Promise<void>((done) => (land = done)));
+    const scenePose = (lineId: number) => (
+      <CommandInput
+        character="Alice"
+        sceneId="1"
+        personaId={42}
+        replyTarget={makeReplyTarget({ id: lineId, mode: 'pose' })}
+        onCancelReply={onCancelReply}
+      />
+    );
+    const { rerender } = render(scenePose(5));
+    write('nods.');
+    rerender(scenePose(6));
+    land();
+    await poseLands();
+    expect(onCancelReply).not.toHaveBeenCalled();
+  });
+
+  it('a refused answer keeps the banner and the text', () => {
+    answerIn(whisper, heardByAlice);
     const box = write('Which stone.');
     answerWith(false, 'Cannot reply to that interaction.');
     expect(onCancelReply).not.toHaveBeenCalled();

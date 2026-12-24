@@ -106,6 +106,8 @@ class StartSceneAction(Action):
             )
         # A table-owning GM arriving after scene start still gets flagged (#2113).
         enroll_present_table_gms(scene, room)
+        # Whoever that made a GM sees in the room panel that they may end the scene (#5778).
+        room._broadcast_room_state()  # noqa: SLF001
         return ActionResult(success=True, message="A scene is already active here.")
 
 

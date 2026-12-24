@@ -432,4 +432,9 @@ describe('a private line keeps the conversation of the people who heard it (#577
     expect(getThreadKey(full)).toBe('whisper:2,10');
     expect(getThreadKey(makeInteraction({ mode: 'mutter' }))).toBe('room');
   });
+
+  it("a GM's private emit is kept with the people it was for", () => {
+    const pemit = makeInteraction({ mode: 'emit', receiver_persona_ids: [2], ...answer });
+    expect(getThreadKey(pemit)).toBe('whisper:2,10');
+  });
 });
