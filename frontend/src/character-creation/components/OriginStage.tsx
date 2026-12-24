@@ -25,6 +25,7 @@ import {
   RecordRail,
   stageEyebrow,
 } from '../folio';
+import { useReadOnlyStage } from '../folio/readOnlyStage';
 import { useCGExplanations, useStartingAreas, useUpdateDraft } from '../queries';
 import { Stage, STAGE_LABELS } from '../types';
 import type { CharacterDraft, StartingArea } from '../types';
@@ -37,11 +38,11 @@ const FIRST_NAME_PATTERN = /^\p{L}{2,20}$/u;
 interface OriginStageProps {
   draft: CharacterDraft;
   onStageSelect: (stage: Stage) => void;
-  /** Staff are reviewing the draft (#5773): the page draws the door, outside what takes no input. */
-  readOnly?: boolean;
 }
 
-export function OriginStage({ draft, onStageSelect, readOnly }: OriginStageProps) {
+export function OriginStage({ draft, onStageSelect }: OriginStageProps) {
+  // Staff are reviewing the draft (#5773): the page draws the door, outside what takes no input.
+  const readOnly = useReadOnlyStage();
   const { data: areas, isLoading, error } = useStartingAreas();
   const { data: copy } = useCGExplanations();
   const updateDraft = useUpdateDraft();

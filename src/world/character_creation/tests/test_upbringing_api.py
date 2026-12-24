@@ -195,11 +195,16 @@ class DraftUpbringingPatchTest(TestCase):
         self.client.patch(
             self.url, {"selected_origin_template_id": self.template.id}, format="json"
         )
-        self.client.patch(self.url, {"draft_data": {"new_family_name": "Vale"}}, format="json")
+        self.client.patch(
+            self.url,
+            {"draft_data": {"new_family_name": "Vale", "origin_choices": {"1": None}}},
+            format="json",
+        )
         second = OriginTemplateFactory(beginning=self.template.beginning, allows_no_family=True)
         self.client.patch(self.url, {"selected_origin_template_id": second.id}, format="json")
         draft = CharacterDraft.objects.get(pk=self.draft.pk)
-        assert "new_family_name" not in draft.draft_data
+        assert "origin_choices" not in draft.draft_data
+        assert draft.draft_data["new_family_name"] == "Vale", "typed text is the player's (#5773)"
 
     def test_switching_family_path_clears_claimed_family_and_kin_claims(self):
         """A PATCH that switches paths drops the old path's family/kin claims (#3617 review)."""

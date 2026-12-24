@@ -62,7 +62,6 @@ from world.character_creation.constants import (
     TIE_ORGANIZATION_ID,
     TIES_KEY,
     ApplicationStatus,
-    FamilyPath,
     FinalTouchesPrompt,
     OriginStoryState,
     QuestionKind,
@@ -315,13 +314,9 @@ def _family(draft: CharacterDraft) -> tuple[Family | None, IdNameRef | None, str
             IdNameRef(id=draft.family.pk, name=draft.family.name),
             draft.family.name,
         )
-    if draft.resolve_family_path() == FamilyPath.NAMED:
-        name = str(draft.draft_data.get("new_family_name", "")).strip()
-        if name:
-            return None, IdNameRef(id=-1, name=name), name
-    house = draft.defined_house()
-    if house is not None:
-        return None, IdNameRef(id=-1, name=house.house_name), house.house_name
+    name = draft.defined_family_name()
+    if name:
+        return None, IdNameRef(id=-1, name=name), name
     return None, None, draft._tarot_surname()  # noqa: SLF001 - the draft's own surname rule
 
 

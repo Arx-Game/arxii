@@ -84,6 +84,7 @@ from world.character_creation.offers import (
     age_scaled_points_spent,
     career_minimum_age,
     career_points_unspent,
+    draft_max_age,
     schooling_training_points,
     youngest_age_for_points,
 )
@@ -92,7 +93,6 @@ from world.character_creation.services import (
     age_bounds,
     assign_route,
     clear_family_selection,
-    draft_age_bounds,
     drop_unfitting_family_answers,
     get_accessible_starting_areas,
     select_origin_template,
@@ -2228,13 +2228,13 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         return get_drift_config().creation_points
 
     def get_age_min(self, obj: CharacterDraft) -> int:
-        return draft_age_bounds(obj).minimum
+        return career_minimum_age(obj)
 
     def get_career_points_unspent(self, obj: CharacterDraft) -> int:
         return career_points_unspent(obj)
 
     def get_age_max(self, obj: CharacterDraft) -> int:
-        return draft_age_bounds(obj).maximum
+        return draft_max_age(obj)
 
     @extend_schema_field(serializers.ListField(child=serializers.CharField()))
     def get_ic_month_names(self, _obj: CharacterDraft) -> list[str]:
@@ -3477,20 +3477,12 @@ class DraftApplicationDetailSerializer(DraftApplicationSerializer):
             ),
             "area": draft.selected_area.name if draft.selected_area else None,
             "beginnings": draft.selected_beginnings.name if draft.selected_beginnings else None,
-            "family": self._family_name(draft),
+            "family": draft.family.name if draft.family else draft.defined_family_name() or None,
             "gender": draft.selected_gender.display_name if draft.selected_gender else None,
             "age": draft.age,
             "stage_completion": draft.get_stage_completion(),
             **self._sheet_summary(draft),
         }
-
-    @staticmethod
-    def _family_name(draft: CharacterDraft) -> str | None:
-        """The family the draft joins, or the house it defines (#5773)."""
-        if draft.family:
-            return draft.family.name
-        house = draft.defined_house()
-        return house.house_name if house is not None else None
 
     def _sheet_summary(self, draft: CharacterDraft) -> dict:
         """Path, magic, stats, skills and cards, read off the character the draft builds.

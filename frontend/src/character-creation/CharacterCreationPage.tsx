@@ -238,7 +238,7 @@ export function CharacterCreationPage() {
   const renderStage = () => {
     switch (draft.current_stage) {
       case Stage.ORIGIN:
-        return <OriginStage draft={draft} onStageSelect={handleStageSelect} readOnly={readOnly} />;
+        return <OriginStage draft={draft} onStageSelect={handleStageSelect} />;
       case Stage.HERITAGE:
         return <HeritageStage draft={draft} onStageSelect={handleStageSelect} />;
       case Stage.LINEAGE:

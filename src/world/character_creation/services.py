@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 import logging
 from typing import TYPE_CHECKING, Any, Final, cast
@@ -62,7 +62,6 @@ from world.character_creation.models import (
 from world.character_creation.offers import (
     BeatMarks,
     beat_marks,
-    career_minimum_age,
     final_touches_prompts,
     picked_offer_ids,
     reconcile_offer_picks,
@@ -162,19 +161,6 @@ def age_bounds(
     )
 
 
-def draft_age_bounds(draft: CharacterDraft) -> AgeBounds:
-    """``age_bounds`` for this draft, its floor raised by the career points spent (#5202)."""
-    from world.game_clock.services import get_ic_now  # noqa: PLC0415
-
-    bounds = age_bounds(
-        draft.selected_species,
-        draft.selected_beginnings,
-        get_ic_now(),
-        draft.layered_base_species,
-    )
-    return replace(bounds, minimum=max(bounds.minimum, career_minimum_age(draft)))
-
-
 class CharacterCreationError(Exception):
     """Base exception for character creation errors.
 
@@ -207,8 +193,8 @@ def _require_house_ready(draft: CharacterDraft) -> None:
     """Refuse to finalize while the house the draft defines cannot be built (#5773).
 
     It waits for its own review, or something it needs is missing or taken.
-    ``_bind_house_claim`` builds approved claims only and the claim dies with the draft,
-    so finalizing now would lose the house the player wrote. Asked before the first write
+    Only an approved claim is built and the claim dies with the draft, so finalizing now
+    would lose the house the player wrote. Asked before the first write
     (django_notes.md, "Idmapper Rollback Staleness").
     """
     from world.societies.houses.constants import HouseClaimStatus  # noqa: PLC0415
@@ -472,46 +458,18 @@ def _found_defined_house(draft: CharacterDraft, sheet: CharacterSheet) -> None:
     stops the finalize: the character already carries its name, and the claim, with all
     the player wrote in it, would go with the draft.
     """
+    from world.character_creation.estate_writer import bind_house_claim  # noqa: PLC0415
+
     house = draft.defined_house()
     if house is None:
         return
-    refusal = _bind_house_claim(draft, sheet)
-    if refusal is not None:
-        msg = f"House {house.house_name} cannot be built. {refusal}"
-        raise HouseNotBuiltError(msg)
+    try:
+        bind_house_claim(sheet, house)
+    except SheetWriteError as exc:
+        msg = f"House {house.house_name} cannot be built. {exc.user_message}"
+        raise HouseNotBuiltError(msg) from exc
     # The answers about the character's own family were written before the house stood.
     _finalize_origin_slots(sheet, draft, draft.visible_origin_slot_ids())
-
-
-def _bind_house_claim(draft: CharacterDraft, sheet: CharacterSheet) -> str | None:
-    """Materialize an approved CG house claim (#1884 Phase D); return why it was refused.
-
-    Pending or rejected claims materialize nothing. A refusal from the build (#3983) must
-    not hand the definer a 500 at the last step of character creation, so it is logged and
-    returned; ``bind_house_claim`` restores the identity-mapped sheet's family on the way
-    out.
-    """
-    from world.character_creation.estate_writer import bind_house_claim  # noqa: PLC0415
-    from world.societies.houses.constants import HouseClaimStatus  # noqa: PLC0415
-    from world.societies.houses.models import HouseClaim  # noqa: PLC0415
-
-    claim = HouseClaim.objects.filter(draft=draft).first()
-    if claim is None:
-        return None
-    if claim.status != HouseClaimStatus.APPROVED:
-        logger.warning(
-            "Draft %s finalized with un-approved house claim %s (%s); skipping.",
-            draft.pk,
-            claim.pk,
-            claim.status,
-        )
-        return None
-    try:
-        bind_house_claim(sheet, claim)
-    except SheetWriteError as exc:
-        logger.exception("House claim %s materialization failed for draft %s.", claim.pk, draft.pk)
-        return exc.user_message
-    return None
 
 
 def _grant_property_house_if_eligible(draft: CharacterDraft, persona: Persona) -> None:
@@ -1249,10 +1207,10 @@ def _bind_invented_parents(draft: CharacterDraft, child_node: Kinsperson) -> Non
         # No known parents (#4024): any names left in the draft from an earlier
         # Upbringing are not parents of this character.
         return
-    if draft.resolve_family_path() == FamilyPath.CLAIMED:
-        # An established family is joined through a seat (#5130), and a seat's
-        # parents are the ones staff wrote: names left in the draft from another
-        # path never add parents to a staff family's tree.
+    if draft.resolve_family_path() in (FamilyPath.CLAIMED, FamilyPath.NONE):
+        # Names the player typed on another path stay on the draft (#5773) and are not this
+        # character's parents: an established family is joined through a seat (#5130), whose
+        # parents staff wrote, and "No family" asks for none.
         return
     line_name = str(draft.draft_data.get("line_parent_name", "")).strip()
     other_name = str(draft.draft_data.get("other_parent_name", "")).strip()
@@ -1399,17 +1357,12 @@ def _build_character_full_name(draft: CharacterDraft) -> str:
     Build the character's full name from draft data.
 
     Uses the family name if a family is set, or the name of the house the draft
-    defines, which ``_bind_house_claim`` builds later (#5773). Otherwise tries to derive
+    defines, which ``_found_defined_house`` builds later (#5773). Otherwise tries to derive
     a surname from the selected tarot card (for familyless characters).
     """
     first_name = draft.draft_data.get("first_name", "")
-    family_name = ""
-    house = draft.defined_house()
-    if draft.family:
-        family_name = draft.family.name
-    elif house is not None:
-        family_name = house.house_name
-    else:
+    family_name = draft.family.name if draft.family else draft.defined_family_name()
+    if not family_name:
         # Try tarot surname for familyless characters (best-effort)
         tarot_card_name = draft.draft_data.get("tarot_card_name")
         if tarot_card_name:
@@ -3979,17 +3932,9 @@ def _origin_beat_lines(beats: list[CharacterOriginSlot]) -> list[str]:
 # =============================================================================
 
 _TAROT_DRAFT_KEYS = ("tarot_card_name", "tarot_reversed")
-_PARENT_DRAFT_KEYS = (
-    "line_parent_name",
-    "line_parent_gender_id",
-    LINE_PARENT_FATE_KEY,
-    "other_parent_name",
-    "other_parent_gender_id",
-    OTHER_PARENT_FATE_KEY,
-)
-#: Answered on the page of a family of the player's own, and nowhere else.
+#: Picked on the page of a family of the player's own, and nowhere else. What the player typed
+#: there, the family's name and its parents, is not listed: only the player deletes it.
 _NAMED_FAMILY_DRAFT_KEYS = (
-    "new_family_name",
     "family_template_id",
     "family_facet_picks",
     FAMILY_PATRON_BEING_ID,
@@ -4034,24 +3979,20 @@ def _unfitting_family_keys(
         if named
         else list(_NAMED_FAMILY_DRAFT_KEYS)
     )
-    unknown_parents = template.parentage == Parentage.UNKNOWN
-    path = draft.resolve_family_path()
-    if path != FamilyPath.NONE and not unknown_parents:
+    if draft.resolve_family_path() != FamilyPath.NONE and template.parentage != Parentage.UNKNOWN:
         keys.extend(_TAROT_DRAFT_KEYS)
-    # Until a path is picked the parents may still be asked for.
-    if unknown_parents or path in (FamilyPath.CLAIMED, FamilyPath.NONE):
-        keys.extend(_PARENT_DRAFT_KEYS)
     return keys
 
 
 def drop_unfitting_family_answers(draft: CharacterDraft) -> list[str]:
-    """Drop every family answer the draft's path and Family Template do not ask for (#5773).
+    """Drop every family pick the draft's path and Family Template do not ask for (#5773).
 
     The one rule for it: ``set_family_path``, ``clear_family_selection`` and every draft
     save run it, so the page has none of its own, and a draft that held such answers from
     before is put right by its next save. It reads what the draft holds now, not what
-    changed. An answer that still fits stays: the family's name under another template, a
-    question two templates share, the parents under another beginning that names them.
+    changed. A question two templates share keeps its answer. The family's name and the
+    parents' names, genders and fates always stay, for the player to come back to; the
+    surname and ``_bind_invented_parents`` read them only on the path that asks for them.
 
     Changes the draft in memory and returns the fields to save.
     """
@@ -4179,7 +4120,6 @@ def set_family_path(draft: CharacterDraft, path: str) -> None:
     draft.claimed_kin_pool = None
     draft.selected_vacancy = None
     draft.served_house = None
-    draft.draft_data.pop("new_family_name", None)
     changed = drop_unfitting_family_answers(draft)
     draft.save(
         update_fields={

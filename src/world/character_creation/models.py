@@ -1850,12 +1850,20 @@ class CharacterDraft(SharedMemoryModel):
         after the card is drawn.
         """
         path = self.resolve_family_path()
-        if path == FamilyPath.NAMED:
-            return str(self.draft_data.get("new_family_name", "")).strip()
         if path == FamilyPath.NONE:
             return self._tarot_surname()
-        if self.family:
+        if path != FamilyPath.NAMED and self.family:
             return self.family.name
+        return self.defined_family_name()
+
+    def defined_family_name(self) -> str:
+        """The name of the family or of the house this draft defines, "" when it defines none.
+
+        The one place it is worked out (#5773): approval makes the row, so until then the
+        surname, the waiting sheet and the staff summary have only the name.
+        """
+        if self.resolve_family_path() == FamilyPath.NAMED:
+            return str(self.draft_data.get("new_family_name", "")).strip()
         house = self.defined_house()
         return house.house_name if house is not None else ""
 

@@ -99,7 +99,7 @@ expands seed data in this public repo (TehomCD ruling, 2026-07-17).
 | 5 | Path | Path selected (`get_path_errors`). Each Path card names the stats and the skill the Path's magic check rolls (`PathSerializer.stats`, `skill`, #5394). The stat has no minimum, so nothing about it can fail the stage |
 | 6 | Gift | Tradition (one the beginning offers, #5773), gift, >=1 technique(s) and gift resonance all selected and valid, a combat style chosen when the Tradition teaches one, and the magic training pool spent (`compute_magic_errors`, a return-first gate); renders the `GiftStage` funnel component (#2426 Task 10). The stage asks for no stat, skill or ritual name: the Anima Check step was removed in #5394 |
 | 7 | Attributes & Skills | All 12 primary stats present, each 10-50 in steps of 10 (`STAT_MIN_VALUE`/`STAT_MAX_VALUE`/`STAT_ALLOCATION_STEP`, checked by `validators.stat_value_error`, #5091), points remaining = 0; skill point allocation validated against budget (moved in from Path, #2426 Task 9). No points in a Magic skill or one of its specializations (#4457). Draft allocations are in stored units and finalization writes stats as allocated (`sheet_writers.set_stat_values`, ADR-5091), and bridges each CG skill into a matching `CharacterTraitValue` row so checks and DP progression read them (#2894) |
-| 8 | Appearance | Age (within `draft_age_bounds`, below; an age a later choice put out of range is reported with the range and never changed, #5773), height band, height inches, build all set. The bands offered are the selectable ones plus as many taller bands as the held cards give on `max_height_band_bonus` (`CharacterDraft.height_band_bonus`, `offered_height_bands`, the draft API's `height_bands`, #5315); a save of any other band is refused, and a band a dropped card had opened reads "<band> is not open to you; pick another height" |
+| 8 | Appearance | Age (from `career_minimum_age` to `draft_max_age`, below; an age a later choice put out of range is reported with the range and never changed, #5773), height band, height inches, build all set. The bands offered are the selectable ones plus as many taller bands as the held cards give on `max_height_band_bonus` (`CharacterDraft.height_band_bonus`, `offered_height_bands`, the draft API's `height_bands`, #5315); a save of any other band is refused, and a band a dropped card had opened reads "<band> is not open to you; pick another height" |
 | 9 | Identity | `first_name` in draft_data. The stage offers no cards: the personality cards are picked on Final Touches (#5381) |
 | 10 | Final Touches | Complete when CG points are in balance (`get_purse_errors`); the personality cards (one grid, #5381), likes and struggles, goals, the enemy (asked only of a draft holding a card that starts with one, #5255), the Officially dead door (#4396), the card-unlocked chapter (#4846) and Introductions are all optional (#3621), and the Distinctions stage is retired -- #3675, distinctions are offered per CG chapter now, see `world.character_creation.offers` |
 | 11 | Review | Never "complete" -- final submission step |
@@ -229,7 +229,7 @@ its own savepoint and puts the identity-mapped `sheet.family` back on a refusal;
 membership); `set_organization_reputation(sheet, organization, value)` sets an opinion
 within the clamp through `bump_organization_reputation`. Refusals are `SheetWriteError`.
 Finalize's `_grant_cg_residence_tenancy`, `_grant_property_house_if_eligible`,
-`_bind_house_claim` and `_bind_vacancy` delegate and keep their best-effort logging; the
+`_found_defined_house` stops the finalize when the house is refused (#5773), and `_bind_vacancy` keeps its best-effort logging; the
 draft-bound kin claim (pools, adoption, invented parents) and the questionnaire reputation
 seed stay in finalize.
 
@@ -254,8 +254,7 @@ from world.character_creation.services import (
     finalize_magic_data,          # Link the draft's chosen catalog Gift/Techniques to the character
     age_bounds,                   # AgeBounds(minimum, maximum, heritage_first_year) for a
                                   #   (species, beginnings, ic_now); the one place the CG age rule lives
-    draft_age_bounds,             # The same for a draft, its floor raised by the career points spent
-    drop_unfitting_family_answers, # Drops the family answers the draft's path and template do not ask for
+    drop_unfitting_family_answers, # Drops the family picks the draft's path and template do not ask for
                                   #   (#5773); returns the fields to save. See the Lineage step
     first_journal_offered,        # Whether a draft is offered the First Journal (an Arx start, #3621)
 )
@@ -1237,9 +1236,11 @@ rule: `set_family_path`, `clear_family_selection` and every draft save run it. I
 the draft holds now, so a draft that held old answers is put right by its next save, the turn
 to Lineage included. A new Family Template drops the picks, the patron god, the served house
 and the crew's corner that the new one does not ask for; a path other than the player's own
-family drops all of these and the parents, the second parent's species with them; a path that
-draws no tarot card drops the card. What still fits stays: the family's name under another
-template, and the answer to a question two templates share.
+family drops all of these and the second parent's species; a path that draws no tarot card
+drops the card. The answer to a question two templates share stays. What the player typed is
+never dropped: the family's name (`new_family_name`) and the parents' names, genders and fates
+wait on the draft through a change of path, template or beginning. The surname and
+`_bind_invented_parents` read them only on the path that asks for them.
 
 **Page order (#4124, #4395):** the family block (path picker when the route allows more
 than one path, then the path body: the house and the parents come first), the

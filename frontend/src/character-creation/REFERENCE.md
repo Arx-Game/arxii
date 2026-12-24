@@ -30,7 +30,7 @@ character-creation/
 │                              #   in review (#5773) it draws the stage inside a disabled
 │                              #   `fieldset` under one line that says why, saves nothing on
 │                              #   a blur or a turn of the page, and draws the doors itself,
-│                              #   outside the fieldset (`OriginStage` gets `readOnly`)
+│                              #   outside the fieldset
 ├── WaitingSheetPage.tsx     # The waiting sheet (#5206), `/characters/create/sheet`: a
 │                              #   submitted draft's sheet in the in-game plate, section row
 │                              #   and panels, read from `useWaitingSheet` (`GET

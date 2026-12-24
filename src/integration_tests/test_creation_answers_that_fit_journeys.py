@@ -533,8 +533,8 @@ class AnswersOfAnotherFamily(CreationAnswersCase):
                 self.assertIsNone(body["second_parent_species"])
                 self.assertIsNone(body["draft_data"].get("family_template_id"))
 
-    def test_the_parents_wait_while_no_path_is_picked(self) -> None:
-        """A new beginning that asks which path first keeps the parents already named."""
+    def test_a_new_beginning_keeps_the_parents_already_named(self) -> None:
+        """What the player typed is theirs to delete, on a beginning that asks for a path too."""
         riverborn = BeginningsFactory(name="Riverborn", starting_area=self.area)
         riverborn.allowed_species.add(self.species)
         OriginTemplateFactory(
@@ -549,8 +549,49 @@ class AnswersOfAnotherFamily(CreationAnswersCase):
         body = self._patch(draft, {"selected_beginnings_id": riverborn.pk})
         self.assertEqual(body["family_path"], "")
         self.assertEqual(body["draft_data"]["line_parent_name"], "Maud")
-        body = self._patch(draft, {"family_path": FamilyPath.NONE})
-        self.assertNotIn("line_parent_name", body["draft_data"])
+
+    def _with_parents(self) -> tuple[CharacterDraft, dict]:
+        """A household draft with both parents written, and everything its player typed."""
+        draft = self._household_draft()
+        typed = {
+            "new_family_name": "Cisternwright",
+            "line_parent_name": "Maud",
+            "line_parent_gender_id": self.gender.pk,
+            "line_parent_fate": "dead",
+            "other_parent_name": "Osric",
+            "other_parent_gender_id": self.gender.pk,
+            "other_parent_fate": "missing",
+        }
+        self._patch(draft, {"draft_data": typed})
+        return draft, typed
+
+    @tag("regression")
+    def test_a_look_at_another_path_keeps_what_was_typed(self) -> None:
+        """Regression for #5773. The path is a choice to look around in; the family's name
+        and its parents are the player's own text and come back with their path."""
+        draft, typed = self._with_parents()
+        for path in (FamilyPath.CLAIMED, FamilyPath.NONE):
+            with self.subTest(path=path):
+                away = self._patch(draft, {"family_path": path})
+                self.assertNotEqual(away["surname"], "Cisternwright")
+                back = self._patch(draft, {"family_path": FamilyPath.NAMED})
+                kept = {key: back["draft_data"].get(key) for key in typed}
+                self.assertEqual(kept, typed)
+                self.assertEqual(back["surname"], "Cisternwright")
+
+    @tag("regression")
+    def test_a_character_of_no_family_has_none_of_the_parents_typed_before(self) -> None:
+        """Regression for #5773. The names wait on the draft and are not on the character."""
+        draft, _typed = self._with_parents()
+        self._patch(draft, {"family_path": FamilyPath.NONE})
+        body = self._patch(draft, {"draft_data": {"tarot_card_name": self.tarot_card.name}})
+        self.assertEqual(self._errors(body, Stage.LINEAGE), [])
+        application = self._submit(draft)
+        self._claim_for_review(application)
+        approved = self._staff_step(application, "approve")
+        self.assertEqual(approved.status_code, 200, approved.content)
+        self.assertFalse(Kinsperson.objects.filter(name__in=("Maud", "Osric")).exists())
+        self.assertFalse(Family.objects.filter(name="Cisternwright").exists())
 
     @tag("regression")
     def test_a_draft_left_with_a_second_parent_recovers(self) -> None:

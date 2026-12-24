@@ -776,17 +776,17 @@ class FinalizeRefusalTests(HouseCreatorTestData):
         assert not Family.objects.filter(name="Rollbackwarden").exists()
 
     def test_the_bind_seam_leaves_the_character_houseless(self) -> None:
-        """``_bind_house_claim`` is the CG-finalize seam that owns this
-        refusal (a private of ``character_creation.services``, imported here
-        because this module owns the claim fixtures): it swallows the
-        refusal, and puts back the ``family`` that materialize had already
-        stamped on the identity-mapped sheet."""
-        from world.character_creation.services import _bind_house_claim
+        """``bind_house_claim`` is the writer that finalize builds the house through. It
+        reports the refusal as its own, and puts back the ``family`` that materialize had
+        already stamped on the identity-mapped sheet."""
+        from world.character_creation.estate_writer import bind_house_claim
+        from world.character_creation.sheet_writers import SheetWriteError
 
-        self._approved_claim_whose_land_name_gets_stolen("Bind")
+        claim = self._approved_claim_whose_land_name_gets_stolen("Bind")
         sheet = CharacterSheetFactory()
 
-        _bind_house_claim(self.draft, sheet)
+        with self.assertRaises(SheetWriteError):
+            bind_house_claim(sheet, claim)
 
         assert sheet.family is None, "no dangling FK left on the shared instance"
         assert not Organization.objects.filter(name="House Bindwarden").exists()

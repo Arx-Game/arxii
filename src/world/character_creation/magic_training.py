@@ -124,13 +124,12 @@ def taught_styles(draft: CharacterDraft) -> QuerySet[CombatStyle]:
 
 def tradition_is_offered(draft: CharacterDraft) -> bool:
     """Whether the draft's beginning offers the Tradition it holds (#5773)."""
-    from world.character_creation.models import BeginningTradition  # noqa: PLC0415
+    from world.character_creation.offers import slate_state  # noqa: PLC0415
 
-    return BeginningTradition.objects.filter(
-        beginning_id=draft.selected_beginnings_id,
-        tradition_id=draft.selected_tradition_id,
-        tradition__is_active=True,
-    ).exists()
+    beginning, tradition = draft.selected_beginnings, draft.selected_tradition
+    if beginning is None or tradition is None or not tradition.is_active:
+        return False
+    return slate_state(beginning, tradition) is not None
 
 
 def drop_unoffered_tradition(draft: CharacterDraft) -> None:

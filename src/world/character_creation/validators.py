@@ -664,18 +664,21 @@ def _get_form_trait_errors(draft: CharacterDraft) -> list[str]:
 
 def get_appearance_errors(draft: CharacterDraft) -> list[str]:
     """Return validation errors for the Appearance stage."""
-    from world.character_creation.services import draft_age_bounds  # noqa: PLC0415
+    from world.character_creation.offers import (  # noqa: PLC0415
+        career_minimum_age,
+        draft_max_age,
+    )
 
     errors: list[str] = []
-    ages = draft_age_bounds(draft)
+    youngest, oldest = career_minimum_age(draft), draft_max_age(draft)
     if draft.age is None:
         errors.append("Set your character's age")
-    elif ages.minimum > ages.maximum:
+    elif youngest > oldest:
         # The careers of the life need more years than the kind has lived (#5773).
-        errors.append(f"Unpick a career or a rank: age can be at most {ages.maximum} years")
-    elif not ages.minimum <= draft.age <= ages.maximum:
+        errors.append(f"Unpick a career or a rank: age can be at most {oldest} years")
+    elif not youngest <= draft.age <= oldest:
         # The species, the beginning or a career changed after the age was set (#5773).
-        errors.append(f"Age must be between {ages.minimum} and {ages.maximum} years")
+        errors.append(f"Age must be between {youngest} and {oldest} years")
     if draft.birthday_month is None or draft.birthday_day is None:
         errors.append("Pick your character's birthday")
     if draft.height_band is None:

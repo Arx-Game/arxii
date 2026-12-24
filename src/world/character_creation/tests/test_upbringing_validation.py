@@ -274,7 +274,7 @@ class SelectionServiceTest(TestCase):
         draft.refresh_from_db()
         assert draft.selected_origin_template == second
         assert draft.family_path == ""
-        assert "new_family_name" not in draft.draft_data
+        assert draft.draft_data["new_family_name"] == "Vale", "typed text is the player's (#5773)"
         assert "origin_slots" not in draft.draft_data
 
     def test_wrong_beginning_is_refused(self):
@@ -305,7 +305,7 @@ class SelectionServiceTest(TestCase):
             family=family,
             claimed_kin_slot=kin_slot,
             claimed_kin_pool=kin_pool,
-            draft_data={"new_family_name": "stale", "origin_slots": {"1": "kept"}},
+            draft_data={"new_family_name": "typed", "origin_slots": {"1": "kept"}},
         )
         set_family_path(draft, FamilyPath.NAMED)
         draft.refresh_from_db()
@@ -313,8 +313,7 @@ class SelectionServiceTest(TestCase):
         assert draft.family is None
         assert draft.claimed_kin_slot is None
         assert draft.claimed_kin_pool is None
-        assert "new_family_name" not in draft.draft_data
-        assert draft.draft_data["origin_slots"] == {"1": "kept"}
+        assert draft.draft_data == {"new_family_name": "typed", "origin_slots": {"1": "kept"}}
 
     def test_set_family_path_same_path_is_a_noop(self):
         template = OriginTemplateFactory(allows_claim_family=True, allows_name_family=True)
