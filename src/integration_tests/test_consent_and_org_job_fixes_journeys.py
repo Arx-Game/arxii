@@ -460,3 +460,22 @@ class WorkingAgainstAPlayer(LeadingTheLedger):
         for template, target in offensive:
             self.assertEqual(self.issue(template, **target).status_code, 201)
         self.assertFalse(OrgTask.objects.exclude(status=TaskStatus.OPEN).exists())
+
+    @tag("regression")
+    def test_a_job_on_land_nobody_holds_asks_nobody(self) -> None:
+        """Regression for #5709. Land without an owner, and trouble on it, has nobody to ask."""
+        waste = self.domain("The Waste", self.house)
+        waste.owner_org = None
+        waste.save(update_fields=["owner_org"])
+        kind = DomainCrisisType.objects.create(
+            name="<trouble>", valence=CrisisValence.THREAT, audience=CrisisAudience.DOMAIN
+        )
+        trouble = open_crisis(waste, origin=CrisisOrigin.AMBIENT, crisis_type=kind)
+        stir = self.template(TaskTargetKind.DOMAIN, domain_unrest_delta=5)
+        fan = self.template(TaskTargetKind.CRISIS, crisis_severity_delta=1)
+        for template, target in (
+            (stir, {"target_domain": waste}),
+            (fan, {"target_crisis": trouble}),
+        ):
+            with self.subTest(template=template.name):
+                self.assertEqual(self.issue(template, **target).status_code, 201)

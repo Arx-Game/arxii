@@ -107,8 +107,11 @@ def _room_owners(room: RoomProfile) -> tuple[list[Persona], list[Organization]]:
     return [each for each in people if each is not None], [each for each in orgs if each]
 
 
-def _whose_affair(task: OrgTask) -> tuple[list[Persona], list[Organization]]:
-    """The people and the organizations a job's target belongs to (#2833 addendum)."""
+def _whose_affair(task: OrgTask) -> tuple[list[Persona], list[Organization | None]]:
+    """The people and the organizations a job's target belongs to (#2833 addendum).
+
+    Land that nobody holds has None for its organization.
+    """
     target = task.get_active_target()
     if target is None:
         return [], []
@@ -139,7 +142,7 @@ def _consent_owner_tenures(task: OrgTask) -> list[RosterTenure]:
     sheet_ids = {persona.character_sheet_id for persona in people}
     sheet_ids.update(
         OrganizationMembership.objects.filter(
-            organization__in=[org for org in orgs if org.pk != task.org_id],
+            organization__in=[org for org in orgs if org is not None and org.pk != task.org_id],
             left_at__isnull=True,
             exiled_at__isnull=True,
             rank__can_manage_ranks=True,
