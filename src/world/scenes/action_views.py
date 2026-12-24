@@ -298,8 +298,9 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         """Raise DRFValidationError if target_ids conflict with the action's target_type.
 
         An action for one person that names nobody is refused too: the request would wait
-        for an answer that nobody can give (#5777). The Anima ritual is left to
-        ``_ritual_kwargs``, whose refusal says why the ritual needs a partner.
+        for an answer that nobody can give (#5777). The Anima ritual and a treatment are left to
+        ``_ritual_kwargs`` and ``_resolve_treatment``, which refuse the same thing in
+        words of their own.
         """
         from world.magic.services.anima_ritual_action import (  # noqa: PLC0415
             ANIMA_RITUAL_ACTION_KEY,
@@ -316,7 +317,7 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         if (
             cardinality == TargetType.SINGLE
             and not target_ids
-            and action_key != ANIMA_RITUAL_ACTION_KEY
+            and action_key not in {ANIMA_RITUAL_ACTION_KEY, TREAT_CONDITION_KEY}
         ):
             raise DRFValidationError({"detail": TARGET_MISSING_MESSAGE})
         if cardinality in (TargetType.AREA, TargetType.FILTERED_GROUP) and not target_ids:

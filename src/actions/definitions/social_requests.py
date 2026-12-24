@@ -105,16 +105,15 @@ class _SocialRequestAction(Action):
     def _message(self, request: SceneActionRequest) -> str:
         """What the actor reads: that the request waits, or what an NPC's answer changed.
 
-        An NPC nobody plays has answered already, and the result line has gone out, so all
-        that is left to say is the change in their regard, as the web says it (#5777).
+        An NPC nobody plays has answered already, and the result line goes out by itself, so
+        what is left to say is the change in their regard, as the web says it (#5777).
         """
         from world.scenes.request_prompts import awaiting_note  # noqa: PLC0415
 
-        waits = awaiting_note(request)
-        if waits:
-            return f"{self._opening_line(request)} {waits}"
         result = request._auto_resolve_result  # noqa: SLF001
-        return (result.disposition_message or "") if result is not None else ""
+        regard = result.disposition_message if result is not None else None
+        after = awaiting_note(request) or regard
+        return f"{self._opening_line(request)} {after}" if after else self._opening_line(request)
 
     @staticmethod
     def _initiator_persona(actor: ObjectDB) -> Any:

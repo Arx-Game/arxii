@@ -572,4 +572,4 @@ class AnNpcAnswersAtOnce(_TheLanternHall):
         self.type_at_orrin("flirt")
 
         self.assertNotTold(self.maren, "Awaiting their response")
-        self.assertTold(self.maren, "Orrin's regard for you warms")
+        self.assertTold(self.maren, "You try to flirt with Orrin. Orrin's regard for you warms")
