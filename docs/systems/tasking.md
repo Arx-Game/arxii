@@ -70,7 +70,8 @@ Deliberately NOT here: standing "stay here until recalled" postings — those ar
   `success_level > 0`, else FAILED.
 - `resolve_due_tasks()` — hourly game-clock cron (`tasking.resolve_due_tasks`,
   registered in `world/game_clock/tasks.py`).
-- `target_label(task)` — what a reader calls the target: its name, never `str()` (#5709).
+- `target_label(task)` — what a reader calls the target: its name; a crisis has none
+  and reads as its severity and place (#5709).
 
 Typed exceptions in `exceptions.py` (`TaskingError` tree, `user_message` per
 CodeQL convention).
@@ -119,7 +120,8 @@ missing/mismatched target, never an exception:
   military state).
 - **Threat-loop counterplay (#2837, ADR-0177)**: `reveal_schemes` (ORG/DOMAIN —
   mints `CrisisIntel` for the issuing org on still-covert generated crises;
-  on your own org also names active hostile tasks aimed at you —
+  on your own org also names active hostile tasks aimed at you, your domains or
+  a crisis on either —
   counter-intelligence), `crisis_severity_delta` (CRISIS target — negative
   counters a step, resolving below trouble as TASK_COMPLETED; positive
   inflames), `exploit_crisis` (CRISIS target — resolves EXPLOITED and pays
@@ -128,11 +130,13 @@ missing/mismatched target, never an exception:
 
 Consent: `template_is_offensive` classifies routes; offensive jobs refuse at
 ISSUE time (`TargetConsentError`) when the target is a PC — or a PC-led org /
-domain (owner org's `can_manage_ranks` members' tenures), or a room one of them
-owns (`effective_owner` and `Building.owner_persona`) — who hasn't opted
+domain (owner org's `can_manage_ranks` members' tenures), or a room or its building
+that one of them owns (`effective_owner`, `effective_owner_for_area` and
+`Building.owner_persona`; an owner further up the map counts when nothing nearer has
+one) — who hasn't opted
 into the `espionage` category. Defensive templates (quash-only, soothe-only)
 and NPC targets are ungated. An organization's job on itself, its own domain or its own
-crisis asks nobody (#5709).
+crisis asks nobody, and the issuer is never asked for their own leave (#5709).
 
 Seeds: `world/seeds/spy_tasks.py` (`spy_tasks` cluster) — fourteen
 PLACEHOLDER templates (incl. Sweep for Schemes / Counter the Scheme / Fan the

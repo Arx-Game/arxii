@@ -84,40 +84,45 @@ def _pc_tenure_for_sheet(sheet_id):
     ).first()
 
 
-def _room_owners(room: RoomProfile) -> tuple[list[Persona], Organization | None]:
-    """Who holds a room: the owner of the place, and the owner on record of its building.
+def _room_owners(room: RoomProfile) -> tuple[list[Persona], list[Organization]]:
+    """Who holds a room and the building around it, which is what a job there damages.
 
-    A granted house has an owner on record and no ownership row, so both are read.
+    A room can have an owner of its own inside somebody else's building, and a granted house
+    has an owner on record but no ownership row, so all three are read.
     """
     from world.buildings.models import Building  # noqa: PLC0415
-    from world.locations.services import effective_owner  # noqa: PLC0415
+    from world.locations.services import (  # noqa: PLC0415
+        effective_owner,
+        effective_owner_for_area,
+    )
 
-    ownership = effective_owner(room.objectdb)
+    people, orgs = [], []
+    for ownership in (effective_owner(room.objectdb), effective_owner_for_area(room.area)):
+        if ownership is not None:
+            people.append(ownership.holder_persona)
+            orgs.append(ownership.holder_organization)
     building = Building.objects.filter(area_id=room.area_id).first() if room.area_id else None
-    people = {
-        ownership.holder_persona if ownership else None,
-        building.owner_persona if building else None,
-    }
-    org = ownership.holder_organization if ownership else None
-    return [persona for persona in people if persona is not None], org
+    if building is not None:
+        people.append(building.owner_persona)
+    return [each for each in people if each is not None], [each for each in orgs if each]
 
 
-def _whose_affair(task: OrgTask) -> tuple[list[Persona], Organization | None]:
-    """The people and the organization a job's target belongs to (#2833 addendum)."""
+def _whose_affair(task: OrgTask) -> tuple[list[Persona], list[Organization]]:
+    """The people and the organizations a job's target belongs to (#2833 addendum)."""
     target = task.get_active_target()
     if target is None:
-        return [], None
+        return [], []
     if task.target_kind == TaskTargetKind.PERSONA:
-        return [target], None
+        return [target], []
     if task.target_kind == TaskTargetKind.ORG:
-        return [], target
+        return [], [target]
     if task.target_kind == TaskTargetKind.DOMAIN:
-        return [], target.owner_org
+        return [], [target.owner_org]
     if task.target_kind == TaskTargetKind.CRISIS:
-        return [], target.target_org
+        return [], [target.target_org]
     if task.target_kind == TaskTargetKind.ROOM:
         return _room_owners(target)
-    return [], None
+    return [], []
 
 
 def _consent_owner_tenures(task: OrgTask) -> list[RosterTenure]:
@@ -125,19 +130,22 @@ def _consent_owner_tenures(task: OrgTask) -> list[RosterTenure]:
 
     A person is asked themselves; an organization is asked through its PC leadership. An NPC,
     or an organization no PC leads, has no tenure and is always-on. An organization's work on
-    itself, its own land or its own crisis is nobody else's affair, so nobody is asked (#5709).
+    itself, its own land or its own crisis is nobody else's affair, so nobody is asked, and
+    the issuer is never asked for their own leave (#5709).
     """
     from world.societies.models import OrganizationMembership  # noqa: PLC0415
 
-    people, org = _whose_affair(task)
-    sheet_ids = [persona.character_sheet_id for persona in people]
-    if org is not None and org.pk != task.org_id:
-        sheet_ids += OrganizationMembership.objects.filter(
-            organization=org,
+    people, orgs = _whose_affair(task)
+    sheet_ids = {persona.character_sheet_id for persona in people}
+    sheet_ids.update(
+        OrganizationMembership.objects.filter(
+            organization__in=[org for org in orgs if org.pk != task.org_id],
             left_at__isnull=True,
             exiled_at__isnull=True,
             rank__can_manage_ranks=True,
         ).values_list("persona__character_sheet_id", flat=True)
+    )
+    sheet_ids.discard(task.issued_by.character_sheet_id)
     tenures = [_pc_tenure_for_sheet(sheet_id) for sheet_id in sheet_ids]
     return [tenure for tenure in tenures if tenure is not None]
 
@@ -311,10 +319,10 @@ def assign_agent(task: OrgTask, npc_asset: NPCAsset, handler: Persona) -> TaskFu
 
 
 def target_label(task: OrgTask) -> str:
-    """What a reader calls the job's target: its name, never its ``str()`` (#5709).
+    """What a reader calls the job's target: its name, where it has one (#5709).
 
-    A persona's ``str()`` adds its type and a predator band's adds the stage a scout is sent
-    to learn.
+    A crisis has none and reads "Trouble on The March", its own ``str()``. A persona's
+    ``str()`` adds its type, and a predator band's adds the stage a scout is sent to learn.
     """
     target = task.get_active_target()
     if target is None:

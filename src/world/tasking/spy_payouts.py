@@ -214,11 +214,16 @@ def _military_report(task: OrgTask) -> list[str]:
     return lines
 
 
+_BAND_ALREADY_GONE = "The band had already scattered."
+
+
 def _scout_predator(task: OrgTask) -> list[str]:
     """Scout a predator band (#3093): stage, strength, lair, and prey."""
     band = task.target_band
     if band is None:
         return ["No band to scout."]
+    if band.disbanded_at is not None:
+        return [_BAND_ALREADY_GONE]
     lines = [
         f"{band.name}: {band.get_stage_display()} — strength {band.strength}, "
         f"laired near {band.home_region.name}."
@@ -237,6 +242,8 @@ def _sabotage_predator(task: OrgTask) -> list[str]:
     band = task.target_band
     if band is None:
         return ["No band to strike."]
+    if band.disbanded_at is not None:
+        return [_BAND_ALREADY_GONE]
     sabotage_band(band)
     band.refresh_from_db()
     if band.disbanded_at is not None:
@@ -327,10 +334,15 @@ def models_q_org_or_domains(org):
 
 
 def models_q_hostile_targets(org_id: int):
-    """Active tasks aimed at this org or its domains."""
+    """Active tasks aimed at this org, its domains, or a crisis on either."""
     from django.db.models import Q  # noqa: PLC0415
 
-    return Q(task__target_org_id=org_id) | Q(task__target_domain__owner_org_id=org_id)
+    return (
+        Q(task__target_org_id=org_id)
+        | Q(task__target_domain__owner_org_id=org_id)
+        | Q(task__target_crisis__org_id=org_id)
+        | Q(task__target_crisis__domain__owner_org_id=org_id)
+    )
 
 
 def _crisis_delta(task: OrgTask, delta: int) -> list[str]:

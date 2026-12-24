@@ -41,11 +41,15 @@ from world.locations.services import assign_room_tenant
 from world.missions.factories import MissionNodeFactory, MissionTemplateFactory
 from world.predators.constants import MenaceStage
 from world.predators.factories import PredatorBandFactory
+from world.predators.models import MenaceEvent
 from world.scenes.factories import PersonaFactory
 from world.secrets.constants import SecretProvenance
 from world.secrets.factories import SecretFactory
 from world.seeds.consent import seed_social_consent_categories
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
+from world.societies.houses.constants import CrisisAudience, CrisisOrigin, CrisisValence
+from world.societies.houses.crisis_services import open_crisis
+from world.societies.houses.models import DomainCrisisType
 from world.societies.houses.services import create_domain
 from world.societies.models import Organization
 from world.tasking.constants import TaskStatus, TaskTargetKind
@@ -343,6 +347,16 @@ class JobsAgainstAPredatorBand(LeadingTheLedger):
         rows = self.page().get(BOARD).data["results"]
         self.assertEqual({row["target_label"] for row in rows}, {"The Ashen Hand"})
 
+    @tag("regression")
+    def test_a_band_already_broken_is_not_broken_twice(self) -> None:
+        """Regression for #5709. A second strike finds the band gone and makes no news."""
+        band = PredatorBandFactory(name="The Ashen Hand", strength=1)
+        strike = self.template(TaskTargetKind.PREDATOR, sabotage_predator=True)
+        self.assertIn("broken and scattered", self.run_job(strike, target_band=band))
+        news = MenaceEvent.objects.filter(band=band).count()
+        self.assertIn("already scattered", self.run_job(strike, target_band=band))
+        self.assertEqual(MenaceEvent.objects.filter(band=band).count(), news)
+
     def test_a_band_job_with_no_band_is_refused(self) -> None:
         scout = self.template(TaskTargetKind.PREDATOR, scout_predator=True)
         self.assertEqual(self.issue(scout).status_code, 400)
@@ -360,12 +374,24 @@ class SweepingHerOwnHouse(LeadingTheLedger):
             target_org=self.ledger,
         )
         TaskFulfillmentFactory(task=hostile, is_active=True)
+        march = self.domain("The March", self.ledger)
+        kind = DomainCrisisType.objects.create(
+            name="<trouble>", valence=CrisisValence.THREAT, audience=CrisisAudience.DOMAIN
+        )
+        fanned = OrgTaskFactory(
+            template=TaskTemplateFactory(name="Fan It", target_kind=TaskTargetKind.CRISIS),
+            org=self.house,
+            target_kind=TaskTargetKind.CRISIS,
+            target_crisis=open_crisis(march, origin=CrisisOrigin.AMBIENT, crisis_type=kind),
+        )
+        TaskFulfillmentFactory(task=fanned, is_active=True)
         sweep = self.template(TaskTargetKind.ORG, reveal_schemes=True)
         report = self.run_job(sweep, target_org=self.ledger)
         self.assertIn("Case Our Books", report)
+        self.assertIn("Fan It", report)
         self.assertIn("House Hobb", report)
         on_land = self.template(TaskTargetKind.DOMAIN, reveal_schemes=True)
-        self.run_job(on_land, target_domain=self.domain("The March", self.ledger))
+        self.run_job(on_land, target_domain=march)
         # Hobb's house has opened nothing, so sweeping it is still refused.
         refused = self.issue(sweep, target_org=self.house)
         self.assertEqual((refused.status_code, refused.data["detail"]), (400, CLOSED))
@@ -393,7 +419,16 @@ class WorkingAgainstAPlayer(LeadingTheLedger):
             area=AreaFactory(level=AreaLevel.BUILDING),
             owner_persona=self.hobb.sheet_data.primary_persona,
         )
+        # Ysmay's own room, inside a building House Hobb holds.
+        let_room = self.building_of(**theirs)
+        LocationOwnership.objects.create(
+            parent_type=LocationParentType.ROOM,
+            room_profile=let_room,
+            holder_type=HolderType.PERSONA,
+            holder_persona=self.persona,
+        )
         offensive = (
+            (wreck, {"target_room": let_room}),
             (whisper, {"target_org": self.house}),
             (wreck, {"target_room": RoomProfileFactory(area=granted.area)}),
             (wreck, {"target_room": self.building_of(**his)}),
@@ -409,13 +444,15 @@ class WorkingAgainstAPlayer(LeadingTheLedger):
         # Nobody plays these targets, or the job helps them.
         mend = self.template(TaskTargetKind.ROOM, building_condition_delta=1)
         npc = {"holder_type": HolderType.PERSONA, "holder_persona": self.mark("Galen")}
+        hers = {"holder_type": HolderType.PERSONA, "holder_persona": self.persona}
         own = {"holder_type": HolderType.ORGANIZATION, "holder_organization": self.ledger}
         for template, target in (
             (whisper, {"target_org": OrganizationFactory()}),
             (wreck, {"target_room": self.building_of(**npc)}),
             (wreck, {"target_room": self.building_of(**own)}),
+            (wreck, {"target_room": self.building_of(**hers)}),
             (wreck, {"target_room": RoomProfileFactory()}),
-            (mend, offensive[1][1]),
+            (mend, offensive[2][1]),
         ):
             self.assertEqual(self.issue(template, **target).status_code, 201)
 
