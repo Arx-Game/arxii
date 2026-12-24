@@ -24,6 +24,8 @@ class DistinctionCategoryViewSetTests(TestCase):
         """Set up test data."""
         User = get_user_model()
         cls.user = User.objects.create_user(username="testuser", password="testpass")
+        DistinctionCategoryFactory(name="TestPhysical", display_order=1)
+        DistinctionCategoryFactory(name="TestMental", display_order=2)
 
     def setUp(self):
         """Set up test client."""
@@ -39,6 +41,16 @@ class DistinctionCategoryViewSetTests(TestCase):
             status.HTTP_401_UNAUTHORIZED,
             status.HTTP_403_FORBIDDEN,
         )
+
+    def test_list_categories_authenticated(self):
+        """Authenticated users can list categories."""
+        response = self.client.get("/api/distinctions/categories/")
+        assert response.status_code == status.HTTP_200_OK
+        # Includes seeded categories from migration + our test categories
+        assert len(response.data) >= 2
+        names = [c["name"] for c in response.data]
+        assert "TestPhysical" in names
+        assert "TestMental" in names
 
 
 class DistinctionViewSetTests(TestCase):

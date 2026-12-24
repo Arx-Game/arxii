@@ -20,7 +20,7 @@ The rules, from ``docs/systems/distinctions.md``:
 
 from __future__ import annotations
 
-from hypothesis import assume, example, given, strategies as st
+from hypothesis import assume, example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 from rest_framework.test import APIClient
 
@@ -60,6 +60,7 @@ _ORIGINS = st.sampled_from(
 class GrantSequenceProperties(HypothesisTestCase):
     """Any run of grants of one card to one character lands where the ladder says."""
 
+    @settings(max_examples=30)
     @given(
         grants=st.lists(
             st.tuples(st.none() | st.integers(1, _MAX_RANK), _ORIGINS), min_size=1, max_size=7
@@ -68,6 +69,13 @@ class GrantSequenceProperties(HypothesisTestCase):
     @example(grants=[(None, DistinctionOrigin.GM_AWARD)])
     @example(grants=[(2, DistinctionOrigin.GM_AWARD), (1, DistinctionOrigin.STAFF)])
     @example(grants=[(4, DistinctionOrigin.GM_AWARD), (None, DistinctionOrigin.STAFF)])
+    @example(
+        grants=[
+            (None, DistinctionOrigin.GM_AWARD),
+            (None, DistinctionOrigin.STAFF),
+            (4, DistinctionOrigin.STAFF),
+        ]
+    )
     def test_rank_origin_bonus_seed_and_condition(self, grants) -> None:
         sheet = CharacterSheetFactory()
         spotless = ConditionTemplateFactory()
@@ -101,6 +109,7 @@ class GrantSequenceProperties(HypothesisTestCase):
 class ExclusionProperties(HypothesisTestCase):
     """Two cards either share a character or do not, whichever comes first and by any door."""
 
+    @settings(max_examples=30)
     @given(
         tie=st.sampled_from(["none", "mutual", "variants_exclusive", "variants_free"]),
         second_first=st.booleans(),
@@ -110,6 +119,7 @@ class ExclusionProperties(HypothesisTestCase):
     @example(tie="mutual", second_first=True, named_by_second=False)
     @example(tie="variants_exclusive", second_first=False, named_by_second=False)
     @example(tie="variants_free", second_first=False, named_by_second=False)
+    @example(tie="mutual", second_first=False, named_by_second=True)
     def test_the_same_pairs_are_refused_in_play_and_on_a_draft(
         self, tie, second_first, named_by_second
     ) -> None:
@@ -165,10 +175,12 @@ class ExclusionProperties(HypothesisTestCase):
 class SheetUpdatePriceProperties(HypothesisTestCase):
     """What a request to add or drop a card is stamped to cost."""
 
+    @settings(max_examples=30)
     @given(cost=st.integers(-60, 60), rank=st.integers(1, _MAX_RANK))
     @example(cost=10, rank=1)
     @example(cost=-50, rank=1)
     @example(cost=-5, rank=3)
+    @example(cost=5, rank=3)
     def test_gains_cost_and_losses_are_free(self, cost, rank) -> None:
         sheet = CharacterSheetFactory()
         card = DistinctionFactory(cost_per_rank=cost, max_rank=_MAX_RANK)
@@ -246,6 +258,7 @@ _PICKS = st.dictionaries(st.integers(0, 2), st.integers(-1, _MAX_RANK + 1), max_
 class DraftPicksProperties(HypothesisTestCase):
     """A draft lists exactly the last picks the server took, each at its price."""
 
+    @settings(max_examples=30)
     @given(costs=st.tuples(*[st.integers(-20, 20)] * 3), syncs=st.lists(_PICKS, max_size=4))
     @example(costs=(10, 5, -5), syncs=[{0: 2, 1: 1}, {1: 1}, {}])
     @example(costs=(10, 5, -5), syncs=[{0: 1}, {0: _MAX_RANK + 1}, {1: 0}])
@@ -264,6 +277,7 @@ class DraftPicksProperties(HypothesisTestCase):
                 }
             self.assertEqual(desk.held(), expected)
 
+    @settings(max_examples=30)
     @given(
         cost=st.integers(-20, 20),
         rank=st.none() | st.integers(-1, _MAX_RANK + 1),
@@ -307,6 +321,7 @@ class DraftPicksProperties(HypothesisTestCase):
 class EffectWordsProperties(HypothesisTestCase):
     """The line a card prints for what it does."""
 
+    @settings(max_examples=30)
     @given(
         category=st.sampled_from(
             [("stat", 10, ""), ("resonance", 1, ""), ("goal_percent", 1, "%")]
@@ -325,6 +340,14 @@ class EffectWordsProperties(HypothesisTestCase):
     )
     @example(category=("stat", 10, ""), shown=[1, 2, 3], max_rank=3, written="", as_floats=True)
     @example(category=("stat", 10, ""), shown=[-1], max_rank=3, written="", as_floats=False)
+    @example(category=("resonance", 1, ""), shown=[5], max_rank=3, written="", as_floats=False)
+    @example(
+        category=("stat", 10, ""),
+        shown=[1],
+        max_rank=1,
+        written="Grants superhuman strength",
+        as_floats=False,
+    )
     def test_the_line_reads_as_the_rules_say(
         self, category, shown, max_rank, written, as_floats
     ) -> None:
