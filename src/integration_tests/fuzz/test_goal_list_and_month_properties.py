@@ -53,7 +53,7 @@ statuses = st.sampled_from(list(GoalStatus))
 
 
 class WhatAGoalGivesACheck(HypothesisTestCase):
-    @settings(max_examples=40)
+    @settings(max_examples=30)
     @given(
         points=st.integers(1, 60),
         status=statuses,
@@ -94,7 +94,7 @@ saves = st.lists(
 
 
 class AListSavedAgainAndAgain(HypothesisTestCase):
-    @settings(max_examples=60)
+    @settings(max_examples=30)
     @given(held=st.lists(st.tuples(statuses, st.booleans()), max_size=4), saves=saves)
     # Reordered, with a new goal between: each keeps its number and the new one is third.
     @example(

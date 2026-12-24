@@ -63,3 +63,8 @@ class CharacterGoalModelTests(TestCase):
             CharacterGoal.objects.create(
                 character=self.character, title="A note", points=0, status=GoalStatus.ACTIVE
             )
+
+    def test_two_characters_may_each_hold_a_goal_1(self):
+        CharacterGoalFactory(character=self.character, ordinal=1)
+        CharacterGoalFactory(ordinal=1)
+        assert CharacterGoal.objects.filter(ordinal=1).count() == 2
