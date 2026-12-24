@@ -25,7 +25,7 @@ export type StoryDetailBase = components['schemas']['StoryDetail'];
 // Lead GM and staff; null for everybody else and for a story with no run (#5764).
 export type StoryDetail = Omit<StoryDetailBase, 'primary_table' | 'progress'> & {
   readonly primary_table: number | null;
-  readonly progress: MyActiveStoryEntry | null;
+  readonly progress?: MyActiveStoryEntry | null;
 };
 export type Story = StoryDetail;
 

@@ -495,7 +495,6 @@ class ActionRegistryTests(TestCase):
             "spread_tale",
             "save_deed_story",
             "complete_story",
-            "start_story",
             "resolve_episode",
             "promote_episode",
             "mark_beat",

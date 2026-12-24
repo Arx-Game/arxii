@@ -49,7 +49,6 @@ const mockStory: Story = {
   character_sheet: 0,
   tenure_id: null,
   primary_table: 7,
-  progress: null,
   active_gms: [],
   owners: [],
   chapters_count: 0,

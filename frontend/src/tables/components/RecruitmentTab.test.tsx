@@ -72,7 +72,6 @@ function makeTable(overrides: Partial<GMTable> = {}): GMTable {
     member_count: 2,
     story_count: 1,
     viewer_role: 'gm',
-    viewer_memberships: [],
     ...overrides,
   };
 }

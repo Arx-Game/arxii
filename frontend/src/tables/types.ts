@@ -29,13 +29,15 @@ export type GMTableViewerRole = 'gm' | 'staff' | 'member' | 'guest' | 'none';
 // Full GMTable — base type extended with computed serializer fields
 // ---------------------------------------------------------------------------
 
-export interface GMTable extends GMTableBase {
+export interface GMTable extends Omit<GMTableBase, 'viewer_memberships'> {
   /** Active membership count (left_at__isnull=True). */
   readonly member_count: number;
   /** Stories where primary_table = this table. */
   readonly story_count: number;
   /** Requesting user's role relative to this table. */
   readonly viewer_role: GMTableViewerRole;
+  /** The viewer's own seats here (#5764): none when it is left out. */
+  readonly viewer_memberships?: GMTableBase['viewer_memberships'];
 }
 
 // ---------------------------------------------------------------------------

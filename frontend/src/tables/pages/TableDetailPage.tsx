@@ -75,6 +75,7 @@ function TableDetailInner({ tableId }: { tableId: number }) {
   }
 
   const isGMOrStaff = table.viewer_role === 'gm' || table.viewer_role === 'staff';
+  const ownSeats = table.viewer_memberships ?? [];
 
   function handleRemoveMember(membershipId: number, personaName: string) {
     setRemoveMembership({ id: membershipId, name: personaName });
@@ -127,7 +128,7 @@ function TableDetailInner({ tableId }: { tableId: number }) {
         )}
 
         {/* Leave button: a guest has a story here but no seat to give up */}
-        {!isGMOrStaff && table.viewer_memberships.length > 0 && (
+        {!isGMOrStaff && ownSeats.length > 0 && (
           <Button
             variant="outline"
             size="sm"
@@ -232,7 +233,7 @@ function TableDetailInner({ tableId }: { tableId: number }) {
       <LeaveTableDialog
         tableId={table.id}
         tableName={table.name}
-        memberships={table.viewer_memberships}
+        memberships={ownSeats}
         open={leaveOpen}
         onOpenChange={setLeaveOpen}
         onLeft={() => navigate('/tables')}

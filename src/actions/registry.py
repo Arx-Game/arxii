@@ -430,7 +430,6 @@ from actions.definitions.gm_stories import (
     PromoteEpisodeAction,
     RequestGMForCovenantAction,
     ResolveEpisodeAction,
-    StartStoryAction,
     WithdrawGroupStoryRequestAction,
 )
 from actions.definitions.gm_story import (
@@ -1472,7 +1471,6 @@ _ALL_ACTIONS: list[Action] = [
     EndorseAnimaRitualAction(),
     AttuneAnimaRitualAction(),
     CompleteStoryAction(),
-    StartStoryAction(),
     ResolveEpisodeAction(),
     PromoteEpisodeAction(),
     MarkBeatAction(),

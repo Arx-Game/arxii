@@ -15,7 +15,6 @@ from actions.definitions.gm_stories import (
     MarkBeatAction,
     PromoteEpisodeAction,
     ResolveEpisodeAction,
-    StartStoryAction,
 )
 from actions.definitions.gm_story import AdvanceClockAction
 from actions.definitions.story_commands import (
@@ -58,8 +57,7 @@ class CmdStory(ArxCommand):
 
     Bare ``story`` lists your active stories. A story, an episode, a beat, a protection, a
     clearance or an invite is typed by the number its listing prints. The Lead GM of a story,
-    or staff, starts it on an episode, resolves its episodes, promotes them, marks beats and
-    completes it.
+    or staff, completes it, resolves its episodes, promotes them and marks beats.
     ``story protect`` guards a character, an item, a faction, a place or a custom subject
     against harm, and ``story clearance`` is how another GM asks to touch it: a subject is
     typed ``kind=<kind> subject=<name>``, where an item is its number and a faction is
@@ -77,7 +75,6 @@ class CmdStory(ArxCommand):
         Form("<episode>", StoryBeatsAction, sub_verb="beats"),
         Form("<beat>=<subject>", StorySignoffAction, sub_verb="signoff"),
         Form("<story>", CompleteStoryAction, sub_verb="complete"),
-        Form("<episode>", StartStoryAction, sub_verb="start"),
         Form("<episode> [notes=<notes>]", ResolveEpisodeAction, sub_verb="resolve"),
         Form("<episode>=<maturity>", PromoteEpisodeAction, sub_verb="promote"),
         Form("<beat>=<outcome> [notes=<notes>]", MarkBeatAction, sub_verb="mark"),

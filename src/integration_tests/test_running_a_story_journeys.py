@@ -678,16 +678,11 @@ class AGMTakesOnAStory(JourneyCase):
         page = self.gm.get(f"/api/stories/{personal.pk}/").json()
         self.assertIsNone(page["progress"]["current_episode_id"])
         self.assertIsNone(self.member.get(f"/api/stories/{personal.pk}/").json()["progress"])
-        told = self.telnet(self.ravenna, f"story start {first.pk}")
-        self.assertIn("The story starts on 'The First Knock'.", told)
+        self.assertEqual(self.start(self.gm, first).status_code, 200)
         personal.refresh_from_db()
         self.assertEqual(personal.status, StoryStatus.ACTIVE)
         page = self.gm.get(f"/api/stories/{personal.pk}/").json()
         self.assertEqual(page["progress"]["current_episode_id"], first.pk)
-        self.assertIn(
-            "Only the story's Lead GM or staff may do that.",
-            self.telnet(self.hobb, f"story start {first.pk}"),
-        )
 
         metaplot = Story.objects.create(
             title="The Long Night", description="", owner=StoryOwner.GLOBAL

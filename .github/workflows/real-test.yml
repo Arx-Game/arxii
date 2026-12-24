@@ -256,19 +256,6 @@ jobs:
           open('/tmp/family-seats-seed.json', 'w').write(json.dumps(dataclasses.asdict(seats_seed)))
           print(seats_seed)
           "
-      - name: Seed the new GM spec's accounts and covenant
-        # #5764: the new GM spec signs in as its own account, e2e_new_gm, because it needs a
-        # GM who has no table yet. The covenant's player and a stranger have accounts of
-        # their own. What it reads goes to the JSON file (NEW_GM_SEED in
-        # frontend/e2e/new-gm.spec.ts).
-        run: |
-          uv run arx manage shell -c "
-          import dataclasses, json
-          from integration_tests.live_seeds import seed_new_gm_spec
-          new_gm_seed = seed_new_gm_spec(username='e2e_new_gm')
-          open('/tmp/new-gm-seed.json', 'w').write(json.dumps(dataclasses.asdict(new_gm_seed)))
-          print(new_gm_seed)
-          "
       - name: Seed the life-points spec's draft
         # #5141: the life-points spec signs in as its own account, e2e_life_points_account,
         # for the same reason the seats spec does: it needs that account's creation draft

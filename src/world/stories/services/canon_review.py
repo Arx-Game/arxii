@@ -26,9 +26,9 @@ if TYPE_CHECKING:
 
 
 def _notify_story_owners(story: Story, *, body: str) -> None:
-    """Fan out a SYSTEM NarrativeMessage to each GM running the story.
+    """Fan out a SYSTEM NarrativeMessage to each owning GM's notification sheet.
 
-    Mirrors ``custody_clearance._notify_gm``: resolves each account's
+    Mirrors ``custody_clearance._notify_gm``: resolves each owner account's
     GM notification-target CharacterSheet via ``get_notification_target_for_gm``
     and skips gracefully when none is resolvable.
     """
@@ -36,9 +36,9 @@ def _notify_story_owners(story: Story, *, body: str) -> None:
     from world.gm.services import get_notification_target_for_gm  # noqa: PLC0415
     from world.narrative.constants import NarrativeCategory  # noqa: PLC0415
     from world.narrative.services import send_narrative_message  # noqa: PLC0415
-    from world.stories.permissions import accounts_running  # noqa: PLC0415
 
-    gm_profiles = GMProfile.objects.filter(account__in=accounts_running(story))
+    owner_ids = list(story.owners.values_list("pk", flat=True))
+    gm_profiles = GMProfile.objects.filter(account_id__in=owner_ids)
     sheets = [
         sheet
         for sheet in (get_notification_target_for_gm(gm) for gm in gm_profiles)

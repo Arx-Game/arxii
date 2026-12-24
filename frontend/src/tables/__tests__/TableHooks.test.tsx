@@ -30,7 +30,6 @@ const table: GMTable = {
   member_count: 1,
   story_count: 0,
   viewer_role: 'gm',
-  viewer_memberships: [],
 };
 
 const calista: GMTableMembership = {

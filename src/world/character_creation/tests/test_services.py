@@ -1916,16 +1916,13 @@ class FinalizeGMCharacterTests(TestCase):
         assert entry.created_for_table == self.table
 
     def test_creates_story_linked_to_target_table(self) -> None:
-        """The GM runs the story through the table and is not copied into its owners (#5764)."""
         from world.character_creation.services import finalize_gm_character
-        from world.stories.permissions import user_owns_or_leads_story
 
         draft = self._make_gm_draft()
         _, story = finalize_gm_character(draft)
         assert story.primary_table == self.table
         assert story.title == "The Grand Design"
-        assert user_owns_or_leads_story(self.gm.account, story)
-        assert not story.owners.exists()
+        assert self.gm.account in story.owners.all()
 
     def test_creates_active_story_participation(self) -> None:
         from world.character_creation.services import finalize_gm_character

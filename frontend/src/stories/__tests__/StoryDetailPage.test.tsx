@@ -285,6 +285,35 @@ describe('StoryDetailPage', () => {
     expect(screen.getByText('Personal')).toBeInTheDocument();
   });
 
+  it('names a Secret beat to its GM by what it is about (#5764)', () => {
+    setupMocks();
+    vi.mocked(queries.useBeatList).mockReturnValue({
+      data: {
+        count: 1,
+        next: null,
+        previous: null,
+        results: [
+          {
+            ...mockBeat,
+            visibility: 'secret',
+            player_hint: '',
+            internal_description: 'The ferryman works for the regent.',
+          },
+        ],
+      },
+      isLoading: false,
+    } as unknown as ReturnType<typeof queries.useBeatList>);
+    renderWithProviders(
+      <Routes>
+        <Route path="/stories/:id" element={<StoryDetailPage />} />
+      </Routes>,
+      { initialEntries: ['/stories/1'] }
+    );
+
+    expect(screen.getAllByText('The ferryman works for the regent.').length).toBeGreaterThan(0);
+    expect(screen.queryByText('(Hidden Beat)')).not.toBeInTheDocument();
+  });
+
   it('keeps the page when the log, the beats and the dashboard fail to load (#5764)', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     setupMocks();

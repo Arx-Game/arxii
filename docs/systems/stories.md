@@ -1146,7 +1146,7 @@ viewset the rows of the stories the caller may see, through its `story_path`:
 
 - Chapters, episodes, episode scenes, beats and transitions follow the story
   (`permissions.stories_readable_by`): a public story, one the acting character takes part in,
-  their own, a group's whose table seats them, and one the caller runs.
+  their own, a group's whose table seats them (also when it has ended), and one the caller runs.
 - Stakes, resolutions, reward lines, contract activations, protected subjects, progression
   requirements and required outcomes are for the people running the story
   (`permissions.stories_run_by`: its owners and its Lead GM).
@@ -1154,10 +1154,10 @@ viewset the rows of the stories the caller may see, through its `story_path`:
 **Who runs a story (#5764).** Its owners and the GM of its `primary_table`, now.
 `user_owns_or_leads_story(user, story)` is the check, `stories_run_by(user)` the query and
 `accounts_running(story)` the list of accounts; every permission and serializer asks one of
-these. The GM of a table is never copied into `owners`: when the table or its GM changes, the
+these. A GM who takes on a story is not copied into `owners`: when the table or its GM changes, the
 new GM runs the story and the former one does not. `drop_former_gm` also takes the former GM
-off `owners` and `active_gms`. A GM's character finalized from character creation names no
-owner for the same reason. The story's own row stays staff-only to change or delete.
+off `owners` and `active_gms`: a GM who made the story's character for the table is among them.
+The story's own row stays staff-only to change or delete.
 
 **Secret beats (#5764).** `beats_seen_by(user, beats)` leaves a SECRET beat out for everybody
 except staff, whoever runs its story, and an Assistant GM with an APPROVED claim on that beat.
@@ -1167,15 +1167,16 @@ exist. The approval gives an Assistant GM that one beat to read and mark whateve
 privacy is, and nothing else of the story (`beats_approved_for`). The GM of a scene linked to
 the beat's episode also knows it there (`scene decisive`). A completed SECRET beat still appears
 in the story log. One player does learn of such a beat early: the one whose treasured subject
-is at stake on it (#1853). `story beats` lists it for them as `(Hidden Beat)` with their subject,
+is at stake on it (#1853), until the beat has an outcome. `story beats` lists it for them as `(Hidden Beat)` with their subject,
 `my-pending-signoffs` answers for it, and `story signoff` and `/api/treasured-signoffs/` take
 their sign-off (`SignoffBeatField`). None of them says anything else about the beat.
 
 **What writing does not do.** `Beat.outcome` and `Episode.maturity` are read-only on the row:
 `mark` and the grading services write the one, `promote` the other. A stake, a branch or a reward
 of a locked or completed contract is not deleted (`refuse_closed_contract`), and a chapter, an
-episode or a beat is not deleted once a beat in it was completed, an episode in it was resolved
-or a contract in it is open (`refuse_if_played`).
+episode or a beat is not deleted once a beat in it was completed or got points from a player, an
+episode in it was resolved or is the one a run stands on, or a contract in it is open
+(`refuse_if_played`).
 
 **When a session request opens.** `maybe_create_session_request` runs when the story starts or
 moves to an episode, when a beat completes, and when a beat or a transition of the running
@@ -1285,7 +1286,7 @@ override it with the resolving table. Read-only; no behavior change.
 
 The `story` namespace exposes the same lifecycle seams as the web story/episode/beat
 endpoints. All subcommands are gated to the story's Lead GM or staff; `mark` may also
-be performed by an approved Assistant GM for that beat. `complete`, `start`, `resolve`, `promote`,
+be performed by an approved Assistant GM for that beat. `complete`, `resolve`, `promote`,
 `mark` and `clock` read their lines through forms (#5350), each reaching its own action; the
 other sub-verbs (signoff, protect, clearance, crossover, scope, review-status, surrender) call
 story services and keep their handlers until each has an action.
@@ -1294,7 +1295,6 @@ story services and keep their handlers until each has an action.
 |---|---|---|
 | `story complete <story>` (a number or a title) | `complete_story` | Explicitly conclude a story. |
 | `story resolve <episode> [notes=<notes>]` | `resolve_episode` | Advance the story's active progress through a transition. |
-| `story start <episode>` | `start_story` | Start the story on an episode (#5764). |
 | `story promote <episode>=<pitch\|outline\|plot>` | `promote_episode` | Change the episode's authoring maturity. |
 | `story mark <beat_id>=<outcome> [danger=<level>] [notes=<notes>]` | `mark_beat` | Record a GM-marked outcome on a beat. `danger=` declares danger afterwards (#4599), checked with `gm.services.danger_problem`, the same check as the web. |
 | `story surrender <story-id>` | — (service-direct) | GM surrenders oversight; story enters "seeking GM" (#2004). |

@@ -31,7 +31,7 @@ import type { GMTable } from '../types';
 interface LeaveTableDialogProps {
   tableId: number;
   tableName: string;
-  memberships: GMTable['viewer_memberships'];
+  memberships: NonNullable<GMTable['viewer_memberships']>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onLeft: () => void;

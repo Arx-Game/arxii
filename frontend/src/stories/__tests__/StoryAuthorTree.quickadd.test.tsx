@@ -98,7 +98,6 @@ const story: Story = {
   updated_at: '2026-01-01T00:00:00Z',
   completed_at: null,
   primary_table: null,
-  progress: null,
 };
 
 const chapter: ChapterList = {

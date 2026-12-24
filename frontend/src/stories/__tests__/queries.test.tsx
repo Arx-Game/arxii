@@ -210,6 +210,36 @@ describe('useSessionRequest (#5764)', () => {
   });
 });
 
+/** The GM's story pages hold where the story stands, so what moves it reloads them (#5764). */
+describe('story pages after the story moves', () => {
+  function wrapperOverAStoryPage() {
+    const client = new QueryClient();
+    client.setQueryData(storiesKeys.story(5), { id: 5 });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const reloads = () =>
+      waitFor(() => expect(client.getQueryState(storiesKeys.story(5))?.isInvalidated).toBe(true));
+    return { wrapper, reloads };
+  }
+
+  it('reloads after an episode is resolved', async () => {
+    vi.mocked(api.resolveEpisode).mockResolvedValue({} as never);
+    const { wrapper, reloads } = wrapperOverAStoryPage();
+    const { result } = renderHook(() => useResolveEpisode(), { wrapper });
+    result.current.mutate({ episodeId: 1, storyId: 5 });
+    await reloads();
+  });
+
+  it('reloads after a beat is marked', async () => {
+    vi.mocked(api.markBeat).mockResolvedValue({} as never);
+    const { wrapper, reloads } = wrapperOverAStoryPage();
+    const { result } = renderHook(() => useMarkBeat(), { wrapper });
+    result.current.mutate({ beatId: 1, storyId: 5, outcome: 'success' });
+    await reloads();
+  });
+});
+
 describe('Stories Query Hooks', () => {
   beforeEach(() => {
     vi.clearAllMocks();
