@@ -12,12 +12,16 @@ from django.test import override_settings, tag
 from evennia_extensions.factories import RoomProfileFactory
 from integration_tests.harness import JourneyCase
 from world.action_points.models import ActionPointPool
+from world.areas.constants import AreaLevel
+from world.areas.factories import AreaFactory
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import force_every_check_outcome
 from world.clues.constants import ClueResolution, ClueTargetKind
 from world.clues.factories import CharacterClueFactory, ClueFactory
+from world.clues.models import RoomClue
 from world.clues.research import resolve_research
 from world.game_clock.tasks import weekly_rollover_task
+from world.justice.models import AccusationNullification
 from world.missions.factories import MissionNodeFactory, MissionTemplateFactory
 from world.missions.models import MissionInstance
 from world.projects.constants import ProjectKind, ProjectStatus
@@ -25,6 +29,9 @@ from world.projects.models import ContributionMethod, Project
 from world.projects.services import register_kind_handler, scan_active_projects
 from world.room_features.factories import RoomFeatureInstanceFactory
 from world.room_features.seeds import ensure_lab_kind
+from world.secrets.constants import SecretProvenance
+from world.secrets.factories import SecretFactory
+from world.secrets.models import SecretGossip
 from world.seeds.investigation_checks import seed_investigation_check_content
 from world.traits.factories import CheckOutcomeFactory, ensure_level_ladder
 
@@ -120,3 +127,31 @@ class FollowingALead(JourneyCase):
         scan_active_projects()
         project.refresh_from_db()
         self.assertEqual(project.status, ProjectStatus.COMPLETED)
+
+    @tag("regression")
+    def test_the_trail_to_a_framer_lies_in_three_hubs(self) -> None:
+        """Regression for #5710. A rumor heard in two towns left a trail in six hubs."""
+        framer = self.make_player("Marrow", room=self.make_room("The Alley"))
+        frame = SecretFactory(
+            provenance=SecretProvenance.ACCUSATION,
+            author_persona=framer.sheet_data.primary_persona,
+        )
+        for _ in range(2):
+            town = AreaFactory(level=AreaLevel.COUNTY)
+            for _ in range(3):
+                RoomProfileFactory(area=town, is_social_hub=True)
+            SecretGossip.objects.create(secret=frame, area=town, heat=7)
+        self.hold(
+            "Whispers",
+            target_kind=ClueTargetKind.SECRET,
+            target_codex_entry=None,
+            target_secret=frame,
+        )
+
+        project = self.open("Whispers")
+        self.study(project)
+        self.study(project)
+        scan_active_projects()
+
+        trail = AccusationNullification.objects.get(secret=frame).authorship_secret
+        self.assertEqual(RoomClue.objects.filter(clue__target_secret=trail).count(), 3)
