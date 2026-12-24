@@ -465,7 +465,7 @@ function JournalRowHeader({
 }: {
   entry: JournalEntrySummary;
   open: boolean;
-  band: string | null;
+  band: ReactNode;
   body: string | null;
   onToggle: () => void;
   onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => void;
