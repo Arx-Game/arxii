@@ -662,8 +662,9 @@ def _story_text_for(presented: PresentedOption, deed: MissionDeedRecord, templat
 
     A fired random-set candidate's outcome_text wins (#941 — the engine
     recorded which candidate fired on the deed); else the route's text,
-    re-derived the same way the engine matched it (option + rolled tier).
-    BRANCH deeds with neither fall through to the PLACEHOLDER template.
+    re-derived the same way the engine matched it (option + rolled tier, or the
+    null-tier route when nothing rolled).
+    Deeds with neither fall through to the PLACEHOLDER template.
 
     A pending ENCOUNTER deed (``outcome`` still null - the fight hasn't
     resolved yet, #3565) returns the option's own framing text instead: the
@@ -680,14 +681,17 @@ def _story_text_for(presented: PresentedOption, deed: MissionDeedRecord, templat
         return candidate.outcome_text
 
     outcome_name = deed.outcome.name if deed.outcome_id else None
-    if outcome_name is not None:
-        # The route the deed took: its tier's own, or for a tier above Critical Success
-        # with none, the nearest lower success tier's (#5381), as the resolution read it.
-        route = nearest_tier_row(
-            MissionOptionRoute.objects.filter(option=presented.option), deed.outcome
-        )
-        if route is not None and route.outcome_text:
-            return route.outcome_text
+    routes = MissionOptionRoute.objects.filter(option=presented.option)
+    # The route the deed took, as the resolution read it: with no roll, the option's
+    # null-tier route; else its tier's own, or for a tier above Critical Success with
+    # none, the nearest lower success tier's (#5381).
+    route = (
+        routes.filter(outcome_tier__isnull=True).first()
+        if outcome_name is None
+        else nearest_tier_row(routes, deed.outcome)
+    )
+    if route is not None and route.outcome_text:
+        return route.outcome_text
     outcome_clause = f" The outcome: {outcome_name}." if outcome_name else ""
     return _PLACEHOLDER_STORY_TEXT.format(
         template=template_name,

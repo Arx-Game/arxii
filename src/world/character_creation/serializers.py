@@ -3442,6 +3442,13 @@ class DraftApplicationDetailSerializer(DraftApplicationSerializer):
                 "gender": None,
                 "age": None,
                 "stage_completion": {},
+                "path": None,
+                "tradition": None,
+                "gift": None,
+                "techniques": [],
+                "stats": {},
+                "skills": [],
+                "cards": [],
             }
         return {
             "id": draft.id,
@@ -3459,6 +3466,37 @@ class DraftApplicationDetailSerializer(DraftApplicationSerializer):
             "gender": draft.selected_gender.display_name if draft.selected_gender else None,
             "age": draft.age,
             "stage_completion": draft.get_stage_completion(),
+            **self._sheet_summary(draft),
+        }
+
+    def _sheet_summary(self, draft: CharacterDraft) -> dict:
+        """Path, magic, stats, skills and cards, read off the character the draft builds.
+
+        The same payload as the player's Review stage (``build_waiting_sheet``), so the
+        reviewer judges what the player checked (#5746).
+        """
+        from world.character_creation.sheet_preview import build_waiting_sheet  # noqa: PLC0415
+
+        sheet = build_waiting_sheet(draft)
+        magic = sheet["magic"]
+        gift = magic["gifts"][0] if magic and magic["gifts"] else None
+        skills = []
+        for entry in sheet["skills"]:
+            name = entry["skill"]["name"]
+            if entry["value"] > 0:
+                skills.append({"name": name, "value": entry["value"]})
+            skills.extend(
+                {"name": f"{name}: {spec['name']}", "value": spec["value"]}
+                for spec in entry["specializations"]
+            )
+        return {
+            "path": draft.selected_path.name if draft.selected_path else None,
+            "tradition": draft.selected_tradition.name if draft.selected_tradition else None,
+            "gift": gift["name"] if gift else None,
+            "techniques": [t["name"] for t in gift["techniques"]] if gift else [],
+            "stats": sheet["stats"],
+            "skills": skills,
+            "cards": [{"name": c["name"], "rank": c["rank"]} for c in sheet["distinctions"]],
         }
 
 

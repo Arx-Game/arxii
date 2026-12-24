@@ -71,6 +71,7 @@ import type {
   GroupBeatResult,
   JournalEntry,
   PendingMissionInvite,
+  ResolvedBeat,
   MissionCategory,
   MissionGiver,
   MissionGiverRequest,
@@ -119,6 +120,9 @@ export const missionKeys = {
   pendingInvites: () => [...missionKeys.all, 'pending-invites'] as const,
   pendingInvitesFor: (entryId: number | null) =>
     [...missionKeys.pendingInvites(), { entryId }] as const,
+  // Client-only: endings the player has not dismissed yet (#5746).
+  ended: () => [...missionKeys.all, 'ended'] as const,
+  endedFor: (entryId: number | null) => [...missionKeys.ended(), { entryId }] as const,
   opportunities: () => [...missionKeys.all, 'opportunities'] as const,
   opportunitiesFor: (entryId: number | null) =>
     [...missionKeys.opportunities(), { entryId }] as const,
@@ -138,6 +142,74 @@ export const missionKeys = {
 };
 
 const FIVE_MINUTES = 5 * 60 * 1000;
+
+/** The result of a mission's last step, held until the player dismisses it. */
+export interface EndedMission {
+  instanceId: number;
+  templateName: string;
+  result: ResolvedBeat;
+}
+
+const NO_ENDINGS: EndedMission[] = [];
+
+/**
+ * Keep a terminal result (#5746). The mission leaves the active list as soon as the journal
+ * is read again, which unmounts the card that was showing how it ended.
+ */
+function keepEnding(
+  queryClient: QueryClient,
+  entryId: number | null,
+  result: ResolvedBeat | null | undefined
+): void {
+  if (!result?.is_terminal) return;
+  const instanceId = result.instance_id;
+  const entry = queryClient
+    .getQueriesData<PaginatedResponse<JournalEntry>>({ queryKey: missionKeys.journal() })
+    .flatMap(([, page]) => page?.results ?? [])
+    .find((row) => row.instance_id === instanceId);
+  queryClient.setQueryDefaults(missionKeys.ended(), { gcTime: Infinity });
+  queryClient.setQueryData<EndedMission[]>(missionKeys.endedFor(entryId), (kept = NO_ENDINGS) => [
+    ...kept.filter((ending) => ending.instanceId !== instanceId),
+    { instanceId, templateName: entry?.template_name ?? '', result },
+  ]);
+}
+
+/** The endings this tab's character has not dismissed, and the way to dismiss one. */
+export function useEndedMissions() {
+  const queryClient = useQueryClient();
+  const { entryId } = useBrowsingIdentity();
+  const { data = NO_ENDINGS } = useQuery<EndedMission[]>({
+    queryKey: missionKeys.endedFor(entryId),
+    queryFn: () => NO_ENDINGS,
+    enabled: false,
+    staleTime: Infinity,
+    gcTime: Infinity,
+  });
+  const dismiss = (instanceId: number) =>
+    queryClient.setQueryData<EndedMission[]>(missionKeys.endedFor(entryId), (kept = NO_ENDINGS) =>
+      kept.filter((ending) => ending.instanceId !== instanceId)
+    );
+  return { ended: data, dismiss };
+}
+
+/**
+ * A mission moved on without this tab asking: an act done on another screen, a fight, a party
+ * decision (the server tags that text frame `missions_changed`). A first fetch still in flight
+ * is cancelled first, because invalidating alone would join it and keep its older answer.
+ */
+export function refreshMissionRuns(queryClient: QueryClient): void {
+  for (const queryKey of [
+    missionKeys.journal(),
+    [...missionKeys.all, 'beat'],
+    [...missionKeys.all, 'group-beat'],
+    missionKeys.opportunities(),
+  ]) {
+    queryClient
+      .cancelQueries({ queryKey })
+      .then(() => queryClient.invalidateQueries({ queryKey }))
+      .catch(() => {});
+  }
+}
 
 export function useMissionTemplates(
   filters: MissionTemplateFilters & { page?: number; page_size?: number } = {}
@@ -475,6 +547,8 @@ export function useJournal(): UseQueryResult<PaginatedResponse<JournalEntry>> {
   return useQuery({
     queryKey: missionKeys.journalFor(entryId),
     queryFn: () => listJournal(),
+    // Acts anywhere in the game move missions on, so opening the journal or tray reads again.
+    refetchOnMount: 'always',
   });
 }
 
@@ -519,6 +593,7 @@ export function useBeat(
 
 export function useResolveBeat() {
   const qc = useQueryClient();
+  const { entryId } = useBrowsingIdentity();
   return useMutation({
     mutationFn: ({
       instanceId,
@@ -546,7 +621,8 @@ export function useResolveBeat() {
         tag_quirk_id,
         spend_reverie,
       }),
-    onSuccess: () => {
+    onSuccess: (resolved) => {
+      keepEnding(qc, entryId, resolved);
       // Position, deeds, status, and liveness all changed; an invocation spent a use.
       // A roll may have spent a reverie or earned one (#5381).
       refreshReveries(qc);
@@ -610,9 +686,14 @@ export function useGroupBeat(
   roomKey: string
 ): UseQueryResult<GroupBeatResult> {
   const { entryId } = useBrowsingIdentity();
+  const qc = useQueryClient();
   return useQuery({
     queryKey: missionKeys.groupBeat(instanceId ?? 0, roomKey, entryId),
-    queryFn: () => getGroupBeat(instanceId as number),
+    queryFn: async () => {
+      const view = await getGroupBeat(instanceId as number);
+      keepEnding(qc, entryId, view.resolved);
+      return view;
+    },
     enabled: instanceId !== undefined,
     // Liveness (2026-07 audit): group ballots are inherently multiplayer —
     // without a poll, participant B never saw A's vote land, and the
@@ -624,6 +705,7 @@ export function useGroupBeat(
 
 export function useSubmitGroupPick() {
   const qc = useQueryClient();
+  const { entryId } = useBrowsingIdentity();
   return useMutation({
     mutationFn: ({
       instanceId,
@@ -638,7 +720,8 @@ export function useSubmitGroupPick() {
       invoke_being_id?: number | null;
       invoke_line?: string;
     }) => submitGroupPick(instanceId, { option_id, approach_id, invoke_being_id, invoke_line }),
-    onSuccess: () => {
+    onSuccess: (view) => {
+      keepEnding(qc, entryId, view.resolved);
       qc.invalidateQueries({ queryKey: [...missionKeys.all, 'group-beat'] }).catch(() => {});
       qc.invalidateQueries({ queryKey: missionKeys.journal() }).catch(() => {});
     },
@@ -647,10 +730,12 @@ export function useSubmitGroupPick() {
 
 export function useCastGroupVote() {
   const qc = useQueryClient();
+  const { entryId } = useBrowsingIdentity();
   return useMutation({
     mutationFn: ({ instanceId, option_id }: { instanceId: number; option_id: number }) =>
       castGroupVote(instanceId, { option_id }),
-    onSuccess: () => {
+    onSuccess: (view) => {
+      keepEnding(qc, entryId, view.resolved);
       qc.invalidateQueries({ queryKey: [...missionKeys.all, 'group-beat'] }).catch(() => {});
       qc.invalidateQueries({ queryKey: missionKeys.journal() }).catch(() => {});
     },

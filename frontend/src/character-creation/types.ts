@@ -1477,6 +1477,13 @@ export interface DraftSummary {
   gender: string | null;
   age: number | null;
   stage_completion: Record<number, boolean>;
+  path: string | null;
+  tradition: string | null;
+  gift: string | null;
+  techniques: string[];
+  stats: Record<string, number>;
+  skills: { name: string; value: number }[];
+  cards: { name: string; rank: number }[];
 }
 
 // Origin story guided flow (#2478); extended into the Upbringing model (#3617)
