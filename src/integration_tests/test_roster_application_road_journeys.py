@@ -390,6 +390,36 @@ class TheRoadToARosterCharacter(JourneyCase):
         self.assertIn("Claimed invite from", waiting.application_text)
 
     @tag("regression")
+    def test_a_gms_invite_joins_the_application_sent_after_a_refusal(self) -> None:
+        """Regression for #5751. An older refusal closed the invite while a new one waited."""
+        ysmay = self._on_offer("Ysmay")
+        gm = self._gm_of(ysmay)
+        denied = self._applied(self.corin, ysmay)
+        self.api(self.staff).post(
+            f"/api/roster/applications/{denied.pk}/review/", {"action": "deny"}, format="json"
+        )
+        first, second = (
+            GMRosterInviteFactory(roster_entry=ysmay, created_by=gm) for _ in range(2)
+        )
+
+        # With nothing waiting, the answer stands.
+        refused = self._claim(self.corin, first)
+        self.assertEqual(refused.status_code, status.HTTP_400_BAD_REQUEST, refused.content)
+        self.assertIn("already have a finalized application", refused.content.decode())
+
+        self.assertEqual(self._apply(self.corin, ysmay).status_code, status.HTTP_204_NO_CONTENT)
+        claimed = self._claim(self.corin, second)
+
+        self.assertIn(claimed.status_code, (200, 201), claimed.content)
+        waiting = RosterApplication.objects.get(
+            player_data__account=self.corin, status=ApplicationStatus.PENDING
+        )
+        self.assertIn(APPLICATION_TEXT, waiting.application_text)
+        self.assertIn("Claimed invite from", waiting.application_text)
+        denied.refresh_from_db()
+        self.assertEqual(denied.status, ApplicationStatus.DENIED)
+
+    @tag("regression")
     def test_the_gms_list_names_the_character_applied_for(self) -> None:
         """Regression for #5751. The GM's list of applications showed no character name."""
         ysmay = self._on_offer("Ysmay")

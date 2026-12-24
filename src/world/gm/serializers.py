@@ -605,18 +605,22 @@ class GMInviteClaimSerializer(serializers.Serializer):
                 raise serializers.ValidationError(msg)
 
         # Reject if staff or a GM already answered an application for this
-        # (player_data, character). The service will reuse a PENDING one, and a
-        # player who withdrew may apply again (#5751).
+        # (player_data, character), unless a newer one waits: the service reuses
+        # the PENDING one. A player who withdrew may apply again (#5751).
         try:
             player_data = PlayerData.objects.get(account=account)
         except PlayerData.DoesNotExist:
             player_data = None
         if player_data is not None:
-            finalized = RosterApplication.objects.filter(
-                player_data=player_data,
-                character=invite.roster_entry.character_sheet,
-            ).exclude(status__in=[ApplicationStatus.PENDING, ApplicationStatus.WITHDRAWN])
-            if finalized.exists():
+            statuses = set(
+                RosterApplication.objects.filter(
+                    player_data=player_data,
+                    character=invite.roster_entry.character_sheet,
+                ).values_list("status", flat=True)
+            )
+            if ApplicationStatus.PENDING not in statuses and statuses - {
+                ApplicationStatus.WITHDRAWN
+            }:
                 msg = (
                     "You already have a finalized application for this character. "
                     "Contact staff if you want to re-apply."
