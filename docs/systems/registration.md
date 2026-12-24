@@ -433,6 +433,7 @@ Researched 2026-09-03 against allauth 65.14.1 and the prod infra in
 - `integration_tests/fuzz/test_account_gate_properties.py` — an invite's status for any
   mix of dates, any request body while registration is closed, and `get_client_ip`
   (#3591), which prefers `X-Real-IP` and ignores a forged `X-Forwarded-For`.
+- `world/registration/tests/test_adapter.py` — a signup makes the game's own account class.
 - `world/registration/tests/test_api.py` and `test_email_service.py` — who may list,
   issue and resend invites, and the staff verification link.
 
