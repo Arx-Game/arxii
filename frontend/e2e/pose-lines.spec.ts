@@ -2,6 +2,7 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
 import {
   CHARACTER,
   mockRestRoutes,
+  NYX,
   pushForeignPose,
   reachReadySession,
 } from './support/gameHarness';
@@ -316,6 +317,39 @@ test.describe('a pose is a prose line (#4128)', () => {
     await composer.press('Enter');
     await expect.poll(() => posed.length).toBe(1);
     expect(posed[0].target_names).toEqual(['Nyx']);
+  });
+
+  // Regression for #4793. The second name was added with a space, and a list of targets
+  // needs commas, so the pose reached only the first.
+  test('a second person added from the menu is addressed too (#4793)', async ({ page }) => {
+    const bob = { ...NYX, persona_id: 98, name: 'Bob' };
+    const [connection] = await reachReadySession(page, { people: [NYX, bob] });
+    const posed: Array<Record<string, unknown>> = [];
+    await page.route('**/api/interactions/submit-pose/', async (route) => {
+      posed.push(route.request().postDataJSON() as Record<string, unknown>);
+      await route.fulfill({ status: 201, json: { id: 501 } });
+    });
+    pushForeignPose(connection, { id: 911, content: 'leans back.', line: 'Nyx leans back.' });
+    pushForeignPose(connection, {
+      id: 912,
+      content: 'yawns.',
+      line: 'Bob yawns.',
+      persona: { id: bob.persona_id, name: bob.name },
+    });
+    const composer = page.getByRole('textbox');
+    for (const name of ['Nyx', 'Bob']) {
+      const line = page.getByTestId('pose-unit').filter({ hasText: name });
+      await line.getByTestId('pose-actor').getByRole('button', { name }).click();
+      await page.getByRole('menuitem', { name: `Add @${name}`, exact: true }).click();
+      await expect(page.getByRole('menu')).toHaveCount(0);
+    }
+    await expect(composer).toHaveValue('@Nyx, @Bob');
+
+    await composer.press('End');
+    await composer.pressSequentially(' waves.');
+    await composer.press('Enter');
+    await expect.poll(() => posed.length).toBe(1);
+    expect(posed[0].target_names).toEqual(['Nyx', 'Bob']);
   });
 
   test("the name on an action's own row adds the target too (#4793)", async ({ page }) => {

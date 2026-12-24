@@ -36,6 +36,8 @@ const TARGET_LIST = new RegExp(
 /** A leading `@word` with no list after it (`@who`, `@desc/edit here`, `@Nyx`). */
 const LEADING_AT_WORD = new RegExp(`^@(${NAME_CHARS})`, 'u');
 const NAME_WORD = new RegExp(NAME_CHARS, 'gu');
+/** A draft that holds nothing but an `@name` list so far (`@Nyx`, `@Nyx, @Bob`). */
+const ONLY_TARGETS = new RegExp(`^@${NAME_CHARS}(?:\\s*,\\s*@${NAME_CHARS})*$`, 'u');
 const PLUS_COMMAND = /^\+\p{L}/u;
 const DRAFT_KEPT = 'Your draft is kept.';
 
@@ -95,6 +97,13 @@ function personWords(people: readonly string[]): Set<string> {
     for (const word of name.match(NAME_WORD) ?? []) words.add(word);
   }
   return words;
+}
+
+/** `draft` with `@name` at its end: the next name of a target list, or a word after the text. */
+export function withTargetAdded(draft: string, name: string): string {
+  const text = draft.trim();
+  if (!text) return `@${name}`;
+  return ONLY_TARGETS.test(text) ? `${text}, @${name}` : `${draft} @${name}`;
 }
 
 /** Each name once, compared without case, keeping the first spelling. */

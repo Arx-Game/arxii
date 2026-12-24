@@ -10,7 +10,7 @@ import { useActionResult } from '@/hooks/actionResultBus';
 import type { ActionResultPayload, RoomStateObject } from '@/hooks/types';
 import { useDraftStore, readStoredDraft } from '@/game/useDraftStore';
 import type { Draft, DraftKey, DraftMode, DraftScopeSettling } from '@/game/useDraftStore';
-import { readComposerLine, uniqueNames } from '@/game/composerLine';
+import { readComposerLine, uniqueNames, withTargetAdded } from '@/game/composerLine';
 import type { ComposerLine } from '@/game/composerLine';
 import { roomRowKwarg } from '@/lib/dbref';
 import { RichTextInput } from '@/components/RichTextInput';
@@ -1580,10 +1580,7 @@ export function CommandInput({
     // The updater form (#3784) reads the CURRENT content inside the store's
     // own setState, so this effect never has to depend on `draft.content` —
     // which would re-run it on every keystroke.
-    setContent((previous) => {
-      const prefix = previous.trim() ? previous + ' ' : '';
-      return `${prefix}@${targetToAppend}`;
-    });
+    setContent((previous) => withTargetAdded(previous, targetToAppend));
     onTargetConsumed?.();
   }, [targetToAppend, onTargetConsumed, setContent]);
 
