@@ -1047,6 +1047,7 @@ def resolve_audere_majora_offer(
     if not accept:
         advisory = corruption_advisory_for_character(character)
         release_and_delete_withheld_offer(offer_id)
+        _let_the_round_go_on(sheet)
         return AudereMajoraCrossingResult(accepted=False, advisory_text=advisory)
 
     # Staleness check OUTSIDE transaction
@@ -1078,7 +1079,22 @@ def resolve_audere_majora_offer(
         )
         locked.delete()
 
+    _let_the_round_go_on(sheet)
     return result
+
+
+def _let_the_round_go_on(sheet: CharacterSheet) -> None:
+    """Resolve her fight's round if her decision was the last thing it waited for (#5753).
+
+    A round on Ready pace waits while a crossing is undecided, and the decision is not a
+    dispatched action, so nothing else would ask.
+    """
+    from world.combat.round_context import resolve_combat_round_context  # noqa: PLC0415
+    from world.combat.services import maybe_resolve_on_ready  # noqa: PLC0415
+
+    fighting = resolve_combat_round_context(sheet)
+    if fighting is not None:
+        maybe_resolve_on_ready(fighting.participant.encounter)
 
 
 def end_audere_majora(character: ObjectDB) -> None:

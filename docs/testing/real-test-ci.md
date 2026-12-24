@@ -39,6 +39,10 @@ queue.
    beats offered to that draft's beginning alone, a childhood one with a card that costs
    CG points and a card the world pays for, and a youth one with one card (#5160, so the
    life has two stages); its identifiers go to `/tmp/life-points-seed.json`.
+   The duel spec (#5753) uses two accounts of its own, `e2e_duel_challenger` and
+   `e2e_duel_challenged`, signed in at once in two browser sessions, and
+   `seed_duel_spec`: a character for each in a yard with no scene, both trained unarmed
+   and with few health points; its identifiers go to `/tmp/duel-seed.json`.
    The striking features spec (#5283) uses its own `e2e_striking_account` and
    `seed_striking_features_spec`: that account's creation draft on the Appearance stage
    with no feature chosen, the three modifier targets for the qualities and nothing else

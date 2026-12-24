@@ -793,11 +793,9 @@ class ReadyAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from world.combat.services import (  # noqa: PLC0415
-            maybe_resolve_on_ready,
-            toggle_action_ready,
-        )
+        from world.combat.services import toggle_action_ready  # noqa: PLC0415
         from world.combat.services.declarations.round_action import (  # noqa: PLC0415
+            has_joined_a_clash,
             object_action_participant_ids,
         )
         from world.scenes.constants import RoundStatus  # noqa: PLC0415
@@ -806,11 +804,13 @@ class ReadyAction(Action):
         if participant is None:
             return ActionResult(success=False, message=NOT_IN_ACTIVE_ROUND_MESSAGE)
         action = _current_round_action(participant)
+        round_number = participant.encounter.round_number
+        if action is None and has_joined_a_clash(participant, round_number):
+            # A clash has no ready flag; an empty round row holds it (#5753).
+            action = participant.round_actions.create(round_number=round_number)
         # A declared object action (a set-off) is the round's action and counts as ready
         # (#4154); a rider row beside it (a Rally) is marked ready with it.
-        declared_object_action = bool(
-            object_action_participant_ids([participant.pk], participant.encounter.round_number)
-        )
+        declared_object_action = bool(object_action_participant_ids([participant.pk], round_number))
         if action is None and not declared_object_action:
             return ActionResult(success=False, message=NO_ACTION_DECLARED_MESSAGE)
         if declared_object_action:
@@ -820,10 +820,7 @@ class ReadyAction(Action):
             toggle_action_ready(action)
             if not action.is_ready:
                 return ActionResult(success=True, message="You are no longer ready.")
-        # #2120: in PaceMode.READY, this may be the last participant to ready
-        # — check whether the round should resolve now rather than wait out
-        # the TIMED sweep. Un-readying (handled above) never triggers this.
-        maybe_resolve_on_ready(participant.encounter)
+        # The dispatcher asks whether this was the last fighter the round waited for (#5753).
         return ActionResult(success=True, message="You are ready.")
 
 

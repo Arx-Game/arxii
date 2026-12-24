@@ -223,9 +223,25 @@ def _route_player_action(
     from_telnet: bool,
     labels: Mapping[str, str] | None = None,
 ) -> DispatchResult:
-    """Send an action whose references are settled to its backend."""
+    """Send an action whose references are settled to its backend, then resolve a fight's
+    round if nobody is left to wait for."""
     sheet = _get_character_sheet(character)
+    result = _send_to_backend(character, sheet, ref, kwargs, from_telnet=from_telnet, labels=labels)
+    if sheet is not None:
+        _maybe_resolve_combat_round_on_ready(sheet)
+    return result
 
+
+def _send_to_backend(  # noqa: PLR0913 - the dispatch's own parts
+    character: ObjectDB,
+    sheet: CharacterSheet | None,
+    ref: ActionRef,
+    kwargs: dict[str, Any],
+    *,
+    from_telnet: bool,
+    labels: Mapping[str, str] | None,
+) -> DispatchResult:
+    """Run or declare the action on the backend its ref names."""
     # Step 1: get the active round context (None if not in an active round).
     # We pass the sheet; fall back gracefully if no sheet (REGISTRY still works).
     ctx = get_active_round_context(sheet) if sheet is not None else None
@@ -274,7 +290,6 @@ def _route_player_action(
         # Attempt presence-gated resolution: once every present ACTIVE participant has
         # declared, the social round resolves automatically.
         _maybe_resolve_scene_round(ctx)
-        _maybe_resolve_combat_round_on_ready(ctx)
         return DispatchResult(backend=ref.backend, deferred=True)
 
     return _dispatch_immediate_challenge(character, avail, ctx)
@@ -727,7 +742,6 @@ def _declare_world_interaction(
                 resolved_challenge_instance=instance,
             )
         ctx.record_declaration(sheet, _avail_to_player_action(avail), {})
-    _maybe_resolve_combat_round_on_ready(ctx)
     return DispatchResult(backend=ActionBackend.WORLD_INTERACTION, deferred=True)
 
 
@@ -845,20 +859,22 @@ def _maybe_resolve_scene_round(ctx: RoundContext | None) -> None:
         maybe_resolve_scene_round(ctx.scene_round)
 
 
-def _maybe_resolve_combat_round_on_ready(ctx: RoundContext | None) -> None:
-    """Resolve a READY-pace fight now if this object action was the last to be ready (#4154).
+def _maybe_resolve_combat_round_on_ready(sheet: CharacterSheet) -> None:
+    """Resolve a Ready-pace fight's round if this action left nobody to wait for (#5753).
 
-    A declared object action (a set-off) counts as ready, so the setter may be the last
-    participant the round waits on; this runs the same check ``ReadyAction`` does.
+    The one place that asks after a player acted. Ready, a maneuver that makes its fighter
+    ready at once (Flee, Guard, Taunt, ...) and a set-off (#4154) all come through dispatch,
+    so no action asks on its own. The fight is read after the action ran: a Taunt from
+    outside joins its fight in the same step.
     """
-    from world.combat.round_context import CombatRoundContext  # noqa: PLC0415
+    from world.combat.round_context import resolve_combat_round_context  # noqa: PLC0415
+    from world.combat.services.encounter.readiness import (  # noqa: PLC0415
+        maybe_resolve_on_ready,
+    )
 
-    if isinstance(ctx, CombatRoundContext):
-        from world.combat.services.encounter.readiness import (  # noqa: PLC0415
-            maybe_resolve_on_ready,
-        )
-
-        maybe_resolve_on_ready(ctx.participant.encounter)
+    fighting = resolve_combat_round_context(sheet)
+    if fighting is not None:
+        maybe_resolve_on_ready(fighting.participant.encounter)
 
 
 def get_player_actions(character: ObjectDB, *, with_cards: bool = True) -> list[PlayerAction]:

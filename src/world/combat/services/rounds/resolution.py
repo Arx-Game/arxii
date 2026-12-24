@@ -37,6 +37,7 @@ from world.combat.services.encounter.completion import (
     complete_encounter,
 )
 from world.combat.services.encounter.encounter_outcome import _classify_encounter_outcome
+from world.combat.services.encounter.going_on import open_next_round_on_commit
 from world.combat.services.encounter.state_ping import notify_encounter_changed_on_commit
 from world.combat.services.npc.npc_selection import ensure_opponent_plans, select_npc_actions
 from world.combat.services.npc.npc_targeting import attach_npc_action_targets
@@ -134,7 +135,8 @@ def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
        rolls its stage resist check; terminal-stage failure marks life_state=DEAD.
     6. After all actions: check boss phase transitions for boss-tier opponents.
     7. Check encounter completion (all opponents defeated or all PCs down).
-    8. Transition encounter to ``BETWEEN_ROUNDS`` or ``COMPLETED``.
+    8. Transition encounter to ``BETWEEN_ROUNDS`` or ``COMPLETED``. A fight that goes on by
+       itself opens its next round once this one has committed (#5753).
 
     Args:
         encounter: The combat encounter to resolve.
@@ -425,6 +427,8 @@ def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
         enc.status = RoundStatus.BETWEEN_ROUNDS
         enc.round_started_at = None
         enc.save(update_fields=["status", "round_started_at"])
+    if enc.status == RoundStatus.BETWEEN_ROUNDS:
+        open_next_round_on_commit(enc)
     encounter.refresh_from_db()
     # After the commit, so a map that refetches reads this round's outcome (#4644).
     notify_encounter_changed_on_commit(enc)

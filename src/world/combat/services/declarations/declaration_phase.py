@@ -7,11 +7,13 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 from django.utils import timezone
 
-from world.combat.constants import EncounterType, OpponentStatus, ParticipantStatus
+from world.combat.constants import EncounterType, OpponentStatus, PaceMode, ParticipantStatus
 from world.combat.models import CombatEncounter, CombatOpponent, CombatParticipant
 from world.combat.services.encounter.bonds import _dissolve_graduated_bonds
 from world.combat.services.encounter.engagement import _ensure_combat_engagement
+from world.combat.services.encounter.going_on import fight_goes_on_by_itself
 from world.combat.services.encounter.pulls import expire_pulls_for_round
+from world.combat.services.encounter.state_ping import notify_encounter_changed_on_commit
 from world.scenes.constants import RoundStatus
 
 if TYPE_CHECKING:
@@ -23,6 +25,10 @@ def begin_declaration_phase(encounter: CombatEncounter) -> None:
 
     Uses select_for_update to prevent concurrent calls.
     Raises ValueError if the encounter is not BETWEEN_ROUNDS.
+
+    Every round of every fight opens here, so each has a number and a start time. The first
+    round of a fight that goes on by itself (``fight_goes_on_by_itself``) puts it on Ready
+    pace; a pace somebody sets after that is kept.
 
     The round opening runs in one transaction. If it raises, the database rolls back and the
     guard puts back only the identity-mapped rows it was told to keep: the encounter, its
@@ -42,6 +48,7 @@ def begin_declaration_phase(encounter: CombatEncounter) -> None:
     try:
         with transaction.atomic():
             _open_round(encounter, guard)
+            notify_encounter_changed_on_commit(encounter)
     except BaseException:
         guard.restore()
         raise
@@ -85,10 +92,12 @@ def _open_round(encounter: CombatEncounter, guard: CacheGuard) -> None:  # noqa:
 
         assert_duel_lethality_valid(enc)
 
+    if enc.round_number == 0 and fight_goes_on_by_itself(enc):
+        enc.pace_mode = PaceMode.READY
     enc.round_number += 1
     enc.status = RoundStatus.DECLARING
     enc.round_started_at = timezone.now()
-    enc.save(update_fields=["round_number", "status", "round_started_at"])
+    enc.save(update_fields=["pace_mode", "round_number", "status", "round_started_at"])
 
     # #3567: a new round burns one tick of the running beat's scene clock. The
     # selector resolves the beat; a scene with no running beat or no open clock
