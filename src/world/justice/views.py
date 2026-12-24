@@ -291,7 +291,6 @@ class InitiateTrialView(_ViewerActionView):
             JusticePipelineError,
             initiate_trial,
         )
-        from world.scenes.models import Persona  # noqa: PLC0415
 
         persona = self.acting_persona
         raw_case = request.data.get("case")
@@ -302,12 +301,10 @@ class InitiateTrialView(_ViewerActionView):
         )
         if persona is None or case is None:
             return Response({"detail": "Unknown viewer or case."}, status=400)
-        helper_ids = request.data.get("helpers") or []
-        helpers = list(
-            Persona.objects.filter(pk__in=[int(h) for h in helper_ids if str(h).isdigit()])
-        )
+        # The accused speaks alone: nothing asks another character whether they will help,
+        # so the request cannot name one (#5690).
         try:
-            case = initiate_trial(case, persona, helpers)
+            case = initiate_trial(case, persona)
         except JusticePipelineError as exc:
             return Response({"detail": exc.user_message}, status=400)
         return Response(

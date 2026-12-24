@@ -3335,8 +3335,8 @@ on NPC transactions at wanted, any public interaction at hunted, room arrival at
 max (hooks: `dispatch_offer_effect`, the interaction seam, `Character.at_post_move`;
 never offline, never private rooms). Evasion check → escape / seen (+heat) /
 captured (`resolve_guard_encounter`); capture brigs via captivity and opens a
-`JusticeCase`. **The trial waits on the captive** (`initiate_trial` — argument
-checks by accused + helpers, nobody prosecutes); helpers can only help
+`JusticeCase`. **The trial waits on the captive** (`initiate_trial` — the accused's
+argument check, nobody prosecutes); others can only help
 (`submit_exculpatory` — threshold releases outright; manufactured evidence
 exposed backfires on the SUBMITTER). Sentences scale with prosecution weight
 (fine/brig/humiliation/exile), a society's `SentenceLadderRung` can override the
@@ -3705,6 +3705,8 @@ XP, kudos, development points, and unlock system. Contains the most explicit pre
 ### Character Sheets
 Character identity, appearance, demographics, and guise system.
 
+- **A player's own parts of the sheet (#5690):** `can_edit_character_sheet` is the account on
+  the character's current tenure (`is_current_player`), or staff; a former player has none.
 - **Owner editing (#4418):** `can_edit_npc_sheet` (staff, or the GM who owns the story NPC)
   gates seven staff-edit actions (`staff-edit`, `-stats`, `-skills`, `-path`, `-magic`,
   `-magic-options`, `-options`); `can_staff_edit_sheet` stays staff-only.

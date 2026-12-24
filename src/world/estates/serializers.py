@@ -2,7 +2,8 @@
 
 Validation mirrors ``Bequest.clean()`` — DRF never calls model ``clean()`` on
 save, so the kind/target coherence rules live in both places deliberately.
-Will edits freeze once a settlement window exists (``services.will_is_frozen``).
+Every write goes through ``_check_will_writable``: the will's character is one the
+account may play (or the account is staff), and no settlement window exists yet.
 """
 
 from __future__ import annotations
@@ -11,29 +12,52 @@ from typing import Any
 
 from rest_framework import serializers
 
+from web.api.permissions import account_may_play
+from world.character_sheets.models import CharacterSheet
 from world.estates.constants import BequestKind
 from world.estates.models import Bequest, EstateClaim, EstateSettlement, Will, WillExecutor
 from world.estates.services import will_is_frozen
 
 # Extracted to satisfy S1192.
-_WILL_SEALED_MSG = "That will is sealed; its estate is being settled."
+WILL_SEALED_MSG = "That will is sealed; its estate is being settled."
 
 
-class WillExecutorSerializer(serializers.ModelSerializer):
+def _check_will_writable(
+    serializer: serializers.ModelSerializer, sheet: CharacterSheet, field: str
+) -> None:
+    """Refuse a write to ``sheet``'s will by anyone but its player or staff, or once sealed.
+
+    ``field`` is the request field that named the will, which carries the refusal (#5690).
+    """
+    user = serializer.context["request"].user
+    if not user.is_staff and not account_may_play(user, sheet.pk):
+        raise serializers.ValidationError({field: "Only this character's player can do that."})
+    if will_is_frozen(sheet):
+        raise serializers.ValidationError(WILL_SEALED_MSG)
+
+
+# A row of one will: an executor or a bequest. A comment and not a docstring, because the
+# generated API schema would print a docstring as the description of both subclasses.
+class _WillRowSerializer(serializers.ModelSerializer):
+    def validate_will(self, will: Will) -> Will:
+        """The will the row is made for. A saved row keeps its own, whatever an edit names."""
+        return self.instance.will if self.instance else will
+
+    def validate(self, attrs: dict) -> dict:
+        will = self.instance.will if self.instance else attrs["will"]
+        _check_will_writable(self, will.character_sheet, "will")
+        return attrs
+
+
+class WillExecutorSerializer(_WillRowSerializer):
     persona_name = serializers.CharField(source="persona.name", read_only=True)
 
     class Meta:
         model = WillExecutor
         fields = ["id", "will", "persona", "persona_name"]
 
-    def validate(self, attrs: dict) -> dict:
-        will = attrs.get("will") or (self.instance.will if self.instance else None)
-        if will is not None and will_is_frozen(will.character_sheet):
-            raise serializers.ValidationError(_WILL_SEALED_MSG)
-        return attrs
 
-
-class BequestSerializer(serializers.ModelSerializer):
+class BequestSerializer(_WillRowSerializer):
     class Meta:
         model = Bequest
         fields = [
@@ -59,11 +83,9 @@ class BequestSerializer(serializers.ModelSerializer):
     )
 
     def validate(self, attrs: dict) -> dict:
-        """Validate will is not frozen, then delegate to coherence helpers."""
-        will = self._value(attrs, "will")
-        if will is not None and will_is_frozen(will.character_sheet):
-            raise serializers.ValidationError(_WILL_SEALED_MSG)
-        self._validate_kind_target_coherence(attrs, will)
+        """Check that the will may be written, then the kind/target coherence rules."""
+        attrs = super().validate(attrs)
+        self._validate_kind_target_coherence(attrs, self._value(attrs, "will"))
         return attrs
 
     def _value(self, attrs: dict, field: str) -> Any:
@@ -141,12 +163,13 @@ class WillSerializer(serializers.ModelSerializer):
     def get_is_frozen(self, obj: Any) -> bool:
         return will_is_frozen(obj.character_sheet)
 
+    def validate_character_sheet(self, sheet: CharacterSheet) -> CharacterSheet:
+        """Whose will it is. A saved will keeps its own character, whatever an edit names."""
+        return self.instance.character_sheet if self.instance else sheet
+
     def validate(self, attrs: dict) -> dict:
-        sheet = attrs.get("character_sheet") or (
-            self.instance.character_sheet if self.instance else None
-        )
-        if sheet is not None and will_is_frozen(sheet):
-            raise serializers.ValidationError(_WILL_SEALED_MSG)
+        sheet = self.instance.character_sheet if self.instance else attrs["character_sheet"]
+        _check_will_writable(self, sheet, "character_sheet")
         return attrs
 
 

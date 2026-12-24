@@ -9,17 +9,20 @@ viewset verb.
 """
 
 from django_filters.rest_framework import DjangoFilterBackend
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
 
 from world.estates.models import Bequest, EstateClaim, EstateSettlement, Will, WillExecutor
 from world.estates.serializers import (
+    WILL_SEALED_MSG,
     BequestSerializer,
     EstateClaimSerializer,
     EstateSettlementSerializer,
     WillExecutorSerializer,
     WillSerializer,
 )
+from world.estates.services import will_is_frozen
 from world.roster.models import RosterEntry
 from world.stories.pagination import StandardResultsSetPagination
 
@@ -28,7 +31,18 @@ def _my_sheet_ids(user):
     return RosterEntry.objects.for_account(user).values("character_sheet_id")
 
 
-class WillViewSet(ModelViewSet):
+class _WillWritesViewSet(ModelViewSet):
+    """CRUD on a will or its rows. The serializers check every write but a delete."""
+
+    def perform_destroy(self, instance: Will | Bequest | WillExecutor) -> None:
+        """A sealed will loses nothing, just as it takes no edit (#5690)."""
+        will = instance if isinstance(instance, Will) else instance.will
+        if will_is_frozen(will.character_sheet):
+            raise ValidationError(WILL_SEALED_MSG)
+        super().perform_destroy(instance)
+
+
+class WillViewSet(_WillWritesViewSet):
     """CRUD on my own characters' wills; frozen once a settlement opens."""
 
     queryset = Will.objects.all()
@@ -48,7 +62,7 @@ class WillViewSet(ModelViewSet):
         return queryset.filter(character_sheet_id__in=_my_sheet_ids(self.request.user))
 
 
-class BequestViewSet(ModelViewSet):
+class BequestViewSet(_WillWritesViewSet):
     """CRUD on bequest lines of my own wills."""
 
     queryset = Bequest.objects.all()
@@ -65,7 +79,7 @@ class BequestViewSet(ModelViewSet):
         return queryset.filter(will__character_sheet_id__in=_my_sheet_ids(self.request.user))
 
 
-class WillExecutorViewSet(ModelViewSet):
+class WillExecutorViewSet(_WillWritesViewSet):
     """Tag/untag executors on my own wills."""
 
     queryset = WillExecutor.objects.all()

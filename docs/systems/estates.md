@@ -86,6 +86,9 @@ provenance never leaks. Blocked bequests fall through the estate-heir chain.
 
 `wills/`, `bequests/`, `executors/` — own-character CRUD (404-not-filtered; staff
 see all); serializer-enforced freeze + kind/target coherence (mirrors `clean()`).
+Every write needs an account that may play the will's character (`account_may_play`) or
+staff, and a saved row keeps its will (a will keeps its character) whatever an edit names
+(#5690). A sealed will refuses a delete as it refuses an edit.
 `settlements/` — read-only, executors + staff. `claims/` — read-only, claimant only.
 
 ## Journal afterlife (#3287)
