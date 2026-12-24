@@ -12,6 +12,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
 
+from web.api.permissions import account_may_play
 from world.estates.models import Bequest, EstateClaim, EstateSettlement, Will, WillExecutor
 from world.estates.serializers import (
     BequestSerializer,
@@ -21,12 +22,16 @@ from world.estates.serializers import (
     WillSerializer,
     check_will_writable,
 )
-from world.roster.models import RosterEntry
 from world.stories.pagination import StandardResultsSetPagination
 
 
 def _my_sheet_ids(user):
-    return RosterEntry.objects.for_account(user).values("character_sheet_id")
+    """The characters ``user`` may play now, a borrowed one included: who may write a will."""
+    return [
+        entry.character_sheet_id
+        for entry in user.cached_roster_entries
+        if account_may_play(user, entry.character_sheet_id)
+    ]
 
 
 class _WillWritesViewSet(ModelViewSet):
@@ -35,7 +40,7 @@ class _WillWritesViewSet(ModelViewSet):
     def perform_destroy(self, instance: Will | Bequest | WillExecutor) -> None:
         """A delete is held to the rule an edit is (#5690)."""
         will = instance if isinstance(instance, Will) else instance.will
-        check_will_writable(self.request.user, will.character_sheet)
+        check_will_writable(will.character_sheet)
         super().perform_destroy(instance)
 
 

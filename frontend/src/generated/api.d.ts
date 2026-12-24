@@ -4833,8 +4833,8 @@ export interface paths {
      * @description Read-only detail endpoint for character sheets, keyed by character pk.
      *
      *     Returns character sheet data for a single character. The response
-     *     includes a `can_edit` flag based on whether the requesting user
-     *     plays the character now or is staff.
+     *     includes a `can_edit` flag based on whether the requesting user is
+     *     the original creator or staff.
      */
     get: operations['character_sheets_retrieve'];
     put?: never;

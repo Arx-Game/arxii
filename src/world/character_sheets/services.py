@@ -27,27 +27,19 @@ if TYPE_CHECKING:
     from world.magic.models import CharacterAura
 
 
-def is_current_player(
-    user: AbstractBaseUser | AnonymousUser, roster_entry: RosterEntry | None
-) -> bool:
-    """True if the user holds the character's current tenure.
-
-    Query-free when ``cached_tenures`` is prefetched with its ``player_data``.
-    """
-    tenure = roster_entry.current_tenure if roster_entry is not None else None
-    return tenure is not None and tenure.player_data.account_id == user.pk
-
-
 def can_edit_character_sheet(
     user: AbstractBaseUser | AnonymousUser, roster_entry: RosterEntry | None
 ) -> bool:
-    """True if the user plays the character now, or is staff.
+    """True if the user is the original creator (player_number=1) or staff.
 
-    A former player has no say, the character's first player included (#5690).
+    Requires tenures to be prefetched with select_related("player_data__account").
     """
     if not user.is_authenticated:
         return False
-    return user.is_staff or is_current_player(user, roster_entry)
+    if user.is_staff:
+        return True
+    first = roster_entry.first_tenure if roster_entry is not None else None
+    return first is not None and first.player_data.account == user
 
 
 @transaction.atomic

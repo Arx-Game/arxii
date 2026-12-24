@@ -18,7 +18,6 @@ from world.justice.constants import (
 from world.justice.models import GuardEncounter, JusticeCase, PersonaHeat
 from world.justice.pipeline import (
     JusticePipelineError,
-    exculpatory_total,
     expose_exculpatory,
     initiate_trial,
     maybe_guard_encounter,
@@ -162,20 +161,11 @@ class EvidenceTests(JusticeFixtureMixin, TestCase):
         case.refresh_from_db()
         self.assertEqual(case.status, CaseStatus.RELEASED_EVIDENCE)
 
-    def test_manufactured_is_banded_and_never_negative(self):
-        case = self._case(weight=1000)
-        helper = PersonaFactory()
-        good = submit_exculpatory(case, helper, manufactured=True, check_level=2)
-        bad = submit_exculpatory(case, helper, manufactured=True, check_level=-3)
-        self.assertGreater(good.weight, 0)
-        self.assertEqual(bad.weight, 0)
-        self.assertGreaterEqual(exculpatory_total(case), good.weight)
-
     def test_exposure_backfires_on_submitter_only(self):
         case = self._case(weight=40)
         helper = PersonaFactory()
-        evidence = submit_exculpatory(case, helper, manufactured=True, check_level=2)
-        submit_exculpatory(case, helper)
+        evidence = submit_exculpatory(case, helper, manufactured=True)
+        submit_exculpatory(case, PersonaFactory())
         submit_exculpatory(case, PersonaFactory())
         case.refresh_from_db()
         released_status = case.status

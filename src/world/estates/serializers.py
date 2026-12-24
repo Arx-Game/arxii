@@ -2,8 +2,9 @@
 
 Validation mirrors ``Bequest.clean()`` — DRF never calls model ``clean()`` on
 save, so the kind/target coherence rules live in both places deliberately.
-Every write goes through ``check_will_writable``: the will's character is one the
-account may play (or the account is staff), and no settlement window exists yet.
+A request can only name a will or character the account may write for
+(``_WritableWillField``), and a saved row is found only by who may read it (the views'
+querysets). ``check_will_writable`` then refuses every write once a settlement window exists.
 """
 
 from __future__ import annotations
@@ -28,10 +29,8 @@ def _may_write_will(user: Any, sheet_id: int) -> bool:
     return user.is_staff or account_may_play(user, sheet_id)
 
 
-def check_will_writable(user: Any, sheet: CharacterSheet) -> None:
-    """Refuse a create, an edit or a delete by anyone else, and any of them once sealed."""
-    if not _may_write_will(user, sheet.pk):
-        raise serializers.ValidationError("Only this character's player can do that.")  # noqa: EM101, TRY003
+def check_will_writable(sheet: CharacterSheet) -> None:
+    """Refuse a create, an edit or a delete once the character's will is sealed."""
     if will_is_frozen(sheet):
         raise serializers.ValidationError(WILL_SEALED_MSG)
 
@@ -63,7 +62,7 @@ class _WillRowSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs: dict) -> dict:
         will = self.instance.will if self.instance else attrs["will"]
-        check_will_writable(self.context["request"].user, will.character_sheet)
+        check_will_writable(will.character_sheet)
         return attrs
 
 
@@ -101,7 +100,7 @@ class BequestSerializer(_WillRowSerializer):
     )
 
     def validate(self, attrs: dict) -> dict:
-        """Check that the will may be written, then the kind/target coherence rules."""
+        """Check that the will is not sealed, then the kind/target coherence rules."""
         attrs = super().validate(attrs)
         self._validate_kind_target_coherence(attrs, self._value(attrs, "will"))
         return attrs
@@ -191,7 +190,7 @@ class WillSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs: dict) -> dict:
         sheet = self.instance.character_sheet if self.instance else attrs["character_sheet"]
-        check_will_writable(self.context["request"].user, sheet)
+        check_will_writable(sheet)
         return attrs
 
 

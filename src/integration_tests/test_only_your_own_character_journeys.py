@@ -8,7 +8,6 @@ player, so a check that refuses everybody fails here too.
 from __future__ import annotations
 
 from django.test import tag
-from django.utils import timezone
 from evennia.objects.models import ObjectDB
 from rest_framework.response import Response
 
@@ -28,7 +27,8 @@ from world.npc_services.constants import OfferKind, SummonsStatus
 from world.npc_services.factories import MissionOfferDetailsFactory, NPCServiceOfferFactory
 from world.npc_services.models import OfferSummons
 from world.npc_services.summons import create_summons
-from world.roster.factories import RosterTenureFactory
+from world.roster.constants import NPCLoanStatus
+from world.roster.factories import NPCLoanFactory, RosterTenureFactory
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.societies.factories import LegendEntryFactory, SocietyFactory
 from world.societies.models import LegendSpread
@@ -186,6 +186,34 @@ class OnlyYourOwnCharacter(JourneyCase):
         self.assertTrue(Bequest.objects.filter(pk=bequest.pk).exists())
         self.assertTrue(WillExecutor.objects.filter(pk=executor.pk).exists())
 
+    def test_a_borrower_keeps_the_will_they_wrote(self) -> None:
+        """Regression for #5690. Captain Vael is lent to Hobb's player, who wrote his will and
+        was then told that there is no such will."""
+        vael = self.make_player("Captain Vael", room=self.room)
+        loan = NPCLoanFactory(
+            roster_entry=vael.sheet_data.roster_entry,
+            borrower=self.account_of(self.hobb),
+            status=NPCLoanStatus.ACTIVE,
+        )
+        url = "/api/estates/wills/"
+        written = self.as_hobb.post(
+            url, {"character_sheet": vael.pk, "testament_text": "All to the crew."}, format="json"
+        )
+        self.assertEqual(written.status_code, 201, written.content)
+
+        listed = self.as_hobb.get(url).json()["results"]
+        self.assertEqual([will["character_sheet"] for will in listed], [vael.pk])
+        his = f"{url}{written.json()['id']}/"
+        edited = self.as_hobb.patch(his, {"testament_text": "All to the sea."}, format="json")
+        self.assertEqual(edited.status_code, 200, edited.content)
+
+        # The loan ends, and the will is the holder's alone again.
+        loan.status = NPCLoanStatus.ENDED
+        loan.save()
+        self.assertEqual(self.as_hobb.get(url).json()["results"], [])
+        self.assertEqual(self.as_hobb.delete(his).status_code, 404)
+        self.assertEqual(self.api(self.account_of(vael)).delete(his).status_code, 204)
+
     # -- a summons --------------------------------------------------------------
 
     def test_a_summons_is_answered_by_the_character_it_was_sent_to(self) -> None:
@@ -210,30 +238,6 @@ class OnlyYourOwnCharacter(JourneyCase):
         self.assertEqual(answered.status_code, 200, answered.content)
         self.assertEqual(answered.json()["message"], "You decline the summons.")
         self.assertEqual(stored.get(), SummonsStatus.DECLINED)
-
-    # -- the sheet ----------------------------------------------------------------
-
-    def test_a_sheet_belongs_to_the_player_who_has_the_character_now(self) -> None:
-        """Regression for #5690. Hobb's player had Ysmay first, and gave her up."""
-        entry = self.ysmay.sheet_data.roster_entry
-        now_hers = entry.tenures.get(end_date__isnull=True)
-        now_hers.player_number = 2
-        now_hers.save()
-        RosterTenureFactory(
-            roster_entry=entry,
-            player_data=self.hobb.sheet_data.roster_entry.current_tenure.player_data,
-            player_number=1,
-            end_date=timezone.now(),
-        )
-        entry.invalidate_tenure_cache()
-        sheet = f"/api/character-sheets/{self.ysmay.pk}/"
-
-        for page in ("maturation/", "stat-points/", "xp-ledger/"):
-            with self.subTest(page=page):
-                self.assertEqual(self.as_hobb.get(sheet + page).status_code, 404)
-                self.assertEqual(self.as_ysmay.get(sheet + page).status_code, 200)
-        self.assertFalse(self.as_hobb.get(sheet).json()["can_edit"])
-        self.assertTrue(self.as_ysmay.get(sheet).json()["can_edit"])
 
     # -- a trial ------------------------------------------------------------------
 

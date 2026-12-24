@@ -2102,13 +2102,12 @@
   - shown_on_boxes <- forms.DetailsBox
 
 ### Service Functions
-- `can_edit_character_sheet(user: 'AbstractBaseUser | AnonymousUser', roster_entry: 'RosterEntry | None') -> 'bool' - True if the user plays the character now, or is staff.`
+- `can_edit_character_sheet(user: 'AbstractBaseUser | AnonymousUser', roster_entry: 'RosterEntry | None') -> 'bool' - True if the user is the original creator (player_number=1) or staff.`
 - `can_edit_npc_sheet(user: 'AbstractBaseUser | AnonymousUser', sheet: 'CharacterSheet') -> 'bool' - Staff, or the GM who owns this story NPC (#4418).`
 - `can_staff_edit_sheet(user: 'AbstractBaseUser | AnonymousUser', sheet: 'CharacterSheet') -> 'bool' - Whether this account may edit this sheet in place (#3988). Staff only.`
 - `create_character_with_sheet(*, character_key: 'str', primary_persona_name: 'str', typeclass: 'str' = 'typeclasses.characters.Character', home: 'ObjectDB | None' = None, **sheet_kwargs: 'Any') -> 'tuple[ObjectDB, CharacterSheet, Persona]' - Atomically create a Character + CharacterSheet + PRIMARY Persona.`
 - `ensure_true_profile(sheet: 'CharacterSheet') -> 'Profile' - The sheet's true profile, created empty if an older character has none (#3988).`
 - `heritages_not_yet_appeared(ic_moment: 'datetime') -> 'list[str]' - Names of heritages whose first appearance is later than ``ic_moment`` (#5248).`
-- `is_current_player(user: 'AbstractBaseUser | AnonymousUser', roster_entry: 'RosterEntry | None') -> 'bool' - True if the user holds the character's current tenure.`
 - `rename_character(sheet: 'CharacterSheet', name: 'str') -> 'None' - Rename a character: its key and its primary persona's name together (#3988).`
 - `restore_profile_text_version(version: 'ProfileTextVersion', *, edited_by: 'Any') -> 'ProfileTextVersion' - Write a past version's text back as the current text (#3988).`
 - `set_physical_description(sheet: 'CharacterSheet', text: 'str', *, edited_by: 'Any | None' = None) -> 'ProfileTextVersion' - THE seam for setting a character's free-text physical description (#2632).`
