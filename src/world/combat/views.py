@@ -17,11 +17,12 @@ from evennia.objects.models import ObjectDB
 from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.filters import SearchFilter
+from rest_framework.mixins import CreateModelMixin, ListModelMixin, RetrieveModelMixin
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer, Serializer
-from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
+from rest_framework.viewsets import GenericViewSet, ReadOnlyModelViewSet
 
 from actions.constants import ActionBackend
 from actions.errors import ActionDispatchError
@@ -78,6 +79,7 @@ from world.combat.serializers import (
     CreatureTemplateSerializer,
     DigDeepSerializer,
     DuelChallengeSerializer,
+    EncounterCreateSerializer,
     EncounterDetailSerializer,
     EncounterListSerializer,
     EncounterSettingsSerializer,
@@ -477,8 +479,13 @@ class EscalationCurveViewSet(ReadOnlyModelViewSet):
     pagination_class = StandardResultsSetPagination
 
 
-class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
+class CombatEncounterViewSet(
+    ActingPersonaMixin, CreateModelMixin, RetrieveModelMixin, ListModelMixin, GenericViewSet
+):
     """ViewSet for combat encounter lifecycle and player actions."""
+
+    # No raw update or delete (#5034): an encounter changes only through its own actions,
+    # which check the GM's risk cap and keep the fight's state whole.
 
     filter_backends = [DjangoFilterBackend]
     filterset_class = CombatEncounterFilter
@@ -487,17 +494,17 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
     def perform_create(self, serializer: BaseSerializer[CombatEncounter]) -> None:
         """Create the encounter, then apply the shared post-creation defaults (#3388).
 
-        The web GM-start-encounter flow (#3067) only supplies ``scene`` — the room
-        defaulting and escalation-curve assignment now live in
-        ``world.combat.services.finalize_new_encounter``, shared with telnet's
-        ``CreateEncounterAction`` so both callers get byte-identical behavior. An
-        explicit ``room`` sent by the client always wins (unchanged).
+        The room is always the scene's. The room defaulting and escalation-curve
+        assignment live in ``world.combat.services.finalize_new_encounter``, shared
+        with telnet's ``CreateEncounterAction`` so both callers get byte-identical
+        behavior.
         """
         from world.combat.services import finalize_new_encounter  # noqa: PLC0415
 
         encounter = serializer.save()
         finalize_new_encounter(encounter)
 
+    @extend_schema(request=EncounterCreateSerializer, responses={201: EncounterDetailSerializer})
     def create(self, request: Request, *args: object, **kwargs: object) -> Response:
         """Create, then re-serialize through the prefetch-primed queryset (#3067).
 
@@ -554,12 +561,14 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
             return [IsAuthenticated(), IsEncounterParticipant()]
         if self.action == "join":
             return [IsAuthenticated(), IsInEncounterRoom()]
-        # GM actions: create, update, destroy, begin_round, resolve_round, etc.
+        # GM actions: create, begin_round, resolve_round, etc.
         return [IsAuthenticated(), IsEncounterGMOrStaff()]
 
     def get_serializer_class(self) -> type[Serializer]:
         if self.action == "list":
             return EncounterListSerializer
+        if self.action == "create":
+            return EncounterCreateSerializer
         return EncounterDetailSerializer
 
     def _active_conditions_by_object_id(

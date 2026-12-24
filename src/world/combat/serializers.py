@@ -29,6 +29,7 @@ from world.combat.constants import (
     ClashActionSlot,
     ClashStatus,
     EncounterOutcome,
+    EncounterType,
     OpponentStatus,
     OpponentTier,
     PaceMode,
@@ -77,6 +78,7 @@ from world.magic.services.sight_reading import (
 )
 from world.mechanics.meters.serializers import ChallengeMeterSerializer
 from world.scenes.constants import InteractionVisibility, RoundStatus
+from world.scenes.models import Scene
 from world.scenes.name_search import (
     shown_name,
     worn_name,
@@ -3186,6 +3188,20 @@ class EncounterSettingsSerializer(serializers.Serializer):
         if problem:
             raise serializers.ValidationError(problem)
         return value
+
+
+class EncounterCreateSerializer(EncounterSettingsSerializer):
+    """What a GM may choose when starting an encounter (#5034).
+
+    The scene, the kind of fight, and the settings the GM may change later, held to the
+    same risk cap. The fight keeps every other field itself.
+    """
+
+    scene = serializers.PrimaryKeyRelatedField(queryset=Scene.objects.all())
+    encounter_type = serializers.ChoiceField(choices=EncounterType.choices, required=False)
+
+    def create(self, validated_data: dict[str, Any]) -> CombatEncounter:
+        return CombatEncounter.objects.create(**validated_data)
 
 
 class DeclareClashContributionSerializer(serializers.Serializer):
