@@ -228,7 +228,15 @@ def _route_player_action(
     sheet = _get_character_sheet(character)
     result = _send_to_backend(character, sheet, ref, kwargs, from_telnet=from_telnet, labels=labels)
     if sheet is not None:
-        _maybe_resolve_combat_round_on_ready(sheet)
+        # The one place that asks after a player acted whether their fight's round can
+        # resolve (#5753). Ready, a maneuver that makes its fighter ready at once (Flee,
+        # Guard, Taunt, ...) and a set-off (#4154) all come through here, so no action asks
+        # on its own. The fight is read after the action ran: a Taunt from outside joins it.
+        from world.combat.services.encounter.readiness import (  # noqa: PLC0415
+            ask_after_a_choice,
+        )
+
+        ask_after_a_choice(sheet)
     return result
 
 
@@ -857,24 +865,6 @@ def _maybe_resolve_scene_round(ctx: RoundContext | None) -> None:
         from world.scenes.round_services import maybe_resolve_scene_round  # noqa: PLC0415
 
         maybe_resolve_scene_round(ctx.scene_round)
-
-
-def _maybe_resolve_combat_round_on_ready(sheet: CharacterSheet) -> None:
-    """Resolve a Ready-pace fight's round if this action left nobody to wait for (#5753).
-
-    The one place that asks after a player acted. Ready, a maneuver that makes its fighter
-    ready at once (Flee, Guard, Taunt, ...) and a set-off (#4154) all come through dispatch,
-    so no action asks on its own. The fight is read after the action ran: a Taunt from
-    outside joins its fight in the same step.
-    """
-    from world.combat.round_context import resolve_combat_round_context  # noqa: PLC0415
-    from world.combat.services.encounter.readiness import (  # noqa: PLC0415
-        maybe_resolve_on_ready,
-    )
-
-    fighting = resolve_combat_round_context(sheet)
-    if fighting is not None:
-        maybe_resolve_on_ready(fighting.participant.encounter)
 
 
 def get_player_actions(character: ObjectDB, *, with_cards: bool = True) -> list[PlayerAction]:

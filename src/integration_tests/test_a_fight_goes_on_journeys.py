@@ -50,6 +50,7 @@ from world.combat.constants import (
 from world.combat.duels import create_lethal_duel
 from world.combat.factories import (
     ClashFactory,
+    CombatEncounterFactory,
     CombatOpponentFactory,
     CreatureTemplateFactory,
     SustainedActionFactory,
@@ -563,6 +564,37 @@ class AFightWithAGmStaysWithTheGm(_TheYard):
         self.guard(self.wynn)
         self.assertEqual(self.fight_now().status, RoundStatus.BETWEEN_ROUNDS)
 
+    def test_the_round_goes_on_when_the_gm_removes_the_one_it_waited_for(self) -> None:
+        self.on_ready_pace()
+        self.begin()
+        self.guard(self.wynn)
+
+        with self.commits():
+            removed = self.gm.post(
+                f"/api/combat/{self.fight_pk}/remove_participant/",
+                {"participant_id": self.seat(self.tobias).pk},
+                format="json",
+            )
+
+        self.assertEqual(removed.status_code, 200, removed.content)
+        self.assertEqual(self.fight_now().status, RoundStatus.BETWEEN_ROUNDS)
+
+    def test_a_round_that_fails_to_resolve_spoils_no_choice_and_can_be_tried_again(self) -> None:
+        self.on_ready_pace()
+        self.begin()
+        self.guard(self.wynn)
+        broken = patch(
+            "world.combat.services.rounds.resolution._resolve_actions", side_effect=RuntimeError
+        )
+        with broken, self.assertLogs("world.combat.services.encounter.readiness", "ERROR"):
+            self.guard(self.tobias)
+        self.assertDeclaring(1)
+
+        with self.commits():
+            self.telnet(self.wynn, "say Again.")
+
+        self.assertEqual(self.fight_now().status, RoundStatus.BETWEEN_ROUNDS)
+
     @tag("regression")
     def test_a_fighter_committed_to_a_clash_can_say_ready(self) -> None:
         """Regression for #5753. A clash counted as no action, so the round waited forever."""
@@ -734,6 +766,31 @@ class AMissionsFightWithNoGm(_TheYard):
         self.assertEqual((fight.status, fight.round_number), (RoundStatus.BETWEEN_ROUNDS, 0))
         self.assertEqual(fight.pace_mode, PaceMode.TIMED)
 
+    def test_a_fighter_who_falls_as_a_round_opens_loses_the_fight(self) -> None:
+        """Nobody can act any more, so the fight ends instead of waiting forever."""
+        self.pick_the_fight()
+
+        def falls(targets, *, timing, **kwargs) -> None:
+            if timing == "start":
+                vitals = CharacterVitals.objects.get(character_sheet=self.wynn.sheet_data)
+                vitals.life_state = CharacterLifeState.DEAD
+                vitals.save(update_fields=["life_state"])
+
+        with patch("world.vitals.services.tick_round_for_targets", side_effect=falls):
+            self.guard(self.wynn)
+
+        fight = self.fight_now()
+        self.assertEqual(
+            (fight.status, fight.outcome), (RoundStatus.COMPLETED, EncounterOutcome.DEFEAT)
+        )
+
+    def test_a_fight_nobody_spawned_in_is_still_picked(self) -> None:
+        self.option.opponent_lines.all().delete()
+
+        self.pick_the_fight()
+
+        self.assertEqual(self.fight_now().status, RoundStatus.BETWEEN_ROUNDS)
+
 
 class AFightAtABattlesFrontOpensBetweenRounds(_TheYard):
     @tag("regression")
@@ -785,23 +842,45 @@ class ANewSceneIsAnnounced(_TheYard):
 
 
 class RoundsOpenByOneFunction(_TheYard):
-    @tag("regression")
-    def test_a_fight_that_goes_on_opens_on_ready_pace_whoever_opens_round_one(self) -> None:
-        """Regression for #5753. A fight a hostile cast began had no one to open round two."""
-        from world.combat.factories import CombatEncounterFactory
-
+    def fight_between_rounds(self, **fields: Any) -> CombatEncounter:
         fight = CombatEncounterFactory(
             scene=SceneFactory(room=self.yard, is_active=True),
             room=self.yard,
             status=RoundStatus.BETWEEN_ROUNDS,
             round_number=0,
+            **fields,
         )
         CombatOpponentFactory(encounter=fight, name="Brute", threat_pool=None, health=200)
         add_participant(fight, self.wynn.sheet_data)
+        return fight
 
+    @tag("regression")
+    def test_a_fight_that_goes_on_opens_on_ready_pace_whoever_opens_round_one(self) -> None:
+        """Regression for #5753. A fight a hostile cast began had no one to open round two."""
         with self.commits():
-            begin_declaration_phase(fight)
+            begin_declaration_phase(self.fight_between_rounds())
         self.assertEqual(self.fight_now().pace_mode, PaceMode.READY)
 
         self.guard(self.wynn)
+        self.assertDeclaring(2)
+
+    def test_staff_who_chose_manual_pace_keep_it(self) -> None:
+        with self.commits():
+            begin_declaration_phase(self.fight_between_rounds(pace_mode=PaceMode.MANUAL))
+
+        self.guard(self.wynn)
+
+        self.assertDeclaring(1)
+        self.assertEqual(self.fight_now().pace_mode, PaceMode.MANUAL)
+
+    def test_a_next_round_that_never_opened_opens_on_the_next_choice(self) -> None:
+        """A restart between the two commits must not strand the fight."""
+        with self.commits():
+            begin_declaration_phase(self.fight_between_rounds())
+        self.web(self.wynn, "combat_interpose")  # what follows its commit never runs
+        self.assertEqual(self.fight_now().status, RoundStatus.BETWEEN_ROUNDS)
+
+        with self.commits():
+            self.telnet(self.wynn, "say Come on, then.")
+
         self.assertDeclaring(2)

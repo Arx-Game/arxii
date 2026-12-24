@@ -220,12 +220,12 @@ class AFleeReadOnTelnet(_TheSteading):
         FleeConfig.objects.filter(pk=1).delete()
         FleeConfig.objects.create(pk=1, check_type=flee_check)
         self.connect_telnet(self.wren)
-        declared = self.web(self.hobb, "combat_flee")
-        self.assertTrue(declared.detail.success, declared.detail.message)
 
+        # He fights alone in a scene with no GM, so his choice resolves the round (#5753).
         success = ensure_canonical_check_outcome("Success")
         with self.captureOnCommitCallbacks(execute=True), force_check_outcome(success):
-            resolve_round(self.encounter)
+            declared = self.web(self.hobb, "combat_flee")
+        self.assertTrue(declared.detail.success, declared.detail.message)
 
         told = self.said(self.wren)
         found = re.search(head("Run for it") + r" Hobb: Success\.", told)

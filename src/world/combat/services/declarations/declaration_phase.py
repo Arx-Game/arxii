@@ -28,7 +28,9 @@ def begin_declaration_phase(encounter: CombatEncounter) -> None:
 
     Every round of every fight opens here, so each has a number and a start time. The first
     round of a fight that goes on by itself (``fight_goes_on_by_itself``) puts it on Ready
-    pace; a pace somebody sets after that is kept.
+    pace in place of the default, Timed; Manual, and any pace set after that, is kept.
+    A round on Ready pace may open with nobody to wait for: everybody is busy with a longer
+    technique, or fell as it opened. That is asked once the opening has committed.
 
     The round opening runs in one transaction. If it raises, the database rolls back and the
     guard puts back only the identity-mapped rows it was told to keep: the encounter, its
@@ -49,9 +51,16 @@ def begin_declaration_phase(encounter: CombatEncounter) -> None:
         with transaction.atomic():
             _open_round(encounter, guard)
             notify_encounter_changed_on_commit(encounter)
+            _ask_when_open(encounter)
     except BaseException:
         guard.restore()
         raise
+
+
+def _ask_when_open(encounter: CombatEncounter) -> None:
+    from world.combat.services.encounter.readiness import ask_on_commit  # noqa: PLC0415
+
+    ask_on_commit(encounter)
 
 
 def _refill_barrier_pools(targets: list) -> None:
@@ -92,7 +101,7 @@ def _open_round(encounter: CombatEncounter, guard: CacheGuard) -> None:  # noqa:
 
         assert_duel_lethality_valid(enc)
 
-    if enc.round_number == 0 and fight_goes_on_by_itself(enc):
+    if enc.round_number == 0 and enc.pace_mode == PaceMode.TIMED and fight_goes_on_by_itself(enc):
         enc.pace_mode = PaceMode.READY
     enc.round_number += 1
     enc.status = RoundStatus.DECLARING

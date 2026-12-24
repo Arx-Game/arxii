@@ -429,3 +429,8 @@ def remove_opponent(opponent: CombatOpponent) -> None:
     encounter = opponent.encounter
     if encounter.status != RoundStatus.COMPLETED and _check_encounter_completion(encounter):
         complete_encounter(encounter, outcome=_classify_encounter_outcome(encounter))
+
+    # The round may have waited for the player this opponent was (#5753).
+    from world.combat.services.encounter.readiness import ask_on_commit  # noqa: PLC0415
+
+    ask_on_commit(opponent.encounter)

@@ -118,9 +118,11 @@ def start_encounter_for_option(
         open_standoff(encounter)
     instance.is_paused = True
     instance.save(update_fields=["is_paused"])
-    # Creatures whose cause fires as the standoff opens have already begun round one.
+    # Creatures whose cause fires as the standoff opens have already begun round one, and a
+    # round opens only against somebody (an authored line that fails to spawn is skipped).
     if (
-        encounter.status == RoundStatus.BETWEEN_ROUNDS
+        encounter.opponents.exists()
+        and encounter.status == RoundStatus.BETWEEN_ROUNDS
         and fight_goes_on_by_itself(encounter)
         and not is_in_standoff(encounter)
     ):

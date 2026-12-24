@@ -115,6 +115,10 @@ def remove_participant(participant: CombatParticipant, *, by_gm: bool = False) -
         EngagementType.COMBAT,
         source=participant.encounter,
     )
+    # They may have been the last one the round waited for (#5753).
+    from world.combat.services.encounter.readiness import ask_on_commit  # noqa: PLC0415
+
+    ask_on_commit(participant.encounter)
 
 
 def refuse_join(encounter: CombatEncounter, character_sheet: CharacterSheet) -> None:

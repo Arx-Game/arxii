@@ -1955,21 +1955,23 @@ rounds:
 | Any fight in a scene with no GM | whatever began it: a cast, a mission's choice, a lethal duel's acceptance, the end of a standoff | the fight itself | Ready |
 | A fight in a scene with a GM | the GM, a cast, a lethal duel's acceptance, or the end of a standoff | the GM, on every pace | the GM's choice, Timed by default |
 
-The pace is set once, when round one opens. If a GM or staff changes it later, that person has
-the fight in hand and opens its rounds.
+The pace is set once, when round one opens, and only in place of the default (Timed). If staff
+chose Manual before that, or a GM or staff changes the pace later, that person has the fight in
+hand and opens its rounds. Pause stops only the Timed clock, as before.
 
 ```
 a player acts → dispatch_player_action → the action runs
-  → _maybe_resolve_combat_round_on_ready (the one place that asks after an action)
+  → ask_after_a_choice (the one place that asks after an action; a failure is logged)
   → maybe_resolve_on_ready: Ready pace only; locks the encounter, reads it again
        waits for every fighter who has a choice to make, however long that takes
        does not wait for: the ready, those who cannot act, those busy with a technique or
        ritual declared in an earlier round
-       waits when nobody at all can act
+       when nobody at all can act: ends the fight if that ends it (`end_fight_if_over`), else waits
   → resolve_round … BETWEEN_ROUNDS
   → on commit: _open_next_round, in a transaction of its own, only if the encounter is still
        between rounds after that same round
-  → maybe_resolve_on_ready once more, for the round in which everybody is busy
+  → begin_declaration_phase asks once more on commit, for a round that opens with everybody
+       busy, or in which the last fighter fell as it opened
 ```
 
 - **Nobody is hurt because they are away** (ADR-0004). No clock runs on Ready pace. A player
@@ -1982,5 +1984,8 @@ a player acts → dispatch_player_action → the action runs
 - **A duel ends** (`resolve_duel_end`) when a duelist is defeated, when one flees (the one who
   stayed wins a duel between players; a lethal duel ends as Fled), or when a lethal duel's foe
   leaves the fight.
-- A decided Audere Majora crossing asks again too (`resolve_audere_majora_offer`): the round
-  waited for it, and the decision is not a dispatched action.
+- Changes that are not a fighter's own dispatched action ask for themselves (`ask_on_commit`,
+  `ask_after_a_choice`): a GM removing a fighter or an opponent, a ritual performed on the web,
+  and a decided Audere Majora crossing.
+- If the next round could not open (an error, a restart between the two commits), the next
+  action of any of its fighters opens it (`reopen_if_stranded`).

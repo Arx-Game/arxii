@@ -90,6 +90,28 @@ def _count_down_vulnerability_windows(
         )
 
 
+def end_fight_if_over(encounter: CombatEncounter) -> bool:
+    """Complete the fight if one side is out of it; return whether it did.
+
+    Asked at the end of every round, and when a round opens in which nobody can act (#5753).
+    """
+    if encounter.encounter_type == EncounterType.DUEL:
+        # Duels have their own end conditions (mirror DEFEATED → winner; a duelist who
+        # fled; lethal opponent DEFEATED / PC down). resolve_duel_end completes via the
+        # shared seam and returns the encounter, or None if the duel is still ongoing.
+        from world.combat.duels import resolve_duel_end  # noqa: PLC0415
+
+        over = resolve_duel_end(encounter) is not None
+    else:
+        over = _check_encounter_completion(encounter)
+        if over:
+            complete_encounter(encounter, outcome=_classify_encounter_outcome(encounter))
+    if over:
+        encounter.round_started_at = None
+        encounter.save(update_fields=["round_started_at"])
+    return over
+
+
 @transaction.atomic
 def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
     # single-helper-call budget (see _fire_round_start), and the #1899
@@ -400,26 +422,8 @@ def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
     # (yield_duel routes through complete_encounter). Re-fetch status to avoid
     # double-completing or flipping a COMPLETED duel back to BETWEEN_ROUNDS.
     enc.refresh_from_db(fields=["status"])
-    if enc.status == RoundStatus.COMPLETED:
+    if enc.status == RoundStatus.COMPLETED or end_fight_if_over(enc):
         result.encounter_completed = True
-    elif enc.encounter_type == EncounterType.DUEL:
-        # Duels have their own end conditions (mirror DEFEATED → winner; lethal
-        # opponent DEFEATED / PC down). resolve_duel_end completes via the shared
-        # seam and returns the encounter, or None if the duel is still ongoing.
-        from world.combat.duels import resolve_duel_end  # noqa: PLC0415
-
-        enc.round_started_at = None
-        enc.save(update_fields=["round_started_at"])
-        if resolve_duel_end(enc) is not None:
-            result.encounter_completed = True
-        else:
-            enc.status = RoundStatus.BETWEEN_ROUNDS
-            enc.save(update_fields=["status"])
-    elif _check_encounter_completion(encounter):
-        result.encounter_completed = True
-        enc.round_started_at = None
-        enc.save(update_fields=["round_started_at"])
-        complete_encounter(enc, outcome=_classify_encounter_outcome(enc))
     else:
         # Note: round_number is NOT advanced here. begin_declaration_phase
         # handles incrementing round_number when transitioning from
