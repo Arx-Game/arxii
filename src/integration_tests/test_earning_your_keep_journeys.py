@@ -38,7 +38,7 @@ from world.classes.factories import CharacterClassFactory, PathFactory
 from world.covenants.factories import CombatStyleFactory
 from world.fatigue.services import get_or_create_fatigue_pool
 from world.game_clock.factories import GameClockFactory
-from world.game_clock.services import format_ic_month_day, get_ic_now
+from world.game_clock.services import get_ic_now
 from world.game_clock.week_services import get_current_game_week
 from world.goals.constants import GoalStatus
 from world.goals.models import CharacterGoal, GoalJournal
@@ -1266,7 +1266,9 @@ class CatchingUpOnTidings(JourneyCase):
         told = strip_ansi(self.telnet(self.ysmay, "tidings"))
         self.assertIn("The tidings of your circles:", told)
         self.assertIn("slew the wyrm", told)
-        self.assertIn("consorts with the abyss", told)
+        self.assertIn(f"[SCANDAL] {scandal.subject_name}: consorts with the abyss", told)
+        rows = self.api(self.account_of(self.ysmay)).get("/api/tidings/feed/").json()
+        self.assertEqual({row["kind"] for row in rows}, {"deed", "scandal"})
         self.assertIn("tidings local", self.telnet(self.ysmay, "tidings gossip"))
         self.assertIn(
             "That cannot be done now. No notice board or town crier is here.",
@@ -1369,8 +1371,8 @@ class CatchingUpOnTidings(JourneyCase):
 
         told = strip_ansi(self.telnet(self.ysmay, "tidings local"))
         # The clock starts on the first of the first month, so three days on is the fourth.
-        self.assertIn(f"Hobb's birthday, {format_ic_month_day(1, 4)}", told)
-        self.assertIn(f"Wren's birthday, {format_ic_month_day(1, 21)}", told)
+        self.assertIn("Hobb's birthday, Dreaming 4 (1/4)", told)
+        self.assertIn("Wren's birthday, Dreaming 21 (1/21)", told)
         for unnamed in ("Late", "Buried", "Dormant", "Townsman"):
             self.assertNotIn(unnamed, told)
 

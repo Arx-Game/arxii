@@ -13,8 +13,10 @@ from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
-from evennia_extensions.factories import CharacterFactory
+from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.currency.services import get_or_create_purse, transfer
+from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.messengers.factories import TransmissionMethodFactory
 from world.messengers.seeds import ensure_messenger_method
 from world.messengers.services import deliver_due_missives, send_missive
@@ -76,6 +78,59 @@ class MissiveApiSmokeTests(TestCase):
 
     def _send(self, sender, recipient, body: str, **kwargs):
         return send_missive(sender_persona=sender, recipient_persona=recipient, body=body, **kwargs)
+
+    def test_each_side_sees_the_letter_from_where_it_stands(self) -> None:
+        transfer(
+            amount=100,
+            reason="smoke seed",
+            to_purse=get_or_create_purse(self.ysmay.character_sheet),
+        )
+        brooch = ItemInstanceFactory(
+            template=ItemTemplateFactory(name="Moth Brooch"),
+            game_object=ObjectDBFactory(db_key="Moth Brooch", location=self.ysmay),
+            holder_character_sheet=self.ysmay.character_sheet,
+        )
+        letter = self._send(
+            self.ysmay_face,
+            self.hobb_face,
+            "Wear it tonight.",
+            method=self.runner,
+            coin_amount=50,
+            items=[brooch],
+        )
+
+        [sent] = self._rows(self.ysmay_account)
+        self.assertEqual(set(sent), ROW_FIELDS)
+        self.assertEqual(sent["id"], letter.pk)
+        self.assertEqual(sent["direction"], "sent")
+        self.assertEqual(sent["counterpart_name"], "Hobb")
+        self.assertEqual(sent["own_persona_id"], self.ysmay_face.pk)
+        self.assertEqual(sent["own_persona_name"], "Ysmay")
+        self.assertEqual(sent["method_name"], "Quick Runner")
+        self.assertEqual(sent["body"], "Wear it tonight.")
+        self.assertEqual(sent["ic_date"], "")  # no game clock in this test
+        self.assertTrue(sent["is_read"])
+        self.assertIsNone(sent["in_reply_to"])
+        self.assertEqual(
+            [(a["kind"], a["label"], a["resolution"]) for a in sent["attachments"]],
+            [("coin", "5s", "pending"), ("item", "Moth Brooch", "pending")],
+        )
+
+        [received] = self._rows(self.hobb_account)
+        self.assertEqual(received["direction"], "received")
+        self.assertEqual(received["counterpart_name"], "Ysmay")
+        self.assertEqual(received["own_persona_id"], self.hobb_face.pk)
+        self.assertEqual(received["own_persona_name"], "Hobb")
+        self.assertFalse(received["is_read"])
+
+        # The filters split the two sides by the reader's place in the letter.
+        self.assertEqual(self._rows(self.ysmay_account, direction="received"), [])
+        self.assertEqual(len(self._rows(self.ysmay_account, direction="sent")), 1)
+        self.assertEqual(len(self._rows(self.hobb_account, unread="true")), 1)
+
+        # A third player sees neither side.
+        self.assertEqual(self._rows(self.tam_account), [])
+        self.assertEqual(self._get(self.tam_account, UNREAD_URL), {"count": 0})
 
     def test_a_letter_still_on_the_road_is_not_shown_to_its_recipient(self) -> None:
         self._send(self.ysmay_face, self.hobb_face, "On its way.", method=ensure_messenger_method())

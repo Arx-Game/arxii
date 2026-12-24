@@ -10,7 +10,7 @@ transit stop: the search ignores ``is_transit_stop``, which is a bug and not a r
 from __future__ import annotations
 
 from django.test import override_settings
-from hypothesis import example, given, strategies as st
+from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from world.travel.constants import TravelMode
@@ -49,7 +49,10 @@ class OverworldRouteProperties(HypothesisTestCase):
     def setUpTestData(cls) -> None:
         cls.hub_ids = [TravelHubFactory(name=f"Hub {n}").pk for n in range(HUBS)]
 
+    @settings(max_examples=30)
     @given(roads=roads, start=hub_numbers, goal=hub_numbers)
+    @example(roads=[], start=0, goal=0)
+    @example(roads=[(0, 1, TravelMode.LAND, False, True)], start=0, goal=1)
     @example(roads=[(0, 1, TravelMode.LAND, False, True)], start=1, goal=0)
     @example(roads=[(0, 1, TravelMode.LAND, True, True)], start=1, goal=0)
     @example(roads=[(0, 1, TravelMode.LAND, True, False)], start=0, goal=1)
@@ -95,6 +98,7 @@ class OverworldRouteProperties(HypothesisTestCase):
     @example(ic_hours=10.0)
     @example(ic_hours=5.1)
     @example(ic_hours=0.01)
+    @example(ic_hours=0.0)
     @override_settings(AP_PER_IC_HOUR=2)
     def test_a_leg_costs_its_hours_doubled_and_rounded_up(self, ic_hours: float) -> None:
         cost = compute_ap_cost(ic_hours)

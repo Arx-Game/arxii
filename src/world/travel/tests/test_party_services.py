@@ -46,6 +46,13 @@ class InviteToVoyageTests(TestCase):
         with self.assertRaises(NotVoyageLeaderError):
             invite_to_voyage(self.voyage, non_leader, self.invitee)
 
+    @patch("world.travel.services._check_colocated", return_value=False)
+    def test_rejects_not_colocated(self, _mock):  # noqa: PT019
+        """Cannot invite someone who isn't in the same room."""
+        with self.assertRaises(VoyageError) as refused:
+            invite_to_voyage(self.voyage, self.leader, self.invitee)
+        self.assertEqual(refused.exception.user_message, "They aren't here with you.")
+
     @patch("world.travel.services._check_colocated", return_value=True)
     def test_rejects_existing_participant(self, _mock):  # noqa: PT019
         """Cannot invite someone who's already a participant."""

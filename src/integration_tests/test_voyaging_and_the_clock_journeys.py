@@ -7,8 +7,9 @@ refusal lines the spec names.
 from __future__ import annotations
 
 from integration_tests.harness import JourneyCase
+from world.travel.constants import VoyageStatus
 from world.travel.factories import TravelHubFactory, TravelMethodFactory
-from world.travel.models import VoyageInvite
+from world.travel.models import Voyage, VoyageInvite
 
 
 class SettingOutOnAVoyage(JourneyCase):
@@ -84,6 +85,7 @@ class SettingOutOnAVoyage(JourneyCase):
         self.assertIn("You end your journey here.", self.telnet(self.ysmay, "voyage stop"))
         told = self.telnet(self.ysmay, "voyage status")
         self.assertIn("You are not currently on a voyage.", told)
+        self.assertEqual(Voyage.objects.get().status, VoyageStatus.ABANDONED)
 
     def test_nobody_on_no_voyage_is_told_so(self) -> None:
         told = self.telnet(self.hobb, "voyage depart")

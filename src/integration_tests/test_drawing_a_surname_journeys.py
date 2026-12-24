@@ -76,18 +76,28 @@ class DrawingASurname(FinalizationTestMixin, JourneyCase):
         }
         self.assertEqual(shown, SURNAMES)
 
-    def test_the_card_is_asked_for_and_names_the_character(self) -> None:
+    def _marcus_with_no_card(self):
         draft = self._create_base_draft(first_name="Marcus")
         draft.draft_data.pop("tarot_card_name")
         draft.save()
-        self.assertEqual(self._lineage_errors(draft), [PICK_A_CARD])
+        return draft
 
+    def test_a_card_is_asked_for_and_completes_the_stage(self) -> None:
+        draft = self._marcus_with_no_card()
+        self.assertEqual(self._lineage_errors(draft), [PICK_A_CARD])
+        for is_reversed in (False, True):
+            self._pick(draft, "Three of Swords", is_reversed=is_reversed)
+            self.assertEqual(self._lineage_errors(draft), [])
+
+    def test_a_reversed_card_turns_the_surname(self) -> None:
+        draft = self._marcus_with_no_card()
         for card_name, (upright, turned) in SURNAMES.items():
             self.assertEqual(self._pick(draft, card_name, is_reversed=False), upright)
-            self.assertEqual(self._lineage_errors(draft), [])
             self.assertEqual(self._pick(draft, card_name, is_reversed=True), turned)
-            self.assertEqual(self._lineage_errors(draft), [])
 
+    def test_the_finished_character_carries_the_card(self) -> None:
+        draft = self._marcus_with_no_card()
+        self._pick(draft, "King of Coins", is_reversed=True)
         submitted = self.client.post(f"/api/character-creation/drafts/{draft.pk}/submit/")
         self.assertEqual(submitted.status_code, 201, submitted.content)
         application = DraftApplication.objects.get(draft=draft)

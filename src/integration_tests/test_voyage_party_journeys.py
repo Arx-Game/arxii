@@ -193,6 +193,8 @@ class WalkingToStonebridge(OnTheRoadTogether):
             self.telnet(hobb, f"voyage decline {invite.pk}"),
         )
         self.assertIn("Accepted: Hobb", self.telnet(self.ysmay, "voyage status"))
+        invite.refresh_from_db()
+        self.assertIsNotNone(invite.responded_at)
         late = self.invited(wren)
         self.telnet(self.ysmay, "voyage depart")
         self.assertIn(
@@ -241,6 +243,8 @@ class WalkingToStonebridge(OnTheRoadTogether):
         self.assertEqual({row["name"] for row in methods}, {"Walking", "Riding"})
         for listing in ("voyages", "invites"):
             self.assertEqual(page.get(f"/api/travel/{listing}/").json(), [], listing)
+
+    def test_a_visitor_who_is_not_signed_in_sees_none_of_it(self) -> None:
         for listing in ("hubs", "methods", "voyages", "invites"):
             refused = self.api().get(f"/api/travel/{listing}/")
             self.assertEqual(refused.status_code, 403, listing)
