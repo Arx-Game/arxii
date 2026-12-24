@@ -857,7 +857,7 @@ anything below -8 resolves to chart -8 (there is no clamp).
   `0498` renames a chart only while it still carries that exact placeholder name, so a chart
   staff renamed is left alone. A screen shows a chart's name and the whole rank gap, never a
   number of points.
-- **Guard.** `world/checks/tests/test_chart_direction.py` (`ImpossibleChartTests`) fails
+- **Guard.** `src/integration_tests/fuzz/test_band_and_slide_properties.py` (`TheSeededCharts`) fails
   if any "at least X" chance falls between neighbouring charts, if an impossible chart sits
   above a winnable one, or if a difference below -8 stops resolving to chart -8.
 
