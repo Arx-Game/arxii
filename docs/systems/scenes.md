@@ -911,8 +911,9 @@ and `_accrue_engagement_for_persona` (additional targets) record a social-engage
 The credit amount is `KudosDifficultyWeight.weight_for(band) × KudosSourceCategory.default_amount`
 and is added to the defender's `WeeklySocialEngagement` pending ledger via
 `progression.services.engagement.accrue()`. Anti-farm guards: NPC defenders/initiators and
-self-targeting are skipped. At weekly rollover (`grant_social_engagement_kudos()`), ledgers
-with `distinct_initiators >= MIN_ENGAGEMENT_BAR` (currently 2) are granted Kudos and marked.
+self-targeting are skipped. At weekly rollover (`grant_social_engagement_kudos()`), each
+ledger rolls the diminishing-chance curve once for each accepted act and is marked granted;
+the curve is in `consent.md`, "Good-sport kudos curve" (#1698).
 
 ### Boon: the structured social ask (#2540)
 

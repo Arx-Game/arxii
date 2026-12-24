@@ -571,8 +571,8 @@ rollback (`PerformRitualAction._spend_restored_on_raise`,
 **Test-side convention:** a test that intentionally triggers a rollback inside an
 atomic service call and then re-reads the row **must** call
 `Model.flush_instance_cache()` before the read, or the assertion silently checks the
-identity-map's stale copy instead of the database. See the existing precedents:
-`world/progression/tests/test_kudos.py:519` and `world/currency/tests/test_currency.py:327`.
+identity-map's stale copy instead of the database. See the existing precedent:
+`world/currency/tests/test_currency.py:363`.
 
 **Lint:** `tools/lint_idmapper_mutation_order.py` (`lint-idmapper-mutation-order` pre-commit
 hook, scoped to `src/world/`) flags the narrow shape that actually bit us: a `raise`
