@@ -465,65 +465,90 @@ class SettingHerTerms(JourneyCase):
         self.assertEqual({row["value"] for row in modes}, set(ConsentMode.values))
         self.assertTrue(all(row["label"] and row["guidance"] for row in modes))
 
-    def test_the_privacy_page_sets_her_terms(self) -> None:
-        """The page reads open terms before she has saved any, then saves each change she
-        makes; ``consent`` on telnet reads the same rows back."""
-        hers, his = tenure_of(self.ysmay), tenure_of(self.hobb)
+    def save_first_terms(self, page, *, allowed: bool = True):
+        """The page's first save, which makes her preference row; returns the response."""
+        return page.post(
+            "/api/consent/preferences/",
+            {"tenure": tenure_of(self.ysmay).pk, "allow_social_actions": allowed},
+            format="json",
+        )
+
+    def test_the_privacy_page_reads_open_terms_until_she_saves_her_own(self) -> None:
+        hers = tenure_of(self.ysmay)
+        address = f"/api/consent/preferences/for-tenure/{hers.pk}/"
+        page = self.api(self.account_of(self.ysmay))
+        self.assertIs(page.get(address).data["allow_social_actions"], True)
+        self.assertFalse(SocialConsentPreference.objects.filter(tenure=hers).exists())
+
+        made = self.save_first_terms(page, allowed=False)
+        self.assertEqual(made.status_code, 201, made.data)
+        row = SocialConsentPreference.objects.get(tenure=hers)
+        self.assertEqual(
+            made.data, {"id": row.pk, "tenure": hers.pk, "allow_social_actions": False}
+        )
+        self.assertIn("  Social actions: blocked", self.telnet(self.ysmay, "consent"))
+        self.assertEqual(page.get(address).data, made.data)
+
+        # A stale page that saves "for the first time" again changes nothing.
+        self.assertEqual(self.save_first_terms(page).status_code, 400)
+        self.assertIn("  Social actions: blocked", self.telnet(self.ysmay, "consent"))
+
+    def test_the_privacy_page_turns_social_actions_off_and_on(self) -> None:
+        page = self.api(self.account_of(self.ysmay))
+        saved = self.save_first_terms(page).data
+        for allowed, told in ((False, "blocked"), (True, "allowed")):
+            with self.subTest(told):
+                changed = page.patch(
+                    f"/api/consent/preferences/{saved['id']}/",
+                    {"allow_social_actions": allowed},
+                    format="json",
+                )
+                self.assertEqual(changed.status_code, 200, changed.data)
+                self.assertEqual(changed.data, {**saved, "allow_social_actions": allowed})
+                self.assertIn(f"  Social actions: {told}", self.telnet(self.ysmay, "consent"))
+
+    def save_rule(self, page, preference: int, category, mode: str):
+        return page.post(
+            "/api/consent/category-rules/",
+            {"preference": preference, "category": category.pk, "mode": mode},
+            format="json",
+        )
+
+    def test_the_privacy_page_sets_and_changes_a_rule(self) -> None:
+        page = self.api(self.account_of(self.ysmay))
+        preference = self.save_first_terms(page).data["id"]
+
+        made = self.save_rule(page, preference, self.romantic, ConsentMode.ALLOWLIST)
+        self.assertEqual(made.status_code, 201, made.data)
+        row = SocialConsentCategoryRule.objects.get(preference_id=preference)
+        rule = {"id": row.pk, "preference": preference, "category": self.romantic.pk}
+        self.assertEqual(made.data, {**rule, "mode": ConsentMode.ALLOWLIST})
+        self.assertIn("    Romantic: whitelist", self.telnet(self.ysmay, "consent"))
+
+        changed = page.patch(
+            f"/api/consent/category-rules/{row.pk}/", {"mode": ConsentMode.EVERYONE}, format="json"
+        )
+        self.assertEqual(changed.status_code, 200, changed.data)
+        self.assertEqual(changed.data, {**rule, "mode": ConsentMode.EVERYONE})
+        self.assertIn("    Romantic: everyone", self.telnet(self.ysmay, "consent"))
+
+    def test_the_privacy_page_offers_ask_me_only_where_the_group_asks(self) -> None:
         makeover = SocialConsentCategoryFactory(
             key="makeover", name="Makeovers", default_mode=ConsentMode.ASK, asks_before_acting=True
         )
         page = self.api(self.account_of(self.ysmay))
-        before = page.get(f"/api/consent/preferences/for-tenure/{hers.pk}/")
-        self.assertTrue(before.data["allow_social_actions"])
-        self.assertFalse(SocialConsentPreference.objects.filter(tenure=hers).exists())
+        preference = self.save_first_terms(page).data["id"]
 
-        made = page.post(
-            "/api/consent/preferences/",
-            {"tenure": hers.pk, "allow_social_actions": False},
-            format="json",
-        )
-        self.assertEqual(made.status_code, 201, made.data)
-        self.assertIn("  Social actions: blocked", self.telnet(self.ysmay, "consent"))
-        self.assertFalse(
-            page.get(f"/api/consent/preferences/for-tenure/{hers.pk}/").data["allow_social_actions"]
-        )
-        again = page.post(
-            "/api/consent/preferences/",
-            {"tenure": hers.pk, "allow_social_actions": True},
-            format="json",
-        )
-        self.assertEqual(again.status_code, 400)
-        opened = page.patch(
-            f"/api/consent/preferences/{made.data['id']}/",
-            {"allow_social_actions": True},
-            format="json",
-        )
-        self.assertEqual((opened.status_code, opened.data["allow_social_actions"]), (200, True))
-        self.assertIn("  Social actions: allowed", self.telnet(self.ysmay, "consent"))
-
-        def rule(category, mode):
-            return page.post(
-                "/api/consent/category-rules/",
-                {"preference": made.data["id"], "category": category.pk, "mode": mode},
-                format="json",
-            )
-
-        closed = rule(self.romantic, ConsentMode.ALLOWLIST)
-        self.assertEqual((closed.status_code, closed.data["mode"]), (201, ConsentMode.ALLOWLIST))
-        self.assertIn("    Romantic: whitelist", self.telnet(self.ysmay, "consent"))
-        changed = page.patch(
-            f"/api/consent/category-rules/{closed.data['id']}/",
-            {"mode": ConsentMode.EVERYONE},
-            format="json",
-        )
-        self.assertEqual((changed.status_code, changed.data["mode"]), (200, ConsentMode.EVERYONE))
-        self.assertIn("    Romantic: everyone", self.telnet(self.ysmay, "consent"))
-        # "Ask me" is offered only by a group that asks before acting.
-        refused = rule(self.menace, ConsentMode.ASK)
+        refused = self.save_rule(page, preference, self.menace, ConsentMode.ASK)
         self.assertEqual(refused.status_code, 400)
         self.assertIn("mode", refused.data)
-        self.assertEqual(rule(makeover, ConsentMode.ASK).status_code, 201)
+        allowed = self.save_rule(page, preference, makeover, ConsentMode.ASK)
+        self.assertEqual(allowed.status_code, 201, allowed.data)
+        self.assertEqual(allowed.data["mode"], ConsentMode.ASK)
 
+    def test_the_privacy_page_keeps_her_two_lists(self) -> None:
+        hers, his = tenure_of(self.ysmay), tenure_of(self.hobb)
+        page = self.api(self.account_of(self.ysmay))
         for address, named, model in (
             ("whitelist", "allowed_tenure", SocialConsentWhitelist),
             ("blacklist", "blocked_tenure", SocialConsentBlacklist),
@@ -532,15 +557,19 @@ class SettingHerTerms(JourneyCase):
                 entry = {"owner_tenure": hers.pk, named: his.pk, "category": self.menace.pk}
                 added = page.post(f"/api/consent/{address}/", entry, format="json")
                 self.assertEqual(added.status_code, 201, added.data)
-                self.assertEqual(added.data[f"{named}_name"], his.display_name)
+                row = model.objects.get(owner_tenure=hers)
+                self.assertEqual(
+                    added.data,
+                    {**added.data, **entry, "id": row.pk, f"{named}_name": his.display_name},
+                )
                 self.assertIn("Hobb", self.telnet(self.ysmay, f"consent {address} list menace"))
                 # Adding him again is the same entry, by either door.
                 self.assertEqual(
-                    page.post(f"/api/consent/{address}/", entry, format="json").status_code, 201
+                    page.post(f"/api/consent/{address}/", entry, format="json").data["id"], row.pk
                 )
                 self.telnet(self.ysmay, f"consent {address} add Hobb to menace")
                 self.assertEqual(model.objects.filter(owner_tenure=hers).count(), 1)
-                gone = page.delete(f"/api/consent/{address}/{added.data['id']}/")
+                gone = page.delete(f"/api/consent/{address}/{row.pk}/")
                 self.assertEqual(gone.status_code, 204)
                 self.assertFalse(model.objects.filter(owner_tenure=hers).exists())
 
