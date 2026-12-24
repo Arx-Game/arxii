@@ -1070,7 +1070,8 @@ def create_covenant_via_session(*, session: RitualSession) -> Covenant:
     battle_binding: str = session.session_kwargs.get("battle_binding", "")
     if not name or not sworn_objective or covenant_type not in CovenantType.values:
         raise RequiredReferenceMissingError
-    if len(name) > Covenant._meta.get_field("name").max_length:  # noqa: SLF001
+    longest = Covenant._meta.get_field("name").max_length  # noqa: SLF001
+    if longest is not None and len(name) > longest:
         raise CovenantNameTooLongError
 
     founders: list[CovenantFounder] = []
