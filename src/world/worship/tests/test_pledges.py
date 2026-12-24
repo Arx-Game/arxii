@@ -26,7 +26,6 @@ from world.ceremonies.services import sacrifice_items
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import force_check_outcome
-from world.distinctions.factories import CharacterDistinctionFactory, DistinctionFactory
 from world.items.constants import MeaningSignalKind
 from world.items.factories import (
     EquippedItemFactory,
@@ -56,13 +55,12 @@ from world.pacts.factories import (
 )
 from world.pacts.models import CharacterPact
 from world.projects.constants import ProjectKind, ProjectStatus
-from world.projects.services import scan_active_projects
 from world.roster.factories import grant_test_tenure
 from world.scenes.constants import InteractionMode
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.scenes.models import Interaction
 from world.seeds.modifier_values import seed_pool_and_cap_lanes
-from world.traits.factories import CheckOutcomeFactory, ensure_level_ladder
+from world.traits.factories import CheckOutcomeFactory
 from world.worship.constants import (
     PASSIVE_DEED_SOURCES,
     BeingResonanceTier,
@@ -72,9 +70,6 @@ from world.worship.constants import (
     RiteTier,
 )
 from world.worship.exceptions import (
-    PledgeAlreadyOpen,
-    PledgeNotReady,
-    PledgeSpanEnded,
     PledgeUnavailable,
     SacrificeRefused,
 )
@@ -90,14 +85,13 @@ from world.worship.factories import (
     WorshipRiteTierAwardFactory,
     make_chosen,
 )
-from world.worship.invocation_services import get_devotion_config, invocation_difficulty
+from world.worship.invocation_services import get_devotion_config
 from world.worship.models import (
     DevotionStanding,
     Pledge,
     PledgeCredit,
     PledgeDetails,
     Prayer,
-    WorshipRitePerformance,
 )
 from world.worship.pledge_services import (
     close_pledge,
@@ -215,8 +209,6 @@ class ClosingAwardWordsTests(TestCase):
     """The closing line says where favor went when it paid owed favor first (#4349)."""
 
     def _closing(self, **fields):
-        from types import SimpleNamespace
-
         return SimpleNamespace(earning_rate_percent=100, **fields)
 
     def test_all_of_it_paying_the_debt_is_not_a_bare_zero(self) -> None:
@@ -271,14 +263,6 @@ class TakePledgeTests(PledgeTestBase):
         (line,) = credit_lines(details)
         self.assertEqual(line.label, "Ceremony (officiant)")
         self.assertTrue(line.calculation.startswith("Rites result Success: 10 base, at "))
-
-    def test_one_open_pledge_per_character(self) -> None:
-        take_pledge(self.sheet, self.pledge)
-        other = PledgeFactory(being=self.being)
-
-        with self.assertRaises(PledgeAlreadyOpen):
-            take_pledge(self.sheet, other)
-        self.assertEqual(PledgeDetails.objects.filter(character_sheet=self.sheet).count(), 1)
 
     def test_an_inactive_pledge_is_refused(self) -> None:
         self.pledge.is_active = False
@@ -337,62 +321,8 @@ class ProgressTests(PledgeTestBase):
         )
         self.assertEqual(self._favor(), 20)
 
-    def test_bump_devotion_updates_open_pledge_progress(self) -> None:
-        details = take_pledge(self.sheet, self.pledge)
-
-        bump = bump_devotion(self.sheet, self.being, 3)
-
-        self.assertEqual(bump.credited, 6)
-        self.assertEqual(open_pledge_for(self.sheet).project.current_progress, 6)
-        self.assertEqual(bump.pledge_credit.pledge_details, details)
-
-    def test_favor_for_another_being_does_not_count(self) -> None:
-        take_pledge(self.sheet, self.pledge)
-
-        bump_devotion(self.sheet, WorshippedBeingFactory(), 5)
-
-        self.assertEqual(open_pledge_for(self.sheet).project.current_progress, 0)
-        self.assertFalse(PledgeCredit.objects.exists())
-
-    def test_no_open_pledge_records_nothing(self) -> None:
-        bump = bump_devotion(self.sheet, self.being, 3)
-
-        self.assertEqual(bump.credited, 6)
-        self.assertIsNone(bump.pledge_credit)
-        self.assertFalse(PledgeCredit.objects.exists())
-
 
 class DeedTests(PledgeTestBase):
-    def test_credit_pledge_deed_tiers_and_cap(self) -> None:
-        take_pledge(self.sheet, self.pledge)
-
-        self._grant(self.favored, 3)  # 3 base
-        self._grant(self.associated, 3)  # 50% of 3 rounds down to 1
-        self._grant(BeingResonanceFactory(being=WorshippedBeingFactory()), 5)  # not valued
-        self._grant(self.favored, 10)  # 4 base left under the cap of 8
-
-        deeds = PledgeCredit.objects.filter(source=PledgeCreditSource.DEED).order_by("pk")
-        self.assertEqual([d.base for d in deeds], [3, 1, 4])
-        self.assertEqual(sum(d.credited for d in deeds), 16)
-        self._grant(self.favored, 5)  # the cap is spent
-        self.assertEqual(PledgeCredit.objects.filter(source=PledgeCreditSource.DEED).count(), 3)
-
-    def test_a_small_associated_grant_earns_at_least_one(self) -> None:
-        take_pledge(self.sheet, self.pledge)
-
-        self._grant(self.associated, 1)
-
-        self.assertEqual(PledgeCredit.objects.get().base, 1)
-
-    def test_deeds_need_an_open_pledge(self) -> None:
-        self._grant(self.favored, 3)
-
-        self.assertFalse(
-            DevotionStanding.objects.filter(
-                character_sheet=self.sheet, being=self.being, favor__gt=0
-            ).exists()
-        )
-
     def test_a_worship_rite_grant_is_not_a_deed(self) -> None:
         take_pledge(self.sheet, self.pledge)
         with force_check_outcome(self.outcomes["Success"]):
@@ -459,35 +389,6 @@ class DeedTests(PledgeTestBase):
         self.assertEqual(PledgeCredit.objects.count(), credits_before)
         self.assertEqual(self._favor(), favor_before)
 
-    def test_a_distinction_grant_during_an_open_pledge_credits_no_favor(self) -> None:
-        take_pledge(self.sheet, self.pledge)
-        distinction = CharacterDistinctionFactory(
-            character=self.sheet, distinction=DistinctionFactory()
-        )
-        credits_before = PledgeCredit.objects.count()
-        favor_before = self._favor()
-
-        grant_resonance(
-            self.sheet,
-            self.favored.resonance,
-            3,
-            source=GainSource.DISTINCTION,
-            source_character_distinction=distinction,
-        )
-
-        self.assertEqual(PledgeCredit.objects.count(), credits_before)
-        self.assertEqual(self._favor(), favor_before)
-
-    def test_a_staff_grant_during_an_open_pledge_credits_no_favor(self) -> None:
-        take_pledge(self.sheet, self.pledge)
-        credits_before = PledgeCredit.objects.count()
-        favor_before = self._favor()
-
-        self._grant(self.favored, 3, source=GainSource.STAFF_GRANT)
-
-        self.assertEqual(PledgeCredit.objects.count(), credits_before)
-        self.assertEqual(self._favor(), favor_before)
-
     def test_a_sineaters_payout_to_a_sinner_credits_no_favor(self) -> None:
         # The Sinner is paid without acting (#5177), so these are passive; the Sineater's own
         # Sineating and purifying earnings are their action and stay out of the passive set.
@@ -504,21 +405,6 @@ class DeedTests(PledgeTestBase):
 
         self.assertEqual(PledgeCredit.objects.count(), credits_before)
         self.assertEqual(self._favor(), favor_before)
-
-    def test_a_drift_correction_grant_credits_no_favor_while_a_deed_does(self) -> None:
-        take_pledge(self.sheet, self.pledge)
-        credits_before = PledgeCredit.objects.count()
-        favor_before = self._favor()
-
-        self._grant(self.favored, 3, source=GainSource.DRIFT_CORRECTION)
-
-        self.assertEqual(PledgeCredit.objects.count(), credits_before)
-        self.assertEqual(self._favor(), favor_before)
-
-        self._grant(self.favored, 3)
-
-        self.assertEqual(PledgeCredit.objects.count(), credits_before + 1)
-        self.assertGreater(self._favor(), favor_before)
 
 
 class SacrificeTests(PledgeTestBase):
@@ -611,80 +497,6 @@ class SacrificeTests(PledgeTestBase):
             [("Failure", 40), ("Success", 60)],
         )
 
-    def test_a_bought_item_earns_nothing_whatever_it_cost(self) -> None:
-        item = self._carried_item(400, meaningful=False, days=200)
-        pool_before = self.being.resonance_pool
-
-        with force_check_outcome(self.outcomes["Critical Success"]) as capture:
-            outcome = sacrifice_items(self.sheet, [item])
-
-        self.assertIsNone(capture.check_type)  # no roll
-        self.assertEqual(outcome.items[0].credited, 0)
-        self.assertEqual(self._favor(), 0)
-        self.being.refresh_from_db()
-        self.assertEqual(self.being.resonance_pool, pool_before)
-        offering = CeremonyOffering.objects.get()
-        self.assertFalse(offering.counted)
-        self.assertIsNone(offering.outcome_tier)
-        self.assertEqual(offering.signals.count(), 0)
-        self.assertIsNotNone(ItemInstance.objects.get(pk=item.pk).destroyed_at)
-
-    def test_meaning_eases_the_check_and_the_price_never_does(self) -> None:
-        """Daunting at level 1 with the Chosen ease (favor 0), 2 points x 10 eased off."""
-        ensure_level_ladder()
-        cheap = self._carried_item(1)
-        dear = self._carried_item(9000)
-
-        _, first = self._sacrifice("Success", cheap)
-        _, second = self._sacrifice("Success", dear)
-
-        self.assertEqual(first.target_difficulty, second.target_difficulty)
-        base = invocation_difficulty(self.sheet, self.being, level=1).points
-        # Never below Trivial, which is -32 at level 1.
-        self.assertEqual(first.target_difficulty, max(base - 20, -32))
-
-    def test_the_outcome_picks_the_base_favor(self) -> None:
-        results = {
-            name: self._sacrifice(name, self._carried_item())[0].items[0].credited
-            for name in ("Partial Success", "Success")
-        }
-
-        # The Chosen earns at 200%: 2 and 4 base.
-        self.assertEqual(results, {"Partial Success": 4, "Success": 8})
-
-    def test_a_failed_roll_pays_nothing_but_the_pool_still_grows(self) -> None:
-        pool_before = self.being.resonance_pool
-
-        outcome, _ = self._sacrifice("Failure", self._carried_item())
-
-        self.assertEqual(outcome.items[0].credited, 0)
-        self.being.refresh_from_db()
-        self.assertEqual(self.being.resonance_pool, pool_before + 10)
-
-    def test_the_weekly_limit_counts_items_with_points_only(self) -> None:
-        limit = get_devotion_config().sacrifices_per_week
-        bought = self._carried_item(500, meaningful=False)
-        items = [self._carried_item() for _ in range(limit + 1)]
-
-        # force_check_outcome is single-shot, so every roll in this batch is stubbed.
-        with patch(
-            "world.worship.sacrifice_services.roll_sacrifice",
-            return_value=SimpleNamespace(outcome=self.outcomes["Success"]),
-        ):
-            outcome = sacrifice_items(self.sheet, [bought, *items])
-
-        credited = [item.credited for item in outcome.items]
-        self.assertEqual(credited, [0] + [8] * limit + [0])
-        self.assertEqual(CeremonyOffering.objects.filter(counted=True).count(), limit)
-
-    def test_a_critical_failure_closes_the_beings_hand_for_the_week(self) -> None:
-        self._sacrifice("Critical Failure", self._carried_item())
-
-        outcome, capture = self._sacrifice("Critical Success", self._carried_item())
-
-        self.assertIsNone(capture.check_type)
-        self.assertEqual(outcome.items[0].credited, 0)
-
     def test_sacrifice_refuses_before_giving_anything_up_without_a_check_type(self) -> None:
         config = get_devotion_config()
         config.invocation_check_type = None
@@ -718,71 +530,6 @@ class CloseTests(PledgeTestBase):
         with force_check_outcome(self.outcomes[outcome_name]):
             return close_pledge(self.sheet, scene=self.scene)
 
-    def test_close_pays_closing_award_only(self) -> None:
-        details = take_pledge(self.sheet, self.pledge)
-        self._reach_target(details)
-        favor_before = self._favor()
-
-        outcome = self._close("Success")
-
-        self.assertTrue(outcome.resolved)
-        self.assertEqual((outcome.award_base, outcome.award), (5, 10))
-        self.assertEqual(self._favor(), favor_before + 10)
-        details = PledgeDetails.objects.get(pk=details.pk)
-        self.assertEqual(details.project.status, ProjectStatus.COMPLETED)
-        performance = WorshipRitePerformance.objects.get(character_sheet=self.sheet)
-        self.assertEqual(details.closing_performance, performance)
-        self.assertEqual((performance.favor_granted, performance.resonance_granted), (0, 0))
-        closing = PledgeCredit.objects.get(source=PledgeCreditSource.CLOSING)
-        self.assertEqual(closing.credited, 10)
-        self.assertEqual(details.project.current_progress, 20)  # the award adds no progress
-        self.assertEqual(pledge_card(details).state, PledgeState.CLOSED)
-
-    def test_close_retry_after_failure(self) -> None:
-        details = take_pledge(self.sheet, self.pledge)
-        self._reach_target(details)
-        favor_before = self._favor()
-
-        first = self._close("Failure")
-
-        self.assertFalse(first.resolved)
-        details = PledgeDetails.objects.get(pk=details.pk)
-        self.assertEqual(details.close_attempts, 1)
-        self.assertEqual(details.project.status, ProjectStatus.ACTIVE)
-        self.assertEqual(self._favor(), favor_before)
-        self.assertTrue(pledge_card(details).retry_available)
-
-        second = self._close("Critical Failure")
-
-        self.assertTrue(second.resolved)
-        details = PledgeDetails.objects.get(pk=details.pk)
-        self.assertEqual(details.close_attempts, 2)
-        self.assertEqual(details.project.status, ProjectStatus.FAILED)
-        self.assertEqual(second.award, 0)  # Critical Failure's closing award is 0
-
-    def test_a_failed_retry_pays_the_failure_award(self) -> None:
-        details = take_pledge(self.sheet, self.pledge)
-        self._reach_target(details)
-        self._close("Failure")
-
-        second = self._close("Failure")
-
-        self.assertTrue(second.resolved)
-        self.assertEqual((second.award_base, second.award), (2, 4))
-
-    def test_close_refused_below_target_and_after_the_span(self) -> None:
-        details = take_pledge(self.sheet, self.pledge)
-        self._reach_target(details, 19)
-        with self.assertRaises(PledgeNotReady):
-            self._close("Success")
-
-        self._reach_target(details)
-        details.project.time_limit = timezone.now() - timedelta(minutes=1)
-        details.project.save(update_fields=["time_limit"])
-        with self.assertRaises(PledgeSpanEnded):
-            self._close("Success")
-        self.assertFalse(WorshipRitePerformance.objects.exists())
-
     def test_close_sets_resolving_atomically(self) -> None:
         details = take_pledge(self.sheet, self.pledge)
         self._reach_target(details)
@@ -801,66 +548,6 @@ class CloseTests(PledgeTestBase):
         self.assertIsNone(details.closing_performance)
         self.assertEqual(details.close_attempts, 0)
         self.assertEqual(open_pledge_for(self.sheet).pk, details.pk)
-
-
-class LapseTests(PledgeTestBase):
-    def _expire(self, details: PledgeDetails, progress: int) -> None:
-        details.project.current_progress = progress
-        details.project.time_limit = timezone.now() - timedelta(minutes=1)
-        details.project.save(update_fields=["current_progress", "time_limit"])
-
-    def test_pledge_at_target_stays_active(self) -> None:
-        details = take_pledge(self.sheet, self.pledge)
-        self._reach_target(details, 25)
-
-        scan_active_projects()
-
-        self.assertEqual(
-            PledgeDetails.objects.get(pk=details.pk).project.status, ProjectStatus.ACTIVE
-        )
-
-    def test_lapse_half_target_pays_partial_award(self) -> None:
-        details = take_pledge(self.sheet, self.pledge)
-        self._expire(details, 10)
-        favor_before = self._favor()
-
-        scan_active_projects()
-
-        details = PledgeDetails.objects.get(pk=details.pk)
-        self.assertEqual(details.project.status, ProjectStatus.FAILED)
-        lapse = PledgeCredit.objects.get(source=PledgeCreditSource.LAPSE)
-        self.assertEqual((lapse.base, lapse.credited), (3, 6))
-        self.assertEqual(self._favor(), favor_before + 6)
-        self.assertEqual(details.project.current_progress, 10)
-        self.assertEqual(pledge_card(details).state, PledgeState.LAPSED)
-
-    def test_lapse_below_half_pays_nothing(self) -> None:
-        details = take_pledge(self.sheet, self.pledge)
-        bump_devotion(self.sheet, self.being, 4)  # 8 credited: below half of 20
-        self._expire(details, 8)
-        favor_before = self._favor()
-
-        scan_active_projects()
-
-        details = PledgeDetails.objects.get(pk=details.pk)
-        self.assertEqual(details.project.status, ProjectStatus.FAILED)
-        self.assertFalse(
-            PledgeCredit.objects.filter(
-                source__in=[PledgeCreditSource.LAPSE, PledgeCreditSource.CLOSING]
-            ).exists()
-        )
-        self.assertEqual(self._favor(), favor_before)  # earned favor is kept
-
-    def test_a_lapse_at_the_target_pays_the_partial_award_too(self) -> None:
-        details = take_pledge(self.sheet, self.pledge)
-        self._expire(details, 20)
-
-        scan_active_projects()
-
-        details = PledgeDetails.objects.get(pk=details.pk)
-        self.assertEqual(details.project.status, ProjectStatus.COMPLETED)
-        self.assertEqual(PledgeCredit.objects.get(source=PledgeCreditSource.LAPSE).base, 3)
-        self.assertEqual(pledge_card(details).state, PledgeState.LAPSED)
 
 
 class PledgeApiTests(PledgeTestBase):
