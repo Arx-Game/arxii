@@ -23,9 +23,9 @@ from world.covenants.factories import (
 )
 from world.gm.factories import GMProfileFactory
 from world.magic.constants import ReferenceKind
-from world.magic.factories import BattleCovenantRiseRitualFactory
+from world.magic.factories import BattleCovenantRiseRitualFactory, RitualOfTheDuranceFactory
 from world.missions.factories import MissionNodeFactory
-from world.npc_services.constants import OfferKind, ReactionMetric
+from world.npc_services.constants import OfferKind, ReactionMetric, SummonsStatus
 from world.npc_services.factories import (
     MissionOfferDetailsFactory,
     NPCRoleFactory,
@@ -33,7 +33,7 @@ from world.npc_services.factories import (
 )
 from world.npc_services.models import NPCReactionLine, OfferSummons
 from world.npc_services.summons import create_summons
-from world.scenes.factories import PersonaFactory
+from world.progression.exceptions import AdvancementRequirementsNotMet
 from world.species.factories import SpeciesFactory
 
 
@@ -128,18 +128,17 @@ class ARestingBattleCovenant(JourneyCase):
         self.rite = BattleCovenantRiseRitualFactory()
 
     def _gather_the_rite(self, caller) -> int:
-        """The caller drafts the rite and Brenna joins it."""
+        """The caller drafts the rite of the banners and Brenna joins it."""
+        return self._gather(
+            caller,
+            ritual_id=self.rite.pk,
+            session_references=[{"kind": ReferenceKind.COVENANT, "ref_covenant_id": self.guard.pk}],
+        )
+
+    def _gather(self, caller, **rite) -> int:
         sessions = "/api/magic/rituals/sessions/"
         drafted = self.api(self.account_of(caller)).post(
-            sessions,
-            {
-                "ritual_id": self.rite.pk,
-                "invitee_ids": [self.brenna.sheet_data.pk],
-                "session_references": [
-                    {"kind": ReferenceKind.COVENANT, "ref_covenant_id": self.guard.pk}
-                ],
-            },
-            format="json",
+            sessions, {"invitee_ids": [self.brenna.sheet_data.pk], **rite}, format="json"
         )
         self.assertEqual(drafted.status_code, 201, drafted.content)
         session = drafted.json()["id"]
@@ -151,12 +150,14 @@ class ARestingBattleCovenant(JourneyCase):
 
     def _call_the_banners(self, caller):
         """The caller gathers the rite and performs it."""
-        session = self._gather_the_rite(caller)
-        fired = self.api(self.account_of(caller)).post(
-            f"/api/magic/rituals/sessions/{session}/fire/", {}, format="json"
-        )
+        fired = self._fire(caller, self._gather_the_rite(caller))
         self.guard.refresh_from_db()
         return fired
+
+    def _fire(self, caller, session: int):
+        return self.api(self.account_of(caller)).post(
+            f"/api/magic/rituals/sessions/{session}/fire/", {}, format="json"
+        )
 
     @tag("regression")
     def test_only_a_member_calls_the_banners(self) -> None:
@@ -176,6 +177,14 @@ class ARestingBattleCovenant(JourneyCase):
         self.assertEqual(called.status_code, 200, called.content)
         self.assertFalse(self.guard.is_dormant)
 
+    @tag("regression")
+    def test_a_durance_that_cannot_advance_says_why(self) -> None:
+        """Regression for #5034. The Fire button answered a refused Durance with a server error."""
+        durance = self._gather(self.ysmay, ritual_id=RitualOfTheDuranceFactory().pk)
+        refused = self._fire(self.ysmay, durance)
+        self.assertEqual(refused.status_code, 400, refused.content)
+        self.assertEqual(refused.json()["detail"], AdvancementRequirementsNotMet.user_message)
+
 
 class ASummonsAndTheReactionLines(JourneyCase):
     """Ravenna sends a summons. Corvin is another GM, and the warden is staff."""
@@ -188,8 +197,13 @@ class ASummonsAndTheReactionLines(JourneyCase):
         offer = NPCServiceOfferFactory(kind=OfferKind.MISSION)
         details = MissionOfferDetailsFactory(offer=offer)
         MissionNodeFactory(template=details.mission_template, is_entry=True)
+        hall = self.make_room("The Hall")
+        self.ysmay, self.tomas = (self.make_player(name, room=hall) for name in ("Ysmay", "Tomas"))
         self.summons = create_summons(
-            offer, PersonaFactory(), message="Come at once.", created_by=self.ravenna
+            offer,
+            self.ysmay.sheet_data.primary_persona,
+            message="Come at once.",
+            created_by=self.ravenna,
         )
         self.line = NPCReactionLine.objects.create(
             role=NPCRoleFactory(), metric=ReactionMetric.ALLURE, band_floor=0, template="A nod."
@@ -213,6 +227,27 @@ class ASummonsAndTheReactionLines(JourneyCase):
         removed = self.api(self.warden).delete(url)
         self.assertEqual(removed.status_code, 204, removed.content)
         self.assertFalse(OfferSummons.objects.filter(pk=self.summons.pk).exists())
+
+    @tag("regression")
+    def test_a_summons_is_answered_by_the_one_it_is_for(self) -> None:
+        """Regression for #5034. The web never asked whom a summons was for."""
+
+        def decline(hero):
+            return self.api(self.account_of(hero)).post(
+                f"/api/npc-services/summons/{self.summons.pk}/respond/",
+                {"accept": False},
+                format="json",
+            )
+
+        refused = decline(self.tomas)
+        self.assertEqual(refused.status_code, 404, refused.content)
+        self.summons.refresh_from_db()
+        self.assertEqual(self.summons.status, SummonsStatus.PENDING)
+        answered = decline(self.ysmay)
+        self.assertEqual(answered.status_code, 200, answered.content)
+        self.assertTrue(answered.json()["success"], answered.content)
+        self.summons.refresh_from_db()
+        self.assertEqual(self.summons.status, SummonsStatus.DECLINED)
 
     @tag("regression")
     def test_reaction_lines_are_written_by_staff(self) -> None:

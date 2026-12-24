@@ -653,7 +653,10 @@ class PacingTheRoom(JourneyCase):
     def test_only_the_scenes_gm_ends_a_round_danger_began(self) -> None:
         """Regression for #5034. A round that danger began keeps someone's peril moving, and any
         onlooker could end it. It ends by itself when the danger is over."""
+        bleeding_out = ConditionTemplateFactory(name="Bleeding Out")
+        designate_unset_peril_conditions(bleed_out=bleeding_out)
         self.telnet(self.ysmay, "scene start")
+        peril = ConditionInstanceFactory(target=self.ysmay, condition=bleeding_out)
         ensure_round_for_acute_condition(self.ysmay.sheet_data)
         rnd = self.current_round()
         self.assertEqual(rnd.start_reason, SceneRoundStartReason.DANGER)
@@ -665,11 +668,20 @@ class PacingTheRoom(JourneyCase):
         SceneGMParticipationFactory(
             scene=active_scene(self.lantern), account=self.account_of(garrow)
         )
+        self.assertTrue(self.web(garrow, "set_round_mode", max_actions_per_round=2).detail.success)
         self.assertTrue(self.web(garrow, "force_resolve_round").detail.success)
+        self.assertEqual(self.web(garrow, "end_round").detail.message, "The round ends.")
+
+        # Once nobody is in danger, a round that danger began is an ordinary one.
+        ensure_round_for_acute_condition(self.ysmay.sheet_data)
+        rnd = self.current_round()
+        self.assertEqual(rnd.start_reason, SceneRoundStartReason.DANGER)
+        peril.delete()
+        self.assertTrue(
+            self.web(self.hobb, "set_round_mode", max_actions_per_round=2).detail.success
+        )
+        self.assertEqual(self.web(self.hobb, "end_round").detail.message, "The round ends.")
         rnd.refresh_from_db()
-        if rnd.status != RoundStatus.COMPLETED:
-            self.assertEqual(self.web(garrow, "end_round").detail.message, "The round ends.")
-            rnd.refresh_from_db()
         self.assertEqual(rnd.status, RoundStatus.COMPLETED)
 
     @tag("regression")
@@ -692,15 +704,27 @@ class PacingTheRoom(JourneyCase):
         self.assertEqual(self.web(self.hobb, "end_round").detail.message, "The round ends.")
 
     def assert_not_cut_short(self, rnd: SceneRound) -> None:
-        """Hobb, who is no GM here, can neither end the round nor force it on."""
+        """Hobb, who is no GM here, can neither end the round, force it on nor reset its pace."""
         rnd.refresh_from_db()
-        number = rnd.round_number
-        for key in ("end_round", "force_resolve_round"):
-            refused = self.web(self.hobb, key)
-            self.assertFalse(refused.detail.success, key)
-            self.assertEqual(refused.detail.message, "Only the scene's GM or staff can do that.")
+        number, pace = rnd.round_number, rnd.advance_quorum_pct
+        for key, settings in (
+            ("end_round", {}),
+            ("force_resolve_round", {}),
+            ("set_round_mode", {"advance_quorum_pct": pace - 1}),
+        ):
+            with self.subTest(key=key):
+                refused = self.web(self.hobb, key, **settings)
+                self.assertFalse(refused.detail.success)
+                self.assertIn("is in danger", refused.detail.message)
+                self.assertIn("the scene's GM or staff", refused.detail.message)
+        self.assertIn(
+            "is in danger", self.telnet(self.hobb, f"scene round strict quorum={pace - 1}")
+        )
         rnd.refresh_from_db()
-        self.assertEqual((rnd.status, rnd.round_number), (RoundStatus.DECLARING, number))
+        self.assertEqual(
+            (rnd.status, rnd.round_number, rnd.advance_quorum_pct),
+            (RoundStatus.DECLARING, number, pace),
+        )
 
     def test_the_owner_opens_the_round_at_her_own_pace(self) -> None:
         self.telnet(self.ysmay, "scene start The Lantern Hour")

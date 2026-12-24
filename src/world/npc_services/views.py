@@ -453,18 +453,21 @@ class OfferSummonsViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     def respond(self, request: Request, pk: int | str | None = None) -> Response:
         from world.npc_services.summons import respond_to_summons  # noqa: PLC0415
 
-        summons = OfferSummons.objects.filter(pk=pk).first()
+        persona = self.acting_persona
+        if persona is None:
+            msg = "No puppeted character — log in and assume a character."
+            raise ValidationError(msg)
+        # Only a summons sent to one of this character's faces, as ``hire accept`` finds it
+        # (``SummonsToYou``, #5034). A GM reads every summons but answers only their own.
+        summons = OfferSummons.objects.filter(
+            pk=pk, target_persona__character_sheet=persona.character_sheet
+        ).first()
         if summons is None:
             msg = "That summons was not found."
             raise NotFound(msg)
 
         body = SummonsRespondSerializer(data=request.data)
         body.is_valid(raise_exception=True)
-
-        persona = self.acting_persona
-        if persona is None:
-            msg = "No puppeted character — log in and assume a character."
-            raise ValidationError(msg)
         puppet = persona.character_sheet.character
 
         result = respond_to_summons(

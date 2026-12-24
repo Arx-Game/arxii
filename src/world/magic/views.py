@@ -3603,6 +3603,7 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             SoulTetherError,
         )
         from world.magic.services.sessions import fire_session  # noqa: PLC0415
+        from world.progression.exceptions import ClassLevelAdvancementError  # noqa: PLC0415
 
         session = self.get_object()
         rule = session.ritual.participation_rule
@@ -3610,7 +3611,7 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             result = fire_session(session=session)
         except (RitualSessionError, SoulTetherError) as exc:
             return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
-        except CovenantError as exc:
+        except (CovenantError, ClassLevelAdvancementError) as exc:
             return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
         if rule == ParticipationRule.FORMATION:
             result_kind = "covenant"

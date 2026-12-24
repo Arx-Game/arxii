@@ -456,9 +456,10 @@ def _danger_persists(scene_round: SceneRound) -> bool:
 def round_holds_danger(scene_round: SceneRound) -> bool:
     """Whether someone's peril rides on this round, so it is not anybody's to cut short (#5034).
 
-    Danger began the round, or it joined one that people had opened before.
+    However the round began: danger can join one that people had opened before, and a round
+    that danger began is an ordinary one once the peril is over.
     """
-    return scene_round.start_reason == SceneRoundStartReason.DANGER or _danger_persists(scene_round)
+    return _danger_persists(scene_round)
 
 
 def _plummeting_character_ids(scene_round: SceneRound) -> set[int]:

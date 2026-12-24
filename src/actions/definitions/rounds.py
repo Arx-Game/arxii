@@ -54,16 +54,22 @@ def _active_round_for_room(room: ObjectDB) -> SceneRound | None:
     return active_round_for_room(room)
 
 
+DANGER_ROUND_MESSAGE = (
+    "Somebody in this round is in danger, so only the scene's GM or staff can do that."
+)
+
+
 def _danger_round_refusal(actor: ObjectDB, rnd: SceneRound) -> ActionResult | None:
-    """Refuse ending or forcing a round someone's peril rides on, unless a GM or staff asks.
+    """Refuse ending, forcing or resetting a round someone's peril rides on, unless a GM or
+    staff asks.
 
     Each round of danger brings the peril closer or gives a friend the time to help, and the
     round ends by itself when the peril does (#5034).
     """
     if not round_holds_danger(rnd):
         return None
-    may_act, reason = IsSceneGMPrerequisite().is_met(actor)
-    return None if may_act else ActionResult(success=False, message=reason)
+    may_act, _reason = IsSceneGMPrerequisite().is_met(actor)
+    return None if may_act else ActionResult(success=False, message=DANGER_ROUND_MESSAGE)
 
 
 def _resolve_guard_and_ally(
@@ -312,13 +318,14 @@ class StartRoundAction(Action):
 class SetRoundModeAction(Action):
     """Change the mode and/or knobs of the active scene round.
 
-    Only the scene's GM or a co-owner may invoke this. A guard order applies:
+    Only the scene's GM or a co-owner may invoke this, and only the GM or staff while somebody
+    in the round is in danger. A guard order applies:
     1. Actor must be in a room.
     2. The room must have an active scene (mode control requires scene context).
     3. The actor must be a scene admin (GM, staff, or co-owner).
     4. The room must have an active round to modify.
-    5. The service validates the mode transition (DANGER immutable; STRICT-exit blocked by
-       pending declarations).
+    5. A round that holds danger is the GM's or staff's (``_danger_round_refusal``, #5034).
+    6. The service validates the mode transition (STRICT-exit blocked by pending declarations).
     """
 
     key: str = "set_round_mode"
@@ -362,6 +369,10 @@ class SetRoundModeAction(Action):
         rnd = _active_round_for_room(room)
         if rnd is None:
             return ActionResult(success=False, message=NO_ACTIVE_ROUND_MESSAGE)
+
+        refusal = _danger_round_refusal(actor, rnd)
+        if refusal is not None:
+            return refusal
 
         # Opportunistically link the round to the scene if not already linked.
         if rnd.scene_id is None:
