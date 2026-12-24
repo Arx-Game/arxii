@@ -1083,7 +1083,7 @@ Never pass `str(exc)` to API responses — use `exc.user_message`.
 | Method | URL | Permission | Description |
 |--------|-----|------------|-------------|
 | POST | `/api/beats/{pk}/mark/` | Story owner (GM) | `record_gm_marked_outcome`; body: `{outcome, gm_notes?}` |
-| POST | `/api/beats/{pk}/contribute/` | Story participant | `record_aggregate_contribution`; body: `{points, source_note?}` |
+| POST | `/api/beats/{pk}/contribute/` | The player of a character who takes part in the story (`takes_part_in_story`, #5034), or staff | `record_aggregate_contribution`; body: `{points, source_note?}` |
 | POST | `/api/beats/{pk}/scenario/` | Lead GM or staff (`CanAssignMissionToBeat`) | GM authors a scenario graph as this beat's body (#3565). Body: `{name, summary, risk_tier}`; creates the `MissionTemplate` (one entry node) plus its `StoryScenario` ownership row via `create_scenario_for_beat`, sets `beat.required_mission`, returns the `MissionTemplateSerializer` payload. Idempotent (200, not 201) when the beat already has a story-owned scenario; 400 when `required_mission` already points at a staff catalog template (a GM cannot take ownership of catalog content) |
 
 Session prep (#3425) has no bespoke ViewSet action — `run_beat`/

@@ -17,6 +17,7 @@ Covers:
 from datetime import timedelta
 import json
 
+from django.test import tag
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
@@ -25,7 +26,7 @@ from rest_framework.test import APITestCase
 from core_management.test_utils import suppress_permission_errors
 from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import CharacterSheetFactory
-from world.gm.factories import GMProfileFactory, GMTableFactory
+from world.gm.factories import GMProfileFactory, GMTableFactory, GMTableMembershipFactory
 from world.stories.constants import (
     AssistantClaimStatus,
     BeatOutcome,
@@ -41,6 +42,7 @@ from world.stories.factories import (
     GroupStoryProgressFactory,
     SessionRequestFactory,
     StoryFactory,
+    StoryParticipationFactory,
     StoryProgressFactory,
     TransitionFactory,
 )
@@ -394,6 +396,7 @@ class BeatContributeActionTest(APITestCase):
             outcome=BeatOutcome.UNSATISFIED,
             required_points=100,
         )
+        StoryParticipationFactory(story=cls.story, character=cls.player_sheet)
 
     def test_player_can_contribute_for_own_character(self):
         """A player can record contributions for their own character sheet."""
@@ -406,6 +409,59 @@ class BeatContributeActionTest(APITestCase):
         )
         assert response.status_code == status.HTTP_201_CREATED
         assert response.data["points"] == 10
+
+    def contribute(self, beat):
+        self.client.force_authenticate(user=self.player_account)
+        return self.client.post(
+            reverse("beat-contribute", kwargs={"pk": beat.pk}),
+            json.dumps({"character_sheet": self.player_sheet.pk, "points": 100}),
+            content_type="application/json",
+        )
+
+    def aggregate_beat(self, **story):
+        return BeatFactory(
+            episode__chapter__story=StoryFactory(**story),
+            predicate_type=BeatPredicateType.AGGREGATE_THRESHOLD,
+            required_points=100,
+        )
+
+    @tag("regression")
+    def test_a_character_outside_the_story_cannot_contribute(self):
+        """Regression for #5034. One request from a character with no part in it won the beat."""
+        beat = self.aggregate_beat(
+            owner=StoryOwner.CHARACTER, character_sheet=CharacterSheetFactory()
+        )
+        response = self.contribute(beat)
+        assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
+        assert "character_sheet" in response.data
+        beat.refresh_from_db()
+        assert beat.outcome == BeatOutcome.UNSATISFIED
+        assert not beat.aggregate_contributions.exists()
+
+    @tag("regression")
+    def test_a_character_who_left_the_story_cannot_contribute(self):
+        """Regression for #5034. A part in the story that has ended is no part in it."""
+        beat = self.aggregate_beat(owner=StoryOwner.CHARACTER)
+        StoryParticipationFactory(
+            story=beat.episode.chapter.story, character=self.player_sheet, is_active=False
+        )
+        response = self.contribute(beat)
+        assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
+
+    def test_each_kind_of_part_in_a_story_may_contribute(self):
+        """The story's own character, a member of its table, and anyone in a global story."""
+        own = self.aggregate_beat(owner=StoryOwner.CHARACTER, character_sheet=self.player_sheet)
+        assert self.contribute(own).status_code == status.HTTP_201_CREATED
+
+        group = self.aggregate_beat(owner=StoryOwner.GROUP)
+        table = GMTableFactory()
+        GroupStoryProgressFactory(story=group.episode.chapter.story, gm_table=table)
+        assert self.contribute(group).status_code == status.HTTP_400_BAD_REQUEST
+        GMTableMembershipFactory(table=table, persona=self.player_sheet.primary_persona)
+        assert self.contribute(group).status_code == status.HTTP_201_CREATED
+
+        world_story = self.aggregate_beat(owner=StoryOwner.GLOBAL)
+        assert self.contribute(world_story).status_code == status.HTTP_201_CREATED
 
     def test_staff_can_contribute_for_any_character(self):
         """Staff can contribute for any character sheet."""
