@@ -32,6 +32,7 @@ from world.battles.factories import (
     BattleParticipantFactory,
     BattleSideFactory,
 )
+from world.battles.models import Battle
 from world.roster.factories import RosterTenureFactory
 from world.scenes.block_services import create_block
 from world.scenes.constants import ScenePrivacyMode
@@ -54,6 +55,7 @@ from world.scenes.models import (
 SUBMIT_POSE = "/api/interactions/submit-pose/"
 FAVORITES = "/api/interaction-favorites/"
 REACTIONS = "/api/interaction-reactions/"
+NOT_THAT_LINE = "You can't react to that line or favorite it."
 NOT_THIS_SCENE = (
     "A pose can only go to the scene running in the room your character is in "
     "or to a battle your character has joined."
@@ -187,6 +189,11 @@ class PosingInAScene(ScenePermissionJourneyCase):
         assert not SceneParticipation.objects.filter(scene_id=scene_pk, account=wren).exists()
         assert not Interaction.objects.filter(scene_id=scene_pk, writer_account=wren).exists()
 
+    def battle_staged_in(self, room_pk: int) -> Battle:
+        """A battle as a GM stages it in play: its scene has the room the GM stood in."""
+        scene = SceneFactory(room=self.character(room_pk), name="The Siege at Low Gate")
+        return BattleFactory(name=scene.name, scene=scene)
+
     @tag("regression")
     def test_a_finished_scene_takes_no_pose(self) -> None:
         """Regression for #5695. Standing in the room afterwards does not join the scene."""
@@ -221,8 +228,9 @@ class PosingInAScene(ScenePermissionJourneyCase):
     @tag("regression")
     def test_a_battle_takes_poses_from_those_enlisted(self) -> None:
         """Regression for #5695. Enlisting is how a player joins a battle, so it is enough, and
-        a soldier who has fallen may still write the fall."""
-        battle = BattleFactory(name="The Siege at Low Gate")
+        a soldier who has fallen may still write the fall. The battle is staged in the square,
+        where Wren stands and neither soldier does."""
+        battle = self.battle_staged_in(self.square_pk)
         side = BattleSideFactory(battle=battle)
         for soldier_pk, state in (
             (self.hobb_pk, BattleParticipantStatus.ACTIVE),
@@ -243,7 +251,8 @@ class PosingInAScene(ScenePermissionJourneyCase):
     @tag("regression")
     def test_a_battle_takes_no_pose_from_a_soldiers_other_character(self) -> None:
         """Regression for #5695. Hobb's player joined the battle as Hobb, so Mira, whom the same
-        player also plays, is not in it. The battle's GM poses in it without enlisting."""
+        player also plays, is not in it. The battle's GM poses in it without enlisting, after
+        leaving the room it was staged in too."""
         hobb = self.character(self.hobb_pk)
         mira = RosterTenureFactory(
             player_data=PlayerData.objects.get(account=self.account_of(hobb)),
@@ -252,7 +261,7 @@ class PosingInAScene(ScenePermissionJourneyCase):
         mira.db_account = self.account_of(hobb)
         mira.save()
         mira.location = self.character(self.square_pk)
-        battle = BattleFactory(name="The Siege at Low Gate")
+        battle = self.battle_staged_in(self.cellar_pk)
         BattleParticipantFactory(
             battle=battle, side=BattleSideFactory(battle=battle), character_sheet=hobb.sheet_data
         )
@@ -338,7 +347,8 @@ class FavoritesAndReactions(ScenePermissionJourneyCase):
 
     @tag("regression")
     def test_a_line_the_player_may_not_read_is_answered_as_missing(self) -> None:
-        """Regression for #5695. Nothing is recorded, and the answer names no such line."""
+        """Regression for #5695. Nothing is recorded. The answer is true for a line the
+        player has just heard and for one that was never there, so it is the same for both."""
         missing_pk = self.line_pk + 1000
         for route, model in ((FAVORITES, InteractionFavorite), (REACTIONS, InteractionReaction)):
             with self.subTest(route=route):
@@ -348,7 +358,7 @@ class FavoritesAndReactions(ScenePermissionJourneyCase):
                 assert unreadable.status_code == status.HTTP_400_BAD_REQUEST, unreadable.data
                 assert missing.status_code == status.HTTP_400_BAD_REQUEST
                 assert set(unreadable.data) == {"interaction"}
-                assert unreadable.data["interaction"] == ["That line does not exist."]
+                assert unreadable.data["interaction"] == [NOT_THAT_LINE]
                 assert missing.data["interaction"] == unreadable.data["interaction"]
                 assert not model.objects.exists()
 

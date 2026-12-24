@@ -876,7 +876,7 @@ describe('PoseUnit reaction regard-bump toast', () => {
     const { postInteractionReaction: realPost } =
       await vi.importActual<typeof import('../queries')>('../queries');
     vi.mocked(postInteractionReaction).mockImplementation(realPost);
-    const refusal = 'That line does not exist.';
+    const refusal = "You can't react to that line or favorite it.";
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(JSON.stringify({ interaction: [refusal] }), { status: 400 })
     );

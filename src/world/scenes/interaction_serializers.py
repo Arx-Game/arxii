@@ -1285,11 +1285,12 @@ class InteractionDetailSerializer(InteractionListSerializer):
 class ReadableInteractionField(serializers.PrimaryKeyRelatedField):
     """A line the signed-in player may read (#5695).
 
-    Any other line is answered as one that does not exist, so the answer never says it is there.
+    Any other line gets the same words as one that does not exist, so the answer never says which
+    it is. A player may have heard that line live, so the words are true for both.
     ``InteractionQuerySet.markable_by`` is the gate, shared with telnet's pose numbers.
     """
 
-    default_error_messages = {"does_not_exist": "That line does not exist."}
+    default_error_messages = {"does_not_exist": "You can't react to that line or favorite it."}
 
     def to_internal_value(self, data: Any) -> Interaction:
         line = super().to_internal_value(data)

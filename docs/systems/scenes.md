@@ -139,16 +139,16 @@ in-character presence. Being able to react to a scene your character wasn't pres
 is intentional product behavior. Only `react_to_window` (the IC reaction-window system,
 `world/scenes/reaction_services.py`) is perception-gated. Both still need a line the account may
 read (#5695, #5741). `InteractionQuerySet.markable_by` is the check. On the website
-`ReadableInteractionField` (`interaction_serializers.py`) asks it, and a line it refuses is answered
-as one that does not exist. On telnet the numbered pose list (`visible_poses_of_faces`,
-`world/magic/services/gain.py`) asks it, so `endorse poses`, `endorse pose` and every
-`react` verb reach only lines the player may read. A number keeps counting the lines left out. A pick
-already made keeps its number (`pose_number_in_scene`), so `endorse accept`, `endorse decline` and
-`endorse withdraw` still find it after the pose is hidden. An endorsement sent by the website asks
-`create_pose_endorsement`, which has its own rule: the endorser took part in the scene. A
-whisper also needs a receiver row there, so a GM or staff member does not list other people's
-whispers. `markable_by` is `visible_to` and not `readable_by`, because a player who has been blocked
-must not learn of the block from a refusal (#2996).
+`ReadableInteractionField` (`interaction_serializers.py`) asks it, and answers a line it refuses and
+a missing one with the same words, "You can't react to that line or favorite it." On telnet the
+numbered pose list (`visible_poses_of_faces`, `world/magic/services/gain.py`) asks it, so `endorse
+poses`, `endorse pose` and every `react` verb reach only lines the player may read. A number keeps
+counting the lines left out. A pick already made keeps its number (`pose_number_in_scene`), so
+`endorse accept`, `endorse decline` and `endorse withdraw` still find it after the pose is hidden.
+An endorsement sent by the website asks `create_pose_endorsement`, which has its own rule: the
+endorser took part in the scene. A whisper also needs a receiver row there, so a GM or staff member
+does not list other people's whispers. `markable_by` is `visible_to` and not `readable_by`, because
+a player who has been blocked must not learn of the block from a refusal (#2996).
 
 ### The actor in the line (#3858, ADR-0299)
 
@@ -2067,7 +2067,7 @@ asks `scene_takes_pose_from` (`interaction_services.py`, #5695) about the `scene
 and refuses (400, `detail`) any other. The scene must be the one running
 in the character's room (`get_active_scene`). A running scene that resolver leaves out (a
 battle's, or one with no location) takes poses only from those already in it: for a battle, the
-characters who enlisted in it and the GM's account; for any other, its participants. A finished scene takes none. A retry of a pose
+characters who enlisted in it and the GM's account, wherever they stand; for any other, its participants. A finished scene takes none. A retry of a pose
 that already landed skips the check and is answered as a replay. `PlaceSerializer.viewer_is_present`
 (`place_views.py`) is a `SerializerMethodField` reporting whether one of the
 requesting account's owned personas has a `PlacePresence` row at that place;
