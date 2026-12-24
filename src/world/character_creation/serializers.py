@@ -155,6 +155,8 @@ class PerspectiveEntrySerializer(serializers.Serializer):
 
     Serves CodexEntry rows ungated by codex knowledge: the CG wizard shows a
     culture's own voice while the player chooses. Read-only by construction.
+    The view gives each entry's lore in ``context["lore_by_entry"]``, as this reader may
+    read it: a link in it can name an entry they cannot open (#5700).
     """
 
     entry_id = serializers.IntegerField(source="id")
@@ -162,6 +164,11 @@ class PerspectiveEntrySerializer(serializers.Serializer):
     summary = serializers.CharField()
     lore_content = serializers.CharField()
     subject_name = serializers.CharField(source="subject.name")
+
+    def to_representation(self, instance: Any) -> dict:
+        data = super().to_representation(instance)
+        data["lore_content"] = self.context["lore_by_entry"][instance.pk]
+        return data
 
 
 class HeritageAnchorSerializer(serializers.ModelSerializer):

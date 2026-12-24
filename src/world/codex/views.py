@@ -23,7 +23,7 @@ from rest_framework.generics import get_object_or_404
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from world.codex.filters import CodexEntryFilter
+from world.codex.filters import CodexEntryFilter, selected_roster_entries
 from world.codex.models import (
     BeginningsCodexGrant,
     CodexCategory,
@@ -41,7 +41,6 @@ from world.codex.serializers import (
     CodexSubjectTreeSerializer,
 )
 from world.codex.types import CharacterKnowledge, CompanionReader
-from world.roster.models import RosterEntry
 
 
 def _subjects_with_visible_entries(visible_entry_ids: set[int]) -> set[int]:
@@ -96,24 +95,9 @@ class CodexVisibilityMixin:
     path needs it, possibly more than once per request.
     """
 
-    def _selected_roster_entries(self) -> list[RosterEntry]:
-        """The account's playable roster entries, narrowed by ``?character=``."""
-        request = self.request
-        if not request.user.is_authenticated:
-            return []
-        entries = request.user.get_available_roster_entries()
-        raw = request.query_params.get("character")  # noqa: USE_FILTERSET - knowledge scope, not a queryset filter
-        if raw is None:
-            return entries
-        try:
-            wanted = int(raw)
-        except (TypeError, ValueError):
-            return []
-        return [entry for entry in entries if entry.pk == wanted]
-
     def _knowledge_by_entry(self) -> dict[int, list[CharacterKnowledge]]:
         """Map entry id -> selected characters' knowledge rows, from the Account cache."""
-        roster_entries = self._selected_roster_entries()
+        roster_entries = selected_roster_entries(self.request)
         if not roster_entries:
             return {}
         by_roster_entry = self.request.user.cached_codex_knowledge
@@ -339,7 +323,7 @@ class CodexEntryViewSet(CodexVisibilityMixin, viewsets.ReadOnlyModelViewSet):
         """Pass the knowledge map, reader characters, and filing map to the serializers."""
         context = super().get_serializer_context()
         context["knowledge_by_entry"] = self._knowledge_by_entry()
-        context["roster_entries"] = self._selected_roster_entries()
+        context["roster_entries"] = selected_roster_entries(self.request)
         visible_entry_ids = self._visible_entry_ids()
         filing_scope_ids = set(visible_entry_ids)
         if self.action == "retrieve":

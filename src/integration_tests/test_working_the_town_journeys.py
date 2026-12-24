@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
-from django.test import override_settings
+from django.test import override_settings, tag
 from evennia.utils.ansi import strip_ansi
 
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
@@ -313,6 +313,47 @@ class PlayingAtTheTable(JourneyCase):
             "That ante would push you past your weekly loss cap for the week.",
             self.telnet(self.ysmay, f"wager open {DICE_GAME_NAME}=300"),
         )
+
+    @tag("regression")
+    def test_an_ante_stays_in_the_pot_once_its_player_has_rolled(self) -> None:
+        """Regression for #5700. Telnet and the web button follow one rule."""
+        maud = self.make_player("Maud", room=self.tavern)
+        fund(maud, 100)
+        self.telnet(maud, "places join The Rowdy Table")
+        self.telnet(self.ysmay, f"wager open {DICE_GAME_NAME}=10")
+        self.telnet(self.hobb, "wager join")
+        self.telnet(maud, "wager join")
+        rolls = iter([5, 3])
+        with patch(
+            "world.tavern_games.services._TABLE_RNG.randint", side_effect=lambda *_a: next(rolls)
+        ):
+            self.telnet(self.ysmay, "wager roll")
+            self.telnet(self.hobb, "wager roll")
+
+        self.assertIn(
+            "You leave the table. Your ante stays in the pot.",
+            self.telnet(self.hobb, "wager leave"),
+        )
+        self.assertShownRow(
+            self.ysmay, f"leaves the game of {DICE_GAME_NAME}. The ante stays in the pot."
+        )
+        self.assertEqual(balance_of(self.hobb), 90)
+
+        # Maud has not rolled: the ante comes back, and the hand ends without a roll from her.
+        session = GameSession.objects.get()
+        left = self.api(maud.db_account).post(f"/api/tavern-games/sessions/{session.pk}/leave/")
+        self.assertEqual((left.status_code, left.data["state"]), (200, GameSessionState.RESOLVED))
+        self.assertShownRow(self.ysmay, f"Ysmay wins the pot of 20 coppers at {DICE_GAME_NAME}!")
+        self.assertEqual([balance_of(who) for who in (self.ysmay, self.hobb, maud)], [110, 90, 100])
+
+        # A new table, and this time the player who rolled leaves by the web button.
+        self.telnet(self.ysmay, f"wager open {DICE_GAME_NAME}=10")
+        self.telnet(self.hobb, "wager join")
+        self.telnet(self.ysmay, "wager roll")
+        table = GameSession.objects.get(state=GameSessionState.OPEN)
+        left = self.api(self.ysmay.db_account).post(f"/api/tavern-games/sessions/{table.pk}/leave/")
+        self.assertEqual((left.status_code, left.data["state"]), (200, GameSessionState.RESOLVED))
+        self.assertEqual([balance_of(who) for who in (self.ysmay, self.hobb)], [100, 100])
 
     def test_an_empty_purse_and_the_wrong_room(self) -> None:
         maud = self.make_player("Maud", room=self.tavern)

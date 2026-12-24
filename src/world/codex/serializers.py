@@ -15,7 +15,7 @@ from world.codex.models import (
     CodexEntry,
     CodexSubject,
 )
-from world.codex.services import resolve_codex_links
+from world.codex.services import mask_hidden_links, resolve_codex_links
 from world.codex.types import CharacterKnowledge
 
 
@@ -296,10 +296,24 @@ class CodexEntryDetailSerializer(EntryKnowledgeMixin, serializers.ModelSerialize
         except ObjectDoesNotExist:
             return obj.subject.breadcrumb_path
 
+    def to_representation(self, instance: CodexEntry) -> dict:
+        """Hide in each text the names its list of links hides from this reader (#5700)."""
+        data = super().to_representation(instance)
+        for text, links in (
+            ("lore_content", "lore_links"),
+            ("mechanics_content", "mechanics_links"),
+        ):
+            if data[text]:
+                data[text] = mask_hidden_links(data[text], data[links])
+        return data
+
+    def _reader_is_staff(self) -> bool:
+        request = self.context.get("request")
+        return request is not None and request.user.is_authenticated and request.user.is_staff
+
     def _can_see_content(self, obj: CodexEntry) -> bool:
         """Full content for public entries, KNOWN entries, and staff readers (#3775)."""
-        request = self.context.get("request")
-        if request is not None and request.user.is_authenticated and request.user.is_staff:
+        if self._reader_is_staff():
             return True
         return obj.is_public or self.get_knowledge_status(obj) == CodexKnowledgeStatus.KNOWN
 
@@ -316,7 +330,9 @@ class CodexEntryDetailSerializer(EntryKnowledgeMixin, serializers.ModelSerialize
         if not self._can_see_content(obj) or not content:
             return []
         roster_entries = self.context.get("roster_entries", [])
-        return resolve_codex_links(content, obj.subject, roster_entries)
+        return resolve_codex_links(
+            content, obj.subject, roster_entries, is_staff=self._reader_is_staff()
+        )
 
     def get_lore_links(self, obj: CodexEntry) -> list[dict]:
         """Return resolved wikilinks from lore_content."""

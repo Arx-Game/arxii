@@ -306,7 +306,8 @@ restored_ap = offer.cancel()
 **Query Parameters (entries):**
 - `subject` - Filter by subject ID
 - `category` - Filter by category ID (via subject)
-- `search` - Search name, summary, lore/mechanics content (min 2 chars)
+- `search` - Search name and summary, plus the lore/mechanics content the reader may read,
+  as it is sent to them (min 2 chars, #5700)
 - `character` - Scope knowledge to one of the account's roster entries
 
 **Visibility Rules (ADR-0221):**
@@ -325,6 +326,14 @@ restored_ap = offer.cancel()
   A subject description must not become the public face of a topic with no readable
   entries, and an all-secret branch must not leak its name
 - Detail view gates `lore_content` and `mechanics_content` behind KNOWN status or `is_public`
+  (`readable_entries` in `services.py` is the same rule as a queryset; staff read all)
+- **A link to an entry the reader cannot open never carries its name (#5700).** Wherever an
+  entry's text goes to a player, `[[Entry Name]]` is sent as `[[???]]` when that entry is not
+  readable to them: in `lore_content`/`mechanics_content` and the `match_text` of
+  `lore_links`/`mechanics_links` (`resolve_codex_links`, `mask_hidden_links`), and in the
+  search, the shared-link preview (`web/link_previews.py`) and the character creation
+  perspectives (`readable_texts`, one lookup for all the texts of a response). Link text that
+  matches no entry is sent as typed. A new surface that sends codex text uses `readable_texts`
 - **The companion (#4198, ADR-4198):** `CodexEntryDetailSerializer.companion` is what the
   entry's owner shows beside the prose: `rail` (groups of `{text, entry_id, anchor, href}` lines
   (`href`, #4205, a site path outside the Codex such as a house page `/orgs/<id>`),

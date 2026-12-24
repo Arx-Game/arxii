@@ -2,7 +2,7 @@ from pathlib import Path
 import tempfile
 from unittest.mock import patch
 
-from django.test import SimpleTestCase, TestCase
+from django.test import SimpleTestCase, TestCase, tag
 
 from web.link_previews import DEFAULT_DESCRIPTION, first_paragraph
 from world.character_creation.factories import RealmFactory
@@ -95,6 +95,15 @@ class LinkPreviewPageTests(TestCase):
         self.assertNotIn("Secret lore.", page)
         self.assertNotIn("Hidden", page)
         self.assertIn(DEFAULT_DESCRIPTION, page)
+
+    @tag("regression")
+    def test_a_link_to_a_non_public_entry_hides_its_name(self):
+        """Regression for #5700. A preview is read by anyone the link is sent to."""
+        CodexEntryFactory(name="The Buried King", is_public=False)
+        entry = CodexEntryFactory(lore_content="It lies with [[The Buried King]].", is_public=True)
+        page = self.get_page(f"/codex?entry={entry.pk}")
+        self.assertIn('property="og:description" content="It lies with [[???]]."', page)
+        self.assertNotIn("The Buried King", page)
 
     def test_description_text_is_escaped(self):
         entry = CodexEntryFactory(lore_content='A "quoted" <b>line</b>.', is_public=True)

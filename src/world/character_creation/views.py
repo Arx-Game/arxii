@@ -132,7 +132,13 @@ from world.character_creation.services import (
 )
 from world.character_sheets.models import Gender, Pronouns
 from world.classes.models import Path, PathAspect, PathStage
-from world.codex.models import BeginningsCodexGrant, PathCodexGrant, TraditionCodexGrant
+from world.codex.models import (
+    BeginningsCodexGrant,
+    CodexEntry,
+    PathCodexGrant,
+    TraditionCodexGrant,
+)
+from world.codex.services import readable_texts
 from world.covenants.models import CombatStyle, CombatStyleGear
 from world.forms.constants import (
     COLOR_DESCRIBE_HINT_DEFAULT,
@@ -321,7 +327,7 @@ class BeginningsViewSet(viewsets.ReadOnlyModelViewSet):
             .select_related("entry__subject")
             .order_by("entry__subject__name", "entry__display_order")
         ]
-        return Response(PerspectiveEntrySerializer(entries, many=True).data)
+        return _perspectives_response(request, entries)
 
 
 class SpeciesViewSet(viewsets.ReadOnlyModelViewSet):
@@ -476,6 +482,21 @@ def _query_int(view: viewsets.GenericViewSet, name: str) -> int | None:
         return None
 
 
+def _perspectives_response(request: Request, entries: list[CodexEntry]) -> Response:
+    """Each entry in full, but a link to an entry this player cannot open hides its name (#5700)."""
+    account = cast("AccountDB", request.user)
+    lore = readable_texts(
+        [(entry.lore_content, entry.subject) for entry in entries],
+        account.get_available_roster_entries(),
+        is_staff=account.is_staff,
+    )
+    lore_by_entry = {entry.pk: text for entry, text in zip(entries, lore, strict=True)}
+    serializer = PerspectiveEntrySerializer(
+        entries, many=True, context={"lore_by_entry": lore_by_entry}
+    )
+    return Response(serializer.data)
+
+
 def _beginning_from_query(view: viewsets.GenericViewSet) -> Beginnings | None:
     """The Beginnings named by ``?beginning_id=``, through the identity map.
 
@@ -607,7 +628,7 @@ class TraditionViewSet(viewsets.ReadOnlyModelViewSet):
             .select_related("entry__subject")
             .order_by("entry__subject__name", "entry__display_order")
         ]
-        return Response(PerspectiveEntrySerializer(entries, many=True).data)
+        return _perspectives_response(request, entries)
 
 
 class CGGiftOptionViewSet(viewsets.ReadOnlyModelViewSet):

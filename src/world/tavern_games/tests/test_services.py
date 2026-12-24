@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory, RoomProfileFactory
 from world.character_sheets.factories import CharacterSheetFactory
@@ -220,6 +220,69 @@ class LeaveAbandonTests(TavernGamesServiceTestBase):
         session = open_session(place=self.place, game=self.game, persona=opener, ante=10)
         with self.assertRaises(NotSeatedError):
             leave_session(session=session, persona=bystander)
+
+
+class LeavingAfterARollTests(TavernGamesServiceTestBase):
+    """Ysmay, Hobb and Maud each ante 10 of their 100 coppers at one table."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.ysmay, self.hobb, self.maud = (
+            _persona_at_place(self.place, name=name, funded=100)
+            for name in ("Ysmay", "Hobb", "Maud")
+        )
+        self.session = open_session(place=self.place, game=self.game, persona=self.ysmay, ante=10)
+        join_session(session=self.session, persona=self.hobb)
+
+    def _roll(self, persona, result: int) -> None:
+        with patch("world.tavern_games.services._TABLE_RNG.randint", return_value=result):
+            roll(session=self.session, persona=persona)
+
+    def _table(self) -> tuple[str, int]:
+        self.session.refresh_from_db()
+        return self.session.state, self.session.pot
+
+    def _balances(self) -> list[int]:
+        return [
+            get_or_create_purse(persona.character_sheet).balance
+            for persona in (self.ysmay, self.hobb, self.maud)
+        ]
+
+    @tag("regression")
+    def test_the_ante_of_a_player_who_rolled_stays_in_the_pot(self):
+        """Regression for #5700. The others play on for the whole pot."""
+        join_session(session=self.session, persona=self.maud)
+        self._roll(self.ysmay, 1)
+
+        leave_session(session=self.session, persona=self.ysmay)
+        assert self._table() == (GameSessionState.OPEN, 30)
+
+        self._roll(self.hobb, 2)
+        self._roll(self.maud, 5)
+        assert self._table() == (GameSessionState.RESOLVED, 0)
+        assert self._balances() == [90, 90, 120]
+
+    @tag("regression")
+    def test_the_last_player_at_the_table_takes_the_pot(self):
+        """Regression for #5700. One player cannot roll alone, so the hand ends there."""
+        self._roll(self.ysmay, 1)
+
+        leave_session(session=self.session, persona=self.ysmay)
+
+        assert self._table() == (GameSessionState.RESOLVED, 0)
+        assert self._balances() == [90, 110, 100]
+
+    @tag("regression")
+    def test_the_hand_ends_when_the_only_player_left_to_roll_leaves(self):
+        """Regression for #5700. The one who leaves had not rolled, so takes the ante back."""
+        join_session(session=self.session, persona=self.maud)
+        self._roll(self.ysmay, 4)
+        self._roll(self.hobb, 3)
+
+        leave_session(session=self.session, persona=self.maud)
+
+        assert self._table() == (GameSessionState.RESOLVED, 0)
+        assert self._balances() == [110, 90, 100]
 
 
 class LossCapTests(TavernGamesServiceTestBase):

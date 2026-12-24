@@ -14,6 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from django.db.models import Q
 from django.utils.functional import cached_property
 from drf_spectacular.utils import extend_schema
 from evennia.accounts.models import AccountDB
@@ -275,11 +276,15 @@ class _RoundActionEffects:
         ``process_damage_interactions`` (source_description starts with
         "Triggered by"). Only transition interactions (condition consumed or
         transformed) produce a row — pure modifiers are silent.
+
+        These rows carry no source, so the fight is read off the target: only this
+        encounter's participants and opponents are named (#5700).
         """
         if self.action.focused_action_id is None:
             return
+        encounter = self.action.participant.encounter
         upper = self.action.interaction_timestamp
-        lower = self.action.participant.encounter.round_started_at
+        lower = encounter.round_started_at
         if upper is None or lower is None:
             return
 
@@ -287,6 +292,8 @@ class _RoundActionEffects:
 
         interaction_conditions = (
             ConditionInstance.objects.filter(
+                Q(target__in=encounter.participants.values("character_sheet_id"))
+                | Q(target__in=encounter.opponents.values("objectdb_id")),
                 applied_at__gte=lower,
                 applied_at__lte=upper,
                 source_description__startswith="Triggered by",

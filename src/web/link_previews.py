@@ -12,6 +12,7 @@ import html
 import re
 
 from world.codex.models import CodexEntry
+from world.codex.services import readable_texts
 from world.realms.services import realm_by_slug
 
 DEFAULT_DESCRIPTION = "A text-based collaborative storytelling and roleplaying game."
@@ -72,12 +73,18 @@ def _realm_preview(slug: str) -> LinkPreview | None:
 def _codex_preview(entry_id: str) -> LinkPreview | None:
     if not entry_id.isdigit():
         return None
-    entry = CodexEntry.objects.filter(pk=int(entry_id), is_public=True).first()
+    entry = (
+        CodexEntry.objects.filter(pk=int(entry_id), is_public=True)
+        .select_related("subject")
+        .first()
+    )
     if entry is None:
         return None
+    # Anyone the link is sent to reads this, so it is the text a visitor would be sent.
+    [lore] = readable_texts([(entry.lore_content, entry.subject)], [])
     return LinkPreview(
         title=f"{entry.name} · Codex · Arx",
-        description=first_paragraph(entry.lore_content) or entry.summary or DEFAULT_DESCRIPTION,
+        description=first_paragraph(lore or "") or entry.summary or DEFAULT_DESCRIPTION,
     )
 
 
