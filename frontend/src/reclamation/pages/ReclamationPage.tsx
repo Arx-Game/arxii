@@ -28,13 +28,13 @@ function ClaimCard({ claim }: { claim: ReclamationClaimRow }) {
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ['reclamation'] }).catch(() => {});
   };
-  const advance = useMutation({ mutationFn: () => advanceTrace(claim.id), onSuccess: invalidate });
-  const report = useMutation({ mutationFn: () => reportClaim(claim.id), onSuccess: invalidate });
+  // Each reads the claims again after a refusal too: a claim whose item came home ends then.
+  const advance = useMutation({ mutationFn: () => advanceTrace(claim.id), onSettled: invalidate });
+  const report = useMutation({ mutationFn: () => reportClaim(claim.id), onSettled: invalidate });
   const steal = useMutation({
     mutationFn: () => takeBack(claim.id),
     // The item is in the claimant's pack now (#5775).
     onSuccess: () => readAgain(qc, inventoryKeys.all),
-    // Refused too: a claim whose item already came home ends then.
     onSettled: invalidate,
   });
   const isOpen = claim.status === OPEN_STATUS;

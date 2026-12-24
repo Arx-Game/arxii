@@ -475,6 +475,30 @@ class WhatIsOwedArrives(JourneyCase):
         self.assertEqual(ReclamationClaim.objects.get(pk=claim_id).status, ClaimStatus.RELEASED)
 
     @tag("regression")
+    def test_a_claim_ends_when_the_item_came_home_through_the_vault(self) -> None:
+        """Regression for #5775. Rook left the cup in the house vault, and Ysmay took it out and
+        gave it to Hobb. The old claim took it from him."""
+        SocialConsentCategoryFactory(
+            key="receiving-stolen-goods", default_mode=ConsentMode.EVERYONE
+        )
+        house = Organization.objects.get(pk=self.keys["house"])
+        OrganizationMembershipFactory(organization=house, persona=persona_of(self.rook), rank=5)
+        claim_id = self.traced_claim("cup")
+        for character, verb in ((self.rook, "vault_deposit"), (self.ysmay, "vault_withdraw")):
+            moved = self.web(
+                character, verb, organization_id=house.pk, item_instance_id=self.keys["cup"]
+            )
+            self.assertTrue(moved.detail.success, moved.detail.message)
+        self.assertIn("You give", self.telnet(self.ysmay, "give Silver Cup to Hobb"))
+        for step in ("advance/", "advance/", "take-back/"):
+            refused = self.post(f"{claim_id}/{step}")
+        self.assertHeldBy("cup", self.hobb)
+        self.assertEqual(
+            (refused.status_code, refused.data["detail"]), (400, "That claim is settled.")
+        )
+        self.assertEqual(ReclamationClaim.objects.get(pk=claim_id).status, ClaimStatus.RELEASED)
+
+    @tag("regression")
     def test_a_reclaimed_bag_leaves_what_the_thief_keeps_in_it(self) -> None:
         """Regression for #5775. Rook's lockpick left with the bag he stole. Ysmay's comb, which
         was in it all along, goes home with the bag."""

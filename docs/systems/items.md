@@ -836,7 +836,8 @@ one way to take an item off whoever wears it.
 claimant and ends the room decoration it was, if any. What its holder keeps in a reclaimed bag
 stays with that holder. An item in an org vault or in a letter is refused and the claim stays
 open. A claim is settled, and takes nothing, once the ledger shows that the item came back to
-the claimant after the theft: the owner may have sold it since.
+the claimant after the theft, or that the claimant passed it on. The second covers an item taken
+out of a house vault, which writes no row. The owner may have sold it since.
 
 **An item's name lives in two places (#4338).** `_create_item_object_db` sets the game
 object's key from `ItemInstance.display_name` once, and `look` and the room listing read the

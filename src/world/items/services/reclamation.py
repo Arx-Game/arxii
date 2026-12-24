@@ -100,14 +100,18 @@ def open_trace_for_estate_claim(estate_claim: EstateClaim) -> ReclamationClaim:
 def _require_open(claim: ReclamationClaim) -> None:
     """Refuse a settled claim, and settle one whose item already came home (#5775).
 
-    The item came home when the ledger shows it passing to the claimant after the theft. What
-    the owner did with it since, a sale for one, is no theft, so the claim takes nothing.
+    The item came home when the ledger shows it passing to the claimant after the theft, or the
+    claimant passing it on: an item taken out of a house vault has no row for that. What the
+    owner did with it since, a sale for one, is no theft, so the claim takes nothing.
     """
     if claim.status != ClaimStatus.OPEN:
         msg = f"claim {claim.pk} is not open"
         raise ReclamationError(msg, user_message=_CLAIM_SETTLED_MSG)
     claimants = (claim.claimant_sheet_id, claim.original_claimant_sheet_id)
-    if any(event.to_character_sheet_id in claimants for event in _theft_chain(claim)):
+    chain = _theft_chain(claim)
+    if any(event.to_character_sheet_id in claimants for event in chain) or any(
+        event.from_character_sheet_id in claimants for event in chain[1:]
+    ):
         claim.status = ClaimStatus.RELEASED
         claim.resolved_at = timezone.now()
         claim.save(update_fields=["status", "resolved_at"])

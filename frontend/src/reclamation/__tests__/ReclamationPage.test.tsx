@@ -67,3 +67,24 @@ it('shows why the item could not be taken back', async () => {
   expect(await screen.findByText(REFUSAL)).toBeVisible();
   expect(readInventory).toHaveBeenCalledTimes(1);
 });
+
+it('ends a claim on the page when following the trail finds it settled', async () => {
+  const refusal = 'That item already came back to you. The claim is settled.';
+  let status = 'open';
+  vi.mocked(apiFetch).mockImplementation(async (url) => {
+    if (String(url).endsWith('/advance/')) {
+      status = 'released';
+      return Response.json({ detail: refusal }, { status: 400 });
+    }
+    return Response.json({
+      claims: [{ ...CLAIM, status, trace_complete: false }],
+      claimable: [],
+    });
+  });
+  renderWithProviders(<ReclamationPage />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Follow the trail' }));
+  expect(await screen.findByText(refusal)).toBeVisible();
+  await waitFor(() =>
+    expect(screen.queryByRole('button', { name: 'Follow the trail' })).not.toBeInTheDocument()
+  );
+});
