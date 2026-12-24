@@ -1,14 +1,29 @@
 """RosterType is the single vocabulary for roster identity (#2728)."""
 
 from django.db import IntegrityError, transaction
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 
 from world.roster.models import Roster
 from world.roster.models.choices import RosterType
 from world.roster.seeds import ensure_rosters
 
 
+class RosterTypeVocabularyTests(SimpleTestCase):
+    def test_covers_every_shelf_a_character_can_sit_on(self):
+        """Pending and NPC were real shelves living outside the enum."""
+        self.assertEqual(
+            set(RosterType.values),
+            {"Active", "Inactive", "Available", "Restricted", "Frozen", "Pending", "NPC"},
+        )
+
+
 class RosterTypeKeyTests(TestCase):
+    def test_roster_type_is_unique(self):
+        """One row per shelf — this is what stopped the duplicate seeds."""
+        Roster.objects.create(name="Active Characters", roster_type=RosterType.ACTIVE)
+        with self.assertRaises(IntegrityError):
+            Roster.objects.create(name="Active", roster_type=RosterType.ACTIVE)
+
     def test_a_roster_outside_the_vocabulary_is_rejected_by_the_database(self):
         """The CheckConstraint is the backstop for code paths that bypass
         full_clean() — ``choices`` alone is validation-time only, so a bare

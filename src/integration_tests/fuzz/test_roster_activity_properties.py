@@ -21,6 +21,7 @@ and ``CharacterSheet`` (#671, #2728, #3996, ADR-0317, ADR-4418):
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from itertools import product
 
 from django.utils import timezone
 from evennia.utils.idmapper.models import flush_cache
@@ -43,6 +44,7 @@ from world.roster.services.activity import (
     declare_hiatus,
     end_hiatus,
     freeze_character,
+    is_original_character,
     is_player_character,
     is_story_npc,
     mark_character_active,
@@ -107,7 +109,19 @@ def days_away(requirement: str, login_days: int, entered_days: int | None) -> in
 
 
 class HowLongSomebodyHasBeenAway(HypothesisTestCase):
+    @settings(max_examples=30)
     @given(requirement=requirements, login=days, entered=st.none() | days)
+    @example(requirement=ActivityRequirement.LOW, login=1, entered=None)
+    @example(requirement=ActivityRequirement.LOW, login=13, entered=None)
+    @example(requirement=ActivityRequirement.LOW, login=14, entered=None)
+    @example(requirement=ActivityRequirement.LOW, login=29, entered=None)
+    @example(requirement=ActivityRequirement.LOW, login=30, entered=None)
+    @example(requirement=ActivityRequirement.LOW, login=89, entered=None)
+    @example(requirement=ActivityRequirement.LOW, login=90, entered=None)
+    @example(requirement=ActivityRequirement.LOW, login=364, entered=None)
+    @example(requirement=ActivityRequirement.LOW, login=365, entered=None)
+    @example(requirement=ActivityRequirement.LOW, login=100, entered=2)
+    @example(requirement=ActivityRequirement.HIGH, login=100, entered=2)
     def test_the_tier_is_the_biggest_the_newest_signal_reaches(
         self, requirement: str, login: int, entered: int | None
     ) -> None:
@@ -118,58 +132,121 @@ class HowLongSomebodyHasBeenAway(HypothesisTestCase):
 
         assert sheet.decay_tier == next((tier for least, tier in TIERS if away >= least), None)
 
-    @given(state=activity_states, lifecycle=lifecycle_states)
-    def test_only_a_living_active_character_is_not_dormant(
-        self, state: str, lifecycle: str
-    ) -> None:
-        sheet = CharacterSheet(activity_state=state, lifecycle_state=lifecycle)
+    def test_only_a_living_active_character_is_not_dormant(self) -> None:
+        for state, lifecycle in product(ActivityState.values, LifecycleState.values):
+            with self.subTest(state=state, lifecycle=lifecycle):
+                sheet = CharacterSheet(activity_state=state, lifecycle_state=lifecycle)
 
-        awake = state == ActivityState.ACTIVE and lifecycle == LifecycleState.ALIVE
-        assert sheet.is_dormant is not awake
+                awake = (state, lifecycle) == (ActivityState.ACTIVE, LifecycleState.ALIVE)
+                assert sheet.is_dormant is not awake
 
 
 class TheWeeklySweep(HypothesisTestCase):
+    @settings(max_examples=30)
     @given(
         shelf=st.sampled_from([RosterType.ACTIVE, RosterType.ACTIVE, RosterType.NPC]),
         requirement=requirements,
         provenance=provenances,
         login=days,
         state=activity_states,
-        hiatus_days=st.integers(-40, 40).filter(bool),
+        until_days=st.integers(-40, 40).filter(bool),
     )
-    @example(
+    @example(  # handed back
         shelf=RosterType.ACTIVE,
         requirement=ActivityRequirement.HIGH,
         provenance=CreationProvenance.STAFF,
+        login=60,
+        state=ActivityState.ACTIVE,
+        until_days=1,
+    )
+    @example(  # LOW is handed back too, on the thirtieth day
+        shelf=RosterType.ACTIVE,
+        requirement=ActivityRequirement.LOW,
+        provenance=CreationProvenance.STAFF,
+        login=30,
+        state=ActivityState.ACTIVE,
+        until_days=1,
+    )
+    @example(  # a day short
+        shelf=RosterType.ACTIVE,
+        requirement=ActivityRequirement.LOW,
+        provenance=CreationProvenance.STAFF,
+        login=29,
+        state=ActivityState.ACTIVE,
+        until_days=1,
+    )
+    @example(  # seen this week
+        shelf=RosterType.ACTIVE,
+        requirement=ActivityRequirement.HIGH,
+        provenance=CreationProvenance.STAFF,
+        login=3,
+        state=ActivityState.ACTIVE,
+        until_days=1,
+    )
+    @example(  # flagged, and kept: nothing was expected
+        shelf=RosterType.ACTIVE,
+        requirement=ActivityRequirement.NONE,
+        provenance=CreationProvenance.STAFF,
         login=400,
         state=ActivityState.ACTIVE,
-        hiatus_days=1,
+        until_days=1,
     )
-    @example(
+    @example(  # flagged, and kept: a player's own
         shelf=RosterType.ACTIVE,
         requirement=ActivityRequirement.HIGH,
         provenance=CreationProvenance.PLAYER,
         login=400,
         state=ActivityState.ACTIVE,
-        hiatus_days=1,
+        until_days=1,
     )
-    @example(
-        shelf=RosterType.ACTIVE,
-        requirement=ActivityRequirement.HIGH,
-        provenance=CreationProvenance.STAFF,
-        login=60,
-        state=ActivityState.HIATUS,
-        hiatus_days=-1,
-    )
-    @example(
+    @example(  # never examined
         shelf=RosterType.NPC,
         requirement=ActivityRequirement.HIGH,
         provenance=CreationProvenance.STAFF,
         login=400,
         state=ActivityState.ACTIVE,
-        hiatus_days=1,
+        until_days=1,
     )
-    @settings(max_examples=80)
+    @example(  # back from a hiatus, with the grace of one sweep
+        shelf=RosterType.ACTIVE,
+        requirement=ActivityRequirement.LOW,
+        provenance=CreationProvenance.STAFF,
+        login=60,
+        state=ActivityState.HIATUS,
+        until_days=-1,
+    )
+    @example(  # still on hiatus
+        shelf=RosterType.ACTIVE,
+        requirement=ActivityRequirement.HIGH,
+        provenance=CreationProvenance.STAFF,
+        login=60,
+        state=ActivityState.HIATUS,
+        until_days=30,
+    )
+    @example(  # frozen, with its thirty days still running
+        shelf=RosterType.ACTIVE,
+        requirement=ActivityRequirement.LOW,
+        provenance=CreationProvenance.STAFF,
+        login=400,
+        state=ActivityState.FROZEN,
+        until_days=20,
+    )
+    @example(  # frozen, and free to thaw: still not the sweep's to end
+        shelf=RosterType.ACTIVE,
+        requirement=ActivityRequirement.LOW,
+        provenance=CreationProvenance.STAFF,
+        login=400,
+        state=ActivityState.FROZEN,
+        until_days=-1,
+    )
+    @example(  # a returning player is not promoted here
+        shelf=RosterType.ACTIVE,
+        requirement=ActivityRequirement.LOW,
+        provenance=CreationProvenance.STAFF,
+        login=5,
+        state=ActivityState.INACTIVE,
+        until_days=1,
+    )
     def test_who_is_flagged_and_who_is_handed_back(  # noqa: PLR0913 - one draw per rule input
         self,
         shelf: str,
@@ -177,11 +254,11 @@ class TheWeeklySweep(HypothesisTestCase):
         provenance: str,
         login: int,
         state: str,
-        hiatus_days: int,
+        until_days: int,
     ) -> None:
         until = None
-        if state == ActivityState.HIATUS:
-            until = timezone.now() + timedelta(days=hiatus_days)
+        if state in {ActivityState.HIATUS, ActivityState.FROZEN}:
+            until = timezone.now() + timedelta(days=until_days)
         sheet, entry, tenure = held_character(
             shelf=shelf,
             requirement=requirement,
@@ -197,7 +274,7 @@ class TheWeeklySweep(HypothesisTestCase):
             and provenance != CreationProvenance.PLAYER
             and requirement in {ActivityRequirement.HIGH, ActivityRequirement.LOW}
         )
-        back = swept and state == ActivityState.HIATUS and hiatus_days < 0
+        back = swept and state == ActivityState.HIATUS and until_days < 0
 
         report = sweep_activity_states()
 
@@ -220,24 +297,35 @@ class TheWeeklySweep(HypothesisTestCase):
         assert (tenure.end_date is not None) is released
         assert entry.roster.roster_type == (RosterType.AVAILABLE if released else shelf)
 
-    @given(state=activity_states)
-    def test_coming_back_wakes_only_a_character_the_sweep_put_down(self, state: str) -> None:
+    def test_coming_back_wakes_only_a_character_the_sweep_put_down(self) -> None:
         """HIATUS and FROZEN are the player's own choice, so entering the world ends neither."""
-        sheet, _entry, _tenure = held_character(state=state)
+        after = {
+            ActivityState.INACTIVE: (True, ActivityState.ACTIVE),
+            ActivityState.ACTIVE: (False, ActivityState.ACTIVE),
+            ActivityState.HIATUS: (False, ActivityState.HIATUS),
+            ActivityState.FROZEN: (False, ActivityState.FROZEN),
+        }
+        assert set(after) == set(ActivityState)
+        for state, (woken, now_is) in after.items():
+            with self.subTest(state=state):
+                sheet, _entry, _tenure = held_character(state=state)
 
-        assert mark_character_active(sheet) is (state == ActivityState.INACTIVE)
+                assert mark_character_active(sheet) is woken
 
-        sheet.refresh_from_db()
-        woken = state == ActivityState.INACTIVE
-        assert sheet.activity_state == (ActivityState.ACTIVE if woken else state)
+                sheet.refresh_from_db()
+                assert sheet.activity_state == now_is
 
 
 class SettingACharacterAside(HypothesisTestCase):
+    @settings(max_examples=30)
     @given(minutes=st.integers(-800 * 24 * 60, 800 * 24 * 60))
+    @example(minutes=-24 * 60)
     @example(minutes=0)
     @example(minutes=1)
+    @example(minutes=14 * 24 * 60)
     @example(minutes=365 * 24 * 60)
     @example(minutes=365 * 24 * 60 + 1)
+    @example(minutes=366 * 24 * 60)
     def test_a_hiatus_ends_in_the_future_and_within_a_year(self, minutes: int) -> None:
         sheet, _entry, _tenure = held_character()
         with pytest.raises(HiatusError):
@@ -257,7 +345,23 @@ class SettingACharacterAside(HypothesisTestCase):
         sheet.refresh_from_db()
         assert (sheet.activity_state, sheet.activity_state_until) == (ActivityState.ACTIVE, None)
 
+    @settings(max_examples=30)
     @given(provenance=provenances, state=activity_states, lifecycle=lifecycle_states)
+    @example(
+        provenance=CreationProvenance.STAFF,
+        state=ActivityState.ACTIVE,
+        lifecycle=LifecycleState.ALIVE,
+    )
+    @example(
+        provenance=CreationProvenance.PLAYER,
+        state=ActivityState.HIATUS,
+        lifecycle=LifecycleState.ALIVE,
+    )
+    @example(
+        provenance=CreationProvenance.PLAYER,
+        state=ActivityState.ACTIVE,
+        lifecycle=LifecycleState.DEAD,
+    )
     @example(
         provenance=CreationProvenance.PLAYER,
         state=ActivityState.ACTIVE,
@@ -269,6 +373,7 @@ class SettingACharacterAside(HypothesisTestCase):
         sheet, _entry, _tenure = held_character(
             provenance=provenance, state=state, lifecycle=lifecycle
         )
+        assert is_original_character(sheet) is (provenance == CreationProvenance.PLAYER)
         may_freeze = (provenance, state, lifecycle) == (
             CreationProvenance.PLAYER,
             ActivityState.ACTIVE,
@@ -294,7 +399,9 @@ class SettingACharacterAside(HypothesisTestCase):
         sheet.refresh_from_db()
         assert sheet.activity_state == ActivityState.ACTIVE
 
+    @settings(max_examples=30)
     @given(state=lifecycle_states | st.text(max_size=12))
+    @example(state=LifecycleState.DEAD)
     @example(state="BANANA")
     def test_a_life_can_only_be_set_to_a_state_there_is(self, state: str) -> None:
         sheet, _entry, _tenure = held_character()
@@ -312,6 +419,7 @@ class SettingACharacterAside(HypothesisTestCase):
 
 
 class WhoseCharacterThisIs(HypothesisTestCase):
+    @settings(max_examples=30)
     @given(
         cast=st.lists(
             st.tuples(
@@ -327,6 +435,14 @@ class WhoseCharacterThisIs(HypothesisTestCase):
     @example(cast=[(RosterType.NPC, False, True, True), (RosterType.NPC, True, True, False)])
     @example(cast=[(RosterType.ACTIVE, False, True, False), (None, False, False, True)])
     @example(cast=[(RosterType.AVAILABLE, False, False, False)])
+    @example(cast=[(RosterType.NPC, False, True, False)])
+    @example(
+        cast=[
+            (RosterType.NPC, False, True, True),
+            (RosterType.ACTIVE, False, True, False),
+            (RosterType.NPC, True, True, False),
+        ]
+    )
     def test_npcs_and_player_characters(
         self, cast: list[tuple[str | None, bool, bool, bool]]
     ) -> None:

@@ -2,15 +2,21 @@
 Tests for roster serializers.
 """
 
+from contextlib import contextmanager
+import logging
+
 from django.test import TestCase
+from django.utils import timezone
 
 from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.roster.factories import (
+    PlayerDataFactory,
     RosterEntryFactory,
     RosterTenureFactory,
     TenureMediaFactory,
 )
+from world.roster.models import ApplicationStatus
 from world.roster.serializers import MyRosterEntrySerializer
 
 
@@ -64,6 +70,14 @@ class MyRosterEntrySerializerTestCase(TestCase):
 
         cls.entry_no_picture = RosterEntryFactory()
 
+    def test_a_look_from_an_ended_tenure_is_not_shown(self):
+        """A handed-over character never shows the last player's upload."""
+        entry = RosterEntryFactory()
+        old = RosterTenureFactory(roster_entry=entry, end_date=timezone.now())
+        entry.profile_picture = TenureMediaFactory(tenure=old, crop_x=0, crop_y=0, crop_width=200)
+        entry.save()
+        assert MyRosterEntrySerializer(entry).data["profile_picture_url"] is None
+
     def test_primary_persona_id_none_when_missing(self):
         """primary_persona_id is None if the sheet has no PRIMARY persona."""
         # Build a sheet without the post_generation PRIMARY persona
@@ -72,13 +86,75 @@ class MyRosterEntrySerializerTestCase(TestCase):
         assert data["primary_persona_id"] is None
 
 
+class RosterApplicationCreateSerializerTestCase(TestCase):
+    """Test the roster application serializer"""
+
+    @contextmanager
+    def suppress_email_logs(self):
+        """Context manager to suppress email service logging during tests"""
+        email_logger = logging.getLogger("world.roster.email_service")
+        original_level = email_logger.level
+        email_logger.setLevel(logging.ERROR)
+        try:
+            yield
+        finally:
+            email_logger.setLevel(original_level)
+
+    def setUp(self):
+        """Set up test data for each test"""
+        self.player_data = PlayerDataFactory()
+        self.staff_data = PlayerDataFactory(account__is_staff=True)
+        self.character = CharacterSheetFactory().character
+        self.roster_entry = RosterEntryFactory(character_sheet__character=self.character)
+
+    def test_create_valid_application(self):
+        """Test creating a valid application"""
+        from world.roster.serializers import RosterApplicationCreateSerializer
+
+        with self.suppress_email_logs():
+            # Create serializer with mock request context
+            class MockRequest:
+                def __init__(self, user):
+                    self.user = user
+
+            class MockUser:
+                def __init__(self, player_data):
+                    self.player_data = player_data
+
+            request = MockRequest(MockUser(self.player_data))
+
+            serializer = RosterApplicationCreateSerializer(
+                data={
+                    "character_id": self.character.id,
+                    "application_text": (
+                        "I want to play this character because they're fascinating "
+                        "with complex motivations and rich backstory "
+                        "that I'd love to explore."
+                    ),
+                },
+                context={"request": request},
+            )
+
+            assert serializer.is_valid(), f"Serializer errors: {serializer.errors}"
+            app = serializer.save()
+
+        assert app is not None
+        assert app.status == ApplicationStatus.PENDING
+        assert app.player_data == self.player_data
+        assert app.character == self.character.sheet_data
+
+        # #3265: to_representation must resolve character_name through
+        # CharacterSheet -> ObjectDB (character FK is a CharacterSheet since
+        # #2608), not read db_key directly off the sheet.
+        assert serializer.data["character_name"] == self.character.db_key
+
+
 class ApplyingOffTheRosterTests(TestCase):
     """The apply page takes a roster entry, so only a direct caller can meet this refusal."""
 
     def test_a_character_without_a_roster_entry_is_refused(self) -> None:
         from types import SimpleNamespace
 
-        from world.roster.factories import PlayerDataFactory
         from world.roster.models.choices import ValidationMessages
         from world.roster.serializers import RosterApplicationCreateSerializer
 

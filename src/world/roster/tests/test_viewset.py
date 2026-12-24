@@ -3,16 +3,53 @@ Tests for roster API viewsets.
 """
 
 from django.test import TestCase
+from django.urls import reverse
 from rest_framework.test import APIClient
 
 from world.roster.factories import (
     MediaFactory,
     PlayerDataFactory,
+    RosterFactory,
     RosterTenureFactory,
 )
 from world.roster.models import (
+    RosterType,
     TenureMedia,
 )
+
+
+class TestRosterViewSet(TestCase):
+    """Tests for RosterViewSet API endpoints."""
+
+    def setUp(self):
+        """Set up test data."""
+        self.client = APIClient()
+
+        # Create test rosters
+        self.active_roster = RosterFactory(
+            roster_type=RosterType.ACTIVE,
+            name="Noble Houses",
+            description="Characters from noble families",
+            is_active=True,
+            sort_order=1,
+        )
+
+    def test_anonymous_caller_does_not_see_non_public_roster(self):
+        """is_public gates listing (#2728) — FROZEN/NPC are is_active but not public."""
+        RosterFactory(
+            roster_type=RosterType.NPC,
+            name="NPCs",
+            is_active=True,
+            is_public=False,
+        )
+
+        url = reverse("roster:rosters-list")
+        response = self.client.get(url)
+
+        assert response.status_code == 200
+        names = [row["name"] for row in response.json()]
+        assert "NPCs" not in names
+        assert "Noble Houses" in names
 
 
 class TestMediaViewSet(TestCase):
@@ -42,6 +79,13 @@ class TestMediaViewSet(TestCase):
         response = self.client.get(f"{url}?page_size=2")
         assert len(response.data["results"]) == 2
         assert response.data["next"] is not None
+
+    def test_create_media_requires_image_file(self):
+        """No image_file means the serializer never reaches the service."""
+        url = "/api/roster/media/"
+        response = self.client.post(url, {"media_type": "photo"}, format="multipart")
+        assert response.status_code == 400
+        assert "image_file" in response.data
 
     def test_associate_tenure(self):
         url = f"/api/roster/media/{self.media.id}/associate_tenure/"

@@ -17,7 +17,7 @@ from __future__ import annotations
 from django.test import override_settings
 from evennia.accounts.models import AccountDB
 from evennia.utils.idmapper.models import flush_cache
-from hypothesis import example, given, strategies as st
+from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 import pytest
 
@@ -53,6 +53,9 @@ held = st.tuples(
 applied = st.tuples(st.sampled_from(ApplicationStatus.values), st.none() | requirements)
 
 PLAIN = (NONE, ActivityState.ACTIVE, LifecycleState.ALIVE)
+FROZEN = (HIGH, ActivityState.FROZEN, LifecycleState.ALIVE)
+RETIRED = (HIGH, ActivityState.ACTIVE, LifecycleState.RETIRED)
+DEAD = (HIGH, ActivityState.ACTIVE, LifecycleState.DEAD)
 
 
 class Expected:
@@ -62,6 +65,7 @@ class Expected:
         self.kinds: list[str] = []
         self.names: dict[str, list[str]] = {}
         self.blocking: list[str] = []
+        self.off_the_roster: list[str] = []
         self.used = 0
         self.activity = 0
 
@@ -99,6 +103,8 @@ def apply_for(
         if status == ApplicationStatus.PENDING:
             pending = application
             expected.add(SlotHolderKind.APPLICATION, sheet.character.key, requirement=requirement)
+            if requirement is None:
+                expected.off_the_roster.append(sheet.character.key)
     return pending
 
 
@@ -117,6 +123,7 @@ def check_the_refusal_helps(refusal: SlotsFullError, expected: Expected) -> None
 
 @override_settings(CHARACTER_SLOTS_BASELINE=4)
 class TheSlotLedger(HypothesisTestCase):
+    @settings(max_examples=30)
     @given(
         characters=st.lists(held, max_size=4),
         drafts=st.integers(0, 2),
@@ -125,13 +132,22 @@ class TheSlotLedger(HypothesisTestCase):
         staff=st.booleans(),
         wants_activity=st.booleans(),
     )
+    @example([], 0, [], 0, False, False)
+    @example([], 0, [], 2, False, False)
+    @example([PLAIN], 1, [(ApplicationStatus.PENDING, NONE)], 0, False, False)
+    @example([FROZEN, RETIRED, DEAD], 0, [], 0, False, False)
+    @example([(HIGH, *PLAIN[1:]), (LOW, *PLAIN[1:]), PLAIN], 0, [], 0, False, True)
     @example([PLAIN] * 3, 1, [], 0, False, False)
     @example([PLAIN] * 3, 0, [(ApplicationStatus.PENDING, NONE)], 0, False, False)
     @example([(HIGH, *PLAIN[1:])], 0, [], 0, False, True)
+    @example([(HIGH, *PLAIN[1:])], 0, [], 0, False, False)
     @example([], 0, [(ApplicationStatus.PENDING, HIGH)], 0, False, True)
+    @example(
+        [], 0, [(ApplicationStatus.PENDING, HIGH), (ApplicationStatus.DENIED, HIGH)], 0, False, True
+    )
     @example([], 0, [(ApplicationStatus.PENDING, None)], 0, False, True)
     @example([(HIGH, *PLAIN[1:])] * 4, 1, [], 0, True, True)
-    @example([(HIGH, ActivityState.FROZEN, LifecycleState.ALIVE)], 0, [], 0, False, True)
+    @example([FROZEN], 0, [], 0, False, True)
     def test_what_is_counted_and_when_another_is_refused(  # noqa: PLR0913 - one draw per rule
         self, characters, drafts, applications, extra, staff, wants_activity
     ) -> None:
@@ -152,9 +168,21 @@ class TheSlotLedger(HypothesisTestCase):
         assert slots.total == (None if staff else total)
         assert (slots.used, slots.activity_used) == (expected.used, expected.activity)
         assert sorted(holder.kind for holder in slots.holders) == sorted(expected.kinds)
+        # A frozen character is listed, and takes no slot; everything else listed takes one.
+        spared = [holder.kind for holder in slots.holders if not holder.counts]
+        assert spared == [SlotHolderKind.FROZEN] * expected.kinds.count(SlotHolderKind.FROZEN)
+        # An application for a character with no roster entry has nothing to expect of anybody.
+        listed = {
+            holder.name: (holder.roster_entry_id, holder.activity) for holder in slots.holders
+        }
+        assert all(listed[name] == (None, False) for name in expected.off_the_roster)
         if pending is not None:
             without = character_slots(account, exclude_application=pending)
             assert without.used == expected.used - 1
+            if staff or without.used < total:  # the approval of that application goes through
+                assert_slot_available(
+                    account, wants_activity_requirement=False, exclude_application=pending
+                )
 
         refusal = None
         if not staff and expected.used >= total:
