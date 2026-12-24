@@ -1424,31 +1424,27 @@ class SessionRequestViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
         FK validated by CreateEventFromSessionRequestInputSerializer.
         Returns 201 with the SessionRequest on success.
         """
-        from world.events.types import EventError  # noqa: PLC0415
         from world.stories.services.scheduling import (  # noqa: PLC0415
             create_event_from_session_request,
         )
 
         session_request = self.get_object()
         ser = CreateEventFromSessionRequestInputSerializer(
-            data=request.data, context={"session_request": session_request}
+            data=request.data, context={"session_request": session_request, "request": request}
         )
         ser.is_valid(raise_exception=True)
         data = ser.validated_data
 
-        try:
-            create_event_from_session_request(
-                session_request=session_request,
-                name=data["name"],
-                scheduled_real_time=data["scheduled_real_time"],
-                host_persona=data["host_persona"],
-                location_id=data["location_id"],
-                description=data["description"],
-                is_public=data["is_public"],
-                account=cast(AccountDB, request.user),
-            )
-        except EventError as exc:
-            raise serializers.ValidationError({"non_field_errors": [exc.user_message]}) from exc
+        create_event_from_session_request(
+            session_request=session_request,
+            name=data["name"],
+            scheduled_real_time=data["scheduled_real_time"],
+            host_persona=data["host_persona"],
+            location_id=data["location_id"],
+            description=data["description"],
+            is_public=data["is_public"],
+            account=cast(AccountDB, request.user),
+        )
         session_request.refresh_from_db()
         return Response(
             SessionRequestSerializer(session_request).data, status=status.HTTP_201_CREATED

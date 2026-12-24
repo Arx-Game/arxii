@@ -69,6 +69,18 @@ class EventRoomRightsTests(APITestCase):
     def start(self, event: Event):
         return self.client.post(f"/api/events/{event.pk}/start/")
 
+    def schedule_session(self, session: SessionRequest, host: CharacterSheet, room, *, days: int):
+        return self.client.post(
+            reverse("sessionrequest-create-event", kwargs={"pk": session.pk}),
+            {
+                "name": "Session One",
+                "scheduled_real_time": (timezone.now() + timedelta(days=days)).isoformat(),
+                "host_persona": host.primary_persona.pk,
+                "location_id": room.pk,
+            },
+            format="json",
+        )
+
     @tag("regression")
     def test_a_stranger_cannot_create_an_event_in_a_private_room(self) -> None:
         """Regression for #5034. Any room's number was accepted as an event's location."""
@@ -120,18 +132,24 @@ class EventRoomRightsTests(APITestCase):
         session = SessionRequestFactory()
         session.episode.chapter.story.owners.add(gm.account)
         self.client.force_authenticate(user=gm.account)
-        response = self.client.post(
-            reverse("sessionrequest-create-event", kwargs={"pk": session.pk}),
-            {
-                "name": "Session One",
-                "scheduled_real_time": (timezone.now() + timedelta(days=2)).isoformat(),
-                "host_persona": gm_sheet.primary_persona.pk,
-                "location_id": self.room.pk,
-            },
-            format="json",
-        )
+        response = self.schedule_session(session, gm_sheet, self.room, days=2)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, response.data)
+        self.assertIn("location_id", response.data)
         self.assertIsNone(SessionRequest.objects.get(pk=session.pk).event_id)
+
+    def test_a_gm_schedules_a_session_in_a_public_room_when_it_is_free(self) -> None:
+        gm = GMProfileFactory()
+        gm_sheet = self.played_sheet(gm.account)
+        tavern = RoomProfileFactory(is_public=True)
+        first, second = SessionRequestFactory(), SessionRequestFactory()
+        for session in (first, second):
+            session.episode.chapter.story.owners.add(gm.account)
+        self.client.force_authenticate(user=gm.account)
+        self.assert_created(self.schedule_session(first, gm_sheet, tavern, days=2))
+        taken = self.schedule_session(second, gm_sheet, tavern, days=2)
+        self.assertEqual(taken.status_code, status.HTTP_400_BAD_REQUEST, taken.data)
+        self.assertIn("scheduled_real_time", taken.data)
+        self.assert_created(self.schedule_session(second, gm_sheet, tavern, days=5))
 
     def test_the_owner_and_a_tenant_hold_events_there(self) -> None:
         self.make_owner(self.sheet)
