@@ -34,13 +34,21 @@ combined routing decision via the Phase-3 routing/terminal helpers
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import timedelta
 import random
 from typing import TYPE_CHECKING, NamedTuple
 
 from django.db import transaction
 from django.db.models import Sum
+from django.utils import timezone
 
-from world.missions.constants import SUCCESS_TIER_LEVEL, ConflictMode, GroupAnswer, JointCombine
+from world.missions.constants import (
+    GROUP_VOTE_TIMEOUT_SECONDS,
+    SUCCESS_TIER_LEVEL,
+    ConflictMode,
+    GroupAnswer,
+    JointCombine,
+)
 from world.missions.models import MissionOptionRoute
 from world.missions.services.resolution import (
     _current_room_profile,
@@ -102,6 +110,8 @@ class GroupAnswers:
     picked: frozenset[int]
     voted: frozenset[int]
     helped: frozenset[int]
+    #: Help was given a whole answering window ago and nobody has picked since.
+    pick_overdue: bool = False
 
     @property
     def all_picked(self) -> bool:
@@ -134,11 +144,12 @@ class GroupAnswers:
     def asks(self, participant_id: int) -> bool:
         """Whether this player is asked to pick or vote: not once they have helped (#5786).
 
-        When everybody has helped and nobody has picked, everybody is asked, or the beat
-        would never end.
+        A pick there must be, because the window that ends a beat opens with the first one. So
+        while nobody has picked, a helper is asked again once everybody has helped, or once
+        the others have had a whole window to pick (``pick_overdue``).
         """
         return participant_id not in self.helped or (
-            not self.picked and self.members <= self.helped
+            not self.picked and (self.pick_overdue or self.members <= self.helped)
         )
 
     def takes_help_from(self, participant_id: int) -> bool:
@@ -151,14 +162,17 @@ def group_answers(instance: MissionInstance, node: MissionNode) -> GroupAnswers:
     ballots = instance.group_ballots.filter(node=node).values_list(
         "participant_id", "voted_option_id"
     )
+    help_given = dict(
+        current_support_declarations(instance, node).values_list("participant_id", "created_at")
+    )
+    window_start = timezone.now() - timedelta(seconds=GROUP_VOTE_TIMEOUT_SECONDS)
     return GroupAnswers(
         node=node,
         members=frozenset(instance.participants.values_list("pk", flat=True)),
         picked=frozenset(participant_id for participant_id, _ in ballots),
         voted=frozenset(participant_id for participant_id, voted in ballots if voted is not None),
-        helped=frozenset(
-            current_support_declarations(instance, node).values_list("participant_id", flat=True)
-        ),
+        helped=frozenset(help_given),
+        pick_overdue=not ballots and any(given <= window_start for given in help_given.values()),
     )
 
 

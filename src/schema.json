@@ -103177,6 +103177,8 @@ components:
           type: string
         check_card:
           $ref: '#/components/schemas/CheckCard'
+        casts:
+          type: string
         rumor_text:
           type: string
     SurgeBeat:

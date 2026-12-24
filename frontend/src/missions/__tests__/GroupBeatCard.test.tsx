@@ -188,6 +188,7 @@ const ROPE: SupportMove = {
   source_kind: 'gem',
   source_id: 9,
   label: 'PLACEHOLDER hold the rope',
+  casts: 'PLACEHOLDER Iron Grip',
   flavor: 'PLACEHOLDER a wet rope and a firm grip',
   check_card: {
     check_name: 'Athletics',
@@ -224,9 +225,10 @@ describe('Regression for #5786: helping from the group card', () => {
       screen.getByTestId('group-beat-options').compareDocumentPosition(help) &
         Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
-    expect(help).toHaveTextContent('Ways to help');
+    expect(help).toHaveTextContent('Help instead');
     expect(help).toHaveTextContent('Hard');
     expect(help).toHaveTextContent('Soaked');
+    expect(help).toHaveTextContent('Casts PLACEHOLDER Iron Grip');
     await userEvent.click(within(help).getByRole('button', { name: /hold the rope/ }));
     expect(declareSupportMock).toHaveBeenCalledWith(
       { instanceId: 7, source_kind: 'gem', source_id: 9 },

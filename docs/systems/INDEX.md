@@ -6565,7 +6565,7 @@ state is node position + snapshots + already-applied consequences, never a scrat
   this visit; `phase`, `is_done`), and help stands for the helper's pick and vote. The web
   payload's `members` (`GroupAnswer` each), `asks_reader` and `support_moves` come from it too
   (`answer_of`, `asks`, `takes_help_from`, #5786). `SupportMoveSerializer` sends a rumored move
-  as its `rumor_text` alone; any other move carries its roll's card (`support.with_check_card`).
+  as its `rumor_text` alone; any other move carries its roll's card (`support.with_roll`).
   `resolve_group_node(..., stories=, reader=)` tells every participant the text of what happened and
   hands it to the caller. `is_group_beat` / `play.refuse_group_beat` refuse one player's choice
   for the group. `resolution.move_to_node` is the one way a run reaches a node (snapshots for

@@ -1207,6 +1207,7 @@ class SupportMoveSerializer(serializers.Serializer):
     label = serializers.CharField(required=False)
     flavor = serializers.CharField(required=False, allow_blank=True)
     check_card = CheckCardSerializer(required=False)
+    casts = serializers.CharField(required=False, allow_blank=True)
     rumor_text = serializers.CharField(required=False)
 
     def to_representation(self, instance: SupportMove) -> dict[str, Any]:

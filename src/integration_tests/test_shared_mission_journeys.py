@@ -46,7 +46,12 @@ from world.gm.factories import GMTableFactory
 from world.items.factories import ItemTemplateFactory
 from world.items.models import ItemInstance
 from world.justice.factories import CrimeKindFactory
-from world.magic.factories import ThreadFactory
+from world.magic.factories import (
+    CharacterTechniqueFactory,
+    TechniqueCapabilityGrantFactory,
+    TechniqueFactory,
+    ThreadFactory,
+)
 from world.mechanics.factories import (
     ApplicationFactory,
     ChallengeApproachFactory,
@@ -1369,3 +1374,67 @@ class HelpingFromTheWeb(_TheBrokenWeir):
             for row in way.get("check_card", {"results": []})["results"]
         }
         self.assertEqual(outcomes, {True: [], False: ["<Soaked>"]})
+
+    @tag("regression")
+    def test_help_that_ends_the_beat_tells_the_helper_how_it_went(self) -> None:
+        """Regression for #5786. The answer told only what the group came to."""
+        run = self.start("hobb")
+        self.pick("ysmay", run, "wade")
+        self.pick("hobb", run, "wade")
+        self.vote("ysmay", run, "wade")
+        with self.rolled(-1):
+            self.assertIn("The group decides.", self.help_with("hobb", run, "[Hold the rope]"))
+        self.assertRegex(self.story_of("hobb"), r"\[<Steady Hands> · [^\]]+\] You: Failure\.")
+
+    @tag("regression")
+    def test_a_helper_is_asked_for_a_pick_that_nobody_makes(self) -> None:
+        """Regression for #5786. The window opens with the first pick, and Ysmay is away."""
+        run = self.start("hobb")
+        with self.rolled():
+            self.help_with("hobb", run, "[Hold the rope]")
+        self.assertIs(self.card("hobb", run).get("asks_reader"), False)
+        for help_given in run.support_declarations.all():
+            help_given.created_at = timezone.now() - timedelta(minutes=5)
+            help_given.save()
+        self.assertIs(self.card("hobb", run)["asks_reader"], True)
+        self.assertIsNotNone(self.pick("hobb", run, "ferry")["group_beat"]["expires_at"])
+        self.assertIs(self.card("hobb", run)["asks_reader"], False)
+
+    @tag("regression")
+    def test_no_help_is_taken_during_a_fight(self) -> None:
+        """Regression for #5786. The fight settles the beat, so the roll was for nothing."""
+        wade = MissionOption.objects.get(pk=self.pks["wade"])
+        wade.option_kind = OptionKind.ENCOUNTER
+        wade.encounter_risk_level = RiskLevel.MODERATE
+        wade.save()
+        seed_scaling_defaults()
+        SceneFactory(location_id=self.pks["room"])
+        run = self.start("hobb")
+        for act in (self.pick, self.vote):
+            for name in ("ysmay", "hobb"):
+                act(name, run, "wade")
+        refused = self.post(
+            "hobb", run, "support", source_kind="gem", source_id=self.gem("weir").pk
+        )
+        self.assertEqual(refused.status_code, 400, refused.content)
+        self.assertEqual(
+            refused.json(), ["A fight is in progress; the scenario continues when it ends."]
+        )
+        self.assertEqual(self.card("hobb", run)["support_moves"], [])
+
+    @tag("regression")
+    def test_a_way_to_help_names_the_technique_it_casts(self) -> None:
+        """Regression for #5786. Helping can cast a technique, and nothing said so."""
+        rope = self.gem("weir")
+        rope.capability = CapabilityTypeFactory(name="<river sense>", innate_level_tenths=0)
+        rope.save()
+        technique = TechniqueFactory(name="<Still Water>")
+        TechniqueCapabilityGrantFactory(
+            technique=technique, capability=rope.capability, base_value=5
+        )
+        CharacterTechniqueFactory(character=self.who("hobb").sheet_data, technique=technique)
+        run = self.start("hobb")
+        (way,) = self.card("hobb", run).get("support_moves", [{}])
+        self.assertEqual(way.get("casts"), "<Still Water>")
+        told = self.telnet(self.who("hobb"), f"mission beat {run.pk}")
+        self.assertIn("1) [Hold the rope] (rolls <Steady Hands>, casts <Still Water>)", told)

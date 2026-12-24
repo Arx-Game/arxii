@@ -232,14 +232,14 @@ def support_moves_for(
     return moves
 
 
-def with_check_card(
-    move: SupportMove, instance: MissionInstance, character: ObjectDB
-) -> SupportMove:
+def with_roll(move: SupportMove, instance: MissionInstance, character: ObjectDB) -> SupportMove:
     """``move`` with the card of the roll ``character`` makes by helping that way (#5786).
 
-    The card is built as an option's is, with an empty breakdown, because ``_support_roll`` is
-    a bare ``perform_check`` too. A move whose failure has a complication lists it at every
-    level that is a failure. A rumored move is returned as it is: it has no roll to show.
+    The card is built as an option's is, with an empty breakdown. When a technique opens the
+    move, ``_support_roll`` casts it: ``casts`` names it, and what the cast adds to the roll is
+    not known before it, so the card leaves it out, as an option's card does. A move whose
+    failure has a complication lists it at every level that is a failure. A rumored move is
+    returned as it is: it has no roll to show.
     """
     from world.missions.services.play import TierRow  # noqa: PLC0415
 
@@ -270,7 +270,8 @@ def with_check_card(
         breakdown=ModifierBreakdown(),
         situation_ctx=mission_situation_ctx(character, instance),
     )
-    return replace(move, check_card=card)
+    cast = technique_to_cast(character, source.capability) if source.capability_id else None
+    return replace(move, check_card=card, casts=cast.source_name if cast is not None else "")
 
 
 def current_support_declarations(
@@ -364,7 +365,7 @@ def _roll_and_bank(  # noqa: PLR0913
     participant: MissionParticipant,
     move: MissionAssistPattern | MissionNodeSupportOption,
     source_kind: str,
-) -> MissionSupportDeclaration:
+) -> tuple[MissionSupportDeclaration, CheckResult]:
     """Guard, roll, bank easing, fire complication, mint deed + declaration.
 
     Somebody who joined after the group reached ``node`` has no snapshot here yet, and gets
@@ -431,7 +432,7 @@ def _roll_and_bank(  # noqa: PLR0913
             decl_kwargs["pattern"] = move
         else:
             decl_kwargs["support_option"] = move
-        return MissionSupportDeclaration.objects.create(**decl_kwargs)
+        return MissionSupportDeclaration.objects.create(**decl_kwargs), result
 
 
 def declare_support(
@@ -453,6 +454,8 @@ def declare_support(
     A declaration takes the place of the helper's pick/vote in the group
     flow.
     """
+    from world.checks.serializers import rolled_check_line  # noqa: PLC0415
+    from world.checks.text import check_line_text  # noqa: PLC0415
     from world.missions.services.play import BeatActionError  # noqa: PLC0415
     from world.narrative.constants import NarrativeCategory  # noqa: PLC0415
     from world.narrative.services import (  # noqa: PLC0415
@@ -473,7 +476,7 @@ def declare_support(
     ):
         raise BeatActionError(_ERR_NOT_OFFERED)
     move = _resolve_move_source(source_kind, source_id)
-    declaration = _roll_and_bank(instance, node, character, participant, move, source_kind)
+    declaration, result = _roll_and_bank(instance, node, character, participant, move, source_kind)
 
     # Emit per-actor STORY + room ambient stir (outside atomic, like group
     # resolution so narrative side-effects don't roll back with a retry).
@@ -495,6 +498,15 @@ def declare_support(
             body=story_text,
             category=NarrativeCategory.STORY,
             ooc_note=f"Mission support declared (instance #{instance.pk}).",
+        )
+        # The helper always reads how their own roll went: help that comes last ends the beat,
+        # and its answer tells only what the group came to (#5786).
+        send_narrative_message(
+            recipients=[sheet],
+            body=check_line_text(rolled_check_line(result, sheet), who="You"),
+            category=NarrativeCategory.STORY,
+            ooc_note=f"Mission support roll (instance #{instance.pk}).",
+            frame_tags={"roll_result": True},
         )
     anchor_room = instance.anchor_room
     if anchor_room is not None:

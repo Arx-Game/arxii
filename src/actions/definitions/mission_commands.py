@@ -169,7 +169,8 @@ def _support_lines(instance: MissionInstance, view: GroupBeatView) -> list[str]:
     ]
     moves = list(enumerate(view.support_moves, 1))
     ways = [
-        f"  {i}) {move.label} (rolls {move.check_type_name})"
+        f"  {i}) {move.label} (rolls {move.check_type_name}"
+        f"{f', casts {move.casts}' if move.casts else ''})"
         for i, move in moves
         if not move.rumored
     ]

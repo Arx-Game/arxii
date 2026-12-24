@@ -359,7 +359,7 @@ class TierRow(WeightedConsequence):
 
     A route is picked by the tier rolled, whatever tier its consequence row names, so the
     row sits at the route's tier. So does the complication of a failed support move
-    (``support.with_check_card``). ``outcome_tier`` is the only property overridden.
+    (``support.with_roll``). ``outcome_tier`` is the only property overridden.
     """
 
     tier: CheckOutcome
@@ -845,15 +845,15 @@ def _group_beat_view(
     # #2046: support moves for the viewing character + declared supports
     from world.missions.services.support import (  # noqa: PLC0415
         support_moves_for,
-        with_check_card,
+        with_roll,
     )
 
     support_moves = (
         tuple(
-            with_check_card(move, instance, character)
+            with_roll(move, instance, character)
             for move in support_moves_for(instance, node, character)
         )
-        if answers.takes_help_from(reader.pk)
+        if answers.takes_help_from(reader.pk) and not _fight_pause_on(instance)
         else ()
     )
     declared_supports = _declared_supports_for(instance, node)
@@ -1042,7 +1042,8 @@ def declare_support_play(
 
     Thin player-facing wrapper: validates group-beat context, delegates to
     ``support.declare_support``, then returns the updated group beat (or the
-    resolved beat if the declaration completed the party).
+    resolved beat if the declaration completed the party). Refused while a fight holds the
+    run: the fight settles the beat, so the roll and what it costs would be spent for nothing.
     """
     from world.missions.services.support import declare_support  # noqa: PLC0415
 
@@ -1051,6 +1052,8 @@ def declare_support_play(
     stories = _resolve_if_expired(instance, node, character)
     if stories is not None:
         return _resolved_group_result(instance, character, stories)
+    if _fight_pause_on(instance):
+        raise BeatActionError(_ERR_PAUSED_FOR_ENCOUNTER)
     declare_support(instance, character, source_kind=source_kind, source_id=source_id)
     stories = _resolve_group_if_ready(instance, node, character)
     if stories is not None:

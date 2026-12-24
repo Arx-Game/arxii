@@ -56914,6 +56914,7 @@ export interface components {
       label?: string;
       flavor?: string;
       check_card?: components['schemas']['CheckCard'];
+      casts?: string;
       rumor_text?: string;
     };
     /**

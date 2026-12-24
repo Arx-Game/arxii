@@ -55,6 +55,7 @@ const ROPE = {
   source_id: 9,
   label: '[PLACEHOLDER] Hold the rope',
   flavor: '',
+  casts: '',
   check_card: {
     check_name: 'Athletics',
     difficulty_word: 'Hard',
@@ -159,7 +160,7 @@ test('a player helps from the group card, and reads how the mission ended', asyn
   await page.getByRole('button', { name: 'Stories', exact: true }).click();
   await page.getByRole('button', { name: /The Broken Weir/ }).click();
   const card = page.getByTestId('group-beat-card');
-  await expect(card.getByTestId('group-beat-support')).toContainText('Ways to help');
+  await expect(card.getByTestId('group-beat-support')).toContainText('Help instead');
   await expect(card.getByTestId('group-beat-participants')).toContainText('Wren: no pick yet');
   await page.screenshot({ path: info.outputPath('01-ways-to-help.png') });
 

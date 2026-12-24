@@ -331,9 +331,9 @@ class GroupBeatView:
     ``expires_at`` is the ISO deadline (None until the first pick opens the window).
     ``is_paused`` (#3565) is true while a scenario ENCOUNTER option's fight is in progress.
     ``asks_reader`` is false once the reader has helped, because help stands for their pick
-    and vote; when everybody has helped it is true again, for a pick there must be
+    and vote, unless the beat would then wait for a pick that nobody makes
     (``multiplayer.GroupAnswers.asks``). ``support_moves`` are the ways the reader can still
-    help, empty once they have, or once the beat has all the help it takes.
+    help, empty once they have, once the beat has all the help it takes, or during a fight.
     """
 
     instance_id: int
@@ -499,8 +499,9 @@ class SupportMove:
     from the helper's own capabilities (via the capability oracle) and/or
     a predicate-tree leg, matched against the node's live CHECK options.
     ``rumored`` moves are offered as tease-only entries (the whole party
-    sees them regardless of qualification). ``check_card`` is the roll as the helper will
-    make it (``support.with_check_card``); None until a view fills it, and on a rumored move.
+    sees them regardless of qualification). ``check_card`` is the helper's roll and
+    ``casts`` the technique that helping this way casts, "" for none; a view fills both
+    (``support.with_roll``), and on a rumored move they stay empty.
     """
 
     source_id: int
@@ -514,6 +515,7 @@ class SupportMove:
     rumored: bool
     rumor_text: str
     check_card: CheckCard | None = None
+    casts: str = ""
 
 
 @dataclass(frozen=True)

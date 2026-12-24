@@ -311,7 +311,7 @@ function SupportSection({
       ) : null}
       {moves.length > 0 ? (
         <div className="space-y-1" data-testid="group-beat-support">
-          <div className="text-xs font-medium text-muted-foreground">Ways to help</div>
+          <div className="text-xs font-medium text-muted-foreground">Help instead</div>
           {moves.map((move) => (
             <SupportMoveRow
               key={move.source_id ? `${move.source_kind}-${move.source_id}` : move.rumor_text}
@@ -341,7 +341,7 @@ function SupportMoveRow({
   pending: boolean;
   onHelp: (sourceKind: string, sourceId: number) => void;
 }) {
-  const { source_kind, source_id, label, flavor, check_card } = move;
+  const { source_kind, source_id, label, flavor, check_card, casts } = move;
   if (!source_kind || !source_id || !label) {
     return <p className="text-xs italic text-muted-foreground">{move.rumor_text}</p>;
   }
@@ -368,6 +368,7 @@ function SupportMoveRow({
       {flavor && flavor !== label ? (
         <p className="text-xs text-muted-foreground">{flavor}</p>
       ) : null}
+      {casts ? <p className="text-xs text-muted-foreground">Casts {casts}</p> : null}
       {check_card ? <CheckCard card={check_card} /> : null}
     </>
   );
