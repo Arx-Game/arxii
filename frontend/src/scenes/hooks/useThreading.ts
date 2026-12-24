@@ -139,17 +139,17 @@ function getAddressedPersonas(
 }
 
 /**
- * The people in a thread who are not the player: those who wrote in it or, when only the player
- * has, those the player wrote to (#5759). Empty when nobody else is known by name. The rail names
- * its rows by this and the composer answers these people, so the two always agree.
+ * The people in a thread who are not the player: those who wrote in it, then those its lines
+ * were sent to (#5759). Empty when nobody else is known by name. The rail names its rows by this
+ * and the composer answers these people, so the two agree.
  *
  * @param ownPersonaIds every face of the played character (`useViewerPersonaIds`), not only the
  *   worn one: a player may have written under another face than the one worn now.
  */
 export function othersIn(thread: Thread, ownPersonaIds: ReadonlySet<number>): ThreadPersona[] {
-  const notOwn = (persona: ThreadPersona) => !ownPersonaIds.has(persona.id);
-  const writers = thread.participantPersonas.filter(notOwn);
-  return writers.length > 0 ? writers : (thread.addressedPersonas ?? []).filter(notOwn);
+  const everyone = [...thread.participantPersonas, ...(thread.addressedPersonas ?? [])];
+  const others = everyone.filter((persona) => !ownPersonaIds.has(persona.id));
+  return others.filter((persona, i) => others.findIndex((p) => p.id === persona.id) === i);
 }
 
 export function formatPersonaNames(personas: Array<{ name: string }>): string {

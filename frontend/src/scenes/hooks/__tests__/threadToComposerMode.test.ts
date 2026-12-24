@@ -103,12 +103,21 @@ describe('threadToComposerMode answers the other people in a thread (#5759)', ()
     expect(threadToComposerMode(thread, ROOM, OWN_FACES).targets).toEqual([]);
   });
 
-  it('leaves the player out of a thread of poses', () => {
+  it('leaves the player out of a thread of poses, and nobody else', () => {
     const thread = threadOf([
       line({ id: 1, target_persona_ids: [CARO.id] }),
       line({ id: 2, persona: by(BEN), target_persona_ids: [CARO.id] }),
     ]);
-    expect(threadToComposerMode(thread, ROOM, OWN_FACES).targets).toEqual(['Ben']);
+    // Caro has written nothing, but the thread is addressed to her.
+    expect(threadToComposerMode(thread, ROOM, OWN_FACES).targets).toEqual(['Ben', 'Caro']);
+  });
+
+  it('poses to the room, and says so, when nobody else in the thread is known', () => {
+    const thread = threadOf([line({ id: 1, target_persona_ids: [CARO.id] })], []);
+    const mode = threadToComposerMode(thread, ROOM, OWN_FACES);
+    expect(mode.targets).toEqual([]);
+    expect(mode.label).toContain(ROOM);
+    expect(mode.label).not.toContain('Alise');
   });
 
   it('addresses the person posed at when only the player has written', () => {

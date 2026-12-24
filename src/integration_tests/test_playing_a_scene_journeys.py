@@ -39,6 +39,7 @@ from world.scenes.models import (
     WindowReaction,
     get_scene_round_defaults_config,
 )
+from world.scenes.narrator import narrate_room_outcome
 from world.scenes.services import active_persona_for_sheet
 from world.stories.constants import BeatPredicateType
 from world.stories.factories import BeatFactory, EpisodeSceneFactory
@@ -375,6 +376,13 @@ class SpeakingInTheRoom(JourneyCase):
         self.assertEqual({row[1] for row in feed_of(self.scene)}, set(LOOKS_LIKE_A_TEMPLATE))
 
     @tag("regression")
+    def test_a_line_the_game_tells_the_room_keeps_a_players_braces(self) -> None:
+        """Regression for #5759. A finished line can hold a name or words a player wrote."""
+        line = "Ysmay {the $Quick} blinks to the { arch."
+        narrate_room_outcome(self.lantern, line)
+        self.assertTold(self.hobb, line)
+
+    @tag("regression")
     def test_a_room_state_names_the_character_whose_room_it_is(self) -> None:
         """Regression for #5759. A window with a sibling open for another character tells its
         own room from the other's by this name, the one ``puppet_changed`` carries."""
@@ -402,6 +410,11 @@ class SpeakingInTheRoom(JourneyCase):
         self.telnet(self.ysmay, "pose Ysmay {the $Quick} bows.")
         lines = self.mailbox(self.hobb).lines[before:]
         self.assertIn("Ysmay {the $Quick} bows.", lines)
+
+        # "$You()" is filled with the name before the braces are read, so a say and every
+        # other room line in her name went the same way.
+        self.assertIn('You say "Good evening."', self.telnet(self.ysmay, "say Good evening."))
+        self.assertTold(self.hobb, 'Ysmay {the $Quick} says "Good evening."')
 
 
 class RollingAtTheTable(JourneyCase):

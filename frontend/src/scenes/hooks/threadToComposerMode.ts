@@ -3,15 +3,19 @@ import type { ComposerMode } from '@/game/components/CommandInput';
 
 const NO_FACES: ReadonlySet<number> = new Set();
 
-/** A private or targeted thread as the player answers it: the others in it, and named by them. */
+/**
+ * A private or targeted thread as the player answers it: the others in it, and named by them. A
+ * thread of poses with nobody else known in it has only the room to pose to, and says so.
+ */
 function answeredThread(thread: Thread, ownPersonaIds: ReadonlySet<number>): Thread {
   if (thread.type !== 'whisper' && thread.type !== 'target') return thread;
   const others = othersIn(thread, ownPersonaIds);
-  return {
-    ...thread,
-    participantPersonas: others,
-    label: others.length > 0 ? formatPersonaNames(others) : thread.label,
-  };
+  if (others.length === 0) {
+    return thread.type === 'target'
+      ? { ...thread, type: 'room' }
+      : { ...thread, participantPersonas: [] };
+  }
+  return { ...thread, participantPersonas: others, label: formatPersonaNames(others) };
 }
 
 /**

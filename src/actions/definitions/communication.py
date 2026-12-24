@@ -654,7 +654,7 @@ def _deliver_mutter(
     listeners = ", ".join(receiver.get_display_name(actor) for receiver in receivers)
     send_message(
         sdm.initialize_state_for_object(actor),
-        as_written(f'You mutter to {listeners}, "{text}"'),
+        f'You mutter to {as_written(listeners)}, "{as_written(text)}"',
         echo_of=InteractionMode.MUTTER,
     )
     location = actor.location
@@ -1536,13 +1536,11 @@ def _deliver_whisper(
     )
     # The whisperer's own echo (#3657: telnet showed them nothing; the web
     # drops it as an echo of the row it already has).
-    spoken_in = f" in {language_name}" if language_name else ""
+    spoken_in = f" in {as_written(language_name)}" if language_name else ""
+    heard_as = as_written(target_state.get_display_name(looker=caller_state))
     send_message(
         caller_state,
-        as_written(
-            f"You whisper to {target_state.get_display_name(looker=caller_state)}"
-            f'{spoken_in}, "{text}"'
-        ),
+        f'You whisper to {heard_as}{spoken_in}, "{as_written(text)}"',
         echo_of=InteractionMode.WHISPER,
     )
 

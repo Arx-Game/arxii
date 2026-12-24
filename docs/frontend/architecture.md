@@ -54,7 +54,8 @@ Each socket plays one character and asks for it with a `puppet` frame when it op
 frame can be lost: the Portal takes two new connections a second and queues the rest, and the
 Server drops what a queued connection sends. So the socket asks again every five seconds,
 for the character and (until one has arrived) its room, until it has both a `puppet_changed`
-and a `room_state` that name its own character. A refusal or a close ends it. Asking again for
+and a `room_state` that name its own character. A refusal of that character or a close ends
+it; a room or a refusal that names another character is ignored until then. Asking again for
 a character the session already holds does nothing on the server. Until then the window is not
 connected, and another character's room is never shown in it.
 

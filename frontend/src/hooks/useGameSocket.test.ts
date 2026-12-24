@@ -1489,6 +1489,25 @@ describe('useGameSocket asks for its character until the server confirms it (#57
     ]);
   });
 
+  it("goes on asking after the server refused another window's character", async () => {
+    const socket = await open();
+    receive(socket, [
+      'command_error',
+      [],
+      { error: 'state_unavailable', command: 'puppet', character_name: 'First-Window' },
+    ]);
+    act(() => vi.advanceTimersByTime(5000));
+    expect(sentFrames(socket, 'puppet')).toHaveLength(2);
+  });
+
+  it('goes on showing rooms after the character is renamed while playing', async () => {
+    const socket = await open();
+    receive(socket, roomState(character, 1));
+    receive(socket, ['puppet_changed', [], { character_name: character }]);
+    receive(socket, roomState('A-New-Name', 2));
+    expect(dispatched('game/setSessionRoom')).toHaveLength(2);
+  });
+
   it('stops asking when the server refuses the character, and when the socket closes', async () => {
     const refused = await open();
     receive(refused, ['command_error', [], { error: 'Not one of yours.', command: 'puppet' }]);

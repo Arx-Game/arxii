@@ -691,18 +691,26 @@ function dispatchKnownMessage(
 }
 
 /**
- * Whether a `room_state` frame shows the room of another of the account's characters. Login puts
- * a new socket on the remembered character first, which may be the one in another window; its
- * room must not appear in this one. Its snapshot number would also hide this character's own
- * room, since the server numbers snapshots per character (#5759).
+ * Whether a frame of a socket that is still entering is about another of the account's
+ * characters: a room, or a refusal to take the character up. Login puts a new socket on the
+ * remembered character first, which may be the one in another window. Its room must not appear
+ * in this one, where its snapshot number would also hide this character's own (the server
+ * numbers snapshots per character), and its refusal must not end this one's asking (#5759).
+ *
+ * Only until this character's own room has come: a character renamed while playing goes on
+ * reading rooms that carry the new name.
  */
-function isAnotherCharactersRoom(
+function isAnotherCharactersEntry(
   character: MyRosterEntry['name'],
   msgType: SocketMessageType,
   kwargs: Record<string, unknown> | undefined
 ): boolean {
+  if (connectionReadiness[character]?.roomStateAccepted) return false;
+  const isEntryFrame =
+    msgType === WS_MESSAGE_TYPE.ROOM_STATE ||
+    (msgType === WS_MESSAGE_TYPE.COMMAND_ERROR && kwargs?.command === WS_MESSAGE_TYPE.PUPPET);
   return (
-    msgType === WS_MESSAGE_TYPE.ROOM_STATE &&
+    isEntryFrame &&
     typeof kwargs?.character_name === 'string' &&
     kwargs.character_name !== character
   );
@@ -720,7 +728,7 @@ function dispatchIncomingMessage(
 ): void {
   const [msgType, args, kwargs] = parsed;
   connectionDiagnostics.frame(msgType, 'parsed', generation);
-  if (isAnotherCharactersRoom(character, msgType, kwargs)) return;
+  if (isAnotherCharactersEntry(character, msgType, kwargs)) return;
   if (msgType === WS_MESSAGE_TYPE.PUPPET_CHANGED)
     connectionDiagnostics.readiness('puppet_confirmed', generation);
   if (msgType === WS_MESSAGE_TYPE.ROOM_STATE)
