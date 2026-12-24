@@ -348,7 +348,7 @@ describe('GameTopBar', () => {
       expect(readout).not.toHaveTextContent('14:05');
       expect(readout).toHaveAttribute(
         'title',
-        'the 12th of the Month of Thawing, Year 1247, 14:05 — Day'
+        'the 12th of the Month of Thawing, Year 1247, 14:05 (Day)'
       );
       expect(screen.queryByText('(Paused)')).not.toBeInTheDocument();
     });

@@ -49,7 +49,7 @@ export function WoundPicker({ wounds, selectedId, onSelect, disabled = false }: 
   if (wounds.length === 0) return null;
   return (
     <div className="space-y-1.5" data-testid="wound-picker">
-      <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Wound to mend</p>
+      <p className="section-label">Wound to mend</p>
       <div className="space-y-1.5">
         {wounds.map((wound) => (
           <WoundOption

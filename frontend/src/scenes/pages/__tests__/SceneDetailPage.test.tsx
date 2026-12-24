@@ -584,7 +584,7 @@ describe('SceneDetailPage', () => {
     await user.click(screen.getByRole('button', { name: 'Open persona card (test)' }));
 
     expect(await screen.findByText('Cassia Vell')).toBeInTheDocument();
-    expect(screen.getByText("This face isn't on the public roster.")).toBeInTheDocument();
+    expect(screen.getByText('Not on the public roster.')).toBeInTheDocument();
   });
 
   it('queries pending stage-advance offers (SoulTetherRescuePrompt is mounted)', () => {

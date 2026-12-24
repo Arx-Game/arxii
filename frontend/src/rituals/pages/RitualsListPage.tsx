@@ -80,22 +80,14 @@ function RitualsListInner() {
   const allRituals = (data?.results ?? []) as RitualWithSchema[];
 
   if (allRituals.length === 0) {
-    return (
-      <p className="py-8 text-center text-muted-foreground">
-        No rituals available for your character at this time.
-      </p>
-    );
+    return <p className="py-8 text-center text-muted-foreground">No rituals available.</p>;
   }
 
   // Filter out client_hosted rituals (hosted by specialized UI elsewhere, e.g., Thread Detail).
   const displayedRituals = allRituals.filter((r) => !r.client_hosted);
 
   if (displayedRituals.length === 0) {
-    return (
-      <p className="py-8 text-center text-muted-foreground">
-        No rituals available for your character at this time.
-      </p>
-    );
+    return <p className="py-8 text-center text-muted-foreground">No rituals available.</p>;
   }
 
   // The server returns a SCENE_ACTION ritual only to the player of a character who knows it.

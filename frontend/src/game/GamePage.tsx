@@ -144,7 +144,7 @@ function roomComposerMode(threads: Thread[], roomName: string): ComposerMode {
   const roomThread = threads.find((t) => t.key === 'room');
   return roomThread
     ? threadToComposerMode(roomThread, roomName)
-    : { command: 'pose', targets: [], label: `Pose → ${roomName}` };
+    : { command: 'pose', targets: [], label: `Pose in ${roomName}` };
 }
 
 /** The feed props GameWindow takes, present only when we are inside a scene. */
@@ -1068,7 +1068,7 @@ export function GamePage() {
   const handleWhisper = useCallback(
     (name: string) => {
       if (active) dispatch(setActiveThreadTab({ character: active, threadKey: null }));
-      setComposerMode({ command: 'whisper', targets: [name], label: `Whisper → ${name}` });
+      setComposerMode({ command: 'whisper', targets: [name], label: `Whisper to ${name}` });
       setCardPersona(null);
     },
     [active, dispatch]

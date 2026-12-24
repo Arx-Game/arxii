@@ -78,7 +78,7 @@ export function handleChannelMessagePayload(
     unread_count: sub.unread_count + 1,
   }));
   if (payload.notification_level === 'all') {
-    toast(`${payload.channel_name} - ${payload.speaker}: ${clip(payload.body)}`);
+    toast(`${payload.speaker} (${payload.channel_name}): ${clip(payload.body)}`);
   }
   return undefined;
 }

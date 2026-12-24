@@ -1,3 +1,4 @@
+import { Link } from 'lucide-react';
 import * as React from 'react';
 
 import { cn } from '@/lib/utils';
@@ -387,7 +388,7 @@ export function RichTextInput({
               onMouseDown={(e) => e.preventDefault()}
               onClick={handleLinkInsert}
             >
-              🔗
+              <Link className="h-3 w-3" />
             </button>
             <div className="mx-1 h-4 w-px bg-border" />
             <ColorPicker onSelectColor={handleColorSelect} />

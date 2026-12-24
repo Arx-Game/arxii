@@ -123,8 +123,5 @@ describe('RoundSettingsDialog', () => {
     expect(trigger).not.toHaveAttribute('disabled');
 
     expect(screen.getByRole('button', { name: /save/i })).toBeEnabled();
-
-    // The danger context note is shown, but it never locks the controls.
-    expect(screen.getByText(/started by an unfolding danger/i)).toBeInTheDocument();
   });
 });

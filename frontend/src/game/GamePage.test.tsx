@@ -1053,7 +1053,7 @@ describe('GamePage', () => {
 
       renderWithProviders(<GamePage />);
 
-      expect(screen.getByText(/no messages yet/i)).toBeInTheDocument();
+      expect(screen.getByText(/no poses yet/i)).toBeInTheDocument();
       const rail = screen.getByLabelText('Conversations');
       expect(within(rail).getAllByTestId('rail-row')).toHaveLength(2);
       expect(screen.queryByTestId('pose-unit')).not.toBeInTheDocument();
@@ -1095,7 +1095,7 @@ describe('GamePage', () => {
         'true'
       );
       fireEvent.click(within(strip).getByRole('button', { name: 'All' }));
-      expect(screen.getByTestId('feed-all-off')).toHaveTextContent('Everything is switched off.');
+      expect(screen.getByTestId('feed-all-off')).toHaveTextContent('All filters are off.');
       expect(screen.queryByTestId('pose-unit')).not.toBeInTheDocument();
 
       fireEvent.click(within(strip).getByRole('button', { name: 'Roleplay' }));
@@ -1141,7 +1141,7 @@ describe('GamePage', () => {
       expect(await screen.findByTestId('pose-unit')).toBeInTheDocument();
       foldBlock(blockOf(screen.getByTestId('pose-unit')));
       expect(screen.queryByTestId('pose-unit')).not.toBeInTheDocument();
-      fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${ACTIVE_NAME} · `) }));
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${ACTIVE_NAME} at `) }));
       expect(await screen.findByTestId('pose-unit')).toBeInTheDocument();
 
       await hideBlock(blockOf(screen.getByTestId('pose-unit')));
@@ -1356,7 +1356,7 @@ describe('GamePage', () => {
       renderWithProviders(<GamePage />, {
         initialEntries: ['/game?referenceKind=scene&referenceKey=scene:100'],
       });
-      expect(await screen.findByText(/reading history/i)).toBeInTheDocument();
+      expect(await screen.findByText(/^History: /)).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Show hidden' })).not.toBeInTheDocument();
       expect(screen.queryByRole('toolbar', { name: 'Feed filters' })).not.toBeInTheDocument();
       expect(store.getState().game.sessions[ACTIVE_NAME].dismissedFeed).toEqual(['i:1']);
@@ -2168,14 +2168,14 @@ describe('GamePage', () => {
       await user.click(within(screen.getAllByTestId('pose-avatar')[0]).getByRole('button'));
       await user.click(await screen.findByRole('menuitem', { name: 'View sheet' }));
       await user.click(await screen.findByRole('button', { name: 'Whisper' }));
-      expect(screen.getByText(`Whisper → ${ACTIVE_NAME}`)).toBeInTheDocument();
+      expect(screen.getByText(`Whisper to ${ACTIVE_NAME}`)).toBeInTheDocument();
 
       const rail = screen.getByLabelText('Conversations');
       await user.click(railRoomRow(rail));
 
       expect(await screen.findByRole('button', { name: 'Pose' })).toBeInTheDocument();
-      expect(screen.getByText('Pose → The Grand Ballroom')).toBeInTheDocument();
-      expect(screen.queryByText(`Whisper → ${ACTIVE_NAME}`)).not.toBeInTheDocument();
+      expect(screen.getByText('Pose in The Grand Ballroom')).toBeInTheDocument();
+      expect(screen.queryByText(`Whisper to ${ACTIVE_NAME}`)).not.toBeInTheDocument();
     });
 
     it('lists a page correspondent under OOC Pages and addresses the composer to them', async () => {
@@ -2206,7 +2206,7 @@ describe('GamePage', () => {
       expect(screen.getByText(/Are you around for the Sunday scene/)).toBeInTheDocument();
       const lockedMode = screen.getByTitle('Audience is locked to this conversation tab');
       expect(lockedMode).toHaveTextContent('page');
-      expect(screen.getByText('Page → Bram')).toBeInTheDocument();
+      expect(screen.getByText('Page Bram')).toBeInTheDocument();
     });
 
     it('the find box narrows the feed to matching lines, marks them, and Esc clears', async () => {
@@ -2227,9 +2227,7 @@ describe('GamePage', () => {
       expect(mark).toHaveAttribute('data-find-match');
 
       await user.type(find, 'zzz');
-      expect(await screen.findByTestId('feed-find-empty')).toHaveTextContent(
-        'Nothing in this session says that.'
-      );
+      expect(await screen.findByTestId('feed-find-empty')).toHaveTextContent('No matches.');
 
       await user.keyboard('{Escape}');
       expect(await screen.findByText('stretches languidly.')).toBeInTheDocument();
@@ -2591,7 +2589,7 @@ describe('GamePage', () => {
       // play menu (#4128) is off the page with the live feed (the mocked
       // reference page is empty, so no avatar renders at all here).
       await waitFor(() => {
-        expect(screen.getByText(/reading history/i)).toBeInTheDocument();
+        expect(screen.getByText(/^History: /)).toBeInTheDocument();
       });
       expect(screen.getByText(/draft preserved for the live conversation/i)).toBeInTheDocument();
       expect(screen.queryByText('stretches languidly.')).not.toBeInTheDocument();
@@ -2605,7 +2603,7 @@ describe('GamePage', () => {
       // which is exactly the transition ThreadedNarrativeReader's own
       // return-to-live effect (Effect B) restores the prior anchor on.
       await waitFor(() => {
-        expect(screen.queryByText(/reading history/i)).not.toBeInTheDocument();
+        expect(screen.queryByText(/^History: /)).not.toBeInTheDocument();
       });
       expect(screen.getByText('stretches languidly.')).toBeInTheDocument();
       expect(
@@ -2690,7 +2688,7 @@ describe('GamePage', () => {
         ],
       });
       await waitFor(() => {
-        expect(screen.getByText(/reading history/i)).toBeInTheDocument();
+        expect(screen.getByText(/^History: /)).toBeInTheDocument();
       });
 
       // Reference mode falls `activeConvKey` back to 'room' (`conversationTabs`
@@ -2821,7 +2819,7 @@ describe('GamePage', () => {
         ],
       });
       await waitFor(() => {
-        expect(screen.getByText(/reading history/i)).toBeInTheDocument();
+        expect(screen.getByText(/^History: /)).toBeInTheDocument();
       });
       const feed = screen.getByTestId('feed-scroll-container');
 

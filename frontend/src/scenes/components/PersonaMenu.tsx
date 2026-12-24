@@ -881,14 +881,8 @@ export function PersonaMenu({
         >
           <Eye className="mr-2 h-4 w-4 shrink-0" />
           <span className="flex-1">{lookItem?.label ?? 'Look'}</span>
-          {!lookAvailable && lookReason ? (
+          {!lookAvailable && lookReason && (
             <span className="ml-2 text-xs text-muted-foreground">{lookReason}</span>
-          ) : (
-            // Self menu (demo Screen 1b): a muted reminder that Look, here,
-            // previews what everyone else already sees of you.
-            data?.is_self && (
-              <span className="ml-2 text-xs text-muted-foreground">how others see you</span>
-            )
           )}
         </kit.Item>
         <kit.Item
@@ -1016,15 +1010,14 @@ export function PersonaMenu({
           <DialogHeader>
             <DialogTitle>Block {personaName}?</DialogTitle>
             <DialogDescription>
-              This blocks their whole account: every character they play, not just this one. You
-              won't see or be targeted by them. Unblocking takes one to two hours to clear, so block
-              only when you mean it. A reason is required and goes to staff.
+              This blocks their account and every character on it. You won't see or be targeted by
+              them. Unblocking takes one to two hours. A reason is required and goes to staff.
             </DialogDescription>
           </DialogHeader>
           <Textarea
             value={blockReason}
             onChange={(e) => setBlockReason(e.target.value)}
-            placeholder="Why are you blocking them?"
+            placeholder="Reason"
             data-testid="block-reason-input"
           />
           <DialogFooter>

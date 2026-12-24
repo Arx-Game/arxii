@@ -338,7 +338,6 @@ describe('CombatTurnPanel — render smoke', () => {
 
     expect(screen.getByText(/Observer/i)).toBeInTheDocument();
     expect(screen.queryByTestId('your-turn-stub')).not.toBeInTheDocument();
-    expect(screen.getByText(/observing this encounter/i)).toBeInTheDocument();
   });
 
   it('shows the threat strip to observers without buttons (#3572)', () => {
@@ -794,7 +793,7 @@ describe('CombatTurnPanel, aftermath digest (#3551)', () => {
       'The line holds. (Moderate, Victory)'
     );
     expect(screen.getByTestId('aftermath-peril')).toHaveTextContent(
-      'Your peril is not over: a scene round now tracks it.'
+      'The danger continues in scene rounds.'
     );
 
     fireEvent.click(screen.getByTestId('aftermath-dismiss'));
@@ -1046,7 +1045,7 @@ describe('CombatTurnPanel — forced escape banner wiring (#983)', () => {
     });
 
     const banner = screen.getByRole('alert');
-    expect(banner).toHaveTextContent(/you must run/i);
+    expect(banner).toHaveTextContent(/cannot win this fight/i);
     // Wired into the live panel alongside the normal sections, not in place of them.
     expect(screen.getByTestId('round-flow-section')).toBeInTheDocument();
   });
@@ -1059,7 +1058,7 @@ describe('CombatTurnPanel — forced escape banner wiring (#983)', () => {
     });
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.queryByText(/you must run/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/cannot win this fight/i)).not.toBeInTheDocument();
   });
 });
 

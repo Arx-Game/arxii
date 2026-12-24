@@ -22,7 +22,7 @@ export function ChallengeMeter({
   const { label, low, high, value, lower_label: lower, upper_label: upper } = meter;
   if (![low, high, value].every(Number.isFinite) || high <= low) return null;
   const position = Math.min(high, Math.max(low, value));
-  const description = [lower, String(value), upper].filter(Boolean).join(' · ');
+  const description = [lower, String(value), upper].filter(Boolean).join(' ');
   return (
     <div className="min-w-28 space-y-1 text-xs">
       <div className="flex justify-between gap-2">

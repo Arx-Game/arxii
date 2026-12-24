@@ -95,7 +95,7 @@ function ConsentCard({
   onAccept,
   isPending,
 }: ConsentCardProps) {
-  const sumTierPrefix = boon?.sum_tier ? `a ${boon.sum_tier} sum; ` : '';
+  const sumTierSuffix = boon?.sum_tier ? ` (a ${boon.sum_tier} sum)` : '';
   const vaultSuffix = boon?.kind === 'vault_item' ? ' from your vault' : '';
   const materialPrefix = boon?.sum_tier ? `a ${boon.sum_tier} amount of ` : '';
 
@@ -170,7 +170,7 @@ function ConsentCard({
         )}
         {boon && (
           <p className="mt-1 text-xs font-semibold text-amber-700 dark:text-amber-300">
-            {boon.kind === 'money' && `They ask for ${sumTierPrefix}${boon.amount} coppers.`}
+            {boon.kind === 'money' && `They ask for ${boon.amount} coppers${sumTierSuffix}.`}
             {boon.kind === 'deed' && `They ask a deed of you: "${boon.deed_text}"`}
             {(boon.kind === 'held_item' || boon.kind === 'vault_item') &&
               `They ask for ${boon.item_name ?? 'an item'}${vaultSuffix}.`}
@@ -180,8 +180,7 @@ function ConsentCard({
         )}
         {combatRiskLevel && (
           <p className="mt-1 text-xs font-semibold text-red-600 dark:text-red-400">
-            The fight before you is {combatRiskLevel.toUpperCase()} risk; accepting wades your
-            character into the combat encounter.
+            The fight is {combatRiskLevel.toUpperCase()} risk. Accepting puts your character in it.
           </p>
         )}
         {combatStakes && combatStakes.length > 0 && (
@@ -192,7 +191,7 @@ function ConsentCard({
                 className="text-xs text-red-700 dark:text-red-300"
               >
                 <p className="font-semibold">
-                  Stakes on the table (effective risk {summary.effective_risk.toUpperCase()}):
+                  Stakes (effective risk {summary.effective_risk.toUpperCase()}):
                 </p>
                 <ul className="ml-4 list-disc">
                   {summary.stakes.map((stake) => (
@@ -218,7 +217,7 @@ function ConsentCard({
           variant="outline"
           onClick={onDenyBlock}
           disabled={isPending}
-          title="Deny and bar this person from this kind of action toward you"
+          title="Deny and block this kind of action from them"
         >
           <ShieldAlert className="mr-1 h-3.5 w-3.5" />
           Deny &amp; block

@@ -101,7 +101,7 @@ test.describe('feed filter chips (#3856)', () => {
 
     // Screen 3: All empties the column; one chip brings one kind back.
     await strip(page).getByRole('button', { name: 'All' }).click();
-    await expect(page.getByTestId('feed-all-off')).toHaveText('Everything is switched off.');
+    await expect(page.getByTestId('feed-all-off')).toHaveText('All filters are off.');
     await expect(strip(page).getByRole('button', { name: 'Roleplay' })).toHaveAttribute(
       'aria-pressed',
       'false'
@@ -215,7 +215,7 @@ test.describe('feed filter chips (#3856)', () => {
     await page.getByText(/settles onto the fountain rim/).click({ button: 'right' });
     const stub = page.locator('[data-feed-stub="i:501"]');
     await expect(stub).toBeVisible();
-    await expect(stub.getByRole('button').first()).toHaveText(/^Nyx · /);
+    await expect(stub.getByRole('button').first()).toHaveText(/^Nyx at /);
     await expect(page.getByText(/settles onto the fountain rim/)).toHaveCount(0);
     await page.screenshot({
       path: '../docs/reviews/3856/chips-minimised-1280.png',

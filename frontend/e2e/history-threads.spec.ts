@@ -268,9 +268,8 @@ test('history thread drill-down, four screens (#3772)', async ({ page }) => {
   // Screen 1: all three conversation rows collapsed, matching the demo's own
   // browse example set (Fix 3), plus the conversations pager (round 2 fix:
   // a fixture with `after: null` never rendered this control in any capture).
-  await expect(scene412Row.getByText('3 new · Retained')).toBeVisible();
-  await expect(whisperRow.getByText('Retained', { exact: true })).toBeVisible();
-  await expect(scene398Row.getByText('Temporary · not saved')).toBeVisible();
+  await expect(scene412Row.getByText('3 new', { exact: true })).toBeVisible();
+  await expect(scene398Row.getByText('Not saved')).toBeVisible();
   await expect(
     conversationList.getByRole('button', { name: /^older conversations$/i })
   ).toBeVisible();
@@ -282,17 +281,17 @@ test('history thread drill-down, four screens (#3772)', async ({ page }) => {
   await scene412Row.getByRole('button', { name: /^Threads$/ }).click();
   await expect(scene412Row.getByRole('button', { name: /^3 threads$/ })).toBeVisible();
   await expect(scene412Row.getByText('You came anyway. I did wonder.')).toBeVisible();
-  await expect(scene412Row.getByText('4 poses · 14 Jun')).toBeVisible();
+  await expect(scene412Row).toContainText('4 poses 14 Jun');
   await expect(scene412Row.getByText('2', { exact: true })).toBeVisible();
   await expect(
     scene412Row.getByText('Keep your voice down. The steward is still at the door.')
   ).toBeVisible();
-  await expect(scene412Row.getByText('6 poses · 14 Jun')).toBeVisible();
+  await expect(scene412Row).toContainText('6 poses 14 Jun');
   await expect(scene412Row.getByText('1', { exact: true })).toBeVisible();
   await expect(
     scene412Row.getByText('Then we are agreed, and neither of us will say so twice.')
   ).toBeVisible();
-  await expect(scene412Row.getByText('2 poses · 14 Jun')).toBeVisible();
+  await expect(scene412Row).toContainText('2 poses 14 Jun');
   await expect(scene412Row.getByRole('button', { name: /next page/i })).toBeVisible();
   const sidebar = page.getByRole('complementary', { name: 'Play sidebar' });
   await sidebar.screenshot({ path: '../docs/reviews/3772-screen2-expanded.png' });
@@ -304,7 +303,7 @@ test('history thread drill-down, four screens (#3772)', async ({ page }) => {
   // genuinely collapsed neighboring thread (its later pose stays hidden).
   await scene412Row.getByRole('button', { name: /You came anyway/ }).click();
   await expect(page).toHaveURL(/referencePose=11/);
-  await expect(page.getByText(/Reading history/)).toBeVisible();
+  await expect(page.getByText(/History:/)).toBeVisible();
   const feed = page.getByTestId('feed-scroll-container');
   await expect(feed.getByText('You came anyway. I did wonder.', { exact: true })).toBeVisible();
   // The "Opening pose" / "Reply in ..." labels went with poses as prose (#4130).
@@ -324,9 +323,7 @@ test('history thread drill-down, four screens (#3772)', async ({ page }) => {
   // open at a time), which is fine - Screen 4 needs neither.
   await whisperRow.getByRole('button', { name: /^Threads$/ }).click();
   await expect(whisperRow.getByRole('button', { name: /No reply threads/i })).toBeVisible();
-  await expect(
-    whisperRow.getByText('Every pose here stands on its own. Open the conversation to read it.')
-  ).toBeVisible();
-  await expect(scene398Row.getByText('Temporary · not saved')).toBeVisible();
+  await expect(whisperRow.getByText('No threads.')).toBeVisible();
+  await expect(scene398Row.getByText('Not saved')).toBeVisible();
   await sidebar.screenshot({ path: '../docs/reviews/3772-screen4-states.png' });
 });

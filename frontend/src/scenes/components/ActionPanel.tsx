@@ -1149,15 +1149,13 @@ export function ActionPanel({ sceneId }: Props) {
                           selectedTechnique.target_type;
                         if (cardinality === 'self') {
                           // SELF: no picker — cast resolves on the caster.
-                          return (
-                            <p className="text-xs text-muted-foreground">Targets: self (auto)</p>
-                          );
+                          return <p className="text-xs text-muted-foreground">Targets: self</p>;
                         }
                         if (cardinality === 'area') {
                           // AREA: backend auto-expands; no picker needed.
                           return (
                             <p className="text-xs text-muted-foreground">
-                              Targets: all eligible in scene (area cast)
+                              Targets: everyone eligible
                             </p>
                           );
                         }

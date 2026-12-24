@@ -371,7 +371,7 @@ describe('PrivacyPage', () => {
     expect(row).not.toBeNull();
     const labels = Array.from(row!.querySelectorAll('option')).map((o) => o.textContent);
     expect(labels).toEqual(['Default (Ask first)', 'Ask first', 'Always allow', 'Never']);
-    expect(row!.textContent).toMatch(/allow list skip the ask/i);
+    expect(row!.textContent).toMatch(/allow list are not asked/i);
   });
 
   it('a social category does not offer Ask first (#4187)', async () => {

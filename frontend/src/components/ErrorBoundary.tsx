@@ -43,7 +43,7 @@ function ErrorFallback({
           {isDevelopment && (
             <details className="text-left">
               <summary className="cursor-pointer text-sm font-medium">
-                🐛 Debug Info (Development Only)
+                Debug Info (Development Only)
               </summary>
               <pre className="mt-2 overflow-auto rounded bg-gray-100 p-4 text-xs dark:bg-gray-800">
                 <strong>Error:</strong> {error.name}: {error.message}
@@ -93,7 +93,7 @@ export function ErrorBoundary({ children }: Props) {
 
             // In development, also log to help debug
             if (import.meta.env.DEV) {
-              console.group('🐛 Debug Information');
+              console.group('Debug Information');
               console.log('Error Name:', error.name);
               console.log('Error Message:', error.message);
               console.log('Component Stack:', errorInfo.componentStack);

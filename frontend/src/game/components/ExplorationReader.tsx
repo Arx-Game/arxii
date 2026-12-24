@@ -77,24 +77,17 @@ export function ExplorationReader({
         className="mx-auto w-full max-w-[var(--play-reading-measure,none)] space-y-[var(--play-density-gap,1.25rem)] px-4 py-6 sm:px-6"
       >
         <header className="border-b pb-4">
-          <p className="text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">
-            {isStale ? 'Last confirmed location' : 'Current location'}
-          </p>
+          {isStale && <p className="section-label">Last known location</p>}
           <h1 className="mt-1 font-serif text-2xl">{room?.name ?? 'The world'}</h1>
           {isStale && (
             <p className="mt-2 text-sm text-muted-foreground" role="status">
-              {awaitingSnapshot
-                ? 'Refreshing your confirmed surroundings…'
-                : 'This view may be out of date while the connection recovers.'}
+              Reconnecting…
             </p>
           )}
         </header>
         {isAftermath && (
           <div className="rounded-lg border bg-muted/30 p-4" role="status">
             <p className="font-medium">The scene has ended.</p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              You are back in exploration. The Here panel remains available for your next choice.
-            </p>
           </div>
         )}
         {room && lifecycleState === 'entry-error' && (
@@ -102,10 +95,7 @@ export function ExplorationReader({
             className="rounded-lg border border-destructive/40 bg-destructive/5 p-4"
             role="alert"
           >
-            <p className="font-medium">The connection needs attention.</p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              This is the last confirmed location. Try again to refresh your surroundings.
-            </p>
+            <p className="font-medium">Connection error.</p>
             {onRetry && (
               <button
                 type="button"
@@ -125,16 +115,12 @@ export function ExplorationReader({
           >
             <h2 className="font-serif text-xl">
               {lifecycleState === 'entry-error'
-                ? 'Entry could not be completed'
+                ? 'Could not enter the world'
                 : 'Entering the world'}
             </h2>
-            <p className="mt-2 text-sm text-muted-foreground">
-              <span className="sr-only">No messages yet. </span>
-              {visibleEntryError ??
-                (lifecycleState === 'entry-error'
-                  ? 'The world did not confirm this character. Check your connection and try again.'
-                  : 'Confirming your entry…')}
-            </p>
+            {visibleEntryError && (
+              <p className="mt-2 text-sm text-muted-foreground">{visibleEntryError}</p>
+            )}
             {lifecycleState === 'entry-error' && onRetry && (
               <button
                 type="button"
@@ -157,18 +143,8 @@ export function ExplorationReader({
                 </p>
               </section>
             ) : (
-              <section
-                className="rounded-lg border border-dashed p-6"
-                aria-labelledby="quiet-heading"
-              >
-                <h2 id="quiet-heading" className="font-serif text-xl">
-                  The room is quiet.
-                </h2>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  <span className="sr-only">No messages yet. </span>
-                  Look around the Here panel, inspect someone or something, or choose an exit.
-                </p>
-              </section>
+              rows.length === 0 &&
+              !isAftermath && <p className="text-muted-foreground">No messages yet.</p>
             )}
 
             {rows.length > 0 && (
@@ -185,7 +161,7 @@ export function ExplorationReader({
                     >
                       <FeedBlockFrame
                         itemKey={feedItemKey('interaction', row.item.id)}
-                        stub={`${row.item.persona.name} · ${new Date(row.item.timestamp).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`}
+                        stub={`${row.item.persona.name} at ${new Date(row.item.timestamp).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`}
                         persona={{ id: row.item.persona.id, name: row.item.persona.name }}
                         keysOf={keysOf}
                         allKeys={allKeys}

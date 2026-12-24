@@ -287,7 +287,7 @@ describe('PoseUnit', () => {
     expect(screen.queryByTestId('pose-unit-detail-panel')).toBeNull();
 
     // Click chip to expand
-    const chip = screen.getByTitle('Click to expand action details');
+    const chip = screen.getByRole('button', { name: /Tidal Fury/ });
     fireEvent.click(chip);
 
     // Panel now visible with the action interaction ID
@@ -701,7 +701,6 @@ describe('PoseUnit outcome mode', () => {
       </Wrapper>
     );
 
-    expect(screen.queryByTitle('Double-click to add as target')).toBeNull();
     expect(screen.queryByTestId('pose-unit')).toBeNull();
     expect(screen.queryByTestId('pose-unit-action-standalone')).toBeNull();
   });
@@ -972,14 +971,14 @@ describe('narration rows (#4101, demo Screen 3, F1)', () => {
     expect(screen.queryByText('Alice')).not.toBeInTheDocument();
     expect(screen.queryByText('Kudos')).not.toBeInTheDocument();
     expect(screen.queryByTestId('nominate-button')).not.toBeInTheDocument();
-    expect(screen.getByText(/part of Rowan Ashcombe's Crossing/)).toBeInTheDocument();
+    expect(screen.getByText(/Part of Rowan Ashcombe's Crossing/)).toBeInTheDocument();
 
     // F1b: the left rule lives on the shared wrapper, so the tag sits INSIDE
     // it alongside the line -- not flush below, outside the rule's box.
     const tag = screen.getByTestId('narrated-event-tag');
     expect(block).toContainElement(tag);
     expect(block.className).toContain('border-l-2');
-    expect(tag.className).toContain('uppercase');
+    expect(tag.className).toContain('section-label');
     expect(tag.className).not.toContain('italic');
   });
 
@@ -1005,10 +1004,10 @@ describe('narration rows (#4101, demo Screen 3, F1)', () => {
     expect(screen.getByText(/Rowan Ashcombe only/)).toBeInTheDocument();
 
     // F1b: the private block already wraps the tag in its own rule/tint box;
-    // confirm the shared tag styling (uppercase, not italic) applies here too.
+    // confirm the shared tag styling (a section label, not italic) applies here too.
     const tag = screen.getByTestId('narrated-event-tag');
     expect(block).toContainElement(tag);
-    expect(tag.className).toContain('uppercase');
+    expect(tag.className).toContain('section-label');
     expect(tag.className).not.toContain('italic');
   });
 });

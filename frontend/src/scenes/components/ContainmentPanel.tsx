@@ -72,9 +72,7 @@ export function ContainmentPanel({
       className="mt-2 space-y-1 rounded-md border bg-background px-3 py-2 text-sm"
       data-testid="containment-panel"
     >
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        Containment
-      </p>
+      <p className="section-label">Containment</p>
       {showPower && (
         <CastPowerRows
           parts={technique?.power_parts}

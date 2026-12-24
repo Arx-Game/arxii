@@ -118,7 +118,7 @@ export function StandoffCard({ standoff, encounterId, characterId }: StandoffCar
       className="standoff-card flex flex-col gap-3 rounded-md border border-border bg-muted/30 p-3"
       data-testid="standoff-card"
     >
-      <h3 className="font-display text-sm font-bold tracking-wide text-foreground">
+      <h3 className="font-display text-sm font-bold text-foreground">
         Standoff
         {standoff.place ? (
           <span className="font-normal text-muted-foreground"> at {standoff.place}</span>
@@ -130,7 +130,7 @@ export function StandoffCard({ standoff, encounterId, characterId }: StandoffCar
           className="rounded-md border border-primary/40 bg-primary/10 px-3 py-2"
           data-testid="standoff-angles"
         >
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-primary">Angles</p>
+          <p className="section-label text-primary">Angles</p>
           {standoff.angles.map((angle) => {
             const unread =
               (groupById.get(angle.group_id)?.revealed_faction_rules.length ?? 0) === 0;
@@ -141,12 +141,7 @@ export function StandoffCard({ standoff, encounterId, characterId }: StandoffCar
               >
                 <p className="min-w-0">
                   <b>{angle.text}</b>
-                  {unread ? (
-                    <span className="text-muted-foreground">
-                      {' '}
-                      How, you don&apos;t know yet. A read could tell you.
-                    </span>
-                  ) : null}
+                  {unread ? <span className="text-muted-foreground"> Not yet read.</span> : null}
                 </p>
                 {angle.shared ? (
                   <Badge variant="secondary">Shared</Badge>
@@ -306,14 +301,14 @@ function GroupSection({
         ))}
         {group.revealed_faction_rules.length === 0 && angles.length > 0 && (
           <p className="text-xs text-muted-foreground" data-testid="standoff-matters-hint">
-            Something about one of you matters to them.
+            Not yet read.
           </p>
         )}
       </div>
 
       <div className="flex min-w-0 flex-col gap-1.5">
         <div className="flex flex-col gap-1.5 rounded-md border border-border bg-card p-2">
-          <label htmlFor={selectId} className="text-[10px] uppercase text-muted-foreground">
+          <label htmlFor={selectId} className="section-label">
             Look for
           </label>
           <Select value={focus} onValueChange={onFocusChange}>
@@ -347,7 +342,7 @@ function GroupSection({
               <span>{wasRead ? 'Read them again' : 'Read them'}</span>
               {group.read_check ? (
                 <span className="text-xs font-normal text-muted-foreground">
-                  {group.read_check} · reveals by success level
+                  {group.read_check}
                 </span>
               ) : null}
             </span>
@@ -372,9 +367,7 @@ function GroupSection({
           />
         ))}
 
-        {group.ready && terms.length === 0 && (
-          <p>No known terms fit. Read the group or withdraw.</p>
-        )}
+        {group.ready && terms.length === 0 && <p>No known terms fit.</p>}
         {terms.length > 0 && (
           <TermsSection
             terms={terms}

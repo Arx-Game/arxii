@@ -9,6 +9,7 @@
  * map and the stunts show the change before the next poll.
  */
 
+import { LabelParts } from '@/components/LabelParts';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -124,9 +125,7 @@ export function GMFeatureControls({ sceneId, encounterId, characterId }: GMFeatu
 
   return (
     <div className="space-y-2" data-testid="gm-feature-controls">
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        Features
-      </p>
+      <p className="section-label">Features</p>
       <select
         aria-label="Place"
         className={SELECT_CLASS}
@@ -195,7 +194,10 @@ export function GMFeatureControls({ sceneId, encounterId, characterId }: GMFeatu
               data-testid={`gm-feature-${feature.id}`}
             >
               <span>
-                {feature.name} · {place.name}
+                <LabelParts>
+                  {feature.name}
+                  {place.name}
+                </LabelParts>
               </span>
               <Button
                 type="button"

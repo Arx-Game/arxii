@@ -688,7 +688,7 @@ export function CommandInput({
         // own invariant, not a second check here that has to agree with it.
         acknowledge(clientRequestId);
       } else if (!result.error) {
-        toast.error('No record of that send — safe to retry.');
+        toast.error('That was not sent.');
       } else {
         toast.error(
           result.error instanceof Error ? result.error.message : 'Failed to check status.'
@@ -1017,7 +1017,7 @@ export function CommandInput({
       if (dispatchMode?.command === 'channel') {
         const channelId = composerMode?.channelId;
         if (channelId === undefined) {
-          toast.error('Choose who you speak as in this channel first.');
+          toast.error('Choose who to speak as.');
           return true;
         }
         submittingRef.current = true;
@@ -1537,23 +1537,24 @@ export function CommandInput({
     // #3294 \u2014 a companion emote overrides the normal mode ghost text entirely
     // (submission bypasses composerMode while active).
     if (asCompanion) {
-      return `\ud83d\udc3e As ${asCompanion.name}`;
+      return `As ${asCompanion.name}`;
     }
     if (!composerMode) return '';
-    if (composerMode.command === COMMANDS_MODE) return 'A staff command, sent as typed';
+    if (composerMode.command === COMMANDS_MODE) return 'Staff command';
     const mode = composerMode.command.charAt(0).toUpperCase() + composerMode.command.slice(1);
     let text: string;
     if (composerMode.targets.length > 0) {
-      text = `${mode} \u2192 ${composerMode.targets.join(', ')}`;
+      const lead = composerMode.command === 'page' ? 'Page' : `${mode} to`;
+      text = `${lead} ${composerMode.targets.join(', ')}`;
     } else {
       text = composerMode.label || mode;
     }
     if (actionAttachment) {
-      text += ` | \u2694 ${actionAttachment.name}`;
-      if (actionAttachment.target) text += ` \u2192 ${actionAttachment.target}`;
+      text += ` with ${actionAttachment.name}`;
+      if (actionAttachment.target) text += ` on ${actionAttachment.target}`;
     }
     if (isEntrance) {
-      text += ' | \u2728 Entrance';
+      text += ' (entrance)';
     }
     return text;
   }, [asCompanion, composerMode, actionAttachment, isEntrance]);
@@ -1595,11 +1596,11 @@ export function CommandInput({
       {isEntrance && personaId != null && (
         <span
           role="status"
-          title="Your first pose is your entrance; others can acclaim it"
+          title="Your first pose is your entrance. Others can acclaim it."
           data-testid="entrance-state"
           className="flex min-h-8 items-center gap-1 rounded bg-amber-500/20 px-2 text-xs font-medium text-amber-600 dark:text-amber-400"
         >
-          ✨ Entrance
+          Entrance
         </span>
       )}
       {isEntrance && personaId != null && (
@@ -1679,7 +1680,7 @@ export function CommandInput({
           className="flex items-center gap-2 bg-muted/60 px-3 py-1.5 text-xs text-muted-foreground"
           data-testid="storage-unavailable-notice"
         >
-          <span>Draft kept in this tab only — it won&#39;t survive a reload.</span>
+          <span>This draft will be lost on reload.</span>
         </div>
       )}
       {composerBanner === 'stranded' && (
@@ -1688,15 +1689,14 @@ export function CommandInput({
           data-testid="stranded-draft-banner"
         >
           <span className="min-w-0 flex-1">
-            <strong>Unsent draft from {strandedContext}.</strong> This never got a response last
-            time.
+            <strong>Unsent draft from {strandedContext}.</strong>
           </span>
           <span className="flex shrink-0 gap-2">
             <button type="button" className="min-h-8 underline" onClick={discard}>
               Discard
             </button>
             <button type="button" className="min-h-8 underline" onClick={handleSubmit}>
-              Resume &amp; retry
+              Retry
             </button>
           </span>
         </div>
@@ -1715,7 +1715,7 @@ export function CommandInput({
           className="flex items-center gap-2 bg-destructive/10 px-3 py-1.5 text-xs text-destructive"
           data-testid="send-rejected-banner"
         >
-          <span>Not sent — {draft.rejectionReason}</span>
+          <span>Not sent. {draft.rejectionReason}</span>
         </div>
       )}
       {composerBanner === 'unknown' && (
@@ -1723,9 +1723,7 @@ export function CommandInput({
           className="flex flex-wrap items-center gap-2 bg-muted/60 px-3 py-1.5 text-xs text-muted-foreground"
           data-testid="send-unknown-banner"
         >
-          <span className="min-w-0 flex-1">
-            Connection dropped before we heard back. We don&#39;t know if this sent.
-          </span>
+          <span className="min-w-0 flex-1">Connection lost. This may not have sent.</span>
           <span className="flex shrink-0 gap-2">
             <button
               type="button"

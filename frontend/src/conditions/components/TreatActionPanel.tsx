@@ -170,7 +170,7 @@ export function TreatActionPanel({ sceneId, targetPersonaId, targetName }: Props
 
   // No target selected — muted prompt rather than a fetch.
   if (targetPersonaId === null) {
-    return <p className="text-xs text-muted-foreground">Select a target to offer treatment.</p>;
+    return <p className="text-xs text-muted-foreground">Choose a target.</p>;
   }
 
   if (isLoading) {
@@ -230,7 +230,7 @@ export function TreatActionPanel({ sceneId, targetPersonaId, targetName }: Props
 
       {offeredRequestId !== null && offerTreatment.isSuccess && (
         <p className="text-xs text-muted-foreground" data-testid="treat-offer-confirmation">
-          Offered: awaiting response (request #{offeredRequestId})
+          Offer sent.
         </p>
       )}
 

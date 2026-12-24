@@ -89,7 +89,7 @@ export function EntranceTechniqueAttachment({
           <button
             type="button"
             aria-label="Attach entrance technique"
-            title={value ? 'Click to detach entrance technique' : 'Attach entrance technique'}
+            title={value ? 'Detach entrance technique' : 'Attach entrance technique'}
             data-testid="entrance-technique-trigger"
             className={`flex h-6 w-6 items-center justify-center rounded text-xs hover:bg-accent hover:text-accent-foreground ${
               value ? 'bg-accent text-accent-foreground' : ''
@@ -128,10 +128,7 @@ export function EntranceTechniqueAttachment({
                     <Wand2 className="h-3.5 w-3.5 shrink-0" />
                     <span className="flex-1 truncate">{technique.name}</span>
                     {technique.hostile && (
-                      <span
-                        className="text-xs text-destructive"
-                        title="Hostile: may seed or feed a combat encounter"
-                      >
+                      <span className="text-xs text-destructive" title="Hostile: may start combat">
                         ⚔
                       </span>
                     )}

@@ -1,3 +1,4 @@
+import { LabelParts } from '@/components/LabelParts';
 import { useState, useEffect, useMemo } from 'react';
 import { useForm } from 'react-hook-form';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -119,7 +120,10 @@ function RoundStateBadge({ activeRound }: { activeRound: SceneRoundState | null 
   }
   return (
     <span className="rounded bg-muted px-2 py-1 text-xs text-muted-foreground">
-      Round {activeRound.round_number} · {formatRoundStatus(activeRound.status)}
+      <LabelParts>
+        {`Round ${activeRound.round_number}`}
+        {formatRoundStatus(activeRound.status)}
+      </LabelParts>
     </span>
   );
 }
@@ -409,11 +413,6 @@ export function SceneHeader({ scene, onRefresh }: Props) {
           </div>
         )}
         {scene.is_owner && scene.is_active && <GrantSceneGMControl />}
-        {scene.is_active && (
-          <p className="mb-4 text-xs text-muted-foreground">
-            Auto-refreshes every minute while active
-          </p>
-        )}
       </div>
     </div>
   );

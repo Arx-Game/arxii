@@ -35,7 +35,7 @@ export function ScenarioCard({ scene }: ScenarioCardProps) {
       <CardContent>
         {scenario.is_paused ? (
           <p className="text-sm text-muted-foreground" data-testid="scenario-card-paused">
-            A fight is underway; the scenario continues when it ends.
+            A fight is underway. The scenario continues when it ends.
           </p>
         ) : (
           <GroupBeatCard instanceId={scenario.instance_id} roomKey={`scene-${scene.id}`} />

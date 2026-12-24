@@ -22,7 +22,7 @@ export function StandoffSummaryCard({ summary }: { summary: StandoffSummary }) {
       </h3>
       <table className="w-full border-collapse text-xs">
         <thead>
-          <tr className="text-left text-[10px] uppercase tracking-wide text-muted-foreground">
+          <tr className="section-label text-left">
             <th className="py-1 pr-2 font-medium">Group</th>
             <th className="py-1 pr-2 font-medium">Count</th>
             <th className="py-1 font-medium">State</th>

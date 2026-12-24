@@ -36,7 +36,7 @@ export function DisplaySettings({ accountId }: DisplaySettingsProps) {
       <div className="mt-2 space-y-2 pb-1">
         {storageWarning && (
           <p className="rounded bg-muted px-2 py-1 text-muted-foreground" role="status">
-            Preferences are active for this tab but could not be saved in this browser.
+            Settings could not be saved in this browser.
           </p>
         )}
         <label className="flex min-h-11 items-center justify-between gap-2">

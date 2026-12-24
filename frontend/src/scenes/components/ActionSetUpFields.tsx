@@ -64,7 +64,7 @@ export function AimField({
       maxLength={AIM_MAX_LENGTH}
       disabled={disabled}
       // PLACEHOLDER wording, the owner's to replace.
-      placeholder="…to what end? “into leaving with her”"
+      placeholder="Purpose"
       aria-label="What the action is for"
       className="h-7 text-xs"
       data-testid="action-aim"

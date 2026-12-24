@@ -140,7 +140,9 @@ describe('CheckWheel', () => {
 
     expect(screen.getByTestId('check-wheel-result')).toHaveTextContent('<Glass in the blood>');
     expect(screen.queryByText('?')).not.toBeInTheDocument();
-    expect(screen.getByText('Discovery · <Glass in the blood>')).toBeInTheDocument();
+    expect(screen.getByTestId('check-wheel-discovery')).toHaveTextContent(
+      'Discovery <Glass in the blood>'
+    );
     expect(screen.getByText('First found by <Mara>')).toBeInTheDocument();
   });
 
@@ -318,18 +320,18 @@ describe('CheckWheel', () => {
       wheel({ title: '<Mine>', roller_persona_id: 7 })
     );
 
-    expect(screen.getByText('<Mara> · <Mine>')).toBeInTheDocument();
-    expect(screen.queryByText('<Mara> · <Theirs>')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '<Mara> <Mine>' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '<Mara> <Theirs>' })).not.toBeInTheDocument();
   });
 
   it('opens the next queued wheel after the first is dismissed', () => {
     savePlayPreferences({ ...DEFAULT_PLAY_PREFERENCES, wheelAnimation: false });
     renderWheels(wheel({ title: '<First>' }), wheel({ title: '<Second>' }));
 
-    expect(screen.getByText('<Mara> · <First>')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '<Mara> <First>' })).toBeInTheDocument();
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
 
-    expect(screen.getByText('<Mara> · <Second>')).toBeInTheDocument();
-    expect(screen.queryByText('<Mara> · <First>')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '<Mara> <Second>' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '<Mara> <First>' })).not.toBeInTheDocument();
   });
 });

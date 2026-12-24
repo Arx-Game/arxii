@@ -35,9 +35,7 @@ export function MuteStoryToggle({ storyId }: MuteStoryToggleProps) {
 
   const isPending = muteStory.isPending || unmuteStory.isPending;
 
-  const tooltip = isMuted
-    ? 'Unmute: resume real-time updates from this story'
-    : "Mute real-time updates from this story (you'll still see it in your dashboard)";
+  const tooltip = isMuted ? 'Unmute this story' : 'Mute this story. It stays in your dashboard.';
 
   return (
     <Button

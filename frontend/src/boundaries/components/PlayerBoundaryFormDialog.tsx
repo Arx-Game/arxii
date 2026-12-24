@@ -107,11 +107,11 @@ export function PlayerBoundaryFormDialog({ open, onOpenChange, boundary, onSucce
           .then((data: unknown) => {
             if (data && typeof data === 'object') setFieldErrors(data as DRFFieldErrors);
           })
-          .catch(() => toast.error('An error occurred. Please try again.'));
+          .catch(() => toast.error('Could not save. Try again.'));
         return;
       }
     }
-    toast.error(err instanceof Error ? err.message : 'An error occurred. Please try again.');
+    toast.error(err instanceof Error ? err.message : 'Could not save. Try again.');
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -168,7 +168,7 @@ export function PlayerBoundaryFormDialog({ open, onOpenChange, boundary, onSucce
             <Label htmlFor="boundary-kind">Kind</Label>
             <Select value={kind} onValueChange={handleKindChange}>
               <SelectTrigger id="boundary-kind">
-                <SelectValue placeholder="Kind" />
+                <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="hard_line">Hard line (auto-blocked, always private)</SelectItem>
@@ -199,7 +199,7 @@ export function PlayerBoundaryFormDialog({ open, onOpenChange, boundary, onSucce
               id="boundary-detail"
               value={detail}
               onChange={(e) => setDetail(e.target.value)}
-              placeholder={isHardLine ? undefined : 'What should scene partners know?'}
+
               rows={3}
             />
           </div>
@@ -212,7 +212,7 @@ export function PlayerBoundaryFormDialog({ open, onOpenChange, boundary, onSucce
               disabled={isHardLine}
             >
               <SelectTrigger id="boundary-visibility">
-                <SelectValue placeholder="Visibility" />
+                <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="private">Private</SelectItem>

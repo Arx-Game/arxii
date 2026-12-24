@@ -231,7 +231,7 @@ test('a room that arrives after the page stopped waiting shows no fault', async 
   }
 
   await expect(page.getByText('In world', { exact: true })).toBeVisible();
-  await expect(page.getByText('Room state refreshed.')).toBeVisible();
+  await expect(page.getByText('Room refreshed.')).toBeVisible();
   const notice = page.getByRole('alert', { name: 'Connection notices' });
   await expect(notice).toHaveCount(0);
 

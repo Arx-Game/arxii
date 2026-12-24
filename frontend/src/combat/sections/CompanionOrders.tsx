@@ -171,7 +171,7 @@ function CompanionOrderCard({
         <div className="min-w-0 flex-1">
           <p className="truncate text-xs font-semibold text-foreground">{companion.name}</p>
           <p className="truncate text-[10px] text-muted-foreground">
-            {companion.archetype.name} ·{' '}
+            {companion.archetype.name}{' '}
             {orderSummary(savedOrder, encounter.participants, encounter.opponents)}
           </p>
         </div>
@@ -199,9 +199,7 @@ function CompanionOrderCard({
           );
         })}
       </fieldset>
-      <p className="text-[10px] text-muted-foreground">
-        Choose another order to switch. Inactive choices remain clickable.
-      </p>
+
       {draft.kind === 'attack_target' && (
         <Select
           value={draft.targetId === null ? '' : String(draft.targetId)}
@@ -315,9 +313,7 @@ export function CompanionOrders({
         aria-expanded={!collapsed}
         data-testid="companion-orders-toggle"
       >
-        <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Companions
-        </span>
+        <span className="section-label">Companions</span>
         <span
           className={cn(
             'text-muted-foreground transition-transform',

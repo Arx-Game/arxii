@@ -69,7 +69,7 @@ test.describe('at the threshold (#3867)', () => {
       'title',
       'Not yet in the scene'
     );
-    await expect(page.getByTestId('entrance-state')).toHaveText('✨ Entrance');
+    await expect(page.getByTestId('entrance-state')).toHaveText('Entrance');
     await expect(page.getByTestId('entrance-technique-trigger')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Make an entrance' })).toHaveCount(0);
     await page.waitForTimeout(300);

@@ -701,9 +701,7 @@ export function CombatantsList({
         aria-expanded={!collapsed}
         data-testid="combatants-list-toggle"
       >
-        <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Combatants
-        </span>
+        <span className="section-label">Combatants</span>
         <span
           className={cn(
             'text-muted-foreground transition-transform',
@@ -721,9 +719,7 @@ export function CombatantsList({
           {/* PC section */}
           {participants.length > 0 && (
             <div className="space-y-1">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                Players
-              </p>
+              <p className="section-label">Players</p>
               {participants.map((p) => (
                 <ParticipantRow
                   key={p.id}
@@ -742,9 +738,7 @@ export function CombatantsList({
           {/* NPC section */}
           {opponents.length > 0 && (
             <div className="space-y-1">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                Opponents
-              </p>
+              <p className="section-label">Opponents</p>
               {opponents.map((o) => (
                 <OpponentRow
                   key={o.id}

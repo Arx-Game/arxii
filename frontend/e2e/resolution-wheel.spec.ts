@@ -229,7 +229,7 @@ test.describe('#3807 outcome delivery + resolution wheel — fixture-backed evid
 
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByText('<Mara> · <A cast gone wrong>')).toBeVisible();
+    await expect(dialog.getByRole('heading', { name: '<Mara> <A cast gone wrong>' })).toBeVisible();
     await expect(dialog.getByTestId('difficulty-word')).toContainText('Daunting');
 
     const rows = dialog.getByTestId('wheel-level-row');
@@ -263,7 +263,7 @@ test.describe('#3807 outcome delivery + resolution wheel — fixture-backed evid
     await expect(result).toBeVisible({ timeout: 9_000 });
     await expect(result).toContainText('Failure');
     await expect(result).toContainText('<Glass in the blood>');
-    await expect(dialog.getByText('Discovery · <Glass in the blood>')).toBeVisible();
+    await expect(dialog.getByText('<Glass in the blood>', { exact: true })).toBeVisible();
     await expect(dialog.getByText('First found by <Mara>')).toBeVisible();
     await waitForResultCardSettled(result);
 

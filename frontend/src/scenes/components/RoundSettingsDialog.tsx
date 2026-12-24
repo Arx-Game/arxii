@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
+  NO_DESCRIPTION,
 } from '@/components/ui/dialog';
 import {
   Select,
@@ -23,9 +23,9 @@ import type { SceneDetail, SceneRoundModeValue } from '../types';
 import { useSetRoundMode, type SetRoundModePayload } from '../queries';
 
 const MODE_OPTIONS: { value: SceneRoundModeValue; label: string }[] = [
-  { value: 'open', label: 'Open; every action resolves immediately' },
-  { value: 'pose_order', label: 'Pose order; quorum advances the round' },
-  { value: 'strict', label: 'Strict; declare, then resolve together' },
+  { value: 'open', label: 'Open (resolves immediately)' },
+  { value: 'pose_order', label: 'Pose order (quorum advances)' },
+  { value: 'strict', label: 'Strict (resolve together)' },
 ];
 
 export function RoundSettingsDialog({ scene }: { scene: SceneDetail }) {
@@ -56,9 +56,6 @@ export function RoundSettingsDialog({ scene }: { scene: SceneDetail }) {
   if (!scene.viewer_can_gm || !scene.is_active) return null;
 
   const noRound = round === null;
-  // A danger round is an ordinary STRICT round (#1466): fully reconfigurable, just
-  // started by an unfolding peril. We surface that context but never lock the controls.
-  const isDanger = round?.is_danger ?? false;
 
   function handleSave() {
     const payload: SetRoundModePayload = {
@@ -77,25 +74,15 @@ export function RoundSettingsDialog({ scene }: { scene: SceneDetail }) {
           Round settings
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent {...NO_DESCRIPTION}>
         <DialogHeader>
           <DialogTitle>Round settings</DialogTitle>
-          <DialogDescription>Control how this scene&apos;s rounds resolve.</DialogDescription>
         </DialogHeader>
 
         {noRound ? (
-          <p className="text-sm text-muted-foreground">
-            There is no active round in this scene. Start a round before configuring it.
-          </p>
+          <p className="text-sm text-muted-foreground">No active round.</p>
         ) : (
           <div className="space-y-4">
-            {isDanger && (
-              <p className="text-xs text-muted-foreground">
-                This round was started by an unfolding danger. It resolves each round and ends on
-                its own once the peril clears, but you can still adjust its settings below.
-              </p>
-            )}
-
             <div className="space-y-1">
               <Label htmlFor="round-mode">Mode</Label>
               <Select value={mode} onValueChange={(v) => setMode(v as SceneRoundModeValue)}>

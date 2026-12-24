@@ -191,8 +191,7 @@ export function EventDetail({
                 <AlertDialogHeader>
                   <AlertDialogTitle>Cancel this event?</AlertDialogTitle>
                   <AlertDialogDescription>
-                    This cannot be undone. The event will be marked as cancelled and removed from
-                    upcoming listings.
+                    This cannot be undone. The event leaves the upcoming list.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
@@ -219,7 +218,7 @@ export function EventDetail({
               <AlertDialogHeader>
                 <AlertDialogTitle>End this event?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  This will end the event and its scene for all participants.
+                  The event and its scene end for everyone.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>

@@ -116,7 +116,7 @@ function joinWithOr(names: string[]): string {
 function heldForWord(word: string, settled: boolean): ComposerLine {
   return {
     kind: 'held',
-    reason: `Nobody called ${word} is here, and you have no ${word} command.`,
+    reason: `No one called ${word} is here. There is no ${word} command.`,
     hint: DRAFT_KEPT,
     settled,
   };
@@ -128,7 +128,7 @@ function readTargetList(trimmed: string, names: string[], people: Set<string>): 
   if (missing.length === 0) return prose(trimmed, trimmed, uniqueNames(names));
   return {
     kind: 'held',
-    reason: `Nobody called ${joinWithOr(missing)} is here.`,
+    reason: `No one called ${joinWithOr(missing)} is here.`,
     hint: DRAFT_KEPT,
     settled: true,
   };

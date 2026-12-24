@@ -324,7 +324,6 @@ describe('GMPromptRow', () => {
       ).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Confirm: they attack' })).toBeEnabled();
       expect(screen.getByRole('button', { name: 'Hold for one action' })).toBeEnabled();
-      expect(screen.getByText(/Players can keep acting while you decide/)).toBeInTheDocument();
     });
 
     it('needs a reason before Override and posts it', async () => {

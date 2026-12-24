@@ -14,20 +14,20 @@ import type { ComposerMode } from '@/game/components/CommandInput';
 export function threadToComposerMode(thread: Thread, roomName: string): ComposerMode {
   switch (thread.type) {
     case 'room':
-      return { command: 'pose', targets: [], label: `Pose → ${roomName}` };
+      return { command: 'pose', targets: [], label: `Pose in ${roomName}` };
     case 'place':
-      return { command: 'tt', targets: [], label: `TT → ${thread.label}` };
+      return { command: 'tt', targets: [], label: `Table talk at ${thread.label}` };
     case 'whisper':
       return {
         command: 'whisper',
         targets: thread.participantPersonas.map((p) => p.name),
-        label: `Whisper → ${thread.label.replace('Whisper: ', '')}`,
+        label: `Whisper to ${thread.label.replace('Whisper: ', '')}`,
       };
     case 'target':
       return {
         command: 'pose',
         targets: thread.participantPersonas.map((p) => p.name),
-        label: `Pose → ${thread.label}`,
+        label: `Pose to ${thread.label}`,
       };
   }
 }
@@ -52,7 +52,7 @@ export function tabKeyToComposerMode(
       ? {
           command: 'page',
           targets: [pageCorrespondent],
-          label: `Page → ${pageCorrespondent}`,
+          label: `Page ${pageCorrespondent}`,
           locked: true,
         }
       : { command: 'page', targets: [], label: 'Page', locked: true };
@@ -65,7 +65,7 @@ export function tabKeyToComposerMode(
   if (key.startsWith('whisper:')) {
     return { command: 'whisper', targets: [], label: 'Whisper', locked: true };
   }
-  return { command: 'pose', targets: [], label: `Pose → ${roomName}`, locked: true };
+  return { command: 'pose', targets: [], label: `Pose in ${roomName}`, locked: true };
 }
 
 /**
@@ -80,7 +80,7 @@ export function channelRowComposerMode(
   return {
     command: 'channel',
     targets: [],
-    label: `Channel → ${channel.name}`,
+    label: `Post in ${channel.name}`,
     locked: true,
     ...(canSpeak ? { channelId: channel.id } : {}),
   };

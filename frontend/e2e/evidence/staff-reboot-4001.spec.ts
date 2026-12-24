@@ -44,18 +44,14 @@ test.describe('staff console: Restart game asks first, then sends @reboot (#4001
 
     // The control asks first; nothing goes to the server yet.
     await sheet.getByRole('button', { name: 'Restart game' }).click();
-    await expect(
-      sheet.getByText('Both daemons stop and come back in about a minute.')
-    ).toBeVisible();
+    await expect(sheet.getByText('The game restarts in about a minute.')).toBeVisible();
     await expect(sheet.getByRole('button', { name: 'Restart for everyone' })).toBeVisible();
     await page.screenshot({ path: shot('console-restart-confirm-1280.png'), fullPage: true });
     expect(sentLines(connection).map(([line]) => line)).not.toContain('@reboot');
 
     // Cancel closes the step and still sends nothing.
     await sheet.getByRole('button', { name: 'Cancel' }).click();
-    await expect(sheet.getByText('Both daemons stop and come back in about a minute.')).toHaveCount(
-      0
-    );
+    await expect(sheet.getByText('The game restarts in about a minute.')).toHaveCount(0);
     expect(sentLines(connection).map(([line]) => line)).not.toContain('@reboot');
 
     // Confirm sends `@reboot` through the console path, flagged like a typed line,

@@ -76,7 +76,7 @@ export function MessagesSection() {
         {hasMore && (
           <div className="mt-4 flex justify-center">
             <Button variant="outline" onClick={() => setPage((p) => p + 1)}>
-              Load more ({totalCount - results.length} remaining)
+              Load more ({totalCount - results.length})
             </Button>
           </div>
         )}

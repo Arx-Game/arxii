@@ -10,6 +10,7 @@
  * and its meter. The row holds the dialog itself, because the combat rail's deep-link host
  * is not mounted outside a fight.
  */
+import { LabelParts } from '@/components/LabelParts';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -91,8 +92,10 @@ export function ConditionRow({ characterId, condition, disabled = false, onAttem
         onClick={() => setDetailOpen(true)}
         data-testid={`condition-detail-${condition.id}`}
       >
-        {condition.name}
-        {detail ? ` · ${detail}` : ''}
+        <LabelParts>
+          {condition.name}
+          {detail}
+        </LabelParts>
       </button>
       {condition.feeling_reason && (
         <span

@@ -2291,7 +2291,7 @@ describe('ActionPanel', () => {
       expect(screen.getByRole('button', { name: 'A deed' })).toBeInTheDocument();
     });
     await user.click(screen.getByRole('button', { name: 'A deed' }));
-    await user.type(screen.getByPlaceholderText('The deed asked of them…'), 'Guard the gate');
+    await user.type(screen.getByPlaceholderText('Deed'), 'Guard the gate');
     await user.click(screen.getByRole('button', { name: /make the ask/i }));
 
     // The ask is specified: the boon's own card sends it (#5381).
@@ -2548,7 +2548,7 @@ describe('ActionPanel', () => {
 
     // Should show area affordance text, not a picker button
     await waitFor(() => {
-      expect(screen.getByText(/area cast/i)).toBeInTheDocument();
+      expect(screen.getByText('Targets: everyone eligible')).toBeInTheDocument();
     });
     expect(screen.queryByText(/choose persona/i)).not.toBeInTheDocument();
 
@@ -2768,7 +2768,7 @@ describe('ActionPanel', () => {
     expect(screen.getByText(/choose persona/i)).toBeInTheDocument();
     // Must NOT show area affordance or filtered_group UI
     expect(screen.queryByText(/choose targets/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/area cast/i)).not.toBeInTheDocument();
+    expect(screen.queryByText('Targets: everyone eligible')).not.toBeInTheDocument();
 
     // Open single-select picker — candidates show as clickable rows, not checkboxes
     await user.click(screen.getByText(/choose persona/i));
@@ -2822,7 +2822,7 @@ describe('ActionPanel', () => {
 
     // Should show self (auto) affordance
     await waitFor(() => {
-      expect(screen.getByText(/targets: self \(auto\)/i)).toBeInTheDocument();
+      expect(screen.getByText('Targets: self')).toBeInTheDocument();
     });
     // No picker buttons
     expect(screen.queryByText(/choose persona/i)).not.toBeInTheDocument();

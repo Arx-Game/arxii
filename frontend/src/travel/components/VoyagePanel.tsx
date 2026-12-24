@@ -9,6 +9,7 @@
  * Renders the VoyageInviteList inbox alongside the panel.
  */
 
+import { LabelParts } from '@/components/LabelParts';
 import { useState } from 'react';
 import { Ship } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -75,7 +76,10 @@ export function VoyagePanel({ characterId }: VoyagePanelProps) {
             <h3 className="text-sm font-semibold">Voyage to {activeVoyage.destination_name}</h3>
           </div>
           <div className="mt-2 text-xs text-muted-foreground">
-            Hub {currentHub}/{totalHubs} · via {activeVoyage.travel_method_name}
+            <LabelParts>
+              {`Hub ${currentHub}/${totalHubs}`}
+              {`via ${activeVoyage.travel_method_name}`}
+            </LabelParts>
           </div>
           {activeVoyage.participants.length > 0 && (
             <div className="mt-2">

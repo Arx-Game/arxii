@@ -7,6 +7,7 @@
  * Phase 8, Task 8.1 — unified-combat-ui plan.
  */
 
+import { LabelParts } from '@/components/LabelParts';
 import { cn } from '@/lib/utils';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
 import { useCharacterResonances } from '@/magic/queries';
@@ -73,7 +74,10 @@ function ResonanceRow({ resonance }: ResonanceRowProps) {
         <p className="font-medium text-foreground">{name}</p>
         <p className="mt-1 text-xs text-muted-foreground">{flavorText}</p>
         <p className="mt-1 text-xs text-muted-foreground">
-          Balance: {balance} &middot; Lifetime: {lifetime}
+          <LabelParts>
+            {`Balance: ${balance}`}
+            {`Lifetime: ${lifetime}`}
+          </LabelParts>
         </p>
       </HoverCardContent>
     </HoverCard>
@@ -101,9 +105,7 @@ export function ResonanceBudget({
         aria-expanded={!collapsed}
         data-testid="resonance-budget-toggle"
       >
-        <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Resonance Budget
-        </span>
+        <span className="section-label">Resonance Budget</span>
         <span
           className={cn(
             'text-muted-foreground transition-transform',

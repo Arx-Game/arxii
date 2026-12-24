@@ -47,9 +47,7 @@ export function Pressure({
         aria-expanded={!collapsed}
         data-testid="pressure-toggle"
       >
-        <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Pressure
-        </span>
+        <span className="section-label">Pressure</span>
         <span
           className={cn(
             'text-muted-foreground transition-transform',

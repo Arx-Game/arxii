@@ -79,7 +79,7 @@ export function ChatWindow({ messages }: ChatWindowProps) {
       className="mb-2 min-h-0 flex-1 overflow-y-auto rounded bg-black p-4 font-mono text-white"
     >
       {messages.length === 0 ? (
-        <p className="text-muted-foreground">No messages yet...</p>
+        <p className="text-muted-foreground">No messages yet.</p>
       ) : (
         messages.map((message) => (
           <div key={message.id} className={getRowClassName(message.type)}>

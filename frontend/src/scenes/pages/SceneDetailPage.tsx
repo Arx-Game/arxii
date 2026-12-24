@@ -1,3 +1,4 @@
+import { LabelParts } from '@/components/LabelParts';
 import { useState, useCallback, useMemo, useEffect, useRef, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -89,7 +90,10 @@ function EncounterChooser({
           )}
           aria-pressed={entry.id === encounterId}
         >
-          #{entry.id} · {(entry.encounter_type ?? 'encounter').replace(/_/g, ' ')}
+          <LabelParts>
+            {`#${entry.id}`}
+            {(entry.encounter_type ?? 'encounter').replace(/_/g, ' ')}
+          </LabelParts>
         </button>
       ))}
     </div>
@@ -314,7 +318,7 @@ export function SceneDetailPage() {
   const [composerMode, setComposerMode] = useState<ComposerMode>({
     command: 'pose',
     targets: [],
-    label: `Pose → Room`,
+    label: 'Pose in Room',
   });
 
   const [targetToAppend, setPendingTarget] = useState<string | null>(null);
@@ -400,7 +404,11 @@ export function SceneDetailPage() {
   const cardContextValue = useMemo(() => ({ openCharacterCard: setCardPersona }), []);
   const handleWhisper = useCallback(
     (name: string) => {
-      handleComposerModeChange({ command: 'whisper', targets: [name], label: `Whisper → ${name}` });
+      handleComposerModeChange({
+        command: 'whisper',
+        targets: [name],
+        label: `Whisper to ${name}`,
+      });
       setCardPersona(null);
     },
     [handleComposerModeChange]

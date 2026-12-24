@@ -175,9 +175,7 @@ describe('StandoffCard', () => {
 
   it('says something about the party matters until a read reveals the rule', () => {
     const { unmount } = renderCard();
-    expect(screen.getByTestId('standoff-matters-hint')).toHaveTextContent(
-      'Something about one of you matters to them.'
-    );
+    expect(screen.getByTestId('standoff-matters-hint')).toHaveTextContent('Not yet read.');
     unmount();
     renderCard({ ...STANDOFF, angles: [] });
     expect(screen.queryByTestId('standoff-matters-hint')).toBeNull();
@@ -376,13 +374,13 @@ describe('StandoffCard', () => {
 
   it('hints at the angle until a read reveals it', () => {
     const { unmount } = renderCard();
-    expect(screen.getByText(/How, you don.t know yet/)).toBeInTheDocument();
+    expect(screen.getByTestId('standoff-matters-hint')).toHaveTextContent('Not yet read.');
     unmount();
     renderCard({
       ...STANDOFF,
       groups: [{ ...STANDOFF.groups[0], revealed_faction_rules: ['Test detail.'] }],
     });
-    expect(screen.queryByText(/How, you don.t know yet/)).toBeNull();
+    expect(screen.queryByTestId('standoff-matters-hint')).toBeNull();
   });
 
   it('labels the read row "Read them again" only once something was read', () => {

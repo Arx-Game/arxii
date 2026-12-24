@@ -428,6 +428,15 @@
     font-family: theme('fontFamily.display');
     letter-spacing: 0.02em;
   }
+  /* The one style for a small label over a section, a list or a field (#5627). Ordinary words in
+     ordinary case: no page sets its own size, capitals or letter spacing for one. A color
+     utility beside it wins, for a label that carries a status. */
+  .section-label {
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+    font-weight: 600;
+    color: hsl(var(--muted-foreground));
+  }
 }
 
 /* Narrative play uses a plain px breakpoint. Tailwind drops an arbitrary min-[...]

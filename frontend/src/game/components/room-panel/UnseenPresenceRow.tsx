@@ -51,7 +51,7 @@ export function UnseenPresenceRow({ viewerPersonaId }: UnseenPresenceRowProps) {
     onSuccess: () => {
       setDialogOpen(false);
       setDescription('');
-      toast.success('Report filed. Staff will review it; the presence stays anonymous to you.');
+      toast.success('Report filed.');
     },
     onError: (error: Error) => toast.error(error.message),
   });
@@ -77,7 +77,6 @@ export function UnseenPresenceRow({ viewerPersonaId }: UnseenPresenceRowProps) {
           <DialogHeader>
             <DialogTitle>Report unseen presence</DialogTitle>
           </DialogHeader>
-          <p className="text-sm text-muted-foreground">Someone here is hidden.</p>
           <Textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}

@@ -65,10 +65,7 @@ export function MessageRow({ delivery }: MessageRowProps) {
 
       <div className="mt-2 flex items-center gap-2">
         {message.related_story !== null && (
-          <span
-            className="cursor-not-allowed text-xs text-muted-foreground underline"
-            title="Story view available in next update"
-          >
+          <span className="cursor-not-allowed text-xs text-muted-foreground underline">
             View story
           </span>
         )}

@@ -82,9 +82,7 @@ export function DodgePlanPanel({
 
   return (
     <section className="space-y-1.5" data-testid="reactions">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        Reactions
-      </h3>
+      <h3 className="section-label">Reactions</h3>
       {plan && (
         <DodgeSection
           plan={plan}

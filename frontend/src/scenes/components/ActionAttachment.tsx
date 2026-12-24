@@ -138,7 +138,7 @@ export function ActionAttachment({
           <button
             type="button"
             aria-label="Attach action"
-            title={attachment ? 'Click to detach action' : 'Attach action'}
+            title={attachment ? 'Detach action' : 'Attach action'}
             className={`flex h-6 w-6 items-center justify-center rounded text-xs hover:bg-accent hover:text-accent-foreground ${
               attachment ? 'bg-accent text-accent-foreground' : ''
             }`}
@@ -222,7 +222,6 @@ export function ActionAttachment({
               acknowledged ? 'text-emerald-600' : 'text-amber-600'
             }`}
           >
-            <span aria-hidden="true">&middot;</span>
             {acknowledged ? (
               <Check className="h-3 w-3" aria-hidden="true" />
             ) : (
@@ -232,7 +231,7 @@ export function ActionAttachment({
           </span>
           {attachment.requiresTarget && (
             <span className="text-muted-foreground">
-              {attachment.target ? `\u2192 ${attachment.target}` : '(select target)'}
+              {attachment.target ? `on ${attachment.target}` : '(select target)'}
             </span>
           )}
           <X className="ml-1 h-3 w-3" />
