@@ -565,14 +565,6 @@ class StoryViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=[HTTPMethod.GET])
-    def participants(self, request: Request, pk: int | None = None) -> Response:
-        """Get all participants for a story"""
-        story = self.get_object()
-        participants = story.participants.filter(is_active=True)
-        serializer = StoryParticipationSerializer(participants, many=True)
-        return Response(serializer.data)
-
-    @action(detail=True, methods=[HTTPMethod.GET])
     def chapters(self, request: Request, pk: int | None = None) -> Response:
         """Get all chapters for a story"""
         story = self.get_object()

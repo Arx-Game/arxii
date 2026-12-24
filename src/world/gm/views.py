@@ -113,7 +113,6 @@ from world.gm.serializers import (
 )
 from world.gm.services import (
     TableRequestError,
-    agreed_seats,
     archive_table,
     create_table,
     find_situations,
@@ -138,13 +137,6 @@ from world.roster.models.applications import RosterApplication
 from world.scenes.models import Scene
 from world.secrets.constants import SecretProvenance
 from world.stories.pagination import StandardResultsSetPagination
-
-#: What a table's GM is told while a character's player has not agreed to them (#5693).
-HOOKS_NEED_AGREEMENT = (
-    "This character's player has not agreed to play at this table yet. The hooks open when the "
-    "player offers you the character's story, claims your invite to the character, or sends "
-    "this table a request."
-)
 
 
 class GMApplicationViewSet(
@@ -486,15 +478,10 @@ class GMTableViewSet(viewsets.ModelViewSet):
         ``author_truth``. Only staff or the GM who runs the table read this (a member does not:
         it shows what a subject does not know), and only for a character seated at the table
         (any face of theirs with an active membership); anyone else is refused and a stranger
-        to the table is not found. The GM is refused until the character's player has agreed
-        to the table (``agreed_seats``, #5693), and a character with no seat gets that same
-        refusal, so it never says who is behind a masked member.
+        to the table is not found.
         """
         from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
-        from world.gm.services import (  # noqa: PLC0415
-            may_read_table_hooks,
-            seats_of_sheet,
-        )
+        from world.gm.services import may_read_table_hooks, table_seats_sheet  # noqa: PLC0415
         from world.secrets.models import Secret, SecretCategory  # noqa: PLC0415
         from world.secrets.services import (  # noqa: PLC0415
             SecretError,
@@ -511,12 +498,8 @@ class GMTableViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_403_FORBIDDEN,
             )
         sheet = get_object_or_404(CharacterSheet, pk=int(sheet_pk))
-        seats = seats_of_sheet(table, sheet)
-        if request.user.is_staff:
-            if not seats.exists():
-                raise Http404
-        elif not agreed_seats(seats).exists():
-            return Response({"detail": HOOKS_NEED_AGREEMENT}, status=status.HTTP_403_FORBIDDEN)
+        if not table_seats_sheet(table, sheet):
+            raise Http404
         if request.method == "GET":
             context = {"truths_by_hook": truths_by_hook(sheet)}
             return Response(
@@ -602,18 +585,6 @@ class GMTableMembershipViewSet(
                 table__memberships__left_at__isnull=True,
             )
         ).distinct()
-
-    def get_serializer_context(self) -> dict:
-        """Read once which seats at the caller's own tables have their player's agreement."""
-        context = super().get_serializer_context()
-        user = self.request.user
-        if user.is_authenticated:
-            context["agreed_seat_ids"] = set(
-                agreed_seats(GMTableMembership.objects.filter(table__gm__account=user)).values_list(
-                    "pk", flat=True
-                )
-            )
-        return context
 
     def perform_create(self, serializer: serializers.Serializer) -> None:
         """Create membership via service to enforce TEMPORARY rejection.

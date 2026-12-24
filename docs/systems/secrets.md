@@ -188,22 +188,8 @@ every later reader with the first request's list).
 
 **Who reads it.** `gm.services.may_read_table_hooks`: staff, or the GM who runs the table. A
 member of the table is refused (403; the route shows what a subject does not know), and a
-character with no active `GMTableMembership` at the table (`seats_of_sheet`, any of their
-faces) is not found by staff; the GM gets the same refusal as for a member who has not agreed,
-so the answer never says who is behind a masked member. Another GM does not see the table at all (the viewset's own scoping, 404).
-
-A GM adds a character to their table without asking its player, so a membership alone opens
-nothing: the GM is refused (403) until the character's player has agreed (`agreed_seats`,
-#5693). Any one of these is agreement: the GM accepted the player's offer of the character's
-story and it is at this table; the player claimed this GM's invite to the character; the player
-sent the table a request from this membership; the character was made for the table (this one
-holds before and after somebody plays it). An offer, a claim or a request counts only from the
-character's current player, and a GM's own character never opens. Leaving the table
-ends every agreement. Taking the story off the table, by the player or by the GM, ends only the
-agreement that came from offering it: a claimed invite, a request and a character made for the
-table stay in force until the player leaves. A GM who seats the character or picks up the story
-again waits for the player's next word. While no agreement is in force the
-membership list also keeps a masked member's sheet id from the GM.
+character with no active `GMTableMembership` at the table (`table_seats_sheet`, any of their
+faces) is not found. Another GM does not see the table at all (the viewset's own scoping, 404).
 
 **The write.** `POST` the same route with `{content, consequences?, level?, category?}` to add a
 hook (`author_secret`, `GM_AUTHORED`, aware), or with `hook: <id>` to write a truth under one

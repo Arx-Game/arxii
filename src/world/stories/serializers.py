@@ -42,7 +42,7 @@ from world.stories.constants import (
     StoryMaturity,
     StoryOwner,
 )
-from world.stories.exceptions import MaturityPromotionError
+from world.stories.exceptions import MaturityPromotionError, StoryGMOfferError
 from world.stories.models import (
     AggregateBeatContribution,
     AssistantGMClaim,
@@ -348,13 +348,13 @@ class StoryDetailSerializer(serializers.ModelSerializer):
 
         A story names its character, so an owner's name would say whose account plays them.
         """
-        from world.stories.permissions import user_runs_story  # noqa: PLC0415
+        from world.stories.permissions import user_is_staff_or_story_gm  # noqa: PLC0415
 
         request = self.context.get("request")
         if request is None:
             return []
         owners = obj.owners.all()
-        if not user_runs_story(request.user, obj):
+        if not user_is_staff_or_story_gm(request.user, obj):
             owners = [account for account in owners if account.pk == request.user.pk]
         return [str(account) for account in owners]
 
@@ -2701,6 +2701,9 @@ class AssignStoryInputSerializer(serializers.Serializer):
         - GLOBAL forbids both targets.
         - UNASSIGNED is not an acceptable input owner (you cannot assign a
           story *to* unassigned); the ChoiceField excludes it so it 400s.
+
+    For a GM who is not staff the table is the story's own, and the character has an
+    active seat there (#5693).
     """
 
     owner = serializers.ChoiceField(
@@ -2736,7 +2739,22 @@ class AssignStoryInputSerializer(serializers.Serializer):
         self._validate_owner_target_invariant(attrs)
         if attrs["owner"] == StoryOwner.GLOBAL:
             self._validate_global_scope_authoring()
+        elif not self.context["request"].user.is_staff:
+            self._validate_target_at_story_table(story, attrs)
         return attrs
+
+    @staticmethod
+    def _validate_target_at_story_table(story: Story, attrs: Any) -> None:
+        """A GM starts the story at its own table, for a character seated there (#5693)."""
+        from world.gm.services import table_seats_sheet  # noqa: PLC0415
+
+        gm_table, sheet = attrs.get("gm_table"), attrs.get("character_sheet")
+        if gm_table is not None and gm_table != story.primary_table:
+            msg = "Choose the table this story is at."
+            raise serializers.ValidationError({"gm_table": msg})
+        if sheet is not None and not table_seats_sheet(story.primary_table, sheet):
+            msg = "Choose a character who sits at this story's table."
+            raise serializers.ValidationError({"character_sheet": msg})
 
     def _validate_global_scope_authoring(self) -> None:
         """Gate GLOBAL-owned authoring to staff or a permitting GMLevelCap (#3304).
@@ -2870,8 +2888,7 @@ class OfferStoryToGMInputSerializer(serializers.Serializer):
             msg = "Only a story with a Personal owner can be offered to a GM."
             raise serializers.ValidationError({"non_field_errors": msg})
         if story.primary_table_id is not None:
-            msg = "Withdraw from the current GM's table before offering this story to another GM."
-            raise serializers.ValidationError({"non_field_errors": msg})
+            raise serializers.ValidationError({"non_field_errors": StoryGMOfferError.HAS_A_TABLE})
 
         from world.gm.models import GMProfile  # noqa: PLC0415
 
@@ -2887,6 +2904,7 @@ class AcceptOfferInputSerializer(serializers.Serializer):
 
     Validates:
         - offer.status == PENDING
+        - the story has no table yet (another GM may have it since the offer was made)
     """
 
     response_note = serializers.CharField(required=False, allow_blank=True, default="")
@@ -2896,6 +2914,8 @@ class AcceptOfferInputSerializer(serializers.Serializer):
         if offer.status != StoryGMOfferStatus.PENDING:
             msg = "Only PENDING offers can be accepted."
             raise serializers.ValidationError({"non_field_errors": msg})
+        if offer.story.primary_table_id is not None:
+            raise serializers.ValidationError({"non_field_errors": StoryGMOfferError.HAS_A_TABLE})
         return attrs
 
 

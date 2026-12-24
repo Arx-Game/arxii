@@ -217,16 +217,6 @@ class StoryViewActionsTestCase(APITestCase):
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert "character_id is required" in response.data["error"]
 
-    def test_participants_action(self):
-        """Test getting story participants"""
-        self.client.force_authenticate(user=self.owner_account)
-        url = reverse("story-participants", kwargs={"pk": self.public_story.pk})
-        response = self.client.get(url)
-
-        assert response.status_code == status.HTTP_200_OK
-        # Just verify we get some participants data
-        assert isinstance(response.data, list)
-
     def test_chapters_action(self):
         """Test getting story chapters"""
         chapter1 = ChapterFactory(story=self.public_story, order=1)

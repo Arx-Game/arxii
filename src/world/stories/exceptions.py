@@ -46,6 +46,8 @@ class SessionRequestNotOpenError(StoryError):
 
 class StoryGMOfferError(StoryError):
     _SAFE_MESSAGE = "This story-GM offer cannot be processed in its current state."
+    #: A story with a table is neither offered nor taken by an old offer.
+    HAS_A_TABLE = "Withdraw from the current GM's table before offering this story to another GM."
 
 
 class GroupStoryRequestError(StoryError):

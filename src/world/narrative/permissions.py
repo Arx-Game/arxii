@@ -55,16 +55,9 @@ class IsStoryLeadGMOrStaff(BasePermission):
         if request.user.is_staff:
             return True
 
-        from world.gm.models import GMProfile  # noqa: PLC0415
+        from world.stories.permissions import user_leads_story  # noqa: PLC0415
 
-        try:
-            gm_profile = request.user.gm_profile
-        except GMProfile.DoesNotExist:
-            return False
-
-        if not obj.primary_table_id:
-            return False
-        return obj.primary_table.gm_id == gm_profile.pk
+        return user_leads_story(request.user, obj)
 
 
 class IsOwnStoryMuteOrStaff(BasePermission):

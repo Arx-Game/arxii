@@ -34,10 +34,6 @@ queue.
    `seed_family_seats_spec`: that account's creation draft at Lineage, a house with a
    title holder and two open seats, and a house with none; its identifiers go to
    `/tmp/family-seats-seed.json`.
-   The table hooks spec (#5693) uses its own `e2e_table_gm` and `seed_table_hooks_spec`: a
-   table that account runs, a member whose player sent the table a request, and a member
-   whose player has done nothing, each with one hook; its identifiers go to
-   `/tmp/table-hooks-seed.json`.
    The new GM spec (#5764) uses its own `e2e_new_gm` and `seed_new_gm_spec`: an approved GM
    with no table, a covenant of two players that asked for a GM, a stranger, and a public
    room; its names go to `/tmp/new-gm-seed.json`.
@@ -70,9 +66,6 @@ queue.
    open and no text box, and the Background written on Final Touches is sent on leaving
    the stage, held by the server, quoted on Review and shown again after a reload,
    #5160 and #5178).
-   `e2e/table-hooks.spec.ts` (#5693) opens a table's Hooks tab as its GM: the member whose
-   player agreed shows a hook, the other shows why the hooks are closed, and the closed
-   hook is not on the page or in what the server answers.
    `e2e/new-gm.spec.ts` (#5764) is a new GM's whole path: the first table, taking on the
    covenant's story, writing it with a Secret beat, starting it, scheduling the session and
    marking the beat; a covenant member and a stranger open the same pages, and the member

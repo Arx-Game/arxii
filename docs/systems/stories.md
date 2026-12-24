@@ -200,7 +200,7 @@ There is **no dedicated `pitch` field** — by design: `description` *is* the GM
 pitch, `summary` *is* the player recap. (Resolves design follow-up I-2.)
 
 **Owner account names (#5403).** `StoryDetailSerializer.owners` lists an owner's username only
-to that player, the story's GMs (`user_runs_story`: an active GM or the Lead GM of the primary
+to that player, the story's GMs (`user_is_staff_or_story_gm`: an active GM or the Lead GM of the primary
 table) and staff; anybody else gets an empty list. The list serializer sends a count only.
 
 **Enforcement point 1 — detail serializers.** `StoryDetailSerializer`,
@@ -1072,7 +1072,7 @@ Never pass `str(exc)` to API responses — use `exc.user_message`.
 | GET | `/api/stories/gm-queue/` | GMProfile required | Lead GM's episodes-ready-to-run dashboard. Response includes `episodes_ready_to_run`, `pending_agm_claims`, `assigned_session_requests` (the open or scheduled request of the episode each led story stands on, whoever `assigned_gm` names, #5764), and `waiting_for_gm` (active progress rows parked at `ProgressStatus.WAITING_FOR_GM` — no eligible transition yet, a dropped ball — each with `last_advanced_at` + `days_waiting`). **Query-bounded** (follow-up #2/#3 resolved): `_collect_gm_queue` hoists every per-story lookup into a batched pass keyed on candidate episodes via the `GMQueueBuckets` / `_GMQueueInputs` dataclasses, so total query count is a small constant independent of how many stories the GM leads. Locked by `assertNumQueries` in `tests/test_views_gm_queue.py`. Response shape/values/order unchanged from the pre-bounding loop |
 | GET | `/api/stories/staff-workload/` | Staff | Cross-story metrics: per-GM queue depth, `stale_stories`, `stories_at_frontier`, and `stories_waiting_for_gm` (WAITING_FOR_GM progress across all three owners, any age, with `days_waiting`). **Query-bounded** (follow-up #2 resolved): per-GM queue depth assembled from batched inputs via the `_StaffPerGMInputs` dataclass (one query per map, zero per-GM/per-story queries); the stale / waiting / frontier sections are one `.values()` scan per progress model (fixed three queries each), not per-row. Locked by `assertNumQueries` in `tests/test_views_staff_workload.py`. **Per-GM membership is status-agnostic**: the per-GM section iterates the full `GMProfile.objects.filter(tables__primary_stories__isnull=False).distinct()` set (a GM whose only primary story is non-active still appears with `episodes_ready=0` + their status-agnostic `pending_claims`) — preserved/restored after the C2 bounding refactor briefly narrowed it to active-lead-story GMs |
 | POST | `/api/stories/expire-beats/` | Staff | Trigger `expire_overdue_beats` |
-| POST | `/api/stories/{pk}/assign-to-owner/` | Lead GM of `story.primary_table` or staff (`IsLeadGMOnStoryOrStaff`) | Lift a story out of UNASSIGNED. Body: `{owner, character_sheet?, gm_table?}`. Sets `Story.owner` and creates the owner-appropriate progress record atomically (CHARACTER → also sets `story.character_sheet` + `create_character_progress`; GROUP → `create_group_progress`; GLOBAL → `create_global_progress`). Returns the updated `StoryDetailSerializer`. **400 if the story is not currently UNASSIGNED** (re-assignment is rejected by `AssignStoryInputSerializer.validate()` — would otherwise 500 on a duplicate progress row or silently corrupt scope). **400 on a scope↔target invariant violation** (CHARACTER requires `character_sheet` and forbids `gm_table`; GROUP requires `gm_table` and forbids `character_sheet`; GLOBAL forbids both; UNASSIGNED is not an accepted input scope — excluded from the ChoiceField) |
+| POST | `/api/stories/{pk}/assign-to-owner/` | Lead GM of `story.primary_table` or staff (`IsLeadGMOnStoryOrStaff`) | Lift a story out of UNASSIGNED. Body: `{owner, character_sheet?, gm_table?}`. For a GM who is not staff, `gm_table` is the story's own table and `character_sheet` has an active seat there (#5693). Sets `Story.owner` and creates the owner-appropriate progress record atomically (CHARACTER → also sets `story.character_sheet` + `create_character_progress`; GROUP → `create_group_progress`; GLOBAL → `create_global_progress`). Returns the updated `StoryDetailSerializer`. **400 if the story is not currently UNASSIGNED** (re-assignment is rejected by `AssignStoryInputSerializer.validate()` — would otherwise 500 on a duplicate progress row or silently corrupt scope). **400 on a scope↔target invariant violation** (CHARACTER requires `character_sheet` and forbids `gm_table`; GROUP requires `gm_table` and forbids `character_sheet`; GLOBAL forbids both; UNASSIGNED is not an accepted input scope — excluded from the ChoiceField) |
 
 ### Episode Custom Actions
 
@@ -1192,8 +1192,9 @@ refuses in `validate`: `_refuse_unless_running` (owner or Lead GM) for a chapter
 **Who takes a story to a table.** `assign_to_table` needs the caller to lead the destination
 table, and the story to have no table or to be at one the caller already leads
 (`IsLeadGMOfDestinationTableOrStaff`). Only staff move a global story. A story at
-one GM's table reaches another GM through the player's offer (`offer_to_gm`) or staff. Detaching
-a story withdraws the offer that brought it there.
+one GM's table reaches another GM through staff, or through the player, who takes it off the
+table and then offers it (`offer_to_gm`). `accept_story_offer` refuses a story that has a table
+by then.
 
 ---
 
@@ -1370,8 +1371,8 @@ dispatches `ClaimGroupStoryRequestAction`.
 **Leak analysis** (binding — see the issue's spec for the full table): the request
 `message` is broadcast to the whole (staff-vetted) GM pool, same trust posture as other
 GM-queue fields. Auto-created `GMTableMembership` rows on claim are GM-unilateral:
-`join_table` has no step where a player agrees. Such a membership does not open the character's
-hooks to the GM (`agreed_seats`, #5693); a member can `gm table leave` / `covenant leave`
+`join_table` has no step where a player agrees, and the seat opens the character's hooks to
+the GM (secrets.md "Hooks and truths"); a member can `gm table leave` / `covenant leave`
 afterward. Covenant identity in the open queue is not new exposure
 (already public via the covenant list/detail pages).
 
@@ -1382,8 +1383,8 @@ so the story enters "seeking GM" state — mirroring the player-side
 `detach-from-table` flow. The `surrender_character_story(gm, story)` service
 (`world/gm/services.py`) validates oversight, stamps GM activity
 (`touch_gm_activity`), takes the story off the table through
-`detach_story_from_table` (which clears `primary_table`, withdraws the accepted
-offer, #5693, and takes the former GM off `owners` and `active_gms`, #5764), and notifies the affected player via a narrative SYSTEM message.
+`detach_story_from_table` (which clears `primary_table` and takes the former GM off `owners` and
+`active_gms`, #5764), and notifies the affected player via a narrative SYSTEM message.
 
 - **Web:** `POST /api/stories/{id}/surrender/` (Lead GM or staff).
 - **Telnet:** `story surrender <story-id>`.

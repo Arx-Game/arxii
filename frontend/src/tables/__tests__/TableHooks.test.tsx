@@ -96,33 +96,6 @@ describe('TableHooks', () => {
     expect(mutate).toHaveBeenCalledWith({ hook: 7, content: 'Her warden set the seal.' });
   });
 
-  it('says why the hooks are closed while the player has not agreed to the table', () => {
-    mockAll([]);
-    vi.mocked(usePlayerHooks).mockReturnValue({
-      data: undefined,
-      isLoading: false,
-      error: new Error('This character has not agreed yet.'),
-    } as unknown as ReturnType<typeof usePlayerHooks>);
-    const { rerender } = render(<TableHooks table={table} />);
-    expect(screen.getByText('This character has not agreed yet.')).toBeInTheDocument();
-    expect(screen.queryByText('No hooks yet.')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Add a hook')).not.toBeInTheDocument();
-
-    vi.mocked(useTableMembers).mockReturnValue({
-      data: {
-        count: 1,
-        next: null,
-        previous: null,
-        results: [{ ...calista, character_sheet: null }],
-      },
-      isLoading: false,
-    } as unknown as ReturnType<typeof useTableMembers>);
-    rerender(<TableHooks table={table} />);
-    expect(
-      screen.getByText("This character's player has not agreed to play at this table yet.")
-    ).toBeInTheDocument();
-  });
-
   it("adds a hook of the GM's own", async () => {
     mutate.mockClear();
     mockAll([]);

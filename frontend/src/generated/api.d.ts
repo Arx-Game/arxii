@@ -12541,9 +12541,7 @@ export interface paths {
      *     ``author_truth``. Only staff or the GM who runs the table read this (a member does not:
      *     it shows what a subject does not know), and only for a character seated at the table
      *     (any face of theirs with an active membership); anyone else is refused and a stranger
-     *     to the table is not found. The GM is refused until the character's player has agreed
-     *     to the table (``agreed_seats``, #5693), and a character with no seat gets that same
-     *     refusal, so it never says who is behind a masked member.
+     *     to the table is not found.
      */
     get: operations['gm_tables_players_hooks_list'];
     put?: never;
@@ -12555,9 +12553,7 @@ export interface paths {
      *     ``author_truth``. Only staff or the GM who runs the table read this (a member does not:
      *     it shows what a subject does not know), and only for a character seated at the table
      *     (any face of theirs with an active membership); anyone else is refused and a stranger
-     *     to the table is not found. The GM is refused until the character's player has agreed
-     *     to the table (``agreed_seats``, #5693), and a character with no seat gets that same
-     *     refusal, so it never says who is behind a masked member.
+     *     to the table is not found.
      */
     post: operations['gm_tables_players_hooks_create'];
     delete?: never;
@@ -26895,23 +26891,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/stories/{id}/participants/': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** @description Get all participants for a story */
-    get: operations['stories_participants_retrieve'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/api/stories/{id}/resolve-foreclosure/': {
     parameters: {
       query?: never;
@@ -38165,9 +38144,8 @@ export interface components {
       /**
        * @description The persona's CharacterSheet pk (#2631: the sheet page finds the viewer's own).
        *
-       *     Null for a viewer who may not link the persona to its character (#5403). The table's
-       *     GM gets it once the character's player has agreed to the table (``agreed_seats``,
-       *     #5693); the view reads those seats once for the request.
+       *     Null for another member who may not link the persona to its character (#5403). The
+       *     table's GM, who runs the story, gets it.
        */
       readonly character_sheet: number | null;
       /** Format: date-time */
@@ -96272,28 +96250,6 @@ export interface operations {
         'application/json': components['schemas']['StoryDetailRequest'];
       };
     };
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['StoryDetail'];
-        };
-      };
-    };
-  };
-  stories_participants_retrieve: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description A unique integer value identifying this story. */
-        id: number;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
     responses: {
       200: {
         headers: {
