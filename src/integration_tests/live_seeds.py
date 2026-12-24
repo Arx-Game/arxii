@@ -1189,6 +1189,9 @@ SECOND_PLAYER_SPEC_CHARACTER = "Perrin Handover"
 SECOND_PLAYER_SPEC_STATS = ("strength", "agility")
 SECOND_PLAYER_SPEC_STAT_VALUE = 20
 SECOND_PLAYER_SPEC_XP = 40
+#: Its own class. Each seed step is a new process, and the class factory numbers its names
+#: from "Class 0" in every one, so a class left to the factory collides with another step's.
+SECOND_PLAYER_SPEC_CLASS = "Handover Class"
 
 
 def seed_second_player_spec(*, username: str, former_username: str) -> SecondPlayerSeed:
@@ -1207,6 +1210,7 @@ def seed_second_player_spec(*, username: str, former_username: str) -> SecondPla
     from evennia_extensions.models import PlayerData  # noqa: PLC0415
     from world.character_sheets.factories import CharacterSheetFactory  # noqa: PLC0415
     from world.classes.factories import CharacterClassLevelFactory  # noqa: PLC0415
+    from world.classes.models import CharacterClass  # noqa: PLC0415
     from world.progression.seeds import seed_maturation_stat_caps  # noqa: PLC0415
     from world.progression.services.xp_ledger import record_character_earn  # noqa: PLC0415
     from world.progression.types import ProgressionReason  # noqa: PLC0415
@@ -1238,7 +1242,10 @@ def seed_second_player_spec(*, username: str, former_username: str) -> SecondPla
                     player_number=number,
                     end_date=ended,
                 )
-            CharacterClassLevelFactory(character=sheet, level=3, is_primary=True)
+            character_class, _ = CharacterClass.objects.get_or_create(name=SECOND_PLAYER_SPEC_CLASS)
+            CharacterClassLevelFactory(
+                character=sheet, character_class=character_class, level=3, is_primary=True
+            )
             for name in SECOND_PLAYER_SPEC_STATS:
                 trait, _ = Trait.objects.get_or_create(
                     name=name, defaults={"trait_type": TraitType.STAT}

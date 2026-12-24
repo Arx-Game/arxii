@@ -11,7 +11,10 @@ have no verb or button yet, so their dispatch seam is sent here directly
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 from django.test import tag
+from django.utils import timezone
 from evennia.objects.models import ObjectDB
 from evennia.utils.ansi import strip_ansi
 
@@ -42,11 +45,15 @@ from world.buildings.models import (
     ProjectTemplate,
     RoomDecoration,
 )
+from world.buildings.polish_services import apply_project_completion
 from world.buildings.property_grant_services import grant_property_house
 from world.buildings.room_services import link_rooms
 from world.buildings.seeds import ensure_building_size_tiers
 from world.conditions.factories import CapabilityTypeFactory
 from world.currency.services import get_or_create_purse
+from world.game_clock.models import ScheduledTaskRecord
+from world.game_clock.task_registry import clear_registry, get_registered_tasks, run_due_tasks
+from world.game_clock.tasks import register_all_tasks
 from world.items.factories import ItemTemplateFactory, ItemTemplatePropertyFactory
 from world.items.models import ItemInstance
 from world.locations.constants import HolderType, LocationParentType, LocationRole
@@ -72,6 +79,7 @@ from world.scenes.factories import SceneFactory, SceneGMParticipationFactory
 from world.seeds.checks import seed_check_resolution_tables
 from world.traits.services import ensure_canonical_check_outcome
 
+WEEKLY_UPKEEP_TASK = "buildings.weekly_upkeep"
 ROOM_USAGE_FIRST_LINE = "room dig <direction>="
 
 
@@ -986,8 +994,8 @@ class TheWayIntoANewHouse(JourneyCase):
         self.telnet(self.hobb, "cottage 2")
         self.assertEqual(self.hobb.location, his)
 
-    def test_a_house_built_on_a_permit_is_hers_and_opens_on_the_street(self) -> None:
-        """Regression for #5766. A finished construction project left no deed and no exit."""
+    def villa_on_a_permit(self) -> Building:
+        """Ysmay uses a permit in Lantern Ward, pays the project, and the villa is finished."""
         kind = BuildingKindFactory(name="Villa")
         self.ward.allowed_building_kinds.add(kind)
         permit = BuildingPermitDetailsFactory(
@@ -1011,14 +1019,48 @@ class TheWayIntoANewHouse(JourneyCase):
         ensure_canonical_check_outcome("Success")
         ensure_canonical_check_outcome("Failure")
         scan_active_projects()
+        return Building.objects.get(source_project=project)
 
-        villa = Building.objects.get(source_project=project)
+    def test_a_house_built_on_a_permit_is_hers_and_opens_on_the_street(self) -> None:
+        """Regression for #5766. A finished construction project left no deed and no exit."""
+        villa = self.villa_on_a_permit()
         self.assertEqual(villa.owner_persona, self.ysmay.sheet_data.primary_persona)
         self.telnet(self.ysmay, "villa")
         self.assertEqual(self.ysmay.location, self.hall_of(villa))
         self.assertIn("Kitchen dug.", self.telnet(self.ysmay, "room/dig north=Kitchen"))
         self.telnet(self.ysmay, "out")
         self.assertEqual(self.ysmay.location, self.street)
+
+    def test_a_house_built_on_a_permit_pays_its_upkeep_from_her_purse(self) -> None:
+        """Regression for #5766. With no owner named, the villa's upkeep had no purse to pay it.
+
+        The server's own scheduler charges the week: 120 coppers of upkeep out of 500.
+        """
+        villa = self.villa_on_a_permit()
+        apply_project_completion(
+            villa,
+            ProjectTemplate.objects.create(name="Marble Foyer", weekly_upkeep_cost=120),
+        )
+        purse = get_or_create_purse(self.ysmay.sheet_data)
+        purse.balance = 500
+        purse.save()
+        clear_registry()
+        self.addCleanup(clear_registry)
+        register_all_tasks()
+        for task in get_registered_tasks():
+            ScheduledTaskRecord.objects.create(
+                task_key=task.task_key,
+                enabled=task.task_key == WEEKLY_UPKEEP_TASK,
+                last_run_at=timezone.now() - timedelta(days=8),
+            )
+        self.assertEqual(run_due_tasks(), [WEEKLY_UPKEEP_TASK])
+        purse.refresh_from_db()
+        self.assertEqual(purse.balance, 380)
+        self.assertEqual(run_due_tasks(), [], "one week is charged once")
+        purse.refresh_from_db()
+        self.assertEqual(purse.balance, 380)
+        villa.refresh_from_db()
+        self.assertEqual(villa.upkeep_arrears, 0)
 
     def test_a_bought_house_opens_on_the_street(self) -> None:
         """Regression for #5766. A house bought for coin had no exit from its ward either."""
