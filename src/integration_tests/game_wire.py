@@ -10,11 +10,13 @@ the close reason.
 
 from __future__ import annotations
 
-from contextlib import ExitStack
+import base64
+from contextlib import ExitStack, contextmanager
 import json
+import os
 import pickle
 from types import SimpleNamespace
-from typing import Any, Self
+from typing import TYPE_CHECKING, Any, Self
 from unittest.mock import patch
 
 from autobahn.twisted.websocket import WebSocketServerFactory
@@ -26,6 +28,9 @@ from evennia.utils.ansi import strip_ansi
 from twisted.test.proto_helpers import StringTransport
 
 from server.portal.secure_websocket import SecureWebSocketClient
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 #: The address the proxy itself connects from, as production's Caddy does.
 PROXY_ADDRESS = "127.0.0.1"
@@ -152,6 +157,7 @@ class GameWire(ExitStack):
     def __enter__(self) -> Self:
         super().__enter__()
         self.portal = PortalSessionHandler()
+        self._server_is_up = True
         server_service = evennia.EVENNIA_SERVER_SERVICE
         self.enter_context(patch.object(server_service, "amp_protocol", self, create=True))
         self.enter_context(
@@ -172,6 +178,27 @@ class GameWire(ExitStack):
         for window in list(self.portal.values()):
             window.disconnect("")
 
+    @contextmanager
+    def server_restart(self, *, stopped: bool = False) -> Iterator[None]:
+        """Restart the Server around the body, which runs while the Portal is up alone.
+
+        A reload tells the Portal about every session first. A Server that was ``stopped``
+        does not, so what comes back is what the Portal already knew. The new Server gets
+        what the real Portal sessions give, through Evennia's own sync.
+        """
+        handler = evennia.SESSION_HANDLER
+        if not stopped:
+            handler.all_sessions_portal_sync()
+        handler.clear()
+        self._server_is_up = False
+        try:
+            yield
+        finally:
+            self._server_is_up = True
+        # The hook starts the game's scripts and tickers, which no reactor runs in a test.
+        with patch.object(evennia.EVENNIA_SERVER_SERVICE, "at_post_portal_sync"):
+            handler.portal_sessions_sync(self._across(self.portal.get_all_sync_data()))
+
     # -- the player's side ----------------------------------------------------
 
     def open_socket(
@@ -187,7 +214,7 @@ class GameWire(ExitStack):
             "Host: localhost",
             "Upgrade: websocket",
             "Connection: Upgrade",
-            "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==",
+            f"Sec-WebSocket-Key: {base64.b64encode(os.urandom(16)).decode()}",
             "Sec-WebSocket-Version: 13",
             f"X-Forwarded-For: {EDGE_ADDRESS}",
             f"X-Real-IP: {address}",
@@ -232,6 +259,8 @@ class GameWire(ExitStack):
     def send_AdminPortal2Server(  # noqa: N802 - Evennia's name
         self, session: Session, operation: str = "", **kwargs: Any
     ) -> None:
+        if not self._server_is_up:
+            return
         handler = evennia.SESSION_HANDLER
         if operation == amp.PCONN:
             handler.portal_connect(self._across(kwargs["sessiondata"]))
@@ -246,6 +275,11 @@ class GameWire(ExitStack):
     def send_AdminServer2Portal(  # noqa: N802 - Evennia's name
         self, session: Session, operation: str = "", **kwargs: Any
     ) -> None:
+        if operation == amp.SSYNC:
+            self.portal.server_session_sync(
+                self._across(kwargs["sessiondata"]), kwargs.get("clean", True)
+            )
+            return
         window = self.portal.get(session.sessid)
         if operation == amp.SDISCONN:
             self.portal.server_disconnect(window, reason=kwargs["reason"])

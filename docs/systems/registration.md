@@ -328,8 +328,10 @@ question on #4119.
 - **One check.** `evennia_extensions/ban_list.py:is_banned(username, address)` is
   the only reader of the list. The list is Evennia's own `server_bans` setting, held
   in memory and read again when `ban` or `unban` writes it, so `unban` needs no
-  restart. An address is an IPv4 pattern and is matched whole. The command cannot
-  express an IPv6 address, so ban those players by account name.
+  restart. `ban` takes the name of an account, and only `ban/ip` takes an address. If no
+  account has the name, `ban` says so and adds it only on a typed `yes`: that keeps the
+  name from being signed up. An address is an IPv4 pattern and is matched whole. The
+  command cannot express an IPv6 address, so ban those players by account name.
 - **Web sign-in.** `ArxAccountAdapter.pre_login` answers 403 once the password is
   accepted, with "This account is not allowed to sign in." The line gives no reason,
   and does not say whether a name or an address was banned. A sign-in through Google,
@@ -342,9 +344,15 @@ question on #4119.
 - **The game websocket and telnet.** `server/conf/sessionhandler.py:login` refuses
   the sign-in, shows the line and closes. `Account.authenticate` asks the same check
   before it reads a telnet password.
-- **Open sessions.** A new ban ends the sessions it covers, except those of the staff
-  member who typed it, who has to be able to type `unban`. Their web requests go on
-  working too while such a session is open (`kept_through_ban`).
+- **Open sessions.** Every `ban` ends the sessions it covers, also on an account that was
+  banned before, except those of the staff member who typed it, who has to be able to
+  type `unban`. Those sessions carry a mark (`KEPT_KEY` in `server_data`), and the staff
+  member's web requests go on working while one is open (`kept_through_ban`). `unban` takes
+  the mark off, and so does a ban on the same account by somebody else.
+- **A restart of the Server.** The Portal keeps the connections and hands them to the new
+  Server, which restores them without a sign-in. `portal_sessions_sync` then checks each
+  one as `login` does. The Portal hands the mark back too, so a restart changes nothing for
+  the staff member.
 - **`boot`** ends the sessions and shows "Staff ended this session." with the reason,
   or nothing with `boot/quiet`. The player may sign in again. `boot/sid` ends one session
   and has its own close reason, so the player's other characters stay in the game.
