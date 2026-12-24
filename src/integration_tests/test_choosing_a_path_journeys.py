@@ -95,7 +95,10 @@ class PickingAFirstPath(PathCase):
 
     def test_a_path_is_picked_by_its_number_and_a_level_she_has_is_kept(self) -> None:
         CharacterClassLevelFactory(character=self.wren.sheet_data, level=7, is_primary=True)
-        self.telnet(self.wren, f"durance selectpath {self.path_pks['reeds']}")
+        self.assertIn(
+            "You have chosen to walk Path of Reeds.",
+            self.telnet(self.wren, f"durance selectpath {self.path_pks['reeds']}"),
+        )
         self.assert_walks("reeds")
         self.assertEqual(CharacterClassLevel.objects.get(character_id=self.wren_pk).level, 7)
 
@@ -110,6 +113,7 @@ class PickingAFirstPath(PathCase):
 
         refused = client.post(SELECT, {"path_id": self.path_pks["anvil"]}, format="json")
         self.assertEqual(refused.status_code, 400)
+        self.assertIn("is not a starting (Prospect) path", str(refused.data))
         self.assert_walks(None)
         picked = client.post(SELECT, {"path_id": self.path_pks["nails"]}, format="json")
         self.assertEqual(picked.status_code, 201)
@@ -122,10 +126,14 @@ class PickingAFirstPath(PathCase):
 
     def test_an_account_playing_nobody_has_no_path_to_pick(self) -> None:
         client = self.api(cast(AccountDB, AccountFactory()))
-        self.assertEqual(client.get(OPTIONS).status_code, 404)
-        self.assertEqual(client.get(SELECT).status_code, 404)
         path = {"path_id": self.path_pks["nails"]}
-        self.assertEqual(client.post(SELECT, path, format="json").status_code, 404)
+        for reply in (
+            client.get(OPTIONS),
+            client.get(SELECT),
+            client.post(SELECT, path, format="json"),
+        ):
+            self.assertEqual(reply.status_code, 404)
+            self.assertEqual(reply.data["detail"], "No character found.")
 
 
 class LookingAhead(PathCase):
@@ -160,18 +168,23 @@ class LookingAhead(PathCase):
         self.assertIn("Declared intent: Path of the Hammer.", self.telnet(self.wren, "durance"))
 
         # Not hers to walk next, no longer offered, unknown, or left out: the intent stands.
-        for asked in (
-            {"path_id": self.path_pks["reeds"]},
-            {"path_id": self.path_pks["rust"]},
-            {"path_id": 999999},
-            {},
+        for asked, told in (
+            ({"path_id": self.path_pks["reeds"]}, "not found"),
+            ({"path_id": self.path_pks["rust"]}, "Path does not exist or is not active."),
+            ({"path_id": 999999}, "Path does not exist or is not active."),
+            ({}, "This field is required."),
         ):
             with self.subTest(asked=asked):
-                self.assertEqual(client.put(mine, asked, format="json").status_code, 400)
-        for request in (client.get, client.delete):
-            self.assertEqual(request(INTENT).status_code, 400)  # no character named
-        unnamed = client.put(INTENT, {"path_id": self.path_pks["anvil"]}, format="json")
-        self.assertEqual(unnamed.status_code, 400)
+                refused = client.put(mine, asked, format="json")
+                self.assertEqual(refused.status_code, 400)
+                self.assertIn(told, str(refused.data))
+        for unnamed in (
+            client.get(INTENT),
+            client.delete(INTENT),
+            client.put(INTENT, {"path_id": self.path_pks["anvil"]}, format="json"),
+        ):
+            self.assertEqual(unnamed.status_code, 400)
+            self.assertIn("character_sheet is required.", str(unnamed.data))
         intent = PathIntent.objects.get(character_sheet_id=self.wren_pk)
         self.assertEqual(intent.intended_path_id, self.path_pks["hammer"])
 

@@ -199,10 +199,8 @@ class ALiftClimbsTheNamedLadder(HypothesisTestCase):
         # Sorts before every named tier, as a clash's own "Clash: Critical Success" does.
         CheckOutcome.objects.create(name="<A clash's own row>", success_level=stray)
 
-        if stray <= TOP and stray in LADDER:
-            assert lifted_outcome(self._named(level), 1) == self._named(min(level + 1, TOP))
-        elif stray > TOP:
-            assert lifted_outcome(self._named(level), 9) == self._named(TOP)
+        assert lifted_outcome(self._named(level), 1) == self._named(min(level + 1, TOP))
+        assert lifted_outcome(self._named(level), 9) == self._named(TOP)
 
     @given(face=st.integers(1, 100), difficulty=st.integers(-200, 200))
     @example(face=1, difficulty=0)

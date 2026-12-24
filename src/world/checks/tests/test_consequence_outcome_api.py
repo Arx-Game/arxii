@@ -128,6 +128,11 @@ class ConsequenceOutcomeAPIReadTest(ConsequenceOutcomeAPISetupMixin, TestCase):
         row = response.json()["results"][0]
         self.assertEqual(len(row["modifiers"]), 2)
 
+    def test_no_write_endpoints(self) -> None:
+        """POST/PUT/PATCH/DELETE are not allowed (read-only ViewSet)."""
+        response = self.client.post("/api/checks/consequence-outcomes/", data={})
+        self.assertEqual(response.status_code, 405)
+
     def test_unauthenticated_denied(self) -> None:
         """Unauthenticated requests are denied."""
         anon_client = APIClient()

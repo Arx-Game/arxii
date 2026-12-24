@@ -27,6 +27,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
+from evennia.utils.idmapper.models import flush_cache
 from hypothesis import example, given, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
@@ -65,7 +66,6 @@ from world.fatigue.models import EffortCheckModifier
 from world.mechanics.factories import CharacterModifierFactory, ModifierTargetFactory
 from world.progression.factories import CharacterPathHistoryFactory
 from world.progression.models import DevelopmentPoints, WeeklySkillUsage
-from world.progression.services.skill_development import calculate_check_dev_points
 from world.skills.factories import CharacterSpecializationValueFactory, SpecializationFactory
 from world.skills.services import has_specialization
 from world.traits.factories import (
@@ -75,7 +75,7 @@ from world.traits.factories import (
     StatTraitFactory,
     ensure_level_ladder,
 )
-from world.traits.models import CheckOutcome, PointConversionRange, TraitType
+from world.traits.models import CheckOutcome, PointConversionRange, Trait, TraitType
 
 #: What the effort rows add to a roll here.
 EFFORT_POINTS = {
@@ -105,6 +105,10 @@ def _half_up(value: Decimal) -> int:
     return int(value.to_integral_value(rounding=ROUND_HALF_UP))
 
 
+#: What a roll teaches at path level 1, by effort. Less than Medium teaches nothing.
+EFFORT_EARNS = {EffortLevel.MEDIUM: 10, EffortLevel.HIGH: 20, EffortLevel.EXTREME: 30}
+
+
 class _CheckWorld(HypothesisTestCase):
     @classmethod
     def setUpTestData(cls) -> None:
@@ -121,14 +125,18 @@ class _CheckWorld(HypothesisTestCase):
                 EffortCheckModifier.objects.update_or_create(
                     effort_level=effort, defaults={"modifier_value": points}
                 )
-        cls.traits = {name: StatTraitFactory(name=name) for name in STATS}
-        cls.traits |= {name: SkillTraitFactory(name=name) for name in SKILLS}
+        cls.trait_pks = {name: StatTraitFactory(name=name).pk for name in STATS}
+        cls.trait_pks |= {name: SkillTraitFactory(name=name).pk for name in SKILLS}
+        flush_cache()
+
+    def trait(self, name: str) -> Trait:
+        return Trait.objects.get(pk=self.trait_pks[name])
 
     def _roller(self, rated: dict[str, int], *, level: int | None = None) -> CharacterSheet:
         sheet = CharacterSheetFactory()
         for name, value in rated.items():
             if value:
-                CharacterTraitValueFactory(character=sheet, trait=self.traits[name], value=value)
+                CharacterTraitValueFactory(character=sheet, trait=self.trait(name), value=value)
         if level is not None:
             CharacterClassLevelFactory(
                 character=sheet,
@@ -141,11 +149,11 @@ class _CheckWorld(HypothesisTestCase):
     def _check(self, listed: Sequence[tuple[str, Decimal]] = ()) -> CheckType:
         check_type = CheckTypeFactory()
         for name, weight in listed:
-            CheckTypeTraitFactory(check_type=check_type, trait=self.traits[name], weight=weight)
+            CheckTypeTraitFactory(check_type=check_type, trait=self.trait(name), weight=weight)
         return check_type
 
     def _terms(self, added: Sequence[tuple[str, Decimal]]) -> list[ExtraTraitTerm]:
-        return [ExtraTraitTerm(trait=self.traits[name], weight=weight) for name, weight in added]
+        return [ExtraTraitTerm(trait=self.trait(name), weight=weight) for name, weight in added]
 
 
 @dataclass(frozen=True)
@@ -287,7 +295,7 @@ class ARollIsWhatTheRollerBrings(_CheckWorld):
         self, skill: int, spec: int, weight: Decimal, listed: bool, picked: bool, asked: int
     ) -> None:
         sheet = self._roller({"Melee": skill})
-        specialization = SpecializationFactory(parent_skill=self.traits["Melee"])
+        specialization = SpecializationFactory(parent_skill=self.trait("Melee"))
         if spec:
             CharacterSpecializationValueFactory(
                 character=sheet, specialization=specialization, value=spec
@@ -659,7 +667,8 @@ class ARollDevelopsWhatItUsed(_CheckWorld):
 
         used = {name for name, _ in listed + added}
         taught = used if effort in REAL_EFFORT and not silent else set()
-        pay = times * calculate_check_dev_points(effort, level) if taught else 0
+        # The published table: the effort's points, once more for every two path levels.
+        pay = times * EFFORT_EARNS[effort] * (1 + level // 2) if taught else 0
         week = WeeklySkillUsage.objects.filter(character_sheet=sheet).values_list(
             "trait__name", "check_count", "points_earned"
         )

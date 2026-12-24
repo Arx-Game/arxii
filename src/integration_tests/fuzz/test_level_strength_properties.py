@@ -172,6 +172,12 @@ class TheSeededTiers(HypothesisTestCase):
     def setUpTestData(cls) -> None:
         seed_level_tiers()
 
+    def test_level_three_has_a_row_at_zero_for_staff_to_raise(self) -> None:
+        self.assertEqual(
+            list(LevelTier.objects.values_list("start_level", "bonus_points")),
+            [(3, 0), (6, 24), (11, 24), (16, 24), (21, 24), (26, 24)],
+        )
+
     @given(level=st.integers(min_value=1, max_value=60))
     @example(level=5)
     @example(level=6)

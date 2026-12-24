@@ -34,6 +34,37 @@ class AwardKudosNotificationTest(TestCase):
         KudosPointsData.objects.filter(account=self.account).delete()
         KudosTransaction.objects.filter(account=self.account).delete()
 
+    def test_award_kudos_pushes_kudos_received_post_commit(self):
+        """award_kudos defers a kudos_received push to the recipient via on_commit."""
+        # create=True: raw AccountDB rows lack msg (it lives on the Account
+        # typeclass); production accounts are always typeclassed and carry it.
+        with mock.patch.object(self.account, "msg", create=True) as mock_msg:
+            with self.captureOnCommitCallbacks() as callbacks:
+                award_kudos(
+                    account=self.account,
+                    amount=5,
+                    source_category=self.source_category,
+                    description="Thanks for helping!",
+                    awarded_by=self.awarder,
+                )
+            # Not fired yet -- still inside the transaction.
+            mock_msg.assert_not_called()
+            self.assertEqual(len(callbacks), 1)
+
+            for callback in callbacks:
+                callback()
+
+        mock_msg.assert_called_once_with(
+            kudos_received=(
+                (),
+                {
+                    "amount": 5,
+                    "source_category": "Player Vote",
+                    "description": "Thanks for helping!",
+                },
+            )
+        )
+
     def test_award_kudos_survives_msg_raising(self):
         """A recipient whose msg() raises (e.g. offline) does not break the award."""
         with mock.patch.object(

@@ -187,8 +187,11 @@ class EverythingSheCarriesCountsOnce(HypothesisTestCase):
         sheet.character.db_account = account
         roll = perform_check_with_modifiers if gathered else perform_check
 
-        with patch("world.checks.services.random.randint", return_value=face):
+        with patch("world.checks.services.random.randint", return_value=face) as die:
             result = roll(sheet.character, CheckTypeFactory())
+
+        # One d100, which is the only thing chance adds to a check.
+        die.assert_called_once_with(1, 100)
 
         self.assertEqual(result.effective_roll, max(1, min(100, face + on_her + on_the_player)))
         self.assertEqual(result.total_points, LEVEL_ONE_TERM)

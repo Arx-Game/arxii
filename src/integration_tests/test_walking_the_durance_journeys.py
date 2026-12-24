@@ -217,8 +217,9 @@ class ReadingHowFarSheIs(DuranceCase):
 
     def test_an_account_playing_nobody_has_no_rite_to_read_or_open(self) -> None:
         stranger = self.api(cast(AccountDB, AccountFactory()))
-        self.assertEqual(stranger.get(STATUS).status_code, 400)
-        self.assertEqual(stranger.post(CONVENE).status_code, 400)
+        for refused in (stranger.get(STATUS), stranger.post(CONVENE)):
+            self.assertEqual(refused.status_code, 400)
+            self.assertIn("You must be playing a character", str(refused.data))
 
     def test_a_level_with_no_authored_step_no_class_or_a_crossing_ahead_says_so(self) -> None:
         with self.subTest("no advancement written for the level"):
@@ -314,17 +315,26 @@ class ConveningAtTheTrainingSite(DuranceCase):
         self.assertFalse(RitualSession.objects.exists())
 
     def test_unmet_legend_or_no_trainer_refuses_before_a_session_opens(self) -> None:
+        shortfall = "Legend 0 won at station >= 2 < 12 required"
+        with self.subTest("no legend and the unlock not bought: the legend is named first"):
+            deed = LegendEntry.objects.get(persona__character_sheet_id=self.wren_pk)
+            deed.is_active = False
+            deed.save()
+            told = self.telnet(self.wren, "durance convene")
+            self.assertIn(shortfall, told)
+            self.assertNotIn(NOT_BOUGHT, told)
+            deed.is_active = True
+            deed.save()
         self.buy(self.wren)
         client = self.api(self.account_of(self.wren))
         with self.subTest("no legend"):
             deed = LegendEntry.objects.get(persona__character_sheet_id=self.wren_pk)
             deed.is_active = False
             deed.save()
-            self.assertIn(
-                "Legend 0 won at station >= 2 < 12 required",
-                self.telnet(self.wren, "durance convene"),
-            )
-            self.assertEqual(client.post(CONVENE).status_code, 400)
+            self.assertIn(shortfall, self.telnet(self.wren, "durance convene"))
+            refused = client.post(CONVENE)
+            self.assertEqual(refused.status_code, 400)
+            self.assertIn("does not yet meet the requirements", refused.data["detail"])
             deed.is_active = True
             deed.save()
         no_trainer = "There is no Durance training site with an eligible trainer here."
@@ -344,7 +354,9 @@ class ConveningAtTheTrainingSite(DuranceCase):
             wren = self.wren
             wren.location = None
             wren.save()
-            self.assertEqual(client.post(CONVENE).status_code, 400)
+            refused = client.post(CONVENE)
+            self.assertEqual(refused.status_code, 400)
+            self.assertEqual(refused.data["detail"], "You must be in a room to do that.")
         self.assertFalse(RitualSession.objects.exists())
 
 
@@ -371,7 +383,8 @@ class LedByAnotherPlayer(DuranceCase):
 
         self.assertIn("has been fired", self.telnet(self.maren, f"ritual fire {session}"))
 
-        self.assertEqual((self.level_of(self.wren), self.level_of(ysmay)), (3, 3))
+        for risen in (self.wren, ysmay):
+            self.assertIn("level 3, seeking 4", self.telnet(risen, "durance"))
         receipts = ClassLevelAdvancement.objects.all()
         self.assertEqual({row.character_sheet_id for row in receipts}, {self.wren_pk, ysmay.pk})
         self.assertEqual({row.officiant_id for row in receipts}, {self.maren_pk})
@@ -389,9 +402,9 @@ class LedByAnotherPlayer(DuranceCase):
         self.assertIn("Declared intent: Path of the Ford.", self.telnet(self.wren, "durance"))
         session = self.draft("Wren")
         self.telnet(self.wren, f"ritual join {session} testament={ORATION}")
-        self.telnet(self.maren, f"ritual fire {session}")
+        self.assertIn("has been fired", self.telnet(self.maren, f"ritual fire {session}"))
 
-        self.assertEqual(self.level_of(self.wren), 3)
+        self.assertIn("level 3, seeking 4", self.telnet(self.wren, "durance"))
         self.assertEqual(current_path_for_character(self.wren).pk, self.ford_pk)
 
     def test_each_gate_refuses_the_rite_and_the_session_waits(self) -> None:
@@ -463,8 +476,9 @@ class LedByAnotherPlayer(DuranceCase):
         self.buy(self.wren)
         session = self.draft("Wren")
         self.telnet(self.wren, f"ritual join {session} testament={ORATION}")
-        self.telnet(self.maren, f"ritual fire {session}")
+        self.assertIn("has been fired", self.telnet(self.maren, f"ritual fire {session}"))
 
+        self.assertIn("level 3, seeking 4", self.telnet(self.wren, "durance"))
         vitals = CharacterVitals.objects.get(character_sheet_id=self.wren_pk)
         self.assertEqual((vitals.max_health, vitals.health), (27, 1))  # room to heal, no healing
         self.assertEqual(Beat.objects.get(pk=beat.pk).outcome, BeatOutcome.SUCCESS)

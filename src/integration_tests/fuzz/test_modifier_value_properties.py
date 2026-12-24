@@ -26,7 +26,7 @@ from hypothesis.extra.django import (
 
 from world.checks.constants import ModifierLane, ModifierSize
 from world.checks.exceptions import ModifierConfigError
-from world.checks.modifier_models import ModifierSizeFraction, ModifierValue
+from world.checks.modifier_models import ModifierLevelBaseline, ModifierSizeFraction, ModifierValue
 from world.checks.modifier_values import BaselineTable, ValueTable, load_value_table
 from world.seeds.modifier_values import seed_modifier_value_tables
 
@@ -220,3 +220,7 @@ class TheSeededLanesKeepTheirLadders(HypothesisTestCase):
                     "size", flat=True
                 )
                 self.assertEqual(set(sizes), set(SIZES))
+                rows = ModifierLevelBaseline.objects.filter(lane=lane).values_list(
+                    "level", flat=True
+                )
+                self.assertEqual(sorted(rows), list(range(1, 31)))

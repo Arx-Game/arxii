@@ -103,8 +103,10 @@ class TheLegendAConsequenceAwards(HypothesisTestCase):
         personas = [_hero() for _ in range(heroes)]
         beat = None if beat_words is None else BeatFactory(player_resolution_text=beat_words)
 
+        award = _award(ceiling, words)
+
         (result,) = apply_all_effects(
-            _award(ceiling, words),
+            award,
             ResolutionContext(
                 character=ObjectDBFactory(db_key="<the actor>"),
                 participants=personas,
@@ -122,6 +124,7 @@ class TheLegendAConsequenceAwards(HypothesisTestCase):
         assert result.applied is True
         event = LegendEvent.objects.get()
         assert 0 < event.base_value <= ceiling
+        assert event.source_type == award.effects.get().legend_source_type
         assert event.description == (words or beat_words or "Legendary deed")
         entries = LegendEntry.objects.filter(event=event)
         assert sorted(entry.persona_id for entry in entries) == sorted(p.pk for p in personas)

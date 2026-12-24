@@ -152,6 +152,7 @@ class BuyingFromTheUnlockShop(JourneyCase):
             PURCHASE, {"unlock_type": "class_level", **self.kinds["class_level"][0]}, format="json"
         )
         self.assertEqual(refused.status_code, 400)
+        self.assertIn("Requirements not met: Need 1x Bronze Key, have 0", str(refused.data))
         self.assertEqual(self.xp(), 100)
 
         ItemInstanceFactory(
@@ -168,7 +169,14 @@ class BuyingFromTheUnlockShop(JourneyCase):
                 full = points.total_earned
                 points.total_earned = full - left + cost - 1
                 points.save()
-                self.assertEqual(self.shop.post(PURCHASE, asked, format="json").status_code, 400)
+                short = self.shop.post(PURCHASE, asked, format="json")
+                self.assertEqual(short.status_code, 400)
+                told = (
+                    "You do not have enough XP for this."
+                    if kind == "thread_xp_lock"
+                    else f"Insufficient XP (need {cost}, have {cost - 1})"
+                )
+                self.assertIn(told, str(short.data))
                 self.assertEqual(self.xp(), cost - 1)
                 self.assertIn(kind, self.listed())
                 points.total_earned = full
@@ -189,4 +197,6 @@ class BuyingFromTheUnlockShop(JourneyCase):
 
     def test_an_account_playing_nobody_has_no_shop(self) -> None:
         stranger = self.api(cast(AccountDB, AccountFactory()))
-        self.assertEqual(stranger.get(SHOP).status_code, 400)
+        refused = stranger.get(SHOP)
+        self.assertEqual(refused.status_code, 400)
+        self.assertIn("You must be playing a character", str(refused.data))

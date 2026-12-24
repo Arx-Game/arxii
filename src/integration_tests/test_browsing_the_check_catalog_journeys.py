@@ -37,6 +37,7 @@ class AGMLooksUpACheckToCall(JourneyCase):
         self.vigil = CheckTypeFactory(
             name="Long Vigil", category=combat, description="Stay awake until dawn."
         )
+        CheckTypeFactory(name="Slow Waltz", category=CheckCategoryFactory(name="Court Graces"))
         # Both of these would answer every search below if the catalog held them.
         for name, hidden in (
             ("Power Strike (retired)", {"is_active": False}),
@@ -55,7 +56,9 @@ class AGMLooksUpACheckToCall(JourneyCase):
 
     def test_one_search_finds_the_same_checks_on_the_web_and_at_the_command_line(self) -> None:
         listed = self.on_the_web()
-        self.assertEqual(set(listed), {"Power Strike", "Long Vigil"})
+        self.assertEqual(set(listed), {"Power Strike", "Long Vigil", "Slow Waltz"})
+        in_arms = self.on_the_web(category="feats of arms")
+        self.assertEqual(set(in_arms), {"Power Strike", "Long Vigil"})
         self.assertIn("Grit", listed["Power Strike"])
 
         for search, found in (
