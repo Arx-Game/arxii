@@ -38,6 +38,9 @@ queue.
    table that account runs, a member whose player sent the table a request, and a member
    whose player has done nothing, each with one hook; its identifiers go to
    `/tmp/table-hooks-seed.json`.
+   The new GM spec (#5764) uses its own `e2e_new_gm` and `seed_new_gm_spec`: an approved GM
+   with no table, a covenant of two players that asked for a GM, a stranger, and a public
+   room; its names go to `/tmp/new-gm-seed.json`.
    The life-points spec (#5141) uses its own `e2e_life_points_account` and
    `seed_life_points_spec`: that account's creation draft at Lineage and two life
    beats offered to that draft's beginning alone, a childhood one with a card that costs
@@ -70,6 +73,10 @@ queue.
    `e2e/table-hooks.spec.ts` (#5693) opens a table's Hooks tab as its GM: the member whose
    player agreed shows a hook, the other shows why the hooks are closed, and the closed
    hook is not on the page or in what the server answers.
+   `e2e/new-gm.spec.ts` (#5764) is a new GM's whole path: the first table, taking on the
+   covenant's story, writing it with a Secret beat, starting it, scheduling the session and
+   marking the beat; a covenant member and a stranger open the same pages, and the member
+   leaves the table.
    `e2e/striking-features.spec.ts` (#5283) adds and removes striking features on the
    Appearance stage and reads the draft from the server after each (the first row moves
    no CG point, each one after moves one), reads the hover on the button, and opens the

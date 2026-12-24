@@ -394,7 +394,8 @@ export function useCreateEpisode() {
   return useMutation({
     mutationFn: (data: EpisodeCreateBody) => api.createEpisode(data),
     onSuccess: (_, { chapter }) => {
-      qc.invalidateQueries({ queryKey: storiesKeys.episodeList({ chapter }) }).catch(() => {});
+      // Every episode list: the branch form reads the story's, not only the chapter's (#5764).
+      qc.invalidateQueries({ queryKey: storiesKeys.episodeList() }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.chapter(chapter) }).catch(() => {});
     },
   });

@@ -4423,7 +4423,8 @@ GM at a given level may author (#2000, ADR-0097).
   (`typeclasses/gm_characters.py`'s `_MechanicallyImmuneCharacterMixin`)), `GMTableViewSet`
   (`/api/gm/tables/`; staff sees all, GMs their own,
   players tables where an active persona holds membership; `CanWriteGMTable`: a GM opens
-  their own, the table's GM and staff change it; delete and `archive`/`transfer_ownership`
+  their own, staff open one for the GM they name in `gm`, the table's GM and staff change it;
+  `viewer_memberships` lists the viewer's own seats; delete and `archive`/`transfer_ownership`
   staff-only), `GMTableMembershipViewSet` (`CanWriteGMTableMembership`: the table's GM or
   staff add, those two or the character's own player end, no update), `GMRosterInviteViewSet`,
   `GMApplicationQueueView`/`GMApplicationActionView` (a GM's own pending-application

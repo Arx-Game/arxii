@@ -12,6 +12,7 @@ e2e/channels.spec.ts
 e2e/one-scale.spec.ts
 e2e/family-seats.spec.ts
 e2e/table-hooks.spec.ts
+e2e/new-gm.spec.ts
 e2e/home-while-connected.spec.ts
 e2e/life-points.spec.ts
 e2e/strength-and-cast-resonance.spec.ts

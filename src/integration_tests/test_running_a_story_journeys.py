@@ -24,6 +24,7 @@ from world.covenants.factories import (
     CovenantManagerRankFactory,
     CovenantRankFactory,
 )
+from world.events.factories import EventFactory
 from world.gm.constants import GMLevel
 from world.gm.factories import (
     GMLevelCapFactory,
@@ -33,6 +34,7 @@ from world.gm.factories import (
 )
 from world.gm.services import join_table
 from world.instances.models import InstancedRoom
+from world.missions.factories import MissionInstanceFactory, MissionParticipantFactory
 from world.narrative.models import NarrativeMessageDelivery
 from world.progression.models import XPTransaction
 from world.progression.types import ProgressionReason
@@ -69,6 +71,7 @@ from world.stories.models import (
     Story,
 )
 from world.stories.services.beats import evaluate_auto_beats
+from world.stories.services.crossover import create_crossover_invite
 from world.stories.services.progress import (
     advance_progress_to_episode,
     create_character_progress,
@@ -892,6 +895,47 @@ class AGMTakesOnAStory(JourneyCase):
         url = f"/api/session-requests/{request.pk}/"
         self.assertEqual(self.api(self.account_of(self.ysmay)).get(url).status_code, 200)
         self.assertEqual(self.member.get(url).status_code, 404)
+
+    # --- 3 and 6, where a story meets another system ----------------------------------------
+
+    @tag("regression")
+    def test_the_gm_of_the_table_answers_an_invite_to_another_gms_event(self) -> None:
+        """Regression for #5764. Only an owner was shown the invite and could answer it."""
+        story, _first = self.running_covenant_story()
+        invite = create_crossover_invite(
+            from_gm=GMProfileFactory(account=self.account_of(self.hobb)),
+            event=EventFactory(name="The Harvest Fair"),
+            to_story=story,
+        )
+        listed = self.gm.get("/api/crossover-invites/").json()
+        self.assertEqual([row["id"] for row in listed["results"]], [invite.pk])
+        url = f"/api/crossover-invites/{invite.pk}/decline/"
+        for client in (self.other_gm, self.member):
+            self.assertIn(client.post(url, {}, format="json").status_code, (403, 404))
+        answered = self.gm.post(url, {}, format="json")
+        self.assertEqual(answered.status_code, 200, answered.content)
+
+    @tag("regression")
+    def test_a_mission_from_a_secret_beat_gives_no_hint_in_the_journal(self) -> None:
+        """Regression for #5764. The player's journal quoted the hint of the beat a mission
+        came from, a Secret one too."""
+        _story, first = self.running_covenant_story()
+        runs = {}
+        for order, visibility in enumerate((BeatVisibility.SECRET, BeatVisibility.HINTED), 1):
+            runs[visibility] = MissionInstanceFactory(
+                source_beat=self.beat_with_visibility(first, visibility, order)
+            )
+            MissionParticipantFactory(
+                instance=runs[visibility], character=self.wick.sheet_data, is_contract_holder=True
+            )
+        told = self.telnet(self.wick, "mission")
+        # An entry runs from its own number to the next one.
+        secret, hinted = (
+            told.split(f"[#{runs[visibility].pk}]")[1].split("[#")[0]
+            for visibility in (BeatVisibility.SECRET, BeatVisibility.HINTED)
+        )
+        self.assertIn("Who sent the collector", hinted)
+        self.assertNotIn("Who sent the collector", secret)
 
 
 class CallingTheCanon(_StoryTable):
