@@ -208,11 +208,8 @@ excerpts from them are the traps that apply to any command in this folder:
 - **`default_cmdsets.py`**: Command set registration
 - **`exceptions.py`**: `CommandError` — raised for invalid input
 - **`parsing.py`**: `parse_targets_from_text` — the leading `@Nyx,@Bob` target list
-  `say`, `pose`, `emit` and `tt` read. After `@`, the longest name of somebody here that
-  the line spells out in full is the target, in any case; when none fits, `@` reads one
-  word (#5703). Somebody here is a person the one typing perceives, by a name they may know
-  (`name_search.names_here`), so an unseen person's name reads as a name nobody has. The
-  list is stripped even when no name resolves (telnet keeps that, per the #4346 ruling; the
+  `say`, `pose`, `emit` and `tt` read. Which name `@` reads is in
+  `docs/systems/scenes.md`. The list is stripped even when no name resolves (telnet keeps that, per the #4346 ruling; the
   web composer holds such a line before it is sent). A leading `@@` is the escape
   (#4346): one `@` is kept and nobody is targeted. `parse_key_values` — the shared
   `key=value` tokenizer.

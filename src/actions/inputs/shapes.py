@@ -37,6 +37,7 @@ from world.scenes.name_search import (
     face_reaches,
     finds_by_real_name,
     matches_typed_name,
+    people_here,
     shown_name,
     worn_name,
     worn_persona,
@@ -308,15 +309,14 @@ def _person_admitted(
 
 
 def _characters_in_view(actor: ObjectDB) -> list[ObjectDB]:
-    """Characters in the actor's room the actor perceives, themself included."""
+    """The ``people_here`` who wear a face, the actor included.
+
+    A companion animal is a character with no sheet, so it has no face to be named by.
+    """
     room = actor.location
     if room is None:
         return []
-    return [
-        each
-        for each in room.contents
-        if worn_persona(each) is not None and (each.pk == actor.pk or perceives(actor, each))
-    ]
+    return [each for each in people_here(actor, room) if worn_persona(each) is not None]
 
 
 def _called(actor: ObjectDB, typed: str, character: ObjectDB) -> bool:

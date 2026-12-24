@@ -118,19 +118,11 @@ lastSeenByThread, sceneBaselineId, channels})` returns `{here, pages, channels}`
   returns a `command` (sent as `line`), `prose` (`socketText` for after a parsing
   verb, `spoken` with every escape removed, and the leading `@` `targets`, each
   once) or `held` (`reason`, `hint`, `settled`). `people` is `null` until the room
-  is known and `addressing` is false outside pose, emit, say and table talk; either
-  way nobody is held for being absent. A say or table talk is never held here either
-  (`neverHeld`): an unknown name is only words. The server can still refuse a line
-  addressed to someone it cannot reach (not in the scene yet, not at the table), as it
-  refuses a pose, and the text stays in the composer. After `@`, the target is the
-  longest name of someone here that the line spells out in full, so `@Ser Aldric nods.`
-  addresses Ser Aldric (#5703); when none fits, it is one word. A mask also answers to the
-  names inside what the list shows ("Stag Mask" in "a man wearing a Stag Mask", both in
-  "Stag Mask (Rook)"), as on the server. People are matched on the names the room list shows,
-  never on keys, which the client does not have: on the web, `@RealName` for someone in a
-  mask is held. `uniqueNames` dedupes target names without case. The list is read as the
-  server's `read_target_list` (`src/commands/parsing.py`) reads it, with Unicode name
-  characters, as Python's `\w` is. The ruling's table is in the module docstring.
+  is known, `addressing` is false outside pose, emit, say and table talk, and `neverHeld`
+  is a say or table talk; in all three nobody is held for being absent. People are matched
+  on the names the room list shows, never on keys, which the client does not have.
+  `uniqueNames` dedupes target names without case. Which name `@` reads is one rule for the
+  web and telnet, in `docs/systems/scenes.md`. The ruling's table is in the module docstring.
 - **`feedKinds.ts`**: The closed `FeedKind` union (#3856) every feed entry carries,
   the list the filter chips will offer. `classifyText(kwargs.type, kwargs.category)`
   maps a `text` frame's wire type (`look`, `item`, `error`, `move`, `arrive`;
@@ -497,9 +489,7 @@ chips, dismissed?)` counts unread per waking chip for the strip's "new" pills,
   (`Session.commandNames`), are commands sent as typed, whatever the mode; `@` with
   someone in the room addresses them, outside a scene through `pose @Nyx ...` and
   in a scene by sending the names as the pose endpoint's `target_names` while
-  **keeping them in the text** (a name the server matches to nobody would otherwise
-  vanish from the pose), and a say or table talk sends its names the same way (#5703);
-  in pose or emit mode, once the room is known, `@` with anything
+  **keeping them in the text**; in pose or emit mode, once the room is known, `@` with anything
   else is **held**: nothing is sent, the line stays, and a `line-held` note in
   `tagRefusal`'s style says why (a lone `@word` at the end of the line waits for a
   send attempt, since it may be mid-word). A page, a whisper or a say never holds

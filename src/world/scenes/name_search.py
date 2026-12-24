@@ -177,11 +177,12 @@ def names_here(viewer: ObjectDB, location: ObjectDB) -> list[str]:
 def matches_typed_name(viewer: ObjectDB, character: ObjectDB, typed: str) -> bool:
     """Whether ``typed`` names ``character`` exactly (any case) for ``viewer`` (#5403).
 
-    The same rule ``narrow_to_worn_names`` applies to a search, for a command that matches a
-    typed name against its own rows (a combat ally, a round participant): the name of the face
-    worn now always matches, the real name matches only where the viewer may know it (their
-    own character, staff or a GM acting as a GM, a face seen through, or a face that hides
-    nothing), and a mask also matches by the words the viewer sees in place of a name.
+    For a command that matches a typed name against its own rows (a combat ally, a round
+    participant): the name of the face worn now always matches, and the real name matches only
+    where the viewer may know it (their own character, staff or a GM acting as a GM, a face
+    seen through, or a face that hides nothing). ``narrow_to_worn_names`` applies the same two
+    rules to a search. Here a mask also matches by the words the viewer sees in place of a
+    name, which a search does not match (#5703).
     """
     wanted = typed.strip().lower()
     if not wanted:

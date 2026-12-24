@@ -2095,9 +2095,11 @@ the text; a say and table talk carry `target_names` on their action). The target
 longest name of someone here that the line spells out in full, else one word, on the web
 and in telnet's `pose`, `say`, `emit` and `tt` alike (#5703). Only people the writer
 perceives, by names the writer may know, are matched (`name_search.people_here` and
-`names_here`), so an unseen person's name answers as a name nobody has. A person present
+`names_here`), so an unseen person's name answers as a name nobody has. A mask answers to its
+own name and to the words the room list shows for it. A person present
 wins over a command of the same name; in pose or emit, `@` with neither is held in the composer with a note, never posted
-(`frontend/src/game/composerLine.ts`). Staff have a Commands mode whose lines go as typed and
+(`frontend/src/game/composerLine.ts`). A say or table talk is never held for a name, though
+the server can refuse one addressed to somebody it cannot reach, and the text stays. Staff have a Commands mode whose lines go as typed and
 whose answers land in the staff console (`StaffConsole.tsx`), tagged `console` by
 `server/conf/serversession.py` while `server/conf/inputfuncs.py:text` runs the
 line, never in the player-facing column. Nothing about the selection is
