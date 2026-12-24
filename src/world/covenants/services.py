@@ -1460,17 +1460,25 @@ def rise_battle_covenant_via_session(*, session: RitualSession) -> Covenant:
     Flips a dormant STANDING battle covenant to risen and engages the accepted
     participants who hold an active role there (Slice E). Mirrors
     create_covenant_via_session's session-unpacking shape.
+
+    Only an active member may call the banners, the rule standing down has (#5034). It is
+    checked here and not by a draft validator, so it holds whatever a stored Ritual names
+    and for a member who leaves between the draft and the rite.
     """
     from world.covenants.constants import BattleBinding, CovenantType  # noqa: PLC0415
     from world.covenants.exceptions import (  # noqa: PLC0415
         CovenantNotDormantError,
+        NotACovenantMemberError,
         NotAStandingBattleCovenantError,
     )
+    from world.covenants.selectors import resolve_actor_membership  # noqa: PLC0415
 
     ref = session.references.filter(kind=ReferenceKind.COVENANT).first()
     if ref is None or ref.ref_covenant is None:
         raise RequiredReferenceMissingError
     covenant = ref.ref_covenant
+    if resolve_actor_membership(covenant=covenant, character_sheets=[session.initiator]) is None:
+        raise NotACovenantMemberError
     if (
         covenant.covenant_type != CovenantType.BATTLE
         or covenant.battle_binding != BattleBinding.STANDING
