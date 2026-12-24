@@ -1191,6 +1191,9 @@ singleton (all magnitudes PLACEHOLDER; `offering_favored_facet_multiplier_percen
 consent gate for a Seance honoree's manifestation), `WorshipConversionOffer`
 (#2361, consent gate for a PC-officiated Conversion honoree — see below).
 
+The `CeremonyType` rows are seeded by the `ceremonies` seed cluster
+(`ceremonies/seeds.py`). Without them, opening any ceremony is refused as not recognized.
+
 **Rites as ceremonies (#3777)**: a RITE ceremony carries exactly one tier 3
 `WorshipRite` of the TRUE being (`_validate_rite_for_type`: other types carry none,
 a tier 1 or 2 rite is refused as a scene act); at finish the officiant's Rites roll
@@ -1228,6 +1231,25 @@ between them, else `record_marriage`, #4232); CONVERSION handler calls
 `abandon_ceremony` (awards nothing), `open_funeral_for` (the ghost-container
 lookup).
 
+**Seance** (#2393, `CeremonyTypeKey.SEANCE`): `open_ceremony` mints a
+`SeanceManifestationOffer` (PENDING) for each honoree.
+
+- `respond_to_seance_offer` is account-scoped. Accepting moves the honoree's character to the
+  ceremony's location, which the ghost-window check needs.
+- `pending_seance_offers_for_account` lists the offers awaiting an answer.
+- `revoke_seance_manifestations` runs from `finish_ceremony` and `abandon_ceremony`. It
+  unpuppets a manifested retired honoree. A dead but unretired honoree keeps their ordinary
+  access.
+- A retired character logs in for a seance only through `Account.can_puppet_for_seance`, which
+  stays separate from `can_puppet_character` so the general login gate knows nothing about
+  seances (`docs/adr/0147-seance-puppet-grant-is-a-dedicated-account-method.md`).
+- Surfaces: action `seance_offer_respond`, telnet `accept seance` and `decline seance`, API
+  `/api/ceremonies/seance-offers/`, and the `SeanceOfferBanner` on the web.
+
+**Offerings count by meaning.** An offered item's meaning points, never its price, set the
+pool grant and the officiant's favor, within the weekly limit offerings share with shrine
+sacrifices. An item with no points, or past the limit, is given up for nothing.
+
 **Public conversion** (#2361, `CeremonyTypeKey.CONVERSION`): two routes reuse
 the same generic ceremony action set (Open/Offering/Speech/Finish/Abandon), no
 new Action classes for opening/finishing. (a) **PC-officiated**: clergy opens
@@ -1245,7 +1267,8 @@ accept is always sincere, since there's no syntax slot for the choice there),
 and the web `ConversionOfferBanner`/`ConversionOfferDialog`
 (`frontend/src/ceremonies/`, mounted in `Layout.tsx` next to
 `SeanceOfferBanner`; the dialog's Switch carries the heart-vs-lip-service
-choice). (b) **Self-officiated solo** (the temple/no-officiant route): the
+choice). `pending_conversion_offers_for_account` lists only offers whose rite is still
+OPEN, because an answer to a closed rite is refused. (b) **Self-officiated solo** (the temple/no-officiant route): the
 convert opens their own rite naming themself as both officiant and honoree —
 `open_ceremony` skips the offer entirely (nobody consents to their own
 choice); `finish_ceremony`'s optional `sincere` kwarg carries their
@@ -1258,12 +1281,9 @@ passed straight through to `create_solo_deed`) carries the existing
 archetype rows minted) when converting AWAY from an already-declared public
 faith, so the ordinary scandal fork (`route_deed_reach`) judges it per
 society; a first public declaration (no prior faith to betray) carries no
-archetype tag and skips the scandal fork. **No temple/shrine location model
-exists in this codebase** (verified by grep — worship has no location
-substrate at all), so the solo route is NOT location-gated; it is simply the
-self-officiated shape. **No location gate for the temple route** is a known
-gap — flag for a future issue if a temple/shrine location primitive is ever
-built. `DevotionStanding` rows and the old faith's `Secret` row (if any) are
+archetype tag and skips the scandal fork. The solo route is not location-gated: it
+does not require a shrine or a temple (see "Consecration services"). It is simply the
+self-officiated shape. `DevotionStanding` rows and the old faith's `Secret` row (if any) are
 never touched by a conversion — they stand as history (Decision 3/Ratified
 amendment #3 of #2361; the secret-faith retarget/shed services proposed in the
 draft spec were explicitly NOT built in this pass — only proven as a no-op).
@@ -1271,12 +1291,13 @@ draft spec were explicitly NOT built in this pass — only proven as a no-op).
 **Ghost window**: an OPEN funeral honoring a dead character at their location
 is the third recognized container in `GhostWindowPrerequisite`
 (`actions/prerequisites.py`) alongside the death scene and IC death-day
-(ADR-0131; seance #2290 is the remaining hook).
+(ADR-0131). An open seance the dead character has accepted is another.
 
 **Twisted-rite leak** (`ceremonies/leak.py`): when the rite secretly serves
 the officiant's hidden god, each witness passing the consent gate
 (`secret-investigation` category, mirrors `accusation_permitted`) rolls a
-hidden Search check; success mints a `Clue` → `CharacterClue` against the
+hidden Search check, `CeremonyConfig.leak_detect_difficulty_level` levels above the level of
+the rite's scene (#5405); success mints a `Clue` → `CharacterClue` against the
 officiant's worship Secret. Failures silent.
 
 **Corpse gear**: `_dead_owner_trusts` in
