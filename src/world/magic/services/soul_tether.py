@@ -89,6 +89,14 @@ _MSG_ONE_PLAYER_TETHER = "You cannot form a Soul Tether between two characters y
 _MSG_NOT_IN_SAME_SCENE = "Both characters must be in the same scene to perform Sineating."
 _MSG_RESONANCE_NOT_ACCRUED = "Resonance specified is not one the Sinner accrues."
 _MSG_PER_SCENE_CAP_REACHED = "Per-scene Sineating cap reached for this bond."
+_MSG_NOT_IN_SINNERS_AURA = (
+    "The Sinner's half of the tether needs a resonance that is in the Sinner's aura. "
+    "Cancel this ritual and begin again with one that is."
+)
+
+#: The Sinner's own pick, in the participant_kwargs of an invited Sinner or, when the Sineater
+#: named one for them on telnet, in the session_kwargs.
+SINNER_RESONANCE_KEY = "sinner_resonance_id"
 
 
 def _resolve_primary_affinity(sheet: CharacterSheet) -> Affinity | None:
@@ -413,6 +421,14 @@ def _weave_sineater_thread(
             "Softens the corruption a Sineater takes on."
         ),
     )
+
+
+def bound_sinners(sineater_sheet: CharacterSheet) -> list[CharacterSheet]:
+    """The Sinners whose Soul Tether this character carries as their Sineater."""
+    bonds = CharacterRelationship.objects.filter(
+        target=sineater_sheet, is_soul_tether=True, soul_tether_role=SoulTetherRole.SINNER
+    )
+    return [bond.source for bond in bonds.select_related("source__character")]
 
 
 def ensure_sineater_thread(
@@ -1851,6 +1867,18 @@ def resolve_stage_advance_prompt_from_db(
 _BILATERAL_PARTICIPANT_COUNT = 2
 
 
+def _picked_resonance(pk: int | None) -> Resonance | None:
+    """The resonance a session names, None when it names none; an unknown one is refused."""
+    from world.magic.exceptions import RequiredReferenceMissingError  # noqa: PLC0415
+
+    if pk is None:
+        return None
+    try:
+        return Resonance.objects.get(pk=pk)
+    except (Resonance.DoesNotExist, TypeError, ValueError) as exc:
+        raise RequiredReferenceMissingError from exc
+
+
 def accept_soul_tether_via_session(*, session: Any) -> Any:
     """Dispatched on Soul Tether BILATERAL fire (Slice B §4.15).
 
@@ -1861,15 +1889,17 @@ def accept_soul_tether_via_session(*, session: Any) -> Any:
     Reads exactly two ACCEPTED participants, maps each to their role, then
     delegates to accept_soul_tether with the canonical initiator/partner shape.
 
-    Session kwargs:
-        "resonance_id" (int): PK of the Resonance the Sinner's Thread will
-            channel. Required; raises RequiredReferenceMissingError if absent
-            or invalid.
+    Session kwargs (each resonance is a PK):
+        "resonance_id": the pick of the one who began, for the half of the bond that is
+            theirs. A Sinner who begins must make it.
+        "sinner_resonance_id", "sineater_resonance_id": a resonance the one who began named
+            for a half outright (telnet's ``resonance=`` and ``channel=``).
         "ritual_components" (list): Component items (validated by caller).
             Optional; defaults to [].
-        "sineater_resonance_id" (int): PK of the Resonance the Sineater's own Thread
-            will channel (#5177). Optional; defaults to the Sineater's strongest
-            resonance of their main affinity.
+
+    A Sinner who was invited gives theirs as they accept, as "sinner_resonance_id" in their
+    own participant_kwargs, and that wins over one named for them. The Sineater's half falls
+    back to their strongest resonance of their main affinity (#5177).
 
     NOTE (Slice B scope): resonance comes from session_kwargs as a scalar ID
     value. The frontend draft dialog (Phase 9) will populate it via the session
@@ -1878,19 +1908,18 @@ def accept_soul_tether_via_session(*, session: Any) -> Any:
 
     Raises:
         RequiredReferenceMissingError: If participant count != 2, any
-            participant lacks a valid soul_tether_role choice, or resonance_id
-            is missing/invalid.
+            participant lacks a valid soul_tether_role choice, or a resonance
+            is missing for the Sinner or invalid.
         BilateralRoleConflictError: If both participants chose the same role.
         SoulTetherFormationError: Either participant was invited, or invited the other,
-            under a face that is not their own (#5479).
+            under a face that is not their own (#5479), or the resonance for the Sinner's
+            half is not in their aura, where Sineating would then always be refused (#5765).
     """
     from world.magic.constants import ParticipantState  # noqa: PLC0415
     from world.magic.exceptions import (  # noqa: PLC0415
         BilateralRoleConflictError,
         RequiredReferenceMissingError,
     )
-    from world.magic.models.affinity import Resonance  # noqa: PLC0415
-    from world.magic.types.soul_tether import SoulTetherRole as SoulTetherRoleEnum  # noqa: PLC0415
 
     valid_roles = {SoulTetherRoleEnum.SINNER, SoulTetherRoleEnum.SINEATER}
 
@@ -1905,41 +1934,43 @@ def accept_soul_tether_via_session(*, session: Any) -> Any:
         raise SoulTetherFormationError
 
     # 2. Map each participant's declared role to their CharacterSheet.
-    role_to_sheet: dict[str, Any] = {}
+    by_role: dict[str, Any] = {}
     for p in participants:
         role = p.participant_kwargs.get("soul_tether_role")
         if role not in valid_roles:
             raise RequiredReferenceMissingError
-        if role in role_to_sheet:
+        if role in by_role:
             raise BilateralRoleConflictError
-        role_to_sheet[role] = p.character_sheet
+        by_role[role] = p
 
-    # 3. Extract session-level scalar kwargs.
-    resonance_id: int | None = session.session_kwargs.get("resonance_id")
-    if resonance_id is None:
+    # 3. Which resonance each half channels. The one who began picked for their own half.
+    sinner = by_role[SoulTetherRoleEnum.SINNER]
+    sineater_sheet = by_role[SoulTetherRoleEnum.SINEATER].character_sheet
+    named = session.session_kwargs
+    own_pick = named.get("resonance_id")
+    if session.initiator_id == sineater_sheet.pk:
+        resonance = _picked_resonance(
+            sinner.participant_kwargs.get(SINNER_RESONANCE_KEY) or named.get(SINNER_RESONANCE_KEY)
+        )
+        sineater_resonance = _picked_resonance(named.get("sineater_resonance_id") or own_pick)
+    else:
+        resonance = _picked_resonance(own_pick)
+        sineater_resonance = _picked_resonance(named.get("sineater_resonance_id"))
+    if resonance is None:
         raise RequiredReferenceMissingError
-    try:
-        resonance = Resonance.objects.get(pk=resonance_id)
-    except Resonance.DoesNotExist as exc:
-        raise RequiredReferenceMissingError from exc
+    if not CharacterResonance.objects.filter(
+        character_sheet=sinner.character_sheet, resonance=resonance
+    ).exists():
+        raise SoulTetherFormationError(_MSG_NOT_IN_SINNERS_AURA)
 
-    ritual_components: list[Any] = session.session_kwargs.get("ritual_components", [])
-
-    # The Sineater's own thread resonance is optional; absent falls back to their default.
-    sineater_resonance: Resonance | None = None
-    sineater_resonance_id: int | None = session.session_kwargs.get("sineater_resonance_id")
-    if sineater_resonance_id is not None:
-        try:
-            sineater_resonance = Resonance.objects.get(pk=sineater_resonance_id)
-        except Resonance.DoesNotExist as exc:
-            raise RequiredReferenceMissingError from exc
+    ritual_components: list[Any] = named.get("ritual_components", [])
 
     # 4. Build the accept_soul_tether call using its initiator/partner + sinner_role shape.
     #    We treat the sinner as the "initiator" (arbitrary — the function uses sinner_role
     #    to resolve which sheet is which, not the argument name).
     return accept_soul_tether(
-        initiator_sheet=role_to_sheet[SoulTetherRoleEnum.SINNER],
-        partner_sheet=role_to_sheet[SoulTetherRoleEnum.SINEATER],
+        initiator_sheet=sinner.character_sheet,
+        partner_sheet=sineater_sheet,
         sinner_role=SoulTetherRoleEnum.SINNER,
         resonance=resonance,
         ritual_components=ritual_components,

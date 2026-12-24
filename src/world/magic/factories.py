@@ -3848,14 +3848,6 @@ def wire_covenant_lifecycle_rituals() -> object:
                         "required": True,
                     },
                 ],
-                "participant_fields": [
-                    {
-                        "name": "role",
-                        "type": "hidden",
-                        "description": ("mentor or sidekick — set automatically by the ritual."),
-                        "required": True,
-                    },
-                ],
             },
         },
         name="Mentor's Vow",
@@ -4504,9 +4496,9 @@ class MentorsVowRitualFactory(factory.django.DjangoModelFactory):
     """Seed factory for the Mentor's Vow bilateral ritual (#1165).
 
     SERVICE-dispatched; invokes establish_mentor_bond_via_session. Exactly two
-    participants required (BILATERAL): the initiator (mentor) and one invitee
-    (sidekick). Uses django_get_or_create so repeated calls in tests and seed
-    scripts return the same row.
+    participants required (BILATERAL): the higher level of the two becomes the mentor.
+    Uses django_get_or_create so repeated calls in tests and seed scripts return the same
+    row.
     """
 
     class Meta:
@@ -4540,14 +4532,6 @@ class MentorsVowRitualFactory(factory.django.DjangoModelFactory):
                     "name": "partner",
                     "type": "character_search",
                     "multi": False,
-                    "required": True,
-                },
-            ],
-            "participant_fields": [
-                {
-                    "name": "role",
-                    "type": "hidden",
-                    "description": "mentor or sidekick — set automatically by the ritual.",
                     "required": True,
                 },
             ],

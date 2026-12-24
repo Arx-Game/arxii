@@ -21,7 +21,9 @@ from typing import TYPE_CHECKING, Any
 from django.db.models import TextChoices
 
 from world.covenants.constants import BattleBinding, CovenantType
-from world.magic.constants import ParticipationRule, ReferenceKind
+from world.magic.constants import GHOST_TUTOR_SERVICE_PATH, ParticipationRule, ReferenceKind
+from world.magic.services.soul_tether import SINNER_RESONANCE_KEY, bound_sinners
+from world.magic.types.soul_tether import SoulTetherRole
 
 if TYPE_CHECKING:
     from django.db.models import Model
@@ -38,6 +40,7 @@ _MENTORS_VOW = f"{_COVENANTS}.establish_mentor_bond_via_session"
 _INDUCT_INTO_ORGANIZATION = (
     "world.societies.membership_services.induct_organization_member_via_session"
 )
+_BIND_SOUL_TETHER = "world.magic.services.soul_tether.accept_soul_tether_via_session"
 SOUL_TETHER_RESCUE_SERVICE_PATH = "world.magic.services.soul_tether.perform_soul_tether_rescue"
 
 #: Rites a player begins with a button on the covenant's own page, which already knows the
@@ -60,6 +63,21 @@ _REQUIRED_WHEN_SHOWN = {_FOUND_COVENANT: frozenset({"battle_binding"})}
 #: capitals, which matches no stored value, so each option is read as the member it names.
 _KNOWN_VALUES: dict[str, dict[str, type[TextChoices]]] = {
     _FOUND_COVENANT: {"covenant_type": CovenantType, "battle_binding": BattleBinding}
+}
+
+#: What an invited participant is asked for beside the row's own ``participant_fields``. The one
+#: who begins a Soul Tether picks for their own half; a Sinner who was invited picks theirs here.
+_ASKED_OF_THE_INVITED: dict[str, list[dict[str, Any]]] = {
+    _BIND_SOUL_TETHER: [
+        {
+            "name": SINNER_RESONANCE_KEY,
+            "type": "resonance_picker",
+            "label": "Resonance",
+            "required": True,
+            "applies_to": "candidate_only",
+            "show_if": {"soul_tether_role": SoulTetherRole.SINNER.value},
+        }
+    ]
 }
 
 _HIDDEN = "hidden"
@@ -90,7 +108,9 @@ def _affinities(_sheet: CharacterSheet) -> list[tuple[Model, str]]:
 
 
 def _own_traditions(sheet: CharacterSheet) -> list[tuple[Model, str]]:
-    rows = sheet.character_traditions.filter(left_at__isnull=True).select_related("tradition")
+    rows = sheet.character_traditions.filter(
+        left_at__isnull=True, tradition__is_active=True
+    ).select_related("tradition")
     return [(row.tradition, row.tradition.name) for row in rows]
 
 
@@ -106,20 +126,14 @@ def _held_touchstones(sheet: CharacterSheet) -> list[tuple[Model, str]]:
 
 
 def _bound_sinners(sheet: CharacterSheet) -> list[tuple[Model, str]]:
-    from world.magic.constants import SoulTetherRole  # noqa: PLC0415
-    from world.relationships.models import CharacterRelationship  # noqa: PLC0415
-
-    bonds = CharacterRelationship.objects.filter(
-        target=sheet, is_soul_tether=True, soul_tether_role=SoulTetherRole.SINNER
-    ).select_related("source")
-    return [(bond.source, bond.source.primary_persona.name) for bond in bonds]
+    return [(sinner, sinner.primary_persona.name) for sinner in bound_sinners(sheet)]
 
 
 _CHOICES = {
     "world.magic.services.fall_redemption.perform_fall": RitualChoice(
         "target_affinity", "target_affinity", "Affinity", _affinities
     ),
-    "world.magic.services.ghost_tutor.summon_ghost_tutor": RitualChoice(
+    GHOST_TUTOR_SERVICE_PATH: RitualChoice(
         "tradition_id", "tradition", "Tradition", _own_traditions
     ),
     "world.magic.services.touchstones.attune_touchstone": RitualChoice(
@@ -236,11 +250,11 @@ def _authored(ritual: Ritual, key: str) -> list[dict[str, Any]]:
 
 def participant_fields(ritual: Ritual) -> list[dict[str, Any]]:
     """What each person who takes part chooses for themselves."""
-    return [
-        _drawable(field)
-        for field in _authored(ritual, "participant_fields")
-        if field["type"] != _HIDDEN
+    asked = [
+        *_authored(ritual, "participant_fields"),
+        *_ASKED_OF_THE_INVITED.get(ritual.service_function_path, ()),
     ]
+    return [_drawable(field) for field in asked if field["type"] != _HIDDEN]
 
 
 def ritual_form(ritual: Ritual, sheet: CharacterSheet | None) -> dict[str, Any] | None:

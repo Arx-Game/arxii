@@ -93,6 +93,29 @@ Field types covered in v1:
 
 Unknown field types render as a plain text input with a warning ("unsupported field type — frontend may need an update"). This keeps new schemas authorable in admin without frontend deploys, while flagging when a deploy is needed.
 
+### 6a. Beginning, answering and performing (#5765)
+
+The server sends a form ready to draw (`world/magic/services/ritual_form.py`), so the page
+holds no rule about a particular ritual. `docs/systems/magic.md`, "What a ritual asks for", says
+what the server fills in.
+
+- `RitualCard` opens `RitualPerformDialog` for a ritual that one person performs and
+  `RitualSessionDraftDialog` for every other `participation_rule`, one added later included. A
+  ritual with `begun_on_covenant_page` gets a link to the covenants instead.
+- `RitualSessionDraftDialog` asks for the session's `fields`, the invited people, and the
+  `participant_fields` that the player who begins answers for their own part, less the
+  `candidate_only` ones. Those answers are sent as `initiator_participant_kwargs` and
+  `initiator_references`. A caller that knows what the session is about passes
+  `sessionReferences`, and the field that would ask for it is not shown.
+- `RitualSessionResponseDialog` asks the invited player for the `participant_fields`. What the
+  session says already reaches the fields apart from that player's own answers, so a value in
+  `session_kwargs` never fills in or hides an answer. The covenant type comes with the
+  session's covenant reference, because an invited person may not read the covenant itself.
+- `answers.ts` reads the answers off a form for all three: `askedFields` (`show_if`),
+  `allAnswered`, `splitAnswers` (plain values and typed references) and `withoutOutdated`
+  (`depends_on`).
+- A `select` with nothing to choose from shows one line in place of the list.
+
 ### 7. Frontend surfaces (per-component reference)
 
 | Surface | Clone from | Notes |

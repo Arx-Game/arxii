@@ -674,8 +674,7 @@ ADR-0213 for the rationale.
   the service function wired to `MentorsVowRitualFactory` (in `world.magic.factories`).
   The ritual is a consensual BILATERAL_SERVICE ritual; the session's leader and
   co-performer are the two bond parties. Unpacks the session and calls
-  `establish_mentor_bond` with the higher level as the mentor, whoever began the vow, unless
-  `participant_kwargs["role"]` says otherwise (#5765).
+  `establish_mentor_bond` with the higher level as the mentor, whoever began the vow (#5765).
 
 ### The Sphinx of Black Quartz — vow-suitability oracle (#2640, ADR-0157)
 
@@ -770,6 +769,10 @@ adapter-dispatched token parsing (`src/commands/ritual_adapters.py`):
    reference the induction service reads to assign the role.
 3. Initiator: `ritual fire <id>` — calls `induct_member_via_session`, which creates the
    `CharacterCovenantRole` row.
+
+An induction takes in one person (#5765). Full (CORE) members may be invited too, to vouch: the
+fire passes over them, whatever role they answered with. `assert_initiator_can_induct` refuses a
+draft that invites a second face that no full member swore under (`OneInductionAtATimeError`).
 
 **Banner-call rise:**
 1. Initiator: `ritual draft "Call the Banners" invite=<char>[,<char>] covenant=<name>` —

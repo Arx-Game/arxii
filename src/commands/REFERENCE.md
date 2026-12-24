@@ -360,7 +360,7 @@ read it when working on a specific command. The traps that apply to every comman
     - organization induction: `organization=<name>` (the non-Covenant organization to induct into)
   - `ritual join <id> [<extra k=v ...>]` — accept your invitation; adapter-specific join
     kwargs:
-    - soul-tether: `role=sinner|sineater`
+    - soul-tether: `role=sinner|sineater`, and `resonance=<name>` for the Sinner's own half
     - covenant induction: `role=<covenant role name>` (inductee picks their role)
     - banner-call: no extra tokens (members simply accept)
     - Durance: `testament=<oration>` (inductee's oration) + `path=<name>` (optional

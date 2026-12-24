@@ -59,8 +59,9 @@ class CmdRitual(ArxCommand):
     `ritual sessions` lists the sessions you lead or are invited to. `ritual draft <name>
     invite=<person>,<person>` drafts one and takes the setup words its ritual asks for, such as
     `role=`, `resonance=`, `covenant=` or `organization=`. `ritual join <session>` accepts your
-    invitation and takes `role=`, `testament=` or `path=`, `ritual decline <session>` declines
-    it, and `ritual fire <session>` and `ritual cancel <session>` are for its leader.
+    invitation and takes `role=`, `resonance=`, `testament=` or `path=`, `ritual decline
+    <session>` declines it, and `ritual fire <session>` and `ritual cancel <session>` are for
+    its leader.
     """
 
     key = "ritual"
@@ -69,7 +70,7 @@ class CmdRitual(ArxCommand):
         Form("", ListRitualSessionsAction, sub_verb="sessions"),
         Form(_DRAFT_LINE, DraftRitualSessionAction, sub_verb="draft"),
         Form(
-            "<session> [role=<role>] [testament=<testament>] [path=<path>]",
+            "<session> [role=<role>] [resonance=<resonance>] [testament=<testament>] [path=<path>]",
             JoinRitualSessionAction,
             sub_verb="join",
         ),

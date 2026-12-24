@@ -36,6 +36,8 @@ from actions.definitions.ritual_inputs import (
 )
 from actions.definitions.row_inputs import RowByNumber
 from actions.definitions.soul_tether import RescueSinnerAction
+from actions.definitions.state_refusals import cannot_now
+from actions.errors import RefusalReason
 from actions.inputs.kinds import InputKind, Number, Record, Text, sent_as
 from actions.types import ActionResult, TargetType
 
@@ -43,10 +45,6 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from actions.types import ActionContext
-
-#: A ritual whose rule asks for others, performed by one person (#5765). The session draft
-#: refuses the mirror case, a ritual for one person sent as an invitation.
-NEEDS_OTHERS_MSG = "This ritual takes more than one person."
 
 
 @dataclass
@@ -236,15 +234,15 @@ class PerformRitualAction(Action):
             return self._perform_anima_ritual(actor.sheet_data, ritual)
         refusal = self._refused_alone(ritual, kwargs)
         if refusal is not None:
-            return ActionResult(success=False, message=refusal)
+            return refusal
         if ritual.service_function_path == SOUL_TETHER_RESCUE_SERVICE_PATH:
             # The rescue has its own action, which finds the scene and the bond's resonance.
             return RescueSinnerAction().execute(actor, context, sinner=kwargs["sinner"])
         return None
 
     @staticmethod
-    def _refused_alone(ritual: Any, kwargs: dict[str, Any]) -> str | None:
-        """Why one person cannot perform ``ritual`` with these kwargs, or None (#5765).
+    def _refused_alone(ritual: Any, kwargs: dict[str, Any]) -> ActionResult | None:
+        """The refusal of ``ritual`` performed by one person with these kwargs, or None (#5765).
 
         Its rule asks for others, or its service cannot do without a pick that was not made.
         """
@@ -253,10 +251,10 @@ class PerformRitualAction(Action):
         from world.magic.services.ritual_form import ritual_choice  # noqa: PLC0415
 
         if ritual.participation_rule != ParticipationRule.SINGLE_ACTOR:
-            return NEEDS_OTHERS_MSG
+            return cannot_now(RefusalReason.NEEDS_OTHERS)
         choice = ritual_choice(ritual)
         if choice is not None and kwargs.get(choice.kwarg) is None:
-            return RequiredReferenceMissingError.user_message
+            return ActionResult(success=False, message=RequiredReferenceMissingError.user_message)
         return None
 
     def _precheck(self, ritual: Any, performer_sheet: Any, kwargs: dict[str, Any]) -> None:
