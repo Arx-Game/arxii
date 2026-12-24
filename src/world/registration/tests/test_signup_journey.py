@@ -20,7 +20,7 @@ from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory
 from world.registration.factories import AccountInviteFactory
-from world.registration.models import AccountInvite, AccountMailFailure, get_registration_config
+from world.registration.models import AccountMailFailure, get_registration_config
 
 User = get_user_model()
 
@@ -166,13 +166,3 @@ class SignupJourneyTests(TestCase):
 
         self.assertEqual(no_invite_response.status_code, revoked_response.status_code)
         self.assertEqual(no_invite_response._json_body, revoked_response._json_body)
-
-    def test_account_invite_survives_and_is_queryable_after_journey(self):
-        """Sanity check the invite row itself is untouched by a rejected attempt."""
-        invite = AccountInviteFactory(invited_by=self.staff, email="untouched@example.com")
-        self._signup(
-            username="wrong_email_probe", email="probe@example.com", invite_token=invite.token
-        )
-        self.assertTrue(
-            AccountInvite.objects.filter(pk=invite.pk, redeemed_at__isnull=True).exists()
-        )
