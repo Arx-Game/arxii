@@ -275,11 +275,23 @@ from world.scenes.models import SceneMessageReaction
 ```python
 from world.scenes.services import broadcast_scene_message
 
-# Broadcast scene events to all accounts in the scene's location
+# Tells the characters in the scene's room, each on the pages that play them, an NPC that
+# somebody is playing included. The player's other characters are not told (#5774). A GM or
+# staff member who takes part in the scene or plays somebody in the room is also told on a
+# page that plays nobody, or a GM or staff character whose own room has no scene.
 # Caches active_scene on the room object for performance
 broadcast_scene_message(scene, "start")   # Sets location.active_scene = scene
 broadcast_scene_message(scene, "update")  # Sends update payload
 broadcast_scene_message(scene, "end")     # Sets location.active_scene = None
+```
+
+```python
+from world.scenes.place_services import leave_places_elsewhere
+
+# Give up a character's seats, under any of their faces, in rooms they are not in (#5774).
+# Called by Character.settle_into_room, the one step every change of room shares, so a caller
+# never clears a seat itself. The seats are kept on the sheet (cached_place_seats).
+leave_places_elsewhere(character)
 ```
 
 ```python
@@ -1493,7 +1505,9 @@ from world.scenes.scene_admin_services import finish_scene_full
 #        on_scene_finished() → deferred fatigue resets →
 #        teardown conjured obstacles/ramparts → revalidate Durance engagements →
 #        clear speaker queue → expire_scene_scoped_conditions(participants) (#2514) →
-#        broadcast_scene_message(scene, SceneAction.END).
+#        broadcast_scene_message(scene, SceneAction.END), when the transaction commits.
+# The one path a room's scene ends by (#5774): the End Scene button, `scene finish`, a
+# completed event and the last person leaving. A fight or duel does not end its scene.
 # by_account is accepted for call-site symmetry but is not forwarded downstream.
 finish_scene_full(scene, by_account=None) -> None
 ```
@@ -1703,12 +1717,13 @@ one call site (post-#3074).
 **Capture** — `capture_prescene_interactions(scene, room)`:
 
 - Candidates: `Interaction.objects.filter(scene__isnull=True, timestamp__gte=scene.date_started
-  - PRECAPTURE_WINDOW, timestamp__lt=scene.date_started)`. `PRECAPTURE_WINDOW` (24h) is an
+  - PRECAPTURE_WINDOW, timestamp__lt=scene.date_started)`, written in the scene's own room
+  (`_lines_before`, shared with the accept-time query). `PRECAPTURE_WINDOW` (24h) is an
   implementation constant, not a tuning knob — it only keeps the candidate list sane; truncation
   is the real cutoff mechanism.
-- **No `room` field exists on `Interaction`** (organic grid RP carries no place either), so "prior
-  interactions in this room" is approximated as "prior interactions by someone CURRENTLY present
-  in this room" — a deliberate approximation, not a precision guarantee. "Present" is resolved by
+- **The room** (#5774) is `Interaction.room`, or the room of `Interaction.place` for a line spoken
+  at a place. A line that holds neither was written before the column existed, and joins no scene.
+  A line from another room is never gathered, and its writer is not asked. "Present" is resolved by
   the candidate's pinned `writer_account` (#1219 party identity) matching an account controlling a
   present, sheeted character (the same room walk `add_present_as_co_owners` does).
 - A present author's candidates attach immediately (`interaction.scene = scene`). Everyone else
@@ -2035,10 +2050,11 @@ whose scene has a room (`scene.location` set) that doesn't match the actor
 character's current location — a wrong-room pose is now a validation error instead
 of silently recording under the wrong scene. A scene with no location (`location`
 is `None`) skips the check. `PlaceSerializer.viewer_is_present`
-(`place_views.py`) is a `SerializerMethodField` reporting whether one of the
-requesting account's owned personas has a `PlacePresence` row at that place;
-reading the account's `cached_persona_ids` (one query per account per process, #3597)
-so a places-list response never re-queries per row. Scene poses submitted from
+(`place_views.py`) is a `SerializerMethodField` reporting whether the character the
+tab plays (`ActingPersonaMixin`, #5774) has a `PlacePresence` row at that place under the
+face worn now. `join` and `leave` act for that same character, and `PlaceBar` shows the
+server's refusal. `submit-pose` answers "That scene has ended." for a scene that is over;
+a pose that landed before the end and is sent again is still the replay it is. Scene poses submitted from
 `/game` take the REST `submit-pose` path, keyed by `scene_id` — a pose belongs to
 a scene, not a room, so this is unrelated to room id.
 

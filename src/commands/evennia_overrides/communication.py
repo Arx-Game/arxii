@@ -367,12 +367,12 @@ class CmdTabletalk(ArxCommand):
         return ref, {**kwargs, "place": place}
 
     def _get_current_place(self) -> Place | None:
-        """Get the place the character is currently at."""
+        """Get the place the character is currently at, under the face they wear (#5774)."""
         from world.scenes.place_models import PlacePresence  # noqa: PLC0415
+        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
         try:
-            sheet = self.caller.sheet_data
-            persona = sheet.primary_persona
+            persona = active_persona_for_sheet(self.caller.sheet_data)
         except (AttributeError, ObjectDoesNotExist):
             return None
         presence = PlacePresence.objects.filter(persona=persona).first()

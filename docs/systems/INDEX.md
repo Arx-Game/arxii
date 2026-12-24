@@ -1160,9 +1160,10 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     made all 54 authored Defense techniques classify as hostile.
     `validate_cast_target(*, technique, initiator_persona, target_personas)` — raises
     `InvalidCastTarget` on cardinality or relationship violations.
-    `resolve_targets(*, technique, initiator_persona, scene, supplied_personas) -> list[Persona]` —
+    `resolve_targets(*, technique, initiator_persona, supplied_personas) -> list[Persona]` —
     expands `Technique.target_type` to concrete personas (SELF→caster; SINGLE→one;
-    AREA→all eligible in scene; FILTERED_GROUP→supplied ∩ eligible).
+    AREA→everybody else the caster can see in the room; FILTERED_GROUP→the picked people she
+    can see there). Who she can see is `PersonSeen`, as in the picker (#5774).
     `apply_technique_conditions(*, technique, success_level, effective_power, targets_by_kind,
     source_character) -> list[AppliedConditionResult]` (`world/magic/services/condition_application.py`)
     — shared by both combat and standalone cast paths; extracted from combat's `_apply_conditions`.
@@ -5115,7 +5116,7 @@ without one stands at the threshold (marked in the Here panel, not addressable r
     - `actor_owns_scene(actor, scene) -> bool` — the same gate without the scene's GM.
     - `resolve_actor_account(actor) -> AccountDB | None` — controlling account for a PC actor; None for GM/Staff/NPC.
     - `add_present_as_co_owners(scene, room)` — mark every present character with a controlling account as a co-owner at scene creation (anti-grab: latecomers are non-owners).
-    - `finish_scene_full(scene, by_account=None)` — full scene-finish orchestration: `finish_scene()` → `on_scene_finished()` → `broadcast_scene_message(END)`. Idempotent. (The deferred fatigue reset went with the dawn wipe, #5381.)
+    - `finish_scene_full(scene, by_account=None)` — full scene-finish orchestration: `finish_scene()` → `on_scene_finished()` → `broadcast_scene_message(END)` on commit. Idempotent. The one path a room's scene ends by, a completed event included (#5774). (The deferred fatigue reset went with the dawn wipe, #5381.)
     - `set_scene_round_mode(scene_round, *, mode, advance_quorum_pct, max_actions_per_round, per_target_repeat_lock) -> SceneRound` (`round_services.py`) — apply mode/knob changes in-place; raises `RoundModeError` on STRICT-exit with pending declarations (#1466 removed the DANGER-immutable block — danger rounds are ordinary STRICT rounds). #1480: after applying, re-checks completion on a DECLARING STRICT round so a quorum change takes effect immediately.
     - `ensure_round_for_acute_condition(character_sheet) -> SceneRound | None` (`round_services.py`) — ensure an active scene round for the room (enrolling everyone present); creates a STRICT `SceneRound(start_reason=DANGER)` when none active, else the peril rides the existing round (#1466; renamed from `auto_start_or_extend_danger_round`).
 - **Read-visibility surface (canonical):**
@@ -5210,7 +5211,8 @@ without one stands at the threshold (marked in the Here panel, not addressable r
 - **Places (#1866):** `Place`/`PlacePresence` (`place_models.py`) — a named sub-location
   within a room. `JoinPlaceAction`/`LeavePlaceAction` (`actions/definitions/places.py`)
   are the seam both `PlaceViewSet` (`place_views.py`) and telnet `CmdPlaces` (`places`,
-  `commands/places.py`) dispatch through.
+  `commands/places.py`) dispatch through. The web acts for the character the tab plays, and
+  leaving the room by any way gives up the seat (`Character.settle_into_room`, #5774).
 - **Block/Mute/Friendship (#1278, #1727, #2170, #2996):** the OOC safety + connection
   primitives, all keyed on `PlayerData`/`RosterTenure` (never derived from IC relationships).
   Rivalry is the exception and left this set in #3957: antagonism consent is now an IC

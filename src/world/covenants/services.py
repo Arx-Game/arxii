@@ -1591,6 +1591,31 @@ def revalidate_engagements(
         _emit_vow_dim_notice(membership)
 
 
+def settle_vows_after_move(
+    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the mover; some characters have no sheet
+    origin: ObjectDB | None,  # noqa: OBJECTDB_PARAM - the room whose contents are read
+) -> None:
+    """Light and dim the vows a move from ``origin`` changed (#2051, #5774).
+
+    The mover's own vows are asked about in the room they stand in now. Then the people
+    still in ``origin`` are, because the mover may have been the company their vow needs.
+    The memberships are read from the cached handlers, so a move among people with no
+    covenant reads nothing.
+    """
+    sheet = character.character_sheet
+    if sheet is not None and character.location is not None:
+        evaluate_scene_engagement(character_sheet=sheet, room=character.location)
+        revalidate_engagements(character_sheet=sheet, room=character.location)
+    if origin is None:
+        return
+    for remaining in origin.contents:
+        remaining_sheet = remaining.character_sheet
+        if remaining_sheet is None:
+            continue
+        if any(m.engaged for m in remaining_sheet.character.covenant_roles.active_memberships):
+            revalidate_engagements(character_sheet=remaining_sheet, room=origin)
+
+
 def _emit_vow_dim_notice(membership: CharacterCovenantRole) -> None:
     """Emit a notice to a character that their vow has dimmed (#2051).
 
@@ -1809,7 +1834,6 @@ def _fold_arrival_into_covenant_rite(
     )
 
 
-@transaction.atomic
 def fold_arrival_into_active_rites(
     *,
     character_sheet: CharacterSheet,
@@ -1822,21 +1846,20 @@ def fold_arrival_into_active_rites(
     Atomic. Safe to call even if the character is not a member of any covenant
     or there is no active rite — both paths are no-ops.
     """
-    # Find all covenants this character is currently engaged with.
-    engaged_covenants = list(
-        CharacterCovenantRole.objects.filter(
-            character_sheet=character_sheet,
-            engaged=True,
-            left_at__isnull=True,
-        )
-        .values_list("covenant_id", flat=True)
-        .distinct()
-    )
+    # The covenants this character is engaged with now, from the cached handler: this runs on
+    # every step (#5774).
+    engaged_covenants = {
+        membership.covenant_id
+        for membership in character_sheet.character.covenant_roles.active_memberships
+        if membership.engaged
+    }
     if not engaged_covenants:
         return
-
-    for covenant_id in engaged_covenants:
-        _fold_arrival_into_covenant_rite(covenant_id, character_sheet=character_sheet, room=room)
+    with transaction.atomic():
+        for covenant_id in sorted(engaged_covenants):
+            _fold_arrival_into_covenant_rite(
+                covenant_id, character_sheet=character_sheet, room=room
+            )
 
 
 def _co_present_member_count(

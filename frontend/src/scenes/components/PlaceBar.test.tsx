@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
@@ -79,5 +79,26 @@ describe('PlaceBar target menu', () => {
 
     await user.click(await screen.findByRole('button', { name: 'The hearth' }));
     expect(leavePlace).toHaveBeenCalledWith('scene-22', 73);
+  });
+
+  // Regression for #5774: a refused join said nothing.
+  it("shows the server's own refusal until the next click", async () => {
+    const user = userEvent.setup();
+    vi.mocked(joinPlace).mockRejectedValueOnce(new Error("'The hearth' not found."));
+    renderWithProviders(
+      <PlaceBar
+        sceneId="scene-22"
+        character="Mira"
+        currentPlaceId={null}
+        actorId={42}
+        accountId={6}
+      />
+    );
+
+    await user.click(await screen.findByRole('button', { name: 'The hearth' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent("'The hearth' not found.");
+
+    await user.click(screen.getByRole('button', { name: 'The hearth' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
   });
 });

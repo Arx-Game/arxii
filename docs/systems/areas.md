@@ -577,7 +577,9 @@ cancellation/re-dispatch safe: every scheduled hop callback checks its token
 against the caller's *current* active token before acting, so a stale callback
 from a superseded or stopped walk silently no-ops instead of moving the player
 unexpectedly. `StopTravelAction` cancels the pending `.ndb.active_travel_task`
-and clears the token.
+and clears the token. A hop also needs the walker in the room its exit leaves
+from (#5774): turning off, logging out and being moved each end the walk, and a
+walker who is still in a room reads "Your route stops here."
 
 ### Telnet (`src/commands/travel.py`, #2163)
 

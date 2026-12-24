@@ -630,7 +630,7 @@ class StartSceneTellsTheRoomTests(TestCase):
 
         # The announcement goes out when the scene is committed (#5753).
         with (
-            patch.object(onlooker.account, "msg") as told,
+            patch.object(onlooker, "msg") as told,
             self.captureOnCommitCallbacks(execute=True),
         ):
             assert StartSceneAction().run(actor=starter).success

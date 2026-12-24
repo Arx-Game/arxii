@@ -356,12 +356,12 @@ export async function fetchPlaces(sceneId: string): Promise<{ results: Place[] }
 
 export async function joinPlace(_sceneId: string, placeId: number): Promise<void> {
   const res = await apiFetch(`/api/places/${placeId}/join/`, { method: 'POST' });
-  if (!res.ok) throw new Error('Failed to join place');
+  if (!res.ok) await readErrorDetail(res, 'Failed to join place');
 }
 
 export async function leavePlace(_sceneId: string, placeId: number): Promise<void> {
   const res = await apiFetch(`/api/places/${placeId}/leave/`, { method: 'POST' });
-  if (!res.ok) throw new Error('Failed to leave place');
+  if (!res.ok) await readErrorDetail(res, 'Failed to leave place');
 }
 
 // ---------------------------------------------------------------------------

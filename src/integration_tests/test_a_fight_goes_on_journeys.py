@@ -21,7 +21,7 @@ from __future__ import annotations
 from contextlib import AbstractContextManager
 from datetime import timedelta
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import override_settings, tag
 from django.utils import timezone
@@ -30,7 +30,7 @@ from evennia.utils.idmapper.models import flush_cache
 
 from actions.factories import ActionTemplateFactory
 from evennia_extensions.factories import ObjectDBFactory
-from integration_tests.harness import JourneyCase
+from integration_tests.harness import JourneyCase, Mailbox
 from world.battles.factories import BattleFactory, BattlePlaceFactory
 from world.battles.services import open_place_encounter
 from world.checks.factories import CheckTypeFactory
@@ -106,12 +106,9 @@ from world.vitals.models import CharacterVitals
 FULL_HEALTH = 100
 
 
-def scene_frames(page: MagicMock) -> list[dict[str, Any]]:
-    """The ``scene`` messages the account's page was sent (``Account.msg`` writes to the
-    session's ``data_out``)."""
-    return [
-        call.kwargs["scene"][1] for call in page.data_out.call_args_list if "scene" in call.kwargs
-    ]
+def scene_frames(page: Mailbox) -> list[dict[str, Any]]:
+    """The ``scene`` messages sent to the pages that play one character (#5774)."""
+    return [kwargs["scene"][1] for _args, kwargs in page.calls if "scene" in kwargs]
 
 
 class _TheYard(JourneyCase):
@@ -398,7 +395,7 @@ class ADuelBetweenPlayersGoesOn(_TheYard):
     @tag("regression")
     def test_the_new_scene_is_announced_to_both_pages(self) -> None:
         """Regression for #5753. The room's pages were never told a scene had begun."""
-        pages = [self.connect_session(self.account_of(who)) for who in (self.wynn, self.tobias)]
+        pages = [self.mailbox(who) for who in (self.wynn, self.tobias)]
 
         self.accept_a_duel()
 
@@ -860,7 +857,7 @@ class ANewSceneIsAnnounced(_TheYard):
     @tag("regression")
     def test_an_event_that_starts_announces_its_scene(self) -> None:
         """Regression for #5753."""
-        page = self.connect_session(self.account_of(self.wynn))
+        page = self.mailbox(self.wynn)
         event = EventFactory(name="The Harvest Ball", location=self.yard.room_profile)
 
         with self.commits():
@@ -869,7 +866,7 @@ class ANewSceneIsAnnounced(_TheYard):
         self.assertEqual(self.announced(page), [(SceneAction.START, "The Harvest Ball", False)])
 
     def test_scene_start_announces_it_once_and_names_the_owners(self) -> None:
-        page = self.connect_session(self.account_of(self.tobias))
+        page = self.mailbox(self.tobias)
 
         with self.commits():
             self.telnet(self.wynn, "scene start The Lesson")

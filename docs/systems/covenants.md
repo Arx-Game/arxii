@@ -879,10 +879,12 @@ re-validate by their own arm (master's business stays lit); BATTLE re-checks
 dormancy only.
 
 Wired into two departure seams:
-- **`move_object`** (`flows/service_functions/movement.py`): captures the origin
-  room before the move, then revalidates the mover at the destination AND each
-  remaining origin-room occupant with an engaged covenant role (hot-path
-  short-circuit: skips occupants with no engaged role — no DB query).
+- **`settle_vows_after_move(character, origin)`**, called by
+  `Character.settle_into_room` on every change of room, an exit included (#5774):
+  asks `evaluate_scene_engagement` and `revalidate_engagements` for the mover where
+  they stand now, then revalidates each occupant left in the origin room with an
+  engaged covenant role. Memberships are read from the cached handlers, so a step
+  among people with no engaged role runs no query.
 - **`finish_scene_full`** (`scenes/scene_admin_services.py`): invalidates the
   room's active-scene cache (the scene is no longer active) and revalidates
   remaining occupants — Durance vows dim when the scene they were tied to ends.

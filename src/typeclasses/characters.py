@@ -51,8 +51,8 @@ def _session_is_bound(character: "Character", session) -> bool:
     return session.puppet is character and session in character.sessions.all()
 
 
-def _room_state_payload(character: "Character", room, build_payload) -> dict:
-    """Resolve viewer-relative state and build its payload."""
+def _room_state_payload(character: "Character", room, build_payload, leaving=None) -> dict:
+    """Resolve viewer-relative state and build its payload, without whoever is ``leaving``."""
     from world.dreams.services import dreamspace_for
     from world.vitals.services import perceives_dreamside
 
@@ -65,7 +65,7 @@ def _room_state_payload(character: "Character", room, build_payload) -> dict:
         if room is None:
             raise LookupError(_DREAMSPACE_UNAVAILABLE)
     try:
-        return build_payload(character.scene_state, room.scene_state)
+        return build_payload(character.scene_state, room.scene_state, leaving=leaving)
     except (AttributeError, TypeError, ValueError, ObjectDoesNotExist) as exc:
         raise LookupError(_STATE_UNAVAILABLE) from exc
 
@@ -921,8 +921,12 @@ class Character(ObjectParent, DefaultCharacter):
         session=None,
         room_state=None,
         resync_request_id=None,
+        leaving=None,
     ) -> RoomStateSendResult:
-        """Send current room state and return the queued snapshot metadata."""
+        """Send current room state and return the queued snapshot metadata.
+
+        ``leaving`` is an object on its way out of the room, which the list leaves out (#5774).
+        """
         if session is not None and not _session_is_bound(self, session):
             return RoomStateSendResult(sent=False, code="session_rebound")
         if not self.has_account:
@@ -931,7 +935,7 @@ class Character(ObjectParent, DefaultCharacter):
             return RoomStateSendResult(sent=False, code="no_location")
         room = room_state.obj if room_state is not None else self.location
         try:
-            payload = _room_state_payload(self, room, build_room_state_payload)
+            payload = _room_state_payload(self, room, build_room_state_payload, leaving)
         except LookupError as exc:
             return RoomStateSendResult(sent=False, code=str(exc))
         if not payload.get("room"):
@@ -1017,10 +1021,7 @@ class Character(ObjectParent, DefaultCharacter):
         # pressure (event-driven; never offline, never in private rooms).
         self._maybe_justice_room_arrival()
 
-        # Reconcile the presence-tied resonance tier condition for the arrival location.
-        # Some Character-typeclass objects have no sheet (the guard below).
-        with contextlib.suppress(RosterEntry.DoesNotExist, ObjectDoesNotExist):
-            refresh_resonance_alignment(character_sheet=self.sheet_data)
+        self.settle_into_room(source_location)
 
         # #5018: what she conjured of her gift's substance lasts while she stays.
         self._clear_conjured_substance(keep_room=self.location)
@@ -1139,6 +1140,30 @@ class Character(ObjectParent, DefaultCharacter):
                 actor=self,
             )
 
+    def settle_into_room(self, source_location) -> None:
+        """Bring what depends on the room she stands in up to date, after any change of room.
+
+        The one step every arrival shares (#5774): ``at_post_move`` calls it for each
+        ``move_to``, and so does code that writes ``location`` directly, which runs no move
+        hook (waking elsewhere, going deeper into a dream). It lays the room's resonance
+        conditions, gives up a seat in another room, and lights or dims the vows of the mover
+        and of the people left behind in ``source_location``. A failure is reported and never
+        undoes the move.
+        """
+        from world.covenants.services import settle_vows_after_move
+        from world.player_submissions.services import run_safely
+        from world.scenes.place_services import leave_places_elsewhere
+
+        # Some Character-typeclass objects have no sheet.
+        with contextlib.suppress(RosterEntry.DoesNotExist, ObjectDoesNotExist):
+            refresh_resonance_alignment(character_sheet=self.sheet_data)
+        run_safely("leave_places_on_move", lambda: leave_places_elsewhere(self), actor=self)
+        run_safely(
+            "covenant_vows_on_move",
+            lambda: settle_vows_after_move(self, source_location),
+            actor=self,
+        )
+
     def _maybe_justice_room_arrival(self):
         """Max-tier guard pressure on public-room arrival (#2378)."""
         from world.justice.constants import GuardTrigger
@@ -1239,13 +1264,9 @@ class Character(ObjectParent, DefaultCharacter):
             # line, and where the character came from (``announce_move_to``). Evennia's
             # own ``quiet`` would skip both announce hooks, so it is never passed on.
             kwargs[QUIET_MOVE_KWARG] = True
-        from world.conditions.services import is_concealed
-
-        source = self.location
-        left_hidden = source is not None and is_concealed(self)
         self.ndb.suppress_move_pre_depart = True
         try:
-            moved = super().move_to(
+            return super().move_to(
                 destination,
                 quiet=False,
                 emit_to_obj=emit_to_obj,
@@ -1257,11 +1278,6 @@ class Character(ObjectParent, DefaultCharacter):
             )
         finally:
             self.ndb.suppress_move_pre_depart = False
-        if moved and left_hidden and self.location != source:
-            # The room's leave push runs before Evennia changes the location, so it still
-            # counted her; push again so the presence marker clears there (#5534).
-            self._refresh_room_for_others(source)
-        return moved
 
     def _dispatch_move_pre_depart(self, destination, move_type="move", **kwargs):
         """Emit MOVE_PRE_DEPART; return the (possibly redirected) destination.

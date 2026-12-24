@@ -69,7 +69,12 @@ export function PlaceBar({
 
   if (isLoading || places.length === 0) return null;
 
+  // The server's own words for the last click, until the next one (#5774).
+  const refusal = join.error ?? leave.error;
+
   function handlePlaceClick(place: Place) {
+    join.reset();
+    leave.reset();
     if (selectedPlaceId === place.id) {
       leave.mutate(place.id);
     } else {
@@ -78,7 +83,7 @@ export function PlaceBar({
   }
 
   return (
-    <div className="flex items-center gap-2 border-b px-2 py-1.5">
+    <div className="flex flex-wrap items-center gap-2 border-b px-2 py-1.5">
       <MapPin className="h-4 w-4 shrink-0 text-muted-foreground" />
       <span className="text-xs font-medium text-muted-foreground">Places:</span>
       <div className="flex gap-1">
@@ -105,6 +110,11 @@ export function PlaceBar({
           );
         })}
       </div>
+      {refusal && (
+        <span role="alert" className="text-xs text-destructive">
+          {refusal.message}
+        </span>
+      )}
     </div>
   );
 }

@@ -18,6 +18,9 @@ def move_object(
 ) -> None:
     """Move an object to ``destination``.
 
+    A character's seat and vows are settled by ``Character.at_post_move``, which every
+    move passes (#5774).
+
     Args:
         obj: State of the object to move.
         destination: State of the destination.
@@ -31,53 +34,11 @@ def move_object(
         msg = "Move not permitted."
         raise CommandError(msg)
 
-    # Clean up place presences before moving
-    from world.scenes.place_services import (  # noqa: PLC0415
-        clear_place_presence_for_character,
-    )
-
-    clear_place_presence_for_character(obj.obj)
-
-    # #2051: capture origin before the move — move_to relocates obj.obj.location,
-    # so the origin room is lost after the move. Needed to revalidate the
-    # remaining origin-room occupants whose covenant vows may have dimmed
-    # because the mover (a covenant-mate) just left.
-    origin = obj.obj.location
-
     success = obj.obj.move_to(destination.obj, quiet=quiet, **kwargs)
 
     if not success:
         msg = "Could not move object."
         raise CommandError(msg)
-
-    # Auto-engage Durance covenant if co-present with members (Slice B §4.10)
-    sheet = obj.obj.character_sheet
-    if sheet is not None and obj.obj.location is not None:
-        from world.covenants.services import (  # noqa: PLC0415
-            evaluate_scene_engagement,
-            revalidate_engagements,
-        )
-
-        evaluate_scene_engagement(character_sheet=sheet, room=obj.obj.location)
-        # #2051: revalidate the mover's own vows at the new location —
-        # co-presence may have changed for them too (e.g. left their covenant).
-        revalidate_engagements(character_sheet=sheet, room=obj.obj.location)
-
-    # #2051: revalidate remaining origin-room occupants whose vows may have
-    # dimmed because the mover (a covenant-mate) just left. Hot path:
-    # short-circuit via cached handlers — only touch occupants with an engaged
-    # covenant role (the common case of no covenant membership touches no DB).
-    if origin is not None:
-        from world.covenants.services import revalidate_engagements  # noqa: PLC0415
-
-        for remaining in origin.contents:
-            remaining_sheet = remaining.character_sheet
-            if remaining_sheet is None:
-                continue
-            roles = remaining_sheet.character.covenant_roles
-            if not any(m.engaged for m in roles.active_memberships):
-                continue
-            revalidate_engagements(character_sheet=remaining_sheet, room=origin)
 
 
 def check_exit_traversal(

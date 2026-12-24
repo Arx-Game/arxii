@@ -741,6 +741,7 @@ class PlaceViewSetTestCase(APITestCase):
 
     def setUp(self) -> None:
         self.client.force_authenticate(user=self.account)
+        self.client.credentials(HTTP_X_CHARACTER_ID=str(self.character.pk))
 
     def test_list_places(self) -> None:
         PlaceFactory(room=RoomProfileFactory(objectdb=self.room), name="Bar")

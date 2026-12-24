@@ -196,22 +196,21 @@ def join_place(
     return presence
 
 
-def clear_place_presence_for_character(character: ObjectDB) -> int:
-    """Remove all PlacePresence records for a character.
+def leave_places_elsewhere(character: ObjectDB) -> None:
+    """Take a character off every place that is not in the room they stand in now (#5774).
 
-    Called when a character leaves a room or moves to a different room.
-    Returns the number of records deleted.
+    ``Character.at_post_move`` calls it, so every way of moving from one room to another
+    passes here: an exit, an automatic walk, a portal, a voyage, being moved. The seats are
+    those of every face the character has. They are kept on the sheet once read, so a step
+    by somebody who sits nowhere costs no query.
     """
-    from world.scenes.models import Persona as PersonaModel  # noqa: PLC0415
-
-    persona_ids = PersonaModel.objects.filter(
-        character_sheet__character=character,
-    ).values_list("pk", flat=True)
-
-    count, _ = PlacePresence.objects.filter(
-        persona_id__in=persona_ids,
-    ).delete()
-    return count
+    sheet = character.character_sheet
+    if sheet is None:
+        return
+    here = character.db_location_id
+    left = [seat.pk for seat in sheet.cached_place_seats if seat.place.room_id != here]
+    if left:
+        PlacePresence.objects.filter(pk__in=left).delete()
 
 
 def leave_place(

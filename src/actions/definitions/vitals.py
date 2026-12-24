@@ -186,9 +186,6 @@ class WakeAction(Action):
             # Check for escape lever — the dreamwalk presence row, if any, whose
             # host's current location is the escape destination (#3003).
             from world.dreams.services import end_dreamwalk  # noqa: PLC0415
-            from world.magic.services.resonance_environment import (  # noqa: PLC0415
-                refresh_resonance_alignment,
-            )
 
             destination = end_dreamwalk(sheet)
 
@@ -196,11 +193,11 @@ class WakeAction(Action):
 
             # Escape lever: move to the dreamwalk destination if one was stored
             if destination is not None:
+                left = actor.location
                 actor.location = destination
                 actor.save(update_fields=["db_location"])
-                # A direct write runs no ``at_post_move``, so reconcile the place's
-                # resonance condition here (the old room's stays otherwise) (#3771).
-                refresh_resonance_alignment(character_sheet=sheet)
+                # A direct write runs no ``at_post_move`` (#3771, #5774).
+                actor.settle_into_room(left)
                 return ActionResult(
                     success=True,
                     message=(
