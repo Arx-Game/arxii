@@ -34,13 +34,17 @@ from world.codex.factories import (
 )
 from world.codex.models import CodexEntry
 from world.magic.factories import (
+    CharacterGiftFactory,
+    CharacterResonanceFactory,
     GiftFactory,
     PathGiftGrantFactory,
+    ResonanceFactory,
     TechniqueFactory,
     TraditionFactory,
 )
 from world.magic.seeds_cast import get_standalone_cast_template
 from world.roster.factories import RosterTenureFactory
+from world.roster.models import RosterEntry
 from world.species.factories import SpeciesFactory
 from world.tarot.models import NamingRitualConfig
 
@@ -63,6 +67,7 @@ class CreationCodexLinkTests(TestCase):
             "gift": CodexEntryFactory(name="Speech of Rivers"),
             "technique": CodexEntryFactory(name="The First Current"),
             "ritual": CodexEntryFactory(name="The Mirrormasks"),
+            "resonance": CodexEntryFactory(name="How the Current Pulls"),
         }
         beginning = BeginningsFactory(name="Ford-born")
         BeginningsCodexGrantFactory(beginnings=beginning, entry=lore["beginning"])
@@ -77,6 +82,8 @@ class CreationCodexLinkTests(TestCase):
             name="Drowned", is_layered=True, codex_entry=lore["layered species"]
         )
         gift = GiftFactory(name="River Tongue", codex_entry=lore["gift"])
+        resonance = ResonanceFactory(name="Undertow", codex_entry=lore["resonance"])
+        gift.resonances.add(resonance)
         technique = TechniqueFactory(
             gift=gift,
             codex_entry=lore["technique"],
@@ -86,6 +93,9 @@ class CreationCodexLinkTests(TestCase):
         NamingRitualConfig.objects.create(flavor_text="A draw.", codex_entry=lore["ritual"])
         # Maren's character knows what the Wardens keep. Imre plays no character.
         maren = RosterTenureFactory()
+        marens_sheet = maren.roster_entry.character_sheet
+        CharacterResonanceFactory(character_sheet=marens_sheet, resonance=resonance)
+        CharacterGiftFactory(character=marens_sheet, gift=gift)
         CharacterCodexKnowledgeFactory(
             roster_entry=maren.roster_entry,
             entry=lore["tradition"],
@@ -115,6 +125,9 @@ class CreationCodexLinkTests(TestCase):
         cls.path_id = path.pk
         cls.species_id = species.pk
         cls.gift_id = gift.pk
+        cls.resonance_id = resonance.pk
+        cls.marens_sheet_id = marens_sheet.pk
+        cls.marens_entry_id = maren.roster_entry.pk
         cls.technique_id = technique.pk
         flush_cache()
 
@@ -151,6 +164,10 @@ class CreationCodexLinkTests(TestCase):
             "species": self._row(client, f"{CREATION}/species/", self.species_id),
             "gift": self._row(client, gifts, self.gift_id),
             "technique": self._row(client, techniques, self.technique_id),
+            "resonance": self._row(client, "/api/magic/resonances/", self.resonance_id),
+            "resonance of a gift": client.get(f"/api/magic/gifts/{self.gift_id}/").json()[
+                "resonances"
+            ][0],
             "ritual": client.get(f"{CREATION}/naming-ritual-config/").json(),
             "draft species": draft["selected_species"],
             "draft base species": draft["selected_base_species"],
@@ -200,6 +217,30 @@ class CreationCodexLinkTests(TestCase):
 
         self.assertEqual(self._tradition_ids("imre"), [])
 
+    def test_the_resonances_a_character_has_link_only_what_opens(self) -> None:
+        """Regression for #5689. The same row stands under a character's resonances and gifts,
+        whose ``?character=`` names a sheet and not the codex's reader."""
+
+        def sent() -> list[int | None]:
+            client = self._client("maren")
+            sheet = self.marens_sheet_id
+            held = client.get(f"/api/magic/character-resonances/?character_sheet={sheet}").json()
+            gifts = client.get(f"/api/magic/character-gifts/?character={sheet}").json()
+            details = [held[0]["resonance_detail"], gifts[0]["gift_detail"]["resonances"][0]]
+            return [detail["codex_entry_id"] for detail in details]
+
+        self.addCleanup(flush_cache)
+        self.assertEqual(sent(), [None, None])
+
+        entry_id = self.lore_ids["resonance"]
+        CharacterCodexKnowledgeFactory(
+            roster_entry=RosterEntry.objects.get(pk=self.marens_entry_id),
+            entry=CodexEntry.objects.get(pk=entry_id),
+            status=CodexKnowledgeStatus.KNOWN,
+        )
+        flush_cache()
+        self.assertEqual(sent(), [entry_id, entry_id])
+
     def test_staff_are_sent_every_entry_and_a_visitor_only_the_public_one(self) -> None:
         """Regression for #5689."""
         lore = self.lore_ids
@@ -213,6 +254,8 @@ class CreationCodexLinkTests(TestCase):
                 "species": [lore["species"]],
                 "gift": [lore["gift"]],
                 "technique": [lore["technique"]],
+                "resonance": [lore["resonance"]],
+                "resonance of a gift": [lore["resonance"]],
                 "ritual": [lore["ritual"]],
                 "draft beginning": both,
                 "draft tradition": [lore["tradition"]],

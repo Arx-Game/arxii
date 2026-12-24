@@ -321,7 +321,8 @@ restored_ap = offer.cancel()
   best-of-union `knowledge_status` and max `research_progress`
 - **A row that links to an entry names it only when the reader may open it (#5689).**
   The character creation reads (beginnings, traditions, paths, species, gifts, technique
-  options, the naming ritual, and the draft that nests them) send `codex_entry_ids` or
+  options, resonances, the naming ritual, and the draft that nests them) and every other read
+  that nests a resonance (gifts, a character's gifts and resonances) send `codex_entry_ids` or
   `codex_entry_id` through this same rule: the view takes `CodexLinksMixin` (`views.py`),
   which puts the `_visible_entry_ids` set in the serializer context, and the serializer
   uses `VisibleEntryIdField` or `visible_grant_entry_ids` (`serializers.py`). A hidden

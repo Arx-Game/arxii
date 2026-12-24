@@ -152,6 +152,13 @@ class CodexLinksMixin(CodexVisibilityMixin):
     entry only when the link to it would open.
     """
 
+    def _selected_roster_entries(self) -> list[RosterEntry]:
+        """Every character on the account: the link opens for the player if any of them knows
+        the entry. ``?character=`` is the view's own filter here and may name a sheet."""
+        if not self.request.user.is_authenticated:
+            return []
+        return self.request.user.get_available_roster_entries()
+
     def get_serializer_context(self):
         context = super().get_serializer_context()
         context["visible_entry_ids"] = self._visible_entry_ids()
