@@ -19,6 +19,9 @@ from world.assets.factories import NPCAssetFactory
 from world.assets.models import NPCAsset
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import force_check_outcome
+from world.consent.constants import ANTAGONISM_CATEGORY_KEY, ConsentMode
+from world.consent.models import SocialConsentCategory, SocialConsentPreference
+from world.consent.services import set_social_consent_category_rule
 from world.currency.services import get_or_create_purse, transfer
 from world.items.crafting.constants import CraftingRecipeKind
 from world.items.factories import (
@@ -704,9 +707,19 @@ class RunningASpyNetwork(JourneyCase):
             "That move is not possible here.",
             self.telnet(self.ysmay, f"network plant {post.pk} about Hobb = He sold the key"),
         )
+        # A lie about a player asks her All Antagonism setting, friends only until she opens it.
+        lie = f"network plant {post.pk} about Ysmay = She sold the key"
+        self.assertIn("They are not open to that kind of play.", self.telnet(self.hobb, lie))
+        self.assertIsNone(ListenerPost.objects.get().pending_plant)
+        tenure = self.ysmay.sheet_data.roster_entry.current_tenure
+        set_social_consent_category_rule(
+            SocialConsentPreference.objects.get(tenure=tenure),
+            SocialConsentCategory.objects.get(key=ANTAGONISM_CATEGORY_KEY),
+            ConsentMode.EVERYONE,
+        )
         self.assertIn(
             "The lie is seeded. Their next collection will carry it.",
-            self.telnet(self.hobb, f"network plant {post.pk} about Ysmay = She sold the key"),
+            self.telnet(self.hobb, lie),
         )
         self.assertIsNotNone(ListenerPost.objects.get().pending_plant)
 
