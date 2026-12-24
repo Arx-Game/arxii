@@ -136,6 +136,7 @@ class EachExtraModifierCountsALittleLess(HypothesisTestCase):
     ) -> None:
         fed = [row for row in drawn if row[0] not in COUNTED_BY_THE_ROLL]
         self.assertEqual(_pile(drawn).extra_modifiers_total, _by_the_rule(fed))
+        self.assertEqual(_pile(drawn).total, _by_the_rule(drawn))
 
     @given(drawn=rows)
     @example(
