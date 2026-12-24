@@ -64,11 +64,11 @@ class _BanList:
             if address_pattern:
                 addresses.append(address_pattern)
             else:
-                # Evennia splits the line at its last colon and keeps the space before it, so
-                # "ban thomas : two: reasons" is stored as "thomas : two". No account name
-                # holds a colon.
+                # A ban made before #5679 can hold the start of its reason: "ban thomas : two:
+                # reasons" was stored as "thomas : two". No account name holds a colon.
                 names.add(name.partition(":")[0].strip())
-        return _Bans(frozenset(names), tuple(addresses))
+        # "ban : reason" names nobody, and a request with no name must not match it.
+        return _Bans(frozenset(names - {""}), tuple(addresses))
 
 
 _ban_list = _BanList()

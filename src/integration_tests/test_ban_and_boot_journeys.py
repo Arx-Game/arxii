@@ -8,11 +8,23 @@ Portal protocol with the headers production's proxy sends (``game_wire``).
 
 from __future__ import annotations
 
+from unittest import mock
+
 from allauth.account.models import EmailAddress
-from django.test import Client, tag
+from allauth.core.context import request_context
+from allauth.headless.socialaccount.internal import complete_login
+from allauth.socialaccount.models import SocialAccount, SocialLogin
+from django.conf import settings
+from django.contrib.auth.models import AnonymousUser
+from django.contrib.messages.middleware import MessageMiddleware
+from django.contrib.sessions.middleware import SessionMiddleware
+from django.test import Client, RequestFactory, tag
+from evennia.accounts.models import AccountDB
+from evennia.utils.utils import class_from_module
 
 from integration_tests.game_wire import GameSocket, GameWire
 from integration_tests.harness import JourneyCase
+from world.registration.models import RegistrationConfig
 from world.roster.services.staff_characters import ensure_playable_lock
 
 PASSWORD = "LanternLight9!"  # noqa: S105 - a throwaway password for a test account
@@ -157,6 +169,11 @@ class BanAndBootJourney(JourneyCase):
         self.assertEqual(told, REFUSED)
         self.assertTrue(by_email.closed)
 
+        # Refused tries are not failed passwords, so they do not lock the address out.
+        for _ in range(6):
+            by_name = self.wire.open_telnet(address=HOME_ADDRESS)
+            self.assertIn(REFUSED, by_name.type(f"connect {self.ysmay.username} {PASSWORD}"))
+
         self.unban()
         let_in = self.wire.open_telnet(address=HOME_ADDRESS)
         self.assertIn("Ysmay", let_in.type(f"connect {self.ysmay.username} {PASSWORD}"))
@@ -206,6 +223,93 @@ class BanAndBootJourney(JourneyCase):
         self.assert_refused(socket)
         self.assertEqual(window.lines[-1], REFUSED)
         self.assertTrue(window.closed)
+
+    def test_a_colon_or_a_newer_address_never_bans_something_else(self) -> None:
+        """Regression for #5679. A reason with an address in it banned that address instead."""
+        self.ban(f"{self.ysmay.username}: from {OTHER_ADDRESS}: again")
+        self.assertEqual(self.sign_in(self.browser(HOME_ADDRESS)).status_code, 403)
+        self.unban()
+        self.assertIn("IPv6 address by account name", self.staff.type("ban/ip 2001:db8::1"))
+        self.assertNotIn("2001", self.staff.type("ban"))
+
+    def test_nobody_signs_up_from_a_banned_address(self) -> None:
+        """Regression for #5679. The account was made and the invite spent, then refused."""
+        RegistrationConfig.objects.update_or_create(pk=1, defaults={"registration_open": True})
+        self.ban("203.0.113.*")
+        self.assertEqual(self.sign_up("hobb").status_code, 403)
+        self.assertFalse(AccountDB.objects.filter(username="hobb").exists())
+
+        self.unban()
+        self.assertEqual(self.sign_up("hobb").status_code, 401)  # signed up; now verify the email
+        self.assertTrue(AccountDB.objects.filter(username="hobb").exists())
+
+    def sign_up(self, name: str):
+        return self.browser().post(
+            "/api/auth/browser/v1/auth/signup",
+            {"username": name, "email": f"{name}@example.com", "password": PASSWORD},
+            content_type="application/json",
+        )
+
+    def test_the_sign_in_addresses_for_phone_apps_are_not_there(self) -> None:
+        """Regression for #5679. They load an account after the ban check has run."""
+        self.assertEqual(self.browser().post("/api/auth/app/v1/auth/login").status_code, 404)
+
+    def test_ban_refuses_a_sign_in_through_another_site(self) -> None:
+        """Regression for #5679. Google and the others came back signed in after a ban."""
+        self.ban(f"{self.ysmay.username}: harassment")
+        back = self.come_back_from_google()
+        self.assertFalse(back.request.user.is_authenticated)
+        self.assertEqual(
+            back.url,
+            "https://arx.example/auth/callback?error=sign_in_refused&error_process=login",
+        )
+
+        self.unban()
+        self.assertEqual(self.come_back_from_google().request.user, self.ysmay)
+
+    def come_back_from_google(self):
+        """allauth's last step, once Google has said who the browser belongs to."""
+        request = RequestFactory().get("/accounts/google/login/callback/")
+        request.META["HTTP_X_REAL_IP"] = HOME_ADDRESS
+        request.user = AnonymousUser()
+        SessionMiddleware(lambda _request: None).process_request(request)
+        MessageMiddleware(lambda _request: None).process_request(request)
+        google = {"provider": "google", "uid": "1"}
+        SocialAccount.objects.get_or_create(user=self.ysmay, **google)
+        login = SocialLogin(user=AccountDB(), account=SocialAccount(**google))
+        login.state = {
+            "process": "login",
+            "next": "https://arx.example/auth/callback",
+            "headless": True,
+        }
+        with request_context(request):
+            answer = complete_login(request, login)
+        answer.request = request
+        return answer
+
+    def test_web_staff_who_ban_their_own_address_can_still_lift_the_ban(self) -> None:
+        """Regression for #5679. The web client needs its web requests to stay in the game."""
+        self.ysmay.is_superuser = True
+        self.ysmay.save()
+        browser, other = self.browser(), self.browser()
+        self.sign_in(browser)
+        socket = self.open_game(browser)
+        for line in ("ban/ip 203.0.113.*", "y"):
+            socket.type(line)
+        self.assertEqual(self.sign_in(other).status_code, 403)
+        self.assertEqual(self.signed_in_as(browser), self.ysmay.username)
+        self.assert_plays(socket)
+
+        for line in ("unban 1", "y"):
+            socket.type(line)
+        self.assertEqual(self.sign_in(other).status_code, 200)
+
+    def test_the_game_has_no_second_connection_for_browsers(self) -> None:
+        """Regression for #5679. Evennia's long-polling client had none of these checks."""
+        request = mock.Mock(method=b"POST", args={b"mode": [b"init"]})
+        resource = class_from_module(settings.AJAX_CLIENT_CLASS)()
+        self.assertEqual(resource.render(request), b"")
+        request.setResponseCode.assert_called_once_with(404)
 
     def test_staff_who_ban_their_own_address_can_still_lift_the_ban(self) -> None:
         """Ending every banned session must not lock staff out."""

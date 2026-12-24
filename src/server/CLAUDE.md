@@ -80,8 +80,8 @@ Tests: `web/tests/test_console_capture.py`.
 
 Code that ends a player's session calls
 `evennia.SESSION_HANDLER.end_session(session, line, reason)`
-(`conf/sessionhandler.py`), never a bare `disconnect`: the web client reconnects after any
-close whose reason it does not know. A new reason needs a member in the client's
+(`conf/sessionhandler.py`), never a `disconnect` without a reason the client knows: it
+reconnects after every other close. A new reason needs a member in the client's
 `SERVER_QUIT_CLOSE_REASONS` and in `web/tests/test_quit_close_reason_parity.py`.
 
 ## The `puppet` inputfunc (#3933)

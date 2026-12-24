@@ -18,7 +18,7 @@ from django.test import SimpleTestCase
 from evennia.commands.default.account import CmdQuit
 from evennia.server.portal.webclient import CLOSE_NORMAL, WebSocketClient
 
-from server.conf.sessionhandler import BAN_REASON, BOOT_REASON
+from server.conf.sessionhandler import BAN_REASON, BOOT_ONE_REASON, BOOT_REASON
 from server.portal.secure_websocket import SecureWebSocketClient
 
 CLIENT_TYPES = Path(__file__).resolve().parents[3] / "frontend" / "src" / "hooks" / "types.ts"
@@ -64,7 +64,13 @@ class ClientQuitReasonExtractionTests(SimpleTestCase):
 
 class QuitCloseReasonParityTests(SimpleTestCase):
     def test_the_client_names_every_reason_the_server_gives(self) -> None:
-        server = {quit_reason([]), quit_reason(["all"]), BOOT_REASON, BAN_REASON}
+        server = {
+            quit_reason([]),
+            quit_reason(["all"]),
+            BOOT_REASON,
+            BOOT_ONE_REASON,
+            BAN_REASON,
+        }
         client = client_quit_reasons(CLIENT_TYPES.read_text(encoding="utf-8"))
         self.assertEqual(client, server)
 

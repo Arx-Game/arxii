@@ -7,6 +7,7 @@ from allauth.account.adapter import DefaultAccountAdapter
 from allauth.account.models import EmailAddress
 from allauth.core.exceptions import ImmediateHttpResponse
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.http import JsonResponse
 from evennia.utils.utils import class_from_module
 
@@ -15,6 +16,10 @@ from evennia_extensions.models import PlayerData
 from server.portal.client_address import proxied_client_address
 from world.registration import services as registration_services
 from world.registration.models import get_registration_config
+
+#: The code of a refused sign-in. ``AuthCallbackPage.tsx`` reads it off the address a
+#: Google, Discord or Facebook sign-in comes back to.
+SIGN_IN_REFUSED = "sign_in_refused"
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +32,8 @@ class ArxAccountAdapter(DefaultAccountAdapter):
 
         Every web sign-in passes here once its credentials are accepted (#5679). The
         refusal is shaped as allauth's own errors are, so the sign-in page shows its line.
+        A sign-in through another site is a page load and not a request from our client:
+        allauth sends the browser back to our client with the code of a ``ValidationError``.
 
         Allauth caches signup EmailAddress objects on the user. Evennia's
         identity map keeps that user across requests, so a confirmation in
@@ -36,7 +43,9 @@ class ArxAccountAdapter(DefaultAccountAdapter):
         strand a newly added address until the next login.
         """
         if is_banned(user.username, self.get_client_ip(request)):
-            refusal = {"message": REFUSED_LINE, "code": "sign_in_refused"}
+            if (kwargs.get("signal_kwargs") or {}).get("sociallogin"):
+                raise ValidationError(REFUSED_LINE, code=SIGN_IN_REFUSED)
+            refusal = {"message": REFUSED_LINE, "code": SIGN_IN_REFUSED}
             raise ImmediateHttpResponse(
                 JsonResponse({"status": 403, "errors": [refusal]}, status=403)
             )
@@ -85,26 +94,29 @@ class ArxAccountAdapter(DefaultAccountAdapter):
         (no invite / wrong email / expired / revoked), so allauth's
         ``ForbiddenResponse`` is the same neutral rejection for every
         invite-failure mode (leak-analysis: no oracle for probing which
-        emails hold invites).
+        emails hold invites). A banned address or name (#5679) gets that answer too, here
+        because ``pre_login`` runs after the account is made and the invite is spent.
         """
+        username, email, token = self._signup_fields_from_request(request)
+        if is_banned(username, self.get_client_ip(request)):
+            return False
         if get_registration_config().registration_open:
             return True
-        email, token = self._invite_fields_from_request(request)
         return registration_services.signup_allowed(email, token)
 
     @staticmethod
-    def _invite_fields_from_request(request) -> tuple[str, str]:
-        """Best-effort read of ``email``/``invite_token`` from the raw JSON POST body."""
+    def _signup_fields_from_request(request) -> tuple[str, str, str]:
+        """Best-effort read of ``username``, ``email`` and ``invite_token`` from the JSON body."""
         body = request.body
         if not body:
-            return "", ""
+            return "", "", ""
         try:
             data = json.loads(body.decode("utf-8"))
         except ValueError:
-            return "", ""
+            return "", "", ""
         if not isinstance(data, dict):
-            return "", ""
-        return str(data.get("email") or ""), str(data.get("invite_token") or "")
+            return "", "", ""
+        return tuple(str(data.get(field) or "") for field in ("username", "email", "invite_token"))
 
     def get_client_ip(self, request) -> str:
         """Prefer ``X-Real-IP`` (#3591): allauth's per-IP rate limits and address bans key on it.
@@ -146,7 +158,7 @@ class ArxAccountAdapter(DefaultAccountAdapter):
             # Create PlayerData for the new user
             PlayerData.objects.get_or_create(account=user)
 
-            email, token = self._invite_fields_from_request(request)
+            _username, email, token = self._signup_fields_from_request(request)
             if token:
                 registration_services.redeem_invite(token, email, user)
 

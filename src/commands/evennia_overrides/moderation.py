@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 import evennia
 from evennia.commands.default.admin import (
+    IPREGEX,
     CmdBan as EvenniaCmdBan,
     CmdBoot as EvenniaCmdBoot,
     CmdUnban as EvenniaCmdUnban,
@@ -20,7 +21,7 @@ from evennia.commands.default.admin import (
 from evennia.utils import logger, search
 
 from evennia_extensions.ban_list import reread_bans
-from server.conf.sessionhandler import BOOT_REASON
+from server.conf.sessionhandler import BOOT_ONE_REASON, BOOT_REASON
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -28,6 +29,7 @@ if TYPE_CHECKING:
     from evennia.accounts.models import AccountDB
     from evennia.server.serversession import ServerSession
 
+_BY_ADDRESS = "ip"
 _BY_SESSION_ID = "sid"
 _WITHOUT_A_LINE = "quiet"
 
@@ -62,6 +64,16 @@ class CmdBan(EvenniaCmdBan):  # noqa: COMMAND_FORMS - Evennia's staff command wi
     """
 
     def func(self) -> Generator[str, str]:
+        # Evennia takes the line apart at its last colon and bans the first address it finds
+        # in the rest, so a colon in the reason could ban something else than the target.
+        target, colon, reason = (part.strip() for part in self.args.partition(":"))
+        if _BY_ADDRESS in self.switches and target and not IPREGEX.fullmatch(target):
+            self.msg(
+                "An address ban takes four numbers with dots between them, and * stands for any "
+                "number. Ban a player on an IPv6 address by account name."
+            )
+            return
+        self.args = target + colon + reason.replace(":", ";")
         yield from super().func()
         if reread_bans():
             evennia.SESSION_HANDLER.end_banned_sessions(keep=self.account)
@@ -116,7 +128,8 @@ class CmdBoot(EvenniaCmdBoot):  # noqa: COMMAND_FORMS - Evennia's staff command 
                 line += f" Reason given: {reason}"
         account = sessions[0].account
         for session in sessions:
-            evennia.SESSION_HANDLER.end_session(session, line, BOOT_REASON)
+            reason_for_client = BOOT_ONE_REASON if by_id else BOOT_REASON
+            evennia.SESSION_HANDLER.end_session(session, line, reason_for_client)
         booted = account.key if account else f"session {target}"
         self.msg(f"Booted {booted}.")
         logger.log_sec(

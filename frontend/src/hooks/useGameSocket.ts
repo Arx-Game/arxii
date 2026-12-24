@@ -15,7 +15,12 @@ import {
 } from '@/store/gameSlice';
 import { setAccount } from '@/store/authSlice';
 import { parseGameMessage } from './parseGameMessage';
-import { WS_MESSAGE_TYPE, EVENNIA_CONTROL_TYPES, SERVER_QUIT_CLOSE_REASONS } from './types';
+import {
+  WS_MESSAGE_TYPE,
+  EVENNIA_CONTROL_TYPES,
+  ONE_SESSION_CLOSE_REASONS,
+  SERVER_QUIT_CLOSE_REASONS,
+} from './types';
 import { classifyText } from '@/game/feedKinds';
 import { emitActionResult } from './actionResultBus';
 import { emitHazardPrompt } from './hazardPromptBus';
@@ -938,13 +943,20 @@ export function useGameSocket() {
           // The rest of "Leave the world" (#3818), which `disconnect` and its
           // menu item do themselves for a local close.
           if (wasServerQuit) dispatch(endSession(character));
-          // Every reason but a plain `quit` is about the account, not this one socket.
-          // Another character whose socket had dropped is waiting to reconnect, and
-          // would carry the player straight back in (#5679).
-          if (wasServerQuit && event.reason !== 'quit') {
-            Object.keys(reconnectTimers).forEach((waiting) => {
-              clearReconnect(waiting);
-              dispatch(endSession(waiting));
+          // Some reasons are about the account, not this one socket. Another character
+          // whose socket had dropped is waiting to reconnect, or has just opened a new
+          // one the server did not know of yet, and would carry the player straight
+          // back in (#5679).
+          if (wasServerQuit && !ONE_SESSION_CLOSE_REASONS.has(event.reason)) {
+            const others = new Set([...Object.keys(reconnectTimers), ...Object.keys(sockets)]);
+            others.forEach((other) => {
+              clearReconnect(other);
+              const open = sockets[other];
+              if (open) {
+                localCloseIntent.add(open);
+                open.close();
+              }
+              dispatch(endSession(other));
             });
           }
           // Only reset game state if this was the last active connection.

@@ -182,6 +182,10 @@ TELNET_PROTOCOL_CLASS = "server.portal.telnet.ValidatedTelnetProtocol"
 # Refuses banned accounts at sign-in and ends sessions on purpose (#5679)
 SERVER_SESSION_HANDLER_CLASS = "server.conf.sessionhandler.ServerSessionHandler"
 
+# The game has one connection for browsers, the websocket. Evennia mounts a second one for
+# browsers without websockets, which our client never uses and our checks do not cover (#5679).
+AJAX_CLIENT_CLASS = "server.portal.no_ajax_client.NoAjaxClient"
+
 # Custom WebSocket client that reads session from cookies instead of URL parameters
 WEBSOCKET_PROTOCOL_CLASS = "server.portal.secure_websocket.SecureWebSocketClient"
 

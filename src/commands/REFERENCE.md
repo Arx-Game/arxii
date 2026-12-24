@@ -22,6 +22,11 @@ read it when working on a specific command. The traps that apply to every comman
   frame the web client could not place, so it was silent there; this reproduces
   Evennia's wording (near-miss suggestions via `string_suggestions`, double-quoted,
   joined with "or") and sends it typed `error`. Telnet output is byte-identical. Also
+- **`evennia_overrides/moderation.py`**: `CmdBan`, `CmdUnban` and `CmdBoot` (#5679). Evennia's
+  `ban` and `unban` still write the list; ours split the line at its first colon, have the ban
+  list read again and end the sessions a new ban covers. `boot` is our own `func`: it ends each
+  session through `ServerSessionHandler.end_session` so that the web client stays out. The whole
+  picture is in `docs/systems/registration.md`, "Bans and boot".
 - **`CmdOOC`** (`ooc <message>`, `evennia_overrides/communication.py`, #4337): out-of-character
   speech to the room through `OOCSayAction` (key `ooc`): `<OOC> Name says: text`, typed `ooc`
   for the web feed, sent to the `say` audience (the broadcast-exclusion seam) minus anyone who

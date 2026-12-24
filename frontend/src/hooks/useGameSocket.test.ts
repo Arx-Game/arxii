@@ -621,7 +621,7 @@ describe('useGameSocket sessions the server ends on purpose', () => {
   // `ban` (#5679), with code 1000 and the command's own reason. The code alone is
   // a remote close like any other (#4007 reconnects those); the reason is the
   // server saying it meant to end the session.
-  it.each(['quit', 'quit/all', 'boot', 'ban'])(
+  it.each(['quit', 'quit/all', 'boot', 'boot/sid', 'ban'])(
     'a close the server gives the reason %s for leaves the world and never reconnects',
     async (reason) => {
       const { result } = renderHook(() => useGameSocket());
@@ -684,6 +684,43 @@ describe('useGameSocket sessions the server ends on purpose', () => {
 
     expect(MockWebSocket.instances).toHaveLength(2);
     expect(mockDispatch).toHaveBeenCalledWith({ type: 'game/endSession', payload: 'Bram' });
+  });
+
+  // Regression for #5679: the server had no session to end for a socket still opening.
+  it('a boot also closes the socket of another character that has just come back', async () => {
+    const { result } = renderHook(() => useGameSocket());
+    await act(async () => {
+      await result.current.connect('Aria');
+      await result.current.connect('Bram');
+    });
+    const [ariaSocket, bramSocket] = MockWebSocket.instances;
+    const closeBram = vi.spyOn(bramSocket, 'close');
+
+    act(() => {
+      ariaSocket.dispatch('close', { code: 1000, reason: 'boot' });
+    });
+
+    expect(closeBram).toHaveBeenCalled();
+    expect(mockDispatch).toHaveBeenCalledWith({ type: 'game/endSession', payload: 'Bram' });
+  });
+
+  it('a boot of one session leaves another character waiting to reconnect', async () => {
+    const { result } = renderHook(() => useGameSocket());
+    await act(async () => {
+      await result.current.connect('Aria');
+      await result.current.connect('Bram');
+    });
+    const [ariaSocket, bramSocket] = MockWebSocket.instances;
+
+    act(() => {
+      bramSocket.dispatch('close', { code: 1006, reason: '' });
+      ariaSocket.dispatch('close', { code: 1000, reason: 'boot/sid' });
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(1_500);
+    });
+
+    expect(MockWebSocket.instances).toHaveLength(3);
   });
 
   it('still reconnects a normal close that carries any other reason', async () => {

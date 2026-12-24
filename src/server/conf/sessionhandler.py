@@ -12,6 +12,8 @@ from evennia_extensions.ban_list import REFUSED_LINE, is_banned
 # (``SERVER_QUIT_CLOSE_REASONS`` in ``frontend/src/hooks/types.ts``, pinned by
 # ``web/tests/test_quit_close_reason_parity.py``).
 BOOT_REASON = "boot"
+#: One session of an account, where ``boot`` is all of them.
+BOOT_ONE_REASON = "boot/sid"
 BAN_REASON = "ban"
 
 
@@ -47,6 +49,17 @@ class ServerSessionHandler(BaseServerSessionHandler):
                 continue
             if is_banned(account.username, session.address):
                 self.end_session(session, REFUSED_LINE, BAN_REASON)
+
+    def kept_through_ban(self, account):
+        """Whether ``account`` is banned and still has a session that the ban left open.
+
+        Only the staff member who typed the ban does. Their web client needs its web requests
+        as well as its socket, or it leaves the game screen and ``unban`` with it.
+        """
+        return any(
+            is_banned(account.username, session.address)
+            for session in self.sessions_from_account(account)
+        )
 
     def end_session(self, session, line, reason):
         """Show ``line``, if there is one, and end ``session`` so its client stays out.

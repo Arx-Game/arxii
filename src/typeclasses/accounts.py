@@ -28,6 +28,7 @@ from django.conf import settings
 from django.utils.functional import cached_property
 import evennia
 from evennia.accounts.accounts import DefaultAccount, DefaultGuest
+from evennia.utils import logger
 from evennia.utils.utils import make_iter
 
 from commands.utils import commands_frame
@@ -115,7 +116,7 @@ class Account(DefaultAccount):
 
     @classmethod
     def is_banned(cls, **kwargs) -> bool:
-        """Evennia asks here before it checks a telnet password; the one ban check answers."""
+        """Evennia asks here before it makes an account on telnet; the one ban check answers."""
         return is_banned(kwargs.get("username", ""), kwargs.get("ip", ""))
 
     @classmethod
@@ -137,11 +138,13 @@ class Account(DefaultAccount):
         """
         from allauth.mfa.utils import is_mfa_enabled
 
+        if cls.is_banned(username=username, ip=ip):
+            # Evennia would count this as a failed password, and after a few of those it turns
+            # the address away for five minutes, which ``unban`` could not lift (#5679).
+            logger.log_sec(f"Sign-in refused (banned): {username} (IP: {ip}).")
+            return None, [REFUSED_LINE]
         account, errors = super().authenticate(username, password, ip=ip, **kwargs)
         if account is None:
-            if cls.is_banned(username=username, ip=ip):
-                # Evennia's own line tells the player to email an address nobody publishes.
-                return None, [REFUSED_LINE]
             return account, errors
         player_data = account.player_data if isinstance(account, Account) else None
         blocked = player_data is not None and player_data.block_telnet_login_with_2fa
@@ -721,8 +724,6 @@ class Account(DefaultAccount):
         )
 
         # Log the creation (copied from base implementation)
-        from evennia.utils import logger
-
         logger.log_sec(
             f"Character Created: {character} (Caller: {self}, IP: {kwargs.get('ip')}).",
         )

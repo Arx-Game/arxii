@@ -43,9 +43,9 @@ kind}))`), whose dict becomes the frame's kwargs; a sibling keyword would leave 
 - **A session the server ends on purpose leaves the world.** Every close the server
   makes is reconnected (#4007: a close code never says who meant it), with one
   exception: the server gives a typed `quit` the reason `quit` or `quit/all`, and a
-  staff `boot` or `ban` (#5679) that word, and the close handler reads `event.reason`
-  against
-  `SERVER_QUIT_CLOSE_REASONS` in `types.ts`. A match does what "Leave the world"
+  staff `boot`, `boot/sid` or `ban` (#5679) that word, and the close handler reads
+  `event.reason` against `SERVER_QUIT_CLOSE_REASONS` in `types.ts`. A reason outside
+  `ONE_SESSION_CLOSE_REASONS` ends the tab's other characters as well. A match does what "Leave the world"
   (#3818) does: no reconnect, `endSession`, the account refetch, and `/`. Before
   this the backoff reconnected a second later and re-puppeted, so `quit` printed its
   farewell and nothing else happened. A `session_ended` frame carries the line staff's

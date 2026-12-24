@@ -4,6 +4,9 @@ Signing in is refused at the door (``ArxAccountAdapter.pre_login``), but a brows
 in before the ban still holds a good session. This is the one place all of its requests pass:
 the REST API, the staff pages and the account pages alike read ``request.user``. The session
 itself is kept, so ``unban`` lets the browser straight back in.
+
+Staff whose own ban covers them keep the session they typed it in, and their web requests with
+it, until that session ends.
 """
 
 from __future__ import annotations
@@ -12,6 +15,7 @@ from typing import TYPE_CHECKING
 
 from allauth.account.adapter import get_adapter
 from django.contrib.auth.models import AnonymousUser
+import evennia
 
 from evennia_extensions.ban_list import is_banned
 
@@ -29,6 +33,10 @@ class BannedAccountMiddleware:
 
     def __call__(self, request: HttpRequest) -> HttpResponse:
         user = request.user
-        if user.is_authenticated and is_banned(user.username, get_adapter().get_client_ip(request)):
+        if (
+            user.is_authenticated
+            and is_banned(user.username, get_adapter().get_client_ip(request))
+            and not evennia.SESSION_HANDLER.kept_through_ban(user)
+        ):
             request.user = AnonymousUser()
         return self.get_response(request)

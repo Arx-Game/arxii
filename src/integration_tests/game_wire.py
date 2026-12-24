@@ -84,6 +84,10 @@ class GameSocket:
         ]
         return [(args, kwargs) for name, args, kwargs in messages if name == kind]
 
+    def type(self, line: str) -> None:
+        """Send one line the way the web client's composer does."""
+        self.protocol.onMessage(json.dumps(["text", [line], {}]).encode(), False)
+
     @property
     def close(self) -> tuple[int, str] | None:
         """The close code and reason the browser reads, or None while the socket is open."""

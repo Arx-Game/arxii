@@ -103,8 +103,12 @@ export const SERVER_QUIT_CLOSE_REASONS: ReadonlySet<string> = new Set([
   'quit',
   'quit/all',
   'boot',
+  'boot/sid',
   'ban',
 ]);
+
+/** The ones that end a single session. The others end every session of the account. */
+export const ONE_SESSION_CLOSE_REASONS: ReadonlySet<string> = new Set(['quit', 'boot/sid']);
 
 export interface GameMessage {
   content: string;
