@@ -15,6 +15,7 @@ from contextlib import ExitStack, contextmanager
 import json
 import os
 import pickle
+import secrets
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Self
 from unittest.mock import patch
@@ -33,7 +34,8 @@ from integration_tests.harness import JourneyCase
 from server.portal.secure_websocket import SecureWebSocketClient
 from world.roster.services.staff_characters import ensure_playable_lock
 
-PASSWORD = "LanternLight9!"  # noqa: S105 - a throwaway password for a test account
+#: A throwaway password for the test accounts, new on every run.
+PASSWORD = secrets.token_urlsafe(18)
 HOME_ADDRESS = "203.0.113.7"
 SIGN_IN = "/api/auth/browser/v1/auth/login"
 ACCOUNT = "/api/user/"

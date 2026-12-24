@@ -376,7 +376,11 @@ The game websocket signs a browser in from its cookie. `SecureWebSocketClient.ge
 the account is active, and its password is still the one the browser signed in with. Otherwise
 the connection opens signed out. The Portal is a process of its own, so it reads the account from
 the database each time. A `connect` typed on the socket signs in that socket and never the
-browser.
+browser. If the saved game account is not the website's, the Portal clears it: that connection
+opens signed out, and the next page load and connection sign in as the website account.
+
+When the database does not answer, a connection that is opening fails and the web client tries
+again. A close always finishes: the Server is told and the socket is closed.
 
 Tests: `server/portal/tests/test_saved_sign_in.py`,
 `integration_tests/test_client_input_journeys.py`.

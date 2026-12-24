@@ -34,6 +34,7 @@ _DEFAULT_REGISTRATION_LIMIT = 3
 _CONTROL_FRAME_LENGTH = 3
 _DATA_IN_VALUE_LENGTH = 2
 _GAME_ACCOUNT_KEY = "webclient_authenticated_uid"
+_GAME_NONCE_KEY = "webclient_authenticated_nonce"
 
 
 def _website_account_id(csession):
@@ -48,6 +49,29 @@ def _website_account_id(csession):
     if held is not None:
         held.flush_from_cache(force=True)
     return get_user(SimpleNamespace(session=csession)).pk
+
+
+def _clear_game_sign_in(csession):
+    """Forget the game account. The browser's next web request saves its website account."""
+    csession[_GAME_ACCOUNT_KEY] = None
+    csession[_GAME_NONCE_KEY] = 0
+    csession.save()
+
+
+def _saved_sign_in_is_good(csession):
+    """Whether the game account this browser session names, if any, is the website's (#5699).
+
+    Before #5699 a ``connect`` typed in the game saved its account for the whole browser. Such
+    a session names two accounts. The game's is cleared here, so that the next connection signs
+    in as the website account.
+    """
+    account_id = csession.get(_GAME_ACCOUNT_KEY)
+    if not account_id:
+        return True
+    website_id = _website_account_id(csession)
+    if website_id is not None and account_id != website_id:
+        _clear_game_sign_in(csession)
+    return account_id == website_id
 
 
 class SecureWebSocketClient(WebSocketClient):
@@ -364,8 +388,7 @@ class SecureWebSocketClient(WebSocketClient):
                 connection.close()
             _CLIENT_SESSIONS = mod_import(settings.SESSION_ENGINE).SessionStore
             csession = _CLIENT_SESSIONS(session_key=sessionid)
-            account_id = csession.get(_GAME_ACCOUNT_KEY)
-            if account_id and account_id != _website_account_id(csession):
+            if not _saved_sign_in_is_good(csession):
                 self.csessid = None
                 return None
 
@@ -379,8 +402,8 @@ class SecureWebSocketClient(WebSocketClient):
             return csession
 
         except DatabaseError:
-            # No answer is not the answer "signed out". The socket fails, and the web client
-            # tries again.
+            # No answer is not the answer "signed out". A socket that is opening fails, and the
+            # web client tries again. Every other caller goes on without the browser session.
             raise
         except Exception as e:  # noqa: BLE001
             logger.log_err(
@@ -393,71 +416,60 @@ class SecureWebSocketClient(WebSocketClient):
         """
         Called when this session successfully logs in.
         Store the UID in the browser session for future autologin.
+        """
+        try:
+            self._save_game_sign_in()
+        except DatabaseError:
+            # The player is in the game. Only the browser's saved sign-in is missing.
+            logger.log_trace("SecureWebSocketClient: the game sign-in was not saved")
+        self._emit_portal_event("authenticated")
+
+    def _save_game_sign_in(self):
+        """Save this account and a new nonce in the browser session.
 
         Only for the account the website signed in. A player who types ``connect`` on this
         socket signs this socket in, and never the browser (#5699).
         """
         csession = self.get_client_session()
-        if csession and self.uid == _website_account_id(csession):
-            # Store UID (like parent) and nonce (which parent doesn't do)
-            csession[_GAME_ACCOUNT_KEY] = self.uid
-            try:
-                nonce = self.nonce
-            except AttributeError:
-                nonce = 0
-            self.nonce = nonce + 1
-            csession["webclient_authenticated_nonce"] = self.nonce
-            csession.save()
-        self._emit_portal_event("authenticated")
+        if not csession or self.uid != _website_account_id(csession):
+            return
+        csession[_GAME_ACCOUNT_KEY] = self.uid
+        self.nonce += 1
+        csession[_GAME_NONCE_KEY] = self.nonce
+        csession.save()
 
     def disconnect(self, reason=None):
         """
         Override disconnect to handle session cleanup properly.
-        Only clear the webclient session if this is the last session for the account.
+
+        A close always finishes (#5699): the Server is told and the socket is closed, also
+        when the browser session cannot be read or saved.
         """
         self._portal_local_cause = "disconnect"
         self._emit_portal_event("local_disconnect", category="clean", cause="disconnect")
+        try:
+            self._forget_game_sign_in()
+        except Exception:  # noqa: BLE001 - nothing here may keep the socket open
+            logger.log_trace("SecureWebSocketClient: the game sign-in was not cleared")
+        self.logged_in = False
+        try:
+            self.sessionhandler.disconnect(self)
+        finally:
+            self.sendClose(CLOSE_NORMAL, reason)
+
+    def _forget_game_sign_in(self):
+        """Clear the browser's game sign-in when its last game connection closes.
+
+        A nonce that has moved on means that a newer page or socket saved it again.
+        """
         csession = self.get_client_session()
-
-        if csession:
-            current_nonce = csession.get("webclient_authenticated_nonce", 0)
-
-            # Check if this account has other active sessions
-            active_sessions = 0
-            try:
-                uid = self.uid
-            except AttributeError:
-                uid = None
-            if uid:
-                # Count sessions with the same csessid (browser session)
-                try:
-                    csessid = self.csessid
-                    same_csession_count = len(
-                        [
-                            s
-                            for s in self.sessionhandler.sessions_from_csessid(csessid)
-                            if s != self
-                        ],
-                    )
-                    active_sessions = same_csession_count + 1  # +1 for current session
-                except Exception:  # noqa: BLE001 — session-count boundary
-                    # Fallback: always preserve session to be safe.
-                    logger.log_err("session count failed; preserving webclient session")
-                    active_sessions = 2
-
-            # Only clear webclient auth if this is the last session AND nonce matches
-            if current_nonce == self.nonce and active_sessions <= 1:
-                # Let parent handle the standard cleanup
-                super().disconnect(reason)
-            else:
-                # Don't clear the session, but still disconnect
-                self.logged_in = False
-                self.sessionhandler.disconnect(self)
-
-                self.sendClose(CLOSE_NORMAL, reason)
-        else:
-            # No session, use parent logic
-            super().disconnect(reason)
+        if not csession or csession.get(_GAME_NONCE_KEY, 0) != self.nonce:
+            return
+        if self.uid and any(
+            other is not self for other in self.sessionhandler.sessions_from_csessid(self.csessid)
+        ):
+            return
+        _clear_game_sign_in(csession)
 
     def _detect_browser_type(self):
         """

@@ -6,11 +6,22 @@ browser's websocket with its cookie, or a telnet window (``game_wire``).
 
 from __future__ import annotations
 
+from importlib import import_module
+from unittest.mock import patch
+
+from django.conf import settings
+from django.db import OperationalError
 from django.test import tag
 import evennia
 
 from evennia_extensions.factories import AccountFactory
-from integration_tests.game_wire import HOME_ADDRESS, PASSWORD, GameWireCase, TelnetWindow
+from integration_tests.game_wire import (
+    ACCOUNT,
+    HOME_ADDRESS,
+    PASSWORD,
+    GameWireCase,
+    TelnetWindow,
+)
 
 NEW_PASSWORD = "AnotherLantern9!"  # noqa: S105 - a throwaway password for a test account
 
@@ -58,6 +69,58 @@ class CheckedClientInput(GameWireCase):
         self.ysmay.save()
         cookie = browser.cookies["sessionid"].value
         self.assertFalse(self.wire.open_socket(address=HOME_ADDRESS, cookie=cookie).signed_in)
+
+    @staticmethod
+    def browser_sessions_out_of_reach():
+        """The database gives no answer about a browser's session, as in an outage."""
+        store = import_module(settings.SESSION_ENGINE).SessionStore
+        return patch.object(store, "load", side_effect=OperationalError("the server closed"))
+
+    def test_a_close_finishes_when_the_database_does_not_answer(self) -> None:
+        """Regression for #5699. The socket stayed open, or the Server was never told."""
+        handler = evennia.SESSION_HANDLER
+        browser = self.browser()
+        self.sign_in(browser)
+
+        ended = self.open_game(browser)
+        with self.browser_sessions_out_of_reach():
+            handler.end_session(handler[ended.protocol.sessid], "Goodbye.", "quit")
+        self.assertEqual(ended.close, (1000, "quit"))
+        self.assertFalse(ended.signed_in)
+
+        left = self.open_game(browser)
+        self.assert_plays(left)
+        with self.browser_sessions_out_of_reach():
+            left.protocol.onClose(True, 1000, "")
+        self.assertFalse(left.signed_in)
+        self.assertNotIn(left.protocol.sessid, handler)
+        self.assertNotIn(left.protocol.sessid, self.wire.portal)
+
+    def test_a_typed_sign_in_finishes_when_the_database_does_not_answer(self) -> None:
+        """Regression for #5699. The Portal stopped halfway through the sign-in."""
+        browser = self.browser()
+        socket = self.open_game(browser)
+        with self.browser_sessions_out_of_reach():
+            socket.type(f"connect {self.ysmay.username} {PASSWORD}")
+        self.assert_plays(socket)
+        self.assertEqual(evennia.SESSION_HANDLER[socket.protocol.sessid].puppet.key, "Ysmay")
+
+    def test_a_browser_saved_as_another_account_plays_as_its_website_account(self) -> None:
+        """Regression for #5699. It stayed signed out of the game until a new web sign-in.
+
+        A ``connect`` typed in the game used to save that account for the whole browser.
+        """
+        browser = self.browser()
+        self.sign_in(browser)
+        browser.get(ACCOUNT)
+        session = browser.session
+        session["webclient_authenticated_uid"] = AccountFactory().pk
+        session.save()
+
+        self.assertFalse(self.open_game(browser).signed_in)
+        socket = self.open_game(browser)
+        self.assert_plays(socket)
+        self.assertEqual(evennia.SESSION_HANDLER[socket.protocol.sessid].account, self.ysmay)
 
     def test_a_player_with_no_character_reads_who_as_everybody_does(self) -> None:
         """Regression for #5699. They got Evennia's list, which names accounts."""
