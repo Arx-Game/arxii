@@ -20,15 +20,16 @@ member who left within former_member_years in-game years; an exile, always"; and
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 import copy
 from datetime import timedelta
+from itertools import product
 from typing import Any
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 from evennia.utils.idmapper.models import flush_cache
-from hypothesis import example, given, strategies as st
+from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from world.achievements.factories import AchievementFactory
@@ -57,6 +58,9 @@ from world.societies.models import AssociationConfig, Organization, Society
 from world.species.factories import SpeciesFactory
 
 NAMES = ("a", "b", "c", "d")
+
+#: For the properties whose every example writes rows; the written examples pin the edges.
+FEWER = settings(max_examples=25)
 
 
 def _leaf(name: str, /, **params: object) -> dict[str, Any]:
@@ -113,10 +117,17 @@ def _reasons(node: dict, true: set[str]) -> list[str]:
 
 class WhoARuleLetsThrough(SimpleTestCase):
     @given(tree=_trees(st.sampled_from(NAMES).map(_leaf)), true=st.sets(st.sampled_from(NAMES)))
+    @example(tree={}, true=set())
+    @example(tree=_leaf("a"), true={"a"})
+    @example(tree=_leaf("a"), true=set())
+    @example(tree=_group("AND", [_leaf("a"), _leaf("b")]), true={"a", "b"})
+    @example(tree=_group("AND", [_leaf("a"), _leaf("b")]), true={"a"})
     @example(tree=_group("AND", []), true=set())
     @example(tree=_group("OR", []), true=set())
     @example(tree=_group("OR", [_leaf("a"), _leaf("b"), _leaf("c")]), true={"b", "c"})
+    @example(tree=_group("OR", [_leaf("a"), _leaf("b"), _leaf("c")]), true=set())
     @example(tree=_group("NOT", [_leaf("a")]), true=set())
+    @example(tree=_group("NOT", [_leaf("a")]), true={"a"})
     def test_a_rule_holds_by_its_grammar_and_names_the_leaves_that_met_it(
         self, tree: dict, true: set[str]
     ) -> None:
@@ -132,10 +143,12 @@ class WhoARuleLetsThrough(SimpleTestCase):
         op=st.text(max_size=5).filter(lambda op: op not in ("AND", "OR", "NOT")),
         operands=st.integers(0, 4).filter(lambda count: count != 1),
     )
+    @example(op="XOR", operands=0)
+    @example(op="XOR", operands=2)
     def test_an_unknown_operator_or_a_not_without_one_operand_raises(
         self, op: str, operands: int
     ) -> None:
-        for tree in (_group(op, [{}]), _group("NOT", [{}] * operands)):
+        for tree in (_group(op, []), _group(op, [{}]), _group("NOT", [{}] * operands)):
             for read in (evaluate, matched_leaves):
                 with self.assertRaises(ValueError):
                     read(tree, _Truths(set()))
@@ -164,58 +177,134 @@ def _authored_leaves(draw: st.DrawFn) -> dict:
 
 LEVEL = _leaf("min_character_level", level=3)
 TIER = _leaf("min_org_reputation", org="Guild", tier="honored")
-#: One mistake each, with the words the author is told.
-MISTAKES: tuple[tuple[object, str], ...] = (
-    (["not", "a", "node"], "must be an object"),
-    ("bogus", "must be an object"),
-    ({"banana": True}, "empty, an op group, or a leaf"),
-    (_group("XOR", []), "unknown op"),
-    ({"op": "AND", "of": "nope"}, "'of' must be a list"),
-    (_group("NOT", [{}, {}]), "exactly one operand"),
-    (_group("NOT", []), "exactly one operand"),
-    (_leaf("no_such_leaf"), "unknown leaf"),
-    (_leaf(""), "non-empty string"),
-    ({"leaf": "min_character_level", "params": [1]}, "must be an object"),
-    (_leaf("min_character_level"), "is required"),
-    (_leaf("has_distinction", slug=""), "is required"),
-    (_leaf("min_character_level", level="3"), "must be of type int"),
-    (_leaf("min_character_level", level=True), "must be of type int"),
-    (_leaf("min_character_level", level=1, bogus=1), "unexpected param"),
-    # A tier in the wrong case would raise inside every later availability check.
-    (_leaf("min_org_reputation", org="Guild", tier="Honored"), "must be one of"),
-    (_leaf("max_org_reputation", org="Guild", tier="beloved"), "must be one of"),
-    (_leaf("min_society_standing", society="S", tier="bogus"), "must be one of"),
-    (_leaf("max_society_standing", society="S", tier="bogus"), "must be one of"),
+#: Each group the mistake may sit in, outermost first: (operator, how many good siblings
+#: stand before it). The first is no group: the mistake is the whole rule.
+WRAPPINGS: tuple[tuple[tuple[str, int], ...], ...] = (
+    (),
+    (("AND", 0),),
+    (("AND", 1),),
+    (("OR", 2),),
+    (("NOT", 0),),
+    (("OR", 1), ("NOT", 0), ("AND", 2)),
 )
-#: The groups wrapped around a mistake, outermost first: (operator, how many good siblings).
-wrappings = st.lists(
-    st.tuples(st.sampled_from(("AND", "OR", "NOT")), st.integers(0, 2)), max_size=3
-)
+
+
+def _wrap(bad: object, wrapping: Sequence[tuple[str, int]]) -> tuple[object, str]:
+    """``bad`` inside those groups, and the place its error should name."""
+    tree: object = copy.deepcopy(bad)
+    place = ""
+    for op, siblings in reversed(wrapping):
+        before = [] if op == "NOT" else [LEVEL] * siblings
+        tree = _group(op, [*before, tree])
+        place = f".{op}[{len(before)}]{place}"
+    return tree, f"root{place}: "
 
 
 class WhatAnAuthorMaySave(SimpleTestCase):
     @given(tree=_trees(_authored_leaves()))
+    @example(tree={})
     @example(tree=LEVEL)
     @example(tree=TIER)
+    @example(
+        tree=_group(
+            "AND",
+            [
+                _leaf("min_trait", trait="strength", value=2),
+                _group("NOT", [_leaf("has_distinction", slug="craven")]),
+                _group("OR", []),
+            ],
+        )
+    )
+    @example(
+        tree=_group(
+            "AND",
+            [
+                _leaf("min_org_rank", org="Guild", rank=2),
+                _leaf("min_resonance_level", resonance="Umbra", amount=5),
+                _leaf("is_member_of_society", society="The Compact"),
+            ],
+        )
+    )
+    @example(
+        tree=_group(
+            "AND",
+            [_leaf("has_species", species_id=3), _leaf("has_upbringing", origin_template_id=4)],
+        )
+    )
     def test_every_tree_the_builder_can_make_is_accepted(self, tree: dict) -> None:
         self.assertEqual(validate_predicate_tree(tree), [])
 
-    @given(mistake=st.sampled_from(MISTAKES), wrapping=wrappings)
-    def test_one_mistake_anywhere_is_told_once_with_its_place(
-        self, mistake: tuple[object, str], wrapping: list[tuple[str, int]]
+    def _assert_told_once(self, *mistakes: tuple[object, str]) -> None:
+        """Each mistake, wherever it sits, is one error that says what is wrong and where."""
+        for bad, words in mistakes:
+            for wrapping in WRAPPINGS:
+                with self.subTest(bad=bad, wrapping=wrapping):
+                    tree, place = _wrap(bad, wrapping)
+
+                    (error,) = validate_predicate_tree(tree)
+
+                    self.assertIn(words, error)
+                    self.assertTrue(error.startswith(place), error)
+
+    def test_a_node_is_empty_a_group_or_a_leaf(self) -> None:
+        self._assert_told_once(
+            (["not", "a", "node"], "must be an object"),
+            ("bogus", "must be an object"),
+            ({"banana": True}, "empty, an op group, or a leaf"),
+        )
+
+    def test_a_group_has_a_known_operator_and_the_operands_it_takes(self) -> None:
+        self._assert_told_once(
+            (_group("XOR", []), "unknown op"),
+            ({"op": "AND", "of": "nope"}, "'of' must be a list"),
+            (_group("NOT", [{}, {}]), "exactly one operand"),
+            (_group("NOT", []), "exactly one operand"),
+        )
+
+    def test_a_leaf_is_named_and_known(self) -> None:
+        self._assert_told_once(
+            (_leaf("no_such_leaf"), "unknown leaf"),
+            (_leaf(""), "non-empty string"),
+        )
+
+    def test_a_leaf_has_every_blank_filled_and_no_others(self) -> None:
+        self._assert_told_once(
+            ({"leaf": "min_character_level", "params": [1]}, "must be an object"),
+            (_leaf("min_character_level"), "is required"),
+            (_leaf("has_distinction", slug=""), "is required"),
+            (_leaf("min_character_level", level=1, bogus=1), "unexpected param"),
+        )
+
+    def test_a_blank_takes_only_its_own_type(self) -> None:
+        """Python counts ``True`` as a whole number; an author's rule must not."""
+        self._assert_told_once(
+            (_leaf("min_character_level", level="3"), "must be of type int"),
+            (_leaf("min_character_level", level=True), "must be of type int"),
+        )
+
+    def test_a_tier_is_one_of_the_written_ones(self) -> None:
+        """A tier in the wrong case would raise inside every later availability check."""
+        self._assert_told_once(
+            (_leaf("min_org_reputation", org="Guild", tier="Honored"), "must be one of"),
+            (_leaf("max_org_reputation", org="Guild", tier="beloved"), "must be one of"),
+            (_leaf("min_society_standing", society="S", tier="bogus"), "must be one of"),
+            (_leaf("max_society_standing", society="S", tier="bogus"), "must be one of"),
+        )
+
+    @given(
+        wrapping=st.lists(
+            st.tuples(st.sampled_from(("AND", "OR", "NOT")), st.integers(0, 3)), max_size=4
+        )
+    )
+    @example(wrapping=[("AND", 1)])
+    def test_the_error_names_the_place_of_the_bad_node(
+        self, wrapping: list[tuple[str, int]]
     ) -> None:
-        bad, words = mistake
-        tree: object = copy.deepcopy(bad)
-        place = ""
-        for op, siblings in reversed(wrapping):
-            before = [] if op == "NOT" else [LEVEL] * siblings
-            tree = _group(op, [*before, tree])
-            place = f".{op}[{len(before)}]{place}"
+        tree, place = _wrap(_leaf("no_such_leaf"), wrapping)
 
         (error,) = validate_predicate_tree(tree)
 
-        self.assertIn(words, error)
-        self.assertTrue(error.startswith(f"root{place}: "), error)
+        self.assertEqual(error.split("unknown leaf")[0], place)
 
 
 #: Each tier's lowest value, lowest tier first (``ReputationTier.range_description``).
@@ -281,7 +370,10 @@ class HowAFactionSeesHer(HypothesisTestCase):
                 _leaf("max_society_standing", society=society, tier=tier),
             )
 
+    @FEWER
     @given(value=st.integers(-1000, 1000))
+    @example(value=-600)
+    @example(value=600)
     @example(value=-750)
     @example(value=-749)
     @example(value=-100)
@@ -311,6 +403,7 @@ class HowAFactionSeesHer(HypothesisTestCase):
         self.assertEqual(with_org, with_society)
         return with_org
 
+    @FEWER
     @given(
         years=st.integers(0, 5),
         left_days_ago=st.none() | st.integers(1, 365 * 7),
@@ -319,7 +412,9 @@ class HowAFactionSeesHer(HypothesisTestCase):
     )
     @example(years=2, left_days_ago=200, exiled=False, below=0)
     @example(years=2, left_days_ago=365 * 3, exiled=False, below=0)
-    @example(years=2, left_days_ago=365 * 7, exiled=True, below=0)
+    @example(years=2, left_days_ago=365 * 10, exiled=True, below=0)
+    @example(years=2, left_days_ago=None, exiled=False, below=0)
+    @example(years=2, left_days_ago=None, exiled=False, below=1)
     @example(years=2, left_days_ago=None, exiled=False, below=2)
     def test_membership_ties_her_for_the_authored_years_and_exile_for_good(
         self, years: int, left_days_ago: int | None, exiled: bool, below: int
@@ -349,6 +444,7 @@ class HowAFactionSeesHer(HypothesisTestCase):
         lately = left_days_ago is not None and left_days_ago <= 365 * years
         self.assertEqual(self._associated(), current or lately or exiled)
 
+    @FEWER
     @given(
         missions=st.integers(1, 4),
         days=st.integers(1, 120),
@@ -377,36 +473,35 @@ class HowAFactionSeesHer(HypothesisTestCase):
         self.assertEqual(self._associated(), recent >= missions)
 
 
-class WhoSheIs(HypothesisTestCase):
+class WhoSheIs(TestCase):
     """The leaves #4145 gave upbringings: her species, and the origin she answered."""
 
-    @given(hers=st.integers(0, 2), born=st.none() | st.integers(0, 2))
-    @example(hers=0, born=None)
-    @example(hers=1, born=0)
-    def test_a_rule_matches_her_species_and_the_one_she_was_born(
-        self, hers: int, born: int | None
-    ) -> None:
+    def test_a_rule_matches_her_species_and_the_one_she_was_born(self) -> None:
         """ "A Human Vampire matches both Human and Vampire"."""
         species = [SpeciesFactory() for _ in range(3)]
-        sheet = CharacterSheetFactory(
-            species=species[hers], base_species=species[born] if born is not None else None
-        )
-        context = CharacterPredicateContext(sheet.character)
-        for index, row in enumerate(species):
-            matches = evaluate(_leaf("has_species", species_id=row.pk), context)
-            self.assertEqual(matches, index in (hers, born))
+        for hers, born in product(range(3), (None, 0, 1, 2)):
+            with self.subTest(hers=hers, born=born):
+                sheet = CharacterSheetFactory(
+                    species=species[hers],
+                    base_species=species[born] if born is not None else None,
+                )
+                context = CharacterPredicateContext(sheet.character)
+                for index, row in enumerate(species):
+                    matches = evaluate(_leaf("has_species", species_id=row.pk), context)
+                    self.assertEqual(matches, index in (hers, born))
 
-    @given(answered=st.none() | st.integers(0, 2))
-    def test_a_rule_matches_only_the_upbringing_she_answered(self, answered: int | None) -> None:
+    def test_a_rule_matches_only_the_upbringing_she_answered(self) -> None:
         """ "True if the character answered a slot of this origin template"."""
         slots = [OriginTemplateSlotFactory() for _ in range(3)]
-        sheet = CharacterSheetFactory()
-        if answered is not None:
-            CharacterOriginSlot.objects.create(sheet=sheet, slot=slots[answered], value="x")
-        context = CharacterPredicateContext(sheet.character)
-        for index, slot in enumerate(slots):
-            rule = _leaf("has_upbringing", origin_template_id=slot.template_id)
-            self.assertEqual(evaluate(rule, context), index == answered)
+        for answered in (None, 0, 1, 2):
+            with self.subTest(answered=answered):
+                sheet = CharacterSheetFactory()
+                if answered is not None:
+                    CharacterOriginSlot.objects.create(sheet=sheet, slot=slots[answered], value="x")
+                context = CharacterPredicateContext(sheet.character)
+                for index, slot in enumerate(slots):
+                    rule = _leaf("has_upbringing", origin_template_id=slot.template_id)
+                    self.assertEqual(evaluate(rule, context), index == answered)
 
 
 #: The name staff give a row: the first letter seen, no control characters.
@@ -418,6 +513,7 @@ class WhyARuleLetHerThrough(HypothesisTestCase):
     own display name" (``world.predicates.describe``). The words before the name are the
     ones players read today, carried over from the unit tests this replaced."""
 
+    @FEWER
     @given(name=row_names)
     @example(name="Cinderi")
     def test_the_reason_is_the_rows_own_name_in_the_second_person(self, name: str) -> None:
