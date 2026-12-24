@@ -1,11 +1,14 @@
-"""Journey: a wedding the law refuses pays nobody (#5710).
+"""Journeys: a rite that is refused, and one that is interrupted (#5710).
 
 ``_solemnize_wedding_honorees`` says a refusal "reaches the officiant as a
 ``CeremonyError``", and the rite stays open. The honors belong to a rite that concludes, so a
-refused one, finished again and again, leaves every deed, prestige and favor as it was.
+refused one, finished again and again, leaves every deed, prestige and favor as it was. The
+crowning comes before the honors too, so a rite an error stops after it can still be finished.
 """
 
 from __future__ import annotations
+
+from unittest.mock import patch
 
 from django.test import tag
 
@@ -13,9 +16,11 @@ from evennia_extensions.factories import RoomProfileFactory
 from integration_tests.harness import JourneyCase
 from world.ceremonies.constants import CeremonyStatus, CeremonyTypeKey, SeanceOfferStatus
 from world.ceremonies.factories import CeremonyTypeFactory
-from world.ceremonies.models import Ceremony, CeremonyHonoree, WeddingConsentOffer
-from world.roster.factories import UnionKindFactory
+from world.ceremonies.models import Ceremony, CeremonyHonoree, Coronation, WeddingConsentOffer
+from world.roster.factories import FamilyFactory, KinspersonFactory, UnionKindFactory
 from world.roster.models import Union
+from world.societies.factories import OrganizationFactory
+from world.societies.houses.models import Title
 from world.societies.models import LegendEntry
 from world.traits.services import ensure_canonical_check_outcome
 from world.worship.constants import FavorAwardKind
@@ -83,3 +88,43 @@ class ARefusedWedding(JourneyCase):
         # One deed each for the couple and one for the officiant, paid once.
         self.assertEqual((deeds, favor), (3, 10))
         self.assertGreater(prestige, 0)
+
+
+class AnInterruptedCoronation(JourneyCase):
+    """Ysmay crowns Hobb, who holds the title already, and the server fails partway."""
+
+    @tag("regression")
+    def test_a_rite_that_failed_after_the_crowning_can_be_finished(self) -> None:
+        """Regression for #5710. The retry was refused, because the first try had crowned him."""
+        chapel = self.make_room("The Chapel")
+        RoomProfileFactory(objectdb=chapel)
+        ysmay = self.make_player("Ysmay", room=chapel)
+        hobb = self.make_player("Hobb", room=chapel)
+        WorshipDeclarationFactory(
+            character_sheet=ysmay.sheet_data, public_being=WorshippedBeingFactory()
+        )
+        CeremonyTypeFactory(key=CeremonyTypeKey.CORONATION, name="Coronation")
+        family = FamilyFactory(name="Crownfast")
+        house = OrganizationFactory(name="House Crownfast", family=family)
+        title = Title.objects.create(
+            name="Duke of Crownfast",
+            tier="duchy",
+            realm=house.society.realm,
+            house=house,
+            holder=KinspersonFactory(family=family, sheet=hobb.sheet_data),
+        )
+        self.telnet(ysmay, "ceremony/coronation Hobb=Duke of Crownfast")
+        with (
+            patch(
+                "world.ceremonies.services._pay_officiant_favor", side_effect=RuntimeError("down")
+            ),
+            self.assertRaisesMessage(RuntimeError, "down"),
+        ):
+            self.telnet(ysmay, "ceremony/finish")
+        self.assertEqual(Ceremony.objects.get().status, CeremonyStatus.OPEN)
+
+        self.assertIn("The rite concludes", self.telnet(ysmay, "ceremony/finish"))
+
+        self.assertEqual(Ceremony.objects.get().status, CeremonyStatus.COMPLETED)
+        crowned = Coronation.objects.get()
+        self.assertEqual((crowned.honoree_sheet, crowned.title), (hobb.sheet_data, title))
