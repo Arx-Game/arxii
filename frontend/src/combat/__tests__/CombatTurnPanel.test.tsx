@@ -169,7 +169,8 @@ function createWrapper() {
 const mockedUseCombatEncounter = combatQueries.useCombatEncounter as ReturnType<typeof vi.fn>;
 
 function mockEncounter(overrides?: Partial<EncounterDetail>) {
-  const encounter: EncounterDetail = makeEncounter(overrides);
+  // A round being resolved draws neither the turn form nor the between-rounds notice.
+  const encounter = makeEncounter({ status: 'resolving', ...overrides });
   mockedUseCombatEncounter.mockReturnValue({
     data: encounter,
     isLoading: false,
