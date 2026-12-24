@@ -196,7 +196,7 @@ class SomeoneUnseenReadsAsNobodyJourneys(_HallCase):
         self.assertReadsAsNobody(self.nyx, "hidden")
 
     def test_someone_hidden_who_has_not_joined_the_scene(self) -> None:
-        """Regression for #5703. The refusal "... has not joined the scene yet." named them."""
+        """Regression for #5703. Hidden, and with no pose in the scene yet."""
         lurker = self.make_player("Old Marrow", room=self.hall)
         self.assertIn(
             "Old Marrow has not joined the scene yet.", self.typed("pose @Old Marrow nods.")[0]

@@ -137,8 +137,8 @@ function longestSpelled(line: string, start: number, names: readonly string[]): 
 
 /**
  * The names of a leading `@Nyx, @Ser Aldric` list, as typed, or null when the line opens with
- * none: each the longest full name that fits, else one word. The list ends at a space. Mirrors the server's `read_target_list`
- * (`src/commands/parsing.py`).
+ * none: each the longest full name that fits, else one word. The list ends at a space.
+ * Mirrors the server's `read_target_list` (`src/commands/parsing.py`).
  */
 function targetNames(line: string, fullNames: readonly string[]): string[] | null {
   const read: string[] = [];
