@@ -105,7 +105,7 @@ export type MarketActionKey =
  * even for a business-rule rejection (e.g. insufficient funds) — `success ===
  * false` (not `res.ok` alone) is the signal the purchase was refused (#3155).
  */
-export async function dispatchMarketAction(
+export async function runMarketAction(
   characterId: number,
   registryKey: MarketActionKey,
   kwargs: Record<string, unknown>
@@ -118,4 +118,11 @@ export async function dispatchMarketAction(
   const { success, message, data } = await parseDispatchBody(res);
   if (!res.ok || success === false) throw new Error(message ?? 'The action failed.');
   return { message: message ?? 'Done.', data };
+}
+
+/** The same for a caller that needs only the sentence. */
+export async function dispatchMarketAction(
+  ...args: Parameters<typeof runMarketAction>
+): Promise<string> {
+  return (await runMarketAction(...args)).message;
 }

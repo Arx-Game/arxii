@@ -4,7 +4,7 @@ import { mockRestRoutes } from '../support/gameHarness';
 
 /**
  * Pictures for #5757: the pieces that wait for a name on the Market page, and the form that
- * names one. `e2e/market-goods.spec.ts` does the same against a real server.
+ * names one.
  */
 const SQUARE = {
   id: 1,

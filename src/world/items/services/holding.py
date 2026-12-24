@@ -61,7 +61,7 @@ def hand_item_over(
 
 def leave_container_and_body(item: ItemInstance) -> None:
     """Take ``item`` out of its container and off whoever wears it. Its object stays put."""
-    from world.items.services.equip import unequip_everywhere  # noqa: PLC0415
+    from world.items.services.usage import unequip_everywhere  # noqa: PLC0415
 
     if item.contained_in is not None:
         item.contained_in = None

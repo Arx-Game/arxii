@@ -817,8 +817,8 @@ directly.
 **One function creates an item for a character, and one hands an item over (#5757).**
 `materialize.create_item_for_character(template, sheet, **fields)` makes the row and its
 game object together and sets `charges` from the template's `max_charges`; stall stock,
-crafting, salvage, grants and rewards, Primum, coins, evidence and natural weapons come from
-it. Three callers of `ItemInstance.objects.create` stay outside: a building permit (read and
+crafting, salvage, grants and rewards, Primum, coins and evidence come from it. A natural
+weapon makes its row and its object itself. Three more callers of `ItemInstance.objects.create` stay outside: a building permit (read and
 used from its own list), a stone in a mine (nobody holds it) and a GM's stage prop (it
 belongs to the room). `holding.hand_item_over(item, to_sheet, *, event)` moves an item to
 another character: the object moves, the item leaves its container and the body that wore it,
@@ -829,7 +829,7 @@ the receiver already carries stays where it is, and only the record changes. An 
 an item that will not move with the deceased and settles the rest.
 `holding.leave_contents(bag, place, *, stays)` then takes out what does not go along with a bag
 that was sold, inherited or reclaimed, and `holding.can_hand_over(item, giver, receiver)` says
-whether the giver still holds an item and may give it. `equip.unequip_everywhere(item)` is the
+whether the giver still holds an item and may give it. `usage.unequip_everywhere(item)` is the
 one way to take an item off whoever wears it.
 
 **Taking a stolen item back (#5775).** `reclamation._return_item` moves the item to the

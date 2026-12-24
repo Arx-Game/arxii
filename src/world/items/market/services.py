@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 from django.utils import timezone
 
-from world.items.constants import ITEM_NAME_MAX_LENGTH
 from world.items.market.models import (
     CraftingServiceOffer,
     FinishingPass,
@@ -34,6 +33,9 @@ if TYPE_CHECKING:
     from world.items.models import ItemInstance, ItemTemplate, MaterialCategory
     from world.scenes.models import Persona
 
+
+#: The longest name an item can have: its game object's key (``ObjectDB.db_key``) holds no more.
+ITEM_NAME_MAX_LENGTH = 255
 
 _ALREADY_SOLD_MSG = "That piece has already sold."
 _CRAFTER_SPENT_MSG = (

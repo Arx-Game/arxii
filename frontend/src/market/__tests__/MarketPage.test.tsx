@@ -18,13 +18,14 @@ vi.mock('../api', async (importOriginal) => ({
   dispatchMarketAction: vi.fn(),
   getMarketSquares: vi.fn(),
   getServiceOffers: vi.fn(),
+  runMarketAction: vi.fn(),
 }));
 vi.mock('@/evennia_replacements/api', () => ({ apiFetch: vi.fn() }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { toast } from 'sonner';
 import { apiFetch } from '@/evennia_replacements/api';
-import { dispatchMarketAction, getMarketSquares, getServiceOffers } from '../api';
+import { dispatchMarketAction, getMarketSquares, getServiceOffers, runMarketAction } from '../api';
 
 const SQUARE: MarketSquare = {
   id: 1,
@@ -65,7 +66,8 @@ describe('MarketPage', () => {
     vi.clearAllMocks();
     vi.mocked(getMarketSquares).mockResolvedValue([SQUARE]);
     vi.mocked(getServiceOffers).mockResolvedValue([]);
-    vi.mocked(dispatchMarketAction).mockResolvedValue({
+    vi.mocked(dispatchMarketAction).mockResolvedValue('Done.');
+    vi.mocked(runMarketAction).mockResolvedValue({
       message: 'Done.',
       data: { finishing_pass_id: 41 },
     });
@@ -78,7 +80,7 @@ describe('MarketPage', () => {
     await user.click(screen.getByRole('button', { name: 'Buy' }));
 
     const form = await screen.findByRole('dialog', { name: 'Plain Coat' });
-    expect(dispatchMarketAction).toHaveBeenCalledWith(3, 'market_buy_ware', { listing_id: 7 });
+    expect(runMarketAction).toHaveBeenCalledWith(3, 'market_buy_ware', { listing_id: 7 });
     expect(within(form).getByRole('button', { name: 'Finish' })).toBeDisabled();
     await user.type(within(form).getByLabelText('Name'), 'The Grey Rider');
     await user.type(within(form).getByLabelText('Description'), 'Grey wool.');
@@ -117,10 +119,10 @@ describe('MarketPage', () => {
 
   it('opens no form when the sale is refused', async () => {
     vi.mocked(apiFetch).mockResolvedValue(waiting());
-    vi.mocked(dispatchMarketAction).mockRejectedValue(new Error('That piece has already sold.'));
+    vi.mocked(runMarketAction).mockRejectedValue(new Error('That piece has already sold.'));
     renderWithProviders(<MarketPage />);
     await user.click(await screen.findByRole('button', { name: 'Buy' }));
-    await waitFor(() => expect(dispatchMarketAction).toHaveBeenCalled());
+    await waitFor(() => expect(runMarketAction).toHaveBeenCalled());
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

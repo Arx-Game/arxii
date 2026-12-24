@@ -79,10 +79,7 @@ function renderDialog() {
 describe('CommissionDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(dispatchMarketAction).mockResolvedValue({
-      message: 'The work is done.',
-      data: undefined,
-    });
+    vi.mocked(dispatchMarketAction).mockResolvedValue('The work is done.');
   });
 
   it('says the fee is charged whatever the roll', () => {
