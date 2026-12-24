@@ -10,6 +10,7 @@ from rest_framework.request import Request
 from rest_framework.views import APIView
 
 from web.api.permissions import account_may_play
+from world.covenants.models import CharacterCovenantRole
 from world.gm.models import GMProfile, GMTable
 from world.gm.services import played_sheet_ids
 from world.roster.models import RosterEntry
@@ -1553,22 +1554,26 @@ def beat_is_hidden_from(user: AbstractBaseUser | AnonymousUser | None, beat: Bea
 
 def _held_by_characters(sheet_ids: Collection[int] | QuerySet[RosterEntry]) -> Q:
     """A Personal story of one of the characters, and a Group story whose table seats one,
-    ended or not."""
+    ended or not. A covenant's story is held only while one is in that covenant too."""
     seated = GroupStoryProgress.objects.filter(
         gm_table__memberships__persona__character_sheet_id__in=sheet_ids,
         gm_table__memberships__left_at__isnull=True,
     )
-    return Q(owner=StoryOwner.CHARACTER, character_sheet_id__in=sheet_ids) | Q(
-        owner=StoryOwner.GROUP, pk__in=seated.values("story_id")
+    in_covenant = CharacterCovenantRole.objects.filter(
+        character_sheet_id__in=sheet_ids, left_at__isnull=True
+    )
+    return Q(owner=StoryOwner.CHARACTER, character_sheet_id__in=sheet_ids) | (
+        Q(owner=StoryOwner.GROUP, pk__in=seated.values("story_id"))
+        & (Q(covenant__isnull=True) | Q(covenant_id__in=in_covenant.values("covenant_id")))
     )
 
 
 def stories_of_characters(sheet_ids: Collection[int] | QuerySet[RosterEntry]) -> QuerySet[Story]:
     """The stories that are these characters' own (#5764).
 
-    A Personal story of one of them, a Group story whose table seats one of them, and a story
-    one of them takes part in: the stories ``MyActiveStoriesView`` lists for their player, and
-    the ended ones.
+    A Personal story of one of them, a Group story whose table seats one of them (a covenant's:
+    one of its members), and a story one of them takes part in: the stories
+    ``MyActiveStoriesView`` lists for their player, and the ended ones.
     """
     taking_part = StoryParticipation.objects.filter(character_id__in=sheet_ids, is_active=True)
     return Story.objects.filter(
@@ -1582,10 +1587,10 @@ def stories_readable_by(
     """The stories whose parts ``user`` may read as the characters in ``sheet_ids`` (#5693).
 
     A public story, a story ``user`` runs, a Personal story of one of the characters, a Group
-    story whose table seats one of them, and a story one of them actively takes part in (an
-    invite-only story wants a participant its owner trusts). The one read rule: a list filters
-    by it and ``IsStoryOwnerOrStaff`` asks it about a single story. Staff read every story, and
-    the caller lets them past.
+    story whose table seats one of them (a covenant's: one of its members), and a story one of
+    them actively takes part in (an invite-only story wants a participant its owner trusts).
+    The one read rule: a list filters by it and ``IsStoryOwnerOrStaff`` asks it about a single
+    story. Staff read every story, and the caller lets them past.
     """
     taking_part = StoryParticipation.objects.filter(
         character_id__in=sheet_ids, is_active=True

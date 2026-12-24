@@ -249,11 +249,17 @@ def _collect_character_stories(sheet_ids: list[int]) -> list[MyActiveStoryEntry]
 
 
 def _collect_group_stories(sheet_ids: list[int]) -> list[MyActiveStoryEntry]:
-    """Return active GROUP-owned progress entries for tables these characters belong to."""
+    """Return active GROUP-owned progress entries for tables these characters belong to.
+
+    A covenant's story at such a table is there for its members (``stories_of_characters``).
+    """
+    from world.stories.permissions import stories_of_characters  # noqa: PLC0415
+
     qs = (
         GroupStoryProgress.objects.filter(
             gm_table__memberships__persona__character_sheet_id__in=sheet_ids,
             gm_table__memberships__left_at__isnull=True,
+            story__in=stories_of_characters(sheet_ids),
             is_active=True,
         )
         .select_related(

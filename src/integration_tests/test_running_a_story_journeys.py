@@ -16,7 +16,8 @@ from rest_framework.response import Response
 
 from evennia_extensions.factories import AccountFactory, CharacterFactory, RoomProfileFactory
 from integration_tests.harness import JourneyCase
-from world.battles.factories import BattleMapBlueprintFactory
+from world.battles.constants import BattleOutcome
+from world.battles.factories import BattleFactory, BattleMapBlueprintFactory
 from world.battles.models import Battle
 from world.boundaries.factories import TreasuredSubjectFactory
 from world.character_sheets.factories import CharacterSheetFactory
@@ -28,6 +29,7 @@ from world.covenants.factories import (
     CovenantManagerRankFactory,
     CovenantRankFactory,
 )
+from world.covenants.services import leave_covenant
 from world.events.factories import EventFactory
 from world.gm.constants import GMLevel
 from world.gm.factories import (
@@ -38,10 +40,12 @@ from world.gm.factories import (
 )
 from world.gm.services import join_table
 from world.instances.models import InstancedRoom
+from world.missions.constants import MissionStatus
 from world.missions.factories import MissionInstanceFactory, MissionParticipantFactory
 from world.narrative.models import NarrativeMessageDelivery
 from world.progression.models import XPTransaction
 from world.progression.types import ProgressionReason
+from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.societies.constants import RenownRisk
 from world.societies.models import LegendEntry
@@ -70,6 +74,7 @@ from world.stories.factories import (
     StakeFactory,
     StakeRewardLineFactory,
     StoryFactory,
+    StoryParticipationFactory,
     StoryProgressFactory,
     TransitionFactory,
 )
@@ -1150,6 +1155,64 @@ class AGMTakesOnAStory(JourneyCase):
         for path in paths:
             self.assertEqual(self.member.get(path).status_code, 404)
 
+    @tag("regression")
+    def test_a_seat_alone_does_not_open_a_covenants_private_story(self) -> None:
+        """Regression for #5764. Hobb, of another covenant, sits at the same table, and the
+        private story of Ysmay's covenant was there for him too."""
+        story, first = self.running_covenant_story()
+        story.privacy = StoryPrivacy.PRIVATE
+        story.save(update_fields=["privacy"])
+        beat = self.beat_with_visibility(first, BeatVisibility.HINTED, 1)
+        paths = (
+            f"/api/stories/{story.pk}/",
+            f"/api/episodes/{first.pk}/",
+            f"/api/beats/{beat.pk}/",
+        )
+        other = CovenantFactory(name="The Salt Oath")
+        CharacterCovenantRoleFactory(
+            character_sheet=self.hobb.sheet_data,
+            covenant=other,
+            rank=CovenantRankFactory(covenant=other),
+        )
+        join_table(self.table, self.hobb.sheet_data.primary_persona)
+        # The table also tells a story that belongs to no covenant.
+        shared = StoryFactory(
+            owner=StoryOwner.GROUP, primary_table=self.table, privacy=StoryPrivacy.PRIVATE
+        )
+        GroupStoryProgressFactory(story=shared, gm_table=self.table)
+
+        def read_by(client) -> list[int]:
+            return [client.get(path).status_code for path in paths]
+
+        def listed_for(client) -> set[int]:
+            mine = client.get("/api/stories/my-active/").json()["group_stories"]
+            runs = client.get("/api/group-story-progress/").json()["results"]
+            listed = {row["story_id"] for row in mine}
+            self.assertEqual({row["story"] for row in runs}, listed)
+            return listed
+
+        self.assertEqual(read_by(self.member), [200, 200, 200])
+        self.assertEqual(listed_for(self.member), {story.pk, shared.pk})
+        self.assertEqual(read_by(self.stranger), [404, 404, 404])
+        self.assertEqual(listed_for(self.stranger), {shared.pk})
+        self.assertEqual(self.stranger.get(f"/api/stories/{shared.pk}/").status_code, 200)
+        self.telnet(self.hobb, f"story beats {first.pk}")
+        self.assertTold(self.hobb, "That's not one of your active stories.")
+
+        with self.subTest("somebody who takes part in it"):
+            StoryParticipationFactory(story=story, character=self.hobb.sheet_data)
+            self.assertEqual(read_by(self.stranger), [200, 200, 200])
+            self.assertEqual(listed_for(self.stranger), {story.pk, shared.pk})
+
+        with self.subTest("a member who has left the covenant and keeps the seat"):
+            leave_covenant(
+                membership=self.wick.sheet_data.covenant_role_assignments.get(
+                    covenant=story.covenant
+                )
+            )
+            self.assertEqual(read_by(self.member), [404, 404, 404])
+            self.assertEqual(listed_for(self.member), {shared.pk})
+
     # --- 3 and 6, where a story meets another system ----------------------------------------
 
     @tag("regression")
@@ -1379,6 +1442,57 @@ class AGMTakesOnAStory(JourneyCase):
         loose = self.beat_with_visibility(spare, BeatVisibility.HINTED, 1)
         for route, row in (("beats", loose), ("episodes", spare), ("chapters", spare.chapter)):
             self.assertEqual(self.gm.delete(f"/api/{route}/{row.pk}/").status_code, 204)
+
+    @tag("regression")
+    def test_what_is_being_played_is_not_deleted(self) -> None:
+        """Regression for #5764. A beat could be deleted under the mission, the fight, the
+        battle or the scene that ran it, and what the players did there never reached the
+        story."""
+        story, _first = self.running_covenant_story()
+
+        def in_play(order: int) -> Beat:
+            episode = EpisodeFactory(chapter=ChapterFactory(story=story, order=order), order=1)
+            return self.beat_with_visibility(episode, BeatVisibility.HINTED, 1)
+
+        errand = MissionInstanceFactory(source_beat=in_play(2), status=MissionStatus.ACTIVE)
+        fight = CombatEncounterFactory(story_beat=in_play(3), status=RoundStatus.DECLARING)
+        battle = BattleFactory(story_beat=in_play(4))
+        scene = SceneFactory(room=self.lantern, is_active=True, running_beat=in_play(5))
+        beats = {
+            "mission": errand.source_beat,
+            "fight": fight.story_beat,
+            "battle": battle.story_beat,
+            "scene": scene.running_beat,
+        }
+
+        def rows(beat: Beat) -> tuple[tuple[str, int], ...]:
+            return (
+                ("beats", beat.pk),
+                ("episodes", beat.episode_id),
+                ("chapters", beat.episode.chapter_id),
+            )
+
+        for played_in, beat in beats.items():
+            for route, pk in rows(beat):
+                with self.subTest(played_in=played_in, route=route):
+                    answer = self.gm.delete(f"/api/{route}/{pk}/")
+                    self.assertEqual(answer.status_code, 400, answer.content)
+                    self.assertEqual(
+                        answer.json(), ["This was already played, so it stays in the story."]
+                    )
+
+        # Once each of them is over and wrote nothing to its beat, the GM may delete it.
+        errand.status = MissionStatus.ABANDONED
+        errand.save(update_fields=["status"])
+        fight.status = RoundStatus.COMPLETED
+        fight.save(update_fields=["status"])
+        battle.outcome = BattleOutcome.ATTACKER_MARGINAL
+        battle.save(update_fields=["outcome"])
+        scene.is_active = False
+        scene.save(update_fields=["is_active"])
+        for played_in, beat in beats.items():
+            with self.subTest(over=played_in):
+                self.assertEqual(self.gm.delete(f"/api/beats/{beat.pk}/").status_code, 204)
 
     @tag("regression")
     def test_a_fight_and_a_decisive_check_keep_a_secret_beat_from_the_players(self) -> None:

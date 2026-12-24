@@ -1147,6 +1147,8 @@ viewset the rows of the stories the caller may see, through its `story_path`:
 - Chapters, episodes, episode scenes, beats and transitions follow the story
   (`permissions.stories_readable_by`): a public story, one the acting character takes part in,
   their own, a group's whose table seats them (also when it has ended), and one the caller runs.
+  A covenant's story is there for a seated character only while they hold an active role in that
+  covenant (#5764); `my-active`, `story list` and `/api/group-story-progress/` ask the same.
 - Stakes, resolutions, reward lines, contract activations, protected subjects, progression
   requirements and required outcomes are for the people running the story
   (`permissions.stories_run_by`: its owners and its Lead GM).
@@ -1176,7 +1178,8 @@ their sign-off (`SignoffBeatField`). None of them says anything else about the b
 of a locked or completed contract is not deleted (`refuse_closed_contract`), and a chapter, an
 episode or a beat is not deleted once a beat in it was completed or got points from a player, an
 episode in it was resolved or is the one a run stands on, or a contract in it is open
-(`refuse_if_played`).
+(`refuse_if_played`). The same goes for a beat that an active mission, an unfinished fight or
+battle, or an open scene is running.
 
 **When a session request opens.** `maybe_create_session_request` runs when the story starts or
 moves to an episode, when a beat completes, and when a beat or a transition of the running
@@ -1185,7 +1188,8 @@ cancelled stays cancelled.
 
 **Who reads a session request.** Whoever runs the story, the GM named in `assigned_gm`, and
 the people whose story it is (`stories_of_characters`): the character of a personal story, the
-active members of a group story's table, and active participants.
+active members of a group story's table (for a covenant's story, those in the covenant), and
+active participants.
 
 Staff read every row. A new viewset over a part of a story uses the mixin. `?search=` on
 stories, chapters and episodes reads titles only, because their other text is hidden from

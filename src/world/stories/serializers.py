@@ -3461,8 +3461,17 @@ def refuse_if_played(beats: QuerySet[Beat], episodes: QuerySet[Episode] | None =
 
     A completed beat, a player's points toward one, a resolved episode and an open contract are
     the record of what happened to a player, and deleting the part would delete them with it.
-    So would the session request of the episode a run stands on.
+    So would the session request of the episode a run stands on. A mission, a fight, a battle or
+    a scene that is still running a beat would lose where its result goes.
     """
+    from world.battles.constants import BattleOutcome  # noqa: PLC0415
+    from world.battles.models import Battle  # noqa: PLC0415
+    from world.combat.models import CombatEncounter  # noqa: PLC0415
+    from world.missions.constants import MissionStatus  # noqa: PLC0415
+    from world.missions.models import MissionInstance  # noqa: PLC0415
+    from world.scenes.constants import RoundStatus  # noqa: PLC0415
+    from world.scenes.models import Scene  # noqa: PLC0415
+
     played = beats.filter(
         Q(completions__isnull=False)
         | Q(aggregate_contributions__isnull=False)
@@ -3475,6 +3484,16 @@ def refuse_if_played(beats: QuerySet[Beat], episodes: QuerySet[Episode] | None =
             | Q(active_group_progress_records__isnull=False)
             | Q(active_global_progress_records__isnull=False)
         ).exists()
+    if not played:
+        in_play = (
+            MissionInstance.objects.filter(source_beat__in=beats, status=MissionStatus.ACTIVE),
+            CombatEncounter.objects.filter(story_beat__in=beats).exclude(
+                status=RoundStatus.COMPLETED
+            ),
+            Battle.objects.filter(story_beat__in=beats, outcome=BattleOutcome.UNRESOLVED),
+            Scene.objects.filter(running_beat__in=beats, is_active=True),
+        )
+        played = any(running.exists() for running in in_play)
     if played:
         msg = "This was already played, so it stays in the story."
         raise serializers.ValidationError(msg)

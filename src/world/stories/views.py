@@ -1217,12 +1217,13 @@ class GroupStoryProgressViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             gm_profile = self.request.user.gm_profile
         except GMProfile.DoesNotExist:
             gm_profile = None
-        # Active members: the persona's sheet is the character the user is acting as.
+        # Active members: the persona's sheet is the character the user is acting as. The run of
+        # a covenant's story is there for its members only.
+        sheet_ids = _acting_sheet_ids(self.acting_persona)
         member_q = models.Q(
-            gm_table__memberships__persona__character_sheet_id__in=_acting_sheet_ids(
-                self.acting_persona
-            ),
+            gm_table__memberships__persona__character_sheet_id__in=sheet_ids,
             gm_table__memberships__left_at__isnull=True,
+            story__in=stories_of_characters(sheet_ids),
         )
         # Lead GMs also see the runs of the stories they lead.
         # Who that is follows the story's table, which can change after the run began (#5764).
