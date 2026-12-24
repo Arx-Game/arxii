@@ -902,15 +902,17 @@ class TestOnlyReadableTextIsServed(CodexAPITestCase):
 
     @tag("regression")
     def test_a_shared_name_leads_to_the_entry_the_reader_can_open(self):
-        """Regression for #5700. A hidden entry of the same name does not hide the open one."""
-        _hidden, opened = (
+        """Regression for #5700. Hidden entries of the same name do not hide the open one."""
+        _before, opened, _after = (
             CodexEntryFactory(
                 subject=CodexSubjectFactory(category=self.category, name=subject),
                 name="The Compact",
                 is_public=is_public,
                 display_order=order,
             )
-            for order, (subject, is_public) in enumerate((("Oaths", False), ("Law", True)))
+            for order, (subject, is_public) in enumerate(
+                (("Oaths", False), ("Law", True), ("Vows", False))
+            )
         )
         self.linking_entry.lore_content = "Signed under [[The Compact]]."
         self.linking_entry.save()
