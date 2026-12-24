@@ -2258,9 +2258,9 @@ def establish_mentor_bond_via_session(*, session: RitualSession) -> MentorBond:
     session.participants (related managers) are in-mutator iteration on
     tightly-scoped per-row sets — acceptable exception to spec §3.9.
     """
-    from world.covenants.mentorship import (  # noqa: PLC0415
-        establish_mentor_bond,
-        raw_primary_level,
+    from world.covenants.mentorship import establish_mentor_bond  # noqa: PLC0415
+    from world.progression.services.skill_development import (  # noqa: PLC0415
+        get_character_path_level,
     )
 
     covenant_ref = session.references.filter(
@@ -2274,7 +2274,7 @@ def establish_mentor_bond_via_session(*, session: RitualSession) -> MentorBond:
 
     accepted = list(session.participants.filter(state=ParticipantState.ACCEPTED))
     # A tie never makes a bond: exactly one of the two is outside the covenant's level band.
-    accepted.sort(key=lambda p: raw_primary_level(p.character_sheet), reverse=True)
+    accepted.sort(key=lambda p: get_character_path_level(p.character_sheet.character), reverse=True)
     mentor, sidekick = accepted
 
     bond: MentorBond = establish_mentor_bond(

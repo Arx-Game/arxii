@@ -157,7 +157,6 @@ def chosen_row(choice: RitualChoice, sheet: CharacterSheet, pk: object) -> Model
 
 def _led_organizations(sheet: CharacterSheet) -> list[tuple[Model, str]]:
     """The organizations whose rituals this character may lead, as the draft check reads it."""
-    from world.societies.membership_services import is_generic_organization  # noqa: PLC0415
     from world.societies.models import OrganizationMembership  # noqa: PLC0415
 
     rows = OrganizationMembership.objects.filter(
@@ -165,11 +164,10 @@ def _led_organizations(sheet: CharacterSheet) -> list[tuple[Model, str]]:
         left_at__isnull=True,
         exiled_at__isnull=True,
         rank__can_lead_rituals=True,
-    ).select_related("organization__org_type")
+        organization__covenant__isnull=True,  # a covenant has its own rites
+    ).select_related("organization")
     return [
-        (row.organization, row.organization.name)
-        for row in rows.order_by("organization__name")
-        if is_generic_organization(row.organization)
+        (row.organization, row.organization.name) for row in rows.order_by("organization__name")
     ]
 
 

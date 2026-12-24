@@ -4,8 +4,8 @@ import { mockRestRoutes } from '../support/gameHarness';
 
 /**
  * Pictures for #5765: the Rituals page and the two dialogs that begin a ritual, answered with
- * made-up rows. What the server does with the answers is shown against a real one in
- * `e2e/rituals-can-be-finished.spec.ts`.
+ * made-up rows. What the server does with the answers is shown in
+ * `src/integration_tests/test_rituals_from_the_web_journeys.py`.
  */
 
 const field = (name: string, type: string, label: string, more: object = {}) => ({

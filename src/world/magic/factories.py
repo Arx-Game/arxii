@@ -13,7 +13,7 @@ from world.checks.constants import ModifierSize
 from world.classes.models import PathStage
 from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.models import ConditionModifierEffect
-from world.covenants.constants import CovenantType, FocusPickLimitKind
+from world.covenants.constants import FocusPickLimitKind
 from world.covenants.factories import CovenantFactory, CovenantRoleFactory
 from world.magic.audere import (
     AudereThreshold,
@@ -3705,7 +3705,7 @@ def wire_covenant_lifecycle_rituals() -> object:
                     {
                         "name": "covenant_type",
                         "type": "select",
-                        "options": [CovenantType.DURANCE.value, CovenantType.BATTLE.value],
+                        "options": ["DURANCE", "BATTLE"],
                         "required": True,
                     },
                     {
@@ -3713,7 +3713,7 @@ def wire_covenant_lifecycle_rituals() -> object:
                         "type": "select",
                         "options": ["standing", "campaign"],
                         "depends_on": "covenant_type",
-                        "show_if": {"covenant_type": CovenantType.BATTLE.value},
+                        "show_if": {"covenant_type": "BATTLE"},
                         "required": False,
                     },
                     {"name": "sworn_objective", "type": "textarea", "required": True},
@@ -4314,7 +4314,7 @@ class CovenantFormationRitualFactory(factory.django.DjangoModelFactory):
                 {
                     "name": "covenant_type",
                     "type": "select",
-                    "options": [CovenantType.DURANCE.value, CovenantType.BATTLE.value],
+                    "options": ["DURANCE", "BATTLE"],
                     "required": True,
                 },
                 {
@@ -4322,7 +4322,7 @@ class CovenantFormationRitualFactory(factory.django.DjangoModelFactory):
                     "type": "select",
                     "options": ["standing", "campaign"],
                     "depends_on": "covenant_type",
-                    "show_if": {"covenant_type": CovenantType.BATTLE.value},
+                    "show_if": {"covenant_type": "BATTLE"},
                     "required": False,
                 },
                 {"name": "sworn_objective", "type": "textarea", "required": True},

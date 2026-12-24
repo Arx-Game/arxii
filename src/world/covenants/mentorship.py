@@ -52,7 +52,7 @@ def is_in_band(covenant: Covenant, raw_level: int) -> bool:
     return lo <= raw_level <= hi
 
 
-def raw_primary_level(sheet: CharacterSheet) -> int:
+def _raw_primary_level(sheet: CharacterSheet) -> int:
     """Return the raw primary class level for a sheet via get_character_path_level."""
     from world.progression.services.skill_development import (  # noqa: PLC0415
         get_character_path_level,
@@ -70,7 +70,7 @@ def power_tier_of_sheet(sheet: CharacterSheet) -> int:
     """
     from world.covenants.power_tier import power_tier_for_level  # noqa: PLC0415
 
-    return power_tier_for_level(raw_primary_level(sheet))
+    return power_tier_for_level(_raw_primary_level(sheet))
 
 
 def is_bond_graduated(bond: MentorBond) -> bool:
@@ -87,7 +87,7 @@ def is_bond_graduated(bond: MentorBond) -> bool:
     else:
         adjusted_sheet = bond.mentor_sheet
 
-    raw = raw_primary_level(adjusted_sheet)
+    raw = _raw_primary_level(adjusted_sheet)
     return is_in_band(bond.covenant, raw)
 
 
@@ -131,7 +131,7 @@ def _adjusted_level_for_sidekick(bond: MentorBond) -> int:
     from world.covenants.services import get_mentor_bond_config  # noqa: PLC0415
 
     cfg = get_mentor_bond_config()
-    mentor_raw = raw_primary_level(bond.mentor_sheet)
+    mentor_raw = _raw_primary_level(bond.mentor_sheet)
     lo, hi = covenant_band(bond.covenant)
     return _clamp(mentor_raw - cfg.adjacency_offset, lo, hi)
 
@@ -224,15 +224,15 @@ def effective_combat_level(sheet: CharacterSheet) -> int:
     adjusted = bond_adjusted_level(sheet)
     if adjusted is not None:
         return adjusted
-    return raw_primary_level(sheet)
+    return _raw_primary_level(sheet)
 
 
 def mentor_band_problem(
     *, covenant: Covenant, mentor_sheet: CharacterSheet, sidekick_sheet: CharacterSheet
 ) -> str:
     """Why the pair breaks the band rule (exactly one party outside it), else ""."""
-    mentor_in = is_in_band(covenant, raw_primary_level(mentor_sheet))
-    sidekick_in = is_in_band(covenant, raw_primary_level(sidekick_sheet))
+    mentor_in = is_in_band(covenant, _raw_primary_level(mentor_sheet))
+    sidekick_in = is_in_band(covenant, _raw_primary_level(sidekick_sheet))
     if mentor_in and sidekick_in:
         return "Both parties are already within the covenant band — no Mentor's Vow bond needed."
     if not mentor_in and not sidekick_in:
@@ -277,7 +277,7 @@ def establish_mentor_bond(
     if problem and not staff_override:
         raise MentorBondError(problem)
 
-    if not problem and is_in_band(covenant, raw_primary_level(sidekick_sheet)):
+    if not problem and is_in_band(covenant, _raw_primary_level(sidekick_sheet)):
         # mentor is out-of-band → adjusted_party = MENTOR
         adjusted_party = MentorBondAdjusted.MENTOR
     else:
@@ -361,7 +361,7 @@ def assert_membership_level_allowed(
     if not MentorBondConfig.objects.filter(pk=1).exists():
         return
 
-    raw = raw_primary_level(character_sheet)
+    raw = _raw_primary_level(character_sheet)
     if is_in_band(covenant, raw):
         return
 

@@ -55,9 +55,7 @@ persona menu, the enhancement models and what is not built yet. Rules and traps 
   since #4458, bought through the thread perk service, not here);
   `ritual.py` — `PerformRitualAction`, key `"perform_ritual"`, the
   action.run() seam for SERVICE/FLOW ritual performance shared by telnet
-  `CmdRitual` and the web `RitualPerformView`, #1331; it refuses a ritual whose rule asks for
-  others or whose service lacks its pick, and hands the tether rescue to `RescueSinnerAction`
-  (#5765); its `_precheck` refuses, before
+  `CmdRitual` and the web `RitualPerformView`, #1331; its `_precheck` refuses, before
   components and anima are spent, a thread retune (`check_thread_resonance_change`) that would
   fail, and `_service_result_line` appends the result's `message`; an imbuing rite's result
   also carries `new_perks_open` and, when true, the line "New perks are open on this thread."
