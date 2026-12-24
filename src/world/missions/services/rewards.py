@@ -426,17 +426,16 @@ def link_mission_trophies(
     this, so the order does not matter.
     """
     from world.items.services.trophies import link_trophy  # noqa: PLC0415
+    from world.societies.models import LegendEntry  # noqa: PLC0415
 
-    def succeeded(minting: MissionDeedRecord) -> bool:
-        return minting.outcome is not None and minting.outcome.success_level > 0
-
-    entries = [
-        entry
-        for minting in deed.instance.deeds.filter(legend_entries__isnull=False).distinct()
-        if succeeded(minting)
-        for entry in minting.legend_entries.select_related("persona")
-    ]
-    if succeeded(deed):
+    entries = list(
+        LegendEntry.objects.filter(
+            mission_deeds__in=deed.instance.deeds.filter(outcome__success_level__gt=0)
+        )
+        .select_related("persona")
+        .distinct()
+    )
+    if deed.outcome is not None and deed.outcome.success_level > 0:
         entries.extend(extra_entries)
     if not entries:
         return
@@ -617,6 +616,7 @@ def _route_follow_on_summons(line: MissionDeedRewardLine) -> None:
 def apply_deed_rewards(
     deed: MissionDeedRecord,
     *,
+    lines: Sequence[MissionDeedRewardLine] | None = None,
     skip_unbuilt: bool = False,
     room: ObjectDB | None = None,
     skip_criminal: bool = False,
@@ -669,6 +669,8 @@ def apply_deed_rewards(
 
     Args:
         deed: The deed whose ``reward_lines`` should be routed downstream.
+        lines: The ones of them to route, when the caller drops some (the
+            report drops a random turn's repeats, #5780); all of them when None.
 
     Returns:
         A typed :class:`ApplyDeedRewardsResult` carrying the queue rows
@@ -681,7 +683,8 @@ def apply_deed_rewards(
         MissionRewardRoutingError: An unsupported ``(kind, sink)`` combo
             was emitted (rolls back the whole apply).
     """
-    lines = list(deed.reward_lines.all().order_by("pk"))
+    if lines is None:
+        lines = list(deed.reward_lines.all().order_by("pk"))
 
     enqueued: list[MissionRewardQueue] = []
     stub_calls: list[StubCallRecord] = []

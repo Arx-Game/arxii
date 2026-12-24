@@ -38656,7 +38656,6 @@ export interface components {
       participant_id: number;
       character_name: string;
       answer: components['schemas']['AnswerEnum'];
-      is_reader: boolean;
     };
     /** @description POST body for the #1036 group-pick endpoint. */
     GroupPickRequestRequest: {

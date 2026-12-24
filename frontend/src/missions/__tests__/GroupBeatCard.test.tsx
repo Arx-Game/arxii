@@ -38,8 +38,8 @@ const PICK_BEAT: GroupBeatResult = {
       },
     ],
     members: [
-      { participant_id: 1, character_name: 'Hero', answer: 'none', is_reader: true },
-      { participant_id: 2, character_name: 'Companion', answer: 'picked', is_reader: false },
+      { participant_id: 1, character_name: 'Hero', answer: 'none' },
+      { participant_id: 2, character_name: 'Companion', answer: 'picked' },
     ],
     asks_reader: true,
     support_moves: [],
@@ -57,8 +57,8 @@ const VOTE_BEAT: GroupBeatResult = {
     phase: 'vote',
     expires_at: new Date(Date.now() + 60_000).toISOString(),
     members: [
-      { participant_id: 1, character_name: 'Hero', answer: 'picked', is_reader: true },
-      { participant_id: 2, character_name: 'Companion', answer: 'voted', is_reader: false },
+      { participant_id: 1, character_name: 'Hero', answer: 'picked' },
+      { participant_id: 2, character_name: 'Companion', answer: 'voted' },
     ],
   },
   resolved: null,
@@ -149,6 +149,16 @@ describe('GroupBeatCard', () => {
     await user.click(screen.getByRole('button', { name: /take the path/i }));
     expect(castVoteMock).toHaveBeenCalledWith({ instanceId: 7, option_id: 31 }, expect.anything());
     expect(submitPickMock).not.toHaveBeenCalled();
+  });
+
+  // Regression for #5780. A helper was offered the vote, and the server then refused it.
+  it('offers no vote to a player whose help is their vote', () => {
+    const group_beat = { ...VOTE_BEAT.group_beat!, asks_reader: false };
+    useGroupBeatMock.mockReturnValue({ data: { group_beat, resolved: null }, isLoading: false });
+    render(withProviders(<GroupBeatCard instanceId={7} roomKey="Tavern" />));
+    expect(screen.getByTestId('group-beat-phase')).toHaveTextContent('voting');
+    expect(screen.queryByRole('button', { name: /take the path/i })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('group-beat-not-here')).not.toBeInTheDocument();
   });
 
   it('shows the resolved view when the beat is resolved', () => {
@@ -247,8 +257,8 @@ describe('Regression for #5786: helping from the group card', () => {
     showCard({
       asks_reader: false,
       members: [
-        { participant_id: 1, character_name: 'Hero', answer: 'helped', is_reader: true },
-        { participant_id: 2, character_name: 'Companion', answer: 'none', is_reader: false },
+        { participant_id: 1, character_name: 'Hero', answer: 'helped' },
+        { participant_id: 2, character_name: 'Companion', answer: 'none' },
       ],
       declared_supports: [
         {

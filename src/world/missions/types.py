@@ -312,13 +312,12 @@ class GroupMemberState:
     """One player on the mission and what they have done at this visit of the beat (#5786).
 
     ``answer`` is a ``GroupAnswer`` value. Everybody on the mission has a row, whether or not
-    they have answered. ``is_reader`` marks the player the view was made for.
+    they have answered.
     """
 
     participant_id: int
     character_name: str
     answer: str
-    is_reader: bool
 
 
 @dataclass(frozen=True)

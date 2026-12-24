@@ -6566,6 +6566,11 @@ state is node position + snapshots + already-applied consequences, never a scrat
   payload's `members` (`GroupAnswer` each), `asks_reader` and `support_moves` come from it too
   (`answer_of`, `asks`, `takes_help_from`, #5786). `SupportMoveSerializer` sends a rumored move
   as its `rumor_text` alone; any other move carries its roll's card (`support.with_roll`).
+  Help given while the group picks takes a pick back; a helper who is not asked is refused a pick and a
+  vote.
+  `_presented_pick` is the one reading of what a player picked, for the vote, the roll, its
+  line and the story. `resolution.lock_run` makes the second of two answers at the same moment
+  wait and then find the beat resolved.
   `resolve_group_node(..., stories=, reader=)` tells every participant the text of what happened and
   hands it to the caller. `is_group_beat` / `play.refuse_group_beat` refuse one player's choice
   for the group. `resolution.move_to_node` is the one way a run reaches a node (snapshots for
@@ -6573,7 +6578,8 @@ state is node position + snapshots + already-applied consequences, never a scrat
   `resolution.finish_run` gives every part of an ending a choice reaches: the linked beat with
   its stakes, reward lines, renown. `resolution._apply_route_consequence` applies a route's
   consequence with or without dice. `report_mission` pays every deed of the run once, under a
-  row lock; a random turn that comes up again on a later visit is the same reward. A track that
+  row lock; a random turn that comes up again on a later visit is the same reward to whoever was
+  due it before, and a new one to a friend who joined since. A track that
   ends the run gives no route's rewards.
 - **Presence pause (#1899, #5373):** `world.missions.services.play.settle_mission_pause(sheet,
   leaving_session=)` is the one rule for a pause that follows who is present. A run is

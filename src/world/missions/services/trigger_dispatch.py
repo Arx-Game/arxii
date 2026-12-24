@@ -26,6 +26,7 @@ from django.utils import timezone
 from world.checks.outcome_utils import select_weighted
 from world.missions.constants import GiverKind, MissionStatus
 from world.missions.models import MissionGiver, MissionGiverCooldown, MissionInstance
+from world.missions.services.boards import waits_for_board
 from world.missions.services.visibility import template_visible_to
 from world.narrative.constants import NarrativeCategory
 from world.narrative.services import send_narrative_message
@@ -81,10 +82,7 @@ def _dispatch_from_giver(giver: MissionGiver, character: ObjectDB) -> MissionIns
     Returns the started ``MissionInstance``, or ``None`` when nothing is offered
     (cooldown active, already holding a trigger mission, or no eligible template).
     """
-    now = timezone.now()
-    if MissionGiverCooldown.objects.filter(
-        giver=giver, character_id=character.pk, available_at__gt=now
-    ).exists():
+    if waits_for_board(giver, character):
         return None
     if _holds_active_trigger_mission(character):
         return None
@@ -117,7 +115,7 @@ def _dispatch_from_giver(giver: MissionGiver, character: ObjectDB) -> MissionIns
     # reviewed selection helper rather than a fresh random.* call.)
     template = select_weighted(eligible)
     instance = _grant(template, character, persona)
-    _write_cooldown(giver, character, template, now)
+    _write_cooldown(giver, character, template, timezone.now())
     _announce(character, template)
     return instance
 

@@ -176,9 +176,7 @@ def build_option_list(
     deterministic: option ``order``, then approach pk for fanned-out
     CHALLENGE entries.
 
-    Phase 3 is single-participant; Phase 4's group path
-    (``build_group_option_list``) applies this same conjunct per participant
-    (#887).
+    A group's beat shows each participant this same list while they pick (#887, #5780).
     """
     # select_related("challenge") so the CHALLENGE-branch FK walk in
     # present_options_for_character doesn't fire one query per option.
@@ -252,12 +250,10 @@ def present_options_for_character(
 ) -> list[PresentedOption]:
     """Present an already-ordered ``options`` iterable for one character.
 
-    The single-participant body of :func:`build_option_list`, extracted so
-    Phase-4 ``build_group_option_list`` can fetch the node's options ONCE and
-    reuse them across every participant. ``options`` MUST already be ordered
-    by the caller (``order``, then ``pk``) — this preserves
-    :func:`build_option_list`'s exact behavior; it just no longer owns the
-    queryset construction. A CHALLENGE-sourced option fans out per qualifying
+    The body of :func:`build_option_list` without the location conjunct, which
+    ``multiplayer._presented_pick`` also reads: a pick stands wherever its player has
+    gone. ``options`` MUST already be ordered by the caller (``order``, then ``pk``).
+    A CHALLENGE-sourced option fans out per qualifying
     ``ChallengeApproach`` via
     :func:`~world.missions.services.challenge_options.challenge_options_for_character`.
     """
@@ -267,8 +263,8 @@ def present_options_for_character(
             # EXTERNAL_ACT resolves when the player performs a real non-mission
             # act (satisfy_external_act calls resolve_option directly) — it is
             # never player-pickable, so it never enters the presented list.
-            # This is the single shared seam: both build_option_list (solo) and
-            # build_group_option_list (Phase 4) call present_options_for_character,
+            # This is the single shared seam: build_option_list calls
+            # present_options_for_character for one player and for each of a group,
             # so excluding here covers every presentation surface and — because
             # resolve_beat_option/submit_group_pick validate the chosen id against
             # this same presented list — every pick entrypoint too (an
@@ -330,6 +326,21 @@ def write_node_snapshots(
         MissionNodeSnapshot.objects.create(instance=instance, node=node, participant=participant)
         for participant in participants
     ]
+
+
+def lock_run(instance: MissionInstance) -> tuple[str, int | None]:
+    """Lock the run's row until the transaction ends; its status and current node id now (#5780).
+
+    Two requests can act on one run at the same moment. The second waits here for the first
+    to commit, and then has to go by what this returns: ``instance`` may hold older values.
+    """
+    return (
+        type(instance)
+        .objects.select_for_update()
+        .filter(pk=instance.pk)
+        .values_list("status", "current_node_id")
+        .get()
+    )
 
 
 def move_to_node(instance: MissionInstance, node: MissionNode) -> None:

@@ -124,6 +124,17 @@ describe('useDeclareSupport', () => {
     expect(qc.getQueryData(missionKeys.endedFor(null))).toEqual([
       { instanceId: 7, templateName: '', result: ending },
     ]);
+    // An answer that came a moment later has no closing text, and leaves the ending as it was.
+    vi.mocked(api.declareSupport).mockResolvedValue({
+      group_beat: null,
+      resolved: { ...ending, epilogue: '' },
+    });
+    await act(async () => {
+      await result.current.mutateAsync({ instanceId: 7, source_kind: 'gem', source_id: 9 });
+    });
+    expect(qc.getQueryData(missionKeys.endedFor(null))).toEqual([
+      { instanceId: 7, templateName: '', result: ending },
+    ]);
   });
 });
 

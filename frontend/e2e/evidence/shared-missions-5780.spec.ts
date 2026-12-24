@@ -69,8 +69,8 @@ async function mockSharedMission(page: Page): Promise<() => void> {
         phase: 'vote',
         options: OPTIONS,
         members: [
-          { participant_id: 1, character_name: CHARACTER.name, answer: 'picked', is_reader: true },
-          { participant_id: 2, character_name: 'Nyx', answer: 'picked', is_reader: false },
+          { participant_id: 1, character_name: CHARACTER.name, answer: 'picked' },
+          { participant_id: 2, character_name: 'Nyx', answer: 'picked' },
         ],
         asks_reader: true,
         support_moves: [],

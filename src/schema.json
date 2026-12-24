@@ -67712,12 +67712,9 @@ components:
           type: string
         answer:
           $ref: '#/components/schemas/AnswerEnum'
-        is_reader:
-          type: boolean
       required:
       - answer
       - character_name
-      - is_reader
       - participant_id
     GroupPickRequestRequest:
       type: object

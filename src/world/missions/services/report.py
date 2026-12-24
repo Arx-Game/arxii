@@ -28,10 +28,10 @@ Magnitudes are PLACEHOLDER pending a tuning pass.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from itertools import chain
 from typing import TYPE_CHECKING
 
 from django.db import transaction
-from django.db.models import Sum
 from django.utils import timezone
 
 from world import award_sizes
@@ -44,9 +44,12 @@ from world.missions.constants import (
 from world.missions.models import MissionDeedRewardLine
 from world.missions.services._situation import mission_situation_ctx
 from world.missions.services.play import BeatActionError, participant_for
+from world.missions.services.resolution import lock_run
 from world.missions.services.rewards import apply_deed_rewards
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from evennia.objects.models import ObjectDB
 
     from world.missions.models import MissionDeedRecord, MissionInstance
@@ -96,35 +99,42 @@ def _report_functionary(character: ObjectDB, role: NPCRole) -> Functionary | Non
     return functionaries_in_location(character.location).filter(role=role).first()
 
 
-def _rewarded_deeds(instance: MissionInstance) -> list[MissionDeedRecord]:
-    """Every deed of the run that carries reward lines, in the order they were done (#5780).
+def _due_lines(instance: MissionInstance) -> dict[MissionDeedRecord, list[MissionDeedRewardLine]]:
+    """The reward lines the run's report pays, by deed, in the order they were done (#5780).
 
     A random turn halfway pays on its own deed and the ending on another. A mission can come
-    back to a beat, and a random turn that comes up again there is the same reward: only its
-    first deed counts. A line has no paid mark of its own: the run's status is the mark.
-    ``report_mission`` pays the lines of a RESOLVED run and makes it COMPLETE in one
+    back to a beat, and a random turn that comes up again there is the same reward: each
+    recipient is due it from the first deed that names them, so a friend who joined between
+    the two visits is paid too. A line has no paid mark of its own: the run's status is the
+    mark. ``report_mission`` pays the lines of a RESOLVED run and makes it COMPLETE in one
     transaction, under a lock.
     """
-    deeds: list[MissionDeedRecord] = []
-    turns_seen: set[int] = set()
-    for deed in instance.deeds.filter(reward_lines__isnull=False).distinct().order_by("pk"):
-        if deed.route_candidate_id in turns_seen:
+    due: dict[MissionDeedRecord, list[MissionDeedRewardLine]] = {}
+    first_deed: dict[tuple[int, int], int] = {}
+    for line in (
+        MissionDeedRewardLine.objects.filter(deed__instance=instance)
+        .select_related("deed")
+        .order_by("deed_id", "pk")
+    ):
+        turn_id = line.deed.route_candidate_id
+        if (
+            turn_id is not None
+            and first_deed.setdefault((turn_id, line.recipient_id), line.deed_id) != line.deed_id
+        ):
             continue
-        if deed.route_candidate_id is not None:
-            turns_seen.add(deed.route_candidate_id)
-        deeds.append(deed)
-    return deeds
+        due.setdefault(line.deed, []).append(line)
+    return due
 
 
-def _base_money_for(deeds: list[MissionDeedRecord], reporter: ObjectDB) -> int:
-    """Total authored IMMEDIATE/MONEY the reporter is due on ``deeds``."""
-    total = MissionDeedRewardLine.objects.filter(
-        deed__in=deeds,
-        recipient_id=reporter.pk,
-        kind=DeedRewardKind.IMMEDIATE,
-        sink=DeedRewardSink.MONEY,
-    ).aggregate(total=Sum("amount"))["total"]
-    return total or 0
+def _base_money_for(lines: Iterable[MissionDeedRewardLine], reporter: ObjectDB) -> int:
+    """Total authored IMMEDIATE/MONEY the reporter is due on ``lines``."""
+    return sum(
+        line.amount or 0
+        for line in lines
+        if line.recipient_id == reporter.pk
+        and line.kind == DeedRewardKind.IMMEDIATE
+        and line.sink == DeedRewardSink.MONEY
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -321,8 +331,8 @@ def _apply_style_payout(
 
     Returns ``(embellish_success, dodge_success)`` — each None unless its style ran.
     """
-    deeds = _rewarded_deeds(instance)
-    base_money = _base_money_for(deeds, reporter)
+    due = _due_lines(instance)
+    base_money = _base_money_for(chain.from_iterable(due.values()), reporter)
 
     embellish_success: bool | None = None
     if style == ReportStyle.EMBELLISHED:
@@ -336,14 +346,15 @@ def _apply_style_payout(
     # stays skip_unbuilt. The association chance runs regardless of style —
     # dodging the *new* consequence doesn't erase the risk of being connected
     # to the mask that already carries the heat.
-    for deed in deeds:
+    for deed, lines in due.items():
         apply_deed_rewards(
             deed,
+            lines=lines,
             skip_unbuilt=True,
             room=reporter.location,
             skip_criminal=bool(dodge_success),
         )
-    if deeds:
+    if due:
         _apply_masked_deed_association(instance, reporter, functionary)
 
     # Scale the embellishment bonus with the authored base payout.
@@ -390,15 +401,8 @@ def report_mission(
         raise MissionReportError(msg)
 
     with transaction.atomic():
-        # Two players may report at once. The second waits here for the first to finish, and
-        # then reads what the first one wrote: the status in hand may be older (#5780).
-        status = (
-            type(instance)
-            .objects.select_for_update()
-            .filter(pk=instance.pk)
-            .values_list("status", flat=True)
-            .get()
-        )
+        # Two players may report at once: the second reads what the first one wrote (#5780).
+        status, _node_id = lock_run(instance)
         if status != MissionStatus.RESOLVED:
             raise MissionReportError(_ERR_NOT_AWAITING_REPORT)
         embellish_success, dodge_success = _apply_style_payout(

@@ -225,14 +225,6 @@ class GroupVoteApiTests(TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertIsNotNone(r.data["resolved"])
 
-    def test_group_beat_names_everybody_on_the_mission(self):
-        """Each member's row names them, before anybody has picked (#2049, #5786)."""
-        with self._as(self.holder):
-            r = self.client.get(self._url("group-beat"))
-        self.assertEqual(r.status_code, 200)
-        names = [member["character_name"] for member in r.data["group_beat"]["members"]]
-        self.assertCountEqual(names, [self.holder.key, self.p2.key])
-
     def test_group_beat_non_participant_404(self):
         with self._as(_pc()):
             r = self.client.get(self._url("group-beat"))

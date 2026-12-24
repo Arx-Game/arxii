@@ -88,7 +88,7 @@ def postings_for_giver(giver: MissionGiver, character: ObjectDB) -> list[BoardPo
 
 
 def waits_for_board(giver: MissionGiver, character: ObjectDB) -> bool:
-    """Whether ``character`` took a posting from ``giver`` and its cooldown still runs."""
+    """Whether ``character`` took a mission from ``giver`` and its cooldown still runs."""
     from world.missions.models import MissionGiverCooldown  # noqa: PLC0415
 
     return MissionGiverCooldown.objects.filter(
@@ -118,11 +118,6 @@ class BoardTakeError(Exception):
         super().__init__(user_message)
 
 
-# Default re-offer cooldown when a taken template carries no cooldown of its own.
-# Mirrors trigger_dispatch._DEFAULT_COOLDOWN so the two paths stay in sync.
-_DEFAULT_COOLDOWN = timezone.timedelta(hours=12)
-
-
 def take_from_board(giver: MissionGiver, character: ObjectDB, template_id: int) -> MissionInstance:
     """Re-run eligibility for ``template_id`` on ``giver``, then grant.
 
@@ -134,7 +129,8 @@ def take_from_board(giver: MissionGiver, character: ObjectDB, template_id: int) 
     3. ``template_visible_to`` still passes for this character.
 
     On success, grants via ``staff_assign_mission`` (the same primitive
-    trigger dispatch uses) and writes a ``MissionGiverCooldown``.
+    trigger dispatch uses) and writes a ``MissionGiverCooldown`` of the
+    template's own ``cooldown``; zero leaves the board open (#5780).
 
     Args:
         giver: The BOARD-kind giver to take from.
@@ -166,7 +162,7 @@ def take_from_board(giver: MissionGiver, character: ObjectDB, template_id: int) 
     if not template_visible_to(template, character, persona=persona):
         raise BoardTakeError(BoardTakeError.INELIGIBLE)
     instance = staff_assign_mission(template, character, persona=persona)
-    available_at = timezone.now() + (template.cooldown or _DEFAULT_COOLDOWN)
+    available_at = timezone.now() + template.cooldown
     MissionGiverCooldown.objects.update_or_create(
         giver=giver, character=character.sheet_data, defaults={"available_at": available_at}
     )
@@ -179,4 +175,5 @@ __all__ = (
     "BoardTakeError",
     "postings_for_giver",
     "take_from_board",
+    "waits_for_board",
 )

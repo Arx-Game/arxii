@@ -1,10 +1,9 @@
 """Multi-person mission orchestration (Phase 4) — pure service functions.
 
 A multi-person mission is *cooperative*: the receiver is the
-contract-holder, the surfaced option list is the UNION of every
-participant's single-participant Phase-3 option list (each entry already
-owner-tagged), and when participants pick different options the node's
-authored ``conflict_mode`` decides which option(s) actually resolve.
+contract-holder, each participant picks from their own Phase-3 option
+list, and when participants pick different options the node's authored
+``conflict_mode`` decides which option(s) actually resolve.
 
 Two invariants this module enforces:
 
@@ -51,11 +50,10 @@ from world.missions.constants import (
 )
 from world.missions.models import MissionOptionRoute
 from world.missions.services.resolution import (
-    _current_room_profile,
     _route_next_node,
     finish_run,
+    lock_run,
     move_to_node,
-    option_is_locally_live,
     present_options_for_character,
     resolve_option,
     tell_party_the_ending,
@@ -72,7 +70,6 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.character_sheets.models import CharacterSheet
-    from world.mechanics.models import ChallengeApproach
     from world.missions.models import (
         MissionDeedRecord,
         MissionGroupBallot,
@@ -153,8 +150,12 @@ class GroupAnswers:
         )
 
     def takes_help_from(self, participant_id: int) -> bool:
-        """Whether this player can still help: once each, up to the beat's own limit."""
-        return participant_id not in self.helped and len(self.helped) < self.node.max_support
+        """Whether this player can still help somebody: once each, up to the beat's own limit."""
+        return (
+            len(self.members) > 1
+            and participant_id not in self.helped
+            and len(self.helped) < self.node.max_support
+        )
 
 
 def group_answers(instance: MissionInstance, node: MissionNode) -> GroupAnswers:
@@ -184,10 +185,14 @@ class JointResolution(NamedTuple):
 
 
 class RolledPick(NamedTuple):
-    """One participant's resolved pick and what it rolled."""
+    """One participant's pick as the group acts on it, and what it rolled.
+
+    ``entry`` is ``_presented_pick``'s: the vote, the roll, its line and its story all read it.
+    """
 
     participant: MissionParticipant
-    option: MissionOption
+    entry: PresentedOption
+    invocation: InvocationRequest | None
     report: OptionRollReport
 
 
@@ -209,49 +214,6 @@ def contract_holder(instance: MissionInstance) -> MissionParticipant:
     keeps the holder identifiable.
     """
     return instance.participants.get(is_contract_holder=True)
-
-
-def build_group_option_list(
-    instance: MissionInstance,
-    node: MissionNode,
-) -> list[PresentedOption]:
-    """Union of every participant's Phase-3 option list at ``node``.
-
-    For each participant ``p`` (ordered by participant pk for a stable,
-    deterministic result), the participant's Phase-3 per-viewer option
-    list is appended verbatim; each ``PresentedOption.owner`` is already
-    that participant's character (Phase 3 sets it). The merge is purely
-    additive — players still pick; conflicting picks are arbitrated later
-    by :func:`resolve_group_node` (GROUP_VOTE tally / JOINT combine).
-
-    The location conjunct (#885/#887) is applied **per participant**: each
-    participant only sees options live where *their* character currently stands
-    (mirroring the solo ``build_option_list`` — ANYWHERE always live, ANCHOR/
-    ROOMS/INSTANCE gated on the participant's room). A node with the default
-    ANYWHERE mode surfaces every option to everyone, unchanged.
-
-    The node's options are fetched ONCE and reused across every participant, so
-    the union does NOT re-issue the options query per participant. Phase-3
-    ``build_option_list``'s single-participant behavior is unchanged (it
-    delegates to the same extracted helper + conjunct).
-    """
-    # select_related("challenge") + prefetch "locations" so neither the
-    # CHALLENGE-branch FK walk (in present_options_for_character) nor the
-    # location conjunct's per-option ``locations`` M2M fires a query per option
-    # per participant — the options list is built once and reused.
-    options = list(
-        node.options.select_related("challenge")
-        .prefetch_related("locations")  # noqa: PREFETCH_STRING
-        .order_by("order", "pk")
-    )
-
-    participants = instance.participants.all().order_by("pk")
-    presented: list[PresentedOption] = []
-    for participant in participants:
-        here = _current_room_profile(participant.character.character)
-        local = [opt for opt in options if option_is_locally_live(opt, node, instance, here)]
-        presented.extend(present_options_for_character(participant.character.character, local))
-    return presented
 
 
 def resolve_group_node(
@@ -288,67 +250,45 @@ def resolve_group_node(
 
     from world.missions.models import MissionGroupBallot  # noqa: PLC0415
 
-    ballots = list(
-        MissionGroupBallot.objects.filter(instance=instance, node=node).select_related(
-            "participant", "picked_option", "picked_approach", "voted_option", "invoke_being"
-        )
-    )
-    if not ballots:
-        return []
-    invocations = _ballot_invocations(ballots)
+    route_text = ""
     # Resolution + ballot cleanup are one atomic unit: ``resolve_option`` always
     # creates a fresh (non-idempotent) deed, so a mid-resolution raise must roll
     # back any partial deeds rather than leave the node wedged with stale ballots
-    # that a retry would double-resolve.
-    reports: list[RolledPick] = []
-    route_text = ""
+    # that a retry would double-resolve. The ballots are read under the run's lock: of two
+    # answers at the same moment, the second waits here and then finds none (#5780).
     with transaction.atomic():
-        presented = build_group_option_list(instance, node)
+        lock_run(instance)
+        ballots = list(
+            MissionGroupBallot.objects.filter(instance=instance, node=node)
+            .select_related(
+                "participant", "picked_option", "picked_approach", "voted_option", "invoke_being"
+            )
+            .order_by("participant_id")
+        )
+        if not ballots:
+            return []
         easing = _banked_easing_for_node(instance, node)
         if node.conflict_mode == ConflictMode.JOINT:
-            picks = {ballot.participant: ballot.picked_option for ballot in ballots}
-            attempts = tuple(sorted(picks.items(), key=lambda item: item[0].pk))
-            deeds, route_text = _resolve_joint(
-                instance,
-                node,
-                presented,
-                attempts,
-                _picked_approaches(ballots),
-                extra_modifiers=easing,
-                invocations=invocations,
-                reports=reports,
-            )
+            picks = [_rolled_pick(ballot) for ballot in ballots]
+            deeds, route_text = _resolve_joint(instance, node, picks, extra_modifiers=easing)
         else:
-            option, actor = _tally_group_winner(ballots)
-            deeds = _resolve_single_winner(
-                instance,
-                node,
-                presented,
-                option,
-                actor,
-                _picked_approaches(ballots).get(actor.pk),
-                extra_modifiers=easing,
-                invocation=invocations.get(actor.pk),
-                reports=reports,
-            )
+            option, _actor = _tally_group_winner(ballots)
+            picks = [_rolled_pick(_performing_ballot(ballots, option.pk))]
+            deeds = [_act_on(instance, node, picks[0], extra_modifiers=easing)]
         MissionGroupBallot.objects.filter(instance=instance, node=node).delete()
     # Everybody's STORY + ambient stir (#887, #5780). Emitted OUTSIDE the atomic block
     # so narrative side-effects don't roll back with a partial-resolution retry;
     # both the play surface and the cron sweep (``resolve_expired_group_votes``)
     # reach here, so timed-out resolutions emit the same prose.
-    told = _tell_party_the_story(instance, presented, deeds, route_text)
+    told = _tell_party_the_story(instance, picks, deeds, route_text)
     if stories is not None:
         stories.update(told)
-    _tell_party_the_rolls(instance, presented, reports)
+    _tell_party_the_rolls(instance, picks)
     tell_party_the_ending(instance, reader=reader)
     return deeds
 
 
-def _tell_party_the_rolls(
-    instance: MissionInstance,
-    presented: list[PresentedOption],
-    reports: list[RolledPick],
-) -> None:
+def _tell_party_the_rolls(instance: MissionInstance, picks: list[RolledPick]) -> None:
     """On commit, tell every participant the check line of each option roll the node made.
 
     A group option's roll writes no Interaction and has no single response to ride (the cron
@@ -361,16 +301,8 @@ def _tell_party_the_rolls(
     from world.missions.services.invocation import option_rolls_check  # noqa: PLC0415
 
     lines: list[str] = []
-    for pick in reports:
-        entry = next(
-            (
-                p
-                for p in presented
-                if p.owner.pk == pick.participant.character_id and p.option.pk == pick.option.pk
-            ),
-            None,
-        )
-        if pick.report.check_result is None or entry is None or not option_rolls_check(entry):
+    for pick in picks:
+        if pick.report.check_result is None or not option_rolls_check(pick.entry):
             continue
         line = rolled_check_line(pick.report.check_result, pick.participant.character)
         lines.append(check_line_text(line, who=line["roller_name"]))
@@ -393,29 +325,9 @@ def _tell_party_the_rolls(
     transaction.on_commit(_send)
 
 
-def _ballot_invocations(ballots: list[MissionGroupBallot]) -> dict[int, InvocationRequest]:
-    """Each ballot's stored Call on favor choice (#4333), keyed by participant pk."""
-    return {
-        ballot.participant_id: InvocationRequest(
-            being=ballot.invoke_being, player_line=ballot.invoke_line
-        )
-        for ballot in ballots
-        if ballot.invoke_being is not None
-    }
-
-
-def _picked_approaches(ballots: list[MissionGroupBallot]) -> dict[int, ChallengeApproach]:
-    """The approach each participant's pick named, by participant pk; authored picks have none."""
-    return {
-        ballot.participant_id: ballot.picked_approach
-        for ballot in ballots
-        if ballot.picked_approach is not None
-    }
-
-
 def _tell_party_the_story(
     instance: MissionInstance,
-    presented: list[PresentedOption],
+    picks: list[RolledPick],
     deeds: list[MissionDeedRecord],
     route_text: str,
 ) -> dict[int, str]:
@@ -424,6 +336,7 @@ def _tell_party_the_story(
     On a vote everybody reads the one deed's text. On a node that everybody plays, whoever
     acted reads the text of their own deed and then ``route_text``, what the group came to:
     one player can fail while the group succeeds. Whoever helped reads ``route_text``.
+    ``deeds`` are what ``picks`` came to, one for one.
     Returns the text each was told, by character id. Bystanders in the anchor room get the
     source-ambiguous stir; a run with no anchor room stirs nothing.
     """
@@ -432,20 +345,10 @@ def _tell_party_the_story(
         authored_text_for,
     )
 
-    presented_by_owner_option = {(p.owner.pk, p.option.pk): p for p in presented}
     joint = deeds[0].node.conflict_mode == ConflictMode.JOINT
     own_texts: dict[int, str] = {}
-    for deed in deeds:
-        # A player who has walked away since their pick has no live entry: the text needs none.
-        entry = presented_by_owner_option.get((deed.actor_id, deed.option_id)) or PresentedOption(
-            option=deed.option,
-            kind=deed.option.option_kind,
-            check_type=None,
-            base_risk=0,
-            ic_framing=deed.option.authored_ic_framing,
-            owner=deed.actor.character,
-        )
-        text = _story_text_for(entry, deed, instance.template.name)
+    for pick, deed in zip(picks, deeds, strict=True):
+        text = _story_text_for(pick.entry, deed, instance.template.name)
         if joint and route_text:
             text = "\n\n".join(dict.fromkeys(filter(None, (authored_text_for(deed), route_text))))
         own_texts[deed.actor_id] = text
@@ -530,11 +433,15 @@ def picked_options(ballots: list[MissionGroupBallot]) -> list[PresentedOption]:
 
 
 def _presented_pick(ballot: MissionGroupBallot) -> PresentedOption:
-    """``ballot``'s pick as its player sees it, or as staff wrote it if they no longer do."""
+    """``ballot``'s pick as its player sees it, or as staff wrote it if they no longer do.
+
+    What the vote shows, the roll rolls and the lines and the story tell (#5780). A pick whose
+    approach staff have deleted since is acted on by the first one open to its player.
+    """
     option, approach = ballot.picked_option, ballot.picked_approach
     character = ballot.participant.character.character
     for entry in present_options_for_character(character, [option]):
-        if entry.approach == approach:
+        if approach in (None, entry.approach):
             return entry
     return PresentedOption(
         option=option,
@@ -547,25 +454,39 @@ def _presented_pick(ballot: MissionGroupBallot) -> PresentedOption:
     )
 
 
-def _approach_for_pick(
-    presented: list[PresentedOption],
-    participant: MissionParticipant,
-    option: MissionOption,
-    picked: ChallengeApproach | None,
-) -> ChallengeApproach | None:
-    """The ``ChallengeApproach`` ``participant``'s pick of ``option`` uses.
+def _rolled_pick(ballot: MissionGroupBallot) -> RolledPick:
+    """``ballot``'s pick, with the favor it calls on (#4333), before it has rolled."""
+    invocation = (
+        InvocationRequest(being=ballot.invoke_being, player_line=ballot.invoke_line)
+        if ballot.invoke_being is not None
+        else None
+    )
+    return RolledPick(ballot.participant, _presented_pick(ballot), invocation, OptionRollReport())
 
-    The one they ``picked``, while it is still open to them; else the first that is, from
-    the already-built group option list. AUTHORED picks carry no approach (None).
+
+def _act_on(
+    instance: MissionInstance,
+    node: MissionNode,
+    pick: RolledPick,
+    *,
+    extra_modifiers: int,
+    advance: bool = True,
+) -> MissionDeedRecord:
+    """Resolve ``pick`` as its own player, through Phase-3 ``resolve_option``.
+
+    Moral consequence follows the actor, and only the favor the actor called on rolls.
     """
-    live = [
-        entry.approach
-        for entry in presented
-        if entry.option.pk == option.pk and entry.owner.pk == participant.character_id
-    ]
-    if picked in live:
-        return picked
-    return live[0] if live else None
+    return resolve_option(
+        instance,
+        node,
+        pick.entry.option,
+        pick.participant,
+        chosen_approach=pick.entry.approach,
+        advance=advance,
+        extra_modifiers=extra_modifiers,
+        invocation=pick.invocation,
+        roll_report=pick.report,
+    )
 
 
 def _is_success_tier(deed: MissionDeedRecord) -> bool:
@@ -646,54 +567,12 @@ def _combined_route(
     return pool[0]
 
 
-def _resolve_single_winner(  # noqa: PLR0913
+def _resolve_joint(
     instance: MissionInstance,
     node: MissionNode,
-    presented: list[PresentedOption],
-    option: MissionOption,
-    actor: MissionParticipant,
-    picked_approach: ChallengeApproach | None,
+    picks: list[RolledPick],
     *,
     extra_modifiers: int = 0,
-    invocation: InvocationRequest | None = None,
-    reports: list[RolledPick] | None = None,
-) -> list[MissionDeedRecord]:
-    """Resolve ONE winning option once, as ``actor`` (the GROUP_VOTE path).
-
-    ``invocation`` is the actor's own ballot's Call on favor choice (#4333); a
-    losing picker's invocation never rolls.
-
-    Phase-3 ``resolve_option`` performs the check, applies the route
-    consequence, and advances/terminates the run — we reimplement none of it.
-    Moral consequence follows ``actor`` (a picker of the winning option).
-    """
-    approach = _approach_for_pick(presented, actor, option, picked_approach)
-    report = OptionRollReport()
-    deed = resolve_option(
-        instance,
-        node,
-        option,
-        actor,
-        chosen_approach=approach,
-        extra_modifiers=extra_modifiers,
-        invocation=invocation,
-        roll_report=report,
-    )
-    if reports is not None:
-        reports.append(RolledPick(actor, option, report))
-    return [deed]
-
-
-def _resolve_joint(  # noqa: PLR0913 - the per-participant invocations ride with the attempts
-    instance: MissionInstance,
-    node: MissionNode,
-    presented: list[PresentedOption],
-    attempts: tuple[tuple[MissionParticipant, MissionOption], ...],
-    picked_approaches: dict[int, ChallengeApproach],
-    *,
-    extra_modifiers: int = 0,
-    invocations: dict[int, InvocationRequest] | None = None,
-    reports: list[RolledPick] | None = None,
 ) -> JointResolution:
     """JOINT: every participant runs their OWN pick; combined result routes once.
 
@@ -705,7 +584,7 @@ def _resolve_joint(  # noqa: PLR0913 - the per-participant invocations ride with
     Phase 4 does NOT apply contractual consequences (cooldown, giver-standing,
     failure penalty) — those are contract-holder-scoped and applied in Phase 5.
 
-    ``attempts`` is the (participant, option) set, ordered by participant pk.
+    ``picks`` are the participants' own, ordered by participant pk, and never empty.
     """
     # JOINT: run every participant's own pick via Phase-3 resolve_option
     # in the routing-free mode (advance=False — Phase-5a I-1). Each call
@@ -718,37 +597,17 @@ def _resolve_joint(  # noqa: PLR0913 - the per-participant invocations ride with
     # reward-line / contractual side effects can no longer be neutralized
     # by an "overwrite" trick.
     holder = contract_holder(instance)
-    attempt_option: dict[int, MissionOption] = {}
-    deeds: list[MissionDeedRecord] = []
-    for participant, option in attempts:
-        attempt_option[participant.pk] = option
-        approach = _approach_for_pick(
-            presented, participant, option, picked_approaches.get(participant.pk)
-        )
-        report = OptionRollReport()
-        deeds.append(
-            resolve_option(
-                instance,
-                node,
-                option,
-                participant,
-                chosen_approach=approach,
-                advance=False,
-                extra_modifiers=extra_modifiers,
-                # #4333: each participant's own Call on favor lands on their own check.
-                invocation=(invocations or {}).get(participant.pk),
-                roll_report=report,
-            )
-        )
-        if reports is not None:
-            reports.append(RolledPick(participant, option, report))
+    deeds = [
+        _act_on(instance, node, pick, extra_modifiers=extra_modifiers, advance=False)
+        for pick in picks
+    ]
 
     # The combined decision routes through one anchor participant's option
     # route-set. Normally that's the contract holder; on a timeout/partial
     # where the holder never picked, fall back to the lowest-pk attempt so the
-    # node still resolves rather than raising (#1036). ``attempts`` is non-empty.
-    anchor = holder if holder.pk in attempt_option else attempts[0][0]
-    anchor_option = attempt_option[anchor.pk]
+    # node still resolves rather than raising (#1036).
+    anchor = next((pick for pick in picks if pick.participant == holder), picks[0])
+    anchor_option = anchor.entry.option
 
     # ROUTE ONCE based on the COMBINED result. _combined_route maps the
     # boolean to the anchor pick's authored route via the same
@@ -762,7 +621,7 @@ def _resolve_joint(  # noqa: PLR0913 - the per-participant invocations ride with
     combined_success = _joint_combined_success(node, deeds)
     route = _combined_route(anchor_option, combined_success)
     next_node, candidate = _route_next_node(route)
-    anchor_deed = next(d for d in deeds if d.actor_id == anchor.character_id)
+    anchor_deed = deeds[picks.index(anchor)]
     if candidate is not None:
         # #941: record the fired random-set candidate on the anchor deed and
         # emit its reward bundle once (on selection, like the solo path).

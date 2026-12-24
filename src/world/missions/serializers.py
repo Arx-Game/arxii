@@ -1191,7 +1191,6 @@ class GroupMemberStateSerializer(serializers.Serializer):
     participant_id = serializers.IntegerField()
     character_name = serializers.CharField()
     answer = serializers.ChoiceField(choices=GroupAnswer.choices)
-    is_reader = serializers.BooleanField()
 
 
 class SupportMoveSerializer(serializers.Serializer):

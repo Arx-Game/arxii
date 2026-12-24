@@ -70,7 +70,6 @@ const member = (participant_id: number, character_name: string, answer: string) 
   participant_id,
   character_name,
   answer,
-  is_reader: participant_id === 1,
 });
 
 const PICKING = {

@@ -52,6 +52,7 @@ from world.missions.services.beat import activate_stakes_for_party
 from world.missions.services.invocation import beat_invocation, option_rolls_check
 from world.missions.services.multiplayer import (
     GROUP_RESOLVED_TEXT,
+    PHASE_PICK,
     PHASE_VOTE,
     group_answers,
     is_group_beat,
@@ -61,6 +62,7 @@ from world.missions.services.multiplayer import (
 from world.missions.services.renown_emission import run_face
 from world.missions.services.resolution import (
     build_option_list,
+    lock_run,
     option_check_difficulty,
     resolve_option,
 )
@@ -612,19 +614,23 @@ def resolve_beat_option(  # noqa: PLR0913 - the option, its approach and what ri
         raise BeatActionError(_ERR_OPTION_NOT_LIVE)
     invocation = _invocation_request(character, presented, invoke)
 
-    # #2048, #5780: the choice is allowed, and has no result yet.
-    activate_stakes_for_party(instance)
     report = OptionRollReport()
-    deed = resolve_option(
-        instance,
-        node,
-        presented.option,
-        participant,
-        chosen_approach=presented.approach,
-        invocation=invocation,
-        roll_report=report,
-        check_context=check_context,
-    )
+    with transaction.atomic():
+        # The same choice sent twice at once: the second finds that the run has moved on.
+        if lock_run(instance) != (MissionStatus.ACTIVE, node.pk):
+            raise BeatActionError(_ERR_OPTION_NOT_LIVE)
+        # #2048, #5780: the choice is allowed, and has no result yet.
+        activate_stakes_for_party(instance)
+        deed = resolve_option(
+            instance,
+            node,
+            presented.option,
+            participant,
+            chosen_approach=presented.approach,
+            invocation=invocation,
+            roll_report=report,
+            check_context=check_context,
+        )
 
     outcome_name = deed.outcome.name if deed.outcome_id else None
     story_text = _story_text_for(presented, deed, instance.template.name)
@@ -730,6 +736,9 @@ def authored_text_for(deed: MissionDeedRecord) -> str:
 
 _ERR_VOTE_NOT_OPEN = "Voting hasn't opened yet — the party is still choosing."
 _ERR_MUST_PICK_FIRST = "Submit your own pick before voting."
+_ERR_HELP_IS_THE_PICK = "You helped here, and your help is your pick."
+_ERR_NOBODY_TO_HELP = "Nobody is here with you to help."
+_ERR_HELP_IS_THE_VOTE = "You helped here, and your help is your vote."
 _ERR_VOTE_NOT_SURFACED = "You can only vote for an option the party has put forward."
 
 
@@ -833,7 +842,6 @@ def _group_beat_view(
             participant_id=member.pk,
             character_name=_party_name(instance, member),
             answer=answers.answer_of(member.pk),
-            is_reader=member.pk == reader.pk,
         )
         for member in instance.participants.select_related("character", "persona").order_by("pk")
     )
@@ -938,6 +946,8 @@ def submit_group_pick(
     stories = _resolve_if_expired(instance, node, character)
     if stories is not None:
         return _resolved_group_result(instance, character, stories)
+    if not group_answers(instance, node).asks(participant.pk):
+        raise BeatActionError(_ERR_HELP_IS_THE_PICK)
     entry = next(
         (
             presented_option
@@ -983,8 +993,11 @@ def cast_group_vote(
     stories = _resolve_if_expired(instance, node, character)
     if stories is not None:
         return _resolved_group_result(instance, character, stories)
-    if group_answers(instance, node).phase != PHASE_VOTE:
+    answers = group_answers(instance, node)
+    if answers.phase != PHASE_VOTE:
         raise BeatActionError(_ERR_VOTE_NOT_OPEN)
+    if not answers.asks(participant.pk):
+        raise BeatActionError(_ERR_HELP_IS_THE_VOTE)
     ballot = MissionGroupBallot.objects.filter(
         instance=instance, node=node, participant=participant
     ).first()
@@ -1044,17 +1057,28 @@ def declare_support_play(
     ``support.declare_support``, then returns the updated group beat (or the
     resolved beat if the declaration completed the party). Refused while a fight holds the
     run: the fight settles the beat, so the roll and what it costs would be spent for nothing.
+    Refused for a player alone, who has nobody to help. While the group picks, help takes the
+    place of a pick the helper already made (ADR-0106); in place of a vote, the pick stands,
+    because the others may have voted for it.
     """
     from world.missions.services.support import declare_support  # noqa: PLC0415
 
-    participant_for(instance, character)
+    participant = participant_for(instance, character)
     node = _group_node(instance)
+    if not is_group_beat(instance):
+        raise BeatActionError(_ERR_NOBODY_TO_HELP)
     stories = _resolve_if_expired(instance, node, character)
     if stories is not None:
         return _resolved_group_result(instance, character, stories)
     if _fight_pause_on(instance):
         raise BeatActionError(_ERR_PAUSED_FOR_ENCOUNTER)
-    declare_support(instance, character, source_kind=source_kind, source_id=source_id)
+    phase = group_answers(instance, node).phase
+    with transaction.atomic():
+        declare_support(instance, character, source_kind=source_kind, source_id=source_id)
+        if phase == PHASE_PICK:
+            MissionGroupBallot.objects.filter(
+                instance=instance, node=node, participant=participant
+            ).delete()
     stories = _resolve_group_if_ready(instance, node, character)
     if stories is not None:
         return _resolved_group_result(instance, character, stories)

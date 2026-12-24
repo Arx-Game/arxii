@@ -155,7 +155,8 @@ const NO_ENDINGS: EndedMission[] = [];
 
 /**
  * Keep a terminal result (#5746). The mission leaves the active list as soon as the journal
- * is read again, which unmounts the card that was showing how it ended.
+ * is read again, which unmounts the card that was showing how it ended. A second answer that
+ * found the mission already ended has no closing text, and does not replace the one that has.
  */
 function keepEnding(
   queryClient: QueryClient,
@@ -169,10 +170,14 @@ function keepEnding(
     .flatMap(([, page]) => page?.results ?? [])
     .find((row) => row.instance_id === instanceId);
   queryClient.setQueryDefaults(missionKeys.ended(), { gcTime: Infinity });
-  queryClient.setQueryData<EndedMission[]>(missionKeys.endedFor(entryId), (kept = NO_ENDINGS) => [
-    ...kept.filter((ending) => ending.instanceId !== instanceId),
-    { instanceId, templateName: entry?.template_name ?? '', result },
-  ]);
+  queryClient.setQueryData<EndedMission[]>(missionKeys.endedFor(entryId), (kept = NO_ENDINGS) => {
+    const before = kept.find((ending) => ending.instanceId === instanceId);
+    if (before?.result.epilogue && !result.epilogue) return kept;
+    return [
+      ...kept.filter((ending) => ending !== before),
+      { instanceId, templateName: entry?.template_name ?? '', result },
+    ];
+  });
 }
 
 /** The endings this tab's character has not dismissed, and the way to dismiss one. */
