@@ -175,7 +175,7 @@ class ResolvePendingInterposeHarmTests(TestCase):
         sheet.character.db_location = self.room
         sheet.character.save(update_fields=["db_location"])
 
-    def test_no_declaration_applies_full_damage(self) -> None:
+    def test_no_declaration_applies_the_held_damage(self) -> None:
         target_sheet = CharacterSheetFactory()
         self._place(target_sheet)
         CharacterVitalsFactory(character_sheet=target_sheet, health=100, max_health=100)
@@ -186,7 +186,9 @@ class ResolvePendingInterposeHarmTests(TestCase):
         resolve_scene_round(self.rnd)
 
         target_sheet.vitals.refresh_from_db()
-        self.assertEqual(target_sheet.vitals.health, 80)
+        # 20 reads as damage level 2.16, and a gap of 1.66 to a level 1 target's toughness (0.5)
+        # takes 18.4 percent off: 20 x 0.816 is 16.3.
+        self.assertEqual(target_sheet.vitals.health, 100 - 16)
         self.assertFalse(PendingSuddenHarm.objects.filter(target_sheet=target_sheet).exists())
 
     def test_clean_block_declaration_prevents_damage(self) -> None:

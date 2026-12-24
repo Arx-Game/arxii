@@ -226,8 +226,12 @@ PUSHED = "You pushed the Abyss past the safe margin. You roll to contain it."
 #: resist forces, of a ceiling of 10 (intensity 20 at the default 0.50 a point).
 FORCED_PERCENT = {"Failure": 50, "Critical Failure": 100}
 HARMED_BY = "The Abyssal resonance here has attempted to devour you:"
-HARMED = f"{HARMED_BY} 10 damage."
-#: A Critical Failure at 14 health: the harm stops at 1, so 13 health is lost.
+#: The harm meets the caster's toughness like any hit (#5424). 10 reads as damage level 1, and a
+#: level 15 caster's toughness is 12.9: past a gap of 2 levels mitigation holds at 80 percent, so
+#: 2 of a Failure's 10 land, and 4 of a Critical Failure's 20.
+HARMED = f"{HARMED_BY} 2 damage."
+#: A Critical Failure at 14 health and level 1, where 16 of the 20 land: the harm stops at 1, so
+#: 13 health is lost.
 HARMED_TO_ONE = f"{HARMED_BY} 13 damage."
 UNCONSCIOUS = "You fall unconscious."
 FATIGUE = "Mental fatigue +3."
@@ -1340,7 +1344,7 @@ class TheSecondStage(_AbyssalPlace):
 
         self.assertEqual(self.place_lines(failed), resisted("Failure", HARMED))
         self.assertEqual(dealt.call_count, 1)
-        self.assertEqual(self.health(orrin), 40)
+        self.assertEqual(self.health(orrin), 50 - 2)
         # The harm condition is spent, with its trigger, as soon as it has fired.
         self.assertNotIn("Devoured Grace", self.carried(orrin))
         self.assertFalse(Trigger.objects.filter(obj=orrin).exists())
@@ -1351,7 +1355,7 @@ class TheSecondStage(_AbyssalPlace):
             self.cast_resisting(orrin, self.rebuke, "Critical Failure")
 
         self.assertEqual(dealt.call_count, 1)
-        self.assertEqual(self.health(orrin), 20)
+        self.assertEqual(self.health(orrin), 50 - 2 - 4)
         self.assertNotIn("Devoured Grace", self.carried(orrin))
         self.assertEqual(self.corruption(orrin), 0)
 

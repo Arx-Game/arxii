@@ -100,7 +100,9 @@ class AcuteDotDamagesHealthTests(TestCase):
     def test_end_tick_reduces_health_by_dot(self):
         tick_round_for_targets([self.target], timing="end")
         self.vitals.refresh_from_db()
-        self.assertEqual(self.vitals.health, 90)
+        # Any amount below 12.5 reads as damage level 1, and level 1 against a level 1 target's
+        # toughness (0.5) loses 32.5 percent: 10 x 0.675 is 6.75.
+        self.assertEqual(self.vitals.health, 100 - 7)
 
 
 class ProcessRoundTickStageMultiplierTests(TestCase):
