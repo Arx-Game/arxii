@@ -5,16 +5,19 @@
  * mission: name, a live dot when options are actionable in the current
  * room, and the compass line (where this beat can happen). Expanding a
  * row opens its BeatCard. The tray never hosts non-live options — the
- * journal page carries the full ledger/history.
+ * journal page carries the full ledger/history. A mission that just ended
+ * keeps its last result here until the player dismisses it (#5746).
  */
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { Button } from '@/components/ui/button';
 
-import { BeatCard } from './BeatCard';
+import { useResultHeld } from '@/checks/wheelHold';
+
+import { BeatCard, BeatResult } from './BeatCard';
 import { GroupBeatCard } from './GroupBeatCard';
-import { useBeat, useJournal } from '../queries';
+import { useBeat, useEndedMissions, useJournal, type EndedMission } from '../queries';
 import type { JournalEntry } from '../types';
 
 interface StoryTrayProps {
@@ -25,12 +28,17 @@ interface StoryTrayProps {
 export function StoryTray({ roomKey }: StoryTrayProps) {
   const { data, isLoading } = useJournal();
   const [openId, setOpenId] = useState<number | null>(null);
+  const { ended, dismiss } = useEndedMissions();
   const active = (data?.results ?? []).filter((entry) => entry.status === 'active');
+  // While the row is still listed, its own card shows the result.
+  const over = ended.filter(
+    (ending) => !active.some((entry) => entry.instance_id === ending.instanceId)
+  );
 
   if (isLoading) {
     return <div className="p-3 text-sm text-muted-foreground">…</div>;
   }
-  if (active.length === 0) {
+  if (active.length === 0 && over.length === 0) {
     return (
       <div className="space-y-2 p-3 text-sm text-muted-foreground" data-testid="story-tray-empty">
         <p>No stories pull at you right now.</p>
@@ -43,6 +51,13 @@ export function StoryTray({ roomKey }: StoryTrayProps) {
 
   return (
     <div className="space-y-2 p-2" data-testid="story-tray">
+      {over.map((ending) => (
+        <EndedRow
+          key={ending.instanceId}
+          ending={ending}
+          onContinue={() => dismiss(ending.instanceId)}
+        />
+      ))}
       {active.map((entry) => (
         <StoryRow
           key={entry.instance_id}
@@ -57,6 +72,16 @@ export function StoryTray({ roomKey }: StoryTrayProps) {
           Full journal →
         </Link>
       </div>
+    </div>
+  );
+}
+
+function EndedRow({ ending, onContinue }: { ending: EndedMission; onContinue: () => void }) {
+  const held = useResultHeld();
+  return (
+    <div className="rounded border" data-testid={`story-ended-${ending.instanceId}`}>
+      <p className="px-2 py-1.5 text-sm font-medium">{ending.templateName}</p>
+      <BeatResult result={ending.result} held={held} onContinue={onContinue} />
     </div>
   );
 }

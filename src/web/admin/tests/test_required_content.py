@@ -7,6 +7,7 @@ from unittest import mock
 
 from django.test import TestCase
 
+from evennia_extensions.factories import RoomProfileFactory
 from web.admin.tuning import required_content as rc
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
@@ -22,6 +23,7 @@ from world.game_clock.factories import GameClockFactory
 from world.magic.constants import GiftKind
 from world.magic.factories import ensure_soulfray_config
 from world.magic.services.drift import get_drift_config
+from world.missions.factories import MissionNodeFactory, MissionTemplateFactory
 from world.seeds.modifier_values import seed_level_seam_tables, seed_pool_and_cap_lanes
 
 
@@ -2937,3 +2939,30 @@ class ThreadPerkProbeTests(TestCase):
         for _ in range(4):
             ThreadPerkFactory(condition_template=ConditionTemplateFactory())
         self.assertEqual(reads(), one)
+
+
+class FirstStepsPlaceholdersProbeTests(TestCase):
+    """The marked rows of migration 0227 stay listed until staff write over them (#5747)."""
+
+    def result(self) -> rc.ProbeResult:
+        return _probe_for("first-steps-placeholders").resolve(None)
+
+    def test_a_marked_text_is_listed_until_it_is_written_over(self) -> None:
+        self.assertTrue(self.result().present)
+        room = RoomProfileFactory(objectdb__db_key="[PLACEHOLDER] Shroudwatch Academy").objectdb
+        mission = MissionTemplateFactory(name="Written by staff", summary="Written by staff")
+        node = MissionNodeFactory(template=mission, flavor_text="[PLACEHOLDER]")
+
+        self.assertEqual(
+            self.result().missing,
+            (
+                f"Mission #{mission.pk}: Written by staff",
+                f"Room or exit #{room.pk}: [PLACEHOLDER] Shroudwatch Academy",
+            ),
+        )
+
+        node.flavor_text = "Written by staff"
+        node.save()
+        room.db_key = "The Academy"
+        room.save()
+        self.assertTrue(self.result().present)

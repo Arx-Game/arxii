@@ -36,6 +36,7 @@ from world.missions.factories import (
     MissionInstanceFactory,
     MissionNodeFactory,
     MissionOptionFactory,
+    MissionOptionRouteFactory,
     MissionParticipantFactory,
     MissionTemplateFactory,
 )
@@ -352,6 +353,24 @@ class PlayServiceTests(TestCase):
         self.assertTrue(result.is_terminal)
         self.assertIsNone(result.next_beat)
         self.assertEqual(result.epilogue, "PLACEHOLDER and so it ended.")
+
+    @tag("regression")
+    def test_choice_with_no_roll_tells_the_routes_authored_outcome_text(self) -> None:
+        """Regression for #5746. The player read a generated line instead."""
+        instance, character, entry_option, second_option = self._start("no-roll-text")
+        for option, target, text in (
+            (entry_option, entry_option.branch_target, "PLACEHOLDER the door opens."),
+            (second_option, None, "PLACEHOLDER the door shuts."),
+        ):
+            MissionOptionRouteFactory(
+                option=option, outcome_tier=None, target_node=target, outcome_text=text
+            )
+
+        first = resolve_beat_option(instance, character, option_id=entry_option.pk)
+        last = resolve_beat_option(instance, character, option_id=second_option.pk)
+
+        self.assertEqual(first.story_text, "PLACEHOLDER the door opens.")
+        self.assertEqual(last.story_text, "PLACEHOLDER the door shuts.")
 
     def test_actor_gets_story_message_room_gets_ambient(self) -> None:
         AmbientStirLine.objects.create(body="PLACEHOLDER something stirs.")

@@ -2908,20 +2908,20 @@ class DraftApplication(SharedMemoryModel):
 
     @cached_property
     def cached_comments(self) -> list:
-        """
-        Get comments with prefetch support.
+        """The application's thread, oldest first, with each comment's author.
 
-        This cached_property serves as the target for Prefetch(..., to_attr=).
-        When prefetched, Django populates this directly. When accessed without
-        prefetch, falls back to a fresh query with author select_related.
-
-        To invalidate: del instance.cached_comments
+        Cleared when a comment is saved or deleted, through
+        ``DraftApplicationComment.related_cache_fields``. A queryset ``update`` or
+        ``delete`` on comments does not clear it.
         """
         return list(self.comments.select_related("author"))
 
 
-class DraftApplicationComment(SharedMemoryModel):
+class DraftApplicationComment(RelatedCacheClearingMixin, SharedMemoryModel):
     """A comment or status change event in an application's conversation thread."""
+
+    #: Clears ``DraftApplication.cached_comments``, which outlives the request (#5746).
+    related_cache_fields: ClassVar[list[str]] = ["application"]
 
     application = models.ForeignKey(
         DraftApplication,

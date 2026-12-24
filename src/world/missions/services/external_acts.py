@@ -84,6 +84,8 @@ def _send_actor_story(
         body=story_text,
         category=NarrativeCategory.STORY,
         ooc_note=f"Mission beat resolved via external act (instance #{instance.pk}).",
+        # The act happened on another screen: the web client re-reads its missions (#5746).
+        frame_tags={"missions_changed": True},
     )
 
 
