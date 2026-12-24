@@ -107,5 +107,7 @@ class HazardRetreatAction(Action):
             return _cannot_now(RefusalReason.NO_HAZARD)
         if not flee_to_sun_refuge(actor):
             return _cannot_now(RefusalReason.NO_SHELTER)
-        mark_responded(instance)
+        # Shelter has usually ended the condition, and its row is gone with it.
+        if instance.pk is not None:
+            mark_responded(instance)
         return ActionResult(success=True, message="You retreat to cover.")

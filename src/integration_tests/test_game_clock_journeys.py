@@ -29,6 +29,8 @@ from integration_tests.harness import JourneyCase
 from world.character_creation.factories import RealmFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import Heritage
+from world.combat.constants import ParticipantStatus
+from world.combat.factories import CombatParticipantFactory
 from world.combat.test_helpers import seed_damage_levels
 from world.conditions.models import HazardResponseState
 from world.distinctions.models import CharacterDistinction
@@ -619,6 +621,19 @@ class ADelayStillEndsWhileTheClockIsPaused(JourneyCase):
         self._the_sun_burns(self.ysmay)
 
         self.assertEqual(self.ysmay.location, self.cellar)
+
+    @tag("regression")
+    def test_retreating_leads_to_shelter_also_after_leaving_a_fight(self) -> None:
+        """Regression for #5712. ``hazard retreat`` moved her and then gave an error, because
+        the shelter had already ended the condition. Whoever had left a fight that others went
+        on with was told that there is no shelter."""
+        sun_reconcile_tick()
+        CombatParticipantFactory(
+            character_sheet=self.hobb.sheet_data, status=ParticipantStatus.FLED
+        )
+        for character in (self.ysmay, self.hobb):
+            self.assertIn("You retreat to cover.", self.telnet(character, "hazard retreat"))
+            self.assertEqual(character.location, self.cellar)
 
     def test_with_no_clock_the_hold_and_the_letter_count_in_real_time(self) -> None:
         """A game with no clock keeps what it had (#5712): four hours and thirty minutes."""
