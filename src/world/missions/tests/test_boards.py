@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from django.test import TestCase
 
-from evennia_extensions.factories import ObjectDBFactory
+from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.missions.constants import GiverKind, MissionVisibility
 from world.missions.factories import (
@@ -103,8 +103,10 @@ class TakeFromBoardTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        cls.character = CharacterSheetFactory().character
-        cls.board_obj = ObjectDBFactory()  # plain Object typeclass
+        square = ObjectDBFactory(db_typeclass_path="typeclasses.rooms.Room")
+        character = CharacterFactory(location=square)
+        cls.character = CharacterSheetFactory(character=character).character
+        cls.board_obj = ObjectDBFactory(location=square)  # plain Object typeclass
         cls.template_open = _template_with_entry("board-take-open")
 
     def test_grants_eligible_template(self) -> None:

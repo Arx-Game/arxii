@@ -40,9 +40,10 @@ class _BoardAPIMixin(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        cls.character = CharacterFactory()
+        square = ObjectDBFactory(db_typeclass_path="typeclasses.rooms.Room")
+        cls.character = CharacterFactory(location=square)
         CharacterSheetFactory(character=cls.character)
-        cls.board_obj = ObjectDBFactory()  # plain Object typeclass
+        cls.board_obj = ObjectDBFactory(location=square)  # plain Object typeclass
         cls.template_open = _template_with_entry("board-api-open")
         cls.account = AccountFactory()
 
@@ -98,13 +99,13 @@ class BoardTakeAPITests(_BoardAPIMixin):
     @tag("regression")
     def test_a_board_in_another_room_gives_nothing(self) -> None:
         """Regression for #5034. Telnet reads the board in the room; the web took any board."""
-        square = ObjectDBFactory(db_typeclass_path="typeclasses.rooms.Room")
-        self.board_obj.location = square
+        lane = ObjectDBFactory(db_typeclass_path="typeclasses.rooms.Room")
+        self.board_obj.location = lane
         giver = MissionGiverFactory(giver_kind=GiverKind.BOARD, target=self.board_obj)
         giver.templates.add(self.template_open)
         self.assertEqual(self.take(self.template_open).status_code, status.HTTP_400_BAD_REQUEST)
         self.assertFalse(MissionInstance.objects.exists())
-        self.character.location = square
+        self.character.location = lane
         self.assertEqual(self.take(self.template_open).status_code, status.HTTP_201_CREATED)
 
     @tag("regression")
