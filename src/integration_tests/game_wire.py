@@ -17,7 +17,9 @@ from types import SimpleNamespace
 from typing import Any, Self
 from unittest.mock import patch
 
+from allauth.account.models import EmailAddress
 from autobahn.twisted.websocket import WebSocketServerFactory
+from django.test import Client
 import evennia
 from evennia.server.portal import amp
 from evennia.server.portal.portalsessionhandler import PortalSessionHandler
@@ -25,7 +27,14 @@ from evennia.server.session import Session
 from evennia.utils.ansi import strip_ansi
 from twisted.test.proto_helpers import StringTransport
 
+from integration_tests.harness import JourneyCase
 from server.portal.secure_websocket import SecureWebSocketClient
+from world.roster.services.staff_characters import ensure_playable_lock
+
+PASSWORD = "LanternLight9!"  # noqa: S105 - a throwaway password for a test account
+HOME_ADDRESS = "203.0.113.7"
+SIGN_IN = "/api/auth/browser/v1/auth/login"
+ACCOUNT = "/api/user/"
 
 #: The address the proxy itself connects from, as production's Caddy does.
 PROXY_ADDRESS = "127.0.0.1"
@@ -256,3 +265,44 @@ class GameWire(ExitStack):
         window = self.portal.get(session.sessid)
         if window:
             self.portal.data_out(window, **self._across(kwargs))
+
+
+class GameWireCase(JourneyCase):
+    """Ysmay, a player who can sign in every way there is, and the wire she plays over."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.wire = self.enterContext(GameWire())
+        self.room = self.make_room("The Lantern")
+        self.ysmay = self.make_signed_up_player("Ysmay")
+
+    def make_signed_up_player(self, name: str):
+        """A player with a character in the Lantern, a password and a verified email address."""
+        character = self.make_player(name, room=self.room)
+        ensure_playable_lock(character)
+        account = self.account_of(character)
+        account.set_password(PASSWORD)
+        account.save()
+        EmailAddress.objects.create(user=account, email=account.email, primary=True, verified=True)
+        return account
+
+    @staticmethod
+    def browser(address: str = HOME_ADDRESS) -> Client:
+        """A browser whose requests reach the site through the proxy from ``address``."""
+        return Client(HTTP_X_REAL_IP=address)
+
+    def sign_in(self, browser: Client, password: str = PASSWORD):
+        return browser.post(
+            SIGN_IN,
+            {"username": self.ysmay.username, "password": password},
+            content_type="application/json",
+        )
+
+    def open_game(self, browser: Client, address: str = HOME_ADDRESS) -> GameSocket:
+        """The page is loaded, then the web client opens its game socket with the cookie."""
+        browser.get(ACCOUNT)
+        return self.wire.open_socket(address=address, cookie=browser.cookies["sessionid"].value)
+
+    def assert_plays(self, socket: GameSocket) -> None:
+        self.assertIsNone(socket.close)  # noqa: PT009 - unittest style
+        self.assertTrue(socket.signed_in)  # noqa: PT009 - unittest style

@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 from django.conf import settings
 from django.test import TestCase, tag
+from evennia.typeclasses.attributes import NickHandler as EvenniaNickHandler
 
 from evennia_extensions.factories import AccountFactory, CharacterFactory, RoomProfileFactory
 from evennia_extensions.nicks import (
@@ -93,27 +94,29 @@ class NickTests(TestCase):
         """Regression for #5699. A nick saved before the limits meets the same check."""
         markers = " ".join(f"${number}" for number in range(1, MAX_MARKERS + 2))
         words = " ".join("a" * (MAX_MARKERS + 1))
-        super(type(self.ysmay.nicks), self.ysmay.nicks).add(f"go {markers}", f"say {markers}")
+        EvenniaNickHandler.add(self.ysmay.nicks, f"go {markers}", f"say {markers}")
         self.assertEqual(self._becomes(f"go {words}"), f"go {words}")
 
     def test_the_largest_nicks_are_fast(self) -> None:
-        """Regression for #5699. A full list of the largest nicks, and the longest line."""
+        """Regression for #5699. The largest nicks and the longest line, as often as a full
+        list of nicks would be tried on it. The slowest nick is one that does not match."""
         longest = settings.MAX_CHAR_LIMIT
-        room = MAX_PATTERN_LENGTH - len("$1") - 1
+        room = MAX_PATTERN_LENGTH - len("$1b00")
         for name, pattern, line in (
-            ("letters", "$1" + "a" * room + "b", "a" * longest),
-            ("spaces", "$1 b", " " * longest),
-            ("line ends", "$1b", "\n" * (longest - 1) + "a"),
-            ("words", "$1 $2 $3 $4 $5 $6 $7 $8 $9 $10 b", "a " * (longest // 2)),
+            ("letters", "$1" + "a" * room, "a" * longest),
+            ("spaces", "$1 ", " " * longest),
+            ("line ends", "$1", "\n" * (longest - 1) + "a"),
+            ("words", "$1 $2 $3 $4 $5 $6 $7 $8 $9 $10 ", "a " * (longest // 2)),
             ("wildcards", ("$1" + "? " * (MAX_MARKERS - 1)).ljust(room, "a"), "a " * 3000),
         ):
             with self.subTest(name):
-                self.ysmay.nicks.clear()
                 replacement = " ".join(f"${n}" for n in range(1, 11)) if name == "words" else "$1"
-                self.ysmay.nicks.add(pattern, replacement)
+                self.ysmay.nicks.clear()
+                self.ysmay.nicks.add(f"{pattern}b00", replacement)
                 started = perf_counter()
-                self.assertEqual(self._becomes(line), line)
-                self.assertLess(perf_counter() - started, 0.1)
+                for _ in range(MAX_NICKS):
+                    self.assertEqual(self._becomes(line), line)
+                self.assertLess(perf_counter() - started, 0.5)
 
 
 @tag("regression")

@@ -1055,7 +1055,17 @@ read it when working on a specific command. The traps that apply to every comman
   purse are typed through the handler in `integration_tests/test_keeping_a_house_journeys.py`
   (`OpeningAPortal`, #3657 tranche 13; the hand-built `tests/test_portals_command.py` is
   gone): a tenant installs, only the owner dissolves.
-- **`who.py`**: `CmdWho` (`who`, #1463) — the online roster. Thin read over
+- **`evennia_overrides/client_settings.py`**: `CmdNick` and `CmdOption` (#5699), Evennia's
+  commands with a check on what is typed. `evennia_extensions/nicks.py` holds a nick's limits
+  (80 characters and 10 wildcards in the text it matches, 1,000 characters and 10 `$`-markers in
+  its replacement, 100 nicks) and matches it in bounded time; a nick saved past a limit is not
+  used. `server/conf/screen_size.py` keeps a width in 20 to 500 and a height in 5 to 500 for
+  `option`, for what a client reports and for the sizes an account saved. A `*` before a
+  `$`-marker takes as little of the line as it can, where Evennia's took as much. `nick` sits
+  in the `AccountCmdSet` alone and serves a character too.
+- **`who.py`**: `CmdWho` (`who`, #1463) — the online roster. An account command since #5699, so a
+  player with no character in play reads it too; Evennia's `who`, which lists accounts, and its
+  alias `doing` are removed. Thin read over
   `world.scenes.presence.who_listing`: online characters by **active** persona with a **coarse**
   idle marker (active / idle / away — never exact, so identical idle times can't out an account's
   alts). The web game-view "Who" tab + the `/api/areas/presence/` endpoint share the same service.

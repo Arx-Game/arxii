@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from unittest import mock
 
-from allauth.account.models import EmailAddress
 from allauth.core.context import request_context
 from allauth.headless.socialaccount.internal import complete_login
 from allauth.socialaccount.models import SocialAccount, SocialLogin
@@ -22,45 +21,33 @@ from django.test import Client, RequestFactory, tag
 from evennia.accounts.models import AccountDB
 from evennia.utils.utils import class_from_module
 
-from integration_tests.game_wire import GameSocket, GameWire
-from integration_tests.harness import JourneyCase
+from integration_tests.game_wire import (
+    ACCOUNT,
+    HOME_ADDRESS,
+    PASSWORD,
+    GameSocket,
+    GameWireCase,
+)
 from world.registration.models import RegistrationConfig
-from world.roster.services.staff_characters import ensure_playable_lock
 
-PASSWORD = "LanternLight9!"  # noqa: S105 - a throwaway password for a test account
-HOME_ADDRESS = "203.0.113.7"
 OTHER_ADDRESS = "198.51.100.4"
 STAFF_ADDRESS = "192.0.2.50"
-SIGN_IN = "/api/auth/browser/v1/auth/login"
-ACCOUNT = "/api/user/"
 OWN_CHARACTERS = "/api/roster/entries/mine/"
 
 REFUSED = "This account is not allowed to sign in."
 
 
 @tag("regression")
-class BanAndBootJourney(JourneyCase):
+class BanAndBootJourney(GameWireCase):
     """Ysmay at home, and staff at a telnet window."""
 
     def setUp(self) -> None:
         super().setUp()
-        self.wire = self.enterContext(GameWire())
-        room = self.make_room("The Lantern")
-        self.ysmay = self._player("Ysmay", room)
-        warden = self._player("Warden", room)
+        warden = self.make_signed_up_player("Warden")
         warden.is_superuser = True
         warden.save()
         self.staff = self.wire.open_telnet(address=STAFF_ADDRESS)
         self.staff.type(f"connect {warden.username} {PASSWORD}")
-
-    def _player(self, name: str, room):
-        character = self.make_player(name, room=room)
-        ensure_playable_lock(character)
-        account = self.account_of(character)
-        account.set_password(PASSWORD)
-        account.save()
-        EmailAddress.objects.create(user=account, email=account.email, primary=True, verified=True)
-        return account
 
     # -- what staff type ------------------------------------------------------
 
@@ -75,24 +62,7 @@ class BanAndBootJourney(JourneyCase):
         self.assertIn("[Y]/N?", self.staff.type("unban 1"))
         self.assertIn("Cleared ban 1", self.staff.type("y"))
 
-    # -- how Ysmay comes in ---------------------------------------------------
-
-    @staticmethod
-    def browser(address: str = HOME_ADDRESS) -> Client:
-        """A browser whose requests reach the site through the proxy from ``address``."""
-        return Client(HTTP_X_REAL_IP=address)
-
-    def sign_in(self, browser: Client, password: str = PASSWORD):
-        return browser.post(
-            SIGN_IN,
-            {"username": self.ysmay.username, "password": password},
-            content_type="application/json",
-        )
-
-    def open_game(self, browser: Client, address: str = HOME_ADDRESS) -> GameSocket:
-        """The page is loaded, then the web client opens its game socket with the cookie."""
-        browser.get(ACCOUNT)
-        return self.wire.open_socket(address=address, cookie=browser.cookies["sessionid"].value)
+    # -- what Ysmay sees ------------------------------------------------------
 
     @staticmethod
     def signed_in_as(browser: Client) -> str | None:
@@ -104,10 +74,6 @@ class BanAndBootJourney(JourneyCase):
     def told_at_the_end(socket: GameSocket) -> list[str]:
         """The lines the web client shows for a session the Server ended."""
         return [kwargs["message"] for _args, kwargs in socket.received("session_ended")]
-
-    def assert_plays(self, socket: GameSocket) -> None:
-        self.assertIsNone(socket.close)
-        self.assertTrue(socket.signed_in)
 
     def assert_refused(self, socket: GameSocket) -> None:
         self.assertFalse(socket.signed_in)

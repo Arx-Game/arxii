@@ -83,8 +83,9 @@ def _regex_of(piece: re.Match[str]) -> str:
         case "listed":  # noqa: STRING_LITERAL - a group name in the pattern
             return translate(piece[0]).removesuffix(translate("")[-2:])
         case "space":  # noqa: STRING_LITERAL - a group name in the pattern
-            # A whole run of spaces, from its first one: never a part of the run.
-            return r"(?<!\s)\s++"
+            # A whole run of spaces, from its first one: never a part of the run. It has at
+            # least as many as the nick was written with.
+            return rf"(?<!\s)\s{{{len(piece[0])},}}+"
         case _:
             return re.escape(piece[0])
 
@@ -113,11 +114,15 @@ def _matcher(pattern: str, replacement: str) -> re.Pattern[str] | None:
     )
 
 
-def _expand(nick: Attribute, line: str) -> str | None:
-    """What ``nick`` turns ``line`` into, or None when it does not match."""
-    _regex, _template, pattern, replacement = nick.value
+def expand(pattern: str, replacement: str, line: str) -> str | None:
+    """What the nick ``pattern`` -> ``replacement`` turns ``line`` into, or None for no match.
+
+    A ``*`` takes as little of the line as it can. Evennia's takes as much, which shows only in
+    a nick that has a ``$``-marker after a ``*``: ``* $1`` catches all but the first word here.
+    """
     matcher = _matcher(pattern, replacement)
-    match = matcher.match(line) if matcher else None
+    # The line break that came over the wire is no part of what was typed.
+    match = matcher.match(line.rstrip("\r\n")) if matcher else None
     if match is None:
         return None
     found = match.groupdict()
@@ -178,10 +183,9 @@ class NickHandler(EvenniaNickHandler):
         nicks = self._saved(categories)
         if include_account and self.obj.has_account:
             nicks |= self.obj.account.nicks._saved(categories)  # noqa: SLF001 - the same class
-        # The line break that came over the wire is no part of what was typed.
-        line = raw_string.rstrip("\r\n")
         for nick in nicks.values():
-            expanded = _expand(nick, line)
+            _regex, _template, pattern, replacement = nick.value
+            expanded = expand(pattern, replacement, raw_string)
             if expanded is not None:
                 return expanded
         return raw_string
