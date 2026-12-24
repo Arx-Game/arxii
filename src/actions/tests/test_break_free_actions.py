@@ -15,6 +15,7 @@ from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionTemplateFactory,
 )
+from world.traits.factories import CheckOutcomeFactory
 
 
 class BreakFreeActionTest(TestCase):
@@ -104,7 +105,9 @@ class RallyActionTest(TestCase):
         """Regression for #3771. A great Rally told the helper what only the ally should read."""
         from actions.definitions.conditions import rally
 
-        mock_check.return_value = make_check_result(2)
+        mock_check.return_value = make_check_result(
+            2, outcome=CheckOutcomeFactory(name="Critical Success", success_level=2)
+        )
         with patch.object(self.target, "msg") as target_msg:
             result = rally.run(self.rallier, person=self.target)
 

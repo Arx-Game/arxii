@@ -136,7 +136,7 @@ class AssumeAlternateSelfEffectTests(TestCase):
         )
 
     def _cast_with_success_level(self, success_level: int) -> None:
-        """Run use_technique with a mock check result at the given success level."""
+        """Run use_technique with a fixed check result at the given success level."""
         from world.magic.types.pull import CastPullDeclaration
 
         outcome = CheckOutcomeFactory(name=f"outcome_{success_level}", success_level=success_level)

@@ -644,7 +644,8 @@ class BurningResonanceInCombat(_BurningResonance):
 
     def resolve_watching_the_burn(self) -> list[int]:
         """Resolve the round with every roll a Success; return the units of each burn power."""
-        rolled = make_check_result(2, outcome=CheckOutcome.objects.get(name="Success"))
+        success = CheckOutcome.objects.get(name="Success")
+        rolled = make_check_result(success.success_level, outcome=success)
         units: list[int] = []
 
         def burn_power(burn) -> int:

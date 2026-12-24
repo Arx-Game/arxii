@@ -2,7 +2,7 @@
 
 from unittest.mock import patch
 
-from world.checks.test_helpers import force_check_outcome, make_check_result
+from world.checks.test_helpers import force_check_outcome
 from world.standoffs.constants import RevealKind, StandoffGroupState, TermsEffect
 from world.standoffs.factories import (
     StandoffApproachFactory,
@@ -17,7 +17,7 @@ from world.standoffs.services.verbs import (
     standoff_read,
     standoff_terms,
 )
-from world.standoffs.tests.test_verbs import CHECK, VerbBase, win
+from world.standoffs.tests.test_verbs import VerbBase, win
 from world.traits.factories import CheckOutcomeFactory
 
 BROADCAST = "world.combat.interaction_services.broadcast_action_outcome"
@@ -52,11 +52,9 @@ class RealCheckPathTests(VerbBase):
         self.group.refresh_from_db()
         self.assertEqual(self.group.state, StandoffGroupState.SETTLED)
 
-    def test_terms_with_no_outcome_from_the_chart_is_refused_and_settles_nothing(self) -> None:
+    def test_terms_without_a_winning_press_are_refused_and_settle_nothing(self) -> None:
         terms = StandoffTermsFactory(effect=TermsEffect.PASS)
-        unconfigured = make_check_result(1)
-        with patch(CHECK, return_value=unconfigured):
-            result = standoff_terms(self.participant, self.group, terms)
+        result = standoff_terms(self.participant, self.group, terms)
         self.assertFalse(result.success)
         self.assertEqual(result.message, "Reach agreement before choosing terms.")
         self.group.refresh_from_db()

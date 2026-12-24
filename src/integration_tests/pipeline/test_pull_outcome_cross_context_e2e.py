@@ -179,19 +179,10 @@ class NoncombatCastPullChangesCheckModifierE2ETests(TestCase):
             character_sheet=self.sheet, health=50, max_health=50, base_max_health=50
         )
 
-        # Use a real CheckOutcome row so select_consequence_from_result can assign it as
-        # a FK (ensure_technique_cast_content() creates a template with a consequence
-        # pool, which triggers the fallback path in select_consequence_from_result and
-        # tries to write ConsequenceModel(outcome_tier=outcome, ...) — a MagicMock fails
-        # the FK assignment validation).
-        from world.traits.models import CheckOutcome
-
-        success_outcome = CheckOutcome.objects.filter(name="Success").first()
-
         # Patch perform_check, accrue, anti-spam (same pattern as noncombat_cast_telnet_e2e).
         self._check_patcher = patch("actions.services.perform_check")
         self._mock_check = self._check_patcher.start()
-        self._mock_check.return_value = make_check_result(2, outcome=success_outcome)
+        self._mock_check.return_value = make_check_result(2)
         self._accrue_patcher = patch("world.scenes.action_services.accrue")
         self._accrue_patcher.start()
         self._antispam_patcher = patch(

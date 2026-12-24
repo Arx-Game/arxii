@@ -93,7 +93,7 @@ class BulkApplyConditionsResistCheckTest(SeededLevelLadderMixin, TestCase):
             resist_check_type=resist_check,
             resist_difficulty_level=1,
         )
-        # target_a resists (SL=1), target_b does not (SL=0) — SimpleNamespace side_effect
+        # target_a resists (SL=1), target_b does not (SL=0) - one result each
         # returns results in call order: target_a is processed first (insertion order).
         with patch(
             "world.conditions.services.perform_check_with_modifiers",

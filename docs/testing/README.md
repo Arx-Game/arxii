@@ -234,13 +234,14 @@ them, and a test starts from that builder and changes only what it is about.
 - **A fixed check result: `make_check_result`** in `world/checks/test_helpers.py` (#5681).
   A test that patches or injects a roll gets its result here. `make_check_result(2)` is a
   real `CheckResult` that landed at success level 2. A test names only what it varies:
-  `check_type=`, `outcome=` for a saved `CheckOutcome` the test compares with,
-  `total_points=` and `effective_roll=`. A roll whose chart gave no outcome is
-  `make_check_result(0).with_outcome(None)`. Never write a `MagicMock` or a
-  `SimpleNamespace` with a `success_level`, and never write `CheckResult(...)` in a test: a
+  `check_type=`, `total_points=`, `effective_roll=`, or `outcome=` for a saved `CheckOutcome`
+  the test compares with, as in `make_check_result(crit.success_level, outcome=crit)`. The
+  level and the outcome's level have to match, or it raises. A roll whose chart gave no
+  outcome is `make_check_result(0).with_outcome(None)`. Never write a `MagicMock` or
+  a `SimpleNamespace` with a `success_level`, and never write `CheckResult(...)` in a test: a
   mock lets a test pass on a field the real result does not have, and each copy needs an
-  edit when `CheckResult` gains a field. To let the real roll run and only fix where it
-  lands, use `force_check_outcome` from the same file.
+  edit when `CheckResult` gains a field. To compute the real points and chart and fix only
+  the outcome, use `force_check_outcome` from the same file.
 - **Do not copy the builder into a test file.** A private `_make_encounter` or
   `_make_vitals` helper is the sign: 41 combat test files each had one before #5584. When
   the builder cannot make what a test needs, add a keyword to the builder so the next test

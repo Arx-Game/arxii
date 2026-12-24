@@ -429,7 +429,7 @@ class ConsiderOpponentServiceTest(TestCase):
         )
         fake_breakdown = ModifierBreakdown(contributions=[fake_contribution])
 
-        # Patch perform_check to return a mock — we only care about call args.
+        # Patch perform_check with a fixed result: only the arguments it was called with matter.
         fake_result = make_check_result(0)
 
         with (

@@ -1,11 +1,12 @@
 """Tests for action fatigue cost pipeline."""
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import TestCase
 import pytest
 
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.fatigue.action_pipeline import execute_action_with_fatigue
 from world.fatigue.constants import (
     EFFORT_COST_MULTIPLIER,
@@ -82,12 +83,12 @@ class ExecuteActionBasicTests(TestCase):
     def test_action_with_check_fn(self):
         """Action with check_fn passes effort modifier and fatigue penalty."""
         captured_args = {}
-        mock_result = MagicMock()
+        fixed = make_check_result(0)
 
         def mock_check(effort_mod, fatigue_pen):
             captured_args["effort_mod"] = effort_mod
             captured_args["fatigue_pen"] = fatigue_pen
-            return mock_result
+            return fixed
 
         result = execute_action_with_fatigue(
             self.sheet,
@@ -96,7 +97,7 @@ class ExecuteActionBasicTests(TestCase):
             EffortLevel.EXTREME,
             check_fn=mock_check,
         )
-        assert result.check_result is mock_result
+        assert result.check_result is fixed
         assert captured_args["effort_mod"] == 4  # EXTREME modifier
         assert captured_args["fatigue_pen"] == 0  # FRESH zone, no penalty
 
@@ -107,14 +108,14 @@ class ExecuteActionBasicTests(TestCase):
         never inspected for a check_type, so level_ups is always empty here,
         even with a real check_fn and EFFORT levels that would earn dp.
         """
-        mock_result = MagicMock()
+        fixed = make_check_result(0)
 
         result = execute_action_with_fatigue(
             self.sheet,
             ActionCategory.PHYSICAL,
             5,
             EffortLevel.EXTREME,
-            check_fn=lambda *_args: mock_result,
+            check_fn=lambda *_args: fixed,
         )
         assert result.level_ups == []
 

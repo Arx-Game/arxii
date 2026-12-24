@@ -120,7 +120,6 @@ class AltSelfRageEndToEndTests(SeededLevelLadderMixin, TestCase):
         mock_check: MagicMock,
     ):
         """Full slice-4 lifecycle with the real Fury + RestoreSense system."""
-        # The Calm effect reads the roll's outcome row to find a band; a mocked roll has none.
         mock_check.return_value = make_check_result(1)
         mock_resolve.return_value = _make_pending_resolution(success=True)
 

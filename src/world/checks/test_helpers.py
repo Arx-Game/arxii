@@ -47,15 +47,24 @@ def make_check_result(
     outcome is ``outcome`` when given, else a saved ``CheckOutcome`` row, one per success
     level. Its points are all trait points. For a roll whose chart gave no outcome, call
     ``.with_outcome(None)`` on the result.
+
+    A real result takes its success level from its outcome, so an ``outcome`` at another
+    level than ``success_level`` raises ``ValueError``.
     """
     from world.checks.factories import CheckTypeFactory
     from world.checks.types import CheckResult
     from world.traits.factories import CheckOutcomeFactory
 
+    if outcome is None:
+        outcome = CheckOutcomeFactory(
+            name=f"<result at {success_level}>", success_level=success_level
+        )
+    if outcome.success_level != success_level:
+        msg = f"{outcome} is at level {outcome.success_level}, not {success_level}."
+        raise ValueError(msg)
     return CheckResult(
         check_type=check_type or CheckTypeFactory(),
-        outcome=outcome
-        or CheckOutcomeFactory(name=f"<result at {success_level}>", success_level=success_level),
+        outcome=outcome,
         chart=None,
         roller_rank=None,
         target_rank=None,

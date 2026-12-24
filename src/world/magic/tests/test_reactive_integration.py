@@ -450,7 +450,7 @@ class TechniqueCheckResultExtractorTest(TestCase):
         class CombatShapeResolution:
             check_result: CheckResult
 
-        # fake check_result + control_deficit > 0 should trigger _resolve_mishap
+        # A check result plus control_deficit > 0 should trigger _resolve_mishap
         # if the extractor finds it.
         fake_check = make_check_result(0)
         resolution = CombatShapeResolution(check_result=fake_check)
