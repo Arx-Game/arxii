@@ -5,7 +5,13 @@ name: Claude code review
 # reviews a simple PR itself. It passes the others to Sonnet, which looks for bugs,
 # broken rules, copies of existing code and needless complexity. Opus reads a PR too
 # when a mistake in it could do harm, or when the solution itself is in doubt. A PR
-# that changes documents only starts no review.
+# that changes documents only starts no review; the instructions that agents follow
+# are not documents in that sense.
+#
+# A migration is never a matter of judgment. The file list sends it to Opus, Opus gets
+# the names, and the last step fails the run when its review leaves one out. A push
+# that changes a migration later is reviewed again; other pushes end after the first
+# step.
 #
 # Each reviewer checks its findings against the surrounding code before posting, and
 # leaves one review thread per confirmed issue on the exact diff lines, tagged with a
@@ -30,8 +36,8 @@ name: Claude code review
 
 on:
   pull_request:
-    types: [opened, reopened, ready_for_review]
-    paths-ignore: ['**/*.md']
+    types: [opened, reopened, ready_for_review, synchronize]
+    paths: ['**', '!**/*.md', '**/CLAUDE.md', 'tools/agents/**', 'tools/skills/**']
 
 permissions:
   contents: read
@@ -49,7 +55,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     concurrency:
-      group: claude-code-review-${{ github.event.pull_request.number }}
+      # A push must not cancel the review of the whole PR, nor the reverse.
+      group: claude-code-review-${{ github.event.pull_request.number }}-${{ github.event.action == 'synchronize' && github.event.pull_request.head.sha || 'whole' }}
       cancel-in-progress: true
     env:
       # Read by both reviewers.
@@ -101,40 +108,73 @@ jobs:
           persist-credentials: false
 
       # GitHub refuses a diff above 300 files or 20,000 lines. That fails the run
-      # here, on purpose: nobody can review such a PR, so split it.
+      # here, on purpose: nobody can review such a PR, so split it. Only a regenerated
+      # migration chain (ADR-0276) cannot be split, and verify-regeneration.yml proves
+      # that one; Opus gets its file list.
       - name: Write the diff
         id: diff
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
+          ACTION: ${{ github.event.action }}
+          BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
           date -u +%Y-%m-%dT%H:%M:%SZ > review-started.txt
+          gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[]' > files.json
+          regenerated=$(jq -r '.filename | select(endswith("/migrations/_generations.py"))' files.json)
+
+          # The migrations of this PR. After a push, only those that the push changed.
+          migrations=""
+          while read -r file blob; do
+            if [ "$ACTION" = synchronize ]; then
+              old=$(gh api "repos/$REPO/contents/$file?ref=$BEFORE" --jq .sha 2>/dev/null || true)
+              if [ "$old" = "$blob" ]; then continue; fi
+            fi
+            migrations="$migrations $file"
+          done < <(jq -r 'select(.filename | test("^[A-Za-z0-9_/]+/migrations/[0-9]{4}_[A-Za-z0-9_]+[.]py$"))
+                          | "\(.filename) \(if .status == "removed" then "" else .sha end)"' files.json)
+          if [ -n "$regenerated" ]; then migrations=$regenerated; fi
+          echo "migrations=$migrations" | tee -a "$GITHUB_OUTPUT"
+          if [ "$ACTION" = synchronize ] && [ -z "$migrations" ]; then
+            echo "This push changed no migration."
+            echo "least=none" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
           if ! gh pr diff "$PR" --repo "$REPO" > pr.diff; then
-            echo "::error::GitHub gave no diff for this PR. If it is too large, split it by package or area."
-            exit 1
+            if [ -z "$regenerated" ]; then
+              echo "::error::GitHub gave no diff for this PR. If it is too large, split it by package or area."
+              exit 1
+            fi
+            echo "The migration chain is regenerated (ADR-0276). GitHub gives no diff; the files are:" > pr.diff
+            jq -r '"\(.status) \(.filename)"' files.json >> pr.diff
           fi
           wc -l pr.diff
 
-          # Two limits that the first look cannot lower.
-          files=$(gh api "repos/$REPO/pulls/$PR/files" --paginate \
-            --jq '.[] | "\(.additions + .deletions) \(.filename)"')
-          migrations=$(grep -oE '[^ ]+/migrations/[0-9]{4}_[A-Za-z0-9_]+\.py$' <<<"$files" | xargs || true)
+          # Two limits that the first look cannot lower. Nearly every PR with a new page
+          # adds a step to real-test.yml, so that file counts only when a line about its
+          # rights or its actions changes.
+          files=$(jq -r '"\(.additions + .deletions) \(.filename)"' files.json)
           code=$(grep -vE '\.md$|[ /_]tests?/|\.test\.tsx?$|frontend/e2e/|/generated/|workflows/real-test\.yml' <<<"$files" || true)
           risky=$(grep -E '/migrations/|^[0-9]+ (\.github|infra)/|permissions|/settings|src/server/' <<<"$code" || true)
+          risky+=$(grep -E 'tools/agents/(first-look|migration)-reviewer\.md$' <<<"$files" || true)
+          risky+=$(awk '/^diff --git /{f = /workflows\/real-test\.yml$/} f && /^[-+]/' pr.diff \
+            | grep -E 'permissions|secrets|token|uses:|pull_request' || true)
           lines=$(awk '{n += $1} END {print n + 0}' <<<"$code")
           echo "$lines changed lines of code; always for Opus: ${risky:-none}"
           least=haiku
           if [ "$lines" -gt 600 ]; then least=sonnet; fi
           if [ -n "$risky$migrations" ]; then least=opus; fi
           echo "least=$least" >> "$GITHUB_OUTPUT"
-          echo "migrations=$migrations" >> "$GITHUB_OUTPUT"
 
       - name: Take the first look
         id: first
-        if: steps.diff.outputs.least != 'opus' && hashFiles('tools/agents/first-look-reviewer.md') != ''
-        # A first look that fails leaves no verdict, and then Sonnet and Opus both read the PR.
+        if: >-
+          (steps.diff.outputs.least == 'haiku' || steps.diff.outputs.least == 'sonnet')
+          && hashFiles('tools/agents/first-look-reviewer.md') != ''
+        # When it fails, its answer does not count, and Sonnet and Opus both read the PR.
         continue-on-error: true
         uses: anthropics/claude-code-action@1d6de8cb0c237e7c15e9e1bdf973826ebae490cc # v1
         with:
@@ -159,14 +199,22 @@ jobs:
             --disallowed-tools "Agent,Task"
             --allowed-tools "Read,Grep,Glob,Write,Bash(gh pr comment:*),Bash(gh pr view:*),Bash(gh issue view:*)"
 
+      # The action writes every run to one file, so each log is kept for the list below.
+      - name: Keep the log of the first look
+        if: always() && steps.first.outputs.execution_file != ''
+        run: cp "${{ steps.first.outputs.execution_file }}" first-look.json
+
       - name: Decide who reviews
         id: who
         env:
           LEAST: ${{ steps.diff.outputs.least }}
+          FIRST: ${{ steps.first.outcome }}
         run: |
           cat first-look.md 2>/dev/null || echo "No first look."
           who=$(head -n 1 first-look.md 2>/dev/null || true)
+          if [ "$FIRST" != success ]; then who=""; fi
           case "$LEAST:$who" in
+            none:*) who=none ;;
             haiku:mine) ;;
             haiku:sonnet | sonnet:sonnet | sonnet:mine) who=sonnet ;;
             *) who=opus ;;
@@ -175,7 +223,8 @@ jobs:
 
       - name: Run the code review
         id: claude
-        if: steps.who.outputs.who != 'mine'
+        # After a push that changed a migration, only Opus reads.
+        if: steps.who.outputs.who != 'mine' && github.event.action != 'synchronize'
         uses: anthropics/claude-code-action@1d6de8cb0c237e7c15e9e1bdf973826ebae490cc # v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -231,10 +280,18 @@ jobs:
             --disallowed-tools "Agent,Task"
             --allowed-tools "Read,Grep,Glob,Write,mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh issue view:*)"
 
-      # The action writes every run to one file, so keep this one for the list below.
       - name: Keep the log of the code review
         if: always() && steps.claude.outputs.execution_file != ''
         run: cp "${{ steps.claude.outputs.execution_file }}" code-review.json
+
+      # `gh pr view --comments` leaves out the comments on lines.
+      - name: Write the comments of the code review
+        if: steps.who.outputs.who == 'opus'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh api "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments"
+          --paginate --jq '.[] | "\(.path):\(.line // .original_line)\n\(.body)\n"' > line-comments.txt
 
       - name: Judge the solution and the dangerous parts
         id: opus
@@ -246,7 +303,9 @@ jobs:
           prompt: |
             You give the second review of pull request ${{ github.repository }}#${{ github.event.pull_request.number }}.
             Another reviewer has looked for ordinary bugs, broken rules and copied code. Their
-            comments are on the PR; do not repeat them. You answer two questions.
+            comments on the lines are in `line-comments.txt`; do not repeat them. You answer
+            two questions, and a third when there are migrations.
+            ${{ github.event.action == 'synchronize' && 'This run is for a push that changed a migration after the review: do part 3 only.' || '' }}
 
             Read `gh pr view ${{ github.event.pull_request.number }} --comments`, the issue it
             names with `gh issue view`, `CLAUDE.md`, and `first-look.md` if it is there. The whole
@@ -269,6 +328,7 @@ jobs:
 
             ## 3. The migrations
             Files: ${{ steps.diff.outputs.migrations || 'none, so skip this part' }}
+            (`_generations.py` alone means a regenerated chain: read what ADR-0276 names.)
             They run on the production database with nobody watching, and that database holds the
             only copy of what staff wrote. Read each file in full and go through every point of
             `tools/agents/migration-reviewer.md` for it. There is no database here, so where a
@@ -292,11 +352,12 @@ jobs:
       # The action hides the model's output, so a refused tool call is invisible
       # except as a count: the refused calls are printed last.
       - name: List tools, models and refused calls
-        if: always() && steps.claude.outputs.execution_file != ''
+        if: always() && steps.who.outputs.who != 'none'
         env:
           OPUS_LOG: ${{ steps.opus.outputs.execution_file }}
         run: |
-          for log in code-review.json $OPUS_LOG; do
+          for log in first-look.json code-review.json $OPUS_LOG; do
+            if [ ! -f "$log" ]; then continue; fi
             echo "== $log"
             jq -r '.[] | select(.type == "assistant") | .message.content[]?
                    | select(.type == "tool_use") | .name' "$log" \
@@ -315,7 +376,9 @@ jobs:
 
       # A green run with no comment reads as "reviewed" when nobody reviewed it.
       - name: Check that the review was posted
+        if: steps.who.outputs.who != 'none'
         env:
+          ACTION: ${{ github.event.action }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
@@ -328,7 +391,7 @@ jobs:
           posted=$(jq -r .html_url posted.json)
           echo "$posted"
           wanted=1
-          if [ "$WHO" = opus ]; then wanted=2; fi
+          if [ "$WHO" = opus ] && [ "$ACTION" != synchronize ]; then wanted=2; fi
           if [ "$(grep -c . <<<"$posted" || true)" -lt "$wanted" ]; then
             echo "::error::$wanted review summaries were due and fewer were posted, so this PR has not been fully reviewed."
             exit 1
