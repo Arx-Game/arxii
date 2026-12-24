@@ -517,6 +517,16 @@ class WhyARuleLetHerThrough(HypothesisTestCase):
     @given(name=row_names)
     @example(name="Cinderi")
     def test_the_reason_is_the_rows_own_name_in_the_second_person(self, name: str) -> None:
+        looked_up = (
+            SpeciesFactory,
+            OriginTemplateFactory,
+            DistinctionFactory,
+            AchievementFactory,
+            ItemTemplateFactory,
+        )
+        # Another row stands before and after each one, and neither lends it a name.
+        for factory in looked_up:
+            factory()
         reasons = (
             (_leaf("has_species", species_id=SpeciesFactory(name=name).pk), f"you are {name}"),
             (
@@ -557,6 +567,8 @@ class WhyARuleLetHerThrough(HypothesisTestCase):
             (_leaf("has_resonance", name=name), f"you have {name}"),
             (_leaf("has_capability", name=name), f"you have {name}"),
         )
+        for factory in looked_up:
+            factory()
         for leaf, reason in reasons:
             self.assertEqual(describe_leaf(leaf), reason)
 

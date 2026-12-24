@@ -313,7 +313,11 @@ class ResistingTheNextStage(StagedByPoints):
         """Severity 7 and 5 more cross the second threshold, 10, whatever is rolled."""
         for level, gated, rolls in product(range(-2, 3), (True, False), (True, False)):
             held, stages = self._staged((5, 10, 25), 7)
-            # Only the stage she would enter asks: the one she stands in never does.
+            # Only the stage she would enter asks: the one she stands in is written to ask too, and
+            # never does.
+            stages[1].advancement_resist_failure_kind = AdvancementResistFailureKind.HOLD_OVERFLOW
+            stages[1].resist_check_type = CheckTypeFactory()
+            stages[1].save()
             stages[2].advancement_resist_failure_kind = (
                 AdvancementResistFailureKind.HOLD_OVERFLOW
                 if gated
