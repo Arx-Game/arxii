@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from django.test import tag
+from django.test import override_settings, tag
 from django.utils import timezone
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
@@ -18,15 +18,29 @@ from evennia.utils.idmapper.models import flush_cache
 from evennia_extensions.factories import CharacterFactory
 from integration_tests.harness import JourneyCase
 from world.areas.factories import AreaFactory
+from world.assets.constants import AssetRoleContext
 from world.assets.factories import NPCAssetFactory
 from world.assets.models import NPCAsset
+from world.buildings.factories import PropertyGrantProfileFactory
+from world.buildings.models import BuildingSizeTier
+from world.buildings.property_grant_services import grant_property_house
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.test_helpers import force_every_check_outcome
+from world.conditions.charm_content import ensure_charm_content
+from world.conditions.constants import CHARM_CONDITION_NAME
+from world.conditions.models import ConditionTemplate
+from world.conditions.services import apply_condition
 from world.consent.constants import ConsentMode
 from world.consent.models import SocialConsentCategory, SocialConsentCategoryRule
-from world.locations.constants import LocationParentType
-from world.locations.models import LocationOwnership
+from world.currency.services import get_or_create_treasury, withdraw_from_treasury
+from world.justice.nullification import nullify_accusation
+from world.locations.constants import HolderType, LocationParentType
+from world.locations.models import LocationOwnership, LocationTenancy
+from world.locations.services import assign_room_tenant
+from world.missions.factories import MissionNodeFactory, MissionTemplateFactory
 from world.scenes.factories import PersonaFactory
+from world.secrets.constants import SecretProvenance
+from world.secrets.factories import SecretFactory
 from world.seeds.consent import seed_social_consent_categories
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
 from world.societies.houses.services import create_domain
@@ -36,8 +50,8 @@ from world.tasking.factories import (
     TaskOutcomeRouteFactory,
     TaskTemplateFactory,
 )
-from world.tasking.models import OrgTask
-from world.tasking.services import resolve_due_tasks
+from world.tasking.models import OrgTask, TaskFulfillment
+from world.tasking.services import resolve_due_tasks, resolve_task_for_mission
 from world.traits.factories import CheckOutcomeFactory
 from world.traits.models import CheckOutcome
 
@@ -202,3 +216,109 @@ class AskMeOnlyWhereTheGameAsks(LeadingTheLedger):
 
         self.assertIn("set to ask", self.telnet(self.ysmay, "consent category makeover=ask"))
         self.assertEqual(self.rule("makeover").mode, ConsentMode.ASK)
+
+
+class NamesWithoutTheirType(LeadingTheLedger):
+    @tag("regression")
+    def test_a_report_and_the_board_name_the_agent_and_the_target(self) -> None:
+        """Regression for #5709. A report and the board give a name, never the persona's type."""
+        galen = self.mark("Galen")
+        plain = self.template()
+        self.assertNamesOnly(self.run_job(plain), "Wren reports back on")
+
+        authored = self.template(
+            TaskTargetKind.PERSONA, report_template="{agent} followed {target}."
+        )
+        self.assertIn("Wren followed Galen.", self.run_job(authored, target_persona=galen))
+        rows = self.page().get(BOARD).data["results"]
+        self.assertIn("Galen", [row["target_label"] for row in rows])
+
+    @tag("regression")
+    def test_a_job_she_ran_herself_names_her(self) -> None:
+        """Regression for #5709. The report of a job a member ran as a mission names them."""
+        errand = MissionTemplateFactory()
+        MissionNodeFactory(template=errand, is_entry=True)
+        template = self.template()
+        template.mission_template = errand
+        template.save(update_fields=["mission_template"])
+        task_pk = self.issue(template).data["id"]
+        self.telnet(self.ysmay, f"network accept {task_pk}")
+        run = TaskFulfillment.objects.get(task_id=task_pk).mission_instance
+        resolve_task_for_mission(run)  # what a finished mission calls
+        report = self.page().get(f"{BOARD}{task_pk}/").data["fulfillment"]["report"]
+        self.assertEqual(report, f"Ysmay saw to {template.name} personally.")
+
+    @tag("regression")
+    def test_an_agent_is_named_when_pulled_out_or_given_away(self) -> None:
+        """Regression for #5709. The answers to extracting and donating an agent name them."""
+        wren = f"/api/assets/{self.wren_pk}/"
+        pulled = self.page().post(f"{wren}extract/", {}, format="json")
+        self.assertEqual(pulled.data["detail"], "Wren held no public post to leave.")
+        given = self.page().post(f"{wren}donate/", {"org_id": self.ledger_pk}, format="json")
+        self.assertEqual(given.data["detail"], "Wren now serves The Ledger.")
+
+    @tag("regression")
+    @override_settings(SEED_SAMPLE_CONTENT=True)
+    def test_a_charmed_npc_is_named(self) -> None:
+        """Regression for #5709. Taking a charmed NPC into service names them."""
+        ensure_charm_content()
+        galen = self.mark("Galen")
+        apply_condition(
+            galen.character_sheet.character,
+            ConditionTemplate.get_by_name(CHARM_CONDITION_NAME),
+            source_character=self.ysmay,
+        )
+        result = self.web(
+            self.ysmay,
+            "charm_asset",
+            target_persona_id=galen.pk,
+            role_context=AssetRoleContext.INFORMANT,
+        )
+        self.assertEqual(result.detail.message, "You now hold Galen as a charmed informant.")
+
+    @tag("regression")
+    def test_the_house_canvas_names_a_tenant(self) -> None:
+        """Regression for #5709. The house page lists a tenant by name, and a granted house
+        is named for its owner."""
+        BuildingSizeTier.objects.get_or_create(tier=1, defaults={"name": "Hut", "space_budget": 50})
+        building = grant_property_house(
+            self.persona, PropertyGrantProfileFactory(name="Old Manor", activation_target_tier=None)
+        )
+        self.owned(building.area, holder_type=HolderType.PERSONA, holder_persona=self.persona)
+        assign_room_tenant(
+            persona=self.persona,
+            room=building.entry_room.objectdb,
+            tenant_persona=self.hobb.sheet_data.primary_persona,
+        )
+        LocationTenancy.objects.create(
+            parent_type=LocationParentType.ROOM,
+            room_profile=building.entry_room,
+            tenant_type=HolderType.ORGANIZATION,
+            tenant_organization=self.ledger,
+        )
+        shown = self.page().get(f"/api/buildings/manager/{building.pk}/").data
+        self.assertEqual(shown["building"]["name"], "Old Manor grant for Ysmay")
+        tenants = [each["tenant_name"] for room in shown["rooms"] for each in room["tenancies"]]
+        self.assertCountEqual(tenants, ["Hobb", "The Ledger"])
+
+    @tag("regression")
+    def test_the_books_name_who_drew_coin(self) -> None:
+        """Regression for #5709. The organization's books name the member who drew coin."""
+        treasury = get_or_create_treasury(self.ledger)
+        treasury.balance = 500
+        treasury.save(update_fields=["balance"])
+        withdraw_from_treasury(organization=self.ledger, persona=self.persona, amount=100)
+        books = self.page().get(f"/api/currency/org-books/{self.ledger_pk}/").data
+        self.assertEqual(
+            [row["reason"] for row in books["ledger"]], ["treasury withdrawal by Ysmay"]
+        )
+
+    @tag("regression")
+    def test_the_secret_a_false_charge_leaves_names_its_author(self) -> None:
+        """Regression for #5709. The secret about who made a false charge names them."""
+        charge = SecretFactory(
+            subject_sheet=self.persona.character_sheet,
+            provenance=SecretProvenance.ACCUSATION,
+            author_persona=self.hobb.sheet_data.primary_persona,
+        )
+        self.assertNamesOnly(nullify_accusation(charge).authorship_secret.content, "by Hobb.")

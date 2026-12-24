@@ -70,7 +70,7 @@ Deliberately NOT here: standing "stay here until recalled" postings — those ar
   `success_level > 0`, else FAILED.
 - `resolve_due_tasks()` — hourly game-clock cron (`tasking.resolve_due_tasks`,
   registered in `world/game_clock/tasks.py`).
-- `target_label(task)` — display label for the discriminated target.
+- `target_label(task)` — what a reader calls the target: its name, never `str()` (#5709).
 
 Typed exceptions in `exceptions.py` (`TaskingError` tree, `user_message` per
 CodeQL convention).

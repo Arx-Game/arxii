@@ -85,7 +85,7 @@ def _mint_authorship_secret(secret: Secret, reaches: list) -> Secret | None:
         subject_persona=secret.author_persona,
         provenance=SecretProvenance.ACTION_ANCHORED,
         level=SecretLevel.WHISPERS,
-        content=_AUTHORSHIP_CONTENT.format(framer=secret.author_persona),
+        content=_AUTHORSHIP_CONTENT.format(framer=secret.author_persona.name),
     )
     # The framer's level, plus one for each grade of the charge above the first (#5405).
     level = get_character_path_level(framer_sheet.character) + max(0, secret.level - 1)

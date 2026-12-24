@@ -286,11 +286,17 @@ def assign_agent(task: OrgTask, npc_asset: NPCAsset, handler: Persona) -> TaskFu
 
 
 def target_label(task: OrgTask) -> str:
-    if task.target_kind == TaskTargetKind.NONE:
+    """What a reader calls the job's target: its name, never its ``str()`` (#5709).
+
+    A persona's ``str()`` adds its type and a predator band's adds the stage a scout is sent
+    to learn.
+    """
+    target = task.get_active_target()
+    if target is None:
         return "the job"
-    field = OrgTask.DISCRIMINATOR_MAP[TaskTargetKind(task.target_kind)]
-    target = getattr(task, field)
-    return str(target) if target is not None else "the job"
+    if task.target_kind == TaskTargetKind.ROOM:
+        return target.objectdb.db_key
+    return task.get_active_target_name()
 
 
 def _write_report(
@@ -298,7 +304,7 @@ def _write_report(
     task: OrgTask,
     fulfillment: TaskFulfillment,
 ) -> str:
-    agent_name = str(fulfillment.npc_asset.asset_persona)
+    agent_name = fulfillment.npc_asset.asset_persona.name
     if route is None or not route.report_template:
         return _DEFAULT_REPORT.format(agent=agent_name, task=task.template.name)
     return route.report_template.format(
@@ -595,10 +601,10 @@ def resolve_task_for_mission(instance, route=None) -> None:
         fulfillment.report = task_route.report_template.format(
             task=task.template.name,
             target=target_label(task),
-            agent=str(fulfillment.handler),
+            agent=fulfillment.handler.name,
         )
     else:
-        fulfillment.report = f"{fulfillment.handler} saw to {task.template.name} personally."
+        fulfillment.report = f"{fulfillment.handler.name} saw to {task.template.name} personally."
     if spy_lines:
         fulfillment.report = "\n".join([fulfillment.report, *spy_lines])
     fulfillment.resolved_at = now
