@@ -42,6 +42,9 @@ from world.checks.factories import (
 )
 from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
 from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
+from world.combat.constants import RiskLevel
+from world.combat.factories import seed_scaling_defaults
+from world.combat.models import CombatEncounter
 from world.conditions.factories import CapabilityTypeFactory, ConditionTemplateFactory
 from world.conditions.models import ConditionInstance
 from world.currency.services import get_or_create_purse
@@ -92,6 +95,7 @@ from world.missions.services.external_acts import notify_external_act
 from world.missions.services.resolution import enter_node
 from world.missions.services.run import gm_assign_mission, share_mission, staff_assign_mission
 from world.npc_services.factories import FunctionaryFactory, NPCRoleFactory
+from world.scenes.factories import SceneFactory
 from world.seeds.checks import seed_check_resolution_tables
 from world.societies.constants import (
     MAGNITUDE_FAME_AWARDS,
@@ -956,6 +960,54 @@ class PlayingForStakes(_TheBrokenWeir):
         self.assertEqual(self.purses(), [STAKE_MONEY, 0, 0])
 
 
+class AFightThatOpensItsOwnRoom(_TheBrokenWeir):
+    """Wading leads into a room of its own, which is opened for this run."""
+
+    def wading_opens_a_room(self, **fields: Any) -> MissionInstance:
+        wade = MissionOption.objects.get(pk=self.pks["wade"])
+        wade.spawns_instance = True
+        wade.instance_name = "<Under the Weir>"
+        for name, value in fields.items():
+            setattr(wade, name, value)
+        wade.save()
+        return self.start()
+
+    def assertNothingHappened(self, run: MissionInstance) -> None:  # noqa: N802 - unittest style
+        """Ysmay stands where she stood, and the server holds the run as the table does."""
+        self.assertEqual(self.who("ysmay").location.pk, self.pks["room"])
+        self.assertIn(self.who("ysmay"), self.who("room").contents)
+        self.assertFalse(ObjectDB.objects.filter(db_key="<Under the Weir>").exists())
+        held = MissionInstance.objects.get(pk=run.pk)
+        self.assertEqual(
+            (held.spawned_room_id, held.current_node_id, held.is_paused),
+            (None, self.pks["weir"], False),
+        )
+
+    @tag("regression")
+    def test_a_fight_with_no_scene_is_refused_in_words(self) -> None:
+        """Regression for #5780. She got a server error and stood in a room that was gone."""
+        run = self.wading_opens_a_room(
+            option_kind=OptionKind.ENCOUNTER, encounter_risk_level=RiskLevel.MODERATE
+        )
+        refused = self.post("ysmay", run, "resolve", option_id=self.pks["wade"])
+        self.assertEqual(
+            (refused.status_code, refused.json()),
+            (400, ["There is no active scene for this fight."]),
+        )
+        self.assertNothingHappened(run)
+
+    @tag("regression")
+    def test_a_choice_that_fails_leaves_the_run_and_the_player_where_they_were(self) -> None:
+        """Regression for #5780. Staff wrote no route for what is rolled, which only the roll
+        finds out, after the room has opened."""
+        run = self.wading_opens_a_room(
+            option_kind=OptionKind.CHECK, authored_check_type=CheckTypeFactory(name="<Swim>")
+        )
+        failed = self.post("ysmay", run, "resolve", option_id=self.pks["wade"])
+        self.assertEqual(failed.status_code, 500, failed.content)
+        self.assertNothingHappened(run)
+
+
 class ReadingANoticeBoard(_TheBrokenWeir):
     def board_with_a_wait_of(self, wait: timedelta) -> ObjectDB:
         """A notice board at the weir that posts the mission, with ``wait`` after a take."""
@@ -987,14 +1039,29 @@ class ReadingANoticeBoard(_TheBrokenWeir):
         told = self.telnet(self.who("ysmay"), "mission take 1")
         self.assertIn("You accept the posting: <The Broken Weir>.", told)
         self.assertEqual((self.listed(board, "ysmay"), self.listed(board, "hobb")), (0, 1))
-        self.assertEqual(
-            self.telnet(self.who("ysmay"), "mission take 1"),
-            "You took a posting from this board recently. Come back later.",
-        )
+        come_back = "You took a posting from this board recently. Come back in 1 hour."
+        self.assertEqual(self.telnet(self.who("ysmay"), "mission take 1"), come_back)
         a_month_on = timezone.now() + timedelta(days=30)
         with patch("world.missions.services.boards.timezone.now") as later:
             later.return_value = a_month_on
             self.assertEqual(self.listed(board, "ysmay"), 1)
+
+    @tag("regression")
+    def test_a_page_that_was_open_before_cannot_take_during_the_wait(self) -> None:
+        """Regression for #5780. The website gave her the posting again."""
+        board = self.board_with_a_wait_of(timedelta(hours=1))
+        self.telnet(self.who("ysmay"), "mission take 1")
+        refused = self.api(self.account_of(self.who("ysmay"))).post(
+            f"/api/missions/boards/{board.pk}/take/",
+            {"template_id": self.pks["template"]},
+            format="json",
+        )
+        self.assertEqual(refused.status_code, 400, refused.content)
+        self.assertEqual(
+            refused.json(),
+            ["You took a posting from this board recently. Come back in 1 hour."],
+        )
+        self.assertEqual(MissionInstance.objects.count(), 1)
 
     @tag("regression")
     def test_a_posting_without_a_wait_leaves_the_board_open(self) -> None:
@@ -1075,5 +1142,43 @@ class AnsweringAtTheSameMoment(TransactionTestCase):
             "world.missions.services.play.activate_stakes_for_party", choose, choose
         )
         self.assertEqual(sorted(answer.status_code for answer in answers), [200, 400])
+        self.weir.did("ysmay", run, "report", style="accurate")
+        self.assertEqual(self.weir.purses(), [END_MONEY, 0, 0])
+
+    @tag("postgres", "regression")
+    def test_a_fight_chosen_twice_at_once_starts_once(self) -> None:
+        """Regression for #5780. The fight pauses the run and leaves it on its beat, so the
+        second choice found nothing changed and started another fight."""
+        seed_scaling_defaults()
+        SceneFactory(room=self.weir.who("room"), is_active=True)
+        wade = MissionOption.objects.get(pk=self.weir.pks["wade"])
+        wade.option_kind = OptionKind.ENCOUNTER
+        wade.encounter_risk_level = RiskLevel.MODERATE
+        wade.save()
+        run = self.weir.start()
+
+        def choose() -> Any:
+            return self.weir.post("ysmay", run, "resolve", option_id=self.weir.pks["wade"])
+
+        answers = self.together(
+            "world.missions.services.play.activate_stakes_for_party", choose, choose
+        )
+        self.assertEqual(sorted(answer.status_code for answer in answers), [200, 400])
+        self.assertEqual(CombatEncounter.objects.count(), 1)
+        self.assertTrue(MissionInstance.objects.get(pk=run.pk).is_paused)
+
+    @tag("postgres", "regression")
+    def test_an_act_elsewhere_done_twice_at_once_counts_once(self) -> None:
+        """Regression for #5780. Each of two casts resolved the beat, and it paid twice."""
+        wade = MissionOption.objects.get(pk=self.weir.pks["wade"])
+        wade.option_kind = OptionKind.EXTERNAL_ACT
+        wade.required_act = ExternalAct.TECHNIQUE_CAST
+        wade.save()
+        run = self.weir.start()
+
+        def cast() -> None:
+            notify_external_act(self.weir.who("ysmay").sheet_data, ExternalAct.TECHNIQUE_CAST)
+
+        self.together("world.missions.services.external_acts.activate_stakes_for_party", cast, cast)
         self.weir.did("ysmay", run, "report", style="accurate")
         self.assertEqual(self.weir.purses(), [END_MONEY, 0, 0])

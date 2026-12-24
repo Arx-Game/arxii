@@ -402,7 +402,7 @@ def report_mission(
 
     with transaction.atomic():
         # Two players may report at once: the second reads what the first one wrote (#5780).
-        status, _node_id = lock_run(instance)
+        status, _node_id, _is_paused = lock_run(instance)
         if status != MissionStatus.RESOLVED:
             raise MissionReportError(_ERR_NOT_AWAITING_REPORT)
         embellish_success, dodge_success = _apply_style_payout(

@@ -6556,7 +6556,9 @@ state is node position + snapshots + already-applied consequences, never a scrat
   a helper is not asked to vote (`asks_reader` in the payload), and a vote is refused.
   `_presented_pick` is the one reading of what a player picked, for the vote, the roll, its
   line and the story. `resolution.lock_run` makes the second of two answers at the same moment
-  wait and then find the beat resolved.
+  wait and then find the beat resolved, or the run paused by the fight that the first one
+  started. An act elsewhere (`satisfy_external_act`) takes the same lock. A choice that fails
+  leaves nothing in memory, and an ENCOUNTER option finds its scene before it opens a room.
   `resolve_group_node(..., stories=)` tells every participant the text of what happened and
   hands it to the caller. `is_group_beat` / `play.refuse_group_beat` refuse one player's choice
   for the group. `resolution.move_to_node` is the one way a run reaches a node (snapshots for

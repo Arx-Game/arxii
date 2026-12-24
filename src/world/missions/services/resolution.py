@@ -327,8 +327,10 @@ def write_node_snapshots(
     ]
 
 
-def lock_run(instance: MissionInstance) -> tuple[str, int | None]:
-    """Lock the run's row until the transaction ends; its status and current node id now (#5780).
+def lock_run(instance: MissionInstance) -> tuple[str, int | None, bool]:
+    """Lock the run's row until the transaction ends (#5780).
+
+    Returns its status, its current node id and whether it is paused, as they are now.
 
     Two requests can act on one run at the same moment. The second waits here for the first
     to commit, and then has to go by what this returns: ``instance`` may hold older values.
@@ -337,7 +339,7 @@ def lock_run(instance: MissionInstance) -> tuple[str, int | None]:
         type(instance)
         .objects.select_for_update()
         .filter(pk=instance.pk)
-        .values_list("status", "current_node_id")
+        .values_list("status", "current_node_id", "is_paused")
         .get()
     )
 
@@ -582,7 +584,7 @@ def _emit_candidate_roulette(
     )
 
 
-def _spawn_mission_instance_room(
+def spawn_mission_instance_room(
     instance: MissionInstance, option: MissionOption, character: ObjectDB
 ) -> None:
     """Spawn (once per run) the instanced room and move the actor in (#886).
@@ -826,11 +828,11 @@ def resolve_option(  # noqa: PLR0913
     """
     character = actor.character.character
 
-    if option.spawns_instance:
-        _spawn_mission_instance_room(instance, option, character)
-
     if option.option_kind == OptionKind.ENCOUNTER:
         return _resolve_encounter_option(instance, node, option, actor, advance=advance)
+
+    if option.spawns_instance:
+        spawn_mission_instance_room(instance, option, character)
 
     if option.option_kind in (OptionKind.BRANCH, OptionKind.EXTERNAL_ACT):
         return _resolve_branch(instance, node, option, character, advance=advance)
