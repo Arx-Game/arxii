@@ -5,7 +5,8 @@ import { CHARACTER, mockRestRoutes, reachReadySession } from '../support/gameHar
 /**
  * Review evidence for #5690: what a player sees on the will, the trial, the tale and the
  * sheet when the server says a character is not theirs. The production build, with the API
- * answered here by the bodies the server sends (`test_only_your_own_character_journeys.py`).
+ * answered here by the bodies the server sends (`test_only_your_own_character_journeys.py`, and
+ * `e2e/own-character-refusals.spec.ts` against a live server).
  *
  * The page only offers a player their own characters. A refusal is what a tab left open
  * meets once the character has another player, so each test opens the page first and has
@@ -418,8 +419,8 @@ test('the sheet: a former player who opens it is offered no owner page', async (
 test('a tale: a refused telling adds the refusal and nothing else', async ({ page }, testInfo) => {
   const writes = await serve(page, {
     [`/api/personas/${PERSONA_ID}/spread/`]: {
-      status: 400,
-      json: { detail: 'You are not a participant in this scene.' },
+      status: 403,
+      json: { detail: 'You are not a participant in that scene.' },
     },
   });
   await page.setViewportSize({ width: 1280, height: 1100 });
@@ -438,12 +439,12 @@ test('a tale: a refused telling adds the refusal and nothing else', async ({ pag
   const before = await words(page);
 
   await dialog.getByRole('button', { name: 'Tell the tale' }).click();
-  await expect(dialog.getByText('You are not a participant in this scene.')).toBeVisible();
+  await expect(dialog.getByText('You are not a participant in that scene.')).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Tell the tale' })).toBeEnabled();
   const after = await words(page);
   console.log('tale:', JSON.stringify(difference(before, after)));
   expect(difference(before, after)).toEqual({
-    added: ['You are not a participant in this scene.'],
+    added: ['You are not a participant in that scene.'],
     gone: [],
   });
   const told = writes.filter((write) => write.path.endsWith('/spread/'));
