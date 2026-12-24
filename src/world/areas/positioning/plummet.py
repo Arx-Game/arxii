@@ -30,7 +30,6 @@ from typing import TYPE_CHECKING
 from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist
 
-from core.message_text import as_written
 from world.areas.positioning.constants import (
     CATCH_THE_FALLER_NAME,
     FALL_DAMAGE_TYPE_NAME,
@@ -333,7 +332,7 @@ def _narrate_plummet_end(faller: ObjectDB, *, caught: bool) -> None:  # noqa: OB
         message = f"{name} is caught, halting the plummet, and set down safely."
     else:
         message = f"{name} slams into the ground."
-    location.msg_contents(as_written(message))
+    location.msg_contents(message)
 
 
 def _descend_one_level(

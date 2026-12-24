@@ -57,7 +57,7 @@ function whisperToNyx(connection: Connection, sceneId: number | null): void {
 /**
  * Review evidence for #5759: Tehom whispered to Nyx in a room with no scene and Nyx has not
  * answered. The row on the left and the composer both name Nyx, and what Tehom sends next goes
- * to her. `player-words.spec.ts` shows the same in a scene, against a live server.
+ * to her.
  */
 test('an unanswered whisper names the person it was sent to', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 800 });

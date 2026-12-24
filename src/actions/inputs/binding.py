@@ -23,7 +23,6 @@ from actions.errors import (
     TARGET_INVALID_MESSAGE,
     TARGET_MISSING_MESSAGE,
     TARGET_UNAVAILABLE_MESSAGE,
-    TEXT_INVALID_MESSAGE,
     InputRefused,
     RefusalReason,
     not_found,
@@ -266,20 +265,7 @@ def _bind_single(  # noqa: PLR0913 - one input needs the actor, the action and w
         return _bind_choice(name, kind, raw)
     if isinstance(kind, Number):
         return _bind_number(name, kind, raw)
-    return _bind_text(raw) if isinstance(kind, Text) else raw
-
-
-def _bind_text(raw: object) -> str:
-    """Words as sent. Text the database cannot hold is refused here, for every action (#5759):
-    past this point the save would raise and the player would be told nothing."""
-    text = str(raw)
-    try:
-        storable = b"\0" not in text.encode()
-    except UnicodeEncodeError:
-        storable = False
-    if not storable:
-        raise InputRefused(TEXT_INVALID_MESSAGE)
-    return text
+    return str(raw) if isinstance(kind, Text) else raw
 
 
 def _entries(name: str, kind: InputKind, kwargs: dict[str, Any]) -> list[dict[str, Any]]:
