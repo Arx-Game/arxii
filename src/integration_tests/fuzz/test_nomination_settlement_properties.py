@@ -600,7 +600,9 @@ class WhatMayBeNominated(TestCase):
                 wrong = piece.wrong()
                 if wrong:
                     self.assertIn(self._refused(nominate, piece.kind, target), wrong)
-                    self.assertFalse(self.mine.filter(target_id=target).exists())
+                    self.assertFalse(
+                        self.mine.filter(target_type=piece.kind, target_id=target).exists()
+                    )
                     self.assertFalse(has_nominated(self.account, piece.kind, target))
                     continue
                 nominate(self.account, piece.kind, target)
