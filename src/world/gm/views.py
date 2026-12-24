@@ -479,9 +479,14 @@ class GMTableViewSet(viewsets.ModelViewSet):
         )
 
         table = self.get_object()
-        if not may_read_table_hooks(request.user, table):
+        if not may_read_table_hooks(request.user, table, int(sheet_pk)):
             return Response(
-                {"detail": "Only the GM running this table reads its players' hooks."},
+                {
+                    "detail": (
+                        "Only the GM who runs this table can read its players' hooks. "
+                        "A GM cannot read the hooks of their own character."
+                    )
+                },
                 status=status.HTTP_403_FORBIDDEN,
             )
         sheet = get_object_or_404(CharacterSheet, pk=int(sheet_pk))

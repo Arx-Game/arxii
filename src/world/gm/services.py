@@ -391,15 +391,21 @@ def table_seats_sheet(table: GMTable, sheet: CharacterSheet) -> bool:
     ).exists()
 
 
-def may_read_table_hooks(user: AccountDB | None, table: GMTable) -> bool:
+def may_read_table_hooks(user: AccountDB | None, table: GMTable, sheet_id: int) -> bool:
     """Staff, or the GM who runs ``table`` (#4397): the one test behind a player's hooks.
 
     A member of the table is not a reader; a player reads their own shelf, which hides what
-    they are not aware of (``secrets_owned_by``).
+    they are not aware of (``secrets_owned_by``). So the GM never reads the hooks of a
+    character they play (#5693).
     """
     if user is None or not user.is_authenticated:
         return False
-    return bool(user.is_staff) or table.gm.account_id == user.pk
+    if user.is_staff:
+        return True
+    return (
+        table.gm.account_id == user.pk
+        and not played_sheet_ids(user).filter(character_sheet_id=sheet_id).exists()
+    )
 
 
 @transaction.atomic
