@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from http import HTTPMethod
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Exists, OuterRef, Q, QuerySet
@@ -627,7 +627,9 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         selected_initiator = get_object_or_404(Persona, pk=initiator_persona_id)
         initiator_persona = active_persona_for_sheet(selected_initiator.character_sheet)
         try:
-            scene = _running_scenes(initiator_persona, request.user).get(pk=scene_id)
+            scene = _running_scenes(initiator_persona, cast("AccountDB", request.user)).get(
+                pk=scene_id
+            )
         except Scene.DoesNotExist:
             return _scene_not_found()
 
@@ -1004,7 +1006,9 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         selected_initiator = get_object_or_404(Persona, pk=initiator_persona_id)
         initiator_persona = active_persona_for_sheet(selected_initiator.character_sheet)
         try:
-            scene = _running_scenes(initiator_persona, request.user).get(pk=scene_id)
+            scene = _running_scenes(initiator_persona, cast("AccountDB", request.user)).get(
+                pk=scene_id
+            )
         except Scene.DoesNotExist:
             return _scene_not_found()
 
