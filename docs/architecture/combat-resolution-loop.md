@@ -2011,7 +2011,10 @@ turn. `_resolve_npc_attacks` asks again before each attack row of one opponent.
 - `is_stopped` means defeated, fled, removed, dead or unable to act. Where players fight each
   other, in a duel or after a hostile cast, the blows land on the player's body in the fight, a
   `CombatOpponent` with the same `objectdb`. A fighter whose body is `DEFEATED` is stopped too,
-  although the seat is still `ACTIVE`.
+  although the seat is still `ACTIVE`. When the round ends, such a player's part in the fight
+  ends (`take_the_beaten_out`): nobody waits for them, and they cannot join it again. The last
+  player left has nobody to fight in their own body, so the fight ends (`hostile_opponents_remain`).
+  A duel ends by its own rules.
 - What the fighter had declared is not resolved, so nothing is charged for it. An attack that
   falls away is told with the waiting strike's line, "{name} is stopped before striking."
   Nothing is told for anything else, nor for one who fled.
@@ -2023,14 +2026,15 @@ turn. `_resolve_npc_attacks` asks again before each attack row of one opponent.
 
 ### A pause that waits for a lost connection
 
-`CombatEncounter.is_paused` stops the Timed clock. `paused_for_absence` says whose pause it is.
+A fight with `CombatEncounter.is_paused` set resolves no round, on any pace (`resolve_round`
+refuses), and asks again when it resumes. `paused_for_absence` says whose pause it is.
 `services/encounter/pause.py` is the only writer of both.
 
 | What happens | GM's pause (`paused_for_absence` clear) | Lost connection (set) |
 |---|---|---|
 | A fighter's last connection drops | stays as it is | the fight pauses, or goes on waiting |
 | A fighter is back | stays as it is | resumes once nobody is waited for |
-| A fighter is removed, or a round resolves | stays as it is | resumes once nobody is waited for |
+| A fighter is removed | stays as it is | resumes once nobody is waited for |
 | A GM presses the button | resumes | resumes |
 
 `players_away` (`world/roster/services/presence.py`) decides who is waited for, for fights and
@@ -2047,10 +2051,13 @@ pause changes and in `combat`.
 ### A knockout counts the rounds of the fight
 
 `ConditionInstance.rounds_remaining` on Unconscious holds the rounds until the character surely
-wakes, and `expires_at` is empty, so the hourly sweep passes the row by. `attempt_wake` takes one
-off at the end of each round and rolls once. The round of the blow does not count: the row counts
-only when it is older than `round_started_at`. `count_wake_in_rounds` starts the count (the
-knockout, or taking a seat while already unconscious). `settle_wake_into_clock` turns what is left
+wakes. Rounds may never come, so `expires_at` stands behind them as a time limit: the time that
+the rounds and one more take on the fight's timer (`pace_timer_minutes`). The hourly sweep or a
+typed `wake` ends the knockout after it. `attempt_wake` takes one off at the end of each round and
+rolls once. The round of the blow does not count: the row counts
+only when it is older than `round_started_at`. `count_wake_in_rounds` starts the count, and
+only for a knockout that the fight dealt: one while its round opens or resolves. Any other blow
+counts by the clock, although the character has a seat in a fight somewhere. `settle_wake_into_clock` turns what is left
 back into seconds when the fight ends or the fighter is removed.
 
 ### The clock

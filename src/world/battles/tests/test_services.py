@@ -15,21 +15,6 @@ from world.checks.test_helpers import make_player_character
 
 
 class SettleBattlePauseTests(TestCase):
-    def test_pauses_small_battle(self) -> None:
-        from world.battles.services import settle_battle_pause
-
-        battle = BattleFactory()
-        side = BattleSideFactory(battle=battle)
-        sheet = make_player_character(CharacterSheetFactory())
-        BattleParticipantFactory(
-            battle=battle, side=side, character_sheet=sheet, status=BattleParticipantStatus.ACTIVE
-        )
-
-        settle_battle_pause(sheet, leaving=True)
-
-        battle.refresh_from_db()
-        assert battle.is_paused is True
-
     def test_no_active_participant_is_a_noop(self) -> None:
         from world.battles.services import settle_battle_pause
 

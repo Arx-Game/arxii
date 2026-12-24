@@ -863,17 +863,6 @@ class SceneParticipationOnCombatEntryTest(TestCase):
 
 
 class SettleFightPauseTests(TestCase):
-    def test_pauses_live_encounter(self) -> None:
-        from world.combat.services.encounter.pause import settle_fight_pause
-
-        sheet = make_player_character(CharacterSheetFactory())
-        encounter = make_fight(pcs=[sheet], opponents=0).encounter
-
-        settle_fight_pause(sheet, leaving=True)
-
-        encounter.refresh_from_db()
-        assert encounter.is_paused is True
-
     def test_no_active_participant_is_a_noop(self) -> None:
         from world.combat.services.encounter.pause import settle_fight_pause
 

@@ -19,6 +19,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from evennia.utils.utils import iter_to_str
+
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
@@ -85,12 +87,11 @@ def players_away(seated: Iterable[CharacterSheet]) -> dict[int, list[CharacterSh
 
 
 def pause_line(what: str, names: list[str]) -> str:
-    """What telnet says: "The fight is paused. The fight waits for Wynn and Tobias"."""
+    """What telnet says: "The fight is paused. The fight waits for Wynn and Tobias."."""
     line = f"The {what} is paused."
     if not names:
         return line
-    listed = " and ".join([", ".join(names[:-1]), names[-1]]) if len(names) > 1 else names[0]
-    return f"{line} The {what} waits for {listed}."
+    return f"{line} The {what} waits for {iter_to_str(names, endsep=', and')}."
 
 
 def disconnect_everywhere(character: ObjectDB) -> int:  # noqa: OBJECTDB_PARAM

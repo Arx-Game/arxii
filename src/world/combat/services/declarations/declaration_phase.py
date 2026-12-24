@@ -162,7 +162,10 @@ def _open_round(  # noqa: PLR0915 - one ordered round opening
         )
 
     # --- Round-start per-participant upkeep: DoT tick + engagement ensure ---
-    from world.vitals.services import tick_round_for_targets  # noqa: PLC0415
+    from world.vitals.services import (  # noqa: PLC0415
+        count_wakes_of_the_opening,
+        tick_round_for_targets,
+    )
 
     active_participants_start = CombatParticipant.objects.filter(
         encounter=enc,
@@ -175,6 +178,7 @@ def _open_round(  # noqa: PLR0915 - one ordered round opening
     start_targets = [p.character_sheet.character for p in active_participants_start]
     start_targets += [opp.objectdb for opp in active_opponents_start if opp.objectdb is not None]
     tick_round_for_targets(start_targets, timing="start")
+    count_wakes_of_the_opening(enc, start_targets)
     _refill_barrier_pools(start_targets)
 
     for p in active_participants_start:

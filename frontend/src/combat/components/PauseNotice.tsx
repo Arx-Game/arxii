@@ -5,7 +5,7 @@
  * telnet line (`pause_line` in `world/roster/services/presence.py`) says the same words.
  */
 
-const names = new Intl.ListFormat('en-GB', { style: 'long', type: 'conjunction' });
+const names = new Intl.ListFormat('en-US', { style: 'long', type: 'conjunction' });
 
 export function PauseNotice({
   what,

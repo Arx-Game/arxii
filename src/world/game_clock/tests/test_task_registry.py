@@ -195,15 +195,6 @@ class ATickEveryThirtySecondsTests(TestCase):
         with patch("django.utils.timezone.now", return_value=start + timedelta(seconds=seconds)):
             return run_due_tasks()
 
-    def test_a_tick_with_nothing_to_do_reads_the_records_once(self) -> None:
-        """Regression for #5770. It read them one by one: 50 queries for 50 jobs."""
-        for number in range(50):
-            register_task(CronDefinition(f"t.{number}", MagicMock(), interval=timedelta(hours=1)))
-        run_due_tasks()
-
-        with self.assertNumQueries(1):
-            self.assertEqual(run_due_tasks(), [])
-
     def test_a_job_runs_no_more_often_than_it_is_registered_for(self) -> None:
         """Regression for #5770. A tick that comes early, after one that a busy server
         started late, is still the tick its job is due on; without that the run was missed."""

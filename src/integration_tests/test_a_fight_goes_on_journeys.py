@@ -36,7 +36,7 @@ from actions.factories import (
 )
 from commands import pending_actions
 from evennia_extensions.factories import ObjectDBFactory
-from integration_tests.harness import JourneyCase
+from integration_tests.harness import ComesAndGoes, JourneyCase
 from world.battles.constants import BattleOutcome, BattleParticipantStatus
 from world.battles.factories import (
     BattleFactory,
@@ -107,7 +107,7 @@ from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import UNCONSCIOUS_CONDITION_NAME
 from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.models import ConditionInstance
-from world.conditions.services import apply_condition
+from world.conditions.services import apply_condition, remove_condition
 from world.covenants.factories import CovenantRoleFactory
 from world.events.factories import EventFactory
 from world.events.services import complete_event, start_event
@@ -143,7 +143,11 @@ from world.traits.services import ensure_canonical_check_outcome
 from world.vitals.constants import CharacterLifeState
 from world.vitals.models import CharacterVitals
 from world.vitals.seeds import ensure_unconscious_condition
-from world.vitals.services import calculate_wake_difficulty, get_vitals_consequence_config
+from world.vitals.services import (
+    calculate_wake_difficulty,
+    get_vitals_consequence_config,
+    process_damage_consequences,
+)
 
 FULL_HEALTH = 100
 
@@ -1368,6 +1372,58 @@ class ABeatenFighterTakesNoFurtherTurn(_ABrawl):
         self.assertEqual(bodies["Tobias"].status, OpponentStatus.DEFEATED)
         self.assertEqual(bodies["Wynn"].status, OpponentStatus.ACTIVE)
 
+    def test_a_player_beaten_in_a_fight_that_casts_began_is_out_of_it(self) -> None:
+        """Regression for #5770. The beaten player could do nothing more, not even flee, and
+        the fight went on waiting for their choice."""
+        body = CombatOpponentFactory(
+            encounter=self.fight_now(),
+            name="Tobias",
+            health=1,
+            max_health=100,
+            threat_pool=None,
+            persona=self.tobias.sheet_data.primary_persona,
+        )
+        self.brute.threat_pool = None
+        self.brute.save(update_fields=["threat_pool"])
+        self.begin()
+        self.strikes(self.wynn, body)
+        self.resolve()
+        self.on_ready_pace()
+        self.begin()
+        self.assertDeclaring(2)
+
+        self.guard(self.wynn)
+
+        self.assertEqual(self.fight_now().status, RoundStatus.BETWEEN_ROUNDS)
+        self.assertNotIn("You declare", self.telnet(self.tobias, "combat flee"))
+        self.assertIn(
+            "You have been beaten in this fight.", self.telnet(self.tobias, "combat join")
+        )
+
+    def test_a_fight_that_casts_began_ends_when_one_player_is_left(self) -> None:
+        """Regression for #5770. Each player had cast at the other, so the winner's own body
+        still stood in the fight as if it were a foe."""
+        self.brute.delete()
+        bodies = {}
+        for character in (self.wynn, self.tobias):
+            bodies[character.key] = CombatOpponentFactory(
+                encounter=self.fight_now(),
+                name=character.key,
+                health=1,
+                max_health=100,
+                threat_pool=None,
+                persona=character.sheet_data.primary_persona,
+            )
+        self.begin()
+        self.strikes(self.wynn, bodies["Tobias"])
+
+        self.resolve()
+
+        fight = self.fight_now()
+        self.assertEqual(
+            (fight.status, fight.outcome), (RoundStatus.COMPLETED, EncounterOutcome.VICTORY)
+        )
+
     def test_a_combo_loses_its_bonus_when_a_partner_falls_before_their_turn(self) -> None:
         """Regression for #5770. The one who acts after the blow still had the bonus, for a
         combo whose other half never happened."""
@@ -1456,37 +1512,8 @@ class ABeatenDuelistTakesNoFurtherTurn(_ADuel):
         self.assertEqual(fight.duel_winner, self.wynn.sheet_data)
 
 
-class _ComesAndGoes(_TheYard):
-    """How a player arrives at and leaves the game, through the hooks the Server runs."""
-
-    def setUp(self) -> None:
-        super().setUp()
-        self.windows: dict[int, list[MagicMock]] = {}
-
-    def arrive(self, character: ObjectDB) -> MagicMock:
-        """One more connection enters the world as ``character``: a browser tab or a client."""
-        session = self.connect_session(character.db_account)
-        windows = self.windows.setdefault(character.pk, [])
-        if not windows:
-            patcher = patch.object(character.sessions, "all", side_effect=lambda: list(windows))
-            patcher.start()
-            self.addCleanup(patcher.stop)
-        character.at_pre_puppet(character.db_account, session=session)
-        windows.append(session)
-        with self.commits():
-            character.at_post_puppet()
-        return session
-
-    def leave(self, character: ObjectDB) -> None:
-        """The oldest of ``character``'s connections drops."""
-        session = self.windows[character.pk].pop(0)
-        with self.commits():
-            character.at_post_unpuppet(session=session)
-        self._account_sessions[character.db_account.pk].remove(session)
-
-
 @tag("regression")
-class AFightWaitsForAPlayerWhoLostTheConnection(_AFightWithAGm, _ComesAndGoes):
+class AFightWaitsForAPlayerWhoLostTheConnection(ComesAndGoes, _AFightWithAGm):
     """A timed fight, run by Orla, in which Wynn and Tobias are both here."""
 
     def setUp(self) -> None:
@@ -1556,6 +1583,35 @@ class AFightWaitsForAPlayerWhoLostTheConnection(_AFightWithAGm, _ComesAndGoes):
         self.assertPausedFor()
         self.assertIn("Encounter resumed.", self.telnet(self.orla, "encounter pause"))
         self.assertGoesOn()
+
+    def test_a_paused_fight_resolves_no_round_on_any_pace(self) -> None:
+        """Regression for #5770. On Ready pace the rounds went on under "The fight is
+        paused.", and a GM could resolve one."""
+        self.on_ready_pace()
+        self.telnet(self.orla, "encounter pause")
+        self.guard(self.wynn)
+        self.guard(self.tobias)
+        self.assertDeclaring(1)
+        self.assertIn("The fight is paused.", self.telnet(self.orla, "encounter resolve"))
+        self.assertDeclaring(1)
+
+        with self.commits():
+            self.assertIn("Encounter resumed.", self.telnet(self.orla, "encounter pause"))
+
+        self.assertEqual(self.fight_now().status, RoundStatus.BETWEEN_ROUNDS)
+
+    def test_the_line_lists_three_names_with_a_comma_before_the_last(self) -> None:
+        """Regression for #5770."""
+        ysmay = self.make_player("Ysmay", room=self.yard)
+        add_participant(self.fight_now(), ysmay.sheet_data)
+        self.arrive(ysmay)
+        self.connect_telnet(self.orla)
+        self.watch(self.orla)
+
+        for character in (self.wynn, self.tobias, ysmay):
+            self.leave(character)
+
+        self.assertTold(self.orla, "The fight waits for Wynn, Tobias, and Ysmay.")
 
     def test_a_gm_who_resumes_it_is_not_overruled_by_another_arrival(self) -> None:
         """Regression for #5770. Staff could always go on without the absent player."""
@@ -1640,7 +1696,7 @@ class AFightWaitsForAPlayerWhoLostTheConnection(_AFightWithAGm, _ComesAndGoes):
 
 
 @tag("regression")
-class ABattleWaitsForAPlayerWhoLostTheConnection(_ComesAndGoes):
+class ABattleWaitsForAPlayerWhoLostTheConnection(ComesAndGoes, _TheYard):
     """Wynn and Tobias are enlisted in a small battle."""
 
     def setUp(self) -> None:
@@ -1769,13 +1825,24 @@ class AKnockoutLastsRoundsOfTheFight(_ABrawl):
 
         self.assertFalse(self.is_out(self.tobias))
 
-    def test_the_hourly_sweep_does_not_wake_him(self) -> None:
-        """Regression for #5770. The sweep ended the knockout by the clock."""
-        self.now += timedelta(hours=2)
+    def test_a_fight_that_stands_still_does_not_hold_him_for_ever(self) -> None:
+        """Regression for #5770. The sweep once ended the knockout by the clock at once. Then
+        nothing ended it while no round resolved, because the fight waits for a player who
+        left or because everybody in it is down. Four rounds and one more at ten minutes."""
+        self.now += ROUND * 4
+        batch_condition_expiration_cleanup()
+        self.assertTrue(self.is_out(self.tobias))
 
+        self.now += ROUND + timedelta(seconds=1)
         batch_condition_expiration_cleanup()
 
-        self.assertTrue(self.is_out(self.tobias))
+        self.assertFalse(self.is_out(self.tobias))
+
+    def test_he_can_wake_himself_once_the_time_limit_is_over(self) -> None:
+        """Regression for #5770. The sweep comes only once an hour."""
+        self.now += ROUND * 5
+
+        self.assertIn("You claw your way back", self.telnet(self.tobias, "wake"))
 
     def test_typing_wake_gives_no_second_roll_in_a_round(self) -> None:
         """Regression for #5770. A roll a minute is ten rolls a round."""
@@ -1784,7 +1851,7 @@ class AKnockoutLastsRoundsOfTheFight(_ABrawl):
         with force_every_check_outcome(ensure_canonical_check_outcome("Success")) as rolls:
             told = self.telnet(self.tobias, "wake")
 
-        self.assertIn("You are still sunk too deep to try again.", told)
+        self.assertIn("Your next chance comes with the end of the round.", told)
         self.assertEqual(rolls.calls, [])
         self.assertTrue(self.is_out(self.tobias))
 
@@ -1811,6 +1878,21 @@ class AKnockoutLastsRoundsOfTheFight(_ABrawl):
             self.gm.post(f"/api/combat/{self.fight_pk}/end/")
         self.now += timedelta(seconds=6 * self.GUARANTEED + 1)
 
+        batch_condition_expiration_cleanup()
+
+        self.assertFalse(self.is_out(self.tobias))
+
+    def test_a_blow_from_elsewhere_counts_by_the_clock(self) -> None:
+        """Regression for #5770. A seat in a fight that somebody left open, in which no more
+        rounds come, held a knockout that the fight had not dealt."""
+        self.assertEqual(self.fight_now().status, RoundStatus.BETWEEN_ROUNDS)
+        remove_condition(self.tobias, ensure_unconscious_condition())
+        self.assertFalse(self.is_out(self.tobias))
+
+        with force_every_check_outcome(ensure_canonical_check_outcome("Failure")):
+            process_damage_consequences(self.tobias.sheet_data, 1, None)
+        self.assertTrue(self.is_out(self.tobias))
+        self.now += timedelta(seconds=6 * self.GUARANTEED + 1)
         batch_condition_expiration_cleanup()
 
         self.assertFalse(self.is_out(self.tobias))

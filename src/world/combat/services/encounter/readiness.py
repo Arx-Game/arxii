@@ -57,14 +57,23 @@ def maybe_resolve_on_ready(encounter: CombatEncounter) -> RoundResolutionResult 
     """
     from world.combat.services.rounds.resolution import end_fight_if_over  # noqa: PLC0415
 
-    if encounter.pace_mode != PaceMode.READY or encounter.status != RoundStatus.DECLARING:
+    if (
+        encounter.pace_mode != PaceMode.READY
+        or encounter.status != RoundStatus.DECLARING
+        or encounter.is_paused
+    ):
         return None
     before: FightInMemory | None = None
     try:
         with transaction.atomic(), sent_on_commit():
             locked = (
                 CombatEncounter.objects.select_for_update()
-                .filter(pk=encounter.pk, status=RoundStatus.DECLARING, pace_mode=PaceMode.READY)
+                .filter(
+                    pk=encounter.pk,
+                    status=RoundStatus.DECLARING,
+                    pace_mode=PaceMode.READY,
+                    is_paused=False,
+                )
                 .first()
             )
             if locked is None or _would_fail_again(encounter):

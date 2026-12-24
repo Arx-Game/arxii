@@ -38,7 +38,7 @@ from world.combat.services.encounter.completion import (
 )
 from world.combat.services.encounter.encounter_outcome import _classify_encounter_outcome
 from world.combat.services.encounter.going_on import open_next_round_on_commit
-from world.combat.services.encounter.pause import go_on_if_everyone_is_back
+from world.combat.services.encounter.participant import take_the_beaten_out
 from world.combat.services.encounter.state_ping import notify_encounter_changed_on_commit
 from world.combat.services.npc.npc_selection import ensure_opponent_plans, select_npc_actions
 from world.combat.services.npc.npc_targeting import attach_npc_action_targets
@@ -183,6 +183,9 @@ def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
             f"Cannot resolve round: encounter status is "
             f"'{enc.get_status_display()}', expected 'Declaring'."
         )
+        raise ValueError(msg)
+    if enc.is_paused:
+        msg = "The fight is paused."
         raise ValueError(msg)
 
     # Compulsions (#2845, #4802): a compelled PC whose declaration goes against the
@@ -423,6 +426,8 @@ def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
     # (yield_duel routes through complete_encounter). Re-fetch status to avoid
     # double-completing or flipping a COMPLETED duel back to BETWEEN_ROUNDS.
     enc.refresh_from_db(fields=["status"])
+    if enc.status != RoundStatus.COMPLETED:
+        take_the_beaten_out(enc)
     if enc.status == RoundStatus.COMPLETED or end_fight_if_over(enc):
         result.encounter_completed = True
     else:
@@ -433,7 +438,6 @@ def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
         enc.round_started_at = None
         enc.save(update_fields=["status", "round_started_at"])
     if enc.status == RoundStatus.BETWEEN_ROUNDS:
-        go_on_if_everyone_is_back(enc)
         open_next_round_on_commit(enc)
     encounter.refresh_from_db()
     # After the commit, so a map that refetches reads this round's outcome (#4644).

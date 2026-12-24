@@ -1,6 +1,6 @@
 """Pausing a fight, and letting it go on when a lost connection is back (#1899, #5770).
 
-``CombatEncounter.is_paused`` stops the clock of a Timed round and nothing else.
+A paused fight resolves no round, on any pace (``resolve_round``).
 ``paused_for_absence`` says whose pause it is: set, the fight waits for a player who lost the
 connection and goes on by itself; clear, a GM paused it and a GM ends it.
 """
@@ -83,6 +83,10 @@ def _resume(encounter: CombatEncounter) -> None:
     encounter.paused_for_absence = False
     encounter.save(update_fields=fields)
     _announce(encounter)
+    # On Ready pace everybody may have chosen before the pause or during it.
+    from world.combat.services.encounter.readiness import ask_on_commit  # noqa: PLC0415
+
+    ask_on_commit(encounter)
 
 
 def toggle_pause(encounter: CombatEncounter) -> None:
@@ -96,9 +100,9 @@ def toggle_pause(encounter: CombatEncounter) -> None:
 def go_on_if_everyone_is_back(encounter: CombatEncounter) -> None:
     """Resume a fight that waited for somebody, once nobody who is still in it is away.
 
-    Asked when a player arrives, when a fighter is taken out of the fight, and when a round
-    has resolved, since one it waited for may have fallen. The timer sweep asks too, for what
-    no hook tells: a character whose player gave them up. A GM's own pause is left alone.
+    Asked when a player arrives and when a fighter is taken out of the fight. The timer sweep
+    asks too, for what no hook tells: a character whose player gave them up, or who fell. A
+    GM's own pause is left alone.
     """
     if encounter.is_paused and encounter.paused_for_absence and not _away_from(encounter):
         _resume(encounter)

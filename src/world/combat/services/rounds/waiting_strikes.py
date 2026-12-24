@@ -83,15 +83,14 @@ def is_stopped(combatant: Combatant) -> bool:
     """
     if isinstance(combatant, CombatOpponent):
         return combatant.status != OpponentStatus.ACTIVE
+    from world.combat.services.encounter.participant import is_beaten  # noqa: PLC0415
     from world.vitals.services import can_act  # noqa: PLC0415
 
-    if combatant.status != ParticipantStatus.ACTIVE or not can_act(combatant.character_sheet):
-        return True
-    return CombatOpponent.objects.filter(
-        encounter_id=combatant.encounter_id,
-        objectdb_id=combatant.character_sheet_id,
-        status=OpponentStatus.DEFEATED,
-    ).exists()
+    return (
+        combatant.status != ParticipantStatus.ACTIVE
+        or not can_act(combatant.character_sheet)
+        or is_beaten(combatant)
+    )
 
 
 def say_stopped(combatant: Combatant) -> None:
