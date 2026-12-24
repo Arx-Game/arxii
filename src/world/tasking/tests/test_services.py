@@ -9,6 +9,7 @@ from datetime import timedelta
 from django.test import TestCase
 from django.utils import timezone
 
+from world.assets.constants import AssetStatus
 from world.assets.factories import NPCAssetFactory
 from world.checks.test_helpers import force_check_outcome
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
@@ -49,8 +50,24 @@ class AssignAgentTests(TaskingServiceTestBase):
         with self.assertRaises(TaskAssignmentError):
             assign_agent(self.task, outsider_asset, outsider)
 
+    def test_assign_rejects_inactive_asset(self):
+        """The board and the telnet line only find active agents, so neither reaches this."""
+        self.asset.status = AssetStatus.COMPROMISED
+        self.asset.save()
+        with self.assertRaises(TaskAssignmentError):
+            assign_agent(self.task, self.asset, self.handler)
+
 
 class ResolveTaskTests(TaskingServiceTestBase):
+    def test_second_resolve_is_rejected(self):
+        """The game clock skips a settled job, so it never asks for it twice."""
+        with force_check_outcome(self.success):
+            assign_agent(self.task, self.asset, self.handler)
+        with force_check_outcome(self.success):
+            resolve_task(self.task)
+        with self.assertRaises(TaskResolutionError):
+            resolve_task(self.task)
+
     def test_resolve_requires_assigned_status(self):
         with self.assertRaises(TaskResolutionError):
             resolve_task(self.task)

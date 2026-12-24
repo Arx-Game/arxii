@@ -60,12 +60,7 @@ from world.seeds.checks import seed_check_resolution_tables
 from world.seeds.consent import seed_social_consent_categories
 from world.seeds.investigation_checks import ensure_perception_check
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
-from world.tasking.constants import (
-    LISTENER_BUZZ_BASE,
-    LISTENER_BUZZ_PER_SCENE,
-    LISTENER_BUZZ_PER_SECRET,
-    TaskStatus,
-)
+from world.tasking.constants import TaskStatus
 from world.tasking.factories import TaskTemplateFactory
 from world.tasking.listener_services import listener_sweep
 from world.tasking.models import ListenerHarvest, ListenerPost, OrgTask
@@ -743,6 +738,8 @@ class RunningASpyNetwork(JourneyCase):
             "No one here seems to be listening.", self.telnet(self.hobb, "network suppress")
         )
         self.assertIn("Your networks report nothing.", self.telnet(self.ysmay, "network"))
+        # With Wren gone there is room for another.
+        self.assertIn("Finch settles in here", self.telnet(self.hobb, "network post Finch"))
 
     def seat_wren(self, *, threshold: int = 100, **fields: Any) -> ListenerPost:
         self.telnet(self.ysmay, "network post Wren")
@@ -767,10 +764,13 @@ class RunningASpyNetwork(JourneyCase):
 
     def test_a_listener_hears_what_happened_there_and_tells_her_in_person(self) -> None:
         """The meter fills from what happened in the room since the last sweep: a little for a
-        quiet week, more for a scene held there and more for a secret made there."""
-        post = self.seat_wren(threshold=LISTENER_BUZZ_BASE + 30)
-        self.assertEqual(self.a_week_passes(post), LISTENER_BUZZ_BASE)
-        self.assertFalse(post.harvests.exists())
+        quiet week (5), more for a scene held there (10) and more for a secret made there (25).
+        A full meter spends its threshold on what was caught."""
+        post = self.seat_wren(threshold=30)
+        self.assertEqual(self.a_week_passes(post), 5)
+        self.assertIn(
+            "There is nothing to collect here.", self.telnet(self.ysmay, "network collect")
+        )
 
         scene = SceneFactory(location=self.profile)
         secret = author_secret(
@@ -780,34 +780,39 @@ class RunningASpyNetwork(JourneyCase):
             content="<what was said at the docks>",
             scene=scene,
         )
-        heard = 2 * LISTENER_BUZZ_BASE + LISTENER_BUZZ_PER_SCENE + LISTENER_BUZZ_PER_SECRET
-        self.assertEqual(self.a_week_passes(post), heard - post.threshold)
+        self.assertEqual(self.a_week_passes(post), 5 + 5 + 10 + 25 - 30)
         self.assertEqual(post.harvests.get().secret, secret)
+        # What he has heard once he does not hear again.
+        self.assertEqual(self.a_week_passes(post), 15 + 5)
 
         # She has to go to him: from anywhere else there is nothing to collect.
         self.ysmay.move_to(self.make_room("Far Away"), quiet=True)
         page = self.api(self.account_of(self.ysmay))
         refused = page.post(f"/api/tasking/posts/{post.pk}/collect/")
         self.assertEqual(refused.status_code, 400, refused.data)
+        self.assertEqual(
+            refused.data["detail"], "You must go to your agent to collect what they hold."
+        )
         self.assertFalse(self.knows(secret))
         self.assertIsNone(post.harvests.get().collected_at)
         self.ysmay.move_to(self.docks, quiet=True)
         self.assertIn("Your agent leans close", self.telnet(self.ysmay, "network collect"))
         self.assertTrue(self.knows(secret))
+        self.assertFalse(post.harvests.filter(collected_at__isnull=True).exists())
 
     def test_a_listener_who_is_clumsy_or_scared_hears_nothing(self) -> None:
         post = self.seat_wren(check_type=self.watch_template)
         with force_every_check_outcome(self.lose):
-            self.assertEqual(self.a_week_passes(post), 0)
+            self.assertEqual(self.a_week_passes(post), 0)  # clumsy
         self.telnet(self.ysmay, "consent category espionage=everyone")
         with force_every_check_outcome(self.win):
             self.telnet(self.hobb, "network suppress")
             # What happens there while he is frightened is lost, not heard late.
             SceneFactory(location=self.profile)
-            self.assertEqual(self.a_week_passes(post), 0)
+            self.assertEqual(self.a_week_passes(post), 0)  # scared
             post.suppressed_until = None  # the fright has worn off
             post.save(update_fields=["suppressed_until"])
-            self.assertEqual(self.a_week_passes(post), LISTENER_BUZZ_BASE)
+            self.assertEqual(self.a_week_passes(post), 5)
 
     def test_a_turned_listener_brings_her_the_lie_and_never_the_truth(self) -> None:
         """She cannot tell a planted lie from a real catch: she learns it whatever kind of

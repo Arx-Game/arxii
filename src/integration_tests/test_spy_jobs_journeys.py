@@ -51,7 +51,6 @@ from world.secrets.services import author_secret
 from world.seeds.consent import seed_social_consent_categories
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
 from world.societies.houses.constants import (
-    STATURE_WHISPER_MAX_DISPLACEMENT,
     CrisisAudience,
     CrisisOrigin,
     CrisisResolution,
@@ -146,9 +145,10 @@ class RunningAJob(JourneyCase):
         with force_every_check_outcome(self.win):
             return self.board().post(BOARD, body, format="json")
 
-    def dispatch(self, task_pk: int, agent: NPCAsset) -> Any:
+    def dispatch(self, task_pk: int, agent: NPCAsset, *, board: Any = None) -> Any:
+        """Ysmay sends ``agent`` on the job, or whoever's ``board`` is given."""
         with force_every_check_outcome(self.win):
-            return self.board().post(
+            return (board or self.board()).post(
                 f"{BOARD}{task_pk}/assign/", {"npc_asset": agent.pk}, format="json"
             )
 
@@ -224,8 +224,12 @@ class SendingAnAgent(RunningAJob):
                     report_template="Done: {task}, against {target}.",
                 )
                 before = get_or_create_purse(self.ysmay.sheet_data).balance
-                task_pk = self.issue(template).data["id"]
-                self.dispatch(task_pk, self.wren)
+                issued = self.issue(template)
+                self.assertEqual(issued.status_code, 201, issued.data)
+                self.assertEqual(issued.data["status"], TaskStatus.OPEN)
+                task_pk = issued.data["id"]
+                sent = self.dispatch(task_pk, self.wren)
+                self.assertEqual(sent.data["status"], TaskStatus.ASSIGNED)
                 self.assertEqual(resolve_due_tasks(), 0)  # not yet
 
                 self.assertEqual(self.settle(task_pk), f"Done: <the {mode} job>, against the job.")
@@ -260,12 +264,15 @@ class SendingAnAgent(RunningAJob):
 
         self.run_job(template)
         self.assertEqual(self.wren.status, AssetStatus.ACTIVE)
-        paid = get_or_create_purse(self.ysmay.sheet_data).balance
+        purse = get_or_create_purse(self.ysmay.sheet_data)
+        purse.refresh_from_db()
+        self.assertEqual(purse.balance, 100)
 
         task_pk = self.issue(template).data["id"]
         self.dispatch(task_pk, self.wren)
         self.assertNotEqual(self.settle(task_pk, self.lose), "")
-        self.assertEqual(get_or_create_purse(self.ysmay.sheet_data).balance, paid)
+        purse.refresh_from_db()
+        self.assertEqual(purse.balance, 100)  # and no more
         self.assertEqual(self.wren.status, AssetStatus.COMPROMISED)
         idle.refresh_from_db()
         self.assertEqual(idle.status, AssetStatus.ACTIVE)
@@ -291,6 +298,36 @@ class SendingAnAgent(RunningAJob):
                 OrgTask.objects.get(pk=task_pk).status,
                 TaskStatus.ASSIGNED if allowed else TaskStatus.OPEN,
             )
+
+    def test_a_job_is_not_done_by_another_of_her_organizations_agents(self) -> None:
+        """She may name the agent, for she belongs to both; the job is not theirs to do."""
+        guild = OrganizationFactory(name="The Other Guild")
+        OrganizationMembershipFactory(organization=guild, persona=self.persona)
+        task_pk = self.issue(self.template(money_reward=1)).data["id"]
+        theirs = NPCAssetFactory(promoter_persona=None, promoter_org=guild)
+        sent = self.dispatch(task_pk, theirs)
+        self.assertEqual(sent.status_code, 400, sent.data)
+        self.assertEqual(sent.data["detail"], "You can only dispatch your own agents.")
+        self.assertEqual(OrgTask.objects.get(pk=task_pk).status, TaskStatus.OPEN)
+
+    def test_a_member_who_leads_nothing_may_send_an_agent(self) -> None:
+        hobb = self.make_player("Hobb", room=ObjectDB.objects.get(pk=self.office_pk))
+        his = hobb.sheet_data.primary_persona
+        member = OrganizationMembershipFactory(organization=self.ledger, persona=his)
+        self.assertFalse(member.rank.can_manage_ranks)
+        finch = NPCAssetFactory(promoter_persona=his, asset_persona=PersonaFactory(name="Finch"))
+        held = NPCAssetFactory(
+            promoter_persona=None,
+            promoter_org=self.ledger,
+            asset_persona=PersonaFactory(name="Sparrow"),
+        )
+        for agent, name in ((finch, "Finch"), (held, "Sparrow")):
+            task_pk = self.issue(self.template(money_reward=1)).data["id"]
+            sent = self.dispatch(task_pk, agent, board=self.api(self.account_of(hobb)))
+            self.assertEqual(sent.status_code, 200, sent.data)
+            self.assertEqual(sent.data["status"], TaskStatus.ASSIGNED)
+            self.assertEqual(sent.data["fulfillment"]["agent_name"], name)
+            self.assertEqual(sent.data["fulfillment"]["report"], "")
 
 
 class JobsAgainstAPerson(RunningAJob):
@@ -403,7 +440,8 @@ class JobsAgainstAHouse(RunningAJob):
             "House Rival fields no soldiery worth the name.",
             self.run_job(assay, target_org=rival),
         )
-        OrganizationMembershipFactory(organization=rival)
+        # Somebody leads it, but nobody plays them, so nobody is asked.
+        OrganizationMembershipFactory(organization=rival, rank=1)
         MilitaryUnitFactory(owner_org=rival, name="The Grey Halberds")
         report = self.run_job(case, target_org=rival)
         self.assertIn("1 sworn member", report)
@@ -433,9 +471,8 @@ class JobsAgainstAHouse(RunningAJob):
             self.run_job(self.template(HOUSE, whisper_stature_delta=50_000), target_org=rival),
         )
         stature.refresh_from_db()
-        self.assertEqual(
-            stature.perceived_total, round(10_000 * (1 - STATURE_WHISPER_MAX_DISPLACEMENT))
-        )
+        # Whispers take a name at most a quarter below its true worth.
+        self.assertEqual(stature.perceived_total, 7_500)
 
     def test_the_works_are_wrecked(self) -> None:
         area = AreaFactory()
