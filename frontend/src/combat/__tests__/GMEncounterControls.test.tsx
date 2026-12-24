@@ -60,8 +60,13 @@ import { useMyRosterEntriesQuery } from '@/roster/queries';
 import { useAppSelector } from '@/store/hooks';
 import { GMEncounterControls } from '../sections/GMEncounterControls';
 import type { ThreatPool } from '../api';
-import type { EncounterDetail, PositionNode } from '../types';
-import { makeEncounter, makeOpponent, makeParticipant } from '@/test/utils/encounterFixtures';
+import type { EncounterDetail } from '../types';
+import {
+  makeEncounter,
+  makeOpponent,
+  makeParticipant,
+  makePositionNode,
+} from '@/test/utils/encounterFixtures';
 
 // ---------------------------------------------------------------------------
 // Wrapper
@@ -363,7 +368,7 @@ describe('GMEncounterControls — add opponent', () => {
   it('submits the selected tier and position', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     const encounter = gmEncounter({
-      position_nodes: [{ id: 12, name: 'North Wall' } as unknown as PositionNode],
+      position_nodes: [makePositionNode({ id: 12, name: 'North Wall' })],
     });
     render(<GMEncounterControls sceneId={5} encounter={encounter} viewerCanGm={false} />, {
       wrapper: createWrapper(),
@@ -458,7 +463,7 @@ describe('GMEncounterControls — spawn from bestiary', () => {
   it('includes the selected position', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     const encounter = gmEncounter({
-      position_nodes: [{ id: 12, name: 'North Wall' } as unknown as PositionNode],
+      position_nodes: [makePositionNode({ id: 12, name: 'North Wall' })],
     });
     render(<GMEncounterControls sceneId={5} encounter={encounter} viewerCanGm={false} />, {
       wrapper: createWrapper(),

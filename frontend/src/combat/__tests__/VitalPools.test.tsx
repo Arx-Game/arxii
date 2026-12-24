@@ -19,8 +19,7 @@ vi.mock('@/magic/queries', () => ({
 
 import * as magicQueries from '@/magic/queries';
 import { VitalPools } from '../sections/VitalPools';
-import type { Participant } from '../types';
-import { makeEncounter, makeParticipant } from '@/test/utils/encounterFixtures';
+import { makeEncounter, makeTiredParticipant } from '@/test/utils/encounterFixtures';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -50,17 +49,6 @@ function fillClassesFor(testId: string): string {
   return fillIndicatorFor(testId).className ?? '';
 }
 
-function tiredParticipant(overrides: Partial<Participant> = {}): Participant {
-  return makeParticipant({
-    fatigue: {
-      physical: { current: 3, capacity: 12 },
-      social: { current: 1, capacity: 9 },
-      mental: { current: 4, capacity: 11 },
-    },
-    ...overrides,
-  });
-}
-
 // ---------------------------------------------------------------------------
 // Setup
 // ---------------------------------------------------------------------------
@@ -80,7 +68,7 @@ beforeEach(() => {
 describe('VitalPools', () => {
   it('renders the health bar with correct values', () => {
     const encounter = makeEncounter({
-      participants: [tiredParticipant({ health: 8, max_health: 10 })],
+      participants: [makeTiredParticipant({ health: 8, max_health: 10 })],
     });
 
     render(<VitalPools encounter={encounter} characterId={10} characterSheetId={1001} />, {
@@ -95,7 +83,7 @@ describe('VitalPools', () => {
 
   it('shows amber fill when health is below 50%', () => {
     const encounter = makeEncounter({
-      participants: [tiredParticipant({ health: 4, max_health: 10 })],
+      participants: [makeTiredParticipant({ health: 4, max_health: 10 })],
     });
 
     render(<VitalPools encounter={encounter} characterId={10} characterSheetId={1001} />, {
@@ -108,7 +96,7 @@ describe('VitalPools', () => {
 
   it('shows green fill when health is at or above 50%', () => {
     const encounter = makeEncounter({
-      participants: [tiredParticipant({ health: 6, max_health: 10 })],
+      participants: [makeTiredParticipant({ health: 6, max_health: 10 })],
     });
 
     render(<VitalPools encounter={encounter} characterId={10} characterSheetId={1001} />, {
@@ -119,7 +107,7 @@ describe('VitalPools', () => {
   });
 
   it('renders the anima bar with correct values', () => {
-    const encounter = makeEncounter({ participants: [tiredParticipant()] });
+    const encounter = makeEncounter({ participants: [makeTiredParticipant()] });
 
     render(<VitalPools encounter={encounter} characterId={10} characterSheetId={1001} />, {
       wrapper: createWrapper(),
@@ -133,7 +121,7 @@ describe('VitalPools', () => {
   it('renders three fatigue bars with real values', () => {
     const encounter = makeEncounter({
       participants: [
-        tiredParticipant({
+        makeTiredParticipant({
           fatigue: {
             physical: { current: 3, capacity: 12 },
             social: { current: 1, capacity: 8 },
@@ -162,7 +150,7 @@ describe('VitalPools', () => {
   });
 
   it('no longer renders the placeholder affordances', () => {
-    const encounter = makeEncounter({ participants: [tiredParticipant()] });
+    const encounter = makeEncounter({ participants: [makeTiredParticipant()] });
 
     render(<VitalPools encounter={encounter} characterId={10} characterSheetId={1001} />, {
       wrapper: createWrapper(),
@@ -175,7 +163,7 @@ describe('VitalPools', () => {
   it('clamps the fatigue fill width to [0, 100%]', () => {
     const encounter = makeEncounter({
       participants: [
-        tiredParticipant({
+        makeTiredParticipant({
           fatigue: {
             physical: { current: 20, capacity: 10 }, // over capacity
             social: { current: 0, capacity: 0 }, // divide-by-zero guard
@@ -200,7 +188,7 @@ describe('VitalPools', () => {
   });
 
   it('hides fatigue bars when fatigue is null (no vitals permission)', () => {
-    const encounter = makeEncounter({ participants: [tiredParticipant({ fatigue: null })] });
+    const encounter = makeEncounter({ participants: [makeTiredParticipant({ fatigue: null })] });
 
     render(<VitalPools encounter={encounter} characterId={10} characterSheetId={1001} />, {
       wrapper: createWrapper(),
@@ -215,7 +203,7 @@ describe('VitalPools', () => {
 
   it('shows dash when no participant health is available', () => {
     const encounter = makeEncounter({
-      participants: [tiredParticipant({ health: null, max_health: null })],
+      participants: [makeTiredParticipant({ health: null, max_health: null })],
     });
 
     render(<VitalPools encounter={encounter} characterId={10} characterSheetId={1001} />, {
@@ -230,14 +218,14 @@ describe('VitalPools', () => {
     // A GM/staff viewer can see every participant's health, so health-presence no
     // longer identifies "self". The viewer's own row must be matched by sheet id —
     // the regression #918 fixes (the old heuristic showed the first non-null row).
-    const other = tiredParticipant({
+    const other = makeTiredParticipant({
       id: 2,
       character_sheet_id: 2002,
       character_name: 'Other',
       health: 3,
       max_health: 10,
     });
-    const own = tiredParticipant({
+    const own = makeTiredParticipant({
       id: 1,
       character_sheet_id: 1001,
       character_name: 'Self',
@@ -259,7 +247,7 @@ describe('VitalPools', () => {
   });
 
   it('collapses content when collapsed=true', () => {
-    const encounter = makeEncounter({ participants: [tiredParticipant()] });
+    const encounter = makeEncounter({ participants: [makeTiredParticipant()] });
 
     render(
       <VitalPools

@@ -7,6 +7,7 @@
  */
 
 import type { AccountData } from '@/evennia_replacements/types';
+import { makeAccount } from '@/test/utils/accountFixtures';
 
 // =============================================================================
 // Account Mocks
@@ -24,23 +25,16 @@ export interface MockAccountOptions {
 export function createMockAccount(options: MockAccountOptions = {}): AccountData {
   const { isStaff = false, canCreateCharacters = true, isGM = false } = options;
 
-  return {
-    id: 1,
+  return makeAccount({
     username: isStaff ? 'staffuser' : 'testplayer',
     display_name: isStaff ? 'Staff User' : 'Test Player',
     last_login: new Date().toISOString(),
     email: isStaff ? 'staff@test.com' : 'player@test.com',
-    email_verified: true,
     can_create_characters: canCreateCharacters,
     character_slots: { total: 4, used: 0, activity_total: 1, activity_used: 0, holders: [] },
     is_staff: isStaff,
     is_gm: isGM,
-    is_guide: false,
-    available_characters: [],
-    pending_applications: [],
-    selected_entry_id: null,
-    selected_entry: null,
-  };
+  });
 }
 
 /** Pre-built account: Regular player */

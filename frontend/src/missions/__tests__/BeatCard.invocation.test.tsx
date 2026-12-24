@@ -10,7 +10,6 @@ import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BeatView, ResolvedBeat } from '../types';
 import type { InvocationOptions } from '@/worship/types';
-import type { MyRosterEntry } from '@/roster/types';
 import { startSession } from '@/store/gameSlice';
 import { store } from '@/store/store';
 import { dismissRoulette, enqueueRoulette, setRouletteLanded } from '@/store/rouletteSlice';
@@ -164,13 +163,11 @@ vi.mock('@/worship/queries', () => ({
 
 import { BeatCard } from '../components/BeatCard';
 import { makeCheckCard, makeCheckLine, makeCheckWheel } from '@/test/utils/checkFixtures';
+import { makeRosterEntry } from '@/test/utils/accountFixtures';
 
 function withProviders(children: ReactNode) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  qc.setQueryData(
-    ['my-roster-entries'],
-    [{ id: 1, name: 'Ysmay', character_id: 70 } as MyRosterEntry]
-  );
+  qc.setQueryData(['my-roster-entries'], [makeRosterEntry({ name: 'Ysmay', character_id: 70 })]);
   store.dispatch(startSession('Ysmay'));
   return (
     <Provider store={store}>

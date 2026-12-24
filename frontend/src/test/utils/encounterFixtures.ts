@@ -92,6 +92,18 @@ export function makeParticipant(overrides: Partial<Participant> = {}): Participa
   };
 }
 
+/** A participant whose three fatigue pools are partly spent. */
+export function makeTiredParticipant(overrides: Partial<Participant> = {}): Participant {
+  return makeParticipant({
+    fatigue: {
+      physical: { current: 3, capacity: 12 },
+      social: { current: 1, capacity: 9 },
+      mental: { current: 4, capacity: 11 },
+    },
+    ...overrides,
+  });
+}
+
 /** An unhurt elite opponent whose hidden numbers the viewer is not sent. */
 export function makeOpponent(overrides: Partial<Opponent> = {}): Opponent {
   return {

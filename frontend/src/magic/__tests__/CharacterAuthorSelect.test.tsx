@@ -15,7 +15,7 @@ describe('CharacterAuthorSelect', () => {
   it('renders nothing for a single-character account (zero-click)', () => {
     const entries = [
       makeRosterEntry({
-        id: { character_id: 7, name: 'Solo' }.character_id,
+        id: 7,
         character_id: 7,
         name: 'Solo',
       }),
@@ -29,12 +29,12 @@ describe('CharacterAuthorSelect', () => {
   it('renders a selector with one option per character when the account has >1', () => {
     const entries = [
       makeRosterEntry({
-        id: { character_id: 1, name: 'Alice' }.character_id,
+        id: 1,
         character_id: 1,
         name: 'Alice',
       }),
       makeRosterEntry({
-        id: { character_id: 2, name: 'Bob' }.character_id,
+        id: 2,
         character_id: 2,
         name: 'Bob',
       }),
@@ -49,12 +49,12 @@ describe('CharacterAuthorSelect', () => {
     const onChange = vi.fn();
     const entries = [
       makeRosterEntry({
-        id: { character_id: 1, name: 'Alice' }.character_id,
+        id: 1,
         character_id: 1,
         name: 'Alice',
       }),
       makeRosterEntry({
-        id: { character_id: 2, name: 'Bob' }.character_id,
+        id: 2,
         character_id: 2,
         name: 'Bob',
       }),

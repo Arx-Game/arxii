@@ -1383,15 +1383,8 @@ describe('YourTurn — #1001a focused target', () => {
       status: 'declaring',
       // Self (id=5, sheet=100) + one ally (id=7).
       participants: [makeSelfParticipant(5), combatant(7, 'Shield Bearer')],
-      opponents: [
-        {
-          id: 11,
-          objectdb_id: 42,
-          name: 'Bandit Captain',
-          status: 'active',
-        },
-      ],
-    } as unknown as EncounterDetail);
+      opponents: [makeOpponent({ id: 11, objectdb_id: 42, name: 'Bandit Captain' })],
+    });
   }
 
   it('passes active opponents + allies as targets to the focused card', () => {

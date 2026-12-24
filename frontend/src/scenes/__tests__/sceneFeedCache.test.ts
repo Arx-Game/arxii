@@ -8,16 +8,17 @@ vi.mock('@/scenes/queries', () => ({ fetchInteraction: fetchInteractionMock }));
 import { refreshSceneFeedRow, sceneFeedQueryKey, sceneFeedSceneKey } from '@/scenes/sceneFeedCache';
 import { ApiError } from '@/lib/errors';
 import type { Interaction } from '@/scenes/types';
+import { makeInteraction } from '@/test/utils/interactionFixtures';
 
 type Pages = InfiniteData<{ results: Interaction[]; next?: string }>;
 
 // Ids rise with time, so the timestamp follows the id.
-const row = (id: number, endorsers: unknown[] = []) =>
-  ({
+const row = (id: number, endorsers: Interaction['pose_endorsers'] = []) =>
+  makeInteraction({
     id,
     pose_endorsers: endorsers,
     timestamp: new Date(Date.UTC(2026, 0, 1, 0, id)).toISOString(),
-  }) as unknown as Interaction;
+  });
 
 describe('sceneFeedCache keys', () => {
   it('puts the scene second so a scene prefix matches the feed', () => {

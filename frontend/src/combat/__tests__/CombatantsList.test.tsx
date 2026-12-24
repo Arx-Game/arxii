@@ -276,7 +276,7 @@ describe('CombatantsList', () => {
       participants: [
         makeParticipant({
           active_conditions: [makeCondition({ id: 7, name: 'Bleeding Out' })],
-        }) as Participant,
+        }),
       ],
     });
 
@@ -292,7 +292,7 @@ describe('CombatantsList', () => {
         woundedOpponent({
           id: 10,
           active_conditions: [makeCondition({ id: 9, name: 'Stunned' })],
-        }) as Opponent,
+        }),
       ],
     });
 
@@ -318,7 +318,7 @@ describe('CombatantsList', () => {
       participants: [
         makeParticipant({
           active_conditions: [makeCondition({ id: 7, name: 'Bleeding Out' })],
-        }) as Participant,
+        }),
       ],
     });
 

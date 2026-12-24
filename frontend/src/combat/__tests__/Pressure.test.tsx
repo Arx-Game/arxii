@@ -6,19 +6,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { Pressure } from '../sections/Pressure';
-import type { Participant } from '../types';
-import { makeEncounter, makeParticipant } from '@/test/utils/encounterFixtures';
-
-function tiredParticipant(overrides: Partial<Participant> = {}): Participant {
-  return makeParticipant({
-    fatigue: {
-      physical: { current: 3, capacity: 12 },
-      social: { current: 1, capacity: 9 },
-      mental: { current: 4, capacity: 11 },
-    },
-    ...overrides,
-  });
-}
+import { makeEncounter, makeTiredParticipant } from '@/test/utils/encounterFixtures';
 
 describe('Pressure', () => {
   it("shows the viewer's own intensity and control", () => {
@@ -26,8 +14,8 @@ describe('Pressure', () => {
       <Pressure
         encounter={makeEncounter({
           participants: [
-            tiredParticipant({ intensity_modifier: 8, control_modifier: -6 }),
-            tiredParticipant({
+            makeTiredParticipant({ intensity_modifier: 8, control_modifier: -6 }),
+            makeTiredParticipant({
               id: 2,
               character_sheet_id: 2002,
               intensity_modifier: 30,
@@ -47,7 +35,7 @@ describe('Pressure', () => {
       <Pressure
         encounter={makeEncounter({
           participants: [
-            tiredParticipant({
+            makeTiredParticipant({
               intensity_modifier: 8,
               control_modifier: -6,
               fury_control_surrendered: 6,
@@ -68,7 +56,7 @@ describe('Pressure', () => {
       <Pressure
         encounter={makeEncounter({
           participants: [
-            tiredParticipant({
+            makeTiredParticipant({
               intensity_modifier: 0,
               control_modifier: 0,
               fury_control_surrendered: 0,
@@ -85,7 +73,7 @@ describe('Pressure', () => {
   it('renders nothing without a combat engagement', () => {
     render(
       <Pressure
-        encounter={makeEncounter({ participants: [tiredParticipant()] })}
+        encounter={makeEncounter({ participants: [makeTiredParticipant()] })}
         characterSheetId={1001}
       />
     );
