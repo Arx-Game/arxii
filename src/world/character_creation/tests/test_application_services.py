@@ -3,8 +3,10 @@
 from datetime import timedelta
 from unittest.mock import patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
+from django.urls import reverse
 from django.utils import timezone
+from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory
 from world.character_creation.constants import ApplicationStatus, CommentType
@@ -33,8 +35,13 @@ from world.character_creation.services import (
     unsubmit_draft,
     withdraw_draft,
 )
+from world.character_creation.tests.finalization_fixtures import (
+    DEFAULT_STATS,
+    FinalizationTestMixin,
+)
 from world.classes.factories import PathFactory
 from world.classes.models import PathStage
+from world.distinctions.factories import DistinctionFactory
 from world.magic.factories import (
     EffectTypeFactory,
     GiftFactory,
@@ -921,3 +928,78 @@ class ApproveApplicationIntegrationTests(TestCase):
         self.assertTrue(app.character_name)
         # Comments survive
         self.assertGreaterEqual(app.comments.count(), 2)  # our message + status change
+
+
+@tag("regression")
+class ApplicationThreadFreshnessTests(TestCase):
+    """Both application pages list every comment, after a list was already served."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.player = AccountFactory()
+        cls.staff = AccountFactory(is_staff=True)
+
+    def setUp(self):
+        self.draft = CharacterDraftFactory(account=self.player)
+        self.application = DraftApplicationFactory(draft=self.draft, player_account=self.player)
+        self.client = APIClient()
+
+    def _texts(self, account, url):
+        self.client.force_authenticate(user=account)
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        return [comment["text"] for comment in response.data["comments"]]
+
+    def test_staff_page_lists_a_comment_added_after_it_was_read(self):
+        """Regression for #5746."""
+        url = reverse("character_creation:application-detail", args=[self.application.pk])
+        add_application_comment(self.application, author=self.staff, text="First")
+        self.assertEqual(self._texts(self.staff, url), ["First"])
+
+        add_application_comment(self.application, author=self.player, text="Second")
+
+        self.assertEqual(self._texts(self.staff, url), ["First", "Second"])
+
+    def test_player_page_lists_a_comment_added_after_it_was_read(self):
+        """Regression for #5746."""
+        url = reverse("character_creation:draft-get-application", args=[self.draft.pk])
+        self.assertEqual(self._texts(self.player, url), [])
+
+        add_application_comment(self.application, author=self.staff, text="Please revise")
+
+        self.assertEqual(self._texts(self.player, url), ["Please revise"])
+
+
+@tag("regression")
+class StaffReviewSummaryTests(FinalizationTestMixin, TestCase):
+    """The staff review page is given the whole character it is asked to judge."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.account = AccountFactory()
+        cls.staff = AccountFactory(is_staff=True)
+        cls._setup_finalization_base(cls, prefix="Review", height_min=60, height_max=72)
+
+    def test_summary_names_path_magic_stats_skills_and_cards(self):
+        """Regression for #5746."""
+        card = DistinctionFactory(name="Review Night Owl")
+        draft = self._create_base_draft(
+            skills={str(self.skill.pk): 20},
+            distinctions=[{"distinction_id": card.pk, "rank": 1}],
+        )
+        application = DraftApplicationFactory(draft=draft, player_account=self.account)
+        client = APIClient()
+        client.force_authenticate(user=self.staff)
+
+        response = client.get(
+            reverse("character_creation:application-detail", args=[application.pk])
+        )
+
+        summary = response.data["draft_summary"]
+        self.assertEqual(summary.get("path"), self.path.name)
+        self.assertEqual(summary.get("tradition"), self.tradition.name)
+        self.assertEqual(summary.get("gift"), self.gift.name)
+        self.assertEqual(summary.get("techniques"), [self.technique.name])
+        self.assertEqual(summary.get("stats"), DEFAULT_STATS)
+        self.assertIn({"name": self.skill.name, "value": 20}, summary.get("skills", []))
+        self.assertEqual(summary.get("cards"), [{"name": card.name, "rank": 1}])

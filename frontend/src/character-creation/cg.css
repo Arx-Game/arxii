@@ -3145,6 +3145,7 @@
   color: var(--cg-text-soft);
 }
 .interview .strength-step .strength-skipped {
+  display: block;
   margin: 0.6rem 0 0;
   font-style: italic;
   color: var(--cg-text-soft);

@@ -309,7 +309,7 @@ def _emit_group_resolution_narrative(
                 body=story_text,
                 category=NarrativeCategory.STORY,
                 ooc_note=f"Mission group beat resolved (instance #{instance.pk}).",
-                frame_tags={"roll_result": True},
+                frame_tags={"roll_result": True, "missions_changed": True},
             )
     anchor_room = instance.anchor_room
     if anchor_room is not None:

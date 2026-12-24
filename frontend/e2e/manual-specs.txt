@@ -1,6 +1,7 @@
 # Specs that need a live server but are run by hand, never by CI: each needs a seed the
 # real-test workflow does not write. The fixture job skips them too (#5156).
 e2e/charged-rooms.spec.ts
+e2e/new-player-walk.spec.ts
 # Evidence specs written for a seeded server (#5745). CI's picture step leaves them out.
 e2e/evidence/abyss-burn-5347.spec.ts
 e2e/evidence/acting-character-5593.spec.ts
@@ -21,6 +22,7 @@ e2e/evidence/feeling-5614.spec.ts
 e2e/evidence/fight-healing-5436.spec.ts
 e2e/evidence/help-entries-5346.spec.ts
 e2e/evidence/legend-scope-4599.spec.ts
+e2e/evidence/new-player-road-5746.spec.ts
 e2e/evidence/presence-5535.spec.ts
 e2e/evidence/review-whole-character-5203.spec.ts
 e2e/evidence/soulfray-shortfall-5397.spec.ts
