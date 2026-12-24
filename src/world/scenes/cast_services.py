@@ -94,6 +94,8 @@ if TYPE_CHECKING:
     from world.scenes.models import Interaction, Persona, Scene
     from world.vitals.models import Wound
 
+HOSTILE_AREA_MESSAGE = "A spell that harms everybody in a room can only be cast in a fight."
+
 
 def _supplied_or_single(
     supplied_personas: list[Persona] | None, target_persona: Persona | None
@@ -1320,8 +1322,8 @@ def request_technique_cast(  # noqa: PLR0913
             declared on a hostile cast.
         TechniqueNotCastable: If the technique has no action template.
         InvalidCastTarget: If ``supplied_personas`` is provided for a hostile
-            FILTERED_GROUP technique (a deferred path), or if somebody picked for a benign
-            one is not here for the caster to see (#5774).
+            FILTERED_GROUP technique (a deferred path), if a hostile AREA technique is cast
+            with nobody picked, or if somebody picked is not here for the caster to see (#5774).
     """
     knows_technique = CharacterTechnique.objects.filter(
         character_id=initiator_persona.character_sheet_id,
@@ -1350,11 +1352,7 @@ def request_technique_cast(  # noqa: PLR0913
     )
 
     picked = _supplied_or_single(supplied_personas, target_persona)
-    if (
-        technique.target_type == ActionTargetType.FILTERED_GROUP
-        and not is_technique_hostile(technique)
-        and personas_out_of_view(initiator_persona, picked)
-    ):
+    if personas_out_of_view(initiator_persona, picked):
         # Somebody picked has left or hidden since: refused before any anima is paid (#5774).
         raise InvalidCastTarget(CANNOT_SEE_THEM_MESSAGE)
 
@@ -1400,6 +1398,10 @@ def request_technique_cast(  # noqa: PLR0913
             check_context=check_context,
             chosen_wound=chosen_wound,
         )
+
+    if technique.target_type == ActionTargetType.AREA and is_technique_hostile(technique):
+        # Harm to other people starts or joins a fight, and this route does neither (#5774).
+        raise InvalidCastTarget(HOSTILE_AREA_MESSAGE)
 
     return _route_immediate_cast(
         scene=scene,

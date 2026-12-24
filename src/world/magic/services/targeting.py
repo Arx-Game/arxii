@@ -43,6 +43,11 @@ _PROTECTIVE_FLAVOR_BY_HANDLER: dict[str, str] = {
 class InvalidCastTarget(ValidationError):
     """Raised when a technique's target list violates cardinality or relationship rules."""
 
+    @property
+    def user_message(self) -> str:
+        """The sentence for the player, read as ``MagicError.user_message`` is."""
+        return " ".join(self.messages)
+
 
 def _check_cardinality(
     technique: Technique,
@@ -430,8 +435,9 @@ def resolve_targets(
     - SINGLE     → supplied_personas[:1]  (cardinality validated upstream)
     - AREA       → the caster alone for a SELF relationship; otherwise everybody else the
                    caster can see in the room
-    - FILTERED_GROUP → the supplied personas the caster can see in the room, the caster
-                   included when picked, except by a technique aimed at enemies
+    - FILTERED_GROUP → the supplied personas, the caster included when picked, except by a
+                   technique aimed at enemies. ``request_technique_cast`` has refused a pick
+                   the caster cannot see
 
     Who the caster can see is ``PersonSeen``, the rule the target picker and the people-here
     list read, so who is offered and who is reached are the same (#5774). A person who has
@@ -451,8 +457,6 @@ def resolve_targets(
     if relationship == ConditionTargetKind.SELF:
         # Self-targeting AoE affects only the caster.
         reached = [initiator_persona]
-        if target_type == ActionTargetType.FILTERED_GROUP:
-            reached = [p for p in supplied_personas if p.pk == initiator_persona.pk]
     elif target_type == ActionTargetType.AREA:
         reached = [
             p
@@ -460,14 +464,10 @@ def resolve_targets(
             if p.character_sheet_id != caster_sheet_id
         ]
     else:
-        gone = personas_out_of_view(initiator_persona, supplied_personas)
         reached = [
             p
             for p in supplied_personas
-            if p not in gone
-            and (
-                p.character_sheet_id != caster_sheet_id or relationship != ConditionTargetKind.ENEMY
-            )
+            if p.character_sheet_id != caster_sheet_id or relationship != ConditionTargetKind.ENEMY
         ]
     if technique.cached_target_prerequisites:
         caster_od = initiator_persona.character_sheet.character

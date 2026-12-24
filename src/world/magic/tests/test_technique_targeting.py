@@ -24,6 +24,7 @@ from world.mechanics.factories import (
     PrerequisiteFactory,
 )
 from world.scenes.factories import PersonaFactory
+from world.scenes.tests.cast_test_helpers import stand_in_room
 
 
 class TechniqueTargetTypeTests(TestCase):
@@ -250,13 +251,6 @@ class ValidateCastTargetTests(TestCase):
         )
 
 
-def stand_in_room(persona, room):
-    """Put the persona's character in ``room``, where others can see the face it wears."""
-    persona.character_sheet.active_persona = persona
-    persona.character_sheet.save(update_fields=["active_persona"])
-    persona.character_sheet.character.location = room
-
-
 class ResolveTargetsTests(TestCase):
     """Tests for resolve_targets."""
 
@@ -425,25 +419,6 @@ class ResolveTargetsTests(TestCase):
         self.assertNotIn(elsewhere.pk, result_ids)
 
     # --- FILTERED_GROUP target_type ---
-
-    def test_filtered_group_intersects_supplied_with_area_eligible(self):
-        """FILTERED_GROUP → only the supplied personas who are in the room."""
-        tech = self._make_ally_technique(target_type=ActionTargetType.FILTERED_GROUP)
-        initiator = PersonaFactory()
-        in_room = PersonaFactory()
-        elsewhere = PersonaFactory()
-        room = RoomFactory()
-        self._put_in_room(room, initiator)
-        self._put_in_room(room, in_room)
-
-        result = resolve_targets(
-            technique=tech,
-            initiator_persona=initiator,
-            supplied_personas=[in_room, elsewhere],
-        )
-        result_ids = {p.pk for p in result}
-        self.assertIn(in_room.pk, result_ids)
-        self.assertNotIn(elsewhere.pk, result_ids)
 
     def test_filtered_group_respects_relationship_exclusion(self):
         """FILTERED_GROUP with ENEMY relationship excludes the initiator even if supplied."""
