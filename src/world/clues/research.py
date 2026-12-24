@@ -194,8 +194,8 @@ def _resolve_mission_research(project: Project, clue: Clue) -> None:
             send_narrative_message(
                 recipients=[roster_entry.character_sheet],
                 body=(
-                    f"The research you helped with is finished. It leads to {template.name}, "
-                    "and you have already been on that mission."
+                    "The research you helped with is finished. "
+                    f"You have already been on {template.name}."
                 ),
                 category=NarrativeCategory.STORY,
                 ooc_note=f"Research project #{project.pk} resolved (clue #{clue.pk}).",

@@ -155,7 +155,7 @@ class FollowingALead(JourneyCase):
         self.assertEqual(
             sorted(holders.values_list("character_id", flat=True)), sorted([self.ysmay.pk, hobb.pk])
         )
-        self.assertTold(self.ysmay, "you have already been on that mission.")
+        self.assertTold(self.ysmay, "is finished. You have already been on The Drowned Bell.")
 
     @tag("regression")
     def test_the_trail_to_a_framer_lies_in_three_hubs(self) -> None:
