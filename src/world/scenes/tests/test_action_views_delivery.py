@@ -29,7 +29,7 @@ class ActionRequestDeliveryAPITests(APITestCase):
         cls.target_identity = CharacterSheetFactory(character=cls.target_character)
         cls.target_persona = cls.target_identity.primary_persona
 
-        cls.scene = SceneFactory()
+        cls.scene = SceneFactory(participants=[cls.account])
 
     def setUp(self) -> None:
         self.client.force_authenticate(user=self.account)

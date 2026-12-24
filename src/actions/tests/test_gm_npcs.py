@@ -148,7 +148,7 @@ class MintStoryNPCJourneyTests(APITestCase):
         # bound a tenure to gm_account for this to resolve at all.
         npc_persona = Persona.objects.get(character_sheet__character__db_key="Master Aldous")
 
-        scene = SceneFactory()
+        scene = SceneFactory(participants=[gm_account])
         self.client.force_authenticate(user=gm_account)
         url = reverse("sceneactionrequest-list")
         response = self.client.post(

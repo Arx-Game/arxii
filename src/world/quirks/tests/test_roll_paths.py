@@ -355,7 +355,7 @@ class ASceneActionOverTheAPI(TestCase):
         self.ysmay = make_player("Ysmay", room=self.room)
         self.hobb = make_player("Hobb", room=self.room)
         self.sheet = self.ysmay.sheet_data
-        self.scene = SceneFactory()
+        self.scene = SceneFactory(room=self.room)
         self.client = APIClient()
         self.client.force_authenticate(user=self.ysmay.db_account)
 
