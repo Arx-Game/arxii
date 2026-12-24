@@ -293,7 +293,9 @@ class WoundTriggers(_ControlLossCase):
         encounter = self.seat.encounter
         encounter.status = RoundStatus.DECLARING
         encounter.round_number = 1
-        encounter.save(update_fields=["status", "round_number"])
+        # As every open round has: no wake roll comes in the round of the blow (#5770).
+        encounter.round_started_at = timezone.now()
+        encounter.save(update_fields=["status", "round_number", "round_started_at"])
         pool = ThreatPoolFactory()
         swing = ThreatPoolEntryFactory(
             pool=pool,
