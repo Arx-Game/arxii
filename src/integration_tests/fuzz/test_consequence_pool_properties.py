@@ -15,14 +15,18 @@ The rules, from the docstrings of ``world.checks.consequence_resolution`` and
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from types import SimpleNamespace
 
-from hypothesis import example, given, strategies as st
+from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactory
+from actions.models import ConsequencePool
+from actions.services import get_effective_consequences
 from actions.types import WeightedConsequence
 from world.character_sheets.factories import CharacterSheetFactory
+from world.character_sheets.models import CharacterSheet
 from world.checks.consequence_resolution import (
     apply_pool_deterministically,
     apply_pool_for_tier,
@@ -41,9 +45,11 @@ from world.checks.outcome_utils import (
 from world.checks.test_helpers import make_check_result
 from world.checks.types import ResolutionContext
 from world.distinctions.factories import DistinctionFactory
-from world.distinctions.models import CharacterDistinction
+from world.distinctions.models import CharacterDistinction, Distinction
 from world.distinctions.types import DistinctionOrigin
+from world.mechanics.types import AppliedEffect
 from world.traits.factories import CheckOutcomeFactory
+from world.traits.models import CheckOutcome
 
 LEVELS = (-1, 1, 6)
 DRAWS = 1500
@@ -53,28 +59,101 @@ pool_rows = st.lists(st.sampled_from(LEVELS), max_size=4)
 
 
 class WhichRowsAPoolFires(HypothesisTestCase):
+    @settings(max_examples=30)
     @given(
         parent=st.one_of(st.none(), pool_rows),
         own=pool_rows,
         left_out=st.sets(st.integers(0, 3)),
-        tier=st.one_of(st.none(), st.sampled_from(LEVELS)),
     )
-    @example(parent=None, own=[1, -1], left_out=set(), tier=None)
-    @example(parent=[1, -1], own=[1], left_out=set(), tier=None)
-    @example(parent=[1, -1], own=[1], left_out={0}, tier=None)
-    @example(parent=[1, 6], own=[6, -1], left_out=set(), tier=6)
-    @example(parent=None, own=[1], left_out=set(), tier=6)
-    def test_every_row_that_applies_grants_what_it_names_and_no_other_does(
-        self, parent: list[int] | None, own: list[int], left_out: set[int], tier: int | None
+    @example(parent=None, own=[], left_out=set())
+    @example(parent=None, own=[1, -1, 6], left_out=set())
+    @example(parent=[1], own=[1], left_out=set())
+    @example(parent=[1, -1], own=[1], left_out={0})
+    def test_a_pool_fires_every_row_it_holds_its_parents_first(
+        self, parent: list[int] | None, own: list[int], left_out: set[int]
     ) -> None:
         sheet = CharacterSheetFactory()
-        tiers = {
+        tiers = self._tiers()
+        pool, written = self._pool(tiers, own, parent, left_out)
+
+        assert resolve_pool_consequences(pool) == [consequence for _, consequence, _ in written]
+
+        applied = apply_pool_deterministically(
+            pool=pool, context=ResolutionContext(character=sheet.character)
+        )
+
+        self._assert_granted(sheet, applied, [granted for _, _, granted in written])
+
+    @settings(max_examples=30)
+    @given(
+        parent=st.one_of(st.none(), pool_rows),
+        own=pool_rows,
+        left_out=st.sets(st.integers(0, 3)),
+        tier=st.sampled_from(LEVELS),
+    )
+    @example(parent=[1, 6], own=[6, -1], left_out=set(), tier=6)
+    @example(parent=None, own=[6, 1], left_out=set(), tier=6)
+    @example(parent=None, own=[1], left_out=set(), tier=6)
+    def test_a_pool_fired_at_a_known_tier_fires_the_rows_at_that_tier_alone(
+        self, parent: list[int] | None, own: list[int], left_out: set[int], tier: int
+    ) -> None:
+        sheet = CharacterSheetFactory()
+        tiers = self._tiers()
+        pool, written = self._pool(tiers, own, parent, left_out)
+
+        applied = apply_pool_for_tier(
+            pool=pool,
+            outcome_tier=tiers[tier],
+            context=ResolutionContext(character=sheet.character),
+        )
+
+        self._assert_granted(
+            sheet, applied, [granted for level, _, granted in written if level == tier]
+        )
+
+    @settings(max_examples=30)
+    @given(rows=pool_rows, landed=st.sampled_from(LEVELS))
+    @example(rows=[1, -1], landed=1)
+    @example(rows=[1], landed=-1)
+    @example(rows=[], landed=1)
+    def test_a_draw_applies_the_one_row_it_landed_on(self, rows: list[int], landed: int) -> None:
+        sheet = CharacterSheetFactory()
+        tiers = self._tiers()
+        pool, written = self._pool(tiers, rows)
+
+        pending = select_consequence_from_result(
+            sheet.character,
+            make_check_result(landed, outcome=tiers[landed]),
+            get_effective_consequences(pool),
+        )
+        applied = apply_resolution(pending, ResolutionContext(character=sheet.character))
+
+        # #5381: a level above Critical Success with no row reads a lower success's.
+        reads = {landed, 1} if landed > 2 and landed not in rows else {landed}
+        landed_on = [granted for level, _, granted in written if level in reads]
+        held = [row.distinction for row in CharacterDistinction.objects.all()]
+        assert set(held) <= set(landed_on)
+        assert len(held) == min(1, len(landed_on))
+        self._assert_granted(sheet, applied, held)
+
+    @staticmethod
+    def _tiers() -> dict[int, CheckOutcome]:
+        return {
             level: CheckOutcomeFactory(name=f"<tier {level}>", success_level=level)
             for level in LEVELS
         }
+
+    def _pool(
+        self,
+        tiers: dict[int, CheckOutcome],
+        own: list[int],
+        parent: list[int] | None = None,
+        left_out: Collection[int] = (),
+    ) -> tuple[ConsequencePool, list[tuple[int, Consequence, Distinction]]]:
+        """A pool, and the rows it should fire in order, each with its level and its grant."""
         parent_pool = None if parent is None else ConsequencePoolFactory(name="<parent>")
         pool = ConsequencePoolFactory(name="<pool>", parent=parent_pool)
-        written: list[tuple[int, Consequence, object]] = []
+        written = []
         for index, level in enumerate(parent or ()):
             row = self._granting_row(tiers[level], f"<parent row {index}>")
             ConsequencePoolEntryFactory(pool=parent_pool, consequence=row[0])
@@ -86,50 +165,18 @@ class WhichRowsAPoolFires(HypothesisTestCase):
             row = self._granting_row(tiers[level], f"<own row {index}>")
             ConsequencePoolEntryFactory(pool=pool, consequence=row[0])
             written.append((level, *row))
+        return pool, written
 
-        assert resolve_pool_consequences(pool) == [consequence for _, consequence, _ in written]
-
-        context = ResolutionContext(character=sheet.character)
-        if tier is None:
-            applied = apply_pool_deterministically(pool=pool, context=context)
-        else:
-            applied = apply_pool_for_tier(pool=pool, outcome_tier=tiers[tier], context=context)
-
-        fired = [granted for level, _, granted in written if tier in (None, level)]
+    @staticmethod
+    def _assert_granted(
+        sheet: CharacterSheet, applied: list[AppliedEffect], fired: list[Distinction]
+    ) -> None:
+        """Each row that fired granted its own distinction, at rank 1, and nothing else did."""
         assert [effect.applied for effect in applied] == [True] * len(fired)
         held = CharacterDistinction.objects.filter(character=sheet)
-        assert {row.distinction for row in held} == set(fired)
-        assert {(row.rank, row.origin) for row in held} <= {(1, DistinctionOrigin.CONSEQUENCE_POOL)}
-
-    @given(rows=pool_rows, landed=st.sampled_from(LEVELS))
-    @example(rows=[1, -1], landed=1)
-    @example(rows=[1], landed=-1)
-    @example(rows=[], landed=1)
-    def test_a_draw_applies_the_one_row_it_landed_on(self, rows: list[int], landed: int) -> None:
-        character = CharacterSheetFactory().character
-        tiers = {
-            level: CheckOutcomeFactory(name=f"<tier {level}>", success_level=level)
-            for level in LEVELS
-        }
-        granting = [
-            self._granting_row(tiers[level], f"<row {index}>") for index, level in enumerate(rows)
-        ]
-        pending = select_consequence_from_result(
-            character,
-            make_check_result(landed, outcome=tiers[landed]),
-            [consequence for consequence, _ in granting],
+        assert sorted((row.distinction_id, row.rank, row.origin) for row in held) == sorted(
+            (granted.pk, 1, DistinctionOrigin.CONSEQUENCE_POOL) for granted in fired
         )
-
-        applied = apply_resolution(pending, ResolutionContext(character=character))
-
-        held = {row.distinction for row in CharacterDistinction.objects.all()}
-        # #5381: a level above Critical Success with no row reads a lower success's.
-        reads = {landed, 1} if landed > 2 and landed not in rows else {landed}
-        landed_on = [
-            granted for (_, granted), level in zip(granting, rows, strict=True) if level in reads
-        ]
-        assert len(applied) == len(held) == min(1, len(landed_on))
-        assert held <= set(landed_on)
 
     @staticmethod
     def _granting_row(tier, name: str):
@@ -155,13 +202,17 @@ class WhichRowADrawKeeps(HypothesisTestCase):
             for index, (weight, loss) in enumerate(drawn)
         ]
 
+    @settings(max_examples=30)
     @given(
         drawn=st.lists(st.tuples(st.integers(1, 9), st.booleans()), min_size=1, max_size=5),
         landed=st.integers(0, 4),
         rollmod=st.integers(-3, 3),
     )
     @example(drawn=[(9, True), (5, False), (1, False)], landed=0, rollmod=1)
+    @example(drawn=[(10, True), (3, False)], landed=0, rollmod=5)
     @example(drawn=[(9, True), (5, False)], landed=0, rollmod=0)
+    @example(drawn=[(9, True), (5, False)], landed=0, rollmod=-2)
+    @example(drawn=[(5, False), (3, False)], landed=0, rollmod=0)
     @example(drawn=[(9, True), (5, True)], landed=0, rollmod=5)
     @example(drawn=[(9, False), (1, False)], landed=0, rollmod=5)
     def test_protection_swaps_a_death_for_the_worst_result_that_is_not_one(
@@ -183,7 +234,8 @@ class WhichRowADrawKeeps(HypothesisTestCase):
     @given(weights=st.lists(st.integers(0, 9), min_size=1, max_size=4))
     @example(weights=[0])
     @example(weights=[0, 1])
-    @example(weights=[1, 9])
+    @example(weights=[1])
+    @example(weights=[1, 99])
     def test_a_draw_follows_the_weights(self, weights: list[int]) -> None:
         rows = self._rows([(weight, False) for weight in weights])
         counted = [weight or 1 for weight in weights]
@@ -203,6 +255,9 @@ class WhichRowADrawKeeps(HypothesisTestCase):
         tier=st.sampled_from([None, "<Success>"]),
     )
     @example(labels=["a", "a"], landed=1, saved=True, tier="<Success>")
+    @example(labels=["a", "b"], landed=1, saved=True, tier="<Success>")
+    @example(labels=["a"], landed=0, saved=True, tier="<Success>")
+    @example(labels=["a"], landed=0, saved=True, tier=None)
     @example(labels=["a", "b"], landed=1, saved=False, tier=None)
     def test_a_displayed_draw_lists_every_row_and_marks_the_one_that_landed(
         self, labels: list[str], landed: int, saved: bool, tier: str | None

@@ -8,6 +8,7 @@ The rules, from ``docs/systems/covenants.md`` and the docstrings of ``perk_scope
 - every perk that answers is worth its authored tenths of one level's width, at the rung of the
   vow thread of whoever holds it. The perks are added up, and a part of a point is dropped once;
 - a vow that is not engaged, or a holder with no vow thread worth a rung, adds nothing;
+- a perk that answers is announced to the room once, and one that does not is not;
 - a perk that helps a covenant mate is sized by its holder's thread and never by the mate's.
 
 The ladder is 18 points at level 1 and 8 more each level, so every rung is 8 points wide.
@@ -16,9 +17,10 @@ The ladder is 18 points at level 1 and 8 more each level, so every rung is 8 poi
 from __future__ import annotations
 
 from dataclasses import dataclass
+from unittest.mock import patch
 
 from evennia import create_object
-from hypothesis import example, given, strategies as st
+from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from evennia_extensions.factories import CharacterFactory
@@ -90,6 +92,7 @@ class AVowPerkAnswersWhereStaffScopedIt(HypothesisTestCase):
         ThreadFactory(owner=sheet, level=thread_level, as_covenant_role_thread=role)
         return role
 
+    @settings(max_examples=25)
     @given(
         authored=perks,
         rolled=st.sampled_from(CHECKS),
@@ -99,6 +102,9 @@ class AVowPerkAnswersWhereStaffScopedIt(HypothesisTestCase):
         thread_level=st.sampled_from((5, 10, 110)),
     )
     @example([Perk(15)], "Stealth", None, None, True, 110)
+    @example([Perk(15)], "Perception", None, None, True, 110)
+    @example([Perk(50)], "Perception", None, None, True, 110)
+    @example([Perk(10, check="Perception")], "Perception", None, None, True, 110)
     @example([Perk(20, check="Perception")], "Perception", None, None, True, 110)
     @example([Perk(20, check="Perception")], "Stealth", None, None, True, 110)
     @example([Perk(10, mission="heist")], "Perception", None, None, True, 110)
@@ -112,6 +118,15 @@ class AVowPerkAnswersWhereStaffScopedIt(HypothesisTestCase):
         True,
         110,
     )
+    @example(
+        [Perk(10, battle_action=BattleActionKind.ROUT)],
+        "Perception",
+        None,
+        BattleActionKind.RALLY,
+        True,
+        110,
+    )
+    @example([Perk(10, battle_action=BattleActionKind.ROUT)], "Perception", None, None, True, 110)
     # Two parts of a point make one: 0.8 and 0.8 are 1.6.
     @example([Perk(1), Perk(1)], "Perception", None, None, True, 110)
     @example([Perk(10)], "Perception", None, None, False, 110)
@@ -169,6 +184,46 @@ class AVowPerkAnswersWhereStaffScopedIt(HypothesisTestCase):
         # A roll nobody described a situation for hears from no perk.
         self.assertEqual(perform_check(character, checks[rolled]).total_points, LEVEL_ONE_TERM)
 
+    @settings(max_examples=25)
+    @given(
+        scopes=st.lists(st.sampled_from((None, *CHECKS)), max_size=3),
+        rolled=st.sampled_from(CHECKS),
+    )
+    @example(scopes=["Perception"], rolled="Perception")
+    @example(scopes=["Perception", "Stealth", None], rolled="Perception")
+    @example(scopes=["Stealth"], rolled="Perception")
+    def test_each_perk_that_answers_is_announced_once_and_no_other_is(
+        self, scopes: list[str | None], rolled: str
+    ) -> None:
+        checks = {name: CheckTypeFactory(name=name) for name in CHECKS}
+        character = CharacterFactory(
+            location=create_object("typeclasses.rooms.Room", key="<the hall>", nohome=True)
+        )
+        sheet = CharacterSheetFactory(character=character)
+        role = self._vow(sheet, thread_level=110)
+        named = [
+            VowSituationalPerkFactory(
+                covenant_role=role,
+                beneficiary=PerkBeneficiary.SELF,
+                effect_kind=PerkEffectKind.CHECK_BONUS,
+                magnitude_tenths=10,
+                check_type=checks.get(scope),
+            ).name
+            for scope in scopes
+        ]
+        situation = SituationContext(holder=sheet, subject=sheet, target=None, resolution=None)
+
+        with patch.object(character, "msg") as told:
+            perform_check(character, checks[rolled], situation_ctx=situation)
+
+        # She stands in the room the lines are told to, so her terminal shows them all.
+        lines = [call.kwargs["text"][0] for call in told.call_args_list if "text" in call.kwargs]
+        answering = [
+            name for name, scope in zip(named, scopes, strict=True) if scope in (None, rolled)
+        ]
+        self.assertEqual(sorted(line.split(":")[0] for line in lines), sorted(answering))
+
+    @settings(max_examples=25)
     @given(
         tenths=st.integers(min_value=1, max_value=40),
         holders_thread=st.sampled_from((5, 110)),

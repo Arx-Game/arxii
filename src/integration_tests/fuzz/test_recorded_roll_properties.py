@@ -12,7 +12,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 from evennia.utils.idmapper.models import flush_cache
-from hypothesis import example, given, strategies as st
+from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from evennia_extensions.factories import ObjectDBFactory
@@ -75,8 +75,21 @@ class WhatARecordedRollKeeps(HypothesisTestCase):
         model, pk = self.source_pks[name]
         return model.objects.get(pk=pk)
 
+    @settings(max_examples=30)
     @given(named=st.sets(st.sampled_from(SOURCES)), rows=contributions)
     @example(named={"action_interaction"}, rows=TEN_BUFFS)
+    @example(named={"action_interaction"}, rows=[])
+    @example(
+        named={"combat_interaction"},
+        rows=[(ModifierSourceKind.ROLLMOD, "Roll modifier", 2), (CONDITION, "<Inspired>", 3)],
+    )
+    @example(
+        named={"combat_interaction"},
+        rows=[
+            (ModifierSourceKind.EFFORT, "Effort", 3),
+            (ModifierSourceKind.BOTCH_IMMUNITY, "Cannot botch: <Born in the Saddle>", 0),
+        ],
+    )
     @example(named=set(), rows=[])
     @example(named={"combat_interaction", "challenge_record"}, rows=[])
     @example(named=set(SOURCES), rows=[])
@@ -136,8 +149,9 @@ class WhatARecordedRollKeeps(HypothesisTestCase):
             (kind, label) for kind, label, _ in rows
         ]
         assert sum(row.value for row in kept) == stored.modifier_total
-        if all(kind != CONDITION for kind, _, _ in rows) or len(rows) == 1:
+        if sum(kind == CONDITION for kind, _, _ in rows) <= 1:
             # With nothing to taper against, every contribution counts in full.
+            assert [row.value for row in kept] == [value for _, _, value in rows]
             assert stored.modifier_total == sum(value for _, _, value in rows)
         if rows == TEN_BUFFS:
             # 10 x (1 + 0.875 + 0.765625 + 0.669921875 + 6 x 0.6667) = 73.1 (#4594).

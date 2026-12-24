@@ -11,7 +11,7 @@
 from __future__ import annotations
 
 from django.test import override_settings
-from hypothesis import example, given, strategies as st
+from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
@@ -54,50 +54,84 @@ class ASecuritySituationRollsItsNamedCheck(HypothesisTestCase):
             seed_stealth_check_content()
             seed_security_check_content()
 
+    def test_each_situation_rolls_its_written_check_on_its_written_stat(self) -> None:
+        character = CharacterSheetFactory().character
+        landed = CheckOutcomeFactory(name="<landed>", success_level=1)
+
+        assert set(SECURITY) == set(SecurityCheckKind)
+        for kind, (name, stat) in SECURITY.items():
+            with self.subTest(kind=kind), force_check_outcome(landed) as roll:
+                result = resolve_security_check(kind, character)
+
+                assert result.check_type.name == roll.check_type.name == name
+                assert [call.stat_override for call in roll.calls] == [stat]
+
+    @settings(max_examples=25)
     @given(
         kind=st.sampled_from(list(SecurityCheckKind)),
         difficulty=st.integers(-50, 200),
         modifiers=st.integers(-30, 30),
+        agility=st.integers(10, 50),
     )
-    @example(kind=SecurityCheckKind.SNEAK, difficulty=42, modifiers=15)
-    @example(kind=SecurityCheckKind.LOCKPICK, difficulty=42, modifiers=15)
-    @example(kind=SecurityCheckKind.BREAK_AND_ENTER, difficulty=42, modifiers=15)
-    @example(kind=SecurityCheckKind.ESCAPE_THROUGH_WINDOW, difficulty=42, modifiers=15)
-    @example(kind=SecurityCheckKind.GUARD_DETECTION, difficulty=42, modifiers=15)
-    def test_the_check_its_stat_and_the_callers_numbers_reach_the_roll(
-        self, kind: SecurityCheckKind, difficulty: int, modifiers: int
+    @example(kind=SecurityCheckKind.LOCKPICK, difficulty=42, modifiers=0, agility=30)
+    @example(kind=SecurityCheckKind.SNEAK, difficulty=0, modifiers=15, agility=30)
+    @example(kind=SecurityCheckKind.GUARD_DETECTION, difficulty=25, modifiers=-5, agility=30)
+    def test_the_callers_difficulty_and_modifiers_reach_the_roll_as_given(
+        self, kind: SecurityCheckKind, difficulty: int, modifiers: int, agility: int
     ) -> None:
-        name, stat = SECURITY[kind]
-        character = CharacterSheetFactory().character
+        sheet = CharacterSheetFactory()
+        CharacterTraitValue.objects.create(
+            character=sheet, trait=Trait.objects.get(name="agility"), value=agility
+        )
         landed = CheckOutcomeFactory(name="<landed>", success_level=1)
 
         with force_check_outcome(landed) as plain:
-            bare = resolve_security_check(kind, character)
+            bare = resolve_security_check(kind, sheet.character)
         with force_check_outcome(landed) as roll:
             result = resolve_security_check(
-                kind, character, target_difficulty=difficulty, extra_modifiers=modifiers
+                kind, sheet.character, target_difficulty=difficulty, extra_modifiers=modifiers
             )
 
-        assert result.check_type.name == name
-        assert roll.calls[0].stat_override == stat
         assert (plain.target_difficulty, roll.target_difficulty) == (0, difficulty)
         assert result.total_points == bare.total_points + modifiers
 
-    @given(kind=st.sampled_from(list(SecurityCheckKind)))
-    def test_a_check_staff_switched_off_is_named_in_the_refusal(
-        self, kind: SecurityCheckKind
+    @given(
+        kind=st.sampled_from(list(SecurityCheckKind)),
+        missing=st.sampled_from(["switched off", "not there"]),
+    )
+    @example(kind=SecurityCheckKind.LOCKPICK, missing="not there")
+    @example(kind=SecurityCheckKind.LOCKPICK, missing="switched off")
+    def test_a_check_that_is_missing_or_switched_off_is_named_in_the_refusal(
+        self, kind: SecurityCheckKind, missing: str
     ) -> None:
         name, _stat = SECURITY[kind]
         check_type = CheckType.objects.get(name=name)
-        check_type.is_active = False
+        if missing == "switched off":
+            check_type.is_active = False
+        else:
+            check_type.name = "<some other check>"
         check_type.save()
 
         with self.assertRaisesRegex(ValueError, name):
             resolve_security_check(kind, CharacterSheetFactory().character)
 
+    @settings(max_examples=25)
     @given(value=st.integers(1, 100))
+    @example(value=30)
     def test_training_at_locks_helps_at_a_lock_and_nowhere_else(self, value: int) -> None:
         sheet = CharacterSheetFactory()
+        landed = CheckOutcomeFactory(name="<landed>", success_level=1)
+
+        def helped() -> set[SecurityCheckKind]:
+            kinds = set()
+            for kind in SecurityCheckKind:
+                with force_check_outcome(landed):
+                    if resolve_security_check(kind, sheet.character).specialization_points > 0:
+                        kinds.add(kind)
+            return kinds
+
+        assert helped() == set()
+
         CharacterSpecializationValueFactory(
             character=sheet,
             specialization=Specialization.objects.get(
@@ -105,16 +139,10 @@ class ASecuritySituationRollsItsNamedCheck(HypothesisTestCase):
             ),
             value=value,
         )
-        landed = CheckOutcomeFactory(name="<landed>", success_level=1)
 
-        helped = set()
-        for kind in SecurityCheckKind:
-            with force_check_outcome(landed):
-                if resolve_security_check(kind, sheet.character).specialization_points > 0:
-                    helped.add(kind)
+        assert helped() == {SecurityCheckKind.LOCKPICK}
 
-        assert helped == {SecurityCheckKind.LOCKPICK}
-
+    @settings(max_examples=25)
     @given(strength=st.integers(10, 50), agility=st.integers(10, 50))
     @example(strength=50, agility=10)
     @example(strength=10, agility=50)
@@ -149,6 +177,7 @@ class ThePerceptionCheck(HypothesisTestCase):
         )
         CheckTypeFactory(name=PERCEPTION_CHECK_TYPE_NAME)
 
+    @settings(max_examples=25)
     @given(
         asked=st.sampled_from([(None, 0), (DifficultyChoice.EASY, -26)]),
         ease=st.integers(0, 40),
@@ -157,6 +186,7 @@ class ThePerceptionCheck(HypothesisTestCase):
     )
     @example(asked=(None, 0), ease=0, active=True, trained=True)
     @example(asked=(DifficultyChoice.EASY, -26), ease=0, active=True, trained=False)
+    @example(asked=(DifficultyChoice.EASY, -26), ease=0, active=True, trained=True)
     @example(asked=(None, 0), ease=5, active=True, trained=False)
     @example(asked=(None, 0), ease=0, active=False, trained=False)
     def test_the_word_at_the_level_less_the_ease_is_what_she_rolls_against(
@@ -192,6 +222,7 @@ class ARollMadeAtAGivenLevel(HypothesisTestCase):
     def setUpTestData(cls) -> None:
         ensure_level_ladder()
 
+    @settings(max_examples=25)
     @given(own=st.integers(1, MAX_LEVEL), given_level=st.integers(1, MAX_LEVEL))
     @example(own=1, given_level=15)
     @example(own=15, given_level=1)

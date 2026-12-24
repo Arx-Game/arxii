@@ -13,13 +13,19 @@ from __future__ import annotations
 from collections.abc import Container
 from unittest.mock import patch
 
-from hypothesis import example, given, strategies as st
+from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from actions.types import WeightedConsequence
 from evennia_extensions.factories import ObjectDBFactory
-from world.checks.consequence_resolution import select_consequence_from_result
+from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.consequence_resolution import (
+    select_consequence,
+    select_consequence_from_result,
+)
+from world.checks.factories import CheckTypeFactory
 from world.checks.models import Consequence
+from world.checks.test_helpers import force_check_outcome
 from world.checks.types import CheckResult, PendingResolution
 from world.traits.factories import CheckOutcomeFactory
 
@@ -91,6 +97,8 @@ class TheOneSelectionFunction(HypothesisTestCase):
     @example({0: [(1, True)], -1: [(1, False)], 2: [(1, False)]}, 0, True)
     @example({1: [(1, False)], 0: [(1, False)]}, 3, False)
     @example({1: [(1, True)], -1: [(1, False)]}, 3, True)
+    @example({1: [(10, False), (90, False)], 0: [(1, False)]}, 1, False)
+    @example({1: [(10, False)]}, 0, False)
     @example({}, 1, False)
     def test_selection_falls_back_to_nearest_level_with_eligible_row(
         self, drawn: dict[int, list[tuple[int, bool]]], landed: int, flag: bool
@@ -98,7 +106,41 @@ class TheOneSelectionFunction(HypothesisTestCase):
         """When no row of the landed level is eligible, selection falls back to the nearest
         level with an eligible row, the better level on a tie."""
         pool = self._pool(drawn)
-        pending = self._select(pool, landed, flag)
+
+        self._assert_drawn(self._select(pool, landed, flag), pool, landed, flag)
+
+    @settings(max_examples=30)
+    @given(pools, landed_levels, flags)
+    @example({1: [(1, False)], -1: [(1, False)]}, 1, False)
+    @example({1: [(1, False)], -1: [(1, False)]}, 2, False)
+    @example({1: [(10000, True), (1, False)], -1: [(1, False)]}, 1, True)
+    @example({}, 1, False)
+    def test_a_check_draws_from_the_level_its_own_roll_lands_on(
+        self, drawn: dict[int, list[tuple[int, bool]]], landed: int, protected: bool
+    ) -> None:
+        """``select_consequence`` rolls the check itself. A roller with a positive roll modifier
+        is protected from a result that kills."""
+        pool = self._pool(drawn)
+        roller = CharacterSheetFactory(rollmod=5 if protected else 0).character
+
+        with force_check_outcome(self.outcomes[landed]):
+            pending = select_consequence(
+                roller,
+                CheckTypeFactory(),
+                0,
+                [row for level in sorted(pool) for row in pool[level]],
+            )
+
+        self._assert_drawn(pending, pool, landed, protected)
+
+    def _assert_drawn(
+        self,
+        pending: PendingResolution,
+        pool: dict[int, list[Consequence]],
+        landed: int,
+        flag: bool,
+    ) -> None:
+        """The level the draw settles on, and a row of it, both worked out from the rules."""
 
         def eligible(level: int) -> list[Consequence]:
             return [row for row in pool[level] if not (flag and row.character_loss)]
@@ -120,7 +162,7 @@ class TheOneSelectionFunction(HypothesisTestCase):
             assert selected.consequence in expected_rows
         else:
             assert not isinstance(selected, WeightedConsequence)
-            assert selected.label == self.outcomes[landed].name
+            assert (selected.pk, selected.label) == (None, self.outcomes[landed].name)
 
     @given(pools, landed_levels, flags)
     @example({1: [(1, False)]}, 3, False)

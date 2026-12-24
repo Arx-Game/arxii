@@ -19,7 +19,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from unittest.mock import patch
 
-from hypothesis import example, given, strategies as st
+from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from evennia_extensions.factories import ObjectDBFactory
@@ -82,7 +82,10 @@ vows = st.lists(
     ),
     max_size=3,
 )
-chart_levels = st.sets(st.integers(-3, 3), min_size=1)
+#: The level a roll lands at, and the levels its chart holds.
+rolled_on_a_chart = st.sets(st.integers(-3, 3), min_size=1).flatmap(
+    lambda levels: st.tuples(st.sampled_from(sorted(levels)), st.just(levels))
+)
 
 
 def _chart(levels: set[int]) -> dict[int, CheckOutcome]:
@@ -101,73 +104,151 @@ def _chart(levels: set[int]) -> dict[int, CheckOutcome]:
     return outcomes
 
 
+@dataclass(frozen=True)
+class Landed:
+    """What one roll came to: its result, the chart's results by level, and who was named."""
+
+    outcome: CheckOutcome
+    chart: dict[int, CheckOutcome]
+    vows: list[str]
+    announced: list[str]
+
+    def is_level(self, level: int) -> bool:
+        """The chart's own row at ``level``, never another row that sits at the same level."""
+        return self.outcome == self.chart[level]
+
+
 class WhatAVowGuarantees(HypothesisTestCase):
     def tearDown(self) -> None:
         ResultChart.clear_cache()
         super().tearDown()
 
-    @given(levels=chart_levels, data=st.data(), held=vows, in_a_moment=st.booleans())
-    @example(levels={-2, -1, 1}, data=0, held=[Vow(None)], in_a_moment=True)
-    @example(levels={-2, -1, 1}, data=0, held=[Vow(None)], in_a_moment=False)
-    @example(levels={-2, -1, 1}, data=0, held=[Vow(None, secondary=True)], in_a_moment=True)
-    @example(levels={-2, -1, 1}, data=0, held=[Vow(None, situation_met=False)], in_a_moment=True)
-    @example(levels={-2, -1, 1}, data=1, held=[Vow(None)], in_a_moment=True)
-    @example(levels={-2, -1, 1, 2}, data=1, held=[Vow(1)], in_a_moment=True)
-    @example(levels={-2, -1, 1, 2}, data=3, held=[Vow(1)], in_a_moment=True)
-    @example(levels={-1, 1, 2}, data=0, held=[Vow(2, secondary=True)], in_a_moment=True)
-    @example(levels={-2, -1, 0, 1}, data=0, held=[Vow(0), Vow(1)], in_a_moment=True)
-    @example(levels={-2, -1}, data=0, held=[Vow(1)], in_a_moment=True)
-    @example(levels={-2, -1}, data=1, held=[Vow(1)], in_a_moment=True)
-    def test_the_result_meets_the_highest_floor_the_chart_can_give(
-        self, levels: set[int], data, held: list[Vow], in_a_moment: bool
-    ) -> None:
+    def _roll(
+        self, levels: set[int], rolled: int, held: list[Vow], *, in_a_moment: bool = True
+    ) -> Landed:
+        """One real roll whose face lands in the ``rolled`` level's band of the chart."""
         outcomes = _chart(levels)
-        # A Success the chart does not hold exists elsewhere; it is never handed out (#4601).
-        CheckOutcomeFactory(name="<not on the chart>", success_level=1)
         CheckRankFactory(rank=0, min_points=0)
-        ordered = sorted(levels)
-        index = data if isinstance(data, int) else data.draw(st.integers(0, len(ordered) - 1))
-        rolled = ordered[index]
-
         sheet = CharacterSheetFactory()
         sheet.character.location = ObjectDBFactory(
             db_key="<a hall>", db_typeclass_path="typeclasses.rooms.Room"
         )
         sheet.character.save()
         perks = [self._vow_perk(sheet, vow) for vow in held]
-        check_type = CheckTypeFactory()
         context = (
             SituationContext(holder=sheet, subject=sheet, target=None, resolution=None)
             if in_a_moment
             else None
         )
 
-        # A face inside the rolled level's band, through the real roll.
-        face = index * BAND + BAND // 2
+        face = sorted(levels).index(rolled) * BAND + BAND // 2
         with (
             patch("world.checks.services.random.randint", return_value=face),
             patch.object(sheet.character, "msg") as told,
         ):
-            result = perform_check(sheet.character, check_type, situation_ctx=context)
+            result = perform_check(sheet.character, CheckTypeFactory(), situation_ctx=context)
+
+        lines = [call.kwargs["text"][0] for call in told.call_args_list if "text" in call.kwargs]
+        return Landed(
+            outcome=result.outcome,
+            chart=outcomes,
+            vows=[perk.name for perk in perks],
+            announced=sorted(line.split(":")[0] for line in lines),
+        )
+
+    @settings(max_examples=30)
+    @given(rolled=rolled_on_a_chart, held=vows, in_a_moment=st.booleans())
+    @example(rolled=(-2, {-2, -1, 0, 1}), held=[Vow(0), Vow(1)], in_a_moment=True)
+    @example(rolled=(-2, {-2, -1}), held=[Vow(1)], in_a_moment=True)
+    @example(rolled=(-1, {-2, -1}), held=[Vow(1)], in_a_moment=True)
+    def test_the_result_meets_the_highest_floor_the_chart_can_give(
+        self, rolled: tuple[int, set[int]], held: list[Vow], in_a_moment: bool
+    ) -> None:
+        level, levels = rolled
+        # A Success the chart does not hold exists elsewhere; it is never handed out (#4601).
+        CheckOutcomeFactory(name="<not on the chart>", success_level=1)
+
+        landed = self._roll(levels, level, held, in_a_moment=in_a_moment)
 
         floors = {
-            perk.name: self._written_floor(vow, rolled)
-            for vow, perk in zip(held, perks, strict=True)
+            name: self._written_floor(vow, level)
+            for vow, name in zip(held, landed.vows, strict=True)
         }
         binding = {
             name: floor
             for name, floor in floors.items()
-            if in_a_moment and floor is not None and floor > rolled
+            if in_a_moment and floor is not None and floor > level
         }
-        expected = rolled
+        expected = level
         if binding:
-            at_floor = [level for level in ordered if level >= max(binding.values())]
-            expected = max(rolled, at_floor[0] if at_floor else ordered[-1])
-        assert result.outcome == outcomes[expected]
+            at_floor = [held_at for held_at in sorted(levels) if held_at >= max(binding.values())]
+            expected = max(level, at_floor[0] if at_floor else max(levels))
+        assert landed.is_level(expected)
+        assert landed.announced == (sorted(binding) if expected != level else [])
 
-        lines = [call.kwargs["text"][0] for call in told.call_args_list if "text" in call.kwargs]
-        announced = sorted(line.split(":")[0] for line in lines)
-        assert announced == (sorted(binding) if expected != rolled else [])
+    @settings(max_examples=25)
+    @given(rolled=rolled_on_a_chart, secondary=st.booleans())
+    @example(rolled=(-2, {-2, -1, 1}), secondary=False)
+    @example(rolled=(-2, {-2, -1, 1}), secondary=True)
+    @example(rolled=(-1, {-2, -1, 1}), secondary=False)
+    def test_botch_immunity_raises_a_botch_and_leaves_every_other_result(
+        self, rolled: tuple[int, set[int]], secondary: bool
+    ) -> None:
+        level, levels = rolled
+
+        # She has no thread at all: the guarantee is absolute.
+        landed = self._roll(levels, level, [Vow(None, secondary=secondary)])
+
+        not_a_botch = [held for held in sorted(levels) if held > BOTCH]
+        if level > BOTCH:
+            assert landed.is_level(level)
+            assert landed.announced == []
+        else:
+            # The least bad result that is not a botch, or the best a chart of botches holds.
+            assert landed.is_level(not_a_botch[0] if not_a_botch else max(levels))
+
+    @settings(max_examples=25)
+    @given(rolled=rolled_on_a_chart, floor=st.integers(-1, 2), secondary=st.booleans())
+    @example(rolled=(-1, {-2, -1, 1, 2}), floor=1, secondary=False)
+    @example(rolled=(2, {-2, -1, 1, 2}), floor=1, secondary=False)
+    @example(rolled=(1, {-2, -1, 1, 2}), floor=1, secondary=False)
+    @example(rolled=(-1, {-2, -1, 1, 2}), floor=2, secondary=True)
+    def test_a_floor_lifts_what_falls_below_it_one_tier_weaker_from_a_secondary_vow(
+        self, rolled: tuple[int, set[int]], floor: int, secondary: bool
+    ) -> None:
+        level, levels = rolled
+
+        landed = self._roll(levels, level, [Vow(floor, secondary=secondary)])
+
+        guaranteed = floor - 1 if secondary else floor
+        reached = [held for held in sorted(levels) if held >= guaranteed]
+        if level >= guaranteed:
+            assert landed.is_level(level)
+        else:
+            assert landed.is_level(reached[0] if reached else max(levels))
+
+    @given(in_a_moment=st.booleans(), situation_met=st.booleans())
+    @example(in_a_moment=True, situation_met=True)
+    @example(in_a_moment=False, situation_met=True)
+    @example(in_a_moment=True, situation_met=False)
+    def test_a_vow_answers_only_in_its_moment(self, in_a_moment: bool, situation_met: bool) -> None:
+        vow = Vow(None, situation_met=situation_met)
+
+        landed = self._roll({-2, -1, 1}, BOTCH, [vow], in_a_moment=in_a_moment)
+
+        answers = in_a_moment and situation_met
+        assert landed.is_level(LEAST_BAD if answers else BOTCH)
+        assert landed.announced == (landed.vows if answers else [])
+
+    @given(level=st.sampled_from([-2, -1, 1]))
+    @example(level=-2)
+    @example(level=-1)
+    @example(level=1)
+    def test_a_vow_is_named_once_and_only_when_it_changed_the_result(self, level: int) -> None:
+        landed = self._roll({-2, -1, 1}, level, [Vow(None)])
+
+        assert len(landed.vows) == 1
+        assert landed.announced == (landed.vows if level == BOTCH else [])
 
     @staticmethod
     def _written_floor(vow: Vow, rolled: int) -> int | None:
@@ -211,6 +292,7 @@ class WhatANicheGuarantees(HypothesisTestCase):
         ResultChart.clear_cache()
         super().tearDown()
 
+    @settings(max_examples=30)
     @given(
         scope=st.sampled_from(["check", "category", "another category", "switched off"]),
         gift=st.integers(0, 3),
@@ -223,6 +305,7 @@ class WhatANicheGuarantees(HypothesisTestCase):
     @example(scope="switched off", gift=1, hindrance=0, rolled=-2)
     @example(scope="category", gift=1, hindrance=-1, rolled=-2)
     @example(scope="category", gift=2, hindrance=-1, rolled=-2)
+    @example(scope="category", gift=1, hindrance=0, rolled=-1)
     @example(scope="category", gift=1, hindrance=0, rolled=1)
     def test_a_botch_in_her_niche_is_a_failure_and_the_line_says_why(
         self, scope: str, gift: int, hindrance: int, rolled: int
@@ -271,3 +354,4 @@ class WhatANicheGuarantees(HypothesisTestCase):
         assert notes == ([("Cannot botch: <Born in the Saddle>", 0)] if immune else [])
         # The line is a note: it changes no number the roll adds up.
         assert breakdown.total == before.total
+        assert breakdown.extra_modifiers_total == before.extra_modifiers_total

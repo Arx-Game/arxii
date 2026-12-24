@@ -139,6 +139,38 @@ class ConsequenceOutcomeAPIReadTest(ConsequenceOutcomeAPISetupMixin, TestCase):
         response = anon_client.get("/api/checks/consequence-outcomes/")
         self.assertIn(response.status_code, [401, 403])
 
+    def test_retrieve_single_outcome(self) -> None:
+        """GET /api/checks/consequence-outcomes/<pk>/ returns the detail row."""
+        response = self.client.get(f"/api/checks/consequence-outcomes/{self.outcome.pk}/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("check_name", response.json())
+
+    def test_filter_by_character(self) -> None:
+        """Filtering by character_id returns only matching rows."""
+        # Create a second outcome for a different sheet owned by the same user
+        # so the filter test is about the character filter, not ownership.
+        other_account = _make_user()
+        other_sheet = _character_with_account(other_account)
+        other_interaction = InteractionFactory()
+        ConsequenceOutcome.objects.create(
+            character=other_sheet,
+            check_type=self.check_type,
+            pool=self.pool,
+            combat_interaction=other_interaction,
+            combat_interaction_timestamp=other_interaction.timestamp,
+        )
+
+        # Staff client sees all rows, so use staff to test the filter itself.
+        staff_user = _make_user(is_staff=True)
+        staff_client = APIClient()
+        staff_client.force_authenticate(user=staff_user)
+
+        response = staff_client.get(f"/api/checks/consequence-outcomes/?character={self.sheet.pk}")
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["count"], 1)
+        self.assertEqual(data["results"][0]["character"], self.sheet.pk)
+
 
 class ConsequenceOutcomeAPIPermissionTest(ConsequenceOutcomeAPISetupMixin, TestCase):
     """Ownership scoping: non-owner gets empty list; owner and staff see their rows."""
@@ -297,3 +329,9 @@ class ConsequenceOutcomeEncounterFilterTest(ConsequenceOutcomeAPISetupMixin, Tes
         result_ids = [r["id"] for r in data["results"]]
         self.assertIn(self.outcome.pk, result_ids)
         self.assertNotIn(self.outcome_b.pk, result_ids)
+
+    def test_encounter_filter_nonexistent_returns_empty(self) -> None:
+        """?encounter=<nonexistent_id> returns an empty result set."""
+        response = self.client.get("/api/checks/consequence-outcomes/?encounter=999999")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["count"], 0)
