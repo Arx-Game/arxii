@@ -657,7 +657,7 @@ function ConditionTab({ characterId, targetCharacterId }: TabProps) {
             />
           </div>
           <div className="space-y-1">
-            <Label htmlFor="gm-condition-note">Note</Label>
+            <Label htmlFor="gm-condition-note">Note (no mechanical effect)</Label>
             <Input
               id="gm-condition-note"
 

@@ -185,7 +185,7 @@ test.describe('selected character chip (#3859) — fixture-backed presence journ
     );
     await expect(header.getByText(/Not in the world/)).toBeVisible();
     await expect(header.getByRole('button', { name: /disconnect character/i })).toHaveCount(0);
-    await expect(page.getByText('Not in the world', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Tehom Not in the world$/ })).toBeVisible();
     await expect(header.getByText('Tehom', { exact: true })).toBeVisible();
     await page.screenshot({ path: path.join(SHOTS, 'hall-after-leave-1280.png'), fullPage: false });
   });
@@ -292,7 +292,7 @@ test.describe('selected character chip (#3859) — fixture-backed presence journ
     );
     await expect(header.getByText(/Not in the world/)).toBeVisible();
     await expect(header.getByRole('button', { name: /disconnect character/i })).toHaveCount(0);
-    await expect(page.getByText('Not in the world', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Tehom Not in the world$/ })).toBeVisible();
     await page.screenshot({
       path: path.join(SHOTS_4321, 'fresh-tab-after-disconnect-1280.png'),
       fullPage: false,
