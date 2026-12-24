@@ -669,7 +669,7 @@ describe('ReviewStage', () => {
   describe('approved testament', () => {
     it('keeps a door into the world and navigates to /game on click', async () => {
       vi.mocked(useDraftApplication).mockReturnValue({
-        data: { status: 'approved', reviewer_name: null, expires_at: null },
+        data: { status: 'approved', reviewer_name: null, expires_at: null, comments: [] },
       } as unknown as ReturnType<typeof useDraftApplication>);
       renderReview(mockCompleteDraft);
       const enterWorld = await screen.findByRole('button', { name: /enter the world/i });
@@ -681,7 +681,7 @@ describe('ReviewStage', () => {
   describe('application status (#5206)', () => {
     const withStatus = (status: string, expires_at: string | null = null) =>
       vi.mocked(useDraftApplication).mockReturnValue({
-        data: { status, reviewer_name: 'Staffer', expires_at },
+        data: { status, reviewer_name: 'Staffer', expires_at, comments: [] },
       } as unknown as ReturnType<typeof useDraftApplication>);
 
     it('titles the submitted plate with the first name and links the sheet before the application', async () => {
@@ -704,6 +704,30 @@ describe('ReviewStage', () => {
         await screen.findByRole('heading', { name: 'Testchar in review.' })
       ).toBeInTheDocument();
       expect(screen.getByRole('link', { name: 'Review Sheet' })).toBeInTheDocument();
+    });
+
+    it('shows what staff wrote when the character is sent back (#5746)', async () => {
+      vi.mocked(useDraftApplication).mockReturnValue({
+        data: {
+          status: 'revisions_requested',
+          expires_at: null,
+          submission_notes: '',
+          comments: [
+            {
+              id: 1,
+              author: 2,
+              author_name: 'Staffer',
+              text: 'Please rework the background.',
+              comment_type: 'message',
+              created_at: '2026-01-02T00:00:00Z',
+            },
+          ],
+        },
+      } as unknown as ReturnType<typeof useDraftApplication>);
+      renderReview(mockCompleteDraft);
+      expect(await screen.findByText('Please rework the background.')).toBeInTheDocument();
+      expect(screen.getByText('Staffer')).toBeInTheDocument();
+      expect(screen.queryByPlaceholderText('Add a comment...')).not.toBeInTheDocument();
     });
 
     it('puts Review Sheet beside Resubmit when revisions are requested', async () => {

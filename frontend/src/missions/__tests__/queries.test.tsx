@@ -9,11 +9,15 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { Provider } from 'react-redux';
 import { vi } from 'vitest';
+
+import { store } from '@/store/store';
 
 import {
   missionKeys,
   useCreateMissionNode,
+  useJournal,
   useDeleteMissionNode,
   useGraphCheck,
   useOutcomeTiers,
@@ -25,6 +29,7 @@ import {
 
 vi.mock('../api', () => ({
   listMissionTemplates: vi.fn(),
+  listJournal: vi.fn(),
   getMissionTemplate: vi.fn(),
   listMissionNodes: vi.fn(),
   listMissionOptions: vi.fn(),
@@ -62,6 +67,35 @@ function wrapper() {
     <QueryClientProvider client={qc}>{children}</QueryClientProvider>
   );
 }
+
+describe('useJournal', () => {
+  // Regression for #5746. The journal opened on a copy cached before the mission moved on.
+  it('reads the journal again each time it is opened', async () => {
+    vi.mocked(api.listJournal).mockResolvedValue({
+      count: 0,
+      next: null,
+      previous: null,
+      results: [],
+    });
+    const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 300_000 } } });
+    const open = () =>
+      renderHook(() => useJournal(), {
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <Provider store={store}>
+            <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+          </Provider>
+        ),
+      });
+    const first = open();
+    await waitFor(() => expect(first.result.current.isSuccess).toBe(true));
+    first.unmount();
+
+    open();
+
+    await waitFor(() => expect(api.listJournal).toHaveBeenCalledTimes(2));
+    qc.clear();
+  });
+});
 
 describe('missionKeys', () => {
   it('namespaces under "missions"', () => {

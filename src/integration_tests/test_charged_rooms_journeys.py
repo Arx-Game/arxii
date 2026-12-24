@@ -2625,21 +2625,25 @@ class ReadingARoomsCharge(ResonanceCacheIsolationMixin, JourneyCase):
         )
 
         self.assertIn(
-            "You sense Resonance here: Dread (<Charge Step 4>), Ruin (<Charge Step 1>)",
+            "You sense Resonance here: Dread ([PLACEHOLDER] charge step 4), "
+            "Ruin ([PLACEHOLDER] charge step 1)",
             self.telnet(self.maren, "look"),
         )
 
     def test_a_character_who_holds_the_resonance_reads_a_band_word_and_no_number(self) -> None:
         block = self.charge_block(self.maren)
 
-        self.assertEqual(block["line"], "You sense Resonance here: Dread (<Charge Step 4>)")
+        self.assertEqual(
+            block["line"], "You sense Resonance here: Dread ([PLACEHOLDER] charge step 4)"
+        )
         (row,) = block["sensed"]
-        self.assertEqual(row["step_name"], "<Charge Step 4>")
+        self.assertEqual(row["step_name"], "[PLACEHOLDER] charge step 4")
         # The charge itself (100) is never shown. The resonance's id is a row id, which can
         # be 100 by chance on a fresh database, so it is left out of the check.
         self.assertNotIn("100", str({**block, "sensed": [{**row, "resonance_id": None}]}))
         self.assertIn(
-            "You sense Resonance here: Dread (<Charge Step 4>)", self.telnet(self.maren, "look")
+            "You sense Resonance here: Dread ([PLACEHOLDER] charge step 4)",
+            self.telnet(self.maren, "look"),
         )
 
     def test_a_character_who_holds_nothing_reads_no_line_and_no_heading(self) -> None:
@@ -2653,7 +2657,7 @@ class ReadingARoomsCharge(ResonanceCacheIsolationMixin, JourneyCase):
 
         self.assertEqual(
             self.charge_block(self.tobias)["line"],
-            "You sense Resonance here: Dread (<Charge Step 4>)",
+            "You sense Resonance here: Dread ([PLACEHOLDER] charge step 4)",
         )
         self.assertTrue(self.charge_block(self.tobias)["sensed"][0]["from_sighting"])
         # What Tobias's check showed him is his alone: Wick, in the same room, reads nothing.
