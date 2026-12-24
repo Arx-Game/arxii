@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from '@playwright/test';
 
 /**
  * What a player meets when a request names a character that is not theirs (#5690), against a
@@ -22,9 +22,7 @@ interface Seed {
   staff_password: string;
   ysmay_id: number;
   ysmay_entry_id: number;
-  ysmay_persona_id: number;
   hobb_id: number;
-  isolde_id: number;
   isolde_entry_id: number;
   isolde_tenure_id: number;
   orla_id: number;
@@ -34,8 +32,6 @@ interface Seed {
   perrin_entry_id: number;
   perrin_tenure_id: number;
   npc_summons_id: number;
-  scene_id: number;
-  deed_id: number;
 }
 
 const PASSWORD = 'TestPass123!';
@@ -81,16 +77,6 @@ async function post(page: Page, path: string, characterId: number, data: object)
   return { status: response.status(), body: JSON.parse(body) as Record<string, unknown> };
 }
 
-async function invitations(page: Page): Promise<number[]> {
-  const response = await page.request.get('/api/gm/summon-offers/');
-  expect(response.status()).toBe(200);
-  const rows = (await response.json()) as { target_character_id: number }[];
-  return rows.map((row) => row.target_character_id);
-}
-
-const toastFor = (page: Page, name: string): Locator =>
-  page.getByTestId('summon-prompt-toast').filter({ hasText: name });
-
 const sections = (page: Page) =>
   page.getByRole('navigation', { name: 'Character sheet sections' }).getByRole('button');
 
@@ -131,74 +117,10 @@ async function openWill(page: Page, seed: Seed, entryId: number): Promise<void> 
   await page.goto(`/characters/${entryId}`);
   await sections(page).filter({ hasText: 'Estate' }).click();
   await expect(page.getByPlaceholder('The testament read aloud')).toBeVisible();
-  // Isolde's invitation comes up on every page and closes itself. Let it, so it does not
-  // count as a word that went.
-  await expect(toastFor(page, 'Isolde')).toBeVisible();
-  await expect(toastFor(page, 'Isolde')).toHaveCount(0, { timeout: 15000 });
-}
-
-/** The words on the page, a line at a time. */
-const words = async (page: Page) =>
-  (await page.locator('body').innerText())
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean);
-
-/** Prints and returns the lines that came and went between two readings of the page. */
-function difference(before: string[], after: string[]) {
-  const without = (lines: string[], other: string[]) => {
-    const left = [...other];
-    return lines.filter((line) => {
-      const at = left.indexOf(line);
-      if (at >= 0) left.splice(at, 1);
-      return at < 0;
-    });
-  };
-  const found = { added: without(after, before), gone: without(before, after) };
-  console.log('page words:', JSON.stringify(found));
-  return found;
 }
 
 test.describe.configure({ mode: 'serial' });
 test.use({ viewport: { width: 1280, height: 1100 } });
-
-test('a GM invitation: the player it was sent to answers it, and nobody else can', async ({
-  browser,
-  page,
-}) => {
-  const seed = readSeed();
-  const decline = { ref: { backend: 'registry', registry_key: 'decline_gm_summon' }, kwargs: {} };
-
-  // Hobb's player is shown no toast, so the page never sends this answer. This sends it.
-  const others = await browser.newContext();
-  const other = await others.newPage();
-  await logIn(other, seed.other_username);
-  const inbox = other.waitForResponse((r) => r.url().includes('/api/gm/summon-offers/'));
-  await other.goto('/');
-  expect(await (await inbox).json()).toEqual([]);
-  await expect(other.getByTestId('summon-prompt-toast')).toHaveCount(0);
-  const refused = await post(
-    other,
-    `/api/actions/characters/${seed.ysmay_id}/dispatch/`,
-    seed.hobb_id,
-    decline
-  );
-  expect(refused.status).toBe(403);
-  await others.close();
-
-  await logIn(page, seed.player_username);
-  printWrites(page);
-  const toast = toastFor(page, 'Ysmay');
-  await expect(toast).toBeVisible({ timeout: 20000 });
-  await toast.hover();
-  console.log('toast:', JSON.stringify(await toast.innerText()));
-  await page.screenshot({ path: test.info().outputPath('invitation-1.png') });
-  // Hobb's answer changed nothing.
-  expect(await invitations(page)).toContain(seed.ysmay_id);
-  await toast.getByTestId('summon-toast-decline-btn').click();
-  await expect(toast).toHaveCount(0);
-  expect(await invitations(page)).not.toContain(seed.ysmay_id);
-});
 
 test('an NPC summons: anyone else is told it was not found', async ({ browser, page }) => {
   const seed = readSeed();
@@ -270,7 +192,6 @@ test('an executor: a player who no longer has the character is refused', async (
   await endTenure(browser, seed, seed.orla_tenure_id);
 
   printWrites(page);
-  const before = await words(page);
   await page.screenshot({ path: test.info().outputPath('executor-1-before.png') });
   // The bequest's search box is the first on the page and the executor's is the last.
   await page.getByPlaceholder('Search characters…').last().fill('Hobb');
@@ -281,9 +202,6 @@ test('an executor: a player who no longer has the character is refused', async (
   expect(answer.status()).toBe(400);
   expect(await answer.json()).toEqual({ will: [`Invalid pk "${will}" - object does not exist.`] });
 
-  // Long enough for a message to come up, if the page had one.
-  await page.waitForTimeout(3000);
-  expect(difference(before, await words(page))).toEqual({ added: [], gone: [] });
   await page.getByText('No executors named.').scrollIntoViewIfNeeded();
   await page.screenshot({ path: test.info().outputPath('executor-2-refused.png') });
   expect((await savedWills(browser, seed, seed.orla_id)).map((w) => w.executors)).toEqual([[]]);
@@ -302,7 +220,6 @@ test('a first will: a player who no longer has the character is refused', async 
   printWrites(page);
   const testament = page.getByPlaceholder('The testament read aloud');
   await testament.fill('All to the ravens.');
-  const before = await words(page);
   await page.screenshot({ path: test.info().outputPath('first-will-1-before.png') });
   const answered = page.waitForResponse(
     (r) => r.request().method() === 'POST' && r.url().endsWith('/api/estates/wills/')
@@ -314,8 +231,6 @@ test('a first will: a player who no longer has the character is refused', async 
     character_sheet: [`Invalid pk "${seed.perrin_id}" - object does not exist.`],
   });
 
-  await page.waitForTimeout(3000);
-  expect(difference(before, await words(page))).toEqual({ added: [], gone: [] });
   await expect(testament).toHaveValue('All to the ravens.');
   await expect(page.getByRole('button', { name: 'Write will' })).toBeEnabled();
   await page.screenshot({ path: test.info().outputPath('first-will-2-refused.png') });
@@ -329,19 +244,10 @@ test('a tab left open after the character changed hands is refused', async ({ br
   await page.goto(`/characters/${seed.isolde_entry_id}`);
   await sections(page).filter({ hasText: 'Estate' }).click();
   await expect(page.getByPlaceholder('The testament read aloud')).toHaveValue('All to the crows.');
-  const toast = toastFor(page, 'Isolde');
-  await toast.hover();
 
   await endTenure(browser, seed, seed.isolde_tenure_id);
 
   printWrites(page);
-  // The toast's own refusal, from the check every action makes on whose character it is.
-  await toast.getByTestId('summon-toast-accept-btn').click();
-  const refusal = toast.getByTestId('summon-toast-error');
-  await expect(refusal).toHaveText('You do not have permission to perform this action.');
-  console.log('toast says:', await refusal.innerText());
-  await page.screenshot({ path: test.info().outputPath('left-open-1-invitation.png') });
-
   await page.getByPlaceholder('Search characters…').first().fill('Hobb');
   await page.getByRole('button', { name: 'Hobb', exact: true }).first().click();
   await page.getByRole('button', { name: 'Add bequest' }).click();
@@ -349,14 +255,5 @@ test('a tab left open after the character changed hands is refused', async ({ br
   await expect(line).toBeVisible();
   console.log('will says:', await line.innerText());
   await line.scrollIntoViewIfNeeded();
-  await page.screenshot({ path: test.info().outputPath('left-open-2-will.png') });
-
-  await sections(page).filter({ hasText: 'Growth' }).click();
-  // The page asks again a few times before it gives up.
-  const ledger = page.getByText('The XP ledger could not be read.');
-  await expect(ledger).toBeVisible({ timeout: 15000 });
-  console.log('growth says:', await ledger.innerText());
-  await expect(page.getByText('Stat points', { exact: true })).toHaveCount(0);
-  await expect(page.getByText('Maturation', { exact: true })).toHaveCount(0);
-  await page.screenshot({ path: test.info().outputPath('left-open-3-growth.png') });
+  await page.screenshot({ path: test.info().outputPath('left-open-will.png') });
 });

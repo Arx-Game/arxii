@@ -3705,8 +3705,6 @@ XP, kudos, development points, and unlock system. Contains the most explicit pre
 ### Character Sheets
 Character identity, appearance, demographics, and guise system.
 
-- **A player's own parts of the sheet (#5690):** `can_edit_character_sheet` is the account on
-  the character's current tenure (`is_current_player`), or staff; a former player has none.
 - **Owner editing (#4418):** `can_edit_npc_sheet` (staff, or the GM who owns the story NPC)
   gates seven staff-edit actions (`staff-edit`, `-stats`, `-skills`, `-path`, `-magic`,
   `-magic-options`, `-options`); `can_staff_edit_sheet` stays staff-only.

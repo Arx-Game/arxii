@@ -624,7 +624,15 @@ def _viewer_is_privileged(sheet: CharacterSheet, user: Any) -> bool:
 
     Query-free: reads the prefetched ``cached_tenures`` (via ``current_tenure``).
     """
-    return user is not None and can_edit_character_sheet(user, sheet.roster_entry_or_none)
+    if user is None or not user.is_authenticated:
+        return False
+    if user.is_staff:
+        return True
+    roster_entry = sheet.roster_entry_or_none
+    if roster_entry is None:
+        return False
+    current = roster_entry.current_tenure
+    return current is not None and current.player_data.account_id == user.pk
 
 
 def _viewer_access_level(

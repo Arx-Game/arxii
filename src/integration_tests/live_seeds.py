@@ -8670,9 +8670,7 @@ class OwnCharacterSeed:
     staff_password: str
     ysmay_id: int
     ysmay_entry_id: int
-    ysmay_persona_id: int
     hobb_id: int
-    isolde_id: int
     isolde_entry_id: int
     isolde_tenure_id: int
     orla_id: int
@@ -8682,29 +8680,24 @@ class OwnCharacterSeed:
     perrin_entry_id: int
     perrin_tenure_id: int
     npc_summons_id: int
-    scene_id: int
-    deed_id: int
 
 
 def seed_own_character_spec() -> OwnCharacterSeed:
     """Two players and the rows each request of #5690 names, for a server on a fresh database.
 
     One player has Ysmay, Isolde, Orla and Perrin, and the other has Hobb. A scene runs in the Long
-    Gallery with Hobb's player in it and nobody else, and every character stands there. A GM has
-    invited Ysmay and Isolde to the scene, and an NPC has sent Ysmay a summons. Ysmay knows a tale
-    and is held for trial. Isolde and Orla each have a will, and Perrin has none. The staff account
-    can end a tenure in the admin, which is how the spec gives a character up while a page of
-    theirs is open.
+    Gallery with Hobb's player in it and nobody else, and every character stands there. An NPC has
+    sent Ysmay a summons. Ysmay knows a tale and is held for trial. Isolde and Orla each have a
+    will, and Perrin has none. The staff account can end a tenure in the admin, which is how the
+    spec gives a character up while a page of theirs is open.
     """
     from django.db import transaction  # noqa: PLC0415
     from evennia.accounts.models import AccountDB  # noqa: PLC0415
 
     from evennia_extensions.models import PlayerData  # noqa: PLC0415
     from world.areas.factories import AreaFactory  # noqa: PLC0415
-    from world.areas.services import get_room_profile  # noqa: PLC0415
     from world.checks.factories import CheckTypeFactory  # noqa: PLC0415
     from world.estates.models import Will  # noqa: PLC0415
-    from world.gm.services import offer_gm_summon  # noqa: PLC0415
     from world.justice.constants import ADVOCACY_CHECK_TYPE_NAME  # noqa: PLC0415
     from world.justice.models import JusticeCase  # noqa: PLC0415
     from world.missions.factories import MissionNodeFactory  # noqa: PLC0415
@@ -8740,23 +8733,15 @@ def seed_own_character_spec() -> OwnCharacterSeed:
         hobb = _played_character(other, "Hobb", room)
         for account, tenure in ((player, ysmay), (other, hobb)):
             set_selected_entry(PlayerData.objects.get(account=account), tenure.roster_entry)
-        scene = _attested_scene(room, ((other, False, True),), name=OWN_CHARACTER_SCENE)
+        _attested_scene(room, ((other, False, True),), name=OWN_CHARACTER_SCENE)
 
         ysmays_sheet = ysmay.roster_entry.character_sheet
         isoldes_sheet = isolde.roster_entry.character_sheet
-        for sheet in (ysmays_sheet, isoldes_sheet):
-            offer_gm_summon(
-                None,
-                sheet,
-                room=get_room_profile(room),
-                scene=scene,
-                gm_display_name="The Storyteller",
-            )
         offer = NPCServiceOfferFactory(kind=OfferKind.MISSION)
         details = MissionOfferDetailsFactory(offer=offer)
         MissionNodeFactory(template=details.mission_template, is_entry=True)
         npc_summons = create_summons(offer, ysmays_sheet.primary_persona)
-        deed = LegendEntryFactory(
+        LegendEntryFactory(
             persona=ysmays_sheet.primary_persona, title=OWN_CHARACTER_DEED, base_value=50
         )
         CheckTypeFactory(name=ADVOCACY_CHECK_TYPE_NAME)
@@ -8776,9 +8761,7 @@ def seed_own_character_spec() -> OwnCharacterSeed:
         staff_password=staff_password,
         ysmay_id=ysmays_sheet.pk,
         ysmay_entry_id=ysmay.roster_entry_id,
-        ysmay_persona_id=ysmays_sheet.primary_persona.pk,
         hobb_id=hobb.roster_entry.character_sheet_id,
-        isolde_id=isoldes_sheet.pk,
         isolde_entry_id=isolde.roster_entry_id,
         isolde_tenure_id=isolde.pk,
         orla_id=orla.roster_entry.character_sheet_id,
@@ -8788,6 +8771,4 @@ def seed_own_character_spec() -> OwnCharacterSeed:
         perrin_entry_id=perrin.roster_entry_id,
         perrin_tenure_id=perrin.pk,
         npc_summons_id=npc_summons.pk,
-        scene_id=scene.pk,
-        deed_id=deed.pk,
     )

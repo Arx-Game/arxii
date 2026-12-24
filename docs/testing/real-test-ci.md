@@ -47,7 +47,7 @@ queue.
    her; its identifiers go to `/tmp/striking-seed.json`.
    The own-character spec (#5690) uses `e2e_own_player`, `e2e_own_other` and the staff account
    `e2e_own_staff`, which `seed_own_character_spec` makes itself: Ysmay, Isolde, Orla and
-   Perrin for one player and Hobb for the other, a running scene, two GM invitations, an NPC summons, a deed,
+   Perrin for one player and Hobb for the other, a running scene, an NPC summons, a deed,
    an open case and two wills; its identifiers go to `/tmp/own-character-seed.json`.
 5. Runs the Playwright specs that need a live server, with one worker, using
    `frontend/e2e.backend.config.ts`: `e2e/account-settings.spec.ts`,
@@ -71,7 +71,7 @@ queue.
    Appearance stage and reads the draft from the server after each (the first row moves
    no CG point, each one after moves one), reads the hover on the button, and opens the
    finished character's Physical page as its player and as a stranger.
-   `e2e/own-character-refusals.spec.ts` (#5690) has a GM's invitation, an NPC summons and a
+   `e2e/own-character-refusals.spec.ts` (#5690) has an NPC summons and a
    tale refused for the wrong player, stands a trial, and then has staff end tenures in the
    admin and reads what a tab left open on such a character is told, an executor and a first
    will included.
