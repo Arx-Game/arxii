@@ -163,6 +163,25 @@ target = ensure_skill_target(skill)   # SkillAdmin.save_model and the paste call
 modifiers = trait_modifiers_for_sheet(sheet, traits)
 ```
 
+When a skill is renamed, the Skill, Trait and Combat style admins call
+`rename_skill_target(skill, old_name)`. It gives the bonus row the new name, unless staff named
+the row themselves or another row already holds the new name.
+
+### Equipment bonuses in a total
+
+`get_modifier_total(sheet, target)` is more than the stored `CharacterModifier` rows. It adds,
+at read time and with nothing stored:
+
+- for a target whose category is in `EQUIPMENT_RELEVANT_CATEGORIES` (`constants.py`: the stat,
+  magic, affinity, resonance, both favor and the maneuver effect categories), the equipment
+  walk: `passive_facet_bonuses` (worn item facets) and `covenant_role_bonus` (engaged primary
+  vow against the worn gear);
+- what worn crafted pieces give the target, plus the gear percent a card adds to that;
+- the fashion bonus, only when the caller passes a `perceiving_society`.
+
+Active conditions are a separate read (`get_condition_modifier_total`, and the check seam's
+gathered breakdown).
+
 ### Amplification and Immunity
 
 ```python
@@ -978,8 +997,10 @@ and offers an `is_default` approach to everyone who passes the property check.
 - **Magic**: Aura percentages (`magic.services.recompute_aura()`) read `CharacterResonance.lifetime_earned` grouped by affinity — no denormalized aggregate to sync. Resonance-category `DistinctionEffect`s no longer write a `CharacterModifier` row at all — they flow through `reconcile_distinction_resonance_grants` (the `DistinctionResonanceGrant` sidecar) instead (#1834); see "Distinction Lifecycle" above.
 - **Action Points**: `ActionPointPool._get_ap_modifier()` uses string-based lookup for AP modifier targets (pending target FK when AP system is built).
 - **Progression**: Development rate modifiers use string-based lookup (pending target FK when progression system is built).
-- **Equipment** (future): Will follow the same `ModifierSource` pattern with equipment-specific FK fields.
-- **Conditions** (future): Will follow the same pattern for status effect modifiers.
+- **Equipment**: worn facets, vows and crafted pieces are read at evaluation time (see
+  "Equipment bonuses in a total"), not stored as `CharacterModifier` rows.
+- **Conditions**: a condition's `ConditionModifierEffect` rows are read from the active
+  conditions at evaluation time, not stored as `CharacterModifier` rows.
 
 ---
 
@@ -1074,6 +1095,20 @@ offered and ranked; the action casts it.
   `src/integration_tests/fuzz/test_technique_capability_properties.py`.
 
 ---
+
+## Consequence effects [BUILT & WIRED]
+
+`ConsequenceEffect` rows are what actually fire when a consequence is selected. Each
+`EffectType` (`world/checks/constants.py`) has one handler in `effect_handlers.py`. A handler
+that cannot apply its effect returns a skipped `AppliedEffect` and the rest of the resolution
+goes on. See `checks.md` for results that can kill and for the trial effects, and
+`distinctions.md` for `GRANT_DISTINCTION`.
+
+The effect layer is authored content. `checks.consequence`, `checks.consequenceeffect`,
+`actions.consequencepool` and `actions.consequencepoolentry` are in `CONTENT_MODELS`, and only
+credited rows are exported. The natural keys of `Consequence` (`outcome_tier`, `label`) and
+`ConsequenceEffect` (`consequence`, `execution_order`) have no database constraint behind them,
+because seeders write these tables with `get_or_create` and `create`.
 
 ## Admin
 
