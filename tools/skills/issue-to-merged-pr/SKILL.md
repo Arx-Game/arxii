@@ -542,28 +542,25 @@ the child. Genuinely separable remaining scope gets its own issue via
 `file-followup.sh` (below), and the PR must close the issue that precisely
 matches the work it delivers.
 
-**Screenshots never go on the branch (#5310).** The
+**Pictures never go on the branch, or anywhere else in git (ADR-5745).** The
 `review-evidence-not-committed` CI job fails any PR with a tracked file under
 `docs/reviews/` or `.github/issue-evidence/`. Do it this way instead:
 
-1. **Take the screenshots from the running app**: `just shot <path>...` from the
-   worktree (the coordinator or shepherd runs it, never an implementer subagent).
-   It runs this worktree's own server on ports 4100-4106 under the heavy-work lock.
-   An HTML mock is never a screenshot of the change.
-2. **Post them**: `just shot-post <pr> <png>...`. It pushes them to
-   `refs/evidence/<n>/<stamp>`, which touches no branch and starts no CI, comments
-   with the images, and writes them into the PR body under a `## Screenshots`
-   heading. Nobody pastes Markdown by hand. The `frontend-screenshot` job
-   requires an image in the body of any PR that changes non-test
-   `frontend/src/**/*.tsx`, unless a line says `No visual change: <reason>`.
+1. **Write a spec in `frontend/e2e/evidence/`** that opens the changed screen with
+   its own fixtures and saves a picture of each state a reviewer should see. An
+   HTML mock is never a picture of the change. Look at a page locally with
+   `just shot` (the coordinator or shepherd runs it, never an implementer subagent).
+2. **CI takes the pictures.** The `frontend-e2e` job runs the specs the PR adds or
+   changes and links one page with their pictures in the job summary, for 30 days.
+   The `frontend-screenshot` job requires such a spec in any PR that changes
+   non-test `frontend/src/**/*.tsx`, unless a person dropped an image into the body
+   or a line says `No visual change: <reason>`.
 3. **Order matters.** The evidence challenge starts when the PR opens or is
-   marked ready, and it should find the screenshots already in the body. Either
-   open the PR as a draft, run `just shot-post <PR>`, and then mark it ready; or
-   run `just shot-post <issue>` before opening (it only comments on an issue) and
-   put the Markdown it prints in `PR_SUMMARY`.
+   marked ready, and it opens the pictures of the finished CI run. Open the PR as a
+   draft and mark it ready when CI has finished. A challenge that started too early
+   marks the claim `WAITING`; answer it when the run has finished.
 
-See `references/evidence-screenshots-not-in-main.md` for the underlying
-technique.
+See `references/evidence-screenshots-not-in-main.md` for the details.
 
 Compose the PR body's substitution values (summary, follow-ups, sync
 summary).
@@ -686,7 +683,7 @@ Run `scripts/watch-ci.sh <pr-N>`. Outcomes:
     PR whose only conflict is that file, pushes a merge commit, re-arms the queue and
     comments `<!-- migration-auto-rebase sha=... status=resolved -->`. Then
     `git pull --ff-only` and re-arm the watcher. On `status=refused`, or for any
-    other conflict: merge main in (never rebase once evidence URLs are published),
+    other conflict: merge main in (never rebase a pushed branch),
     push, re-enqueue, re-arm the watcher. No evidence is redone for a merge of main.
   - `DROPPED` (exit 9): the queue ejected it or a check failed there. Read the checks,
     enter the CI-fix phase, re-enqueue, re-arm the watcher.
@@ -732,7 +729,8 @@ Run `scripts/watch-ci.sh <pr-N>`. Outcomes:
 answer. It takes its claims from the spec and asks, claim by claim, whether the
 running program does what the spec said. It is **advisory**: never a required
 check (ADR-4246, ADR-5484). You still owe it real answers. Start on it as soon
-as the first challenge appears; do not wait for CI to go green.
+as the first challenge appears; do not wait for CI to go green, except for a
+`WAITING` item, which needs the finished run.
 
 It runs until it is satisfied, with 8 rounds as the backstop. Once any
 challenge says `verdict=satisfied`, or a maintainer approves the PR, it never
@@ -757,12 +755,14 @@ The newest one's first line is `<!-- evidence-challenge round=R verdict=V -->`.
 - **`verdict=satisfied`, or the PR is approved:** nothing to do, and nothing
   to redo later.
 - **`verdict=open`:** answer each `OPEN` item until the verdict is `satisfied`.
-  Do the check with the `real-testing` skill, or point to the screenshot, journey
+  Do the check with the `real-testing` skill, or point to the picture, journey
   test or `real-test.yml` run that already shows it. Post **one** PR comment that
   starts with `<!-- evidence-answer -->` and answers each item: what you did,
   what you expected, what you saw, and where the evidence is;
   `BLOCKED: <reason>` for what you cannot run. That comment starts the next
   round. Keep watching CI while it runs.
+- **A `WAITING` item:** the CI run with the pictures had not finished. When it has,
+  post an answer that says so; the next round opens them.
 - **An item that makes no sense** (it cannot be met, or proves nothing, such as an
   unresolved review thread that only another PR could create): answer it with
   `DISMISSED: <reason>`. The challenger closes it unless the spec or the PR body
