@@ -2455,7 +2455,8 @@ class CreateEventFromSessionRequestInputSerializer(serializers.Serializer):
     Validates:
         - session_request.status == OPEN.
         - host_persona exists (PrimaryKeyRelatedField).
-        - the host may hold an event in the room (#5034), and the room is free then.
+        - the host, if the requester plays them, or the requester may hold an event in the
+          room (#5034), and the room is free then.
 
     Stores ``host_persona`` instance in validated_data.
     """
@@ -2475,9 +2476,10 @@ class CreateEventFromSessionRequestInputSerializer(serializers.Serializer):
             )
         location = RoomProfile.objects.filter(pk=attrs["location_id"]).first()
         account = self.context["request"].user
-        if location is None or not may_hold_event_in(
-            location, attrs["host_persona"], account=account
-        ):
+        host = attrs["host_persona"]
+        # A host somebody else plays lends the GM no room of theirs.
+        standing_of = host if account_may_play(account, host.character_sheet_id) else None
+        if location is None or not may_hold_event_in(location, standing_of, account=account):
             raise serializers.ValidationError({"location_id": EventError.ROOM_NOT_YOURS})
         if not validate_location_gap(location.pk, attrs["scheduled_real_time"]):
             raise serializers.ValidationError({"scheduled_real_time": EventError.LOCATION_GAP})

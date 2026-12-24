@@ -15,7 +15,10 @@ _EVENT_ERROR_MESSAGES: dict[str, str] = {
     "INVITE_MODIFY_ACTIVE": "Cannot modify invitations on an active or finished event.",
     "INVITE_DUPLICATE": "This target is already invited.",
     "PRIVATE_IN_PUBLIC_ROOM": "A private event cannot be held in a publicly-listed room.",
-    "ROOM_NOT_YOURS": "You don't have standing in that room.",
+    "ROOM_NOT_YOURS": (
+        "To hold an event in that room you need a tenancy there. "
+        "Any publicly listed room is open to you."
+    ),
     "SCENE_ALREADY_ACTIVE": "A scene is already active here.",
     "RSVP_NOT_PERSONA": "Only persona invitations can be RSVP'd.",
     "RSVP_NOT_YOURS": "That invitation is not yours to respond to.",

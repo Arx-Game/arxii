@@ -360,7 +360,8 @@ path that bypasses both chokepoints.
 **Who may hold an event in a room (#5034):** anyone may hold one in a publicly listed
 room. In any other room the primary host needs TENANT standing or better, or the acting
 account is staff or the GM who owns the story area or scene room (`may_hold_event_in`).
-`create_event` and `start_event` both ask, because standing can end in between.
+`create_event` and `start_event` both ask, because standing can end in between. When a GM
+schedules a session, the host's own tenancy counts only if the GM plays the host.
 `start_event` also refuses (`EventError.SCENE_ALREADY_ACTIVE`) while another scene is
 active in a room that is not publicly listed, or while any scene that is not public is
 active in the room: the event's scene would take over the room's lines.

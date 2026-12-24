@@ -20,6 +20,7 @@ from django.utils import timezone
 from world.stories.constants import CrossoverInviteStatus
 from world.stories.exceptions import (
     CrossoverAuthorityError,
+    CrossoverEventAuthorityError,
     CrossoverStateError,
 )
 from world.stories.models import CrossoverInvite, EpisodeScene
@@ -70,8 +71,7 @@ def create_crossover_invite(
     from world.events.permissions import is_event_host_gm_or_staff  # noqa: PLC0415
 
     if not is_event_host_gm_or_staff(from_gm.account, event):
-        msg = "Only the event's host, a GM of its scene, or staff may invite a story to it."
-        raise CrossoverAuthorityError(msg)
+        raise CrossoverEventAuthorityError
     if proposed_episode is not None and proposed_episode.chapter.story_id != to_story.pk:
         msg = "proposed_episode does not belong to to_story."
         raise CrossoverStateError(msg)

@@ -137,6 +137,29 @@ class EventRoomRightsTests(APITestCase):
         self.assertIn("location_id", response.data)
         self.assertIsNone(SessionRequest.objects.get(pk=session.pk).event_id)
 
+    @tag("regression")
+    def test_a_gm_cannot_borrow_the_room_of_a_host_they_do_not_play(self) -> None:
+        """Regression for #5034. The form counted the tenancy of any host the GM named."""
+        self.make_owner(self.sheet)
+        gm = GMProfileFactory()
+        self.played_sheet(gm.account)
+        session = SessionRequestFactory()
+        session.episode.chapter.story.owners.add(gm.account)
+        self.client.force_authenticate(user=gm.account)
+        borrowed = self.schedule_session(session, self.sheet, self.room, days=2)
+        self.assertEqual(borrowed.status_code, status.HTTP_400_BAD_REQUEST, borrowed.data)
+        self.assertIn("location_id", borrowed.data)
+        self.assertFalse(Event.objects.filter(location=self.room).exists())
+
+    def test_a_gm_schedules_a_session_in_their_own_character_s_room(self) -> None:
+        gm = GMProfileFactory()
+        gm_sheet = self.played_sheet(gm.account)
+        self.make_owner(gm_sheet)
+        session = SessionRequestFactory()
+        session.episode.chapter.story.owners.add(gm.account)
+        self.client.force_authenticate(user=gm.account)
+        self.assert_created(self.schedule_session(session, gm_sheet, self.room, days=2))
+
     def test_a_gm_schedules_a_session_in_a_public_room_when_it_is_free(self) -> None:
         gm = GMProfileFactory()
         gm_sheet = self.played_sheet(gm.account)

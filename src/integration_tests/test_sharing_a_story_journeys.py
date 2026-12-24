@@ -497,7 +497,7 @@ class CrossingStoriesAtAnEvent(_TwoTables):
         )
         # Another GM does not run her event, so his own story stays out of it (#5034).
         self.assertIn(
-            "You are not authorized to act on this crossover invite.",
+            "Only the event's host, a GM of its scene, or staff may invite a story to it.",
             self.telnet(self.hobb, f"story crossover invite {event.pk} story={self.ledger.pk}"),
         )
         # An episode of her own story is not his to bring.
