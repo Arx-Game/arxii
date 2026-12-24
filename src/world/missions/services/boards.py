@@ -111,14 +111,17 @@ class BoardTakeError(Exception):
     def waiting(cls, available_at: datetime) -> BoardTakeError:
         """The refusal while the character waits, with the time that is left.
 
-        ``timeuntil`` rounds down, so the smaller unit shown is added first: a player who
-        comes back at the time given is not refused again.
+        The time is rounded up to the last unit named, so a player who comes back then may take.
         """
         now = timezone.now()
-        smaller_unit = (
-            timedelta(hours=1) if available_at - now >= timedelta(days=1) else timedelta(minutes=1)
-        )
-        left = timeuntil(available_at + smaller_unit, now, depth=2).replace("\xa0", " ")
+        left = available_at - now
+        unit = timedelta(minutes=1)
+        if left > timedelta(weeks=1):
+            unit = timedelta(days=1)
+        elif left > timedelta(days=1):
+            unit = timedelta(hours=1)
+        rounded_up = now - (-left // unit) * unit
+        left = timeuntil(rounded_up, now, depth=2).replace("\xa0", " ")
         return cls(f"You took a posting from this board recently. Come back in {left}.")
 
     def __init__(self, user_message: str) -> None:

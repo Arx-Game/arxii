@@ -1150,8 +1150,8 @@ def withdraw_table_update_request(request: TableUpdateRequest) -> None:
 
 
 OWN_CHARACTER_REQUEST_MESSAGE = (
-    "You cannot sign off a request for your own character. "
-    "Ask another GM whose table the character sits at, or staff."
+    "You cannot sign off a change to your own character. "
+    "Another GM of a table this character plays at can, or staff."
 )
 
 

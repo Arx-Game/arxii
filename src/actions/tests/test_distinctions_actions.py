@@ -118,6 +118,24 @@ class GMAwardDistinctionActionTests(TestCase):
             character=self.target.sheet_data, distinction=self.distinction
         ).exists()
 
+    @tag("regression")
+    def test_a_gm_out_of_the_game_awards_nothing_to_a_character_they_play(self) -> None:
+        """Regression for #5034. The web acts for a character nobody has puppeted, whose own
+        account is empty, and the rule about a GM's own character then asked nobody."""
+        actor = self._gm_actor(GMLevel.JUNIOR, db_key="AwardDistinctionAway")
+        assert actor.account is None
+
+        for remove in (False, True):
+            own = self._run(
+                actor, target=PersonInput(actor, actor.sheet_data.primary_persona), remove=remove
+            )
+            assert own.success is False
+            assert "your own character" in own.message
+        assert not CharacterDistinction.objects.filter(character=actor.sheet_data).exists()
+
+        other = self._run(actor)
+        assert other.success is True, other.message
+
     def test_re_award_ranks_up(self) -> None:
         CharacterDistinctionFactory(
             character=self.target.sheet_data,
@@ -246,6 +264,31 @@ class ReviewSheetUpdateRequestActionTableAccessTests(TestCase):
         assert "your own character" in result.message
         req.refresh_from_db()
         assert req.status == SheetUpdateRequestStatus.PENDING
+
+    @tag("regression")
+    def test_the_rules_hold_for_a_gm_who_is_not_in_the_game(self) -> None:
+        """Regression for #5034. With no puppet the request had no reviewer to check, and
+        anyone passed."""
+        own = self._actor_for_account(self.table_gm.account, db_key="AwayTableGM")
+        stranger = self._actor_for_account(self.stranger_gm.account, db_key="AwayStrangerGM")
+        for actor in (own, stranger):
+            actor.db_account = None
+            actor.save()
+        GMTableMembershipFactory(
+            table=GMTableFactory(gm=self.table_gm), persona=own.sheet_data.primary_persona
+        )
+        theirs = SheetUpdateRequestFactory(character_sheet=self.sheet)
+        its_own = SheetUpdateRequestFactory(character_sheet=own.sheet_data)
+
+        assert "your own character" in self._run(own, its_own).message
+        assert "your own tables" in self._run(stranger, theirs).message
+        for req in (theirs, its_own):
+            req.refresh_from_db()
+            assert req.status == SheetUpdateRequestStatus.PENDING
+
+        assert self._run(own, theirs).success is True
+        theirs.refresh_from_db()
+        assert theirs.reviewed_by == self.table_gm.account
 
     def test_staff_may_review(self) -> None:
         req = SheetUpdateRequestFactory(character_sheet=self.sheet)
