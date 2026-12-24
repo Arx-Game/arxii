@@ -115,6 +115,34 @@ describe('readComposerLine (#4346)', () => {
       expect(targets('@Ser Aldric Vanes')).toEqual(['Ser Aldric']);
       expect(targets('@Ser Aldric, @Nyx nod.')).toEqual(['Ser Aldric', 'Nyx']);
       expect(targets('@<Grey Mask> bows.')).toEqual(['<Grey Mask>']);
+      // Picked from the suggestions or added from the "Add @Name" menu item, then typed on.
+      expect(targets('@Ser Aldric')).toEqual([]);
+      expect(targets('@Ser Aldric and @Nyx nod.')).toEqual(['Ser Aldric']);
+      // As with one word, a name that runs into punctuation opens with no list.
+      expect(targets("@Ser Aldric's sword gleams.")).toEqual([]);
+    });
+
+    // Regression for #5703. The server knows the wearer as "Stag Mask"; "Stag" reached nobody.
+    it('addresses a mask by the words the room list shows, or by its name within them', () => {
+      const names: ComposerLineContext = {
+        ...here,
+        people: ['Rose', 'the Rose Garden', 'a man wearing a Stag Mask'],
+      };
+      expect(readComposerLine('@a man wearing a Stag Mask bows.', names)).toMatchObject({
+        targets: ['a man wearing a Stag Mask'],
+      });
+      expect(readComposerLine('@Stag Mask bows.', names)).toMatchObject({ targets: ['Stag Mask'] });
+      // Somebody's whole name wins over part of a longer one.
+      expect(readComposerLine('@Rose Garden walls loom.', names)).toMatchObject({
+        targets: ['Rose'],
+      });
+    });
+
+    // Regression for #5703. A name the room list does not show is read as before, in one word.
+    it('holds the full name of someone the room list does not show like any unknown name', () => {
+      const read = (name: string) => readComposerLine(`@${name} nods.`, here);
+      expect(read('Ser Aldric')).toMatchObject({ kind: 'held', settled: true });
+      expect(read('Ser Aldric')).toEqual(read('Ser Nobody'));
     });
 
     it('reads @command as the command, sent as typed', () => {
@@ -174,6 +202,31 @@ describe('readComposerLine (#4346)', () => {
 
     it('reads an @ followed by a space as prose', () => {
       expect(readComposerLine('@ the docks', here)).toMatchObject({ kind: 'prose' });
+    });
+  });
+
+  // Regression for #5703. A say and table talk sent no target, whatever name they opened with.
+  describe('the at sign in a say or table talk, which is never held', () => {
+    const say: ComposerLineContext = { ...here, neverHeld: true };
+
+    it('addresses the people here and leaves an unknown name as words', () => {
+      expect(readComposerLine('@Crucible Mundi, hush', say)).toMatchObject({ targets: [] });
+      expect(readComposerLine('@Crucible Mundi hush', say)).toMatchObject({
+        kind: 'prose',
+        targets: ['Crucible Mundi'],
+      });
+      expect(readComposerLine('@Nyx,@Gone hush', say)).toMatchObject({
+        kind: 'prose',
+        targets: ['Nyx'],
+      });
+      expect(readComposerLine('@Gone said you were late', say)).toMatchObject({
+        kind: 'prose',
+        targets: [],
+      });
+    });
+
+    it('still reads @command as the command there', () => {
+      expect(readComposerLine('@sheet', say)).toEqual({ kind: 'command', line: '@sheet' });
     });
   });
 

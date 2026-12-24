@@ -17,24 +17,22 @@
  * | `@` and a command the character has | a command, sent as typed              |
  * | `@` and anything else               | held                                  |
  *
+ * After `@`, the name is the longest name of someone here that the line spells
+ * out in full (`@Ser Aldric nods.`), in any case; when none fits it is one word
+ * (#5703). The server's telnet parser reads a line by the same rule.
+ *
  * In a target list (`@Nyx,@Bob waves`) every name has to be someone here.
- * Nothing is held where `@` addresses nobody (a page, a whisper, a structured
- * say) or while the room is not known yet: there the line is prose, unless its
- * `@` word is a command.
+ * Nothing is held in a say or table talk, where an unknown name is only words,
+ * where `@` addresses nobody (a page, a whisper), or while the room is not known
+ * yet: there the line is prose, unless its `@` word is a command.
  */
 
 /** A name character, as Python's Unicode `\w` plus the hyphen the server's token allows. */
 const NAME_CHARS = '[\\p{L}\\p{N}_-]+';
-/**
- * Mirrors the server's `_TARGET_PREFIX_RE` (`src/commands/parsing.py`): a
- * comma-separated `@name` list, whitespace, then the rest of the line.
- */
-const TARGET_LIST = new RegExp(
-  `^(@${NAME_CHARS}(?:\\s*,\\s*@${NAME_CHARS})*)\\s+([\\s\\S]+)$`,
-  'u'
-);
-/** A leading `@word` with no list after it (`@who`, `@desc/edit here`, `@Nyx`). */
-const LEADING_AT_WORD = new RegExp(`^@(${NAME_CHARS})`, 'u');
+/** One word of a name, read at a given place in the line. */
+const WORD_THERE = new RegExp(NAME_CHARS, 'uy');
+/** What joins two targets (`@Nyx, @Bob`), read at a given place in the line. */
+const NEXT_TARGET = /\s*,\s*@/y;
 const NAME_WORD = new RegExp(NAME_CHARS, 'gu');
 const PLUS_COMMAND = /^\+\p{L}/u;
 const DRAFT_KEPT = 'Your draft is kept.';
@@ -47,8 +45,10 @@ export interface ComposerLineContext {
   people: readonly string[] | null;
   /** Every name this character can type a command by (`Session.commandNames`). */
   commandNames: readonly string[];
-  /** Whether `@` addresses people in this mode (pose, emit), so an unknown name is held. */
+  /** Whether `@` addresses people in this mode (pose, emit, say, table talk). */
   addressing: boolean;
+  /** Set where an unknown `@` name is only words (say, table talk): the line is never held. */
+  neverHeld?: boolean;
 }
 
 export type ComposerLine =
@@ -65,8 +65,8 @@ export type ComposerLine =
       spoken: string;
       /**
        * The leading `@` names when the line opens with a list of people here,
-       * once each. The text keeps them: the server resolves names by key, which
-       * the room list does not show, so taking one out could lose it.
+       * once each, as typed. The text keeps them, so a name the server matches to
+       * nobody still reads in the line.
        */
       targets: string[];
     }
@@ -85,7 +85,11 @@ function prose(socketText: string, spoken = socketText, targets: string[] = []):
   return { kind: 'prose', socketText, spoken, targets };
 }
 
-/** Every way the room list lets a player write a person: each word, or the whole name hyphenated. */
+/**
+ * Every way the room list lets a player write a person: the whole name, the whole name
+ * hyphenated, each word, and each run of words. A mask is listed as "a man wearing a Stag
+ * Mask" and the server also knows its wearer as "Stag Mask", which is such a run.
+ */
 function personWords(people: readonly string[]): Set<string> {
   const words = new Set<string>();
   for (const person of people) {
@@ -93,8 +97,63 @@ function personWords(people: readonly string[]): Set<string> {
     if (!name) continue;
     words.add(name.replace(/\s+/g, '-'));
     for (const word of name.match(NAME_WORD) ?? []) words.add(word);
+    const parts = name.split(/\s+/);
+    parts.forEach((_, from) => {
+      for (let to = from + 1; to <= parts.length; to += 1) {
+        words.add(parts.slice(from, to).join(' '));
+      }
+    });
   }
   return words;
+}
+
+/** The match of a sticky pattern at `start`, or an empty string. */
+function matchAt(pattern: RegExp, line: string, start: number): string {
+  pattern.lastIndex = start;
+  return pattern.exec(line)?.[0] ?? '';
+}
+
+/** The longest of `names` the line spells out in full from `start`, ending where a word does. */
+function longestSpelled(line: string, start: number, names: Iterable<string>): string {
+  let longest = '';
+  for (const name of names) {
+    if (name.length <= longest.length) continue;
+    const end = start + name.length;
+    const spelled = line.slice(start, end);
+    if (spelled.toLowerCase() === name.toLowerCase() && !matchAt(WORD_THERE, line, end)) {
+      longest = spelled;
+    }
+  }
+  return longest;
+}
+
+/**
+ * The names of a leading `@Nyx, @Ser Aldric` list, as typed, or null when the line opens with
+ * none. A full name of someone here wins over part of a longer one, and a part over one word.
+ * The list ends at a space. Mirrors the server's `read_target_list`
+ * (`src/commands/parsing.py`).
+ */
+function targetNames(
+  line: string,
+  fullNames: readonly string[],
+  parts: ReadonlySet<string>
+): string[] | null {
+  const read: string[] = [];
+  let listed: string[] | null = null;
+  let start = 1;
+  for (;;) {
+    const name =
+      longestSpelled(line, start, fullNames) ||
+      longestSpelled(line, start, parts) ||
+      matchAt(WORD_THERE, line, start);
+    if (!name) return listed;
+    read.push(name);
+    const end = start + name.length;
+    if (/\s/.test(line.charAt(end))) listed = [...read];
+    const joined = matchAt(NEXT_TARGET, line, end);
+    if (!joined) return listed;
+    start = end + joined.length;
+  }
 }
 
 /** Each name once, compared without case, keeping the first spelling. */
@@ -150,12 +209,12 @@ function readAtLine(trimmed: string, context: ComposerLineContext): ComposerLine
   const commands = new Set(context.commandNames);
   const isCommand = (name: string) => commands.has(name.toLowerCase());
   // Where `@` addresses nobody, or the room is not known, nobody can be absent.
-  const people = context.addressing && context.people ? personWords(context.people) : null;
+  const here = context.addressing ? context.people : null;
+  const people = here ? personWords(here) : null;
   const isPerson = (name: string) => people?.has(name.toLowerCase()) ?? false;
 
-  const list = TARGET_LIST.exec(trimmed);
-  const names = list ? list[1].split(',').map((name) => name.trim().slice(1)) : null;
-  const word = names?.[0] ?? LEADING_AT_WORD.exec(trimmed)?.[1];
+  const names = targetNames(trimmed, here ?? [], people ?? new Set());
+  const word = names?.[0] ?? matchAt(WORD_THERE, trimmed, 1);
   if (!word) return prose(trimmed);
 
   if (!people) {
@@ -163,10 +222,12 @@ function readAtLine(trimmed: string, context: ComposerLineContext): ComposerLine
   }
 
   if (names && names.length > 1) {
+    if (context.neverHeld) return prose(trimmed, trimmed, uniqueNames(names.filter(isPerson)));
     return readTargetList(trimmed, names, people);
   }
   if (isPerson(word)) return prose(trimmed, trimmed, names ? [word] : []);
   if (isCommand(word)) return { kind: 'command', line: trimmed };
+  if (context.neverHeld) return prose(trimmed);
   return heldForWord(word, names !== null || trimmed.length > word.length + 1);
 }
 

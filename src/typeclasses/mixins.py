@@ -9,6 +9,7 @@ from flows.scene_data_manager import SceneDataManager
 from flows.trigger_handler import TriggerHandler
 
 if TYPE_CHECKING:
+    from evennia.objects.models import ObjectDB
     from evennia.objects.objects import DefaultObject
 
     from world.character_sheets.models import CharacterSheet
@@ -266,10 +267,10 @@ class ObjectParent:
         from world.scenes.name_search import narrow_to_worn_names
 
         found = narrow_to_worn_names(self, searchdata, results, candidates=candidates, exact=exact)
-        return _perceived_by(self, found) if candidates is not None else found
+        return perceived_by(self, found) if candidates is not None else found
 
 
-def _perceived_by(searcher: "DefaultObject", found: list) -> list:
+def perceived_by(searcher: "DefaultObject | ObjectDB", found: list) -> list:
     """The matches of a local name search that ``searcher`` perceives (#5350).
 
     A concealed character or thing is left out, so a typed name answers as if it matched

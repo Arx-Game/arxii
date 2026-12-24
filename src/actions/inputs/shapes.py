@@ -73,7 +73,7 @@ def perceives(
     actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
     target: ObjectDB,  # noqa: OBJECTDB_PARAM - a thing or character near the actor
 ) -> bool:
-    """``can_perceive``, with the exemption today's room search gives (``_perceived_by``).
+    """``can_perceive``, with the exemption today's room search gives (``perceived_by``).
 
     Staff, and a GM acting as one, find a concealed character as they find one by real name,
     so their tools can name a hidden character. Where the target is is still checked.

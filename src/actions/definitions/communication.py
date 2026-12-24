@@ -699,7 +699,7 @@ class SayAction(Action):
             return error
         sdm = context.scene_data if context else SceneDataManager()
         caller_state = sdm.initialize_state_for_object(actor)
-        targets: list[ObjectDB] = kwargs.get("targets", [])
+        targets = _addressed(actor, kwargs)
         target_personas = _characters_to_active_personas(targets) if targets else None
 
         def _broadcast() -> None:
@@ -894,7 +894,7 @@ class PoseAction(Action):
         reply_to, reply_error = _parse_reply_target(kwargs)
         if reply_error is not None:
             return reply_error
-        targets = _pose_targets(actor, kwargs)
+        targets = _addressed(actor, kwargs)
         place, place_error = _resolve_pose_place(actor, kwargs.get("place"))
         if place_error is not None:
             return place_error
@@ -1004,8 +1004,8 @@ def _pose_result(
     return ActionResult(success=True, message="\n".join(lines), data=data)
 
 
-def _pose_targets(actor: ObjectDB, kwargs: dict[str, Any]) -> list[ObjectDB]:
-    """The characters a pose is directed at: ``targets``, plus any ``target_names`` a
+def _addressed(actor: ObjectDB, kwargs: dict[str, Any]) -> list[ObjectDB]:
+    """The characters a pose or a say is directed at: ``targets``, plus any ``target_names`` a
     structured sender typed (the web composer's "@Name" targets), resolved the way the telnet
     "@Name" parser and the REST pose resolve them (#5124)."""
     from world.scenes.interaction_services import resolve_characters_by_name  # noqa: PLC0415
