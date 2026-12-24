@@ -14,6 +14,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from world.projects.constants import (
+    TIERED_PERIOD_KINDS,
     CompletionMode,
     ContributionKind,
     ProjectStatus,
@@ -37,10 +38,9 @@ class ProjectNotActiveError(ValueError):
     """Raised when a contribution targets a project that's not ACTIVE."""
 
 
-def open_project(  # noqa: PLR0913 - one argument per fact only the caller knows
+def open_project(
     *,
     kind: str,
-    completion_mode: str,
     owner_persona: Persona,
     lasts: timedelta,
     threshold_target: int | None,
@@ -50,7 +50,8 @@ def open_project(  # noqa: PLR0913 - one argument per fact only the caller knows
 
     Every running project is created here (#5685). A row created by hand starts PLANNING,
     which ``add_contribution`` refuses and ``scan_active_projects`` never reads, so this
-    function sets the status, ``started_at`` and ``time_limit`` and accepts none of them.
+    function sets the status, ``started_at`` and ``time_limit`` and accepts none of them. The
+    kind decides the completion mode (``TIERED_PERIOD_KINDS``).
     The one other writer is ``staff_install_feature``, whose row is COMPLETED from the start.
 
     ``threshold_target`` has no default, because a SINGLE_THRESHOLD project without one never
@@ -62,7 +63,11 @@ def open_project(  # noqa: PLR0913 - one argument per fact only the caller knows
     now = timezone.now()
     project = Project(
         kind=kind,
-        completion_mode=completion_mode,
+        completion_mode=(
+            CompletionMode.TIERED_PERIOD
+            if kind in TIERED_PERIOD_KINDS
+            else CompletionMode.SINGLE_THRESHOLD
+        ),
         status=ProjectStatus.ACTIVE,
         owner_persona=owner_persona,
         started_at=now,

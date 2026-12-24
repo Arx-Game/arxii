@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 
 from django.db import transaction
 
-from world.projects.constants import CompletionMode, ProjectKind
+from world.projects.constants import ProjectKind
 from world.projects.models import Project
 from world.projects.services import open_project
 from world.societies.models import PropagandaCampaignTier, PropagandaDetails
@@ -74,7 +74,6 @@ def launch_propaganda_campaign(
     with transaction.atomic():
         project = open_project(
             kind=ProjectKind.PROPAGANDA,
-            completion_mode=CompletionMode.SINGLE_THRESHOLD,
             owner_persona=owner_persona,
             lasts=_CAMPAIGN_WINDOW,
             threshold_target=threshold,

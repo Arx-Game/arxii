@@ -136,7 +136,7 @@ def start_item_refinement(
     ``RefinementNotPossible`` when the piece has no quality to raise, the
     ladder has no higher rung, or an active project already covers this goal.
     """
-    from world.projects.constants import CompletionMode, ProjectKind, ProjectStatus  # noqa: PLC0415
+    from world.projects.constants import ProjectKind, ProjectStatus  # noqa: PLC0415
     from world.projects.services import open_project  # noqa: PLC0415
 
     if accent_target is not None and (
@@ -173,7 +173,6 @@ def start_item_refinement(
     rung = _goal_rung(item_instance, accent_target)
     project = open_project(
         kind=ProjectKind.ITEM_REFINEMENT,
-        completion_mode=CompletionMode.SINGLE_THRESHOLD,
         owner_persona=initiator_persona,
         lasts=timedelta(days=REFINEMENT_TIME_LIMIT_DAYS),
         threshold_target=refinement_threshold(item_instance, rung),

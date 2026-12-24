@@ -27,7 +27,7 @@ from world.areas.constants import (
     CLEANUP_SOCIETY_REPUTATION_DELTA,
     AreaLevel,
 )
-from world.projects.constants import CompletionMode, ProjectKind
+from world.projects.constants import ProjectKind
 from world.projects.services import open_project, resolve_project
 
 if TYPE_CHECKING:
@@ -100,7 +100,6 @@ def start_cleanup_project(
 
     project = open_project(
         kind=ProjectKind.CLEANUP,
-        completion_mode=CompletionMode.TIERED_PERIOD,
         owner_persona=owner_persona,
         lasts=timedelta(days=period_days),
         threshold_target=None,

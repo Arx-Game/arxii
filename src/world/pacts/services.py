@@ -67,7 +67,7 @@ from world.pacts.types import (
     PeriodGrade,
     RenouncedPact,
 )
-from world.projects.constants import CompletionMode, ProjectKind, ProjectStatus
+from world.projects.constants import ProjectKind, ProjectStatus
 from world.worship.constants import DAYS_PER_GAME_WEEK, PledgeCreditSource
 
 if TYPE_CHECKING:
@@ -396,7 +396,6 @@ def open_pact_period(
         description = f"Pact with {offer.being.name}: {commitment.amount} favor this period"
     project = open_project(
         kind=ProjectKind.PACT_PERIOD,
-        completion_mode=CompletionMode.TIERED_PERIOD,
         owner_persona=active_persona_for_sheet(pact.character_sheet),
         lasts=timedelta(days=offer.period_weeks * DAYS_PER_GAME_WEEK),
         threshold_target=commitment.amount if commitment is not None else None,

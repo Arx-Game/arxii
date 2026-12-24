@@ -9789,7 +9789,7 @@
 - `has_kind_handler(kind: 'str') -> 'bool' - True when a handler is registered for ``kind``.`
 - `is_expiry_only_kind(kind: 'str') -> 'bool' - True when ``kind`` was registered with :func:`register_expiry_only_kind`.`
 - `maybe_complete_immediately(project: 'Project') -> 'bool' - Resolve an instant-completion project the moment its threshold is funded (#1500).`
-- `open_project(*, kind: 'str', completion_mode: 'str', owner_persona: 'Persona', lasts: 'timedelta', threshold_target: 'int | None', description: 'str' = '') -> 'Project' - Open a project now. It can be funded at once, and it ends when ``lasts`` has passed.`
+- `open_project(*, kind: 'str', owner_persona: 'Persona', lasts: 'timedelta', threshold_target: 'int | None', description: 'str' = '') -> 'Project' - Open a project now. It can be funded at once, and it ends when ``lasts`` has passed.`
 - `register_expiry_only_kind(kind: 'str') -> 'None' - Mark a SINGLE_THRESHOLD kind as completion-ready only at its time limit.`
 - `register_instant_completion_kind(kind: 'str') -> 'None' - Mark a ProjectKind as completing immediately on threshold (re-register safe).`
 - `register_kind_handler(kind: 'str', handler: 'KindHandler', *, success_only: 'bool' = False) -> 'None' - Register a per-kind resolution handler. Re-registration overwrites.`

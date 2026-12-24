@@ -26,7 +26,7 @@ from world.captivity.constants import CaptivityStatus
 from world.captivity.exceptions import AlreadyDemandedError, NotHeldError
 from world.captivity.ransom import default_ransom_amount
 from world.captivity.services import resolve_captivity
-from world.projects.constants import CompletionMode, ProjectKind, ProjectStatus
+from world.projects.constants import ProjectKind, ProjectStatus
 from world.projects.models import Project
 from world.projects.services import open_project
 
@@ -74,7 +74,6 @@ def demand_ransom_project(
     with transaction.atomic():
         project = open_project(
             kind=ProjectKind.RANSOM,
-            completion_mode=CompletionMode.SINGLE_THRESHOLD,
             owner_persona=captivity.captive.primary_persona,
             lasts=_RANSOM_PROJECT_WINDOW,
             threshold_target=threshold,

@@ -21,7 +21,6 @@ from world.clues.constants import ClueTargetKind
 from world.clues.models import ResearchProjectDetails
 from world.clues.services import grant_clue_mission
 from world.projects.constants import (
-    CompletionMode,
     ContributionKind,
     ProjectKind,
     ProjectStatus,
@@ -52,7 +51,6 @@ def start_research_project(
     """Set up a collaborative research project targeting ``clue`` (status ACTIVE)."""
     project = open_project(
         kind=ProjectKind.RESEARCH,
-        completion_mode=CompletionMode.SINGLE_THRESHOLD,
         owner_persona=owner_persona,
         lasts=duration or _DEFAULT_DURATION,
         threshold_target=threshold_target,

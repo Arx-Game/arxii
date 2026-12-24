@@ -670,7 +670,6 @@ def start_structure_repair(*, persona: Persona, thing: ObjectDB) -> Project:  # 
     from world.combat.services.thing_damage import thing_durability  # noqa: PLC0415
     from world.mechanics.models import ObjectDamage  # noqa: PLC0415
     from world.projects.constants import (  # noqa: PLC0415
-        CompletionMode,
         ProjectKind,
         ProjectStatus,
     )
@@ -692,7 +691,6 @@ def start_structure_repair(*, persona: Persona, thing: ObjectDB) -> Project:  # 
     with transaction.atomic():
         project = open_project(
             kind=ProjectKind.STRUCTURE_REPAIR,
-            completion_mode=CompletionMode.SINGLE_THRESHOLD,
             owner_persona=persona,
             lasts=timedelta(days=durability.repair_days),
             threshold_target=durability.repair_threshold,

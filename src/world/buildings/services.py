@@ -377,7 +377,6 @@ def _spawn_construction_project(  # noqa: PLR0913
 
     from world.buildings.models import BuildingConstructionDetails  # noqa: PLC0415
     from world.projects.constants import (  # noqa: PLC0415
-        CompletionMode,
         ProjectKind,
     )
     from world.projects.services import open_project  # noqa: PLC0415
@@ -388,7 +387,6 @@ def _spawn_construction_project(  # noqa: PLR0913
     threshold = target_size * target_grandeur * 100
     project = open_project(
         kind=ProjectKind.BUILDING_CONSTRUCTION,
-        completion_mode=CompletionMode.SINGLE_THRESHOLD,
         owner_persona=acting_persona,
         lasts=timedelta(days=30),
         threshold_target=threshold,

@@ -38,7 +38,7 @@ from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
 
-from world.projects.constants import CompletionMode, ProjectKind, ProjectStatus
+from world.projects.constants import ProjectKind, ProjectStatus
 from world.worship.constants import (
     DAYS_PER_GAME_WEEK,
     FAVOR_EARNING_BASE_PERCENT,
@@ -189,7 +189,6 @@ def take_pledge(sheet: CharacterSheet, pledge: Pledge, *, prayer_text: str = "")
             raise PledgeAlreadyOpen
         project = open_project(
             kind=ProjectKind.PLEDGE,
-            completion_mode=CompletionMode.SINGLE_THRESHOLD,
             owner_persona=persona,
             lasts=timedelta(days=pledge.span_weeks * DAYS_PER_GAME_WEEK),
             threshold_target=pledge.favor_target,

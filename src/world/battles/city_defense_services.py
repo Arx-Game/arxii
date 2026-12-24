@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 from django.utils import timezone
 
-from world.projects.constants import CompletionMode, ProjectKind
+from world.projects.constants import ProjectKind
 from world.projects.services import open_project, resolve_project
 
 if TYPE_CHECKING:
@@ -174,7 +174,6 @@ def start_city_defense_project(
 
     project = open_project(
         kind=ProjectKind.CITY_DEFENSE,
-        completion_mode=CompletionMode.TIERED_PERIOD,
         owner_persona=owner_persona,
         lasts=timedelta(days=period_days),
         threshold_target=None,

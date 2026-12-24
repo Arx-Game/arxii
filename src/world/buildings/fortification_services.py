@@ -65,7 +65,6 @@ def start_fortification_upgrade(
     """
     from world.buildings.models import FortificationUpgradeDetails  # noqa: PLC0415
     from world.projects.constants import (  # noqa: PLC0415
-        CompletionMode,
         ProjectKind,
     )
     from world.projects.services import open_project  # noqa: PLC0415
@@ -80,7 +79,6 @@ def start_fortification_upgrade(
     with transaction.atomic():
         project = open_project(
             kind=ProjectKind.FORTIFICATION_UPGRADE,
-            completion_mode=CompletionMode.SINGLE_THRESHOLD,
             owner_persona=persona,
             lasts=timedelta(days=30),
             threshold_target=target_level * FORTIFICATION_UPGRADE_THRESHOLD_PER_LEVEL,

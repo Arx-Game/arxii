@@ -75,7 +75,6 @@ def start_ship_construction(
     tuning per ``ShipType`` awaits a later content-authoring pass.
     """
     from world.projects.constants import (  # noqa: PLC0415
-        CompletionMode,
         ProjectKind,
     )
     from world.projects.services import open_project  # noqa: PLC0415
@@ -84,7 +83,6 @@ def start_ship_construction(
     with transaction.atomic():
         project = open_project(
             kind=ProjectKind.SHIP_CONSTRUCTION,
-            completion_mode=CompletionMode.SINGLE_THRESHOLD,
             owner_persona=persona,
             lasts=timedelta(days=30),
             threshold_target=SHIP_CONSTRUCTION_THRESHOLD,
@@ -196,7 +194,6 @@ def start_ship_upgrade(
         The newly created Project.
     """
     from world.projects.constants import (  # noqa: PLC0415
-        CompletionMode,
         ProjectKind,
     )
     from world.projects.services import open_project  # noqa: PLC0415
@@ -218,7 +215,6 @@ def start_ship_upgrade(
     with transaction.atomic():
         project = open_project(
             kind=ProjectKind.SHIP_UPGRADE,
-            completion_mode=CompletionMode.SINGLE_THRESHOLD,
             owner_persona=persona,
             lasts=timedelta(days=30),
             threshold_target=target_level * SHIP_UPGRADE_THRESHOLD_PER_LEVEL,
@@ -306,7 +302,6 @@ def start_ship_repair(*, persona: Persona, ship: ShipDetails) -> Project:
         The newly created Project.
     """
     from world.projects.constants import (  # noqa: PLC0415
-        CompletionMode,
         ProjectKind,
     )
     from world.projects.services import open_project  # noqa: PLC0415
@@ -316,7 +311,6 @@ def start_ship_repair(*, persona: Persona, ship: ShipDetails) -> Project:
     with transaction.atomic():
         project = open_project(
             kind=ProjectKind.SHIP_REPAIR,
-            completion_mode=CompletionMode.SINGLE_THRESHOLD,
             owner_persona=persona,
             lasts=timedelta(days=30),
             threshold_target=SHIP_REPAIR_THRESHOLD,

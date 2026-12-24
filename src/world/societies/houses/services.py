@@ -1367,7 +1367,6 @@ def start_domain_improvement(  # noqa: PLR0913 — keyword-only; each arg is a d
     from datetime import timedelta  # noqa: PLC0415
 
     from world.projects.constants import (  # noqa: PLC0415
-        CompletionMode,
         ProjectKind,
     )
     from world.projects.services import open_project  # noqa: PLC0415
@@ -1381,7 +1380,6 @@ def start_domain_improvement(  # noqa: PLR0913 — keyword-only; each arg is a d
         raise HousesServiceError(msg, user_message="Choose which holding to improve.")
     project = open_project(
         kind=ProjectKind.DOMAIN_IMPROVEMENT,
-        completion_mode=CompletionMode.SINGLE_THRESHOLD,
         owner_persona=persona,
         lasts=timedelta(days=IMPROVEMENT_PROJECT_DAYS),
         threshold_target=max(1, cost // _COPPERS_PER_PROGRESS_POINT),

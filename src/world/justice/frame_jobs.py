@@ -67,7 +67,7 @@ def start_frame_job(  # noqa: PLR0913 — keyword-only; each arg is a distinct f
     """
     from datetime import timedelta as _timedelta  # noqa: PLC0415
 
-    from world.projects.constants import CompletionMode, ProjectKind  # noqa: PLC0415
+    from world.projects.constants import ProjectKind  # noqa: PLC0415
     from world.projects.services import open_project  # noqa: PLC0415
     from world.scenes.services import active_persona_for_sheet, same_face_for  # noqa: PLC0415
     from world.secrets.services import accusation_permitted  # noqa: PLC0415
@@ -93,7 +93,6 @@ def start_frame_job(  # noqa: PLR0913 — keyword-only; each arg is a distinct f
 
     project = open_project(
         kind=ProjectKind.FRAME_JOB,
-        completion_mode=CompletionMode.SINGLE_THRESHOLD,
         owner_persona=active_persona_for_sheet(framer_sheet),
         lasts=duration or _timedelta(days=30),
         threshold_target=FRAME_JOB_THRESHOLD,

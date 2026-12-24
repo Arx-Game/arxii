@@ -65,7 +65,6 @@ def start_building_renovation(
     from world.locations.constants import LocationRole  # noqa: PLC0415
     from world.locations.services import has_standing  # noqa: PLC0415
     from world.projects.constants import (  # noqa: PLC0415
-        CompletionMode,
         ProjectKind,
     )
     from world.projects.services import open_project  # noqa: PLC0415
@@ -84,7 +83,6 @@ def start_building_renovation(
     with transaction.atomic():
         project = open_project(
             kind=ProjectKind.BUILDING_RENOVATION,
-            completion_mode=CompletionMode.SINGLE_THRESHOLD,
             owner_persona=persona,
             lasts=timedelta(days=30),
             threshold_target=RENOVATION_THRESHOLD,

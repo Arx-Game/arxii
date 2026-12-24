@@ -200,7 +200,6 @@ def start_building_preparation(*, building: Building, persona: Persona) -> Proje
     """
     from world.buildings.models import BuildingPreparationDetails  # noqa: PLC0415
     from world.projects.constants import (  # noqa: PLC0415
-        CompletionMode,
         ProjectKind,
     )
     from world.projects.services import open_project  # noqa: PLC0415
@@ -218,7 +217,6 @@ def start_building_preparation(*, building: Building, persona: Persona) -> Proje
 
     project = open_project(
         kind=ProjectKind.BUILDING_PREPARATION,
-        completion_mode=CompletionMode.SINGLE_THRESHOLD,
         owner_persona=persona,
         lasts=timedelta(days=PREPARATION_PROJECT_DAYS),
         threshold_target=threshold,

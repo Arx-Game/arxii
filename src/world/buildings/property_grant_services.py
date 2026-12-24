@@ -116,7 +116,7 @@ def start_building_activation(*, persona: Persona, building: Building) -> Projec
     from world.buildings.models import BuildingActivationDetails  # noqa: PLC0415
     from world.locations.constants import LocationRole  # noqa: PLC0415
     from world.locations.services import has_standing  # noqa: PLC0415
-    from world.projects.constants import CompletionMode, ProjectKind  # noqa: PLC0415
+    from world.projects.constants import ProjectKind  # noqa: PLC0415
     from world.projects.services import open_project  # noqa: PLC0415
 
     entry = building.entry_room
@@ -145,7 +145,6 @@ def start_building_activation(*, persona: Persona, building: Building) -> Projec
     with transaction.atomic():
         project = open_project(
             kind=ProjectKind.BUILDING_ACTIVATION,
-            completion_mode=CompletionMode.SINGLE_THRESHOLD,
             owner_persona=persona,
             lasts=timedelta(days=30),
             threshold_target=threshold,

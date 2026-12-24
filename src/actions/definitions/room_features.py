@@ -245,7 +245,6 @@ class StartRoomFeatureProjectAction(Action):
 
     def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
         from world.projects.constants import (  # noqa: PLC0415
-            CompletionMode,
             ProjectKind,
         )
         from world.projects.services import open_project  # noqa: PLC0415
@@ -273,7 +272,6 @@ class StartRoomFeatureProjectAction(Action):
 
         project = open_project(
             kind=ProjectKind.ROOM_FEATURE_PROGRESSION,
-            completion_mode=CompletionMode.SINGLE_THRESHOLD,
             owner_persona=persona,
             lasts=timedelta(days=_TIME_LIMIT_DAYS),
             threshold_target=_THRESHOLD_PER_LEVEL * target_level,
@@ -524,7 +522,6 @@ class StartDefenseInstallationAction(Action):
 
     def execute(self, actor: ObjectDB, context: Any = None, **kwargs: Any) -> ActionResult:
         from world.projects.constants import (  # noqa: PLC0415
-            CompletionMode,
             ProjectKind,
         )
         from world.projects.services import open_project  # noqa: PLC0415
@@ -566,7 +563,6 @@ class StartDefenseInstallationAction(Action):
 
         project = open_project(
             kind=ProjectKind.ROOM_DEFENSE_INSTALLATION,
-            completion_mode=CompletionMode.SINGLE_THRESHOLD,
             owner_persona=persona,
             lasts=timedelta(days=_TIME_LIMIT_DAYS),
             threshold_target=_THRESHOLD_PER_LEVEL * target_level,
