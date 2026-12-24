@@ -1094,9 +1094,9 @@ export function GamePage() {
   const handleWhisper = useCallback(
     (name: string) => {
       if (active) dispatch(setActiveThreadTab({ character: active, threadKey: null }));
-      setReplyTarget(null);
       setComposerMode({ command: 'whisper', targets: [name], label: `Whisper → ${name}` });
       setCardPersona(null);
+      setReplyTarget(null);
     },
     [active, dispatch]
   );

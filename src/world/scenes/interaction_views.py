@@ -498,6 +498,10 @@ def _checked_pose_mood(
         return None, _bad_request(refusal.user_message)
 
 
+def _bad_request(detail: str) -> Response:
+    return Response({"detail": detail}, status=status.HTTP_400_BAD_REQUEST)
+
+
 def _spent_voice_refusal(persona: Persona, data: Mapping[str, Any]) -> Response | None:
     """The refusal the ``pose`` action gives a character who may not pose now (#5778).
 
@@ -511,10 +515,6 @@ def _spent_voice_refusal(persona: Persona, data: Mapping[str, Any]) -> Response 
         return None
     availability = PoseAction().check_availability(persona.character_sheet.character)
     return None if availability.available else _bad_request("; ".join(availability.reasons))
-
-
-def _bad_request(detail: str) -> Response:
-    return Response({"detail": detail}, status=status.HTTP_400_BAD_REQUEST)
 
 
 def _pose_tag_or_refusal(
