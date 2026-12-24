@@ -798,7 +798,9 @@ def resolve_option(  # noqa: PLR0913
         return _resolve_encounter_option(instance, node, option, actor, advance=advance)
 
     if option.option_kind in (OptionKind.BRANCH, OptionKind.EXTERNAL_ACT):
-        return _resolve_branch(instance, node, option, character, advance=advance)
+        # One unit, as a check's routing is, so a page told of the move can read the deed.
+        with transaction.atomic():
+            return _resolve_branch(instance, node, option, character, advance=advance)
 
     # OptionKind.CHECK
     if check_context is None:
@@ -1187,6 +1189,9 @@ def _advance_track(instance: MissionInstance, node: MissionNode, deed: MissionDe
             node.track_failure_target,
             node.track_failure_beat_outcome or BeatOutcome.FAILURE,
         )
+    else:
+        # The run stays here, with one more step in the journal and on the track.
+        notify_mission_changed_on_commit(instance)
 
 
 def _end_track(instance: MissionInstance, target: MissionNode | None, beat_outcome: str) -> None:

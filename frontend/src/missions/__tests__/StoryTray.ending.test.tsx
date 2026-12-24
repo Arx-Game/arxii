@@ -1,16 +1,19 @@
 /**
  * #5686 - how a mission ended stays on screen until the player presses Continue.
  *
- * Only the network is replaced: the tray, its cards and the query hooks are the real ones, so
- * a pick refetches the journal and the ended mission leaves the active list as it does in play.
+ * Only the network is replaced: the sidebar, the tray, its cards and the query hooks are the real
+ * ones, so a pick refetches the journal and the ended mission leaves the active list as it does
+ * in play.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router-dom';
 import { vi } from 'vitest';
 
+import { SidebarTabPanel } from '@/game/components/SidebarTabPanel';
 import { store } from '@/store/store';
 
 import type { GroupBeatResult, JournalEntry, ResolvedBeat } from '../types';
@@ -115,13 +118,28 @@ function serve(entry: JournalEntry) {
   api.getGroupBeat.mockResolvedValue(ended ? { group_beat: null, resolved: ENDED } : VOTING);
 }
 
+/** The sidebar at its Stories section, as the game page mounts it. */
+function Sidebar() {
+  const [openId, setOpenId] = useState<number | null>(null);
+  const [section, setSection] = useState('stories');
+  return (
+    <SidebarTabPanel
+      activeTab={section}
+      onTabChange={setSection}
+      roomPanel="The Practice Hall"
+      eventsPanel={null}
+      storiesPanel={<StoryTray roomKey="Hall" openId={openId} onOpenChange={setOpenId} />}
+    />
+  );
+}
+
 function openTheTray() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <Provider store={store}>
       <QueryClientProvider client={queryClient}>
         <MemoryRouter>
-          <StoryTray roomKey="The Practice Hall" />
+          <Sidebar />
         </MemoryRouter>
       </QueryClientProvider>
     </Provider>
@@ -139,20 +157,29 @@ async function theMissionHasLeftTheList() {
 describe('StoryTray when a mission ends', () => {
   it('Regression for #5686: the closing text stays after the last step is taken', async () => {
     serve(ACTIVE);
-    api.resolveBeat.mockImplementation(async () => {
-      serve(AWAITING_REPORT);
-      return ENDED;
-    });
+    let reply: (ended: ResolvedBeat) => void = () => {};
+    api.resolveBeat.mockReturnValue(new Promise((resolve) => (reply = resolve)));
     const user = userEvent.setup();
-    openTheTray();
+    const queryClient = openTheTray();
     await user.click(await screen.findByRole('button', { name: 'First Lessons' }));
 
+    // The server's word that the mission changed can arrive before the pick's own reply.
     await user.click(await screen.findByRole('button', { name: 'Take the cup' }));
+    serve(AWAITING_REPORT);
+    await act(() => queryClient.invalidateQueries());
     await theMissionHasLeftTheList();
+    expect(screen.queryByRole('button', { name: 'Continue' })).not.toBeInTheDocument();
+    await act(async () => reply(ENDED));
 
-    const result = screen.getByTestId('beat-result');
+    const result = await screen.findByTestId('beat-result');
     expect(result).toHaveTextContent(STEP);
     expect(result).toHaveTextContent(ENDING);
+
+    // A look at the room and back.
+    await user.click(screen.getByRole('button', { name: /Room/ }));
+    expect(screen.queryByText(ENDING)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Stories' }));
+    expect(await screen.findByText(ENDING)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     expect(screen.getByTestId('story-tray-empty')).toBeInTheDocument();
@@ -188,5 +215,26 @@ describe('StoryTray when a mission ends', () => {
     expect(screen.getByTestId('beat-concluded')).toHaveTextContent(ENDING);
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     expect(screen.getByTestId('story-tray-empty')).toBeInTheDocument();
+  });
+
+  it('Regression for #5686: a step the closed vote settled stays through the next poll', async () => {
+    const member = { ...ACTIVE, participant_count: 2 };
+    serve(member);
+    const settled = { ...ENDED, is_terminal: false, epilogue: '' };
+    api.getGroupBeat
+      .mockResolvedValueOnce(VOTING)
+      .mockResolvedValueOnce({ group_beat: null, resolved: settled });
+    const user = userEvent.setup();
+    const queryClient = openTheTray();
+    await user.click(await screen.findByRole('button', { name: 'First Lessons' }));
+    await screen.findByRole('button', { name: 'Take the cup' });
+
+    await act(() => queryClient.invalidateQueries());
+    expect(await screen.findByTestId('group-beat-result')).toHaveTextContent(STEP);
+    await act(() => queryClient.invalidateQueries());
+    expect(screen.getByTestId('group-beat-result')).toHaveTextContent(STEP);
+
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(await screen.findByRole('button', { name: 'Take the cup' })).toBeInTheDocument();
   });
 });

@@ -278,9 +278,13 @@ class CompleteEncounterOptionTests(TestCase):
         self.encounter.outcome = EncounterOutcome.FLED
         self.encounter.save(update_fields=["outcome"])
 
-        complete_encounter_for_option(self.encounter)
+        with self.captureOnCommitCallbacks(execute=True):
+            complete_encounter_for_option(self.encounter)
 
-        told = NarrativeMessageDelivery.objects.filter(recipient_character_sheet=self.sheet)
+        # The story beat the mission served sends its own line; these are the mission's.
+        told = NarrativeMessageDelivery.objects.filter(
+            recipient_character_sheet=self.sheet, message__related_story__isnull=True
+        )
         self.assertEqual(
             list(told.order_by("pk").values_list("message__body", flat=True)),
             ["You run until the drums fade.", "The pass is lost."],

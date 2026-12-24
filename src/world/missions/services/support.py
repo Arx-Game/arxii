@@ -28,6 +28,7 @@ from world.mechanics.services import castable_technique_sources
 from world.mechanics.technique_casts import cast_for_roll, cast_link_points
 from world.missions.services._situation import mission_situation_ctx
 from world.missions.services.challenge_options import technique_to_cast
+from world.missions.services.change_ping import notify_mission_changed_on_commit
 from world.missions.services.resolution import mission_level
 from world.missions.types import SupportMove
 from world.predicates.predicates import CharacterPredicateContext, evaluate
@@ -347,6 +348,7 @@ def _roll_and_bank(  # noqa: PLR0913
             decl_kwargs["pattern"] = move
         else:
             decl_kwargs["support_option"] = move
+        notify_mission_changed_on_commit(instance)
         return MissionSupportDeclaration.objects.create(**decl_kwargs)
 
 

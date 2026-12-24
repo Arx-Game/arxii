@@ -50,7 +50,7 @@ interface BeatCardProps {
 }
 
 export function BeatCard({ instanceId, roomKey, closingText, onClose }: BeatCardProps) {
-  const { data: beat, isLoading } = useBeat(instanceId, roomKey);
+  const { data: beat } = useBeat(instanceId, roomKey);
   const resolve = useResolveBeat();
   const [result, setResult] = useState<ResolvedBeat | null>(null);
   const [invocations, setInvocations] = useState<Record<string, InvocationChoice | null>>({});
@@ -69,11 +69,12 @@ export function BeatCard({ instanceId, roomKey, closingText, onClose }: BeatCard
     );
   }
 
-  // The refetch can say the run is over before the pick's own reply arrives with its text.
-  if (isLoading || (!beat && resolve.isPending)) {
+  // Null is the server's word that the run is over; a fetch that failed says nothing and is
+  // tried again. The refetch can also say so before the pick's own reply brings its text.
+  if (beat === undefined || (beat === null && resolve.isPending)) {
     return <div className="p-3 text-sm text-muted-foreground">…</div>;
   }
-  if (!beat) {
+  if (beat === null) {
     return (
       <StoryConcluded closingText={closingText} onContinue={onClose} testId="beat-concluded" />
     );

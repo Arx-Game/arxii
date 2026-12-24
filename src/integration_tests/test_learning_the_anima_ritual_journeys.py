@@ -540,7 +540,8 @@ class TheLessonEndsTheMission(_TheTeacherIsPlaced):
 
     def pings(self) -> int:
         """How often her open pages were told that a mission of hers changed."""
-        return sum("mission_changed" in kwargs for _args, kwargs in self.mailbox(self.wren).calls)
+        ping = {"mission_changed": ((), {})}
+        return sum(kwargs == ping for _args, kwargs in self.mailbox(self.wren).calls)
 
     def journal_shows(self) -> tuple[str, str]:
         """The status and closing text of the mission in the journal her page fetches."""

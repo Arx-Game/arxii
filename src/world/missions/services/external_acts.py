@@ -87,7 +87,7 @@ def _send_actor_story(
         category=NarrativeCategory.STORY,
         ooc_note=f"Mission beat resolved via external act (instance #{instance.pk}).",
     )
-    send_closing_text(instance)
+    send_closing_text(instance, deed)
 
 
 def satisfy_external_act(character_sheet: CharacterSheet, act: str) -> list[MissionDeedRecord]:

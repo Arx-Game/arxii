@@ -51,7 +51,7 @@ export function GroupBeatCard({
   isContractHolder = false,
   onClose,
 }: GroupBeatCardProps) {
-  const { data: result, isLoading, refetch } = useGroupBeat(instanceId, roomKey);
+  const { data: result, refetch } = useGroupBeat(instanceId, roomKey);
   const [resolved, setResolved] = useState<ResolvedBeat | null>(null);
 
   // A fetch brings a result too, when it closes a vote whose window ran out or when another
@@ -77,11 +77,12 @@ export function GroupBeatCard({
     );
   }
 
-  if (isLoading || fetched) {
+  // A fetch that failed says nothing about the mission, and the next poll tries again.
+  if (!result || fetched) {
     return <div className="p-3 text-sm text-muted-foreground">…</div>;
   }
 
-  const beat = result?.group_beat ?? null;
+  const beat = result.group_beat;
   if (!beat) {
     return <StoryConcluded onContinue={onClose} testId="group-beat-concluded" />;
   }

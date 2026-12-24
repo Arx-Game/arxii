@@ -273,6 +273,8 @@ function markConnectionReady(
   // #3299: channel_message frames pushed while this socket was down never
   // arrived, so the channel list's unread counts and every open lane refetch.
   queryClient.invalidateQueries({ queryKey: channelKeys.all }).catch(() => {});
+  // #5686: nor did a mission_changed frame.
+  handleMissionChangedPayload();
   // #4321: the roster payload carries the server's session count, which every
   // tab's chip and Hall card read; this tab just added a session to it.
   refetchPresence();

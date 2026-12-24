@@ -17,6 +17,7 @@ from django.db import transaction
 
 from world.missions.constants import MissionStatus
 from world.missions.models import MissionDeedRecord, MissionParticipant
+from world.missions.services.change_ping import notify_mission_changed_on_commit
 from world.missions.services.resolution import _route_graded_outcome, mission_level
 from world.missions.types import PresentedOption
 from world.narrative.constants import NarrativeCategory
@@ -108,6 +109,7 @@ def start_encounter_for_option(
         open_standoff(encounter)
     instance.is_paused = True
     instance.save(update_fields=["is_paused"])
+    notify_mission_changed_on_commit(instance)
     return deed
 
 
@@ -143,7 +145,7 @@ def _narrate_encounter_resolution(
             category=NarrativeCategory.STORY,
             ooc_note=f"Mission encounter resolved (instance #{instance.pk}).",
         )
-    send_closing_text(instance)
+    send_closing_text(instance, deed)
     anchor_room = instance.anchor_room
     if anchor_room is not None:
         emit_ambient_room_stir(anchor_room.objectdb)
@@ -198,16 +200,18 @@ def _grade_pending_deed(deed: MissionDeedRecord, tier: CheckOutcome) -> MissionD
     instance.save(update_fields=["is_paused"])
     actor = MissionParticipant.objects.get(instance=instance, character=deed.actor)
     character = actor.character.character
-    deed = _route_graded_outcome(
-        instance,
-        deed.node,
-        deed.option,
-        character,
-        tier,
-        chosen_approach=None,
-        advance=True,
-        deed=deed,
-    )
+    # One unit, as a check's routing is, so a page told of the move can read the graded deed.
+    with transaction.atomic():
+        deed = _route_graded_outcome(
+            instance,
+            deed.node,
+            deed.option,
+            character,
+            tier,
+            chosen_approach=None,
+            advance=True,
+            deed=deed,
+        )
     _narrate_encounter_resolution(instance, deed, character)
     return deed
 

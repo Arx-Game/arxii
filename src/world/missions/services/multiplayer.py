@@ -216,8 +216,9 @@ def resolve_group_node(
     # so narrative side-effects don't roll back with a partial-resolution retry;
     # both the play surface and the cron sweep (``resolve_expired_group_votes``)
     # reach here, so timed-out resolutions emit the same prose.
-    _emit_group_resolution_narrative(instance, presented, deeds)
+    # The rolls come first, then what they led to, then the mission's closing text.
     _tell_party_the_rolls(instance, presented, reports)
+    _emit_group_resolution_narrative(instance, presented, deeds)
     return deeds
 
 
@@ -316,7 +317,7 @@ def _emit_group_resolution_narrative(
                 ooc_note=f"Mission group beat resolved (instance #{instance.pk}).",
                 frame_tags={"roll_result": True},
             )
-    send_closing_text(instance)
+    send_closing_text(instance, max(deeds, key=lambda deed: deed.pk))
     anchor_room = instance.anchor_room
     if anchor_room is not None:
         emit_ambient_room_stir(anchor_room.objectdb)

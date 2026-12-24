@@ -233,6 +233,8 @@ function GameRightSidebar({
   activeTab,
   onTabChange,
 }: GameRightSidebarProps) {
+  // Held here because the Stories section unmounts when another section is opened (#5686).
+  const [openStoryId, setOpenStoryId] = useState<number | null>(null);
   return (
     <SidebarTabPanel
       activeTab={activeTab}
@@ -283,7 +285,13 @@ function GameRightSidebar({
           </>
         )
       }
-      storiesPanel={<StoryTray roomKey={roomData?.name ?? 'nowhere'} />}
+      storiesPanel={
+        <StoryTray
+          roomKey={roomData?.name ?? 'nowhere'}
+          openId={openStoryId}
+          onOpenChange={setOpenStoryId}
+        />
+      }
       eventsPanel={
         <>
           <CeremonyRoomCard roomId={roomData ? String(roomData.id) : undefined} />

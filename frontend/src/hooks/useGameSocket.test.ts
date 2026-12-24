@@ -458,6 +458,8 @@ describe('useGameSocket reconnect reconciliation ordering (#3760 Task 12)', () =
     });
     // Channel messages pushed while the socket was down are fetched again.
     expect(queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['channels'] });
+    // So is the journal: a mission may have changed in that time (#5686).
+    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: missionKeys.journal() });
 
     // The stranded draft was reconciled (cleared) since the lookup found it.
     const stored = sessionStorage.getItem(
@@ -920,12 +922,14 @@ describe('useGameSocket text frames become feed notes (#3856)', () => {
     });
   });
 
-  it('Regression for #5686: refetches the journal when a mission changed', async () => {
+  it('Regression for #5686: refetches the journal and open steps when a mission changed', async () => {
     (queryClient.invalidateQueries as ReturnType<typeof vi.fn>).mockClear();
 
     await deliver(['mission_changed', [], {}]);
 
-    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: missionKeys.journal() });
+    for (const queryKey of [missionKeys.journal(), missionKeys.beats(), missionKeys.groupBeats()]) {
+      expect(queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey });
+    }
   });
 
   it.each(['good', 'bad'])('keeps the %s tone of a place warning (#3771)', async (tone) => {

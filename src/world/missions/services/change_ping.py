@@ -27,7 +27,7 @@ def notify_mission_changed_on_commit(instance: MissionInstance) -> None:
 
 
 def _notify_mission_changed(instance: MissionInstance) -> None:
-    """``msg`` reaches only the sessions playing a character, so a member who is away gets
-    nothing and reads the journal fresh on their next visit."""
+    """``msg`` reaches only the sessions playing a character. A page whose connection was down
+    fetches its missions again when it is back (``markConnectionReady``, useGameSocket.ts)."""
     for participant in instance.participants.select_related("character__character"):
         participant.character.character.msg(mission_changed=((), {}))

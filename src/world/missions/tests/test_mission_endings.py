@@ -7,7 +7,8 @@ last step is taken. The step staff wrote has no roll. ``STEP`` is the text on it
 
 from __future__ import annotations
 
-from unittest.mock import patch
+from collections.abc import Callable
+from unittest.mock import call, patch
 
 from django.test import TestCase, tag
 
@@ -20,6 +21,7 @@ from world.missions.constants import (
     OptionSource,
 )
 from world.missions.factories import (
+    MissionDeedRecordFactory,
     MissionNodeFactory,
     MissionOptionFactory,
     MissionOptionRouteFactory,
@@ -27,13 +29,20 @@ from world.missions.factories import (
 )
 from world.missions.services.external_acts import notify_external_act
 from world.missions.services.journal import journal_for
-from world.missions.services.play import cast_group_vote, group_beat, submit_group_pick
+from world.missions.services.play import (
+    abandon_mission,
+    cast_group_vote,
+    group_beat,
+    resolve_beat_option,
+    submit_group_pick,
+)
 from world.missions.services.run import share_mission, staff_assign_mission
 from world.narrative.models import NarrativeMessageDelivery
 from world.npc_services.factories import NPCRoleFactory
 
 STEP = "Orrin shows her how to hold the cup."
 ENDING = "The lesson is over. Orrin would like to hear how it went."
+PING = call(mission_changed=((), {}))
 
 
 class AMissionEnds(TestCase):
@@ -74,31 +83,50 @@ class AMissionEnds(TestCase):
 
     def learn(self, run) -> None:
         """Wren weaves a thread, the act the last step waits for."""
-        notify_external_act(self.wren.sheet_data, ExternalAct.THREAD_WOVEN)
+        with self.captureOnCommitCallbacks(execute=True):
+            notify_external_act(self.wren.sheet_data, ExternalAct.THREAD_WOVEN)
         run.refresh_from_db()
         self.assertEqual(run.status, MissionStatus.RESOLVED)
 
     @tag("regression")
     def test_an_open_page_is_told_when_an_outside_act_ends_the_mission(self) -> None:
         """Regression for #5686. The page kept its old journal for five minutes."""
-        run, _step = self.last_step(
-            option_kind=OptionKind.EXTERNAL_ACT, required_act=ExternalAct.THREAD_WOVEN
-        )
+        self.last_step(option_kind=OptionKind.EXTERNAL_ACT, required_act=ExternalAct.THREAD_WOVEN)
 
         with (
             patch.object(self.wren, "msg") as to_wren,
             patch.object(self.ash, "msg") as to_ash,
         ):
             with self.captureOnCommitCallbacks() as waiting:
-                self.learn(run)
-            sent = [kind for call in to_wren.call_args_list for kind in call.kwargs]
-            self.assertNotIn("mission_changed", sent, "a refetch now reads the old journal")
+                notify_external_act(self.wren.sheet_data, ExternalAct.THREAD_WOVEN)
+            self.assertNotIn(PING, to_wren.call_args_list, "a refetch now reads the old journal")
             for callback in waiting:
                 callback()
 
         for box in (to_wren, to_ash):
-            sent = [kind for call in box.call_args_list for kind in call.kwargs]
-            self.assertIn("mission_changed", sent)
+            self.assertEqual(box.call_args_list.count(PING), 1)
+
+    def told_of(self, change: Callable[[], object]) -> object:
+        """Make ``change``, which has to reach Wren's open pages, and return what it returns."""
+        with patch.object(self.wren, "msg") as to_wren:
+            with self.captureOnCommitCallbacks(execute=True):
+                made = change()
+        self.assertIn(PING, to_wren.call_args_list)
+        return made
+
+    @tag("regression")
+    def test_an_open_page_is_told_whenever_the_mission_changes(self) -> None:
+        """Regression for #5686. A mission an NPC gave was missing from the open journal."""
+        template = MissionTemplateFactory(name="First Lessons")
+        arrive = MissionNodeFactory(template=template, key="arrive", is_entry=True)
+        learn = MissionNodeFactory(template=template, key="learn")
+        greet = MissionOptionFactory(node=arrive, order=0, branch_target=learn)
+
+        run = self.told_of(lambda: staff_assign_mission(template, self.wren))
+        self.told_of(lambda: resolve_beat_option(run, self.wren, option_id=greet.pk))
+        self.assertEqual(run.current_node, learn)
+        self.told_of(lambda: share_mission(run, self.ash))
+        self.told_of(lambda: abandon_mission(run, self.wren))
 
     @tag("regression")
     def test_an_outside_act_that_ends_the_mission_sends_the_closing_text(self) -> None:
@@ -114,18 +142,30 @@ class AMissionEnds(TestCase):
 
     @tag("regression")
     def test_a_member_who_did_not_vote_last_reads_the_ending(self) -> None:
-        """Regression for #5686. Her card was refused: the mission was no longer active."""
+        """Regression for #5686. Her card was refused: the mission was no longer active.
+
+        Ash took the step in an earlier round. Wren takes it in the round that ends the
+        mission, so its text is hers to read and Ash is not shown the old round's.
+        """
         run, step = self.last_step(option_kind=OptionKind.BRANCH)
+        MissionDeedRecordFactory(
+            instance=run, actor=self.ash.sheet_data, node=step.node, option=step
+        )
         for member in (self.wren, self.ash):
             submit_group_pick(run, member, option_id=step.pk)
         cast_group_vote(run, self.wren, option_id=step.pk)
-        cast_group_vote(run, self.ash, option_id=step.pk)
+        with self.captureOnCommitCallbacks(execute=True):
+            cast_group_vote(run, self.ash, option_id=step.pk)
 
-        shown = group_beat(run, self.wren).resolved
+        wren_reads = group_beat(run, self.wren).resolved
+        ash_reads = group_beat(run, self.ash).resolved
 
-        self.assertTrue(shown.is_terminal)
-        self.assertEqual((shown.story_text, shown.epilogue), (STEP, ENDING))
-        self.assertIn(ENDING, self.told(self.ash))
+        self.assertTrue(wren_reads.is_terminal)
+        self.assertEqual((wren_reads.story_text, wren_reads.epilogue), (STEP, ENDING))
+        self.assertEqual(ash_reads.epilogue, ENDING)
+        self.assertNotEqual(ash_reads.story_text, STEP)
+        self.assertEqual(self.told(self.wren), [STEP, ENDING])
+        self.assertEqual(self.told(self.ash), [ENDING])
 
     @tag("regression")
     def test_the_journal_keeps_the_closing_text_while_a_report_is_due(self) -> None:

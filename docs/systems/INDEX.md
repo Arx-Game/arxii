@@ -6650,6 +6650,21 @@ state is node position + snapshots + already-applied consequences, never a scrat
   (`frontend/src/missions/pages/JournalPage.tsx`) surfaces a RESOLVED entry under its own
   "Awaiting report" section with a `ReportMissionDialog` offering all four `ReportStyle`
   choices; a co-location 400 renders inline verbatim rather than being pre-computed client-side.
+- **How an ending is read (#5686):** `MissionInstance.closing_text` is the one reader of the
+  template's `epilogue`: blank until the run has ended (RESOLVED or COMPLETE) and for an
+  abandoned run. The last step's reply carries it (`ResolvedBeat.epilogue`), the journal keeps
+  it, and `mission beat <id>` repeats it. When the step was not one player's own pick (an
+  outside act, a vote, a fight) `services.play.send_closing_text` sends it to the whole party.
+  A step with no roll shows the `outcome_text` of the option's route that has no tier. On the
+  web the open row of `StoryTray`, and the scene's `ScenarioCard`, stay after the run ends
+  until Continue.
+- **`mission_changed` ping (#5686):** `services/change_ping.py` sends an empty frame to every
+  participant's character on commit, and the client fetches the journal and the open steps again
+  (`refreshMissions`, `frontend/src/missions/queries.ts`), as it does after a reconnect. Any
+  code that changes a run's position, status, party or steps must send it:
+  `resolution.move_to` (the one writer of a running mission's position), `_finish_terminal`,
+  a counted step on a track, the start of a scenario fight, `declare_support`,
+  `abandon_mission`, `report_mission`, `share_mission` and `start_scenario_for_scene`.
 - **Web front doors (#3044):** the three authored discovery surfaces are mouse-reachable in
   the room view, not just typed telnet commands. **Board:** `ObjectsList`
   (`frontend/src/game/components/room-panel/ObjectsList.tsx`) flags a row `is_mission_board`

@@ -8,7 +8,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router-dom';
 import { vi } from 'vitest';
@@ -111,6 +111,12 @@ function withProviders(children: ReactNode) {
   );
 }
 
+/** The tray, with the open mission held by its parent as the sidebar holds it. */
+function Tray({ roomKey }: { roomKey: string }) {
+  const [openId, setOpenId] = useState<number | null>(null);
+  return <StoryTray roomKey={roomKey} openId={openId} onOpenChange={setOpenId} />;
+}
+
 describe('StoryTray', () => {
   beforeEach(() => {
     resolveMutate.mockClear();
@@ -122,7 +128,7 @@ describe('StoryTray', () => {
   });
 
   it('lists only active stories with the live dot and compass', () => {
-    render(withProviders(<StoryTray roomKey="Warehouse" />));
+    render(withProviders(<Tray roomKey="Warehouse" />));
     expect(screen.getByText('The Merchant Debt')).toBeInTheDocument();
     expect(screen.queryByText('Old Business')).not.toBeInTheDocument();
     expect(screen.getByTestId('story-live-dot')).toBeInTheDocument();
@@ -136,13 +142,13 @@ describe('StoryTray', () => {
       data: { count: 0, next: null, previous: null, results: [] },
       isLoading: false,
     });
-    render(withProviders(<StoryTray roomKey="Warehouse" />));
+    render(withProviders(<Tray roomKey="Warehouse" />));
     expect(screen.getByTestId('story-tray-empty')).toBeInTheDocument();
   });
 
   it('hides the live dot when no options are live here', () => {
     useBeatMock.mockReturnValue({ data: { ...LIVE_BEAT, options: [] }, isLoading: false });
-    render(withProviders(<StoryTray roomKey="Elsewhere" />));
+    render(withProviders(<Tray roomKey="Elsewhere" />));
     expect(screen.queryByTestId('story-live-dot')).not.toBeInTheDocument();
   });
 });

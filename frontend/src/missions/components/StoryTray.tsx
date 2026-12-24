@@ -7,9 +7,9 @@
  * row opens its BeatCard. The tray never hosts non-live options — the
  * journal page carries the full ledger/history. The open mission keeps its
  * place after it ends, so the player can read how, until they press Continue
- * or open another story (#5686).
+ * or open another story (#5686). The sidebar holds which mission is open
+ * (`openId`), so a look at another section does not lose the ending.
  */
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { Button } from '@/components/ui/button';
@@ -22,11 +22,13 @@ import type { JournalEntry } from '../types';
 interface StoryTrayProps {
   /** Stable identifier of the player's current room (refetch key). */
   roomKey: string;
+  /** The mission whose card is open. */
+  openId: number | null;
+  onOpenChange: (instanceId: number | null) => void;
 }
 
-export function StoryTray({ roomKey }: StoryTrayProps) {
+export function StoryTray({ roomKey, openId, onOpenChange }: StoryTrayProps) {
   const { data, isLoading } = useJournal();
-  const [openId, setOpenId] = useState<number | null>(null);
   const shown = (data?.results ?? []).filter(
     (entry) =>
       entry.status === 'active' || (entry.instance_id === openId && entry.status !== 'abandoned')
@@ -54,8 +56,8 @@ export function StoryTray({ roomKey }: StoryTrayProps) {
           entry={entry}
           roomKey={roomKey}
           open={openId === entry.instance_id}
-          onToggle={() => setOpenId(openId === entry.instance_id ? null : entry.instance_id)}
-          onClose={() => setOpenId(null)}
+          onToggle={() => onOpenChange(openId === entry.instance_id ? null : entry.instance_id)}
+          onClose={() => onOpenChange(null)}
         />
       ))}
       <div className="px-1">

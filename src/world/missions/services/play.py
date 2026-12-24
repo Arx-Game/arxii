@@ -708,24 +708,36 @@ def _story_text_for(presented: PresentedOption, deed: MissionDeedRecord, templat
     )
 
 
-def send_closing_text(instance: MissionInstance) -> None:
+def send_closing_text(instance: MissionInstance, step: MissionDeedRecord) -> None:
     """Send everyone on a mission that just ended the text staff closed it with (#5686).
 
     For an ending whose step was not one player's own pick: an outside act, a vote or a
     fight. A solo pick returns the closing text in its reply (``resolve_beat_option``).
     Nothing is sent while the mission goes on, or when staff wrote no closing text.
+
+    ``step`` is the deed the caller just resolved. A later deed means ``step`` led to one
+    that was already done (``fast_forward_external_acts``), which ended the mission and
+    sent the text itself.
+
+    It goes out once the ending is saved. On the web it waits, as the step's own text does,
+    for the wheel that decides the step.
     """
-    if not instance.closing_text:
+    if not instance.closing_text or instance.deeds.filter(pk__gt=step.pk).exists():
         return
-    send_narrative_message(
-        recipients=[
-            participant.character
-            for participant in instance.participants.select_related("character")
-        ],
-        body=instance.closing_text,
-        category=NarrativeCategory.STORY,
-        ooc_note=f"Mission ended (instance #{instance.pk}).",
-    )
+
+    def _send() -> None:
+        send_narrative_message(
+            recipients=[
+                participant.character
+                for participant in instance.participants.select_related("character")
+            ],
+            body=instance.closing_text,
+            category=NarrativeCategory.STORY,
+            ooc_note=f"Mission ended (instance #{instance.pk}).",
+            frame_tags={"roll_result": True},
+        )
+
+    transaction.on_commit(_send)
 
 
 # ---------------------------------------------------------------------------
@@ -934,16 +946,14 @@ def _group_resolution_story_text(instance: MissionInstance, character: ObjectDB)
     otherwise a generic ambient line (non-actors received the source-ambiguous
     stir already).
     """
-    # The run has moved on, so the step that resolved is the last deed's node (#5686).
-    last = instance.deeds.order_by("-applied_at", "-pk").first()
-    deed = (
-        instance.deeds.filter(actor_id=character.pk, node_id=last.node_id)
-        .order_by("-applied_at", "-pk")
-        .first()
-        if last is not None
-        else None
-    )
-    if deed is None:
+    # The run has moved on, so the step that resolved is the last deed's (#5686). A vote
+    # writes one deed; only on a JOINT step did everyone act. Anything else a member did at
+    # the node was an earlier round.
+    newest_first = instance.deeds.order_by("-applied_at", "-pk")
+    deed = newest_first.select_related("node").first()
+    if deed is not None and deed.node.conflict_mode == ConflictMode.JOINT:
+        deed = newest_first.filter(actor_id=character.pk, node_id=deed.node_id).first()
+    if deed is None or deed.actor_id != character.pk:
         return f"The party's effort resolves. (Mission #{instance.pk}.)"
     authored = _authored_story_text(deed)
     if authored:
