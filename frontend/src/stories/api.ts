@@ -297,7 +297,7 @@ export async function updateChapter(
 
 export async function deleteChapter(id: number): Promise<void> {
   const res = await apiFetch(`/api/chapters/${id}/`, { method: 'DELETE' });
-  if (!res.ok) throw new Error(`Failed to delete chapter ${id}`);
+  if (!res.ok) await throwApiError(res, 'Failed to delete chapter');
 }
 
 // ---------------------------------------------------------------------------
@@ -354,7 +354,7 @@ export async function updateEpisode(
 
 export async function deleteEpisode(id: number): Promise<void> {
   const res = await apiFetch(`/api/episodes/${id}/`, { method: 'DELETE' });
-  if (!res.ok) throw new Error(`Failed to delete episode ${id}`);
+  if (!res.ok) await throwApiError(res, 'Failed to delete episode');
 }
 
 // ---------------------------------------------------------------------------
@@ -407,7 +407,7 @@ export async function updateBeat(id: number, data: BeatUpdateBody): Promise<Beat
 
 export async function deleteBeat(id: number): Promise<void> {
   const res = await apiFetch(`/api/beats/${id}/`, { method: 'DELETE' });
-  if (!res.ok) throw new Error(`Failed to delete beat ${id}`);
+  if (!res.ok) await throwApiError(res, 'Failed to delete beat');
 }
 
 export interface CreateBeatScenarioBody {

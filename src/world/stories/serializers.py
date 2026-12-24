@@ -3459,14 +3459,23 @@ def refuse_closed_contract(beat: Beat) -> None:
 def refuse_if_played(beats: QuerySet[Beat], episodes: QuerySet[Episode] | None = None) -> None:
     """Refuse to delete a part of a story when anything in it was played (#5764).
 
-    A completed beat, a resolved episode and an open contract are the record of what happened
-    to a player, and deleting the part would delete them with it.
+    A completed beat, a player's points toward one, a resolved episode and an open contract are
+    the record of what happened to a player, and deleting the part would delete them with it.
+    So would the session request of the episode a run stands on.
     """
     played = beats.filter(
         Q(completions__isnull=False)
+        | Q(aggregate_contributions__isnull=False)
         | Q(stake_activations__isnull=False, stake_activations__resolved_at__isnull=True)
     ).exists()
-    if played or (episodes is not None and episodes.filter(resolutions__isnull=False).exists()):
+    if not played and episodes is not None:
+        played = episodes.filter(
+            Q(resolutions__isnull=False)
+            | Q(active_progress_records__isnull=False)
+            | Q(active_group_progress_records__isnull=False)
+            | Q(active_global_progress_records__isnull=False)
+        ).exists()
+    if played:
         msg = "This was already played, so it stays in the story."
         raise serializers.ValidationError(msg)
 

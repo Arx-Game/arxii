@@ -31,6 +31,7 @@
 
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'sonner';
 import { vi } from 'vitest';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { StoryAuthorTree } from '../components/StoryAuthorTree';
@@ -229,6 +230,30 @@ describe('StoryAuthorTree run-control wiring — Task F2', () => {
     renderWithProviders(<StoryAuthorTree story={story} />);
     expect(screen.queryByRole('button', { name: /start the story/i })).not.toBeInTheDocument();
   });
+
+  it.each(['Chapter', 'Episode', 'Beat'] as const)(
+    'reads out why the server keeps what was played: %s (#5764)',
+    async (part) => {
+      const user = userEvent.setup();
+      setup();
+      const real = await vi.importActual<typeof import('../queries')>('../queries');
+      vi.mocked(queries.useDeleteChapter).mockImplementation(real.useDeleteChapter);
+      vi.mocked(queries.useDeleteEpisode).mockImplementation(real.useDeleteEpisode);
+      vi.mocked(queries.useDeleteBeat).mockImplementation(real.useDeleteBeat);
+      const reason = 'This was already played, so it stays in the story.';
+      const refusal = vi
+        .spyOn(globalThis, 'fetch')
+        .mockImplementation(async () => new Response(JSON.stringify([reason]), { status: 400 }));
+
+      renderWithProviders(<StoryAuthorTree story={story} />);
+      await expandEpisode(user);
+      await user.click(screen.getByRole('button', { name: `Delete ${part}` }));
+      await user.click(await screen.findByRole('button', { name: 'Delete' }));
+
+      await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith(reason));
+      refusal.mockRestore();
+    }
+  );
 
   it('shows the Mark trigger on a GM_MARKED beat row when can_mark is true', async () => {
     const user = userEvent.setup();

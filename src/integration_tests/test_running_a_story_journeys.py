@@ -59,6 +59,7 @@ from world.stories.constants import (
     StoryOwner,
 )
 from world.stories.factories import (
+    AggregateBeatContributionFactory,
     AssistantGMClaimFactory,
     BeatFactory,
     BeatStagedBattleFactory,
@@ -73,6 +74,7 @@ from world.stories.factories import (
     TransitionFactory,
 )
 from world.stories.models import (
+    AggregateBeatContribution,
     Beat,
     BeatCompletion,
     CanonReview,
@@ -86,6 +88,7 @@ from world.stories.models import (
 )
 from world.stories.services.beats import evaluate_auto_beats
 from world.stories.services.crossover import create_crossover_invite
+from world.stories.services.frontier import set_progress_status
 from world.stories.services.progress import (
     advance_progress_to_episode,
     create_character_progress,
@@ -962,6 +965,15 @@ class AGMTakesOnAStory(JourneyCase):
         self.assertIn(f"Signed off: Her old horse on beat {secret}.", self.telnet(self.wick, line))
         self.assertEqual(waiting_for_a_signoff(), 0)
 
+        # Once the beat has an outcome there is nothing left to agree to.
+        self.telnet(self.wick, f"story/withdraw signoff {secret}=Her old horse")
+        done = self.gm.post(
+            f"/api/beats/{secret}/mark/", {"outcome": BeatOutcome.SUCCESS}, format="json"
+        )
+        self.assertEqual(done.status_code, 201, done.content)
+        self.assertEqual(self.member.get(pending_url, {"beats": [secret]}).json(), [])
+        self.assertNotIn("SIGN-OFF", self.telnet(self.wick, f"story beats {first.pk}"))
+
     @tag("regression")
     def test_the_private_text_of_a_beat_names_no_battle_and_no_deed(self) -> None:
         """Regression for #5764. A battle with no name of its own and a deed with no text of
@@ -1130,6 +1142,13 @@ class AGMTakesOnAStory(JourneyCase):
                     answer = self.member.get(path)
                     self.assertEqual(answer.status_code, 200, answer.content)
                     self.assertEqual(self.stranger.get(path).status_code, 404)
+
+        # The story is still theirs to read once it has ended.
+        set_progress_status(story.group_progress_records.get(), ProgressStatus.COMPLETED)
+        for path in paths:
+            with self.subTest(ended=True, path=path):
+                self.assertEqual(self.member.get(path).status_code, 200)
+                self.assertEqual(self.stranger.get(path).status_code, 404)
 
         seat = self.table.memberships.get(persona__character_sheet=self.wick.sheet_data)
         self.member.delete(f"/api/gm/table-memberships/{seat.pk}/")
@@ -1325,6 +1344,18 @@ class AGMTakesOnAStory(JourneyCase):
             effective_risk=RenownRisk.LOW,
             is_ready=True,
         )
+        # One with a beat that a player gave points to, and one where the run stands now.
+        given = EpisodeFactory(chapter=ChapterFactory(story=story, order=5), order=1)
+        points = AggregateBeatContributionFactory(
+            beat=BeatFactory(
+                episode=given,
+                predicate_type=BeatPredicateType.AGGREGATE_THRESHOLD,
+                required_points=50,
+            ),
+            character_sheet=self.wick.sheet_data,
+        )
+        standing = EpisodeFactory(chapter=ChapterFactory(story=story, order=6), order=1)
+        advance_progress_to_episode(story.group_progress_records.get(), standing)
         for route, row in (
             ("beats", marked),
             ("episodes", first),
@@ -1334,6 +1365,11 @@ class AGMTakesOnAStory(JourneyCase):
             ("beats", open_beat),
             ("episodes", staked),
             ("chapters", staked.chapter),
+            ("beats", points.beat),
+            ("episodes", given),
+            ("chapters", given.chapter),
+            ("episodes", standing),
+            ("chapters", standing.chapter),
         ):
             with self.subTest(route=route, pk=row.pk):
                 answer = self.gm.delete(f"/api/{route}/{row.pk}/")
@@ -1342,6 +1378,7 @@ class AGMTakesOnAStory(JourneyCase):
                     answer.json(), ["This was already played, so it stays in the story."]
                 )
         self.assertTrue(BeatCompletion.objects.filter(beat=marked).exists())
+        self.assertTrue(AggregateBeatContribution.objects.filter(pk=points.pk).exists())
 
         spare = EpisodeFactory(chapter=ChapterFactory(story=story, order=4), order=1)
         loose = self.beat_with_visibility(spare, BeatVisibility.HINTED, 1)

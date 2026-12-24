@@ -1552,11 +1552,11 @@ def beat_is_hidden_from(user: AbstractBaseUser | AnonymousUser | None, beat: Bea
 
 
 def _held_by_characters(sheet_ids: Collection[int] | QuerySet[RosterEntry]) -> Q:
-    """A Personal story of one of the characters, and a Group story whose table seats one."""
+    """A Personal story of one of the characters, and a Group story whose table seats one,
+    ended or not."""
     seated = GroupStoryProgress.objects.filter(
         gm_table__memberships__persona__character_sheet_id__in=sheet_ids,
         gm_table__memberships__left_at__isnull=True,
-        is_active=True,
     )
     return Q(owner=StoryOwner.CHARACTER, character_sheet_id__in=sheet_ids) | Q(
         owner=StoryOwner.GROUP, pk__in=seated.values("story_id")
@@ -1567,7 +1567,8 @@ def stories_of_characters(sheet_ids: Collection[int] | QuerySet[RosterEntry]) ->
     """The stories that are these characters' own (#5764).
 
     A Personal story of one of them, a Group story whose table seats one of them, and a story
-    one of them takes part in: the stories ``MyActiveStoriesView`` lists for their player.
+    one of them takes part in: the stories ``MyActiveStoriesView`` lists for their player, and
+    the ended ones.
     """
     taking_part = StoryParticipation.objects.filter(character_id__in=sheet_ids, is_active=True)
     return Story.objects.filter(

@@ -180,7 +180,7 @@ function BeatRowAuthor({ beat }: BeatRowAuthorProps) {
   function handleDelete() {
     deleteMutation.mutate(beat.id, {
       onSuccess: () => toast.success('Beat deleted'),
-      onError: () => toast.error('Failed to delete beat'),
+      onError: (err: unknown) => toast.error(extractErrorMessage(err)),
     });
   }
 
@@ -287,7 +287,7 @@ function EpisodeRowAuthor({ episode, storyId, canStart }: EpisodeRowProps) {
   function handleDelete() {
     deleteMutation.mutate(episode.id, {
       onSuccess: () => toast.success('Episode deleted'),
-      onError: () => toast.error('Failed to delete episode'),
+      onError: (err: unknown) => toast.error(extractErrorMessage(err)),
     });
   }
 
@@ -450,7 +450,7 @@ function ChapterRow({ chapter, storyId, canStart }: ChapterRowProps) {
   function handleDelete() {
     deleteMutation.mutate(chapter.id, {
       onSuccess: () => toast.success('Chapter deleted'),
-      onError: () => toast.error('Failed to delete chapter'),
+      onError: (err: unknown) => toast.error(extractErrorMessage(err)),
     });
   }
 
