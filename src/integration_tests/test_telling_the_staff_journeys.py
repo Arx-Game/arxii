@@ -86,6 +86,13 @@ class StaffContactCase(JourneyCase):
     def _history(self, account) -> dict:
         return self.api(self.wren).get(f"{INBOX}accounts/{account.pk}/history/").json()
 
+    def _standing(self) -> tuple[int, int]:
+        """How many of her submissions staff acted on, and how many they dismissed."""
+        counts = SubmitterStanding.objects.filter(account=self.player).values_list(
+            "actioned_count", "dismissed_count"
+        )
+        return counts.first() or (0, 0)
+
 
 class APlayerWritesToStaff(StaffContactCase):
     def test_feedback_is_sent_only_as_a_face_you_play(self) -> None:
@@ -136,8 +143,7 @@ class APlayerWritesToStaff(StaffContactCase):
             self._history(self.account_of(self.hobb))["feedback"],
             {"items": [], "total": 0, "truncated": False},
         )
-        standing = self.player.submitter_standing
-        self.assertEqual((standing.actioned_count, standing.dismissed_count), (1, 0))
+        self.assertEqual(self._standing(), (1, 0))
 
     def test_location_picks_up_out_of_band_updates(self) -> None:
         """Another process moved her; the shared character object still says the Lantern."""
@@ -320,11 +326,6 @@ class APlayersPetition(StaffContactCase):
         return self._send(
             "petitions", {"category": "other_emergency", "description": "Fire!", **extra}
         )
-
-    def _standing(self) -> tuple[int, int]:
-        """How many of her submissions staff acted on, and how many they dismissed."""
-        standing = SubmitterStanding.objects.get(account=self.player)
-        return standing.actioned_count, standing.dismissed_count
 
     def _act(self, petition_id: int, verb: str, **body: object) -> Response:
         return self.api(self.wren).post(
