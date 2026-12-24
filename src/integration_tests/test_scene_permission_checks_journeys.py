@@ -24,6 +24,7 @@ from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
 from rest_framework import status
 
+from evennia_extensions.models import PlayerData
 from integration_tests.harness import JourneyCase
 from world.battles.constants import BattleParticipantStatus
 from world.battles.factories import (
@@ -31,11 +32,14 @@ from world.battles.factories import (
     BattleParticipantFactory,
     BattleSideFactory,
 )
+from world.roster.factories import RosterTenureFactory
 from world.scenes.block_services import create_block
 from world.scenes.constants import ScenePrivacyMode
 from world.scenes.factories import (
     InteractionFactory,
+    PlaceFactory,
     SceneFactory,
+    SceneGMParticipationFactory,
     SceneOwnerParticipationFactory,
     SceneParticipationFactory,
 )
@@ -141,12 +145,13 @@ class EditingAndDeletingAScene(ScenePermissionJourneyCase):
 
     @tag("regression")
     def test_only_staff_delete_a_scene(self) -> None:
-        """Regression for #5695. An owner is refused and the scene stays; staff may delete it."""
+        """Regression for #5695. An owner and somebody who was never there are refused and the
+        scene stays; staff may delete it."""
         url = f"/api/scenes/{self.supper_pk}/"
 
-        refused = self.client_for(self.hobb_pk).delete(url)
-
-        assert refused.status_code == status.HTTP_403_FORBIDDEN
+        for refused_pk in (self.hobb_pk, self.wren_pk):
+            refused = self.client_for(refused_pk).delete(url)
+            assert refused.status_code == status.HTTP_403_FORBIDDEN
         assert Scene.objects.filter(pk=self.supper_pk).exists()
         assert self.lines_read_by(self.ysmay_pk) == [YSMAYS_LINE]
 
@@ -235,6 +240,38 @@ class PosingInAScene(ScenePermissionJourneyCase):
             posed = self.pose(soldier_pk, battle.scene_id)
             assert posed.status_code == status.HTTP_201_CREATED, posed.data
 
+    @tag("regression")
+    def test_a_battle_takes_no_pose_from_a_soldiers_other_character(self) -> None:
+        """Regression for #5695. Hobb's player joined the battle as Hobb, so Mira, whom the same
+        player also plays, is not in it. The battle's GM poses in it without enlisting."""
+        hobb = self.character(self.hobb_pk)
+        mira = RosterTenureFactory(
+            player_data=PlayerData.objects.get(account=self.account_of(hobb)),
+            roster_entry__character_sheet__character__db_key="Mira",
+        ).roster_entry.character_sheet.character
+        mira.db_account = self.account_of(hobb)
+        mira.save()
+        mira.location = self.character(self.square_pk)
+        battle = BattleFactory(name="The Siege at Low Gate")
+        BattleParticipantFactory(
+            battle=battle, side=BattleSideFactory(battle=battle), character_sheet=hobb.sheet_data
+        )
+        joined = self.pose(self.hobb_pk, battle.scene_id)
+        assert joined.status_code == status.HTTP_201_CREATED, joined.data
+
+        refused = self.pose(mira.pk, battle.scene_id)
+
+        assert refused.status_code == status.HTTP_400_BAD_REQUEST, refused.data
+        assert refused.data["detail"] == NOT_THIS_SCENE
+        writers = battle.scene.interactions.values_list("persona__character_sheet_id", flat=True)
+        assert set(writers) == {self.hobb_pk}
+
+        SceneGMParticipationFactory(
+            scene=battle.scene, account=self.account_of(self.character(self.wren_pk))
+        )
+        narrated = self.pose(self.wren_pk, battle.scene_id)
+        assert narrated.status_code == status.HTTP_201_CREATED, narrated.data
+
     def test_a_retry_after_the_scene_ends_is_still_the_same_pose(self) -> None:
         """A pose that landed is answered as it was when the browser sends it again (#3760)."""
         market = SceneFactory(room=self.character(self.square_pk), name="Market Day")
@@ -250,7 +287,7 @@ class PosingInAScene(ScenePermissionJourneyCase):
 
 
 class LinesFromBeforeAScene(ScenePermissionJourneyCase):
-    """Ysmay hums in the square and whispers to Wren; then Hobb starts a scene there."""
+    """Ysmay hums in the square and speaks at a table there; then Hobb starts a scene."""
 
     ASIDE = "Meet me at the mill."
 
@@ -260,8 +297,11 @@ class LinesFromBeforeAScene(ScenePermissionJourneyCase):
         self.ysmay, self.hobb = self.character(self.ysmay_pk), self.character(self.hobb_pk)
         for character in (self.ysmay, self.hobb):
             character.location = square
+        PlaceFactory(name="The Long Table", room=square.room_profile)
         self.telnet(self.ysmay, "pose hums a tune.")
-        self.telnet(self.ysmay, f"whisper Wren={self.ASIDE}")
+        self.telnet(self.ysmay, "places join The Long Table")
+        self.telnet(self.ysmay, f"tt {self.ASIDE}")
+        self.telnet(self.ysmay, "places leave")
         self.telnet(self.ysmay, "pose stops humming.")
         self.telnet(self.hobb, "scene start")
         self.scene = Scene.objects.active_for_room(square).get()
@@ -308,9 +348,8 @@ class FavoritesAndReactions(ScenePermissionJourneyCase):
                 assert unreadable.status_code == status.HTTP_400_BAD_REQUEST, unreadable.data
                 assert missing.status_code == status.HTTP_400_BAD_REQUEST
                 assert set(unreadable.data) == {"interaction"}
-                assert str(unreadable.data["interaction"][0]) == str(
-                    missing.data["interaction"][0]
-                ).replace(str(missing_pk), str(self.line_pk))
+                assert unreadable.data["interaction"] == ["That line does not exist."]
+                assert missing.data["interaction"] == unreadable.data["interaction"]
                 assert not model.objects.exists()
 
                 read = self.mark(self.hobb_pk, route, self.line_pk)

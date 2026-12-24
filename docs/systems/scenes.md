@@ -1755,7 +1755,7 @@ pose's `scene` FK below that line, and it never rewrites the original timestamp.
 ("start scene from here") detaches (`scene=None`, never deletes) every captured pose before the
 chosen one. Web: `POST /api/scenes/{id}/truncate-precapture/` (`{interaction_id}`) plus `GET
 /api/scenes/{id}/precapture/` for the listing, both `IsSceneOwnerOrStaff`-gated. The listing
-(`list_precaptured`) holds only room-heard lines (`room_heard_q`), so a whisper or a private line is
+(`list_precaptured`) holds only room-heard lines (`room_heard_q`), so table talk or a private line is
 never in it, and a line left out of it is not counted among the dropped (#5695). Surfaced by
 `frontend/src/scenes/components/PrecapturePanel.tsx` on `SceneDetailPage` (owner-only). Telnet:
 `scene capture` lists (1-indexed), `scene capture <n>` truncates before the nth pose
@@ -2041,8 +2041,8 @@ participant, and a participant reads the whole log, so `submit_pose` (`interacti
 asks `scene_takes_pose_from` (`interaction_services.py`, #5695) about the `scene_id` it is given
 and refuses (400, `detail`) any other. The scene must be the one running
 in the character's room (`get_active_scene`). A running scene that resolver leaves out (a
-battle's, or one with no location) takes poses only from those already in it: its participants
-and, for a battle, the characters who enlisted in it. A finished scene takes none. A retry of a pose
+battle's, or one with no location) takes poses only from those already in it: for a battle, the
+characters who enlisted in it and the GM's account; for any other, its participants. A finished scene takes none. A retry of a pose
 that already landed skips the check and is answered as a replay. `PlaceSerializer.viewer_is_present`
 (`place_views.py`) is a `SerializerMethodField` reporting whether one of the
 requesting account's owned personas has a `PlacePresence` row at that place;

@@ -19,6 +19,7 @@ import { CheckLine } from '@/checks/CheckLine';
 import { CheckContextChips } from '@/quirks/components/CheckContextChips';
 import { isOwnRoll, useViewerPersonaIds } from '@/checks/useViewerPersonaIds';
 import { useResultHeld } from '@/checks/wheelHold';
+import { ApiError } from '@/lib/errors';
 import { excerptOf } from '@/lib/formatParser';
 import { PersonaAvatar } from '@/components/PersonaAvatar';
 import { FormattedContent } from '@/components/FormattedContent';
@@ -223,6 +224,12 @@ function CheckLines({
 // Reactions footer (mirrors SceneMessages pattern)
 // ---------------------------------------------------------------------------
 
+/** The server's own words; a refusal about the line comes under its field name, left out here. */
+function refusalOf(error: Error): string {
+  const sentences = error instanceof ApiError ? error.fieldErrors?.interaction : undefined;
+  return sentences?.join(' ') ?? error.message;
+}
+
 interface ReactionsFooterProps {
   interaction: Interaction;
   sceneId: string;
@@ -238,6 +245,7 @@ function ReactionsFooter({ interaction, sceneId }: ReactionsFooterProps) {
         toast.success(data.bump_message);
       }
     },
+    onError: (error: Error) => toast.error(refusalOf(error)),
   });
   // Staff-editable catalog (#1699); valenced entries also nudge the author's regard.
   const { data: catalog } = useQuery({

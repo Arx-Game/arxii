@@ -195,7 +195,7 @@ def list_precaptured(scene: Scene) -> InteractionQuerySet:
 
     Capture attaches everything its writers said in the window, asides included. The list
     holds only what everybody in the scene reads (``room_heard_q``), so running a scene
-    never shows somebody else's whisper or private line (#5695).
+    never shows somebody else's table talk or private line (#5695).
     """
     return _captured_lines(scene).filter(room_heard_q())
 

@@ -1290,6 +1290,8 @@ class ReadableInteractionField(serializers.PrimaryKeyRelatedField):
     the blocker's line, because a refusal would tell them of the block (#2996).
     """
 
+    default_error_messages = {"does_not_exist": "That line does not exist."}
+
     def to_internal_value(self, data: Any) -> Interaction:
         line = super().to_internal_value(data)
         request = self.context["request"]
