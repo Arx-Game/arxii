@@ -182,8 +182,8 @@ TELNET_PROTOCOL_CLASS = "server.portal.telnet.ValidatedTelnetProtocol"
 # Refuses banned accounts at sign-in and ends sessions on purpose (#5679)
 SERVER_SESSION_HANDLER_CLASS = "server.conf.sessionhandler.ServerSessionHandler"
 
-# The game has one connection for browsers, the websocket. Evennia mounts a second one for
-# browsers without websockets, which our client never uses and our checks do not cover (#5679).
+# The game has one connection for browsers, the websocket. Evennia also mounts one for browsers
+# without websockets, which our client never uses, so that address answers 404 (#5679).
 AJAX_CLIENT_CLASS = "server.portal.no_ajax_client.NoAjaxClient"
 
 # Custom WebSocket client that reads session from cookies instead of URL parameters
@@ -466,9 +466,8 @@ MFA_SECRETS_KEY = env("MFA_SECRETS_KEY")
 
 # Django-allauth headless configuration
 HEADLESS_ONLY = True  # Use headless API mode with custom email verification
-# allauth also mounts a second set of sign-in URLs for phone apps, which carry a token in a
-# header instead of the browser's cookie. We have no such app, and those requests load their
-# account after the middleware that turns a banned one away (#5679).
+# allauth can also mount sign-in URLs for phone apps, which use a token and not the browser's
+# cookie. We have no such app. Adding "app" here needs a ban check of its own (#5679).
 HEADLESS_CLIENTS = ("browser",)
 HEADLESS_FRONTEND_URLS = {
     "account_confirm_email": FRONTEND_URL
