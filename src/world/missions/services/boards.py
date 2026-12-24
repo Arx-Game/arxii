@@ -120,9 +120,14 @@ class BoardTakeError(Exception):
             unit = timedelta(days=1)
         elif left > timedelta(days=1):
             unit = timedelta(hours=1)
-        rounded_up = now - (-left // unit) * unit
-        left = timeuntil(rounded_up, now, depth=2).replace("\xa0", " ")
-        return cls(f"You took a posting from this board recently. Come back in {left}.")
+        left = -(-left // unit) * unit
+        # ``timeuntil`` names two units at most, so above a month it would leave days out.
+        named = (
+            f"{left.days} days"
+            if left > timedelta(days=30)
+            else timeuntil(now + left, now, depth=2).replace("\xa0", " ")
+        )
+        return cls(f"You took a posting from this board recently. Come back in {named}.")
 
     def __init__(self, user_message: str) -> None:
         self.user_message = user_message

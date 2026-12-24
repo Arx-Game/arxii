@@ -189,6 +189,7 @@ class BoardWaitTests(SimpleTestCase):
             timedelta(days=1, hours=2, minutes=1): "1 day, 3 hours",
             timedelta(days=6, hours=23, minutes=1): "1 week",
             timedelta(days=9, minutes=1): "1 week, 3 days",
+            timedelta(days=43, hours=1): "44 days",
         }
         with patch("world.missions.services.boards.timezone.now", return_value=now):
             for left, named in waits.items():
