@@ -5,8 +5,8 @@ in before the ban still holds a good session. This is the one place all of its r
 the REST API, the staff pages and the account pages alike read ``request.user``. The session
 itself is kept, so ``unban`` lets the browser straight back in.
 
-Staff whose own ban covers them keep the session they typed it in, and their web requests with
-it, until that session ends.
+Staff whose own ban covers them keep the sessions they had open, and their web requests with
+them, until those sessions end.
 """
 
 from __future__ import annotations

@@ -27,6 +27,7 @@ from integration_tests.game_wire import (
     PASSWORD,
     GameSocket,
     GameWireCase,
+    TelnetWindow,
 )
 from world.registration.models import RegistrationConfig
 
@@ -34,6 +35,7 @@ OTHER_ADDRESS = "198.51.100.4"
 STAFF_ADDRESS = "192.0.2.50"
 OWN_CHARACTERS = "/api/roster/entries/mine/"
 
+MODEL_BACKEND = "django.contrib.auth.backends.ModelBackend"
 REFUSED = "This account is not allowed to sign in."
 
 
@@ -43,19 +45,26 @@ class BanAndBootJourney(GameWireCase):
 
     def setUp(self) -> None:
         super().setUp()
-        warden = self.make_signed_up_player("Warden")
-        warden.is_superuser = True
-        warden.save()
-        self.staff = self.wire.open_telnet(address=STAFF_ADDRESS)
-        self.staff.type(f"connect {warden.username} {PASSWORD}")
+        self.warden = self.make_signed_up_player("Warden")
+        self.reeve = self.make_signed_up_player("Reeve")
+        self.staff = self.staff_window(self.warden, STAFF_ADDRESS)
 
     # -- what staff type ------------------------------------------------------
 
-    def ban(self, who: str) -> None:
+    def staff_window(self, account: AccountDB, address: str) -> TelnetWindow:
+        """A staff member signs in on telnet from ``address``."""
+        account.is_superuser = True
+        account.save()
+        window = self.wire.open_telnet(address=address)
+        window.type(f"connect {account.username} {PASSWORD}")
+        return window
+
+    def ban(self, who: str, by: TelnetWindow | None = None) -> None:
         """Staff type ``ban``, or ``ban/ip`` for an address, and answer its question."""
+        staff = by or self.staff
         command = "ban/ip" if who[0].isdigit() else "ban"
-        self.assertIn("[Y]/N?", self.staff.type(f"{command} {who}"))
-        self.assertIn("was added", self.staff.type("y"))
+        self.assertIn("[Y]/N?", staff.type(f"{command} {who}"))
+        self.assertIn("was added", staff.type("y"))
 
     def unban(self) -> None:
         """Staff lift the one ban on the list."""
@@ -269,6 +278,82 @@ class BanAndBootJourney(GameWireCase):
         for line in ("unban 1", "y"):
             socket.type(line)
         self.assertEqual(self.sign_in(other).status_code, 200)
+
+    def test_a_ban_holds_after_the_server_restarts(self) -> None:
+        """Regression for #5679. A session the restart brings back had no ban check."""
+        browser = self.browser()
+        self.sign_in(browser)
+        for stopped in (False, True):
+            with self.subTest(stopped=stopped):
+                self.ban(f"{self.ysmay.username}: harassment")
+                with self.wire.server_restart(stopped=stopped):
+                    socket = self.open_game(browser)
+                self.assert_refused(socket)
+                self.assertIsNone(self.signed_in_as(browser))
+                self.assertEqual(browser.get(OWN_CHARACTERS).status_code, 403)
+
+                self.unban()
+                self.assert_plays(self.open_game(browser))
+
+    def test_a_restart_keeps_everybody_a_ban_does_not_cover(self) -> None:
+        """A player stays in the game, and staff keep the session they banned themselves in."""
+        browser = self.browser()
+        self.sign_in(browser)
+        socket = self.open_game(browser)
+        for stopped in (False, True):
+            with self.subTest(stopped=stopped):
+                self.ban("192.0.2.*")
+                with self.wire.server_restart(stopped=stopped):
+                    pass
+                self.assert_plays(socket)
+                self.assertEqual(self.signed_in_as(browser), self.ysmay.username)
+                self.assertFalse(self.staff.closed)
+                staff_browser = self.browser(STAFF_ADDRESS)
+                staff_browser.force_login(self.warden, backend=MODEL_BACKEND)
+                self.assertEqual(self.signed_in_as(staff_browser), self.warden.username)
+                self.unban()
+
+    def test_a_ban_by_somebody_else_ends_the_session_staff_kept(self) -> None:
+        """Regression for #5679. A ban on an account already banned left its sessions open."""
+        warden = self.warden.username
+        reeve = self.staff_window(self.reeve, OTHER_ADDRESS)
+        self.ban(warden)
+        self.assertFalse(self.staff.closed)
+        self.ban(warden, by=reeve)
+        self.assertEqual(self.staff.lines[-1], REFUSED)
+        self.assertTrue(self.staff.closed)
+        self.assertFalse(reeve.closed)
+
+    def test_a_lifted_ban_leaves_no_exception_behind(self) -> None:
+        """Staff who banned themselves and lifted it are under the next ban like anybody."""
+        reeve = self.staff_window(self.reeve, OTHER_ADDRESS)
+        self.ban(self.warden.username)
+        self.unban()
+        self.ban(self.warden.username, by=reeve)
+        self.assertTrue(self.staff.closed)
+
+    def test_ban_says_when_no_account_has_the_name(self) -> None:
+        """Regression for #5679. A ban on a character's name was added and kept nobody out."""
+        self.assertIn("No account is named Ysmay the Bold", self.staff.type("ban Ysmay the Bold"))
+        self.assertIn("Aborted", self.staff.type(""))
+        self.assertIn("No active bans", self.staff.type("ban"))
+
+        # The name can still be banned on purpose, which keeps it from being signed up.
+        RegistrationConfig.objects.update_or_create(pk=1, defaults={"registration_open": True})
+        self.assertIn("No account is named hobb", self.staff.type("ban hobb"))
+        self.assertIn("was added", self.staff.type("yes"))
+        self.assertEqual(self.sign_up("hobb").status_code, 403)
+
+    def test_only_the_ip_switch_bans_an_address(self) -> None:
+        """Regression for #5679. An address inside a longer line was banned in place of a name."""
+        for line in (f"{self.ysmay.username} from {OTHER_ADDRESS}", OTHER_ADDRESS):
+            with self.subTest(line=line):
+                told = self.staff.type(f"ban {line}")
+                self.assertIn(f"No account is named {line}", told)
+                self.assertIn("ban/ip", told)
+                self.staff.type("yes")
+                self.assertEqual(self.sign_in(self.browser(OTHER_ADDRESS)).status_code, 200)
+                self.unban()
 
     def test_the_game_has_no_second_connection_for_browsers(self) -> None:
         """Regression for #5679. Evennia's long-polling client had none of these checks."""

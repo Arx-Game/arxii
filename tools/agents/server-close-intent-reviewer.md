@@ -59,7 +59,8 @@ runs the command and fails when the two sides differ.
   is no barrier: the browser still holds its cookie. If the close is meant to keep
   the player out, check that every way in refuses them (`is_banned` in
   `src/evennia_extensions/ban_list.py`: web sign-in, web requests, the websocket,
-  telnet).
+  telnet, and a session the Portal hands to a restarted Server, which Evennia restores
+  without calling `login`).
 - **A new reason added on one side only.** A reason the Server starts sending
   needs a client case and a row in the parity test; a string added to
   `SERVER_QUIT_CLOSE_REASONS` needs something on the Server that sends it. The
