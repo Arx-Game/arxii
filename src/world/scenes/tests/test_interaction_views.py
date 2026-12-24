@@ -612,7 +612,7 @@ class PoseSubmitViewTests(APITestCase):
             format="json",
         )
         assert response.status_code == status.HTTP_400_BAD_REQUEST
-        assert "scene running in the room" in str(response.data["scene_id"][0])
+        assert "scene running in the room" in response.data["detail"]
 
     def test_submit_pose_accepts_when_actor_in_scenes_room(self) -> None:
         """A located scene accepts a pose when the actor's character is co-located (#2156)."""

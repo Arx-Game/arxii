@@ -8,7 +8,8 @@ Expected values come from the issue: a scene's edit form changes its name, descr
 only staff delete a scene; a pose goes to the scene running in the character's room, or to a
 scene with no room that the player is already part of; a favorite or a reaction needs a line the
 player may read, and a line they may not read is answered like one that does not exist. The one
-exception is the ruling of #2996: a player who has been blocked is not told so.
+exception is the ruling of #2996: a player who has been blocked is not told so. The list of lines
+captured before a scene began holds only what everybody in the scene heard.
 """
 
 from __future__ import annotations
@@ -24,7 +25,12 @@ from evennia.utils.idmapper.models import flush_cache
 from rest_framework import status
 
 from integration_tests.harness import JourneyCase
-from world.battles.factories import BattleFactory, BattleParticipantFactory
+from world.battles.constants import BattleParticipantStatus
+from world.battles.factories import (
+    BattleFactory,
+    BattleParticipantFactory,
+    BattleSideFactory,
+)
 from world.scenes.block_services import create_block
 from world.scenes.constants import ScenePrivacyMode
 from world.scenes.factories import (
@@ -44,7 +50,10 @@ from world.scenes.models import (
 SUBMIT_POSE = "/api/interactions/submit-pose/"
 FAVORITES = "/api/interaction-favorites/"
 REACTIONS = "/api/interaction-reactions/"
-NOT_THIS_SCENE = "A pose can only go to the scene running in the room your character is in."
+NOT_THIS_SCENE = (
+    "A pose can only go to the scene running in the room your character is in "
+    "or to a battle your character has joined."
+)
 YSMAYS_LINE = "The will is behind the clock."
 
 
@@ -144,8 +153,10 @@ class EditingAndDeletingAScene(ScenePermissionJourneyCase):
         warden = self.account_of(self.make_player("Warden", room=self.character(self.square_pk)))
         warden.is_staff = True
         warden.save()
-        assert self.api(warden).delete(url).status_code == status.HTTP_204_NO_CONTENT
-        assert not Scene.objects.filter(pk=self.supper_pk).exists()
+        market = SceneFactory(room=self.character(self.square_pk), name="Market Day")
+        deleted = self.api(warden).delete(f"/api/scenes/{market.pk}/")
+        assert deleted.status_code == status.HTTP_204_NO_CONTENT
+        assert not Scene.objects.filter(name="Market Day").exists()
 
 
 class PosingInAScene(ScenePermissionJourneyCase):
@@ -166,7 +177,7 @@ class PosingInAScene(ScenePermissionJourneyCase):
 
     def assert_kept_out(self, response, scene_pk: int) -> None:
         assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
-        assert response.data["scene_id"] == [NOT_THIS_SCENE]
+        assert response.data["detail"] == NOT_THIS_SCENE
         wren = self.account_of(self.character(self.wren_pk))
         assert not SceneParticipation.objects.filter(scene_id=scene_pk, account=wren).exists()
         assert not Interaction.objects.filter(scene_id=scene_pk, writer_account=wren).exists()
@@ -181,7 +192,7 @@ class PosingInAScene(ScenePermissionJourneyCase):
         assert self.lines_read_by(self.wren_pk) == []
 
         # Those who were there pose in it no longer either.
-        assert self.pose(self.hobb_pk, self.supper_pk).data["scene_id"] == [NOT_THIS_SCENE]
+        assert self.pose(self.hobb_pk, self.supper_pk).data["detail"] == NOT_THIS_SCENE
 
     def test_the_running_scene_of_the_room_takes_a_pose(self) -> None:
         """The scene running where Wren stands takes her pose; one running elsewhere does not."""
@@ -204,14 +215,25 @@ class PosingInAScene(ScenePermissionJourneyCase):
 
     @tag("regression")
     def test_a_battle_takes_poses_from_those_enlisted(self) -> None:
-        """Regression for #5695. Enlisting is how a player joins a battle, so it is enough."""
+        """Regression for #5695. Enlisting is how a player joins a battle, so it is enough, and
+        a soldier who has fallen may still write the fall."""
         battle = BattleFactory(name="The Siege at Low Gate")
-        BattleParticipantFactory(
-            battle=battle, character_sheet=self.character(self.hobb_pk).sheet_data
-        )
+        side = BattleSideFactory(battle=battle)
+        for soldier_pk, state in (
+            (self.hobb_pk, BattleParticipantStatus.ACTIVE),
+            (self.ysmay_pk, BattleParticipantStatus.INCAPACITATED),
+        ):
+            BattleParticipantFactory(
+                battle=battle,
+                side=side,
+                character_sheet=self.character(soldier_pk).sheet_data,
+                status=state,
+            )
 
         self.assert_kept_out(self.pose(self.wren_pk, battle.scene_id), battle.scene_id)
-        assert self.pose(self.hobb_pk, battle.scene_id).status_code == status.HTTP_201_CREATED
+        for soldier_pk in (self.hobb_pk, self.ysmay_pk):
+            posed = self.pose(soldier_pk, battle.scene_id)
+            assert posed.status_code == status.HTTP_201_CREATED, posed.data
 
     def test_a_retry_after_the_scene_ends_is_still_the_same_pose(self) -> None:
         """A pose that landed is answered as it was when the browser sends it again (#3760)."""
@@ -225,6 +247,44 @@ class PosingInAScene(ScenePermissionJourneyCase):
 
         assert again.status_code == status.HTTP_200_OK, again.data
         assert again.data["id"] == first.data["id"]
+
+
+class LinesFromBeforeAScene(ScenePermissionJourneyCase):
+    """Ysmay hums in the square and whispers to Wren; then Hobb starts a scene there."""
+
+    ASIDE = "Meet me at the mill."
+
+    def setUp(self) -> None:
+        super().setUp()
+        square = self.character(self.square_pk)
+        self.ysmay, self.hobb = self.character(self.ysmay_pk), self.character(self.hobb_pk)
+        for character in (self.ysmay, self.hobb):
+            character.location = square
+        self.telnet(self.ysmay, "pose hums a tune.")
+        self.telnet(self.ysmay, f"whisper Wren={self.ASIDE}")
+        self.telnet(self.ysmay, "pose stops humming.")
+        self.telnet(self.hobb, "scene start")
+        self.scene = Scene.objects.active_for_room(square).get()
+        self.captured = [line.content for line in self.scene.interactions.order_by("timestamp")]
+
+    @tag("regression")
+    def test_the_starters_list_leaves_out_an_aside(self) -> None:
+        """Regression for #5695. The list holds what the room heard, on both protocols."""
+        assert self.ASIDE in self.captured
+        page = self.client_for(self.hobb_pk).get(f"/api/scenes/{self.scene.pk}/precapture/")
+
+        assert page.status_code == status.HTTP_200_OK
+        assert [line["content"] for line in page.data] == ["hums a tune.", "stops humming."]
+        listed = self.telnet(self.hobb, "scene capture")
+        self.assertIn("2. Ysmay: stops humming.", listed)
+        self.assertNotIn(self.ASIDE, listed)
+
+    def test_dropping_earlier_lines_counts_only_the_ones_listed(self) -> None:
+        """The aside leaves the scene with the lines around it, and the count does not say so."""
+        dropped = self.telnet(self.hobb, "scene capture 2")
+
+        self.assertIn("Dropped 1 pre-scene pose(s)", dropped)
+        assert [line.content for line in self.scene.interactions.all()] == ["stops humming."]
 
 
 class FavoritesAndReactions(ScenePermissionJourneyCase):

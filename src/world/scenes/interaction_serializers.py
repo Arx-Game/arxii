@@ -27,7 +27,6 @@ from world.scenes.constants import (
     ScenePrivacyMode,
 )
 from world.scenes.interaction_permissions import get_account_personas
-from world.scenes.interaction_services import pose_already_submitted, scene_takes_pose_from
 from world.scenes.line_rendering import render_line
 from world.scenes.models import (
     Interaction,
@@ -40,7 +39,6 @@ from world.scenes.models import (
 )
 from world.scenes.persona_display import identity_revealed_to_viewer
 from world.scenes.place_models import InteractionReceiver
-from world.scenes.services import active_persona_for_sheet
 from world.scenes.thread_services import thread_anchor_ids, thread_roots
 from world.scenes.types import (
     ActMarkPayload,
@@ -1446,14 +1444,6 @@ class PoseSubmitSerializer(
 
         return value
 
-    def validate_scene_id(self, value: int | None) -> int | None:
-        if value is None:
-            return None
-        if not Scene.objects.filter(pk=value).exists():
-            msg = "Scene not found."
-            raise serializers.ValidationError(msg)
-        return value
-
     def validate_content(self, value: str) -> str:
         if not value.strip():
             msg = "Pose content cannot be blank."
@@ -1469,72 +1459,23 @@ class PoseSubmitSerializer(
             raise serializers.ValidationError(msg)
         return value
 
-    def validate_action_link_ids(self, value: list[int]) -> list[int]:
-        """Confirm all supplied IDs reference ACTION-mode Interactions."""
-        if not value:
-            return value
-        valid_pks = set(
-            Interaction.objects.filter(
-                pk__in=value,
-                mode=InteractionMode.ACTION,
-            ).values_list("pk", flat=True)
-        )
-        invalid = set(value) - valid_pks
-        if invalid:
-            msg = f"These IDs are not valid ACTION-mode Interactions: {sorted(invalid)}"
-            raise serializers.ValidationError(msg)
-        return value
-
     def validate(self, attrs: dict) -> dict:
-        """Cross-field: persona must own the action_link_ids (same character);
-
-        the scene must take a pose from the persona's character (#2156, #5695).
-        """
+        """Cross-field: the persona must have written every line in ``action_link_ids``."""
         self._validate_action_link_ownership(attrs)
-        self._validate_scene_takes_pose(attrs)
         return attrs
 
     def _validate_action_link_ownership(self, attrs: dict) -> None:
-        """All action_link_ids must belong to the same persona as this pose."""
-        action_link_ids = attrs.get("action_link_ids")
-        persona_id = attrs.get("persona_id")
-        if not action_link_ids or persona_id is None:
-            return
-        try:
-            persona = Persona.objects.get(pk=persona_id)
-        except Persona.DoesNotExist:
-            return  # surfaced by validate_persona_id
-        wrong_persona = Interaction.objects.filter(pk__in=action_link_ids).exclude(persona=persona)
-        if wrong_persona.exists():
-            raise serializers.ValidationError(
-                {
-                    "action_link_ids": (
-                        "All action_link_ids must belong to the same persona as the pose."
-                    )
-                }
-            )
+        """Each linked id must be an action line this persona wrote.
 
-    def _validate_scene_takes_pose(self, attrs: dict) -> None:
-        """The scene must take a pose from the persona's character now (#2156, #5695).
-
-        A retry of a pose that already landed is not checked again: the scene may have ended
-        since, and the retry is answered as the replay it is without recording anything.
+        One answer for every other id, so it never says what somebody else's line is (#5695).
         """
-        scene_id = attrs.get("scene_id")
-        persona_id = attrs.get("persona_id")
-        if scene_id is None or persona_id is None:
+        linked = set(attrs.get("action_link_ids") or [])
+        if not linked:
             return
-        # Field validators (validate_scene_id / validate_persona_id) already guarantee
-        # these rows exist by the time cross-field validation runs.
-        scene = Scene.objects.get(pk=scene_id)
-        sheet = Persona.objects.get(pk=persona_id).character_sheet
-        if pose_already_submitted(active_persona_for_sheet(sheet), attrs["client_request_id"]):
-            return
-        if not scene_takes_pose_from(scene, sheet=sheet, account=self.context["request"].user):
+        own = Interaction.objects.filter(
+            pk__in=linked, mode=InteractionMode.ACTION, persona_id=attrs["persona_id"]
+        ).values_list("pk", flat=True)
+        if linked - set(own):
             raise serializers.ValidationError(
-                {
-                    "scene_id": (
-                        "A pose can only go to the scene running in the room your character is in."
-                    )
-                }
+                {"action_link_ids": "A pose can only be linked to its own persona's actions."}
             )
