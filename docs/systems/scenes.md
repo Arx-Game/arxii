@@ -1667,7 +1667,9 @@ Web surfaces (both render-or-vanish - no image, no backdrop, never a card):
 
 Creates a scene in the actor's current room via `ensure_scene_for_location`, then calls
 `add_present_as_co_owners` and `enroll_present_table_gms` so every present PC is a co-owner and
-any table-owning GM with a present member is auto-flagged `is_gm`. If an active scene already
+any table-owning GM with a present member is auto-flagged `is_gm`. The three run in one
+transaction: `create_scene_in_room` announces a new scene to the room when it commits, whoever
+created it (#5753), and tells each page whether its player owns the scene. If an active scene already
 exists, the actor is recorded as a non-owner participant and `enroll_present_table_gms` runs
 again for the room. Ungated — any character may invoke it.
 

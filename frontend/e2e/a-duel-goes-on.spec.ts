@@ -158,7 +158,11 @@ test.describe('a duel goes on to its end (#5753)', () => {
       await seesRound(bram, round);
       await ansa.getByTestId('leading-pick').click();
       const target = ansa.getByTestId('combatant-target-picker');
-      await target.getByRole('button', { name: new RegExp(seed.challenged_name) }).click();
+      // The foe is listed first; the same player is offered again among the allies.
+      await target
+        .getByRole('button', { name: new RegExp(seed.challenged_name) })
+        .first()
+        .click();
       await ansa.getByTestId('strike-confirm-btn').click();
       await expect(ansa.getByTestId('strike-declared-badge')).toBeVisible();
       await ansa.getByTestId('submit-declarations-btn').click();
@@ -175,7 +179,9 @@ test.describe('a duel goes on to its end (#5753)', () => {
         .toBe(true);
     }
     expect(fight).toMatchObject({ status: 'completed', outcome: 'victory' });
-    expect(fight.duel_winner?.name).toBe(seed.challenger_name);
+    await expect
+      .poll(async () => (await newestFight(ansa)).duel_winner?.name, { timeout: 20000 })
+      .toBe(seed.challenger_name);
     await expect(ansa.getByText('Victory', { exact: true }).first()).toBeVisible({
       timeout: 20000,
     });
@@ -212,7 +218,9 @@ test.describe('a duel goes on to its end (#5753)', () => {
         .toBe(true);
     }
     expect(fight).toMatchObject({ status: 'completed', outcome: 'victory' });
-    expect(fight.duel_winner?.name).toBe(seed.challenger_name);
+    await expect
+      .poll(async () => (await newestFight(ansa)).duel_winner?.name, { timeout: 20000 })
+      .toBe(seed.challenger_name);
     await expect(ansa.getByText('Victory', { exact: true }).first()).toBeVisible({
       timeout: 20000,
     });

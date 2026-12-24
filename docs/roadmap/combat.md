@@ -43,6 +43,15 @@ engine. **Battles are now fully web-playable (#3389):** the round-action declara
 challenge issuance all shipped a web surface, alongside the pre-existing Battle staging
 `StagingPanel` (#2010) — `CmdBattle` is no longer required to fight a war from the browser; see
 `docs/systems/battles.md`'s [Web surface (#2009)](../systems/battles.md#web-surface-2009) section.
+**Fights go on to their end (#5753):** a duel between two players, and any fight in a scene
+with no GM (one a hostile cast began, or a mission's), is on Ready pace and opens its next
+round by itself; with a GM, the web's Begin Round shows between rounds on every pace. Every
+choice that makes a fighter ready can be the one that resolves the round, a fighter who cannot
+act or is busy with a longer technique is not waited for, and a flight ends a duel. Still open:
+a fight paused by a disconnect stays paused until the GM resumes it; a Timed round can resolve
+up to five minutes late; a duelist whose opponent is away can only wait, flee or yield; a fight
+that two players began by casting at each other has no winner rule: it ends when neither can go on, or the last one standing flees.
+
 **Lethal NPC duels are reachable (#3068):**
 `world.combat.duels.create_lethal_duel` — previously a zero-caller service, flagged unreachable by
 the 2026-08-08 combat audit — now has a real GM-initiated caller: a GM proposes a climactic

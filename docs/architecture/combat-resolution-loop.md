@@ -588,9 +588,9 @@ sessions both, #4640):
 - **Held-back line** - fires in `resolve_round` immediately after
   `_resolve_actions`, before the combo post-pass. Names every ACTIVE PC in
   `resolution_order` with no `CombatRoundAction` and no `SustainedAction`
-  declared this round, under TIMED or MANUAL pace only (`PaceMode.READY`
-  cannot reach round resolution until every ACTIVE participant has readied a
-  `CombatRoundAction`, so a silent skip is impossible there).
+  declared this round, under TIMED or MANUAL pace only (on `PaceMode.READY`
+  a round resolves when every fighter who can act is ready or busy, so nobody is
+  skipped silently there).
 
 #### `ActionOutcomeDetailsView._build_outcome_detail` — derive from existing data
 
@@ -1939,3 +1939,48 @@ attacks, moves, batters a wall, holds a waiting strike or leaves. The only excep
 physically stuck (no route, no breakable wall, no hostile in reach, and a wait already spent
 or not available), whose slot says it strains against the wall. The property test is
 `src/integration_tests/fuzz/test_npc_progress_fuzz.py`.
+
+## Implementation addendum: how a fight goes from round to round (#5753)
+
+`begin_declaration_phase` opens every round of every fight, so each has a number and a start
+time. Callers reach it through `begin_round_or_break_standoff`. A creator makes its encounter
+between rounds, seats everybody, and opens round one last; no creator writes `DECLARING`.
+
+`fight_goes_on_by_itself` (`services/encounter/going_on.py`) is the one rule for who opens the
+rounds:
+
+| The fight | Who opens round one | Who opens the next | Pace |
+|---|---|---|---|
+| A duel between two players | accepting the challenge | the fight itself | Ready |
+| Any fight in a scene with no GM | whatever began it: a cast, a mission's choice, a lethal duel's acceptance, the end of a standoff | the fight itself | Ready |
+| A fight in a scene with a GM | the GM, a cast, a lethal duel's acceptance, or the end of a standoff | the GM, on every pace | the GM's choice, Timed by default |
+
+The pace is set once, when round one opens. If a GM or staff changes it later, that person has
+the fight in hand and opens its rounds.
+
+```
+a player acts → dispatch_player_action → the action runs
+  → _maybe_resolve_combat_round_on_ready (the one place that asks after an action)
+  → maybe_resolve_on_ready: Ready pace only; locks the encounter, reads it again
+       waits for every fighter who has a choice to make, however long that takes
+       does not wait for: the ready, those who cannot act, those busy with a technique or
+       ritual declared in an earlier round
+       waits when nobody at all can act
+  → resolve_round … BETWEEN_ROUNDS
+  → on commit: _open_next_round, in a transaction of its own, only if the encounter is still
+       between rounds after that same round
+  → maybe_resolve_on_ready once more, for the round in which everybody is busy
+```
+
+- **Nobody is hurt because they are away** (ADR-0004). No clock runs on Ready pace. A player
+  whom a hostile cast made an opponent has no seat to be ready from, so the round waits until
+  they join the fight.
+- **Two fighters ready at once** both ask. The lock lets one resolve the round; the other then
+  finds a round that is closed, or a new one in which nobody is ready.
+- **It cannot loop.** A round resolves with no choice made only while a longer technique runs,
+  and only a player's own choice starts one.
+- **A duel ends** (`resolve_duel_end`) when a duelist is defeated, when one flees (the one who
+  stayed wins a duel between players; a lethal duel ends as Fled), or when a lethal duel's foe
+  leaves the fight.
+- A decided Audere Majora crossing asks again too (`resolve_audere_majora_offer`): the round
+  waited for it, and the decision is not a dispatched action.

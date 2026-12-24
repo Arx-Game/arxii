@@ -1127,7 +1127,8 @@ third caller of the `combat_encounter` bridge alongside the two duel-shaped
 creators above) — a GM running a party-scale fight at one front, not a 1v1 duel.
 Unlike `open_champion_duel`/`open_siege_engine_encounter`, it seeds no initial
 participant or opponent; the GM populates it via the existing, unmodified GM
-encounter-lifecycle actions (`actions/definitions/gm_combat.py`), and PCs join via
+encounter-lifecycle actions (`actions/definitions/gm_combat.py`) and then opens round one
+(it starts between rounds, #5753), and PCs join via
 the stationing-gated `JoinPlaceEncounterAction` (only a PC whose
 `BattleParticipant.place` matches the bound front may join — enforced at the
 battles layer, since `world.combat.services.join_encounter` must not import
