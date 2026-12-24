@@ -188,13 +188,14 @@ class AMissionBoard(_Hall):
 
         afar = take(postings[0])
         self.assertEqual(afar.status_code, 400, afar.content)
+        self.assertIn("Go to the board to take a posting from it.", afar.content.decode())
         self.assertFalse(MissionInstance.objects.exists())
         ysmay.location = square
         here = take(postings[0])
         self.assertEqual(here.status_code, 201, here.content)
         again = take(postings[1])
         self.assertEqual(again.status_code, 400, again.content)
-        self.assertIn("Come back in 11 hours.", again.content.decode())
+        self.assertIn("Come back in 12 hours.", again.content.decode())
         self.assertEqual(MissionInstance.objects.count(), 1)
 
         wait = MissionGiverCooldown.objects.get(giver=giver)

@@ -1498,9 +1498,10 @@ class PoseSubmitSerializer(
         account = self.context["request"].user
         if running_scenes_open_to(persona, account).filter(pk=scene_id).exists():
             return
-        message = (
-            "Your character has no part in this scene."
-            if scene.location_id is None
-            else "Your character is not present in this scene's room."
-        )
+        if not scene.is_active:
+            message = "That scene has ended."
+        elif scene.location_id is None:
+            message = "Your character has no part in this scene."
+        else:
+            message = "Your character is not present in this scene's room."
         raise serializers.ValidationError({"scene_id": message})
