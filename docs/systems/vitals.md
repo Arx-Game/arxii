@@ -7,6 +7,13 @@ Code: `src/world/vitals/`. The folder guide, [`src/world/vitals/CLAUDE.md`](../.
 describes the models, the wound rules, the peril helpers, the wake arc, the death off-ramp and the
 design invariants. This page holds how the pieces work together and what the guide does not say.
 
+## Maximum health
+
+`recompute_max_health` uses `CharacterVitals.base_max_health` when staff have set it, and
+`derive_base_max_health` when it is null. The covenant term of the derived value counts the
+character's engaged primary vow only, never a secondary vow. Recomputing never injures: it only
+clamps health down to a lower maximum.
+
 ## Who lowers health
 
 **`take_damage` (`health.py`) is the only function that lowers a character's health with harm that
