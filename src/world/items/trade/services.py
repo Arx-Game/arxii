@@ -465,8 +465,8 @@ def execute_trade(session: TradeSession) -> TradeSession:
     """Atomically swap every staked item and staged coin (#2990).
 
     Two-phase ``select_for_update`` shape:
-    re-lock the session row, re-verify ``ACTIVE`` + both confirms, then re-lock
-    every staked item and re-verify it's still held by the party who staked it
+    lock the staked items and the session row, re-verify ``ACTIVE`` + both confirms, then read
+    every staked item again and re-verify it's still held by the party who staked it
     (``_lock_and_verify_stakes``, which also re-checks ``can_give``). Any
     mismatch aborts the *whole* trade — no partial swap. Everything from the
     session lock through the final status write is one ``transaction.atomic()``
@@ -475,6 +475,10 @@ def execute_trade(session: TradeSession) -> TradeSession:
     """
     try:
         with transaction.atomic():
+            # The items first, the session second: whoever eats or crafts with a staked item
+            # holds its row before take_off_the_table asks for the session's.
+            staked = TradeItemStake.objects.filter(session=session).values("item_instance_id")
+            list(ItemInstance.objects.select_for_update().filter(pk__in=staked).order_by("pk"))
             locked_session = TradeSession.objects.select_for_update().filter(pk=session.pk).first()
             if (
                 locked_session is None

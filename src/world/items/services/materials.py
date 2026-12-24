@@ -191,8 +191,8 @@ def consume_materials(allocations: list[tuple[ItemInstance, int]]) -> None:
             else:
                 inst.save(update_fields=["quantity"])
                 lowered.append(inst)
-        if lowered:
-            take_off_the_table(*lowered)
+        # A stack that paid twice can be lowered first and used up after.
+        take_off_the_table(*(inst for inst in lowered if inst.quantity))
 
 
 @contextmanager

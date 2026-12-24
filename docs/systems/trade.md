@@ -46,7 +46,7 @@ sides get the frame.
 
 `execute_trade` mirrors `resolve_crossing_offer`'s
 (`world.magic.services.crossing`) two-phase `select_for_update` shape: one
-`transaction.atomic()` block re-locks the session row and every staked item,
+`transaction.atomic()` block locks every staked item and then the session row,
 re-verifying `ACTIVE` + both confirms + each item's current holder before
 moving anything; both purses are checked then too, because a rollback does not take a
 moved item back from the identity map (#5758). A mismatch (item moved/destroyed/vaulted since staking, or
