@@ -305,7 +305,9 @@ test('history thread drill-down, four screens (#3772)', async ({ page }) => {
   await expect(page).toHaveURL(/referencePose=11/);
   await expect(page.getByText(/History:/)).toBeVisible();
   const feed = page.getByTestId('feed-scroll-container');
-  await expect(feed.getByText('You came anyway. I did wonder.', { exact: true })).toBeVisible();
+  await expect(
+    feed.getByTestId('pose-unit').getByText('You came anyway. I did wonder.', { exact: true })
+  ).toBeVisible();
   // The "Opening pose" / "Reply in ..." labels went with poses as prose (#4130).
   // The anchored pose actually carries the highlight the reader applies to
   // a deep-link target - a mechanical check, not a screenshot's say-so.

@@ -58,7 +58,7 @@ function MutedDivider({
 
   return (
     <HiddenDivider
-      label={loading ? 'Loading…' : `${count} hidden`}
+      label={loading ? 'Loading…' : `Show ${count} hidden`}
       onClick={handleExpand}
       disabled={loading}
       testId="muted-divider"

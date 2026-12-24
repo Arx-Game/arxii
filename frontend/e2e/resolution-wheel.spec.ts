@@ -263,7 +263,9 @@ test.describe('#3807 outcome delivery + resolution wheel — fixture-backed evid
     await expect(result).toBeVisible({ timeout: 9_000 });
     await expect(result).toContainText('Failure');
     await expect(result).toContainText('<Glass in the blood>');
-    await expect(dialog.getByText('<Glass in the blood>', { exact: true })).toBeVisible();
+    await expect(dialog.getByTestId('check-wheel-discovery')).toContainText(
+      'Discovery <Glass in the blood>'
+    );
     await expect(dialog.getByText('First found by <Mara>')).toBeVisible();
     await waitForResultCardSettled(result);
 

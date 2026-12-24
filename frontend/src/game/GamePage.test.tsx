@@ -1053,7 +1053,7 @@ describe('GamePage', () => {
 
       renderWithProviders(<GamePage />);
 
-      expect(screen.getByText(/no poses yet/i)).toBeInTheDocument();
+      expect(screen.getByText('Entering the world')).toBeInTheDocument();
       const rail = screen.getByLabelText('Conversations');
       expect(within(rail).getAllByTestId('rail-row')).toHaveLength(2);
       expect(screen.queryByTestId('pose-unit')).not.toBeInTheDocument();
@@ -2055,7 +2055,7 @@ describe('GamePage', () => {
       expect(screen.getByText('meet me by the fountain at midnight.')).toBeInTheDocument();
 
       // The composer is locked to the whisper audience.
-      const lockedMode = screen.getByTitle('Audience is locked to this conversation tab');
+      const lockedMode = screen.getByTitle('Locked to this tab');
       expect(lockedMode).toHaveTextContent(/whisper/i);
       expect(screen.queryByRole('button', { name: 'Pose' })).not.toBeInTheDocument();
     });
@@ -2076,9 +2076,7 @@ describe('GamePage', () => {
       expect(await screen.findByText('stretches languidly.')).toBeInTheDocument();
       expect(screen.getByText('meet me by the fountain at midnight.')).toBeInTheDocument();
       expect(await screen.findByRole('button', { name: 'Pose' })).toBeInTheDocument();
-      expect(
-        screen.queryByTitle('Audience is locked to this conversation tab')
-      ).not.toBeInTheDocument();
+      expect(screen.queryByTitle('Locked to this tab')).not.toBeInTheDocument();
       expect(railAll(rail)).toHaveAttribute('aria-current', 'true');
     });
 
@@ -2204,7 +2202,7 @@ describe('GamePage', () => {
       // The feed holds the page alone; the room pose is not part of it.
       expect(screen.queryByText('stretches languidly.')).not.toBeInTheDocument();
       expect(screen.getByText(/Are you around for the Sunday scene/)).toBeInTheDocument();
-      const lockedMode = screen.getByTitle('Audience is locked to this conversation tab');
+      const lockedMode = screen.getByTitle('Locked to this tab');
       expect(lockedMode).toHaveTextContent('page');
       expect(screen.getByText('Page Bram')).toBeInTheDocument();
     });
@@ -2591,7 +2589,7 @@ describe('GamePage', () => {
       await waitFor(() => {
         expect(screen.getByText(/^History: /)).toBeInTheDocument();
       });
-      expect(screen.getByText(/draft preserved for the live conversation/i)).toBeInTheDocument();
+      expect(screen.getByText(/draft kept/i)).toBeInTheDocument();
       expect(screen.queryByText('stretches languidly.')).not.toBeInTheDocument();
       expect(screen.queryByTestId('pose-avatar')).not.toBeInTheDocument();
 

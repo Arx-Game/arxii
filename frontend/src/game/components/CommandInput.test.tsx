@@ -842,7 +842,7 @@ describe('CommandInput', () => {
     };
     render(<CommandInput character="Alice" composerMode={mode} />);
 
-    expect(screen.getByTitle('Audience is locked to this conversation tab')).toBeInTheDocument();
+    expect(screen.getByTitle('Locked to this tab')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /whisper/i })).not.toBeInTheDocument();
   });
 

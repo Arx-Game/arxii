@@ -183,6 +183,7 @@ test.describe('#4676 dodging and area attacks', () => {
 
     const warning = page.getByTestId('area-attack-warning');
     await expect(warning).toContainText('Holy fire will cover the whole Floor when it lands.');
+    await expect(warning).toContainText('Bracing does not avoid it. Leave the Floor.');
     await expect(warning.getByRole('button', { name: 'Leap clear to Stage' })).toBeVisible();
     await expect(warning.getByRole('button', { name: 'Brace' })).toBeVisible();
 

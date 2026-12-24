@@ -52,7 +52,7 @@ export function AreaAttackWarning({
             <b>{attack.attack_name}</b> will cover the whole {attack.covered_position_name} when it
             lands.
           </p>
-
+          <p>Bracing does not avoid it. Leave the {attack.covered_position_name}.</p>
           {plan !== null && (
             <div className="flex flex-wrap gap-1.5">
               {clear.map((option) => (

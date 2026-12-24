@@ -494,6 +494,7 @@ export function PoseUnit({
             <span
               onDoubleClick={() => onAddTarget?.(interaction.persona.name)}
               className="cursor-pointer text-sm font-medium"
+              title="Double-click to target"
             >
               {interaction.persona.name}
             </span>
