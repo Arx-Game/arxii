@@ -298,14 +298,8 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         """Raise DRFValidationError if target_ids conflict with the action's target_type.
 
         An action for one person that names nobody is refused too: the request would wait
-        for an answer that nobody can give (#5777). The Anima ritual and a treatment are left to
-        ``_ritual_kwargs`` and ``_resolve_treatment``, which refuse the same thing in
-        words of their own.
+        for an answer that nobody can give (#5777).
         """
-        from world.magic.services.anima_ritual_action import (  # noqa: PLC0415
-            ANIMA_RITUAL_ACTION_KEY,
-        )
-
         registered_action = get_action(action_key)
         cardinality = (
             registered_action.target_type if registered_action is not None else TargetType.SINGLE
@@ -314,11 +308,7 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             raise DRFValidationError(
                 {"target_persona_ids": "This action targets a single persona."}
             )
-        if (
-            cardinality == TargetType.SINGLE
-            and not target_ids
-            and action_key not in {ANIMA_RITUAL_ACTION_KEY, TREAT_CONDITION_KEY}
-        ):
+        if cardinality == TargetType.SINGLE and not target_ids:
             raise DRFValidationError({"detail": TARGET_MISSING_MESSAGE})
         if cardinality in (TargetType.AREA, TargetType.FILTERED_GROUP) and not target_ids:
             raise DRFValidationError(
@@ -493,12 +483,6 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         treatment_id = serializer.validated_data.get("treatment_id")
         if treatment_id is None:
             raise DRFValidationError({"treatment_id": "treat_condition requires a treatment_id."})
-        # treat_condition is a heal-another flow: it always targets a single other persona.
-        # Cardinality allows 0 targets for SINGLE actions, so guard explicitly.
-        if target_persona is None:
-            raise DRFValidationError(
-                {"target_persona": "treat_condition requires a target persona."}
-            )
 
         target_effect, target_effect_type = self._resolve_treatment_target_effect(serializer)
 

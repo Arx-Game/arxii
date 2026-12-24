@@ -7,7 +7,8 @@ Silver Tongue, which boosts her Intimidate. She may wear a mask.
 
 Each journey types what a telnet player types or sends what the web client sends. The expected
 lines come from the issue and from the words the game already used elsewhere: the dead
-character's line is the one telnet gives, and the refused cast's line is the one a fight gives.
+character's line is the one telnet gives, and the refused cast's line is the shared one for a
+capability somebody lacks.
 """
 
 from __future__ import annotations
@@ -21,12 +22,10 @@ from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
 from rest_framework import status
 
-from actions.constants import ActionBackend
-from actions.errors import TARGET_MISSING_MESSAGE, ActionDispatchError
+from actions.definitions.conditions import TreatConditionAction
+from actions.errors import TARGET_MISSING_MESSAGE
 from actions.factories import ActionEnhancementFactory, ActionTemplateFactory
 from actions.models import ActionTemplate
-from actions.player_interface import dispatch_player_action
-from actions.types import ActionRef
 from commands import pending_actions
 from evennia_extensions.factories import CharacterFactory
 from integration_tests.harness import JourneyCase
@@ -58,6 +57,7 @@ from world.magic.factories import (
 )
 from world.magic.models import CharacterAnima, Technique
 from world.magic.models.techniques import ConditionTargetKind
+from world.magic.services.anima_ritual_action import ANIMA_RITUAL_ACTION_KEY
 from world.mechanics.factories import (
     ApplicationFactory,
     ChallengeApproachFactory,
@@ -73,7 +73,7 @@ from world.roster.models.choices import RosterType
 from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.action_models import SceneActionRequest
 from world.scenes.factories import SceneFactory
-from world.scenes.models import Scene
+from world.scenes.models import Mute, Scene
 from world.scenes.services import create_mask
 from world.scenes.tests.cast_test_helpers import grant_technique
 from world.seeds.checks import seed_check_resolution_tables
@@ -87,6 +87,7 @@ from world.vitals.models import CharacterVitals
 REQUESTS = "/api/action-requests/"
 CAST = "/api/action-requests/cast/"
 THE_DEAD = "The dead cannot do that."
+NEEDS_A_VOICE = "You are not able to do that. Speaking needs a voice."
 ANIMA = 20
 SOCIAL_CHECKS = ("Seduction", "Intimidation", "Persuasion", "Deceive", "Performance")
 
@@ -327,12 +328,14 @@ class NoRequestNamesNobody(_TheLanternHall):
         self.assertFalse(response.json()["deferred"])
         self.assertEqual(SceneActionRequest.objects.count(), 0)
 
-    def test_an_anima_ritual_with_no_partner_keeps_its_own_words(self) -> None:
-        """The ritual says why it cannot begin; the general line never replaces that."""
-        response = self.post(REQUESTS, action_key="anima_ritual")
+    def test_a_ritual_and_a_treatment_for_nobody_read_as_every_other_action(self) -> None:
+        """Regression for #5777. These two had words of their own for a missing target."""
+        for key in (ANIMA_RITUAL_ACTION_KEY, TreatConditionAction.key):
+            with self.subTest(key=key):
+                response = self.post(REQUESTS, action_key=key)
 
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, response.data)
-        self.assertNotIn(TARGET_MISSING_MESSAGE, str(response.json()))
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, response.data)
+                self.assertEqual(response.json(), {"detail": TARGET_MISSING_MESSAGE})
 
 
 @tag("regression")
@@ -382,25 +385,20 @@ class ACastDoesWhatItSays(_TheLanternHall):
         self.assertIsNone(request.target_persona)
         self.assertFalse(CombatEncounter.objects.exists())
 
-    def test_a_silenced_incantation_is_refused_as_a_fight_refuses_it(self) -> None:
+    def test_a_silenced_incantation_says_that_it_needs_a_voice(self) -> None:
         """Regression for #5777. The cast went through, though ADR-0167 says a style gates
-        casting. The refusal has a fight's words and costs nothing."""
+        casting. The refusal names what is missing and costs nothing."""
         self.silence_maren()
 
         web = self.cast("ward", target_persona=None)
         typed = self.telnet(self.maren, "cast Ash Ward")
 
         self.assertEqual(web.status_code, status.HTTP_400_BAD_REQUEST, web.data)
+        self.assertEqual(web.json(), {"detail": NEEDS_A_VOICE})
+        self.assertEqual(typed, NEEDS_A_VOICE)
         self.assertEqual(self.anima(), ANIMA)
         self.assertEqual(SceneActionRequest.objects.count(), 0)
         self.assertFalse(self.carries(self.maren, "warded"))
-
-        make_fight(pcs=[self.maren.sheet_data], pc_health=None, opponents=0)
-        in_a_fight = ActionRef(backend=ActionBackend.COMBAT, technique_id=self.pks["ward"])
-        with self.assertRaises(ActionDispatchError) as refused:
-            dispatch_player_action(self.maren, in_a_fight, {})
-        self.assertEqual(web.json(), {"detail": refused.exception.user_message})
-        self.assertIn(refused.exception.user_message, typed)
 
     def test_a_silenced_incantation_at_a_person_starts_no_fight(self) -> None:
         """Regression for #5777. A hostile cast asks the same question before it seeds one."""
@@ -510,18 +508,20 @@ class ATelnetPlayerIsAsked(_TheLanternHall):
         self.assertEqual(self.waiting(), 1, "the offer stays open")
         self.assertTold(self.tobin, "Maren is trying to persuade Tobin.")
 
-    def test_a_cast_that_would_pull_him_into_a_deadly_fight_says_so(self) -> None:
-        """Regression for #5777. The cast waits for Tobin to accept the risk, and he was told
-        nothing of either."""
-        orrin = self.orrin.sheet_data
+    def a_deadly_fight_is_under_way(self) -> None:
         make_fight(
-            pcs=[orrin],
+            pcs=[self.orrin.sheet_data],
             pc_health=None,
             opponents=0,
             scene=self.scene(),
             room=self.person("hall"),
             risk_level=RiskLevel.LETHAL,
         )
+
+    def test_a_cast_that_would_pull_him_into_a_deadly_fight_says_so(self) -> None:
+        """Regression for #5777. The cast waits for Tobin to accept the risk, and he was told
+        nothing of either."""
+        self.a_deadly_fight_is_under_way()
         self.tobin_plays_on_telnet()
 
         response = self.cast("lash", target_persona=persona_of(self.tobin).pk)
@@ -530,6 +530,21 @@ class ATelnetPlayerIsAsked(_TheLanternHall):
         self.assertTold(self.tobin, "Maren wants to cast Cinder Lash on you.")
         self.assertTold(self.tobin, "you join a fight whose risk is lethal.")
         self.assertTold(self.tobin, f"accept {response.json()['id']}")
+
+    def test_a_player_who_has_muted_her_reads_nothing_of_it(self) -> None:
+        """Regression for #5777. The same cast wrote to a player who had muted Maren."""
+        Mute.objects.create(
+            owner=self.account_of(self.tobin).player_data,
+            muted_persona=persona_of(self.maren),
+            mute_ic=True,
+        )
+        self.a_deadly_fight_is_under_way()
+        self.tobin_plays_on_telnet()
+
+        response = self.cast("lash", target_persona=persona_of(self.tobin).pk)
+
+        self.assertEqual(response.json()["status"], ActionRequestStatus.PENDING)
+        self.assertNotTold(self.tobin, "Maren")
 
     def test_an_npcs_action_he_may_only_resist_offers_no_refusal(self) -> None:
         """Regression for #5777. ``deny`` would be refused, so the line does not offer it."""

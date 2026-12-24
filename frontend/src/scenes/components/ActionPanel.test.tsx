@@ -19,12 +19,12 @@ vi.mock('../actionQueries', async (importOriginal) => {
     castTechnique: vi.fn(),
     fetchCastableTechniques: vi.fn(),
     // The scene picker's list is the server's: who she sees here, never the scene's roster.
-    fetchPeopleHere: vi.fn(() =>
-      Promise.resolve([
+    usePeopleHereQuery: vi.fn(() => ({
+      data: [
         { persona_id: 100, name: 'Alice' },
         { persona_id: 101, name: 'Bob' },
-      ])
-    ),
+      ],
+    })),
     // BoonAskForm's own useQuery call — kept a bare mock (never the real
     // fetchBoonOptions, which hits apiFetch) so a boon-dispatch test can render
     // the ask form without a network call.
@@ -767,7 +767,7 @@ describe('ActionPanel', () => {
     expect(screen.queryByText('(hard)')).not.toBeInTheDocument();
   });
 
-  it('leaves out moves, stunts and the GM Add feature entry (#4675)', async () => {
+  it('leaves out moves, stunts and the GM entries with forms of their own (#4675, #5777)', async () => {
     const ref = (registry_key: string, extra: Record<string, number> = {}) => ({
       backend: 'registry' as const,
       challenge_instance_id: null,
@@ -793,6 +793,13 @@ describe('ActionPanel', () => {
           ref: ref('gm_place_in_position', { position_id: 2 }),
         }),
         makeAction({ display_name: 'Add feature', ref: ref('gm_attach_feature') }),
+        makeAction({ display_name: 'Create Battle', ref: ref('create_battle') }),
+        makeAction({ display_name: 'Stage Battle Map', ref: ref('stage_battle_map') }),
+        makeAction({ display_name: 'Spawn Battle Units', ref: ref('spawn_battle_units') }),
+        makeAction({
+          display_name: 'Enlist Battle Participant',
+          ref: ref('enlist_battle_participant'),
+        }),
       ],
     });
     const user = userEvent.setup();
@@ -808,6 +815,11 @@ describe('ActionPanel', () => {
       'Chandelier to Stage',
       'Place Ash in Stage',
       'Add feature',
+      // Regression for #5777: only the battle page's own forms can fill these in.
+      'Create Battle',
+      'Stage Battle Map',
+      'Spawn Battle Units',
+      'Enlist Battle Participant',
     ]) {
       expect(screen.queryByText(name)).not.toBeInTheDocument();
     }

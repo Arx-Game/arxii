@@ -1,5 +1,4 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { Zap, X, Loader2, Check } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useAppSelector } from '@/store/hooks';
@@ -8,8 +7,8 @@ import { useActionResult } from '@/hooks/actionResultBus';
 import type { ActionResultPayload } from '@/hooks/types';
 import { isMapOnlyAction } from '@/combat/roundActionHelpers';
 import { usePersonaMenuQuery } from '@/game/persona-menu/personaMenuApi';
-import { actionListKey, actionRoute } from '../actionRoute';
-import { fetchPeopleHere, peopleHereKeys, useAvailableActionsQuery } from '../actionQueries';
+import { actionListKey, actionRoute, asksSomeone } from '../actionRoute';
+import { useAvailableActionsQuery, usePeopleHereQuery } from '../actionQueries';
 import type { ActionAttachmentInfo, PlayerAction } from '../actionTypes';
 import { takesAim, takesThreadPull } from '../hooks/useActionSetUp';
 import { TargetPicker } from './TargetPicker';
@@ -73,11 +72,7 @@ export function ActionAttachment({
     (action) => action.prerequisite_met && actionRoute(action) === 'ask'
   );
   // Who she sees here, listed by the server, as the action panel's picker lists them.
-  const { data: peopleHere = [] } = useQuery({
-    queryKey: peopleHereKeys.forCharacter(characterId ?? 0),
-    queryFn: () => fetchPeopleHere(characterId!),
-    enabled: targetingAction !== null && characterId !== null && characterId > 0,
-  });
+  const { data: peopleHere = [] } = usePeopleHereQuery(characterId, targetingAction !== null);
 
   // #3760 demo-fidelity review Finding 2 — the attached action's own
   // acknowledged/pending identity (demo Screen 7's "✓ <name> · acknowledged"
@@ -150,13 +145,7 @@ export function ActionAttachment({
   const availableActions: PlayerAction[] = (data?.results ?? [])
     // Moves, stunts and GM placements live on the map and combat panels (#4675). A line can
     // carry only an action that is asked of somebody (#5777).
-    .filter(
-      (a) =>
-        a.prerequisite_met &&
-        !isMapOnlyAction(a) &&
-        actionRoute(a) === 'ask' &&
-        a.target_spec !== null
-    );
+    .filter((a) => a.prerequisite_met && !isMapOnlyAction(a) && asksSomeone(a));
   const hasActions = availableActions.length > 0 || targetActions.length > 0;
 
   return (

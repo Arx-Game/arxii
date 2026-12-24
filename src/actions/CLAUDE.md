@@ -75,11 +75,11 @@ against all returned prerequisites after enhancements are applied and before
 any action-specific `Prerequisite` — neither is opted into per-action; every
 action gets both automatically:
 
-1. **The dead gate (#2287)** — `Action._dead_gate_reason(actor)`. A dead actor
+1. **The dead gate (#2287)** — `dead_gate_reason(actor, action_key)`. A dead actor
    is refused on every action key except `DEAD_ALLOWED_ACTION_KEYS`
    (`actions/constants.py` — the ghost-interlude spectator/off-ramp whitelist:
    `look`, `emit`, `pose`, `wake`, `retire`, `death_kudos`, …). An endpoint that never
-   reaches `run()` asks the same function, `dead_gate_reason(actor, action_key)`.
+   reaches `run()` asks the same function.
 2. **The offscreen-act gate (#3412, ADR-0246)** — `Action._offscreen_gate_reason(actor)`,
    consulted only when the dead gate above did NOT already refuse. Delegates to
    `actions.offscreen_gate.offscreen_act_state(sheet, action_key)`: for the

@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Swords, Zap, AlertTriangle, ChevronDown, ChevronUp, Wand2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -12,8 +12,7 @@ import {
   useCastableTechniques,
   useAvailableActionsQuery,
   availableActionsKeys,
-  fetchPeopleHere,
-  peopleHereKeys,
+  usePeopleHereQuery,
 } from '../actionQueries';
 import { sceneKeys } from '../queries';
 import { SurroundingsLines } from '@/magic/components/SurroundingsLines';
@@ -37,7 +36,7 @@ import { useCastPullSelection } from '../hooks/useCastPullSelection';
 import { DEFAULT_EFFORT, takesAim, takesThreadPull, useActionSetUp } from '../hooks/useActionSetUp';
 import { ActionSetUpFields, EffortField } from './ActionSetUpFields';
 import { isMapOnlyAction } from '@/combat/roundActionHelpers';
-import { actionListKey, actionRoute } from '../actionRoute';
+import { actionListKey, actionRoute, asksSomeone } from '../actionRoute';
 import { extractErrorMessage } from '@/lib/errors';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
@@ -258,11 +257,7 @@ export function ActionPanel({ sceneId }: Props) {
 
   // The people she sees here, listed by the server: the candidates when a targeted action is
   // selected. The browser never decides who may be targeted.
-  const { data: peopleHere } = useQuery({
-    queryKey: peopleHereKeys.forCharacter(characterId ?? 0),
-    queryFn: () => fetchPeopleHere(characterId!),
-    enabled: open && characterId !== null && characterId > 0,
-  });
+  const { data: peopleHere } = usePeopleHereQuery(characterId, open);
 
   // Castable techniques for the standalone cast flow.
   const { data: castableTechniques = [], isLoading: isCastLoading } = useCastableTechniques(
@@ -409,11 +404,6 @@ export function ActionPanel({ sceneId }: Props) {
 
   function actionKeyFor(action: PlayerAction): string {
     return action.action_template?.name.toLowerCase() ?? action.display_name.toLowerCase();
-  }
-
-  /** Whether the action goes out as a request to somebody, who is picked first. */
-  function asksSomeone(action: PlayerAction): boolean {
-    return actionRoute(action) === 'ask' && action.target_spec !== null;
   }
 
   // ------------------------------------------------------------------------

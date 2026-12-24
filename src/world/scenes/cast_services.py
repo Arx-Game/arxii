@@ -27,7 +27,7 @@ from django.db import transaction
 from django.db.models import Prefetch
 from django.utils import timezone
 
-from actions.errors import ActionDispatchError
+from actions.errors import NOT_ABLE_MESSAGE, InputRefused
 from actions.services import spend_or_defer_condition_uses, start_action_resolution
 from world.checks.types import ResolutionContext
 from world.combat.cast_seed import (
@@ -41,7 +41,10 @@ from world.conditions.sight import is_sight
 from world.magic.exceptions import MagicError, TechniqueNotCastable
 from world.magic.models.techniques import CharacterTechnique, ConditionTargetKind
 from world.magic.narration import render_cast_outcome_narration
-from world.magic.services.capability_requirements import technique_performable
+from world.magic.services.capability_requirements import (
+    technique_performable,
+    unmet_requirements,
+)
 from world.magic.services.condition_application import (
     apply_technique_conditions,
     apply_technique_treatments,
@@ -1244,6 +1247,18 @@ def _route_other_pc_cast(  # noqa: PLR0913
     )
 
 
+def _not_able_line(caster: CharacterSheet, technique: Technique) -> str:
+    """Why ``caster`` cannot perform ``technique``: the shared line, and the first capability
+    they lack ("Speaking needs a voice.")."""
+    from actions.inputs.requirements import lack_of  # noqa: PLC0415
+
+    missed = unmet_requirements(caster, [technique]).get(technique.pk)
+    if missed is None:
+        return NOT_ABLE_MESSAGE
+    reason, values = lack_of(missed.capability.name)
+    return InputRefused(NOT_ABLE_MESSAGE, reason, {"act": technique.name, **values}).user_message
+
+
 def request_technique_cast(  # noqa: PLR0913
     *,
     scene: Scene,
@@ -1321,7 +1336,7 @@ def request_technique_cast(  # noqa: PLR0913
     Raises:
         ValidationError: If the caster does not know the technique, or a pull is
             declared on a hostile cast.
-        MagicError: If the caster cannot perform the technique now, in a fight's own words.
+        MagicError: If the caster cannot perform the technique now, with what they lack.
         TechniqueNotCastable: If the technique has no action template.
         InvalidCastTarget: If ``supplied_personas`` is provided for a hostile
             FILTERED_GROUP technique (a deferred path).
@@ -1339,7 +1354,7 @@ def request_technique_cast(  # noqa: PLR0913
     # The one question a fight asks before it lets her cast (ADR-0167), asked before any route
     # so that a hostile cast seeds no fight and a refused one costs nothing (#5777).
     if not technique_performable(initiator_persona.character_sheet, technique):
-        raise MagicError(ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF).user_message)
+        raise MagicError(_not_able_line(initiator_persona.character_sheet, technique))
 
     if preferred_resonance is not None:
         # #5231: refuse a resonance the Gift's thread does not hold before any route, so a

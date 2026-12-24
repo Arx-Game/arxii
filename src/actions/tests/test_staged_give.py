@@ -56,7 +56,7 @@ class StagedInputTests(SimpleTestCase):
 
     def test_ac1_only_declared_missing_dependencies_defer(self):
         with (
-            patch.object(Action, "_dead_gate_reason", return_value=""),
+            patch("actions.base.dead_gate_reason", return_value=""),
             patch.object(Action, "_offscreen_gate_reason", return_value=""),
         ):
             full = self.action.check_availability(None)
@@ -76,13 +76,13 @@ class StagedInputTests(SimpleTestCase):
                     )
 
     def test_ac1_builtin_gates_never_defer(self):
-        with patch.object(Action, "_dead_gate_reason", return_value="dead"):
+        with patch("actions.base.dead_gate_reason", return_value="dead"):
             result = self.action.check_availability(
                 None, pending_inputs=frozenset({"recipient_persona_id"})
             )
             assert result.reasons == ["dead", "bound blocker"]
         with (
-            patch.object(Action, "_dead_gate_reason", return_value=""),
+            patch("actions.base.dead_gate_reason", return_value=""),
             patch.object(Action, "_offscreen_gate_reason", return_value="offscreen"),
         ):
             assert self.action.check_availability(

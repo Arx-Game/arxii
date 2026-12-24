@@ -23,6 +23,11 @@ export function actionRoute(action: PlayerAction): ActionRoute {
   }
 }
 
+/** Whether an action goes out as a request to somebody, who is picked first. */
+export function asksSomeone(action: PlayerAction): boolean {
+  return actionRoute(action) === 'ask' && action.target_spec !== null;
+}
+
 /**
  * A key that tells an action from every other in one list: all that its ref names, so one
  * capability used on two objects gives two keys.

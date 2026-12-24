@@ -15,12 +15,12 @@ vi.mock('../actionQueries', async (importOriginal) => {
     fetchAvailableActions,
     createActionRequest: vi.fn(),
     // Who the server says she sees here.
-    fetchPeopleHere: vi.fn(() =>
-      Promise.resolve([
+    usePeopleHereQuery: vi.fn(() => ({
+      data: [
         { persona_id: 100, name: 'Alice' },
         { persona_id: 101, name: 'Bob' },
-      ])
-    ),
+      ],
+    })),
     useAvailableActionsQuery: (
       characterId: number | null,
       options: { enabled?: boolean; staleTime?: number; refetchInterval?: number } = {}

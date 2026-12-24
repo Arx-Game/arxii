@@ -98,6 +98,15 @@ export const peopleHereKeys = {
   forCharacter: (characterId: number) => ['people-here', characterId] as const,
 };
 
+/** The people the character sees here (`fetchPeopleHere`), read while `enabled`. */
+export function usePeopleHereQuery(characterId: number | null, enabled: boolean) {
+  return useQuery({
+    queryKey: peopleHereKeys.forCharacter(characterId ?? 0),
+    queryFn: () => fetchPeopleHere(characterId!),
+    enabled: enabled && characterId !== null && characterId > 0,
+  });
+}
+
 /** The treat-condition action key — a backend registry key, not a UI string. */
 export const TREAT_CONDITION_ACTION_KEY = 'treat_condition';
 

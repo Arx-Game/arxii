@@ -28,11 +28,9 @@ from actions.inputs.kinds import InputKind
 from actions.types import ActionResult, TargetType
 
 if TYPE_CHECKING:
-    from django.core.exceptions import ValidationError
     from evennia.objects.models import ObjectDB
 
     from actions.types import ActionContext
-    from world.magic.exceptions import MagicError
     from world.magic.models import Resonance, Technique
     from world.magic.types import SoulfrayWarning
     from world.magic.types.pull import CastPullDeclaration
@@ -119,13 +117,6 @@ def _drop_waiting_cast(sheet_pk: int, technique_id: int) -> None:
     pending = peek_pending(sheet_pk)
     if pending is not None and pending.technique_id == technique_id:
         pop_pending(sheet_pk)
-
-
-def _cast_refusal_text(exc: MagicError | ValidationError) -> str:
-    """The sentence a refused cast carries. Never ``str(exc)``: that detail is not for players."""
-    from world.magic.exceptions import MagicError  # noqa: PLC0415
-
-    return exc.user_message if isinstance(exc, MagicError) else "; ".join(exc.messages)
 
 
 @dataclass
@@ -221,11 +212,9 @@ class CastTechniqueAction(Action):
         except Technique.DoesNotExist:
             return ActionResult(success=False, message="Technique not found.")
 
-        target: Persona | None = None
-        if target_persona_id is not None:
-            target = known_persona(target_persona_id)
-            if target is None:
-                return ActionResult(success=False, message="Target persona not found.")
+        target = known_persona(target_persona_id) if target_persona_id is not None else None
+        if target is None and target_persona_id is not None:
+            return ActionResult(success=False, message="Target persona not found.")
 
         preferred_resonance, resonance_refusal = self._named_resonance(preferred_resonance_id)
         if resonance_refusal is not None:
@@ -252,12 +241,11 @@ class CastTechniqueAction(Action):
                 cast_openly=cast_openly,
                 chosen_wound=chosen_wound,
             )
-        except (MagicError, ValidationError) as exc:
-            # Surface magic-layer failures (e.g. invalid/inert pull
-            # declarations) and the technique's own target rules as clean
-            # failure results; anything else propagates so programming errors
-            # stay visible.
-            return ActionResult(success=False, message=_cast_refusal_text(exc))
+        except MagicError as exc:
+            # user_message, never str(exc) — exception detail must not reach players.
+            return ActionResult(success=False, message=exc.user_message)
+        except ValidationError as exc:
+            return ActionResult(success=False, message="; ".join(exc.messages))
 
         if cast.soulfray_warning is not None and not confirm_soulfray_risk:
             from commands.pending_actions import PendingCast, register_pending  # noqa: PLC0415

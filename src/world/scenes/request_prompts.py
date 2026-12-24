@@ -35,23 +35,24 @@ def tell_waiting_target(request: SceneActionRequest) -> None:
     """Tell the target of a waiting request, on telnet, what is asked and what to type.
 
     A request that has been answered, or that names nobody, tells nobody. A Boon is left out:
-    the line cannot yet say what is being asked for (#5430).
+    the line cannot yet say what is being asked for (#5430). So is a target who has blocked or
+    muted the one who asks.
     """
+    from world.scenes.block_services import social_control_excluded_target_ids  # noqa: PLC0415
     from world.scenes.boon_services import BOON_ACTION_KEYS  # noqa: PLC0415
-    from world.scenes.interaction_services import non_web_sessions  # noqa: PLC0415
+    from world.scenes.interaction_services import send_text_to_non_web  # noqa: PLC0415
 
     target = request.target_persona
     if (
         target is None
         or request.status != ActionRequestStatus.PENDING
         or request.action_key in BOON_ACTION_KEYS
+        or social_control_excluded_target_ids(
+            initiator_persona=request.initiator_persona, target_personas=[target]
+        )
     ):
         return
-    character = target.character_sheet.character
-    sessions = non_web_sessions(character)
-    # An empty list would mean every session to ``msg``, the web page included.
-    if sessions:
-        character.msg(waiting_line(request), session=sessions)
+    send_text_to_non_web(target.character_sheet.character, waiting_line(request))
 
 
 def waiting_line(request: SceneActionRequest) -> str:

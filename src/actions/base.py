@@ -235,7 +235,7 @@ class Action:
         # #2287 — ghost interlude: dead actors are whitelisted to spectator
         # verbs (bounded emit/pose + the off-ramp actions). A central
         # whitelist beats auditing every IC action for a dead-gate.
-        dead_reason = self._dead_gate_reason(actor)
+        dead_reason = dead_gate_reason(actor, self.key)
         if dead_reason:
             failures.append(dead_reason)
         else:
@@ -315,10 +315,6 @@ class Action:
         )
         emit_event(EventName.ACTION_RESULT, payload, location=actor.location)
         return result
-
-    def _dead_gate_reason(self, actor: ObjectDB | None) -> str:
-        """This action's ``dead_gate_reason``."""
-        return dead_gate_reason(actor, self.key)
 
     def _offscreen_gate_reason(self, actor: ObjectDB | None) -> str:
         """Refusal/routing reason for a degraded-lifecycle actor's offscreen acts (#3412).
