@@ -27,6 +27,14 @@ from actions.constants import CANNOT_SEE_THEM_MESSAGE, ActionTargetType
 from actions.factories import ActionTemplateFactory
 from evennia_extensions.factories import GMCharacterFactory
 from integration_tests.harness import JourneyCase
+from world.areas.positioning.factories import PositionFactory
+from world.areas.positioning.services import (
+    connect_positions,
+    create_conjured_obstacle,
+    edge_between,
+    edge_blocks_crossing,
+)
+from world.character_sheets.factories import MoodOptionFactory
 from world.checks.test_helpers import force_check_outcome
 from world.companions.factories import CompanionFactory
 from world.conditions.factories import ConditionCategoryFactory, ConditionTemplateFactory
@@ -38,6 +46,7 @@ from world.covenants.factories import (
     CovenantRoleFactory,
 )
 from world.covenants.models import CharacterCovenantRole
+from world.dreams.models import DreamReflection
 from world.events.constants import EventStatus
 from world.events.factories import EventFactory
 from world.events.services import start_event
@@ -51,8 +60,14 @@ from world.magic.factories import (
 )
 from world.magic.models import CharacterAnima
 from world.magic.models.techniques import ConditionTargetKind, Technique
-from world.scenes.constants import InteractionMode, SceneAction
-from world.scenes.factories import PlaceFactory, SceneFactory, SceneParticipationFactory
+from world.magic.services.moods import mood_words
+from world.scenes.constants import InteractionMode, SceneAction, SceneClockClosedReason
+from world.scenes.factories import (
+    PlaceFactory,
+    SceneClockFactory,
+    SceneFactory,
+    SceneParticipationFactory,
+)
 from world.scenes.models import (
     Interaction,
     Persona,
@@ -65,6 +80,7 @@ from world.scenes.services import active_persona_for_sheet, create_mask, set_act
 from world.traits.factories import CheckSystemSetupFactory
 from world.traits.models import CheckOutcome
 from world.vitals.constants import SLEEPING_CONDITION_NAME
+from world.vitals.factories import grant_dreamside_opening
 from world.vitals.models import CharacterVitals
 
 if TYPE_CHECKING:
@@ -420,6 +436,50 @@ class TheTable(_TheTaproom):
         self.assertEqual(self.names_shown(self.bram), ["Ysmay"])
         self.assertEqual(self.frames(self.ysmay, "room_state")[-1]["room"]["name"], "The Yard")
 
+    @tag("regression")
+    def test_going_deeper_into_a_dream_and_back_tells_both_rooms(self) -> None:
+        """Regression for #5774. Moving within a dream told no page and kept the seat."""
+        self.both_sit_down()
+        surface, deep = self.make_room("The Pale Taproom"), self.make_room("The Deep")
+        DreamReflection.objects.create(
+            waking_room=self.taproom.room_profile,
+            dream_room=surface.room_profile,
+            descent_target=deep.room_profile,
+        )
+        apply_condition(self.ysmay, ConditionTemplateFactory(name=SLEEPING_CONDITION_NAME))
+        grant_dreamside_opening(self.ysmay)
+        self.bram.location = deep
+        self.wren.location = surface
+        for character in (self.hobb, self.bram, self.wren):
+            self.open_page(character)
+
+        down = self.web(self.ysmay, "descend")
+
+        self.assertEqual(down.detail.message, "You sink deeper into the dream...")
+        self.assertOffTheTable()
+        self.assertEqual(self.names_shown(self.hobb), [])
+        self.assertEqual(self.names_shown(self.bram), ["Ysmay"])
+
+        up = self.web(self.ysmay, "ascend")
+
+        self.assertEqual(up.detail.message, "You rise back toward the surface of the dream...")
+        self.assertEqual(self.names_shown(self.bram), [])
+        self.assertEqual(self.names_shown(self.wren), ["Ysmay"])
+
+    def test_logging_out_keeps_the_seat(self) -> None:
+        """She comes back to the same room, so the table still has her."""
+        self.both_sit_down()
+        page = self.open_page(self.ysmay)
+        page.close_tab()
+        self.ysmay.at_post_unpuppet(account=self.account_of(self.ysmay))
+        self.assertIsNone(self.ysmay.location)
+        self.assertEqual(self.seated(), ["Hobb", "Ysmay"])
+
+        self.ysmay.at_pre_puppet(self.account_of(self.ysmay))
+
+        self.assertEqual(self.ysmay.location, self.taproom)
+        self.assertEqual(self.seated(), ["Hobb", "Ysmay"])
+
 
 class TheVow(_TheTaproom):
     """Item 2's second half: a vow that needs company follows its people through an exit."""
@@ -542,6 +602,29 @@ class ThePageAndItsScene(_TheTaproom):
         self.assertEqual(self.scene_news(self.hobb), [(SceneAction.END, "The Ball")])
 
     @tag("regression")
+    def test_an_event_that_ends_takes_its_clocks_feelings_and_obstacles_with_it(self) -> None:
+        """Regression for #5774. End Scene did this, and completing an event did not."""
+        scene = self.the_ball()
+        clock = SceneClockFactory(scene=scene)
+        MoodOptionFactory(name="Merry")
+        self.assertIn("You feel merry.", self.telnet(self.hobb, "feel Merry"))
+        floor, gallery = (
+            PositionFactory(room=self.taproom, name=name) for name in ("floor", "gallery")
+        )
+        connect_positions(floor, gallery)
+        create_conjured_obstacle(
+            floor, gallery, caster_sheet=self.hobb.character_sheet, integrity=5
+        )
+        self.assertTrue(edge_blocks_crossing(edge_between(floor, gallery)))
+
+        self.end_the_ball(scene)
+
+        clock.refresh_from_db()
+        self.assertEqual(clock.closed_reason, SceneClockClosedReason.SCENE_ENDED)
+        self.assertEqual(mood_words(self.hobb.character_sheet), [])
+        self.assertFalse(edge_blocks_crossing(edge_between(floor, gallery)))
+
+    @tag("regression")
     def test_a_finished_scene_takes_no_more_lines(self) -> None:
         """Regression for #5774. A page that still showed the ball could go on posing in it."""
         scene = self.the_ball()
@@ -615,6 +698,20 @@ class LinesFromElsewhere(_TheTaproom):
         self.assertEqual(
             set(gathered), {"Here, in the Taproom.", "At the table.", "I was here too."}
         )
+
+    @tag("regression")
+    def test_a_new_scene_gathers_no_whisper(self) -> None:
+        """Regression for #5774. A whisper records no room, and a new scene took it in."""
+        self.telnet(self.ysmay, "say Here, in the Taproom.")
+        self.telnet(self.ysmay, "whisper Hobb=Meet me later.")
+        whisper = Interaction.objects.get(content="Meet me later.")
+        self.assertEqual(whisper.mode, InteractionMode.WHISPER)
+
+        self.telnet(self.ysmay, "scene start The Wake")
+
+        scene = Scene.objects.get(name="The Wake")
+        gathered = scene.interactions.values_list("content", flat=True)
+        self.assertEqual(list(gathered), ["Here, in the Taproom."])
 
 
 class TheAutomaticWalk(_TheTaproom):

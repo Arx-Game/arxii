@@ -33756,7 +33756,8 @@ paths:
   /api/places/:
     get:
       operationId: places_list
-      description: ViewSet for managing places within rooms.
+      description: ViewSet for managing places within rooms, for the character the
+        tab plays (#5774).
       parameters:
       - name: page
         required: false
@@ -33812,7 +33813,8 @@ paths:
   /api/places/{id}/:
     get:
       operationId: places_retrieve
-      description: ViewSet for managing places within rooms.
+      description: ViewSet for managing places within rooms, for the character the
+        tab plays (#5774).
       parameters:
       - in: path
         name: id
@@ -91002,8 +91004,8 @@ components:
           readOnly: true
         viewer_is_present:
           type: boolean
-          description: Whether one of the requesting account's personas is present
-            at this place (#2156).
+          description: 'Whether the character the tab plays sits here under the face
+            worn now (#2156, #5774).'
           readOnly: true
       required:
       - created_at
