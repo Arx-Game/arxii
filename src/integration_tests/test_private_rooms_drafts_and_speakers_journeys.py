@@ -8,17 +8,22 @@ from django.test import tag
 from django.utils import timezone
 from evennia.objects.models import ObjectDB
 
-from evennia_extensions.factories import AccountFactory
+from evennia_extensions.factories import AccountFactory, RoomProfileFactory
 from evennia_extensions.models import RoomProfile
 from integration_tests.harness import JourneyCase
 from world.character_creation.factories import CharacterDraftFactory
+from world.character_creation.tests.finalization_fixtures import FinalizationTestMixin
 from world.distinctions.factories import DistinctionFactory
 from world.distinctions.types import build_distinction_entry
 from world.events.models import Event
-from world.locations.factories import LocationOwnershipFactory
+from world.gm.factories import GMProfileFactory, StoryAreaFactory
+from world.instances.factories import InstancedRoomFactory
+from world.locations.factories import LocationOwnershipFactory, LocationTenancyFactory
 from world.scenes.constants import ScenePrivacyMode
 from world.scenes.factories import InteractionFactory, SceneFactory
 from world.scenes.interaction_services import get_active_scene
+from world.skills.factories import SkillFactory
+from world.skills.models import SkillPointBudget
 
 
 class AnEventInAPrivateRoom(JourneyCase):
@@ -38,11 +43,11 @@ class AnEventInAPrivateRoom(JourneyCase):
             holder_persona=self.ysmay.sheet_data.primary_persona,
         )
 
-    def _create(self, host: ObjectDB):
+    def _create(self, host: ObjectDB, room: RoomProfile | None = None):
         when = (timezone.now() + timedelta(days=2)).isoformat()
         body = {
             "name": "The Open House",
-            "location": self.profile.pk,
+            "location": (room or self.profile).pk,
             "is_public": True,
             "scheduled_real_time": when,
             "scheduled_ic_time": when,
@@ -71,6 +76,33 @@ class AnEventInAPrivateRoom(JourneyCase):
         talk.finish_scene()
         started = owner.post(f"{url}start/")
         self.assertEqual(started.status_code, 200, started.content)
+
+    def test_a_tenant_staff_and_a_gm_in_rooms_of_their_own_open_them(self) -> None:
+        """Mira rents a room, Marrow is staff, and Ravenna is a GM with an area and a scene room."""
+        mira, marrow, ravenna = (
+            self.make_player(name, room=self.study) for name in ("Mira", "Marrow", "Ravenna")
+        )
+        rented = RoomProfileFactory(is_public=False)
+        LocationTenancyFactory(room_profile=rented, tenant_persona=mira.sheet_data.primary_persona)
+        self.account_of(marrow).is_staff = True
+        self.account_of(marrow).save()
+        gm = GMProfileFactory(account=self.account_of(ravenna))
+        area_room = RoomProfileFactory(is_public=False, area=StoryAreaFactory(gm=gm).area)
+        scene_room = InstancedRoomFactory(gm_owner=gm).room
+        scene_room.is_public = False
+        scene_room.save()
+
+        for host, room in (
+            (mira, rented),
+            (marrow, self.profile),
+            (ravenna, area_room),
+            (ravenna, scene_room),
+        ):
+            with self.subTest(host=host.db_key, room=room.pk):
+                refused = self._create(self.hobb, room)
+                self.assertEqual(refused.status_code, 400, refused.content)
+                created = self._create(host, room)
+                self.assertEqual(created.status_code, 201, created.content)
 
 
 class ADraftSave(JourneyCase):
@@ -101,6 +133,43 @@ class ADraftSave(JourneyCase):
         self.assertEqual(after["draft_data"]["distinctions"], before["draft_data"]["distinctions"])
         self.assertNotIn("stats_post_cg_bonuses", after["draft_data"])
         self.assertEqual(after["cg_points_remaining"], before["cg_points_remaining"])
+
+
+class ASkillBelowZero(FinalizationTestMixin, JourneyCase):
+    """Wren's draft is ready to submit, apart from its skills."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self._flush_common_caches()
+        self.account = AccountFactory(username="wren_skills")
+        self._setup_finalization_base(self, prefix="Skills", height_min=700, height_max=800)
+        self.draft = self._create_base_draft(first_name="Wren")
+
+    @tag("regression")
+    def test_it_is_refused_at_submit(self) -> None:
+        """Regression for #5034. A skill below 0 paid for skills past the budget."""
+        budget = SkillPointBudget.get_active_budget()
+        bought = {str(SkillFactory().pk): budget.max_skill_value for _ in range(5)}
+        over = sum(bought.values()) - budget.total_points
+        self.assertGreater(over, 0)
+        below = str(SkillFactory().pk)
+        url = f"/api/character-creation/drafts/{self.draft.pk}/"
+        player = self.api(self.account)
+
+        saved = player.patch(
+            url, {"draft_data": {"skills": {**bought, below: -over}}}, format="json"
+        )
+        self.assertEqual(saved.status_code, 200, saved.content)
+        self.assertIn(
+            f"Skill value ({-over}) is below 0.", str(player.get(url).json()["stage_errors"])
+        )
+        refused = player.post(f"{url}submit/")
+        self.assertEqual(refused.status_code, 400, refused.content)
+        self.assertEqual(refused.json()["detail"], "Draft is not complete enough to submit.")
+
+        player.patch(url, {"draft_data": {"skills": {below: 0}}}, format="json")
+        sent = player.post(f"{url}submit/")
+        self.assertEqual(sent.status_code, 201, sent.content)
 
 
 class WhoSpokeInAPrivateScene(JourneyCase):
