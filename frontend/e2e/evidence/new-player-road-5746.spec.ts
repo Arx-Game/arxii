@@ -4,7 +4,7 @@ import { test, expect, type Page, type TestInfo } from '@playwright/test';
 
 /**
  * Pictures of what #5746 changed in creation, against a live server (no mocked /api/**), run by
- * `just shot --spec e2e/evidence/new-player-road-5746.spec.ts` on an `rt_` database.
+ * `just shot --spec e2e/evidence/new-player-road-5746.spec.ts` on an `rt_` database, never by CI.
  *
  * Needs two seeds from `integration_tests.live_seeds`, written as one JSON object to the file
  * named by ROAD_5746_SEED: `review` from `seed_review_whole_character_spec` for
