@@ -2054,13 +2054,17 @@ whose scene has a room (`scene.location` set) that doesn't match the actor
 character's current location — a wrong-room pose is now a validation error instead
 of silently recording under the wrong scene. A scene with no location (`location`
 is `None`) skips the check. `PlaceSerializer.viewer_is_present`
-(`place_views.py`) is a `SerializerMethodField` reporting whether the character the
-tab plays (`ActingPersonaMixin`, #5774) has a `PlacePresence` row at that place under the
-face worn now. `join` and `leave` act for that same character, and `PlaceBar` shows the
-server's refusal. `submit-pose` answers "That scene has ended." for a scene that is over;
-a pose that landed before the end and is sent again is still the replay it is. Scene poses submitted from
+(`place_views.py`) is a `SerializerMethodField` reporting whether one of the
+seats at that place (`PlacePresence`) is held by the face worn now by the character the tab
+plays (`ActingPersonaMixin`, #5774), read from rows cached on the account
+so a places-list response never re-queries per row. Scene poses submitted from
 `/game` take the REST `submit-pose` path, keyed by `scene_id` — a pose belongs to
 a scene, not a room, so this is unrelated to room id.
+
+**Whose seat, and a scene that is over (#5774).** `join` and `leave` act for that same
+character, and `PlaceBar` shows the server's refusal. `submit-pose` answers "That scene has
+ended." for a finished scene; a pose that landed before the end and is sent again is still
+the replay it is.
 
 **A feed row's `check_context` (#5381).** `submit-pose` takes `tag_goal_id` and
 `tag_quirk_id`, a tag on a pose with no roll. Every feed row carries `check_context`,
