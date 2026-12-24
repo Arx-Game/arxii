@@ -87,6 +87,7 @@ class SigningInAndTheLinksThatLeadThere(JourneyCase):
     def setUp(self) -> None:
         super().setUp()
         cache.clear()  # the counts of sent mails and failed sign-ins
+        self.addCleanup(cache.clear)  # and the sign-ups counted here, for the next module
 
     # -- helpers --------------------------------------------------------------
 
