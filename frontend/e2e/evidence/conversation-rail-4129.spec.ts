@@ -171,9 +171,7 @@ test.describe('the conversation rail (#4129)', () => {
     await expect(page.locator('mark[data-find-match]').first()).toHaveText('gate');
     await page.screenshot({ path: shot('rail-find-1280.png'), fullPage: true });
     await find.fill('zzzz');
-    await expect(page.getByTestId('feed-find-empty')).toHaveText(
-      'Nothing in this session says that.'
-    );
+    await expect(page.getByTestId('feed-find-empty')).toHaveText('No matches.');
     await page.screenshot({ path: shot('rail-find-empty-1280.png'), fullPage: true });
     await find.press('Escape');
     await expect(find).toHaveValue('');
