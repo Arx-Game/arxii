@@ -1575,6 +1575,80 @@ def _probe_default_rows() -> ProbeResult:
     )
 
 
+#: The mark every row of migration 0227 carries (#5747), which no other placeholder uses.
+_STUB_MARK = "[PLACEHOLDER]"
+
+
+def _probe_first_steps_placeholders() -> ProbeResult:
+    """No marked placeholder is left where a new player walks (#5747).
+
+    Consumer: a player's page, which shows these names and texts as they are stored. Each
+    mission, room, exit and placed NPC that still holds the mark is listed with the page that
+    edits it, until staff write over the last marked text in it.
+    """
+    from django.db.models import Q  # noqa: PLC0415
+    from django.urls import reverse  # noqa: PLC0415
+    from evennia.objects.models import ObjectDB  # noqa: PLC0415
+
+    from world.missions.models import MissionTemplate  # noqa: PLC0415
+    from world.npc_services.models import NPCRole, NPCServiceOffer  # noqa: PLC0415
+
+    marked_in_mission = Q()
+    for path in (
+        "name",
+        "summary",
+        "epilogue",
+        "nodes__flavor_text",
+        "nodes__options__authored_ic_framing",
+        "nodes__options__routes__outcome_text",
+    ):
+        marked_in_mission |= Q(**{f"{path}__contains": _STUB_MARK})
+    # Each kind: its rows, the column its name is in, and the admin page that edits it.
+    found = (
+        (
+            "Mission",
+            MissionTemplate.objects.filter(marked_in_mission),
+            "name",
+            "arxii_missiontemplate",
+        ),
+        (
+            "Room or exit",
+            ObjectDB.objects.filter(
+                Q(db_key__contains=_STUB_MARK)
+                | Q(display_data__permanent_description__contains=_STUB_MARK),
+                Q(room_profile__isnull=False) | Q(db_destination__isnull=False),
+            ),
+            "db_key",
+            "objects_objectdb",
+        ),
+        (
+            "NPC role placed as",
+            NPCRole.objects.filter(functionaries__name_override__contains=_STUB_MARK),
+            "functionaries__name_override",
+            "arxii_npcrole",
+        ),
+        (
+            "NPC offer",
+            NPCServiceOffer.objects.filter(label__contains=_STUB_MARK),
+            "label",
+            "arxii_npcserviceoffer",
+        ),
+    )
+    flagged = tuple(
+        FlaggedRow(text=f"{kind} #{pk}: {name}", url=reverse(f"admin:{page}_change", args=[pk]))
+        for kind, rows, column, page in found
+        for pk, name in rows.order_by("pk").distinct().values_list("pk", column)
+    )
+    return ProbeResult(
+        present=not flagged,
+        missing=tuple(row.text for row in flagged),
+        detail=f"{len(flagged)} row(s) a new player sees still say {_STUB_MARK}."
+        if flagged
+        else "",
+        flagged=flagged,
+    )
+
+
 def _probe_fury_degree_shares() -> ProbeResult:
     """Every CheckOutcome tier that needs one must have a FuryDegreeShare row (#4738).
 
@@ -7374,6 +7448,18 @@ def _declarations() -> tuple[ContentDependency, ...]:
             ),
             probe=CustomProbe(fn=_probe_default_rows),
             admin_model="CheckOutcome",
+        ),
+        ContentDependency(
+            key="first-steps-placeholders",
+            label="Placeholders on a new player's road",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/migrations/0227_placeholder_first_steps.py",
+            consequence=(
+                f"New players read {_STUB_MARK} in their first missions, in the rooms they lead "
+                "to and on the anima ritual teacher."
+            ),
+            probe=CustomProbe(fn=_probe_first_steps_placeholders),
+            admin_model="MissionTemplate",
         ),
         ContentDependency(
             key="dismay-condition",
