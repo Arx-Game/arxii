@@ -316,7 +316,8 @@ class KeepingTheFiles(GalleryCase):
         with override_settings(MAX_PLAYER_MEDIA_FILE_BYTES=1000):
             self._assert_refused(self._upload(size=1001), large)
             on_page = self._to_gallery(1001)
-        self.assertEqual((on_page.status_code, on_page.json()["detail"]), (400, large))
+        self.assertEqual(on_page.status_code, 400, on_page.content)
+        self.assertEqual(on_page.json()["detail"], large)
         self.uploaded.assert_not_called()
 
         # The store said the first file took 100 bytes, so 50 of the 150 are left.

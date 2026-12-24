@@ -48,8 +48,13 @@ class TheFrame(HypothesisTestCase):
         fits = width if size is None else min(width, wide, high * 4 // 5)
 
         if nsfw or fits < 60:
-            with pytest.raises(LookNotAllowedError):
+            with pytest.raises(LookNotAllowedError) as caught:
                 set_look(link, x=x, y=y, width=width, mood=None)
+            assert caught.value.user_message == (
+                "An NSFW picture can't be a look."
+                if nsfw
+                else "That frame is too small to show a face."
+            )
             link.refresh_from_db()
             assert not link.is_look
             return
