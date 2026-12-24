@@ -113,7 +113,7 @@ class CGEmailService(EmailServiceBase):
             subject=f"Application denied: {character_name}",
             message=(
                 f"Your application for {character_name} was not approved. "
-                "See the reviewer comments on your application page."
+                f"Read the reviewer's comments at {_application_url()}"
             ),
             recipient_list=[email],
         )

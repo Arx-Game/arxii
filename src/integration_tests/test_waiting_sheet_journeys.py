@@ -198,6 +198,44 @@ class TheWaitingSheet(FinalizationTestMixin, JourneyCase):
         self.assertEqual(email.to, [self.account.email])
         self.assertIn(comment, email.body)
 
+    def test_an_approval_without_a_comment_says_only_that_she_is_approved(self) -> None:
+        """#5687: what the approval email said before stays all it says when nobody wrote more."""
+        application = self._submit()
+        review_url = f"/api/character-creation/applications/{application.pk}/"
+        staff = self.api(self.staff)
+        self.assertEqual(staff.post(f"{review_url}claim/").status_code, 200)
+        mail.outbox.clear()
+
+        approved = staff.post(f"{review_url}approve/", {"comment": "   "}, format="json")
+
+        self.assertEqual(approved.status_code, 200, approved.content)
+        [email] = mail.outbox
+        self.assertEqual(
+            email.body,
+            "Wren has been approved! Log in and enter the game to start playing.",
+        )
+
+    @override_settings(SITE_URL="https://arx.example")
+    def test_a_denial_leaves_the_reason_on_the_page_its_email_names(self) -> None:
+        application = self._submit()
+        review_url = f"/api/character-creation/applications/{application.pk}/"
+        staff = self.api(self.staff)
+        self.assertEqual(staff.post(f"{review_url}claim/").status_code, 200)
+        mail.outbox.clear()
+        reason = "The Lantern already has a keeper."
+
+        denied = staff.post(f"{review_url}deny/", {"comment": reason}, format="json")
+
+        self.assertEqual(denied.status_code, 200, denied.content)
+        thread_url = f"/api/character-creation/drafts/{self.draft.pk}/application/"
+        self.assertEqual(self._messages(self.player, thread_url), [reason])
+        [email] = mail.outbox
+        self.assertEqual(
+            email.body,
+            "Your application for Wren was not approved. "
+            "Read the reviewer's comments at https://arx.example/characters/create/application",
+        )
+
     def test_a_withdrawn_draft_has_no_waiting_sheet(self) -> None:
         self._submit()
         withdrawn = self.player.post(f"/api/character-creation/drafts/{self.draft.pk}/withdraw/")
