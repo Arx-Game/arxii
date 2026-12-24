@@ -11,6 +11,7 @@ own rows and is rolled back.
 from __future__ import annotations
 
 from collections.abc import Callable
+from itertools import combinations, product
 from typing import cast
 
 from django.core.exceptions import ValidationError
@@ -161,47 +162,60 @@ class _World(HypothesisTestCase):
 
 
 class EveryRowGatesOneThing(_World):
-    """``AbstractUnlockRequirement``: exactly one target is set on each row."""
+    """``AbstractUnlockRequirement``: exactly one target is set on each row.
 
-    @few
-    @given(
-        kind=st.sampled_from(["trait", "technique", "legend", "item"]),
-        targets=st.sets(st.sampled_from(sorted(TARGETS)), max_size=3),
-    )
-    @example(kind="technique", targets=set())
-    @example(kind="technique", targets={"technique"})
-    @example(kind="item", targets=set())
-    @example(kind="item", targets={"class_level_unlock"})
-    @example(kind="item", targets={"thread_crossing_threshold"})
-    @example(kind="item", targets={"class_level_unlock", "thread_crossing_threshold"})
-    @example(kind="item", targets={"class_level_unlock", "technique"})
-    @example(kind="item", targets={"path"})
-    @example(kind="legend", targets={"class_level_unlock", "technique"})
-    @example(kind="legend", targets={"technique"})
-    @example(kind="legend", targets={"thread_perk"})
-    @example(kind="trait", targets={"thread_crossing_threshold"})
-    def test_a_row_is_kept_only_with_one_target_it_may_gate(
-        self, kind: str, targets: set[str]
-    ) -> None:
+    Legend and items gate a level, a crossing or a perk, "never ``path`` or ``technique``".
+    """
+
+    WIDE, NARROW = ("trait", "technique"), ("legend", "item")
+
+    def _make(self, kind: str, *targets: str) -> object:
         aim = {name: self.target(name) for name in targets}
-        make = {
-            "trait": lambda: TraitRequirement.objects.create(
+        if kind == "trait":
+            return TraitRequirement.objects.create(
                 trait=SkillTraitFactory(), minimum_value=10, **aim
-            ),
-            "technique": lambda: TechniqueKnownRequirement.objects.create(
+            )
+        if kind == "technique":
+            return TechniqueKnownRequirement.objects.create(
                 required_technique=TechniqueFactory(), **aim
-            ),
-            "legend": lambda: LegendRequirement.objects.create(minimum_legend=1, **aim),
-            "item": lambda: ItemRequirement.objects.create(
-                item_template=ItemTemplateFactory(), **aim
-            ),
-        }[kind]
-        may_gate = NARROW_TARGETS if kind in {"legend", "item"} else set(TARGETS)
-        if len(targets) == 1 and targets <= may_gate:
-            self.assertIsNotNone(make().pk)
-        else:
-            with self.assertRaises(IntegrityError), transaction.atomic():
-                make()
+            )
+        if kind == "legend":
+            return LegendRequirement.objects.create(minimum_legend=1, **aim)
+        return ItemRequirement.objects.create(item_template=ItemTemplateFactory(), **aim)
+
+    def assert_kept(self, kind: str, target: str) -> None:
+        with self.subTest(kind=kind, target=target):
+            row = self._make(kind, target)
+            others = {name: getattr(row, f"{name}_id") for name in TARGETS if name != target}
+            self.assertEqual(getattr(row, f"{target}_id"), self.gated[target])
+            self.assertEqual(set(others.values()), {None}, others)
+
+    def assert_refused(self, kind: str, *targets: str) -> None:
+        with (
+            self.subTest(kind=kind, targets=targets),
+            self.assertRaisesRegex(IntegrityError, "exactly_one_unlock_target"),
+            transaction.atomic(),
+        ):
+            self._make(kind, *targets)
+
+    def test_a_trait_or_technique_row_may_gate_any_one_thing(self) -> None:
+        for kind, target in product(self.WIDE, TARGETS):
+            self.assert_kept(kind, target)
+
+    def test_a_legend_or_item_row_may_gate_a_level_a_crossing_or_a_perk_only(self) -> None:
+        for kind, target in product(self.NARROW, TARGETS):
+            if target in NARROW_TARGETS:
+                self.assert_kept(kind, target)
+            else:
+                self.assert_refused(kind, target)
+
+    def test_a_row_that_gates_nothing_is_refused(self) -> None:
+        for kind in (*self.WIDE, *self.NARROW):
+            self.assert_refused(kind)
+
+    def test_a_row_that_gates_two_things_is_refused(self) -> None:
+        for kind, two in product((*self.WIDE, *self.NARROW), combinations(TARGETS, 2)):
+            self.assert_refused(kind, *two)
 
     def test_an_item_row_names_a_trophy_or_a_touchstone_never_both(self) -> None:
         """``ItemRequirement``: exactly one of item_template and min_touchstone_tier is set."""
@@ -215,9 +229,13 @@ class EveryRowGatesOneThing(_World):
         ):
             with self.subTest(mode=sorted(mode)):
                 if kept:
-                    ItemRequirement.objects.create(class_level_unlock=self.unlock, **mode)
+                    row = ItemRequirement.objects.create(class_level_unlock=self.unlock, **mode)
+                    self.assertIsNotNone(row.pk)
                     continue
-                with self.assertRaises(IntegrityError), transaction.atomic():
+                with (
+                    self.assertRaisesRegex(IntegrityError, "exactly_one_mode"),
+                    transaction.atomic(),
+                ):
                     ItemRequirement.objects.create(class_level_unlock=self.unlock, **mode)
 
 
@@ -230,12 +248,7 @@ class TheGateOpensWhenEveryActiveRowIsMet(_World):
             max_size=4,
         ),
     )
-    @example(target="class_level_unlock", rows=[])
-    @example(target="path", rows=[])
-    @example(target="technique", rows=[])
-    @example(target="thread_crossing_threshold", rows=[])
-    @example(target="path", rows=[(False, 5, 0)])
-    @example(target="technique", rows=[(False, 5, 0)])
+    @example(target="path", rows=[(False, 5, 0), (True, 3, 3)])  # the one switched off asks nothing
     @example(target="path", rows=[(True, 3, 4)])
     @example(target="path", rows=[(True, 3, 3), (True, 3, 2)])
     @example(target="technique", rows=[(True, 3, 0), (True, 3, 3)])
@@ -264,10 +277,14 @@ class TheGateOpensWhenEveryActiveRowIsMet(_World):
         for name in missing:
             self.assertTrue(any(name in line for line in failed), (name, failed))
 
-    def _kinds(self) -> dict[str, tuple[Callable[[dict], object], Callable[[], object]]]:
-        """Each requirement kind: how staff ask for it, and how Wren comes to meet it."""
+
+class EveryKindAtEveryGate(_World):
+    """progression.md, "Discovery, not a hardcoded list": no kind is written and ignored."""
+
+    def _kinds(self) -> dict[str, tuple[Callable[[dict], object], Callable[[], object], str]]:
+        """Each kind: how staff ask for it, how Wren comes to meet it, and what she is told."""
         skill = SkillTraitFactory(name="Oratory")
-        achievement = AchievementFactory()
+        achievement = AchievementFactory(name="First Crossing")
         entry = CodexEntryFactory(name="The Old Road")
         template = ItemTemplateFactory(name="Bronze Key")
         gift = GiftFactory(name="River Tongue", kind=GiftKind.MAJOR)
@@ -305,57 +322,72 @@ class TheGateOpensWhenEveryActiveRowIsMet(_World):
             "a trait at a rating": (
                 lambda aim: TraitRequirement.objects.create(trait=skill, minimum_value=30, **aim),
                 lambda: CharacterTraitValueFactory(character=self.sheet, trait=skill, value=30),
+                "Need Oratory 30",
             ),
             "a character level": (
                 lambda aim: LevelRequirement.objects.create(minimum_level=6, **aim),
                 warrior_at_six,
+                "no class levels",
             ),
             "a level in one class": (
                 lambda aim: ClassLevelRequirement.objects.create(
                     character_class=warrior, minimum_level=6, **aim
                 ),
                 warrior_at_six,
+                "Need Warrior level 6",
             ),
-            "levels in several classes": (several_classes, warrior_at_six),
+            "levels in several classes": (
+                several_classes,
+                warrior_at_six,
+                "Need 1 class requirements",
+            ),
             "a tier": (  # tier 1 is levels 1 to 5, tier 2 is 6 to 10
                 lambda aim: TierRequirement.objects.create(minimum_tier=2, **aim),
                 warrior_at_six,
+                "no class levels",
             ),
             "an achievement": (
                 lambda aim: AchievementRequirement.objects.create(achievement=achievement, **aim),
                 lambda: CharacterAchievementFactory(
                     character_sheet=self.sheet, achievement=achievement
                 ),
+                "First Crossing",
             ),
             "a tie": (
                 lambda aim: RelationshipRequirement.objects.create(minimum_tier=2, **aim),
                 tie,
+                "Need 1 relationship(s)",
             ),
             "legend": (
                 lambda aim: LegendRequirement.objects.create(minimum_legend=12, **aim),
                 lambda: LegendEntryFactory(
                     persona=self.sheet.primary_persona, base_value=4, earned_at_level=3
                 ),
+                "12 required",
             ),
             "a trophy": (
                 lambda aim: ItemRequirement.objects.create(item_template=template, **aim),
                 lambda: ItemInstanceFactory(template=template, holder_character_sheet=self.sheet),
+                "Need 1x Bronze Key",
             ),
             "techniques of a major gift": (
                 lambda aim: MajorGiftTechniqueRequirement.objects.create(
                     minimum_techniques=1, **aim
                 ),
                 lambda: (hold_gift(), know_word()),
+                "have no major gift",
             ),
             "a gift": (
                 lambda aim: GiftHeldRequirement.objects.create(gift=gift, **aim),
                 hold_gift,
+                "Need to hold River Tongue",
             ),
             "a technique": (
                 lambda aim: TechniqueKnownRequirement.objects.create(
                     required_technique=word, **aim
                 ),
                 know_word,
+                "Need to know River Word",
             ),
             "a codex entry": (
                 lambda aim: CodexKnowledgeRequirement.objects.create(codex_entry=entry, **aim),
@@ -364,22 +396,79 @@ class TheGateOpensWhenEveryActiveRowIsMet(_World):
                     entry=entry,
                     status=CodexKnowledgeStatus.KNOWN,
                 ),
+                "Need to know: The Old Road",
             ),
         }
 
-    def test_every_kind_of_requirement_closes_the_gate_until_it_is_met(self) -> None:
-        """progression.md, "Discovery, not a hardcoded list": no kind is written and ignored."""
+    def _kinds_for(self, target: str) -> dict:
+        """The kinds a gate may ask for: legend and items never gate a Path or a technique."""
         kinds = self._kinds()
         self.assertEqual(len(kinds), len(concrete_requirement_types()))  # a new kind needs a line
-        for name, (ask, meet) in kinds.items():
+        never = set() if target in NARROW_TARGETS else {"legend", "a trophy"}
+        return {name: kind for name, kind in kinds.items() if name not in never}
+
+    def assert_each_kind_closes(self, target: str) -> None:
+        """One kind at a time: the gate is shut and says why, she meets it, the gate opens."""
+        gated = self.target(target)
+        for name, (ask, meet, says) in self._kinds_for(target).items():
             with self.subTest(kind=name), transaction.atomic():
-                ask({"class_level_unlock": self.unlock})
-                met, failed = check_requirements_for_unlock(self.wren, self.unlock)
+                ask({target: gated})
+                met, failed = CHECKS[target](self.wren, gated)
                 self.assertEqual((met, len(failed)), (False, 1), failed)
+                self.assertIn(says, failed[0])
                 meet()
-                self.assertEqual(check_requirements_for_unlock(self.wren, self.unlock), (True, []))
+                self.assertEqual(CHECKS[target](self.wren, gated), (True, []))
                 transaction.set_rollback(True)
             flush_cache()
+
+    def test_a_class_level_asks_for_every_kind(self) -> None:
+        self.assert_each_kind_closes("class_level_unlock")
+
+    def test_a_thread_crossing_asks_for_every_kind(self) -> None:
+        self.assert_each_kind_closes("thread_crossing_threshold")
+
+    def test_a_path_asks_for_every_kind_it_may(self) -> None:
+        self.assert_each_kind_closes("path")
+
+    def test_a_technique_asks_for_every_kind_it_may(self) -> None:
+        self.assert_each_kind_closes("technique")
+
+    def test_a_thread_perk_asks_for_every_kind(self) -> None:
+        self.assert_each_kind_closes("thread_perk")
+
+    def test_a_gate_nobody_wrote_a_row_for_is_open(self) -> None:
+        """Fail-open, whatever is asked at the other four gates."""
+        for target, check in CHECKS.items():
+            with self.subTest(target=target), transaction.atomic():
+                for other in set(TARGETS) - {target}:
+                    TraitRequirement.objects.create(
+                        trait=SkillTraitFactory(), minimum_value=10, **{other: self.target(other)}
+                    )
+                self.assertEqual(check(self.wren, self.target(target)), (True, []))
+                transaction.set_rollback(True)
+            flush_cache()
+
+    def test_a_row_switched_off_asks_nothing(self) -> None:
+        for target, check in CHECKS.items():
+            with self.subTest(target=target), transaction.atomic():
+                gated = self.target(target)
+                for ask, _meet, _says in self._kinds_for(target).values():
+                    ask({target: gated, "is_active": False})
+                self.assertEqual(check(self.wren, gated), (True, []))
+                transaction.set_rollback(True)
+            flush_cache()
+
+    def test_the_misses_are_told_in_one_order_whatever_order_they_were_written(self) -> None:
+        """``concrete_requirement_types``: "sorted by class name for stable iteration"."""
+        kinds = self._kinds()
+        # AchievementRequirement, LevelRequirement, TechniqueKnownRequirement
+        in_order = ("an achievement", "a character level", "a technique")
+        for name in reversed(in_order):
+            kinds[name][0]({"class_level_unlock": self.unlock})
+        _met, failed = check_requirements_for_unlock(self.wren, self.unlock)
+        self.assertEqual(len(failed), 3)
+        for name, line in zip(in_order, failed, strict=True):
+            self.assertIn(kinds[name][2], line)
 
 
 class TrophiesAndTouchstones(_World):
@@ -515,43 +604,67 @@ class HoldingAGift(_World):
 class TechniquesOfAMajorGift(_World):
     """``MajorGiftTechniqueRequirement``: a count within one gift, never summed across gifts."""
 
+    def _learn(self, name: str, kind: GiftKind, knows: int, parent: Gift | None = None) -> Gift:
+        """Wren holds a gift of this name and knows ``knows`` of its techniques."""
+        gift = cast(Gift, GiftFactory(name=name, kind=kind, parent=parent))
+        CharacterGiftFactory(character=self.sheet, gift=gift)
+        self._study(gift, knows)
+        return gift
+
+    def _study(self, gift: Gift, knows: int) -> None:
+        for number in range(knows):
+            CharacterTechniqueFactory(
+                character=self.sheet, technique=self.technique(f"{gift.name} {number}", gift)
+            )
+
+    def _ask(self, count: int, gift: Gift | None = None) -> MajorGiftTechniqueRequirement:
+        return MajorGiftTechniqueRequirement.objects.create(
+            class_level_unlock=self.unlock, minimum_techniques=count, gift=gift
+        )
+
     @few
     @given(
         asks=st.integers(1, 4),
-        gifts=st.lists(st.tuples(st.booleans(), st.integers(0, 5)), max_size=3),  # major, knows
+        major=st.none() | st.integers(0, 5),  # None: she holds no major gift
+        minor=st.none() | st.integers(0, 5),
     )
-    @example(asks=3, gifts=[])
-    @example(asks=3, gifts=[(True, 2)])
-    @example(asks=3, gifts=[(True, 3)])
-    @example(asks=3, gifts=[(False, 3)])
-    @example(asks=3, gifts=[(True, 0), (False, 3)])
-    @example(asks=3, gifts=[(True, 2), (True, 3)])
-    @example(asks=3, gifts=[(True, 2), (True, 2)])  # four together is still two each
-    @example(asks=3, gifts=[(True, 1), (True, 1)])
-    def test_with_no_gift_named_one_held_major_gift_must_reach_the_count(
-        self, asks: int, gifts: list[tuple[bool, int]]
+    @example(asks=3, major=None, minor=None)
+    @example(asks=3, major=None, minor=3)
+    @example(asks=3, major=2, minor=None)
+    @example(asks=3, major=3, minor=None)
+    @example(asks=3, major=0, minor=3)
+    def test_a_major_gift_must_reach_the_count_and_a_minor_one_never_helps(
+        self, asks: int, major: int | None, minor: int | None
+    ) -> None:
+        if major is not None:
+            self._learn("Tempest", GiftKind.MAJOR, major)
+        if minor is not None:
+            self._learn("Lantern", GiftKind.MINOR, minor)
+        self._ask(asks)
+        if major is None:
+            self.assert_gate(opens=False, says="have no major gift")
+        else:
+            self.assert_gate(
+                opens=major >= asks, says=f"Need {asks} techniques of Tempest, have {major}"
+            )
+
+    @few
+    @given(asks=st.integers(1, 4), knows=st.lists(st.integers(0, 5), min_size=2, max_size=3))
+    @example(asks=3, knows=[2, 3])
+    @example(asks=3, knows=[3, 2])
+    @example(asks=3, knows=[2, 2])  # four together is still two each
+    @example(asks=3, knows=[1, 1])
+    def test_of_several_major_gifts_one_must_reach_the_count_alone(
+        self, asks: int, knows: list[int]
     ) -> None:
         """A miss names the closest gift, the first by name when two tie."""
-        MajorGiftTechniqueRequirement.objects.create(
-            class_level_unlock=self.unlock, minimum_techniques=asks
-        )
+        names = ("Aldermoth", "Brackwater", "Zephyrwing")[: len(knows)]
         # Given in reverse order of name, so the order rows were made in cannot pass for it.
-        for at in reversed(range(len(gifts))):
-            major, knows = gifts[at]
-            gift = GiftFactory(
-                name=f"Gift {'ABC'[at]}", kind=GiftKind.MAJOR if major else GiftKind.MINOR
-            )
-            CharacterGiftFactory(character=self.sheet, gift=gift)
-            for number in range(knows):
-                CharacterTechniqueFactory(
-                    character=self.sheet, technique=self.technique(f"Word {at}.{number}", gift)
-                )
-        counts = {f"Gift {'ABC'[at]}": knows for at, (major, knows) in enumerate(gifts) if major}
-        if not counts:
-            self.assert_gate(opens=False, says="have no major gift")
-            return
-        most = max(counts.values())
-        closest = min(name for name, knows in counts.items() if knows == most)
+        for name, count in reversed(list(zip(names, knows, strict=True))):
+            self._learn(name, GiftKind.MAJOR, count)
+        self._ask(asks)
+        most = max(knows)
+        closest = names[knows.index(most)]
         self.assert_gate(
             opens=most >= asks, says=f"Need {asks} techniques of {closest}, have {most}"
         )
@@ -563,25 +676,20 @@ class TechniquesOfAMajorGift(_World):
     def test_with_a_gift_named_only_that_gift_counts(
         self, asks: int, of_named: int, elsewhere: int
     ) -> None:
-        for name, knows in (("Named", of_named), ("Other", elsewhere)):
-            gift = GiftFactory(name=name, kind=GiftKind.MAJOR)
-            CharacterGiftFactory(character=self.sheet, gift=gift)
-            for number in range(knows):
-                CharacterTechniqueFactory(
-                    character=self.sheet, technique=self.technique(f"{name} {number}", gift)
-                )
-        row = MajorGiftTechniqueRequirement.objects.create(
-            class_level_unlock=self.unlock,
-            minimum_techniques=asks,
-            gift=Gift.objects.get(name="Named"),
-        )
+        named = self._learn("Named", GiftKind.MAJOR, of_named)
+        self._learn("Other", GiftKind.MAJOR, elsewhere)
+        self._ask(asks, named)
         self.assert_gate(
             opens=of_named >= asks, says=f"Need {asks} techniques of Named, have {of_named}"
         )
+
+    def test_staff_may_name_only_a_major_gift(self) -> None:
+        row = self._ask(3, cast(Gift, GiftFactory(name="Tempest", kind=GiftKind.MAJOR)))
         row.full_clean()
-        row.gift = GiftFactory(name="Prose")  # a minor gift
-        with self.assertRaises(ValidationError):
+        row.gift = GiftFactory(name="Lantern", kind=GiftKind.MINOR)
+        with self.assertRaises(ValidationError) as refused:
             row.full_clean()
+        self.assertEqual(set(refused.exception.message_dict), {"gift"})
 
     @few
     @given(asks=st.integers(1, 4), of_parent=st.integers(0, 3), of_child=st.integers(0, 3))
@@ -590,17 +698,10 @@ class TechniquesOfAMajorGift(_World):
     def test_a_named_gift_reached_by_a_held_descendant_counts_the_whole_line(
         self, asks: int, of_parent: int, of_child: int
     ) -> None:
-        umbrella = GiftFactory(name="Umbrella", kind=GiftKind.MAJOR)
-        child = GiftFactory(name="Child", kind=GiftKind.MAJOR, parent=umbrella)
-        CharacterGiftFactory(character=self.sheet, gift=child)
-        for gift, knows in ((umbrella, of_parent), (child, of_child)):
-            for number in range(knows):
-                CharacterTechniqueFactory(
-                    character=self.sheet, technique=self.technique(f"{gift.name} {number}", gift)
-                )
-        MajorGiftTechniqueRequirement.objects.create(
-            class_level_unlock=self.unlock, minimum_techniques=asks, gift=umbrella
-        )
+        umbrella = cast(Gift, GiftFactory(name="Umbrella", kind=GiftKind.MAJOR))
+        self._study(umbrella, of_parent)  # known, though she holds only its child
+        self._learn("Child", GiftKind.MAJOR, of_child, parent=umbrella)
+        self._ask(asks, umbrella)
         knows = of_parent + of_child
         self.assert_gate(
             opens=knows >= asks, says=f"Need {asks} techniques of Umbrella, have {knows}"
@@ -652,70 +753,90 @@ class TiesThatCount(_World):
         cls.types = {name: RelationshipTypeFactory(name=name).pk for name in ("Trust", "Rivalry")}
         flush_cache()
 
-    @few
-    @given(
-        asked_type=st.none() | st.just("Trust"),
-        asks_tier=st.integers(1, 3),
-        asks_count=st.integers(1, 3),
-        sides=st.lists(
-            # tier, tie active, the labels on it, the labels that have ended
-            st.tuples(
-                st.integers(0, 3),
-                st.booleans(),
-                st.sets(st.sampled_from(["Trust", "Rivalry"])),
-                st.sets(st.sampled_from(["Trust", "Rivalry"])),
-            ),
-            max_size=3,
-        ),
-    )
-    @example(asked_type="Trust", asks_tier=1, asks_count=1, sides=[])
-    @example(asked_type="Trust", asks_tier=2, asks_count=1, sides=[(1, True, {"Trust"}, set())])
-    @example(asked_type="Trust", asks_tier=2, asks_count=1, sides=[(2, True, {"Trust"}, set())])
-    @example(asked_type="Trust", asks_tier=2, asks_count=1, sides=[(3, True, {"Trust"}, set())])
-    @example(asked_type="Trust", asks_tier=1, asks_count=1, sides=[(1, True, {"Rivalry"}, set())])
-    @example(asked_type=None, asks_tier=1, asks_count=1, sides=[(1, True, {"Rivalry"}, set())])
-    @example(asked_type=None, asks_tier=1, asks_count=2, sides=[(1, True, {"Trust"}, set())])
-    @example(asked_type=None, asks_tier=1, asks_count=2, sides=[(1, True, {"Trust"}, set())] * 2)
-    # Two labels on one tie are one side.
-    @example(
-        asked_type=None, asks_tier=1, asks_count=2, sides=[(1, True, {"Trust", "Rivalry"}, set())]
-    )
-    @example(asked_type=None, asks_tier=1, asks_count=1, sides=[(1, False, {"Trust"}, set())])
-    @example(asked_type=None, asks_tier=1, asks_count=1, sides=[(1, True, {"Trust"}, {"Trust"})])
-    def test_enough_of_her_own_ties_stand_at_the_tier(
-        self,
-        asked_type: str | None,
-        asks_tier: int,
-        asks_count: int,
-        sides: list[tuple[int, bool, set[str], set[str]]],
-    ) -> None:
+    def _side(self, at: int, tier: int, labels: set[str], **fields: object) -> None:
+        """Her side of one tie, ``tier`` high, with these labels standing on it."""
+        side = CharacterRelationshipFactory(
+            source=self.sheet,
+            target=CharacterSheet.objects.get(pk=self.friends[at]),
+            tier=tier,
+            **{"is_active": True, **fields},
+        )
+        for name in labels:
+            RelationshipLabelFactory(
+                relationship=side, type=RelationshipType.objects.get(pk=self.types[name])
+            )
+
+    def _ask(self, *, tier: int, count: int = 1, named: str | None = None) -> None:
         RelationshipRequirement.objects.create(
             class_level_unlock=self.unlock,
-            required_type_id=self.types[asked_type] if asked_type else None,
-            minimum_tier=asks_tier,
-            minimum_count=asks_count,
+            required_type_id=self.types[named] if named else None,
+            minimum_tier=tier,
+            minimum_count=count,
         )
-        counted = 0
-        for friend, (tier, active, labels, ended) in zip(self.friends, sides, strict=False):
-            side = CharacterRelationshipFactory(
-                source=self.sheet,
-                target=CharacterSheet.objects.get(pk=friend),
-                is_active=active,
-                tier=tier,
-            )
-            for name in labels:
-                RelationshipLabelFactory(
-                    relationship=side,
-                    type=RelationshipType.objects.get(pk=self.types[name]),
-                    ended_at=timezone.now() if name in ended else None,
-                )
-            standing = labels - ended
-            counted += bool(
-                active
-                and tier >= asks_tier
-                and (asked_type in standing if asked_type else standing)
-            )
-        self.assert_gate(opens=counted >= asks_count, says=f"have {counted}")
+
+    def test_a_tie_counts_from_the_tier_asked_for_up(self) -> None:
+        """Every tier asked for from 1 to 3, against no tie at all and a side at 0 to 3."""
+        for asks, tier in product((1, 2, 3), (None, 0, 1, 2, 3)):
+            with self.subTest(asks=asks, tier=tier), transaction.atomic():
+                self._ask(tier=asks, named="Trust")
+                if tier is not None:
+                    self._side(0, tier, {"Trust"})
+                self.assert_gate(opens=tier is not None and tier >= asks, says="have 0")
+                transaction.set_rollback(True)
+            flush_cache()
+
+    def test_a_named_type_counts_only_itself_and_a_blank_one_any_label(self) -> None:
+        for named, labels, counts in (
+            ("Trust", {"Trust"}, True),
+            ("Trust", {"Rivalry"}, False),
+            ("Trust", {"Trust", "Rivalry"}, True),
+            (None, {"Rivalry"}, True),
+            (None, set(), False),  # a tie with no label on it is no labelled tie
+        ):
+            with self.subTest(named=named, labels=sorted(labels)), transaction.atomic():
+                self._ask(tier=1, named=named)
+                self._side(0, 1, labels)
+                self.assert_gate(opens=counts, says="have 0")
+                transaction.set_rollback(True)
+            flush_cache()
+
+    @few
+    @given(
+        asks=st.integers(1, 3),
+        sides=st.lists(st.sets(st.sampled_from(["Trust", "Rivalry"])), max_size=3),
+    )
+    @example(asks=2, sides=[{"Trust"}])
+    @example(asks=2, sides=[{"Trust"}, {"Trust"}])
+    @example(asks=1, sides=[{"Trust", "Rivalry"}])
+    @example(asks=2, sides=[{"Trust", "Rivalry"}])
+    def test_two_labels_on_one_tie_are_one_tie(self, asks: int, sides: list[set[str]]) -> None:
+        """``minimum_count``: that many sides, not that many labels."""
+        self._ask(tier=1, count=asks)
+        for at, labels in enumerate(sides):
+            self._side(at, 1, labels)
+        counted = sum(1 for labels in sides if labels)
+        self.assert_gate(opens=counted >= asks, says=f"have {counted}")
+
+    def test_only_her_own_side_of_a_tie_still_standing_counts(self) -> None:
+        """An ended label, a tie no longer active and the other person's side count for nothing."""
+        self._ask(tier=1)
+        self._side(0, 1, {"Trust"}, is_active=False)
+        self._side(1, 1, set())
+        RelationshipLabelFactory(
+            relationship=self.sheet.relationships_as_source.get(target_id=self.friends[1]),
+            type=RelationshipType.objects.get(pk=self.types["Trust"]),
+            ended_at=timezone.now(),
+        )
+        theirs = CharacterRelationshipFactory(
+            source=CharacterSheet.objects.get(pk=self.friends[2]),
+            target=self.sheet,
+            is_active=True,
+            tier=1,
+        )
+        RelationshipLabelFactory(relationship=theirs)
+        self.assert_gate(opens=False, says="have 0")
+        self._side(2, 1, {"Trust"})
+        self.assert_gate(opens=True)
 
 
 class LegendWonNearTheStep(_World):
@@ -736,6 +857,10 @@ class LegendWonNearTheStep(_World):
     @example(asks=31, offset=1, deeds=[(10, 3, True)])
     @example(asks=50, offset=1, deeds=[(5_000, 2, True)])  # one station too low
     @example(asks=50, offset=5, deeds=[(1_000_000, 0, True)])  # safe play, however large
+    @example(asks=50, offset=1, deeds=[(5_000, 1, True)])
+    @example(asks=50, offset=1, deeds=[(60, 5, True)])
+    @example(asks=50, offset=1, deeds=[(5, 5, True)])  # 25 of the 50
+    @example(asks=50, offset=1, deeds=[(100_000, 0, True)])
     @example(asks=5, offset=1, deeds=[(10, 3, False)])
     def test_deeds_near_the_step_count_by_their_station(
         self, asks: int, offset: int, deeds: list[tuple[int, int, bool]]
@@ -754,6 +879,9 @@ class LegendWonNearTheStep(_World):
             if kept and station > 0 and GATE_LEVEL - station <= offset:
                 total += value * station
         self.assert_gate(opens=total >= asks, says=f"Legend {total} won at station")
+        if total < asks:
+            _met, (line,) = check_requirements_for_unlock(self.wren, self.unlock)
+            self.assertIn(f"{asks} required", line)
 
 
 class CrossingsAndCycles(_World):
@@ -816,10 +944,14 @@ class CrossingsAndCycles(_World):
                 technique=words[learned], required_technique=words[needed]
             )
             if leads_to(needed, learned):
-                with self.assertRaises(ValidationError):
+                why = "cannot require itself" if learned == needed else "prerequisite cycle"
+                with self.assertRaisesRegex(ValidationError, why):
                     row.full_clean()
                 if learned == needed:  # the database refuses it too
-                    with self.assertRaises(IntegrityError), transaction.atomic():
+                    with (
+                        self.assertRaisesRegex(IntegrityError, "no_self_prerequisite"),
+                        transaction.atomic(),
+                    ):
                         row.save()
                 continue
             row.full_clean()

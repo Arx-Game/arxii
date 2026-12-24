@@ -33,6 +33,8 @@ from world.progression.models import (
     XPCostChart,
     XPCostEntry,
 )
+from world.roster.models import RosterTenure
+from world.roster.services.selection import set_selected_entry
 from world.skills.factories import SkillFactory, SkillRatingFactory
 from world.species.factories import LanguageFactory
 from world.traits.models import CharacterTraitValue, Trait, TraitCategory, TraitType
@@ -185,6 +187,8 @@ class BuyingFromTheUnlockShop(JourneyCase):
                 bought = self.shop.post(PURCHASE, asked, format="json")
                 self.assertEqual(bought.status_code, 200, bought.data)
                 self.assertEqual(bought.data["unlock_type"], kind)
+                if kind != "class_level":  # its receipt names the class and level, checked below
+                    self.assertEqual({name: bought.data[name] for name in asked}, asked)
                 left -= cost
                 self.assertEqual(self.xp(), left)
                 self.assertNotIn(kind, self.listed())
@@ -198,5 +202,12 @@ class BuyingFromTheUnlockShop(JourneyCase):
     def test_an_account_playing_nobody_has_no_shop(self) -> None:
         stranger = self.api(cast(AccountDB, AccountFactory()))
         refused = stranger.get(SHOP)
+        self.assertEqual(refused.status_code, 400)
+        self.assertIn("You must be playing a character", str(refused.data))
+
+    def test_a_player_who_has_put_her_character_down_has_no_shop(self) -> None:
+        tenure = RosterTenure.objects.get(roster_entry__character_sheet_id=self.wren_pk)
+        set_selected_entry(tenure.player_data, None)
+        refused = self.shop.get(SHOP)
         self.assertEqual(refused.status_code, 400)
         self.assertIn("You must be playing a character", str(refused.data))

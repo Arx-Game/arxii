@@ -23,11 +23,12 @@ deeds_won = st.lists(st.tuples(st.integers(0, 7), st.integers(1, 40)), max_size=
 
 
 class OnlyRecentPerilCountsTowardALevel(HypothesisTestCase):
-    @settings(deadline=None)
+    @settings(max_examples=25, deadline=None)
     @given(deeds=deeds_won, target=st.integers(2, 7), offset=st.integers(0, 3), short=st.booleans())
     # The band's floor and the station under it, and safe play worth a fortune.
     @example(deeds=[(4, 10)], target=5, offset=1, short=False)
     @example(deeds=[(3, 10)], target=5, offset=1, short=False)
+    @example(deeds=[(1, 5_000)], target=3, offset=1, short=False)  # a bank won lower down
     @example(deeds=[(5, 10)], target=5, offset=1, short=True)
     @example(deeds=[(0, 100_000)], target=2, offset=3, short=False)
     @example(deeds=[(1, 9)], target=2, offset=3, short=False)

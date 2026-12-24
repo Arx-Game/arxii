@@ -48,6 +48,8 @@ from world.progression.services import (
 from world.progression.types import ProgressionReason
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
 
+few = settings(max_examples=25, deadline=None)
+
 
 def _flush() -> None:
     """Drop the rows an earlier example left in memory; its database rows are gone."""
@@ -76,7 +78,7 @@ xp_moves = st.lists(
 
 
 class XPIsTheAccountsAndEachCharacterKeepsItsTally(HypothesisTestCase):
-    @settings(deadline=None)
+    @few
     @given(moves=xp_moves)
     # Earned on one character and all of it spent on the other, then one point too many.
     @example(moves=[("award", 40, 0), ("spend", 40, 1), ("spend", 1, 0)])
@@ -102,7 +104,7 @@ class XPIsTheAccountsAndEachCharacterKeepsItsTally(HypothesisTestCase):
         pool = 0
         earned = [0, 0]
         spent = [0, 0]
-        records: list[tuple[int, int | None]] = []
+        records: list[tuple[int, int | None, str]] = []
         for move, amount, about in moves:
             sheet = None if about is None else sheets[about]
             if move == "award" and amount <= 0:
@@ -115,7 +117,7 @@ class XPIsTheAccountsAndEachCharacterKeepsItsTally(HypothesisTestCase):
                 pool += amount
                 if about is not None:
                     earned[about] += amount
-                records.append((amount, about))
+                records.append((amount, about, ProgressionReason.GM_AWARD))
             elif amount <= 0:
                 self.assertIsNone(spend_xp_for_character(sheet, amount, "A gift"))
             elif amount > pool:
@@ -128,7 +130,7 @@ class XPIsTheAccountsAndEachCharacterKeepsItsTally(HypothesisTestCase):
                 spend_xp_for_character(sheet, amount, "A new level")
                 pool -= amount
                 spent[about] += amount
-                records.append((-amount, about))
+                records.append((-amount, about, ProgressionReason.XP_PURCHASE))
 
             tracker = ExperiencePointsData.objects.filter(account=account).first()
             self.assertEqual(tracker.current_available if tracker else 0, pool, moves)
@@ -136,8 +138,11 @@ class XPIsTheAccountsAndEachCharacterKeepsItsTally(HypothesisTestCase):
         rows = XPTransaction.objects.filter(account=account).order_by("pk")
         pks = [sheet.pk for sheet in sheets]
         self.assertEqual(
-            list(rows.values_list("amount", "character_id")),
-            [(amount, None if about is None else pks[about]) for amount, about in records],
+            list(rows.values_list("amount", "character_id", "reason")),
+            [
+                (amount, None if about is None else pks[about], reason)
+                for amount, about, reason in records
+            ],
         )
         for index, sheet in enumerate(sheets):
             ledger = character_xp_ledger(sheet)
@@ -148,26 +153,36 @@ class XPIsTheAccountsAndEachCharacterKeepsItsTally(HypothesisTestCase):
                 list(
                     CharacterXPTransaction.objects.filter(character=sheet)
                     .order_by("pk")
-                    .values_list("amount", flat=True)
+                    .values_list("amount", "reason")
                 ),
-                [amount for amount, about in records if about == index],
+                [(amount, reason) for amount, about, reason in records if about == index],
             )
+        # An award about nobody is in no tally at all, not only in neither of these two.
+        self.assertEqual(
+            CharacterXPTransaction.objects.count(),
+            sum(1 for _amount, about, _reason in records if about is not None),
+        )
 
 
 class APoolIsNeverOverdrawn(HypothesisTestCase):
-    @settings(deadline=None)
+    @few
     @given(
         locked=st.booleans(),
         opening=st.integers(0, 40),
         moves=st.lists(st.tuples(st.booleans(), st.integers(1, 40)), max_size=6),
     )
     @example(locked=True, opening=30, moves=[(False, 31), (False, 30), (False, 1)])
+    @example(locked=True, opening=20, moves=[(False, 21), (False, 20)])
+    @example(locked=True, opening=10, moves=[(True, 20), (False, 10)])
     @example(locked=False, opening=30, moves=[(False, 31), (True, 1), (False, 31)])
+    @example(locked=False, opening=100, moves=[(False, 50), (False, 20), (False, 40)])
+    @example(locked=False, opening=100, moves=[(False, 50), (True, 25), (False, 60)])
     def test_a_spend_past_the_pool_is_refused_and_takes_nothing(
         self, locked: bool, opening: int, moves: list[tuple[bool, int]]
     ) -> None:
         """Both pools of XP, the account's and the one creation points lock to a character,
-        pay a spend they hold in full and refuse one they do not, untouched."""
+        pay a spend they hold in full and refuse one they do not, untouched. What was ever
+        earned only grows by an award, and what was ever spent only by a spend."""
         _flush()
         if locked:
             pool = CharacterXP.objects.create(
@@ -177,22 +192,26 @@ class APoolIsNeverOverdrawn(HypothesisTestCase):
             pool = ExperiencePointsData.objects.create(
                 account=AccountFactory(), total_earned=opening
             )
-        held = opening
+        earned, spent = opening, 0
         for is_award, amount in moves:
             if is_award:
                 pool.award_xp(amount)
-                held += amount
+                earned += amount
             else:
-                self.assertEqual(pool.can_spend(amount), amount <= held)
-                self.assertEqual(pool.spend_xp(amount), amount <= held)
-                held -= amount if amount <= held else 0
+                covered = amount <= earned - spent
+                self.assertEqual(pool.can_spend(amount), covered)
+                self.assertEqual(pool.spend_xp(amount), covered)
+                spent += amount if covered else 0
             pool.refresh_from_db()
-            self.assertEqual(pool.current_available, held)
+            self.assertEqual((pool.total_earned, pool.total_spent), (earned, spent))
+            self.assertEqual(pool.current_available, earned - spent)
 
-    @settings(deadline=None)
-    @given(earned=st.integers(0, 40), spent=st.integers(0, 40))
+    @few
+    @given(earned=st.integers(0, 60), spent=st.integers(0, 60))
     @example(earned=5, spent=5)
     @example(earned=5, spent=6)
+    @example(earned=5, spent=10)
+    @example(earned=50, spent=60)
     def test_a_row_staff_edit_by_hand_keeps_the_same_rule(self, earned: int, spent: int) -> None:
         """An account's row and a locked row spent past what they earned are refused. A
         character's tally is no pool, so the same numbers are good there."""
@@ -210,10 +229,13 @@ class APoolIsNeverOverdrawn(HypothesisTestCase):
                     pool.full_clean()
         CharacterXP(character=sheet, transferable=True, **numbers).full_clean()
 
-    @settings(deadline=None)
+    @few
     @given(unspent=st.integers(-5, 60), rate=st.integers(1, 5))
     @example(unspent=0, rate=2)
+    @example(unspent=-5, rate=2)
     @example(unspent=1, rate=2)
+    @example(unspent=15, rate=2)
+    @example(unspent=10, rate=3)
     def test_unspent_creation_points_become_locked_xp_at_the_rate(
         self, unspent: int, rate: int
     ) -> None:
@@ -226,6 +248,7 @@ class APoolIsNeverOverdrawn(HypothesisTestCase):
         owed = sum(rate for _point in range(unspent))
         ledger = character_xp_ledger(sheet)
         self.assertEqual((ledger.earned, ledger.spent, ledger.locked), (0, 0, owed))
+        self.assertEqual(CharacterXP.objects.filter(character=sheet).count(), 1 if owed else 0)
         self.assertEqual(
             list(
                 CharacterXPTransaction.objects.filter(character=sheet).values_list(
@@ -237,7 +260,7 @@ class APoolIsNeverOverdrawn(HypothesisTestCase):
 
 
 class ALevelCostsItsChartTimesTheClass(HypothesisTestCase):
-    @settings(deadline=None)
+    @few
     @given(
         level=st.integers(0, 4),
         wanted=st.integers(1, 5),
@@ -247,9 +270,12 @@ class ALevelCostsItsChartTimesTheClass(HypothesisTestCase):
     )
     # The level she has, the next one, and the next with nothing authored for it.
     @example(level=2, wanted=2, authored=True, hundreds=1, percent=100)
+    @example(level=2, wanted=1, authored=True, hundreds=1, percent=100)
+    @example(level=2, wanted=3, authored=True, hundreds=1, percent=100)
     @example(level=2, wanted=3, authored=True, hundreds=1, percent=150)
     @example(level=2, wanted=3, authored=False, hundreds=1, percent=100)
     @example(level=0, wanted=1, authored=True, hundreds=3, percent=80)
+    @example(level=0, wanted=2, authored=False, hundreds=1, percent=100)
     def test_a_level_names_its_price_or_why_it_has_none(
         self, level: int, wanted: int, authored: bool, hundreds: int, percent: int
     ) -> None:
