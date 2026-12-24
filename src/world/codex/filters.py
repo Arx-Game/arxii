@@ -34,6 +34,14 @@ def selected_roster_entries(request: Request) -> list[RosterEntry]:
     return [entry for entry in entries if entry.pk == wanted]
 
 
+def _searchable(entry: CodexEntry, *, whole: bool) -> str:
+    """The summary, with the lore and mechanics when the reader may read the whole entry."""
+    texts = (
+        [entry.summary, entry.lore_content, entry.mechanics_content] if whole else [entry.summary]
+    )
+    return "\n".join(text for text in texts if text)
+
+
 class CodexEntryFilter(filters.FilterSet):
     """Filter codex entries by subject, category, search, and featured flag."""
 
@@ -81,29 +89,33 @@ class CodexEntryFilter(filters.FilterSet):
         if not value or len(value.strip()) < MIN_SEARCH_LENGTH:
             return queryset.none() if value else queryset
         value = value.strip()
-        roster_entries = selected_roster_entries(self.request)
+        reader = selected_roster_entries(self.request)
         is_staff = self.request.user.is_staff
-        listed = Q(name__icontains=value) | Q(summary__icontains=value)
-        in_text = Q(lore_content__icontains=value) | Q(mechanics_content__icontains=value)
-        candidates = list(
-            readable_entries(roster_entries, is_staff=is_staff)
-            .filter(in_text)
-            .select_related("subject")
+        matches = list(
+            queryset.filter(
+                Q(name__icontains=value)
+                | Q(summary__icontains=value)
+                | Q(lore_content__icontains=value)
+                | Q(mechanics_content__icontains=value)
+            )
+        )
+        readable = set(
+            readable_entries(reader, is_staff=is_staff)
+            .filter(pk__in=[entry.pk for entry in matches])
+            .values_list("pk", flat=True)
         )
         texts = readable_texts(
-            [
-                (f"{entry.lore_content or ''}\n{entry.mechanics_content or ''}", entry.subject)
-                for entry in candidates
-            ],
-            roster_entries,
+            [(_searchable(entry, whole=entry.pk in readable), entry.subject) for entry in matches],
+            reader,
             is_staff=is_staff,
         )
+        wanted = value.casefold()
         found = [
             entry.pk
-            for entry, text in zip(candidates, texts, strict=True)
-            if value.casefold() in text.casefold()
+            for entry, text in zip(matches, texts, strict=True)
+            if wanted in entry.name.casefold() or wanted in text.casefold()
         ]
-        return queryset.filter(listed | Q(pk__in=found))
+        return queryset.filter(pk__in=found)
 
     def filter_featured(self, queryset, name, value):
         """Filter to featured entries, ordered by featured_order."""

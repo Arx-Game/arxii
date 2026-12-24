@@ -309,8 +309,11 @@ def resolve_codex_links(
 
     Resolution order for each link text:
         1. Same-subject match (entry in *subject* with matching name).
-        2. Global match (any entry with matching name, first by display_order).
+        2. Global match (any entry with matching name).
         3. No match (typo or not-yet-created entry).
+
+    Entries in several subjects can share a name. The link goes to the first one, by
+    display_order, that the reader can open.
 
     Three display_text cases:
         - **Accessible** (entry found, reader can view): real entry name.
@@ -385,15 +388,14 @@ def _link_ref(
     name: str, subject: CodexSubject, entries: list[CodexEntry], open_ids: set[int]
 ) -> dict:
     """One wikilink to ``name`` in an entry of ``subject``; ``entries`` all carry that name."""
-    same_subject = [entry for entry in entries if entry.subject_id == subject.pk]
-    entry = next(iter(same_subject or entries), None)
-    accessible = entry is not None and entry.pk in open_ids
-    shown = name if entry is None or accessible else HIDDEN_ENTRY_NAME
+    matches = [entry for entry in entries if entry.subject_id == subject.pk] or entries
+    entry = next((entry for entry in matches if entry.pk in open_ids), None)
+    shown = HIDDEN_ENTRY_NAME if matches and entry is None else name
     return {
         "match_text": f"[[{shown}]]",
-        "entry_id": entry.pk if accessible else None,
+        "entry_id": None if entry is None else entry.pk,
         "display_text": shown,
-        "accessible": accessible,
+        "accessible": entry is not None,
     }
 
 

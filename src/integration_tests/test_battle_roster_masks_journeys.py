@@ -21,13 +21,15 @@ from evennia.objects.models import ObjectDB
 
 from evennia_extensions.factories import CharacterFactory
 from integration_tests.harness import JourneyCase
-from world.battles.factories import BattleFactory, BattleSideFactory
+from world.battles.factories import BattleFactory, BattlePlaceFactory, BattleSideFactory
 from world.battles.services import enlist_participant
 from world.character_sheets.factories import CharacterSheetFactory
+from world.combat.factories import CombatEncounterFactory
 from world.conditions.thumbnail_services import BUILTIN_FACE_PLACEHOLDER_URL
 from world.roster.factories import MediaFactory, RosterEntryFactory, RosterTenureFactory
 from world.roster.services.selection import set_selected_entry
-from world.scenes.constants import PersonaType
+from world.scenes.constants import PersonaType, ScenePrivacyMode
+from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.scenes.models import Persona
 
 
@@ -82,6 +84,30 @@ class AMaskedFighterOnTheBattleRoster(JourneyCase):
 
         persona = self.hobb_as_ada_reads_him()
         self.assertEqual(persona["thumbnail_media_url"], hood.cloudinary_url)
+
+
+class AFightInASceneAdaCannotSee(JourneyCase):
+    """Hobb and Ada serve in one public battle. Hobb's duel at the Court has a private scene."""
+
+    @tag("regression")
+    def test_the_front_list_shows_the_duel_to_those_in_its_scene(self) -> None:
+        """Regression for #5700. The typed list and the web map follow the duel's own scene."""
+        field = self.make_room("The Field")
+        hobb, ada = (self.make_player(name, room=field) for name in ("Hobb", "Ada"))
+        battle = BattleFactory()
+        side = BattleSideFactory(battle=battle)
+        for fighter in (hobb, ada):
+            enlist_participant(battle=battle, character_sheet=fighter.sheet_data, side=side)
+        duel = CombatEncounterFactory(scene=SceneFactory(privacy_mode=ScenePrivacyMode.PRIVATE))
+        BattlePlaceFactory(battle=battle, name="Court", combat_encounter=duel)
+        SceneParticipationFactory(scene=duel.scene, account=self.account_of(hobb))
+
+        for player, sees_it in ((hobb, True), (ada, False)):
+            told = self.telnet(player, "battle encounters")
+            self.assertEqual("Court" in told, sees_it, told)
+            read = self.api(self.account_of(player)).get(f"/api/battles/{battle.pk}/")
+            (court,) = read.json()["places"]
+            self.assertEqual(court["encounter_roster"] is not None, sees_it)
 
 
 class AMaskedFighterIsNotNamedByASheetId(JourneyCase):

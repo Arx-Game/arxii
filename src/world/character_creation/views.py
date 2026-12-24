@@ -485,14 +485,15 @@ def _query_int(view: viewsets.GenericViewSet, name: str) -> int | None:
 def _perspectives_response(request: Request, entries: list[CodexEntry]) -> Response:
     """Each entry in full, but a link to an entry this player cannot open hides its name (#5700)."""
     account = cast("AccountDB", request.user)
-    lore = readable_texts(
-        [(entry.lore_content, entry.subject) for entry in entries],
-        account.get_available_roster_entries(),
-        is_staff=account.is_staff,
+    summaries_then_lore = [(entry.summary, entry.subject) for entry in entries]
+    summaries_then_lore += [(entry.lore_content, entry.subject) for entry in entries]
+    texts = readable_texts(
+        summaries_then_lore, account.get_available_roster_entries(), is_staff=account.is_staff
     )
-    lore_by_entry = {entry.pk: text for entry, text in zip(entries, lore, strict=True)}
+    pairs = zip(texts[: len(entries)], texts[len(entries) :], strict=True)
+    texts_by_entry = {entry.pk: pair for entry, pair in zip(entries, pairs, strict=True)}
     serializer = PerspectiveEntrySerializer(
-        entries, many=True, context={"lore_by_entry": lore_by_entry}
+        entries, many=True, context={"texts_by_entry": texts_by_entry}
     )
     return Response(serializer.data)
 

@@ -329,11 +329,13 @@ restored_ap = offer.cancel()
   (`readable_entries` in `services.py` is the same rule as a queryset; staff read all)
 - **A link to an entry the reader cannot open never carries its name (#5700).** Wherever an
   entry's text goes to a player, `[[Entry Name]]` is sent as `[[???]]` when that entry is not
-  readable to them: in `lore_content`/`mechanics_content` and the `match_text` of
-  `lore_links`/`mechanics_links` (`resolve_codex_links`, `mask_hidden_links`), and in the
-  search, the shared-link preview (`web/link_previews.py`) and the character creation
-  perspectives (`readable_texts`, one lookup for all the texts of a response). Link text that
-  matches no entry is sent as typed. A new surface that sends codex text uses `readable_texts`
+  readable to them. `resolve_codex_links` and `mask_hidden_links` do it for
+  `lore_content`/`mechanics_content` and the `match_text` of their link lists.
+  `readable_texts` does it everywhere else, with one lookup for all the texts of a response:
+  `summary` and `quote`, the companion's stories, the search, the shared-link preview
+  (`web/link_previews.py`), the character creation perspectives and the magic milestones.
+  Link text that matches no entry is sent as typed. A new surface that sends codex text uses
+  `readable_texts`
 - **The companion (#4198, ADR-4198):** `CodexEntryDetailSerializer.companion` is what the
   entry's owner shows beside the prose: `rail` (groups of `{text, entry_id, anchor, href}` lines
   (`href`, #4205, a site path outside the Codex such as a house page `/orgs/<id>`),

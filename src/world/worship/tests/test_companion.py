@@ -2,7 +2,7 @@
 left out, calendar order, "reversed" on a reversed link, this god's side of a story
 only, and a relationship drawn only when the reader may open the other god's entry."""
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from rest_framework import status
 from rest_framework.test import APIClient
 
@@ -76,6 +76,23 @@ class BeingCompanionTests(TestCase):
         response = client.get(f"/api/codex/entries/{entry.pk}/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         return response.data["companion"]
+
+    @tag("regression")
+    def test_a_story_hides_the_name_of_an_entry_the_reader_cannot_open(self):
+        """Regression for #5700. Staff read the story as it was written."""
+        WorshipFeastDayFactory(
+            being=self.being, ic_month=11, ic_day=2, name="Ash Night", lore="[[Calyx]] burned."
+        )
+        for account, told in (
+            (None, "[[???]] burned."),
+            (self.player, "[[???]] burned."),
+            (self.staff, "[[Calyx]] burned."),
+        ):
+            stories = {
+                section["name"]: section["body"]
+                for section in self._retrieve(self.entry, account)["sections"]
+            }
+            self.assertEqual(stories["Ash Night"], told)
 
     def test_every_group_in_order_and_nothing_the_reader_may_not_see(self):
         companion = self._retrieve(self.entry)

@@ -15,7 +15,7 @@ from world.codex.models import (
     CodexEntry,
     CodexSubject,
 )
-from world.codex.services import mask_hidden_links, resolve_codex_links
+from world.codex.services import mask_hidden_links, readable_texts, resolve_codex_links
 from world.codex.types import CharacterKnowledge
 
 
@@ -172,6 +172,27 @@ class EntryKnowledgeMixin(serializers.Serializer):
         ]
 
 
+def _reader_is_staff(context: dict) -> bool:
+    request = context.get("request")
+    return request is not None and request.user.is_authenticated and request.user.is_staff
+
+
+class CodexEntryRowsSerializer(serializers.ListSerializer):
+    """A list of entries, whose summaries look up their links together (#5700)."""
+
+    def to_representation(self, data: list[CodexEntry]) -> list[dict]:
+        entries = list(data)
+        rows = super().to_representation(entries)
+        summaries = readable_texts(
+            [(entry.summary, entry.subject) for entry in entries],
+            self.context.get("roster_entries", []),
+            is_staff=_reader_is_staff(self.context),
+        )
+        for row, summary in zip(rows, summaries, strict=True):
+            row["summary"] = summary
+        return rows
+
+
 class CodexEntryListSerializer(EntryKnowledgeMixin, serializers.ModelSerializer):
     """Light serializer for entry lists."""
 
@@ -181,6 +202,7 @@ class CodexEntryListSerializer(EntryKnowledgeMixin, serializers.ModelSerializer)
 
     class Meta:
         model = CodexEntry
+        list_serializer_class = CodexEntryRowsSerializer
         fields = [
             "id",
             "name",
@@ -297,7 +319,7 @@ class CodexEntryDetailSerializer(EntryKnowledgeMixin, serializers.ModelSerialize
             return obj.subject.breadcrumb_path
 
     def to_representation(self, instance: CodexEntry) -> dict:
-        """Hide in each text the names its list of links hides from this reader (#5700)."""
+        """Send each text without the names of linked entries the reader cannot open (#5700)."""
         data = super().to_representation(instance)
         for text, links in (
             ("lore_content", "lore_links"),
@@ -305,15 +327,20 @@ class CodexEntryDetailSerializer(EntryKnowledgeMixin, serializers.ModelSerialize
         ):
             if data[text]:
                 data[text] = mask_hidden_links(data[text], data[links])
+        sections = data["companion"]["sections"] if data["companion"] else []
+        texts = [data["summary"], data["quote"], *(section["body"] for section in sections)]
+        data["summary"], data["quote"], *bodies = readable_texts(
+            [(text, instance.subject) for text in texts],
+            self.context.get("roster_entries", []),
+            is_staff=_reader_is_staff(self.context),
+        )
+        for section, body in zip(sections, bodies, strict=True):
+            section["body"] = body
         return data
-
-    def _reader_is_staff(self) -> bool:
-        request = self.context.get("request")
-        return request is not None and request.user.is_authenticated and request.user.is_staff
 
     def _can_see_content(self, obj: CodexEntry) -> bool:
         """Full content for public entries, KNOWN entries, and staff readers (#3775)."""
-        if self._reader_is_staff():
+        if _reader_is_staff(self.context):
             return True
         return obj.is_public or self.get_knowledge_status(obj) == CodexKnowledgeStatus.KNOWN
 
@@ -331,7 +358,7 @@ class CodexEntryDetailSerializer(EntryKnowledgeMixin, serializers.ModelSerialize
             return []
         roster_entries = self.context.get("roster_entries", [])
         return resolve_codex_links(
-            content, obj.subject, roster_entries, is_staff=self._reader_is_staff()
+            content, obj.subject, roster_entries, is_staff=_reader_is_staff(self.context)
         )
 
     def get_lore_links(self, obj: CodexEntry) -> list[dict]:

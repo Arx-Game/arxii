@@ -301,11 +301,11 @@ class BattleApiJourneyTest(TestCase):
     @tag("regression")
     def test_a_fight_in_a_scene_the_viewer_cannot_see_is_not_shown(self) -> None:
         """Regression for #5700. The battle map asks what the fight's own page asks."""
+        battle = BattleFactory(name="Siege of the Court")
         scene = SceneFactory(privacy_mode=ScenePrivacyMode.PRIVATE)
         encounter = CombatEncounterFactory(scene=scene)
-        court = BattlePlaceFactory(battle=self.battle, name="Court", combat_encounter=encounter)
+        BattlePlaceFactory(battle=battle, name="Court", combat_encounter=encounter)
         fighter = AccountFactory(username="court_fighter")
-        SceneParticipationFactory(scene=self.battle.scene, account=fighter)
         SceneParticipationFactory(scene=scene, account=fighter)
 
         for account, sees_it in (
@@ -318,8 +318,7 @@ class BattleApiJourneyTest(TestCase):
                 client.force_authenticate(user=account)
                 own_page = client.get(f"/api/combat/{encounter.pk}/")
                 self.assertEqual(own_page.status_code == http_status.HTTP_200_OK, sees_it)
-                places = client.get(f"/api/battles/{self.battle.pk}/").data["places"]
-                shown = next(p for p in places if p["id"] == court.pk)
+                (shown,) = client.get(f"/api/battles/{battle.pk}/").data["places"]
                 self.assertEqual(shown["encounter_roster"] is not None, sees_it)
                 self.assertEqual(shown["encounter_scene_id"], scene.pk if sees_it else None)
 

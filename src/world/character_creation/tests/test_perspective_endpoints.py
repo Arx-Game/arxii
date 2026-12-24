@@ -57,12 +57,15 @@ class BeginningsPerspectivesEndpointTests(TestCase):
 
         CodexEntryFactory(name="The Second Door", is_public=False)
         CodexEntryFactory(name="Doorways", is_public=True)
+        self.opinion.summary = "They keep [[The Second Door]]."
         self.opinion.lore_content = "They open [[The Second Door]], one of many [[Doorways]]."
         self.opinion.save()
         response = self.client.get(
             f"/api/character-creation/beginnings/{self.beginnings.id}/perspectives/"
         )
-        assert response.json()[0]["lore_content"] == "They open [[???]], one of many [[Doorways]]."
+        row = response.json()[0]
+        self.assertEqual(row["summary"], "They keep [[???]].")
+        self.assertEqual(row["lore_content"], "They open [[???]], one of many [[Doorways]].")
 
     def test_anonymous_gets_401_or_403(self):
         self.client.logout()

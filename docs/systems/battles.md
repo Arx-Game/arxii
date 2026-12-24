@@ -1368,7 +1368,8 @@ can't view 404s on both list (simply absent) and detail (`test_non_participant_d
 — no separate 403 branch, so a private battle's existence is never leaked to a
 non-viewer. A front's bridged encounter has a scene of its own, and
 `BattlePlaceSerializer` asks `Scene.is_viewable_by` about that scene before it
-names the encounter or its roster (#5700).
+names the encounter or its roster; telnet's `battle encounters` asks the same
+before it lists the front (#5700).
 
 ### WebSocket: `BATTLE_STATE` ping (`world.battles.services.notify_battle_state_changed`)
 

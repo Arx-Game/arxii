@@ -1135,11 +1135,16 @@ class ListPlaceEncountersAction(Action):
         participant = battle_shapes.participant_of(actor)
         if participant is None:
             return ActionResult(success=False, message=_NOT_IN_BATTLE)
-        places = (
-            BattlePlace.objects.filter(battle=participant.battle, combat_encounter__isnull=False)
-            .select_related("combat_encounter")
+        # Each fight has a scene of its own; the web battle map asks the same (#5700).
+        places = [
+            place
+            for place in BattlePlace.objects.filter(
+                battle=participant.battle, combat_encounter__isnull=False
+            )
+            .select_related("combat_encounter__scene")
             .order_by("name")
-        )
+            if place.combat_encounter.scene.is_viewable_by(actor.active_account)
+        ]
         if not places:
             return ActionResult(
                 success=True, message="No encounters are open at any front in this battle."

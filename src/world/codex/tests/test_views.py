@@ -885,6 +885,41 @@ class TestOnlyReadableTextIsServed(CodexAPITestCase):
             self.assertEqual(data["lore_links"][0]["entry_id"], self.restricted_entry.id)
 
     @tag("regression")
+    def test_a_summary_and_a_quote_hide_the_name_too(self):
+        """Regression for #5700. The list of entries, one entry and the search all agree."""
+        self.linking_entry.summary = "The road to [[Restricted Entry]]."
+        self.linking_entry.quote = "I have seen [[Restricted Entry]]."
+        self.linking_entry.save()
+
+        data = self._read(account=self.account)
+        self.assertEqual(data["summary"], "The road to [[???]].")
+        self.assertEqual(data["quote"], "I have seen [[???]].")
+        rows = self.client.get("/api/codex/entries/").json()
+        summaries = {row["name"]: row["summary"] for row in rows}
+        self.assertEqual(summaries["Old Roads"], "The road to [[???]].")
+        self.assertEqual(self._found("Restricted Entry"), ["Restricted Entry"])
+        self.assertEqual(self._found("the road to"), ["Old Roads"])
+
+    @tag("regression")
+    def test_a_shared_name_leads_to_the_entry_the_reader_can_open(self):
+        """Regression for #5700. A hidden entry of the same name does not hide the open one."""
+        opened, _hidden = (
+            CodexEntryFactory(
+                subject=CodexSubjectFactory(category=self.category, name=subject),
+                name="The Compact",
+                is_public=is_public,
+                display_order=order,
+            )
+            for order, (subject, is_public) in enumerate((("Law", True), ("Oaths", False)))
+        )
+        self.linking_entry.lore_content = "Signed under [[The Compact]]."
+        self.linking_entry.save()
+
+        data = self._read(account=self.account)
+        self.assertEqual(data["lore_content"], "Signed under [[The Compact]].")
+        self.assertEqual(data["lore_links"][0]["entry_id"], opened.id)
+
+    @tag("regression")
     def test_search_reads_only_what_the_reader_can_read(self):
         """Regression for #5700. An entry still being learned is not found by its text."""
         self.assertEqual(self._found("Restricted summary"), ["Restricted Entry"])
@@ -896,4 +931,4 @@ class TestOnlyReadableTextIsServed(CodexAPITestCase):
 
         self._learn_it()
         self.assertEqual(self._found("Secret lore"), ["Restricted Entry"])
-        self.assertEqual(self._found("Restricted Entry"), ["Old Roads", "Restricted Entry"])
+        self.assertCountEqual(self._found("Restricted Entry"), ["Old Roads", "Restricted Entry"])

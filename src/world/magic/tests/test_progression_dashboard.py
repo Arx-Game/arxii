@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -111,6 +111,21 @@ class ProgressionDashboardTests(TestCase):
         mv = stage1.milestones[0]
         assert mv.tier == MilestoneDiscoveryTier.KNOWN
         assert mv.eligibility is not None  # eligible or locked, not None
+
+    @tag("regression")
+    def test_a_summary_hides_the_name_of_an_entry_the_character_does_not_know(self):
+        """Regression for #5700. The milestone quotes the summary of its Codex entry."""
+        from world.classes.models import PathStage
+        from world.codex.factories import CodexEntryFactory
+        from world.magic.services.progression_dashboard import build_progression_dashboard
+
+        CodexEntryFactory(name="The Buried King", is_public=False)
+        milestone = self._make_public_milestone(PathStage.PROSPECT, MagicMilestoneKind.MOTIF)
+        milestone.codex_entry.summary = "The sign of [[The Buried King]]."
+        milestone.codex_entry.save()
+
+        (first, *_rest) = build_progression_dashboard(self.sheet)
+        self.assertEqual([view.summary for view in first.milestones], ["The sign of [[???]]."])
 
     def test_nonpublic_entry_no_knowledge_row_contributes_to_has_undiscovered(self):
         """Non-public entry with no knowledge row → UNKNOWN; not in milestones list."""

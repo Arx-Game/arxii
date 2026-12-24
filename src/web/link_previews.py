@@ -81,10 +81,12 @@ def _codex_preview(entry_id: str) -> LinkPreview | None:
     if entry is None:
         return None
     # Anyone the link is sent to reads this, so it is the text a visitor would be sent.
-    [lore] = readable_texts([(entry.lore_content, entry.subject)], [])
+    lore, summary = readable_texts(
+        [(entry.lore_content, entry.subject), (entry.summary, entry.subject)], []
+    )
     return LinkPreview(
         title=f"{entry.name} · Codex · Arx",
-        description=first_paragraph(lore or "") or entry.summary or DEFAULT_DESCRIPTION,
+        description=first_paragraph(lore or "") or summary or DEFAULT_DESCRIPTION,
     )
 
 

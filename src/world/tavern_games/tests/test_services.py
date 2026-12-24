@@ -284,6 +284,16 @@ class LeavingAfterARollTests(TavernGamesServiceTestBase):
         assert self._table() == (GameSessionState.RESOLVED, 0)
         assert self._balances() == [110, 90, 100]
 
+    @tag("regression")
+    def test_a_player_left_alone_after_rolling_has_the_ante_back(self):
+        """Regression for #5700. Hobb leaves before he rolls, and no one is left to play."""
+        self._roll(self.ysmay, 4)
+
+        leave_session(session=self.session, persona=self.hobb)
+
+        assert self._table() == (GameSessionState.RESOLVED, 0)
+        assert self._balances() == [100, 100, 100]
+
 
 class LossCapTests(TavernGamesServiceTestBase):
     def test_ante_past_the_weekly_cap_refuses_and_rolls_back(self):

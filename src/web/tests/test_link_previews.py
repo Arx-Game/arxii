@@ -105,6 +105,11 @@ class LinkPreviewPageTests(TestCase):
         self.assertIn('property="og:description" content="It lies with [[???]]."', page)
         self.assertNotIn("The Buried King", page)
 
+        entry.summary, entry.lore_content = "A song of [[The Buried King]].", None
+        entry.save()
+        page = self.get_page(f"/codex?entry={entry.pk}")
+        self.assertIn('property="og:description" content="A song of [[???]]."', page)
+
     def test_description_text_is_escaped(self):
         entry = CodexEntryFactory(lore_content='A "quoted" <b>line</b>.', is_public=True)
         page = self.get_page(f"/codex?entry={entry.pk}")
