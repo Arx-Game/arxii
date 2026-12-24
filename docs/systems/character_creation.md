@@ -183,7 +183,8 @@ draft.magic_training_pool               # MagicTrainingPool (property, #4659): b
 ```python
 from world.character_creation.models import DraftApplication
 
-application.is_locked     # True when submitted or in_review
+application.is_locked     # True when submitted or in_review; permissions.DraftNotUnderReview
+                          # then refuses every draft edit but a turn of the page (#5034)
 application.is_terminal   # True when approved, denied, or withdrawn
 application.is_editable   # True when revisions_requested
 ```
