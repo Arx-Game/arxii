@@ -139,7 +139,8 @@ in-character presence. Being able to react to a scene your character wasn't pres
 is intentional product behavior. Only `react_to_window` (the IC reaction-window system,
 `world/scenes/reaction_services.py`) is perception-gated. Both still need a line the account may
 read (#5695): `ReadableInteractionField` (`interaction_serializers.py`) runs the id through
-`Interaction.objects.visible_to` and answers a line it refuses as one that does not exist. It does
+`Interaction.objects.visible_to` and answers a line it refuses and a missing one with the same
+words, "You can't react to that line or favorite it." It does
 not use `readable_by`, because a player who has been blocked must not learn of the block from a
 refusal (#2996).
 
@@ -2042,7 +2043,7 @@ asks `scene_takes_pose_from` (`interaction_services.py`, #5695) about the `scene
 and refuses (400, `detail`) any other. The scene must be the one running
 in the character's room (`get_active_scene`). A running scene that resolver leaves out (a
 battle's, or one with no location) takes poses only from those already in it: for a battle, the
-characters who enlisted in it and the GM's account; for any other, its participants. A finished scene takes none. A retry of a pose
+characters who enlisted in it and the GM's account, wherever they stand; for any other, its participants. A finished scene takes none. A retry of a pose
 that already landed skips the check and is answered as a replay. `PlaceSerializer.viewer_is_present`
 (`place_views.py`) is a `SerializerMethodField` reporting whether one of the
 requesting account's owned personas has a `PlacePresence` row at that place;
