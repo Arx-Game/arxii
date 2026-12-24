@@ -3,6 +3,7 @@ per the project's no-str(exc)-in-API rule (CLAUDE.md)."""
 
 from typing import ClassVar
 
+from world.combat.constants import CLOSED_DUEL_MESSAGE
 from world.magic.constants import InapplicabilityReason
 from world.magic.perk_text import counted
 
@@ -1137,6 +1138,12 @@ class CasterRemovedFromFight(MagicError):
     """
 
     user_message = "A GM removed you from this fight."
+
+
+class DuelTakesNobodyElse(MagicError):
+    """A hostile cast would bring a third body into a duel (#5753)."""
+
+    user_message = CLOSED_DUEL_MESSAGE
 
 
 class ManifestChoiceError(MagicError):

@@ -348,12 +348,7 @@ def resolve_duel_end(
         if defeated_mirror is None:
             return _end_player_duel_by_flight(encounter)
         loser = defeated_mirror.mirrors_participant
-        winner = (
-            CombatParticipant.objects.filter(encounter=encounter)
-            .exclude(pk=loser.pk)
-            .select_related("character_sheet")
-            .first()
-        )
+        winner = next((d for d in _duelists(encounter) if d.pk != loser.pk), None)
         winner_sheet = winner.character_sheet if winner is not None else None
         return _complete_duel(
             encounter, winner_sheet=winner_sheet, outcome=EncounterOutcome.VICTORY
@@ -394,11 +389,19 @@ def resolve_duel_end(
     return None
 
 
+def _duelists(encounter: CombatEncounter) -> list[CombatParticipant]:
+    """The two players a duel between players is between: those whose bodies it holds."""
+    return list(
+        CombatParticipant.objects.filter(encounter=encounter, mirror_surface__isnull=False)
+        .select_related("character_sheet")
+        .distinct()
+        .order_by("pk")
+    )
+
+
 def _end_player_duel_by_flight(encounter: CombatEncounter) -> CombatEncounter | None:
     """End a duel between players that somebody fled (#5753), or return None if nobody did."""
-    duelists = list(
-        CombatParticipant.objects.filter(encounter=encounter).select_related("character_sheet")
-    )
+    duelists = _duelists(encounter)
     if not any(duelist.status == ParticipantStatus.FLED for duelist in duelists):
         return None
     stayed = next((d for d in duelists if d.status == ParticipantStatus.ACTIVE), None)
@@ -418,12 +421,7 @@ def yield_duel(participant: CombatParticipant) -> CombatEncounter:
     """
     encounter = participant.encounter
 
-    other = (
-        CombatParticipant.objects.filter(encounter=encounter)
-        .exclude(pk=participant.pk)
-        .select_related("character_sheet")
-        .first()
-    )
+    other = next((d for d in _duelists(encounter) if d.pk != participant.pk), None)
     if other is not None:
         # PvP yield: the other duelist wins.
         return _complete_duel(

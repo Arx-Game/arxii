@@ -6,15 +6,19 @@ from typing import TYPE_CHECKING
 
 from django.db import transaction
 
+from core.outgoing import sent_on_commit
 from world.combat.constants import OpponentStatus, PaceMode, ParticipantStatus
 from world.combat.models import (
     CombatEncounter,
-    CombatOpponent,
     CombatParticipant,
     CombatRoundAction,
     SustainedAction,
 )
 from world.combat.services.declarations.round_action import object_action_participant_ids
+from world.combat.services.encounter.failed_try import (
+    FightInMemory,
+    declarations_of_the_round,
+)
 from world.combat.services.rounds.resolution import resolve_round
 from world.combat.types import RoundResolutionResult
 from world.scenes.constants import RoundStatus
@@ -46,35 +50,48 @@ def maybe_resolve_on_ready(encounter: CombatEncounter) -> RoundResolutionResult 
     together only one resolves the round. When no fighter can act any more, the fight ends if
     that ends it (``end_fight_if_over``), and the round waits otherwise. Returns the
     resolution result, or ``None`` when the round didn't resolve.
+
+    A round that fails to resolve leaves nothing behind: the database rolls back, the rows in
+    memory are put back (``FightInMemory``), and what it told the room is never sent. It is
+    not tried again until a declaration or a seat changes.
     """
-    from core.identity_map import CacheGuard  # noqa: PLC0415
     from world.combat.services.rounds.resolution import end_fight_if_over  # noqa: PLC0415
 
     if encounter.pace_mode != PaceMode.READY or encounter.status != RoundStatus.DECLARING:
         return None
-    guard = CacheGuard()
-    guard.keep(encounter)
+    before: FightInMemory | None = None
     try:
-        with transaction.atomic():
+        with transaction.atomic(), sent_on_commit():
             locked = (
                 CombatEncounter.objects.select_for_update()
                 .filter(pk=encounter.pk, status=RoundStatus.DECLARING, pace_mode=PaceMode.READY)
                 .first()
             )
-            if locked is None:
+            if locked is None or _would_fail_again(encounter):
                 return None
             able = _fighters_who_can_act(locked)
+            if able and not _nobody_left_to_wait_for(locked, able):
+                return None
+            before = FightInMemory(encounter)
             if not able:
                 end_fight_if_over(locked)
                 return None
-            if not _nobody_left_to_wait_for(locked, able):
-                return None
             return resolve_round(encounter)
     except BaseException:
-        # A round that failed to resolve is still open in the database; the cached row must
-        # not go on saying that it is resolving, or no later try would be made.
-        guard.restore()
+        if before is not None:
+            before.put_back()
+            encounter.declarations_that_failed = declarations_of_the_round(encounter)
         raise
+
+
+def _would_fail_again(encounter: CombatEncounter) -> bool:
+    """Whether the round already failed with the declarations it has now."""
+    if encounter.declarations_that_failed is None:
+        return False
+    if encounter.declarations_that_failed == declarations_of_the_round(encounter):
+        return True
+    encounter.declarations_that_failed = None
+    return False
 
 
 def ask_on_commit(encounter: CombatEncounter) -> None:
@@ -95,9 +112,9 @@ def ask_after_a_choice(sheet: CharacterSheet) -> None:
 
     It runs once the choice has committed, which outside a transaction is at once. The choice
     stands by then, so no fault of the round is reported as a failure of it: whatever the
-    round raises is logged (``robust``), its own transaction is rolled back, and the fighters'
-    next action tries again. A round refuses in more ways than one: a technique with no check
-    is an ``ActionDispatchError``, missing flee rules are a ``FleeConfig.DoesNotExist``.
+    round raises is logged (``robust``), its own transaction is rolled back, and the next
+    changed declaration tries again. A round refuses in more ways than one: a technique with
+    no check is an ``ActionDispatchError``, missing flee rules are a ``FleeConfig.DoesNotExist``.
     """
     from world.combat.round_context import resolve_combat_round_context  # noqa: PLC0415
 
@@ -168,27 +185,30 @@ def _nobody_left_to_wait_for(encounter: CombatEncounter, able: list[CombatPartic
 
 
 def _a_player_has_no_seat_yet(encounter: CombatEncounter) -> bool:
-    """Whether a player character who can act is attacked here without a seat of their own.
+    """Whether the player character whom the cast that began this fight struck has yet to join.
 
     A hostile cast makes its target an opponent and seats only the caster. The target has a
     choice to make as well, and makes it by joining the fight. One who had a seat and fled
-    or was removed is out of the fight.
+    or was removed is out of the fight. Somebody struck by a cast in a fight that was already
+    running is not waited for, or one cast would stop everybody else's fight.
     """
     from world.roster.services.activity import is_player_character  # noqa: PLC0415
     from world.vitals.services import can_act  # noqa: PLC0415
 
-    seated_sheet_ids = set(encounter.participants.values_list("character_sheet_id", flat=True))
-    standing = CombatOpponent.objects.filter(
-        encounter=encounter,
-        status=OpponentStatus.ACTIVE,
-        objectdb__isnull=False,
-        objectdb_is_ephemeral=False,
-        mirrors_participant__isnull=True,
-    ).select_related("objectdb")
-    for opponent in standing:
-        sheet = opponent.objectdb.character_sheet
-        if sheet is None or sheet.pk in seated_sheet_ids:
-            continue
-        if is_player_character(sheet) and can_act(sheet):
-            return True
-    return False
+    if not encounter.initiated_by_pc_side:
+        return False
+    struck_first = encounter.opponents.select_related("objectdb").order_by("pk").first()
+    if (
+        struck_first is None
+        or struck_first.status != OpponentStatus.ACTIVE
+        or struck_first.objectdb is None
+        or struck_first.objectdb_is_ephemeral
+    ):
+        return False
+    sheet = struck_first.objectdb.character_sheet
+    return (
+        sheet is not None
+        and not encounter.participants.filter(character_sheet=sheet).exists()
+        and is_player_character(sheet)
+        and can_act(sheet)
+    )

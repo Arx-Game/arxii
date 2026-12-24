@@ -23,12 +23,14 @@ from datetime import timedelta
 from typing import Any
 from unittest.mock import patch
 
+from django.apps import apps
 from django.test import override_settings, tag
 from django.utils import timezone
 from evennia.objects.models import ObjectDB
-from evennia.utils.idmapper.models import flush_cache
+from evennia.utils.idmapper.models import SharedMemoryModel, flush_cache
 
 from actions.factories import ActionTemplateFactory
+from commands import pending_actions
 from evennia_extensions.factories import ObjectDBFactory
 from integration_tests.harness import JourneyCase, Mailbox
 from world.battles.factories import BattleFactory, BattlePlaceFactory
@@ -52,6 +54,7 @@ from world.combat.factories import (
     ClashFactory,
     CombatEncounterFactory,
     CombatOpponentFactory,
+    CombatParticipantFactory,
     CreatureTemplateFactory,
     SustainedActionFactory,
     ThreatPoolFactory,
@@ -74,7 +77,7 @@ from world.combat.services import (
 from world.combat.tasks import check_and_resolve_timed_encounters
 from world.combat.test_helpers import seed_damage_levels
 from world.events.factories import EventFactory
-from world.events.services import start_event
+from world.events.services import complete_event, start_event
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.magic.audere_majora import PendingAudereMajoraOffer, resolve_audere_majora_offer
 from world.magic.factories import (
@@ -83,6 +86,7 @@ from world.magic.factories import (
     CharacterTechniqueFactory,
     TechniqueFactory,
 )
+from world.magic.models import CharacterAnima
 from world.mechanics.maneuver_effects import ensure_maneuver_effects
 from world.missions.constants import OptionKind, OptionSource
 from world.missions.factories import (
@@ -113,6 +117,12 @@ def scene_frames(page: Mailbox) -> list[dict[str, Any]]:
 
 class _TheYard(JourneyCase):
     """The Yard, with no scene in it, where Wynn, Tobias and Orla stand unhurt."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        # The cast cooldown is process-wide and keyed by sheet pk, which a class's tests share.
+        pending_actions._LAST_ACTED.clear()
+        self.addCleanup(pending_actions._LAST_ACTED.clear)
 
     yard_pk: int
     wynn_pk: int
@@ -328,6 +338,59 @@ class ADuelBetweenPlayersGoesOn(_TheYard):
         self.flees(self.tobias, "Success")
 
         self.assertEqual(self.seat(self.tobias).status, ParticipantStatus.FLED)
+        fight = self.fight_now()
+        self.assertEqual(
+            (fight.status, fight.outcome), (RoundStatus.COMPLETED, EncounterOutcome.VICTORY)
+        )
+        self.assertEqual(fight.duel_winner, self.wynn.sheet_data)
+
+    @tag("regression")
+    def test_a_duel_takes_no_third_seat(self) -> None:
+        """Regression for #5753. Anybody in the room could join a duel between two others."""
+        self.accept_a_duel()
+
+        told = self.telnet(self.orla, "combat join")
+
+        self.assertIn("Only the two duelists can fight in this duel.", told)
+        self.assertFalse(
+            CombatParticipant.objects.filter(character_sheet=self.orla.sheet_data).exists()
+        )
+
+    @tag("regression")
+    def test_magic_brings_nobody_else_into_a_duel(self) -> None:
+        """Regression for #5753. A cast seated its caster, or put a third body in the duel."""
+        self.accept_a_duel()
+        technique = make_hostile_castable_technique()
+        for caster in (self.orla, self.wynn):
+            CharacterTechniqueFactory(character=caster.sheet_data, technique=technique)
+            CharacterAnimaFactory(character=caster.sheet_data, current=20, maximum=20)
+        for speaker in (self.wynn, self.tobias, self.orla):
+            self.telnet(speaker, "say Good evening.")
+
+        told = self.telnet(self.orla, f"cast {technique.name} at Tobias")
+
+        self.assertIn("Only the two duelists can fight in this duel.", told)
+        fight = self.fight_now()
+        self.assertEqual((fight.participants.count(), fight.opponents.count()), (2, 2))
+
+    @tag("regression")
+    def test_only_the_two_duelists_decide_a_duel(self) -> None:
+        """Regression for #5753. The flight of a third player, who joined before the duel was
+        closed to others, ended it with a winner."""
+        fight = self.accept_a_duel()
+        CombatParticipantFactory(encounter=fight, character_sheet=self.orla.sheet_data)
+        self.guard(self.wynn)
+        self.guard(self.tobias)
+
+        self.flees(self.orla, "Success")
+
+        self.assertEqual(self.seat(self.orla).status, ParticipantStatus.FLED)
+        self.assertDeclaring(2)
+        self.assertIsNone(self.fight_now().duel_winner)
+
+        self.guard(self.wynn)
+        self.flees(self.tobias, "Success")
+
         fight = self.fight_now()
         self.assertEqual(
             (fight.status, fight.outcome), (RoundStatus.COMPLETED, EncounterOutcome.VICTORY)
@@ -616,15 +679,110 @@ class AFightWithAGmStaysWithTheGm(_TheYard):
         self.assertIn("ask_after_a_choice", logged.output[0])
         self.assertDeclaring(1)
 
-        # Any action of a fighter tries again; the round goes on once it can.
+        # A fighter who chooses anew tries again; the round goes on once it can.
         with override_settings(SEED_SAMPLE_CONTENT=True):
             wire_flee_config()
         flush_cache()
+        self.guard(self.tobias)
+
+        self.assertEqual(self.fight_now().status, RoundStatus.BETWEEN_ROUNDS)
+
+    def fail_a_round_in_which_wynn_casts(self) -> list[str]:
+        """Wynn casts at the brute and Tobias flees with no flee rules authored, so the round
+        fails after Wynn's cast. Returns the rows the room's pages were sent meanwhile."""
+        FleeConfig.objects.all().delete()
+        technique = make_hostile_castable_technique()
+        CharacterTechniqueFactory(character=self.wynn.sheet_data, technique=technique)
+        CharacterAnimaFactory(character=self.wynn.sheet_data, current=20, maximum=20)
+        flush_cache()
+        self.on_ready_pace()
+        self.begin()
+        told = self.telnet(self.wynn, f"cast {technique.name} at Brute")
+        self.assertIn("You are ready.", self.telnet(self.wynn, "combat ready"), told)
+        with patch("evennia.objects.objects.DefaultObject.msg", autospec=True) as sent:
+            with self.assertLogs("django.test", "ERROR"), self.commits():
+                self.telnet(self.tobias, "combat flee")
+        self.assertDeclaring(1)
+        return [
+            call.kwargs["interaction"][1]["content"]
+            for call in sent.call_args_list
+            if "interaction" in call.kwargs
+        ]
+
+    @tag("regression")
+    def test_a_round_that_fails_to_resolve_leaves_no_blow_in_the_feed(self) -> None:
+        """Regression for #5753. The room read blows that were rolled back."""
+        self.assertEqual(self.fail_a_round_in_which_wynn_casts(), [])
+
+    @tag("regression")
+    def test_a_round_that_fails_to_resolve_costs_nobody_anima(self) -> None:
+        """Regression for #5753. The row the server holds in memory kept the spend."""
+        self.fail_a_round_in_which_wynn_casts()
+
+        anima = CharacterAnima.objects.get(character=self.wynn.sheet_data)
+        self.assertEqual(anima.current, 20)
+
+    @tag("regression")
+    def test_a_round_that_fails_to_resolve_leaves_memory_as_the_database(self) -> None:
+        """Regression for #5753. Every row that the server holds in memory after the failed try
+        has the values its table has, and none is of the try's own making."""
+        self.fail_a_round_in_which_wynn_casts()
+
+        differing = []
+        for model in apps.get_app_config("arxii").get_models():
+            if model._meta.proxy or not issubclass(model, SharedMemoryModel):
+                continue
+            held = {row.pk: row for row in model.get_all_cached_instances()}
+            stored = {
+                values["pk"]: values
+                for values in model.objects.filter(pk__in=held).values(
+                    "pk", *(field.attname for field in model._meta.concrete_fields)
+                )
+            }
+            for pk, row in held.items():
+                differing += [
+                    (model.__name__, pk, name, row.__dict__.get(name), value)
+                    for name, value in stored.get(pk, {"pk": None}).items()
+                    if row.__dict__.get(name, value) != value or pk not in stored
+                ]
+        self.assertEqual(differing, [])
+
+    @tag("regression")
+    def test_only_a_changed_declaration_tries_a_failed_round_again(self) -> None:
+        """Regression for #5753. Every action tried again, even a line of talk."""
+        self.fail_a_round_in_which_wynn_casts()
+
         with (
-            force_every_check_outcome(ensure_canonical_check_outcome("Failure")),
+            patch(
+                "world.combat.services.encounter.readiness.resolve_round", wraps=resolve_round
+            ) as tried,
             self.commits(),
         ):
             self.telnet(self.wynn, "say Again.")
+            self.telnet(self.tobias, "say Again.")
+        self.assertEqual(tried.call_count, 0)
+
+        self.guard(self.tobias)
+        self.assertEqual(self.fight_now().status, RoundStatus.BETWEEN_ROUNDS)
+
+    @tag("regression")
+    def test_a_party_does_not_wait_for_a_bystander_somebody_cast_at(self) -> None:
+        """Regression for #5753. The whole party's fight stopped until the bystander joined."""
+        self.make_player("Ysmay", room=self.yard)
+        newcomer = self.make_player("Corin", room=self.yard)
+        technique = make_hostile_castable_technique()
+        CharacterTechniqueFactory(character=newcomer.sheet_data, technique=technique)
+        CharacterAnimaFactory(character=newcomer.sheet_data, current=20, maximum=20)
+        self.on_ready_pace()
+        self.begin()
+        for name in ("Ysmay", "Corin"):
+            self.telnet(ObjectDB.objects.get(db_key=name), "say Good evening.")
+        told = self.telnet(newcomer, f"cast {technique.name} at Ysmay")
+        self.assertEqual(self.fight_now().opponents.count(), 2, told)
+        self.guard(newcomer)
+
+        self.guard(self.wynn)
+        self.guard(self.tobias)
 
         self.assertEqual(self.fight_now().status, RoundStatus.BETWEEN_ROUNDS)
 
@@ -675,9 +833,7 @@ class AFightWithAGmStaysWithTheGm(_TheYard):
 class AFightACastBegan(_TheYard):
     """Wynn casts a hostile technique at Tobias in a scene nobody runs."""
 
-    @tag("regression")
-    def test_it_goes_on_and_never_strikes_a_player_who_has_not_joined(self) -> None:
-        """Regression for #5753. Only a GM could open round two, and there was none."""
+    def begin_with_a_cast(self) -> None:
         SceneFactory(room=self.yard, is_active=True)
         technique = make_hostile_castable_technique()
         CharacterTechniqueFactory(character=self.wynn.sheet_data, technique=technique)
@@ -691,6 +847,11 @@ class AFightACastBegan(_TheYard):
         self.assertDeclaring(1)
         self.assertEqual(self.fight_now().pace_mode, PaceMode.READY)
 
+    @tag("regression")
+    def test_it_goes_on_and_never_strikes_a_player_who_has_not_joined(self) -> None:
+        """Regression for #5753. Only a GM could open round two, and there was none."""
+        self.begin_with_a_cast()
+
         # Tobias is the target, with no seat to answer from: the blow waits for him.
         with self.commits():
             self.assertIn("You are ready.", self.telnet(self.wynn, "combat ready"))
@@ -701,6 +862,23 @@ class AFightACastBegan(_TheYard):
         self.assertIn("You join the fight.", self.telnet(self.tobias, "combat join"))
         self.guard(self.tobias)
         self.assertDeclaring(2)
+
+    @tag("regression")
+    def test_a_player_who_fled_it_can_no_longer_be_struck(self) -> None:
+        """Regression for #5753. The row the cast made of him stayed in the fight."""
+        self.begin_with_a_cast()
+        self.assertIn("You join the fight.", self.telnet(self.tobias, "combat join"))
+        with self.commits():
+            self.telnet(self.wynn, "combat ready")
+
+        self.flees(self.tobias, "Success")
+
+        body = CombatOpponent.objects.get(encounter=self.fight_now(), objectdb=self.tobias)
+        self.assertEqual(body.status, OpponentStatus.FLED)
+        fight = self.fight_now()
+        self.assertEqual(
+            (fight.status, fight.outcome), (RoundStatus.COMPLETED, EncounterOutcome.VICTORY)
+        )
 
 
 class AMissionsFightWithNoGm(_TheYard):
@@ -865,6 +1043,19 @@ class ANewSceneIsAnnounced(_TheYard):
 
         self.assertEqual(self.announced(page), [(SceneAction.START, "The Harvest Ball", False)])
 
+    @tag("regression")
+    def test_an_event_that_ends_announces_the_end_of_its_scene(self) -> None:
+        """Regression for #5753. The pages were told of the start and never of the end."""
+        event = EventFactory(name="The Harvest Ball", location=self.yard.room_profile)
+        with self.commits():
+            start_event(event)
+        page = self.connect_session(self.account_of(self.wynn))
+
+        with self.commits():
+            complete_event(event)
+
+        self.assertEqual(self.announced(page), [(SceneAction.END, "The Harvest Ball", False)])
+
     def test_scene_start_announces_it_once_and_names_the_owners(self) -> None:
         page = self.mailbox(self.tobias)
 
@@ -888,7 +1079,7 @@ class RoundsOpenByOneFunction(_TheYard):
         return fight
 
     @tag("regression")
-    def test_a_fight_that_goes_on_opens_on_ready_pace_whoever_opens_round_one(self) -> None:
+    def test_a_fight_that_goes_on_opens_on_ready_pace(self) -> None:
         """Regression for #5753. A fight a hostile cast began had no one to open round two."""
         with self.commits():
             begin_declaration_phase(self.fight_between_rounds())
@@ -905,6 +1096,21 @@ class RoundsOpenByOneFunction(_TheYard):
 
         self.assertDeclaring(1)
         self.assertEqual(self.fight_now().pace_mode, PaceMode.MANUAL)
+
+    @tag("regression")
+    def test_staff_who_chose_timed_pace_keep_it(self) -> None:
+        """Regression for #5753. Begin Round turned the pace to Ready and told nobody."""
+        self.fight_between_rounds()
+        staff = self.account_of(self.orla)
+        staff.is_staff = staff.is_superuser = True
+        staff.save()
+
+        with self.commits():
+            began = self.api(staff).post(f"/api/combat/{self.fight_now().pk}/begin_round/")
+        self.assertEqual(began.status_code, 200, began.content)
+
+        self.assertDeclaring(1)
+        self.assertEqual(self.fight_now().pace_mode, PaceMode.TIMED)
 
     def test_a_next_round_that_never_opened_opens_on_the_next_choice(self) -> None:
         """A restart between the two commits must not strand the fight."""
