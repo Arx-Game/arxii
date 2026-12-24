@@ -60,7 +60,9 @@ def _reviewer_has_table_access(reviewer_account: Any, req: Any) -> bool:
     Delegates to ``world.gm.services.account_is_table_gm_for_sheet``, shared
     with prepared-text authoring (#4101) — do not reimplement this check here.
     """
-    if reviewer_account is None or reviewer_account.is_staff:
+    if reviewer_account is None:
+        return False
+    if reviewer_account.is_staff:
         return True
 
     from world.gm.services import account_is_table_gm_for_sheet  # noqa: PLC0415
@@ -80,9 +82,7 @@ def _review_refusal(reviewer_account: Any, req: Any) -> str | None:
 
     if not _reviewer_has_table_access(reviewer_account, req):
         return "You may only review requests from characters at your own tables."
-    if reviewer_account is not None and is_own_character_request(
-        reviewer_account, req.character_sheet_id
-    ):
+    if is_own_character_request(reviewer_account, req.character_sheet_id):
         return OWN_CHARACTER_REQUEST_MESSAGE
     return None
 
@@ -133,6 +133,7 @@ class GMAwardDistinctionAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
+        from commands.utils.gm_resolution import resolve_account_or_none  # noqa: PLC0415
         from world.distinctions.exceptions import (  # noqa: PLC0415
             DistinctionExclusionError,
             SheetUpdateRequestError,
@@ -160,7 +161,7 @@ class GMAwardDistinctionAction(Action):
         if sheet is None:
             return ActionResult(success=False, message=TARGET_INVALID_MESSAGE)
 
-        gm_account = actor.account
+        gm_account = actor.account or resolve_account_or_none(actor)
         if gm_account is not None and is_own_character_request(gm_account, sheet.pk):
             return ActionResult(success=False, message=OWN_CHARACTER_REQUEST_MESSAGE)
 
@@ -590,6 +591,7 @@ class ReviewSheetUpdateRequestAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
+        from commands.utils.gm_resolution import resolve_account_or_none  # noqa: PLC0415
         from world.distinctions.exceptions import SheetUpdateRequestError  # noqa: PLC0415
         from world.distinctions.models import SheetUpdateRequest  # noqa: PLC0415
         from world.distinctions.services import (  # noqa: PLC0415
@@ -619,7 +621,8 @@ class ReviewSheetUpdateRequestAction(Action):
         if req is None:
             return ActionResult(success=False, message=f"Request #{request_id_int} not found.")
 
-        refusal = _review_refusal(actor.account, req)
+        gm_account = actor.account or resolve_account_or_none(actor)
+        refusal = _review_refusal(gm_account, req)
         if refusal is not None:
             return ActionResult(success=False, message=refusal)
 
@@ -628,8 +631,6 @@ class ReviewSheetUpdateRequestAction(Action):
                 success=False,
                 message=f"Request #{request_id_int} has already been processed.",
             )
-
-        gm_account = actor.account
 
         if decision == "approve":  # noqa: STRING_LITERAL
             try:

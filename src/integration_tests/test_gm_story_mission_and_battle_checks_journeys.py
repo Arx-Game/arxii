@@ -14,8 +14,9 @@ from integration_tests.harness import JourneyCase
 from world.battles.factories import BattleFactory, BattleParticipantFactory
 from world.combat.constants import PaceMode, RiskLevel
 from world.combat.factories import CombatEncounterFactory
-from world.distinctions.factories import DistinctionFactory
+from world.distinctions.factories import DistinctionFactory, SheetUpdateRequestFactory
 from world.distinctions.models import CharacterDistinction
+from world.distinctions.types import SheetUpdateRequestStatus
 from world.gm.constants import GMLevel
 from world.gm.factories import (
     GMProfileFactory,
@@ -163,6 +164,36 @@ class AGMsOwnCharacter(_Hall):
                 self.assertIn("your own character", refused.detail.message)
         self.assertFalse(CharacterDistinction.objects.filter(distinction=card).exists())
 
+    @tag("regression")
+    def test_the_rule_holds_while_the_gms_character_is_not_in_the_game(self) -> None:
+        """Regression for #5034. The rule read the puppet's account, which is then empty."""
+        ravenna = self.make_player("Ravenna", room=self.hall)
+        profile = GMProfileFactory(account=self.account_of(ravenna), level=GMLevel.JUNIOR)
+        GMTableMembershipFactory(
+            table=GMTableFactory(gm=profile), persona=ravenna.sheet_data.primary_persona
+        )
+        card = DistinctionFactory(name="Keen Eyes")
+        own = SheetUpdateRequestFactory(character_sheet=ravenna.sheet_data)
+        stranger = self.make_player("Tomas", room=self.hall)
+        strangers = SheetUpdateRequestFactory(character_sheet=stranger.sheet_data)
+        ravenna.db_account = None
+        ravenna.save()
+
+        award = self.web(ravenna, "gm_award_distinction", target=ravenna.key, distinction=card.slug)
+        self.assertFalse(award.detail.success)
+        self.assertIn("your own character", award.detail.message)
+        self.assertIn("another GM", award.detail.message)
+        self.assertFalse(CharacterDistinction.objects.filter(distinction=card).exists())
+        for asked, reason in ((own, "your own character"), (strangers, "your own tables")):
+            with self.subTest(reason=reason):
+                answer = self.web(
+                    ravenna, "review_sheet_update", request_id=asked.pk, decision="deny"
+                )
+                self.assertFalse(answer.detail.success)
+                self.assertIn(reason, answer.detail.message)
+                asked.refresh_from_db()
+                self.assertEqual(asked.status, SheetUpdateRequestStatus.PENDING)
+
 
 class AMissionBoard(_Hall):
     @tag("regression")
@@ -188,16 +219,28 @@ class AMissionBoard(_Hall):
 
         afar = take(postings[0])
         self.assertEqual(afar.status_code, 400, afar.content)
+        self.assertIn("Go to the board", afar.content.decode())
         self.assertFalse(MissionInstance.objects.exists())
         ysmay.location = square
         here = take(postings[0])
         self.assertEqual(here.status_code, 201, here.content)
         again = take(postings[1])
         self.assertEqual(again.status_code, 400, again.content)
-        self.assertIn("Come back in 11 hours.", again.content.decode())
+        self.assertIn("Come back in 12 hours.", again.content.decode())
         self.assertEqual(MissionInstance.objects.count(), 1)
 
+        # The time given is never short of the wait that is left.
         wait = MissionGiverCooldown.objects.get(giver=giver)
+        for left, told in (
+            (timedelta(seconds=30), "1 minute"),
+            (timedelta(hours=2, minutes=30), "2 hours, 30 minutes"),
+            (timedelta(days=1, hours=2, minutes=20), "1 day, 3 hours"),
+        ):
+            with self.subTest(told=told):
+                wait.available_at = timezone.now() + left
+                wait.save()
+                self.assertIn(f"Come back in {told}.", take(postings[1]).content.decode())
+
         wait.available_at = timezone.now()
         wait.save()
         later = take(postings[1])
@@ -267,3 +310,9 @@ class ABattlesScene(_Hall):
         self.assertEqual(posed.status_code, 201, posed.content)
         opened = intimidate(ysmay)
         self.assertEqual(opened.status_code, 201, opened.content)
+
+        battle.scene.is_active = False
+        battle.scene.save()
+        late = pose(ysmay)
+        self.assertEqual(late.status_code, 400, late.content)
+        self.assertIn("This scene has ended.", late.content.decode())

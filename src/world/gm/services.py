@@ -1149,7 +1149,10 @@ def withdraw_table_update_request(request: TableUpdateRequest) -> None:
     request.save(update_fields=["status", "resolved_at"])
 
 
-OWN_CHARACTER_REQUEST_MESSAGE = "You cannot sign off a request for your own character."
+OWN_CHARACTER_REQUEST_MESSAGE = (
+    "You cannot sign off a request for your own character. "
+    "Ask another GM whose table the character sits at, or staff."
+)
 
 
 def gm_may_review_for_persona(gm_profile: GMProfile, persona: Persona) -> bool:

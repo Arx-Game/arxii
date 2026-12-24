@@ -15,6 +15,7 @@ second eligibility predicate.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import TYPE_CHECKING, cast
 
 from django.utils import timezone
@@ -97,19 +98,27 @@ class BoardTakeError(Exception):
     # Class-level constants — avoid inline string literals in raise
     # statements (TRY003/EM101).
     _MSG_UNAVAILABLE = "That board is not available."
+    _MSG_ELSEWHERE = "Go to the board to take a posting from it."
     _MSG_NOT_ON_BOARD = "That posting is not on this board."
     _MSG_INELIGIBLE = "You are not eligible for that posting."
 
     UNAVAILABLE: str = _MSG_UNAVAILABLE
+    ELSEWHERE: str = _MSG_ELSEWHERE
     NOT_ON_BOARD: str = _MSG_NOT_ON_BOARD
     INELIGIBLE: str = _MSG_INELIGIBLE
 
     @classmethod
     def waiting(cls, available_at: datetime) -> BoardTakeError:
-        """The refusal while the character waits, with the time that is left."""
-        left = timeuntil(available_at, depth=1).replace("\xa0", " ")
-        if left == "0 minutes":
-            left = "a minute"
+        """The refusal while the character waits, with the time that is left.
+
+        ``timeuntil`` rounds down, so the smaller unit shown is added first: a player who
+        comes back at the time given is not refused again.
+        """
+        now = timezone.now()
+        smaller_unit = (
+            timedelta(hours=1) if available_at - now >= timedelta(days=1) else timedelta(minutes=1)
+        )
+        left = timeuntil(available_at + smaller_unit, now, depth=2).replace("\xa0", " ")
         return cls(f"You took a posting from this board recently. Come back in {left}.")
 
     def __init__(self, user_message: str) -> None:
@@ -152,7 +161,7 @@ def take_from_board(giver: MissionGiver, character: ObjectDB, template_id: int) 
         raise BoardTakeError(BoardTakeError.UNAVAILABLE)
     room_id = character.db_location_id
     if room_id is None or giver.target is None or giver.target.db_location_id != room_id:
-        raise BoardTakeError(BoardTakeError.UNAVAILABLE)
+        raise BoardTakeError(BoardTakeError.ELSEWHERE)
     wait = MissionGiverCooldown.objects.filter(
         giver=giver, character_id=character.pk, available_at__gt=timezone.now()
     ).first()
