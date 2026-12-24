@@ -25,6 +25,14 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
 
 THE_FIGHT = "fight"
+
+
+class FightPausedError(ValueError):
+    """A paused fight resolves no round. ``user_message`` is what a GM reads."""
+
+    user_message = "The fight is paused."
+
+
 FIGHT_GOES_ON = "The fight goes on."
 
 

@@ -158,6 +158,7 @@ from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.scenes.level_services import level_for_character_scene
 from world.scenes.models import Scene, SceneActionRequest
 from world.scenes.tests.cast_test_helpers import (
+    attach_behavior_altering_condition,
     make_benign_castable_technique,
     make_hostile_castable_technique,
 )
@@ -674,7 +675,7 @@ class _AFightWithAGm(_TheYard):
         self.assertEqual(response.status_code, 200, response.content)
 
     def the_timer_runs_out(self) -> list[int]:
-        fight = self.fight_now()
+        fight = CombatEncounter.objects.get(pk=self.fight_pk)
         fight.round_started_at = timezone.now() - timedelta(days=1)
         fight.save(update_fields=["round_started_at"])
         with self.commits():
@@ -1741,7 +1742,9 @@ class ABeatenFighterTakesNoFurtherTurn(_ABrawl):
         """Regression for #5770. The caster got a server error after paying for it."""
         self.tobias_is_beaten()
 
-        self.casts(self.tobias, make_benign_castable_technique(), "Wynn")
+        technique = make_benign_castable_technique()
+        attach_behavior_altering_condition(technique)
+        self.casts(self.tobias, technique, "Wynn")
 
         cast = SceneActionRequest.objects.get()
         self.assertEqual(cast.status, ActionRequestStatus.RESOLVED)

@@ -17,7 +17,7 @@ from world.combat.services.encounter.completion import complete_encounter
 from world.combat.services.encounter.encounter_risk import acknowledge_encounter_risk
 from world.combat.services.encounter.engagement import _ensure_combat_engagement
 from world.conditions.constants import CompulsionForbidden
-from world.magic.exceptions import DuelTakesNobodyElse
+from world.magic.exceptions import CasterBeaten, DuelTakesNobodyElse
 from world.scenes.constants import RoundStatus
 
 if TYPE_CHECKING:
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 
 ALREADY_PARTICIPATING_MESSAGE = "Already participating in this encounter."
 REMOVED_BY_GM_MESSAGE = "A GM removed you from this fight."
-BEATEN_MESSAGE = "You have been beaten in this fight."
+BEATEN_MESSAGE = CasterBeaten.user_message
 CLOSED_DUEL_MESSAGE = DuelTakesNobodyElse.user_message
 LEAVE_RESISTED_MESSAGE = "You cannot break away."
 _SIDES_OF_A_DUEL = 2
@@ -94,15 +94,15 @@ def running_fight_of(sheet: CharacterSheet) -> CombatEncounter | None:
     return faced.encounter if faced is not None else None
 
 
-def is_beaten(participant: CombatParticipant) -> bool:
-    """Whether the body other players hit in this fight, the fighter's own row, is beaten.
+def is_beaten(encounter: CombatEncounter, sheet: CharacterSheet) -> bool:
+    """Whether the body other players hit in this fight, the character's own row, is beaten.
 
-    A player who fights another has one: a duel's mirror, or the row a hostile cast made.
+    A player who fights another has one: a duel's mirror, or the row a hostile cast made. The
+    cast makes it before the player has a seat.
     """
     return any(
-        body.objectdb_id == participant.character_sheet_id
-        and body.status == OpponentStatus.DEFEATED
-        for body in participant.encounter.opponents_cached
+        body.objectdb_id == sheet.pk and body.status == OpponentStatus.DEFEATED
+        for body in encounter.opponents_cached
     )
 
 
@@ -116,7 +116,7 @@ def take_the_beaten_out(encounter: CombatEncounter) -> None:
     for participant in CombatParticipant.objects.filter(
         encounter=encounter, status=ParticipantStatus.ACTIVE
     ):
-        if is_beaten(participant):
+        if is_beaten(encounter, participant.character_sheet):
             remove_participant(participant)
 
 
@@ -146,7 +146,7 @@ def _create_participant(
         raise SeatRefusedError(ALREADY_PARTICIPATING_MESSAGE)
     if duel_is_closed_to(encounter, character_sheet):
         raise SeatRefusedError(CLOSED_DUEL_MESSAGE)
-    if participant is not None and is_beaten(participant):
+    if is_beaten(encounter, character_sheet):
         raise SeatRefusedError(BEATEN_MESSAGE)
     if participant is None:
         participant = CombatParticipant.objects.create(
@@ -242,17 +242,18 @@ def refuse_join(encounter: CombatEncounter, character_sheet: CharacterSheet) -> 
 
     # Query instead of cache — write path needs fresh data to prevent races.
     # The unique constraint is the real safety net.
-    seat = CombatParticipant.objects.filter(
-        encounter=encounter, character_sheet=character_sheet
-    ).first()
-    status = seat.status if seat is not None else None
+    status = (
+        CombatParticipant.objects.filter(encounter=encounter, character_sheet=character_sheet)
+        .values_list("status", flat=True)
+        .first()
+    )
     if status == ParticipantStatus.ACTIVE:
         raise ValueError(ALREADY_PARTICIPATING_MESSAGE)
     if status == ParticipantStatus.REMOVED_BY_GM:
         raise ValueError(REMOVED_BY_GM_MESSAGE)
     if duel_is_closed_to(encounter, character_sheet):
         raise ValueError(CLOSED_DUEL_MESSAGE)
-    if seat is not None and is_beaten(seat):
+    if is_beaten(encounter, character_sheet):
         raise ValueError(BEATEN_MESSAGE)
 
 

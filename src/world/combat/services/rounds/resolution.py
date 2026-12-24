@@ -39,6 +39,7 @@ from world.combat.services.encounter.completion import (
 from world.combat.services.encounter.encounter_outcome import _classify_encounter_outcome
 from world.combat.services.encounter.going_on import open_next_round_on_commit
 from world.combat.services.encounter.participant import take_the_beaten_out
+from world.combat.services.encounter.pause import FightPausedError
 from world.combat.services.encounter.state_ping import notify_encounter_changed_on_commit
 from world.combat.services.npc.npc_selection import ensure_opponent_plans, select_npc_actions
 from world.combat.services.npc.npc_targeting import attach_npc_action_targets
@@ -185,8 +186,7 @@ def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
         )
         raise ValueError(msg)
     if enc.is_paused:
-        msg = "The fight is paused."
-        raise ValueError(msg)
+        raise FightPausedError(FightPausedError.user_message)
 
     # Compulsions (#2845, #4802): a compelled PC whose declaration goes against the
     # compulsion rolls to resist it, and a failure replaces the declaration with the

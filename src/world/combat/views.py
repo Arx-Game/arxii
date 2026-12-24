@@ -111,7 +111,7 @@ from world.combat.services import (
 )
 from world.combat.services.declarations.rally import rally_resonance_choices
 from world.combat.services.encounter.participant import SeatRefusedError
-from world.combat.services.encounter.pause import toggle_pause
+from world.combat.services.encounter.pause import FightPausedError, toggle_pause
 from world.combat.services.encounter.readiness import resolve_or_put_back
 from world.conditions.models import ConditionInstance
 from world.covenants.models import CovenantRole
@@ -717,7 +717,7 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
         encounter = self.get_object()
         try:
             resolve_or_put_back(encounter)
-        except ActionDispatchError as exc:
+        except (ActionDispatchError, FightPausedError) as exc:
             return Response(
                 {"detail": exc.user_message},
                 status=status.HTTP_400_BAD_REQUEST,

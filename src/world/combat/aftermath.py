@@ -301,10 +301,10 @@ def deliver_aftermath_digests(
     won_over: WonOverSnapshot | None = None,
     rolls: Mapping[int, AftermathRoll] | None = None,
 ) -> None:
-    """One private Narrator OUTCOME interaction per ACTIVE or FLED participant, pushed
-    to that character only, plus the same text to its telnet sessions
-    (``send_text_to_non_web``; a web session reads the row). REMOVED rows
-    get nothing. ``won_over`` is the pre-cleanup snapshot (see ``build_aftermath_digest``).
+    """One private Narrator OUTCOME interaction per participant who is ACTIVE, FLED or was
+    beaten (#5770), pushed to that character only, plus the same text to its telnet sessions
+    (``send_text_to_non_web``; a web session reads the row). Any other REMOVED row gets
+    nothing. ``won_over`` is the pre-cleanup snapshot (see ``build_aftermath_digest``).
 
     ``rolls`` holds each fighter's aftermath roll by sheet pk, drawn by
     ``complete_encounter`` but not yet recorded. The roll is recorded against the fighter's
@@ -314,6 +314,7 @@ def deliver_aftermath_digests(
     """
     from world.combat.models import CombatParticipant  # noqa: PLC0415
     from world.combat.narrator import get_or_create_narrator_persona  # noqa: PLC0415
+    from world.combat.services.encounter.participant import is_beaten  # noqa: PLC0415
     from world.mechanics.reactions import tell_recorded_rolls_to_non_web  # noqa: PLC0415
     from world.scenes.constants import InteractionMode, InteractionVisibility  # noqa: PLC0415
     from world.scenes.interaction_services import (  # noqa: PLC0415
@@ -326,13 +327,17 @@ def deliver_aftermath_digests(
 
     rolls = rolls or {}
 
-    participants = CombatParticipant.objects.filter(
-        encounter=encounter,
-        status__in=[ParticipantStatus.ACTIVE, ParticipantStatus.FLED],
-    ).select_related("character_sheet__character")
+    participants = CombatParticipant.objects.filter(encounter=encounter).select_related(
+        "character_sheet__character"
+    )
 
     for participant in participants:
         sheet = participant.character_sheet
+        if participant.status not in (
+            ParticipantStatus.ACTIVE,
+            ParticipantStatus.FLED,
+        ) and not is_beaten(encounter, sheet):
+            continue
         character = sheet.character
         if character is None:
             continue

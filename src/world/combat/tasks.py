@@ -34,7 +34,10 @@ def check_and_resolve_timed_encounters() -> list[int]:
     for waiting in CombatEncounter.objects.filter(
         is_paused=True, paused_for_absence=True, completed_at__isnull=True
     ):
-        go_on_if_everyone_is_back(waiting)
+        try:
+            go_on_if_everyone_is_back(waiting)
+        except Exception:
+            logger.exception("Failed to ask whether encounter %d still waits", waiting.pk)
 
     now = timezone.now()
 

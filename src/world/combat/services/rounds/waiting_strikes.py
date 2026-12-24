@@ -89,7 +89,7 @@ def is_stopped(combatant: Combatant) -> bool:
     return (
         combatant.status != ParticipantStatus.ACTIVE
         or not can_act(combatant.character_sheet)
-        or is_beaten(combatant)
+        or is_beaten(combatant.encounter, combatant.character_sheet)
     )
 
 
