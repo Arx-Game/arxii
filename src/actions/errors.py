@@ -28,6 +28,8 @@ TARGET_UNAVAILABLE_MESSAGE = "That cannot be done now."
 NOT_FOUND_TEMPLATE = "'{typed}' not found."
 # The actor lacks a capability the act needs, or has it below the level needed.
 NOT_ABLE_MESSAGE = "You are not able to do that."
+# Sent text holds a character that cannot be saved: a NUL, or half of a surrogate pair (#5759).
+TEXT_INVALID_MESSAGE = "That text contains invalid characters."
 # The actor is not in a room.
 NOT_IN_ROOM_MESSAGE = "You must be in a room to do that."
 

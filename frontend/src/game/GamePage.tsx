@@ -62,6 +62,8 @@ import {
 } from '@/store/gameSlice';
 import { refreshActionOutcome } from '@/scenes/actionOutcome';
 import { useSceneInteractions, wsPayloadToInteraction } from '@/scenes/hooks/useSceneInteractions';
+import { useViewerPersonaIds } from '@/checks/useViewerPersonaIds';
+import { useRoomPeople } from '@/scenes/hooks/useRoomPeople';
 import { useThreading, getThreadKey } from '@/scenes/hooks/useThreading';
 import type { Thread } from '@/scenes/hooks/useThreading';
 import { ConversationRail, type RailPersonActions } from './components/ConversationRail';
@@ -97,7 +99,8 @@ import { TavernGameWidget } from '@/scenes/components/TavernGameWidget';
 import { SpeakerQueueBar } from '@/scenes/components/SpeakerQueueBar';
 import { ActionPanel } from '@/scenes/components/ActionPanel';
 import { PendingActionAttachments } from '@/scenes/components/PendingActionAttachments';
-import { createActionRequest, fetchPlaces } from '@/scenes/actionQueries';
+import { fetchPlaces } from '@/scenes/actionQueries';
+import { sendAttachedAction, type AttachedActionSend } from '@/scenes/attachedActionRequest';
 import { fetchScene } from '@/scenes/queries';
 import type { ActionAttachmentInfo, AttachedActionFields } from '@/scenes/actionTypes';
 import { AttachedActionSubmissionGuard } from '@/scenes/actionSubmissionGuard';
@@ -840,11 +843,14 @@ export function GamePage() {
   const { allInteractions, hasNextPage, fetchNextPage } = useSceneInteractions(sceneId, active);
   const threadLastSeen = activeSession?.threadLastSeen ?? EMPTY_THREAD_LAST_SEEN;
   const sceneBaselineId = activeSession?.sceneBaselineId ?? null;
+  const ownPersonaIds = useViewerPersonaIds();
+  const roomPeople = useRoomPeople();
   const threading = useThreading(allInteractions, roomName, {
     useReadReceipts: true,
     lastSeenByThread: threadLastSeen,
     viewerPersonaId: personaId,
     sceneBaselineId,
+    people: roomPeople,
   });
 
   // The conversation rail's rows (#4129): the scene's threads, the quiet
@@ -884,6 +890,8 @@ export function GamePage() {
         // The row names the room; the composer's label names the scene.
         roomName: roomData?.name ?? roomName,
         viewerPersonaId: personaId,
+        ownPersonaIds,
+        people: roomPeople,
         lastSeenByThread: threadLastSeen,
         sceneBaselineId,
       }),
@@ -896,6 +904,8 @@ export function GamePage() {
       roomData?.name,
       roomName,
       personaId,
+      ownPersonaIds,
+      roomPeople,
       threadLastSeen,
       sceneBaselineId,
     ]
@@ -996,13 +1006,17 @@ export function GamePage() {
     }
     return tabKeyToComposerMode(
       activeThreadTab,
-      threading.threads,
+      // The rail's own threads: the quiet room's whispers are answered too (#5759).
+      railGroups.threads,
       roomName,
+      ownPersonaIds,
       isPageRowKey(activeThreadTab) ? selectedRow?.label : undefined
     );
   }, [
     activeThreadTab,
     threading.threads,
+    railGroups.threads,
+    ownPersonaIds,
     roomName,
     composerMode,
     selectedRow?.label,
@@ -1168,30 +1182,7 @@ export function GamePage() {
   }, [queryClient, sceneData?.id, railEncounterId]);
 
   const submitAction = useMutation({
-    mutationFn: ({
-      action,
-      context,
-      interactionRequestId,
-    }: {
-      action: ActionAttachmentInfo;
-      clientRequestId: string;
-      context?: AttachedActionFields;
-      /** The send the action goes with (#5381); absent for a line that went as raw text. */
-      interactionRequestId?: string;
-    }) =>
-      createActionRequest(sceneId ?? '', {
-        action_key: action.actionKey,
-        target_persona_id: action.targetPersonaId,
-        technique_id: action.techniqueId,
-        // The view refuses a social action with no initiator persona (#4353).
-        initiator_persona: personaId ?? undefined,
-        // What the roll is about, the reverie spent on it, and the action's set-up:
-        // effort, thread pull and aim (#5381).
-        ...context,
-        // The server stores the action with this send, so its readers read that the
-        // action is being tried until the target answers.
-        interaction_request_id: interactionRequestId,
-      }),
+    mutationFn: (send: AttachedActionSend) => sendAttachedAction(sceneId ?? '', send, personaId),
     onSuccess: (_result, variables) => {
       attachedActionGuard.current.succeed(variables.clientRequestId);
       setActionAttachment(null);

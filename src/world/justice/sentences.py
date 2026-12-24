@@ -129,7 +129,8 @@ def eject(case: JusticeCase) -> bool:
     if location is not None:
         # PLACEHOLDER copy (spec #2378 §5) — neutral wording pending a design pass.
         location.msg_contents(
-            f"{case.persona.name} is seized by the guard and cast out of {case.area.name}."
+            "{name} is seized by the guard and cast out of {area}.",
+            mapping={"name": case.persona.name, "area": case.area.name},
         )
     character.move_to(destination.objectdb, quiet=True, move_type="expel")
     return True

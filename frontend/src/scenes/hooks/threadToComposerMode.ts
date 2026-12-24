@@ -1,5 +1,18 @@
-import type { Thread } from './useThreading';
+import { formatPersonaNames, othersIn, type Thread } from './useThreading';
 import type { ComposerMode } from '@/game/components/CommandInput';
+
+const NO_FACES: ReadonlySet<number> = new Set();
+
+/** A private or targeted thread as the player answers it: the others in it, and named by them. */
+function answeredThread(thread: Thread, ownPersonaIds: ReadonlySet<number>): Thread {
+  if (thread.type !== 'whisper' && thread.type !== 'target') return thread;
+  const others = othersIn(thread, ownPersonaIds);
+  return {
+    ...thread,
+    participantPersonas: others,
+    label: others.length > 0 ? formatPersonaNames(others) : thread.label,
+  };
+}
 
 /**
  * Translates a scene thread into the CommandInput composer mode that targets
@@ -10,8 +23,17 @@ import type { ComposerMode } from '@/game/components/CommandInput';
  * Extracted from `SceneInteractionPanel` (#2156) so `GamePage` — the new
  * composition root for `/game` — can reuse the same thread→composer
  * translation without duplicating it.
+ *
+ * The player is never a target (#5759): `ownPersonaIds` holds every face of the played
+ * character. The room and a table address nobody by name, so a caller that can only have one
+ * of those leaves it out.
  */
-export function threadToComposerMode(thread: Thread, roomName: string): ComposerMode {
+export function threadToComposerMode(
+  wholeThread: Thread,
+  roomName: string,
+  ownPersonaIds: ReadonlySet<number> = NO_FACES
+): ComposerMode {
+  const thread = answeredThread(wholeThread, ownPersonaIds);
   switch (thread.type) {
     case 'room':
       return { command: 'pose', targets: [], label: `Pose → ${roomName}` };
@@ -45,6 +67,7 @@ export function tabKeyToComposerMode(
   key: string,
   threads: Thread[],
   roomName: string,
+  ownPersonaIds: ReadonlySet<number>,
   pageCorrespondent?: string
 ): ComposerMode {
   if (key.startsWith('page:')) {
@@ -58,7 +81,7 @@ export function tabKeyToComposerMode(
       : { command: 'page', targets: [], label: 'Page', locked: true };
   }
   const thread = threads.find((t) => t.key === key);
-  if (thread) return { ...threadToComposerMode(thread, roomName), locked: true };
+  if (thread) return { ...threadToComposerMode(thread, roomName, ownPersonaIds), locked: true };
   if (key.startsWith('place:')) {
     return { command: 'tt', targets: [], label: 'Tabletalk', locked: true };
   }

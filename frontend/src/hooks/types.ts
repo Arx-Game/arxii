@@ -332,6 +332,8 @@ export interface ChargeBlock {
 export type PlacedRoomObject = RoomStateObject & { dbref: string };
 
 export interface RoomStatePayload {
+  /** The character whose room this is; a socket ignores another character's (#5759). */
+  character_name?: string;
   room: PlacedRoomObject;
   /** Server revision used to reject stale same-socket snapshots. */
   state_epoch?: string;

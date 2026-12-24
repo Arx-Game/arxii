@@ -4,7 +4,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { fetchScene, SceneDetail } from '../queries';
-import { createActionRequest, fetchPlaces } from '../actionQueries';
+import { fetchPlaces } from '../actionQueries';
+import { sendAttachedAction, type AttachedActionSend } from '../attachedActionRequest';
 import { AttachedActionSubmissionGuard } from '../actionSubmissionGuard';
 import { useDetachedActionIds } from '../useDetachedActionIds';
 import { SceneHeader } from '../components/SceneHeader';
@@ -322,28 +323,7 @@ export function SceneDetailPage() {
   const queryClient = useQueryClient();
 
   const submitAction = useMutation({
-    mutationFn: ({
-      action,
-      context,
-      interactionRequestId,
-    }: {
-      action: ActionAttachmentInfo;
-      clientRequestId: string;
-      context?: AttachedActionFields;
-      /** The send the action goes with (#5381); absent for a line that went as raw text. */
-      interactionRequestId?: string;
-    }) =>
-      createActionRequest(id, {
-        action_key: action.actionKey,
-        target_persona_id: action.targetPersonaId,
-        technique_id: action.techniqueId,
-        // What the roll is about, the reverie spent on it, and the action's set-up:
-        // effort, thread pull and aim (#5381).
-        ...context,
-        // The server stores the action with this send, so its readers read that the
-        // action is being tried until the target answers.
-        interaction_request_id: interactionRequestId,
-      }),
+    mutationFn: (send: AttachedActionSend) => sendAttachedAction(id, send, personaId),
     onSuccess: (_result, variables) => {
       attachedActionGuard.current.succeed(variables.clientRequestId);
       setActionAttachment(null);

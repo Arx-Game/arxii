@@ -6,6 +6,7 @@ player, the room and the scene's feed were told."""
 from __future__ import annotations
 
 from unittest.mock import patch
+from uuid import uuid4
 
 from django.test import tag
 
@@ -38,12 +39,26 @@ from world.scenes.models import (
     WindowReaction,
     get_scene_round_defaults_config,
 )
+from world.scenes.services import active_persona_for_sheet
 from world.stories.constants import BeatPredicateType
 from world.stories.factories import BeatFactory, EpisodeSceneFactory
 from world.traits.factories import CheckSystemSetupFactory
 
 # A roll of 95 lands in the top band of every chart CheckSystemSetupFactory builds.
 ROLL_WELL = patch("world.checks.services.random.randint", return_value=95)
+
+SUBMIT_POSE = "/api/interactions/submit-pose/"
+
+#: Lines a player may write that Python's or Evennia's templates would read as their own.
+LOOKS_LIKE_A_TEMPLATE = (
+    "leaves a {smile} behind.",
+    "opens a { and never closes it.",
+    "closes a } nobody opened.",
+    "writes {{twice}} and {0} and {caller}.",
+    "pays $5, and $$5, and $You() $conj(wave).",
+    "draws a \\ and two \\\\ and \\$pron(your) and \\{.",
+    "ends with a backslash \\",
+)
 
 
 def active_scene(room) -> Scene | None:
@@ -289,6 +304,92 @@ class SpeakingInTheRoom(JourneyCase):
         self.assertTrue(result.detail.success, result.detail.message)
         self.assertTold(self.hobb, "Ysmay waves.")
         self.assertEqual(feed_of(self.scene), [(InteractionMode.POSE, "waves.")])
+
+    def assert_heard_as_written(self, listener, before: int, needle: str) -> None:
+        """``listener`` was told ``needle`` in one of the lines since ``before``."""
+        lines = self.mailbox(listener).lines[before:]
+        self.assertTrue(any(needle in line for line in lines), f"{needle!r} not in {lines!r}")
+
+    @tag("regression")
+    def test_a_line_reads_exactly_as_she_typed_it(self) -> None:
+        """Regression for #5759. Every way of speaking shows and saves her own characters: a
+        curly brace, a dollar sign and a backslash mean nothing to the game."""
+        for written in LOOKS_LIKE_A_TEMPLATE:
+            for verb, mode, heard, echoed in (
+                ("pose ", InteractionMode.POSE, "Ysmay {}", "Ysmay {}"),
+                ("say ", InteractionMode.SAY, 'Ysmay says "{}"', 'You say "{}"'),
+                ("emit ", InteractionMode.EMIT, "{}", "{}"),
+                (
+                    "whisper Hobb=",
+                    InteractionMode.WHISPER,
+                    'Ysmay whispers, "{}"',
+                    'You whisper to Hobb, "{}"',
+                ),
+                (
+                    "mutter Hobb=",
+                    InteractionMode.MUTTER,
+                    'Ysmay mutters, "{}"',
+                    'You mutter to Hobb, "{}"',
+                ),
+            ):
+                with self.subTest(verb=verb, written=written):
+                    before = len(self.mailbox(self.hobb).lines)
+                    told = self.telnet(self.ysmay, f"{verb}{written}")
+                    self.assertIn(echoed.replace("{}", written), told)
+                    self.assert_heard_as_written(self.hobb, before, heard.replace("{}", written))
+                    self.assertIn((mode, written), feed_of(self.scene))
+
+    @tag("regression")
+    def test_the_web_sends_the_same_line_unchanged(self) -> None:
+        """Regression for #5759. The web client's own sends succeed and read as written: the
+        room hears the line once, and the writer is never told that it failed."""
+        client = self.api(self.account_of(self.ysmay))
+        hobb = {"target_persona_id": active_persona_for_sheet(self.hobb.sheet_data).pk}
+        for written in LOOKS_LIKE_A_TEMPLATE:
+            for key, kwargs, heard in (
+                ("pose", {}, "Ysmay {}"),
+                ("say", {}, 'Ysmay says "{}"'),
+                ("emit", {}, "{}"),
+                ("whisper", hobb, 'Ysmay whispers, "{}"'),
+            ):
+                with self.subTest(key=key, written=written):
+                    before = len(self.mailbox(self.hobb).lines)
+                    result = self.web(self.ysmay, key, text=written, **kwargs)
+                    self.assertTrue(result.detail.success, result.detail.message)
+                    self.assert_heard_as_written(self.hobb, before, heard.replace("{}", written))
+            with self.subTest(key="submit-pose", written=written):
+                before = len(self.mailbox(self.hobb).lines)
+                posed = client.post(
+                    SUBMIT_POSE,
+                    {
+                        "client_request_id": str(uuid4()),
+                        "content": written,
+                        "scene": self.scene.pk,
+                        "persona_id": active_persona_for_sheet(self.ysmay.sheet_data).pk,
+                    },
+                    format="json",
+                )
+                self.assertEqual(posed.status_code, 201, posed.content)
+                self.assertEqual(posed.json()["content"], written)
+                self.assert_heard_as_written(self.hobb, before, written)
+        self.assertEqual({row[1] for row in feed_of(self.scene)}, set(LOOKS_LIKE_A_TEMPLATE))
+
+    @tag("regression")
+    def test_a_line_at_a_table_with_a_brace_in_its_name(self) -> None:
+        """Regression for #5759. The place's name is a player's words too, and so is hers: a
+        pose that opens with a name of that kind is not given a second one."""
+        PlaceFactory(name="The {Long} Table", room=self.lantern.room_profile)
+        self.telnet(self.ysmay, "places join The {Long} Table")
+        self.telnet(self.ysmay, "tt deals {three} cards.")
+        self.assertTold(self.hobb, "At The {Long} Table, Ysmay deals {three} cards.")
+
+        face = active_persona_for_sheet(self.ysmay.sheet_data)
+        face.name = "Ysmay {the $Quick}"
+        face.save()
+        before = len(self.mailbox(self.hobb).lines)
+        self.telnet(self.ysmay, "pose Ysmay {the $Quick} bows.")
+        lines = self.mailbox(self.hobb).lines[before:]
+        self.assertIn("Ysmay {the $Quick} bows.", lines)
 
 
 class RollingAtTheTable(JourneyCase):

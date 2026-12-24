@@ -44,7 +44,8 @@ def send_message(  # noqa: PLR0913 - all keyword, optional, and each independent
 
     Args:
         recipient: The target state to receive the message.
-        text: Message text.
+        text: Message template. Words a player wrote go through
+            ``core.message_text.as_written`` first, or in ``mapping`` (#5759).
         caller: Optional caller state for pronoun resolution.
         target: Optional target state for pronoun resolution.
         mapping: Optional mapping of additional variables to include in the
@@ -95,7 +96,9 @@ def message_location(  # noqa: PLR0913 - all keyword, optional, and each indepen
 
     Args:
         caller: The message sender state.
-        text: Message template with optional ``{key}`` markers.
+        text: Message template with optional ``{key}`` markers. Words a player
+            wrote go through ``core.message_text.as_written`` first, or in
+            ``mapping`` (#5759).
         target: Optional secondary actor state for pronoun resolution.
         mapping: Additional mapping keys for formatting. Values should be
             BaseState instances or plain values.

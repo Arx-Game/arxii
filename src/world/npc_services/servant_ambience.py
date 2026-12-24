@@ -22,6 +22,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+from core.message_text import as_written
 from server.reactor_timers import delay
 from world.npc_services.servant_fetch import find_servant
 
@@ -134,7 +135,7 @@ def _queue_pamper(
     origin_room = actor.location
     message_location(
         actor_state,
-        departure_text.format(servant=servant_name, actor="$you()"),
+        departure_text.format(servant=as_written(servant_name), actor="$you()"),
     )
 
     delay(
@@ -170,7 +171,7 @@ def _complete_pamper(
     actor_state = sdm.initialize_state_for_object(actor)
     message_location(
         actor_state,
-        arrival_text.format(servant=servant_name, actor="$you()"),
+        arrival_text.format(servant=as_written(servant_name), actor="$you()"),
     )
 
     if on_complete is not None:

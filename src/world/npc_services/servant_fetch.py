@@ -172,7 +172,8 @@ def servant_fetch_item(
     item_name = item_instance.display_name
     message_location(
         actor_state,
-        f"{servant_name} bows and departs to fetch {item_name}.",
+        "{servant} bows and departs to fetch {item}.",
+        mapping={"servant": servant_name, "item": item_name},
     )
 
     # Cancellation token.
@@ -242,7 +243,8 @@ def _complete_item_fetch(
     item_name = item_instance.display_name
     message_location(
         actor_state,
-        f"{servant_name} returns with {item_name} and hands it to $you().",
+        "{servant} returns with {item} and hands it to $you().",
+        mapping={"servant": servant_name, "item": item_name},
     )
 
     # Clear token.
@@ -292,7 +294,8 @@ def servant_fetch_outfit(
     actor_state = sdm.initialize_state_for_object(actor)
     message_location(
         actor_state,
-        f"{servant_name} bows and departs to fetch your {outfit.name}.",
+        "{servant} bows and departs to fetch your {outfit}.",
+        mapping={"servant": servant_name, "outfit": outfit.name},
     )
 
     # Cancellation token.
@@ -360,7 +363,8 @@ def _complete_outfit_fetch(
     # Arrival echo.
     message_location(
         actor_state,
-        f"{servant_name} returns with your {outfit.name} and helps you change.",
+        "{servant} returns with your {outfit} and helps you change.",
+        mapping={"servant": servant_name, "outfit": outfit.name},
     )
 
     # Clear token.

@@ -29,6 +29,7 @@ from actions.prerequisites import (
     Prerequisite,
 )
 from actions.types import ActionContext, ActionResult, TargetType, character_of
+from core.message_text import as_written
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.communication import message_location, send_message
 from world.conditions.constants import FoundationalCapability
@@ -455,11 +456,13 @@ def _deliver_say_to_object(  # noqa: PLR0913 - cohesive per-recipient say-delive
     if obj.pk == actor.pk:
         # Speaker's own echo stays second-person, matching the
         # $You() $conj(say) voice of the shared room line (#2993 final-review M2).
-        send_message(obj_state, f'You say{tongue} "{rendered}"', echo_of=InteractionMode.SAY)
+        send_message(
+            obj_state, as_written(f'You say{tongue} "{rendered}"'), echo_of=InteractionMode.SAY
+        )
     else:
         send_message(
             obj_state,
-            f'{actor.get_display_name(obj)} says{tongue} "{rendered}"',
+            as_written(f'{actor.get_display_name(obj)} says{tongue} "{rendered}"'),
             echo_of=InteractionMode.SAY,
         )
 
@@ -518,7 +521,9 @@ def _deliver_say(
     tagged = language is not None and not language.is_universal
     audience = _say_audience(actor, location)
     if not tagged and audience.hears_in_full:
-        message_location(caller_state, f'$You() $conj(say) "{text}"', echo_of=InteractionMode.SAY)
+        message_location(
+            caller_state, f'$You() $conj(say) "{as_written(text)}"', echo_of=InteractionMode.SAY
+        )
         return
     _deliver_say_per_listener(actor, text, language if tagged else None, sdm, audience)
 
@@ -570,9 +575,10 @@ def _broadcast_pose(actor: ObjectDB, caller_state: Any, text: str, place: Place 
         render_line(
             "{caller}",
             InteractionMode.POSE,
-            text,
-            place_name=place.name if place is not None else None,
-            actor_name=actor_name,
+            as_written(text),
+            place_name=as_written(place.name) if place is not None else None,
+            # Escaped as the text is, so a pose that opens with the name still matches it.
+            actor_name=as_written(actor_name),
         ),
         echo_of=InteractionMode.POSE if place is None else None,
     )
@@ -636,17 +642,19 @@ def _deliver_mutter(
         receiver_state = sdm.initialize_state_for_object(receiver)
         send_message(
             receiver_state,
-            render_line(
-                actor.get_display_name(receiver),
-                InteractionMode.MUTTER,
-                _heard_by_ear(receiver, text),
+            as_written(
+                render_line(
+                    actor.get_display_name(receiver),
+                    InteractionMode.MUTTER,
+                    _heard_by_ear(receiver, text),
+                )
             ),
             echo_of=InteractionMode.MUTTER,
         )
     listeners = ", ".join(receiver.get_display_name(actor) for receiver in receivers)
     send_message(
         sdm.initialize_state_for_object(actor),
-        f'You mutter to {listeners}, "{text}"',
+        as_written(f'You mutter to {listeners}, "{text}"'),
         echo_of=InteractionMode.MUTTER,
     )
     location = actor.location
@@ -660,8 +668,12 @@ def _deliver_mutter(
         bystander_state = sdm.initialize_state_for_object(obj)
         send_message(
             bystander_state,
-            render_line(
-                actor.get_display_name(obj), InteractionMode.MUTTER, _heard_by_ear(obj, fragment)
+            as_written(
+                render_line(
+                    actor.get_display_name(obj),
+                    InteractionMode.MUTTER,
+                    _heard_by_ear(obj, fragment),
+                )
             ),
             echo_of=InteractionMode.MUTTER,
         )
@@ -1333,7 +1345,9 @@ class EmitAction(Action):
         # stays untagged there until room delivery is place-aware (#3933).
         linker = _prompt_linker(prompt)
         message_location(
-            caller_state, text, echo_of=InteractionMode.EMIT if place is None else None
+            caller_state,
+            as_written(text),
+            echo_of=InteractionMode.EMIT if place is None else None,
         )
         record_interaction(
             character=actor,
@@ -1474,13 +1488,13 @@ class PemitAction(Action):
         # Direct delivery to each receiver only — never the whole room.
         for receiver in receivers:
             receiver_state = sdm.initialize_state_for_object(receiver)
-            send_message(receiver_state, text, echo_of=InteractionMode.EMIT)
+            send_message(receiver_state, as_written(text), echo_of=InteractionMode.EMIT)
         # The narrator's own echo (#3657: telnet showed the GM nothing; the web
         # drops it as an echo of the receiver-scoped row it already has).
         names = ", ".join(persona.name for persona in receiver_personas)
         send_message(
             sdm.initialize_state_for_object(actor),
-            f"You narrate to {names}: {text}",
+            as_written(f"You narrate to {names}: {text}"),
             echo_of=InteractionMode.EMIT,
         )
 
@@ -1510,11 +1524,13 @@ def _deliver_whisper(
     language_name = None if language is None or language.is_universal else language.name
     send_message(
         target_state,
-        render_line(
-            caller_state.get_display_name(looker=target_state),
-            InteractionMode.WHISPER,
-            _heard_by_ear(target_state.obj, text),
-            language_name=language_name,
+        as_written(
+            render_line(
+                caller_state.get_display_name(looker=target_state),
+                InteractionMode.WHISPER,
+                _heard_by_ear(target_state.obj, text),
+                language_name=language_name,
+            )
         ),
         echo_of=InteractionMode.WHISPER,
     )
@@ -1523,7 +1539,10 @@ def _deliver_whisper(
     spoken_in = f" in {language_name}" if language_name else ""
     send_message(
         caller_state,
-        f'You whisper to {target_state.get_display_name(looker=caller_state)}{spoken_in}, "{text}"',
+        as_written(
+            f"You whisper to {target_state.get_display_name(looker=caller_state)}"
+            f'{spoken_in}, "{text}"'
+        ),
         echo_of=InteractionMode.WHISPER,
     )
 

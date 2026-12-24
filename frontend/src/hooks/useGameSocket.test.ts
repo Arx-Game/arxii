@@ -1377,3 +1377,129 @@ describe('useGameSocket state resync (#4508)', () => {
     expect(real.getQueryState(otherKey)?.isInvalidated).toBe(false);
   });
 });
+
+/**
+ * Regression for #5759. After a dropped connection the Portal accepts two sockets a second and
+ * queues the next, so the `puppet` request a queued socket sends on open can reach a server that
+ * does not know the socket yet and be lost. Login then puts the socket on the account's
+ * remembered character, which may be the one in the other window.
+ */
+describe('useGameSocket asks for its character until the server confirms it (#5759)', () => {
+  const character = 'Second-Window';
+
+  function roomState(name: string, sequence: number) {
+    return [
+      'room_state',
+      [],
+      {
+        character_name: name,
+        room: { dbref: '#3', name: `${name}'s room`, thumbnail_url: null },
+        characters: [],
+        objects: [],
+        exits: [],
+        scene: null,
+        state_epoch: 'epoch-1',
+        state_sequence: sequence,
+      },
+    ];
+  }
+
+  function receive(socket: MockWebSocket, frame: unknown): void {
+    act(() => socket.dispatch('message', { data: JSON.stringify(frame) }));
+  }
+
+  /** The frames of one type this socket sent, newest last. */
+  function sentFrames(socket: MockWebSocket, type: string): unknown[] {
+    return socket.sent.map((raw) => JSON.parse(raw)).filter(([sent]) => sent === type);
+  }
+
+  function dispatched(type: string): unknown[] {
+    return mockDispatch.mock.calls
+      .map(([action]) => action as { type: string; payload: unknown })
+      .filter((action) => action.type === type)
+      .map((action) => action.payload);
+  }
+
+  async function open(): Promise<MockWebSocket> {
+    const { result } = renderHook(() => useGameSocket());
+    await act(async () => {
+      await result.current.connect(character);
+    });
+    const socket = MockWebSocket.instances[0];
+    socket.readyState = 1;
+    await act(async () => {
+      socket.dispatch('open');
+    });
+    return socket;
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+    MockWebSocket.instances = [];
+    vi.stubGlobal('WebSocket', Object.assign(MockWebSocket, { OPEN: 1 }));
+    __resetGameSocketModuleStateForTests();
+    sessionStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("asks again after the server answered with another window's character", async () => {
+    const socket = await open();
+    // The first request was lost; login put this socket on the other window's character.
+    receive(socket, roomState('First-Window', 40));
+    receive(socket, ['puppet_changed', [], { character_name: 'First-Window' }]);
+
+    act(() => vi.advanceTimersByTime(5000));
+
+    expect(sentFrames(socket, 'puppet')).toEqual([
+      ['puppet', [], { character }],
+      ['puppet', [], { character }],
+    ]);
+  });
+
+  it('keeps asking until the answer comes, then stops', async () => {
+    const socket = await open();
+    act(() => vi.advanceTimersByTime(15000));
+    expect(sentFrames(socket, 'puppet')).toHaveLength(4);
+    expect(sentFrames(socket, 'request_room_state').length).toBeGreaterThan(0);
+
+    receive(socket, roomState(character, 1));
+    receive(socket, ['puppet_changed', [], { character_name: character }]);
+    act(() => vi.advanceTimersByTime(60000));
+
+    expect(sentFrames(socket, 'puppet')).toHaveLength(4);
+  });
+
+  it("never shows another character's room in this window", async () => {
+    const socket = await open();
+    receive(socket, roomState('First-Window', 40));
+    expect(dispatched('game/setSessionRoom')).toEqual([]);
+
+    // Snapshots are numbered per character, so this one's low number is not an old one.
+    receive(socket, roomState(character, 1));
+    expect(dispatched('game/setSessionRoom')).toEqual([
+      expect.objectContaining({
+        character,
+        room: expect.objectContaining({ name: `${character}'s room` }),
+      }),
+    ]);
+  });
+
+  it('stops asking when the server refuses the character, and when the socket closes', async () => {
+    const refused = await open();
+    receive(refused, ['command_error', [], { error: 'Not one of yours.', command: 'puppet' }]);
+    act(() => vi.advanceTimersByTime(20000));
+    expect(sentFrames(refused, 'puppet')).toHaveLength(1);
+
+    __resetGameSocketModuleStateForTests();
+    MockWebSocket.instances = [];
+    const closed = await open();
+    act(() => closed.dispatch('close', { code: 1006 }));
+    act(() => vi.advanceTimersByTime(20000));
+    expect(sentFrames(closed, 'puppet')).toHaveLength(1);
+  });
+});

@@ -17,6 +17,7 @@ from rest_framework.serializers import BaseSerializer
 
 from actions.definitions.sineating import run_pose_sineating
 from actions.errors import InputRefused
+from core.message_text import as_written
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.communication import message_location
 from web.api.mixins import ActingPersonaMixin
@@ -423,7 +424,7 @@ def _record_submitted_pose(  # noqa: PLR0913
         # Tagged as the pose's echo (#4418 bug E): telnet prints it, and the web
         # client drops it because the Interaction pushed above is the render.
         # Untagged, every web viewer in the room got the pose twice.
-        message_location(caller_state, content, echo_of=InteractionMode.POSE)
+        message_location(caller_state, as_written(content), echo_of=InteractionMode.POSE)
     response_status = status.HTTP_200_OK if result.replayed else status.HTTP_201_CREATED
     interaction = result.interaction
     extra = _pose_deed_fields(

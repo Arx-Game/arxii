@@ -133,7 +133,8 @@ def _emit_guard_alert(
     # Room echo — visible to all occupants except the intruder gets a
     # different message (they know they've been spotted).
     room.msg_contents(
-        f"|y{guard_name} calls out: 'Halt! Who goes there?'|n",
+        "|y{guard} calls out: 'Halt! Who goes there?'|n",
+        mapping={"guard": guard_name},
         exclude=character,
     )
     character.msg(f"|y{guard_name} spots you and raises the alarm!|n")

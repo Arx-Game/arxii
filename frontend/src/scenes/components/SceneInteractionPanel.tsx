@@ -1,5 +1,6 @@
 import { useState, useCallback, useMemo } from 'react';
 import { useSceneInteractions } from '../hooks/useSceneInteractions';
+import { useRoomPeople } from '../hooks/useRoomPeople';
 import { useThreading } from '../hooks/useThreading';
 import { threadToComposerMode } from '../hooks/threadToComposerMode';
 import { ThreadSidebar } from './ThreadSidebar';
@@ -46,6 +47,7 @@ export function SceneInteractionPanel({
     () => visibleRolls(loadedInteractions, preferences.showOthersRolls, viewerPersonaIds),
     [loadedInteractions, preferences.showOthersRolls, viewerPersonaIds]
   );
+  const people = useRoomPeople();
   const {
     threads,
     filteredInteractions,
@@ -55,7 +57,7 @@ export function SceneInteractionPanel({
     showAll,
     getHiddenPersonaIds,
     togglePersonaHidden,
-  } = useThreading(allInteractions, roomName);
+  } = useThreading(allInteractions, roomName, { people });
   const [filterThreadKey, setFilterThreadKey] = useState<string | null>(null);
 
   // Destructured callbacks from useThreading are already stable (useCallback internally),
@@ -66,11 +68,11 @@ export function SceneInteractionPanel({
       if (onComposerModeChange) {
         const thread = threads.find((t) => t.key === key);
         if (thread) {
-          onComposerModeChange(threadToComposerMode(thread, roomName));
+          onComposerModeChange(threadToComposerMode(thread, roomName, viewerPersonaIds));
         }
       }
     },
-    [toggleThreadVisibility, threads, roomName, onComposerModeChange]
+    [toggleThreadVisibility, threads, roomName, viewerPersonaIds, onComposerModeChange]
   );
 
   const handleShowAll = useCallback(() => {

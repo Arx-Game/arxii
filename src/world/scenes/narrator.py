@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from core.message_text import as_written
 from world.scenes.models import Persona
 
 if TYPE_CHECKING:
@@ -86,5 +87,5 @@ def narrate_room_outcome(
         interaction=interaction,
     )
     _broadcast_to_location(room, payload)
-    room.msg_contents(text)
+    room.msg_contents(as_written(text))
     return interaction

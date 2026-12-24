@@ -288,7 +288,8 @@ class RevealAction(Action):
         actor_state = sdm.initialize_state_for_object(actor)
         message_location(
             actor_state,
-            f"$You() $conj(part) $pron(your) clothing, baring {label or region_label}.",
+            "$You() $conj(part) $pron(your) clothing, baring {bared}.",
+            mapping={"bared": label or region_label},
         )
         return ActionResult(success=True, message=f"You bare {shown} for all to see.")
 
@@ -313,7 +314,8 @@ class RevealAction(Action):
         actor_state = sdm.initialize_state_for_object(actor)
         message_location(
             actor_state,
-            f"$You() $conj(part) $pron(your) outer layers, revealing {piece.display_name}.",
+            "$You() $conj(part) $pron(your) outer layers, revealing {piece}.",
+            mapping={"piece": piece.display_name},
         )
         return ActionResult(
             success=True,
@@ -423,7 +425,8 @@ class CoverUpAction(Action):
         actor_state = sdm.initialize_state_for_object(actor)
         message_location(
             actor_state,
-            f"$You() $conj(close) $pron(your) outer layers over {piece.display_name}.",
+            "$You() $conj(close) $pron(your) outer layers over {piece}.",
+            mapping={"piece": piece.display_name},
         )
         return ActionResult(success=True, message=f"You cover {piece.display_name} back up.")
 

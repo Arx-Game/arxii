@@ -941,6 +941,10 @@ class Character(ObjectParent, DefaultCharacter):
         state_epoch = ROOM_STATE_EPOCH
         payload["state_epoch"] = state_epoch
         payload["state_sequence"] = state_sequence
+        # Whose room this is (#5759): login puts a new socket on the remembered character
+        # before the window's own, and the client ignores a room that is not its own's. The
+        # name is the one ``puppet_changed`` carries, and only this character's sessions read it.
+        payload["character_name"] = self.key
         if resync_request_id is not None:
             payload["resync_request_id"] = resync_request_id
         if session is not None and not _session_is_bound(self, session):
