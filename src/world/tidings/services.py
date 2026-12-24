@@ -172,7 +172,7 @@ def _menace_items(*, limit: int) -> list[PublicFeedItem]:
             headline=event.headline,
             subject=event.band.name,
             occurred_at=event.created_at,
-            category=event.stage,
+            category=event.get_stage_display(),
         )
         for event in events
     ]
@@ -187,7 +187,7 @@ def _menace_items(*, limit: int) -> list[PublicFeedItem]:
             ),
             subject=sign.domain.name,
             occurred_at=sign.created_at,
-            category="affliction_sign",
+            category=None,
         )
         for sign in signs
     )
@@ -217,7 +217,7 @@ def _band_change_items(*, limit: int) -> list[PublicFeedItem]:
                 headline=f"The standing of {row.organization.name} is repriced{band_note}",
                 subject=row.organization.name,
                 occurred_at=row.created_at,
-                category=StatureShiftCause.BAND_CHANGE,
+                category=row.get_cause_display(),
             )
         )
     return items
@@ -241,7 +241,7 @@ def _pardon_items(society_ids: set[int], *, limit: int) -> list[PublicFeedItem]:
             ),
             subject=grant.target_persona.name,
             occurred_at=grant.created_date,
-            category="pardon",
+            category=None,
         )
         for grant in grants
     ]
@@ -277,7 +277,7 @@ def _verdict_items(society_ids: set[int], *, limit: int) -> list[PublicFeedItem]
             ),
             subject=case.persona.name,
             occurred_at=case.resolved_at,
-            category="justice",
+            category=None,
         )
         for case in cases
     ]
@@ -442,7 +442,7 @@ def _stature_shift_items(organization, *, limit: int) -> list[PublicFeedItem]:
                 headline=f"{organization.name}'s standing {direction}: {row.get_cause_display()}",
                 subject=subject or organization.name,
                 occurred_at=row.created_at,
-                category=row.cause,
+                category=row.get_cause_display(),
             )
         )
     return items
@@ -512,7 +512,7 @@ def _open_crisis_items(organization, *, limit: int) -> list[PublicFeedItem]:
             ),
             subject=crisis.target_label,
             occurred_at=crisis.opened_at,
-            category=crisis.severity,
+            category=crisis.get_severity_display(),
         )
         for crisis in crises
     ]

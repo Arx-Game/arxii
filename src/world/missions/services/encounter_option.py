@@ -138,6 +138,7 @@ def _narrate_encounter_resolution(
             body=story_text,
             category=NarrativeCategory.STORY,
             ooc_note=f"Mission encounter resolved (instance #{instance.pk}).",
+            frame_tags={"missions_changed": True},
         )
     anchor_room = instance.anchor_room
     if anchor_room is not None:

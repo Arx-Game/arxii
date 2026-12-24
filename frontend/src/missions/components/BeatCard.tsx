@@ -31,7 +31,7 @@ import { CallOnFavor } from '@/worship/components/CallOnFavor';
 import type { InvocationChoice } from '@/worship/types';
 
 import { ApiValidationError, flattenErrorMessage } from '../api';
-import { useBeat, useResolveBeat } from '../queries';
+import { useBeat, useEndedMissions, useResolveBeat } from '../queries';
 import type { BeatOption, ResolvedBeat } from '../types';
 import { BeatTrack } from './BeatTrack';
 import { OptionButtonLabel } from './OptionButtonLabel';
@@ -72,7 +72,7 @@ interface BeatCardProps {
   roomKey: string;
 }
 
-function BeatResult({
+export function BeatResult({
   result,
   held,
   onContinue,
@@ -115,6 +115,7 @@ function BeatResult({
 export function BeatCard({ instanceId, roomKey }: BeatCardProps) {
   const { data: beat, isLoading } = useBeat(instanceId, roomKey);
   const resolve = useResolveBeat();
+  const { dismiss } = useEndedMissions();
   const [result, setResult] = useState<ResolvedBeat | null>(null);
   const [invocations, setInvocations] = useState<Record<string, InvocationChoice | null>>({});
   // What the step's roll is about and whether a reverie is spent on it (#5381).
@@ -125,7 +126,11 @@ export function BeatCard({ instanceId, roomKey }: BeatCardProps) {
   const held = useResultHeld();
 
   if (result) {
-    return <BeatResult result={result} held={held} onContinue={() => setResult(null)} />;
+    const onContinue = () => {
+      dismiss(instanceId);
+      setResult(null);
+    };
+    return <BeatResult result={result} held={held} onContinue={onContinue} />;
   }
 
   if (isLoading) {
