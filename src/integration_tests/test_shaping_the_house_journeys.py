@@ -1080,3 +1080,77 @@ class TheWayIntoANewHouse(JourneyCase):
         )
         self.assertEqual(exits_named(hall), ["out"])
         self.assertEqual(exits_named(self.street), ["Cottage"])
+
+    def test_she_cannot_drop_the_room_the_street_leads_to(self) -> None:
+        """Regression for #5766. Dropping a porch that staff linked to the street cut her off."""
+        hall = self.hall_of(self.house_for(self.ysmay))
+        self.ysmay.location = hall
+        self.telnet(self.ysmay, "room/dig south=Porch")
+        porch = ObjectDB.objects.get(db_key="Porch")
+        marrow = self.staff_member()
+        self.hobb.location = marrow.location
+        told = self.web(marrow, "staff_unlink_rooms", exit_id=exit_named(self.street, "Cottage").pk)
+        self.assertTrue(told.detail.success, told.detail.message)
+        self.web(
+            marrow,
+            "staff_link_rooms",
+            room_a_id=self.street.pk,
+            room_b_id=porch.pk,
+            name_ab="Porch",
+            name_ba="out",
+        )
+        self.telnet(self.ysmay, "south")
+        self.assertIn(
+            "Removing this room would cut off: Entry Hall.",
+            self.telnet(self.ysmay, "room/drop/confirm"),
+        )
+        self.assertEqual(self.ysmay.location, porch)
+
+    def test_a_caller_shown_out_stands_in_the_street(self) -> None:
+        """Regression for #5766. "north" sorts before "out", so he was shown into her kitchen."""
+        hall = self.hall_of(self.house_for(self.ysmay))
+        self.ysmay.location = hall
+        self.hobb.location = hall
+        self.telnet(self.ysmay, "room/dig north=Kitchen")
+        self.telnet(self.ysmay, "expel Hobb")
+        self.assertEqual(self.hobb.location, self.street)
+
+    def test_a_house_follows_the_streets_staff_move_and_remove(self) -> None:
+        """Regression for #5766. A house lost its way in with its street, or never got one."""
+        hall = self.hall_of(self.house_for(self.ysmay))
+        lane = self.street_in(self.ward, "Lamp Lane")
+        marrow = self.staff_member()
+        for character in (self.ysmay, self.hobb):
+            character.location = marrow.location
+        told = self.web(marrow, "staff_remove_room", room_id=self.street.pk)
+        self.assertTrue(told.detail.success, told.detail.message)
+        self.assertEqual(exits_named(lane), ["Cottage"])
+        self.assertEqual(exits_named(hall), ["out"])
+
+        # A house of a bare ward opens when a street is moved in, or an area that has one.
+        for name, moves_an_area in (("Ash Ward", False), ("Birch Ward", True)):
+            ward = AreaFactory(name=name, level=AreaLevel.WARD, origin=GridOrigin.AUTHORED)
+            self.cottage.ward_area = ward
+            self.cottage.save()
+            waiting = self.hall_of(self.house_for(self.hobb))
+            self.assertEqual(exits_named(waiting), [])
+            row = AreaFactory(name=f"{name} Row", level=AreaLevel.NEIGHBORHOOD)
+            road = self.street_in(row, f"{name} Road")
+            if moves_an_area:
+                told = self.web(marrow, "edit_area", area_id=row.pk, parent_id=ward.pk)
+            else:
+                told = self.web(marrow, "staff_move_room", room_id=road.pk, area_id=ward.pk)
+            self.assertTrue(told.detail.success, told.detail.message)
+            self.assertEqual(exits_named(waiting), ["out"], name)
+
+    def test_a_building_nobody_owns_stays_shut(self) -> None:
+        """Regression for #5766. Publishing a street opens owned houses only."""
+        area = AreaFactory(name="The Shell", level=AreaLevel.BUILDING, parent=self.ward)
+        building = BuildingFactory(area=area)
+        shell, profile = room_in_building(
+            self, "Shell Hall", area, size=RoomSizeTier.objects.get(name="Modest")
+        )
+        building.entry_room = profile
+        building.save()
+        self.web(self.staff_member(), "staff_publish_room", room_id=self.street.pk)
+        self.assertEqual(exits_named(shell), [])

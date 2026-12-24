@@ -3,9 +3,9 @@
 A building that a character is granted, builds or buys passes through ``hand_over_building``,
 so nobody owns a place they cannot build in or walk to. The deed is the ``LocationOwnership``
 of its area, beside ``Building.owner_persona``. The way in is an exit pair between a street of
-its ward and its entry room. A street is a public outdoor room that is live in the world; that is
-also where a permit may be used. A building in a ward without a street gets its way in when
-staff publish the first one, or mark a published room as outdoor (``open_waiting_ways_in``).
+its ward and its entry room. A street is a public outdoor room that is live in the world and part
+of no building. A building in a ward without one waits, and opens when staff make, move in or
+publish a street there (``open_waiting_ways_in``).
 """
 
 from __future__ import annotations
@@ -13,17 +13,19 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from django.db import transaction
-from django.db.models import Exists, OuterRef, QuerySet
+from django.db.models import Exists, OuterRef, Q, QuerySet
 
 from evennia_extensions.models import RoomProfile
 from world.areas.constants import AreaLevel, GridOrigin
 from world.areas.grid_services import create_exit_pair
 from world.areas.services import area_subtree_pks, containing_areas
 from world.buildings.models import Building
+from world.locations.models import LocationOwnership
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
+    from world.areas.models import Area
     from world.scenes.models import Persona
 
 _EXIT_TYPECLASS = "typeclasses.exits.Exit"
@@ -62,8 +64,10 @@ def open_way_in(building: Building) -> None:
     """Join ``building`` to a street of its ward, unless something already leads into it.
 
     Does nothing when the ward has no street yet. The exit takes the name of the building's
-    kind, with a number when the street already uses that name.
+    kind, with a number when the street already uses that name. The building's row is locked
+    first, so two calls at once make one way in.
     """
+    Building.objects.select_for_update(of=("self",)).filter(pk=building.pk).first()
     entry = building.entry_room
     if entry is None or ways_in(building.area_id).exists():
         return
@@ -80,13 +84,21 @@ def open_way_in(building: Building) -> None:
     )
 
 
-def open_waiting_ways_in(room_profile: RoomProfile) -> None:
-    """Open the buildings that had no street, now that ``room_profile`` may be one."""
-    around = [area.pk for area in containing_areas(room_profile.area)]
-    if not around or not _streets().filter(pk=room_profile.pk).exists():
+def open_waiting_ways_in(area: Area | None) -> None:
+    """Open the owned buildings around ``area`` that no exit leads into.
+
+    Called after staff change what streets there are: a room published, made outdoor or
+    public, moved or removed, or an area put under another. A building nobody owns stays shut.
+    """
+    around = [each.pk for each in containing_areas(area)]
+    if not around:
         return
+    owned = LocationOwnership.objects.filter(area_id=OuterRef("area_id"), ended_at__isnull=True)
     waiting = Building.objects.filter(
-        ~Exists(ways_in(OuterRef("area_id"))), area__parent_id__in=around, entry_room__isnull=False
+        Q(area__parent_id__in=around) | Q(area_id__in=around),
+        ~Exists(ways_in(OuterRef("area_id"))),
+        Exists(owned),
+        entry_room__isnull=False,
     )
     for building in waiting.select_related("area__parent", "entry_room", "kind").order_by("pk"):
         open_way_in(building)

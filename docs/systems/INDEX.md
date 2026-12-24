@@ -2302,7 +2302,7 @@ symmetric.
   — for anyone but a story-runner (GM/Staff, `is_story_runner`). `staff_publish_room`
   (kwarg `room_id`) stamps `published_at=now()`; idempotent (a re-publish just
   refreshes the stamp), no unpublish verb, no separate "done" flag. Publishing an outdoor
-  room also opens the buildings of its ward that had no street (#5766, Buildings below).
+  room also opens the owned buildings of its ward that had no street (#5766, Buildings below).
   `staff_remove_room` refuses an
   already-exported room (report-never-delete pipeline territory, not the canvas);
   `staff_unlink_rooms`'s stranding guard is the narrower "would this drop leave an
@@ -7049,8 +7049,10 @@ unified NPCServiceOffer PERMIT effect handler. Buildings spawn from completed
     published room of the ward's areas, outside any building (the ward's own rooms first,
     then the oldest). The street's exit is named after the `BuildingKind`, numbered when
     the name is taken ("House", "House 2"); the way back is "out". A ward with no street
-    leaves the house waiting: `open_waiting_ways_in(room_profile)`, called by
-    `staff_publish_room` and `staff_edit_room`, opens every waiting building of the ward
+    leaves the house waiting: `open_waiting_ways_in(area)`, called when staff publish, edit,
+    move or remove a room or put an area under another, opens every owned building around
+    `area` that no exit leads into. In a building, `expel` shows a guest through an exit
+    that leaves it before any other
   - `contribution_value_for_construction(contribution) -> int` — material/money
     value formula (materials ~110% baseline, lore-bearing materials scale by
     `lore_value`)
