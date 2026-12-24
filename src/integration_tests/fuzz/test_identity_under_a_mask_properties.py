@@ -159,6 +159,11 @@ class HowHardAFaceIsToPlace(HypothesisTestCase):
             if magical
             else gm_word_difficulty(DifficultyChoice.HARROWING, level) + AUTO_FAIL_GAP
         )
+        if not magical:
+            # Past the limit is past the hardest word, and a plain face is never past it.
+            self.assertGreater(limit, gm_word_difficulty(DifficultyChoice.HARROWING, level))
+            if face == MASK or (face[1] == ConcealmentLevel.NONE and KIT_BONUS[face[2]] == 0):
+                self.assertFalse(stranger.auto_fail)
         self.assertEqual(stranger.familiarity_ease, 0)
         self.assertGreater(friend.familiarity_ease, 0)
         self.assertGreater(admirer.familiarity_ease, 0)
@@ -166,6 +171,8 @@ class HowHardAFaceIsToPlace(HypothesisTestCase):
         for read in (stranger, friend, admirer, both):
             self.assertTrue(read.applicable)
             self.assertEqual(read.baseline, baseline)
+            # What a right guess is worth is shown, and is no part of the difficulty.
+            self.assertGreater(read.guess_ease, 0)
             eased = baseline - read.familiarity_ease
             self.assertEqual(read.difficulty, max(0, eased) if magical else eased)
             self.assertEqual(read.auto_fail, eased >= limit)

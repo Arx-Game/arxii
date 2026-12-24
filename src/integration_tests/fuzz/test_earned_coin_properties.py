@@ -276,10 +276,13 @@ class WhatAnAssetBringsIn(HypothesisTestCase):
         reached = weekly * weeks * percent // 100
         landed = max(0, reached * (100 + lever) // 100)
         assert (result.gathered, result.landed, result.graft_leak) == (weekly * weeks, landed, 0)
+        assert result.stolen == max(0, weekly * weeks - landed)
         assert result.catastrophe == (rolled < -1)
         assert pool.get() == 0
         assert _purse_of(sheet) == landed
-        written = CurrencyTransfer.objects.filter(to_purse__character_sheet=sheet)
+        written = CurrencyTransfer.objects.filter(
+            to_purse__character_sheet=sheet, reason="asset income collection"
+        )
         assert list(written.values_list("amount", flat=True)) == ([landed] if landed else [])
 
 

@@ -162,7 +162,8 @@ class AMarkingUnderHerClothes(JourneyCase):
         self.assertIn(
             "'a drowned bell' not found.", self.telnet(self.ysmay, "reveal a drowned bell")
         )
-        self.assertFalse(self.web(self.ysmay, "reveal", marking_id=theirs.pk).detail.success)
+        by_id = self.web(self.ysmay, "reveal", marking_id=theirs.pk).detail
+        self.assertEqual((by_id.success, by_id.message), (False, f"'{theirs.pk}' not found."))
         self.assertNotIn("drowned bell", strip_ansi(self.telnet(self.ysmay, "look Hobb")))
 
 

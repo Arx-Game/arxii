@@ -38,7 +38,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from django.utils import timezone
-from hypothesis import example, given, settings, strategies as st
+from hypothesis import assume, example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from evennia_extensions.factories import ObjectDBFactory
@@ -310,6 +310,7 @@ class GivingThingsUp(_AtTheShrine):
         ]
         worth = {**POINTS, "asked for": 3}
         pool = self._pool()
+        names = tuple(str(item) for item in items)
 
         with force_check_outcome(tier("Critical Failure")):
             outcome = perform_worship_rite(
@@ -320,6 +321,7 @@ class GivingThingsUp(_AtTheShrine):
             )
 
         counted = [kind for kind in kinds if worth[kind]][: min(3, WEEKLY_LIMIT - used)]
+        assert outcome.items_given == names
         assert outcome.items_ease == 3 * sum(worth[kind] for kind in counted)
         assert outcome.outcome_name == ("Failure" if "asked for" in counted else "Critical Failure")
         assert sacrifice_slots_left(self._sheet(), self._being()) == (
@@ -440,7 +442,10 @@ class WhatSheWearsAndCarries(HypothesisTestCase):
             if favored:
                 points = min(1 + CARRIED[days], piece_cap) if made else 0
                 read.append((points, *max(favored)))
-        counted = sorted((row for row in read if row[0]), reverse=True)[:3]
+        ranked = sorted((row for row in read if row[0]), reverse=True)
+        # "Highest meaning first" does not say which of two equal pieces is left out.
+        assume(len(ranked) < 4 or ranked[2][0] > ranked[3][0] or ranked[2] == ranked[3])
+        counted = ranked[:3]
         ease = min(sum(points * rate for points, rate, _ in counted), ease_cap)
         earning = sum(points * percent for points, _, percent in counted)
 
@@ -503,6 +508,8 @@ class WhatSheWearsAndCarries(HypothesisTestCase):
         ease = min(3 * relic + (9 if keepsake == "of her" else 0), ease_cap)
         worn = worn_meaning(sheet, being)
         assert (worn.ease, worn.earning_percent) == (ease, 0)
+        # A keepsake still waiting is listed; one of another being or left at home is not.
+        assert len(worn.pieces) == (relic > 0) + (keepsake in {"of her", "still waiting"})
         assert invocation_difficulty(sheet, being, level=1).points == 40 - ease
 
     @settings(max_examples=30)

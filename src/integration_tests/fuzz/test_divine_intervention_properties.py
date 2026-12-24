@@ -241,10 +241,14 @@ class CallingOnAGodInDanger(HypothesisTestCase):
             100 if miracle else 0
         )
         performed = MiraclePerformance.objects.values_list(
-            "miracle__name", "target_character", "outcome_tier__name", "trigger_event"
+            "miracle__name",
+            "target_character",
+            "outcome_tier__name",
+            "trigger_event",
+            "resonance_spent",
         )
         assert list(performed) == (
-            [(miracle, target.pk, result, "prayer_near_death")] if miracle else []
+            [(miracle, target.pk, result, "prayer_near_death", 100)] if miracle else []
         )
 
         assert (prayed.prayer.intervention_id is not None) == bool(miracle)
@@ -286,6 +290,7 @@ class CallingOnAGodInDanger(HypothesisTestCase):
         )
 
         assert prayed.dire_straits.kind == ("near_death" if health <= 20 else "")
+        assert prayed.prayer.dire_straits == prayed.dire_straits.kind  # as staff read it
         assert (prayed.intervention is not None) == (health <= 20)
 
     @settings(max_examples=20)

@@ -212,6 +212,7 @@ class WhatTheCollectorBringsHome(HypothesisTestCase):
         landed = reached - reached * graft // 100
         assert (result.gathered, result.landed) == (gathered, landed)
         assert result.graft_leak == reached - landed
+        assert result.stolen == max(0, gathered - reached)  # "some stolen en route"
         assert result.catastrophe == (percent is None)
         assert _pools(house) == [0] * len(grosses)
         assert _treasury_of(house) == landed
@@ -745,6 +746,8 @@ class TheHouseSharesWhatItCollects(HypothesisTestCase):
         held = OrgMaterialStock.objects.filter(organization=house).values_list("value", flat=True)
         assert (held.first() or 0) == (5_000 if sold else stock)
         assert _treasury_of(house) == landed - to_bank - allowance + sold
+        sales = CurrencyTransfer.objects.filter(reason="auto-sold surplus: Iron Ore")
+        assert list(sales.values_list("amount", flat=True)) == ([sold] if sold else [])
         if not percent:
             assert not CurrencyTransfer.objects.exists()
 
@@ -752,11 +755,12 @@ class TheHouseSharesWhatItCollects(HypothesisTestCase):
 class AContractIsKeptOrDefaults(HypothesisTestCase):
     @settings(max_examples=20)
     @given(
-        purse=st.integers(0, 3_000),
-        formality=st.sampled_from([NOTARIZED, HANDSHAKE]),
-        notary=st.booleans(),
+        # Mostly a deal that can be signed, by a house often short of coin afterward.
+        purse=st.sampled_from([1_000, 1_000, 1_000, 999]) | st.integers(1_000, 3_000),
+        formality=st.sampled_from([NOTARIZED, NOTARIZED, NOTARIZED, NOTARIZED, HANDSHAKE]),
+        notary=st.sampled_from([True, True, True, True, False]),
         term=st.tuples(st.integers(1, 1_500), st.booleans()),
-        income=st.lists(st.integers(0, 1_500), min_size=1, max_size=4),
+        income=st.lists(st.sampled_from([0, 0]) | st.integers(0, 1_500), min_size=1, max_size=4),
         lien=st.integers(0, 100),
     )
     @example(

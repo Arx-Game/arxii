@@ -198,6 +198,8 @@ class ClosingAPledge(_Served):
             kept = {"Success": True, "Critical Failure": False}.get(result)
         assert pledge_card(stored).state == state
         assert (stored.project.status == ProjectStatus.ACTIVE) == (state == PledgeState.OPEN)
+        if state == PledgeState.CLOSED:
+            assert stored.closing_performance == WorshipRitePerformance.objects.latest("pk")
         if kept is not None:
             assert stored.project.status == (
                 ProjectStatus.COMPLETED if kept else ProjectStatus.FAILED

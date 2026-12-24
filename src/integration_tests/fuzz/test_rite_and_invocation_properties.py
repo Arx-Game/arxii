@@ -43,7 +43,7 @@ from world.fatigue.services import get_or_create_fatigue_pool
 from world.game_clock.factories import GameClockFactory
 from world.game_clock.week_services import advance_game_week
 from world.magic.constants import GainSource
-from world.magic.models import ResonanceGrant
+from world.magic.models import CharacterResonance, ResonanceGrant
 from world.mechanics.constants import FAVOR_EARNING_CATEGORY_NAME, FAVOR_INVOCATION_CATEGORY_NAME
 from world.mechanics.factories import CharacterModifierFactory
 from world.mechanics.models import ModifierTarget
@@ -270,6 +270,10 @@ class PerformingARite(HypothesisTestCase):
         )
         assert sum(ledger.values_list("amount", flat=True)) == resonance
         assert set(ledger.values_list("source", flat=True)) <= {GainSource.WORSHIP_RITE}
+        held = CharacterResonance.objects.filter(
+            character_sheet=sheet, resonance=rite.resonance.resonance
+        )
+        assert sum(held.values_list("balance", flat=True)) == resonance
 
     @staticmethod
     def _sites_stand_at(grounds: list) -> None:

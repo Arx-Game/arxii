@@ -205,10 +205,11 @@ class MoneyIsNeverMadeOrLostOnTheWay(HypothesisTestCase):
 class WhoMaySpendTheTreasury(HypothesisTestCase):
     @settings(max_examples=40)
     @given(
-        tier=st.none() | st.integers(1, 5),
+        # Mostly a serving member who has the standing, so most draws reach the treasury.
+        tier=st.sampled_from([1, 1, 2, 3, 5, None]),
         limit=st.integers(1, 5),
-        gone=st.sampled_from([None, "left_at", "exiled_at"]),
-        held=st.integers(0, 50),
+        gone=st.sampled_from([None, None, None, None, "left_at", "exiled_at"]),
+        held=st.integers(20, 90),
         amount=st.integers(1, 60),
     )
     @example(tier=1, limit=1, gone=None, held=50, amount=50)
@@ -284,7 +285,11 @@ class ACoinInTheHand(HypothesisTestCase):
 
         instance = minted()
         assert _purse_of(sheet) == opening - cost
-        assert CurrencyInstrumentDetails.objects.get(item_instance=instance).face_value == face
+        details = CurrencyInstrumentDetails.objects.get(item_instance=instance)
+        assert details.face_value == face
+        assert details.denomination == (
+            coin if isinstance(coin, Denomination) else Denomination.LOOSE
+        )
         assert instance.holder_character_sheet == sheet
         body = instance.game_object
         assert body.location == sheet.character  # a real thing in her hands

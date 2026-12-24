@@ -132,11 +132,18 @@ class TendingAHolyPlace(JourneyCase):
             holder_persona=self.hobb.sheet_data.primary_persona,
         )
 
-        self._told(self.hobb, "temple_dedicate", "The Tide")
-
+        self.assertEqual(
+            self._told(self.hobb, "temple_dedicate", "The Tide"),
+            f"You dedicate {Building.objects.get(pk=self.building_pk).area.name} as a temple of "
+            "The Tide.",
+        )
         self.assertEqual(temple_over(self._nave()).being.name, "The Tide")
 
     def test_a_yard_outside_any_building_is_no_temple(self) -> None:
+        building = Building.objects.get(pk=self.building_pk)
+        building.owner_persona = self.ysmay.sheet_data.primary_persona
+        building.save(update_fields=["owner_persona"])
+        self._told(self.ysmay, "temple_dedicate", "The Shepherd")
         yard = self.make_room("The Yard")
         RoomProfileFactory(objectdb=yard, area=AreaFactory(level=AreaLevel.NEIGHBORHOOD))
         self.ysmay.location = yard
@@ -145,7 +152,9 @@ class TendingAHolyPlace(JourneyCase):
             self._told(self.ysmay, "temple_dedicate", "The Tide"),
             "This room is not inside a building.",
         )
-        self.assertFalse(TempleDedication.objects.exists())
+        # Nor does the dedication next door reach it.
+        self.assertIsNone(temple_over(RoomProfile.objects.get(pk=yard.pk)))
+        self.assertEqual(TempleDedication.objects.count(), 1)
 
 
 class PerformingARiteInAScene(JourneyCase):

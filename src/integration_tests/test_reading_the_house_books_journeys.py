@@ -28,6 +28,7 @@ from world.currency.models import OrgIncomeStream, OrgObligation
 from world.currency.services import extend_loan, record_contribution, run_weekly_economy
 from world.items.constants import BULK_YIELD_PER_QUALITY, MaterialSourceKind
 from world.items.factories import MaterialCategoryFactory
+from world.items.gems.buckets import material_value
 from world.items.materials_models import StreamMaterialPool
 from world.items.models import ItemInstance
 from world.npc_services.constants import OfferKind
@@ -95,6 +96,7 @@ class AWeekOnTheHousesBooks(JourneyCase):
         books = self.books(self.ysmay)
         self.assertEqual(books["balance"], 100_000)  # the loan; no income lands by itself
         self.assertEqual(books["uncollected_total"], 875)
+        self.assertEqual(books["graft_pct"], 10)
         [taxes] = books["income_streams"]
         self.assertEqual((taxes["name"], taxes["uncollected_pool"]), ("Land taxes", 875))
         [debt] = books["debts"]
@@ -115,6 +117,7 @@ class AWeekOnTheHousesBooks(JourneyCase):
         )
         self.assertEqual(purse.json()["balance"], 337)
 
+        # No command or endpoint pays into a house treasury yet, so the coin is given directly.
         record_contribution(
             persona=self.ysmay.sheet_data.primary_persona,
             organization=self.house,
@@ -167,6 +170,12 @@ class AWeekOnTheHousesBooks(JourneyCase):
         [pool] = StreamMaterialPool.objects.all()
         self.assertEqual((pool.income_stream, pool.material_category), (mine.income_stream, iron))
         self.assertEqual(pool.uncollected_value, 2 * 3 * BULK_YIELD_PER_QUALITY)
+
+        self.telnet(self.ysmay, "hire Old Marta")
+        with force_check_outcome(CheckOutcomeFactory(name="A clean run", success_level=1)):
+            told = self.telnet(self.ysmay, f"hire offer {self.rounds.pk}")
+        self.assertIn("raw materials were shared out to 1 members.", told)
+        self.assertGreater(material_value(self.ysmay.sheet_data, iron), 0)
 
 
 class CoinInAChest(JourneyCase):
