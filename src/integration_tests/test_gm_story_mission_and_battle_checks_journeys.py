@@ -300,8 +300,7 @@ class ABattlesScene(_Hall):
         opened = intimidate(ysmay)
         self.assertEqual(opened.status_code, 201, opened.content)
 
-        battle.scene.is_active = False
-        battle.scene.save()
+        battle.scene.finish_scene()
         late = pose(ysmay)
         self.assertEqual(late.status_code, 400, late.content)
         self.assertIn("That scene has ended.", late.content.decode())
