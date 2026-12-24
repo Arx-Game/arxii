@@ -701,7 +701,10 @@ class ACharacterStaffAreReading(CreationAnswersCase):
         draft = self._new_draft()
         application = self._submit(draft)
         cards = f"/api/distinctions/drafts/{draft.pk}/distinctions/"
-        for step in ("submitted", "in_review"):
+        for step, words in (
+            ("submitted", "Un-submit it on the Review page to edit it."),
+            ("in_review", "you can't change it until they answer."),
+        ):
             if step == "in_review":
                 self._claim_for_review(application)
             self.assertEqual(DraftApplication.objects.get(pk=application).status, step)
@@ -727,6 +730,7 @@ class ACharacterStaffAreReading(CreationAnswersCase):
                 with self.subTest(step=step, url=url, body=body):
                     refused = getattr(self.wren, method)(url, body, format="json")
                     self.assertEqual(refused.status_code, 403, refused.content)
+                    self.assertIn(words, refused.json()["detail"])
             self.assertEqual(CharacterDraft.objects.filter(pk=draft.pk).values().get(), before)
 
     @tag("regression")
@@ -735,8 +739,11 @@ class ACharacterStaffAreReading(CreationAnswersCase):
         draft = self._new_draft()
         application = self._submit(draft)
         draft = CharacterDraft.objects.get(pk=draft.pk)
-        # Held from before the fix; the player's own page would drop it.
+        # An old family pick, and a color the species does not offer. The player's own save
+        # drops both.
         draft.draft_data["family_facet_picks"] = {"1": [1]}
+        color = FormTraitOptionFactory(trait__name="fit_hair_color")
+        draft.draft_data["form_traits"] = {color.trait.name: color.pk}
         draft.save()
         held = dict(draft.draft_data)
         body = self._patch(draft, {"current_stage": int(Stage.LINEAGE)})
@@ -748,6 +755,7 @@ class ACharacterStaffAreReading(CreationAnswersCase):
         body = self._patch(draft, {"draft_data": {"first_name": "Wrena"}})
         self.assertEqual(body["draft_data"]["first_name"], "Wrena")
         self.assertNotIn("family_facet_picks", body["draft_data"])
+        self.assertEqual(body["draft_data"]["form_traits"], {})
         again = self.wren.post(f"{self._url(draft)}resubmit/", {}, format="json")
         self.assertEqual(again.status_code, 200, again.content)
         self.assertEqual(DraftApplication.objects.get(pk=application).status, "submitted")
