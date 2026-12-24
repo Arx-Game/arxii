@@ -14,6 +14,7 @@ from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import SharedMemoryModel
 
 from core.identity_map import CacheGuard
+from core.table_cache import forget_all_table_reads
 from evennia_extensions.mixins import clear_django_cached_properties
 from world.character_sheets.models import CharacterSheet
 from world.combat.models import (
@@ -26,8 +27,22 @@ from world.combat.models import (
     RoundChallengeDeclaration,
     SustainedAction,
 )
+from world.mechanics.meters.runtime import forget_meters
 
 _OWNERS = (CombatEncounter, CombatParticipant, CombatOpponent, CharacterSheet, ObjectDB)
+
+
+@cache
+def _our_models() -> tuple[type[SharedMemoryModel], ...]:
+    """Every identity-mapped model of this app, and the game objects."""
+    return (
+        ObjectDB,
+        *(
+            model
+            for model in apps.get_app_config("arxii").get_models()
+            if issubclass(model, SharedMemoryModel) and not model._meta.proxy  # noqa: SLF001
+        ),
+    )
 
 
 @cache
@@ -35,9 +50,7 @@ def _models_of_a_fight() -> dict[type[SharedMemoryModel], list[tuple[str, type]]
     """Each model with a key to a fight, its fighters, their sheets or their objects, and
     those keys: a fighter's anima, vitals, fatigue, conditions, engagement, declarations, ..."""
     found = {}
-    for model in apps.get_models():
-        if model._meta.proxy or not issubclass(model, SharedMemoryModel):  # noqa: SLF001
-            continue
+    for model in _our_models():
         keys = [
             (field.attname, field.related_model)
             for field in model._meta.concrete_fields  # noqa: SLF001
@@ -80,15 +93,17 @@ class FightInMemory:
             ),
         ]
         self._guard.keep(*self._rows, *self._bodies)
-        self._guard.watch_created(*_models_of_a_fight())
+        self._guard.watch_created(*_our_models())
 
     def put_back(self) -> None:
         """Call this after the rollback. A row the try created or read is evicted, and what the
         kept rows had worked out from others is worked out again."""
         self._guard.restore()
+        forget_all_table_reads()
         for row in self._rows:
             clear_django_cached_properties(row)
             row.__dict__.pop("_prefetched_objects_cache", None)
+            forget_meters(row)
         for body in self._bodies:
             triggers = body.__dict__.get("trigger_handler")
             clear_django_cached_properties(body)
