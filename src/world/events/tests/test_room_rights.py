@@ -206,3 +206,31 @@ class EventRoomRightsTests(APITestCase):
         self.assert_created(self.create(room))
         response = self.start(self.scheduled_event(gm_sheet, room))
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+
+    @tag("regression")
+    def test_a_host_starts_a_session_in_the_room_of_the_gm_who_scheduled_it(self) -> None:
+        """Regression for #5034. Only staff could start it: the host has no right to the GM's
+        room, and the GM is not the host."""
+        gm = GMProfileFactory()
+        self.played_sheet(gm.account)
+        area = StoryAreaFactory(gm=gm)
+        room = RoomProfileFactory(is_public=False, area=area.area)
+        session = SessionRequestFactory()
+        session.episode.chapter.story.owners.add(gm.account)
+        self.client.force_authenticate(user=gm.account)
+        self.assert_created(self.schedule_session(session, self.sheet, room, days=2))
+        session.refresh_from_db()
+
+        self.client.force_authenticate(user=self.account)
+        scheduled = self.client.post(f"/api/events/{session.event_id}/schedule/")
+        self.assertEqual(scheduled.status_code, status.HTTP_200_OK, scheduled.data)
+        # The GM's right is asked for when the event starts, as a host's is.
+        other = GMProfileFactory()
+        area.gm = other
+        area.save()
+        refused = self.start(session.event)
+        self.assertEqual(refused.status_code, status.HTTP_400_BAD_REQUEST, refused.data)
+        area.gm = gm
+        area.save()
+        started = self.start(session.event)
+        self.assertEqual(started.status_code, status.HTTP_200_OK, started.data)

@@ -198,16 +198,36 @@ def _revert_room_overlay(event: Event) -> None:
         display_data.save(update_fields=["temporary_description", "updated_date"])
 
 
+def _session_gm_may_hold_it(event: Event) -> bool:
+    """Whether a GM of the story this event is a session of has a right to its room (#5034).
+
+    The GM schedules the session in a room of theirs, and the host may be somebody else's
+    character, who has none. The GM's right is asked for now, because it can end too.
+    """
+    from world.stories.constants import SessionRequestStatus  # noqa: PLC0415
+
+    sessions = event.session_requests.filter(status=SessionRequestStatus.SCHEDULED)
+    return any(
+        may_hold_event_in(event.location, None, account=gm)
+        for session in sessions.select_related("episode__chapter__story")
+        for gm in session.story.owners.all()
+    )
+
+
 def _check_room_is_open_to(event: Event, account: "AccountDB | None") -> None:
     """Refuse a start in a room the host has no right to, or over the people in a scene there.
 
     The host's right is asked for again here because it can end after the event is made. A
+    session of a story also runs in a room that is its GM's. A
     running scene is never replaced in a room that is not publicly listed, nor is a scene
     that is not public anywhere: what the people in it say would land in the event's scene.
     """
     host = event.hosts.filter(is_primary=True).select_related("persona").first()
     persona = host.persona if host is not None else None
-    if not may_hold_event_in(event.location, persona, account=account):
+    if not (
+        may_hold_event_in(event.location, persona, account=account)
+        or _session_gm_may_hold_it(event)
+    ):
         raise EventError(EventError.ROOM_NOT_YOURS)
     room = event.location.objectdb
     running = Scene.objects.active_for_room(room)
