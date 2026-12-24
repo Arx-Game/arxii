@@ -27,7 +27,6 @@ from django.utils import timezone
 from evennia.utils.idmapper.models import flush_cache
 from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
-import pytest
 
 from evennia_extensions.factories import AccountFactory, CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
@@ -328,12 +327,12 @@ class SettingACharacterAside(HypothesisTestCase):
     @example(minutes=366 * 24 * 60)
     def test_a_hiatus_ends_in_the_future_and_within_a_year(self, minutes: int) -> None:
         sheet, _entry, _tenure = held_character()
-        with pytest.raises(HiatusError):
+        with self.assertRaises(HiatusError):
             end_hiatus(sheet)
         end = timezone.now() + timedelta(minutes=minutes)
 
         if not 0 < minutes <= 365 * 24 * 60:
-            with pytest.raises(HiatusError):
+            with self.assertRaises(HiatusError):
                 declare_hiatus(sheet, end)
             sheet.refresh_from_db()
             assert sheet.activity_state == ActivityState.ACTIVE
@@ -380,7 +379,7 @@ class SettingACharacterAside(HypothesisTestCase):
             LifecycleState.ALIVE,
         )
         if not may_freeze:
-            with pytest.raises(FreezeError):
+            with self.assertRaises(FreezeError):
                 freeze_character(sheet)
             sheet.refresh_from_db()
             assert sheet.activity_state == state
@@ -391,7 +390,7 @@ class SettingACharacterAside(HypothesisTestCase):
         assert sheet.activity_state == ActivityState.FROZEN
         thaws = sheet.activity_state_until - timedelta(days=30)
         assert before <= thaws <= timezone.now()
-        with pytest.raises(FreezeError):
+        with self.assertRaises(FreezeError):
             unfreeze_character(sheet)
         sheet.activity_state_until = timezone.now() - timedelta(seconds=1)
         sheet.save(update_fields=["activity_state_until"])
@@ -407,7 +406,7 @@ class SettingACharacterAside(HypothesisTestCase):
         sheet, _entry, _tenure = held_character()
 
         if state not in LifecycleState.values:
-            with pytest.raises(LifecycleStateError):
+            with self.assertRaises(LifecycleStateError):
                 set_lifecycle_state(sheet, state)
             sheet.refresh_from_db()
             assert sheet.lifecycle_state == LifecycleState.ALIVE

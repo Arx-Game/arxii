@@ -19,7 +19,6 @@ from evennia.accounts.models import AccountDB
 from evennia.utils.idmapper.models import flush_cache
 from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
-import pytest
 
 from evennia_extensions.models import PlayerData
 from world.character_creation.factories import CharacterDraftFactory
@@ -192,7 +191,7 @@ class TheSlotLedger(HypothesisTestCase):
         if refusal is None:
             assert_slot_available(account, wants_activity_requirement=wants_activity)
             return
-        with pytest.raises(SlotsFullError) as caught:
+        with self.assertRaises(SlotsFullError) as caught:
             assert_slot_available(account, wants_activity_requirement=wants_activity)
-        assert caught.value.code == refusal
-        check_the_refusal_helps(caught.value, expected)
+        assert caught.exception.code == refusal
+        check_the_refusal_helps(caught.exception, expected)
