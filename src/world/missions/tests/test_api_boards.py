@@ -8,8 +8,10 @@ from __future__ import annotations
 
 from unittest import mock
 
-from django.test import TestCase
+from django.test import TestCase, tag
+from django.utils import timezone
 from rest_framework import status
+from rest_framework.response import Response
 from rest_framework.test import APIClient
 
 from evennia_extensions.factories import (
@@ -24,6 +26,7 @@ from world.missions.factories import (
     MissionNodeFactory,
     MissionTemplateFactory,
 )
+from world.missions.models import MissionGiverCooldown, MissionInstance
 
 
 def _template_with_entry(name: str) -> object:
@@ -84,6 +87,38 @@ class BoardTakeAPITests(_BoardAPIMixin):
         )
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
         self.assertEqual(resp.json()["template_id"], self.template_open.pk)
+
+    def take(self, template) -> Response:
+        return self.client.post(
+            f"/api/missions/boards/{self.board_obj.pk}/take/",
+            {"template_id": template.pk},
+            format="json",
+        )
+
+    @tag("regression")
+    def test_a_board_in_another_room_gives_nothing(self) -> None:
+        """Regression for #5034. Telnet reads the board in the room; the web took any board."""
+        square = ObjectDBFactory(db_typeclass_path="typeclasses.rooms.Room")
+        self.board_obj.location = square
+        giver = MissionGiverFactory(giver_kind=GiverKind.BOARD, target=self.board_obj)
+        giver.templates.add(self.template_open)
+        self.assertEqual(self.take(self.template_open).status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(MissionInstance.objects.exists())
+        self.character.location = square
+        self.assertEqual(self.take(self.template_open).status_code, status.HTTP_201_CREATED)
+
+    @tag("regression")
+    def test_a_board_on_cooldown_gives_nothing(self) -> None:
+        """Regression for #5034. The wait was written down and never read."""
+        giver = MissionGiverFactory(giver_kind=GiverKind.BOARD, target=self.board_obj)
+        giver.templates.add(self.template_open)
+        self.assertEqual(self.take(self.template_open).status_code, status.HTTP_201_CREATED)
+        self.assertEqual(self.take(self.template_open).status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(MissionInstance.objects.count(), 1)
+        wait = MissionGiverCooldown.objects.get(giver=giver)
+        wait.available_at = timezone.now()
+        wait.save()
+        self.assertEqual(self.take(self.template_open).status_code, status.HTTP_201_CREATED)
 
     def test_take_rejected_ineligible(self) -> None:
         restricted = _template_with_entry("board-api-restricted")

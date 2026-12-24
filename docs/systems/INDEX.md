@@ -6611,7 +6611,8 @@ state is node position + snapshots + already-applied consequences, never a scrat
   still records as `outcome_tier`),
   `services/encounter_option.py` (`start_encounter_for_option`, `complete_encounter_for_option`,
   #3565), `services/play.py` (journal/beat presentation + `abandon_mission`), `services/report.py`
-  (after-action payout + `ReportStyle`), `services/boards.py` (Notice Board preview-then-take),
+  (after-action payout + `ReportStyle`), `services/boards.py` (Notice Board preview-then-take; a take needs
+  the board in the character's room and no running `MissionGiverCooldown`, #5034),
   `services/opportunities.py` (here/nearby/your-orgs discovery), `services/multiplayer.py`
   (GROUP_VOTE/JOINT group beats), `services/rewards.py` (deed reward routing).
 - **Court situational-perk scoping (#2536 slice 3, ADR-0153):** all six mission `perform_check`

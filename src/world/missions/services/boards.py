@@ -96,10 +96,12 @@ class BoardTakeError(Exception):
     _MSG_UNAVAILABLE = "That board is not available."
     _MSG_NOT_ON_BOARD = "That posting is not on this board."
     _MSG_INELIGIBLE = "You are not eligible for that posting."
+    _MSG_COOLDOWN = "You took a posting from this board recently. Come back later."
 
     UNAVAILABLE: str = _MSG_UNAVAILABLE
     NOT_ON_BOARD: str = _MSG_NOT_ON_BOARD
     INELIGIBLE: str = _MSG_INELIGIBLE
+    COOLDOWN: str = _MSG_COOLDOWN
 
     def __init__(self, user_message: str) -> None:
         self.user_message = user_message
@@ -117,9 +119,11 @@ def take_from_board(giver: MissionGiver, character: ObjectDB, template_id: int) 
     The preview list from :func:`postings_for_giver` is stale the instant
     it's rendered (cooldowns, level changes, …). This function re-checks:
 
-    1. The giver is active and kind BOARD.
-    2. The template is in the giver's pool (not a random pk) and active.
-    3. ``template_visible_to`` still passes for this character.
+    1. The giver is active and kind BOARD, and in the room the character is in.
+    2. The character is not still waiting out this board's ``MissionGiverCooldown``,
+       as trigger dispatch checks (#5034).
+    3. The template is in the giver's pool (not a random pk) and active.
+    4. ``template_visible_to`` still passes for this character.
 
     On success, grants via ``staff_assign_mission`` (the same primitive
     trigger dispatch uses) and writes a ``MissionGiverCooldown``.
@@ -133,8 +137,8 @@ def take_from_board(giver: MissionGiver, character: ObjectDB, template_id: int) 
         The started ``MissionInstance``.
 
     Raises:
-        BoardTakeError: Template not on this board, not eligible, giver
-            inactive, or not a BOARD-kind giver.
+        BoardTakeError: Template not on this board, not eligible, board on
+            cooldown or in another room, giver inactive, or not a BOARD-kind giver.
     """
     from world.missions.constants import GiverKind  # noqa: PLC0415
     from world.missions.models import MissionGiverCooldown  # noqa: PLC0415
@@ -142,6 +146,12 @@ def take_from_board(giver: MissionGiver, character: ObjectDB, template_id: int) 
 
     if not giver.is_active or giver.giver_kind != GiverKind.BOARD:
         raise BoardTakeError(BoardTakeError.UNAVAILABLE)
+    if giver.target is None or giver.target.db_location_id != character.db_location_id:
+        raise BoardTakeError(BoardTakeError.UNAVAILABLE)
+    if MissionGiverCooldown.objects.filter(
+        giver=giver, character_id=character.pk, available_at__gt=timezone.now()
+    ).exists():
+        raise BoardTakeError(BoardTakeError.COOLDOWN)
     template = giver.templates.filter(
         pk=template_id, is_active=True, story_scenario__isnull=True
     ).first()
