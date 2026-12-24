@@ -24,6 +24,13 @@ from evennia.utils.ansi import strip_ansi
 from integration_tests.harness import JourneyCase
 from world.areas.positioning.factories import PositionFactory
 from world.areas.positioning.models import ObjectPosition
+from world.battles.factories import (
+    BattleFactory,
+    BattleParticipantFactory,
+    BattlePlaceFactory,
+    BattleSideFactory,
+)
+from world.checks.test_helpers import force_every_check_outcome
 from world.combat.constants import (
     EncounterOutcome,
     OpponentTier,
@@ -37,14 +44,27 @@ from world.combat.factories import (
     CombatOpponentFactory,
     CombatParticipantFactory,
     EscalationCurveFactory,
+    ThreatPoolEntryFactory,
     ThreatPoolFactory,
     seed_scaling_defaults,
 )
-from world.combat.models import CombatEncounter, CombatOpponent, DuelChallenge
+from world.combat.models import (
+    CombatEncounter,
+    CombatOpponent,
+    DuelChallenge,
+)
+from world.combat.services import resolve_round
+from world.combat.test_helpers import seed_damage_levels
+from world.covenants.constants import CovenantType
+from world.covenants.factories import CovenantFactory, CovenantRankFactory, CovenantRoleFactory
+from world.covenants.models import CharacterCovenantRole
+from world.covenants.services import set_engaged_membership
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory, seed_default_gm_level_caps
 from world.scenes.constants import RoundStatus
 from world.scenes.factories import PersonaFactory, SceneFactory, SceneParticipationFactory
+from world.traits.factories import CheckSystemSetupFactory
+from world.traits.services import ensure_canonical_check_outcome
 from world.vitals.models import CharacterVitals
 
 
@@ -283,3 +303,73 @@ class CreatingAnEncounter(_TheHall):
 
         self.assertTrue(told)
         self.assertFalse(CombatEncounter.objects.filter(room=self.hall).exists())
+
+
+class AChampionChallengesAnEnemy(_TheHall):
+    """Kit is the Champion of the side that holds the Ford, a front of the Hall's battle."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        covenant = CovenantFactory(covenant_type=CovenantType.BATTLE)
+        battle = BattleFactory(scene=self.scene)
+        self.ford = BattlePlaceFactory(battle=battle, name="The Ford")
+        BattleParticipantFactory(
+            battle=battle,
+            side=BattleSideFactory(battle=battle, covenant=covenant),
+            character_sheet=self.kit.sheet_data,
+            place=self.ford,
+        )
+        membership = CharacterCovenantRole.objects.create(
+            character_sheet=self.kit.sheet_data,
+            covenant_role=CovenantRoleFactory(
+                covenant_type=CovenantType.BATTLE, is_champion_role=True
+            ),
+            covenant=covenant,
+            rank=CovenantRankFactory(covenant=covenant),
+            engaged=False,
+        )
+        set_engaged_membership(membership=membership)
+        CheckSystemSetupFactory.create()
+        seed_damage_levels()
+        CharacterVitals.objects.create(
+            character_sheet=self.kit.sheet_data,
+            health=5000,
+            max_health=5000,
+            base_max_health=5000,
+        )
+        self.pool.name = "toll men"
+        self.pool.save()
+        ThreatPoolEntryFactory(pool=self.pool, name="Swing")
+
+    @tag("regression")
+    def test_an_enemy_with_no_attacks_cannot_be_challenged(self) -> None:
+        """Regression for #5729. Telnet could name no threat pool and the web need not, and
+        such an enemy never struck. The refusal names the pools there are."""
+        typed = self.telnet(self.kit, "battle duel The Ford vs Warlord")
+        sent = self.web(
+            self.kit, "challenge_champion_duel", battle_place_id=self.ford.pk, boss="Warlord"
+        )
+
+        line = "Name what the enemy fights with. Threat pools: toll men."
+        self.assertIn(line, typed)
+        self.assertEqual((sent.detail.success, sent.detail.message), (False, line))
+        self.assertFalse(CombatEncounter.objects.exists())
+
+    @tag("regression")
+    def test_the_line_names_the_pool_and_the_enemy_strikes(self) -> None:
+        """Regression for #5729."""
+        self.assertIn(
+            "'wolves' not found.",
+            self.telnet(self.kit, "battle duel The Ford vs Warlord pool=wolves"),
+        )
+
+        told = self.telnet(self.kit, "battle duel The Ford vs Warlord pool=toll men")
+
+        self.assertIn("You challenge the boss of The Ford to single combat!", told)
+        enemy = CombatOpponent.objects.get(name="Warlord")
+        self.assertEqual(enemy.threat_pool, self.pool)
+        with force_every_check_outcome(ensure_canonical_check_outcome("Failure")):
+            resolve_round(enemy.encounter)
+        self.assertLess(
+            CharacterVitals.objects.get(character_sheet=self.kit.sheet_data).health, 5000
+        )

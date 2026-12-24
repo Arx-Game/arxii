@@ -9,6 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from evennia.utils.utils import iter_to_str
+
 from actions.base import Action
 from actions.definitions import battle_shapes
 from actions.definitions.battle_shapes import BattleAimShape, staging_battle
@@ -348,8 +350,9 @@ class ChallengeChampionDuelAction(Action):
     the game's own (``open_champion_duel``, #5729).
     """
 
-    # Typed, ``duel <front> vs <boss name>``; the web sends the same ``boss`` and may add a
-    # ``threat_pool_id``, which the body reads.
+    # Typed, ``duel <front> vs <boss name> pool=<threat pool>``; the web sends the same ``boss``
+    # and the pool's id. A boss with no pool has no attack, so the body refuses that and names
+    # the pools, which a typed line cannot see otherwise.
     inputs: ClassVar[dict[str, InputKind]] = {
         "place": Record(
             battle_shapes.my_front(),
@@ -357,6 +360,12 @@ class ChallengeChampionDuelAction(Action):
             wire=IdUnder("battle_place_id"),
         ),
         "boss": Text(optional=True),
+        "pool": Record(
+            battle_shapes.threat_pool(),
+            optional=True,
+            kwarg_for_web="threat_pool_id",
+            wire=IdUnder("threat_pool_id"),
+        ),
     }
 
     key: str = "challenge_champion_duel"
@@ -401,13 +410,15 @@ class ChallengeChampionDuelAction(Action):
         boss = str(kwargs.get("boss") or "").strip()
         if not boss:
             return ActionResult(success=False, message="Name the enemy to challenge.")
-        threat_pool = None
-        threat_pool_id = kwargs.get("threat_pool_id")
-        if threat_pool_id is not None:
-            try:
-                threat_pool = ThreatPool.objects.get(pk=threat_pool_id)
-            except (ThreatPool.DoesNotExist, TypeError, ValueError):
-                return ActionResult(success=False, message="No such threat pool.")
+        threat_pool = ThreatPool.objects.filter(pk=kwargs.get("threat_pool_id")).first()
+        if threat_pool is None:
+            pools = iter_to_str(
+                ThreatPool.objects.order_by("name").values_list("name", flat=True), endsep=", and"
+            )
+            return ActionResult(
+                success=False,
+                message=f"Name what the enemy fights with. Threat pools: {pools or 'none'}.",
+            )
 
         try:
             enc = open_champion_duel(

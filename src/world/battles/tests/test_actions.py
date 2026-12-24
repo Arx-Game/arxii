@@ -695,7 +695,10 @@ class ChallengeChampionDuelActionTests(BattleActionTestBase):
         OpponentTierTemplate.objects.filter(tier=OpponentTier.BOSS).delete()
 
         result = ChallengeChampionDuelAction().run(
-            self.player_char, battle_place_id=self.place.pk, boss="Warlord's Champion"
+            self.player_char,
+            battle_place_id=self.place.pk,
+            boss="Warlord's Champion",
+            threat_pool_id=self.threat_pool.pk,
         )
 
         self.assertFalse(result.success)

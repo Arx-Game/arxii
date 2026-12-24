@@ -1172,7 +1172,7 @@ def open_champion_duel(
     battle_place: BattlePlace,
     challenger_participant: BattleParticipant,
     opponent_name: str,
-    threat_pool: ThreatPool | None = None,
+    threat_pool: ThreatPool,
     tier: str = OpponentTier.BOSS,
 ) -> CombatEncounter:
     """Bind *battle_place* to a new lethal PC-vs-boss duel (#1710).
@@ -1190,7 +1190,7 @@ def open_champion_duel(
             side's covenant.
         opponent_name: The enemy's name. Its health and other numbers are never the
             caller's: ``add_opponent`` computes them (``compute_opponent_stat_block``, #5729).
-        threat_pool: What the enemy does each round.
+        threat_pool: What the enemy does each round. Without one it would never strike.
         tier: Opponent tier; forwarded to ``create_lethal_duel`` (defaults to
             BOSS — a Champion duel is definitionally against a significant
             enemy, not a mook).

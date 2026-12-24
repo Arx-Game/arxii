@@ -194,7 +194,7 @@ describe('PlaceDetailPanel — ChampionDuelSection (#3389 Phase 3)', () => {
     });
   });
 
-  it('sends threat_pool_id: null when no threat pool is picked', async () => {
+  it('has no empty choice and sends the pool it shows (#5729)', async () => {
     const mockMutateAsync = vi.fn(() => Promise.resolve());
     vi.mocked(useDispatchPlayerAction).mockReturnValue({
       mutateAsync: mockMutateAsync,
@@ -214,6 +214,7 @@ describe('PlaceDetailPanel — ChampionDuelSection (#3389 Phase 3)', () => {
       { wrapper: createWrapper() }
     );
 
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).not.toContain('No threat pool');
     await user.type(screen.getByTestId('champion-duel-name'), 'Boss');
     await user.click(screen.getByTestId('champion-duel-submit'));
 
@@ -222,7 +223,7 @@ describe('PlaceDetailPanel — ChampionDuelSection (#3389 Phase 3)', () => {
       kwargs: {
         battle_place_id: 900,
         boss: 'Boss',
-        threat_pool_id: null,
+        threat_pool_id: 900,
       },
     });
   });

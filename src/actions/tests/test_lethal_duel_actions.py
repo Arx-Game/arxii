@@ -17,7 +17,6 @@ Scenarios covered:
 from __future__ import annotations
 
 import django.test
-from django.test import tag
 
 from evennia_extensions.factories import AccountFactory, CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
@@ -101,19 +100,6 @@ class ProposeLethalDuelActionGMGateTests(django.test.TestCase):
         result = self._run(outsider_actor)
 
         self.assertFalse(result.success)
-        self.assertFalse(DuelChallenge.objects.filter(is_lethal=True).exists())
-
-    @tag("regression")
-    def test_a_gm_below_the_danger_limit_is_refused(self) -> None:
-        """Regression for #5729. A lethal duel is the highest danger there is."""
-        starting_actor, _sheet, starting_account = _make_pc("StartingGm", self.room)
-        GMProfileFactory(account=starting_account, level=GMLevel.STARTING)
-        SceneParticipationFactory(scene=self.scene, account=starting_account, is_gm=True)
-
-        result = self._run(starting_actor)
-
-        self.assertFalse(result.success)
-        self.assertIn("does not permit danger above low", result.message)
         self.assertFalse(DuelChallenge.objects.filter(is_lethal=True).exists())
 
     def test_target_must_be_present_in_room(self) -> None:

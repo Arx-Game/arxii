@@ -91,7 +91,7 @@ test('the champion duel form sends the front, the enemy and the threat pool', as
   await expect(form).toBeVisible();
   await form.screenshot({ path: testInfo.outputPath('1-form-empty.png') });
   await page.getByLabel('Boss name').fill(BOSS);
-  await page.getByLabel('Threat pool (optional)').selectOption({ label: POOL.name });
+  await page.getByLabel('Threat pool').selectOption({ label: POOL.name });
   await form.screenshot({ path: testInfo.outputPath('2-form-filled.png') });
   await page.screenshot({ path: testInfo.outputPath('3-battle-map-page.png') });
   console.log(`FORM HTML ${await form.evaluate((el) => el.outerHTML)}`);
