@@ -10370,7 +10370,9 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   - `maybe_resolve_on_ready(encounter)` (#2120, #5753) — on PaceMode.READY, resolves the round
     once every fighter who can act is ready or busy with a longer technique. It locks the
     encounter, so two fighters ready together resolve one round. `dispatch_player_action` asks
-    after every action a fighter takes; no action asks on its own.
+    after every action a fighter takes; no action asks on its own. A round that fails leaves
+    nothing in memory or in the feed, and is tried again only when a declaration changes.
+  - `duel_is_closed_to(encounter, sheet)` (#5753) — a duel with both its fighters takes nobody else.
   - `fight_goes_on_by_itself(encounter)` (#5753) — the one rule for who opens the rounds: a duel
     between two players and any fight in a scene with no GM open their own, on Ready pace. The
     GM opens the rounds of every other fight. See "How a fight goes from round to round" in

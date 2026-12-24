@@ -936,6 +936,7 @@ def _seed_rampage_encounter(
 ) -> None:
     """Open (or feed) the encounter; seeding failures emit rather than raise."""
     from world.combat.cast_seed import seed_or_feed_encounter_from_cast  # noqa: PLC0415
+    from world.magic.exceptions import DuelTakesNobodyElse  # noqa: PLC0415
 
     try:
         seed_or_feed_encounter_from_cast(
@@ -945,7 +946,7 @@ def _seed_rampage_encounter(
             scene=scene,
             room=room,
         )
-    except ValueError as exc:
+    except (ValueError, DuelTakesNobodyElse) as exc:
         logger.info("Berserk rampage could not seed encounter: %s", exc)
         room.msg_contents(RAMPAGE_EMIT.format(name=display_name_of(sheet.character)))
 

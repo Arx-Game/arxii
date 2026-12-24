@@ -3113,7 +3113,7 @@
 - `apply_rampart_interception(character_or_opponent: 'Character', damage: 'int', damage_type: 'DamageType | None', *, attacker_ref: 'object | None', delivery: 'str' = StrikeDelivery.MELEE, is_area: 'bool' = False) -> 'int' - Intercept a strike against a rampart-covered position (#2209).`
 - `apply_taunted(target: 'ObjectDB', *, source_character: 'ObjectDB | None', severity: 'int') -> 'bool' - Lay the designated Taunted condition on ``target`` at ``severity`` (#5328).`
 - `assess_break_bar(encounter: 'CombatEncounter', action_outcomes: 'list[ActionOutcome]') -> 'None' - Assess break-bar depletion for all boss opponents with a break bar (#2642).`
-- `begin_declaration_phase(encounter: 'CombatEncounter') -> 'None' - Advance round_number by 1 and set status to DECLARING.`
+- `begin_declaration_phase(encounter: 'CombatEncounter', *, opened_by_a_person: 'bool' = False) -> 'None' - Advance round_number by 1 and set status to DECLARING.`
 - `caught_by_detonation(encounter: 'CombatEncounter', position: 'Position') -> 'list[CombatOpponent]' - Every ACTIVE, ENEMY-allegiance opponent whose objectdb occupies *position*.`
 - `check_and_advance_boss_phase(opponent: 'CombatOpponent') -> 'BossPhase | None' - Check whether a boss should advance to the next phase and apply it.`
 - `cleanup_completed_encounter(encounter: 'CombatEncounter') -> 'None' - Delete encounter-ephemeral CombatNPC ObjectDBs. Persistent NPCs and PCs`
@@ -4674,6 +4674,7 @@
 
 ### Service Functions
 - `add_host(event: world.events.models.Event, persona: world.scenes.models.Persona, *, is_primary: bool = False) -> world.events.models.EventHost - Add a host to an event.`
+- `broadcast_scene_message(scene: 'Scene', action: 'ActionType') -> 'None' - Send scene information to all accounts in the scene's location.`
 - `cancel_event(event: world.events.models.Event) -> world.events.models.Event - Cancel an event from DRAFT or SCHEDULED status.`
 - `catering_event_for_container(container_instance: 'ItemInstance') -> world.events.models.Event | None - The open event this container is currently catering, if any (#2869).`
 - `catering_history(item_instance: 'ItemInstance') -> list[world.events.models.EventCatering] - Every event this item has served at, newest first (#2869) — the souvenir.`

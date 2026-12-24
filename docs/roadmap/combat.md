@@ -51,8 +51,9 @@ act or is busy with a longer technique is not waited for, and a flight ends a du
 a fight paused by a disconnect stays paused until the GM resumes it; a Timed round can resolve
 up to five minutes late; a fight waits for a
 fighter who is away, and a flight is rolled when the round resolves, so a duelist left waiting can
-only yield and a mission party with a member away needs staff to end the fight; a fight
-that two players began by casting at each other has no winner rule: it ends when neither can go on, or the last one standing flees.
+only yield and a mission party with a member away needs staff to end the fight. The owner has decided
+both: two duelists may simply end their duel, and an absent character in a mission fight does a
+plain default action; each gets its own issue.
 
 **Lethal NPC duels are reachable (#3068):**
 `world.combat.duels.create_lethal_duel` — previously a zero-caller service, flagged unreachable by

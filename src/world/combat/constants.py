@@ -59,6 +59,9 @@ class EncounterType(models.TextChoices):
     DUEL = "duel", "Duel"
 
 
+CLOSED_DUEL_MESSAGE = "This duel is between two fighters. Nobody else can enter it."
+
+
 class EncounterOutcome(models.TextChoices):
     """Typed result recorded when an encounter completes (#876)."""
 
