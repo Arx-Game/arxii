@@ -611,11 +611,13 @@ class BoonResolverE2ETests(TestCase):
     def test_a_granted_item_moves_from_one_pack_to_the_other(self) -> None:
         """Regression for #5757. Both inventories kept the list they had before the grant."""
         from world.items.factories import ItemTemplateFactory
-        from world.items.services.materialize import create_item_for_character
+        from world.magic.tests.price_cost_helpers import carry
         from world.scenes.boon_services import fulfill_boon
 
         giver, asker = self.npc_target.character_sheet, self.asker.character_sheet
-        item = create_item_for_character(ItemTemplateFactory(), giver)
+        item = carry(giver.character, ItemTemplateFactory())
+        item.holder_character_sheet = giver
+        item.save(update_fields=["holder_character_sheet"])
         self.assertEqual(giver.character.carried_items.all(), [item])
         self.assertEqual(asker.character.carried_items.all(), [])
         request = SceneActionRequestFactory(
