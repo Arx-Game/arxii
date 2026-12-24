@@ -145,7 +145,8 @@ artist changes persona with an *identical* body; a curse changes the body and
   The character page, its sheet payload and the roster entry show the primary persona to
   everyone but the owner and staff, whatever is worn, and leave off what only the body as it is
   now could say (`docs/systems/character_sheets.md`). A masked person in a room opens the
-  mask's look card and has no link to a character page (`roster_page_entry_id`).
+  mask's look card and has no link to a character page (`roster_page_entry_id`). Only the
+  primary persona has a page.
 - **Two kinds of secret**, both driving mystery loops:
   - **Hidden link** between two *public* faces (Bob *is* Robert) — the protected
     unit; discovered via `PersonaDiscovery` / investigation. Showing each public
@@ -339,6 +340,20 @@ target wears now, unless the viewer is that character, is staff, or has discover
 
 **Truth query** (the owner, staff, and game mechanics) reads the real body through
 `real_traits` / `real_claims`.
+
+## The persona menu
+
+Right-clicking a persona on the web asks the server for the menu
+(`GET /api/actions/characters/<id>/personas/<pid>/menu/`, `actions.persona_menu.build_persona_menu`).
+The server composes it and the client only draws it.
+
+- Each item's availability is that action's own `check_availability()`, never a second gate in
+  the menu.
+- When Look is unavailable (the target is concealed, elsewhere, or the face named is not the one
+  worn), the menu has the same shape as for a person who is not there. Listing Challenge or a
+  scene action would tell the viewer that the person is nearby.
+- For your own persona it holds Look only. Which social actions a target's settings remove is in
+  [consent.md](consent.md).
 
 ## Visibility, accessibility & attribution rules
 
