@@ -907,7 +907,7 @@ anything below -8 resolves to chart -8 (there is no clamp).
   screen or command prints them today. A roll in a scene prints its
   check line, `[Check name · Hard (-1)] <who>: <result>.`, from `world/checks/text.py`
   (see "The text form of a check" below), with no points and no ranks.
-- **Guard.** `world/checks/tests/test_slide.py` checks that, across every chart in quarter
+- **Guard.** `integration_tests/fuzz/test_band_and_slide_properties.py` checks that, across every chart in quarter
   steps, no "at least X" chance falls, and that a slide at 0% reproduces the authored chart.
   The journey is `integration_tests/test_every_point_counts_journeys.py`.
 
