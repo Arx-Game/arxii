@@ -8,7 +8,6 @@ import { vi } from 'vitest';
 import { AppearanceStage } from '../../components/AppearanceStage';
 import {
   createMockDraft,
-  makeVisibleOffer,
   mockBuildAthletic,
   mockBuildAverage,
   mockCGExplanations,
@@ -27,6 +26,7 @@ import {
   updateDraftMarking,
 } from '../../api';
 import { unreachableClasses } from './offers/classGuard';
+import { makeVisibleOffer } from '@/test/utils/characterCreationFixtures';
 
 const mutate = vi.fn();
 let copy: Record<string, string> = mockCGExplanations;

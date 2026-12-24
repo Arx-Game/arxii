@@ -16,6 +16,7 @@ vi.mock('@/magic/api', () => ({
 
 import * as magicApi from '@/magic/api';
 import { PullEffectPreview } from '../PullEffectPreview';
+import { makePullPreview, makeThread } from '@/test/utils/threadFixtures';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -30,50 +31,22 @@ function createWrapper() {
   };
 }
 
-const makeThread = (overrides: Partial<Thread> = {}): Thread => ({
-  id: 1,
-  owner: 100,
-  resonance: 1,
-  resonance_name: 'Bene',
-  resonances: [],
-  target_kind: 'RELATIONSHIP_TRACK',
-  target_trait_id: null,
-  target_technique_id: null,
-  name: 'Test Thread',
-  display_name: overrides.name ?? 'Test Thread',
-  description: '',
-  level: 10,
-  developed_points: 20,
-  level_cap: 30,
-  anchor_cap: 30,
-  effective_cap: 30,
-  retired_at: null,
-  created_at: '2025-01-01T00:00:00Z',
-  updated_at: '2025-01-02T00:00:00Z',
-  ...overrides,
-});
+const relationshipThread = (overrides: Partial<Thread> = {}): Thread =>
+  makeThread({
+    target_kind: 'RELATIONSHIP_TRACK',
+    display_name: overrides.name ?? 'Test Thread',
+    ...overrides,
+  });
 
-const makePreviewResponse = (
-  overrides: Partial<PullPreviewResponse> = {}
-): PullPreviewResponse => ({
-  resonance_cost: 5,
-  anima_cost: 2,
-  affordable: true,
-  capped_intensity: false,
-  resolved_effects: [],
-  per_thread: [],
-  burn: null,
-  safe: null,
-  power: null,
-  ...overrides,
-});
+const pullPreview = (overrides: Partial<PullPreviewResponse> = {}): PullPreviewResponse =>
+  makePullPreview({ resonance_cost: 5, anima_cost: 2, ...overrides });
 
 // ---------------------------------------------------------------------------
 // Setup
 // ---------------------------------------------------------------------------
 
 beforeEach(() => {
-  vi.mocked(magicApi.previewPull).mockResolvedValue(makePreviewResponse());
+  vi.mocked(magicApi.previewPull).mockResolvedValue(pullPreview());
 });
 
 // ---------------------------------------------------------------------------
@@ -82,7 +55,7 @@ beforeEach(() => {
 
 describe('PullEffectPreview', () => {
   it('renders the component', () => {
-    render(<PullEffectPreview thread={makeThread()} />, { wrapper: createWrapper() });
+    render(<PullEffectPreview thread={relationshipThread()} />, { wrapper: createWrapper() });
     expect(screen.getByTestId('pull-effect-preview')).toBeInTheDocument();
     expect(screen.getByTestId('tier-radio-1')).toBeInTheDocument();
     expect(screen.getByTestId('tier-radio-2')).toBeInTheDocument();
@@ -90,7 +63,7 @@ describe('PullEffectPreview', () => {
   });
 
   it('calls previewPull after debounce on mount (tier=1)', async () => {
-    render(<PullEffectPreview thread={makeThread()} />, { wrapper: createWrapper() });
+    render(<PullEffectPreview thread={relationshipThread()} />, { wrapper: createWrapper() });
 
     // Wait for debounce to fire and previewPull to be called
     await waitFor(
@@ -107,7 +80,7 @@ describe('PullEffectPreview', () => {
   });
 
   it('refetches when tier changes', async () => {
-    render(<PullEffectPreview thread={makeThread()} />, { wrapper: createWrapper() });
+    render(<PullEffectPreview thread={relationshipThread()} />, { wrapper: createWrapper() });
 
     // Initial fetch
     await waitFor(() => expect(magicApi.previewPull).toHaveBeenCalledTimes(1), {
@@ -127,9 +100,9 @@ describe('PullEffectPreview', () => {
   });
 
   it('shows unaffordable indicator when preview.affordable is false', async () => {
-    vi.mocked(magicApi.previewPull).mockResolvedValue(makePreviewResponse({ affordable: false }));
+    vi.mocked(magicApi.previewPull).mockResolvedValue(pullPreview({ affordable: false }));
 
-    render(<PullEffectPreview thread={makeThread()} />, { wrapper: createWrapper() });
+    render(<PullEffectPreview thread={relationshipThread()} />, { wrapper: createWrapper() });
 
     await waitFor(
       () => {
@@ -140,11 +113,9 @@ describe('PullEffectPreview', () => {
   });
 
   it('shows capped_intensity warning when capped', async () => {
-    vi.mocked(magicApi.previewPull).mockResolvedValue(
-      makePreviewResponse({ capped_intensity: true })
-    );
+    vi.mocked(magicApi.previewPull).mockResolvedValue(pullPreview({ capped_intensity: true }));
 
-    render(<PullEffectPreview thread={makeThread()} />, { wrapper: createWrapper() });
+    render(<PullEffectPreview thread={relationshipThread()} />, { wrapper: createWrapper() });
 
     await waitFor(
       () => {
@@ -158,9 +129,12 @@ describe('PullEffectPreview', () => {
     // The standalone "Pull Now" button was removed — pulls are now declared
     // inline via the combat cast/clash dispatch. The preview panel shows a note
     // directing the player to the combat UI instead.
-    render(<PullEffectPreview thread={makeThread({ target_kind: 'RELATIONSHIP_TRACK' })} />, {
-      wrapper: createWrapper(),
-    });
+    render(
+      <PullEffectPreview thread={relationshipThread({ target_kind: 'RELATIONSHIP_TRACK' })} />,
+      {
+        wrapper: createWrapper(),
+      }
+    );
     expect(screen.getByTestId('pull-preview-note')).toBeInTheDocument();
     expect(screen.queryByTestId('pull-now-button')).not.toBeInTheDocument();
     expect(screen.queryByTestId('pull-combat-context-note')).not.toBeInTheDocument();
@@ -168,7 +142,7 @@ describe('PullEffectPreview', () => {
 
   it('renders effects list from preview', async () => {
     vi.mocked(magicApi.previewPull).mockResolvedValue(
-      makePreviewResponse({
+      pullPreview({
         resolved_effects: [
           {
             kind: 'FLAT_BONUS',
@@ -190,7 +164,7 @@ describe('PullEffectPreview', () => {
       })
     );
 
-    render(<PullEffectPreview thread={makeThread()} />, { wrapper: createWrapper() });
+    render(<PullEffectPreview thread={relationshipThread()} />, { wrapper: createWrapper() });
 
     await waitFor(
       () => {
@@ -205,7 +179,7 @@ describe('PullEffectPreview', () => {
 
   it('names the capability a perk grants and shows its magnitude', async () => {
     vi.mocked(magicApi.previewPull).mockResolvedValue(
-      makePreviewResponse({
+      pullPreview({
         resolved_effects: [
           {
             kind: 'CAPABILITY_GRANT',
@@ -227,7 +201,7 @@ describe('PullEffectPreview', () => {
       })
     );
 
-    render(<PullEffectPreview thread={makeThread()} />, { wrapper: createWrapper() });
+    render(<PullEffectPreview thread={relationshipThread()} />, { wrapper: createWrapper() });
 
     const row = await screen.findByTestId('effect-row-CAPABILITY_GRANT', {}, { timeout: 1000 });
     expect(row).toHaveTextContent('Grants Cowed2');
@@ -236,7 +210,7 @@ describe('PullEffectPreview', () => {
 
   it('shows inactive_reason for inactive effects', async () => {
     vi.mocked(magicApi.previewPull).mockResolvedValue(
-      makePreviewResponse({
+      pullPreview({
         resolved_effects: [
           {
             kind: 'CAPABILITY_GRANT',
@@ -258,7 +232,7 @@ describe('PullEffectPreview', () => {
       })
     );
 
-    render(<PullEffectPreview thread={makeThread()} />, { wrapper: createWrapper() });
+    render(<PullEffectPreview thread={relationshipThread()} />, { wrapper: createWrapper() });
 
     await waitFor(
       () => {

@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, it, expect } from 'vitest';
 import { ResonanceBalanceCard } from '../ResonanceBalanceCard';
 import type { ResonanceBalance, CharacterResonance } from '../../../types';
+import { makeCharacterResonance } from '@/test/utils/threadFixtures';
 
 const makeBalance = (overrides: Partial<ResonanceBalance> = {}): ResonanceBalance => ({
   resonance_id: 1,
@@ -11,35 +12,15 @@ const makeBalance = (overrides: Partial<ResonanceBalance> = {}): ResonanceBalanc
   ...overrides,
 });
 
-const makeCharacterResonance = (
-  overrides: Partial<CharacterResonance> = {}
-): CharacterResonance => ({
-  id: 10,
-  character_sheet: 5,
-  resonance: 1,
-  resonance_name: 'Bene',
-  resonance_detail: {
-    id: 1,
-    name: 'Bene',
-    affinity: 1,
-    affinity_name: 'Celestial',
-    description: 'A celestial resonance.',
-    codex_entry_id: null,
-    color_hex: '#8C8C8C',
-  },
-  balance: 42,
-  lifetime_earned: 100,
-  claimed_at: '2025-01-01T00:00:00Z',
-  flavor_text: 'A rich, deep resonance.',
-  ...overrides,
-});
+const describedResonance = (overrides: Partial<CharacterResonance> = {}): CharacterResonance =>
+  makeCharacterResonance({ flavor_text: 'A rich, deep resonance.', ...overrides });
 
 describe('ResonanceBalanceCard', () => {
   it('renders resonance name from characterResonance', () => {
     render(
       <ResonanceBalanceCard
         balance={makeBalance()}
-        characterResonance={makeCharacterResonance({ resonance_name: 'Bene' })}
+        characterResonance={describedResonance({ resonance_name: 'Bene' })}
       />
     );
     expect(screen.getByText('Bene')).toBeInTheDocument();
@@ -59,7 +40,7 @@ describe('ResonanceBalanceCard', () => {
     render(
       <ResonanceBalanceCard
         balance={makeBalance({ balance: 55 })}
-        characterResonance={makeCharacterResonance()}
+        characterResonance={describedResonance()}
       />
     );
     expect(screen.getByTestId('resonance-balance-amount')).toHaveTextContent('55');
@@ -69,7 +50,7 @@ describe('ResonanceBalanceCard', () => {
     render(
       <ResonanceBalanceCard
         balance={makeBalance({ lifetime_earned: 200 })}
-        characterResonance={makeCharacterResonance()}
+        characterResonance={describedResonance()}
       />
     );
     expect(screen.getByTestId('resonance-lifetime-earned')).toHaveTextContent('200');
@@ -82,7 +63,7 @@ describe('ResonanceBalanceCard', () => {
     render(
       <ResonanceBalanceCard
         balance={makeBalance({ flavor_text: 'Celestial fire.' })}
-        characterResonance={makeCharacterResonance()}
+        characterResonance={describedResonance()}
       />
     );
     // The HoverCardTrigger wraps the card — the resonance name should still be present
@@ -96,7 +77,7 @@ describe('ResonanceBalanceCard', () => {
     render(
       <ResonanceBalanceCard
         balance={makeBalance({ flavor_text: '' })}
-        characterResonance={makeCharacterResonance()}
+        characterResonance={describedResonance()}
       />
     );
     expect(screen.queryByText(/Celestial fire/)).not.toBeInTheDocument();

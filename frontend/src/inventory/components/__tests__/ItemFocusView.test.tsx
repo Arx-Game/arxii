@@ -41,6 +41,7 @@ vi.mock('sonner', () => ({
 
 import * as visibleItemHooks from '../../hooks/useVisibleItemDetail';
 import { toast } from 'sonner';
+import { makeItemInstance } from '@/test/utils/itemFixtures';
 
 type ItemDetailQueryResult = UseQueryResult<ItemInstance, Error>;
 
@@ -62,25 +63,10 @@ function mockUseVisibleItemDetail(partial: Partial<ItemDetailQueryResult>) {
   } as unknown as ItemDetailQueryResult);
 }
 
-function makeItem(overrides: Partial<ItemInstance> = {}): ItemInstance {
-  return {
+function silverBrooch(overrides: Partial<ItemInstance> = {}): ItemInstance {
+  return makeItemInstance({
     id: 7,
     game_object_id: 700,
-    access_policy: 'open',
-    carries: [],
-    is_currency_instrument: false,
-    suggested_value: 0,
-    can_steal: false,
-    crafted_provenance: null,
-    custom_name: '',
-    custom_description: '',
-    dedicated_to_name: null,
-    designer_is_holder: false,
-    crafter_name: null,
-    designer_name: null,
-    facet_workers: [],
-    silhouette: null,
-    accents: [],
     template: {
       id: 70,
       name: 'Silver Brooch',
@@ -103,16 +89,8 @@ function makeItem(overrides: Partial<ItemInstance> = {}): ItemInstance {
       sort_order: 4,
     },
     display_name: 'Silver Brooch',
-    display_description:
-      'A delicate **silver brooch** etched with:\n\n- looping vines\n- a single garnet\n\nIts clasp turns smoothly.',
-    display_image_url: null,
-    contained_in: 1,
-    quantity: 1,
-    charges: 0,
-    is_open: false,
-    is_usable: false,
     ...overrides,
-  };
+  });
 }
 
 const itemRef = { id: 7, name: 'Silver Brooch' };
@@ -136,14 +114,14 @@ describe('ItemFocusView', () => {
   });
 
   it('renders the item name and quality tier badge when data resolves', () => {
-    mockUseVisibleItemDetail({ data: makeItem(), isSuccess: true });
+    mockUseVisibleItemDetail({ data: silverBrooch(), isSuccess: true });
     renderWithProviders(<ItemFocusView item={itemRef} observerId={1} />);
     expect(screen.getByRole('heading', { name: 'Silver Brooch' })).toBeInTheDocument();
     expect(screen.getByText('Exquisite')).toBeInTheDocument();
   });
 
   it('renders the markdown description with bold and list items', () => {
-    mockUseVisibleItemDetail({ data: makeItem(), isSuccess: true });
+    mockUseVisibleItemDetail({ data: silverBrooch(), isSuccess: true });
     renderWithProviders(<ItemFocusView item={itemRef} observerId={1} />);
     // **silver brooch** -> <strong>silver brooch</strong>
     expect(screen.getByText('silver brooch')).toBeInTheDocument();
@@ -155,7 +133,7 @@ describe('ItemFocusView', () => {
   });
 
   it('renders the stats grid with weight, size, and value', () => {
-    mockUseVisibleItemDetail({ data: makeItem(), isSuccess: true });
+    mockUseVisibleItemDetail({ data: silverBrooch(), isSuccess: true });
     renderWithProviders(<ItemFocusView item={itemRef} observerId={1} />);
     expect(screen.getByText(/weight/i)).toBeInTheDocument();
     expect(screen.getByText(/size/i)).toBeInTheDocument();
@@ -165,7 +143,7 @@ describe('ItemFocusView', () => {
   });
 
   it('applies the quality tier color as the image left-border accent', () => {
-    mockUseVisibleItemDetail({ data: makeItem(), isSuccess: true });
+    mockUseVisibleItemDetail({ data: silverBrooch(), isSuccess: true });
     renderWithProviders(<ItemFocusView item={itemRef} observerId={1} />);
     const imageWrapper = screen.getByTestId('item-focus-image') as HTMLElement;
     expect(imageWrapper.style.borderLeftColor).toBeTruthy();
@@ -174,7 +152,7 @@ describe('ItemFocusView', () => {
   });
 
   it('falls back to the first letter when no display image is provided', () => {
-    mockUseVisibleItemDetail({ data: makeItem({ display_image_url: null }), isSuccess: true });
+    mockUseVisibleItemDetail({ data: silverBrooch({ display_image_url: null }), isSuccess: true });
     const { container } = renderWithProviders(<ItemFocusView item={itemRef} observerId={1} />);
     const initialEl = container.querySelector('[data-fallback-initial]');
     expect(initialEl?.textContent).toBe('S');
@@ -189,7 +167,7 @@ describe('ItemFocusView', () => {
   });
 
   it('does NOT render any action buttons (read-only sidebar drill-in)', () => {
-    mockUseVisibleItemDetail({ data: makeItem(), isSuccess: true });
+    mockUseVisibleItemDetail({ data: silverBrooch(), isSuccess: true });
     renderWithProviders(<ItemFocusView item={itemRef} observerId={1} />);
     // None of the wardrobe-style actions should appear here.
     expect(screen.queryByRole('button', { name: /^wear$/i })).not.toBeInTheDocument();
@@ -205,14 +183,14 @@ describe('ItemFocusView', () => {
 
   describe('steal affordance (#1909)', () => {
     it('renders NO Steal button when can_steal is false — not even a disabled one', () => {
-      mockUseVisibleItemDetail({ data: makeItem({ can_steal: false }), isSuccess: true });
+      mockUseVisibleItemDetail({ data: silverBrooch({ can_steal: false }), isSuccess: true });
       renderWithProviders(<ItemFocusView item={itemRef} observerId={1} character="Aria" />);
       expect(screen.queryByRole('button', { name: /steal/i })).not.toBeInTheDocument();
     });
 
     it('renders Steal when can_steal is true and dispatches steal with game_object_id', async () => {
       const user = userEvent.setup();
-      mockUseVisibleItemDetail({ data: makeItem({ can_steal: true }), isSuccess: true });
+      mockUseVisibleItemDetail({ data: silverBrooch({ can_steal: true }), isSuccess: true });
       renderWithProviders(<ItemFocusView item={itemRef} observerId={1} character="Aria" />);
 
       const stealButton = screen.getByRole('button', { name: /steal/i });
@@ -227,7 +205,7 @@ describe('ItemFocusView', () => {
 
     it('ignores an action result that arrives when no steal is pending', async () => {
       const onStolen = vi.fn();
-      mockUseVisibleItemDetail({ data: makeItem({ can_steal: true }), isSuccess: true });
+      mockUseVisibleItemDetail({ data: silverBrooch({ can_steal: true }), isSuccess: true });
       renderWithProviders(
         <ItemFocusView item={itemRef} observerId={1} character="Aria" onStolen={onStolen} />
       );
@@ -245,7 +223,7 @@ describe('ItemFocusView', () => {
     it('calls onStolen and clears pending on the result matching a dispatched steal', async () => {
       const user = userEvent.setup();
       const onStolen = vi.fn();
-      mockUseVisibleItemDetail({ data: makeItem({ can_steal: true }), isSuccess: true });
+      mockUseVisibleItemDetail({ data: silverBrooch({ can_steal: true }), isSuccess: true });
       renderWithProviders(
         <ItemFocusView item={itemRef} observerId={1} character="Aria" onStolen={onStolen} />
       );
@@ -264,7 +242,7 @@ describe('ItemFocusView', () => {
     it('surfaces an error toast and re-enables the button on a failed steal result', async () => {
       const user = userEvent.setup();
       const onStolen = vi.fn();
-      mockUseVisibleItemDetail({ data: makeItem({ can_steal: true }), isSuccess: true });
+      mockUseVisibleItemDetail({ data: silverBrooch({ can_steal: true }), isSuccess: true });
       renderWithProviders(
         <ItemFocusView item={itemRef} observerId={1} character="Aria" onStolen={onStolen} />
       );
@@ -283,7 +261,7 @@ describe('ItemFocusView', () => {
 
     it('does not dispatch when no character is active', async () => {
       const user = userEvent.setup();
-      mockUseVisibleItemDetail({ data: makeItem({ can_steal: true }), isSuccess: true });
+      mockUseVisibleItemDetail({ data: silverBrooch({ can_steal: true }), isSuccess: true });
       renderWithProviders(<ItemFocusView item={itemRef} observerId={1} />);
 
       await user.click(screen.getByRole('button', { name: /steal/i }));

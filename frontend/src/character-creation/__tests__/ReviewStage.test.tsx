@@ -75,24 +75,8 @@ vi.mock('react-router-dom', async (importOriginal) => ({
 
 import { useTables } from '@/tables/queries';
 import { useDraftApplication } from '../queries';
-import type { GMTable } from '@/tables/types';
-
-function makeGMTable(overrides: Partial<GMTable> = {}): GMTable {
-  return {
-    id: 1,
-    gm: 10,
-    gm_username: 'gmUser',
-    name: 'Test Table',
-    description: '',
-    status: 'active',
-    created_at: '2026-01-01T00:00:00Z',
-    archived_at: null,
-    member_count: 2,
-    story_count: 1,
-    viewer_role: 'gm',
-    ...overrides,
-  } as GMTable;
-}
+import { makeGMTable } from '@/test/utils/tableFixtures';
+import { makeDraftDistinction } from '@/test/utils/characterCreationFixtures';
 
 /** A whole character with nothing in it, as the server builds one for an empty draft. */
 const emptySheet: ReviewSheet = {
@@ -247,20 +231,15 @@ describe('ReviewStage', () => {
   });
 
   it('marks only the exception on a held card: a rank above one, a card not picked (#5203)', () => {
-    const card = (over: Partial<DraftDistinctionEntry>): DraftDistinctionEntry => ({
-      distinction_id: 10,
-      distinction_name: 'Keen Senses',
-      distinction_slug: 'keen-senses',
-      category_slug: 'advantages',
-      rank: 1,
-      max_rank: 1,
-      cost: 2,
-      notes: '',
-      offer_ids: [201],
-      sources: ['Wonder'],
-      arrivals: ['choice'],
-      ...over,
-    });
+    const card = (over: Partial<DraftDistinctionEntry>): DraftDistinctionEntry =>
+      makeDraftDistinction({
+        distinction_id: 10,
+        category_slug: 'advantages',
+        cost: 2,
+        offer_ids: [201],
+        sources: ['Wonder'],
+        ...over,
+      });
     draftDistinctions = [
       card({}),
       card({ distinction_id: 11, distinction_name: 'Old Debts', rank: 2, max_rank: 3 }),
@@ -284,19 +263,13 @@ describe('ReviewStage', () => {
 
   it('the arrival words route through their own copy keys (#3675 final fix F5)', () => {
     draftDistinctions = [
-      {
+      makeDraftDistinction({
         distinction_id: 10,
-        distinction_name: 'Keen Senses',
-        distinction_slug: 'keen-senses',
         category_slug: 'advantages',
-        rank: 1,
-        max_rank: 1,
-        cost: 0,
-        notes: '',
         offer_ids: [201],
         sources: ['Wonder'],
         arrivals: ['bundled'],
-      },
+      }),
     ];
     renderReview(mockCompleteDraft, {
       explanations: { ...mockCGExplanations, review_arrival_bundled: 'Inclus' },
@@ -383,19 +356,13 @@ describe('ReviewStage', () => {
 
   it('emits no class hook that cg.css has no rule for, in the distinctions ledger (#3667 shape)', () => {
     draftDistinctions = [
-      {
+      makeDraftDistinction({
         distinction_id: 10,
-        distinction_name: 'Keen Senses',
-        distinction_slug: 'keen-senses',
         category_slug: 'advantages',
-        rank: 1,
-        max_rank: 1,
         cost: 2,
-        notes: '',
         offer_ids: [201],
         sources: ['Wonder'],
-        arrivals: ['choice'],
-      },
+      }),
     ];
     const queryClient = createTestQueryClient();
     seedCharacterCreationQueries(queryClient, { explanations: mockCGExplanations });

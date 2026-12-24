@@ -22,12 +22,13 @@ function wrap(ui: React.ReactNode) {
     </Provider>
   );
 }
-import type {
-  WorldBuilderAreaManager,
-  WorldBuilderRoom,
-  WorldBuilderRoomDetail,
-} from '../../types';
+import type { WorldBuilderRoom, WorldBuilderRoomDetail } from '../../types';
 import { RoomDocument } from '../RoomDocument';
+import {
+  makeWorldBuilderArea,
+  makeWorldBuilderAreaManager,
+  makeWorldBuilderRoom,
+} from '@/test/utils/worldBuilderFixtures';
 
 // RoomDocument's own tests care about its wiring (which action gets which
 // kwargs, the loading gate, draft restore, unpublished flag, next-unpublished
@@ -105,42 +106,12 @@ vi.mock('../../atlas/AddDialog', () => ({
 const { useRoomDetailQuery, useAreaManagerQuery, useWorldBuilderAction, useRoomSearchQuery } =
   await import('../../queries');
 
-function makeRoom(overrides: Partial<WorldBuilderRoom> = {}): WorldBuilderRoom {
-  return {
-    id: 100,
-    name: 'The Grand Foyer',
+function foyerRoom(overrides: Partial<WorldBuilderRoom> = {}): WorldBuilderRoom {
+  return makeWorldBuilderRoom({
     description: 'A hall meant to impress.',
-    is_public: true,
-    is_social_hub: false,
-    is_outdoor: false,
-    enclosure: 'walled',
-    size_name: null,
-    grid_x: 0,
-    grid_y: 0,
-    floor: 0,
-    fixture_key: null,
-    origin: 'authored',
-    exported_at: null,
-    published_at: null,
-    needs_prose: false,
-    art_url: null,
-    stats: [],
     area_id: 5,
-    size_units: null,
-    default_blueprint: null,
-    places: [],
-    feature: null,
-    functionaries: [],
-    ambient_counts: { lines: 0, emits: 0 },
-    travel_hub: null,
-    starting_bindings: [],
-    occupant_count: 0,
-    clues: [],
-    clue_triggers: [],
-    portal_anchors: [],
-    desc_variants: [],
     ...overrides,
-  };
+  });
 }
 
 function makeDetail(room: WorldBuilderRoom): WorldBuilderRoomDetail {
@@ -182,51 +153,6 @@ function makeDetail(room: WorldBuilderRoom): WorldBuilderRoomDetail {
   };
 }
 
-function makeManager(rooms: WorldBuilderRoom[]): WorldBuilderAreaManager {
-  return {
-    area: {
-      id: 5,
-      name: 'The Grand Foyer Building',
-      slug: null,
-      level: 10,
-      level_display: 'Building',
-      origin: 'authored',
-      parent: null,
-      children_count: 0,
-      grid_x: null,
-      grid_y: null,
-      realm: null,
-      climate: null,
-      dominant_society: null,
-      effective_climate: null,
-      art_url: null,
-      description: '',
-      color: '',
-      permit_eligibility: 'open',
-    },
-    catalogs: {
-      species: [],
-      resonances: [],
-      distinctions: [],
-      fame_tiers: [],
-      realms: [],
-      climates: [],
-      societies: [],
-      permit_options: [],
-      feature_kinds: [],
-      npc_roles: [],
-      blueprints: [],
-      size_tiers: [],
-      starting_areas: [],
-      beginnings: [],
-    },
-    breadcrumb: [],
-    rooms,
-    resonances: [],
-    exits: [],
-  };
-}
-
 function mockQueries({
   room,
   managerRooms = [room],
@@ -235,7 +161,19 @@ function mockQueries({
   managerRooms?: WorldBuilderRoom[];
 }) {
   vi.mocked(useRoomDetailQuery).mockReturnValue({ data: makeDetail(room) } as never);
-  vi.mocked(useAreaManagerQuery).mockReturnValue({ data: makeManager(managerRooms) } as never);
+  vi.mocked(useAreaManagerQuery).mockReturnValue({
+    data: makeWorldBuilderAreaManager({
+      area: makeWorldBuilderArea({
+        id: 5,
+        name: 'The Grand Foyer Building',
+        level: 10,
+        level_display: 'Building',
+        children_count: 0,
+      }),
+      breadcrumb: [],
+      rooms: managerRooms,
+    }),
+  } as never);
   vi.mocked(useRoomSearchQuery).mockReturnValue({ data: [] } as never);
 }
 
@@ -260,19 +198,19 @@ describe('RoomDocument', () => {
   });
 
   it('shows the unpublished flag on an unpublished room', () => {
-    mockQueries({ room: makeRoom({ published_at: null }) });
+    mockQueries({ room: foyerRoom({ published_at: null }) });
     renderWithProviders(<RoomDocument roomId={100} onNavigateRoom={vi.fn()} onDeleted={vi.fn()} />);
     expect(screen.getByTestId('unpublished-flag')).toBeInTheDocument();
   });
 
   it('hides the unpublished flag on a published room', () => {
-    mockQueries({ room: makeRoom({ published_at: '2026-01-01T00:00:00Z' }) });
+    mockQueries({ room: foyerRoom({ published_at: '2026-01-01T00:00:00Z' }) });
     renderWithProviders(<RoomDocument roomId={100} onNavigateRoom={vi.fn()} onDeleted={vi.fn()} />);
     expect(screen.queryByTestId('unpublished-flag')).not.toBeInTheDocument();
   });
 
   it('starts from the server name/description when no draft exists', () => {
-    mockQueries({ room: makeRoom() });
+    mockQueries({ room: foyerRoom() });
     renderWithProviders(<RoomDocument roomId={100} onNavigateRoom={vi.fn()} onDeleted={vi.fn()} />);
     expect(screen.getByTestId('room-name-input')).toHaveValue('The Grand Foyer');
     expect(screen.getByTestId('room-description-input')).toHaveValue('A hall meant to impress.');
@@ -281,7 +219,7 @@ describe('RoomDocument', () => {
   it('silently restores a left-over draft instead of the server value', () => {
     window.localStorage.setItem('world-builder-draft:100:name', 'Renamed mid-edit');
     window.localStorage.setItem('world-builder-draft:100:description', 'Half-written prose');
-    mockQueries({ room: makeRoom() });
+    mockQueries({ room: foyerRoom() });
 
     renderWithProviders(<RoomDocument roomId={100} onNavigateRoom={vi.fn()} onDeleted={vi.fn()} />);
 
@@ -290,7 +228,7 @@ describe('RoomDocument', () => {
   });
 
   it('Save dispatches staff_edit_room with the current draft text', async () => {
-    mockQueries({ room: makeRoom() });
+    mockQueries({ room: foyerRoom() });
     renderWithProviders(<RoomDocument roomId={100} onNavigateRoom={vi.fn()} onDeleted={vi.fn()} />);
 
     const nameInput = screen.getByTestId('room-name-input');
@@ -312,7 +250,7 @@ describe('RoomDocument', () => {
   });
 
   it('Save clears the draft on a successful dispatch', async () => {
-    mockQueries({ room: makeRoom() });
+    mockQueries({ room: foyerRoom() });
     renderWithProviders(<RoomDocument roomId={100} onNavigateRoom={vi.fn()} onDeleted={vi.fn()} />);
     await userEvent.type(screen.getByTestId('room-name-input'), ' extra');
     await userEvent.click(screen.getByTestId('save-button'));
@@ -324,7 +262,7 @@ describe('RoomDocument', () => {
   });
 
   it('Save does NOT clear the draft on a business-rule refusal', async () => {
-    mockQueries({ room: makeRoom() });
+    mockQueries({ room: foyerRoom() });
     renderWithProviders(<RoomDocument roomId={100} onNavigateRoom={vi.fn()} onDeleted={vi.fn()} />);
     await userEvent.type(screen.getByTestId('room-name-input'), ' extra');
     await userEvent.click(screen.getByTestId('save-button'));
@@ -336,7 +274,7 @@ describe('RoomDocument', () => {
   });
 
   it('Publish dispatches staff_publish_room', async () => {
-    mockQueries({ room: makeRoom() });
+    mockQueries({ room: foyerRoom() });
     renderWithProviders(<RoomDocument roomId={100} onNavigateRoom={vi.fn()} onDeleted={vi.fn()} />);
     await userEvent.click(screen.getByTestId('publish-button'));
 
@@ -347,8 +285,8 @@ describe('RoomDocument', () => {
   });
 
   it('Next unpublished cycles to the next unpublished sibling, wrapping around', async () => {
-    const current = makeRoom({ id: 100, published_at: null });
-    const other = makeRoom({ id: 101, name: 'The Undercroft', published_at: null });
+    const current = foyerRoom({ id: 100, published_at: null });
+    const other = foyerRoom({ id: 101, name: 'The Undercroft', published_at: null });
     mockQueries({ room: current, managerRooms: [current, other] });
     const onNavigateRoom = vi.fn();
 
@@ -361,7 +299,7 @@ describe('RoomDocument', () => {
   });
 
   it('disables Next unpublished when nothing in the area is unpublished', () => {
-    const current = makeRoom({ id: 100, published_at: '2026-01-01T00:00:00Z' });
+    const current = foyerRoom({ id: 100, published_at: '2026-01-01T00:00:00Z' });
     mockQueries({ room: current, managerRooms: [current] });
 
     renderWithProviders(<RoomDocument roomId={100} onNavigateRoom={vi.fn()} onDeleted={vi.fn()} />);
@@ -369,7 +307,7 @@ describe('RoomDocument', () => {
   });
 
   it('delete: confirming dispatches staff_remove_room and calls onDeleted on success', async () => {
-    mockQueries({ room: makeRoom() });
+    mockQueries({ room: foyerRoom() });
     const onDeleted = vi.fn();
 
     renderWithProviders(
@@ -392,8 +330,8 @@ describe('RoomDocument', () => {
     // The dialog's matchedRoomId rides the async search; a submit that
     // outruns it reports null — the sibling list already in hand must catch
     // the match before the dig fork wins.
-    const current = makeRoom({ id: 100 });
-    const namesake = makeRoom({ id: 200, name: 'The Cellar' });
+    const current = foyerRoom({ id: 100 });
+    const namesake = foyerRoom({ id: 200, name: 'The Cellar' });
     mockQueries({ room: current, managerRooms: [current, namesake] });
 
     renderWithProviders(<RoomDocument roomId={100} onNavigateRoom={vi.fn()} onDeleted={vi.fn()} />);
@@ -410,10 +348,10 @@ describe('RoomDocument', () => {
   });
 
   it('a one-way link sends one_way and no return name (#3860)', async () => {
-    const current = makeRoom({ id: 100 });
+    const current = foyerRoom({ id: 100 });
     mockQueries({
       room: current,
-      managerRooms: [current, makeRoom({ id: 200, name: 'The Cellar' })],
+      managerRooms: [current, foyerRoom({ id: 200, name: 'The Cellar' })],
     });
 
     renderWithProviders(<RoomDocument roomId={100} onNavigateRoom={vi.fn()} onDeleted={vi.fn()} />);
@@ -427,7 +365,7 @@ describe('RoomDocument', () => {
   });
 
   it('exit dig: the pending link resolves the NEW room by known-ids, then wires both ways', async () => {
-    const current = makeRoom({ id: 100 });
+    const current = foyerRoom({ id: 100 });
     mockQueries({ room: current, managerRooms: [current] });
 
     const { rerender } = render(
@@ -446,7 +384,7 @@ describe('RoomDocument', () => {
 
     // The refetch lands with the dug room; only the id NOT known at dig time
     // may receive the links.
-    const dug = makeRoom({ id: 300, name: 'The Cellar' });
+    const dug = foyerRoom({ id: 300, name: 'The Cellar' });
     mockQueries({ room: current, managerRooms: [current, dug] });
     rerender(wrap(<RoomDocument roomId={100} onNavigateRoom={vi.fn()} onDeleted={vi.fn()} />));
 
@@ -457,7 +395,7 @@ describe('RoomDocument', () => {
   });
 
   it('delete: a refusal does not call onDeleted (the shared mutation hook already toasts the exact message)', async () => {
-    mockQueries({ room: makeRoom() });
+    mockQueries({ room: foyerRoom() });
     const onDeleted = vi.fn();
 
     renderWithProviders(

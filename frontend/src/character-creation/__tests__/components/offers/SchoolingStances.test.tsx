@@ -15,6 +15,7 @@ import type { SchoolingLineRow, Tradition } from '../../../types';
 import { createMockDraft, mockTradition } from '../../fixtures';
 import { renderWithCharacterCreationProviders } from '../../testUtils';
 import { unreachableClasses } from './classGuard';
+import { makeDraftDistinction } from '@/test/utils/characterCreationFixtures';
 
 const mutate = vi.fn();
 let draftDistinctions: DraftDistinctionEntry[];
@@ -138,19 +139,14 @@ describe('SchoolingStances', () => {
 
   it('picking rank 0 removes the existing schooling pick', async () => {
     draftDistinctions = [
-      {
+      makeDraftDistinction({
         distinction_id: 77,
         distinction_name: 'Tradition Training',
-        distinction_slug: 'tradition-training',
         category_slug: 'magic',
-        rank: 1,
-        max_rank: 1,
         cost: 1,
-        notes: '',
         offer_ids: [201],
         sources: ['Trained for years'],
-        arrivals: ['choice'],
-      },
+      }),
     ];
     const user = userEvent.setup();
     renderWithCharacterCreationProviders(

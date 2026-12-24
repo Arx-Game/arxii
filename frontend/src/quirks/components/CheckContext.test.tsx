@@ -12,7 +12,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { vi } from 'vitest';
 import type { CharacterGoal, MyGoalsResponse } from '@/goals/types';
 import { NO_CHECK_CONTEXT, checkContextFields, entryTagFields } from '../checkContext';
-import type { CheckContextDraft, MyQuirksResponse, Quirk, Reveries } from '../types';
+import type { CheckContextDraft, MyQuirksResponse, Reveries } from '../types';
 
 const fetchMyGoals = vi.fn<(characterId: number) => Promise<MyGoalsResponse>>();
 const fetchMyQuirks = vi.fn<(characterId: number) => Promise<MyQuirksResponse>>();
@@ -27,6 +27,7 @@ vi.mock('../api', () => ({
 }));
 
 import { CheckContext, ContextField } from './CheckContext';
+import { makeQuirk } from '@/test/utils/quirkFixtures';
 
 function goal(over: Partial<CharacterGoal>): CharacterGoal {
   return {
@@ -46,23 +47,6 @@ function goal(over: Partial<CharacterGoal>): CharacterGoal {
   };
 }
 
-function quirk(over: Partial<Quirk>): Quirk {
-  return {
-    id: 1,
-    kind: 'like',
-    name: 'Risking herself',
-    description: '',
-    status: 'active',
-    visibility: 'private',
-    is_shareable: false,
-    public_reach: '',
-    secret_level: null,
-    created_at: '2026-12-01T00:00:00Z',
-    updated_at: '2026-12-01T00:00:00Z',
-    ...over,
-  } as Quirk;
-}
-
 function goalsOf(goals: CharacterGoal[]): MyGoalsResponse {
   return { goals, points_used: 0, points_total: 30, points_remaining: 30, point_limit: 30 };
 }
@@ -74,12 +58,12 @@ const KATHRYN_GOALS = goalsOf([
 ]);
 const KATHRYN_QUIRKS: MyQuirksResponse = {
   quirks: [
-    quirk({ id: 11, name: 'Risking herself' }),
-    quirk({ id: 12, name: 'A crowd watching' }),
-    quirk({ id: 13, kind: 'struggle', name: 'Taking the bait' }),
-    quirk({ id: 14, kind: 'struggle', name: 'Being told to wait' }),
-    quirk({ id: 15, kind: 'struggle', name: 'A struggle she set aside', status: 'inactive' }),
-    quirk({ id: 16, name: 'A like she hid', status: 'hidden' }),
+    makeQuirk({ id: 11 }),
+    makeQuirk({ id: 12, name: 'A crowd watching' }),
+    makeQuirk({ id: 13, kind: 'struggle', name: 'Taking the bait' }),
+    makeQuirk({ id: 14, kind: 'struggle', name: 'Being told to wait' }),
+    makeQuirk({ id: 15, kind: 'struggle', name: 'A struggle she set aside', status: 'inactive' }),
+    makeQuirk({ id: 16, name: 'A like she hid', status: 'hidden' }),
   ],
 };
 
@@ -211,7 +195,7 @@ describe('CheckContext', () => {
   it('shows no empty select: only the kinds of entry the character has', async () => {
     fetchMyGoals.mockResolvedValue(goalsOf([]));
     fetchMyQuirks.mockResolvedValue({
-      quirks: [quirk({ id: 13, kind: 'struggle', name: 'Bait' })],
+      quirks: [makeQuirk({ id: 13, kind: 'struggle', name: 'Bait' })],
     });
     renderContext();
     await openContext();

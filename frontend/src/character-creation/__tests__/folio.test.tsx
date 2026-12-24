@@ -23,12 +23,12 @@ import { ChoiceRow } from '../folio/ChoiceRow';
 import { Field } from '../folio/Field';
 import { SwatchRow } from '../folio/SwatchRow';
 import { Stage } from '../types';
-import { mockCodexEntry } from './fixtures';
 import {
   createTestQueryClient,
   renderWithCharacterCreationProviders,
   seedQueryData,
 } from './testUtils';
+import { makeCodexEntry } from '@/test/utils/codexFixtures';
 
 describe('ChapterLeaf', () => {
   it('opens with the eyebrow and one h1 and puts the aside in a marginalia landmark', () => {
@@ -447,7 +447,7 @@ describe('CodexLine', () => {
     const queryClient = createTestQueryClient();
     // CodexTerm mounts CodexModal, which fetches its entry on mount rather
     // than on open — seed it so the test never reaches the real codex API.
-    seedQueryData(queryClient, codexKeys.entry(7), mockCodexEntry(7));
+    seedQueryData(queryClient, codexKeys.entry(7), makeCodexEntry({ id: 7 }));
 
     const { rerender, container } = renderWithCharacterCreationProviders(
       <CodexLine entryId={7} name="Duskborn Rite" />,

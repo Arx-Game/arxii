@@ -8,11 +8,11 @@ import { describe, expect, it } from 'vitest';
 
 import type { CharacterSheetPayload } from '@/character_sheets/api';
 import { SheetPanel } from '../SheetPanel';
+import { makeQuirk } from '@/test/utils/quirkFixtures';
+import { makeCharacterSheet } from '@/test/utils/characterSheetFixtures';
 
 function payload(overrides: { family: { id: number; name: string } | null }) {
-  return {
-    id: 20,
-    can_edit: false,
+  return makeCharacterSheet({
     identity: {
       name: 'Kathryn mar Katta',
       fullname: 'Kathryn mar Katta',
@@ -37,50 +37,7 @@ function payload(overrides: { family: { id: number; name: string } | null }) {
       mood: [],
       vacancy: null,
     },
-    appearance: {
-      height_inches: null,
-      height_band: '',
-      build: null,
-      description: '',
-      form_traits: [],
-      striking_features: [],
-      unknown_lines: [],
-    },
-    stats: {},
-    buffed_stats: {},
-    bonuses: [],
-    skills: [],
-    path: null,
-    distinctions: [],
-    magic: null,
-    story: { background: '', origin_story_state: 'NOT_STARTED', origin_slots: [] },
-    actor_sheet: {
-      enemy_public_line: '',
-      enemy: null,
-      introductions: [],
-    },
-    goals: [],
-    quirks: [],
-    known_for: [],
-    beats: [],
-    personas: [],
-    theming: {},
-    profile_picture: null,
-    current_residence: null,
-    looks: [],
-    plate_ink: 'ember',
-    worn: [],
-    natural_weapons: [],
-    combat_style: null,
-    mentors: [],
-    domains: [],
-    keyring: [],
-    standing: { memberships: [], reputations: [] },
-    covenants: [],
-    ties: [],
-    ties_ap_this_week: null,
-    secrets: [],
-  } as unknown as CharacterSheetPayload;
+  });
 }
 
 function renderSheet(sheet: CharacterSheetPayload) {
@@ -336,17 +293,14 @@ describe('SheetPanel', () => {
     // `goals`, and nothing here can be written.
     const sheet = payload({ family: null });
     sheet.quirks = [
-      {
+      makeQuirk({
         id: 13,
         kind: 'struggle',
         name: 'Taking the bait',
-        description: 'Challenge her and she will rise to it, whatever it costs.',
-        status: 'active',
         visibility: 'public',
-        is_shareable: false,
         public_reach: 'rumor',
         secret_level: 1,
-      },
+      }),
     ];
     sheet.goals = [
       {

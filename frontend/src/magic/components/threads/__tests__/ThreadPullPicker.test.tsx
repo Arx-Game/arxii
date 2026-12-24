@@ -47,6 +47,7 @@ import { ThreadPullPicker } from '../ThreadPullPicker';
 import type { ThreadPullPickerProps } from '../ThreadPullPicker';
 import type { PayerOption, PullPreviewResponse, Thread, ThreadApplicability } from '@/magic/types';
 import type { ApplicablePullsRequest } from '@/magic/types';
+import { makePayerOption, makePullPreview, makeThread } from '@/test/utils/threadFixtures';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -61,29 +62,13 @@ function createWrapper() {
   };
 }
 
-function makeThread(overrides: Partial<Thread> = {}): Thread {
-  return {
-    id: 1,
-    owner: 100,
-    resonance: 1,
-    resonance_name: 'Bene',
-    resonances: [],
+function facetThread(overrides: Partial<Thread> = {}): Thread {
+  return makeThread({
     target_kind: 'FACET',
-    target_trait_id: null,
-    target_technique_id: null,
     name: 'Tidal Anchor',
     display_name: overrides.name ?? 'Tidal Anchor',
-    description: '',
-    level: 10,
-    developed_points: 20,
-    level_cap: 30,
-    anchor_cap: 30,
-    effective_cap: 30,
-    retired_at: null,
-    created_at: '2025-01-01T00:00:00Z',
-    updated_at: '2025-01-02T00:00:00Z',
     ...overrides,
-  };
+  });
 }
 
 function makeApplicabilityRow(
@@ -100,19 +85,8 @@ function makeApplicabilityRow(
   };
 }
 
-function makePreviewResponse(overrides: Partial<PullPreviewResponse> = {}): PullPreviewResponse {
-  return {
-    resonance_cost: 4,
-    anima_cost: 2,
-    affordable: true,
-    capped_intensity: false,
-    resolved_effects: [],
-    per_thread: [],
-    burn: null,
-    safe: null,
-    power: null,
-    ...overrides,
-  };
+function pullPreview(overrides: Partial<PullPreviewResponse> = {}): PullPreviewResponse {
+  return makePullPreview({ resonance_cost: 4, anima_cost: 2, ...overrides });
 }
 
 const DEFAULT_ACTION_CONTEXT: ApplicablePullsRequest = {
@@ -153,7 +127,7 @@ function mockThreads(threads: Thread[]) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockedPreviewPull.mockResolvedValue(makePreviewResponse());
+  mockedPreviewPull.mockResolvedValue(pullPreview());
 });
 
 // ---------------------------------------------------------------------------
@@ -180,7 +154,7 @@ describe('ThreadPullPicker — applicable list renders', () => {
   });
 
   it('renders thread names from the applicable list', async () => {
-    const thread = makeThread({ id: 1, name: 'Tidal Anchor' });
+    const thread = facetThread({ id: 1, name: 'Tidal Anchor' });
     mockApplicable([makeApplicabilityRow(1, true)]);
     mockThreads([thread]);
 
@@ -192,7 +166,7 @@ describe('ThreadPullPicker — applicable list renders', () => {
   });
 
   it('names an unnamed Gift thread by its Gift, never "Thread #N"', async () => {
-    const thread = makeThread({ id: 1, name: '', display_name: 'Kindling' });
+    const thread = facetThread({ id: 1, name: '', display_name: 'Kindling' });
     mockApplicable([makeApplicabilityRow(1, true)]);
     mockThreads([thread]);
 
@@ -205,8 +179,8 @@ describe('ThreadPullPicker — applicable list renders', () => {
   });
 
   it("finds an unnamed Gift thread by typing its Gift's name in the filter", async () => {
-    const gift = makeThread({ id: 1, name: '', display_name: 'Kindling' });
-    const other = makeThread({ id: 2, name: 'Tidal Anchor' });
+    const gift = facetThread({ id: 1, name: '', display_name: 'Kindling' });
+    const other = facetThread({ id: 2, name: 'Tidal Anchor' });
     mockApplicable([makeApplicabilityRow(1, true), makeApplicabilityRow(2, true)]);
     mockThreads([gift, other]);
 
@@ -219,7 +193,7 @@ describe('ThreadPullPicker — applicable list renders', () => {
   });
 
   it('shows the applicable count in the header', async () => {
-    const thread = makeThread({ id: 1, name: 'Vow Thread' });
+    const thread = facetThread({ id: 1, name: 'Vow Thread' });
     mockApplicable([makeApplicabilityRow(1, true)]);
     mockThreads([thread]);
 
@@ -240,7 +214,7 @@ describe('ThreadPullPicker — applicable list renders', () => {
   });
 
   it('renders the tier strip for each applicable thread', async () => {
-    const thread = makeThread({ id: 5, name: 'Test Thread' });
+    const thread = facetThread({ id: 5, name: 'Test Thread' });
     mockApplicable([makeApplicabilityRow(5, true)]);
     mockThreads([thread]);
 
@@ -257,8 +231,8 @@ describe('ThreadPullPicker — applicable list renders', () => {
 
 describe('ThreadPullPicker — show-inapplicable toggle', () => {
   it('does not render inapplicable rows when toggle is off', async () => {
-    const applicable = makeThread({ id: 1, name: 'Applicable Thread' });
-    const inapplicable = makeThread({ id: 2, name: 'Inapplicable Thread' });
+    const applicable = facetThread({ id: 1, name: 'Applicable Thread' });
+    const inapplicable = facetThread({ id: 2, name: 'Inapplicable Thread' });
     mockApplicable([
       makeApplicabilityRow(1, true),
       makeApplicabilityRow(2, false, 'wrong_affinity'),
@@ -276,8 +250,8 @@ describe('ThreadPullPicker — show-inapplicable toggle', () => {
   });
 
   it('reveals inapplicable rows with reason chips when toggle is on', async () => {
-    const applicable = makeThread({ id: 1, name: 'Applicable Thread' });
-    const inapplicable = makeThread({ id: 2, name: 'Inapplicable Thread' });
+    const applicable = facetThread({ id: 1, name: 'Applicable Thread' });
+    const inapplicable = facetThread({ id: 2, name: 'Inapplicable Thread' });
     mockApplicable([
       makeApplicabilityRow(1, true),
       makeApplicabilityRow(
@@ -319,7 +293,7 @@ describe('ThreadPullPicker — show-inapplicable toggle', () => {
 
 describe('ThreadPullPicker — tier selection', () => {
   it('calls onPullsChange with the new tier when a tier button is clicked', async () => {
-    const thread = makeThread({ id: 3, name: 'Surging Tide' });
+    const thread = facetThread({ id: 3, name: 'Surging Tide' });
     mockApplicable([makeApplicabilityRow(3, true)]);
     mockThreads([thread]);
     const onPullsChange = vi.fn();
@@ -335,7 +309,7 @@ describe('ThreadPullPicker — tier selection', () => {
   });
 
   it('shows tier 0 selected by default (no entry in selectedPulls)', async () => {
-    const thread = makeThread({ id: 4, name: 'Deep Current' });
+    const thread = facetThread({ id: 4, name: 'Deep Current' });
     mockApplicable([makeApplicabilityRow(4, true)]);
     mockThreads([thread]);
 
@@ -355,7 +329,7 @@ describe('ThreadPullPicker — tier selection', () => {
 describe('ThreadPullPicker — a refused tier', () => {
   it("shows the server's sentence in place of the loading text, with the tier still open", async () => {
     mockApplicable([makeApplicabilityRow(7, true)]);
-    mockThreads([makeThread({ id: 7 })]);
+    mockThreads([facetThread({ id: 7 })]);
     // What `previewPull` throws for a 400 `{detail}` (`readErrorDetail`).
     const detail = 'That pull tier is not available yet.';
     mockedPreviewPull.mockRejectedValue(new ApiError(detail, { status: 400, detail }));
@@ -373,7 +347,7 @@ describe('ThreadPullPicker — a refused tier', () => {
 
   it('drops an earlier refusal while the preview for new inputs is pending', async () => {
     mockApplicable([makeApplicabilityRow(7, true)]);
-    mockThreads([makeThread({ id: 7 })]);
+    mockThreads([facetThread({ id: 7 })]);
     const detail = 'That pull tier is not available yet.';
     mockedPreviewPull.mockRejectedValue(new ApiError(detail, { status: 400, detail }));
     const { rerender } = render(
@@ -393,7 +367,7 @@ describe('ThreadPullPicker — a refused tier', () => {
 
   it('shows a refusal for new inputs in place of the earlier preview', async () => {
     mockApplicable([makeApplicabilityRow(7, true)]);
-    mockThreads([makeThread({ id: 7 })]);
+    mockThreads([facetThread({ id: 7 })]);
     const { rerender } = render(
       <ThreadPullPicker {...defaultProps({ selectedPulls: { 7: 1 } })} />,
       { wrapper: createWrapper() }
@@ -413,10 +387,10 @@ describe('ThreadPullPicker — a refused tier', () => {
 
 describe('ThreadPullPicker — all-tier previews on mount (Fix 1)', () => {
   it('fires previewPull for all 3 paid tiers on row mount', async () => {
-    const thread = makeThread({ id: 7, name: 'Costly Pull', resonance: 5 });
+    const thread = facetThread({ id: 7, name: 'Costly Pull', resonance: 5 });
     mockApplicable([makeApplicabilityRow(7, true)]);
     mockThreads([thread]);
-    mockedPreviewPull.mockResolvedValue(makePreviewResponse());
+    mockedPreviewPull.mockResolvedValue(pullPreview());
 
     render(<ThreadPullPicker {...defaultProps({ selectedPulls: {} })} />, {
       wrapper: createWrapper(),
@@ -440,7 +414,7 @@ describe('ThreadPullPicker — all-tier previews on mount (Fix 1)', () => {
   });
 
   it('disables an unaffordable tier before the user clicks it', async () => {
-    const thread = makeThread({
+    const thread = facetThread({
       id: 8,
       name: 'Costly Pull',
       resonance: 5,
@@ -452,9 +426,9 @@ describe('ThreadPullPicker — all-tier previews on mount (Fix 1)', () => {
     // Tier 1 unaffordable, tiers 2 and 3 affordable.
     mockedPreviewPull.mockImplementation(({ tier }: { tier: number }) => {
       if (tier === 1) {
-        return Promise.resolve(makePreviewResponse({ affordable: false, resonance_cost: 5 }));
+        return Promise.resolve(pullPreview({ affordable: false, resonance_cost: 5 }));
       }
-      return Promise.resolve(makePreviewResponse({ affordable: true }));
+      return Promise.resolve(pullPreview({ affordable: true }));
     });
 
     render(
@@ -482,7 +456,7 @@ describe('ThreadPullPicker — all-tier previews on mount (Fix 1)', () => {
   });
 
   it('leaves unresolved tiers tentatively enabled (null preview = not disabled)', async () => {
-    const thread = makeThread({ id: 9, name: 'Slow Thread' });
+    const thread = facetThread({ id: 9, name: 'Slow Thread' });
     mockApplicable([makeApplicabilityRow(9, true)]);
     mockThreads([thread]);
 
@@ -504,10 +478,10 @@ describe('ThreadPullPicker — all-tier previews on mount (Fix 1)', () => {
 
 describe('ThreadPullPicker — unaffordable tier (legacy — selected tier)', () => {
   it('shows unaffordable styling when preview returns affordable=false for selected tier', async () => {
-    const thread = makeThread({ id: 7, name: 'Costly Pull' });
+    const thread = facetThread({ id: 7, name: 'Costly Pull' });
     mockApplicable([makeApplicabilityRow(7, true)]);
     mockThreads([thread]);
-    mockedPreviewPull.mockResolvedValue(makePreviewResponse({ affordable: false }));
+    mockedPreviewPull.mockResolvedValue(pullPreview({ affordable: false }));
 
     render(<ThreadPullPicker {...defaultProps({ selectedPulls: { 7: 1 } })} />, {
       wrapper: createWrapper(),
@@ -530,7 +504,7 @@ describe('ThreadPullPicker — unaffordable tier (legacy — selected tier)', ()
 
 describe('ThreadPullPicker — auto-revert', () => {
   it('reverts paid pulls that become inapplicable when actionContext changes', async () => {
-    const thread = makeThread({ id: 9, name: 'Reverting Thread' });
+    const thread = facetThread({ id: 9, name: 'Reverting Thread' });
     // First render: thread 9 is applicable
     mockApplicable([makeApplicabilityRow(9, true)]);
     mockThreads([thread]);
@@ -575,7 +549,7 @@ describe('ThreadPullPicker — auto-revert', () => {
   });
 
   it('does not revert tier-0 pulls even when thread becomes inapplicable', async () => {
-    const thread = makeThread({ id: 10, name: 'Always Passive' });
+    const thread = facetThread({ id: 10, name: 'Always Passive' });
     mockApplicable([makeApplicabilityRow(10, true)]);
     mockThreads([thread]);
     const onPullsChange = vi.fn();
@@ -615,11 +589,11 @@ describe('ThreadPullPicker — auto-revert', () => {
 
 describe('ThreadPullPicker — details affordance', () => {
   it('opens the detail modal when the details button is clicked', async () => {
-    const thread = makeThread({ id: 6, name: 'Deep Tide' });
+    const thread = facetThread({ id: 6, name: 'Deep Tide' });
     mockApplicable([makeApplicabilityRow(6, true)]);
     mockThreads([thread]);
     // selected tier 1 so the cost+details row renders
-    mockedPreviewPull.mockResolvedValue(makePreviewResponse({ resonance_cost: 3, anima_cost: 1 }));
+    mockedPreviewPull.mockResolvedValue(pullPreview({ resonance_cost: 3, anima_cost: 1 }));
 
     render(<ThreadPullPicker {...defaultProps({ selectedPulls: { 6: 1 } })} />, {
       wrapper: createWrapper(),
@@ -661,24 +635,8 @@ describe('ThreadPullPicker — payer per thread (#5123)', () => {
     capability_value: null,
     resistance_damage_type_name: null,
   });
-  const option = (
-    id: number,
-    name: string,
-    balance: number,
-    effects: PayerOption['effects']
-  ): PayerOption => ({
-    resonance_id: id,
-    resonance_name: name,
-    cost: 3,
-    balance,
-    affordable: balance >= 3,
-    effects,
-    level_read: 3,
-    place_hint: '',
-    place_hint_stage: null,
-    stronger: false,
-  });
-  const mixed = makeThread({
+
+  const mixed = facetThread({
     id: 1,
     resonance: 1,
     resonance_name: 'Fury',
@@ -690,14 +648,22 @@ describe('ThreadPullPicker — payer per thread (#5123)', () => {
 
   function mockMixedPreview(threadId = 1) {
     mockedPreviewPull.mockResolvedValue(
-      makePreviewResponse({
+      pullPreview({
         per_thread: [
           {
             thread_id: threadId,
             options: [
-              option(1, 'Fury', 22, [effect('FLAT_BONUS', 4)]),
-              option(2, 'Domination', 14, [effect('INTENSITY_BUMP', 2)]),
-              option(3, 'Wonder', 9, []),
+              makePayerOption({
+                resonance_name: 'Fury',
+                balance: 22,
+                effects: [effect('FLAT_BONUS', 4)],
+              }),
+              makePayerOption({
+                resonance_id: 2,
+                resonance_name: 'Domination',
+                effects: [effect('INTENSITY_BUMP', 2)],
+              }),
+              makePayerOption({ resonance_id: 3, resonance_name: 'Wonder', balance: 9 }),
             ],
           },
         ],
@@ -740,7 +706,7 @@ describe('ThreadPullPicker — payer per thread (#5123)', () => {
   });
 
   it('shows no choice on a thread with one resonance', async () => {
-    const single = makeThread({
+    const single = facetThread({
       id: 1,
       resonance: 1,
       resonance_name: 'Domination',
@@ -749,9 +715,14 @@ describe('ThreadPullPicker — payer per thread (#5123)', () => {
     mockThreads([single]);
     mockApplicable([makeApplicabilityRow(1, true)]);
     mockedPreviewPull.mockResolvedValue(
-      makePreviewResponse({
+      pullPreview({
         per_thread: [
-          { thread_id: 1, options: [option(1, 'Domination', 14, [effect('FLAT_BONUS', 3)])] },
+          {
+            thread_id: 1,
+            options: [
+              makePayerOption({ resonance_name: 'Domination', effects: [effect('FLAT_BONUS', 3)] }),
+            ],
+          },
         ],
       })
     );
@@ -782,12 +753,15 @@ describe('ThreadPullPicker — payer per thread (#5123)', () => {
     mockThreads([mixed]);
     mockApplicable([makeApplicabilityRow(1, true)]);
     mockedPreviewPull.mockResolvedValue(
-      makePreviewResponse({
+      pullPreview({
         affordable: false,
         per_thread: [
           {
             thread_id: 1,
-            options: [option(1, 'Fury', 1, []), option(2, 'Domination', 14, [])],
+            options: [
+              makePayerOption({ resonance_name: 'Fury', balance: 1 }),
+              makePayerOption({ resonance_id: 2, resonance_name: 'Domination' }),
+            ],
           },
         ],
       })
@@ -797,7 +771,7 @@ describe('ThreadPullPicker — payer per thread (#5123)', () => {
     await waitFor(() => expect(screen.getByTestId('tier-btn-1-1')).not.toBeDisabled());
   });
   it('lets a single-resonance thread whose own resonance cannot pay name another payer', async () => {
-    const single = makeThread({
+    const single = facetThread({
       id: 1,
       resonance: 1,
       resonance_name: 'Domination',
@@ -806,10 +780,16 @@ describe('ThreadPullPicker — payer per thread (#5123)', () => {
     mockThreads([single]);
     mockApplicable([makeApplicabilityRow(1, true)]);
     mockedPreviewPull.mockResolvedValue(
-      makePreviewResponse({
+      pullPreview({
         affordable: false,
         per_thread: [
-          { thread_id: 1, options: [option(1, 'Domination', 1, []), option(2, 'Fury', 22, [])] },
+          {
+            thread_id: 1,
+            options: [
+              makePayerOption({ resonance_name: 'Domination', balance: 1 }),
+              makePayerOption({ resonance_id: 2, resonance_name: 'Fury', balance: 22 }),
+            ],
+          },
         ],
       })
     );
@@ -825,7 +805,7 @@ describe('ThreadPullPicker — payer per thread (#5123)', () => {
   });
 
   it('disables a tier on a single-resonance thread whose own resonance cannot pay it', async () => {
-    const single = makeThread({
+    const single = facetThread({
       id: 1,
       resonance: 1,
       resonances: [{ resonance_id: 1, resonance_name: 'Bene', amount: 20, leads: true }],
@@ -833,9 +813,9 @@ describe('ThreadPullPicker — payer per thread (#5123)', () => {
     mockThreads([single]);
     mockApplicable([makeApplicabilityRow(1, true)]);
     mockedPreviewPull.mockResolvedValue(
-      makePreviewResponse({
+      pullPreview({
         affordable: false,
-        per_thread: [{ thread_id: 1, options: [option(1, 'Bene', 1, [])] }],
+        per_thread: [{ thread_id: 1, options: [makePayerOption({ balance: 1 })] }],
       })
     );
     render(<ThreadPullPicker {...defaultProps()} />, { wrapper: createWrapper() });

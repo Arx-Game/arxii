@@ -40,6 +40,7 @@ vi.mock('@/rituals/components/RitualSessionDraftDialog', () => ({
 
 import { useCovenantPowers } from '@/covenants/queries';
 import { useRituals } from '@/rituals/queries';
+import { makeRitual } from '@/test/utils/ritualFixtures';
 
 // ---------------------------------------------------------------------------
 // Wrapper
@@ -77,25 +78,8 @@ const makeRite = (overrides: Partial<CovenantRiteRow> = {}): CovenantRiteRow => 
   ...overrides,
 });
 
-const makeRitual = (overrides: Partial<RitualWithSchema> = {}): RitualWithSchema =>
-  ({
-    id: 100,
-    name: 'Banner Call',
-    description: '',
-    narrative_prose: '',
-    hedge_accessible: false,
-    glimpse_eligible: false,
-    execution_kind: 'SERVICE',
-    input_schema: null,
-    author_account_id: null,
-    viewer_can_edit: false,
-    check_config: null,
-    client_hosted: false,
-    participation_rule: 'SESSION',
-    min_participants: null,
-    max_participants: null,
-    ...overrides,
-  }) as RitualWithSchema;
+const sessionRitual = (overrides: Partial<RitualWithSchema> = {}): RitualWithSchema =>
+  makeRitual({ id: 100, name: 'Banner Call', participation_rule: 'SESSION', ...overrides });
 
 function mockPowers(rites: CovenantRiteRow[], isLoading = false) {
   const data: CovenantPowers = { rites, role_powers: [] };
@@ -126,7 +110,7 @@ describe('RitesPanel', () => {
 
   it('renders an enabled Perform button for a fully-open rite', () => {
     mockPowers([makeRite()]);
-    mockRituals([makeRitual()]);
+    mockRituals([sessionRitual()]);
 
     render(<RitesPanel covenantId={1} isActiveMember={true} characterSheetId={42} />, {
       wrapper: createWrapper(),
@@ -139,7 +123,7 @@ describe('RitesPanel', () => {
 
   it('disables Perform and shows the member-count reason when members are not met', () => {
     mockPowers([makeRite({ members_present_met: false, min_members_present: 4 })]);
-    mockRituals([makeRitual()]);
+    mockRituals([sessionRitual()]);
 
     render(<RitesPanel covenantId={1} isActiveMember={true} characterSheetId={42} />, {
       wrapper: createWrapper(),
@@ -152,7 +136,7 @@ describe('RitesPanel', () => {
   it('opens the draft dialog when an enabled Perform is clicked', async () => {
     const user = userEvent.setup();
     mockPowers([makeRite()]);
-    mockRituals([makeRitual()]);
+    mockRituals([sessionRitual()]);
 
     render(<RitesPanel covenantId={1} isActiveMember={true} characterSheetId={42} />, {
       wrapper: createWrapper(),
@@ -165,7 +149,7 @@ describe('RitesPanel', () => {
 
   it('renders an empty-state message when there are no rites', () => {
     mockPowers([]);
-    mockRituals([makeRitual()]);
+    mockRituals([sessionRitual()]);
 
     render(<RitesPanel covenantId={1} isActiveMember={true} characterSheetId={42} />, {
       wrapper: createWrapper(),

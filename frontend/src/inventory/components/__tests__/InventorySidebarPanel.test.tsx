@@ -22,61 +22,35 @@ vi.mock('../../hooks/useInventory', () => ({
 }));
 
 import { useInventory, useEquippedItems } from '../../hooks/useInventory';
+import { makeItemInstance } from '@/test/utils/itemFixtures';
 
 const mockInventory = vi.mocked(useInventory);
 const mockEquipped = vi.mocked(useEquippedItems);
 
-function makeItem(overrides: Partial<ItemInstance> = {}): ItemInstance {
-  return {
-    id: 1,
-    game_object_id: 101,
-    access_policy: 'open',
-    carries: [],
-    is_currency_instrument: false,
-    suggested_value: 0,
-    can_steal: false,
-    crafted_provenance: null,
-    custom_name: '',
-    custom_description: '',
-    dedicated_to_name: null,
-    designer_is_holder: false,
-    crafter_name: null,
-    designer_name: null,
-    facet_workers: [],
-    silhouette: null,
-    accents: [],
-    template: {
-      id: 10,
-      name: 'Linen Tunic',
-      weight: '1.20',
-      size: 2,
-      value: 25,
-      is_container: false,
-      is_stackable: false,
-      is_consumable: false,
-      is_craftable: true,
-      image_url: '',
-    },
-    quality_tier: {
-      id: 3,
-      name: 'Fine',
-      color_hex: '#4ade80',
-      numeric_min: 50,
-      numeric_max: 75,
-      stat_multiplier: '1.10',
-      sort_order: 3,
-    },
-    display_name: 'Linen Tunic',
-    display_description: 'A simple linen tunic, well-tailored.',
-    display_image_url: null,
-    contained_in: 1,
-    quantity: 1,
-    charges: 0,
-    is_open: false,
-    is_usable: false,
-    ...overrides,
-  };
-}
+const LINEN_TUNIC: Partial<ItemInstance> = {
+  game_object_id: 101,
+  template: {
+    id: 10,
+    name: 'Linen Tunic',
+    weight: '1.20',
+    size: 2,
+    value: 25,
+    is_container: false,
+    is_stackable: false,
+    is_consumable: false,
+    is_craftable: true,
+    image_url: '',
+  },
+  quality_tier: {
+    id: 3,
+    name: 'Fine',
+    color_hex: '#4ade80',
+    numeric_min: 50,
+    numeric_max: 75,
+    stat_multiplier: '1.10',
+    sort_order: 3,
+  },
+};
 
 function setQueries({
   inventory,
@@ -102,8 +76,8 @@ describe('InventorySidebarPanel', () => {
   });
 
   it('renders both carried item names, marks the equipped one, and links to /wardrobe', () => {
-    const tunic = makeItem({ id: 1, display_name: 'Linen Tunic' });
-    const dagger = makeItem({ id: 2, display_name: 'Rusty Dagger' });
+    const tunic = makeItemInstance({ ...LINEN_TUNIC, id: 1, display_name: 'Linen Tunic' });
+    const dagger = makeItemInstance({ ...LINEN_TUNIC, id: 2, display_name: 'Rusty Dagger' });
     setQueries({
       inventory: [tunic, dagger],
       equipped: [

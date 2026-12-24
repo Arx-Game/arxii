@@ -10,6 +10,10 @@ import type {
   WorldBuilderRoomHit,
 } from '../../types';
 import { AtlasPage } from '../AtlasPage';
+import {
+  makeWorldBuilderArea,
+  makeWorldBuilderAreaManager,
+} from '@/test/utils/worldBuilderFixtures';
 
 vi.mock('../../queries', () => ({
   useRegionMapsQuery: vi.fn(() => ({ data: [] })),
@@ -123,49 +127,13 @@ function mockDispatch() {
   return mutateAsync;
 }
 
-function makeArea(overrides: Partial<WorldBuilderArea> = {}): WorldBuilderArea {
-  return {
-    id: 1,
-    name: 'Nitera',
-    slug: null,
-    level: 80,
-    level_display: 'World',
-    origin: 'authored',
-    parent: null,
-    children_count: 1,
-    grid_x: null,
-    grid_y: null,
-    realm: null,
-    climate: null,
-    dominant_society: null,
-    effective_climate: null,
-    art_url: null,
-    description: '',
-    color: '',
-    permit_eligibility: 'open' as const,
-    ...overrides,
-  };
+function worldArea(overrides: Partial<WorldBuilderArea> = {}): WorldBuilderArea {
+  return makeWorldBuilderArea({ name: 'Nitera', level: 80, level_display: 'World', ...overrides });
 }
 
-function makeManager(area: WorldBuilderArea): WorldBuilderAreaManager {
-  return {
+function atlasManager(area: WorldBuilderArea): WorldBuilderAreaManager {
+  return makeWorldBuilderAreaManager({
     area,
-    catalogs: {
-      species: [],
-      resonances: [],
-      distinctions: [],
-      fame_tiers: [],
-      realms: [],
-      climates: [],
-      societies: [],
-      permit_options: [],
-      feature_kinds: [],
-      npc_roles: [],
-      blueprints: [],
-      size_tiers: [],
-      starting_areas: [],
-      beginnings: [],
-    },
     breadcrumb: [
       // The world is the root's ancestor, except when the root itself is the area.
       ...(area.id === 1
@@ -189,14 +157,11 @@ function makeManager(area: WorldBuilderArea): WorldBuilderAreaManager {
         grid_y: area.grid_y,
       },
     ],
-    rooms: [],
-    resonances: [],
-    exits: [],
-  };
+  });
 }
 
-const nitera = makeArea({ id: 1, name: 'Nitera', level: 80 });
-const centralWard = makeArea({ id: 5, name: 'Central Ward', level: 30, parent: 1 });
+const nitera = worldArea({ id: 1, name: 'Nitera', level: 80 });
+const centralWard = worldArea({ id: 5, name: 'Central Ward', level: 30, parent: 1 });
 
 function mockQueries(
   areaManagers: Record<number, WorldBuilderAreaManager>,
@@ -228,7 +193,7 @@ describe('AtlasPage', () => {
       'world-builder-atlas:anon:last-location',
       JSON.stringify({ kind: 'area', id: 5 })
     );
-    mockQueries({ 5: makeManager(centralWard) });
+    mockQueries({ 5: atlasManager(centralWard) });
 
     renderWithProviders(<AtlasPage />);
 
@@ -236,7 +201,7 @@ describe('AtlasPage', () => {
   });
 
   it('a granted GM roots at their warrant, not the world (#3534)', async () => {
-    mockQueries({ 5: makeManager(centralWard) });
+    mockQueries({ 5: atlasManager(centralWard) });
     vi.mocked(useMyGrantsQuery).mockReturnValue({
       data: {
         is_staff: false,
@@ -259,7 +224,7 @@ describe('AtlasPage', () => {
   });
 
   it('defaults to the first root area when nothing is stored', async () => {
-    mockQueries({ 1: makeManager(nitera) });
+    mockQueries({ 1: atlasManager(nitera) });
 
     renderWithProviders(<AtlasPage />);
 
@@ -271,7 +236,7 @@ describe('AtlasPage', () => {
       'world-builder-atlas:anon:last-location',
       JSON.stringify({ kind: 'area', id: 5 })
     );
-    mockQueries({ 5: makeManager(centralWard), 1: makeManager(nitera) });
+    mockQueries({ 5: atlasManager(centralWard), 1: atlasManager(nitera) });
 
     renderWithProviders(<AtlasPage />);
 
@@ -286,7 +251,7 @@ describe('AtlasPage', () => {
       'world-builder-atlas:anon:last-location',
       JSON.stringify({ kind: 'area', id: 5 })
     );
-    const placedWard = makeArea({
+    const placedWard = worldArea({
       id: 5,
       name: 'Central Ward',
       level: 30,
@@ -294,7 +259,7 @@ describe('AtlasPage', () => {
       grid_x: 2,
       grid_y: 3,
     });
-    mockQueries({ 5: makeManager(placedWard), 1: makeManager(nitera) });
+    mockQueries({ 5: atlasManager(placedWard), 1: atlasManager(nitera) });
     const mutateAsync = mockDispatch();
 
     renderWithProviders(<AtlasPage />);
@@ -319,7 +284,7 @@ describe('AtlasPage', () => {
       'world-builder-atlas:anon:last-location',
       JSON.stringify({ kind: 'roomdoc', id: 100 })
     );
-    mockQueries({ 1: makeManager(nitera) });
+    mockQueries({ 1: atlasManager(nitera) });
     vi.mocked(useRoomDetailQuery).mockReturnValue({
       data: {
         id: 100,
@@ -370,7 +335,7 @@ describe('AtlasPage', () => {
       'world-builder-atlas:anon:last-location',
       JSON.stringify({ kind: 'area', id: 5 })
     );
-    mockQueries({ 5: makeManager(centralWard), 1: makeManager(nitera) });
+    mockQueries({ 5: atlasManager(centralWard), 1: atlasManager(nitera) });
     const mutateAsync = vi.fn(async () => ({ success: false, message: 'refused' }));
     vi.mocked(useWorldBuilderAction).mockReturnValue({ mutateAsync } as never);
 
@@ -388,7 +353,7 @@ describe('AtlasPage', () => {
       'world-builder-atlas:anon:last-location',
       JSON.stringify({ kind: 'area', id: 5 })
     );
-    mockQueries({ 5: makeManager(centralWard) });
+    mockQueries({ 5: atlasManager(centralWard) });
 
     renderWithProviders(<AtlasPage />);
     await userEvent.click(screen.getByText('edit'));
@@ -401,7 +366,7 @@ describe('AtlasPage', () => {
       'world-builder-atlas:anon:last-location',
       JSON.stringify({ kind: 'areadoc', id: 5 })
     );
-    mockQueries({ 5: makeManager(centralWard), 1: makeManager(nitera) });
+    mockQueries({ 5: atlasManager(centralWard), 1: atlasManager(nitera) });
 
     renderWithProviders(<AtlasPage />);
     await userEvent.click(screen.getByText('deleted-with-parent'));
@@ -414,7 +379,7 @@ describe('AtlasPage', () => {
       'world-builder-atlas:anon:last-location',
       JSON.stringify({ kind: 'areadoc', id: 5 })
     );
-    mockQueries({ 5: makeManager(centralWard), 1: makeManager(nitera) });
+    mockQueries({ 5: atlasManager(centralWard), 1: atlasManager(nitera) });
 
     renderWithProviders(<AtlasPage />);
     await userEvent.click(screen.getByText('deleted-root'));
@@ -427,7 +392,7 @@ describe('AtlasPage', () => {
       'world-builder-atlas:anon:last-location',
       JSON.stringify({ kind: 'area', id: 5 })
     );
-    mockQueries({ 5: makeManager(centralWard) });
+    mockQueries({ 5: atlasManager(centralWard) });
 
     renderWithProviders(<AtlasPage />);
     await userEvent.click(screen.getByText('descend'));
@@ -440,7 +405,7 @@ describe('AtlasPage', () => {
       'world-builder-atlas:anon:last-location',
       JSON.stringify({ kind: 'area', id: 5 })
     );
-    mockQueries({ 5: makeManager(centralWard) }, [
+    mockQueries({ 5: atlasManager(centralWard) }, [
       {
         id: 42,
         name: 'Kitchen',
@@ -473,7 +438,7 @@ describe('AtlasPage', () => {
       'world-builder-atlas:anon:last-location',
       JSON.stringify({ kind: 'area', id: 5 })
     );
-    mockQueries({ 5: makeManager(centralWard) }, [
+    mockQueries({ 5: atlasManager(centralWard) }, [
       { id: 43, name: 'Orphan Room', area_id: null, area_name: null, floor: 0, fixture_key: null },
     ]);
 

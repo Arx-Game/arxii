@@ -20,37 +20,20 @@ vi.mock('react-router-dom', async () => ({
   useNavigate: () => mockNavigate,
 }));
 import type { CodexEntryDetail } from '../types';
+import { makeCodexEntry } from '@/test/utils/codexFixtures';
 
-function makeEntry(overrides: Partial<CodexEntryDetail> = {}): CodexEntryDetail {
-  return {
-    id: 1,
+function shroudEntry(overrides: Partial<CodexEntryDetail> = {}): CodexEntryDetail {
+  return makeCodexEntry({
     name: 'The Shroud',
-    summary: 'A grey veil no army and no messenger ever crossed.',
-    quote: '',
-    companion: null,
-    lore_content: 'Full lore content.',
-    mechanics_content: null,
-    lore_links: [],
-    mechanics_links: [],
-    is_public: true,
-    is_featured: false,
-    featured_order: null,
     subject: 2,
     subject_name: 'Geography',
     subject_path: [
       { type: 'category', id: 1, name: 'The World' },
       { type: 'subject', id: 2, name: 'Geography' },
     ],
-    display_order: 0,
-    knowledge_status: 'known',
-    known_by: [],
     learn_threshold: 10,
-    research_progress: null,
-    art_url: null,
-    perspective_of: null,
-    also_filed_under: [],
     ...overrides,
-  };
+  });
 }
 
 function renderEntry(entry: CodexEntryDetail, onNavigateBreadcrumb = vi.fn()) {
@@ -61,14 +44,14 @@ function renderEntry(entry: CodexEntryDetail, onNavigateBreadcrumb = vi.fn()) {
 
 describe('EntryDetail also_filed_under', () => {
   it('renders nothing for an empty list', () => {
-    renderEntry(makeEntry({ also_filed_under: [] }));
+    renderEntry(shroudEntry({ also_filed_under: [] }));
 
     expect(screen.queryByText('Also filed under:', { exact: false })).not.toBeInTheDocument();
   });
 
   it('renders a breadcrumb link per secondary filing', () => {
     renderEntry(
-      makeEntry({
+      shroudEntry({
         also_filed_under: [
           {
             subject_id: 5,
@@ -98,7 +81,7 @@ describe('EntryDetail also_filed_under', () => {
   it('navigates to the filed subject when a secondary filing link is clicked', async () => {
     const onNavigateBreadcrumb = vi.fn();
     renderEntry(
-      makeEntry({
+      shroudEntry({
         also_filed_under: [
           {
             subject_id: 5,
@@ -129,17 +112,19 @@ describe('EntryDetail restricted tone', () => {
 
   it('shifts the tone of a non-public entry and leaves a public one plain', () => {
     const { rerender } = render(
-      <EntryDetail entry={makeEntry({ is_public: false })} onNavigateBreadcrumb={vi.fn()} />,
+      <EntryDetail entry={shroudEntry({ is_public: false })} onNavigateBreadcrumb={vi.fn()} />,
       { wrapper: ({ children }) => <MemoryRouter>{children}</MemoryRouter> }
     );
     expect(screen.getByText('The Shroud').closest('.codex-restricted')).not.toBeNull();
 
-    rerender(<EntryDetail entry={makeEntry({ is_public: true })} onNavigateBreadcrumb={vi.fn()} />);
+    rerender(
+      <EntryDetail entry={shroudEntry({ is_public: true })} onNavigateBreadcrumb={vi.fn()} />
+    );
     expect(screen.getByText('The Shroud').closest('.codex-restricted')).toBeNull();
   });
 
   it('shows "Known by" only on a multi-character account', () => {
-    const entry = makeEntry({ is_public: false, known_by: [knower] });
+    const entry = shroudEntry({ is_public: false, known_by: [knower] });
     const { rerender } = render(<EntryDetail entry={entry} onNavigateBreadcrumb={vi.fn()} />, {
       wrapper: ({ children }) => <MemoryRouter>{children}</MemoryRouter>,
     });
@@ -195,13 +180,13 @@ describe('EntryDetail companion (#4198)', () => {
   };
 
   it('draws nothing beside the prose when no owner claims the entry', () => {
-    renderEntry(makeEntry({ companion: null }));
+    renderEntry(shroudEntry({ companion: null }));
     expect(screen.queryByLabelText('At a glance')).not.toBeInTheDocument();
     expect(document.querySelector('.codex-with-rail')).toBeNull();
   });
 
   it('draws the rail beside the Lore and the sections under it', () => {
-    renderEntry(makeEntry({ companion }));
+    renderEntry(shroudEntry({ companion }));
     const rail = screen.getByLabelText('At a glance');
     expect(rail.closest('.codex-with-rail')).not.toBeNull();
     expect(rail).toHaveTextContent('Domains');
@@ -221,7 +206,7 @@ describe('EntryDetail companion (#4198)', () => {
   });
 
   it('a line to another god opens that entry', async () => {
-    renderEntry(makeEntry({ companion }));
+    renderEntry(shroudEntry({ companion }));
     await userEvent.click(
       within(screen.getByLabelText('At a glance')).getByRole('button', { name: 'Calyx' })
     );

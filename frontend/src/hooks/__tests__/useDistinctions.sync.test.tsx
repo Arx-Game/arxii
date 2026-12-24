@@ -19,23 +19,17 @@ vi.mock('@/evennia_replacements/api', () => ({
 import { apiFetch } from '@/evennia_replacements/api';
 import { distinctionKeys, usePendingSync, useSyncDistinctions } from '../useDistinctions';
 import type { DraftDistinctionEntry, SyncDistinctionEntry } from '@/types/distinctions';
+import { makeDraftDistinction } from '@/test/utils/characterCreationFixtures';
 
 const DRAFT_ID = 7;
 const picks: SyncDistinctionEntry[] = [{ id: 1, rank: 1, offer_id: 101 }];
 const saved: DraftDistinctionEntry[] = [
-  {
-    distinction_id: 1,
+  makeDraftDistinction({
     distinction_name: 'Silver Tongue',
-    distinction_slug: 'silver-tongue',
-    category_slug: 'social',
-    rank: 1,
-    max_rank: 1,
     cost: 10,
-    notes: '',
     offer_ids: [101],
     sources: ['Mark'],
-    arrivals: ['choice'],
-  },
+  }),
 ];
 
 function setUp() {

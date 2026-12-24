@@ -7,7 +7,6 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { DeleteOutfitDialog } from '../DeleteOutfitDialog';
-import type { Outfit } from '../../types';
 
 vi.mock('../../hooks/useOutfits', () => ({
   useDeleteOutfit: vi.fn(),
@@ -22,19 +21,7 @@ vi.mock('sonner', () => ({
 
 import * as outfitsHooks from '../../hooks/useOutfits';
 import { toast } from 'sonner';
-
-function makeOutfit(): Outfit {
-  return {
-    id: 7,
-    name: 'Court Attire',
-    description: '',
-    character_sheet: 5,
-    wardrobe: 99,
-    slots: [],
-    created_at: '2026-01-01T00:00:00Z',
-    updated_at: '2026-01-01T00:00:00Z',
-  };
-}
+import { makeOutfit } from '@/test/utils/itemFixtures';
 
 function makeDeleteMock() {
   const mutate = vi.fn();
@@ -67,7 +54,7 @@ describe('DeleteOutfitDialog', () => {
   it('renders nothing visible when open=false', () => {
     makeDeleteMock();
     renderWithProviders(
-      <DeleteOutfitDialog open={false} onOpenChange={vi.fn()} outfit={makeOutfit()} />
+      <DeleteOutfitDialog open={false} onOpenChange={vi.fn()} outfit={makeOutfit({ id: 7 })} />
     );
     expect(screen.queryByText(/delete this outfit/i)).not.toBeInTheDocument();
   });
@@ -75,7 +62,7 @@ describe('DeleteOutfitDialog', () => {
   it('renders the confirmation when open=true', () => {
     makeDeleteMock();
     renderWithProviders(
-      <DeleteOutfitDialog open={true} onOpenChange={vi.fn()} outfit={makeOutfit()} />
+      <DeleteOutfitDialog open={true} onOpenChange={vi.fn()} outfit={makeOutfit({ id: 7 })} />
     );
     expect(screen.getByText(/delete this outfit/i)).toBeInTheDocument();
     expect(screen.getByText('Court Attire')).toBeInTheDocument();
@@ -92,7 +79,7 @@ describe('DeleteOutfitDialog', () => {
     const onOpenChange = vi.fn();
 
     renderWithProviders(
-      <DeleteOutfitDialog open={true} onOpenChange={onOpenChange} outfit={makeOutfit()} />
+      <DeleteOutfitDialog open={true} onOpenChange={onOpenChange} outfit={makeOutfit({ id: 7 })} />
     );
 
     await user.click(screen.getByRole('button', { name: /^delete$/i }));
@@ -116,7 +103,7 @@ describe('DeleteOutfitDialog', () => {
     const onOpenChange = vi.fn();
 
     renderWithProviders(
-      <DeleteOutfitDialog open={true} onOpenChange={onOpenChange} outfit={makeOutfit()} />
+      <DeleteOutfitDialog open={true} onOpenChange={onOpenChange} outfit={makeOutfit({ id: 7 })} />
     );
 
     await user.click(screen.getByRole('button', { name: /^delete$/i }));
@@ -134,7 +121,7 @@ describe('DeleteOutfitDialog', () => {
     const onOpenChange = vi.fn();
 
     renderWithProviders(
-      <DeleteOutfitDialog open={true} onOpenChange={onOpenChange} outfit={makeOutfit()} />
+      <DeleteOutfitDialog open={true} onOpenChange={onOpenChange} outfit={makeOutfit({ id: 7 })} />
     );
 
     await user.click(screen.getByRole('button', { name: /cancel/i }));

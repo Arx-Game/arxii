@@ -18,6 +18,7 @@ import { Stage, type BeatPoolEntry, type OffersResponse, type VisibleOffer } fro
 import { characterCreationKeys } from '../../../queries';
 import type { DraftDistinctionEntry, SyncDistinctionEntry } from '@/types/distinctions';
 import { QueryClient } from '@tanstack/react-query';
+import { makeVisibleOffer } from '@/test/utils/characterCreationFixtures';
 
 const mutateAsync = vi.fn().mockResolvedValue({});
 const syncMutate = vi.fn();
@@ -65,29 +66,16 @@ function beat(over: Partial<BeatPoolEntry>): BeatPoolEntry {
   };
 }
 function offer(over: Partial<VisibleOffer>): VisibleOffer {
-  return {
+  return makeVisibleOffer({
     offer_id: 10,
     distinction_id: 100,
     name: 'Patient',
-    distinction_name: 'Patient',
-    distinction_description: '',
-    player_line: '',
     chapter: 'backgrounds',
-    arrives_as: 'choice',
     opener_label: 'Early Upbringing',
     cost_per_rank: 10,
-    max_rank: 1,
-    is_locked: false,
-    lock_reason: '',
     opener_key: 'beat:1',
-    first_look: false,
-    held: false,
-    effect_line: '',
-    group: '',
-    asks_figure_name: false,
-    effects: [],
     ...over,
-  };
+  });
 }
 const picked = (id: number, offerId: number, rank = 1) => ({
   id,

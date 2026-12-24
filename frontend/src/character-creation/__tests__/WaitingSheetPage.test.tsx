@@ -12,6 +12,8 @@ import { WaitingSheetPage } from '../WaitingSheetPage';
 import type { WaitingSheetPayload } from '../types';
 import { mockStaffAccount } from './mocks';
 import { renderWithCharacterCreationProviders } from './testUtils';
+import { makeQuirk } from '@/test/utils/quirkFixtures';
+import { makeCharacterSheet } from '@/test/utils/characterSheetFixtures';
 
 const apiFetch = vi.fn();
 vi.mock('@/evennia_replacements/api', async (importOriginal) => ({
@@ -35,10 +37,8 @@ vi.mock('../queries', async (importOriginal) => ({
 }));
 
 function waitingSheet(overrides: Partial<WaitingSheetPayload> = {}): WaitingSheetPayload {
-  return {
+  return makeCharacterSheet({
     id: null,
-    can_edit: false,
-    staff_edit: null,
     identity: {
       name: 'Wren',
       fullname: 'Wren Marrow',
@@ -73,7 +73,6 @@ function waitingSheet(overrides: Partial<WaitingSheetPayload> = {}): WaitingShee
       unknown_lines: [],
     },
     stats: { strength: 30, charm: 20 },
-    buffed_stats: {},
     bonuses: [
       {
         category: 'aspect',
@@ -94,8 +93,6 @@ function waitingSheet(overrides: Partial<WaitingSheetPayload> = {}): WaitingShee
         ],
       },
     ],
-    skills: [],
-    path: null,
     distinctions: [
       {
         id: -1,
@@ -115,27 +112,8 @@ function waitingSheet(overrides: Partial<WaitingSheetPayload> = {}): WaitingShee
       ultimates: [],
     },
     story: { background: '', origin_story_state: 'not_started', origin_slots: [] },
-    actor_sheet: {
-      enemy_public_line: '',
-      enemy: null,
-      introductions: [],
-    },
-    goals: [],
-    quirks: [],
-    known_for: [],
-    beats: [],
-    personas: [],
-    theming: {},
-    profile_picture: null,
     viewer_is_friend: true,
     current_residence: { id: -1, name: 'A room above the Drillyard' },
-    looks: [],
-    plate_ink: 'ember',
-    worn: [],
-    natural_weapons: [],
-    combat_style: null,
-    mentors: [],
-    domains: [],
     keyring: [
       {
         id: -1,
@@ -158,9 +136,6 @@ function waitingSheet(overrides: Partial<WaitingSheetPayload> = {}): WaitingShee
       ],
       reputations: [],
     },
-    covenants: [],
-    ties: [],
-    ties_ap_this_week: null,
     awaiting: { status: 'submitted', status_label: 'Submitted' },
     purse: { balance: 250 },
     carried: [
@@ -195,7 +170,7 @@ function waitingSheet(overrides: Partial<WaitingSheetPayload> = {}): WaitingShee
       },
     ],
     ...overrides,
-  } as WaitingSheetPayload;
+  }) as WaitingSheetPayload;
 }
 
 function renderPage(path = '/characters/create/sheet') {
@@ -227,28 +202,13 @@ describe('WaitingSheetPage', () => {
     mockSheet = {
       data: waitingSheet({
         quirks: [
-          {
+          makeQuirk({
             id: -1,
-            kind: 'like',
-            name: 'Risking herself',
             description: 'An absolute daredevil who loves going all out.',
-            status: 'active',
             visibility: 'public',
-            is_shareable: false,
             public_reach: 'well_known',
-            secret_level: null,
-          },
-          {
-            id: -2,
-            kind: 'struggle',
-            name: 'Taking the bait',
-            description: '',
-            status: 'active',
-            visibility: 'private',
-            is_shareable: false,
-            public_reach: '',
-            secret_level: null,
-          },
+          }),
+          makeQuirk({ id: -2, kind: 'struggle', name: 'Taking the bait' }),
         ],
         goals: [
           {

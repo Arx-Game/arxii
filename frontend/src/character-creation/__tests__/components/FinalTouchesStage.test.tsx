@@ -13,6 +13,7 @@ import { renderWithCharacterCreationProviders } from '../testUtils';
 import type { EnemyOffer, FinalTouchesCard, OffersResponse, VisibleOffer } from '../../types';
 import { ApiError } from '@/lib/errors';
 import { unreachableClasses } from './offers/classGuard';
+import { makeVisibleOffer } from '@/test/utils/characterCreationFixtures';
 
 const mutateAsync = vi.fn().mockResolvedValue({});
 
@@ -56,53 +57,28 @@ vi.mock('@/hooks/useDistinctions', () => ({
   usePendingSync: () => null,
 }));
 
-const hedonistic: VisibleOffer = {
+const hedonistic: VisibleOffer = makeVisibleOffer({
   offer_id: 301,
   distinction_id: 31,
   name: 'Hedonistic',
-  distinction_name: 'Hedonistic',
   distinction_description: 'If the vibes are good, you are good.',
   player_line: 'Hedonistic',
   chapter: 'personality',
-  arrives_as: 'choice',
-  opener_label: '',
   cost_per_rank: 0,
-  max_rank: 1,
-  is_locked: false,
-  lock_reason: '',
-  opener_key: '',
-  first_look: false,
-  held: false,
-  effect_line: '',
-  group: '',
-  asks_figure_name: false,
-  effects: [],
-};
+});
 
-const voracious: VisibleOffer = {
+const voracious: VisibleOffer = makeVisibleOffer({
   offer_id: 302,
   distinction_id: 32,
   name: 'Voracious',
-  distinction_name: 'Voracious',
   distinction_description: 'Need that borders on compulsion.',
   player_line: 'Voracious',
   chapter: 'personality',
-  arrives_as: 'choice',
-  opener_label: '',
   cost_per_rank: 5,
   max_rank: 3,
-  is_locked: false,
-  lock_reason: '',
-  opener_key: '',
-  first_look: false,
-  held: false,
-  effect_line: '',
-  group: '',
-  asks_figure_name: false,
-  effects: [],
-};
+});
 
-const melodramatic: VisibleOffer = {
+const melodramatic: VisibleOffer = makeVisibleOffer({
   ...hedonistic,
   offer_id: 303,
   distinction_id: 33,
@@ -111,7 +87,7 @@ const melodramatic: VisibleOffer = {
   distinction_description: 'Every setback is a tragedy in five acts.',
   player_line: 'Melodramatic',
   cost_per_rank: -15,
-};
+});
 
 const rouault: EnemyOffer = {
   kind: 'group',
@@ -428,7 +404,7 @@ describe('FinalTouchesStage', () => {
 
   it('asks why from the reason list, filtered to the kind, and the picked reason opens its offers (#3709)', async () => {
     const user = userEvent.setup();
-    const lightSleeper: VisibleOffer = {
+    const lightSleeper: VisibleOffer = makeVisibleOffer({
       ...hedonistic,
       offer_id: 401,
       distinction_id: 41,
@@ -440,7 +416,7 @@ describe('FinalTouchesStage', () => {
       opener_key: 'reason:1',
       cost_per_rank: -5,
       effect_line: '-Daily AP',
-    };
+    });
     enemyOffers = { offers: [lightSleeper], terms: [], glimpse_cards: [] };
     let leave: (() => Promise<boolean>) | null = null;
     renderWithCharacterCreationProviders(
@@ -1075,7 +1051,7 @@ describe('FinalTouchesStage', () => {
 describe('FinalTouchesStage (the card-unlocked chapter, #4846)', () => {
   const theft = { id: 5, slug: 'theft', name: 'Theft', description: '' };
   const arson = { id: 6, slug: 'arson', name: 'Arson', description: '' };
-  const escapeArtist: VisibleOffer = {
+  const escapeArtist: VisibleOffer = makeVisibleOffer({
     ...hedonistic,
     offer_id: 401,
     distinction_id: 41,
@@ -1086,7 +1062,7 @@ describe('FinalTouchesStage (the card-unlocked chapter, #4846)', () => {
     chapter: 'final_touches',
     opener_key: 'unlocked:31',
     opener_label: 'Jailbird',
-  };
+  });
   const HEADING = 'What the cards leave to settle';
   const PROMPT = 'The crime, if you care to name it.';
 

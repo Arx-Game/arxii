@@ -52,6 +52,11 @@ vi.mock('@/magic/api', () => ({
 import * as magicQueries from '@/magic/queries';
 import * as progressionQueries from '@/progression/queries';
 import { ThreadDetailPage } from '../ThreadDetailPage';
+import {
+  makeCharacterResonance,
+  makeThread,
+  makeThreadHubSummary,
+} from '@/test/utils/threadFixtures';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -74,63 +79,37 @@ function createWrapper(initialPath = '/threads/1') {
   };
 }
 
-const makeThread = (overrides: Partial<Thread> = {}): Thread => ({
-  id: 1,
-  owner: 100,
-  resonance: 1,
-  resonance_name: 'Bene',
-  resonances: [],
-  target_kind: 'RELATIONSHIP_TRACK',
-  target_trait_id: null,
-  target_technique_id: null,
-  name: 'Ember Thread',
-  display_name: overrides.name ?? 'Ember Thread',
-  description: 'A test description.',
-  level: 10,
-  developed_points: 25,
-  level_cap: 20,
-  anchor_cap: 20,
-  effective_cap: 20,
-  retired_at: null,
-  created_at: '2025-01-01T00:00:00Z',
-  updated_at: '2025-01-02T00:00:00Z',
-  ...overrides,
-});
+const relationshipThread = (overrides: Partial<Thread> = {}): Thread =>
+  makeThread({
+    target_kind: 'RELATIONSHIP_TRACK',
+    name: 'Ember Thread',
+    display_name: overrides.name ?? 'Ember Thread',
+    description: 'A test description.',
+    developed_points: 25,
+    level_cap: 20,
+    anchor_cap: 20,
+    effective_cap: 20,
+    ...overrides,
+  });
 
-const makeSummary = (overrides: Partial<ThreadHubSummary> = {}): ThreadHubSummary => ({
+const BENE_BALANCE: Partial<ThreadHubSummary> = {
   balances: [{ resonance_id: 1, balance: 42, lifetime_earned: 100, flavor_text: '' }],
-  ready_thread_ids: [],
-  near_xp_lock_thread_ids: [],
-  blocked_thread_ids: [],
-  weaving_eligibility: {},
-  weavable_traits: [],
-  weavable_techniques: [],
-  weavable_relationship_type_ids: [],
-  ...overrides,
-});
+};
 
-const makeCharacterResonance = (
-  overrides: Partial<CharacterResonance> = {}
-): CharacterResonance => ({
-  id: 10,
-  character_sheet: 100,
-  resonance: 1,
-  resonance_name: 'Bene',
-  resonance_detail: {
-    id: 1,
-    name: 'Bene',
-    affinity: 1,
-    affinity_name: 'Celestial',
-    description: 'A resonance.',
-    codex_entry_id: null,
-    color_hex: '#8C8C8C',
-  },
-  balance: 42,
-  lifetime_earned: 100,
-  claimed_at: '2025-01-01T00:00:00Z',
-  flavor_text: '',
-  ...overrides,
-});
+const ownResonance = (overrides: Partial<CharacterResonance> = {}): CharacterResonance =>
+  makeCharacterResonance({
+    character_sheet: 100,
+    resonance_detail: {
+      id: 1,
+      name: 'Bene',
+      affinity: 1,
+      affinity_name: 'Celestial',
+      description: 'A resonance.',
+      codex_entry_id: null,
+      color_hex: '#8C8C8C',
+    },
+    ...overrides,
+  });
 
 const makePerkList = (): ThreadPerkList => ({
   points: { earned: 30, spent: 1, free: 29 },
@@ -177,15 +156,15 @@ beforeEach(() => {
   mockNavigate.mockReset();
 
   vi.mocked(magicQueries.useThread).mockReturnValue(
-    makeQueryResult(makeThread()) as ReturnType<typeof magicQueries.useThread>
+    makeQueryResult(relationshipThread()) as ReturnType<typeof magicQueries.useThread>
   );
   vi.mocked(magicQueries.useThreadHubSummary).mockReturnValue(
-    makeQueryResult(makeSummary()) as ReturnType<typeof magicQueries.useThreadHubSummary>
+    makeQueryResult(makeThreadHubSummary(BENE_BALANCE)) as ReturnType<
+      typeof magicQueries.useThreadHubSummary
+    >
   );
   vi.mocked(magicQueries.useCharacterResonances).mockReturnValue(
-    makeQueryResult([makeCharacterResonance()]) as ReturnType<
-      typeof magicQueries.useCharacterResonances
-    >
+    makeQueryResult([ownResonance()]) as ReturnType<typeof magicQueries.useCharacterResonances>
   );
   vi.mocked(magicQueries.usePatchThreadNarrative).mockReturnValue(
     makeMutation() as unknown as ReturnType<typeof magicQueries.usePatchThreadNarrative>
@@ -225,7 +204,7 @@ describe('ThreadDetailPage', () => {
 
   it('titles an unnamed Gift thread by its Gift, never "(unnamed)"', () => {
     vi.mocked(magicQueries.useThread).mockReturnValue(
-      makeQueryResult(makeThread({ name: '', display_name: 'Kindling' })) as ReturnType<
+      makeQueryResult(relationshipThread({ name: '', display_name: 'Kindling' })) as ReturnType<
         typeof magicQueries.useThread
       >
     );
@@ -269,7 +248,7 @@ describe('ThreadDetailPage', () => {
 
   it('does not render ImbuePanel for retired thread', () => {
     vi.mocked(magicQueries.useThread).mockReturnValue(
-      makeQueryResult(makeThread({ retired_at: '2025-06-01T00:00:00Z' })) as ReturnType<
+      makeQueryResult(relationshipThread({ retired_at: '2025-06-01T00:00:00Z' })) as ReturnType<
         typeof magicQueries.useThread
       >
     );
@@ -285,7 +264,7 @@ describe('ThreadDetailPage', () => {
 
   it('does not render the perks panel for a retired thread', () => {
     vi.mocked(magicQueries.useThread).mockReturnValue(
-      makeQueryResult(makeThread({ retired_at: '2025-06-01T00:00:00Z' })) as ReturnType<
+      makeQueryResult(relationshipThread({ retired_at: '2025-06-01T00:00:00Z' })) as ReturnType<
         typeof magicQueries.useThread
       >
     );
@@ -305,7 +284,7 @@ describe('ThreadDetailPage', () => {
 
   it('does not render Retire Thread button for retired thread', () => {
     vi.mocked(magicQueries.useThread).mockReturnValue(
-      makeQueryResult(makeThread({ retired_at: '2025-06-01T00:00:00Z' })) as ReturnType<
+      makeQueryResult(relationshipThread({ retired_at: '2025-06-01T00:00:00Z' })) as ReturnType<
         typeof magicQueries.useThread
       >
     );
@@ -383,7 +362,8 @@ describe('ThreadDetailPage', () => {
   it('renders XPLockBoundaryPanel when thread has a near XP lock prospect', () => {
     vi.mocked(magicQueries.useThreadHubSummary).mockReturnValue(
       makeQueryResult(
-        makeSummary({
+        makeThreadHubSummary({
+          ...BENE_BALANCE,
           near_xp_lock_thread_ids: [
             { thread_id: 1, boundary_level: 20, xp_cost: 15, dev_points_to_boundary: 5 },
           ],
@@ -405,7 +385,7 @@ describe('ThreadDetailPage', () => {
   it('says the mix in words and offers each held resonance as the imbue payer (#5123)', () => {
     vi.mocked(magicQueries.useThread).mockReturnValue(
       makeQueryResult(
-        makeThread({
+        relationshipThread({
           resonances: [
             { resonance_id: 1, resonance_name: 'Bene', amount: 30, leads: true },
             { resonance_id: 2, resonance_name: 'Gale', amount: 10, leads: false },
@@ -415,8 +395,8 @@ describe('ThreadDetailPage', () => {
     );
     vi.mocked(magicQueries.useCharacterResonances).mockReturnValue(
       makeQueryResult([
-        makeCharacterResonance(),
-        makeCharacterResonance({ id: 11, resonance: 2, resonance_name: 'Gale', balance: 7 }),
+        ownResonance(),
+        ownResonance({ id: 11, resonance: 2, resonance_name: 'Gale', balance: 7 }),
       ]) as ReturnType<typeof magicQueries.useCharacterResonances>
     );
     render(<ThreadDetailPage />, { wrapper: createWrapper() });

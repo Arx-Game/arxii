@@ -21,6 +21,7 @@ vi.mock('@/magic/queries', () => ({
 import * as magicQueries from '@/magic/queries';
 import { ResonanceBudget } from '../sections/ResonanceBudget';
 import type { CharacterResonance } from '@/magic/types';
+import { makeCharacterResonance } from '@/test/utils/threadFixtures';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -39,8 +40,8 @@ const mockedUseCharacterResonances = magicQueries.useCharacterResonances as Retu
   typeof vi.fn
 >;
 
-function makeResonance(overrides: Partial<CharacterResonance> = {}): CharacterResonance {
-  return {
+function flameResonance(overrides: Partial<CharacterResonance> = {}): CharacterResonance {
+  return makeCharacterResonance({
     id: 1,
     character_sheet: 10,
     resonance: 5,
@@ -51,9 +52,8 @@ function makeResonance(overrides: Partial<CharacterResonance> = {}): CharacterRe
     } as CharacterResonance['resonance_detail'],
     balance: 3,
     lifetime_earned: 10,
-    claimed_at: '2026-01-01T00:00:00Z',
     ...overrides,
-  };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -107,8 +107,8 @@ describe('ResonanceBudget', () => {
 
   it('renders one row per resonance with name and balance', () => {
     const resonances: CharacterResonance[] = [
-      makeResonance({ id: 1, resonance_name: 'Flame', balance: 3, lifetime_earned: 10 }),
-      makeResonance({ id: 2, resonance_name: 'Tide', balance: 7, lifetime_earned: 20 }),
+      flameResonance({ id: 1, resonance_name: 'Flame', balance: 3, lifetime_earned: 10 }),
+      flameResonance({ id: 2, resonance_name: 'Tide', balance: 7, lifetime_earned: 20 }),
     ];
     mockedUseCharacterResonances.mockReturnValue({
       data: resonances,
@@ -126,7 +126,7 @@ describe('ResonanceBudget', () => {
 
   it('renders bars for each resonance', () => {
     const resonances: CharacterResonance[] = [
-      makeResonance({ id: 1, resonance_name: 'Flame', balance: 5, lifetime_earned: 10 }),
+      flameResonance({ id: 1, resonance_name: 'Flame', balance: 5, lifetime_earned: 10 }),
     ];
     mockedUseCharacterResonances.mockReturnValue({
       data: resonances,
@@ -144,7 +144,7 @@ describe('ResonanceBudget', () => {
 
   it('collapses content when collapsed=true', () => {
     mockedUseCharacterResonances.mockReturnValue({
-      data: [makeResonance({ id: 1 })],
+      data: [flameResonance({ id: 1 })],
       isLoading: false,
       isError: false,
     });

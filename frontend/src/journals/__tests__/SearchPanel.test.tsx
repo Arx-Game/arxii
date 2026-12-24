@@ -9,34 +9,18 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { SearchPanel } from '../components/SearchPanel';
+import { makeJournalEntry } from '@/test/utils/journalFixtures';
 
 const rows = [
-  {
-    id: 1,
-    author: 10,
-    author_name: 'Corvin Ashe',
+  makeJournalEntry({
     title: 'Third correction',
-    body: 'A third time, then, and plainly.',
-    kind: 'entry' as const,
-    is_public: true,
-    response_type: null,
-    parent: null,
-    created_at: '2026-09-18T00:00:00Z',
-    edited_at: null,
     tags: [{ id: 1, name: 'council' }],
     response_count: 1,
-    posthumous_override: 'inherit' as const,
-    revealed_at: null,
-    is_posthumous: false,
     about: 20,
     about_persona: 20,
     about_name: 'Ilsavet du Verane',
     author_persona_id: 1,
-    ic_timestamp: null,
-    ic_timestamp_display: null,
-    can_retort: false,
-    is_own: false,
-  },
+  }),
 ];
 
 describe('SearchPanel (#3941)', () => {

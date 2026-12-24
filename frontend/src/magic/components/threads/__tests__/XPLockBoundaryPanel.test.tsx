@@ -2,7 +2,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import type { NearXPLockProspect, Thread } from '../../../types';
+import type { NearXPLockProspect } from '../../../types';
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -14,6 +14,7 @@ vi.mock('@/magic/queries', () => ({
 
 import * as magicQueries from '@/magic/queries';
 import { XPLockBoundaryPanel } from '../XPLockBoundaryPanel';
+import { makeThread } from '@/test/utils/threadFixtures';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -27,29 +28,6 @@ function createWrapper() {
     return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
   };
 }
-
-const makeThread = (overrides: Partial<Thread> = {}): Thread => ({
-  id: 1,
-  owner: 100,
-  resonance: 1,
-  resonance_name: 'Bene',
-  resonances: [],
-  target_kind: 'TRAIT',
-  target_trait_id: null,
-  target_technique_id: null,
-  name: 'Test Thread',
-  display_name: overrides.name ?? 'Test Thread',
-  description: '',
-  level: 10,
-  developed_points: 20,
-  level_cap: 30,
-  anchor_cap: 30,
-  effective_cap: 30,
-  retired_at: null,
-  created_at: '2025-01-01T00:00:00Z',
-  updated_at: '2025-01-02T00:00:00Z',
-  ...overrides,
-});
 
 const makeProspect = (overrides: Partial<NearXPLockProspect> = {}): NearXPLockProspect => ({
   thread_id: 1,
@@ -114,7 +92,7 @@ describe('XPLockBoundaryPanel', () => {
   it('renders panel when thread level is below boundary', () => {
     render(
       <XPLockBoundaryPanel
-        thread={makeThread({ level: 10 })}
+        thread={makeThread()}
         prospect={makeProspect({ boundary_level: 20, xp_cost: 10 })}
         accountAvailableXP={100}
       />,
@@ -127,7 +105,7 @@ describe('XPLockBoundaryPanel', () => {
   it('shows correct boundary level and xp cost', () => {
     render(
       <XPLockBoundaryPanel
-        thread={makeThread({ level: 10 })}
+        thread={makeThread()}
         prospect={makeProspect({ boundary_level: 20, xp_cost: 15 })}
         accountAvailableXP={20}
       />,
@@ -143,7 +121,7 @@ describe('XPLockBoundaryPanel', () => {
   it('disables button when accountAvailableXP < xp_cost', () => {
     render(
       <XPLockBoundaryPanel
-        thread={makeThread({ level: 10 })}
+        thread={makeThread()}
         prospect={makeProspect({ boundary_level: 20, xp_cost: 50 })}
         accountAvailableXP={30}
       />,
@@ -155,7 +133,7 @@ describe('XPLockBoundaryPanel', () => {
   it('enables button when accountAvailableXP >= xp_cost', () => {
     render(
       <XPLockBoundaryPanel
-        thread={makeThread({ level: 10 })}
+        thread={makeThread()}
         prospect={makeProspect({ boundary_level: 20, xp_cost: 10 })}
         accountAvailableXP={10}
       />,
@@ -174,7 +152,7 @@ describe('XPLockBoundaryPanel', () => {
 
     render(
       <XPLockBoundaryPanel
-        thread={makeThread({ id: 5, level: 10 })}
+        thread={makeThread({ id: 5 })}
         prospect={makeProspect({ thread_id: 5, boundary_level: 20, xp_cost: 10 })}
         accountAvailableXP={50}
       />,
@@ -200,7 +178,7 @@ describe('XPLockBoundaryPanel', () => {
 
     render(
       <XPLockBoundaryPanel
-        thread={makeThread({ level: 10 })}
+        thread={makeThread()}
         prospect={makeProspect({ boundary_level: 20, xp_cost: 5 })}
         accountAvailableXP={100}
       />,

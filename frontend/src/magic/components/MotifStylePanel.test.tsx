@@ -27,6 +27,7 @@ vi.mock('../queries', () => ({
 }));
 
 import * as magicQueries from '../queries';
+import { makeCharacterResonance } from '@/test/utils/threadFixtures';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -67,7 +68,7 @@ const mockCatalog = {
 };
 
 const mockResonances = [
-  {
+  makeCharacterResonance({
     id: 3,
     character_sheet: 10,
     resonance: 3,
@@ -75,8 +76,8 @@ const mockResonances = [
     resonance_detail: { id: 3, name: 'Starfire' },
     balance: 50,
     lifetime_earned: 200,
-  },
-  {
+  }),
+  makeCharacterResonance({
     id: 5,
     character_sheet: 10,
     resonance: 5,
@@ -84,7 +85,7 @@ const mockResonances = [
     resonance_detail: { id: 5, name: 'Moonveil' },
     balance: 20,
     lifetime_earned: 80,
-  },
+  }),
 ];
 
 // ---------------------------------------------------------------------------

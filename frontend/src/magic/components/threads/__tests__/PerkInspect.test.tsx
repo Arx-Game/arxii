@@ -1,20 +1,18 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { PerkInspect } from '../PerkInspect';
-import type { PayerOption, Thread } from '../../../types';
+import type { PayerOption } from '../../../types';
+import { makePayerOption, makeThread } from '@/test/utils/threadFixtures';
 
-const thread = {
-  id: 1,
-  name: 'Pyromancy',
+const thread = makeThread({
   level: 30,
   target_kind: 'GIFT',
-  resonance: 1,
   resonance_name: 'Fury',
   resonances: [
     { resonance_id: 1, resonance_name: 'Fury', amount: 30, leads: true },
     { resonance_id: 2, resonance_name: 'Domination', amount: 10, leads: false },
   ],
-} as Thread;
+});
 
 const effect: PayerOption['effects'][number] = {
   kind: 'FLAT_BONUS',
@@ -33,25 +31,17 @@ const effect: PayerOption['effects'][number] = {
   resistance_damage_type_name: null,
 };
 
-const option = (id: number, name: string, levelRead: number, effects = [effect]): PayerOption => ({
-  resonance_id: id,
-  resonance_name: name,
-  cost: 3,
-  balance: 14,
-  affordable: true,
-  effects,
-  level_read: levelRead,
-  place_hint: '',
-  place_hint_stage: null,
-  stronger: false,
-});
-
 describe('PerkInspect', () => {
   it('shows the amount, how it was worked out, its source and the level read', () => {
     render(
       <PerkInspect
         thread={thread}
-        option={option(2, 'Domination', 20)}
+        option={makePayerOption({
+          resonance_id: 2,
+          resonance_name: 'Domination',
+          effects: [effect],
+          level_read: 20,
+        })}
         open
         onOpenChange={vi.fn()}
       />
@@ -69,7 +59,12 @@ describe('PerkInspect', () => {
 
   it('reads the full thread level for the leading resonance', () => {
     render(
-      <PerkInspect thread={thread} option={option(1, 'Fury', 30)} open onOpenChange={vi.fn()} />
+      <PerkInspect
+        thread={thread}
+        option={makePayerOption({ resonance_name: 'Fury', effects: [effect], level_read: 30 })}
+        open
+        onOpenChange={vi.fn()}
+      />
     );
     expect(screen.getByTestId('perk-inspect-0')).toHaveTextContent('Thread level used30');
     expect(screen.getByTestId('perk-inspect-0')).not.toHaveTextContent('leading resonance');
@@ -79,7 +74,7 @@ describe('PerkInspect', () => {
     render(
       <PerkInspect
         thread={thread}
-        option={option(3, 'Wonder', 30, [])}
+        option={makePayerOption({ resonance_id: 3, resonance_name: 'Wonder', level_read: 30 })}
         open
         onOpenChange={vi.fn()}
       />
@@ -92,7 +87,7 @@ describe('PerkInspect', () => {
     render(
       <PerkInspect
         thread={thread}
-        option={option(1, 'Fury', 30, [inactive])}
+        option={makePayerOption({ resonance_name: 'Fury', effects: [inactive], level_read: 30 })}
         open
         onOpenChange={vi.fn()}
       />
@@ -104,7 +99,7 @@ describe('PerkInspect', () => {
     render(
       <PerkInspect
         thread={thread}
-        option={option(1, 'Fury', 9, [level9])}
+        option={makePayerOption({ resonance_name: 'Fury', effects: [level9], level_read: 9 })}
         open
         onOpenChange={vi.fn()}
       />
@@ -126,7 +121,12 @@ describe('PerkInspect', () => {
     render(
       <PerkInspect
         thread={thread}
-        option={option(2, 'Domination', 20, [cowed])}
+        option={makePayerOption({
+          resonance_id: 2,
+          resonance_name: 'Domination',
+          effects: [cowed],
+          level_read: 20,
+        })}
         open
         onOpenChange={vi.fn()}
       />

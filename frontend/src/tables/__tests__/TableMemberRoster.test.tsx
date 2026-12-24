@@ -13,21 +13,10 @@ vi.mock('../queries', () => ({
 
 import { useTableMembers } from '../queries';
 import { TableMemberRoster } from '../components/TableMemberRoster';
+import { makeGMTable } from '@/test/utils/tableFixtures';
 
-function makeTable(viewerRole: GMTableViewerRole): GMTable {
-  return {
-    id: 1,
-    gm: 10,
-    gm_username: 'gmUser',
-    name: 'Test Table',
-    description: 'A test table',
-    status: 'active',
-    created_at: '2026-01-01T00:00:00Z',
-    archived_at: null,
-    member_count: 1,
-    story_count: 0,
-    viewer_role: viewerRole,
-  };
+function soloTable(viewerRole: GMTableViewerRole): GMTable {
+  return makeGMTable({ member_count: 1, story_count: 0, viewer_role: viewerRole });
 }
 
 function makeMembership(overrides: Partial<GMTableMembership> = {}): GMTableMembership {
@@ -54,25 +43,25 @@ function mockMembers(members: GMTableMembership[]) {
 describe('TableMemberRoster -- Prepared text button visibility', () => {
   it('hides "Prepared text" for a non-GM viewer (member)', () => {
     mockMembers([makeMembership()]);
-    render(<TableMemberRoster table={makeTable('member')} />);
+    render(<TableMemberRoster table={soloTable('member')} />);
     expect(screen.queryByRole('button', { name: 'Prepared text' })).toBeNull();
   });
 
   it('hides "Prepared text" for a guest viewer', () => {
     mockMembers([makeMembership()]);
-    render(<TableMemberRoster table={makeTable('guest')} />);
+    render(<TableMemberRoster table={soloTable('guest')} />);
     expect(screen.queryByRole('button', { name: 'Prepared text' })).toBeNull();
   });
 
   it('shows "Prepared text" for the table GM', () => {
     mockMembers([makeMembership()]);
-    render(<TableMemberRoster table={makeTable('gm')} />);
+    render(<TableMemberRoster table={soloTable('gm')} />);
     expect(screen.getByRole('button', { name: 'Prepared text' })).toBeInTheDocument();
   });
 
   it('shows "Prepared text" for staff', () => {
     mockMembers([makeMembership()]);
-    render(<TableMemberRoster table={makeTable('staff')} />);
+    render(<TableMemberRoster table={soloTable('staff')} />);
     expect(screen.getByRole('button', { name: 'Prepared text' })).toBeInTheDocument();
   });
 });

@@ -32,6 +32,7 @@ vi.mock('../api', () => ({
 }));
 
 import * as api from '../api';
+import { makeCharacterResonance } from '@/test/utils/threadFixtures';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -45,7 +46,7 @@ const OFFER: PendingEntryFlourishOffer = {
 };
 
 const RESONANCES: CharacterResonance[] = [
-  {
+  makeCharacterResonance({
     id: 1,
     character_sheet: 4,
     resonance: 7,
@@ -62,8 +63,8 @@ const RESONANCES: CharacterResonance[] = [
     balance: 10,
     lifetime_earned: 20,
     claimed_at: '2026-01-01T00:00:00Z',
-  },
-  {
+  }),
+  makeCharacterResonance({
     id: 2,
     character_sheet: 4,
     resonance: 8,
@@ -80,7 +81,7 @@ const RESONANCES: CharacterResonance[] = [
     balance: 5,
     lifetime_earned: 5,
     claimed_at: '2026-01-01T00:00:00Z',
-  },
+  }),
 ];
 
 /** Every resonance in the game: the two held ones, listed here after an unheld one. */

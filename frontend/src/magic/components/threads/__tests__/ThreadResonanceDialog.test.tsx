@@ -24,25 +24,16 @@ import * as ritualsApi from '@/rituals/api';
 import { throwApiError } from '@/lib/errors';
 import { toast } from 'sonner';
 import { ThreadResonanceDialog } from '../ThreadResonanceDialog';
+import { makeThread } from '@/test/utils/threadFixtures';
 
-const thread = {
+const thread = makeThread({
   id: 7,
-  owner: 100,
-  resonance: 1,
-  resonance_name: 'Bene',
-  target_kind: 'TRAIT',
   name: 'Oath',
-  display_name: 'Oath',
-  description: '',
   level: 30,
   developed_points: 40,
   level_cap: 10,
-  anchor_cap: 30,
   effective_cap: 10,
-  retired_at: null,
-  created_at: '2025-01-01T00:00:00Z',
-  updated_at: '2025-01-02T00:00:00Z',
-} as Thread;
+});
 
 const makeOptions = (overrides: Partial<ThreadResonanceOptions> = {}): ThreadResonanceOptions => ({
   ritual_id: 9,
@@ -73,7 +64,7 @@ const makeOptions = (overrides: Partial<ThreadResonanceOptions> = {}): ThreadRes
   ...overrides,
 });
 
-const threadWithRows = {
+const threadWithRows = makeThread({
   ...thread,
   resonance: 1,
   developed_points: 40,
@@ -81,7 +72,7 @@ const threadWithRows = {
     { resonance_id: 1, resonance_name: 'Bene', amount: 30, leads: true },
     { resonance_id: 4, resonance_name: 'Gale', amount: 10, leads: false },
   ],
-} as Thread;
+});
 
 function renderDialog(forThread: Thread = thread) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });

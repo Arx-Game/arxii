@@ -32,6 +32,7 @@ import {
   mockTradition,
 } from '../fixtures';
 import { renderWithCharacterCreationProviders } from '../testUtils';
+import { makeDraftDistinction, makeGlimpseTag } from '@/test/utils/characterCreationFixtures';
 
 let traditions = [mockTradition];
 let draftDistinctions: DraftDistinctionEntry[] = [];
@@ -622,19 +623,14 @@ describe('GiftStage (folio)', () => {
 
   it('rail appends the schooling pick to the tradition name', () => {
     draftDistinctions = [
-      {
+      makeDraftDistinction({
         distinction_id: 77,
         distinction_name: 'Tradition Training',
-        distinction_slug: 'tradition-training',
         category_slug: 'magic',
-        rank: 1,
-        max_rank: 1,
         cost: 1,
-        notes: '',
         offer_ids: [201],
         sources: ['Trained for years'],
-        arrivals: ['choice'],
-      },
+      }),
     ];
     const draft = createMockDraft({
       selected_beginnings: mockBeginnings,
@@ -683,29 +679,27 @@ describe('GiftStage (folio)', () => {
       axis: GlimpseTagOption['axis'],
       name: string,
       cardName?: string
-    ): GlimpseTagOption => ({
-      id,
-      axis,
-      name,
-      slug: name.toLowerCase(),
-      description: '',
-      example: '',
-      sort_order: id,
-      stands_alone: false,
-      offers: cardName
-        ? [
-            {
-              offer_id: id * 10,
-              distinction_id: id * 10,
-              name: cardName,
-              player_line: '',
-              cost_per_rank: 20,
-              max_rank: 1,
-              effect_line: '+Anima',
-            },
-          ]
-        : [],
-    });
+    ): GlimpseTagOption =>
+      makeGlimpseTag({
+        id,
+        axis,
+        name,
+        slug: name.toLowerCase(),
+        sort_order: id,
+        offers: cardName
+          ? [
+              {
+                offer_id: id * 10,
+                distinction_id: id * 10,
+                name: cardName,
+                player_line: '',
+                cost_per_rank: 20,
+                max_rank: 1,
+                effect_line: '+Anima',
+              },
+            ]
+          : [],
+      });
     const given = (axis: string, name: string) => ({ distinction_id: 1, name, axis });
     const noCards = (): OffersResponse => ({ offers: [], terms: [], glimpse_cards: [] });
 

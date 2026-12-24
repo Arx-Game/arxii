@@ -18,6 +18,7 @@ vi.mock('../api', () => ({
 }));
 
 import * as api from '../api';
+import { makeRitual } from '@/test/utils/ritualFixtures';
 
 function createWrapper() {
   const queryClient = new QueryClient({
@@ -34,14 +35,7 @@ function createWrapper() {
   };
 }
 
-const mockRitual = {
-  id: 1,
-  name: 'Accept Soul Tether',
-  description: 'Form a soul tether bond.',
-  narrative_prose: 'Two souls entwined...',
-  hedge_accessible: false,
-  glimpse_eligible: false,
-  execution_kind: 'SERVICE' as const,
+const mockRitual = makeRitual({
   input_schema: {
     fields: [
       {
@@ -52,15 +46,9 @@ const mockRitual = {
       },
     ],
   },
-  author_account_id: null,
-  viewer_can_edit: false,
-  check_config: null,
-  client_hosted: false,
-  participation_rule: 'SINGLE_ACTOR' as const,
-  min_participants: null,
-  max_participants: null,
+  participation_rule: 'SINGLE_ACTOR',
   is_imbuing: false,
-};
+});
 
 describe('Rituals Query Hooks', () => {
   beforeEach(() => {

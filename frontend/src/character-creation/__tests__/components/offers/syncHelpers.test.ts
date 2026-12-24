@@ -16,22 +16,15 @@ import {
   picksCost,
   shownPicks,
 } from '../../../components/offers/syncHelpers';
+import { makeDraftDistinction } from '@/test/utils/characterCreationFixtures';
 
 function entry(overrides: Partial<DraftDistinctionEntry>): DraftDistinctionEntry {
-  return {
-    distinction_id: 1,
+  return makeDraftDistinction({
     distinction_name: 'Test Distinction',
-    distinction_slug: 'test-distinction',
-    category_slug: 'social',
-    rank: 1,
-    max_rank: 1,
     cost: 5,
-    notes: '',
-    offer_ids: [],
-    sources: [],
     arrivals: [],
     ...overrides,
-  };
+  });
 }
 
 describe('choiceOfferId', () => {
@@ -59,15 +52,7 @@ describe('choiceOfferId', () => {
   });
 
   it('returns undefined for a legacy entry with no offer_ids/arrivals at all', () => {
-    const legacy = {
-      distinction_id: 1,
-      distinction_name: 'Legacy Pick',
-      distinction_slug: 'legacy-pick',
-      category_slug: 'social',
-      rank: 1,
-      cost: 5,
-      notes: '',
-    } as unknown as DraftDistinctionEntry;
+    const legacy = makeDraftDistinction({ distinction_name: 'Legacy Pick', cost: 5 });
     expect(choiceOfferId(legacy)).toBeUndefined();
   });
 
@@ -110,15 +95,11 @@ describe('choiceEntries', () => {
   });
 
   it('excludes a legacy entry without offer_ids', () => {
-    const legacy = {
+    const legacy = makeDraftDistinction({
       distinction_id: 5,
       distinction_name: 'Legacy Pick',
-      distinction_slug: 'legacy-pick',
-      category_slug: 'social',
-      rank: 1,
       cost: 5,
-      notes: '',
-    } as unknown as DraftDistinctionEntry;
+    });
     expect(choiceEntries([legacy])).toEqual([]);
   });
 

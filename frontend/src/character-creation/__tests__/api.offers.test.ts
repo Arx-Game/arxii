@@ -12,6 +12,7 @@ vi.mock('@/evennia_replacements/api', () => ({
 import { apiFetch } from '@/evennia_replacements/api';
 import { getDraftOffers } from '../api';
 import type { OffersResponse } from '../types';
+import { makeVisibleOffer } from '@/test/utils/characterCreationFixtures';
 
 function mockOkResponse(data: unknown) {
   return { ok: true, json: () => Promise.resolve(data) } as Response;
@@ -52,28 +53,14 @@ describe('character-creation/api getDraftOffers', () => {
   it('returns the offers/closed payload from the server', async () => {
     const data: OffersResponse = {
       offers: [
-        {
-          offer_id: 1,
+        makeVisibleOffer({
           distinction_id: 42,
           name: 'Silver Tongue',
-          distinction_name: 'Silver Tongue',
-          distinction_description: '',
-          player_line: 'You always know the right thing to say.',
           chapter: 'glimpse',
-          arrives_as: 'choice',
           opener_label: 'Wonder',
           cost_per_rank: 5,
           max_rank: 3,
-          is_locked: false,
-          lock_reason: '',
-          opener_key: '',
-          first_look: false,
-          held: false,
-          effect_line: '',
-          group: '',
-          asks_figure_name: false,
-          effects: [],
-        },
+        }),
       ],
       terms: [],
       glimpse_cards: [],

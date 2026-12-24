@@ -27,20 +27,9 @@ vi.mock('../beingsQueries', () => ({
 import { useStewardedBeings, useStewardPrompts } from '../beingsQueries';
 import { TableBeings } from '../components/TableBeings';
 import { timeLeft } from '../stewardTime';
+import { makeGMTable } from '@/test/utils/tableFixtures';
 
-const table: GMTable = {
-  id: 1,
-  gm: 10,
-  gm_username: 'gmUser',
-  name: 'The Whitlow table',
-  description: '',
-  status: 'active',
-  created_at: '2026-01-01T00:00:00Z',
-  archived_at: null,
-  member_count: 4,
-  story_count: 0,
-  viewer_role: 'gm',
-};
+const table: GMTable = makeGMTable({ member_count: 4, story_count: 0 });
 
 const tiers = [
   { id: 5, name: 'Critical Success', success_level: 2 },

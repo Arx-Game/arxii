@@ -7,7 +7,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { EditOutfitDialog } from '../EditOutfitDialog';
-import type { ItemInstance, Outfit, OutfitSlot } from '../../types';
+import type { ItemInstance, OutfitSlot } from '../../types';
 
 // jsdom doesn't implement Element.scrollIntoView, but cmdk calls it whenever
 // a Command.Item mounts/selects. Stub it before any test renders.
@@ -30,57 +30,7 @@ vi.mock('sonner', () => ({
 
 import * as outfitsHooks from '../../hooks/useOutfits';
 import { toast } from 'sonner';
-
-function makeItem(id: number, name: string): ItemInstance {
-  return {
-    id,
-    game_object_id: id + 1000,
-    access_policy: 'open',
-    carries: [],
-    is_currency_instrument: false,
-    suggested_value: 0,
-    can_steal: false,
-    crafted_provenance: null,
-    custom_name: '',
-    custom_description: '',
-    dedicated_to_name: null,
-    designer_is_holder: false,
-    crafter_name: null,
-    designer_name: null,
-    facet_workers: [],
-    silhouette: null,
-    accents: [],
-    template: {
-      id: id + 100,
-      name,
-      weight: '1.00',
-      size: 1,
-      value: 0,
-      is_container: false,
-      is_stackable: false,
-      is_consumable: false,
-      is_craftable: true,
-      image_url: '',
-    },
-    quality_tier: {
-      id: 1,
-      name: 'Fine',
-      color_hex: '#4ade80',
-      numeric_min: 0,
-      numeric_max: 100,
-      stat_multiplier: '1.00',
-      sort_order: 1,
-    },
-    display_name: name,
-    display_description: '',
-    display_image_url: null,
-    contained_in: 1,
-    quantity: 1,
-    charges: 0,
-    is_open: false,
-    is_usable: false,
-  };
-}
+import { makeItemInstance, makeOutfit } from '@/test/utils/itemFixtures';
 
 function makeSlot(id: number, item: ItemInstance): OutfitSlot {
   return {
@@ -89,19 +39,6 @@ function makeSlot(id: number, item: ItemInstance): OutfitSlot {
     item_instance: item,
     body_region: 'torso',
     equipment_layer: 'base',
-  };
-}
-
-function makeOutfit(slots: OutfitSlot[] = []): Outfit {
-  return {
-    id: 1,
-    name: 'Court Attire',
-    description: 'Silks and silver.',
-    character_sheet: 5,
-    wardrobe: 99,
-    slots,
-    created_at: '2026-01-01T00:00:00Z',
-    updated_at: '2026-01-01T00:00:00Z',
   };
 }
 
@@ -249,12 +186,12 @@ describe('EditOutfitDialog', () => {
 
   it('lists existing slot rows', () => {
     makeMutationMocks();
-    const slot = makeSlot(10, makeItem(7, 'Silk Tunic'));
+    const slot = makeSlot(10, makeItemInstance({ id: 7, display_name: 'Silk Tunic' }));
     renderWithProviders(
       <EditOutfitDialog
         open={true}
         onOpenChange={vi.fn()}
-        outfit={makeOutfit([slot])}
+        outfit={makeOutfit({ slots: [slot] })}
         carriedItems={[]}
       />
     );
@@ -268,13 +205,13 @@ describe('EditOutfitDialog', () => {
     deleteSlot.mockImplementation((_vars, callbacks) => {
       callbacks?.onSuccess?.(undefined, _vars, undefined);
     });
-    const slot = makeSlot(10, makeItem(7, 'Silk Tunic'));
+    const slot = makeSlot(10, makeItemInstance({ id: 7, display_name: 'Silk Tunic' }));
 
     renderWithProviders(
       <EditOutfitDialog
         open={true}
         onOpenChange={vi.fn()}
-        outfit={makeOutfit([slot])}
+        outfit={makeOutfit({ slots: [slot] })}
         carriedItems={[]}
       />
     );
@@ -299,7 +236,7 @@ describe('EditOutfitDialog', () => {
     createSlot.mockImplementation((_vars, callbacks) => {
       callbacks?.onSuccess?.({}, _vars, undefined);
     });
-    const carried = makeItem(99, 'Velvet Cloak');
+    const carried = makeItemInstance({ id: 99, display_name: 'Velvet Cloak' });
 
     renderWithProviders(
       <EditOutfitDialog

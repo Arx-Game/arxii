@@ -1,23 +1,26 @@
 import { nextAxisSelection } from '../axisSelection';
-import type { GlimpseTagOption } from '../glimpseTypes';
+import { makeGlimpseTag } from '@/test/utils/characterCreationFixtures';
 
-function tag(id: number, name: string, standsAlone = false): GlimpseTagOption {
-  return {
-    id,
-    axis: 'REFLECTION',
-    name,
-    slug: name.toLowerCase(),
-    description: '',
-    example: '',
-    sort_order: id,
-    stands_alone: standsAlone,
-    offers: [],
-  };
-}
-
-const MAJESTIC = tag(1, 'Majestic');
-const TERRIFYING = tag(2, 'Terrifying');
-const FUGUE = tag(3, 'Fugue', true);
+const MAJESTIC = makeGlimpseTag({
+  axis: 'REFLECTION',
+  name: 'Majestic',
+  slug: 'Majestic'.toLowerCase(),
+});
+const TERRIFYING = makeGlimpseTag({
+  id: 2,
+  axis: 'REFLECTION',
+  name: 'Terrifying',
+  slug: 'Terrifying'.toLowerCase(),
+  sort_order: 2,
+});
+const FUGUE = makeGlimpseTag({
+  id: 3,
+  axis: 'REFLECTION',
+  name: 'Fugue',
+  slug: 'Fugue'.toLowerCase(),
+  sort_order: 3,
+  stands_alone: true,
+});
 const REFLECTION = [MAJESTIC, TERRIFYING, FUGUE];
 // A pick on another axis, which no click on this one may touch or return.
 const OTHER_AXIS_PICK = 99;

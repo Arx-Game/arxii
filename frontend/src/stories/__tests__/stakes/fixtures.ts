@@ -3,33 +3,23 @@
  */
 
 import type { Beat, Stake, StakeRewardLine, StakeResolution, StakeTemplate } from '../../types';
+import { makeBeat } from '@/test/utils/storyFixtures';
 
-export function makeBeat(overrides: Partial<Beat> = {}): Beat {
-  return {
+/** A beat whose outcome tiers carry stakes. */
+export function makeStakedBeat(overrides: Partial<Beat> = {}): Beat {
+  return makeBeat({
     id: 200,
     episode: 100,
-    episode_title: 'The Reckoning',
-    chapter_title: 'Act I',
     story_id: 1,
-    story_title: 'Who Am I?',
     predicate_type: 'outcome_tier',
-    outcome: 'unsatisfied',
-    visibility: 'hinted',
     kind: 'task',
-    internal_description: 'The villain escapes or is captured',
-    player_hint: 'Confront the villain',
-    order: 1,
-    agm_eligible: false,
     advances: true,
     risk: 'moderate',
     target_level: 5,
-    scenario: null,
     required_mission: null,
-    created_at: '2026-01-01T00:00:00Z',
-    updated_at: '2026-04-19T00:00:00Z',
     can_mark: true,
     ...overrides,
-  } as Beat;
+  });
 }
 
 export function makeStake(overrides: Partial<Stake> = {}): Stake {

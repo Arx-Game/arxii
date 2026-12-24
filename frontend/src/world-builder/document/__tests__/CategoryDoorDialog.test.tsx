@@ -3,8 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
-import type { WorldBuilderAreaManager, WorldBuilderRoom } from '../../types';
+import type { WorldBuilderAreaManager } from '../../types';
 import { CategoryDoorDialog } from '../CategoryDoorDialog';
+import { makeWorldBuilderRoom } from '@/test/utils/worldBuilderFixtures';
 
 // The sections carry their own focused coverage (and their own detail
 // queries); thin mocks keep this file to the door-routing contract.
@@ -37,44 +38,6 @@ const catalogs: WorldBuilderAreaManager['catalogs'] = {
   beginnings: [],
 };
 
-function makeRoom(overrides: Partial<WorldBuilderRoom> = {}): WorldBuilderRoom {
-  return {
-    id: 100,
-    name: 'The Grand Foyer',
-    description: '',
-    is_public: true,
-    is_social_hub: false,
-    is_outdoor: false,
-    enclosure: 'walled',
-    size_name: null,
-    grid_x: 0,
-    grid_y: 0,
-    floor: 0,
-    fixture_key: null,
-    origin: 'authored',
-    exported_at: null,
-    published_at: null,
-    needs_prose: false,
-    art_url: null,
-    stats: [],
-    area_id: 5,
-    size_units: null,
-    default_blueprint: null,
-    places: [],
-    feature: null,
-    functionaries: [],
-    ambient_counts: { lines: 0, emits: 0 },
-    travel_hub: null,
-    starting_bindings: [],
-    occupant_count: 0,
-    clues: [],
-    clue_triggers: [],
-    portal_anchors: [],
-    desc_variants: [],
-    ...overrides,
-  };
-}
-
 describe('CategoryDoorDialog', () => {
   it.each([
     ['ambience', 'mock-atmosphere-section'],
@@ -85,7 +48,7 @@ describe('CategoryDoorDialog', () => {
       <CategoryDoorDialog
         door={door}
         onClose={vi.fn()}
-        room={makeRoom()}
+        room={makeWorldBuilderRoom({ area_id: 5 })}
         catalogs={catalogs}
         runAction={vi.fn()}
       />
@@ -98,7 +61,7 @@ describe('CategoryDoorDialog', () => {
       <CategoryDoorDialog
         door="places"
         onClose={vi.fn()}
-        room={makeRoom()}
+        room={makeWorldBuilderRoom({ area_id: 5 })}
         catalogs={catalogs}
         runAction={vi.fn()}
       />
@@ -113,7 +76,8 @@ describe('CategoryDoorDialog', () => {
       <CategoryDoorDialog
         door="secrets"
         onClose={vi.fn()}
-        room={makeRoom({
+        room={makeWorldBuilderRoom({
+          area_id: 5,
           clues: [
             {
               id: 11,

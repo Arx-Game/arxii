@@ -70,35 +70,15 @@ vi.mock('../queries', () => ({
 }));
 
 import { JournalsPage } from '../pages/JournalsPage';
+import { makeJournalEntry } from '@/test/utils/journalFixtures';
 
-function makeEntry(overrides: Partial<JournalEntrySummary> = {}): JournalEntrySummary {
-  return {
-    id: 1,
+function othersEntry(overrides: Partial<JournalEntrySummary> = {}): JournalEntrySummary {
+  return makeJournalEntry({
     author: 99,
-    author_name: 'Someone Else',
     title: 'A Quiet Evening',
-    body: 'The rain fell softly on the manor roof.',
-    kind: 'entry',
-    is_public: true,
-    response_type: null,
-    parent: null,
-    created_at: '2026-01-01T00:00:00Z',
-    edited_at: null,
-    tags: [],
-    response_count: 0,
-    posthumous_override: 'inherit',
-    revealed_at: null,
-    is_posthumous: false,
-    about: null,
-    about_persona: null,
-    about_name: null,
     author_persona_id: 3,
-    ic_timestamp: null,
-    ic_timestamp_display: null,
-    can_retort: false,
-    is_own: false,
     ...overrides,
-  };
+  });
 }
 
 function makePage(results: JournalEntrySummary[]): PaginatedJournalEntries {
@@ -126,7 +106,7 @@ describe('JournalsPage - NominateButton gating (#3302, #3738, #3941)', () => {
 
   it("renders NominateButton on another character's opened public entry", () => {
     mockUseJournalEntries.mockReturnValue({
-      data: makePage([makeEntry({ id: 1, is_own: false })]),
+      data: makePage([othersEntry({ id: 1, is_own: false })]),
       isLoading: false,
       isSuccess: true,
     });
@@ -140,7 +120,7 @@ describe('JournalsPage - NominateButton gating (#3302, #3738, #3941)', () => {
 
   it("hides NominateButton on the viewer's own opened entry", () => {
     mockUseJournalEntries.mockReturnValue({
-      data: makePage([makeEntry({ id: 2, author: 42, author_name: 'ViewerChar', is_own: true })]),
+      data: makePage([othersEntry({ id: 2, author: 42, author_name: 'ViewerChar', is_own: true })]),
       isLoading: false,
       isSuccess: true,
     });
@@ -156,7 +136,7 @@ describe('JournalsPage - NominateButton gating (#3302, #3738, #3941)', () => {
 
   it('hides NominateButton on a black entry, which can never be nominated', () => {
     mockUseJournalEntries.mockReturnValue({
-      data: makePage([makeEntry({ id: 3, is_public: false, is_own: true })]),
+      data: makePage([othersEntry({ id: 3, is_public: false, is_own: true })]),
       isLoading: false,
       isSuccess: true,
     });

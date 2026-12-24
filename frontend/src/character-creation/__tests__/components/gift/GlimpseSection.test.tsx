@@ -21,6 +21,7 @@ import {
   renderWithCharacterCreationProviders,
   seedQueryData,
 } from '../../testUtils';
+import { makeGlimpseTag } from '@/test/utils/characterCreationFixtures';
 
 const updateDraftMock = vi.fn();
 
@@ -52,17 +53,15 @@ function answer(
   description: string,
   offers: TagOffer[] = []
 ): GlimpseTagOption {
-  return {
+  return makeGlimpseTag({
     id,
     axis,
     name,
     slug: name.toLowerCase().replace(/\W+/g, '-'),
     description,
-    example: '',
     sort_order: id,
-    stands_alone: false,
     offers,
-  };
+  });
 }
 
 const TRIGGER_CRISIS = answer(6, 'TRIGGER', 'Crisis', 'Magic woke when you needed more.', [

@@ -4,41 +4,13 @@ import { ReactFlowProvider } from '@xyflow/react';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import type { WorldBuilderRoom } from '../types';
 import { WorldRoomNode } from './WorldRoomNode';
+import { makeWorldBuilderRoom } from '@/test/utils/worldBuilderFixtures';
 
-const baseRoom: WorldBuilderRoom = {
+const baseRoom: WorldBuilderRoom = makeWorldBuilderRoom({
   id: 1,
-  name: 'Golden Hart Taproom',
-  description: '',
-  is_public: true,
   is_social_hub: true,
-  is_outdoor: false,
-  enclosure: 'walled',
-  size_name: null,
-  grid_x: 0,
-  grid_y: 0,
-  floor: 0,
   fixture_key: 'arx-city/golden-hart-taproom',
-  origin: 'authored',
-  exported_at: null,
-  published_at: null,
-  needs_prose: false,
-  art_url: null,
-  stats: [],
-  area_id: 1,
-  size_units: null,
-  default_blueprint: null,
-  places: [],
-  feature: null,
-  functionaries: [],
-  ambient_counts: { lines: 0, emits: 0 },
-  travel_hub: null,
-  starting_bindings: [],
-  occupant_count: 0,
-  clues: [],
-  clue_triggers: [],
-  portal_anchors: [],
-  desc_variants: [],
-};
+});
 
 function renderNode(room: WorldBuilderRoom) {
   return renderWithProviders(

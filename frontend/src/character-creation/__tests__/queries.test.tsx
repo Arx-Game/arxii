@@ -41,6 +41,7 @@ vi.mock('../api', () => ({
 }));
 
 import * as api from '../api';
+import { makeDraftDistinction } from '@/test/utils/characterCreationFixtures';
 
 function createWrapper() {
   const queryClient = new QueryClient({
@@ -264,19 +265,14 @@ describe('Character Creation Query Hooks', () => {
         ...mockDraftWithArea,
         draft_data: { ...mockDraftWithArea.draft_data, glimpse_tag_ids: [], distinctions: [] },
       };
-      const given: DraftDistinctionEntry = {
+      const given: DraftDistinctionEntry = makeDraftDistinction({
         distinction_id: 31,
         distinction_name: 'Stormcalled',
-        distinction_slug: 'stormcalled',
         category_slug: 'glimpse',
-        rank: 1,
-        max_rank: 1,
-        cost: 0,
-        notes: '',
         offer_ids: [9],
         sources: ['Wonder'],
         arrivals: ['bundled'],
-      };
+      });
       const answered = {
         ...held,
         draft_data: { ...held.draft_data, glimpse_tag_ids: [5], distinctions: [given] },
@@ -308,19 +304,14 @@ describe('Character Creation Query Hooks', () => {
       const queryClient = new QueryClient({
         defaultOptions: { queries: { retry: false, gcTime: Infinity } },
       });
-      const marker: DraftDistinctionEntry = {
+      const marker: DraftDistinctionEntry = makeDraftDistinction({
         distinction_id: 40,
         distinction_name: 'Glimpse Mystery',
-        distinction_slug: 'glimpse-mystery',
         category_slug: 'glimpse',
-        rank: 1,
-        max_rank: 1,
-        cost: 0,
-        notes: '',
         offer_ids: [12],
         sources: ['No memory'],
         arrivals: ['bundled'],
-      };
+      });
       const answered = {
         ...mockDraftWithArea,
         draft_data: { ...mockDraftWithArea.draft_data, distinctions: [marker] },

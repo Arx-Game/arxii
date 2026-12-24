@@ -19,7 +19,6 @@ import { LeaveTableDialog } from '../components/LeaveTableDialog';
 import { ArchiveTableDialog } from '../components/ArchiveTableDialog';
 import { InviteToTableDialog } from '../components/InviteToTableDialog';
 import { GMApplicationDialog } from '../components/GMApplicationDialog';
-import type { GMTable } from '../types';
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -40,6 +39,7 @@ vi.mock('@/events/queries', () => ({
 }));
 
 import * as queries from '../queries';
+import { makeGMTable } from '@/test/utils/tableFixtures';
 
 // ---------------------------------------------------------------------------
 // Wrapper
@@ -59,23 +59,6 @@ function createWrapper() {
 // ---------------------------------------------------------------------------
 // Fixture helpers
 // ---------------------------------------------------------------------------
-
-function makeTable(overrides: Partial<GMTable> = {}): GMTable {
-  return {
-    id: 1,
-    gm: 10,
-    gm_username: 'gmUser',
-    name: 'Test Table',
-    description: '',
-    status: 'active',
-    created_at: '2026-01-01T00:00:00Z',
-    archived_at: null,
-    member_count: 2,
-    story_count: 1,
-    viewer_role: 'gm',
-    ...overrides,
-  };
-}
 
 // ---------------------------------------------------------------------------
 // TableFormDialog — create mode
@@ -184,7 +167,7 @@ describe('TableFormDialog (edit)', () => {
 
   it('pre-fills name from table prop', async () => {
     const user = userEvent.setup();
-    const table = makeTable({ name: 'Existing Table' });
+    const table = makeGMTable({ name: 'Existing Table' });
     render(
       <TableFormDialog mode="edit" table={table}>
         <button type="button">Edit</button>
@@ -327,7 +310,7 @@ describe('InviteToTableDialog', () => {
 
   it('opens dialog on trigger click', async () => {
     const user = userEvent.setup();
-    const table = makeTable();
+    const table = makeGMTable();
     render(
       <InviteToTableDialog table={table}>
         <button type="button">Invite</button>
@@ -342,7 +325,7 @@ describe('InviteToTableDialog', () => {
 
   it('submit button disabled until persona is selected', async () => {
     const user = userEvent.setup();
-    const table = makeTable();
+    const table = makeGMTable();
     render(
       <InviteToTableDialog table={table}>
         <button type="button">Invite</button>

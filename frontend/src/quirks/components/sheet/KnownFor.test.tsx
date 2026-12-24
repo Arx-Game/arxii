@@ -11,6 +11,7 @@ import type {
   CharacterSheetQuirk,
 } from '@/character_sheets/api';
 import { KnownFor, ReadOnlyEntries } from './KnownFor';
+import { makeQuirk } from '@/test/utils/quirkFixtures';
 
 const KNOWN: CharacterSheetKnownFor[] = [
   {
@@ -73,17 +74,15 @@ const PRIVATE = {
 
 const QUIRKS: CharacterSheetQuirk[] = [
   { id: 11, kind: 'like', name: 'Risking herself', description: '', status: 'active', ...PRIVATE },
-  {
+  makeQuirk({
     id: 13,
     kind: 'struggle',
     name: 'Taking the bait',
     description: 'Challenge her and she will rise to it, whatever it costs.',
-    status: 'active',
     visibility: 'public',
-    is_shareable: false,
     public_reach: 'rumor',
     secret_level: 2,
-  },
+  }),
   {
     id: 14,
     kind: 'struggle',

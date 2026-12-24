@@ -7,7 +7,7 @@ import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { StakesPanel } from '../../components/stakes/StakesPanel';
-import { makeBeat, makeStake, makeTemplate } from './fixtures';
+import { makeStakedBeat, makeStake, makeTemplate } from './fixtures';
 import { toast } from 'sonner';
 
 vi.mock('../../queries', () => ({
@@ -105,21 +105,21 @@ describe('StakesPanel', () => {
   it('renders one row per fixture stake', () => {
     mockStakes([makeStake({ id: 1 }), makeStake({ id: 2 })]);
 
-    renderWithProviders(<StakesPanel beat={makeBeat()} />);
+    renderWithProviders(<StakesPanel beat={makeStakedBeat()} />);
 
     expect(screen.getByTestId('stub-stake-row-1')).toBeInTheDocument();
     expect(screen.getByTestId('stub-stake-row-2')).toBeInTheDocument();
   });
 
   it('shows an empty state with no stakes', () => {
-    renderWithProviders(<StakesPanel beat={makeBeat()} />);
+    renderWithProviders(<StakesPanel beat={makeStakedBeat()} />);
     expect(screen.getByTestId('stakes-empty')).toBeInTheDocument();
   });
 
   it('hides the custom-stake button when the caller has no cap and is not staff', () => {
     mockGMProfile({ id: 1, level: 'JUNIOR', max_beat_risk: 'low', allow_custom_stakes: false });
 
-    renderWithProviders(<StakesPanel beat={makeBeat()} />);
+    renderWithProviders(<StakesPanel beat={makeStakedBeat()} />);
 
     expect(screen.getByTestId('stakes-add-btn')).toBeInTheDocument();
     expect(screen.queryByTestId('stakes-add-custom-btn')).not.toBeInTheDocument();
@@ -128,7 +128,7 @@ describe('StakesPanel', () => {
   it('shows the custom-stake button when allow_custom_stakes is set', () => {
     mockGMProfile({ id: 1, level: 'SENIOR', max_beat_risk: 'extreme', allow_custom_stakes: true });
 
-    renderWithProviders(<StakesPanel beat={makeBeat()} />);
+    renderWithProviders(<StakesPanel beat={makeStakedBeat()} />);
 
     expect(screen.getByTestId('stakes-add-custom-btn')).toBeInTheDocument();
   });
@@ -137,7 +137,7 @@ describe('StakesPanel', () => {
     accountState = { is_staff: true };
     mockGMProfile(null);
 
-    renderWithProviders(<StakesPanel beat={makeBeat()} />);
+    renderWithProviders(<StakesPanel beat={makeStakedBeat()} />);
 
     expect(screen.getByTestId('stakes-add-custom-btn')).toBeInTheDocument();
   });
@@ -146,7 +146,7 @@ describe('StakesPanel', () => {
     mockActivation([{ id: 1, beat: 200, locked_at: '2026-09-01T00:00:00Z' }]);
     mockGMProfile({ id: 1, level: 'SENIOR', max_beat_risk: 'extreme', allow_custom_stakes: true });
 
-    renderWithProviders(<StakesPanel beat={makeBeat()} />);
+    renderWithProviders(<StakesPanel beat={makeStakedBeat()} />);
 
     expect(screen.queryByTestId('stakes-add-btn')).not.toBeInTheDocument();
     expect(screen.queryByTestId('stakes-add-custom-btn')).not.toBeInTheDocument();
@@ -164,7 +164,7 @@ describe('StakesPanel', () => {
       makeTemplate({ id: 1, name: 'In band', min_risk: 'low', max_risk: 'high' }),
       makeTemplate({ id: 2, name: 'Out of band', min_risk: 'extreme', max_risk: 'extreme' }),
     ]);
-    const beat = makeBeat({ id: 200, risk: 'moderate' });
+    const beat = makeStakedBeat({ id: 200, risk: 'moderate' });
 
     renderWithProviders(<StakesPanel beat={beat} />);
     await user.click(screen.getByTestId('stakes-add-btn'));
@@ -200,7 +200,7 @@ describe('StakesPanel', () => {
     } as any);
     mockTemplates([makeTemplate({ id: 1, name: 'In band', min_risk: 'low', max_risk: 'high' })]);
 
-    renderWithProviders(<StakesPanel beat={makeBeat({ id: 200, risk: 'moderate' })} />);
+    renderWithProviders(<StakesPanel beat={makeStakedBeat({ id: 200, risk: 'moderate' })} />);
     await user.click(screen.getByTestId('stakes-add-btn'));
     await user.selectOptions(screen.getByTestId('stakes-add-template-select'), '1');
     await user.type(screen.getByTestId('stakes-add-template-summary'), 'The town turns on them');

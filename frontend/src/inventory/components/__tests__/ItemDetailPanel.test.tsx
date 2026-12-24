@@ -71,6 +71,7 @@ vi.mock('sonner', () => ({
 import * as itemFacetsHooks from '../../hooks/useItemFacets';
 import * as characterCreationQueries from '@/character-creation/queries';
 import { useUseItem } from '../../hooks/useUseItem';
+import { makeItemInstance } from '@/test/utils/itemFixtures';
 
 // ---------------------------------------------------------------------------
 // Default mock setup helpers
@@ -136,25 +137,10 @@ function renderWithQueryClient(ui: React.ReactElement) {
   );
 }
 
-function makeItem(overrides: Partial<ItemInstance> = {}): ItemInstance {
-  return {
+function silverBrooch(overrides: Partial<ItemInstance> = {}): ItemInstance {
+  return makeItemInstance({
     id: 7,
     game_object_id: 700,
-    access_policy: 'open',
-    carries: [],
-    is_currency_instrument: false,
-    suggested_value: 0,
-    can_steal: false,
-    crafted_provenance: null,
-    custom_name: '',
-    custom_description: '',
-    dedicated_to_name: null,
-    designer_is_holder: false,
-    crafter_name: null,
-    designer_name: null,
-    facet_workers: [],
-    silhouette: null,
-    accents: [],
     template: {
       id: 70,
       name: 'Silver Brooch',
@@ -177,16 +163,8 @@ function makeItem(overrides: Partial<ItemInstance> = {}): ItemInstance {
       sort_order: 4,
     },
     display_name: 'Silver Brooch',
-    display_description:
-      'A delicate **silver brooch** etched with:\n\n- looping vines\n- a single garnet\n\nIts clasp turns smoothly.',
-    display_image_url: null,
-    contained_in: 1,
-    quantity: 1,
-    charges: 0,
-    is_open: false,
-    is_usable: false,
     ...overrides,
-  };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -200,14 +178,14 @@ describe('ItemDetailPanel', () => {
   });
 
   it('renders nothing visible when closed', () => {
-    render(<ItemDetailPanel item={makeItem()} open={false} onOpenChange={vi.fn()} />);
+    render(<ItemDetailPanel item={silverBrooch()} open={false} onOpenChange={vi.fn()} />);
     expect(screen.queryByText('Silver Brooch')).not.toBeInTheDocument();
   });
 
   it('renders the item name and quality tier when open', () => {
     renderWithQueryClient(
       <ItemDetailPanel
-        item={makeItem()}
+        item={silverBrooch()}
         open
         onOpenChange={vi.fn()}
         accountId={6}
@@ -222,7 +200,7 @@ describe('ItemDetailPanel', () => {
   });
 
   it('renders markdown description with bold and list', () => {
-    render(<ItemDetailPanel item={makeItem()} open={true} onOpenChange={vi.fn()} />);
+    render(<ItemDetailPanel item={silverBrooch()} open={true} onOpenChange={vi.fn()} />);
     // Bold appears as <strong>
     expect(screen.getByText('silver brooch')).toBeInTheDocument();
     // List items render
@@ -233,7 +211,7 @@ describe('ItemDetailPanel', () => {
   it('shows who made, designed and worked on the piece (#4512)', () => {
     renderWithQueryClient(
       <ItemDetailPanel
-        item={makeItem({
+        item={silverBrooch({
           crafted_provenance:
             'Made by Corwen for Linnet. Designed by Linnet. Facet work by Corwen.',
         })}
@@ -250,13 +228,17 @@ describe('ItemDetailPanel', () => {
 
   it('shows what the piece carries', () => {
     render(
-      <ItemDetailPanel item={makeItem({ carries: ['fire'] })} open={true} onOpenChange={vi.fn()} />
+      <ItemDetailPanel
+        item={silverBrooch({ carries: ['fire'] })}
+        open={true}
+        onOpenChange={vi.fn()}
+      />
     );
     expect(screen.getByTestId('item-carries')).toHaveTextContent('Carries fire');
   });
 
   it('renders the stats grid (weight, size, value)', () => {
-    render(<ItemDetailPanel item={makeItem()} open={true} onOpenChange={vi.fn()} />);
+    render(<ItemDetailPanel item={silverBrooch()} open={true} onOpenChange={vi.fn()} />);
     expect(screen.getByText(/weight/i)).toBeInTheDocument();
     expect(screen.getByText(/size/i)).toBeInTheDocument();
     expect(screen.getByText(/value/i)).toBeInTheDocument();
@@ -268,7 +250,7 @@ describe('ItemDetailPanel', () => {
     const onWear = vi.fn();
     render(
       <ItemDetailPanel
-        item={makeItem()}
+        item={silverBrooch()}
         open={true}
         onOpenChange={vi.fn()}
         onWear={onWear}
@@ -284,7 +266,7 @@ describe('ItemDetailPanel', () => {
     const onRemove = vi.fn();
     render(
       <ItemDetailPanel
-        item={makeItem()}
+        item={silverBrooch()}
         open={true}
         onOpenChange={vi.fn()}
         onRemove={onRemove}
@@ -297,7 +279,7 @@ describe('ItemDetailPanel', () => {
   });
 
   it('falls back to first letter when no display image is provided', () => {
-    render(<ItemDetailPanel item={makeItem()} open={true} onOpenChange={vi.fn()} />);
+    render(<ItemDetailPanel item={silverBrooch()} open={true} onOpenChange={vi.fn()} />);
     expect(screen.getByText('S', { selector: '[data-fallback-initial]' })).toBeInTheDocument();
   });
 
@@ -312,12 +294,12 @@ describe('ItemDetailPanel', () => {
   // -------------------------------------------------------------------------
 
   it('renders an Attach Facet button in the action row', () => {
-    render(<ItemDetailPanel item={makeItem()} open={true} onOpenChange={vi.fn()} />);
+    render(<ItemDetailPanel item={silverBrooch()} open={true} onOpenChange={vi.fn()} />);
     expect(screen.getByRole('button', { name: /attach facet/i })).toBeInTheDocument();
   });
 
   it('opens AttachFacetDialog when Attach Facet is clicked', () => {
-    render(<ItemDetailPanel item={makeItem()} open={true} onOpenChange={vi.fn()} />);
+    render(<ItemDetailPanel item={silverBrooch()} open={true} onOpenChange={vi.fn()} />);
     expect(screen.queryByTestId('attach-facet-dialog')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /attach facet/i }));
     expect(screen.getByTestId('attach-facet-dialog')).toBeInTheDocument();
@@ -328,7 +310,7 @@ describe('ItemDetailPanel', () => {
   // -------------------------------------------------------------------------
 
   it('does not show facet section when item has no facets', () => {
-    render(<ItemDetailPanel item={makeItem()} open={true} onOpenChange={vi.fn()} />);
+    render(<ItemDetailPanel item={silverBrooch()} open={true} onOpenChange={vi.fn()} />);
     expect(screen.queryByText(/^facets$/i)).not.toBeInTheDocument();
   });
 
@@ -363,7 +345,7 @@ describe('ItemDetailPanel', () => {
       error: null,
     } as unknown as ReturnType<typeof itemFacetsHooks.useQualityTiers>);
 
-    render(<ItemDetailPanel item={makeItem()} open={true} onOpenChange={vi.fn()} />);
+    render(<ItemDetailPanel item={silverBrooch()} open={true} onOpenChange={vi.fn()} />);
 
     expect(screen.getByText('Wolf')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /remove facet 3/i })).toBeInTheDocument();
@@ -386,7 +368,7 @@ describe('ItemDetailPanel', () => {
       error: null,
     } as unknown as ReturnType<typeof itemFacetsHooks.useItemFacets>);
 
-    render(<ItemDetailPanel item={makeItem()} open={true} onOpenChange={vi.fn()} />);
+    render(<ItemDetailPanel item={silverBrooch()} open={true} onOpenChange={vi.fn()} />);
 
     expect(screen.getByText('Facet #99')).toBeInTheDocument();
   });
@@ -398,7 +380,7 @@ describe('ItemDetailPanel', () => {
   it('hides the Use button when the item is not usable', () => {
     render(
       <ItemDetailPanel
-        item={makeItem({ is_usable: false })}
+        item={silverBrooch({ is_usable: false })}
         characterId={1}
         open
         onOpenChange={vi.fn()}
@@ -408,10 +390,10 @@ describe('ItemDetailPanel', () => {
   });
 
   it('disables Use for a depleted consumable', () => {
-    const item = makeItem({
+    const item = silverBrooch({
       is_usable: true,
       charges: 0,
-      template: { ...makeItem().template, is_consumable: true },
+      template: { ...silverBrooch().template, is_consumable: true },
     });
     render(<ItemDetailPanel item={item} characterId={1} open onOpenChange={vi.fn()} />);
     expect(screen.getByRole('button', { name: /^use$/i })).toBeDisabled();
@@ -422,10 +404,10 @@ describe('ItemDetailPanel', () => {
     vi.mocked(useUseItem).mockReturnValue({ mutate, isPending: false } as unknown as ReturnType<
       typeof useUseItem
     >);
-    const item = makeItem({
+    const item = silverBrooch({
       is_usable: true,
       charges: 3,
-      template: { ...makeItem().template, is_consumable: true },
+      template: { ...silverBrooch().template, is_consumable: true },
     });
     render(<ItemDetailPanel item={item} characterId={1} open onOpenChange={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /^use$/i }));
@@ -447,18 +429,18 @@ describe('ItemDetailPanel', () => {
       typeof useUseItem
     >);
 
-    const itemA = makeItem({
+    const itemA = silverBrooch({
       id: 7,
       is_usable: true,
       charges: 3,
-      template: { ...makeItem().template, is_consumable: true },
+      template: { ...silverBrooch().template, is_consumable: true },
     });
-    const itemB = makeItem({
+    const itemB = silverBrooch({
       id: 99,
       display_name: 'Iron Dagger',
       is_usable: true,
       charges: 3,
-      template: { ...makeItem().template, is_consumable: true },
+      template: { ...silverBrooch().template, is_consumable: true },
     });
 
     const { rerender } = render(
@@ -497,10 +479,10 @@ describe('ItemDetailPanel', () => {
     vi.mocked(useUseItem).mockReturnValue({ mutate, isPending: false } as unknown as ReturnType<
       typeof useUseItem
     >);
-    const item = makeItem({
+    const item = silverBrooch({
       is_usable: true,
       charges: 1,
-      template: { ...makeItem().template, is_consumable: true },
+      template: { ...silverBrooch().template, is_consumable: true },
     });
     render(<ItemDetailPanel item={item} characterId={1} open onOpenChange={vi.fn()} />);
 
@@ -533,10 +515,10 @@ describe('ItemDetailPanel', () => {
       typeof useUseItem
     >);
 
-    const item = makeItem({
+    const item = silverBrooch({
       is_usable: true,
       charges: 3,
-      template: { ...makeItem().template, is_consumable: true },
+      template: { ...silverBrooch().template, is_consumable: true },
     });
     render(<ItemDetailPanel item={item} characterId={1} open onOpenChange={vi.fn()} />);
 
@@ -584,7 +566,7 @@ describe('ItemDetailPanel', () => {
       error: null,
     } as unknown as ReturnType<typeof itemFacetsHooks.useItemFacets>);
 
-    render(<ItemDetailPanel item={makeItem()} open={true} onOpenChange={vi.fn()} />);
+    render(<ItemDetailPanel item={silverBrooch()} open={true} onOpenChange={vi.fn()} />);
 
     fireEvent.click(screen.getByRole('button', { name: /remove facet 3/i }));
     expect(mutate).toHaveBeenCalledWith(11, expect.any(Object));

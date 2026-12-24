@@ -12,18 +12,13 @@ import { vi } from 'vitest';
 import { GiftSelector } from '../../../components/gift/GiftSelector';
 import { characterCreationKeys } from '../../../queries';
 import type { CharacterDraft } from '../../../types';
-import {
-  createMockDraft,
-  mockCGGiftOptions,
-  mockCodexEntry,
-  mockPath,
-  mockTradition,
-} from '../../fixtures';
+import { createMockDraft, mockCGGiftOptions, mockPath, mockTradition } from '../../fixtures';
 import {
   createTestQueryClient,
   renderWithCharacterCreationProviders,
   seedQueryData,
 } from '../../testUtils';
+import { makeCodexEntry } from '@/test/utils/codexFixtures';
 
 const updateDraftMock = vi.fn();
 
@@ -50,7 +45,7 @@ function renderSelector(draft: CharacterDraft, gifts = mockCGGiftOptions) {
   // The gift options include a codex_entry_id (12) — CodexTerm/CodexModal mount
   // unconditionally and fetch on render, not just on open. Seed it so that
   // fetch never hits the (unmocked, real) codex API in tests.
-  seedQueryData(queryClient, codexKeys.entry(12), mockCodexEntry(12));
+  seedQueryData(queryClient, codexKeys.entry(12), makeCodexEntry({ id: 12 }));
   return renderWithCharacterCreationProviders(<GiftSelector draft={draft} />, { queryClient });
 }
 

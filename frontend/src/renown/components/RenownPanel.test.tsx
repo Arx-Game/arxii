@@ -10,14 +10,13 @@ vi.mock('../queries', () => ({
   usePersonaRenownQuery: vi.fn(),
 }));
 import { useRenownEligiblePersonasQuery, usePersonaRenownQuery } from '../queries';
+import { makeRenown } from '@/test/utils/renownFixtures';
 
 const mockPersonasQuery = vi.mocked(useRenownEligiblePersonasQuery);
 const mockRenownQuery = vi.mocked(usePersonaRenownQuery);
 
-function makeRenown(overrides: Partial<RenownPayload> = {}): RenownPayload {
-  return {
-    persona_id: 1,
-    persona_name: 'Alice',
+function knownRenown(overrides: Partial<RenownPayload> = {}): RenownPayload {
+  return makeRenown({
     prestige: { dwellings: 100, items: 50, orgs: 25, deeds: 75, fashion: 0, total: 250 },
     fame: {
       points: 250,
@@ -27,12 +26,8 @@ function makeRenown(overrides: Partial<RenownPayload> = {}): RenownPayload {
       next_tier: 'celebrity',
       next_tier_threshold: 1000,
     },
-    reputation: [],
-    recent_deeds: [],
-    owned_dwellings: [],
-    tenanted_rooms: [],
     ...overrides,
-  };
+  });
 }
 
 function setPersonas(personas: RenownEligiblePersona[]) {
@@ -59,7 +54,7 @@ describe('RenownPanel', () => {
 
   it('renders renown for the primary persona by default', () => {
     setPersonas([{ id: 1, name: 'Alice', persona_type: 'primary' }]);
-    setRenown(makeRenown());
+    setRenown(knownRenown());
     renderWithProviders(<RenownPanel characterSheetId={1} />);
     expect(screen.getByText('Talked About')).toBeInTheDocument();
     // total_prestige and fame.points both happen to be 250 in this
@@ -69,7 +64,7 @@ describe('RenownPanel', () => {
 
   it('shows tier multiplier in the fame card', () => {
     setPersonas([{ id: 1, name: 'Alice', persona_type: 'primary' }]);
-    setRenown(makeRenown());
+    setRenown(knownRenown());
     renderWithProviders(<RenownPanel characterSheetId={1} />);
     expect(screen.getByText(/×1.25 prestige/)).toBeInTheDocument();
   });
@@ -79,7 +74,7 @@ describe('RenownPanel', () => {
       { id: 1, name: 'Alice', persona_type: 'primary' },
       { id: 2, name: 'Bob the Stranger', persona_type: 'established' },
     ]);
-    setRenown(makeRenown());
+    setRenown(knownRenown());
     renderWithProviders(<RenownPanel characterSheetId={1} />);
     expect(screen.getByRole('tab', { name: 'Alice' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Bob the Stranger' })).toBeInTheDocument();
@@ -87,7 +82,7 @@ describe('RenownPanel', () => {
 
   it('hides the persona selector when only one persona qualifies', () => {
     setPersonas([{ id: 1, name: 'Alice', persona_type: 'primary' }]);
-    setRenown(makeRenown());
+    setRenown(knownRenown());
     renderWithProviders(<RenownPanel characterSheetId={1} />);
     expect(screen.queryByRole('tab', { name: 'Alice' })).not.toBeInTheDocument();
   });
@@ -95,7 +90,7 @@ describe('RenownPanel', () => {
   it('renders reputation entries with named tier labels (no raw numbers)', () => {
     setPersonas([{ id: 1, name: 'Alice', persona_type: 'primary' }]);
     setRenown(
-      makeRenown({
+      knownRenown({
         reputation: [
           { society_id: 1, society_name: 'House of the Sword', tier: 'liked' },
           { society_id: 2, society_name: 'Order of the Quill', tier: 'reviled' },
@@ -111,7 +106,7 @@ describe('RenownPanel', () => {
   it('renders deeds log with title + date', () => {
     setPersonas([{ id: 1, name: 'Alice', persona_type: 'primary' }]);
     setRenown(
-      makeRenown({
+      knownRenown({
         recent_deeds: [
           { id: 1, title: 'Saved the village', base_value: 50, created_at: '2026-01-15T00:00:00Z' },
         ],
@@ -123,7 +118,7 @@ describe('RenownPanel', () => {
 
   it('shows empty deeds message when none exist', () => {
     setPersonas([{ id: 1, name: 'Alice', persona_type: 'primary' }]);
-    setRenown(makeRenown());
+    setRenown(knownRenown());
     renderWithProviders(<RenownPanel characterSheetId={1} />);
     expect(screen.getByText(/no deeds recorded yet/i)).toBeInTheDocument();
   });

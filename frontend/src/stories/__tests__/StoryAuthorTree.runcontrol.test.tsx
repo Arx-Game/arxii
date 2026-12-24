@@ -64,6 +64,7 @@ vi.mock('sonner', () => ({
 }));
 
 import * as queries from '../queries';
+import { makeBeat } from '@/test/utils/storyFixtures';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -108,37 +109,8 @@ const episode: EpisodeList = {
   updated_at: '2026-01-01T00:00:00Z',
 } as EpisodeList;
 
-function makeBeat(overrides: Partial<Beat> = {}): Beat {
-  return {
-    id: 200,
-    episode: 100,
-    episode_title: 'The Reckoning',
-    chapter_title: 'Act I',
-    story_id: 1,
-    story_title: 'Who Am I?',
-    predicate_type: 'gm_marked',
-    outcome: 'unsatisfied',
-    visibility: 'hinted',
-    internal_description: 'The villain escapes or is captured',
-    player_hint: 'Confront the villain',
-    player_resolution_text: undefined,
-    order: 1,
-    required_level: undefined,
-    required_achievement: undefined,
-    required_condition_template: undefined,
-    required_codex_entry: undefined,
-    referenced_story: undefined,
-    referenced_milestone_type: undefined,
-    referenced_chapter: undefined,
-    referenced_episode: undefined,
-    required_points: undefined,
-    agm_eligible: false,
-    deadline: undefined,
-    created_at: '2026-01-01T00:00:00Z',
-    updated_at: '2026-04-19T00:00:00Z',
-    can_mark: true,
-    ...overrides,
-  } as Beat;
+function markableBeat(overrides: Partial<Beat> = {}): Beat {
+  return makeBeat({ id: 200, episode: 100, story_id: 1, can_mark: true, ...overrides });
 }
 
 // ---------------------------------------------------------------------------
@@ -159,7 +131,7 @@ function paginated<T>(results: T[]) {
   return { count: results.length, results, next: null, previous: null };
 }
 
-function setup({ beats = [makeBeat()] }: SetupOptions = {}) {
+function setup({ beats = [markableBeat()] }: SetupOptions = {}) {
   vi.mocked(queries.useChapterList).mockReturnValue({
     data: paginated([chapter]),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -202,7 +174,7 @@ describe('StoryAuthorTree run-control wiring — Task F2', () => {
 
   it('shows the Mark trigger on a GM_MARKED beat row when can_mark is true', async () => {
     const user = userEvent.setup();
-    setup({ beats: [makeBeat({ can_mark: true })] });
+    setup({ beats: [markableBeat({ can_mark: true })] });
 
     renderWithProviders(<StoryAuthorTree story={story} />);
     await expandEpisode(user);
@@ -213,7 +185,7 @@ describe('StoryAuthorTree run-control wiring — Task F2', () => {
 
   it('does NOT show the Mark trigger when can_mark is false', async () => {
     const user = userEvent.setup();
-    setup({ beats: [makeBeat({ can_mark: false })] });
+    setup({ beats: [markableBeat({ can_mark: false })] });
 
     renderWithProviders(<StoryAuthorTree story={story} />);
     await expandEpisode(user);
@@ -225,7 +197,7 @@ describe('StoryAuthorTree run-control wiring — Task F2', () => {
   it('does NOT show the Mark trigger for a non-GM_MARKED beat', async () => {
     const user = userEvent.setup();
     setup({
-      beats: [makeBeat({ predicate_type: 'aggregate_threshold', can_mark: true })],
+      beats: [markableBeat({ predicate_type: 'aggregate_threshold', can_mark: true })],
     });
 
     renderWithProviders(<StoryAuthorTree story={story} />);
@@ -237,7 +209,7 @@ describe('StoryAuthorTree run-control wiring — Task F2', () => {
 
   it('does NOT show the Mark trigger when the beat is already resolved', async () => {
     const user = userEvent.setup();
-    setup({ beats: [makeBeat({ can_mark: true, outcome: 'success' })] });
+    setup({ beats: [markableBeat({ can_mark: true, outcome: 'success' })] });
 
     renderWithProviders(<StoryAuthorTree story={story} />);
     await expandEpisode(user);
@@ -248,7 +220,7 @@ describe('StoryAuthorTree run-control wiring — Task F2', () => {
 
   it('opens MarkBeatDialog for THAT beat when the Mark trigger is clicked', async () => {
     const user = userEvent.setup();
-    setup({ beats: [makeBeat({ can_mark: true })] });
+    setup({ beats: [markableBeat({ can_mark: true })] });
 
     renderWithProviders(<StoryAuthorTree story={story} />);
     await expandEpisode(user);

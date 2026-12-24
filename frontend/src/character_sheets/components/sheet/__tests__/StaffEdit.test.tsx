@@ -12,6 +12,7 @@ import type { CharacterSheetPayload, CharacterSheetStaffEdit } from '@/character
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { SheetPanel } from '../SheetPanel';
 import { StaffEditProvider, StaffEditToggle } from '../StaffEdit';
+import { makeCharacterSheet } from '@/test/utils/characterSheetFixtures';
 
 const patchStaffEdit = vi.fn();
 const restoreProfileTextVersion = vi.fn();
@@ -144,8 +145,7 @@ const OPTIONS = {
 };
 
 function sheet(overrides: Partial<CharacterSheetPayload> = {}): CharacterSheetPayload {
-  return {
-    id: 20,
+  return makeCharacterSheet({
     can_edit: true,
     staff_edit: STORED,
     identity: {
@@ -173,20 +173,10 @@ function sheet(overrides: Partial<CharacterSheetPayload> = {}): CharacterSheetPa
       description: '',
       unknown_lines: [],
     },
-    stats: {},
-    buffed_stats: {},
-    bonuses: [],
-    skills: [],
-    distinctions: [],
-    magic: null,
     story: { background: 'Raised at the quay.', origin_slots: [] },
     actor_sheet: { enemy_public_line: '', introductions: [] },
-    goals: [],
-    quirks: [],
-    known_for: [],
-    beats: [],
     ...overrides,
-  } as unknown as CharacterSheetPayload;
+  });
 }
 
 function renderSheet(payload: CharacterSheetPayload) {

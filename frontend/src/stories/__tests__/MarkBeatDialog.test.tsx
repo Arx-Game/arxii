@@ -33,43 +33,13 @@ vi.mock('sonner', () => ({
 
 import * as queries from '../queries';
 import { toast } from 'sonner';
+import { makeBeat } from '@/test/utils/storyFixtures';
 
 // ---------------------------------------------------------------------------
 // Fixtures
 // ---------------------------------------------------------------------------
 
-const mockGmMarkedBeat: Beat = {
-  id: 200,
-  episode: 10,
-  episode_title: 'Test Episode',
-  chapter_title: 'Test Chapter',
-  story_id: 1,
-  story_title: 'Test Story',
-  predicate_type: 'gm_marked',
-  outcome: 'unsatisfied',
-  visibility: 'hinted',
-  internal_description: 'The villain escapes or is captured',
-  player_hint: 'Confront the villain',
-  player_resolution_text: undefined,
-  order: 2,
-  required_level: undefined,
-  required_achievement: undefined,
-  required_condition_template: undefined,
-  required_codex_entry: undefined,
-  referenced_story: undefined,
-  referenced_milestone_type: undefined,
-  referenced_chapter: undefined,
-  referenced_episode: undefined,
-  required_points: undefined,
-  agm_eligible: false,
-  deadline: undefined,
-  created_at: '2026-01-01T00:00:00Z',
-  updated_at: '2026-04-19T00:00:00Z',
-  can_mark: true,
-  scenario: null,
-  opponent_lines: [],
-  staged_templates: [],
-};
+const mockGmMarkedBeat: Beat = makeBeat({ id: 200, story_id: 1, order: 2, can_mark: true });
 
 // ---------------------------------------------------------------------------
 // Helpers

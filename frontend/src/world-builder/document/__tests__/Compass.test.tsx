@@ -9,6 +9,7 @@ import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { store } from '@/store/store';
 import type { WorldBuilderRoom } from '../../types';
 import { Compass, type CompassProps } from '../Compass';
+import { makeWorldBuilderRoom } from '@/test/utils/worldBuilderFixtures';
 
 // `renderWithProviders`'s own `rerender` re-renders a bare element with no
 // providers, which unmounts+remounts the whole tree (different root type) —
@@ -89,42 +90,15 @@ vi.mock('../../atlas/AddDialog', () => ({
     ) : null,
 }));
 
-function makeRoom(overrides: Partial<WorldBuilderRoom> = {}): WorldBuilderRoom {
-  return {
-    id: 100,
-    name: 'City Center',
-    description: '',
-    is_public: true,
-    is_social_hub: false,
+function unplacedRoom(overrides: Partial<WorldBuilderRoom> = {}): WorldBuilderRoom {
+  return makeWorldBuilderRoom({
     is_outdoor: true,
     enclosure: 'open_air',
-    size_name: null,
     grid_x: null,
     grid_y: null,
-    floor: 0,
-    fixture_key: null,
-    origin: 'authored',
-    exported_at: null,
     published_at: '2026-01-01T00:00:00Z',
-    needs_prose: false,
-    art_url: null,
-    stats: [],
-    area_id: 1,
-    size_units: null,
-    default_blueprint: null,
-    places: [],
-    feature: null,
-    functionaries: [],
-    ambient_counts: { lines: 0, emits: 0 },
-    travel_hub: null,
-    starting_bindings: [],
-    occupant_count: 0,
-    clues: [],
-    clue_triggers: [],
-    portal_anchors: [],
-    desc_variants: [],
     ...overrides,
-  };
+  });
 }
 
 const CURRENT_ROOM = { id: 1, name: 'The Grand Foyer', gridX: 0, gridY: 0, floor: 0 };
@@ -148,7 +122,7 @@ describe('Compass', () => {
 
   it('renders a placed neighbor as a clickable cell and opens it', async () => {
     const onOpenRoom = vi.fn();
-    const neighbor = makeRoom({ id: 200, name: 'The Kitchen', grid_x: 1, grid_y: 0, floor: 0 });
+    const neighbor = unplacedRoom({ id: 200, name: 'The Kitchen', grid_x: 1, grid_y: 0, floor: 0 });
     renderWithProviders(<Compass {...baseProps({ rooms: [neighbor], onOpenRoom })} />);
 
     const cell = screen.getByTestId('compass-neighbor-200');
@@ -207,7 +181,13 @@ describe('Compass', () => {
     // Not linked yet — the dug room hasn't shown up in `rooms` yet.
     expect(runAction).not.toHaveBeenCalledWith('staff_link_rooms', expect.anything());
 
-    const dugRoom = makeRoom({ id: 300, name: 'The Undercroft', grid_x: 1, grid_y: 0, floor: 0 });
+    const dugRoom = unplacedRoom({
+      id: 300,
+      name: 'The Undercroft',
+      grid_x: 1,
+      grid_y: 0,
+      floor: 0,
+    });
     rerender(wrap(<Compass {...baseProps({ runAction, rooms: [dugRoom] })} />));
 
     expect(runAction).toHaveBeenCalledWith('staff_link_rooms', {
@@ -224,7 +204,13 @@ describe('Compass', () => {
     await userEvent.click(screen.getByTestId('compass-add-1-0'));
     await userEvent.click(screen.getByTestId('mock-confirm-free-standing'));
 
-    const dugRoom = makeRoom({ id: 300, name: 'The Undercroft', grid_x: 1, grid_y: 0, floor: 0 });
+    const dugRoom = unplacedRoom({
+      id: 300,
+      name: 'The Undercroft',
+      grid_x: 1,
+      grid_y: 0,
+      floor: 0,
+    });
     rerender(wrap(<Compass {...baseProps({ runAction, rooms: [dugRoom] })} />));
 
     expect(runAction).not.toHaveBeenCalledWith('staff_link_rooms', expect.anything());
@@ -236,7 +222,13 @@ describe('Compass', () => {
     await userEvent.click(screen.getByTestId('compass-add-1-0'));
     await userEvent.click(screen.getByTestId('mock-confirm-redirected'));
 
-    const dugRoom = makeRoom({ id: 300, name: 'The Undercroft', grid_x: 1, grid_y: 0, floor: 0 });
+    const dugRoom = unplacedRoom({
+      id: 300,
+      name: 'The Undercroft',
+      grid_x: 1,
+      grid_y: 0,
+      floor: 0,
+    });
     rerender(wrap(<Compass {...baseProps({ runAction, rooms: [dugRoom] })} />));
 
     expect(runAction).toHaveBeenCalledWith('staff_link_rooms', {
@@ -257,7 +249,13 @@ describe('Compass', () => {
     // The viewer clicks through to another room before the manager refetch
     // lands; the pending link must keep pointing at room 1, not room 400.
     const elsewhere = { id: 400, name: 'The Cellars', gridX: 5, gridY: 5, floor: 0 };
-    const dugRoom = makeRoom({ id: 300, name: 'The Undercroft', grid_x: 1, grid_y: 0, floor: 0 });
+    const dugRoom = unplacedRoom({
+      id: 300,
+      name: 'The Undercroft',
+      grid_x: 1,
+      grid_y: 0,
+      floor: 0,
+    });
     rerender(
       wrap(<Compass {...baseProps({ runAction, currentRoom: elsewhere, rooms: [dugRoom] })} />)
     );

@@ -64,23 +64,7 @@ vi.mock('../../queries', async (importOriginal) => {
 });
 
 import * as queries from '../../queries';
-
-function makeTable(overrides: Partial<GMTable> = {}): GMTable {
-  return {
-    id: 1,
-    gm: 10,
-    gm_username: 'gmUser',
-    name: 'The Salt Road',
-    description: '',
-    status: 'active',
-    created_at: '2026-01-01T00:00:00Z',
-    archived_at: null,
-    member_count: 2,
-    story_count: 1,
-    viewer_role: 'gm',
-    ...overrides,
-  } as GMTable;
-}
+import { makeGMTable } from '@/test/utils/tableFixtures';
 
 function makeQueryClient(): QueryClient {
   return new QueryClient({
@@ -93,7 +77,10 @@ function makeQueryClient(): QueryClient {
  * check cache side effects (the unmount-cleanup safety net, #3268 review fix)
  * need a handle on the same client instance the component reads/writes.
  */
-function renderDialog(tables: GMTable[] = [makeTable()], client: QueryClient = makeQueryClient()) {
+function renderDialog(
+  tables: GMTable[] = [makeGMTable()],
+  client: QueryClient = makeQueryClient()
+) {
   const utils = render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
@@ -195,7 +182,7 @@ describe('FinalizeForTableDialog', () => {
     } as unknown as ReturnType<typeof queries.useFinalizeDraftForTable>);
 
     const user = userEvent.setup();
-    renderDialog([makeTable({ id: 42 })]);
+    renderDialog([makeGMTable({ id: 42 })]);
 
     await userEvent.selectOptions(screen.getByTestId('mock-select'), '42');
     await user.type(screen.getByLabelText(/story title/i), 'The Long Road Home');
@@ -225,7 +212,7 @@ describe('FinalizeForTableDialog', () => {
     const user = userEvent.setup();
     const client = makeQueryClient();
     client.setQueryData(characterCreationKeys.draft(), { id: 7 });
-    renderDialog([makeTable()], client);
+    renderDialog([makeGMTable()], client);
 
     await userEvent.selectOptions(screen.getByTestId('mock-select'), '1');
     await user.type(screen.getByLabelText(/story title/i), 'The Long Road Home');
@@ -252,7 +239,7 @@ describe('FinalizeForTableDialog', () => {
     const user = userEvent.setup();
     const client = makeQueryClient();
     client.setQueryData(characterCreationKeys.draft(), { id: 7 });
-    const { unmount } = renderDialog([makeTable()], client);
+    const { unmount } = renderDialog([makeGMTable()], client);
 
     await userEvent.selectOptions(screen.getByTestId('mock-select'), '1');
     await user.type(screen.getByLabelText(/story title/i), 'The Long Road Home');
@@ -275,7 +262,7 @@ describe('FinalizeForTableDialog', () => {
     const client = makeQueryClient();
     const sentinelDraft = { id: 7 };
     client.setQueryData(characterCreationKeys.draft(), sentinelDraft);
-    const { unmount } = renderDialog([makeTable()], client);
+    const { unmount } = renderDialog([makeGMTable()], client);
 
     unmount();
 

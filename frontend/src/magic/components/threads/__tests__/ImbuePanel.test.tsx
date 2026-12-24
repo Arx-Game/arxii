@@ -14,6 +14,7 @@ vi.mock('@/magic/queries', () => ({
 
 import * as magicQueries from '@/magic/queries';
 import { ImbuePanel } from '../ImbuePanel';
+import { makeThread } from '@/test/utils/threadFixtures';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -28,28 +29,14 @@ function createWrapper() {
   };
 }
 
-const makeThread = (overrides: Partial<Thread> = {}): Thread => ({
-  id: 1,
-  owner: 100,
-  resonance: 1,
-  resonance_name: 'Bene',
-  resonances: [],
-  target_kind: 'TRAIT',
-  target_trait_id: null,
-  target_technique_id: null,
-  name: 'Test Thread',
-  display_name: overrides.name ?? 'Test Thread',
-  description: '',
-  level: 10,
-  developed_points: 20,
-  level_cap: 20,
-  anchor_cap: 20,
-  effective_cap: 20,
-  retired_at: null,
-  created_at: '2025-01-01T00:00:00Z',
-  updated_at: '2025-01-02T00:00:00Z',
-  ...overrides,
-});
+const imbuableThread = (overrides: Partial<Thread> = {}): Thread =>
+  makeThread({
+    display_name: overrides.name ?? 'Test Thread',
+    level_cap: 20,
+    anchor_cap: 20,
+    effective_cap: 20,
+    ...overrides,
+  });
 
 type MutationState = {
   mutate: ReturnType<typeof vi.fn>;
@@ -86,7 +73,7 @@ beforeEach(() => {
 
 describe('ImbuePanel', () => {
   it('renders the panel with default amount of 1', () => {
-    render(<ImbuePanel thread={makeThread()} balance={10} characterSheetId={100} />, {
+    render(<ImbuePanel thread={imbuableThread()} balance={10} characterSheetId={100} />, {
       wrapper: createWrapper(),
     });
     expect(screen.getByTestId('imbue-panel')).toBeInTheDocument();
@@ -94,7 +81,7 @@ describe('ImbuePanel', () => {
   });
 
   it('renders balance in description', () => {
-    render(<ImbuePanel thread={makeThread()} balance={7} characterSheetId={100} />, {
+    render(<ImbuePanel thread={imbuableThread()} balance={7} characterSheetId={100} />, {
       wrapper: createWrapper(),
     });
     expect(screen.getByText(/Available balance:/)).toBeInTheDocument();
@@ -109,7 +96,7 @@ describe('ImbuePanel', () => {
       >
     );
 
-    render(<ImbuePanel thread={makeThread({ id: 5 })} balance={10} characterSheetId={200} />, {
+    render(<ImbuePanel thread={imbuableThread({ id: 5 })} balance={10} characterSheetId={200} />, {
       wrapper: createWrapper(),
     });
 
@@ -123,7 +110,7 @@ describe('ImbuePanel', () => {
   });
 
   it('increments and decrements amount', () => {
-    render(<ImbuePanel thread={makeThread()} balance={10} characterSheetId={100} />, {
+    render(<ImbuePanel thread={imbuableThread()} balance={10} characterSheetId={100} />, {
       wrapper: createWrapper(),
     });
 
@@ -135,7 +122,7 @@ describe('ImbuePanel', () => {
   });
 
   it('does not allow amount below 0', () => {
-    render(<ImbuePanel thread={makeThread()} balance={10} characterSheetId={100} />, {
+    render(<ImbuePanel thread={imbuableThread()} balance={10} characterSheetId={100} />, {
       wrapper: createWrapper(),
     });
 
@@ -148,7 +135,7 @@ describe('ImbuePanel', () => {
   });
 
   it('does not allow amount above balance', () => {
-    render(<ImbuePanel thread={makeThread()} balance={3} characterSheetId={100} />, {
+    render(<ImbuePanel thread={imbuableThread()} balance={3} characterSheetId={100} />, {
       wrapper: createWrapper(),
     });
 
@@ -169,7 +156,7 @@ describe('ImbuePanel', () => {
       }) as unknown as ReturnType<typeof magicQueries.useImbueThread>
     );
 
-    render(<ImbuePanel thread={makeThread()} balance={10} characterSheetId={100} />, {
+    render(<ImbuePanel thread={imbuableThread()} balance={10} characterSheetId={100} />, {
       wrapper: createWrapper(),
     });
 
@@ -192,7 +179,12 @@ describe('ImbuePanel', () => {
     );
 
     render(
-      <ImbuePanel thread={makeThread()} balance={10} characterSheetId={100} onResult={onResult} />,
+      <ImbuePanel
+        thread={imbuableThread()}
+        balance={10}
+        characterSheetId={100}
+        onResult={onResult}
+      />,
       { wrapper: createWrapper() }
     );
 
@@ -222,7 +214,7 @@ describe('ImbuePanel', () => {
       >
     );
 
-    render(<ImbuePanel thread={makeThread()} balance={10} characterSheetId={100} />, {
+    render(<ImbuePanel thread={imbuableThread()} balance={10} characterSheetId={100} />, {
       wrapper: createWrapper(),
     });
 
@@ -245,7 +237,7 @@ describe('ImbuePanel', () => {
         typeof magicQueries.useImbueThread
       >
     );
-    render(<ImbuePanel thread={makeThread()} balance={10} characterSheetId={100} />, {
+    render(<ImbuePanel thread={imbuableThread()} balance={10} characterSheetId={100} />, {
       wrapper: createWrapper(),
     });
 
@@ -268,7 +260,7 @@ describe('ImbuePanel', () => {
         typeof magicQueries.useImbueThread
       >
     );
-    render(<ImbuePanel thread={makeThread()} balance={10} characterSheetId={100} />, {
+    render(<ImbuePanel thread={imbuableThread()} balance={10} characterSheetId={100} />, {
       wrapper: createWrapper(),
     });
 
@@ -294,7 +286,7 @@ describe('ImbuePanel', () => {
         typeof magicQueries.useImbueThread
       >
     );
-    render(<ImbuePanel thread={makeThread()} balance={10} characterSheetId={100} />, {
+    render(<ImbuePanel thread={imbuableThread()} balance={10} characterSheetId={100} />, {
       wrapper: createWrapper(),
     });
 
@@ -310,7 +302,12 @@ describe('ImbuePanel', () => {
 
     it('shows no payer choice when the character holds one resonance', () => {
       render(
-        <ImbuePanel thread={makeThread()} balance={10} held={[held[0]]} characterSheetId={100} />,
+        <ImbuePanel
+          thread={imbuableThread()}
+          balance={10}
+          held={[held[0]]}
+          characterSheetId={100}
+        />,
         { wrapper: createWrapper() }
       );
       expect(screen.queryByTestId('imbue-payers')).not.toBeInTheDocument();
@@ -325,7 +322,7 @@ describe('ImbuePanel', () => {
       );
       render(
         <ImbuePanel
-          thread={makeThread({ id: 5 })}
+          thread={imbuableThread({ id: 5 })}
           balance={10}
           held={held}
           characterSheetId={200}
@@ -343,9 +340,12 @@ describe('ImbuePanel', () => {
     });
 
     it('limits the amount to the picked resonance balance', () => {
-      render(<ImbuePanel thread={makeThread()} balance={10} held={held} characterSheetId={100} />, {
-        wrapper: createWrapper(),
-      });
+      render(
+        <ImbuePanel thread={imbuableThread()} balance={10} held={held} characterSheetId={100} />,
+        {
+          wrapper: createWrapper(),
+        }
+      );
       fireEvent.click(screen.getByTestId('imbue-payer-2'));
       fireEvent.click(screen.getByTestId('imbue-increment'));
       fireEvent.click(screen.getByTestId('imbue-increment'));
@@ -357,7 +357,7 @@ describe('ImbuePanel', () => {
       const three = [...held, { resonance_id: 3, resonance_name: 'Wonder', balance: 4 }];
       render(
         <ImbuePanel
-          thread={makeThread({ target_kind: 'GIFT' })}
+          thread={imbuableThread({ target_kind: 'GIFT' })}
           balance={10}
           held={three}
           characterSheetId={100}
@@ -378,7 +378,7 @@ describe('ImbuePanel', () => {
       );
       render(
         <ImbuePanel
-          thread={makeThread({ id: 5, resonance: 9 })}
+          thread={imbuableThread({ id: 5, resonance: 9 })}
           balance={0}
           held={held}
           characterSheetId={200}
@@ -396,7 +396,7 @@ describe('ImbuePanel', () => {
     it('names the lone resonance that pays when it is not the leader', () => {
       render(
         <ImbuePanel
-          thread={makeThread({ resonance: 2 })}
+          thread={imbuableThread({ resonance: 2 })}
           balance={10}
           held={[held[0]]}
           characterSheetId={100}
@@ -409,7 +409,12 @@ describe('ImbuePanel', () => {
 
     it('names no payer when the lone resonance is the leader', () => {
       render(
-        <ImbuePanel thread={makeThread()} balance={10} held={[held[0]]} characterSheetId={100} />,
+        <ImbuePanel
+          thread={imbuableThread()}
+          balance={10}
+          held={[held[0]]}
+          characterSheetId={100}
+        />,
         { wrapper: createWrapper() }
       );
       expect(screen.queryByTestId('imbue-lone-payer')).not.toBeInTheDocument();

@@ -29,6 +29,7 @@ vi.mock('../api', () => ({
 }));
 
 import * as api from '../api';
+import { makeCodexEntry } from '@/test/utils/codexFixtures';
 
 function createWrapper() {
   const queryClient = new QueryClient({
@@ -237,20 +238,9 @@ describe('Codex Query Hooks', () => {
 
   describe('useCodexEntry', () => {
     it('fetches entry by id', async () => {
-      const mockEntry = {
-        id: 1,
+      const mockEntry = makeCodexEntry({
         name: 'Bene',
         summary: 'Resonance of giving',
-        quote: '',
-        companion: null,
-        lore_content: 'Full content',
-        mechanics_content: null,
-        lore_links: [],
-        mechanics_links: [],
-        is_public: true,
-        is_featured: false,
-        featured_order: null,
-        subject: 1,
         subject_name: 'Celestial',
         subject_path: [
           { type: 'category' as const, id: 1, name: 'Magic' },
@@ -259,13 +249,8 @@ describe('Codex Query Hooks', () => {
         ],
         display_order: 1,
         knowledge_status: null,
-        known_by: [],
         learn_threshold: 10,
-        research_progress: null,
-        art_url: null,
-        perspective_of: null,
-        also_filed_under: [],
-      };
+      });
       vi.mocked(api.getEntry).mockResolvedValue(mockEntry);
 
       const { result } = renderHook(() => useCodexEntry(1), {

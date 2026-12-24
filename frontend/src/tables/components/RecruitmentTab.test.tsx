@@ -17,7 +17,7 @@ import type { ReactNode } from 'react';
 import { authSlice } from '@/store/authSlice';
 import { mockAccount } from '@/test/mocks/account';
 import { RecruitmentTab } from './RecruitmentTab';
-import type { GMQueueApplication, GMRosterInvite, GMTable } from '../types';
+import type { GMQueueApplication, GMRosterInvite } from '../types';
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -32,6 +32,7 @@ vi.mock('../queries', () => ({
 }));
 
 import * as queries from '../queries';
+import { makeGMTable } from '@/test/utils/tableFixtures';
 
 // ---------------------------------------------------------------------------
 // Wrapper
@@ -58,23 +59,6 @@ function createWrapper(isGM?: boolean) {
 // ---------------------------------------------------------------------------
 // Fixture helpers
 // ---------------------------------------------------------------------------
-
-function makeTable(overrides: Partial<GMTable> = {}): GMTable {
-  return {
-    id: 1,
-    gm: 10,
-    gm_username: 'gmUser',
-    name: 'Test Table',
-    description: '',
-    status: 'active',
-    created_at: '2026-01-01T00:00:00Z',
-    archived_at: null,
-    member_count: 2,
-    story_count: 1,
-    viewer_role: 'gm',
-    ...overrides,
-  };
-}
 
 function makeInvite(overrides: Partial<GMRosterInvite> = {}): GMRosterInvite {
   return {
@@ -148,7 +132,7 @@ describe('RecruitmentTab rendering', () => {
     mockInvitesQuery([makeInvite({ code: 'sunny-day-1' })]);
     mockQueueQuery([]);
 
-    render(<RecruitmentTab table={makeTable()} />, { wrapper: createWrapper(true) });
+    render(<RecruitmentTab table={makeGMTable()} />, { wrapper: createWrapper(true) });
 
     expect(screen.getByText('sunny-day-1')).toBeInTheDocument();
     expect(screen.getByText('Public')).toBeInTheDocument();
@@ -158,7 +142,7 @@ describe('RecruitmentTab rendering', () => {
     mockInvitesQuery([]);
     mockQueueQuery([makeApplication({ character_key: 'Bramble' })]);
 
-    render(<RecruitmentTab table={makeTable()} />, { wrapper: createWrapper(true) });
+    render(<RecruitmentTab table={makeGMTable()} />, { wrapper: createWrapper(true) });
 
     expect(screen.getByText('Bramble')).toBeInTheDocument();
     expect(screen.getByText(/playerOne/)).toBeInTheDocument();
@@ -168,7 +152,7 @@ describe('RecruitmentTab rendering', () => {
     mockInvitesQuery([]);
     mockQueueQuery([]);
 
-    render(<RecruitmentTab table={makeTable()} />, { wrapper: createWrapper(true) });
+    render(<RecruitmentTab table={makeGMTable()} />, { wrapper: createWrapper(true) });
 
     const link = screen.getByRole('link', { name: /create a character/i });
     expect(link).toHaveAttribute('href', '/characters/create');
@@ -190,7 +174,7 @@ describe('Mint invite', () => {
     } as unknown as ReturnType<typeof queries.useMintInvite>);
 
     const user = userEvent.setup();
-    render(<RecruitmentTab table={makeTable()} />, { wrapper: createWrapper(true) });
+    render(<RecruitmentTab table={makeGMTable()} />, { wrapper: createWrapper(true) });
 
     await user.click(screen.getByRole('button', { name: /mint invite/i }));
     await user.type(screen.getByLabelText(/roster entry id/i), '42');
@@ -218,7 +202,7 @@ describe('Revoke invite', () => {
     } as unknown as ReturnType<typeof queries.useRevokeInvite>);
 
     const user = userEvent.setup();
-    render(<RecruitmentTab table={makeTable()} />, { wrapper: createWrapper(true) });
+    render(<RecruitmentTab table={makeGMTable()} />, { wrapper: createWrapper(true) });
 
     await user.click(screen.getByRole('button', { name: /revoke/i }));
     const dialog = screen.getByRole('dialog');
@@ -231,7 +215,7 @@ describe('Revoke invite', () => {
     mockInvitesQuery([makeInvite({ claimed_at: '2026-08-11T00:00:00Z', claimed_username: 'p1' })]);
     mockQueueQuery([]);
 
-    render(<RecruitmentTab table={makeTable()} />, { wrapper: createWrapper(true) });
+    render(<RecruitmentTab table={makeGMTable()} />, { wrapper: createWrapper(true) });
 
     expect(screen.queryByRole('button', { name: /revoke/i })).not.toBeInTheDocument();
   });
@@ -252,7 +236,7 @@ describe('Deny application', () => {
     } as unknown as ReturnType<typeof queries.useActionGMApplication>);
 
     const user = userEvent.setup();
-    render(<RecruitmentTab table={makeTable()} />, { wrapper: createWrapper(true) });
+    render(<RecruitmentTab table={makeGMTable()} />, { wrapper: createWrapper(true) });
 
     await user.click(screen.getByRole('button', { name: /^deny$/i }));
 
@@ -280,7 +264,7 @@ describe('Deny application', () => {
     } as unknown as ReturnType<typeof queries.useActionGMApplication>);
 
     const user = userEvent.setup();
-    render(<RecruitmentTab table={makeTable()} />, { wrapper: createWrapper(true) });
+    render(<RecruitmentTab table={makeGMTable()} />, { wrapper: createWrapper(true) });
 
     await user.click(screen.getByRole('button', { name: /^approve$/i }));
 
@@ -297,7 +281,7 @@ describe('Non-GM staff viewer', () => {
     mockInvitesQuery([makeInvite()]);
     mockQueueQuery([makeApplication()]);
 
-    render(<RecruitmentTab table={makeTable({ viewer_role: 'staff' })} />, {
+    render(<RecruitmentTab table={makeGMTable({ viewer_role: 'staff' })} />, {
       wrapper: createWrapper(false),
     });
 
@@ -312,7 +296,7 @@ describe('Non-GM staff viewer', () => {
     mockInvitesQuery([makeInvite()]);
     mockQueueQuery([]);
 
-    render(<RecruitmentTab table={makeTable({ viewer_role: 'staff' })} />, {
+    render(<RecruitmentTab table={makeGMTable({ viewer_role: 'staff' })} />, {
       wrapper: createWrapper(false),
     });
 

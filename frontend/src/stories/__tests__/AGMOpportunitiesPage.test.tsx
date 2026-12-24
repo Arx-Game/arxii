@@ -24,6 +24,7 @@ vi.mock('../api', () => ({
 }));
 
 import * as api from '../api';
+import { makeBeat } from '@/test/utils/storyFixtures';
 
 // ---------------------------------------------------------------------------
 // Wrapper
@@ -46,41 +47,13 @@ function createWrapper() {
 // Fixture data
 // ---------------------------------------------------------------------------
 
-function makeBeat(overrides: Partial<Beat> = {}): Beat {
-  return {
-    id: 1,
-    episode: 10,
-    episode_title: 'The Reckoning',
-    chapter_title: 'Chapter One',
-    story_id: 5,
-    story_title: 'Who Am I?',
-    predicate_type: 'gm_marked',
-    outcome: 'unsatisfied',
-    visibility: 'visible',
-    internal_description: 'Infiltrate the fortress under cover of night.',
-    player_hint: undefined,
-    player_resolution_text: undefined,
-    order: 1,
-    required_level: undefined,
-    required_achievement: undefined,
-    required_condition_template: undefined,
-    required_codex_entry: undefined,
-    referenced_story: undefined,
-    referenced_milestone_type: undefined,
-    referenced_chapter: undefined,
-    referenced_episode: undefined,
-    required_points: undefined,
-    agm_eligible: true,
-    deadline: undefined,
-    created_at: '2026-04-01T00:00:00Z',
-    updated_at: '2026-04-01T00:00:00Z',
-    can_mark: false,
-    scenario: null,
-    opponent_lines: [],
-    staged_templates: [],
-    ...overrides,
-  };
-}
+const AGM_BEAT: Partial<Beat> = {
+  visibility: 'visible',
+  player_hint: undefined,
+  agm_eligible: true,
+  created_at: '2026-04-01T00:00:00Z',
+  updated_at: '2026-04-01T00:00:00Z',
+};
 
 function makeClaim(beatId: number, status: string): AssistantGMClaim {
   return {
@@ -107,8 +80,8 @@ function makeClaimsResponse(claims: AssistantGMClaim[]): PaginatedResponse<Assis
 const emptyBeats = makeBeatsResponse([]);
 const emptyClaimsResponse = makeClaimsResponse([]);
 
-const singleBeat = makeBeat({ id: 1 });
-const beatWithClaim = makeBeat({ id: 2, story_title: 'Siege of Northhold' });
+const singleBeat = makeBeat({ ...AGM_BEAT, id: 1 });
+const beatWithClaim = makeBeat({ ...AGM_BEAT, id: 2, story_title: 'Siege of Northhold' });
 
 // ---------------------------------------------------------------------------
 // Helpers

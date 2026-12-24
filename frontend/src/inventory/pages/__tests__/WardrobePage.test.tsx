@@ -85,6 +85,7 @@ import * as outfitsHooks from '../../hooks/useOutfits';
 import * as inventoryHooks from '../../hooks/useInventory';
 import { toast } from 'sonner';
 import { WardrobePage } from '../WardrobePage';
+import { makeItemInstance, makeOutfit } from '@/test/utils/itemFixtures';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -122,72 +123,8 @@ function makeRosterEntry(overrides: Partial<MyRosterEntry> = {}): MyRosterEntry 
   };
 }
 
-function makeItem(id: number, name: string, overrides: Partial<ItemInstance> = {}): ItemInstance {
-  return {
-    id,
-    // Deliberately distinct from `id` — regression guard against dispatching
-    // the ItemInstance pk where the action dispatcher expects the ObjectDB
-    // pk (#1909).
-    game_object_id: id + 1000,
-    access_policy: 'open',
-    carries: [],
-    is_currency_instrument: false,
-    suggested_value: 0,
-    can_steal: false,
-    crafted_provenance: null,
-    custom_name: '',
-    custom_description: '',
-    dedicated_to_name: null,
-    designer_is_holder: false,
-    crafter_name: null,
-    designer_name: null,
-    facet_workers: [],
-    silhouette: null,
-    accents: [],
-    template: {
-      id: id + 100,
-      name,
-      weight: '1.00',
-      size: 1,
-      value: 0,
-      is_container: false,
-      is_stackable: false,
-      is_consumable: false,
-      is_craftable: true,
-      image_url: '',
-    },
-    quality_tier: {
-      id: 1,
-      name: 'Fine',
-      color_hex: '#4ade80',
-      numeric_min: 0,
-      numeric_max: 100,
-      stat_multiplier: '1.00',
-      sort_order: 1,
-    },
-    display_name: name,
-    display_description: '',
-    display_image_url: null,
-    contained_in: 1,
-    quantity: 1,
-    charges: 0,
-    is_open: false,
-    is_usable: false,
-    ...overrides,
-  };
-}
-
-function makeOutfit(id: number, name: string): Outfit {
-  return {
-    id,
-    name,
-    description: '',
-    character_sheet: CHARACTER_ID,
-    wardrobe: 99,
-    slots: [],
-    created_at: '2026-01-01T00:00:00Z',
-    updated_at: '2026-01-01T00:00:00Z',
-  };
+function ownOutfit(id: number, name: string): Outfit {
+  return makeOutfit({ id, name, character_sheet: CHARACTER_ID });
 }
 
 function makeEquippedRow(itemId: number, id = itemId * 10): EquippedItem {
@@ -309,7 +246,7 @@ describe('WardrobePage', () => {
   });
 
   it('renders the empty outfits state with a wardrobe-available CTA when inventory has items', () => {
-    setupHooks({ outfits: [], inventory: [makeItem(1, 'Plain Tunic')] });
+    setupHooks({ outfits: [], inventory: [makeItemInstance({ display_name: 'Plain Tunic' })] });
     renderWithProviders(<WardrobePage />);
     expect(screen.getByText(/no saved outfits yet/i)).toBeInTheDocument();
     expect(screen.getByText(/save your current look/i)).toBeInTheDocument();
@@ -327,9 +264,9 @@ describe('WardrobePage', () => {
   it('renders one card per outfit when outfits are available', () => {
     setupHooks({
       outfits: [
-        makeOutfit(1, 'Court Attire'),
-        makeOutfit(2, 'Riding Leathers'),
-        makeOutfit(3, 'Casual Day'),
+        ownOutfit(1, 'Court Attire'),
+        ownOutfit(2, 'Riding Leathers'),
+        ownOutfit(3, 'Casual Day'),
       ],
     });
     renderWithProviders(<WardrobePage />);
@@ -340,7 +277,7 @@ describe('WardrobePage', () => {
 
   it('dispatches apply_outfit when an outfit Wear button is clicked', async () => {
     const user = userEvent.setup();
-    setupHooks({ outfits: [makeOutfit(7, 'Court Attire')] });
+    setupHooks({ outfits: [ownOutfit(7, 'Court Attire')] });
     renderWithProviders(<WardrobePage />);
 
     await user.click(screen.getByRole('button', { name: /^wear$/i }));
@@ -352,7 +289,7 @@ describe('WardrobePage', () => {
 
   it('dispatches undress immediately when 1 item is worn', async () => {
     const user = userEvent.setup();
-    const item = makeItem(11, 'Silk Tunic');
+    const item = makeItemInstance({ id: 11, display_name: 'Silk Tunic' });
     setupHooks({ inventory: [item], equipped: [makeEquippedRow(11)] });
     renderWithProviders(<WardrobePage />);
 
@@ -369,7 +306,10 @@ describe('WardrobePage', () => {
 
   it('lists carried items in the inventory section', () => {
     setupHooks({
-      inventory: [makeItem(11, 'Silk Tunic'), makeItem(12, 'Leather Boots')],
+      inventory: [
+        makeItemInstance({ id: 11, display_name: 'Silk Tunic' }),
+        makeItemInstance({ id: 12, display_name: 'Leather Boots' }),
+      ],
     });
     renderWithProviders(<WardrobePage />);
     expect(screen.getByText('Silk Tunic')).toBeInTheDocument();
@@ -383,13 +323,13 @@ describe('WardrobePage', () => {
   });
 
   it('shows the no-equipment message when nothing is worn', () => {
-    setupHooks({ inventory: [makeItem(1, 'Plain Tunic')], equipped: [] });
+    setupHooks({ inventory: [makeItemInstance({ display_name: 'Plain Tunic' })], equipped: [] });
     renderWithProviders(<WardrobePage />);
     expect(screen.getByText(/nothing equipped right now/i)).toBeInTheDocument();
   });
 
   it('surfaces a success toast and invalidates queries on action_result success', async () => {
-    setupHooks({ inventory: [makeItem(1, 'Plain Tunic')], equipped: [] });
+    setupHooks({ inventory: [makeItemInstance({ display_name: 'Plain Tunic' })], equipped: [] });
     renderWithProviders(<WardrobePage />);
 
     emitActionResult({
@@ -404,7 +344,7 @@ describe('WardrobePage', () => {
   });
 
   it('surfaces an error toast on action_result failure', async () => {
-    setupHooks({ inventory: [makeItem(1, 'Plain Tunic')], equipped: [] });
+    setupHooks({ inventory: [makeItemInstance({ display_name: 'Plain Tunic' })], equipped: [] });
     renderWithProviders(<WardrobePage />);
 
     emitActionResult({
@@ -432,7 +372,10 @@ describe('WardrobePage', () => {
 
     it('dispatches equip using game_object_id, not the ItemInstance id', async () => {
       const user = userEvent.setup();
-      setupHooks({ inventory: [makeItem(11, 'Silk Tunic')], equipped: [] });
+      setupHooks({
+        inventory: [makeItemInstance({ id: 11, display_name: 'Silk Tunic' })],
+        equipped: [],
+      });
       renderWithProviders(<WardrobePage />);
 
       await openDetailPanel(user, 'Silk Tunic');
@@ -456,7 +399,7 @@ describe('WardrobePage', () => {
       vi.mocked(inventoryHooks.useInventory).mockImplementation(
         (characterId) =>
           stubQuery(
-            characterId === 42 ? [makeItem(11, 'Silk Tunic')] : []
+            characterId === 42 ? [makeItemInstance({ id: 11, display_name: 'Silk Tunic' })] : []
           ) as unknown as ReturnType<typeof inventoryHooks.useInventory>
       );
       vi.mocked(inventoryHooks.useEquippedItems).mockReturnValue(
@@ -498,7 +441,7 @@ describe('WardrobePage', () => {
 
     it('dispatches unequip using game_object_id for an equipped item', async () => {
       const user = userEvent.setup();
-      const item = makeItem(11, 'Silk Tunic');
+      const item = makeItemInstance({ id: 11, display_name: 'Silk Tunic' });
       setupHooks({ inventory: [item], equipped: [makeEquippedRow(11)] });
       renderWithProviders(<WardrobePage />);
 
@@ -510,7 +453,10 @@ describe('WardrobePage', () => {
 
     it('dispatches drop using game_object_id', async () => {
       const user = userEvent.setup();
-      setupHooks({ inventory: [makeItem(11, 'Silk Tunic')], equipped: [] });
+      setupHooks({
+        inventory: [makeItemInstance({ id: 11, display_name: 'Silk Tunic' })],
+        equipped: [],
+      });
       renderWithProviders(<WardrobePage />);
 
       await openDetailPanel(user, 'Silk Tunic');
@@ -521,7 +467,10 @@ describe('WardrobePage', () => {
 
     it('opens a recipient picker on Give and dispatches give with target + recipient ids', async () => {
       const user = userEvent.setup();
-      setupHooks({ inventory: [makeItem(11, 'Silk Tunic')], equipped: [] });
+      setupHooks({
+        inventory: [makeItemInstance({ id: 11, display_name: 'Silk Tunic' })],
+        equipped: [],
+      });
       store.dispatch(
         setSessionRoom({
           character: ACTIVE_NAME,
@@ -556,10 +505,18 @@ describe('WardrobePage', () => {
 
     it('opens a container picker on Put In and dispatches put_in with target + container ids', async () => {
       const user = userEvent.setup();
-      const pouch = makeItem(22, 'Coin Pouch', {
-        template: { ...makeItem(22, 'Coin Pouch').template, is_container: true },
+      const pouch = makeItemInstance({
+        id: 22,
+        display_name: 'Coin Pouch',
+        template: {
+          ...makeItemInstance({ id: 22, display_name: 'Coin Pouch' }).template,
+          is_container: true,
+        },
       });
-      setupHooks({ inventory: [makeItem(11, 'Silk Tunic'), pouch], equipped: [] });
+      setupHooks({
+        inventory: [makeItemInstance({ id: 11, display_name: 'Silk Tunic' }), pouch],
+        equipped: [],
+      });
       renderWithProviders(<WardrobePage />);
 
       await openDetailPanel(user, 'Silk Tunic');
@@ -576,7 +533,11 @@ describe('WardrobePage', () => {
 
     it('renders Deposit only for currency instruments and dispatches deposit_coins', async () => {
       const user = userEvent.setup();
-      const coin = makeItem(33, 'Loose Coins', { is_currency_instrument: true });
+      const coin = makeItemInstance({
+        id: 33,
+        display_name: 'Loose Coins',
+        is_currency_instrument: true,
+      });
       setupHooks({ inventory: [coin], equipped: [] });
       renderWithProviders(<WardrobePage />);
 
@@ -590,7 +551,10 @@ describe('WardrobePage', () => {
 
     it('does not render Deposit for a non-currency item', async () => {
       const user = userEvent.setup();
-      setupHooks({ inventory: [makeItem(11, 'Silk Tunic')], equipped: [] });
+      setupHooks({
+        inventory: [makeItemInstance({ id: 11, display_name: 'Silk Tunic' })],
+        equipped: [],
+      });
       renderWithProviders(<WardrobePage />);
 
       await openDetailPanel(user, 'Silk Tunic');
@@ -599,8 +563,13 @@ describe('WardrobePage', () => {
 
     it('dispatches set_container_policy when Secure is changed for an owned container', async () => {
       const user = userEvent.setup();
-      const chest = makeItem(44, 'Iron Chest', {
-        template: { ...makeItem(44, 'Iron Chest').template, is_container: true },
+      const chest = makeItemInstance({
+        id: 44,
+        display_name: 'Iron Chest',
+        template: {
+          ...makeItemInstance({ id: 44, display_name: 'Iron Chest' }).template,
+          is_container: true,
+        },
       });
       setupHooks({ inventory: [chest], equipped: [] });
       renderWithProviders(<WardrobePage />);
@@ -634,7 +603,7 @@ describe('WardrobePage', () => {
 
     it('reflects fresh inventory in the open detail panel instead of a click-time snapshot', async () => {
       const user = userEvent.setup();
-      setupHooks({ inventory: [makeItem(11, 'Silk Tunic')] });
+      setupHooks({ inventory: [makeItemInstance({ id: 11, display_name: 'Silk Tunic' })] });
       const { rerender } = renderWithProviders(<WardrobePage />);
 
       await user.click(screen.getAllByText('Silk Tunic')[0]);
@@ -644,9 +613,9 @@ describe('WardrobePage', () => {
       // Simulate a mutation refetch: same item id, renamed. The panel must
       // re-derive from the refreshed query, not the object captured on click.
       vi.mocked(inventoryHooks.useInventory).mockReturnValue(
-        stubQuery([makeItem(11, 'Silk Tunic (mended)')]) as unknown as ReturnType<
-          typeof inventoryHooks.useInventory
-        >
+        stubQuery([
+          makeItemInstance({ id: 11, display_name: 'Silk Tunic (mended)' }),
+        ]) as unknown as ReturnType<typeof inventoryHooks.useInventory>
       );
       rerenderWrapped(rerender);
 
@@ -655,7 +624,7 @@ describe('WardrobePage', () => {
 
     it('closes the detail panel when the selected item leaves inventory', async () => {
       const user = userEvent.setup();
-      setupHooks({ inventory: [makeItem(11, 'Silk Tunic')] });
+      setupHooks({ inventory: [makeItemInstance({ id: 11, display_name: 'Silk Tunic' })] });
       const { rerender } = renderWithProviders(<WardrobePage />);
 
       await user.click(screen.getAllByText('Silk Tunic')[0]);
