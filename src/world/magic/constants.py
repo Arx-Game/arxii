@@ -1355,10 +1355,10 @@ STARTER_PRIMUM_STEPS: tuple[tuple[int, str, int, int], ...] = (
 #: blank, which means off. Placeholders: staff own the real rows;
 #: ``seed_resonance_charge_tuning`` writes these where none exist.
 STARTER_RESONANCE_CHARGE_STEPS: tuple[tuple[int, str, int], ...] = (
-    (1, "<Charge Step 1>", 1),
-    (2, "<Charge Step 2>", 25),
-    (3, "<Charge Step 3>", 60),
-    (4, "<Charge Step 4>", 100),
+    (1, "[PLACEHOLDER] charge step 1", 1),
+    (2, "[PLACEHOLDER] charge step 2", 25),
+    (3, "[PLACEHOLDER] charge step 3", 60),
+    (4, "[PLACEHOLDER] charge step 4", 100),
 )
 
 
