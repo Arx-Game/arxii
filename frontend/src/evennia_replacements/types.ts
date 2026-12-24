@@ -88,9 +88,10 @@ export interface AccountData {
   selected_entry: MyRosterEntry | null;
 }
 
-/** Result of `postLogin`, a second factor may be required before the account
- * data is available (#3591). */
-export type LoginResult = { kind: 'ok'; account: AccountData } | { kind: 'mfa_required' };
+/** Result of `postLogin`. The password was right in all three: a second factor (#3591) or
+ * a verified email address (#5751) may be required before the account data is available. */
+export type LoginResult =
+  { kind: 'ok'; account: AccountData } | { kind: 'mfa_required' } | { kind: 'verify_email' };
 
 /** Public GET /api/registration/status/ (#3054) — never enumerates invites. */
 export interface RegistrationStatus {

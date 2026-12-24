@@ -1,0 +1,285 @@
+"""Journeys on the road from applying for a roster character to an answer (#5751).
+
+A player applies, staff read about it in their mail and their inbox, staff answer, and
+a player who changed their mind withdraws. Every request goes to the real endpoint and
+every mail is read from the outbox, as the person who got it would read it.
+"""
+
+from __future__ import annotations
+
+import re
+
+from django.core import mail
+from django.core.mail import EmailMultiAlternatives
+from django.test import override_settings, tag
+from evennia.accounts.models import AccountDB
+from evennia.utils.idmapper.models import flush_cache
+from rest_framework import status
+
+from evennia_extensions.factories import AccountFactory, CharacterFactory, EmailAddressFactory
+from integration_tests.harness import JourneyCase
+from world.character_sheets.factories import CharacterSheetFactory
+from world.registration.services import issue_invite
+from world.roster.email_service import RosterEmailService
+from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterFactory
+from world.roster.models import ApplicationStatus, RosterApplication, RosterEntry, RosterTenure
+from world.roster.models.choices import ActivityRequirement, RosterType
+
+SITE = "https://arx.test"
+STAFF_ADDRESS = "staff@example.com"
+APPLICATION_TEXT = "Her quarrel with the harbor guild is the story I'd most like to play out."
+
+
+@override_settings(SITE_URL=SITE, STAFF_NOTIFICATION_EMAILS=[STAFF_ADDRESS])
+class TheRoadToARosterCharacter(JourneyCase):
+    """Corin and Hobb apply for characters, and a staff member answers."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        RosterFactory(roster_type=RosterType.AVAILABLE)
+        RosterFactory(roster_type=RosterType.ACTIVE)
+        staff = AccountFactory(username="warden", is_staff=True)
+        PlayerDataFactory(account=staff)
+        cls.staff_pk = staff.pk
+        cls.corin_pk = cls._player("corin")
+        cls.hobb_pk = cls._player("hobb")
+        flush_cache()
+
+    @staticmethod
+    def _player(username: str) -> int:
+        account = AccountFactory(username=username, email=f"{username}@example.com")
+        PlayerDataFactory(account=account)
+        EmailAddressFactory(user=account, email=account.email, verified=True, primary=True)
+        return account.pk
+
+    # -- helpers --------------------------------------------------------------
+
+    @property
+    def staff(self) -> AccountDB:
+        return AccountDB.objects.get(pk=self.staff_pk)
+
+    @property
+    def corin(self) -> AccountDB:
+        return AccountDB.objects.get(pk=self.corin_pk)
+
+    @property
+    def hobb(self) -> AccountDB:
+        return AccountDB.objects.get(pk=self.hobb_pk)
+
+    def _on_offer(self, name: str, requirement=ActivityRequirement.NONE) -> RosterEntry:
+        return RosterEntryFactory(
+            character_sheet=CharacterSheetFactory(character=CharacterFactory(db_key=name)),
+            roster=RosterFactory(roster_type=RosterType.AVAILABLE),
+            activity_requirement=requirement,
+        )
+
+    def _apply(self, account, entry: RosterEntry, text: str = APPLICATION_TEXT):
+        return self.api(account).post(
+            f"/api/roster/entries/{entry.pk}/apply/", {"message": text}, format="json"
+        )
+
+    def _applied(self, account, entry: RosterEntry) -> RosterApplication:
+        response = self._apply(account, entry)
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT, response.content)
+        return RosterApplication.objects.get(
+            player_data__account=account, character=entry.character_sheet
+        )
+
+    def _withdraw(self, client, application: RosterApplication):
+        return client.post(f"/api/roster/applications/{application.pk}/withdraw/")
+
+    def _mail_to(self, address: str) -> EmailMultiAlternatives:
+        """The latest mail ``address`` got."""
+        return [message for message in mail.outbox if message.to == [address]][-1]
+
+    def _inbox(self) -> list[dict]:
+        response = self.api(self.staff).get("/api/staff-inbox/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
+        return response.json()["results"]
+
+    def _button_address(self, message: EmailMultiAlternatives) -> str:
+        found = re.search(r'<a href="([^"]+)" class="review-button"', message.alternatives[0][0])
+        self.assertIsNotNone(found, "the staff mail has no button")
+        return found.group(1)
+
+    # -- the whole road -------------------------------------------------------
+
+    def test_applying_answering_and_withdrawing(self) -> None:
+        ysmay = self._on_offer("Ysmay")
+        tamsin = self._on_offer("Tamsin")
+
+        corins = self._applied(self.corin, ysmay)
+        button = self._button_address(self._mail_to(STAFF_ADDRESS))
+        hobbs = self._applied(self.hobb, tamsin)
+
+        # The mail leads to the staff page of Corin's application, and the inbox lists both.
+        self.assertEqual(button, f"{SITE}/staff/roster-applications/{corins.pk}")
+        self.assertEqual(
+            {item["title"] for item in self._inbox()},
+            {"Application: Ysmay", "Application: Tamsin"},
+        )
+
+        self.assertEqual(
+            self._withdraw(self.api(self.hobb), hobbs).status_code, status.HTTP_204_NO_CONTENT
+        )
+        self.assertEqual([item["title"] for item in self._inbox()], ["Application: Ysmay"])
+
+        item = self._inbox()[0]
+        opened = self.api(self.staff).get(item["detail_url"])
+        self.assertEqual(opened.status_code, status.HTTP_200_OK, opened.content)
+        self.assertEqual(opened.json()["application_text"], APPLICATION_TEXT)
+        answered = self.api(self.staff).post(
+            f"{item['detail_url']}review/", {"action": "approve"}, format="json"
+        )
+        self.assertEqual(answered.status_code, status.HTTP_200_OK, answered.content)
+
+        self.assertEqual(self._inbox(), [])
+        self.assertEqual(
+            self._mail_to(self.corin.email).subject, "[Arx II] Application Approved for Ysmay"
+        )
+        self.assertTrue(
+            RosterTenure.objects.filter(
+                roster_entry=ysmay, player_data__account=self.corin, end_date__isnull=True
+            ).exists()
+        )
+        self.assertFalse(RosterTenure.objects.filter(roster_entry=tamsin).exists())
+
+    # -- staff ----------------------------------------------------------------
+
+    @tag("regression")
+    def test_a_waiting_application_is_listed_in_the_staff_inbox(self) -> None:
+        """Regression for #5751. One waiting application made the whole inbox answer 500."""
+        application = self._applied(self.corin, self._on_offer("Ysmay"))
+
+        response = self.api(self.staff).get("/api/staff-inbox/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
+        (item,) = response.json()["results"]
+        self.assertEqual(item["title"], "Application: Ysmay")
+        self.assertEqual(item["reporter_summary"], "Applicant: corin")
+        self.assertEqual(item["detail_url"], f"/api/roster/applications/{application.pk}/")
+
+    @tag("regression")
+    def test_an_applicants_history_lists_the_application(self) -> None:
+        """Regression for #5751. The history of an account that applied answered 500."""
+        self._applied(self.corin, self._on_offer("Ysmay"))
+
+        response = self.api(self.staff).get(f"/api/staff-inbox/accounts/{self.corin.pk}/history/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
+        applications = response.json()["character_applications"]
+        self.assertEqual(applications["total"], 1)
+        self.assertEqual(applications["items"][0]["title"], "Application: Ysmay")
+
+    @tag("regression")
+    def test_the_button_in_the_staff_mail_opens_the_review_page(self) -> None:
+        """Regression for #5751. The button led to an admin address that does not exist."""
+        application = self._applied(self.corin, self._on_offer("Ysmay"))
+
+        self.assertEqual(
+            self._button_address(self._mail_to(STAFF_ADDRESS)),
+            f"{SITE}/staff/roster-applications/{application.pk}",
+        )
+
+    @tag("regression")
+    def test_the_text_part_of_every_mail_holds_only_the_message(self) -> None:
+        """Regression for #5751. The text part began with the style rules of the HTML part."""
+        first = self._applied(self.corin, self._on_offer("Ysmay"))
+        read = {
+            "Arx II - Application Received": self._mail_to(self.corin.email),
+            "📋 New Character Application": self._mail_to(STAFF_ADDRESS),
+        }
+        second = self._applied(self.hobb, self._on_offer("Tamsin"))
+        for application, answer in ((first, "approve"), (second, "deny")):
+            self.api(self.staff).post(
+                f"/api/roster/applications/{application.pk}/review/",
+                {"action": answer},
+                format="json",
+            )
+        read["🎉 Application Approved!"] = self._mail_to(self.corin.email)
+        read["Application Update"] = self._mail_to(self.hobb.email)
+        RosterEmailService.send_password_reset_email(self.corin)
+        read["🔐 Password Reset Request"] = self._mail_to(self.corin.email)
+        issue_invite("newcomer@example.com", self.staff)
+        read["Arx II - You Are Invited"] = self._mail_to("newcomer@example.com")
+
+        for heading, message in read.items():
+            with self.subTest(heading=heading):
+                self.assertEqual(message.body.splitlines()[0], heading)
+                self.assertNotIn("font-family", message.body)
+                self.assertNotIn("{", message.body)
+        # A reader of the text part has no button, so the address stands in it.
+        staff_mail = read["📋 New Character Application"].body
+        self.assertIn(f"{SITE}/staff/roster-applications/{first.pk}", staff_mail)
+        # Words written by a person read as typed, not as HTML codes.
+        self.assertIn(APPLICATION_TEXT, staff_mail)
+
+    # -- the player -----------------------------------------------------------
+
+    @tag("regression")
+    @override_settings(CHARACTER_SLOTS_BASELINE=1)
+    def test_withdrawing_frees_the_slot_the_refusal_names(self) -> None:
+        """Regression for #5751. The refusal said to withdraw, and no request could."""
+        application = self._applied(self.corin, self._on_offer("Ysmay"))
+        tamsin = self._on_offer("Tamsin")
+
+        refused = self._apply(self.corin, tamsin)
+        self.assertEqual(refused.status_code, status.HTTP_400_BAD_REQUEST, refused.content)
+        self.assertIn("withdraw a pending application", refused.content.decode())
+
+        withdrawn = self._withdraw(self.api(self.corin), application)
+        self.assertEqual(withdrawn.status_code, status.HTTP_204_NO_CONTENT, withdrawn.content)
+        application.refresh_from_db()
+        self.assertEqual(application.status, ApplicationStatus.WITHDRAWN)
+        self._applied(self.corin, tamsin)
+
+    @tag("regression")
+    def test_only_the_applicant_can_withdraw(self) -> None:
+        """Regression for #5751. Another player, staff and a visitor are all refused."""
+        application = self._applied(self.corin, self._on_offer("Ysmay"))
+
+        for who, client in (
+            ("another player", self.api(self.hobb)),
+            ("staff", self.api(self.staff)),
+            ("a signed-out visitor", self.client),
+        ):
+            with self.subTest(who=who):
+                response = self._withdraw(client, application)
+                self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN, response.content)
+                application.refresh_from_db()
+                self.assertEqual(application.status, ApplicationStatus.PENDING)
+
+    @tag("regression")
+    def test_an_answered_application_cannot_be_withdrawn(self) -> None:
+        """Regression for #5751. A withdrawal never undoes an answer staff already gave."""
+        application = self._applied(self.corin, self._on_offer("Ysmay"))
+        self.api(self.staff).post(
+            f"/api/roster/applications/{application.pk}/review/", {"action": "deny"}, format="json"
+        )
+
+        response = self._withdraw(self.api(self.corin), application)
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, response.content)
+        self.assertEqual(
+            response.json()["detail"],
+            "Only a pending application can be withdrawn. This one is denied.",
+        )
+        application.refresh_from_db()
+        self.assertEqual(application.status, ApplicationStatus.DENIED)
+
+    @tag("regression")
+    def test_the_activity_refusal_names_a_waiting_application_as_one(self) -> None:
+        """Regression for #5751. A waiting application was called a character already held."""
+        self._applied(self.corin, self._on_offer("Ysmay", ActivityRequirement.HIGH))
+
+        refused = self._apply(self.corin, self._on_offer("Tamsin", ActivityRequirement.LOW))
+
+        self.assertEqual(refused.status_code, status.HTTP_400_BAD_REQUEST, refused.content)
+        self.assertEqual(
+            refused.json()["message"],
+            [
+                "Only one character with an activity requirement is allowed at a time; "
+                "withdraw the pending application for Ysmay."
+            ],
+        )

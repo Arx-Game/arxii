@@ -67,6 +67,23 @@ describe('StaffRosterApplicationDetailPage', () => {
     expect(screen.getByText('Yes')).toBeInTheDocument();
   });
 
+  // Regression for #5751. A player's withdrawal read as a review by staff.
+  it('dates a withdrawal as a withdrawal', async () => {
+    vi.mocked(api.getRosterApplicationDetail).mockResolvedValue(
+      makeApplication({
+        status: 'withdrawn',
+        status_display: 'Withdrawn',
+        reviewed_date: '2026-08-09T00:00:00Z',
+      })
+    );
+
+    renderDetail();
+
+    expect(await screen.findByText('Withdrawal')).toBeInTheDocument();
+    expect(screen.queryByText('Review Notes')).not.toBeInTheDocument();
+    expect(screen.queryByText('Reviewed')).not.toBeInTheDocument();
+  });
+
   it('hides the policy review panel when null', async () => {
     vi.mocked(api.getRosterApplicationDetail).mockResolvedValue(makeApplication());
 

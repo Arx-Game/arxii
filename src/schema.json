@@ -37208,11 +37208,12 @@ paths:
     get:
       operationId: roster_applications_list
       description: |-
-        Staff-only review queue for applications to existing roster characters.
+        Staff review queue for applications to existing roster characters.
 
         Distinct from character_creation's DraftApplication review (new player-made
         characters): this queue is players applying for staff-authored characters
-        on the Available shelf.
+        on the Available shelf. ``withdraw`` is the one action that belongs to the player
+        who applied, and to nobody else.
       parameters:
       - name: page
         required: false
@@ -37249,11 +37250,12 @@ paths:
     get:
       operationId: roster_applications_retrieve
       description: |-
-        Staff-only review queue for applications to existing roster characters.
+        Staff review queue for applications to existing roster characters.
 
         Distinct from character_creation's DraftApplication review (new player-made
         characters): this queue is players applying for staff-authored characters
-        on the Available shelf.
+        on the Available shelf. ``withdraw`` is the one action that belongs to the player
+        who applied, and to nobody else.
       parameters:
       - in: path
         name: id
@@ -37299,6 +37301,25 @@ paths:
               schema:
                 $ref: '#/components/schemas/RosterApplicationList'
           description: ''
+  /api/roster/applications/{id}/withdraw/:
+    post:
+      operationId: roster_applications_withdraw_create
+      description: Take back one's own pending application, which frees its character
+        slot (#5751).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Roster Application.
+        required: true
+      tags:
+      - roster
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/roster/applications/pending-count/:
     get:
       operationId: roster_applications_pending_count_retrieve

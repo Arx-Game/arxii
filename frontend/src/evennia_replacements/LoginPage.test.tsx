@@ -1,6 +1,7 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Routes, Route } from 'react-router-dom';
+import { EmailVerificationPendingPage } from './EmailVerificationPendingPage';
 import { LoginPage } from './LoginPage';
 import { vi } from 'vitest';
 import * as api from './api';
@@ -28,20 +29,32 @@ describe('LoginPage', () => {
     });
   });
 
-  it('shows error when unverified user tries to login', async () => {
-    // allauth headless returns an error for unverified users
-    vi.mocked(api.postLogin).mockRejectedValue(new Error('Email verification required'));
+  // Regression for #5751. This test used an answer the server never gives.
+  it.each([
+    ['unverified@example.com', 'unverified@example.com'],
+    ['unverified', ''],
+  ])(
+    'sends %s with an unverified address to the page that sends the mail',
+    async (login, email) => {
+      vi.mocked(api.postLogin).mockResolvedValue({ kind: 'verify_email' });
+      renderWithProviders(
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register/verify-email" element={<EmailVerificationPendingPage />} />
+        </Routes>,
+        { initialEntries: ['/login'] }
+      );
 
-    renderWithProviders(<LoginPage />);
+      await userEvent.type(screen.getByPlaceholderText('Username or Email'), login);
+      await userEvent.type(screen.getByPlaceholderText('Password'), 'secret');
+      await userEvent.click(screen.getByRole('button', { name: /log in/i }));
 
-    await userEvent.type(screen.getByPlaceholderText('Username or Email'), 'unverified');
-    await userEvent.type(screen.getByPlaceholderText('Password'), 'secret');
-    await userEvent.click(screen.getByRole('button', { name: /log in/i }));
-
-    await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent('Email verification required');
-    });
-  });
+      expect(
+        await screen.findByRole('button', { name: 'Resend Verification Email' })
+      ).toBeInTheDocument();
+      expect(screen.getByPlaceholderText('Enter your email address')).toHaveValue(email);
+    }
+  );
 
   it('has a link to register', () => {
     renderWithProviders(<LoginPage />);

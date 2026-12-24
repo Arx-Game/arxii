@@ -3,7 +3,9 @@ Email service for roster application notifications.
 Handles sending approval/rejection emails and password resets.
 """
 
+import html
 import logging
+import re
 from typing import TYPE_CHECKING
 
 from django.conf import settings
@@ -20,6 +22,20 @@ if TYPE_CHECKING:
     from django.contrib.auth.models import AbstractUser
 
 logger = logging.getLogger(__name__)
+
+#: Parts of an HTML mail that are not the message: the head (title and style rules)
+#: and any style or script block in the body.
+_NOT_MESSAGE = re.compile(r"<(head|style|script)\b.*?</\1\s*>", re.IGNORECASE | re.DOTALL)
+
+
+def mail_text(html_message: str) -> str:
+    """The text part of a mail: the words of its HTML part, one line or blank line apart.
+
+    Every mail rendered from an HTML template takes its text part from here (#5751).
+    """
+    text = html.unescape(strip_tags(_NOT_MESSAGE.sub("", html_message)))
+    lines = "\n".join(" ".join(line.split()) for line in text.splitlines())
+    return re.sub(r"\n{3,}", "\n\n", lines).strip()
 
 
 class EmailServiceBase:
@@ -128,7 +144,7 @@ class RosterEmailService(EmailServiceBase):
                 "roster/email/application_confirmation.html",
                 context,
             )
-            plain_message = strip_tags(html_message)
+            plain_message = mail_text(html_message)
 
             return cls._send_email(
                 subject=subject,
@@ -178,7 +194,7 @@ class RosterEmailService(EmailServiceBase):
                 "roster/email/application_approved.html",
                 context,
             )
-            plain_message = strip_tags(html_message)
+            plain_message = mail_text(html_message)
 
             return cls._send_email(
                 subject=subject,
@@ -220,7 +236,7 @@ class RosterEmailService(EmailServiceBase):
                 "roster/email/application_denied.html",
                 context,
             )
-            plain_message = strip_tags(html_message)
+            plain_message = mail_text(html_message)
 
             return cls._send_email(
                 subject=subject,
@@ -260,16 +276,14 @@ class RosterEmailService(EmailServiceBase):
                 "application_id": application.id,
                 "application_date": application.applied_date,
                 "policy_info": policy_info,
-                "review_url": (
-                    f"{settings.SITE_URL}/admin/roster/rosterapplication/{application.id}/"
-                ),
+                "review_url": f"{settings.SITE_URL}/staff/roster-applications/{application.id}",
             }
 
             html_message = render_to_string(
                 "roster/email/staff_notification.html",
                 context,
             )
-            plain_message = strip_tags(html_message)
+            plain_message = mail_text(html_message)
 
             # Get staff email list (could be configurable)
             staff_emails = cls._get_staff_emails()
@@ -325,7 +339,7 @@ class RosterEmailService(EmailServiceBase):
             }
 
             html_message = render_to_string("roster/email/password_reset.html", context)
-            plain_message = strip_tags(html_message)
+            plain_message = mail_text(html_message)
 
             return cls._send_email(
                 subject=subject,

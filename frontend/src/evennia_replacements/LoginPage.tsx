@@ -51,6 +51,10 @@ export function LoginPage() {
       setMfaStep(true);
       return;
     }
+    if (result.kind === 'verify_email') {
+      navigate('/register/verify-email', { state: { email: login.includes('@') ? login : '' } });
+      return;
+    }
     goToDestination(result.account);
   });
 

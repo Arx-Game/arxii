@@ -4120,7 +4120,8 @@ Character lifecycle management with web-first applications and player anonymity.
   `character_id` (alongside `character_name`) so the frontend can match a pending
   application against `available_characters`.
 - **Email service split (#2162):** `world.roster.email_service.EmailServiceBase` now
-  hosts the shared `_send_email`/`_get_staff_emails` primitives; `RosterEmailService`
+  hosts the shared `_send_email`/`_get_staff_emails` primitives, and `mail_text(html)` beside
+  it makes the text part of every HTML mail (#5751); `RosterEmailService`
   extends it unchanged. `world.character_creation.email_service.CGEmailService`
   extends the same base — see Character Creation above.
 - **OOC mail web surface (#2160, ADR-0226):** `PlayerMailViewSet` gained two actions —
@@ -4157,6 +4158,7 @@ Character lifecycle management with web-first applications and player anonymity.
   `RosterApplicationListSerializer` and the (now-wired) pre-existing
   `RosterApplicationDetailSerializer`; `review` posts through the pre-existing
   `RosterApplicationApprovalSerializer` to `RosterApplication.approve()`/`.deny()`.
+  `withdraw` is the one action for the player who applied, gated by `IsApplicant` (#5751).
   Fixed in the same change: `character_name` on both serializers now sources
   `character.character.db_key` (was `character.db_key`, one hop short of the
   `ObjectDB` - `character` here is the `CharacterSheet`, not the game object).

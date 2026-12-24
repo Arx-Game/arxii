@@ -108,15 +108,13 @@ async function handleLoginFailure(res: Response): Promise<LoginResult> {
   const errorData = (await res.json().catch(() => null)) ?? {};
   console.error('Login error response:', res.status, errorData);
 
-  // A 401 whose pending flows include mfa_authenticate means the password
-  // was correct and a second factor is needed, not that login failed.
-  if (
-    res.status === 401 &&
-    (errorData as SignupResponse).data?.flows?.some(
-      (f) => f.id === 'mfa_authenticate' && f.is_pending
-    )
-  ) {
+  // A 401 with a pending flow means the password was correct and one more
+  // step is needed, not that login failed.
+  if (res.status === 401 && hasPendingFlow(errorData, 'mfa_authenticate')) {
     return { kind: 'mfa_required' };
+  }
+  if (res.status === 401 && hasPendingFlow(errorData, 'verify_email')) {
+    return { kind: 'verify_email' };
   }
 
   // Handle different error response formats
@@ -205,13 +203,10 @@ export async function postLogout(): Promise<void> {
   await apiFetch('/api/auth/browser/v1/auth/logout', { method: 'POST' });
 }
 
-/** True when a 401 signup response's payload indicates registration succeeded
- * but email verification is still pending, rather than an actual auth failure. */
-function hasPendingEmailVerificationFlow(responseData: SignupResponse | null): boolean {
-  return (
-    responseData?.data?.flows?.some((flow) => flow.id === 'verify_email' && flow.is_pending) ??
-    false
-  );
+/** True when a 401 response's payload says the request went through and this step
+ * is still pending, rather than an actual auth failure. */
+function hasPendingFlow(responseData: SignupResponse | null, id: string): boolean {
+  return responseData?.data?.flows?.some((flow) => flow.id === id && flow.is_pending) ?? false;
 }
 
 /** Builds the Error to throw for a failed /auth/signup response. Tries, in
@@ -279,7 +274,7 @@ export async function postRegister(data: {
   if (res.status === 401) {
     // 401 with email verification flow means registration succeeded but email verification required
     const responseData: SignupResponse | null = await res.json().catch(() => null);
-    if (hasPendingEmailVerificationFlow(responseData)) {
+    if (hasPendingFlow(responseData, 'verify_email')) {
       return { success: true, emailVerificationRequired: true };
     }
   }

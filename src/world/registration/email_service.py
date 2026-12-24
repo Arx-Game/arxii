@@ -17,10 +17,9 @@ import logging
 from django.conf import settings
 from django.template import TemplateDoesNotExist, TemplateSyntaxError
 from django.template.loader import render_to_string
-from django.utils.html import strip_tags
 
 from world.registration.models import AccountInvite
-from world.roster.email_service import EmailServiceBase
+from world.roster.email_service import EmailServiceBase, mail_text
 
 logger = logging.getLogger(__name__)
 
@@ -65,7 +64,7 @@ class RegistrationEmailService(EmailServiceBase):
             return False
         return cls._send_email(
             subject=INVITE_SUBJECT,
-            message=strip_tags(html_message),
+            message=mail_text(html_message),
             recipient_list=[invite.email],
             html_message=html_message,
         )

@@ -1,11 +1,13 @@
-"""Staff review endpoints for roster-character applications (#3265)."""
+"""Endpoints for roster-character applications: staff review (#3265), the player's withdrawal."""
 
 from http import HTTPMethod
 
 from django.db.models import QuerySet
 from django_filters.rest_framework import DjangoFilterBackend
-from rest_framework import viewsets
+from drf_spectacular.utils import extend_schema
+from rest_framework import status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -13,7 +15,7 @@ from rest_framework.serializers import BaseSerializer
 
 from world.roster.filters import RosterApplicationFilterSet
 from world.roster.models import RosterApplication
-from world.roster.permissions import CanApproveApplications
+from world.roster.permissions import CanApproveApplications, IsApplicant
 from world.roster.serializers import (
     RosterApplicationApprovalSerializer,
     RosterApplicationDetailSerializer,
@@ -28,11 +30,12 @@ class RosterApplicationPagination(PageNumberPagination):
 
 
 class RosterApplicationViewSet(viewsets.ReadOnlyModelViewSet):
-    """Staff-only review queue for applications to existing roster characters.
+    """Staff review queue for applications to existing roster characters.
 
     Distinct from character_creation's DraftApplication review (new player-made
     characters): this queue is players applying for staff-authored characters
-    on the Available shelf.
+    on the Available shelf. ``withdraw`` is the one action that belongs to the player
+    who applied, and to nobody else.
     """
 
     serializer_class = RosterApplicationListSerializer
@@ -75,6 +78,17 @@ class RosterApplicationViewSet(viewsets.ReadOnlyModelViewSet):
         serializer.is_valid(raise_exception=True)
         result = serializer.save()
         return Response(result)
+
+    @extend_schema(request=None, responses={204: None})
+    @action(detail=True, methods=[HTTPMethod.POST], permission_classes=[IsApplicant])
+    def withdraw(self, request: Request, pk: str | None = None) -> Response:
+        """Take back one's own pending application, which frees its character slot (#5751)."""
+        application = self.get_object()
+        if not application.withdraw():
+            answer = application.get_status_display().lower()
+            msg = f"Only a pending application can be withdrawn. This one is {answer}."
+            raise ValidationError({"detail": msg})
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=False, methods=[HTTPMethod.GET], url_path="pending-count")
     def pending_count(self, request: Request) -> Response:
