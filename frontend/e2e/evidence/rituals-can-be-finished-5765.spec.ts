@@ -3,9 +3,9 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { mockRestRoutes } from '../support/gameHarness';
 
 /**
- * Pictures for #5765: the Rituals page and the two dialogs that begin a ritual, answered with
- * made-up rows. What the server does with the answers is shown against a real one in
- * `e2e/rituals-can-be-finished.spec.ts`.
+ * Pictures for #5765: the Rituals page and the dialog that begins a group ritual, answered with
+ * made-up rows. What the server does with the answers is shown in
+ * `src/integration_tests/test_rituals_from_the_web_journeys.py`.
  */
 
 const field = (name: string, type: string, label: string, more: object = {}) => ({
@@ -60,18 +60,6 @@ const RITUALS = [
     participation_rule: 'INDUCTION',
     begun_on_covenant_page: true,
   }),
-  ritual(3, 'Summon Ghostly Tutor', {
-    description: 'Call the shade of a teacher.',
-    participation_rule: 'SINGLE_ACTOR',
-    input_schema: {
-      fields: [
-        field('tradition_id', 'select', 'Tradition', {
-          choices: [{ value: 5, label: 'The Ashen Court' }],
-        }),
-      ],
-      participant_fields: [],
-    },
-  }),
 ];
 
 const picture = (page: Page, info: TestInfo, name: string) =>
@@ -122,10 +110,5 @@ for (const [name, size] of [
     await page.getByLabel('Sworn objective').fill('Hold the pass.');
     await pick(page, 'Chosen covenant role', 'Banner');
     await picture(page, info, `the-founder-chooses-a-role-${name}`);
-    await page.keyboard.press('Escape');
-
-    await card(page, 'Summon Ghostly Tutor').getByRole('button', { name: 'Perform' }).click();
-    await pick(page, 'Tradition', 'The Ashen Court');
-    await picture(page, info, `a-ritual-for-one-person-${name}`);
   });
 }

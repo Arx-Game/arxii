@@ -48,14 +48,9 @@ if TYPE_CHECKING:
 _COVENANT_TYPE_NAME = "covenant"
 
 
-def is_generic_organization(organization: Organization) -> bool:
-    """True unless the organization is a covenant, which has its own lifecycle."""
-    return not (organization.org_type and organization.org_type.name == _COVENANT_TYPE_NAME)
-
-
 def _assert_generic_organization(organization: Organization) -> None:
     """Raise if the organization is a covenant, which has its own lifecycle."""
-    if not is_generic_organization(organization):
+    if organization.org_type and organization.org_type.name == _COVENANT_TYPE_NAME:
         raise NotAGenericOrganizationError
 
 

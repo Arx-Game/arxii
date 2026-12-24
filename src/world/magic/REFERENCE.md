@@ -94,7 +94,7 @@
   action catches the ritual-surface exceptions (`RitualComponentError`,
   `ResonanceInsufficient`, `AnchorCapExceeded`, `InvalidImbueAmount`,
   `XPInsufficient`) and returns a failure `ActionResult` whose `message` the
-  view maps to HTTP 400. It refuses a ritual that takes several people (#5765).
+  view maps to HTTP 400.
 - **PendingRitualEffect**: In-progress CEREMONY record. Created by
   `PerformRitualAction` when `execution_kind=CEREMONY`; unique per
   `(character, ritual)`. Consumed (deleted) by the finisher action on success.
