@@ -316,6 +316,8 @@ class GroupBeatView:
     group picks, and the picked options, once each, while it votes (#5780).
     ``expires_at`` is the ISO deadline (None until the first pick opens the window).
     ``is_paused`` (#3565) is true while a scenario ENCOUNTER option's fight is in progress.
+    ``asks_reader`` is false for a reader whose help stands for their vote
+    (``multiplayer.GroupAnswers.asks``).
     """
 
     instance_id: int
@@ -325,6 +327,7 @@ class GroupBeatView:
     phase: str
     options: tuple[BeatOption, ...]
     ballots: tuple[GroupBallotState, ...]
+    asks_reader: bool
     expires_at: str | None
     is_paused: bool
     support_moves: tuple[SupportMove, ...] = ()

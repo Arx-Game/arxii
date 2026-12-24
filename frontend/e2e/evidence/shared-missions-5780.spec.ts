@@ -72,6 +72,7 @@ async function mockSharedMission(page: Page): Promise<() => void> {
           { participant_id: 1, character_name: CHARACTER.name, picked_option_id: 31 },
           { participant_id: 2, character_name: 'Nyx', picked_option_id: 32 },
         ].map((ballot) => ({ ...ballot, voted_option_id: null })),
+        asks_reader: true,
         expires_at: null,
         track: null,
       };

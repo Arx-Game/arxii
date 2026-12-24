@@ -66,6 +66,7 @@ const GROUP: GroupBeatView = {
   phase: 'pick',
   options: [WADE],
   ballots: [],
+  asks_reader: true,
   expires_at: null,
   is_paused: false,
   track: null,

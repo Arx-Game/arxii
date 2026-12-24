@@ -167,11 +167,12 @@ def _group_result_lines(
     lines = [f"|wGroup decision — {view.node_key}|n (phase: {view.phase})"]
     if view.flavor_text:
         lines.append(view.flavor_text)
-    for i, opt in enumerate(view.options, 1):
-        lines.append(_option_line(i, opt))
-        lines.extend(_feeds_lines(opt))
-    verb = "vote" if view.phase == PHASE_VOTE else "pick"  # noqa: STRING_LITERAL
-    lines.append(f"Use 'mission {verb} {instance.pk} option=<n>'.")
+    if view.asks_reader:
+        for i, opt in enumerate(view.options, 1):
+            lines.append(_option_line(i, opt))
+            lines.extend(_feeds_lines(opt))
+        verb = "vote" if view.phase == PHASE_VOTE else "pick"  # noqa: STRING_LITERAL
+        lines.append(f"Use 'mission {verb} {instance.pk} option=<n>'.")
     lines.extend(_support_lines(instance, view, actor))
     return lines
 

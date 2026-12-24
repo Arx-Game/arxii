@@ -8900,10 +8900,9 @@
   - node -> missions.MissionNode [FK]
 
 ### Service Functions
-- `apply_deed_rewards(deed: 'MissionDeedRecord', *, skip_unbuilt: 'bool' = False, room: 'ObjectDB | None' = None, skip_criminal: 'bool' = False) -> 'ApplyDeedRewardsResult' - Route every emitted :class:`MissionDeedRewardLine` on ``deed`` downstream.`
+- `apply_deed_rewards(deed: 'MissionDeedRecord', *, lines: 'Sequence[MissionDeedRewardLine] | None' = None, skip_unbuilt: 'bool' = False, room: 'ObjectDB | None' = None, skip_criminal: 'bool' = False) -> 'ApplyDeedRewardsResult' - Route every emitted :class:`MissionDeedRewardLine` on ``deed`` downstream.`
 - `apply_mission_reward_batch() -> 'RewardBatchResult' - Walk every ``applied=False`` :class:`MissionRewardQueue` row and try to grant it.`
 - `beat_for(instance: 'MissionInstance', character: 'ObjectDB') -> 'BeatView | None' - The current beat as ``character`` sees it; None when the run is done.`
-- `build_group_option_list(instance: 'MissionInstance', node: 'MissionNode') -> 'list[PresentedOption]' - Union of every participant's Phase-3 option list at ``node``.`
 - `build_option_list(instance: 'MissionInstance', node: 'MissionNode', viewer: 'MissionParticipant') -> 'list[PresentedOption]' - Surface the options the acting ``viewer`` can take at ``node``.`
 - `contract_holder(instance: 'MissionInstance') -> 'MissionParticipant' - Return the instance's single contract-holding participant.`
 - `emit_candidate_rewards(instance: 'MissionInstance', candidate: 'MissionOptionRouteCandidate', deed: 'MissionDeedRecord') -> 'list[MissionDeedRewardLine]' - Emit a fired random-set candidate's own reward bundle (#941).`

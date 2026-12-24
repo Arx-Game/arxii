@@ -67644,6 +67644,8 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/GroupBallotState'
+        asks_reader:
+          type: boolean
         expires_at:
           type: string
           nullable: true
@@ -67654,6 +67656,7 @@ components:
           - $ref: '#/components/schemas/TrackView'
           nullable: true
       required:
+      - asks_reader
       - ballots
       - conflict_mode
       - expires_at

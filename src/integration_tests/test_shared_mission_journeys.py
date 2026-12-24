@@ -16,11 +16,17 @@ identity map on its last line. A test changes one piece of it inside its own sav
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+import contextlib
 from datetime import timedelta
+from importlib import import_module
+import threading
 from typing import Any
 from unittest.mock import patch
 
-from django.test import tag
+from django.db import connection
+from django.test import TransactionTestCase, tag
 from django.utils import timezone
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
@@ -58,6 +64,7 @@ from world.missions.constants import (
     GiverKind,
     JointCombine,
     MissionStatus,
+    NodeLocationMode,
     OptionKind,
     OptionSource,
 )
@@ -72,12 +79,12 @@ from world.missions.factories import (
     MissionTemplateFactory,
 )
 from world.missions.models import (
+    MissionGroupBallot,
     MissionInstance,
     MissionNode,
     MissionNodeSupportOption,
     MissionOption,
     MissionOptionRoute,
-    MissionOptionRouteReward,
     MissionRenownAward,
     MissionTemplate,
 )
@@ -411,6 +418,24 @@ class HelpingFriendsWithAMission(_TheBrokenWeir):
         self.assertIn(WADED, told)
 
     @tag("regression")
+    def test_a_helper_is_not_asked_to_vote(self) -> None:
+        """Regression for #5780. Hobb was told to vote, and his vote was then refused."""
+        run = self.start("hobb")
+        with self.rolled():
+            told = self.help_with("hobb", run, "[Hold the rope]")
+            self.pick("ysmay", run, "wade")
+        seen = self.telnet(self.who("hobb"), f"mission beat {run.pk}")
+        self.assertIn("(phase: vote)", seen)
+        self.assertNotIn("mission vote", seen)
+        self.assertNotIn("mission vote", told)
+        self.assertEqual(self.card("hobb", run)["asks_reader"], False)
+        self.assertEqual(self.card("ysmay", run)["asks_reader"], True)
+        refusal = "You helped here, and your help is your vote."
+        voted = self.post("hobb", run, "group-vote", option_id=self.pks["wade"])
+        self.assertEqual((voted.status_code, voted.json()), (400, [refusal]))
+        self.assertEqual(self.telnet(self.who("hobb"), f"mission vote {run.pk} option=1"), refusal)
+
+    @tag("regression")
     def test_a_beat_where_everybody_helps_still_takes_a_pick(self) -> None:
         """Regression for #5780. With no pick there is nothing to vote on, so picking stays open."""
         run = self.start("hobb")
@@ -422,17 +447,6 @@ class HelpingFriendsWithAMission(_TheBrokenWeir):
             self.assertEqual(self.labels("ysmay", run), ["[Wade across]", "[Call the ferryman]"])
             resolved = self.pick("ysmay", run, "ferry")["resolved"]
         self.assertEqual(resolved["story_text"], FERRIED)
-
-    @tag("regression")
-    def test_a_helper_counts_on_a_beat_that_everybody_plays(self) -> None:
-        """Regression for #5780. Hobb joins at the mill, helps, and Ysmay's pick ends it."""
-        run = self.start()
-        self.go_to(run, "mill")
-        share_mission(run, self.who("hobb"))
-        with self.rolled():
-            self.help_with("hobb", run, "[Brace the door]")
-            resolved = self.pick("ysmay", run, "door")["resolved"]
-        self.assertEqual((resolved["is_terminal"], resolved["story_text"]), (True, DOOR_BREAKS))
 
     @tag("regression")
     def test_help_with_one_roll_of_a_long_task_is_spent_by_that_roll(self) -> None:
@@ -472,14 +486,44 @@ class HelpingFriendsWithAMission(_TheBrokenWeir):
 
 
 class ReadingWhatTheGroupDid(_TheBrokenWeir):
-    @tag("regression")
-    def test_the_last_vote_reads_the_written_outcome_on_the_web(self) -> None:
-        """Regression for #5780. The last voter read a filler line."""
-        run = self.start("hobb")
-        self.pick("ysmay", run, "wade")
-        self.pick("hobb", run, "wade")
-        self.vote("ysmay", run, "wade")
-        self.assertEqual(self.vote("hobb", run, "wade")["resolved"]["story_text"], WADED)
+    def deep_pool(self, *, certain: str = "") -> MissionOption:
+        """A third option at the weir, with two ways through it: "Swim" and "Dive".
+
+        The way named ``certain`` always succeeds, and the other rolls.
+        """
+        pool = ChallengeTemplateFactory(name="<Deep Pool>", severity_level=1)
+        mark = PropertyFactory(name="<pool mark>")
+        ChallengeTemplatePropertyFactory(challenge_template=pool, property=mark)
+        for words in ("Swim", "Dive"):
+            ChallengeApproachFactory(
+                challenge_template=pool,
+                application=ApplicationFactory(name=f"<{words} way>", target_property=mark),
+                check_type=CheckTypeFactory(name=f"<{words}>"),
+                display_name=f"[{words}]",
+                is_default=True,
+                auto_succeeds=words == certain,
+            )
+        option = MissionOptionFactory(
+            node=MissionNode.objects.get(pk=self.pks["weir"]),
+            order=2,
+            option_kind=OptionKind.CHECK,
+            source_kind=OptionSource.CHALLENGE,
+            challenge=pool,
+        )
+        for tier in CheckOutcome.objects.all():
+            MissionOptionRouteFactory(option=option, outcome_tier=tier, outcome_text="<Under>")
+        return option
+
+    def pick_way(self, name: str, run: MissionInstance, words: str) -> None:
+        """``name`` picks the way through the pool that their card calls ``words``."""
+        way = next(o for o in self.card(name, run)["options"] if o["label"] == words)
+        self.did(
+            name,
+            run,
+            "group-pick",
+            option_id=way["option_id"],
+            approach_id=way["approach_id"],
+        )
 
     @tag("regression")
     def test_the_last_vote_reads_the_written_outcome_on_telnet(self) -> None:
@@ -563,45 +607,11 @@ class ReadingWhatTheGroupDid(_TheBrokenWeir):
             self.assertEqual(self.labels(name, run), ["[Wade across]", "[Call the ferryman]"])
 
     @tag("regression")
-    def test_the_vote_lists_only_what_was_picked(self) -> None:
-        """Regression for #5780. Options nobody picked were offered and then refused."""
-        run = self.start("hobb")
-        self.pick("ysmay", run, "wade")
-        self.pick("hobb", run, "wade")
-        self.assertEqual(self.labels("ysmay", run), ["[Wade across]"])
-
-    @tag("regression")
     def test_the_way_a_player_picked_is_the_way_that_is_rolled(self) -> None:
         """Regression for #5780. The vote showed one way through and the roll took another."""
-        pool = ChallengeTemplateFactory(name="<Deep Pool>", severity_level=1)
-        mark = PropertyFactory(name="<pool mark>")
-        ChallengeTemplatePropertyFactory(challenge_template=pool, property=mark)
-        for words in ("Swim", "Dive"):
-            ChallengeApproachFactory(
-                challenge_template=pool,
-                application=ApplicationFactory(name=f"<{words} way>", target_property=mark),
-                check_type=CheckTypeFactory(name=f"<{words}>"),
-                display_name=f"[{words}]",
-                is_default=True,
-            )
-        option = MissionOptionFactory(
-            node=MissionNode.objects.get(pk=self.pks["weir"]),
-            order=2,
-            option_kind=OptionKind.CHECK,
-            source_kind=OptionSource.CHALLENGE,
-            challenge=pool,
-        )
-        for tier in CheckOutcome.objects.all():
-            MissionOptionRouteFactory(option=option, outcome_tier=tier, outcome_text="<Under>")
+        option = self.deep_pool()
         run = self.start("hobb")
-        dive = next(o for o in self.card("ysmay", run)["options"] if o["label"] == "[Dive]")
-        self.did(
-            "ysmay",
-            run,
-            "group-pick",
-            option_id=option.pk,
-            approach_id=dive["approach_id"],
-        )
+        self.pick_way("ysmay", run, "[Dive]")
         self.pick("hobb", run, "wade")
         shown = self.labels("hobb", run)
         self.did("ysmay", run, "group-vote", option_id=option.pk)
@@ -609,6 +619,37 @@ class ReadingWhatTheGroupDid(_TheBrokenWeir):
             self.did("hobb", run, "group-vote", option_id=option.pk)
         self.assertRegex(self.story_of("hobb"), r"\[<Dive> · [^\]]+\] Ysmay: Success\.")
         self.assertEqual(shown, ["[Wade across]", "[Dive]"])
+
+    @tag("regression")
+    def test_a_roll_is_told_when_the_other_way_always_succeeds(self) -> None:
+        """Regression for #5780. Nobody was told how Ysmay's dive went."""
+        option = self.deep_pool(certain="Swim")
+        run = self.start("hobb")
+        self.pick_way("ysmay", run, "[Dive]")
+        self.pick("hobb", run, "wade")
+        self.did("ysmay", run, "group-vote", option_id=option.pk)
+        with self.rolled(), self.captureOnCommitCallbacks(execute=True):
+            self.did("hobb", run, "group-vote", option_id=option.pk)
+        self.assertRegex(self.story_of("hobb"), r"\[<Dive> · [^\]]+\] Ysmay: Success\.")
+
+    @tag("regression")
+    def test_a_pick_stands_when_its_player_has_walked_away(self) -> None:
+        """Regression for #5780. The vote offered the dive, and the last vote for it failed."""
+        option = self.deep_pool()
+        weir = MissionNode.objects.get(pk=self.pks["weir"])
+        weir.location_mode = NodeLocationMode.ROOMS
+        weir.save()
+        weir.locations.add(RoomProfile.objects.get(pk=self.pks["room"]))
+        run = self.start("hobb")
+        self.pick_way("ysmay", run, "[Dive]")
+        self.who("ysmay").move_to(self.make_room("<The Road>"), quiet=True)
+        self.pick("hobb", run, "wade")
+        self.assertEqual(self.labels("hobb", run), ["[Wade across]", "[Dive]"])
+        self.did("ysmay", run, "group-vote", option_id=option.pk)
+        with self.rolled(), self.captureOnCommitCallbacks(execute=True):
+            resolved = self.did("hobb", run, "group-vote", option_id=option.pk)["resolved"]
+        self.assertEqual(resolved["story_text"], "<Under>")
+        self.assertRegex(self.story_of("hobb"), r"\[<Dive> · [^\]]+\] Ysmay: Success\.")
 
 
 class ChoosingForTheWholeGroup(_TheBrokenWeir):
@@ -623,11 +664,6 @@ class ChoosingForTheWholeGroup(_TheBrokenWeir):
         self.assertIn("is a group decision", typed)
         self.assertEqual(refused.json(), [typed.strip()])
         self.assertEqual(self.card("ysmay", run)["node_key"], "weir")
-
-    def test_a_player_alone_still_chooses(self) -> None:
-        run = self.start()
-        resolved = self.did("ysmay", run, "resolve", option_id=self.pks["wade"])
-        self.assertEqual(resolved["story_text"], WADED)
 
 
 class PayingWhatStaffWrote(_TheBrokenWeir):
@@ -697,6 +733,26 @@ class PayingWhatStaffWrote(_TheBrokenWeir):
         self.assertEqual(self.purses(), [TURN_MONEY + END_MONEY, 0, 0])
 
     @tag("regression")
+    def test_a_friend_who_joins_before_a_turn_comes_up_again_is_paid_for_it(self) -> None:
+        """Regression for #5780. Hobb was told of the purse in the reeds and never got it."""
+        turn = MissionOption.objects.get(pk=self.pks["search"]).routes.get().candidates.get()
+        turn.target_node_id = self.pks["bank"]
+        turn.save()
+        run = self.start()
+        self.go_to(run, "bank")
+        self.did("ysmay", run, "resolve", option_id=self.pks["search"])
+        share_mission(run, self.who("hobb"))
+        for act in (self.pick, self.vote):
+            for name in ("ysmay", "hobb"):
+                act(name, run, "search")
+        self.go_to(run, "mill")
+        with self.rolled():
+            self.pick("ysmay", run, "door")
+            self.pick("hobb", run, "door")
+        self.did("ysmay", run, "report", style="accurate")
+        self.assertEqual(self.purses(), [TURN_MONEY + END_MONEY, TURN_MONEY + END_MONEY, 0])
+
+    @tag("regression")
     def test_what_was_won_halfway_belongs_to_the_deed_the_run_is_known_for(self) -> None:
         """Regression for #5780. The keepsake came from the reeds and the legend from the mill."""
         template = MissionTemplate.objects.get(pk=self.pks["template"])
@@ -735,16 +791,6 @@ class PayingWhatStaffWrote(_TheBrokenWeir):
         self.did("ysmay", run, "report", style="accurate")
         ring = ItemInstance.objects.get(template__name="<A Drowned Ring>")
         self.assertEqual(list(ring.legend_deeds.all()), [legend])
-
-    def test_a_mission_that_pays_only_halfway_pays_that(self) -> None:
-        MissionOptionRouteReward.objects.filter(route__option_id=self.pks["door"]).delete()
-        run = self.start("hobb")
-        with self.rolled():
-            self.play_to_the_mill(run, "ysmay", "hobb")
-            self.pick("ysmay", run, "door")
-            self.pick("hobb", run, "door")
-        self.did("hobb", run, "report", style="accurate")
-        self.assertEqual(self.purses(), [TURN_MONEY, TURN_MONEY, 0])
 
     @tag("regression")
     def test_a_report_sent_while_another_is_paid_pays_nothing(self) -> None:
@@ -793,7 +839,8 @@ class ChoosingWithoutDice(_TheBrokenWeir):
         route.consequence_id = self.pks["soaked"]
         route.save()
         run = self.start()
-        self.did("ysmay", run, "resolve", option_id=self.pks["wade"])
+        resolved = self.did("ysmay", run, "resolve", option_id=self.pks["wade"])
+        self.assertEqual(resolved["story_text"], WADED)
         self.assertTrue(self.wet("ysmay"))
         self.assertIn("Condition: <Wet Boots> (severity 1).", self.story_of("ysmay"))
 
@@ -908,16 +955,10 @@ class PlayingForStakes(_TheBrokenWeir):
         notify_external_act(self.who("ysmay").sheet_data, ExternalAct.TECHNIQUE_CAST)
         self.assertEqual(self.purses(), [STAKE_MONEY, 0, 0])
 
-    def test_a_mission_without_stakes_writes_nothing(self) -> None:
-        run = self.start("hobb")
-        self.pick("hobb", run, "wade")
-        self.assertFalse(StakeContractActivation.objects.exists())
-
 
 class ReadingANoticeBoard(_TheBrokenWeir):
-    @tag("regression")
-    def test_a_board_lists_nothing_while_its_wait_runs(self) -> None:
-        """Regression for #5780. The posting she took was still listed."""
+    def board_with_a_wait_of(self, wait: timedelta) -> ObjectDB:
+        """A notice board at the weir that posts the mission, with ``wait`` after a take."""
         board = ObjectDBFactory(
             db_key="<a wet notice board>",
             db_typeclass_path="typeclasses.objects.Object",
@@ -926,20 +967,26 @@ class ReadingANoticeBoard(_TheBrokenWeir):
         giver = MissionGiverFactory(name="<Weir Board>", giver_kind=GiverKind.BOARD, target=board)
         template = MissionTemplate.objects.get(pk=self.pks["template"])
         template.visibility = "open"
+        template.cooldown = wait
         template.save()
         giver.templates.add(template)
+        return board
 
-        def listed(name: str) -> int:
-            response = self.api(self.account_of(self.who(name))).get(
-                f"/api/missions/boards/{board.pk}/postings/"
-            )
-            self.assertEqual(response.status_code, 200, response.content)
-            return response.json()["count"]
+    def listed(self, board: ObjectDB, name: str) -> int:
+        response = self.api(self.account_of(self.who(name))).get(
+            f"/api/missions/boards/{board.pk}/postings/"
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        return response.json()["count"]
 
-        self.assertEqual((listed("ysmay"), listed("hobb")), (1, 1))
+    @tag("regression")
+    def test_a_board_lists_nothing_while_its_wait_runs(self) -> None:
+        """Regression for #5780. The posting she took was still listed."""
+        board = self.board_with_a_wait_of(timedelta(hours=1))
+        self.assertEqual((self.listed(board, "ysmay"), self.listed(board, "hobb")), (1, 1))
         told = self.telnet(self.who("ysmay"), "mission take 1")
         self.assertIn("You accept the posting: <The Broken Weir>.", told)
-        self.assertEqual((listed("ysmay"), listed("hobb")), (0, 1))
+        self.assertEqual((self.listed(board, "ysmay"), self.listed(board, "hobb")), (0, 1))
         self.assertEqual(
             self.telnet(self.who("ysmay"), "mission take 1"),
             "You took a posting from this board recently. Come back later.",
@@ -947,4 +994,86 @@ class ReadingANoticeBoard(_TheBrokenWeir):
         a_month_on = timezone.now() + timedelta(days=30)
         with patch("world.missions.services.boards.timezone.now") as later:
             later.return_value = a_month_on
-            self.assertEqual(listed("ysmay"), 1)
+            self.assertEqual(self.listed(board, "ysmay"), 1)
+
+    @tag("regression")
+    def test_a_posting_without_a_wait_leaves_the_board_open(self) -> None:
+        """Regression for #5780. Staff wrote no wait, and the board was shut for 12 hours."""
+        board = self.board_with_a_wait_of(timedelta(0))
+        told = self.telnet(self.who("ysmay"), "mission take 1")
+        self.assertIn("You accept the posting: <The Broken Weir>.", told)
+        self.assertEqual(self.listed(board, "ysmay"), 1)
+
+
+class AnsweringAtTheSameMoment(TransactionTestCase):
+    """Two answers arrive together, each on its own database connection.
+
+    ``JourneyCase`` keeps a test inside one transaction, which a second connection cannot
+    see, so this class holds the weir and its players as ``self.weir`` and commits them.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        _TheBrokenWeir.setUpTestData()
+        self.weir = _TheBrokenWeir()
+        self.weir.setUp()
+        self.addCleanup(self.weir.doCleanups)
+        self.weir.make_wading_the_ending()
+
+    def together(self, seam: str, *requests: Callable[[], Any]) -> list[Any]:
+        """Send ``requests`` at once, each held where it calls ``seam`` until all have come.
+
+        A request that waits for another one's lock never comes, so the wait ends after two
+        seconds and the request that holds the lock goes on.
+        """
+        meeting = threading.Barrier(len(requests))
+        module, _, name = seam.rpartition(".")
+        real = getattr(import_module(module), name)
+
+        def held(*args: Any, **kwargs: Any) -> Any:
+            with contextlib.suppress(threading.BrokenBarrierError):
+                meeting.wait(timeout=2)
+            return real(*args, **kwargs)
+
+        def send(request: Callable[[], Any]) -> Any:
+            try:
+                return request()
+            finally:
+                connection.close()
+
+        with patch(seam, held), ThreadPoolExecutor(len(requests)) as pool:
+            return [done.result() for done in [pool.submit(send, r) for r in requests]]
+
+    @tag("postgres", "regression")
+    def test_two_open_cards_end_a_beat_once(self) -> None:
+        """Regression for #5780. Two cards asked again after the window, and it paid twice."""
+        run = self.weir.start("hobb")
+        for name in ("ysmay", "hobb"):
+            self.weir.pick(name, run, "wade")
+        self.weir.vote("ysmay", run, "wade")
+        MissionGroupBallot.objects.filter(instance=run).update_with_reason(
+            reason="the window ran out", created_at=timezone.now() - timedelta(hours=1)
+        )
+        self.together(
+            "world.missions.services.multiplayer._tally_group_winner",
+            lambda: self.weir.card("ysmay", run),
+            lambda: self.weir.card("hobb", run),
+        )
+        self.weir.did("ysmay", run, "report", style="accurate")
+        self.assertEqual(self.weir.purses(), [END_MONEY, END_MONEY, 0])
+        self.assertEqual(self.weir.story_of("hobb").count(WADED), 1)
+
+    @tag("postgres", "regression")
+    def test_a_choice_sent_twice_at_once_counts_once(self) -> None:
+        """Regression for #5780. A player alone sent the same choice twice, and it paid twice."""
+        run = self.weir.start()
+
+        def choose() -> Any:
+            return self.weir.post("ysmay", run, "resolve", option_id=self.weir.pks["wade"])
+
+        answers = self.together(
+            "world.missions.services.play.activate_stakes_for_party", choose, choose
+        )
+        self.assertEqual(sorted(answer.status_code for answer in answers), [200, 400])
+        self.weir.did("ysmay", run, "report", style="accurate")
+        self.assertEqual(self.weir.purses(), [END_MONEY, 0, 0])

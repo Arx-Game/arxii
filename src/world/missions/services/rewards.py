@@ -616,6 +616,7 @@ def _route_follow_on_summons(line: MissionDeedRewardLine) -> None:
 def apply_deed_rewards(
     deed: MissionDeedRecord,
     *,
+    lines: Sequence[MissionDeedRewardLine] | None = None,
     skip_unbuilt: bool = False,
     room: ObjectDB | None = None,
     skip_criminal: bool = False,
@@ -668,6 +669,8 @@ def apply_deed_rewards(
 
     Args:
         deed: The deed whose ``reward_lines`` should be routed downstream.
+        lines: The ones of them to route, when the caller drops some (the
+            report drops a random turn's repeats, #5780); all of them when None.
 
     Returns:
         A typed :class:`ApplyDeedRewardsResult` carrying the queue rows
@@ -680,7 +683,8 @@ def apply_deed_rewards(
         MissionRewardRoutingError: An unsupported ``(kind, sink)`` combo
             was emitted (rolls back the whole apply).
     """
-    lines = list(deed.reward_lines.all().order_by("pk"))
+    if lines is None:
+        lines = list(deed.reward_lines.all().order_by("pk"))
 
     enqueued: list[MissionRewardQueue] = []
     stub_calls: list[StubCallRecord] = []

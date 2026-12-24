@@ -146,6 +146,7 @@ describe('StoryTray ending', () => {
         phase: 'pick',
         options: [OPTION],
         ballots: [],
+        asks_reader: true,
         expires_at: null,
         is_paused: false,
         track: null,

@@ -46,6 +46,7 @@ const PICK_BEAT: GroupBeatResult = {
         voted_option_id: null,
       },
     ],
+    asks_reader: true,
     expires_at: null,
     is_paused: false,
     track: null,
@@ -148,6 +149,16 @@ describe('GroupBeatCard', () => {
     await user.click(screen.getByRole('button', { name: /take the path/i }));
     expect(castVoteMock).toHaveBeenCalledWith({ instanceId: 7, option_id: 31 }, expect.anything());
     expect(submitPickMock).not.toHaveBeenCalled();
+  });
+
+  // Regression for #5780. A helper was offered the vote, and the server then refused it.
+  it('offers no vote to a player whose help is their vote', () => {
+    const group_beat = { ...VOTE_BEAT.group_beat!, asks_reader: false };
+    useGroupBeatMock.mockReturnValue({ data: { group_beat, resolved: null }, isLoading: false });
+    render(withProviders(<GroupBeatCard instanceId={7} roomKey="Tavern" />));
+    expect(screen.getByTestId('group-beat-phase')).toHaveTextContent('voting');
+    expect(screen.queryByRole('button', { name: /take the path/i })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('group-beat-not-here')).not.toBeInTheDocument();
   });
 
   it('shows the resolved view when the beat is resolved', () => {

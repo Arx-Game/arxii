@@ -61,6 +61,7 @@ from world.missions.services.multiplayer import (
 from world.missions.services.renown_emission import run_face
 from world.missions.services.resolution import (
     build_option_list,
+    lock_run,
     option_check_difficulty,
     resolve_option,
 )
@@ -611,19 +612,23 @@ def resolve_beat_option(  # noqa: PLR0913 - the option, its approach and what ri
         raise BeatActionError(_ERR_OPTION_NOT_LIVE)
     invocation = _invocation_request(character, presented, invoke)
 
-    # #2048, #5780: the choice is allowed, and has no result yet.
-    activate_stakes_for_party(instance)
     report = OptionRollReport()
-    deed = resolve_option(
-        instance,
-        node,
-        presented.option,
-        participant,
-        chosen_approach=presented.approach,
-        invocation=invocation,
-        roll_report=report,
-        check_context=check_context,
-    )
+    with transaction.atomic():
+        # The same choice sent twice at once: the second finds that the run has moved on.
+        if lock_run(instance) != (MissionStatus.ACTIVE, node.pk):
+            raise BeatActionError(_ERR_OPTION_NOT_LIVE)
+        # #2048, #5780: the choice is allowed, and has no result yet.
+        activate_stakes_for_party(instance)
+        deed = resolve_option(
+            instance,
+            node,
+            presented.option,
+            participant,
+            chosen_approach=presented.approach,
+            invocation=invocation,
+            roll_report=report,
+            check_context=check_context,
+        )
 
     outcome_name = deed.outcome.name if deed.outcome_id else None
     story_text = _story_text_for(presented, deed, instance.template.name)
@@ -729,6 +734,7 @@ def authored_text_for(deed: MissionDeedRecord) -> str:
 
 _ERR_VOTE_NOT_OPEN = "Voting hasn't opened yet — the party is still choosing."
 _ERR_MUST_PICK_FIRST = "Submit your own pick before voting."
+_ERR_HELP_IS_THE_VOTE = "You helped here, and your help is your vote."
 _ERR_VOTE_NOT_SURFACED = "You can only vote for an option the party has put forward."
 
 
@@ -812,11 +818,12 @@ def _group_beat_view(
         .select_related("participant", "picked_option", "picked_approach")
         .order_by("participant__pk")
     )
-    phase = group_answers(instance, node).phase
+    answers = group_answers(instance, node)
+    reader = participant_for(instance, character)
     presented = (
         picked_options(ballots)
-        if phase == PHASE_VOTE
-        else build_option_list(instance, node, participant_for(instance, character))
+        if answers.phase == PHASE_VOTE
+        else build_option_list(instance, node, reader)
     )
     ballot_states = tuple(
         GroupBallotState(
@@ -843,9 +850,10 @@ def _group_beat_view(
         node_key=node.key,
         flavor_text=node.flavor_text,
         conflict_mode=node.conflict_mode,
-        phase=phase,
+        phase=answers.phase,
         options=_beat_options(instance, presented, character),
         ballots=ballot_states,
+        asks_reader=answers.asks(reader.pk),
         expires_at=deadline.isoformat() if deadline is not None else None,
         is_paused=instance.is_paused,
         support_moves=support_moves,
@@ -951,8 +959,11 @@ def cast_group_vote(
     stories = _resolve_if_expired(instance, node)
     if stories is not None:
         return _resolved_group_result(instance, character, stories)
-    if group_answers(instance, node).phase != PHASE_VOTE:
+    answers = group_answers(instance, node)
+    if answers.phase != PHASE_VOTE:
         raise BeatActionError(_ERR_VOTE_NOT_OPEN)
+    if not answers.asks(participant.pk):
+        raise BeatActionError(_ERR_HELP_IS_THE_VOTE)
     ballot = MissionGroupBallot.objects.filter(
         instance=instance, node=node, participant=participant
     ).first()

@@ -150,11 +150,12 @@ function GroupBeatView({
 
       <ParticipantRow beat={beat} />
 
-      {beat.options.length === 0 ? (
+      {beat.asks_reader && beat.options.length === 0 ? (
         <p className="text-xs text-muted-foreground" data-testid="group-beat-not-here">
           Nothing presents itself here: this story waits somewhere else.
         </p>
-      ) : (
+      ) : null}
+      {beat.asks_reader && beat.options.length > 0 ? (
         <div className="space-y-1" data-testid="group-beat-options">
           {beat.options.map((option) => {
             const key = `${option.option_id}-${option.approach_id ?? 'authored'}`;
@@ -199,7 +200,7 @@ function GroupBeatView({
             );
           })}
         </div>
-      )}
+      ) : null}
 
       {submitPick.error ? (
         <p className="text-xs text-destructive" data-testid="group-beat-error">
