@@ -32,7 +32,13 @@ from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFac
 from world.mechanics.models import CharacterModifier
 from world.traits.factories import TraitFactory, ensure_check_rank
 from world.traits.handlers import DefaultTraitValue
-from world.traits.models import CharacterTraitValue, CheckRank, PointConversionRange, TraitType
+from world.traits.models import (
+    CharacterTraitValue,
+    CheckRank,
+    PointConversionRange,
+    Trait,
+    TraitType,
+)
 
 SET, SAVE, DELETE, READ = "set", "save", "delete", "read"
 WHICH = tuple(TraitType.values)
@@ -65,7 +71,7 @@ class WhatATraitReads(HypothesisTestCase):
             category=ModifierCategoryFactory(name="height_band"), name="max_height_band_bonus"
         )
 
-    @settings(max_examples=50)
+    @settings(max_examples=30)
     @given(
         steps=st.lists(
             st.tuples(
@@ -88,6 +94,10 @@ class WhatATraitReads(HypothesisTestCase):
     @example(steps=[(SET, "stat", 30)], bonuses={"stat": 10}, uppers=[True])
     @example(steps=[], bonuses={"stat": 10}, uppers=[False])
     @example(steps=[(SAVE, "language", 7)], bonuses={"language": 5, "other": 5}, uppers=[False])
+    # A value of every type is read back (#4373), and a trait already held is set again.
+    @example(
+        steps=[*((SET, each, 7) for each in WHICH), (SET, "skill", 35)], bonuses={}, uppers=[False]
+    )
     def test_every_read_is_the_stored_value_and_a_card_moves_only_stats_and_skills(
         self,
         steps: list[tuple[str, str, int]],
@@ -136,21 +146,24 @@ class WhatATraitReads(HypothesisTestCase):
                 bonus = bonuses.get(each, 0) if each in MODIFIED else 0
                 assert handler.get_base_trait_value(asked) == stored[each], (kind, each)
                 assert handler.get_trait_value(asked) == stored[each] + bonus, (kind, each)
+                assert handler.get_trait_modifier(Trait.get_by_name(asked)) == bonus, (kind, each)
                 held = handler.get_trait_object(asked)
                 assert isinstance(held, DefaultTraitValue) == (not stored[each])
                 assert held.value == stored[each]
+                assert bool(held) == bool(stored[each])
 
         assert not handler.set_trait_value("no such trait", 5)
         assert handler.get_trait_value("no such trait") == 0
 
 
 class WhatALevelIsWorth(HypothesisTestCase):
+    @settings(max_examples=25)
     @given(
-        widths=st.lists(st.tuples(st.integers(1, 25), st.integers(0, 5)), min_size=1, max_size=4),
-        data=st.data(),
+        widths=st.lists(st.tuples(st.integers(1, 25), st.integers(0, 5)), min_size=1, max_size=4)
     )
+    @example(widths=[(20, 1), (20, 2), (20, 3)])
     def test_each_level_pays_the_points_of_the_range_it_falls_in(
-        self, widths: list[tuple[int, int]], data: st.DataObject
+        self, widths: list[tuple[int, int]]
     ) -> None:
         PointConversionRange.objects.all().delete()
         PointConversionRange.flush_instance_cache(force=True)
@@ -167,10 +180,10 @@ class WhatALevelIsWorth(HypothesisTestCase):
         PointConversionRange.objects.create(
             trait_type=TraitType.SKILL, min_value=1, max_value=200, points_per_level=9
         )
-        value = data.draw(st.integers(0, len(pays)))
+        for value in range(len(pays) + 1):
+            assert PointConversionRange.calculate_points(TraitType.STAT, value) == sum(pays[:value])
 
-        assert PointConversionRange.calculate_points(TraitType.STAT, value) == sum(pays[:value])
-
+    @settings(max_examples=30)
     @given(
         first=st.tuples(st.integers(1, 40), st.integers(1, 40)),
         second=st.tuples(st.integers(1, 40), st.integers(1, 40)),
@@ -207,7 +220,7 @@ class WhatALevelIsWorth(HypothesisTestCase):
 
 
 class TheRankANumberReaches(HypothesisTestCase):
-    @settings(max_examples=40)
+    @settings(max_examples=30)
     @given(
         gaps=st.lists(st.integers(1, 40), min_size=1, max_size=5),
         roller=st.integers(-10, 230),

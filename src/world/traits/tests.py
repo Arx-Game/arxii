@@ -190,3 +190,21 @@ class PrimaryStatTests(TestCase):
         for stat_name in meta_stats:
             stat = Trait.objects.get(name=stat_name, trait_type=TraitType.STAT)
             assert stat.category == TraitCategory.META, f"{stat_name} should be META"
+
+    def test_primary_stats_have_descriptions(self):
+        """Every stat says what it is, in the words the game ships."""
+        assert len(self.stats) == 12
+        for stat in self.stats:
+            assert stat.description, stat.name
+
+
+class StatHandlerTests(TestCase):
+    def test_set_stat(self):
+        """A stat written through ``character.stats`` is read back there."""
+        Trait.objects.get_or_create(
+            name="strength",
+            defaults={"trait_type": TraitType.STAT, "category": TraitCategory.PHYSICAL},
+        )
+        stats = CharacterSheetFactory().character.stats
+        assert stats.set_stat("strength", 30)
+        assert stats.get_stat("strength") == 30
