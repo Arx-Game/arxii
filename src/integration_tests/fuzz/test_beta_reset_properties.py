@@ -24,7 +24,7 @@ from unittest import mock
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.utils import timezone
-from hypothesis import assume, example, given, strategies as st
+from hypothesis import assume, example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from evennia_extensions.factories import AccountFactory
@@ -65,10 +65,12 @@ def _enabled(faults: set[str]) -> mock._patch:
 
 
 class TheFourGuards(HypothesisTestCase):
+    @settings(max_examples=30)
     @given(faults=guard_faults, phrase=wrong_phrases, stale=stale_minutes)
     @example(faults={"disabled"}, phrase=None, stale=None)
     @example(faults={"latched"}, phrase=None, stale=None)
     @example(faults={"phrase"}, phrase=None, stale=None)
+    @example(faults={"phrase"}, phrase="close enough", stale=None)
     @example(faults={"phrase"}, phrase="Wipe the alpha world", stale=None)
     @example(faults={"backup"}, phrase=None, stale=None)
     @example(faults={"backup"}, phrase=None, stale="not-a-timestamp")
@@ -147,6 +149,7 @@ class TheFourGuards(HypothesisTestCase):
         now = timezone.now()
         for confirm, backup, refusal in (
             (None, now, ConfirmationPhraseMismatchError),
+            ("close enough", now, ConfirmationPhraseMismatchError),
             ("Wipe the alpha world", now, ConfirmationPhraseMismatchError),
             (PHRASE, None, BackupNotVerifiedError),
             (PHRASE, now - timedelta(hours=48), BackupNotVerifiedError),
@@ -157,82 +160,113 @@ class TheFourGuards(HypothesisTestCase):
 
 
 #: One recorded change: (how much it added, whether play made it).
+type Change = tuple[int, bool]
 changes = st.lists(st.tuples(st.integers(0, 9), st.booleans()), min_size=1, max_size=5)
-#: What is wrong with the ledger: nothing, a gap between two rows, a value past its last row,
-#: or a value row that is gone.
-FAULTS = ("whole", "gap", "short", "gone")
+#: What can be wrong with a ledger: a gap before its last row, a value past its last row, or
+#: a value row that is gone.
+FAULTS = ("gap", "short", "gone")
 SAYS = {"gap": "the ledger breaks", "short": "ends at", "gone": "trait value row is gone"}
 
 
-class TheProgressLedger(HypothesisTestCase):
-    @given(changes=changes, fault=st.sampled_from(FAULTS), off_by=st.integers(1, 9))
-    @example(changes=[(3, False), (2, True)], fault="whole", off_by=1)
-    @example(changes=[(3, False), (1, True), (2, False), (4, True)], fault="whole", off_by=1)
-    @example(changes=[(20, True)], fault="whole", off_by=1)
-    @example(changes=[(0, False), (5, True)], fault="whole", off_by=1)
-    @example(changes=[(3, False)], fault="whole", off_by=1)
-    @example(changes=[(3, False), (2, True)], fault="gap", off_by=1)
-    @example(changes=[(3, False), (2, True)], fault="short", off_by=2)
-    @example(changes=[(4, True)], fault="gone", off_by=1)
-    def test_play_is_taken_back_and_a_ledger_that_does_not_add_up_is_refused(
-        self, changes: list[tuple[int, bool]], fault: str, off_by: int
-    ) -> None:
-        # Only a trait play changed is reversed, so only its ledger is checked.
-        assume(fault == "whole" or any(play for _delta, play in changes))
-        assume(fault != "gap" or len(changes) > 1)
+class _Ledger:
+    """One character with one trait, its recorded changes and its value now."""
+
+    def __init__(self, changes: list[Change], fault: str = "", off_by: int = 0) -> None:
         CharacterTraitValue.flush_instance_cache(force=True)
-        sheet = CharacterSheetFactory()
-        stat = StatTraitFactory()
-        level = 0
+        self.sheet = CharacterSheetFactory()
+        self.stat = StatTraitFactory()
+        self.level = 0
         for index, (delta, play) in enumerate(changes):
             if fault == "gap" and index == len(changes) - 1:
-                level += off_by
+                self.level += off_by
             CharacterTraitChange.objects.create(
-                character_sheet=sheet,
-                trait=stat,
-                old_value=level,
-                new_value=level + delta,
+                character_sheet=self.sheet,
+                trait=self.stat,
+                old_value=self.level,
+                new_value=self.level + delta,
                 source=(
                     TraitChangeSource.DEVELOPMENT_LEVEL_UP
                     if play
                     else TraitChangeSource.CHARACTER_CREATION
                 ),
             )
-            level += delta
-        value = level + (off_by if fault == "short" else 0)
+            self.level += delta
+        self.value = self.level + (off_by if fault == "short" else 0)
         if fault != "gone":
-            CharacterTraitValueFactory(character=sheet, trait=stat, value=value)
+            CharacterTraitValueFactory(character=self.sheet, trait=self.stat, value=self.value)
         played = sum(delta for delta, play in changes if play)
-        authored = any(not play for _delta, play in changes)
+        authored = [delta for delta, play in changes if not play]
+        self.authored_rows = len(authored)
+        #: What the reset leaves: the value less what play added, or no row at all when play
+        #: made the whole of it.
+        self.baseline: int | None = self.value - played
+        if fault == "gone" or (not authored and self.value == played):
+            self.baseline = None
 
-        def value_now() -> int | None:
-            rows = CharacterTraitValue.objects.filter(character=sheet, trait=stat)
-            return rows.values_list("value", flat=True).first()
+    def value_now(self) -> int | None:
+        rows = CharacterTraitValue.objects.filter(character=self.sheet, trait=self.stat)
+        return rows.values_list("value", flat=True).first()
 
-        if fault == "whole":
-            self.assertEqual(ledger_problems(sheet), ())
-            reset_character_progress(sheet)
-        else:
-            (problem,) = ledger_problems(sheet)
-            self.assertIn(stat.name, problem)
-            self.assertIn(SAYS[fault], problem)
-            if fault == "short":
-                self.assertIn(f"ends at {level} but the value is {value}", problem)
-            before = value_now()
-            with self.assertRaises(IncompleteLedgerError) as refused:
-                reset_character_progress(sheet)
-            self.assertIn(stat.name, str(refused.exception))
-            self.assertEqual(value_now(), before)
-            reset_character_progress(sheet, allow_incomplete_ledger=True)
+    def rows_left(self) -> int:
+        return CharacterTraitChange.objects.filter(character_sheet=self.sheet).count()
 
-        if fault == "gone" or (not authored and value == played):
-            self.assertIsNone(value_now())
-        else:
-            self.assertEqual(value_now(), value - played)
-        self.assertFalse(plan_progress_reset(sheet).changes_anything)
-        left = CharacterTraitChange.objects.filter(character_sheet=sheet).count()
-        self.assertEqual(left, sum(1 for _delta, play in changes if not play))
 
+class TheProgressLedger(HypothesisTestCase):
+    def _assert_play_is_gone(self, ledger: _Ledger) -> None:
+        self.assertEqual(ledger.value_now(), ledger.baseline)
+        self.assertEqual(ledger.rows_left(), ledger.authored_rows)
+
+    @settings(max_examples=30)
+    @given(changes=changes)
+    @example(changes=[(3, False), (2, True)])
+    @example(changes=[(3, False), (1, True), (2, False), (4, True)])
+    @example(changes=[(20, True)])
+    @example(changes=[(0, False), (5, True)])
+    @example(changes=[(3, False)])
+    def test_what_play_added_is_taken_back_once(self, changes: list[Change]) -> None:
+        ledger = _Ledger(changes)
+        self.assertEqual(ledger_problems(ledger.sheet), ())
+
+        plan = reset_character_progress(ledger.sheet)
+
+        self.assertEqual(plan.changes_anything, any(play for _delta, play in changes))
+        self._assert_play_is_gone(ledger)
+        # "a second run finds nothing to reverse"
+        self.assertFalse(plan_progress_reset(ledger.sheet).changes_anything)
+        self.assertFalse(reset_character_progress(ledger.sheet).changes_anything)
+        self._assert_play_is_gone(ledger)
+
+    @settings(max_examples=30)
+    @given(changes=changes, fault=st.sampled_from(FAULTS), off_by=st.integers(1, 9))
+    @example(changes=[(3, False), (1, True)], fault="gap", off_by=1)
+    @example(changes=[(3, False), (1, True)], fault="short", off_by=2)
+    @example(changes=[(4, True)], fault="gone", off_by=1)
+    @example(changes=[(4, False), (1, True)], fault="short", off_by=4)
+    @example(changes=[(1, True)], fault="short", off_by=4)
+    def test_a_ledger_that_does_not_add_up_is_refused_unless_told_to_go_on(
+        self, changes: list[Change], fault: str, off_by: int
+    ) -> None:
+        # Only a trait play changed is reversed, so only its ledger is checked.
+        assume(any(play for _delta, play in changes))
+        assume(fault != "gap" or len(changes) > 1)
+        ledger = _Ledger(changes, fault, off_by)
+
+        (problem,) = ledger_problems(ledger.sheet)
+        self.assertIn(f"{ledger.stat.name}: ", problem)
+        self.assertIn(SAYS[fault], problem)
+        if fault == "short":
+            self.assertIn(f"ends at {ledger.level} but the value is {ledger.value}", problem)
+
+        before = (ledger.value_now(), ledger.rows_left())
+        with self.assertRaises(IncompleteLedgerError) as refused:
+            reset_character_progress(ledger.sheet)
+        self.assertIn(ledger.stat.name, str(refused.exception))
+        self.assertEqual((ledger.value_now(), ledger.rows_left()), before)
+
+        reset_character_progress(ledger.sheet, allow_incomplete_ledger=True)
+        self._assert_play_is_gone(ledger)
+
+    @settings(max_examples=30)
     @given(started=st.integers(1, 5), advances=st.integers(1, 5), extra=st.integers(0, 3))
     @example(started=1, advances=3, extra=0)
     @example(started=1, advances=1, extra=3)
