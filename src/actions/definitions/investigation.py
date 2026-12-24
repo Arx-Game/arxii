@@ -89,8 +89,23 @@ def _wants_research(clue: Clue) -> bool:
 def researchable_clues(
     actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
 ) -> list[Clue]:
-    """The held leads that want researching at a lab, in the order ``search start`` lists them."""
-    return [clue for clue in _held_clues(actor) if _wants_research(clue)]
+    """The held leads that want researching at a lab, in the order ``search start`` lists them.
+
+    A lead to a mission the actor has already been on is used up: research pays a mission out
+    once to each character (#5710).
+    """
+    from world.missions.models import MissionParticipant  # noqa: PLC0415
+
+    leads = [clue for clue in _held_clues(actor) if _wants_research(clue)]
+    missions = {clue.target_mission_id for clue in leads if clue.target_mission_id is not None}
+    if not missions:
+        return leads
+    been_on = set(
+        MissionParticipant.objects.filter(
+            character_id=actor.pk, instance__template_id__in=missions
+        ).values_list("instance__template_id", flat=True)
+    )
+    return [clue for clue in leads if clue.target_mission_id not in been_on]
 
 
 @dataclass(frozen=True)
@@ -123,19 +138,22 @@ class HeldLead(Shape):
 @dataclass(frozen=True)
 class WantsResearch(Requirement):
     """The lead is one that is researched at a lab: a research-mode lead about a secret, a
-    codex entry or a mission. A lead the actor already has in full, or one a lab cannot work
-    on, is a found lead the act cannot use."""
+    codex entry or a mission. A lead to a mission the actor has already been on, or one a lab
+    cannot work on, is a found lead the act cannot use."""
 
     line: ClassVar[str] = TARGET_INVALID_MESSAGE
 
     def check(
         self,
-        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the rule reads the lead alone
+        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
         value: object,
     ) -> Miss | None:
         from world.clues.models import Clue  # noqa: PLC0415
 
-        return None if isinstance(value, Clue) and _wants_research(value) else (None, {})
+        usable = isinstance(value, Clue) and any(
+            clue.pk == value.pk for clue in researchable_clues(actor)
+        )
+        return None if usable else (None, {})
 
 
 @dataclass

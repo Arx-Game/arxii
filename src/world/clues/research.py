@@ -20,7 +20,7 @@ from django.utils import timezone
 
 from world.clues.constants import ClueTargetKind
 from world.clues.models import ResearchProjectDetails
-from world.clues.services import grant_clue_mission
+from world.clues.services import grant_clue_mission, target_already_known
 from world.projects.constants import (
     CompletionMode,
     ContributionKind,
@@ -183,12 +183,15 @@ def _resolve_mission_research(project: Project, clue: Clue) -> None:
     """MISSION-target research payoff (#3429): grant the mission to each contributor.
 
     Each contributor gets the shared ``grant_clue_mission`` grant (the same one an
-    AUTOMATIC clue makes, #4327), plus the research narrative message.
+    AUTOMATIC clue makes, #4327), plus the research narrative message. A contributor who has
+    already been on the mission is passed over, so research pays it out once each (#5710).
     """
     template = clue.target_mission
     if template is None:
         return
     for roster_entry in _distinct_contributor_roster_entries(project):
+        if target_already_known(clue, roster_entry):
+            continue
         grant_clue_mission(
             template,
             roster_entry,

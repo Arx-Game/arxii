@@ -6,12 +6,15 @@ anchor. The panel is read before, during and after the walk, as an open web page
 
 from __future__ import annotations
 
+from typing import Any
+
 from django.test import override_settings, tag
 from django.utils import timezone
 
+from evennia_extensions.factories import RoomProfileFactory
 from integration_tests.harness import JourneyCase
 from world.conditions.services import apply_condition
-from world.dreams.models import DreamwalkPresence
+from world.dreams.models import DreamReflection, DreamwalkPresence
 from world.relationships.factories import CharacterRelationshipFactory
 from world.vitals.factories import grant_dreamside_opening
 from world.vitals.seeds import (
@@ -40,12 +43,18 @@ class WakingFromADreamwalk(JourneyCase):
             grant_dreamside_opening(sleeper)
             self.telnet(sleeper, "sleep")
 
-    def host(self) -> str | None:
+    def panel(self) -> dict[str, Any]:
         url = f"/api/dreams/{self.ysmay.sheet_data.pk}/"
         response = self.api(self.account_of(self.ysmay)).get(url)
         self.assertEqual(response.status_code, 200, response.content)
-        named = response.json()["dreamwalk_host"]
+        return response.json()
+
+    def host(self) -> str | None:
+        named = self.panel()["dreamwalk_host"]
         return named and named["name"]
+
+    def company(self) -> set[str]:
+        return {each["name"] for each in self.panel()["co_dreamers"]}
 
     def walk_to_hobb(self) -> None:
         self.assertIsNone(self.host())
@@ -84,3 +93,29 @@ class WakingFromADreamwalk(JourneyCase):
         self.assertIn("You wake", self.telnet(self.hobb, "wake"))
 
         self.assertIsNone(self.host())
+
+    @tag("regression")
+    def test_the_company_is_her_own_dreams_once_he_wakes(self) -> None:
+        """Regression for #5710. With Hobb awake, the panel listed the other walkers he had left
+        behind, each now in a dream of their own, and not the sleeper beside her."""
+        tower = self.ysmay.location
+        DreamReflection.objects.create(
+            waking_room=RoomProfileFactory(objectdb=tower),
+            dream_room=RoomProfileFactory(objectdb=self.make_room("The Tower in Mist")),
+        )
+        beside = self.make_player("Marrow", room=tower)
+        walker = self.make_player("Galen", room=self.make_room("The Mill"))
+        CharacterRelationshipFactory(
+            source=walker.sheet_data, target=self.hobb.sheet_data, is_soul_tether=True
+        )
+        for sleeper in (beside, walker):
+            grant_dreamside_opening(sleeper)
+            self.telnet(sleeper, "sleep")
+        self.walk_to_hobb()
+        walked = self.web(walker, "dreamwalk", target=self.hobb.pk).detail
+        self.assertTrue(walked.success, walked.message)
+        self.assertEqual(self.company(), {"Hobb", "Galen"})
+
+        self.assertIn("You wake", self.telnet(self.hobb, "wake"))
+
+        self.assertEqual(self.company(), {"Marrow"})

@@ -99,10 +99,10 @@ def dreamspace_for(sheet: CharacterSheet | None) -> ObjectDB | None:
 def co_dreamers_for(sheet: CharacterSheet) -> list[CharacterSheet]:
     """Other dreamside sheets resolving to the same dreamspace as ``sheet``.
 
-    Resolves the anchor sheet (the host being dreamwalked to, or ``sheet``
-    itself when not walking), then a single query for every sheet anchored
-    on it (the anchor plus anyone dreamwalking to the anchor) — no queries
-    in a loop.
+    Resolves the anchor sheet (the dreaming host being dreamwalked to, or ``sheet``
+    itself when not walking or once that host has woken, #5710), then a single
+    query for every sheet anchored on it (the anchor plus anyone dreamwalking
+    to the anchor) — no queries in a loop.
 
     Also includes dreamside sheets sharing the anchor's *waking* room
     (#3003 finding 3) — two characters asleep in the same physical room share
@@ -123,8 +123,7 @@ def co_dreamers_for(sheet: CharacterSheet) -> list[CharacterSheet]:
     target = dreamspace_for(sheet)
     if target is None:
         return []
-    presence = active_dreamwalk_of(sheet)
-    anchor = presence.host if presence is not None else sheet
+    anchor = dreamwalk_host_of(sheet) or sheet
     filters = Q(pk=anchor.pk) | Q(dreamwalk_presence__host=anchor)
 
     anchor_location = _character_location(anchor)

@@ -22,6 +22,7 @@ from world.clues.models import RoomClue
 from world.clues.research import resolve_research
 from world.game_clock.tasks import weekly_rollover_task
 from world.justice.models import AccusationNullification
+from world.missions.constants import MissionStatus
 from world.missions.factories import MissionNodeFactory, MissionTemplateFactory
 from world.missions.models import MissionInstance
 from world.projects.constants import ProjectKind, ProjectStatus
@@ -104,6 +105,41 @@ class FollowingALead(JourneyCase):
                 template=bell, participants__character_id=self.ysmay.pk
             ).exists()
         )
+
+    @tag("regression")
+    def test_a_mission_she_has_run_is_not_opened_again(self) -> None:
+        """Regression for #5710. A lead whose mission she already has is used up, so research
+        pays each mission out once, to her and to whoever helped."""
+        bell = MissionTemplateFactory(name="The Drowned Bell")
+        MissionNodeFactory(template=bell, key="entry", is_entry=True)
+        about_the_bell = {
+            "target_kind": ClueTargetKind.MISSION,
+            "target_codex_entry": None,
+            "target_mission": bell,
+        }
+        self.hold("A bell under the water", **about_the_bell)
+        self.hold("A rope that goes down", **about_the_bell)
+        first = self.open("A bell under the water")
+        # The second lead is opened while she has yet to earn the mission.
+        self.assertIn("You open an investigation", self.telnet(self.ysmay, "search start 2"))
+        second = Project.objects.exclude(pk=first.pk).get(kind=ProjectKind.RESEARCH)
+        for project in (first, second):
+            self.study(project)
+        self.study(first)
+        scan_active_projects()
+        run = MissionInstance.objects.get(template=bell)
+        run.status = MissionStatus.COMPLETE
+        run.save(update_fields=["status"])
+
+        self.assertIn("You hold no leads", self.telnet(self.ysmay, "search start"))
+        told = self.telnet(self.ysmay, "search start A bell under the water")
+        self.assertIn("That is not a valid target.", told)
+
+        self.study(second)
+        scan_active_projects()
+        second.refresh_from_db()
+        self.assertEqual(second.status, ProjectStatus.COMPLETED)
+        self.assertEqual(MissionInstance.objects.filter(template=bell).count(), 1)
 
     @tag("regression")
     def test_the_weekly_rollover_sets_an_open_investigation_back(self) -> None:

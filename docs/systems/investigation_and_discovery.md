@@ -111,7 +111,9 @@ A `Clue` is a pointer defined by three orthogonal things:
   AUTOMATIC clues use (#4327), with a per-contributor STORY notification) are wired; RESCUE /
   PERSONA_LINK / ITEM targets remain a documented RESEARCH-resolution extension point
   (#1143) — their AUTOMATIC-mode grants above are unaffected. `search start` lists and
-  opens exactly the wired kinds (`RESEARCHABLE_CLUE_TARGET_KINDS`, #5710).
+  opens exactly the wired kinds (`RESEARCHABLE_CLUE_TARGET_KINDS`, #5710). A mission is paid
+  out once to each character: a lead to one the character has been on is not listed or opened,
+  and a finished project passes over a contributor who has been on it.
 
 ## Two-layer gating
 
