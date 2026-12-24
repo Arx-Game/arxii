@@ -316,11 +316,12 @@ def _reveal_schemes(task: OrgTask) -> list[str]:
             .exclude(task__org_id=task.org_id)
             .select_related("task__org", "task__template")
         )
+        hostile_ids = _offensive_template_ids({each.task.template_id for each in hostiles})
         lines.extend(
             f"Someone's agent is working '{fulfillment.task.template.name}' "
             f"against us — the trail runs back to {fulfillment.task.org.name}."
             for fulfillment in hostiles
-            if template_is_offensive(fulfillment.task.template)
+            if fulfillment.task.template_id in hostile_ids
         )
     if not lines:
         return ["The sweep turns up nothing moving in the dark."]
@@ -337,7 +338,7 @@ def models_q_org_or_domains(org):
 def models_q_hostile_targets(org_id: int):
     """Active tasks aimed at this org, its domains, or a crisis on either.
 
-    Helpful ones too: the caller keeps those whose template ``template_is_offensive`` (#5709).
+    Helpful ones too: the caller keeps those ``_offensive_template_ids`` names (#5709).
     """
     from django.db.models import Q  # noqa: PLC0415
 
@@ -634,9 +635,27 @@ _OFFENSIVE_ROUTE_PREDICATES = {
 }
 
 
+def _route_is_offensive(route: TaskOutcomeRoute, target_kind: str) -> bool:
+    is_offensive = _OFFENSIVE_ROUTE_PREDICATES.get(target_kind)
+    return is_offensive is not None and is_offensive(route)
+
+
 def template_is_offensive(template) -> bool:
     """Whether any route works AGAINST its target (#2833 consent gate)."""
-    is_offensive = _OFFENSIVE_ROUTE_PREDICATES.get(template.target_kind)
-    if is_offensive is None:
-        return False
-    return any(is_offensive(route) for route in template.outcome_routes.all())
+    return any(
+        _route_is_offensive(route, template.target_kind) for route in template.outcome_routes.all()
+    )
+
+
+def _offensive_template_ids(template_ids: set[int]) -> set[int]:
+    """The templates among these that ``template_is_offensive`` names, read in one query."""
+    from world.tasking.models import TaskOutcomeRoute  # noqa: PLC0415
+
+    routes = TaskOutcomeRoute.objects.filter(template_id__in=template_ids).select_related(
+        "template"
+    )
+    return {
+        route.template_id
+        for route in routes
+        if _route_is_offensive(route, route.template.target_kind)
+    }
