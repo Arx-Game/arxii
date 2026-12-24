@@ -72,11 +72,15 @@ class HowTheyAreRelated(JourneyCase):
             cls.kin_pks[name] = kinship.create_person(tier=DefinitionTier.PC, sheet=sheet).pk
         return Kinsperson.objects.get(pk=cls.kin_pks[name])
 
+    def _sheet_id(self, name: str) -> int:
+        """Somebody already in the family; a name nobody has is a mistake in the test."""
+        return Kinsperson.objects.get(pk=self.kin_pks[name]).sheet_id
+
     def _to(self, one: str, other: str) -> str | None:
         """What ``other`` is to ``one``, as a reader with no secrets sees it."""
         reader = AccountFactory._meta.model.objects.get(pk=self.reader_pk)
         response = self.api(reader).get(
-            RELATIONSHIP, {"a": self._made(one).sheet_id, "b": self._made(other).sheet_id}
+            RELATIONSHIP, {"a": self._sheet_id(one), "b": self._sheet_id(other)}
         )
         self.assertEqual(response.status_code, 200, response.content)
         return response.json()["label"]
@@ -116,9 +120,11 @@ class HowTheyAreRelated(JourneyCase):
         self.assertEqual(self._to("Rowan", "Progenitor"), RelationshipType.PARENT)
 
     def test_a_new_brother_is_everybodys_kin_at_once(self) -> None:
+        # The class keeps the family; the test reads a copy of it, so he goes in both and out.
+        self.addCleanup(type(self).kin_pks.pop, "Brother", None)
+        self.kin_pks["Brother"] = self._made("Brother").pk
         for parent in ("Mother", "Father"):
             kinship.record_parentage(child=self._made("Brother"), parent=self._made(parent))
-        self.addCleanup(self.kin_pks.pop, "Brother")
         self.assertEqual(self._to("Ego", "Brother"), RelationshipType.SIBLING)
         self.assertEqual(self._to("Son", "Brother"), RelationshipType.AUNT_UNCLE)
         self.assertEqual(self._to("Mother", "Brother"), RelationshipType.CHILD)

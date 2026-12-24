@@ -173,6 +173,8 @@ class APlayerWritesToStaff(StaffContactCase):
                 self.assertEqual(proposal.proposed_name, "Riverside Tracking")
                 self.assertEqual(self._open("check_proposal"), [])
         self.assertFalse(CheckType.objects.filter(name="Riverside Tracking").exists())
+        listed = self.api(self.wren).get(f"{SUBMIT}check-proposals/").json()
+        self.assertEqual(listed["count"], 2)
 
 
 @override_settings(GITHUB_ISSUE_TOKEN="tok", GITHUB_ISSUE_REPO="o/r")
@@ -202,6 +204,8 @@ class ABugBecomesAPublicIssue(StaffContactCase):
     def test_it_is_filed_once_with_the_words_staff_edited(self) -> None:
         (row,) = self._open("bug_report")
         self.assertEqual(row["title"], "Bug: The timer drifts.")
+        listed = self.api(self.wren).get(f"{SUBMIT}bug-reports/").json()["results"]
+        self.assertEqual([report["id"] for report in listed], [self.bug.pk])
         draft = self.api(self.wren).get(self.url).json()["issue_draft"]
         self.assertIn("The timer drifts.", draft["body"])
         self.assertNotIn("The timer drifts.", draft["stub_body"])
@@ -260,6 +264,7 @@ class APlayersPetition(StaffContactCase):
         first = self._petition(category="unfair_death", subject_character=self.ysmay.pk)
         self.assertEqual(first.status_code, 201, first.content)
         self.assertEqual(first.json()["subject_character"], self.ysmay.sheet_data.pk)
+        self.assertIsNone(first.json()["sender_context"])
         second = self._petition()
         self.assertEqual(second.status_code, 400)
         self.assertEqual(
@@ -296,6 +301,9 @@ class APlayersPetition(StaffContactCase):
         shown = self._inbox(categories="petition", include_ignored=True)["results"]
         self.assertEqual([row["source_pk"] for row in shown], [petition_id])
         self.assertTrue(shown[0]["sender_context"]["is_ignored"])
+        # She still reads her petition, and nothing on it says so.
+        hers = self.api(self.player).get(f"{SUBMIT}petitions/{petition_id}/").json()
+        self.assertEqual((hers["status"], hers["sender_context"]), ("open", None))
         # Changing their mind brings the petition back, and the count of times stays 1.
         self._act(petition_id, "ignore-sender", ignored=False)
         self.assertEqual([row["source_pk"] for row in self._open("petition")], [petition_id])
@@ -345,6 +353,13 @@ class AnErrorReachesStaff(StaffContactCase):
         )
         self.assertEqual(self._send("system-errors", {}, account=self.wren).status_code, 405)
         self.assertEqual(self._open("system_error"), [])
+
+        # An error nobody caused is a report too, naming nobody.
+        run_safely("weekly.sweep", lambda: {}["gone"])
+        listed = self.api(self.wren).get(f"{SUBMIT}system-errors/").json()["results"]
+        self.assertEqual([report["label"] for report in listed], ["weekly.sweep", "lantern.light"])
+        unprompted = self.api(self.wren).get(f"{SUBMIT}system-errors/{listed[0]['id']}/").json()
+        self.assertIsNone(unprompted["actor_persona_name"])
 
 
 class StaffWorkThroughTheInbox(StaffContactCase):

@@ -70,3 +70,26 @@ class MyRosterEntrySerializerTestCase(TestCase):
         entry = RosterEntryFactory(character_sheet__primary_persona=False)
         data = MyRosterEntrySerializer(entry).data
         assert data["primary_persona_id"] is None
+
+
+class ApplyingOffTheRosterTests(TestCase):
+    """The apply page takes a roster entry, so only a direct caller can meet this refusal."""
+
+    def test_a_character_without_a_roster_entry_is_refused(self) -> None:
+        from types import SimpleNamespace
+
+        from world.roster.factories import PlayerDataFactory
+        from world.roster.models.choices import ValidationMessages
+        from world.roster.serializers import RosterApplicationCreateSerializer
+
+        user = SimpleNamespace(player_data=PlayerDataFactory())
+        unlisted = CharacterSheetFactory().character
+        serializer = RosterApplicationCreateSerializer(
+            data={
+                "character_id": unlisted.pk,
+                "application_text": "x" * 60,
+            },
+            context={"request": SimpleNamespace(user=user)},
+        )
+        assert not serializer.is_valid()
+        assert ValidationMessages.CHARACTER_NOT_ON_ROSTER in str(serializer.errors)

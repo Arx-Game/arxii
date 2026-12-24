@@ -124,6 +124,10 @@ class AMarriedLife(HypothesisTestCase):
                 assert kinship.binding_marriage_of(wren) == wedding
                 # The record keeps what was there: marrying again ends nothing by itself.
                 assert {u for u in before if u.ended_at is None} == still_open
+        if not bound:
+            # Two who part and wed again have a new marriage, not the old one back.
+            kinship.end_union(wedding)
+            assert kinship.record_marriage([wren, cade]) != wedding
 
     @given(size=st.integers(0, 5), wedlock=st.booleans())
     def test_a_marriage_is_two_people_and_another_bond_two_or_more(

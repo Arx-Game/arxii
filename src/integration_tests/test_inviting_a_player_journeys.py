@@ -10,6 +10,7 @@ so nobody can probe which addresses hold one.
 from __future__ import annotations
 
 from datetime import timedelta
+from itertools import count
 import re
 from unittest.mock import patch
 
@@ -31,6 +32,7 @@ STATUS = "/api/registration/status/"
 SIGNUP = "/api/auth/browser/v1/auth/signup"
 GAME_INVITES = "/api/roster/invites/"
 SEND = "django.core.mail.backends.locmem.EmailBackend.send_messages"
+VISITORS = count(1)
 TEMPLATE = "world.registration.email_service.render_to_string"
 
 
@@ -49,7 +51,8 @@ class StaffInviteANewPlayer(JourneyCase):
         self.staff = AccountFactory(username="warden", is_staff=True)
 
     def _issue(self, email: str) -> dict:
-        response = self.api(self.staff).post(STAFF_INVITES, {"email": email}, format="json")
+        body = {"email": email, "note": "Met at the con."}
+        response = self.api(self.staff).post(STAFF_INVITES, body, format="json")
         self.assertEqual(response.status_code, 201, response.content)
         return response.json()
 
@@ -58,7 +61,10 @@ class StaffInviteANewPlayer(JourneyCase):
         payload = {"username": username, "email": email, "password": "LanternMeadow!853"}
         if token is not None:
             payload["invite_token"] = token
-        return self.api().post(SIGNUP, payload, format="json")
+        # Each visitor has an address of their own, as Caddy reports it: signups are limited
+        # per address, and the count outlives the test in the process's cache.
+        address = f"203.0.113.{next(VISITORS)}"
+        return self.api().post(SIGNUP, payload, format="json", HTTP_X_REAL_IP=address)
 
     def _listed(self, **query: str) -> dict[str, str]:
         rows = self.api(self.staff).get(STAFF_INVITES, query).json()["results"]
@@ -74,6 +80,10 @@ class StaffInviteANewPlayer(JourneyCase):
         invite = self._issue("Newcomer@Example.com")
         self.assertEqual(invite["email"], "newcomer@example.com")
         self.assertEqual(invite["status"], "pending")
+        # Staff can later see who let this person in, and why.
+        self.assertEqual(
+            (invite["invited_by_username"], invite["note"]), ("warden", "Met at the con.")
+        )
         self.assertEqual(mail.outbox[0].to, ["newcomer@example.com"])
         link = re.search(rf"{re.escape(SITE)}/register\?invite=([\w-]+)", mail.outbox[0].body)
         self.assertIsNotNone(link, mail.outbox[0].body)
@@ -102,7 +112,8 @@ class StaffInviteANewPlayer(JourneyCase):
         self.assertEqual((row["status"], row["redeemed_by_username"]), ("redeemed", "newcomer"))
 
         # A used invite opens nothing more and cannot be mailed again.
-        self.assertEqual(self._sign_up("second", "newcomer@example.com", token).status_code, 403)
+        used = self._sign_up("second", "newcomer@example.com", token)
+        self.assertEqual((used.status_code, used.content), (403, refusals[0].content))
         sent = len(mail.outbox)
         self.assertEqual(self._resend(invite["id"]).status_code, 400)
         self.assertEqual(len(mail.outbox), sent)
@@ -118,6 +129,7 @@ class StaffInviteANewPlayer(JourneyCase):
 
         self.assertEqual(self._listed(status="revoked"), {"revoked@example.com": "revoked"})
         self.assertEqual(self._listed(status="expired"), {"expired@example.com": "expired"})
+        uninvited = self._sign_up("walk_in", "walk-in@example.com", None).content
         for dead in (revoked, expired):
             with self.subTest(email=dead["email"]):
                 sent = len(mail.outbox)
@@ -125,7 +137,7 @@ class StaffInviteANewPlayer(JourneyCase):
                 self.assertEqual(len(mail.outbox), sent)
                 name = dead["email"].split("@", maxsplit=1)[0]
                 refused = self._sign_up(name, dead["email"], dead["token"])
-                self.assertEqual(refused.status_code, 403)
+                self.assertEqual((refused.status_code, refused.content), (403, uninvited))
 
                 fresh = self._issue(dead["email"])
                 self.assertNotEqual(fresh["id"], dead["id"])
@@ -180,11 +192,15 @@ class APlayerInvitesAFriend(JourneyCase):
 
         claimed = self._claim(invite["token"])
         self.assertEqual((claimed.status_code, claimed.json()["status"]), (200, "claimed"))
+        self.assertIsNotNone(claimed.json()["claimed_at"])
         self.assertEqual(GameInvite.objects.get(pk=invite["id"]).invited_account, self.friend)
 
         # A claimed link says nothing and works for nobody else.
         self.assertEqual(self._read(invite["token"]).status_code, 404)
-        self.assertEqual(self._claim(invite["token"]).status_code, 400)
+        somebody = self.api(AccountFactory()).post(
+            f"{GAME_INVITES}claim/", {"token": invite["token"]}, format="json"
+        )
+        self.assertEqual(somebody.status_code, 400)
 
     def test_a_player_sees_and_revokes_only_their_own_invites(self) -> None:
         invite = self._invite()
@@ -197,6 +213,9 @@ class APlayerInvitesAFriend(JourneyCase):
         self.assertEqual(self.api(other).post(url).status_code, 404)
         self.assertEqual(self._read(invite["token"]).status_code, 200)
         self.assertEqual(self.api(self.ysmay).post(url).status_code, 200)
+        row = GameInvite.objects.get(pk=invite["id"])
+        self.assertEqual(row.revoked_by, self.ysmay)
+        self.assertIsNotNone(row.revoked_at)
         self.assertEqual(self._read(invite["token"]).status_code, 404)
         self.assertEqual(self._claim(invite["token"]).status_code, 400)
         self.assertEqual(self._read("nonexistent-token").status_code, 404)

@@ -60,11 +60,16 @@ class Expected:
 
     def __init__(self) -> None:
         self.kinds: list[str] = []
+        self.names: dict[str, list[str]] = {}
+        self.blocking: list[str] = []
         self.used = 0
         self.activity = 0
 
-    def add(self, kind: str, *, requirement: str | None = None) -> None:
+    def add(self, kind: str, name: str = "", *, requirement: str | None = None) -> None:
         self.kinds.append(kind)
+        self.names.setdefault(kind, []).append(name)
+        if kind != SlotHolderKind.FROZEN and requirement in {HIGH, LOW}:
+            self.blocking.append(name)
         if kind != SlotHolderKind.FROZEN:
             self.used += 1
             self.activity += requirement in {HIGH, LOW}
@@ -78,7 +83,7 @@ def hold(player: PlayerData, expected: Expected, characters: list[tuple[str, str
         if lifecycle != LifecycleState.RETIRED:
             frozen = state == ActivityState.FROZEN
             kind = SlotHolderKind.FROZEN if frozen else SlotHolderKind.CHARACTER
-            expected.add(kind, requirement=requirement)
+            expected.add(kind, sheet.character.key, requirement=requirement)
 
 
 def apply_for(
@@ -93,17 +98,19 @@ def apply_for(
         application = RosterApplicationFactory(player_data=player, character=sheet, status=status)
         if status == ApplicationStatus.PENDING:
             pending = application
-            expected.add(SlotHolderKind.APPLICATION, requirement=requirement)
+            expected.add(SlotHolderKind.APPLICATION, sheet.character.key, requirement=requirement)
     return pending
 
 
-def check_the_refusal_helps(refusal: SlotsFullError, kinds: list[str], blocking: list[str]) -> None:
+def check_the_refusal_helps(refusal: SlotsFullError, expected: Expected) -> None:
     """It names what would free a slot, and only what the player has."""
     words = refusal.user_message
+    kinds = expected.kinds
     if refusal.code == ACTIVITY_SLOT_FULL:
-        assert all(name in words for name in blocking)
+        assert all(name in words for name in expected.blocking)
         return
     assert ("freeze or give up one of" in words) is (SlotHolderKind.CHARACTER in kinds)
+    assert all(name in words for name in expected.names.get(SlotHolderKind.CHARACTER, []))
     assert ("finish or discard your draft" in words) is (SlotHolderKind.DRAFT in kinds)
     assert ("withdraw a pending application" in words) is (SlotHolderKind.APPLICATION in kinds)
 
@@ -160,5 +167,4 @@ class TheSlotLedger(HypothesisTestCase):
         with pytest.raises(SlotsFullError) as caught:
             assert_slot_available(account, wants_activity_requirement=wants_activity)
         assert caught.value.code == refusal
-        blocking = [holder.name for holder in slots.holders if holder.activity]
-        check_the_refusal_helps(caught.value, expected.kinds, blocking)
+        check_the_refusal_helps(caught.value, expected)

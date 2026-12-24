@@ -4,8 +4,8 @@ The statements, from the docstrings of ``world.registration.models``,
 ``evennia_extensions.adapters.ArxAccountAdapter`` and issues #3054 and #3591:
 
     An invite "can still be used" only while it is not redeemed, not revoked and not expired.
-    Its status is read for staff, and a revoked invite reads as revoked whatever else is true
-        of it, a used one as redeemed even after its date.
+    A revoked invite reads as revoked whatever else is true of it, and a used one as redeemed
+        even after its date. That order was stated only by the unit test this replaces.
     "Registration is closed by default; a valid per-email invite opens it." The email and
         token are a "best-effort read", so a body that is not a signup is refused, never an
         error.
@@ -18,19 +18,29 @@ from __future__ import annotations
 
 from datetime import timedelta
 import ipaddress
+import json
 
 from django.test import RequestFactory
 from django.utils import timezone
+from evennia.utils.idmapper.models import flush_cache
 from hypothesis import example, given, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from evennia_extensions.adapters import ArxAccountAdapter
 from world.registration.constants import InviteStatus
+from world.registration.factories import AccountInviteFactory
 from world.registration.models import AccountInvite
 
 SIGNUP = "/api/auth/browser/v1/auth/signup"
 
 addresses = st.ip_addresses()
+#: Anything a JSON field can hold. NUL and lone surrogates are left out: see the PR (#5697).
+fields = (
+    st.none()
+    | st.integers()
+    | st.lists(st.integers(), max_size=2)
+    | st.text(st.characters(codec="utf-8", exclude_characters="\x00"), max_size=30)
+)
 
 
 def _not_an_address(text: str) -> bool:
@@ -57,20 +67,34 @@ class AnInvitesState(HypothesisTestCase):
             revoked_at=now if revoked else None,
             redeemed_at=now if redeemed else None,
         )
-        if revoked:
-            expected = InviteStatus.REVOKED
-        elif redeemed:
-            expected = InviteStatus.REDEEMED
-        elif hours_left < 0:
-            expected = InviteStatus.EXPIRED
-        else:
-            expected = InviteStatus.PENDING
+        dead = [revoked, redeemed, hours_left < 0]
 
-        assert invite.status == expected
-        assert invite.is_redeemable is (expected == InviteStatus.PENDING)
+        assert invite.is_redeemable is not any(dead)
+        assert (invite.status == InviteStatus.PENDING) is not any(dead)
+        assert (invite.status == InviteStatus.REVOKED) is revoked
+        assert (invite.status == InviteStatus.REDEEMED) is (redeemed and not revoked)
 
 
 class AClosedGate(HypothesisTestCase):
+    @given(email=fields, token=fields, use_email=st.booleans(), use_token=st.booleans())
+    @example(email="friend@example.com ", token="", use_email=True, use_token=False)
+    def test_only_the_invited_address_with_its_token_opens_it(
+        self, email: object, token: object, use_email: bool, use_token: bool
+    ) -> None:
+        flush_cache()
+        invite = AccountInviteFactory(email="friend@example.com")
+        payload = {
+            "email": invite.email if use_email else email,
+            "invite_token": invite.token if use_token else token,
+        }
+        request = RequestFactory().post(
+            SIGNUP, data=json.dumps(payload), content_type="application/json"
+        )
+
+        opened = ArxAccountAdapter().is_open_for_signup(request)
+
+        assert opened is (use_email and use_token)
+
     @given(body=st.binary(max_size=200))
     @example(body=b"")
     @example(body=b"[]")
@@ -114,7 +138,7 @@ class TheAddressTheLimitsCount(HypothesisTestCase):
         if junk is not None:
             headers["HTTP_X_REAL_IP"] = junk
         if claimed is not None:
-            headers["HTTP_X_FORWARDED_FOR"] = str(claimed)
+            headers["HTTP_X_FORWARDED_FOR"] = f"{claimed}, {connection}"
         request = RequestFactory().get("/", **headers)
 
         expected = connection if claimed is None else claimed

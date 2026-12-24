@@ -204,12 +204,16 @@ class KeepingTheFiles(GalleryCase):
             refused = self.api(self.hobbs_player).delete(f"{GALLERY}{picture}/")
             self.assertEqual(refused.status_code, 403)
         client = self.api(self.player)
+        alone_file = TenureMedia.objects.get(pk=alone).media.cloudinary_public_id
         self.assertEqual(client.delete(f"{GALLERY}{shared}/").json(), {"outcome": "unlinked"})
+        # What the store is told to destroy is the file's fate, so the call is the outcome.
+        self.destroyed.assert_not_called()
         self.assertTrue(TenureMedia.objects.filter(pk=elsewhere.pk).exists())
         self.assertEqual(self._usage(), 200)
         # The store losing its answer does not bring the picture back.
         self.destroyed.side_effect = Exception("Cloudinary is down")
         self.assertEqual(client.delete(f"{GALLERY}{alone}/").json(), {"outcome": "deleted"})
+        self.destroyed.assert_called_once_with(alone_file)
         self.assertEqual(self._usage(), 100)
         self.assertEqual(self._seen_by(self.player), [])
 
