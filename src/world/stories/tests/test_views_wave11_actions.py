@@ -27,6 +27,7 @@ from core_management.test_utils import suppress_permission_errors
 from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.gm.factories import GMProfileFactory, GMTableFactory, GMTableMembershipFactory
+from world.societies.constants import RenownRisk
 from world.stories.constants import (
     AssistantClaimStatus,
     BeatOutcome,
@@ -50,6 +51,7 @@ from world.stories.models import (
     AssistantGMClaim,
     BeatCompletion,
     EpisodeResolution,
+    StakeContractActivation,
 )
 from world.stories.tests.played_by import play_as
 
@@ -462,6 +464,24 @@ class BeatContributeActionTest(APITestCase):
 
         world_story = self.aggregate_beat(owner=StoryOwner.GLOBAL)
         assert self.contribute(world_story).status_code == status.HTTP_201_CREATED
+
+    def test_a_guest_committed_to_the_beats_open_contract_may_contribute(self):
+        """The characters of a contract are at risk in its beat until the contract closes."""
+        beat = self.aggregate_beat(owner=StoryOwner.GROUP)
+        activation = StakeContractActivation.objects.create(
+            beat=beat,
+            party_average_level=1,
+            declared_risk=RenownRisk.LOW,
+            effective_risk=RenownRisk.LOW,
+            is_ready=True,
+            resolved_at=timezone.now(),
+        )
+        activation.participant_sheets.add(self.player_sheet)
+        assert self.contribute(beat).status_code == status.HTTP_400_BAD_REQUEST
+
+        activation.resolved_at = None
+        activation.save(update_fields=["resolved_at"])
+        assert self.contribute(beat).status_code == status.HTTP_201_CREATED
 
     def test_staff_can_contribute_for_any_character(self):
         """Staff can contribute for any character sheet."""

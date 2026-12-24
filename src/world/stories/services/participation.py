@@ -7,7 +7,7 @@ from evennia.objects.models import ObjectDB
 from world.character_sheets.models import CharacterSheet
 from world.magic.exceptions import ProtagonismLockedError
 from world.stories.constants import StoryOwner
-from world.stories.models import GroupStoryProgress, Story, StoryParticipation
+from world.stories.models import Beat, GroupStoryProgress, Story, StoryParticipation
 from world.stories.services.progress import get_active_progress_for_story
 
 
@@ -61,3 +61,14 @@ def takes_part_in_story(sheet: CharacterSheet, story: Story) -> bool:
             persona__character_sheet=sheet, left_at__isnull=True
         ).exists()
     )
+
+
+def may_contribute_to_beat(sheet: CharacterSheet, beat: Beat) -> bool:
+    """Whether this character may add points to an aggregate ``beat`` (#5034).
+
+    Anyone with a part in the story may. So may a character committed to this beat's open
+    stakes contract, who is at risk in it and can be a guest from outside the table.
+    """
+    if beat.stake_activations.filter(resolved_at__isnull=True, participant_sheets=sheet).exists():
+        return True
+    return takes_part_in_story(sheet, beat.episode.chapter.story)
