@@ -27,7 +27,11 @@ from world.estates.models import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from world.estates.models import Bequest
+    from world.items.models import ItemInstance
+    from world.scenes.models import Persona
 
 logger = logging.getLogger(__name__)
 
@@ -284,16 +288,17 @@ def _apply_estate(settlement: EstateSettlement) -> None:
 
     _settle_debts(sheet)
 
-    delivered_item_ids: set[int] = set()
+    named_item_ids = {bequest.item_id for bequest in bequests if bequest.item_id is not None}
+    handled_item_ids: set[int] = set()
     for kind in _KIND_SEQUENCE:
         for bequest in sorted(
             (b for b in bequests if b.kind == kind), key=lambda b: (b.order, b.pk)
         ):
-            item_id = _deliver_bequest(sheet, bequest, heir_persona, heir_org)
+            item_id = _deliver_bequest(sheet, bequest, heir_persona, heir_org, named_item_ids)
             if item_id is not None:
-                delivered_item_ids.add(item_id)
+                handled_item_ids.add(item_id)
 
-    _sweep_residuary(sheet, heir_persona, heir_org, delivered_item_ids)
+    _sweep_residuary(sheet, heir_persona, heir_org, handled_item_ids)
     _substitute_contracts(sheet, heir_persona, heir_org)
     _end_residency_and_work(sheet)
     _mint_claims(sheet, settlement, bequests, heir_persona, heir_org)
@@ -527,14 +532,15 @@ def _deliver_bequest(
     bequest: Bequest,
     heir_persona: Any,
     heir_org: Any,
+    named_item_ids: Collection[int],
 ) -> int | None:
     """Deliver one line; invalid/refusing recipients fall through the heir chain.
 
-    Returns the delivered item id for SPECIFIC_ITEM lines (so the sweep can
-    skip it), else None.
+    Returns the item id for SPECIFIC_ITEM lines (so the sweep can skip it), else None.
+    ``named_item_ids`` are the items that have a line of their own in the will.
     """
     if bequest.kind == BequestKind.SPECIFIC_ITEM:
-        return _deliver_specific_item(sheet, bequest, heir_persona)
+        return _deliver_specific_item(sheet, bequest, heir_persona, named_item_ids)
 
     if bequest.kind in (BequestKind.COIN_AMOUNT, BequestKind.ALL_COIN):
         return _deliver_coin_bequest(sheet, bequest, heir_persona, heir_org)
@@ -562,11 +568,12 @@ def _deliver_bequest(
 
 
 def _deliver_specific_item(
-    sheet: CharacterSheet, bequest: Bequest, heir_persona: Any
+    sheet: CharacterSheet, bequest: Bequest, heir_persona: Any, named_item_ids: Collection[int]
 ) -> int | None:
     """Deliver a specific item bequest; invalid recipients fall through to heir.
 
-    Returns the item id for the sweep to skip, or None on ademption.
+    Returns the item id for the sweep to skip, or None on ademption. An item that would
+    not move is skipped by the sweep too: it was left to one person, not to the heir.
     """
     from world.items.services.natural_weapons import is_natural_weapon  # noqa: PLC0415
 
@@ -580,7 +587,7 @@ def _deliver_specific_item(
     if target is None:
         _clear_item_ownership(item, sheet)
     else:
-        _flip_item(item, sheet, target)
+        _hand_down(item, sheet, target, named_item_ids)
     return item.pk
 
 
@@ -692,10 +699,55 @@ def _deliver_business(
         business.save(update_fields=["active"])
 
 
-def _flip_item(item: Any, sheet: CharacterSheet, target_persona: Any) -> None:
+def _hand_down(
+    item: ItemInstance,
+    sheet: CharacterSheet,
+    target_persona: Persona,
+    named_item_ids: Collection[int] = (),
+) -> None:
+    """Put ``item`` in the hands of ``target_persona``, with what it contains (#5775).
+
+    What a bag holds stays in it and goes along, as in a gift of a full bag, and the heir
+    becomes the holder of each piece. A piece with a line of its own in the will
+    (``named_item_ids``) waits for that line, and one the heir may not receive stays the
+    estate's for the sweep.
+
+    An item that will not move stays with the deceased and is logged for staff, and the rest
+    of the estate settles. Its savepoint undoes the ledger row written for it.
+    """
+    from world.items.exceptions import NaturalWeaponNotRemovable, NotReachable  # noqa: PLC0415
+    from world.items.models import ItemInstance  # noqa: PLC0415
+
+    ItemInstance.objects.select_for_update().get(pk=item.pk)
+    try:
+        with transaction.atomic():
+            _flip_item(item, sheet, target_persona)
+    except (NaturalWeaponNotRemovable, NotReachable):
+        logger.exception(
+            "Estate of sheet %s: item %s (%s) would not move to sheet %s and stays with the "
+            "deceased. Staff must hand it over.",
+            sheet.pk,
+            item.pk,
+            item.display_name,
+            target_persona.character_sheet_id,
+        )
+        return
+    contents = ItemInstance.objects.in_play().filter(
+        contained_in=item, holder_character_sheet=sheet
+    )
+    for inner in contents.exclude(pk__in=named_item_ids):
+        if _persona_can_receive_item(target_persona, inner):
+            _hand_down(inner, sheet, target_persona, named_item_ids)
+
+
+def _flip_item(item: ItemInstance, sheet: CharacterSheet, target_persona: Persona) -> None:
     from world.items.constants import OwnershipEventType  # noqa: PLC0415
     from world.items.models import OwnershipEvent  # noqa: PLC0415
-    from world.items.services.holding import set_item_holder  # noqa: PLC0415
+    from world.items.services.holding import (  # noqa: PLC0415
+        carrier_of,
+        hand_item_over,
+        set_item_holder,
+    )
 
     target_sheet = target_persona.character_sheet
     event = OwnershipEvent.objects.create(
@@ -706,7 +758,15 @@ def _flip_item(item: Any, sheet: CharacterSheet, target_persona: Any) -> None:
         from_persona_display=sheet.primary_persona,
         to_persona_display=target_persona,
     )
-    set_item_holder(item, target_sheet, event=event)
+    if (
+        carrier_of(item) == target_sheet.character
+        or item.building_permit_details_or_none is not None
+    ):
+        # The heir already has it: it came in a bag, or was lent. A permit has no object and
+        # is used from its own list (``buildings.services.issue_permit``).
+        set_item_holder(item, target_sheet, event=event)
+    else:
+        hand_item_over(item, target_sheet, event=event)
 
 
 def _first_eligible_recipient(item, recipient_persona, heir_persona):
@@ -736,13 +796,13 @@ def _clear_item_ownership(item: Any, sheet: CharacterSheet) -> None:
 
 
 def _sweep_residuary(
-    sheet: CharacterSheet, heir_persona: Any, heir_org: Any, delivered_item_ids: set[int]
+    sheet: CharacterSheet, heir_persona: Any, heir_org: Any, handled_item_ids: set[int]
 ) -> None:
     """Everything unbequeathed lands on the estate heir (spec Decision 6/8)."""
     from world.currency.models import Business  # noqa: PLC0415
     from world.currency.services import get_or_create_purse  # noqa: PLC0415
 
-    _sweep_residuary_items(sheet, heir_persona, delivered_item_ids)
+    _sweep_residuary_items(sheet, heir_persona, handled_item_ids)
 
     purse = get_or_create_purse(sheet)
     purse.refresh_from_db()
@@ -762,9 +822,12 @@ def _sweep_residuary(
 
 
 def _sweep_residuary_items(
-    sheet: CharacterSheet, heir_persona: Any, delivered_item_ids: set[int]
+    sheet: CharacterSheet, heir_persona: Any, handled_item_ids: set[int]
 ) -> None:
-    """Flip or clear each undelivered item in the estate."""
+    """Hand down or clear each item the will's own lines did not handle.
+
+    A bag comes before what is in it, so that its contents travel in it.
+    """
     from world.items.models import ItemInstance  # noqa: PLC0415
 
     # #4099: a soft-deleted item keeps its holder; never hand one to an heir. A natural
@@ -772,15 +835,26 @@ def _sweep_residuary_items(
     items = (
         ItemInstance.objects.in_play()
         .filter(holder_character_sheet=sheet)
-        .exclude(pk__in=delivered_item_ids)
+        .exclude(pk__in=handled_item_ids)
         .filter(natural_weapon_gift__isnull=True)
     )
-    for item in items:
+    for item in sorted(items, key=_bags_around):
+        if item.holder_character_sheet_id != sheet.pk:
+            continue  # went along in its bag
         if heir_persona is not None and _persona_can_receive_item(heir_persona, item):
-            _flip_item(item, sheet, heir_persona)
+            _hand_down(item, sheet, heir_persona, handled_item_ids)
         else:
             # Org heirs and escheat can't hold items — free loot (Decision 6c).
             _clear_item_ownership(item, sheet)
+
+
+def _bags_around(item: ItemInstance) -> int:
+    """How many containers ``item`` is inside of, bags in bags included."""
+    depth = 0
+    while item.contained_in is not None:
+        item = item.contained_in
+        depth += 1
+    return depth
 
 
 def _sweep_residuary_locations(sheet: CharacterSheet, heir_persona: Any, heir_org: Any) -> None:

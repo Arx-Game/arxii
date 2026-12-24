@@ -57,6 +57,13 @@ WIRED]** as of #1985.
 - **Ademption**: a bequeathed item the estate no longer owns is skipped — except a
   hot item stolen from the deceased mints its `EstateClaim` to the *named* recipient
   instead of the estate heir.
+- **An inherited item arrives (#5775)**: `_hand_down` puts each item in the heir's inventory
+  with `hand_item_over`, so it leaves the dead character's body and pack. What is in a bag
+  stays in it and goes to the same heir, except a piece with a line of its own in the will
+  and a piece the heir's consent refuses. An item the heir already carries stays where it is,
+  worn or not, and a building permit stays without a game object. An item that will not move
+  keeps the deceased as its holder, is logged as an error with its id, and the rest settles;
+  nothing tries it again, so staff hand it over.
 - **Org heirs / escheat**: coin → treasury; buildings → `LocationOwnership` (org)
   with `Building.owner_persona` nulled; items → ownership CLEARED (free loot — the
   org "distributes as they want" through play); businesses wind down
@@ -113,14 +120,15 @@ See `docs/systems/INDEX.md`'s Journals entry and ADR-0229 for the read-path/API 
 
 `src/world/estates/tests/` — `test_models`, `test_settlement_open` (death-writer
 wiring), `test_intestate`, `test_settlement` (execution journeys), `test_doors`,
-`test_api`. Also `world/items/tests/test_provenance.py`,
+`test_api`. The items' arrival is
+`src/integration_tests/test_inheritances_arrive_journeys.py`. Also `world/items/tests/test_provenance.py`,
 `test_hot_goods_consent.py`.
 
 ## Integrates With
 
 - **Vitals** — `_mark_dead` opens the window; `is_dead`/`is_retired` validate recipients
 - **Ceremonies** — the funeral door (#2289's seam, now live)
-- **Items** — holder flips + `INHERITED` ledger rows; provenance reads
+- **Items** — `hand_item_over` + `INHERITED` ledger rows; provenance reads
 - **Currency** — `transfer` (coin), `Contract`/`ContractTerm` (debts + substitution), `Business`
 - **Locations/Buildings** — `transfer_ownership`, `end_tenancy`, `Building.owner_persona`, arrears
 - **Roster (kinship)** — public-record readers for next of kin; `Kinsperson.is_deceased`

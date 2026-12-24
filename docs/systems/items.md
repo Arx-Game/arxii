@@ -823,7 +823,14 @@ used from its own list), a stone in a mine (nobody holds it) and a GM's stage pr
 belongs to the room). `holding.hand_item_over(item, to_sheet, *, event)` moves an item to
 another character: the object moves, the item leaves its container and the body that wore it,
 both inventories are read afresh and `set_item_holder` records the holder. A gift, a trade,
-a ware sale, a theft and a granted boon use it.
+a ware sale, a theft, a granted boon, an inheritance, a reclaimed item, a pried gem and a
+stone from a house's collection use it (#5775). A caller decides what a refusal means
+(`NaturalWeaponNotRemovable`, `NotReachable`): an estate leaves that item and settles the
+rest, a reclaim tells the player and keeps the claim open.
+
+**Taking a stolen item back (#5775).** `reclamation._return_item` moves the item to the
+claimant and ends the room decoration it was, if any. An item in an org vault or in a letter
+is refused like one that will not move.
 
 **An item's name lives in two places (#4338).** `_create_item_object_db` sets the game
 object's key from `ItemInstance.display_name` once, and `look` and the room listing read the

@@ -21,6 +21,7 @@ from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.inventory import steal
 from integration_tests.harness import JourneyCase
 from integration_tests.test_handling_your_things_journeys import effect_pool, wearable
+from world.action_points.models import ActionPointPool
 from world.areas.factories import AreaFactory
 from world.buildings.factories import DecorationKindFactory
 from world.checks.test_helpers import force_check_outcome
@@ -85,7 +86,7 @@ from world.items.models import (
 from world.items.org_vault_models import VaultHolding, VaultTransit
 from world.items.services.org_vault import get_or_create_org_vault
 from world.locations.factories import LocationOwnershipFactory
-from world.magic.factories import FacetFactory
+from world.magic.factories import CharacterAnimaFactory, FacetFactory
 from world.room_features.constants import VAULT_MAX_ITEMS_PER_LEVEL, RoomFeatureServiceStrategy
 from world.room_features.factories import RoomFeatureInstanceFactory, RoomFeatureKindFactory
 from world.room_features.models import VaultDetails
@@ -95,6 +96,9 @@ from world.societies.factories import OrganizationFactory, OrganizationMembershi
 from world.stories.constants import GroupStoryRequestStatus, StoryOwner
 from world.stories.models import GroupStoryProgress, GroupStoryRequest
 from world.traits.factories import CheckOutcomeFactory
+
+#: What a buyer reads when the crafter has too few action points or too little anima (#5775).
+CRAFTER_SPENT = "The crafter has too little energy left for this work. You have not been charged."
 
 
 def persona_of(character):
@@ -1359,6 +1363,47 @@ class WhatIsBoughtArrives(JourneyCase):
         )
         self.assertIn("You do not have the required materials.", self.commission())
         self.assertNothingWasPaid()
+
+    @tag("regression")
+    def test_an_order_beyond_the_crafters_means_says_whose_they_are(self) -> None:
+        """Regression for #5775. The buyer read the crafter's points as if they were theirs."""
+        corwen, linnet = self.thing("corwen"), self.thing("linnet")
+        linnet.location = corwen.location = self.thing("shop")
+        pool = ActionPointPool.get_or_create_for_character(corwen)
+        pool.current = 3
+        pool.save(update_fields=["current"])
+        CharacterAnimaFactory(character=sheet_of(corwen), current=2)
+        for cost, own_line in (
+            ({"action_point_cost": 10}, "You need 10 action points but only have 3."),
+            ({"action_point_cost": 0, "anima_cost": 5}, "You need 5 anima but only have 2."),
+        ):
+            with self.subTest(cost=cost):
+                recipe = CraftingRecipe.objects.get(pk=self.keys["recipe"])
+                for field, value in cost.items():
+                    setattr(recipe, field, value)
+                recipe.save(update_fields=list(cost))
+                self.assertEqual(self.commission().strip(), CRAFTER_SPENT)
+                self.assertFalse(self.item("belt").item_facets.exists())
+                self.assertPurse(linnet, self.PURSE)
+                # Corwen at his own bench reads his own numbers, ordering from himself too.
+                self.assertEqual(self.crafts_for_himself(corwen), [own_line, own_line])
+        self.assertNothingWasPaid()
+
+    def crafts_for_himself(self, corwen: ObjectDB) -> list[str]:
+        """What Corwen reads for work on his own coat: at his bench, then as his own buyer."""
+        template = self.item("coat").template
+        template.facet_capacity = 1
+        template.save(update_fields=["facet_capacity"])
+        coat, kestrel = self.keys["coat"], self.keys["kestrel"]
+        bench = self.web(corwen, "craft_attach_facet", item_instance=coat, facet=kestrel)
+        order = self.web(
+            corwen,
+            "market_service_craft",
+            offer_id=self.keys["offer"],
+            item_instance_id=coat,
+            target_id=kestrel,
+        )
+        return [bench.detail.message, order.detail.message]
 
     @tag("regression")
     def test_an_order_for_work_nobody_set_up_costs_nothing(self) -> None:

@@ -28,11 +28,11 @@ def hand_item_over(
 ) -> None:
     """Move ``item`` into the inventory of ``to_sheet`` (#5757).
 
-    A gift, a trade, a sale, a theft and a granted boon all go through here. An inheritance,
-    a reclaimed item and a pried or collected gem still change only the holder, through
-    ``set_item_holder``. The game object moves, the item comes out of its container
-    and off the body that wore it, both inventories are read afresh and ``set_item_holder``
-    records the new holder. An item that was only a row gets its game object here.
+    A gift, a trade, a sale, a theft, a granted boon, an inheritance, a reclaimed item and a
+    pried or collected gem all go through here. The game object moves, the item comes out of
+    its container and off the body that wore it, both inventories are read afresh and
+    ``set_item_holder`` records the new holder. What is inside a container stays in it. An
+    item that was only a row gets its game object here.
 
     ``event`` is the ledger row behind the move, as in ``set_item_holder``; None for a
     sale, which the ``MarketSale`` row records. Who may move the item is the caller's
