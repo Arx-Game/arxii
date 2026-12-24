@@ -45,6 +45,9 @@ queue.
    authored for them, a finished character with striking features (one of them a marking
    under a mask), and a second account, `e2e_striking_viewer`, who plays a stranger to
    her; its identifiers go to `/tmp/striking-seed.json`.
+   The market spec (#5757) uses its own `e2e_market_account` and `seed_market_spec`: a buyer
+   with 500 coppers in a square with a cookshop and an unfinished coat on a tailor's bench;
+   what it made goes to `/tmp/market-seed.json`.
 5. Runs the Playwright specs that need a live server, with one worker, using
    `frontend/e2e.backend.config.ts`: `e2e/account-settings.spec.ts`,
    `e2e/user-journey.spec.ts`, `e2e/motif-facets.spec.ts` (the Spellbook Facets
@@ -67,6 +70,9 @@ queue.
    Appearance stage and reads the draft from the server after each (the first row moves
    no CG point, each one after moves one), reads the hover on the button, and opens the
    finished character's Physical page as its player and as a stranger.
+   `e2e/market-goods.spec.ts` (#5757) buys the pie and finds it in the inventory with its
+   uses, buys the coat, leaves its form, finds it under "Waiting for a name" after a reload
+   and names it.
    Every other spec mocks the API and runs against `vite preview` under
    `frontend/playwright.config.ts`. A new spec that talks
    to :4001 must be added to the spec list in the workflow, and its rows to

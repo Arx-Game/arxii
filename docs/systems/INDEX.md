@@ -3996,14 +3996,15 @@ hostile floor refuses service outright.
   `ItemLineage` (what a piece was worked from)
 - **Services:** `world.items.market.services` — purchase_stock/list_ware/
   purchase_ware/finish_ware/set_service_offer/run_service_craft (offering
-  crafter as skill source, shop-anchored, regard-gated + regard-adjusted
+  crafter as skill source, done at the shop's own station wherever the crafter is, every
+  refusal before the first payment #5757, regard-gated + regard-adjusted
   price; the buyer may write name, description and a dedication, #4512; the
   words and dedication rules live in `world.items.services.dedication` /
   `lineage`, the credits in `crafted_display.crafted_provenance_line`), dual_provenance_line, `_shopkeeper_regard`/`_regard_adjusted_price`/
   `_check_regard_gate` (`world.items.market.constants` bands/floor)
-- **Surfaces:** 6 `market_*` REGISTRY actions; `/api/items/market-squares/`
-  + `/service-offers/` (read-only; directory advertises, execution requires
-  visiting; regard-gated rows hidden per-viewer); web `/market` (`CommissionDialog`); telnet
+- **Surfaces:** 7 `market_*` REGISTRY actions; `/api/items/market-squares/`
+  + `/service-offers/` + `/finishing-passes/` (read-only; directory advertises, execution requires
+  visiting; regard-gated rows hidden per-viewer); web `/market` (`CommissionDialog`, the pieces waiting for a name); telnet
   `market` namespace; seeds cluster `market`
 - **Source:** `src/world/items/market/`
 - **Details:** [market.md](market.md)
@@ -4968,7 +4969,7 @@ without one stands at the threshold (marked in the Here panel, not addressable r
   cost (`BOON_AFFECTION_COST`, PLACEHOLDER) fire on BOTH consent paths, never via `execute()`.
   Every kind fulfills: MONEY via `currency.transfer`, VAULT_ITEM via the org vault's audited
   withdraw (target as authority, asker as recipient), HELD_ITEM via a lean sheet-level
-  hand-over — unequip → object move/dematerialize → holder switch → `OwnershipEvent(TRANSFERRED)`
+  hand-over (`items.services.holding.hand_item_over`) with an `OwnershipEvent(TRANSFERRED)`
   snapshotting the scene's presented personas, MATERIAL via `world.items.gems.buckets`'
   spend/credit pair (amount computed fresh AT FULFILLMENT — tier pct of the target's bucket,
   min 1, never frozen at ask time like money) — and DEED RP-only.
@@ -6845,7 +6846,7 @@ an idle org reaches stasis in both directions (loan interest still accrues — o
   - **Key functions:** `mint_loose_cache(*, amount, holder_sheet, from_purse=None,
     from_treasury=None) -> ItemInstance` (fee-free, arbitrary face value);
     `mint_instrument(*, denomination, holder_sheet, ...)` (fixed denomination + fee);
-    both call `world.items.services.materialize.materialize_item_game_object` to birth
+    both call `world.items.services.materialize.create_item_for_character`, which births
     the physical object. `redeem_instrument(*, instance, to_purse=None, to_treasury=None)`
     — fee-free deposit/redemption for *any* instrument (loose or grand); consumes the
     physical object (`game_object.delete()` CASCADEs the `ItemInstance` row;

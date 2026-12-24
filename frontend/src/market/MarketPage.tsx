@@ -12,14 +12,18 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from 'sonner';
 import { useBrowsingIdentity } from '@/roster/useBrowsingIdentity';
 import {
   dispatchMarketAction,
+  finishingPassesQuery,
   getMarketSquares,
   getServiceOffers,
+  type FinishingPass,
   type MarketSquare,
   type ServiceOffer,
   type WareListing,
@@ -30,6 +34,7 @@ export function MarketPage() {
   const { entry: activeEntry, name: myName } = useBrowsingIdentity();
   const characterId = activeEntry?.character_id ?? undefined;
   const [commissioning, setCommissioning] = useState<ServiceOffer | null>(null);
+  const [naming, setNaming] = useState<FinishingPass | null>(null);
 
   const { data: squares = [], isLoading } = useQuery({
     queryKey: ['market-squares'],
@@ -51,8 +56,16 @@ export function MarketPage() {
       </div>
 
       {isLoading && <div className="h-24 animate-pulse rounded bg-muted" />}
+      {characterId != null && (
+        <UnnamedPieces characterId={characterId} naming={naming} onNaming={setNaming} />
+      )}
       {squares.map((square) => (
-        <SquareSection key={square.id} square={square} characterId={characterId} />
+        <SquareSection
+          key={square.id}
+          square={square}
+          characterId={characterId}
+          onNaming={setNaming}
+        />
       ))}
 
       <Card>
@@ -107,9 +120,11 @@ export function MarketPage() {
 interface SquareSectionProps {
   square: MarketSquare;
   characterId: number | undefined;
+  /** Opens the form that names a piece just bought. */
+  onNaming: (piece: FinishingPass) => void;
 }
 
-function SquareSection({ square, characterId }: SquareSectionProps) {
+function SquareSection({ square, characterId, onNaming }: SquareSectionProps) {
   const queryClient = useQueryClient();
   const buy = useMutation({
     mutationFn: ({
@@ -119,9 +134,20 @@ function SquareSection({ square, characterId }: SquareSectionProps) {
       key: 'market_buy_stock' | 'market_buy_ware';
       kwargs: Record<string, unknown>;
     }) => dispatchMarketAction(characterId!, key, kwargs),
-    onSuccess: (message) => {
-      toast.success(message);
+    onSuccess: async (message, { key, kwargs }) => {
       void queryClient.invalidateQueries({ queryKey: ['market-squares'] });
+      void queryClient.invalidateQueries({ queryKey: ['inventory'] });
+      void queryClient.invalidateQueries({ queryKey: ['status', 'purse'] });
+      if (key === 'market_buy_ware') {
+        const pieces = await queryClient.fetchQuery({
+          ...finishingPassesQuery(characterId),
+          staleTime: 0,
+        });
+        const bought = pieces.find((piece) => piece.listing === kwargs.listing_id);
+        // The form that opens is the answer; the message gives the telnet line for it.
+        if (bought) return onNaming(bought);
+      }
+      toast.success(message);
     },
     onError: (error: Error) => toast.error(error.message),
   });
@@ -208,17 +234,71 @@ function WareRow({ ware, disabled, onBuy }: WareRowProps) {
   );
 }
 
+interface UnnamedPiecesProps {
+  characterId: number;
+  /** The piece whose form is open. */
+  naming: FinishingPass | null;
+  onNaming: (piece: FinishingPass | null) => void;
+}
+
+/** The pieces the player has bought and not named, and the form that names one (#5757). */
+function UnnamedPieces({ characterId, naming, onNaming }: UnnamedPiecesProps) {
+  const { data: pieces = [] } = useQuery(finishingPassesQuery(characterId));
+
+  return (
+    <>
+      {pieces.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Waiting for a name</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="space-y-2 text-sm">
+              {pieces.map((piece) => (
+                <li key={piece.id} className="flex items-center justify-between">
+                  <span>{piece.item_name}</span>
+                  <Button size="sm" variant="outline" onClick={() => onNaming(piece)}>
+                    Name it
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
+      <Dialog open={naming !== null} onOpenChange={(open) => !open && onNaming(null)}>
+        {naming && (
+          <DialogContent aria-describedby={undefined}>
+            <DialogHeader>
+              <DialogTitle>{naming.item_name}</DialogTitle>
+            </DialogHeader>
+            <FinishWareForm
+              key={naming.id}
+              characterId={characterId}
+              finishingPassId={naming.id}
+              onFinished={() => onNaming(null)}
+            />
+          </DialogContent>
+        )}
+      </Dialog>
+    </>
+  );
+}
+
 /**
  * FinishWareForm — name and describe a purchased ware (the prose is yours).
- * Rendered from the toast follow-up / inventory flows; exported for reuse.
+ * Opened by the purchase, and from the pieces that wait for a name (#5757).
  */
-export function FinishWareForm({
+function FinishWareForm({
   characterId,
   finishingPassId,
+  onFinished,
 }: {
   characterId: number;
   finishingPassId: number;
+  onFinished: () => void;
 }) {
+  const queryClient = useQueryClient();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const finish = useMutation({
@@ -228,25 +308,29 @@ export function FinishWareForm({
         name,
         description,
       }),
-    onSuccess: (message) => toast.success(message),
+    onSuccess: (message) => {
+      toast.success(message);
+      void queryClient.invalidateQueries({ queryKey: finishingPassesQuery(characterId).queryKey });
+      void queryClient.invalidateQueries({ queryKey: ['inventory'] });
+      onFinished();
+    },
     onError: (error: Error) => toast.error(error.message),
   });
 
   return (
     <div className="space-y-2">
-      <Input
-        placeholder="Name the piece"
-        value={name}
-        onChange={(event) => setName(event.target.value)}
-      />
+      <Label htmlFor="finish-name">Name</Label>
+      <Input id="finish-name" value={name} onChange={(event) => setName(event.target.value)} />
+      <Label htmlFor="finish-description">Description</Label>
       <Textarea
         placeholder="Describe it in your own words; this prose is yours."
         value={description}
         onChange={(event) => setDescription(event.target.value)}
+        id="finish-description"
       />
       <Button
         size="sm"
-        disabled={finish.isPending || (!name && !description)}
+        disabled={finish.isPending || (!name.trim() && !description.trim())}
         onClick={() => finish.mutate()}
       >
         Finish

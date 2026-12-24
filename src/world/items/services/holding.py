@@ -1,4 +1,4 @@
-"""Who holds an item now, since when, and how they came by it (#4500).
+"""Who holds an item now, since when, and how they came by it (#4500), and the hand-over.
 
 ``ItemInstance.holder_character_sheet`` says who. ``held_since`` and ``holding_event``
 say when and how, and they are what the carry gate and the gift and heirloom meaning
@@ -14,9 +14,65 @@ from typing import TYPE_CHECKING
 
 from django.utils import timezone
 
+from world.items.exceptions import NotReachable
+
 if TYPE_CHECKING:
+    from evennia.objects.models import ObjectDB
+
     from world.character_sheets.models import CharacterSheet
     from world.items.models import ItemInstance, OwnershipEvent
+
+
+def hand_item_over(
+    item: ItemInstance, to_sheet: CharacterSheet, *, event: OwnershipEvent | None
+) -> None:
+    """Move ``item`` into the inventory of ``to_sheet`` (#5757).
+
+    The one way an item goes from one character to another: a gift, a trade, a sale, a
+    theft and a granted boon. The game object moves, the item comes out of its container
+    and off the body that wore it, both inventories are read afresh and ``set_item_holder``
+    records the new holder. An item that was only a row gets its game object here.
+
+    ``event`` is the ledger row behind the move, as in ``set_item_holder``; None for a
+    sale, which the ``MarketSale`` row records. Who may move the item is the caller's
+    check. Raises ``NaturalWeaponNotRemovable`` or ``NotReachable`` (the object would not
+    move) before anything changes. The caller owns the transaction.
+    """
+    from world.items.services.equip import unequip_item  # noqa: PLC0415
+    from world.items.services.materialize import materialize_item_game_object  # noqa: PLC0415
+    from world.items.services.natural_weapons import require_removable  # noqa: PLC0415
+
+    require_removable(item)
+    carrier = carrier_of(item)
+    if item.game_object is None:
+        materialize_item_game_object(item, to_sheet)
+    elif not item.game_object.move_to(to_sheet.character, quiet=True):
+        raise NotReachable
+    if item.contained_in is not None:
+        item.contained_in = None
+        item.save(update_fields=["contained_in"])
+    # Snapshot rows before iteration: unequip_item deletes them as we go.
+    for equipped in list(item.equipped_slots.all()):
+        unequip_item(equipped_item=equipped)
+    set_item_holder(item, to_sheet, event=event)
+    refresh_carried_items(carrier)
+    refresh_carried_items(to_sheet.character)
+
+
+def carrier_of(item: ItemInstance) -> ObjectDB | None:
+    """Where ``item`` is now, seen from outside any container: a character or a room."""
+    outermost = item
+    while outermost.contained_in is not None:
+        outermost = outermost.contained_in
+    return outermost.game_object.location if outermost.game_object is not None else None
+
+
+def refresh_carried_items(
+    place: ObjectDB | None,  # noqa: OBJECTDB_PARAM - a room or a character an item left
+) -> None:
+    """Make ``place`` read its inventory afresh. A room, which has none, is a no-op."""
+    if place is not None and hasattr(place, "carried_items"):
+        place.carried_items.invalidate()
 
 
 def set_item_holder(

@@ -6,13 +6,26 @@ web client sends, and asserts what the player was told."""
 from __future__ import annotations
 
 from datetime import timedelta
+from unittest.mock import patch
 
+from django.test import tag
 from django.utils import timezone
+from evennia.objects.models import ObjectDB
 from evennia.utils.ansi import strip_ansi
+from evennia.utils.idmapper.models import flush_cache
 
 from evennia_extensions.factories import ObjectDBFactory
+from flows.object_states.character_state import CharacterState
+from flows.object_states.item_state import ItemState
+from flows.scene_data_manager import SceneDataManager
+from flows.service_functions.inventory import steal
 from integration_tests.harness import JourneyCase
+from integration_tests.test_handling_your_things_journeys import effect_pool, wearable
 from world.areas.factories import AreaFactory
+from world.buildings.factories import DecorationKindFactory
+from world.checks.test_helpers import force_check_outcome
+from world.conditions.models import ConditionTemplate
+from world.conditions.services import has_condition
 from world.consent.constants import ConsentMode
 from world.consent.factories import SocialConsentCategoryFactory
 from world.covenants.constants import BattleBinding, CovenantType
@@ -25,25 +38,42 @@ from world.covenants.factories import (
 )
 from world.covenants.models import CharacterCovenantRole
 from world.covenants.treasury import covenant_treasury
+from world.currency.models import CharacterPurse, OrganizationTreasury
 from world.currency.services import get_or_create_purse, get_or_create_treasury, transfer
 from world.events.constants import EventStatus, InvitationResponse
 from world.events.models import Event, EventGrandeurContribution, EventInvitation
 from world.events.services import create_event
-from world.gm.constants import GMTableStatus
+from world.gm.constants import GMLevel, GMTableStatus
 from world.gm.factories import GMProfileFactory, GMTableFactory
 from world.gm.models import GMTableMembership
+from world.items.crafting.constants import CraftingRecipeKind
+from world.items.crafting.models import (
+    CraftedItemRecipe,
+    CraftingMaterialRequirement,
+    CraftingRecipe,
+    LabStationDetails,
+)
 from world.items.factories import (
     ItemInstanceFactory,
     ItemTemplateFactory,
     MaterialBucketFactory,
     MaterialCategoryFactory,
+    install_full_lab_station,
+    wire_enchanting_crafting,
 )
-from world.items.market.models import FinishingPass, MarketSquare, MarketStall
-from world.items.market.services import MATERIAL_SALE_RATE_PCT
-from world.items.models import ItemInstance
+from world.items.market.models import (
+    CraftingServiceOffer,
+    FinishingPass,
+    MarketSquare,
+    MarketStall,
+    WareListing,
+)
+from world.items.market.services import FENCE_RATE_PCT, MATERIAL_SALE_RATE_PCT
+from world.items.models import EquippedItem, ItemInstance, ItemTemplate, QualityTier
 from world.items.org_vault_models import VaultHolding, VaultTransit
 from world.items.services.org_vault import get_or_create_org_vault
 from world.locations.factories import LocationOwnershipFactory
+from world.magic.factories import FacetFactory
 from world.room_features.constants import VAULT_MAX_ITEMS_PER_LEVEL, RoomFeatureServiceStrategy
 from world.room_features.factories import RoomFeatureInstanceFactory, RoomFeatureKindFactory
 from world.room_features.models import VaultDetails
@@ -52,6 +82,7 @@ from world.scenes.models import Interaction, Scene
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
 from world.stories.constants import GroupStoryRequestStatus, StoryOwner
 from world.stories.models import GroupStoryProgress, GroupStoryRequest
+from world.traits.factories import CheckOutcomeFactory
 
 
 def persona_of(character):
@@ -954,3 +985,429 @@ class TradingInTheSquare(JourneyCase):
         self.assertFalse(result.detail.success)
         self.assertIn("Sell what?", result.detail.message)
         self.assertEqual(purse_balance(self.ysmay), coins)
+
+
+FED = "Fed"
+
+
+class WhatIsBoughtArrives(JourneyCase):
+    """One market, varied per test: Corwen the tailor has a bench in the square and a shop
+    down the lane, a cookshop sells pies, and Linnet comes with 500 coppers (#5757)."""
+
+    PURSE = 500
+    PIE_PRICE = 30
+    COAT_PRICE = 100
+    CUT_PERCENT = 10
+    FEE = 40
+
+    keys: dict[str, int]
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        square_room = cls.make_room("Lantern Square")
+        profile = profile_of(square_room)
+        profile.area = AreaFactory(level=20)
+        profile.save()
+        corwen = cls.make_player("Corwen", room=square_room)
+        linnet = cls.make_player("Linnet", room=square_room)
+        give_coppers(linnet, cls.PURSE)
+        square = MarketSquare.objects.create(name="Lantern Square", area=profile.area)
+
+        cookshop = MarketStall.objects.create(square=square, name="The Cookshop")
+        pie = cookshop.stock_listings.create(
+            template=ItemTemplateFactory(
+                name="Hot Pie", is_consumable=True, max_charges=2, on_use_pool=effect_pool(FED)
+            ),
+            price=cls.PIE_PRICE,
+        )
+
+        guild = OrganizationFactory(name="The Needle Guild")
+        bench = MarketStall.objects.create(
+            square=square,
+            name="Corwen's Bench",
+            owner_persona=persona_of(corwen),
+            host_org=guild,
+            cut_percent=cls.CUT_PERCENT,
+        )
+        coat = wearable(corwen, "Plain Coat")
+        coat.crafter_character_sheet = sheet_of(corwen)
+        coat.save(update_fields=["crafter_character_sheet"])
+
+        shop = cls.make_room("Corwen's Shop")
+        station = install_full_lab_station(profile_of(shop))
+        recipe = wire_enchanting_crafting(base_difficulty_level=0)
+        offer = CraftingServiceOffer.objects.create(
+            crafter_persona=persona_of(corwen),
+            recipe_kind=CraftingRecipeKind.FACET_ATTACH,
+            shop_room=profile_of(shop),
+            fee=cls.FEE,
+        )
+        belt = ItemInstanceFactory(
+            template=ItemTemplateFactory(name="Plain Belt", facet_capacity=1),
+            game_object=ObjectDBFactory(db_key="Plain Belt", location=linnet),
+            holder_character_sheet=sheet_of(linnet),
+        )
+        cls.keys = {
+            "square": square.pk,
+            "square_room": square_room.pk,
+            "shop": shop.pk,
+            "corwen": corwen.pk,
+            "linnet": linnet.pk,
+            "pie": pie.pk,
+            "guild": guild.pk,
+            "bench": bench.pk,
+            "coat": coat.pk,
+            "station": station.pk,
+            "recipe": recipe.pk,
+            "offer": offer.pk,
+            "belt": belt.pk,
+            "kestrel": FacetFactory(name="Kestrel").pk,
+        }
+        # The class holds keys only; nothing built above may be handed to a test warm.
+        flush_cache()
+
+    # -- the scenario, read fresh ---------------------------------------------
+
+    def thing(self, name: str) -> ObjectDB:
+        """A room or a character of the scenario."""
+        return ObjectDB.objects.get(pk=self.keys[name])
+
+    def item(self, name: str) -> ItemInstance:
+        return ItemInstance.objects.get(pk=self.keys[name])
+
+    @staticmethod
+    def pack(character: ObjectDB) -> list[str]:
+        """What the web inventory lists for *character*, by name."""
+        return sorted(item.display_name for item in character.carried_items)
+
+    def list_the_coat(self) -> WareListing:
+        told = self.telnet(
+            self.thing("corwen"),
+            f"market/list {self.keys['bench']}=Plain Coat price={self.COAT_PRICE}",
+        )
+        self.assertIn("Plain Coat listed", told)
+        return WareListing.objects.get(item_instance_id=self.keys["coat"])
+
+    def commission(self) -> str:
+        with force_check_outcome(CheckOutcomeFactory(name="Ok", success_level=2)):
+            return self.telnet(
+                self.thing("linnet"),
+                f"market/commission {self.keys['offer']}=Plain Belt target={self.keys['kestrel']}",
+            )
+
+    def assertPurse(self, character: ObjectDB, amount: int) -> None:  # noqa: N802
+        """The shared purse object and the stored row both hold ``amount``."""
+        sheet_id = sheet_of(character).pk
+        shared = get_or_create_purse(sheet_of(character)).balance
+        stored = (
+            CharacterPurse.objects.filter(character_sheet_id=sheet_id)
+            .values_list("balance", flat=True)
+            .get()
+        )
+        self.assertEqual((shared, stored), (amount, amount))
+
+    def assertNothingWasPaid(self) -> None:  # noqa: N802
+        """After a refusal both purses are as they were, and still are after the next payment."""
+        linnet, corwen = self.thing("linnet"), self.thing("corwen")
+        self.assertPurse(linnet, self.PURSE)
+        self.assertPurse(corwen, 0)
+        linnet.location = self.thing("square_room")
+        self.assertIn("You buy Hot Pie", self.telnet(linnet, f"market/buy {self.keys['pie']}"))
+        give_coppers(corwen, 5)
+        self.assertPurse(linnet, self.PURSE - self.PIE_PRICE)
+        self.assertPurse(corwen, 5)
+
+    # -- goods that arrive ----------------------------------------------------
+
+    @tag("regression")
+    def test_a_pie_from_the_cookshop_is_in_her_pack_and_can_be_eaten(self) -> None:
+        """Regression for #5757. A bought pie was in no inventory and had no uses."""
+        linnet = self.thing("linnet")
+        self.assertEqual(self.pack(linnet), ["Plain Belt"])
+        told = self.telnet(linnet, f"market/buy {self.keys['pie']}")
+        self.assertIn(f"You buy Hot Pie for {self.PIE_PRICE} coppers.", told)
+        self.assertEqual(self.pack(linnet), ["Hot Pie", "Plain Belt"])
+        self.assertIn("Hot Pie", self.telnet(linnet, "inventory"))
+
+        self.telnet(linnet, "use Hot Pie")
+        self.assertTrue(has_condition(linnet, ConditionTemplate.objects.get(name=FED)))
+        self.assertEqual(ItemInstance.objects.get(template__name="Hot Pie").charges, 1)
+        # The last bite uses it up.
+        self.telnet(linnet, "use Hot Pie")
+        self.assertEqual(self.pack(linnet), ["Plain Belt"])
+
+        result = self.web(linnet, "market_buy_stock", listing_id=self.keys["pie"])
+        self.assertTrue(result.detail.success, result.detail.message)
+        self.assertEqual(self.pack(linnet), ["Hot Pie", "Plain Belt"])
+
+    @tag("regression")
+    def test_a_coat_bought_from_its_maker_leaves_him_and_dresses_her(self) -> None:
+        """Regression for #5757. The seller kept a sold piece and could still wear it."""
+        corwen, linnet = self.thing("corwen"), self.thing("linnet")
+        self.telnet(corwen, "wear Plain Coat")
+        listing = self.list_the_coat()
+        self.assertEqual(self.pack(corwen), ["Plain Coat"])
+        result = self.web(linnet, "market_buy_ware", listing_id=listing.pk)
+        self.assertTrue(result.detail.success, result.detail.message)
+
+        self.assertEqual(self.pack(corwen), [])
+        self.assertFalse(EquippedItem.objects.filter(item_instance=self.item("coat")).exists())
+        self.assertIn("'Plain Coat' not found.", self.telnet(corwen, "wear Plain Coat"))
+        self.assertEqual(self.pack(linnet), ["Plain Belt", "Plain Coat"])
+        self.telnet(linnet, "wear Plain Coat")
+        self.assertTrue(EquippedItem.objects.filter(character=sheet_of(linnet)).exists())
+        cut = self.COAT_PRICE * self.CUT_PERCENT // 100
+        self.assertPurse(linnet, self.PURSE - self.COAT_PRICE)
+        self.assertPurse(corwen, self.COAT_PRICE - cut)
+        self.assertEqual(
+            OrganizationTreasury.objects.get(organization_id=self.keys["guild"]).balance, cut
+        )
+
+    @tag("regression")
+    def test_what_a_recycled_coat_gives_back_can_be_given_away(self) -> None:
+        """Regression for #5757. The materials of a recycled piece were in no inventory."""
+        corwen, linnet = self.thing("corwen"), self.thing("linnet")
+        recipe = CraftingRecipe.objects.get(pk=self.keys["recipe"])
+        CraftingMaterialRequirement.objects.create(
+            recipe=recipe, item_template=ItemTemplateFactory(name="Wool Bolt"), quantity=4
+        )
+        CraftedItemRecipe.objects.create(
+            item_instance=self.item("coat"),
+            recipe=recipe,
+            quality_tier=QualityTier.objects.get(name="Common"),
+        )
+        self.assertEqual(self.pack(corwen), ["Plain Coat"])
+        client = self.api(self.account_of(corwen))
+        answer = client.post(f"/api/items/inventory/{self.keys['coat']}/recycle/")
+        self.assertEqual(answer.status_code, 200, answer.content)
+        self.assertEqual([name for name, _amount in answer.json()["salvaged"]], ["Wool Bolt"])
+        self.assertEqual(self.pack(corwen), ["Wool Bolt"])
+        self.telnet(corwen, "give Wool Bolt to Linnet")
+        self.assertEqual(self.pack(corwen), [])
+        self.assertEqual(self.pack(linnet), ["Plain Belt", "Wool Bolt"])
+
+    @tag("regression")
+    def test_a_keepsake_a_gm_grants_is_in_her_pack(self) -> None:
+        """Regression for #5757. A granted item was in no inventory and had no uses."""
+        corwen, linnet = self.thing("corwen"), self.thing("linnet")
+        self.assertEqual(self.pack(linnet), ["Plain Belt"])
+        GMProfileFactory(account=self.account_of(corwen), level=GMLevel.JUNIOR)
+        result = self.web(corwen, "grant_item", target_name="Linnet", template_name="Hot Pie")
+        self.assertTrue(result.detail.success, result.detail.message)
+        self.assertEqual(self.pack(linnet), ["Hot Pie", "Plain Belt"])
+        self.telnet(linnet, "use Hot Pie")
+        self.assertTrue(has_condition(linnet, ConditionTemplate.objects.get(name=FED)))
+
+    @tag("regression")
+    def test_a_stolen_coat_leaves_the_list_of_the_one_it_was_taken_from(self) -> None:
+        """Regression for #5757. The robbed character's inventory still listed the piece.
+
+        Taken from a downed body, which ``steal`` allows and no typed line or web wire can
+        name yet, so this one calls the service.
+        """
+        corwen, linnet = self.thing("corwen"), self.thing("linnet")
+        self.assertEqual(self.pack(corwen), ["Plain Coat"])
+        SocialConsentCategoryFactory(key="theft", default_mode=ConsentMode.EVERYONE)
+        with patch("world.vitals.services.can_act", return_value=False):
+            steal(
+                CharacterState(linnet, context=SceneDataManager()),
+                ItemState(self.item("coat"), context=SceneDataManager()),
+            )
+        self.assertEqual(self.pack(corwen), [])
+        self.assertEqual(self.pack(linnet), ["Plain Belt", "Plain Coat"])
+
+    @tag("regression")
+    def test_a_piece_placed_in_a_room_leaves_the_pack(self) -> None:
+        """Regression for #5757. The placed piece stayed in the inventory of its owner."""
+        corwen = self.thing("corwen")
+        self.assertEqual(self.pack(corwen), ["Plain Coat"])
+        LocationOwnershipFactory(
+            on_room=True,
+            room_profile=profile_of(self.thing("square_room")),
+            holder_persona=persona_of(corwen),
+        )
+        DecorationKindFactory(
+            name="Hung Coat", crafted_item_template=ItemTemplate.objects.get(name="Plain Coat")
+        )
+        result = self.web(
+            corwen, "place_room_fixture", kind="Hung Coat", item_instance_id=self.keys["coat"]
+        )
+        self.assertTrue(result.detail.success, result.detail.message)
+        self.assertEqual(self.pack(corwen), [])
+
+    @tag("regression")
+    def test_a_worn_coat_comes_off_when_it_goes_into_a_bag(self) -> None:
+        """Regression for #5757. A coat packed into a bag was still worn."""
+        corwen = self.thing("corwen")
+        sack = held_item(corwen, "Sack").template
+        sack.is_container = True
+        sack.container_capacity = 5
+        sack.save(update_fields=["is_container", "container_capacity"])
+        corwen.carried_items.invalidate()
+        self.telnet(corwen, "wear Plain Coat")
+        self.assertEqual(len(list(corwen.equipped_items)), 1)
+        self.telnet(corwen, "put Plain Coat in Sack")
+        self.assertEqual(self.item("coat").contained_in.template.name, "Sack")
+        self.assertFalse(EquippedItem.objects.filter(item_instance=self.item("coat")).exists())
+        self.assertEqual(list(corwen.equipped_items), [])
+
+    # -- work ordered in the shop ---------------------------------------------
+
+    @tag("regression")
+    def test_the_shop_takes_an_order_while_its_crafter_is_away(self) -> None:
+        """Regression for #5757. The station was looked for where the crafter was."""
+        corwen, linnet = self.thing("corwen"), self.thing("linnet")
+        linnet.location = self.thing("shop")
+        for away in (self.thing("square_room"), None):
+            with self.subTest(away=away):
+                corwen.location = away
+                station = LabStationDetails.objects.get(pk=self.keys["station"])
+                worn_from = station.durability
+                before = get_or_create_purse(sheet_of(linnet)).balance
+                self.item("belt").item_facets.all().delete()
+                self.assertIn(f"for {self.FEE} coppers", self.commission())
+                self.assertEqual(station.durability, worn_from - 1)
+                self.assertTrue(self.item("belt").item_facets.filter(facet__name="Kestrel"))
+                self.assertPurse(linnet, before - self.FEE)
+
+    @tag("regression")
+    def test_a_refused_order_costs_nothing(self) -> None:
+        """Regression for #5757. A refused order left the fee paid in memory."""
+        corwen, linnet = self.thing("corwen"), self.thing("linnet")
+        linnet.location = corwen.location = self.thing("shop")
+        station = LabStationDetails.objects.get(pk=self.keys["station"])
+        station.durability = 0
+        station.save(update_fields=["durability"])
+        self.assertIn("needs repair first", self.commission())
+        self.assertNothingWasPaid()
+
+    @tag("regression")
+    def test_an_order_short_of_material_costs_nothing(self) -> None:
+        """Regression for #5757. The materials were checked after the fee was paid."""
+        corwen, linnet = self.thing("corwen"), self.thing("linnet")
+        linnet.location = corwen.location = self.thing("shop")
+        CraftingMaterialRequirement.objects.create(
+            recipe_id=self.keys["recipe"],
+            item_template=ItemTemplateFactory(name="Wool Bolt"),
+            quantity=1,
+        )
+        self.assertIn("You do not have the required materials.", self.commission())
+        self.assertNothingWasPaid()
+
+    @tag("regression")
+    def test_an_order_for_work_nobody_set_up_costs_nothing(self) -> None:
+        """Regression for #5757. An order with no recipe behind it raised after the fee."""
+        corwen, linnet = self.thing("corwen"), self.thing("linnet")
+        linnet.location = corwen.location = self.thing("shop")
+        CraftingRecipe.objects.filter(kind=CraftingRecipeKind.FACET_ATTACH).delete()
+        self.assertIn("Crafting is not available yet.", self.commission())
+        self.assertNothingWasPaid()
+
+    # -- sales that are refused -----------------------------------------------
+
+    @tag("regression")
+    def test_a_coat_she_can_pay_for_only_in_part_costs_nothing(self) -> None:
+        """Regression for #5757. The seller's share was paid before the stall's cut was refused."""
+        corwen, linnet = self.thing("corwen"), self.thing("linnet")
+        listing = self.list_the_coat()
+        # Enough for the seller's share (90 of 100) and not for the guild's cut.
+        listing.price = self.PURSE + 20
+        listing.save(update_fields=["price"])
+        told = self.telnet(linnet, f"market/buyware {listing.pk}")
+        self.assertIn("Insufficient funds", told)
+        self.assertEqual(self.pack(corwen), ["Plain Coat"])
+        self.assertIsNone(WareListing.objects.get(pk=listing.pk).sold_at)
+        self.assertNothingWasPaid()
+
+    @tag("regression")
+    def test_a_coat_its_maker_no_longer_has_is_not_sold(self) -> None:
+        """Regression for #5757. A piece the seller had dropped or given away could be sold."""
+        corwen, linnet = self.thing("corwen"), self.thing("linnet")
+        listing = self.list_the_coat()
+        refusal = "They are no longer holding that piece."
+        self.telnet(corwen, "drop Plain Coat")
+        self.assertIn(refusal, self.telnet(linnet, f"market/buyware {listing.pk}"))
+        self.telnet(corwen, "get Plain Coat")
+        hobb = self.make_player("Hobb", room=self.thing("square_room"))
+        self.telnet(corwen, "give Plain Coat to Hobb")
+        self.assertIn(refusal, self.telnet(linnet, f"market/buyware {listing.pk}"))
+        self.assertEqual(self.pack(hobb), ["Plain Coat"])
+        self.assertNothingWasPaid()
+
+    @tag("regression")
+    def test_a_coat_has_one_listing(self) -> None:
+        """Regression for #5757. Listing a listed piece again ended in an error."""
+        corwen, linnet = self.thing("corwen"), self.thing("linnet")
+        listing = self.list_the_coat()
+        again = f"market/list {self.keys['bench']}=Plain Coat price=5"
+        self.assertIn("That piece is already listed.", self.telnet(corwen, again))
+        self.telnet(linnet, f"market/buyware {listing.pk}")
+        self.telnet(linnet, "give Plain Coat to Corwen")
+        self.assertIn("That piece has already sold.", self.telnet(corwen, again))
+        self.assertEqual(WareListing.objects.count(), 1)
+
+    # -- naming what she bought -----------------------------------------------
+
+    @tag("regression")
+    def test_a_piece_that_waits_for_a_name_is_listed_until_it_has_one(self) -> None:
+        """Regression for #5757. The web had no way to find or name an unfinished piece."""
+        corwen, linnet = self.thing("corwen"), self.thing("linnet")
+        listing = self.list_the_coat()
+        self.web(linnet, "market_buy_ware", listing_id=listing.pk)
+
+        def waiting(character: ObjectDB) -> list[dict]:
+            client = self.api(self.account_of(character))
+            answer = client.get(
+                "/api/items/finishing-passes/", headers={"X-Character-ID": str(character.pk)}
+            )
+            self.assertEqual(answer.status_code, 200, answer.content)
+            return answer.json()["results"]
+
+        row = {
+            "id": FinishingPass.objects.get(listing=listing).pk,
+            "listing": listing.pk,
+            "item_instance": self.keys["coat"],
+            "item_name": "Plain Coat",
+        }
+        self.assertEqual(waiting(linnet), [row])
+        self.assertEqual(waiting(corwen), [])
+        result = self.web(
+            linnet, "market_finish_ware", finishing_pass_id=row["id"], name="The Grey Rider"
+        )
+        self.assertTrue(result.detail.success, result.detail.message)
+        self.assertEqual(waiting(linnet), [])
+        self.assertIn("The Grey Rider", self.pack(linnet))
+        self.assertEqual(self.api().get("/api/items/finishing-passes/").status_code, 403)
+
+    # -- the fence ------------------------------------------------------------
+
+    @tag("regression")
+    def test_the_fence_buys_only_where_it_stands(self) -> None:
+        """Regression for #5757. The fence bought from anywhere in the world."""
+        linnet = self.thing("linnet")
+        fence = MarketStall.objects.create(
+            square_id=self.keys["square"],
+            name="The Back Door",
+            stall_kind=MarketStall.StallKind.FENCE,
+        )
+        belt = ItemTemplate.objects.get(name="Plain Belt")
+        belt.value = 50
+        belt.save(update_fields=["value"])
+        linnet.location = self.thing("shop")
+        for sent in ({}, {"stall_id": fence.pk}):
+            result = self.web(linnet, "market_sell_fence", item_id=self.keys["belt"], **sent)
+            self.assertFalse(result.detail.success, sent)
+            self.assertIn("Nobody here buys stolen goods.", result.detail.message)
+        self.assertIn(
+            "Nobody here buys stolen goods.", self.telnet(linnet, "market/fence Plain Belt")
+        )
+        self.assertPurse(linnet, self.PURSE)
+        self.assertEqual(self.pack(linnet), ["Plain Belt"])
+
+        linnet.location = self.thing("square_room")
+        paid = 50 * FENCE_RATE_PCT // 100
+        told = self.telnet(linnet, "market/fence Plain Belt")
+        self.assertIn(f"The fence counts out {paid} coppers for Plain Belt.", told)
+        self.assertPurse(linnet, self.PURSE + paid)
+        self.assertEqual(self.pack(linnet), [])

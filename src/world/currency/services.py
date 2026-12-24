@@ -148,6 +148,22 @@ def can_spend_treasury(treasury: OrganizationTreasury, persona: Persona) -> bool
     ).exists()
 
 
+def require_funds[Holder: (CharacterPurse, OrganizationTreasury)](
+    source: Holder, amount: int
+) -> Holder:
+    """Lock ``source`` and return it, or raise ValidationError when it holds too little.
+
+    ``transfer`` asks this for each payment. A caller that pays in several parts asks it
+    for the whole amount first, inside its own transaction, so that no part can be refused
+    after another was paid: a rollback does not restore the purse in memory (ADR-0008).
+    """
+    locked = type(source).objects.select_for_update().get(pk=source.pk)
+    if locked.balance < amount:
+        msg = f"Insufficient funds: {format_coppers(locked.balance)} on hand."
+        raise ValidationError(msg)
+    return locked
+
+
 def transfer(  # noqa: PLR0913 - source/destination pairs are co-equal by design
     *,
     amount: int,
@@ -180,10 +196,7 @@ def transfer(  # noqa: PLR0913 - source/destination pairs are co-equal by design
 
     with transaction.atomic():
         if source is not None:
-            source = type(source).objects.select_for_update().get(pk=source.pk)
-            if source.balance < amount:
-                msg = f"Insufficient funds: {format_coppers(source.balance)} on hand."
-                raise ValidationError(msg)
+            source = require_funds(source, amount)
             source.balance -= amount
             source.save(update_fields=["balance"])
         if destination is not None:
@@ -260,8 +273,7 @@ def mint_instrument(
     The fee is a sink (#923); the face value is *conserved* — it leaves the
     ledger and lives inside the instrument until redemption.
     """
-    from world.items.models import ItemInstance  # noqa: PLC0415
-    from world.items.services.materialize import materialize_item_game_object  # noqa: PLC0415
+    from world.items.services.materialize import create_item_for_character  # noqa: PLC0415
 
     face_value = DENOMINATION_VALUES[denomination]
     fee = int(face_value * MINT_FEE_PCT)
@@ -279,18 +291,12 @@ def mint_instrument(
                 from_purse=from_purse,
                 from_treasury=from_treasury,
             )
-        instance = ItemInstance.objects.create(
-            template=_instrument_template(denomination),
-            holder_character_sheet=holder_sheet,
-        )
+        instance = create_item_for_character(_instrument_template(denomination), holder_sheet)
         CurrencyInstrumentDetails.objects.create(
             item_instance=instance,
             denomination=denomination,
             face_value=face_value,
         )
-        # Coin is physical money (#1909): born as a real object in the
-        # minter's inventory so it can be dropped/given/stowed/stolen.
-        materialize_item_game_object(instance, holder_sheet)
     return instance
 
 
@@ -320,8 +326,7 @@ def mint_loose_cache(
     (``redeem_instrument`` handles deposit unchanged — it is face_value-driven).
     """
     from world.currency.constants import Denomination  # noqa: PLC0415
-    from world.items.models import ItemInstance  # noqa: PLC0415
-    from world.items.services.materialize import materialize_item_game_object  # noqa: PLC0415
+    from world.items.services.materialize import create_item_for_character  # noqa: PLC0415
 
     with transaction.atomic():
         transfer(
@@ -330,18 +335,12 @@ def mint_loose_cache(
             from_purse=from_purse,
             from_treasury=from_treasury,
         )
-        instance = ItemInstance.objects.create(
-            template=_loose_cache_template(),
-            holder_character_sheet=holder_sheet,
-        )
+        instance = create_item_for_character(_loose_cache_template(), holder_sheet)
         CurrencyInstrumentDetails.objects.create(
             item_instance=instance,
             denomination=Denomination.LOOSE,
             face_value=amount,
         )
-        # Coin is physical money (#1909): born as a real object in the
-        # minter's inventory so it can be dropped/given/stowed/stolen.
-        materialize_item_game_object(instance, holder_sheet)
     return instance
 
 
@@ -412,23 +411,15 @@ def mint_favor_token(
     Hare is deed-backed, not money-backed; ordinary item give/trade already
     moves it once minted (no market machinery).
     """
-    from world.items.models import ItemInstance  # noqa: PLC0415
-    from world.items.services.materialize import materialize_item_game_object  # noqa: PLC0415
+    from world.items.services.materialize import create_item_for_character  # noqa: PLC0415
 
     with transaction.atomic():
-        instance = ItemInstance.objects.create(
-            template=_favor_token_template(),
-            holder_character_sheet=recipient_character,
-        )
-        token = FavorTokenDetails.objects.create(
+        instance = create_item_for_character(_favor_token_template(), recipient_character)
+        return FavorTokenDetails.objects.create(
             item_instance=instance,
             issuing_organization=org,
             provenance_note=provenance_note,
         )
-        # Coin is physical (#1909 precedent): born as a real object in the
-        # recipient's inventory so it can be dropped/given/stowed/stolen/traded.
-        materialize_item_game_object(instance, recipient_character)
-    return token
 
 
 def redeem_favor_token(token: FavorTokenDetails, *, redeemer_org: Organization) -> None:

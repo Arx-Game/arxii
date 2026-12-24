@@ -8649,3 +8649,123 @@ def seed_card_words_spec(*, username: str) -> CardWordsSeed:
         stat_name=CARD_WORDS_STAT,
         stat_hover_text=CARD_WORDS_STAT_HOVER,
     )
+
+
+@dataclass(frozen=True)
+class MarketSpecSeed:
+    """What `frontend/e2e/market-goods.spec.ts` reads back (#5757)."""
+
+    character_id: int
+    character_name: str
+    purse: int
+    pie_name: str
+    pie_price: int
+    coat_name: str
+    coat_price: int
+
+
+#: A buyer the account plays, a cookshop, and a tailor nobody plays with a coat on his bench.
+MARKET_SPEC_BUYER = "Linnet Vane"
+MARKET_SPEC_TAILOR = "Corwen Thread"
+MARKET_SPEC_SQUARE = "Lantern Square"
+MARKET_SPEC_PURSE = 500
+MARKET_SPEC_PIE = "Hot Pie"
+MARKET_SPEC_PIE_PRICE = 30
+MARKET_SPEC_COAT = "Plain Coat"
+MARKET_SPEC_COAT_PRICE = 100
+
+
+def seed_market_spec(*, username: str) -> MarketSpecSeed:
+    """A market square where *username*'s character can buy a pie and an unnamed coat (#5757).
+
+    "Linnet Vane" stands in Lantern Square with 500 coppers. The Cookshop sells Hot Pies of
+    two bites. "Corwen Thread", played by nobody, has a Plain Coat of his own make listed on
+    his bench, and it lies in his pack. A second call changes nothing that exists.
+    """
+    from django.db import transaction  # noqa: PLC0415
+    from evennia.utils import create  # noqa: PLC0415
+
+    from actions.factories import (  # noqa: PLC0415
+        ConsequencePoolEntryFactory,
+        ConsequencePoolFactory,
+    )
+    from evennia_extensions.factories import CharacterFactory  # noqa: PLC0415
+    from world.areas.factories import AreaFactory  # noqa: PLC0415
+    from world.character_sheets.factories import CharacterSheetFactory  # noqa: PLC0415
+    from world.checks.factories import (  # noqa: PLC0415
+        ConsequenceEffectFactory,
+        ConsequenceFactory,
+    )
+    from world.conditions.factories import ConditionTemplateFactory  # noqa: PLC0415
+    from world.currency.services import get_or_create_purse, transfer  # noqa: PLC0415
+    from world.items.constants import BodyRegion, EquipmentLayer  # noqa: PLC0415
+    from world.items.factories import ItemTemplateFactory, TemplateSlotFactory  # noqa: PLC0415
+    from world.items.market.models import MarketSquare, MarketStall  # noqa: PLC0415
+    from world.items.market.services import list_ware  # noqa: PLC0415
+    from world.items.services.materialize import create_item_for_character  # noqa: PLC0415
+    from world.roster.services.selection import set_selected_entry  # noqa: PLC0415
+
+    account = _account_named(username)
+    square = MarketSquare.objects.filter(name=MARKET_SPEC_SQUARE).select_related("area").first()
+    with transaction.atomic():
+        if square is None:
+            room = create.create_object("typeclasses.rooms.Room", key=MARKET_SPEC_SQUARE)
+            profile = room.room_profile
+            profile.area = AreaFactory(name=MARKET_SPEC_SQUARE, level=20)
+            profile.save()
+            square = MarketSquare.objects.create(name=MARKET_SPEC_SQUARE, area=profile.area)
+
+            pool = ConsequencePoolFactory()
+            fed = ConsequenceFactory(label="A full belly")
+            ConsequencePoolEntryFactory(pool=pool, consequence=fed)
+            ConsequenceEffectFactory(
+                consequence=fed,
+                effect_type="apply_condition",
+                target="self",
+                condition_template=ConditionTemplateFactory(name="Fed"),
+            )
+            pie = ItemTemplateFactory(
+                name=MARKET_SPEC_PIE, is_consumable=True, max_charges=2, on_use_pool=pool
+            )
+            MarketStall.objects.create(square=square, name="The Cookshop").stock_listings.create(
+                template=pie, price=MARKET_SPEC_PIE_PRICE
+            )
+
+            tailor = CharacterFactory(db_key=MARKET_SPEC_TAILOR, location=room)
+            tailor_sheet = CharacterSheetFactory(character=tailor)
+            coat_template = ItemTemplateFactory(name=MARKET_SPEC_COAT)
+            TemplateSlotFactory(
+                template=coat_template,
+                body_region=BodyRegion.TORSO,
+                equipment_layer=EquipmentLayer.BASE,
+            )
+            bench = MarketStall.objects.create(
+                square=square,
+                name=f"{MARKET_SPEC_TAILOR}'s Bench",
+                owner_persona=tailor_sheet.primary_persona,
+            )
+            list_ware(
+                stall=bench,
+                seller=tailor_sheet.primary_persona,
+                item_instance=create_item_for_character(
+                    coat_template, tailor_sheet, crafter_character_sheet=tailor_sheet
+                ),
+                price=MARKET_SPEC_COAT_PRICE,
+            )
+        else:
+            room = square.area.rooms.first().objectdb
+        tenure = _played_character(account, MARKET_SPEC_BUYER, room)
+        sheet = tenure.roster_entry.character_sheet
+        purse = get_or_create_purse(sheet)
+        if purse.balance == 0:
+            transfer(amount=MARKET_SPEC_PURSE, reason="market spec seed", to_purse=purse)
+        set_selected_entry(tenure.player_data, tenure.roster_entry)
+    return MarketSpecSeed(
+        character_id=sheet.character_id,
+        character_name=MARKET_SPEC_BUYER,
+        purse=MARKET_SPEC_PURSE,
+        pie_name=MARKET_SPEC_PIE,
+        pie_price=MARKET_SPEC_PIE_PRICE,
+        coat_name=MARKET_SPEC_COAT,
+        coat_price=MARKET_SPEC_COAT_PRICE,
+    )

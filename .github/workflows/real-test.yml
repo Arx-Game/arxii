@@ -340,6 +340,20 @@ jobs:
           open('/tmp/striking-seed.json', 'w').write(json.dumps(dataclasses.asdict(striking_seed)))
           print(dataclasses.asdict(striking_seed))
           "
+      - name: Seed the market spec's own account, stalls and purse
+        # #5757: the market spec signs in as its own account, e2e_market_account, because it
+        # spends its character's coin and reads the whole inventory. What it made goes to the
+        # JSON file the spec reads (MARKET_SEED in frontend/e2e/market-goods.spec.ts).
+        run: |
+          uv run arx manage shell -c "
+          import dataclasses, json
+          from world.seeds.test_account import seed_test_account
+          print(seed_test_account(username='e2e_market_account', email='e2e_market@example.com', password='TestPass123!'))
+          from integration_tests.live_seeds import seed_market_spec
+          market_seed = seed_market_spec(username='e2e_market_account')
+          open('/tmp/market-seed.json', 'w').write(json.dumps(dataclasses.asdict(market_seed)))
+          print(market_seed)
+          "
       - name: Run the live-server Playwright specs
         working-directory: frontend
         # The specs that talk to :4001 are listed in e2e/live-specs.txt (#5156); the rest

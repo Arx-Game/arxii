@@ -89,6 +89,7 @@ def craft_attach_facet(
         kind=CraftingRecipeKind.FACET_ATTACH,
         crafter_account=crafter_account,
         crafter_character=crafter_character,
+        room=crafter_character.location,
         item_instance=item_instance,
         target=facet,
         optional_requirement_ids=optional_requirements,
@@ -141,6 +142,7 @@ def craft_attach_style(
         kind=CraftingRecipeKind.STYLE_ATTACH,
         crafter_account=crafter_account,
         crafter_character=crafter_character,
+        room=crafter_character.location,
         item_instance=item_instance,
         target=style,
         optional_requirement_ids=optional_requirements,
@@ -212,6 +214,7 @@ def craft_create_item(  # noqa: PLR0913 — orchestrator passthrough (#2878 acce
         kind=CraftingRecipeKind.ITEM_CREATE,
         crafter_account=crafter_account,
         crafter_character=crafter_character,
+        room=crafter_character.location,
         item_instance=None,
         target=None,
         output_overrides={

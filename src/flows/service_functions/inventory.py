@@ -39,7 +39,7 @@ from world.items.exceptions import (
 )
 from world.items.models import EquippedItem, OwnershipEvent
 from world.items.services import equip_item, unequip_item
-from world.items.services.holding import set_item_holder
+from world.items.services.holding import hand_item_over, set_item_holder
 from world.scenes.name_search import worn_persona_of_sheet
 
 if TYPE_CHECKING:
@@ -429,12 +429,6 @@ def give(
     validate_give(giver, recipient, item)
 
     previous_holder_sheet = item.instance.holder_character_sheet
-    # Snapshot rows before iteration — unequip_item deletes them as we go.
-    for equipped in list(item.instance.equipped_slots.all()):
-        unequip_item(equipped_item=equipped)
-
-    if not item.instance.game_object.move_to(recipient.obj, quiet=True):
-        raise NotReachable
     recipient_sheet = recipient.obj.sheet_data
     # Snapshot the IC face each side is wearing at the transfer moment (#5403).
     giver_persona = (
@@ -448,9 +442,7 @@ def give(
         from_persona_display=giver_persona,
         to_persona_display=worn_persona_of_sheet(recipient_sheet),
     )
-    set_item_holder(item.instance, recipient_sheet, event=event)
-    giver.obj.carried_items.invalidate()
-    recipient.obj.carried_items.invalidate()
+    hand_item_over(item.instance, recipient_sheet, event=event)
     _fire_item_acquisition_triggers(recipient, item)
 
 
@@ -591,7 +583,7 @@ def put_in(
     template/state, and the item's possession by ``character``. Sets
     ``item.contained_in = container`` and moves the underlying ``ObjectDB``
     into the container's ``ObjectDB`` so Evennia's ``look``/contents traversal
-    sees the item as being inside the container.
+    sees the item as being inside the container. A worn item comes off (#5757).
 
     Row-only instances (``game_object`` null — the narrative-grant pattern)
     fail cleanly up front rather than dereferencing a null object below
@@ -600,10 +592,13 @@ def put_in(
     """
     validate_put_in(character, item, container)
 
-    item.instance.contained_in = container.instance
-    item.instance.save(update_fields=["contained_in"])
     if not item.instance.game_object.move_to(container.instance.game_object, quiet=True):
         raise NotReachable
+    item.instance.contained_in = container.instance
+    item.instance.save(update_fields=["contained_in"])
+    # Snapshot rows before iteration — unequip_item deletes them as we go.
+    for equipped in list(item.instance.equipped_slots.all()):
+        unequip_item(equipped_item=equipped)
     # Item moved off the character (now nested in the container's game_object),
     # so the carried-items cache for the character is stale.
     character.obj.carried_items.invalidate()
@@ -830,12 +825,9 @@ def steal(character: CharacterState, item: ItemState) -> None:
     """
     validate_steal(character, item)
     taker_sheet = character.obj.character_sheet
+    if taker_sheet is None:  # pragma: no cover - validate_steal refused it; narrows for ty
+        raise TheftNotPermitted
     previous_holder_sheet = item.instance.holder_character_sheet
-    if item.instance.contained_in is not None:
-        item.instance.contained_in = None
-        item.instance.save(update_fields=["contained_in"])
-    if not item.instance.game_object.move_to(character.obj, quiet=True):
-        raise NotReachable
     event = OwnershipEvent.objects.create(
         item_instance=item.instance,
         event_type=OwnershipEventType.STOLEN,
@@ -845,10 +837,9 @@ def steal(character: CharacterState, item: ItemState) -> None:
         from_persona_display=(
             worn_persona_of_sheet(previous_holder_sheet) if previous_holder_sheet else None
         ),
-        to_persona_display=worn_persona_of_sheet(taker_sheet) if taker_sheet else None,
+        to_persona_display=worn_persona_of_sheet(taker_sheet),
     )
-    set_item_holder(item.instance, taker_sheet, event=event)
-    character.obj.carried_items.invalidate()
+    hand_item_over(item.instance, taker_sheet, event=event)
     _record_theft_deed(character, item)
     _fire_item_acquisition_triggers(character, item)
 

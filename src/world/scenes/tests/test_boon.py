@@ -8,7 +8,7 @@ mirroring ``test_action_services``' pattern.
 from unittest.mock import MagicMock, patch
 
 from django.core.exceptions import ValidationError
-from django.test import TestCase, override_settings
+from django.test import TestCase, override_settings, tag
 
 from actions.constants import ResolutionPhase
 from actions.types import PendingActionResolution, StepResult
@@ -607,6 +607,30 @@ class BoonResolverE2ETests(TestCase):
         request.boon.refresh_from_db()
         self.assertIsNotNone(request.boon.fulfilled_at)
 
+    @tag("regression")
+    def test_a_granted_item_moves_from_one_pack_to_the_other(self) -> None:
+        """Regression for #5757. Both inventories kept the list they had before the grant."""
+        from world.items.factories import ItemTemplateFactory
+        from world.items.services.materialize import create_item_for_character
+        from world.scenes.boon_services import fulfill_boon
+
+        giver, asker = self.npc_target.character_sheet, self.asker.character_sheet
+        item = create_item_for_character(ItemTemplateFactory(), giver)
+        self.assertEqual(giver.character.carried_items.all(), [item])
+        self.assertEqual(asker.character.carried_items.all(), [])
+        request = SceneActionRequestFactory(
+            scene=self.scene,
+            initiator_persona=self.asker,
+            target_persona=self.npc_target,
+            action_key="boon",
+        )
+        boon = Boon.objects.create(
+            action_request=request, kind=BoonKind.HELD_ITEM, item_instance=item
+        )
+        fulfill_boon(boon)
+        self.assertEqual(giver.character.carried_items.all(), [])
+        self.assertEqual(asker.character.carried_items.all(), [item])
+
     def test_held_item_gone_by_accept_leaves_boon_unfulfilled(self) -> None:
         from world.items.factories import ItemInstanceFactory
         from world.scenes.boon_services import fulfill_boon
@@ -630,7 +654,8 @@ class BoonResolverE2ETests(TestCase):
 
     def test_a_held_item_whose_object_cannot_move_keeps_its_row(self) -> None:
         """#4474: when the object will not move to the asker, only the object goes; the
-        item row (custody is the row) survives and changes hands."""
+        item row (custody is the row) survives and changes hands, with a new object in the
+        asker's inventory (#5757)."""
         from evennia.objects.models import ObjectDB
 
         from world.items.factories import ItemTemplateFactory
@@ -655,7 +680,7 @@ class BoonResolverE2ETests(TestCase):
             fulfill_boon(boon)
         kept = ItemInstance.objects.get(pk=item.pk)
         self.assertEqual(kept.holder_character_sheet, self.asker.character_sheet)
-        self.assertIsNone(kept.game_object_id)
+        self.assertEqual(kept.game_object.location, self.asker.character_sheet.character)
         self.assertFalse(ObjectDB.objects.filter(pk=game_object_pk).exists())
 
     def test_a_fenced_item_cannot_be_granted_as_a_boon(self) -> None:

@@ -13259,6 +13259,50 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/items/finishing-passes/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description The bought pieces that still wait for a name from the face the request acts as (#5757).
+     *
+     *     A finishing right belongs to the persona that bought the piece, and ``finish_ware``
+     *     refuses any other, so another face's pieces are not listed.
+     */
+    get: operations['items_finishing_passes_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/items/finishing-passes/{id}/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description The bought pieces that still wait for a name from the face the request acts as (#5757).
+     *
+     *     A finishing right belongs to the persona that bought the piece, and ``finish_ware``
+     *     refuses any other, so another face's pieces are not listed.
+     */
+    get: operations['items_finishing_passes_retrieve'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/items/gem-cuts/': {
     parameters: {
       query?: never;
@@ -37328,6 +37372,13 @@ export interface components {
       detail: string;
       choices: components['schemas']['OrganizationChoice'][];
     };
+    /** @description A bought piece that still waits for its name (#5757). */
+    FinishingPass: {
+      readonly id: number;
+      readonly listing: number;
+      readonly item_instance: number;
+      readonly item_name: string;
+    };
     /** @description One axis a fixture kind mitigates (negative value = mitigation). */
     FixtureAffinity: {
       key: string;
@@ -45515,6 +45566,21 @@ export interface components {
        */
       previous?: string | null;
       results: components['schemas']['FeatureType'][];
+    };
+    PaginatedFinishingPassList: {
+      /** @example 123 */
+      count: number;
+      /**
+       * Format: uri
+       * @example http://api.example.org/accounts/?page=4
+       */
+      next?: string | null;
+      /**
+       * Format: uri
+       * @example http://api.example.org/accounts/?page=2
+       */
+      previous?: string | null;
+      results: components['schemas']['FinishingPass'][];
     };
     PaginatedFlowDefinitionListList: {
       /** @example 123 */
@@ -77533,6 +77599,53 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['FashionPresentation'];
+        };
+      };
+    };
+  };
+  items_finishing_passes_list: {
+    parameters: {
+      query?: {
+        listing?: number;
+        /** @description A page number within the paginated result set. */
+        page?: number;
+        /** @description Number of results to return per page. */
+        page_size?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PaginatedFinishingPassList'];
+        };
+      };
+    };
+  };
+  items_finishing_passes_retrieve: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description A unique integer value identifying this finishing pass. */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FinishingPass'];
         };
       };
     };

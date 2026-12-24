@@ -47,6 +47,14 @@ export interface ServiceOffer {
   shop_room_id: number;
 }
 
+/** A bought piece that still waits for the buyer to name it (#5757). */
+export interface FinishingPass {
+  id: number;
+  listing: number;
+  item_instance: number;
+  item_name: string;
+}
+
 interface Paginated<T> {
   results: T[];
 }
@@ -67,6 +75,23 @@ export async function getServiceOffers(): Promise<ServiceOffer[]> {
   }
   const data = (await res.json()) as Paginated<ServiceOffer> | ServiceOffer[];
   return Array.isArray(data) ? data : data.results;
+}
+
+/** The pieces the character of this tab has bought and not named yet. */
+async function getFinishingPasses(): Promise<FinishingPass[]> {
+  const res = await apiFetch('/api/items/finishing-passes/');
+  if (!res.ok) {
+    throw new Error('Failed to load the pieces waiting for a name');
+  }
+  return ((await res.json()) as Paginated<FinishingPass>).results;
+}
+
+/** The query for a character's unnamed pieces: the page reads it, a purchase refreshes it. */
+export function finishingPassesQuery(characterId: number | undefined) {
+  return {
+    queryKey: ['market-finishing-passes', characterId ?? -1] as const,
+    queryFn: getFinishingPasses,
+  };
 }
 
 export type MarketActionKey =

@@ -49,9 +49,9 @@ confirms reset to `False` (in a fresh statement after the transaction rolls
 back, so the reset survives even though everything else in the aborted
 attempt doesn't), and `TradeItemUnavailable` (or the underlying
 `RecipientNotAdjacent`/`ValidationError`) propagates so the caller knows
-which stake failed. On success, item relocation mirrors `give()`'s shape
-(unequip if worn, `move_to`, reassign `holder_character_sheet`, write an
-`OwnershipEvent(TRANSFERRED, notes="trade #<id>")` per item) and coin moves
+which stake failed. On success, each item moves through
+`items.services.holding.hand_item_over`, as a gift does, with an
+`OwnershipEvent(TRANSFERRED, notes="trade #<id>")` per item, and coin moves
 both directions through `currency.services.transfer` — the single money
 mutation point, whose own `select_for_update` + insufficient-funds
 `ValidationError` is the final currency guard.

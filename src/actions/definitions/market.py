@@ -572,7 +572,7 @@ class ServiceCraftAction(_MarketAction):
     ) -> ActionResult:
         from django.core.exceptions import ValidationError  # noqa: PLC0415
 
-        from world.items.exceptions import ItemError  # noqa: PLC0415
+        from world.items.exceptions import CraftingNotConfigured, ItemError  # noqa: PLC0415
         from world.items.market.services import (  # noqa: PLC0415
             MarketServiceError,
             run_service_craft,
@@ -599,7 +599,7 @@ class ServiceCraftAction(_MarketAction):
                 description=(kwargs.get("description") or "").strip(),
                 dedicate_to=dedicate_to,
             )
-        except (MarketServiceError, ItemError) as exc:
+        except (MarketServiceError, ItemError, CraftingNotConfigured) as exc:
             return ActionResult(success=False, message=exc.user_message)
         except ValidationError as exc:
             return ActionResult(success=False, message="; ".join(exc.messages))
@@ -628,10 +628,11 @@ def _resolve_craft_target(recipe_kind: str, target_id: object) -> object | None:
 
 @dataclass
 class SellToFenceAction(_MarketAction):
-    """Sell a held item to a fence stall (#2862). Kwargs: ``stall_id``, ``item_name``.
+    """Sell a held item to the fence of the market square you stand in (#2862).
 
-    The fence pays a cut rate, asks nothing about provenance, and dealing
-    vice through it mints heat weighted by the local AreaLaw.
+    ``stall_id`` picks one fence when the square has several. The fence pays a cut rate,
+    asks nothing about provenance, and dealing vice through it mints heat weighted by the
+    local AreaLaw.
     """
 
     key: str = "market_sell_fence"
@@ -654,11 +655,13 @@ class SellToFenceAction(_MarketAction):
         persona = _active_persona(actor)
         if persona is None:
             return ActionResult(success=False, message=_MSG_NO_PERSONA)
-        stall = MarketStall.objects.filter(
-            pk=kwargs.get("stall_id"), stall_kind=MarketStall.StallKind.FENCE
-        ).first()
-        if stall is None:
-            stall = MarketStall.objects.filter(stall_kind=MarketStall.StallKind.FENCE).first()
+        # A square of None matches no stall: every stall has one.
+        fences = MarketStall.objects.filter(
+            square=_square_of(actor), stall_kind=MarketStall.StallKind.FENCE
+        )
+        if kwargs.get("stall_id") is not None:
+            fences = fences.filter(pk=id_kwarg(kwargs["stall_id"]))
+        stall = fences.first()
         if stall is None:
             return _cannot_now(RefusalReason.NO_FENCE)
         instance = item_of(kwargs["item"])

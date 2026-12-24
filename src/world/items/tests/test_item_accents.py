@@ -199,6 +199,7 @@ class RunWithAccentsTests(TestCase):
                 kind=CraftingRecipeKind.FACET_ATTACH,
                 crafter_account=self.account,
                 crafter_character=self.character,
+                room=self.character.location,
                 item_instance=item,
                 target=self._facet(),
                 accent_targets=[self.menace, self.allure],
@@ -222,6 +223,7 @@ class RunWithAccentsTests(TestCase):
                 kind=CraftingRecipeKind.FACET_ATTACH,
                 crafter_account=self.account,
                 crafter_character=self.character,
+                room=self.character.location,
                 item_instance=item,
                 target=self._facet(),
                 accent_targets=[plain],
@@ -245,6 +247,7 @@ class RunWithAccentsTests(TestCase):
                 kind=CraftingRecipeKind.ITEM_CREATE,
                 crafter_account=self.account,
                 crafter_character=self.character,
+                room=self.character.location,
                 output_overrides={"output_template": template},
             )
         from world.items.models import ItemInstance
@@ -273,6 +276,7 @@ class RunWithAccentsTests(TestCase):
                 kind=CraftingRecipeKind.ITEM_CREATE,
                 crafter_account=self.account,
                 crafter_character=self.character,
+                room=self.character.location,
                 output_overrides={"output_template": template, "custom_name": "Fang"},
             )
 
