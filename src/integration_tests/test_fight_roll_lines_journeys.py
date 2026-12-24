@@ -221,9 +221,10 @@ class AFleeReadOnTelnet(_TheSteading):
         FleeConfig.objects.create(pk=1, check_type=flee_check)
         self.connect_telnet(self.wren)
 
-        # He fights alone in a scene with no GM, so his choice resolves the round (#5753).
+        # He fights alone in a scene with no GM, so his choice resolves the round (#5753). It
+        # does so once the choice has committed, so the forced roll has to outlast the commit.
         success = ensure_canonical_check_outcome("Success")
-        with self.captureOnCommitCallbacks(execute=True), force_check_outcome(success):
+        with force_check_outcome(success), self.captureOnCommitCallbacks(execute=True):
             declared = self.web(self.hobb, "combat_flee")
         self.assertTrue(declared.detail.success, declared.detail.message)
 
