@@ -19,7 +19,7 @@
  */
 
 import { HelpWord } from '@/help/HelpWord';
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useStageFormSave } from '../useStageFormSave';
 import type { ReactNode } from 'react';
@@ -55,7 +55,7 @@ import type { GlimpseAxisStep } from '@/magic/components/glimpse/glimpseTypes';
 import { GlimpseSection } from './gift/GlimpseSection';
 import { AXIS_DISPLAY_NAME, draftGlimpseMemory } from './gift/glimpseParts';
 import { MagicTrainingBlock } from './gift/MagicTrainingBlock';
-import { StrengthStep } from './gift/StrengthStep';
+import { PENDING_SIDE_ID, StrengthStep } from './gift/StrengthStep';
 import { StyleStep } from './gift/StyleStep';
 import { heaviestFirst, strengthPicksComplete } from '../resonanceWeights';
 import { hasMagicTraining, isTrainingSpent, trainingHeading } from './gift/magicTraining';
@@ -236,6 +236,8 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
   const resonanceWeights = draftData.gift_resonance_weights ?? [];
   const creationPoints = draft.resonance_creation_points;
   const selectedTechniqueIds = draftData.selected_technique_ids ?? [];
+  // A side pressed with no resonance picked for it (#5746): the draft cannot hold it.
+  const [sidePending, setSidePending] = useState(false);
 
   const completion = {
     tradition: draft.selected_tradition != null,
@@ -243,7 +245,7 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
     techniques: selectedTechniqueIds.length > 0,
     // The step is done only when the picks obey the rule: one feeling, at most one second
     // pick, every creation point placed (#5231). A draft saved under the old rule is not.
-    resonance: strengthPicksComplete(resonanceWeights, resonances, creationPoints),
+    resonance: !sidePending && strengthPicksComplete(resonanceWeights, resonances, creationPoints),
   };
 
   // The Gift step's rail/gloss value needs the gift's name, which the draft
@@ -344,7 +346,26 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
     defaultValues: { glimpse_story: draftData.glimpse_story ?? '' },
   });
   const { register } = form;
-  useStageFormSave<GiftFormValues>(draft.id, form, onRegisterBeforeLeave);
+  // Leaving with a side still unpicked would drop it, so she is held on the line saying so.
+  const sidePendingRef = useRef(sidePending);
+  sidePendingRef.current = sidePending;
+  const registerBeforeLeave = useCallback(
+    (save: BeforeLeave) =>
+      onRegisterBeforeLeave?.(async (options) => {
+        const saved = await save(options);
+        if (options?.quiet || !sidePendingRef.current) return saved;
+        const line = document.getElementById(PENDING_SIDE_ID);
+        line?.closest('details')?.setAttribute('open', '');
+        line?.focus();
+        return false;
+      }),
+    [onRegisterBeforeLeave]
+  );
+  useStageFormSave<GiftFormValues>(
+    draft.id,
+    form,
+    onRegisterBeforeLeave ? registerBeforeLeave : undefined
+  );
 
   const rail = (
     <RecordRail
@@ -433,6 +454,7 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
             budget={creationPoints}
             copy={copy}
             onChange={handleResonanceWeights}
+            onSidePending={setSidePending}
           />
         </FunnelStep>
 
