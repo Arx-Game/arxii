@@ -3712,6 +3712,8 @@ class StoryProtectedSubjectViewSet(StoryScopedMixin, viewsets.ModelViewSet):
     ``PATCH``/``PUT``, so a client may equally reactivate a protection.
     """
 
+    story_path = "story"
+    run_by_viewer_only = True
     queryset = StoryProtectedSubject.objects.select_related(
         "story",
         "subject_sheet",
