@@ -849,7 +849,7 @@ class InteractionViewSet(
         interaction = self.get_object()
         if not mark_very_private(interaction, cast("AccountDB", request.user)):
             return Response(
-                {"detail": "Only a player who wrote or was told a line can make it very private."},
+                {"detail": "This line is not yours to make very private."},
                 status=status.HTTP_403_FORBIDDEN,
             )
         serializer = self.get_serializer(interaction)

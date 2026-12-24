@@ -24,6 +24,8 @@ from integration_tests.test_scene_permission_checks_journeys import (
     YSMAYS_LINE,
     ScenePermissionJourneyCase,
 )
+from world.magic.factories import ResonanceFactory
+from world.magic.models import PoseEndorsement
 from world.roster.constants import NPCLoanStatus
 from world.roster.factories import NPCLoanFactory, RosterTenureFactory
 from world.roster.models import RosterTenure
@@ -175,6 +177,30 @@ class MarkingALineByItsNumber(ScenePermissionJourneyCase):
         self.assertIn("Favorited.", self.telnet(self.hobb, "react favorite Ysmay pose=1"))
         self.assertIn("Favorited.", self.telnet(self.wren, "react favorite Ysmay pose=3"))
         self.assertIn("No visible pose #3", self.telnet(self.hobb, "react favorite Ysmay pose=3"))
+
+    def test_a_pick_made_before_the_pose_was_hidden_is_still_answered(self) -> None:
+        """The number of a pose already picked still names the pick, for the one who made it and
+        for the poser."""
+        ResonanceFactory(name="Fury")
+        self.telnet(self.ysmay, "pose tips a hat.")
+        for finish in ("withdraw", "accept"):
+            with self.subTest(finish=finish):
+                hat = Interaction.objects.get(content="tips a hat.")
+                hat.visibility = InteractionVisibility.DEFAULT
+                hat.save()
+                self.telnet(self.hobb, "endorse pose Ysmay pose=3 resonance=Fury")
+                pick = PoseEndorsement.objects.get(interaction=hat)
+                assert pick.awaiting_acceptance
+                self.make_private(self.ysmay_pk, "tips a hat.")
+
+                if finish == "withdraw":
+                    told = self.telnet(self.hobb, "endorse withdraw Ysmay pose=3")
+                    self.assertIn("You withdraw your Fury endorsement", told)
+                    assert not PoseEndorsement.objects.filter(interaction=hat).exists()
+                else:
+                    self.telnet(self.ysmay, "endorse accept Hobb pose=3")
+                    pick.refresh_from_db()
+                    assert not pick.awaiting_acceptance
 
 
 class ALineAfterItsCharacterChangesHands(ScenePermissionJourneyCase):

@@ -138,11 +138,14 @@ from #1341 — are a private bookmark and an account-keyed emoji reaction, not a
 in-character presence. Being able to react to a scene your character wasn't present for
 is intentional product behavior. Only `react_to_window` (the IC reaction-window system,
 `world/scenes/reaction_services.py`) is perception-gated. Both still need a line the account may
-read (#5695, #5741). `InteractionQuerySet.markable_by` is the one check. On the website
+read (#5695, #5741). `InteractionQuerySet.markable_by` is the check. On the website
 `ReadableInteractionField` (`interaction_serializers.py`) asks it, and a line it refuses is answered
 as one that does not exist. On telnet the numbered pose list (`visible_poses_of_faces`,
-`world/magic/services/gain.py`) asks it, so `endorse poses`, `endorse pose`, `endorse withdraw` and
-every `react` verb hold only lines the player may read. A number keeps counting the lines left out. A
+`world/magic/services/gain.py`) asks it, so `endorse poses`, `endorse pose` and every
+`react` verb reach only lines the player may read. A number keeps counting the lines left out. A pick
+already made keeps its number (`pose_number_in_scene`), so `endorse accept`, `endorse decline` and
+`endorse withdraw` still find it after the pose is hidden. An endorsement sent by the website asks
+`create_pose_endorsement`, which has its own rule: the endorser took part in the scene. A
 whisper also needs a receiver row there, so a GM or staff member does not list other people's
 whispers. `markable_by` is `visible_to` and not `readable_by`, because a player who has been blocked
 must not learn of the block from a refusal (#2996).
@@ -1247,8 +1250,9 @@ player's private-scene poses, while an account that was in the scene (a `ScenePa
 pinned writer or receiver) keeps its history. The REST detail has no object permission of its own
 (`CanViewInteraction` was removed), so it opens exactly what the list shows.
 
-Deleting a line (`delete_interaction`) and marking it very private (`mark_very_private`) follow the
-player too, not whoever plays the character now (#5741). `InteractionQuerySet.written_by_player` finds
+Deleting a line (`delete_interaction`) and marking it very private (`mark_very_private`) ask two
+things (#5741): the line is this player's own, and the player still plays that character. The next
+player of the character may do neither, and a player who has left may do neither. `InteractionQuerySet.written_by_player` finds
 the lines a player wrote, and `of_party` adds the ones they were told. The account recorded on the line
 decides. A line with no account recorded goes to the account whose tenure covers its time
 (`in_own_tenure`, which reads share). Anyone else gets a 403.

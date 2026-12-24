@@ -283,10 +283,10 @@ class InteractionQuerySet(ArxSharedMemoryQuerySet):
         since: str | None = None,
         in_scenes: models.QuerySet | None = None,
     ) -> InteractionQuerySet:
-        """The lines ``account`` may name to favorite, react to or endorse: those it may read.
+        """The lines ``account`` may name to mark: those it may read.
 
-        The website's favorites and reactions and the pose numbers typed on telnet share this
-        gate (#5695, #5741). It is ``visible_to``, not ``readable_by``: a player who has been
+        The website's favorites and emoji reactions and the pose numbers typed on telnet share
+        this gate (#5695, #5741). It is ``visible_to``, not ``readable_by``: a player who has been
         blocked still marks the blocker's line, because a refusal would tell them of the block
         (#2996).
         """
@@ -300,7 +300,7 @@ class InteractionQuerySet(ArxSharedMemoryQuerySet):
 
     def _of_player(self, account: AccountDB, rows: models.QuerySet, pin: str) -> models.QuerySet:
         """``rows`` (lines, or receiver rows) that are ``account``'s own, on a character it
-        plays now.
+        plays now. A player who has left the character keeps no say over them.
 
         ``pin`` is the column holding the account recorded when the row was made. That account
         decides, because a returning player's tenure also spans the time somebody else played

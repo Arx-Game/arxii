@@ -302,15 +302,18 @@ def resonance_grant_history_for_sheet(
     return list(qs.order_by("-granted_at")[:limit])
 
 
-def pose_number_in_scene(endorser_sheet: CharacterSheet, interaction: Interaction) -> int | None:
-    """The number ``endorse poses <char>`` and ``endorse pose``
-    give ``interaction`` for ``endorser_sheet``
-    (its position among the poses its face made in the scene), or None when it has no scene or
-    the endorser cannot see it."""
+def pose_number_in_scene(interaction: Interaction) -> int | None:
+    """The number ``endorse poses <char>`` and ``endorse pose`` give ``interaction`` (its
+    position among the poses its face made in the scene), or None when it has no scene or is
+    not a pose.
+
+    It names a pick already made to the poser or to the one who made it, so it does not ask who
+    may read the pose now: a pose hidden after the pick keeps its number (#5741).
+    """
     scene = interaction.scene
     if scene is None or interaction.persona is None:
         return None
-    for number, row in get_endorseable_poses_in_scene(endorser_sheet, interaction.persona, scene):
+    for number, row in _numbered_poses({interaction.persona.pk}, scene):
         if row.pk == interaction.pk:
             return number
     return None
@@ -333,7 +336,7 @@ def waiting_picks_from(
         awaiting_acceptance=True,
         settled_at__isnull=True,
     ).select_related("resonance", "interaction__persona", "endorser_sheet")
-    numbered = ((pose_number_in_scene(row.endorser_sheet, row.interaction), row) for row in rows)
+    numbered = ((pose_number_in_scene(row.interaction), row) for row in rows)
     return sorted(
         ((number, row) for number, row in numbered if number is not None),
         key=lambda pair: (pair[0], pair[1].pk),
@@ -345,14 +348,13 @@ def _tell_poser_of_proposal(endorsement: PoseEndorsement) -> None:
     and how to answer it (#5327). The line names the face the pick was made as (#5403), and the
     pose by its number, the way ``endorse accept`` and ``endorse decline`` name it."""
     poser = endorsement.endorsee_sheet
-    witness = endorsement.endorser_sheet
     resonance_name = endorsement.resonance.name
     interaction = endorsement.interaction
 
     def _send() -> None:
         face = endorsement.endorser_persona
         name = "Someone" if face is None else face.name
-        number = pose_number_in_scene(witness, interaction)
+        number = pose_number_in_scene(interaction)
         if number is None:
             line = f"{name} proposed {resonance_name} on your pose. Answer it on the web."
         else:
@@ -679,15 +681,9 @@ def get_endorseable_poses_in_scene(
     return visible_poses_of_faces(endorser_sheet, {face.pk}, scene)
 
 
-def visible_poses_of_faces(
-    endorser_sheet: CharacterSheet,
-    face_ids: set[int],
-    scene: Scene,
-) -> list[tuple[int, Interaction]]:
-    """``get_endorseable_poses_in_scene`` over several faces the viewer knows are one person."""
-    endorser_account = player_of_sheet(endorser_sheet)
-
-    all_interactions = list(
+def _numbered_poses(face_ids: set[int], scene: Scene) -> list[tuple[int, Interaction]]:
+    """Every pose and whisper of these faces in ``scene`` with its number, hidden ones included."""
+    rows = (
         Interaction.objects.filter(
             scene=scene,
             persona_id__in=face_ids,
@@ -696,8 +692,21 @@ def visible_poses_of_faces(
         .select_related("persona")
         .order_by("timestamp", "pk")
     )
-    if not all_interactions:
+    return list(enumerate(rows, start=1))
+
+
+def visible_poses_of_faces(
+    endorser_sheet: CharacterSheet,
+    face_ids: set[int],
+    scene: Scene,
+) -> list[tuple[int, Interaction]]:
+    """``get_endorseable_poses_in_scene`` over several faces the viewer knows are one person."""
+    endorser_account = player_of_sheet(endorser_sheet)
+
+    numbered = _numbered_poses(face_ids, scene)
+    if not numbered:
         return []
+    all_interactions = [interaction for _, interaction in numbered]
 
     # Batch-fetch the whisper PKs the endorser received to avoid per-row queries
     whisper_pks = {iact.pk for iact in all_interactions if iact.mode == InteractionMode.WHISPER}
@@ -722,7 +731,7 @@ def visible_poses_of_faces(
     )
 
     result: list[tuple[int, Interaction]] = []
-    for idx, interaction in enumerate(all_interactions, start=1):
+    for idx, interaction in numbered:
         if interaction.pk not in readable_pks:
             continue
         if interaction.mode == InteractionMode.WHISPER and (
