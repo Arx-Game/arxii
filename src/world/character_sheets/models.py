@@ -37,7 +37,7 @@ from actions.constants import ActionCategory
 from core.descriptors import ReverseOneToOneOrNone
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
-from evennia_extensions.cached_property import PrunedCachedProperty, pop_cached_rows
+from evennia_extensions.cached_property import PrunedCachedProperty
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 from world.character_creation.constants import OriginStoryState
 from world.character_sheets.managers import CharacterSheetManager
@@ -1467,17 +1467,16 @@ class CharacterSheet(SharedMemoryModel):
             CharacterClassLevel.objects.filter(character=self).select_related("character_class")
         )
 
-    @cached_property
+    @property
     def current_level(self) -> int:
         """Character's current level — the highest level across all class assignments.
 
         Returns 0 if the character has no class assignments (freshly created test
         characters, NPCs without classes).
 
-        Derived from ``cached_character_class_levels``. A class level's save or delete
-        clears it; invalidate after a write that calls neither::
-
-            sheet.invalidate_class_level_cache()
+        Read off ``cached_character_class_levels``, which costs no query once it is kept.
+        The number itself is not kept: one worked out from rows read before a level was
+        gained would outlive them (#5370).
         """
         levels = [ccl.level for ccl in self.cached_character_class_levels]
         return max(levels) if levels else 0
@@ -1490,8 +1489,7 @@ class CharacterSheet(SharedMemoryModel):
         queryset or bulk write), so subsequent reads of ``current_level`` and
         ``cached_character_class_levels`` reflect it.
         """
-        pop_cached_rows(CharacterSheet, self.pk, "cached_character_class_levels")
-        self.__dict__.pop("current_level", None)
+        del self.cached_character_class_levels
 
     @cached_property
     def cached_achievements_held(self) -> set[Achievement]:

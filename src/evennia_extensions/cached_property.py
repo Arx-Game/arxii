@@ -38,9 +38,10 @@ and every thread shares one instance of a parent row. A read that asked the data
 before a write, and has its rows only after the write dropped the list, must not put the
 old rows back. So every read takes a number from ``_TICKS`` before its query, every drop
 of a list takes one too, and ``PoppedCachedProperty.keep`` refuses rows whose number is
-lower than the last drop's. Drop a list with ``pop_cached_rows`` or ``del parent.name``,
-never with ``parent.__dict__.pop(name)``: that leaves no number, so a read in progress
-would put the old rows back, and nothing drops them again when the write commits.
+lower than the last drop's. Drop a list with ``del parent.name``, or with
+``pop_cached_rows`` where only the parent's pk is at hand, and never with
+``parent.__dict__.pop(name)``: that leaves no number, so a read in progress would put the
+old rows back, and nothing drops them again when the write commits.
 """
 
 from __future__ import annotations
@@ -128,6 +129,17 @@ def _drop_pending(key: tuple[Any, Any, str], ended: Callable[[_PendingPop], bool
             _PENDING_POPS.pop(key, None)
 
 
+def _notice_rollbacks(name: str) -> None:
+    """Pop again every list called ``name`` whose write has been rolled back by now.
+
+    For a read of many parents, before it takes its number: a rollback noticed only when the
+    rows are kept would look later than the read, and good rows would be thrown away.
+    """
+    for key in list(_PENDING_POPS):
+        if key[2] == name:
+            _pop_undone(key)
+
+
 def _pop_undone(key: tuple[Any, Any, str]) -> None:
     """Pop this list once more when a write that popped it has been rolled back."""
     if not any(pop.undone() for pop in _PENDING_POPS.get(key, ())):
@@ -196,18 +208,26 @@ class PoppedCachedProperty(cached_property):
             self.keep(instance, value)
 
     def drop(self, instance: Any) -> None:
-        """Forget this instance's value, and whatever a read already in progress brings."""
+        """Forget this instance's value, and whatever a read already in progress brings.
+
+        For ``clear_django_cached_properties``, whose caller clears again on commit. Anyone
+        else writes ``del parent.name``, which also reaches every other copy of the parent
+        and drops the value again when the write commits.
+        """
         with _LOCK:
             instance.__dict__.pop(self.name, None)
             instance.__dict__[self._stamp] = next(_TICKS)
 
     def __delete__(self, instance) -> None:
         self.drop(instance)
+        if isinstance(instance, Model):
+            pop_cached_rows(type(instance), instance.pk, self.name)
 
     def __get__(self, instance, cls=None):
         if instance is None:
             # Django's prefetch looks the list up on the class right before its query, to see
             # that it is a cached_property (``get_prefetcher``), so this is when it began.
+            _notice_rollbacks(self.name)
             _PREFETCH_STARTS.by_name[self.name] = next(_TICKS)
             return self
         value = instance.__dict__.get(self.name, _ABSENT)
@@ -244,6 +264,7 @@ def fill_cold_lists(
     cold = {owner.pk: owner for owner in owners if name not in owner.__dict__}
     if not cold:
         return
+    _notice_rollbacks(name)
     read_at = next(_TICKS)
     found: dict[int, list[Any]] = {pk: [] for pk in cold}
     for owner_pk, row in load(list(cold)):
@@ -256,7 +277,8 @@ def pop_cached_rows(model: type, pk: int | None, name: str) -> None:
     """Drop the row list cached as *name* on *model*'s row *pk*, on every copy of it.
 
     The write-side half of a ``PrunedCachedProperty`` (ADR-0298): a child row's
-    ``save()``/``delete()`` calls this for its parent so the next read reloads. It
+    ``save()``/``delete()`` calls this for its parent so the next read reloads. With the
+    parent itself at hand, ``del parent.name`` does the same. It
     pops one name only, never a blanket cached-property clear, and asks the identity
     map rather than the database, so a parent nobody has loaded costs no query. It also
     remembers when it popped, so a ``PrunedCachedProperty`` on a copy the identity map no

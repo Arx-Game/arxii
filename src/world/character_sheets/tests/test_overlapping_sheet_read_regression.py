@@ -13,14 +13,18 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 from unittest import mock
 
-from django.db import connections
+from django.db import connections, transaction
 from django.db.models import Prefetch, prefetch_related_objects
 from django.test import TestCase, tag
 from evennia.utils.idmapper.models import flush_cache
+from rest_framework.test import APIClient
 
 from evennia_extensions.cached_property import fill_cold_lists
+from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
+from world.character_sheets.serializers import get_character_sheet_queryset
+from world.classes.factories import CharacterClassLevelFactory
 from world.distinctions.factories import CharacterDistinctionFactory, DistinctionFactory
 from world.distinctions.models import CharacterDistinction, Distinction
 from world.goals.factories import CharacterGoalFactory
@@ -124,13 +128,30 @@ class AReadThatOverlapsAWrite(TestCase):
             CharacterDistinction.objects.filter(character=self.sheet).values_list("pk", flat=True)
         )
 
-    def test_a_card_granted_while_the_sheet_page_is_read(self) -> None:
-        """Regression for #5370. The page queried before the grant and kept its rows after it."""
-        prefetch_related_objects(
-            [self.sheet], overlapped(CARDS, lambda: self.commit(self.grant_card))
-        )
+    def cards_on_the_page(self) -> list[str]:
+        """The names of the cards the character sheet page answers staff with."""
+        client = APIClient()
+        client.force_authenticate(AccountFactory(is_staff=True))
+        page = client.get(f"/api/character-sheets/{self.sheet_pk}/")
+        self.assertEqual(page.status_code, 200)
+        return [card["name"] for card in page.data["distinctions"]]
 
-        self.assertEqual(len(self.cards_held()), 1)
+    def test_a_card_granted_while_the_sheet_page_is_read(self) -> None:
+        """Regression for #5370. The page queried before the grant and kept its rows after it,
+        so the pages read later listed the old cards."""
+        page_rows = get_character_sheet_queryset()
+        page_rows._prefetch_related_lookups = tuple(
+            overlapped(lookup, lambda: self.commit(self.grant_card))
+            if isinstance(lookup, Prefetch) and lookup.to_attr == CARDS.to_attr
+            else lookup
+            for lookup in page_rows._prefetch_related_lookups
+        )
+        with mock.patch(
+            "world.character_sheets.views.get_character_sheet_queryset", return_value=page_rows
+        ):
+            self.cards_on_the_page()
+
+        self.assertEqual(self.cards_on_the_page(), ["Bereft"])
         self.assert_listed(self.sheet, "cached_distinctions", self.cards_held())
 
     def test_a_page_read_that_ends_after_the_grant_commits(self) -> None:
@@ -163,6 +184,17 @@ class AReadThatOverlapsAWrite(TestCase):
         self.assertEqual(len(saved), 1)
         self.assert_listed(aura, "cached_glimpse_tags", saved)
 
+    def test_a_page_read_after_a_grant_was_rolled_back(self) -> None:
+        """The page keeps the rows it reads after the rollback, so the next look asks nothing."""
+        with transaction.atomic():
+            self.grant_card()
+            transaction.set_rollback(True)
+
+        prefetch_related_objects([self.sheet], overlapped(CARDS))
+
+        with self.assertNumQueries(0):
+            self.assertEqual(self.sheet.cached_distinctions, [])
+
     def test_a_goal_saved_while_the_sheet_reads_its_own_list(self) -> None:
         """Regression for #5370. A list cleared through ``related_cache_fields`` kept the rows
         it had asked for before the goal was saved."""
@@ -178,6 +210,25 @@ class AReadThatOverlapsAWrite(TestCase):
 
         self.assertEqual(self.sheet.goals.count(), 1)
         self.assert_listed(self.sheet, "goal_rows", [self.sheet.goals.get().pk])
+
+    def test_a_level_gained_while_the_level_is_read(self) -> None:
+        """Regression for #5370. The level worked out from the old rows was kept after the rows
+        themselves were dropped."""
+        read = CharacterSheet.cached_character_class_levels.func
+
+        def read_then_overlap(sheet: CharacterSheet) -> list:
+            rows = read(sheet)
+            self.commit(lambda: CharacterClassLevelFactory(character=sheet, level=5))
+            return rows
+
+        with mock.patch.object(
+            CharacterSheet.cached_character_class_levels, "func", read_then_overlap
+        ):
+            self.assertEqual(self.sheet.current_level, 0)
+
+        self.assertEqual(self.sheet.current_level, 5)
+        with self.assertNumQueries(0):
+            self.assertEqual(self.sheet.current_level, 5)
 
     def test_a_card_granted_while_many_sheets_are_read_together(self) -> None:
         """Regression for #5370. A batch read of one list for several owners kept the rows it

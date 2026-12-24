@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING
 
 from django.db import transaction
 
-from evennia_extensions.cached_property import pop_cached_rows
 from world.magic.models import (
     Affinity,
     AuraAffinityThreshold,
@@ -118,7 +117,7 @@ def set_aura_shares(aura: CharacterAura, shares: Sequence[AffinityShare]) -> Non
         elif row.percent != pct:
             row.percent = pct
             row.save()
-    pop_cached_rows(type(aura), aura.pk, "cached_shares")
+    del aura.cached_shares
 
 
 @transaction.atomic
@@ -154,7 +153,7 @@ def set_settled_shares(aura: CharacterAura, shares: Sequence[AffinityShare]) -> 
         elif row.settled_percent != pct:
             row.settled_percent = pct
             row.save(update_fields=["settled_percent"])
-    pop_cached_rows(type(aura), aura.pk, "cached_shares")
+    del aura.cached_shares
 
 
 def recompute_aura(character_sheet: CharacterSheet) -> AuraDrift | None:

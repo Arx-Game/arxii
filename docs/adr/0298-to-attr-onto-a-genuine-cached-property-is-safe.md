@@ -61,3 +61,29 @@ Django throws the hook away unrun, and the next read sees that it is gone and re
 database again. No caller clears anything by hand after a rollback for these lists. The same
 holds for a handler kept with `PoppedCachedProperty`, the parent class, which drops the check
 for nulled ids that only a list of rows needs.
+
+**A read that overlaps a write (#5370).** The web server answers requests on up to 20 threads
+(Evennia's `WEBSERVER_THREADPOOL_LIMITS`), commands run on the main thread, and all of them share
+one instance of a parent row. A read that asked the database before a write could store its rows
+after the write had dropped the list, and the old rows stayed. So every read of a kept list takes
+a number from one counter before its query, and every drop of a list takes one too.
+`PoppedCachedProperty.keep` does not store rows whose number is lower than the list's last drop, or
+lower than that of a value kept since. The next look reads the database again, and a look after
+that still asks it nothing. This holds for a list that loads itself, one filled by a prefetch, one
+filled by `fill_cold_lists`, and one cleared through `related_cache_fields`.
+
+Django assigns prefetched rows with a plain `setattr`, the same way a writer assigns a list it has
+just built, and the two need different answers: a writer's own list is always kept. `__set__` tells
+them apart by its caller (`prefetch_one_level`), and it takes the prefetch's start from the class
+lookup Django makes right before the query. Rejected: opening a scope in our own queryset's
+`_prefetch_related_objects`, because a prefetch that starts from an Evennia typeclass queryset, or
+from a direct `prefetch_related_objects` call, would skip it without any error. Also rejected: a
+lock held across the read, because every reader of a sheet would then wait for the slowest query.
+
+A list is dropped with `del parent.name`, or with `pop_cached_rows(Model, pk, name)` where only the
+pk is at hand; the two do the same. It is never dropped with `parent.__dict__.pop(name)`: that
+takes no number, so a read in progress puts the old rows back, and it is not repeated on commit.
+A value worked out from a kept list is a plain property, as `CharacterSheet.current_level` is:
+kept, it would outlive the rows it came from. What this does not cover: a list kept in a plain
+`cached_property` or a bare `to_attr` attribute, which have no drop to compare with, and two
+writers that each assign their own copy of one list at the same moment.

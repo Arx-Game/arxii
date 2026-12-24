@@ -72,7 +72,9 @@ def forget_rows_after_rollback() -> None:
     """Make every cached row and row list read the database again after a rollback.
 
     Each list is dropped first, on every instance the identity map holds, so a copy a
-    caller still holds reads again too. Then the identity map is flushed, which drops the
+    caller still holds reads again too. They are popped by hand, which does not stop a read
+    in progress on another connection (#5370), and need not: it never saw the rolled-back
+    rows, so it holds the right ones. Then the identity map is flushed, which drops the
     rows the rolled-back block saved and lets the rows it deleted load again, and with it
     every whole-table ``cached_all()`` read; then the table reads go.
     """

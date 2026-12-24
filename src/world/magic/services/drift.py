@@ -28,7 +28,6 @@ from typing import TYPE_CHECKING
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
 
-from evennia_extensions.cached_property import pop_cached_rows
 from world.magic.constants import (
     AFFINITY_ABYSSAL,
     AFFINITY_CELESTIAL,
@@ -453,7 +452,7 @@ def _settle_part_way(aura: CharacterAura, fraction: Decimal) -> dict[int, Decima
         if target > 0:
             blended.append(AffinityShare(affinity=share.affinity, percent=target))
     set_settled_shares(aura, blended)
-    pop_cached_rows(type(aura), aura.pk, "cached_shares")
+    del aura.cached_shares
     return {share.affinity_id: share.settled_percent for share in aura.cached_shares}
 
 

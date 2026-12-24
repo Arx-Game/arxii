@@ -11,11 +11,7 @@ from django.utils.functional import cached_property
 from core.managers import GuardedSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
-from evennia_extensions.cached_property import (
-    PopsParentRowsMixin,
-    PrunedCachedProperty,
-    pop_cached_rows,
-)
+from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
 from world.checks.models import OutcomeTierAward
 from world.contributors.models import CreditedContent
 from world.forms.constants import (
@@ -299,7 +295,7 @@ class SpeciesFormTrait(NaturalKeyMixin, SharedMemoryModel):
         """Replace the options this species may pick for the trait, and drop the cached
         list of them so the next read has the new ones (#5403)."""
         self.allowed_options.set(options)
-        pop_cached_rows(type(self), self.pk, "cached_allowed_options")
+        del self.cached_allowed_options
 
     def get_available_options(self):
         """

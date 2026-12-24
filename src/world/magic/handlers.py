@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING
 
 from django.utils.functional import cached_property
 
-from evennia_extensions.cached_property import pop_cached_rows
 from world.magic.constants import SHIP_VITAL_BONUS_TARGETS, EffectKind, TargetKind
 from world.magic.models import CharacterResonance, Thread, ThreadPullEffect, ThreadResonance
 from world.magic.models.techniques import Technique
@@ -969,8 +968,7 @@ class CharacterResonanceHandler:
 
     def invalidate(self) -> None:
         """Drop the sheet's cached rows, for a service that rolled its writes back."""
-        sheet = self.character.sheet_data
-        pop_cached_rows(type(sheet), sheet.pk, "cached_resonances")
+        del self.character.sheet_data.cached_resonances
 
 
 class CharacterTechniqueHandler:

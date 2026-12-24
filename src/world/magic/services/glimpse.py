@@ -20,7 +20,6 @@ from typing import TYPE_CHECKING
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
-from evennia_extensions.cached_property import pop_cached_rows
 from world.magic.constants import (
     GLIMPSE_AXIS_CONFIG,
     GLIMPSE_CARD_AXES,
@@ -91,7 +90,7 @@ def set_glimpse_tags(
     CharacterGlimpseTag.objects.bulk_create(CharacterGlimpseTag(aura=aura, tag=tag) for tag in tags)
     # The queryset delete and the bulk create run no row's save() or delete(), so the
     # aura's cached list is dropped here; the sheet reads it (#5193).
-    pop_cached_rows(type(aura), aura.pk, "cached_glimpse_tags")
+    del aura.cached_glimpse_tags
     refresh_glimpse_state(aura)
 
 
