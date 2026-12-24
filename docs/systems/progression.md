@@ -363,8 +363,8 @@ level-up in the call, `source=DEVELOPMENT_LEVEL_UP`) — the durable record that
 `CharacterTraitValue.value` changed and why, distinct from `DevelopmentTransaction`
 (which audits the dp award itself, not the resulting value mutation). No level-up means
 no `CharacterTraitChange` row. For a SKILL trait that trait row is the skill's one rating
-store, the one the sheet shows (#5010; see skills.md "The rating is `CharacterTraitValue`"). See `docs/systems/INDEX.md`'s Traits entry for the full
-`CharacterTraitChange` shape and its other writers (CG finalize, maturation).
+store, the one the sheet shows (#5010; see skills.md "The rating is `CharacterTraitValue`"). See [traits.md](traits.md#acquisition-provenance) for the
+`CharacterTraitChange` row and its other writers.
 
 **Band skill cap (#4585).** For a SKILL-typed trait, `award_points` stops leveling at
 the level band's skill cap (`MaturationStatCap.skill_cap`, stored units since #5091, read
@@ -390,8 +390,8 @@ get-or-create-then-raise-by-one-stat-point (`STAT_POINT_VALUE`, 10) shape, but n
 `CharacterTraitChange` with `source=TraitChangeSource.GM_GRANT` and `granting_tenure`
 set to the GM's own current tenure (`None` for a staff-piloted GM with no tenure — the
 grant still succeeds). Refuses non-`TraitType.STAT` traits and an at-cap raise, both as
-`ValueError`. Sole caller: `GMAwardAction`'s `award_type="stat"` branch (see the
-Adjudication Toolkit entry in `docs/systems/INDEX.md`).
+`ValueError`. Sole caller: `GMAwardAction`'s `award_type="stat"` branch (see
+[gm.md](gm.md#adjudication-toolkit)).
 
 **Check-based accrual (#3039 chokepoint, #3066 caller threading).**
 `world.progression.services.skill_development
@@ -488,10 +488,8 @@ xp_tracker = get_or_create_xp_tracker(account)
 **GM Story Reward (#2123):** the sole GM-side XP source in the game — `world.gm.services.award_gm_story_reward`
 calls this same `award_xp` with `reason=ProgressionReason.GM_STORY_REWARD` (`gm=None` — it is a
 system-issued award, not a manual GM correction; and `character=None`, because running the
-scene is the GM's own work, not a character's play — #3748). See [gm-system.md](../roadmap/gm-system.md) and
-the GM entry in `INDEX.md` for the full players-served formula, weekly cap, and the three
-convergence points (a GM-marked beat, a resolved episode, a completed story) plus the positive
-story-feedback path.
+scene is the GM's own work, not a character's play — #3748). See [gm.md](gm.md#gm-story-reward) for the
+players-served formula, the weekly cap, and the events that pay it.
 
 ### Spends (`services.spends`)
 
@@ -599,9 +597,7 @@ gating casting, so the `path` target here serves hybrid path entry only.
 concrete `AbstractUnlockRequirement` subclass registered with Django (found via
 `apps.get_models()`, sorted by class name) instead of a hand-maintained list. A
 new requirement type is picked up the moment its model is defined; there is no
-second registration step to forget (see
-`reference-requirement-types-hardcoded-list` for the prior failure mode this
-replaces).
+second registration step to forget.
 
 ### CG Conversion (`services.cg_conversion`)
 
@@ -793,13 +789,79 @@ and the panel a player reads can never disagree.
 
 ---
 
+## Stat points after character creation
+
+Two pools raise a stat by one point (`STAT_POINT_VALUE`, 10 stored units) after creation. Both
+refuse a non-stat trait, refuse when nothing is unspent, and refuse at the stat cap of the
+character's level band. Each change writes a `traits.CharacterTraitChange` row (see
+[traits.md](traits.md#acquisition-provenance)). A spend is never deleted: a reversal sets
+`is_active` false and takes the point off the stat, and it comes back if the character qualifies
+again. Both pools are spent on the web only, from the sheet's Advancement tab
+(`MaturationPanel`, `StatPointPanel`). The endpoints are owner-only, on the sheet viewset:
+`GET /api/character-sheets/{id}/maturation/`, `POST .../spend-maturation-point/`,
+`GET .../stat-points/`, and `POST .../spend-stat-point/`.
+
+### Maturation points
+
+A character earns one point at each age in `MATURATION_MILESTONES` (`progression/constants.py`)
+that `matured_years` has reached. There are no milestones past the last one.
+
+- `CharacterSheet.maturation_floor` is the age the character was created at. Milestones at or
+  below it never count, so a new character arrives with none. A starting age under
+  `MATURATION_UNDERAGE_YEAR` costs `UNDERAGE_CG_POINT_COST` CG points. A sheet with floor 0
+  keeps every milestone.
+- A species with eternal youth never earns points.
+- A spend belongs to one milestone year and is active only while that year is at or below
+  `matured_years`. The birthday tick (`vitals.aging.run_birthday_tick`) calls
+  `sync_maturation_spends`, and so must every other writer of `matured_years`.
+
+### Level stat points
+
+Every class level past the first gives one point (level 1 is the creation baseline). The balance
+is derived as `level - 1` minus the active spends, so nothing is granted when a level is reached.
+`apply_class_level_advance` calls `sync_level_stat_point_spends`, so a level reversal takes the
+point back.
+
+### Band caps
+
+`MaturationStatCap` (admin label "Band caps") holds one row per `PathStage`. `stat_cap` caps any
+single stat for both pools above, and for the GM stat raise. `skill_cap` caps skills and
+specializations (blank means no cap; see [skills.md](skills.md#band-skill-cap-maturationstatcapskill_cap-4585)).
+`seed_maturation_stat_caps` creates missing rows with the starting stat caps and never
+overwrites a staff edit.
+
+---
+
+## Good-sport kudos
+
+Accepting an action request from another player earns a little kudos, paid once a week.
+
+- When a request is accepted, `scenes.action_services` calls
+  `progression.services.engagement.accrue` for the accepting target. It skips when either side is
+  a story NPC, when the target or initiator has no account, and when both are the same account.
+- `accrue` keeps one `WeeklySocialEngagement` ledger per account. A new game week resets it on
+  the next accrual. Each call adds one `engagement_events` and records the initiator once in
+  `WeeklyEngagementInitiator`.
+- The weekly rollover runs `grant_social_engagement_kudos`. It rolls once per event: the first
+  point is certain, each further point is less likely (`GOOD_SPORT_CHANCE_BY_POINTS_LOCKED`,
+  then `GOOD_SPORT_FLOOR_CHANCE`), and a week pays at most `GOOD_SPORT_WEEKLY_CAP`. The player
+  is never shown the odds or the running total. A ledger is marked `granted` whatever it rolls.
+- There is no minimum number of different initiators. The count is tracked and not read.
+- The grant needs the `social_engagement` `KudosSourceCategory`. Without it the step logs a
+  warning and does nothing.
+- `accrue` also adds `default_amount` times `KudosDifficultyWeight.weight_for(band)` (1.0 when
+  no row) to the ledger's `pending_points`. The weekly grant does not read `pending_points`, so
+  neither the weight rows nor `default_amount` changes what is paid.
+
+---
+
 ## API Endpoints
 
 ### Path Options (transition-generic)
 
 - `GET /api/progression/path-options/` — Returns `{ current_path, options }` (`PathOptionsSerializer`); character resolved via `X-Character-ID` header
   - `current_path` — the character's current `Path` from `CharacterPathHistory`, or `null`
-  - `options` — active child paths at the next stage (or all top-level paths if no current path)
+  - `options` — active child paths of the current path; empty when the character has no current path or the path has no children
   - **Transition-generic:** reused beyond Audere Majora; any feature needing "what can this character pick next?" should use this endpoint
   - **Selectors:** `current_path_for_character(character)` + `next_path_options(character)` in `world.progression.selectors`
 
