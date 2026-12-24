@@ -45,3 +45,9 @@ description = "The CI-only MFA_SECRETS_KEY value committed to .github/workflows/
 regexes = [
   '''8dKb0J3W9rG7yQ2mN5tX1cV4pL6sA8fH0jU2eR4wT6Y=''',
 ]
+
+[[rules.allowlists]]
+description = "The example handshake nonce printed in RFC 6455 (it decodes to \"the sample nonce\"), sent by a test client that opens a websocket. It is public and guards nothing. Value-scoped, because this scan reads every branch and a rebase would change a commit fingerprint. Verified 2026-12-24."
+regexes = [
+  '''dGhlIHNhbXBsZSBub25jZQ==''',
+]
