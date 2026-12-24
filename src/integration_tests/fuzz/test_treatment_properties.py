@@ -43,6 +43,7 @@ from world.conditions.factories import (
 from world.conditions.models import ConditionInstance, TreatmentAttempt, TreatmentTemplate
 from world.conditions.services import has_condition, perform_treatment
 from world.conditions.test_helpers import forget_rolled_back_rows
+from world.conditions.types import TreatmentOutcome
 from world.magic.constants import PendingAlterationStatus, TargetKind
 from world.magic.factories import (
     CharacterResonanceFactory,
@@ -93,14 +94,15 @@ class WhatATreatmentDoes(HypothesisTestCase):
         patient: CharacterSheet,
         effect: object,
         **extra: object,
-    ) -> tuple[CharacterSheet, object]:
+    ) -> tuple[CharacterSheet, TreatmentOutcome]:
         helper = CharacterSheetFactory()
+        self.scene = SceneFactory(is_active=True)
         outcome = CheckOutcomeFactory(name=f"<at {level}>", success_level=level)
         with force_check_outcome(outcome):
             result = perform_treatment(
                 helper_sheet=helper,
                 target_sheet=patient,
-                scene=SceneFactory(is_active=True),
+                scene=self.scene,
                 treatment=treatment,
                 target_effect=effect,
                 **extra,
@@ -153,41 +155,37 @@ class WhatATreatmentDoes(HypothesisTestCase):
         row = ConditionInstance.objects.filter(pk=effect.pk).values("severity", "resolved_at")[0]
         self.assertEqual((row["severity"], row["resolved_at"] is None), (left, left > 0))
         self.assertEqual(result.target_resolved, left == 0)
-        self.assertEqual(result.effect_applied, level >= 0)
+        self.assertEqual((result.severity_reduced, result.effect_applied), (eased, level >= 0))
         strain = backlash if level < 0 else 0
         hers = ConditionInstance.objects.filter(target=helper.character, condition=soulfray)
         self.assertEqual(list(hers.values_list("severity", flat=True)), [strain] if strain else [])
         # The record the scene's treatment history reads.
         kept = TreatmentAttempt.objects.get(pk=result.attempt.pk)
         self.assertEqual((kept.helper_id, kept.target_id), (helper.pk, patient.pk))
-        self.assertEqual((kept.treatment, kept.target_condition_instance), (treatment, effect))
-        self.assertEqual((kept.severity_reduced, kept.helper_backlash_applied), (eased, strain))
+        self.assertEqual((kept.scene, kept.treatment), (self.scene, treatment))
+        self.assertEqual(
+            (kept.target_condition_instance, kept.target_pending_alteration), (effect, None)
+        )
+        self.assertEqual(
+            (kept.severity_reduced, kept.tiers_reduced, kept.helper_backlash_applied),
+            (eased, 0, strain),
+        )
         self.assertEqual((kept.resonance_spent, kept.anima_spent), (0, 0))
 
-    @FEWER
-    @given(
-        level=levels,
-        mends=st.tuples(st.integers(1, 60), st.integers(1, 60), st.integers(1, 60)),
-        damage=st.integers(1, 120),
-        health=st.integers(1, 99),
-        multiplier=st.integers(0, 3),
-        power=st.integers(0, 40),
-    )
-    @example(level=1, mends=(20, 10, 5), damage=40, health=20, multiplier=0, power=100)
-    @example(level=2, mends=(100, 10, 5), damage=40, health=20, multiplier=0, power=0)
-    @example(level=1, mends=(20, 10, 5), damage=40, health=20, multiplier=2, power=5)
-    @example(level=1, mends=(20, 10, 5), damage=40, health=20, multiplier=5, power=1000)
-    @example(level=-1, mends=(20, 10, 5), damage=40, health=20, multiplier=5, power=1000)
-    @example(level=2, mends=(20, 10, 5), damage=1000, health=99, multiplier=0, power=0)
-    def test_a_mend_stops_short_of_the_whole_wound(  # noqa: PLR0913 - one per input
+    def _mend(
         self,
         level: int,
         mends: tuple[int, int, int],
-        damage: int,
-        health: int,
-        multiplier: int,
-        power: int,
-    ) -> None:
+        *,
+        damage: int = 40,
+        health: int = 20,
+        multiplier: int = 0,
+        **extra: object,
+    ) -> int:
+        """Treat a wound of ``damage`` on someone with ``health`` of 100; the health it gave.
+
+        The wound's condition is at severity 9 and any treatment that takes eases it by 1.
+        """
         forget_rolled_back_rows()
         CharacterVitals.flush_instance_cache(force=True)
         gash = ConditionTemplateFactory()
@@ -211,18 +209,71 @@ class WhatATreatmentDoes(HypothesisTestCase):
             mend_on_success=success,
             mend_on_partial=partial,
             mend_intensity_multiplier=multiplier,
+            **_reductions((1, 1, 1)),
         )
 
-        _helper, result = self._treat(level, treatment, patient, effect, power_intensity=power)
+        _helper, result = self._treat(level, treatment, patient, effect, **extra)
 
-        offered = _authored(TIERS[level], mends)
-        if offered:
-            offered += multiplier * power
-        mended = min(offered, int(Fraction(3, 4) * damage), 100 - health)
-        self.assertEqual((result.health_mended, result.attempt.health_mended), (mended, mended))
+        mended = result.health_mended
+        self.assertEqual(result.attempt.health_mended, mended)
         self.assertEqual(Wound.objects.get(pk=wound.pk).health_mended_total, mended)
         now = CharacterVitals.objects.filter(character_sheet=patient)
         self.assertEqual(now.values_list("health", flat=True)[0], health + mended)
+        # The mend and the easing of the wound's condition land together.
+        eased = int(level >= 0)
+        self.assertEqual((result.severity_reduced, result.effect_applied), (eased, eased == 1))
+        row = ConditionInstance.objects.filter(pk=effect.pk)
+        self.assertEqual(row.values_list("severity", flat=True)[0], 9 - eased)
+        return mended
+
+    @FEWER
+    @given(
+        level=levels,
+        mends=st.tuples(st.integers(1, 60), st.integers(1, 60), st.integers(1, 60)),
+        damage=st.integers(1, 120),
+        health=st.integers(1, 99),
+    )
+    @example(level=1, mends=(20, 10, 5), damage=40, health=20)
+    @example(level=2, mends=(100, 10, 5), damage=40, health=20)
+    @example(level=2, mends=(20, 10, 5), damage=1000, health=99)
+    @example(level=-1, mends=(20, 10, 5), damage=40, health=20)
+    def test_a_mend_stops_short_of_the_whole_wound(
+        self, level: int, mends: tuple[int, int, int], damage: int, health: int
+    ) -> None:
+        mended = self._mend(level, mends, damage=damage, health=health)
+
+        most = int(Fraction(3, 4) * damage)
+        self.assertEqual(mended, min(_authored(TIERS[level], mends), most, 100 - health))
+
+    @FEWER
+    @given(level=st.sampled_from((0, 1, 2)), multiplier=st.integers(0, 5), power=st.integers(0, 40))
+    @example(level=1, multiplier=2, power=5)
+    @example(level=1, multiplier=5, power=1000)
+    def test_power_adds_to_a_mend_under_the_same_limit(
+        self, level: int, multiplier: int, power: int
+    ) -> None:
+        """#3391: the multiplier times the caster's power; 30 is the most of a 40 wound."""
+        mends = (20, 10, 5)
+
+        mended = self._mend(level, mends, multiplier=multiplier, power_intensity=power)
+
+        self.assertEqual(mended, min(_authored(TIERS[level], mends) + multiplier * power, 30))
+
+    def test_with_no_multiplier_written_power_changes_nothing(self) -> None:
+        """The field's own default: the treatments written before #3391 mend as they did."""
+        self.assertEqual(self._mend(1, (20, 10, 5)), 10)
+        for power in (0, 10, 100):
+            with self.subTest(power=power):
+                self.assertEqual(self._mend(1, (20, 10, 5), power_intensity=power), 10)
+
+    def test_a_failure_mends_nothing_however_much_power(self) -> None:
+        for level in (-1, -2):
+            for multiplier, power in ((0, 0), (5, 1000)):
+                with self.subTest(level=level, multiplier=multiplier, power=power):
+                    mended = self._mend(
+                        level, (20, 10, 5), multiplier=multiplier, power_intensity=power
+                    )
+                    self.assertEqual(mended, 0)
 
     @FEWER
     @given(level=levels, amounts=amounts, tier=st.integers(1, 5))
@@ -255,6 +306,7 @@ class WhatATreatmentDoes(HypothesisTestCase):
             self.assertEqual(row["status"], PendingAlterationStatus.RESOLVED)
             self.assertIsNone(row["resolved_alteration_id"])
         self.assertFalse(MagicalAlterationEvent.objects.exists())
+        self.assertEqual(result.helper_backlash_applied, int(level < 0))
         self.assertEqual(has_condition(helper.character, soulfray), level < 0)
 
 
@@ -369,26 +421,9 @@ def _too_little_resonance(tending: Tending) -> None:
     tending.balance.save(update_fields=["balance"])
 
 
-REFUSALS: tuple[tuple[Callable[[Tending], None], type[Exception]], ...] = (
-    (_wrong_kind(TreatmentTargetKind.PENDING_ALTERATION), TreatmentTargetMismatch),
-    (_wrong_kind(TreatmentTargetKind.AFTERMATH), TreatmentTargetMismatch),
-    (_wrong_kind(TreatmentTargetKind.PRIMARY), TreatmentTargetMismatch),
-    (_another_conditions_aftermath, TreatmentParentMismatch),
-    (_another_condition, TreatmentParentMismatch),
-    (_no_bond, NoSupportingBondThread),
-    (_somebody_elses_bond, NoSupportingBondThread),
-    (_a_bond_to_another, NoSupportingBondThread),
-    (_a_retired_bond, NoSupportingBondThread),
-    (_the_scene_is_over, TreatmentScenePrerequisiteFailed),
-    (_absent("helper"), TreatmentScenePrerequisiteFailed),
-    (_absent("patient"), TreatmentScenePrerequisiteFailed),
-    (_fighting("helper"), HelperEngagedForTreatment),
-    (_fighting("patient"), HelperEngagedForTreatment),
-    (_too_little_resonance, TreatmentResonanceInsufficient),
-)
-
-
 class WhatATreatmentIsRefusedFor(HypothesisTestCase):
+    """``Tending`` meets every condition; each case spoils one of them."""
+
     def setUp(self) -> None:
         super().setUp()
         self.success = CheckOutcomeFactory(name="Success", success_level=1)
@@ -397,9 +432,12 @@ class WhatATreatmentIsRefusedFor(HypothesisTestCase):
         rows = CharacterResonance.objects.filter(pk=tending.balance.pk)
         return rows.values_list("balance", flat=True)[0]
 
-    def test_each_unmet_condition_refuses_before_any_roll(self) -> None:
-        for spoil, refusal in REFUSALS:
-            with self.subTest(refusal=refusal.__name__, spoil=spoil.__name__):
+    def _assert_refused(
+        self, refusal: type[Exception], *spoilers: Callable[[Tending], None]
+    ) -> None:
+        """Each spoiled treatment is refused before any roll, with nothing spent or kept."""
+        for number, spoil in enumerate(spoilers):
+            with self.subTest(spoil=f"{number} {spoil.__name__}"):
                 tending = Tending()
                 spoil(tending)
                 before = self._balance(tending)
@@ -411,7 +449,43 @@ class WhatATreatmentIsRefusedFor(HypothesisTestCase):
                 self.assertEqual(self._balance(tending), before)
                 self.assertFalse(TreatmentAttempt.objects.exists())
 
-    def test_with_all_met_it_is_tried_and_paid_for_and_not_twice_in_one_scene(self) -> None:
+    def test_a_scar_and_a_condition_each_take_their_own_kind_of_treatment(self) -> None:
+        self._assert_refused(
+            TreatmentTargetMismatch,
+            _wrong_kind(TreatmentTargetKind.PENDING_ALTERATION),
+            _wrong_kind(TreatmentTargetKind.AFTERMATH),
+            _wrong_kind(TreatmentTargetKind.PRIMARY),
+        )
+
+    def test_it_must_be_the_condition_the_treatment_is_for(self) -> None:
+        self._assert_refused(
+            TreatmentParentMismatch, _another_conditions_aftermath, _another_condition
+        )
+
+    def test_a_bonded_treatment_needs_a_live_bond_of_hers_with_the_patient(self) -> None:
+        self._assert_refused(
+            NoSupportingBondThread,
+            _no_bond,
+            _somebody_elses_bond,
+            _a_bond_to_another,
+            _a_retired_bond,
+        )
+
+    def test_the_scene_must_be_open_and_hold_them_both(self) -> None:
+        self._assert_refused(
+            TreatmentScenePrerequisiteFailed,
+            _the_scene_is_over,
+            _absent("helper"),
+            _absent("patient"),
+        )
+
+    def test_neither_may_be_in_a_fight(self) -> None:
+        self._assert_refused(HelperEngagedForTreatment, _fighting("helper"), _fighting("patient"))
+
+    def test_a_helper_short_of_resonance_is_refused(self) -> None:
+        self._assert_refused(TreatmentResonanceInsufficient, _too_little_resonance)
+
+    def test_with_all_met_it_is_tried_and_paid_for(self) -> None:
         tending = Tending()
 
         with force_check_outcome(self.success):
@@ -419,10 +493,32 @@ class WhatATreatmentIsRefusedFor(HypothesisTestCase):
 
         self.assertTrue(result.effect_applied)
         self.assertEqual((self._balance(tending), result.attempt.resonance_spent), (7, 3))
-        # The same treatment for the same patient, on another of their aftermaths.
-        tending.effect = tending.lasting(tending.soulfray)
-        with force_check_outcome(self.success), self.assertRaises(TreatmentAlreadyAttempted):
-            tending.attempt()
+
+    def test_the_same_treatment_is_not_tried_twice_in_one_scene(self) -> None:
+        """Not on another of the patient's aftermaths, nor on another of their scars."""
+        for kind in (TreatmentTargetKind.AFTERMATH, TreatmentTargetKind.PENDING_ALTERATION):
+            with self.subTest(kind=kind):
+                tending = Tending()
+                tending.treatment.target_kind = kind
+                scars = kind == TreatmentTargetKind.PENDING_ALTERATION
+                first, second = (
+                    PendingAlterationFactory(character=tending.patient, tier=3)
+                    if scars
+                    else tending.lasting(tending.soulfray)
+                    for _ in range(2)
+                )
+                tending.effect = first
+                with force_check_outcome(self.success):
+                    self.assertTrue(tending.attempt().effect_applied)
+
+                tending.effect = second
+                with (
+                    force_check_outcome(self.success) as roll,
+                    self.assertRaises(TreatmentAlreadyAttempted),
+                ):
+                    tending.attempt()
+
+                self.assertEqual(roll.calls, [])
 
     def test_a_magical_treatment_works_in_a_fight(self) -> None:
         """#2668: a technique's treatment lifts the engagement gate."""
@@ -469,3 +565,4 @@ class WhatATreatmentIsRefusedFor(HypothesisTestCase):
         with self.assertRaises(TreatmentAlreadyAttempted):
             tend(first)
         self.assertEqual(tend(CharacterSheetFactory()), 10)
+        self.assertEqual(CharacterVitals.objects.get(character_sheet=patient).health, 40)

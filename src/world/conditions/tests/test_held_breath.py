@@ -108,6 +108,15 @@ class TakingABreathTests(TestCase):
         with self.assertRaises(ValidationError):
             template.full_clean()
 
+    def test_running_out_applies_the_runs_out_condition(self):
+        apply_condition(self.character, self.underwater)
+        process_round_end(self.character)
+        self.assertEqual(_active_names(self.character), {"Underwater"})
+
+        process_round_end(self.character)
+
+        self.assertEqual(_active_names(self.character), {"Drowning"})
+
 
 class CoughingBreaksTheHeldBreathTests(SeededLevelLadderMixin, TestCase):
     """A coughing fit, applied by her own lungs after each cast, unless she resists."""

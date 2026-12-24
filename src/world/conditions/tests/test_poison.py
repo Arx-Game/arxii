@@ -1,15 +1,21 @@
 from decimal import Decimal
 
-from django.test import TestCase, tag
+from django.test import TestCase, override_settings, tag
 
+from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.constants import EffectType
+from world.checks.factories import ConsequenceEffectFactory, ConsequenceFactory
+from world.checks.test_helpers import SeededLevelLadderMixin, force_check_outcome
 from world.conditions.constants import (
+    BLEED_OUT_SEED_TEMPLATE_NAME,
     POISON_DAMAGE_TYPE_NAME,
     POISONED_CONDITION_NAME,
     SLOW_POISON_CONDITION_NAME,
     DamageTickTiming,
 )
 from world.conditions.factories import (
+    BleedingOutConditionFactory,
     ConditionDamageOverTimeFactory,
     ConditionInstanceFactory,
     ConditionStageFactory,
@@ -29,6 +35,7 @@ from world.conditions.services import (
     ensure_poison_content,
     get_active_conditions,
 )
+from world.traits.factories import CheckOutcomeFactory
 from world.vitals.factories import CharacterVitalsFactory
 from world.vitals.services import tick_round_for_targets
 
@@ -216,3 +223,55 @@ class PoisonStagingScalesDotTests(TestCase):
         loss1 = 100 - vitals1.health
         loss2 = 100 - vitals2.health
         self.assertGreater(loss2, loss1, "Stage-2 character must lose more health than stage-1")
+
+
+@tag("postgres")
+@override_settings(SEED_SAMPLE_CONTENT=True)  # Mortal Resolve CheckType gates on #2698
+class AcutePoisonCrossesDeathThresholdTests(SeededLevelLadderMixin, TestCase):
+    """Test C — acute poison crossing the death threshold applies Bleeding-Out (#523).
+
+    @tag("postgres") — applying the progressive Bleeding-Out condition hits the PG
+    DISTINCT ON query, mirroring vitals' ``test_death_resolves_pool_applies_bleed_out``.
+    """
+
+    def test_lethal_poison_tick_applies_bleeding_out(self) -> None:
+        ensure_poison_content()
+        sheet = CharacterSheetFactory()
+        character = sheet.character
+        # Low health so a single poison tick crosses DEATH_HEALTH_THRESHOLD (0.0).
+        vitals = CharacterVitalsFactory(character_sheet=sheet, health=2, max_health=100)
+
+        # Seed a FAILURE-tier death pool that applies Bleeding-Out, wired to the poison
+        # DamageType's death_pool (the damage_type threaded through _apply_round_tick_damage).
+        failure_outcome = CheckOutcomeFactory(name="Poison-Death-Failure", success_level=-1)
+        bleed_out_template = BleedingOutConditionFactory()
+        ConditionStageFactory(condition=bleed_out_template, stage_order=1, name="Bleeding")
+
+        consequence = ConsequenceFactory(outcome_tier=failure_outcome, character_loss=False)
+        ConsequenceEffectFactory(
+            consequence=consequence,
+            effect_type=EffectType.APPLY_CONDITION,
+            condition_template=bleed_out_template,
+            target="self",
+        )
+        pool = ConsequencePoolFactory()
+        ConsequencePoolEntryFactory(pool=pool, consequence=consequence)
+
+        poison_dtype = DamageType.objects.get(name=POISON_DAMAGE_TYPE_NAME)
+        poison_dtype.death_pool = pool
+        poison_dtype.save(update_fields=["death_pool"])
+
+        poisoned = ConditionTemplate.get_by_name(POISONED_CONDITION_NAME)
+        apply_condition(target=character, condition=poisoned)
+
+        with force_check_outcome(failure_outcome):
+            tick_round_for_targets([character], timing="end")
+
+        vitals.refresh_from_db()
+        self.assertLessEqual(vitals.health, 0, "Poison tick must cross the death threshold")
+        active_names = {inst.condition.name for inst in get_active_conditions(character)}
+        self.assertIn(
+            BLEED_OUT_SEED_TEMPLATE_NAME,
+            active_names,
+            "Crossing the death threshold via poison must apply Bleeding-Out",
+        )

@@ -26,7 +26,10 @@ from world.conditions.constants import (
     SLOW_POISON_CONDITION_NAME,
     UNCONSCIOUS_CONDITION_NAME,
 )
-from world.conditions.factories import ConditionTemplateFactory
+from world.conditions.factories import (
+    ConditionDamageOverTimeFactory,
+    ConditionTemplateFactory,
+)
 from world.conditions.intoxication_content import ensure_intoxication_content
 from world.conditions.models import ConditionTemplate
 from world.conditions.services import (
@@ -124,8 +127,9 @@ class DrinkingTooMuch(SeededLevelLadderMixin, JourneyCase):
         self.assertEqual(self.drink("Dream Dust", holds=False), 1)
 
         self.assertTold(self.ysmay, "The floor rises up to meet you.")
-        self.assertIn(UNCONSCIOUS_CONDITION_NAME, self.feels())
-        self.assertNotIn("Intoxicated", self.feels())
+        feels = self.feels()
+        self.assertEqual(feels["Dusted"], BLACKOUT)
+        self.assertEqual(set(feels), {"Dusted", "Hungover", UNCONSCIOUS_CONDITION_NAME})
 
     def test_haze_never_drops_anyone_however_much_she_takes(self) -> None:
         self.bottle("Haze", potency=2 * BLACKOUT, of="Hazed")
@@ -163,22 +167,34 @@ class PoisonFastAndSlow(JourneyCase):
     def test_poison_hurts_as_a_scene_round_ends_and_not_day_by_day(self) -> None:
         self.poisoned_with(POISONED_CONDITION_NAME)
 
-        batch_chronic_effect_tick()
+        self.assertEqual(batch_chronic_effect_tick().examined, 0)
         self.assertEqual(self.health(), 100)
         advance_scene_round(self.scene_round())
 
         self.assertEqual(self.health(), 100 - POISONED_A_ROUND)
 
+    def test_a_round_takes_exactly_what_a_poison_is_written_to_do(self) -> None:
+        venom = ConditionTemplateFactory(name="Viper Venom")
+        ConditionDamageOverTimeFactory(condition=venom, base_damage=10)
+        self.poisoned_with("Viper Venom")
+
+        advance_scene_round(self.scene_round())
+
+        self.assertEqual(self.health(), 90)
+
     def test_slow_poison_waits_for_the_day_and_for_the_round_to_be_over(self) -> None:
         self.poisoned_with(SLOW_POISON_CONDITION_NAME)
-
         scene_round = self.scene_round()
-        batch_chronic_effect_tick()
+
+        # The day comes round while she is in a round, and passes her over.
+        self.assertEqual(batch_chronic_effect_tick().active_round_skipped, 1)
+        self.assertEqual(self.health(), 100)
+        # The round ends, which is not a day.
         advance_scene_round(scene_round)
         self.assertEqual(self.health(), 100)
 
         SceneRound.objects.filter(pk=scene_round.pk).delete()
-        batch_chronic_effect_tick()
+        self.assertEqual(batch_chronic_effect_tick().ticked, 1)
         self.assertEqual(self.health(), 100 - SLOW_POISON_A_DAY)
 
     def test_slow_poison_wears_her_down_and_never_fells_her(self) -> None:
