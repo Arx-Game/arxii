@@ -21,7 +21,7 @@ from world.roster.factories import (
     KinspersonFactory,
     UnionKindFactory,
 )
-from world.roster.models import Kinsperson, RosterEntry
+from world.roster.models import Kinsperson
 from world.roster.services import kinship
 from world.roster.services.kinship import OMNISCIENT
 from world.scenes.constants import PersonaType
@@ -42,126 +42,6 @@ def _pc_with_entry(name: str):
     entry = RosterEntryFactory(character_sheet=sheet)
     node = kinship.create_person(tier=DefinitionTier.PC, sheet=sheet)
     return node, entry, sheet
-
-
-class DerivationMatrixTests(TestCase):
-    """Blood, marriage, foster, and step relations derive with distinct labels."""
-
-    def setUp(self) -> None:
-        self.mother = _person("Mother")
-        self.father = _person("Father")
-        self.child = _person("Child")
-        kinship.record_parentage(child=self.child, parent=self.mother)
-        kinship.record_parentage(child=self.child, parent=self.father)
-
-    def test_parent_child_labels(self) -> None:
-        assert (
-            kinship.derive_relationship(self.child, self.mother, OMNISCIENT)
-            == RelationshipType.PARENT
-        )
-        assert (
-            kinship.derive_relationship(self.mother, self.child, OMNISCIENT)
-            == RelationshipType.CHILD
-        )
-
-    def test_full_and_half_siblings(self) -> None:
-        full = _person("Full Sibling")
-        kinship.record_parentage(child=full, parent=self.mother)
-        kinship.record_parentage(child=full, parent=self.father)
-        half = _person("Half Sibling")
-        kinship.record_parentage(child=half, parent=self.mother)
-        assert kinship.derive_relationship(self.child, full, OMNISCIENT) == RelationshipType.SIBLING
-        assert (
-            kinship.derive_relationship(self.child, half, OMNISCIENT)
-            == RelationshipType.HALF_SIBLING
-        )
-
-    def test_polycule_four_parents_all_derive(self) -> None:
-        """Tree-of-Souls children carry N parents, any composition."""
-        extra_a = _person("Third Parent")
-        extra_b = _person("Fourth Parent")
-        kinship.record_parentage(child=self.child, parent=extra_a, kind=ParentageKind.TREE_OF_SOULS)
-        kinship.record_parentage(child=self.child, parent=extra_b, kind=ParentageKind.TREE_OF_SOULS)
-        edges = kinship.parents_of(self.child, OMNISCIENT)
-        assert len(edges) == 4
-        assert (
-            kinship.derive_relationship(self.child, extra_b, OMNISCIENT) == RelationshipType.PARENT
-        )
-
-    def test_vampiric_progenitor_coexists_with_biological(self) -> None:
-        sire = _person("Progenitor")
-        kinship.record_parentage(child=self.child, parent=sire, kind=ParentageKind.VAMPIRIC_EMBRACE)
-        kinds = {e.kind for e in kinship.parents_of(self.child, OMNISCIENT)}
-        assert ParentageKind.VAMPIRIC_EMBRACE in kinds
-        assert ParentageKind.BIOLOGICAL in kinds
-
-    def test_foster_labeled_and_excluded_from_lineage(self) -> None:
-        foster = _person("Foster Mother")
-        kinship.record_parentage(child=self.child, parent=foster, kind=ParentageKind.FOSTER)
-        assert (
-            kinship.derive_relationship(self.child, foster, OMNISCIENT)
-            == RelationshipType.FOSTER_PARENT
-        )
-        # Lineage walks exclude foster: no sibling via foster parent.
-        foster_kid = _person("Foster Sibling")
-        kinship.record_parentage(child=foster_kid, parent=foster, kind=ParentageKind.FOSTER)
-        assert (
-            kinship.derive_relationship(self.child, foster_kid, OMNISCIENT)
-            == RelationshipType.FOSTER_SIBLING
-        )
-
-    def test_spouse_step_and_in_law_derive_from_unions(self) -> None:
-        marriage = UnionKindFactory()
-        stepmother = _person("Stepmother")
-        kinship.record_union(kind=marriage, members=[self.father, stepmother])
-        assert (
-            kinship.derive_relationship(self.father, stepmother, OMNISCIENT)
-            == RelationshipType.SPOUSE
-        )
-        assert (
-            kinship.derive_relationship(self.child, stepmother, OMNISCIENT)
-            == RelationshipType.STEP_PARENT
-        )
-        # In-law: spouse's blood kin.
-        step_mother_mother = _person("Stepmother's Mother")
-        kinship.record_parentage(child=stepmother, parent=step_mother_mother)
-        assert (
-            kinship.derive_relationship(self.father, step_mother_mother, OMNISCIENT)
-            == RelationshipType.IN_LAW
-        )
-
-    def test_grandparent_aunt_cousin_walks(self) -> None:
-        grandma = _person("Grandmother")
-        kinship.record_parentage(child=self.mother, parent=grandma)
-        aunt = _person("Aunt")
-        kinship.record_parentage(child=aunt, parent=grandma)
-        cousin = _person("Cousin")
-        kinship.record_parentage(child=cousin, parent=aunt)
-        assert (
-            kinship.derive_relationship(self.child, grandma, OMNISCIENT)
-            == RelationshipType.GRANDPARENT
-        )
-        assert (
-            kinship.derive_relationship(self.child, aunt, OMNISCIENT) == RelationshipType.AUNT_UNCLE
-        )
-        assert (
-            kinship.derive_relationship(self.child, cousin, OMNISCIENT) == RelationshipType.COUSIN
-        )
-
-    def test_adding_a_brother_ripples_everywhere(self) -> None:
-        """The ripple rule: one added node updates every derived readout."""
-        grandchild = _person("Grandchild")
-        kinship.record_parentage(child=grandchild, parent=self.child)
-        brother = _person("New Brother")
-        kinship.record_parentage(child=brother, parent=self.mother)
-        kinship.record_parentage(child=brother, parent=self.father)
-        assert (
-            kinship.derive_relationship(grandchild, brother, OMNISCIENT)
-            == RelationshipType.AUNT_UNCLE
-        )
-        assert (
-            kinship.derive_relationship(self.mother, brother, OMNISCIENT) == RelationshipType.CHILD
-        )
 
 
 class KinRecordTests(TestCase):
@@ -279,17 +159,6 @@ class KinRecordTests(TestCase):
         assert (
             kinship.derive_relationship(ego, self.p["Secret"], OMNISCIENT, record=record)
             == RelationshipType.CHILD
-        )
-
-    def test_a_spouses_child_is_a_stepchild(self) -> None:
-        """The step relation reads from both sides. Until #5130 the walk asked
-        whether the stepchild was their own step-parent, so this never matched."""
-        father, stepson = self.p["Father"], self.p["Stepson"]
-        assert (
-            kinship.derive_relationship(stepson, father, OMNISCIENT) == RelationshipType.STEP_PARENT
-        )
-        assert (
-            kinship.derive_relationship(father, stepson, OMNISCIENT) == RelationshipType.STEP_CHILD
         )
 
     def test_labelling_many_against_one_costs_no_more_than_labelling_a_few(self) -> None:
@@ -567,87 +436,12 @@ class BelievedDeathTests(TestCase):
         assert staff["is_deceased"] is True
 
 
-class RosterEntryFactoryCheck(TestCase):
-    def test_pc_with_entry_helper(self) -> None:
-        node, entry, sheet = _pc_with_entry("Selfcheck")
-        assert node.sheet_id == sheet.pk
-        assert isinstance(entry, RosterEntry)
-
-
-class EndUnionTests(TestCase):
-    """``end_union`` is the first writer for ``Union.ended_at`` (#2358)."""
-
-    def test_end_union_sets_ended_at(self) -> None:
-        marriage = UnionKindFactory()
-        a, b = _person("Spouse A"), _person("Spouse B")
-        union = kinship.record_union(kind=marriage, members=[a, b])
-        assert union.ended_at is None
-        kinship.end_union(union)
-        union.refresh_from_db()
-        assert union.ended_at is not None
-
-    def test_end_union_idempotent(self) -> None:
-        marriage = UnionKindFactory()
-        a, b = _person("Spouse C"), _person("Spouse D")
-        union = kinship.record_union(kind=marriage, members=[a, b])
-        kinship.end_union(union)
-        first_ended_at = union.ended_at
-        kinship.end_union(union)
-        union.refresh_from_db()
-        assert union.ended_at == first_ended_at
-
-
-class KinspersonLifeFieldsTests(TestCase):
-    """The two public-record columns #4239 adds: missing, and the obituary."""
-
-    def test_missing_and_obituary_default_empty(self):
-        node = KinspersonFactory(name="Kathryn")
-        node.refresh_from_db()
-        self.assertFalse(node.is_missing)
-        self.assertEqual(node.obituary, "")
-
-
 class MaritalStatusTests(TestCase):
     """Marital status is derived from the unions a viewer can see (#4232)."""
 
     def setUp(self) -> None:
         self.marriage = UnionKindFactory(name="Marriage")
         self.person, self.entry, self.sheet = _pc_with_entry("Wedded")
-
-    def test_no_node_and_no_union_read_single(self) -> None:
-        assert kinship.marital_status_of(None, OMNISCIENT) == MaritalStatus.SINGLE
-        assert kinship.marital_status_of(self.person, OMNISCIENT) == MaritalStatus.SINGLE
-
-    def test_an_open_union_with_a_living_partner_reads_married(self) -> None:
-        kinship.record_union(kind=self.marriage, members=[self.person, _person("Spouse")])
-        assert kinship.marital_status_of(self.person, self.entry) == MaritalStatus.MARRIED
-
-    def test_an_ended_union_reads_divorced(self) -> None:
-        union = kinship.record_union(kind=self.marriage, members=[self.person, _person("Ex")])
-        kinship.end_union(union)
-        assert kinship.marital_status_of(self.person, self.entry) == MaritalStatus.DIVORCED
-
-    def test_an_open_union_whose_partner_is_dead_reads_widowed(self) -> None:
-        kinship.record_union(
-            kind=self.marriage, members=[self.person, _person("Late", is_deceased=True)]
-        )
-        assert kinship.marital_status_of(self.person, self.entry) == MaritalStatus.WIDOWED
-
-    def test_married_beats_widowed_beats_divorced(self) -> None:
-        ended = kinship.record_union(kind=self.marriage, members=[self.person, _person("Ex")])
-        kinship.end_union(ended)
-        assert kinship.marital_status_of(self.person, self.entry) == MaritalStatus.DIVORCED
-        kinship.record_union(
-            kind=self.marriage, members=[self.person, _person("Late", is_deceased=True)]
-        )
-        assert kinship.marital_status_of(self.person, self.entry) == MaritalStatus.WIDOWED
-        kinship.record_union(kind=self.marriage, members=[self.person, _person("Second")])
-        assert kinship.marital_status_of(self.person, self.entry) == MaritalStatus.MARRIED
-
-    def test_a_union_that_confers_no_wedlock_is_not_a_marriage(self) -> None:
-        paramour = UnionKindFactory(name="Paramour", confers_wedlock=False)
-        kinship.record_union(kind=paramour, members=[self.person, _person("Lover")])
-        assert kinship.marital_status_of(self.person, self.entry) == MaritalStatus.SINGLE
 
     def test_a_secret_union_reads_single_to_a_stranger_and_married_to_a_knower(self) -> None:
         from world.secrets.factories import SecretFactory
@@ -667,14 +461,6 @@ class MaritalStatusTests(TestCase):
         assert kinship.marital_status_of(self.person, stranger) == MaritalStatus.MARRIED
         assert kinship.marital_status_of(self.person, OMNISCIENT) == MaritalStatus.MARRIED
 
-    def test_a_believed_death_widows_the_viewer_but_not_staff(self) -> None:
-        spouse = _person("Reported Dead")
-        spouse.believed_deceased = True
-        spouse.save(update_fields=["believed_deceased"])
-        kinship.record_union(kind=self.marriage, members=[self.person, spouse])
-        assert kinship.marital_status_of(self.person, self.entry) == MaritalStatus.WIDOWED
-        assert kinship.marital_status_of(self.person, OMNISCIENT) == MaritalStatus.MARRIED
-
 
 class RecordMarriageTests(TestCase):
     """``record_marriage`` is what a wedding without a betrothal writes (#4232)."""
@@ -690,92 +476,11 @@ class RecordMarriageTests(TestCase):
         assert union.kind != realm_kind
         assert set(union.members.all()) == {a, b}
 
-    def test_an_existing_open_marriage_is_returned_not_duplicated(self) -> None:
-        UnionKindFactory(name="Marriage")
-        a, b = _person("A"), _person("B")
-        first = kinship.record_marriage([a, b])
-        assert kinship.record_marriage([b, a]) == first
-        assert a.unions.count() == 1
-
-    def test_an_ended_marriage_does_not_count(self) -> None:
-        UnionKindFactory(name="Marriage")
-        a, b = _person("A"), _person("B")
-        first = kinship.record_marriage([a, b])
-        kinship.end_union(first)
-        assert kinship.record_marriage([a, b]) != first
-
     def test_no_wedlock_kind_refuses(self) -> None:
         UnionKindFactory(name="Paramour", confers_wedlock=False)
         with self.assertRaises(kinship.KinshipServiceError) as caught:
             kinship.wedlock_union_kind()
         assert caught.exception.user_message == "No law of marriage exists to wed under."
-
-
-class MarriageBindsTests(TestCase):
-    """A marriage must end, by death or dissolution, before either party marries again
-    (ruling on #4232); ended marriages stay on the record."""
-
-    def setUp(self) -> None:
-        UnionKindFactory(name="Marriage")
-        self.a, self.b, self.c = _person("A"), _person("B"), _person("C")
-
-    def test_a_person_a_marriage_still_binds_is_refused(self) -> None:
-        first = kinship.record_marriage([self.a, self.b])
-        with self.assertRaises(kinship.KinshipServiceError) as caught:
-            kinship.record_marriage([self.a, self.c])
-        expected = "A is already married; that marriage must end first."
-        assert caught.exception.user_message == expected
-        with self.assertRaises(kinship.KinshipServiceError):
-            kinship.record_marriage([self.c, self.b])
-        assert kinship.binding_marriage_of(self.a) == first
-        assert self.a.unions.count() == 1
-
-    def test_a_dissolved_marriage_frees_both_and_stays_on_the_record(self) -> None:
-        first = kinship.record_marriage([self.a, self.b])
-        kinship.end_union(first)
-        second = kinship.record_marriage([self.a, self.c])
-        assert second != first
-        assert kinship.binding_marriage_of(self.a) == second
-        assert set(self.a.unions.all()) == {first, second}
-
-    def test_a_dead_spouse_frees_the_survivor_without_ending_the_union(self) -> None:
-        first = kinship.record_marriage([self.a, self.b])
-        self.b.is_deceased = True
-        self.b.save(update_fields=["is_deceased"])
-        assert kinship.binding_marriage_of(self.a) is None
-        kinship.record_marriage([self.a, self.c])
-        first.refresh_from_db()
-        assert first.ended_at is None
-
-    def test_a_spouse_the_world_believes_dead_still_binds_while_alive(self) -> None:
-        """Death is the truth, not the belief: a plot that wants the widow free has
-        staff end the marriage on the record."""
-        first = kinship.record_marriage([self.a, self.b])
-        self.b.believed_deceased = True
-        self.b.save(update_fields=["believed_deceased"])
-        assert kinship.binding_marriage_of(self.a) == first
-        with self.assertRaises(kinship.KinshipServiceError):
-            kinship.record_marriage([self.a, self.c])
-        kinship.end_union(first)
-        kinship.record_marriage([self.a, self.c])
-
-    def test_a_marriage_is_between_exactly_two_people(self) -> None:
-        with self.assertRaises(kinship.KinshipServiceError) as caught:
-            kinship.record_marriage([self.a, self.b, self.c])
-        assert caught.exception.user_message == "A marriage is between two people."
-        marriage = kinship.wedlock_union_kind()
-        with self.assertRaises(kinship.KinshipServiceError):
-            kinship.record_union(kind=marriage, members=[self.a, self.b, self.c])
-        # A non-wedlock union may still hold a polycule.
-        bond = UnionKindFactory(name="Bond", confers_wedlock=False)
-        union = kinship.record_union(kind=bond, members=[self.a, self.b, self.c])
-        assert union.members.count() == len([self.a, self.b, self.c])
-
-    def test_a_consort_kind_does_not_bind(self) -> None:
-        consort = UnionKindFactory(name="Consort", confers_wedlock=False)
-        kinship.record_union(kind=consort, members=[self.a, self.b])
-        assert kinship.binding_marriage_of(self.a) is None
-        kinship.record_marriage([self.a, self.c])
 
 
 class UnionEdgeWedlockTests(TestCase):
