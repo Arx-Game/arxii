@@ -26,6 +26,7 @@ from typing import Any
 from django.apps import apps
 from evennia.utils.idmapper.models import SharedMemoryModel, flush_cache
 
+from core.prefetched_lists import row_written
 from core.table_cache import forget_all_table_reads
 from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
 
@@ -36,6 +37,8 @@ def pop_parent_lists_of(objs: Iterable[Any]) -> None:
     for obj in objs:
         if isinstance(obj, PopsParentRowsMixin):
             obj.pop_parent_lists_after_write()
+        if hasattr(obj, "_keys_saved"):
+            obj._keys_saved = row_written(obj, obj._keys_saved)  # noqa: SLF001
 
 
 @cache

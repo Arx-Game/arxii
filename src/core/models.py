@@ -5,6 +5,7 @@ from evennia.utils.idmapper.models import SharedMemoryModel, SharedMemoryModelBa
 
 from core.deletion import IdentityMapCollector
 from core.managers import ArxSharedMemoryManager
+from core.prefetched_lists import PrefetchedLists, keys_saved, row_written, rows_going
 
 
 class ArxSharedMemoryModelBase(SharedMemoryModelBase):
@@ -31,6 +32,33 @@ class ArxSharedMemoryModel(SharedMemoryModel, metaclass=ArxSharedMemoryModelBase
 
     class Meta:
         abstract = True
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._keys_saved = keys_saved(self)
+
+    @property
+    def _prefetched_objects_cache(self):
+        """Where Django's ``prefetch_related`` keeps what it read (``core.prefetched_lists``)."""
+        try:
+            return self.__dict__["_prefetched_objects_cache"]
+        except KeyError as unset:
+            raise AttributeError(*unset.args) from None
+
+    @_prefetched_objects_cache.setter
+    def _prefetched_objects_cache(self, lists):
+        self.__dict__["_prefetched_objects_cache"] = PrefetchedLists(lists)
+
+    def save(self, *args, **kwargs):
+        """Evennia's ``save()``, then drop the parents' prefetched lists this row is in."""
+        super().save(*args, **kwargs)
+        self._keys_saved = row_written(self, self._keys_saved)
+
+    @classmethod
+    def flush_cached_instance(cls, instance, force=True):
+        """Evennia calls this for each row a delete takes, cascades included."""
+        super().flush_cached_instance(instance, force=force)
+        rows_going(cls, [instance])
 
     def delete(self, using=None, keep_parents=False):
         """Evennia's and Django's ``delete()``, with an ``IdentityMapCollector``.
