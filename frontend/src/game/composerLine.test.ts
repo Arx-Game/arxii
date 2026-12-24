@@ -100,6 +100,23 @@ describe('readComposerLine (#4346)', () => {
       expect(readComposerLine('@a man in a mask, a word', here)).toMatchObject({ kind: 'prose' });
     });
 
+    // Regression for #5703. The space ended the name, so the server was asked for "Crucible".
+    it('addresses someone by a full name with spaces in it, the longest that fits', () => {
+      const names: ComposerLineContext = {
+        ...here,
+        people: ['Nyx', 'Ser Aldric', 'Ser Aldric Vane', '<Grey Mask>'],
+      };
+      const targets = (line: string) => {
+        const read = readComposerLine(line, names);
+        return read.kind === 'prose' ? read.targets : read;
+      };
+      expect(targets('@Ser Aldric nods.')).toEqual(['Ser Aldric']);
+      expect(targets('@ser aldric vane nods.')).toEqual(['ser aldric vane']);
+      expect(targets('@Ser Aldric Vanes')).toEqual(['Ser Aldric']);
+      expect(targets('@Ser Aldric, @Nyx nod.')).toEqual(['Ser Aldric', 'Nyx']);
+      expect(targets('@<Grey Mask> bows.')).toEqual(['<Grey Mask>']);
+    });
+
     it('reads @command as the command, sent as typed', () => {
       expect(readComposerLine('@desc here = A cold room', here)).toEqual({
         kind: 'command',
