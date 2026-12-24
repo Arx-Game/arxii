@@ -1,6 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  checkUsername,
   completeMfaLogin,
   fetchAccount,
   fetchRegistrationStatus,
@@ -20,7 +19,6 @@ import {
   clearBrowsingIdentity,
 } from '@/store/gameSlice';
 import { readTabIdentity, writeTabIdentity, clearTabIdentity } from '@/store/browsingIdentity';
-import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useGameSocket } from '@/hooks/useGameSocket';
 import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -204,18 +202,6 @@ export function useRegistrationStatus() {
     queryKey: ['registrationStatus'],
     queryFn: fetchRegistrationStatus,
   });
-}
-
-/** Whether a username is taken, asked once typing pauses. A failed lookup reads as not taken. */
-export function useUsernameAvailable(username: string | undefined) {
-  const settled = useDebouncedValue(username ?? '', 400);
-  const { data, isFetching } = useQuery({
-    queryKey: ['usernameAvailable', settled],
-    queryFn: () => checkUsername(settled),
-    enabled: settled !== '',
-    retry: false,
-  });
-  return { isTaken: data === false && settled === username, isChecking: isFetching };
 }
 
 export function useRegister(

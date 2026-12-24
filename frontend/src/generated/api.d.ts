@@ -22586,7 +22586,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description Return whether the username is free. */
+    /** @description Return availability of requested credentials. */
     get: operations['register_availability_retrieve'];
     put?: never;
     post?: never;
