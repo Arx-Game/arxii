@@ -3,7 +3,6 @@
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 
-from world.conditions.factories import ConditionTemplateFactory
 from world.magic.constants import GiftKind
 from world.magic.factories import GiftFactory
 from world.species.factories import SpeciesFactory
@@ -16,9 +15,7 @@ class SpeciesGiftGrantModelTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.species = SpeciesFactory(name="TestVampire")
-        cls.minor_gift = GiftFactory(name="Nocturnal Sight", kind=GiftKind.MINOR)
         cls.major_gift = GiftFactory(name="Shadow Majesty", kind=GiftKind.MAJOR)
-        cls.drawback = ConditionTemplateFactory(name="Sunlight Vulnerability")
 
     def test_grant_rejects_major_gift(self):
         """A grant whose gift.kind == MAJOR should raise ValidationError on full_clean()."""

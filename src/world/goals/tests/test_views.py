@@ -24,11 +24,6 @@ class CharacterGoalViewSetTests(TestCase):
         self.client.force_authenticate(user=self.user)
         self.query = f"?character_sheet={self.sheet.pk}"
 
-    def _update(self, goals: list[dict]):
-        return self.client.post(
-            f"/api/goals/my-goals/update/{self.query}", {"goals": goals}, format="json"
-        )
-
     def test_list_goals_names_a_character_the_account_does_not_play(self):
         """A sheet the requester may not play reads as absent, not as someone's goals."""
         stranger = CharacterSheetFactory()
@@ -72,7 +67,6 @@ class GoalJournalViewSetTests(TestCase):
         cls.character = cls.sheet.character
         play_as(cls.user, cls.sheet)
         cls.other_sheet = CharacterSheetFactory()
-        cls.other_character = cls.other_sheet.character
         cls.goal = CharacterGoalFactory(character=cls.sheet, title="Become Count")
 
     def setUp(self):

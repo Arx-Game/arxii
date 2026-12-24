@@ -24,8 +24,6 @@ class DistinctionCategoryViewSetTests(TestCase):
         """Set up test data."""
         User = get_user_model()
         cls.user = User.objects.create_user(username="testuser", password="testpass")
-        cls.category1 = DistinctionCategoryFactory(name="TestPhysical", display_order=1)
-        cls.category2 = DistinctionCategoryFactory(name="TestMental", display_order=2)
 
     def setUp(self):
         """Set up test client."""
@@ -67,7 +65,7 @@ class DistinctionViewSetTests(TestCase):
             cost_per_rank=-5,
             is_active=True,
         )
-        cls.inactive = DistinctionFactory(name="Inactive", is_active=False)
+        DistinctionFactory(name="Inactive", is_active=False)
 
     def setUp(self):
         """Set up test client."""
@@ -246,7 +244,7 @@ class SpeciesInnateGateTests(TestCase):
 
         User = get_user_model()
         cls.user = User.objects.create_user(username="innateuser", password="testpass")
-        cls.bane, cls.allergy = ensure_sunlight_distinctions()
+        cls.bane, _allergy = ensure_sunlight_distinctions()
         cls.vampire = SpeciesFactory(name="Vampire")
         SpeciesGiftGrantFactory(
             species=cls.vampire,
