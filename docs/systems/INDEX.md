@@ -9376,7 +9376,7 @@ weights, speed_rank, Thread pulls). `CovenantRank` = administrative authority
   `character-roles` endpoint). The induction `RitualSessionDraftDialog` sets the
   COVENANT reference so `assert_initiator_can_induct` can validate rank at draft time.
   `RitualSessionResponseDialog` renders `candidate_only` participant fields (role picker),
-  resolves the COVENANT reference from `session.session_references` to filter the role
+  reads `covenant_type` off the COVENANT reference in `session.session_references` to filter the role
   picker, and converts `emits_reference: "COVENANT_ROLE"` into a typed reference on
   accept — completing the draft → accept-with-role → fire → `CharacterCovenantRole`
   round-trip. Covered by `RitualInductionRoundTripTests` (backend) + `RitualSessionPages`

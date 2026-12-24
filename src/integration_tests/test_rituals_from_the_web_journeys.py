@@ -133,10 +133,24 @@ class ThePage:
         self.case.assertEqual(response.status_code, 200, response.content)
         return next(row for row in response.json()["results"] if row["name"] == name)
 
+    def _offered_role(self, field: dict[str, Any], known: dict[str, Any], role_id: int) -> None:
+        """The role picker lists the roles of the covenant type its ``depends_on`` names."""
+        covenant_type = known.get(field["depends_on"])
+        self.case.assertTrue(covenant_type, f"the page cannot tell the type for {field}")
+        listed = self.client.get("/api/covenants/roles/", {"covenant_type": covenant_type})
+        self.case.assertEqual(listed.status_code, 200, listed.content)
+        self.case.assertIn(role_id, [row["id"] for row in listed.json()])
+
     def _answered(
-        self, fields: list[dict[str, Any]], answers: dict[str, Any]
+        self,
+        fields: list[dict[str, Any]],
+        answers: dict[str, Any],
+        known: dict[str, Any] | None = None,
     ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-        """The answers as the dialog sends them: plain values, and typed references."""
+        """The answers as the dialog sends them: plain values, and typed references.
+
+        ``known`` is what the page can tell from outside these fields.
+        """
         left = dict(answers)
         plain: dict[str, Any] = {}
         references: list[dict[str, Any]] = []
@@ -154,6 +168,8 @@ class ThePage:
             if field["type"] == "select":
                 offered = {choice["label"]: choice["value"] for choice in field["choices"]}
                 value = offered[value]
+            if field["type"] == "covenant_role_picker":
+                self._offered_role(field, {**(known or {}), **sent}, value)
             sent[field["name"]] = value
             if field.get("emits_reference"):
                 kind = field["emits_reference"]
@@ -190,7 +206,7 @@ class ThePage:
             for field in form.get("participant_fields", [])
             if field.get("applies_to") != "candidate_only"
         ]
-        own, own_references = self._answered(own_fields, mine or {})
+        own, own_references = self._answered(own_fields, mine or {}, plain)
         response = self.client.post(
             SESSIONS_URL,
             {
@@ -207,8 +223,12 @@ class ThePage:
         return response.json()["id"]
 
     def accept(self, session_id: int, mine: dict[str, Any] | None = None) -> None:
-        fields = self.client.get(f"{SESSIONS_URL}{session_id}/").json()["participant_fields"]
-        own, references = self._answered(fields, mine or {})
+        session = self.client.get(f"{SESSIONS_URL}{session_id}/").json()
+        known = dict(session["session_kwargs"])
+        for reference in session["session_references"]:
+            if reference["kind"] == "COVENANT":
+                known["session.target_covenant.covenant_type"] = reference.get("covenant_type")
+        own, references = self._answered(session["participant_fields"], mine or {}, known)
         response = self.client.post(
             f"{SESSIONS_URL}{session_id}/accept/",
             {"participant_kwargs": own, "references": references},

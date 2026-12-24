@@ -7,7 +7,7 @@ creates the correct MentorBond and that the session row is deleted on fire.
 
 from datetime import UTC, datetime, timedelta
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
@@ -161,10 +161,9 @@ class MentorsVowRitualLifecycleTests(TestCase):
         with self.assertRaises(SessionTargetMissingError):
             fire_session(session=session)
 
-    def test_fire_missing_role_kwargs_raises(self):
-        """fire_session raises if participants are missing role kwargs."""
-        from world.magic.exceptions import RequiredReferenceMissingError
-
+    @tag("regression")
+    def test_without_role_kwargs_whoever_began_the_vow_is_the_mentor(self):
+        """Regression for #5765. No player is asked for a role, so the vow could never be fired."""
         vow_ritual = MentorsVowRitualFactory()
 
         session = draft_session(
@@ -191,5 +190,6 @@ class MentorsVowRitualLifecycleTests(TestCase):
             references=[],
         )
 
-        with self.assertRaises(RequiredReferenceMissingError):
-            fire_session(session=session)
+        bond = fire_session(session=session)
+        self.assertEqual(bond.mentor_sheet, self.mentor_sheet)
+        self.assertEqual(bond.sidekick_sheet, self.sidekick_sheet)

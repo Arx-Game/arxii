@@ -3716,6 +3716,9 @@ class RitualSessionDetailSerializer(serializers.ModelSerializer):
             entry: dict[str, object] = {"kind": ref.kind}
             if ref.ref_covenant_id is not None:
                 entry["ref_covenant_id"] = ref.ref_covenant_id
+                # Decides which roles the invited one may pick; only members may read the
+                # covenant itself (#5765).
+                entry["covenant_type"] = ref.ref_covenant.covenant_type
             if ref.ref_covenant_role_id is not None:
                 entry["ref_covenant_role_id"] = ref.ref_covenant_role_id
             if ref.ref_organization_id is not None:

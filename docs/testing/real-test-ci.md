@@ -39,6 +39,10 @@ queue.
    beats offered to that draft's beginning alone, a childhood one with a card that costs
    CG points and a card the world pays for, and a youth one with one card (#5160, so the
    life has two stages); its identifiers go to `/tmp/life-points-seed.json`.
+   The rituals spec (#5765) uses two accounts of its own, `e2e_rituals_ysmay` and
+   `e2e_rituals_corvin`, signed in at once in two browser sessions, and
+   `seed_rituals_spec`: a character for each who can found a covenant and bind a Soul
+   Tether; what it made goes to `/tmp/rituals-seed.json`.
    The striking features spec (#5283) uses its own `e2e_striking_account` and
    `seed_striking_features_spec`: that account's creation draft on the Appearance stage
    with no feature chosen, the three modifier targets for the qualities and nothing else
@@ -63,6 +67,9 @@ queue.
    open and no text box, and the Background written on Final Touches is sent on leaving
    the stage, held by the server, quoted on Review and shown again after a reload,
    #5160 and #5178).
+   `e2e/rituals-can-be-finished.spec.ts` (#5765) founds a covenant and binds a Soul Tether
+   with two players, reads the resonance the tether holds from the server, and performs a
+   group ritual alone to read the refusal.
    `e2e/striking-features.spec.ts` (#5283) adds and removes striking features on the
    Appearance stage and reads the draft from the server after each (the first row moves
    no CG point, each one after moves one), reads the hover on the button, and opens the

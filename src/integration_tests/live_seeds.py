@@ -8267,6 +8267,129 @@ def seed_anima_ritual_teacher_spec(*, username: str) -> AnimaRitualTeacherSeed:
 
 
 @dataclass(frozen=True)
+class RitualsSeed:
+    """What `frontend/e2e/rituals-can-be-finished.spec.ts` reads back (#5765)."""
+
+    ysmay: str
+    corvin: str
+    ysmay_sheet_id: int
+    shield: str
+    blade: str
+    resonance: str
+    resonance_id: int
+    other_resonance: str
+
+
+RITUALS_SPEC_YSMAY = "Ysmay Ritualspec"
+RITUALS_SPEC_CORVIN = "Corvin Ritualspec"
+RITUALS_SPEC_ROOM = "The Ritual Lantern"
+RITUALS_SPEC_PICKED = "Duskspec"
+RITUALS_SPEC_OTHER = "Ruinspec"
+
+
+def seed_rituals_spec(*, username: str, partner_username: str) -> RitualsSeed:
+    """Two players who can found a covenant and bind a Soul Tether, for the rituals spec.
+
+    *username* plays Ysmay, who leans Abyssal, may weave bonds and holds two resonances, and
+    *partner_username* plays Corvin, who leans Primal. Both accounts exist already. The seeded
+    rituals are written as the game writes its sample content. A tether an earlier run left
+    between the two is dissolved, so the spec can bind it again.
+    """
+    from django.db import transaction  # noqa: PLC0415
+    from django.test import override_settings  # noqa: PLC0415
+    from evennia.accounts.models import AccountDB  # noqa: PLC0415
+
+    from evennia_extensions.models import PlayerData  # noqa: PLC0415
+    from world.covenants.constants import CovenantType  # noqa: PLC0415
+    from world.covenants.factories import CovenantRoleFactory  # noqa: PLC0415
+    from world.covenants.models import CovenantRole  # noqa: PLC0415
+    from world.magic.constants import AFFINITY_ABYSSAL, TargetKind  # noqa: PLC0415
+    from world.magic.factories import (  # noqa: PLC0415
+        AffinityFactory,
+        CharacterAuraFactory,
+        CharacterResonanceFactory,
+        CharacterThreadWeavingUnlockFactory,
+        ResonanceFactory,
+        ThreadWeavingUnlockFactory,
+        set_aura_split,
+        wire_covenant_lifecycle_rituals,
+        wire_soul_tether_content,
+    )
+    from world.magic.models import (  # noqa: PLC0415
+        CharacterAura,
+        CharacterResonance,
+        CharacterThreadWeavingUnlock,
+        Resonance,
+    )
+    from world.magic.services.soul_tether import dissolve_soul_tether  # noqa: PLC0415
+    from world.relationships.factories import RelationshipTypeFactory  # noqa: PLC0415
+    from world.relationships.models import CharacterRelationship  # noqa: PLC0415
+    from world.roster.services.selection import set_selected_entry  # noqa: PLC0415
+
+    with transaction.atomic(), override_settings(SEED_SAMPLE_CONTENT=True):
+        wire_soul_tether_content()
+        wire_covenant_lifecycle_rituals()
+        room = _attested_room(RITUALS_SPEC_ROOM)
+        sheets = {}
+        for account_name, name, primal, abyssal in (
+            (username, RITUALS_SPEC_YSMAY, "10", "80"),
+            (partner_username, RITUALS_SPEC_CORVIN, "80", "10"),
+        ):
+            account = AccountDB.objects.get(username=account_name)
+            tenure = _played_character(account, name, room)
+            set_selected_entry(PlayerData.objects.get(account=account), tenure.roster_entry)
+            sheet = tenure.roster_entry.character_sheet
+            aura = CharacterAura.objects.filter(character=sheet).first()
+            set_aura_split(
+                aura or CharacterAuraFactory(character=sheet),
+                celestial="10",
+                primal=primal,
+                abyssal=abyssal,
+            )
+            sheets[name] = sheet
+        ysmay, corvin = sheets[RITUALS_SPEC_YSMAY], sheets[RITUALS_SPEC_CORVIN]
+
+        abyss = AffinityFactory(name=AFFINITY_ABYSSAL)
+        held = {}
+        for name in (RITUALS_SPEC_OTHER, RITUALS_SPEC_PICKED):
+            held[name] = Resonance.objects.filter(name=name).first() or ResonanceFactory(
+                name=name, affinity=abyss
+            )
+            if not CharacterResonance.objects.filter(
+                character_sheet=ysmay, resonance=held[name]
+            ).exists():
+                CharacterResonanceFactory(character_sheet=ysmay, resonance=held[name])
+        if not CharacterThreadWeavingUnlock.objects.filter(character=ysmay).exists():
+            CharacterThreadWeavingUnlockFactory(
+                character=ysmay,
+                unlock=ThreadWeavingUnlockFactory(
+                    target_kind=TargetKind.RELATIONSHIP_TRACK,
+                    unlock_type=RelationshipTypeFactory(),
+                    unlock_trait=None,
+                ),
+            )
+        for name in ("Shieldspec", "Bladespec"):
+            if not CovenantRole.objects.filter(name=name).exists():
+                CovenantRoleFactory(name=name, covenant_type=CovenantType.DURANCE)
+        old = CharacterRelationship.objects.filter(
+            source=ysmay, target=corvin, is_soul_tether=True
+        ).first()
+        if old is not None:
+            dissolve_soul_tether(old.pk, ysmay)
+
+    return RitualsSeed(
+        ysmay=ysmay.primary_persona.name,
+        corvin=corvin.primary_persona.name,
+        ysmay_sheet_id=ysmay.pk,
+        shield="Shieldspec",
+        blade="Bladespec",
+        resonance=RITUALS_SPEC_PICKED,
+        resonance_id=held[RITUALS_SPEC_PICKED].pk,
+        other_resonance=RITUALS_SPEC_OTHER,
+    )
+
+
+@dataclass(frozen=True)
 class ColorCustomizeSeed:
     """What `frontend/e2e/evidence/color-customize-5611.spec.ts` reads back (#5611)."""
 

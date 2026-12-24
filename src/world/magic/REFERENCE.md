@@ -94,7 +94,7 @@
   action catches the ritual-surface exceptions (`RitualComponentError`,
   `ResonanceInsufficient`, `AnchorCapExceeded`, `InvalidImbueAmount`,
   `XPInsufficient`) and returns a failure `ActionResult` whose `message` the
-  view maps to HTTP 400.
+  view maps to HTTP 400. It refuses a ritual that takes several people (#5765).
 - **PendingRitualEffect**: In-progress CEREMONY record. Created by
   `PerformRitualAction` when `execution_kind=CEREMONY`; unique per
   `(character, ritual)`. Consumed (deleted) by the finisher action on success.
@@ -459,8 +459,8 @@ serializer (`_RemovedConditionSpecSerializer`), admin (`TechniqueRemovedConditio
   a `TechniqueProgress` meter instead of minting immediately (#2711); the learner
   fills the meter via `contribute_to_technique_progress` in subsequent sessions.
   When `ap_cost == 0`, mints `CharacterTechnique` immediately (the meter-completion
-  path or a free grant). Runs gift-owned → duplicate → prerequisite → cap →
-  (meter-or-mint) → announce. **Prerequisite gate (#4097 fix round 2):** calls
+  path or a free grant). Runs gift-owned → duplicate → prerequisite → cap (all in
+  `enforce_can_learn`, #5765) → (meter-or-mint) → announce. **Prerequisite gate (#4097 fix round 2):** calls
   `gift_acquisition.enforce_technique_prerequisites` (same gate `charge_and_learn`
   uses), skipped for `origin=AcquisitionOrigin.GM_GRANT` (deliberate GM fiat) and
   for `completing_progress=True` (a meter-fill mint — the check already ran at

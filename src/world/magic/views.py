@@ -3354,7 +3354,7 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             ),
             Prefetch(
                 "references",
-                queryset=RitualSessionReference.objects.all(),
+                queryset=RitualSessionReference.objects.select_related("ref_covenant"),
                 to_attr="references_cached",
             ),
         )

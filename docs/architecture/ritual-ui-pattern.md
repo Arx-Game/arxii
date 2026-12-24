@@ -86,9 +86,10 @@ Simple object describing form fields. Not full JSON Schema (overkill).
 Field types covered in v1:
 - `character_search` — debounced search via `searchPersonas`
 - `scene_picker` — dropdown of caller's active scenes
-- `resonance_picker` — dropdown of caller's owned `CharacterResonance`
+- `resonance_picker` — dropdown of the resonances the caller holds; sends the number of the
+  `Resonance`, not of the `CharacterResonance` row (#5765)
 - `relationship_capstone_picker` — dropdown of caller's relationship capstones (filterable by target character)
-- `int`, `text`, `select` — primitives for future rituals
+- `int`, `text`, `textarea`, `select` — primitives for future rituals
 
 Unknown field types render as a plain text input with a warning ("unsupported field type — frontend may need an update"). This keeps new schemas authorable in admin without frontend deploys, while flagging when a deploy is needed.
 

@@ -211,7 +211,7 @@ drift apart.
 |---|---|
 | `learn_technique` (`services/technique_acquisition.py`) | Ownership resolves through `resolve_owned_gift`; cap and count run against the *held* gift. |
 | `charge_and_learn` (`services/gift_acquisition.py`) | Same. Critically, a child-gift holder is NOT treated as not-having-the-gift, so the teaching/Academy path demands no `GiftUnlock` receipt and mints no second `CharacterGift` or thread. |
-| `count_techniques_for_gift` | Counts `technique__gift_id__in=gift.lineage_ids` — one thread, one cap; inherited techniques are not a second budget. |
+| `count_techniques_for_gift` | Counts `technique__gift_id__in=gift.lineage_ids` — one thread, one cap; inherited techniques are not a second budget. A technique known and still in training counts once, and `finishing=<technique>` leaves out the one about to be learned, so the last technique a gift allows can be finished (#5765). |
 | `get_technique_cap_for_gift` / `_gift_thread_depth` | Unchanged; always called with the held gift, whose thread exists. |
 | `gift_threads_for(character, gift)` (`specialization/services.py`) | GIFT threads *covering* `gift` — on `gift` itself or on a descendant. A direct hold sorts first. |
 | `gift_resonances_for` | Reads `gift_threads_for`, so an inherited technique manifests at the character's thread resonances (the rows in order, leading first, #5123) instead of the ancestor's authored `Gift.resonances` list. |
@@ -2608,6 +2608,22 @@ death check. Nobody chooses to roll, and an unconscious character rolls too.
   `magical_profile(sheet)` — one predicate for browse (`RitualViewSet.get_queryset`) and
   perform (`PerformRitualAction`). Session drafting is deliberately ungated (Durance/
   covenant/induction rites gate in their own service functions).
+- **Alone or together (#5765):** `PerformRitualAction` refuses a ritual whose
+  `participation_rule` is not `SINGLE_ACTOR` ("This ritual takes more than one person."), for
+  the web and telnet alike; the session draft refuses the mirror case. A session needs at
+  least two participants, and a `BILATERAL` one exactly two, checked when it is drafted.
+  `SESSION_REFUSALS` (`services/sessions.py`) lists what a draft or a fire refuses with: a new
+  session service raises one of those types, or adds its own there.
+- **What a ritual asks for (`services/ritual_form.py`, #5765):** `RitualSerializer` sends
+  `input_schema` as `ritual_form(ritual, acting_sheet)` and session detail sends
+  `participant_fields(ritual)`, not the authored blob. The form gives every field a label and
+  every select its `choices` (older rows say `options`), reads the covenant types that older
+  rows spell in capitals, leaves out `hidden` fields and the search for the invited people,
+  and adds the pick a service cannot do without: the covenant or organization a session is
+  about (sent as a reference, `emits_reference`), and for one performer the affinity, tradition,
+  item or bound Sinner. A new service with such a pick is added to that module. The perform
+  view takes only a row the form offers, and the action refuses a missing one.
+  `begun_on_covenant_page` marks the rites that have a button on the covenant's page.
 - **Contribute endpoint:** `POST /api/magic/ritual-sessions/{id}/contribute/`
   (`{kind, amount?, victim_sheet_id?, lethal?}`; initiator or ACCEPTED participant;
   NPC-only PLACEHOLDER consent rail on sacrifice victims). Session detail carries
@@ -4634,6 +4650,11 @@ it). The item-scroll route additionally runs `check_requirements_for_technique`
 as a pre-flight check *before* `use_item()` consumes the item's charge, since
 `use_item()` is its own committed transaction a post-use refusal can't roll back —
 a gated scroll is refused without being spent.
+
+**Refusals come before the spend (#5765).** `enforce_can_learn(learner, technique, *, starting,
+check_prerequisites)` (`technique_acquisition.py`) holds every refusal `learn_technique` makes.
+`contribute_to_technique_progress` calls it before it spends action points when the session would
+fill the meter, because a rollback does not put a cached pool back (ADR-0008).
 
 **CG pick list exclusion:** a character-creation draft has no `CharacterSheet` yet,
 so `check_requirements_for_technique` cannot be evaluated against it. Instead,
