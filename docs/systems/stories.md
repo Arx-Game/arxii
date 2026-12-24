@@ -1159,8 +1159,9 @@ refuses in `validate`: `_refuse_unless_running` (owner or Lead GM) for a chapter
 
 **Who takes a story to a table.** `assign_to_table` needs the caller to lead the destination
 table, and the story to have no table or to be at one the caller already leads
-(`IsLeadGMOfDestinationTableOrStaff`). Only staff move a global story. A story changes GMs
-through the player's offer (`offer_to_gm`) or staff.
+(`IsLeadGMOfDestinationTableOrStaff`). Only staff move a global story. A story at
+one GM's table reaches another GM through the player's offer (`offer_to_gm`) or staff. Detaching
+a story withdraws the offer that brought it there.
 
 ---
 

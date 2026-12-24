@@ -40,10 +40,15 @@ def detach_story_from_table(*, story: Story) -> Story:
     """Clear the primary_table; story enters 'seeking GM' state.
 
     Story history and participations are preserved. The story becomes orphaned
-    (no active oversight) until a GM accepts it via the Wave 3 offer flow.
+    (no active oversight) until a GM accepts it via the Wave 3 offer flow. The offer that
+    brought it to the table is withdrawn, so it no longer reads as the player's agreement to
+    that GM (``gm.services.agreed_seats``, #5693).
     """
     story.primary_table = None
     story.save(update_fields=["primary_table", "updated_at"])
+    for offer in story.gm_offers.filter(status=StoryGMOfferStatus.ACCEPTED):
+        offer.status = StoryGMOfferStatus.WITHDRAWN
+        offer.save(update_fields=["status", "updated_at"])
     return story
 
 

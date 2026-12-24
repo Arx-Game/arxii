@@ -12513,7 +12513,8 @@ export interface paths {
      *     it shows what a subject does not know), and only for a character seated at the table
      *     (any face of theirs with an active membership); anyone else is refused and a stranger
      *     to the table is not found. The GM is refused until the character's player has agreed
-     *     to the table (``agreed_seats``, #5693).
+     *     to the table (``agreed_seats``, #5693), and a character with no seat gets that same
+     *     refusal, so it never says who is behind a masked member.
      */
     get: operations['gm_tables_players_hooks_list'];
     put?: never;
@@ -12526,7 +12527,8 @@ export interface paths {
      *     it shows what a subject does not know), and only for a character seated at the table
      *     (any face of theirs with an active membership); anyone else is refused and a stranger
      *     to the table is not found. The GM is refused until the character's player has agreed
-     *     to the table (``agreed_seats``, #5693).
+     *     to the table (``agreed_seats``, #5693), and a character with no seat gets that same
+     *     refusal, so it never says who is behind a masked member.
      */
     post: operations['gm_tables_players_hooks_create'];
     delete?: never;

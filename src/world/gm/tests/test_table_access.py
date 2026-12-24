@@ -17,12 +17,15 @@ from world.gm.constants import TableRequestKind
 from world.gm.factories import GMProfileFactory, GMRosterInviteFactory, GMTableFactory
 from world.gm.models import GMTable, GMTableMembership, TableUpdateRequest
 from world.gm.services import join_table, leave_table
+from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.scenes.constants import PersonaType
 from world.scenes.factories import PersonaFactory
 from world.secrets.factories import SecretFactory
 from world.secrets.models import Secret
 from world.stories.constants import StoryGMOfferStatus, StoryOwner
 from world.stories.factories import StoryFactory, StoryGMOfferFactory
+from world.stories.models import Story, StoryGMOffer
+from world.stories.services.tables import accept_story_offer
 from world.stories.tests.played_by import play_as
 
 
@@ -216,6 +219,75 @@ class TableAccessTests(TestCase):
         )
         url = reverse("gm:gm-table-player-hooks", args=[self.table.pk, own_sheet.pk])
         self.assertEqual(self.api(self.gm).get(url).status_code, 403)
+
+    @tag("regression")
+    def test_leaving_the_table_ends_the_agreement_even_when_the_gm_seats_them_again(self) -> None:
+        """Regression for #5693. A claimed invite counts until the player leaves."""
+        membership = self.seat(self.sheet)
+        GMRosterInviteFactory(
+            roster_entry=self.entry,
+            created_by=self.gm_profile,
+            claimed_by=self.player,
+            claimed_at=timezone.now(),
+        )
+        gm = self.api(self.gm)
+        self.assertEqual(gm.get(self.hooks_url()).status_code, 200)
+        leave_url = reverse("gm:gm-table-membership-detail", args=[membership.pk])
+        self.assertEqual(self.api(self.player).delete(leave_url).status_code, 204)
+
+        body = {"table": self.table.pk, "persona": self.sheet.primary_persona.pk}
+        response = gm.post(reverse("gm:gm-table-membership-list"), body, format="json")
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(gm.get(self.hooks_url()).status_code, 403)
+
+    @tag("regression")
+    def test_a_story_taken_back_stays_no_agreement_when_the_gm_takes_it_again(self) -> None:
+        """Regression for #5693. Only a new offer from the player opens the hooks again."""
+        self.seat(self.sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=self.sheet)
+        gm = self.api(self.gm)
+        accept_story_offer(offer=self.offer(story))
+        self.assertEqual(gm.get(self.hooks_url()).status_code, 200)
+
+        detach = reverse("story-detach-from-table", args=[story.pk])
+        self.assertEqual(self.api(self.player).post(detach).status_code, 200)
+        self.assertEqual(gm.get(self.hooks_url()).status_code, 403)
+        assign = reverse("story-assign-to-table", args=[story.pk])
+        gm.post(assign, {"table": self.table.pk}, format="json")
+        self.assertEqual(gm.get(self.hooks_url()).status_code, 403)
+
+        self.api(self.player).post(detach)
+        accept_story_offer(offer=self.offer(story))
+        self.assertEqual(gm.get(self.hooks_url()).status_code, 200)
+
+    def offer(self, story: Story) -> StoryGMOffer:
+        return StoryGMOfferFactory(
+            story=story, offered_to=self.gm_profile, offered_by_account=self.player
+        )
+
+    @tag("regression")
+    def test_a_character_made_for_the_table_opens_before_and_after_someone_plays_it(self) -> None:
+        """Regression for #5693."""
+        made = CharacterSheetFactory()
+        entry = RosterEntryFactory(character_sheet=made, created_for_table=self.table)
+        self.seat(made)
+        url = reverse("gm:gm-table-player-hooks", args=[self.table.pk, made.pk])
+        self.assertEqual(self.api(self.gm).get(url).status_code, 200)
+        RosterTenureFactory(roster_entry=entry, player_data=self.second_player.player_data)
+        self.assertEqual(self.api(self.gm).get(url).status_code, 200)
+
+    @tag("regression")
+    def test_the_refusal_does_not_say_which_character_sits_at_the_table(self) -> None:
+        """Regression for #5693. A masked member and a character elsewhere answer alike."""
+        mask = PersonaFactory(character_sheet=self.sheet, persona_type=PersonaType.ESTABLISHED)
+        join_table(self.table, mask)
+        gm = self.api(self.gm)
+        seated = gm.get(self.hooks_url())
+        elsewhere = gm.get(
+            reverse("gm:gm-table-player-hooks", args=[self.table.pk, self.second_sheet.pk])
+        )
+        self.assertEqual(seated.status_code, 403)
+        self.assertEqual((elsewhere.status_code, elsewhere.data), (403, seated.data))
 
     @tag("regression")
     def test_a_masked_members_character_stays_unnamed_until_the_player_agrees(self) -> None:

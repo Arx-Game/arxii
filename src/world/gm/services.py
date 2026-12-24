@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 import logging
 import secrets
 from typing import TYPE_CHECKING, Any, cast
@@ -11,7 +11,8 @@ from typing import TYPE_CHECKING, Any, cast
 from django.contrib.auth.models import AbstractBaseUser, AnonymousUser
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Exists, F, OuterRef, Q, Subquery
+from django.db.models import Exists, F, OuterRef, Q, Subquery, Value
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from world.gm.constants import (
@@ -401,9 +402,13 @@ def agreed_seats(seats: QuerySet[GMTableMembership]) -> QuerySet[GMTableMembersh
     - the player claimed this GM's invite to the character;
     - the player sent the table a request from this seat.
 
-    A character made for the table needs no act: its player applied for it knowing the table.
-    A GM's own character is never agreed, so nobody reads as a GM what their character does
-    not know.
+    Leaving the table takes back what came before it, and so does taking the story back
+    (``detach_story_from_table`` withdraws the offer): the GM can seat the character or pick
+    the story up again alone, and that opens nothing.
+
+    A character made for the table needs no act, and opens before anybody plays it: its player
+    applies for it knowing the table. A GM's own character is never agreed, so nobody reads as
+    a GM what their character does not know.
     """
     from world.roster.models import RosterTenure  # noqa: PLC0415
     from world.stories.constants import StoryGMOfferStatus  # noqa: PLC0415
@@ -413,14 +418,25 @@ def agreed_seats(seats: QuerySet[GMTableMembership]) -> QuerySet[GMTableMembersh
     player = OuterRef("player_account")
     gm = OuterRef("table__gm")
     tenure = RosterTenure.objects.filter(roster_entry__character_sheet=sheet, end_date__isnull=True)
+    left = GMTableMembership.objects.filter(
+        table=OuterRef("table"), persona__character_sheet=sheet, left_at__isnull=False
+    )
     return (
         seats.alias(
             player_account=Subquery(tenure.values("player_data__account")[:1]),
             playing_since=Subquery(tenure.values("start_date")[:1]),
+            has_left=Exists(left),
+            last_left=Coalesce(
+                Subquery(left.order_by("-left_at").values("left_at")[:1]),
+                Value(datetime.min.replace(tzinfo=UTC)),
+            ),
         )
-        .exclude(player_account=F("table__gm__account"))
+        .filter(Q(player_account__isnull=True) | ~Q(player_account=F("table__gm__account")))
         .filter(
-            Q(persona__character_sheet__roster_entry__created_for_table=F("table"))
+            Q(
+                persona__character_sheet__roster_entry__created_for_table=F("table"),
+                has_left=False,
+            )
             | Exists(
                 StoryGMOffer.objects.filter(
                     status=StoryGMOfferStatus.ACCEPTED,
@@ -432,7 +448,10 @@ def agreed_seats(seats: QuerySet[GMTableMembership]) -> QuerySet[GMTableMembersh
             )
             | Exists(
                 GMRosterInvite.objects.filter(
-                    created_by=gm, claimed_by=player, roster_entry__character_sheet=sheet
+                    created_by=gm,
+                    claimed_by=player,
+                    roster_entry__character_sheet=sheet,
+                    claimed_at__gt=OuterRef("last_left"),
                 )
             )
             | Exists(

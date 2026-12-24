@@ -1,6 +1,6 @@
 """Journeys for a table GM reading a player's hooks (#4397): the GM reads them with the truths
 underneath, writes a truth the player still cannot see, adds a hook; a member, another GM and a
-stranger are refused; a character not seated at the table is not found; the GM who seated a
+stranger are refused; a character not seated at the table is refused; the GM who seated a
 character waits for its player's word (#5693)."""
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ class ATableGMReadsHooks(JourneyCase):
     def sends_the_table_a_request(self, character: ObjectDB, seat: GMTableMembership) -> None:
         """The player asks this table's GM to change their sheet: their agreement to the table."""
         response = self.api(self.account_of(character)).post(
-            reverse("gm:gm-table-update-request-list"),
+            reverse("gm:table-update-request-list"),
             {
                 "membership": seat.pk,
                 "kind": TableRequestKind.PROFILE_TEXT,
@@ -96,9 +96,11 @@ class ATableGMReadsHooks(JourneyCase):
         self.assertEqual(self.api(self.account_of(self.wat)).get(self.url).status_code, 404)
         self.assertEqual(self.api(None).get(self.url).status_code, 403)
 
-    def test_a_character_not_at_the_table_is_not_found(self) -> None:
+    def test_a_character_not_at_the_table_is_refused_like_one_who_has_not_agreed(self) -> None:
         url = reverse("gm:gm-table-player-hooks", args=[self.table.pk, self.wat.sheet_data.pk])
-        self.assertEqual(self.api(self.gm_account).get(url).status_code, 404)
+        refused = self.api(self.gm_account).get(url)
+        self.assertEqual(refused.status_code, 403)
+        self.assertIn("has not agreed to play at this table yet", refused.data["detail"])
 
     def test_a_seat_the_gm_gave_alone_opens_no_hooks_until_the_player_agrees(self) -> None:
         """#5693: the GM seats Wat, whose player has said nothing to this table."""

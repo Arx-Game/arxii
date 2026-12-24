@@ -2090,6 +2090,7 @@ class StoryGMOffer(SharedMemoryModel):
         PENDING -> ACCEPTED  (GM takes the story; primary_table set)
                 -> DECLINED  (GM rejects; story stays seeking)
                 -> WITHDRAWN (player rescinds; story stays seeking)
+        ACCEPTED -> WITHDRAWN (the story leaves the table; it is seeking again)
 
     Only one PENDING offer per (story, offered_to) at a time
     (partial unique constraint).

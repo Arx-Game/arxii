@@ -474,7 +474,8 @@ class GMTableViewSet(viewsets.ModelViewSet):
         it shows what a subject does not know), and only for a character seated at the table
         (any face of theirs with an active membership); anyone else is refused and a stranger
         to the table is not found. The GM is refused until the character's player has agreed
-        to the table (``agreed_seats``, #5693).
+        to the table (``agreed_seats``, #5693), and a character with no seat gets that same
+        refusal, so it never says who is behind a masked member.
         """
         from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
         from world.gm.services import (  # noqa: PLC0415
@@ -498,9 +499,10 @@ class GMTableViewSet(viewsets.ModelViewSet):
             )
         sheet = get_object_or_404(CharacterSheet, pk=int(sheet_pk))
         seats = seats_of_sheet(table, sheet)
-        if not seats.exists():
-            raise Http404
-        if not request.user.is_staff and not agreed_seats(seats).exists():
+        if request.user.is_staff:
+            if not seats.exists():
+                raise Http404
+        elif not agreed_seats(seats).exists():
             return Response({"detail": HOOKS_NEED_AGREEMENT}, status=status.HTTP_403_FORBIDDEN)
         if request.method == "GET":
             context = {"truths_by_hook": truths_by_hook(sheet)}
