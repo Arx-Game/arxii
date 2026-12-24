@@ -18,7 +18,7 @@ Time/effort resource economy with current/banked/maximum pools, modifier-adjuste
 
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
-| `ActionPointPool` | A character's AP pool with current/banked/maximum | `character` (OneToOne ObjectDB), `current` (default 200), `maximum` (default 200), `banked` (default 0), `last_daily_regen` |
+| `ActionPointPool` | A character's AP pool with current/banked/maximum | `character` (OneToOne `CharacterSheet`), `current` (default 200), `maximum` (default 200), `banked` (default 0), `last_daily_regen` |
 
 ---
 
@@ -45,7 +45,8 @@ All mutating methods use `select_for_update()` to prevent race conditions.
 ```python
 from world.action_points.models import ActionPointPool
 
-# Get or create pool for a character (uses active config defaults)
+# Get or create pool for a character (uses active config defaults).
+# None for a character with no sheet (GM or staff puppets, companions): no AP economy.
 pool = ActionPointPool.get_or_create_for_character(character)
 
 # Check affordability
@@ -69,8 +70,8 @@ effective_max = pool.get_effective_maximum()  # Returns max(1, maximum + modifie
 modifier-adjusted regen amount and effective maximum and `bulk_update`s all pools in a
 few queries (skipping protagonism-locked characters). There is **no** per-pool
 `regenerate()` model method — the batch job is the single regen path. (The `bank()` /
-`can_bank()` deposit helpers were removed as dead code; teaching offers reach `banked`
-through the codex teaching flow and recover/consume it via `unbank()` / `consume_banked()`.)
+`can_bank()` deposit helpers were removed as dead code; teaching offers (codex, gift and
+thread teaching) hold AP in `banked` and recover or consume it via `unbank()` / `consume_banked()`.)
 
 ### Pool Behavior Summary
 
@@ -88,14 +89,14 @@ through the codex teaching flow and recover/consume it via `unbank()` / `consume
 The action points system reads modifiers from the mechanics system to adjust regeneration rates and maximum capacity.
 
 ```python
-# Internal method called by apply_daily_regen, apply_weekly_regen, get_effective_maximum
+# Used by get_effective_maximum; the batch regen job reads the same targets in bulk
 pool._get_ap_modifier("ap_daily_regen")   # Total modifier value (can be negative)
 pool._get_ap_modifier("ap_weekly_regen")  # e.g., Indolent distinction reduces regen
 pool._get_ap_modifier("ap_maximum")       # e.g., Efficient distinction increases cap
 
-# Under the hood, uses string-based ModifierTarget lookup (pending target FK):
+# Under the hood, a ModifierTarget is looked up by name; a missing target reads as 0
 from world.mechanics.models import ModifierTarget
-modifier_target = ModifierTarget.objects.get(name="ap_daily_regen", category__name="action_points")
+modifier_target = ModifierTarget.objects.get(name="ap_daily_regen")
 ```
 
 **Modifier Target names** (registered as `ModifierTarget` in the mechanics system under category `action_points`):
@@ -110,26 +111,18 @@ modifier_target = ModifierTarget.objects.get(name="ap_daily_regen", category__na
 
 ## Cron Integration
 
-Daily and weekly regeneration are triggered by cron jobs that iterate over all `ActionPointPool` records:
-
-```python
-# Daily cron (per game day):
-for pool in ActionPointPool.objects.all():
-    pool.apply_daily_regen()
-
-# Weekly cron:
-for pool in ActionPointPool.objects.all():
-    pool.apply_weekly_regen()
-```
-
-`apply_daily_regen()` also updates `last_daily_regen` timestamp for tracking.
+The `game_clock` daily and weekly jobs (`batch_ap_daily_regen`, `batch_ap_weekly_regen`) both
+run `_apply_ap_regen` over every pool. It adds the base amount plus the regen modifier (floored
+at 0), up to the effective maximum. A protagonism-locked character (terminal Corruption stage)
+regains nothing. The daily job also stamps `last_daily_regen`, which is for admin display only;
+the scheduler's `ScheduledTaskRecord` is the timing record.
 
 ---
 
 ## Integration Points
 
-- **Mechanics**: Reads `ap_daily_regen`, `ap_weekly_regen`, and `ap_maximum` modifiers via `get_modifier_total()`. Distinctions like Indolent or Efficient create these modifiers.
-- **Codex**: Teaching offers commit AP into `banked` and consume it via `pool.consume_banked()` on accept; cancellation returns it via `pool.unbank()`.
+- **Mechanics**: Reads `ap_daily_regen`, `ap_weekly_regen`, and `ap_maximum` modifiers. Distinctions like Indolent or Efficient create these modifiers.
+- **Teaching offers** (codex, gifts, threads): commit AP into `banked`, consume it via `pool.consume_banked()` on accept, and return it via `pool.unbank()` on cancel.
 - **Cron**: The `game_clock` daily and weekly jobs call `world.game_clock.tasks._apply_ap_regen`, which batch-regenerates all pools (modifier-adjusted, capped at effective max, protagonism-lock-aware).
 
 ---
