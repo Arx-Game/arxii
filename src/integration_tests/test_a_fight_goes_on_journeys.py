@@ -23,10 +23,11 @@ from datetime import timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
 
+from django.apps import apps
 from django.test import override_settings, tag
 from django.utils import timezone
 from evennia.objects.models import ObjectDB
-from evennia.utils.idmapper.models import flush_cache
+from evennia.utils.idmapper.models import SharedMemoryModel, flush_cache
 
 from actions.factories import ActionTemplateFactory
 from commands import pending_actions
@@ -723,6 +724,31 @@ class AFightWithAGmStaysWithTheGm(_TheYard):
 
         anima = CharacterAnima.objects.get(character=self.wynn.sheet_data)
         self.assertEqual(anima.current, 20)
+
+    @tag("regression")
+    def test_a_round_that_fails_to_resolve_leaves_memory_as_the_database(self) -> None:
+        """Regression for #5753. Every row that the server holds in memory after the failed try
+        has the values its table has, and none is of the try's own making."""
+        self.fail_a_round_in_which_wynn_casts()
+
+        differing = []
+        for model in apps.get_app_config("arxii").get_models():
+            if model._meta.proxy or not issubclass(model, SharedMemoryModel):
+                continue
+            held = {row.pk: row for row in model.get_all_cached_instances()}
+            stored = {
+                values["pk"]: values
+                for values in model.objects.filter(pk__in=held).values(
+                    "pk", *(field.attname for field in model._meta.concrete_fields)
+                )
+            }
+            for pk, row in held.items():
+                differing += [
+                    (model.__name__, pk, name, row.__dict__.get(name), value)
+                    for name, value in stored.get(pk, {"pk": None}).items()
+                    if row.__dict__.get(name, value) != value or pk not in stored
+                ]
+        self.assertEqual(differing, [])
 
     @tag("regression")
     def test_only_a_changed_declaration_tries_a_failed_round_again(self) -> None:
