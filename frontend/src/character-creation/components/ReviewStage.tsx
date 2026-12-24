@@ -283,8 +283,9 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
       </>
     ) : undefined;
   // The answer to the last door pressed: an older refusal does not outlive it.
-  const lastAsked = [submitDraft, addToRoster, unsubmit, withdraw, resubmit].reduce((last, next) =>
-    next.submittedAt > last.submittedAt ? next : last
+  const lastAsked = [submitDraft, addToRoster, unsubmit, withdraw, resubmit].reduce(
+    (last, next) => (next.submittedAt > last.submittedAt ? next : last),
+    submitDraft
   );
   const submitted = hasApplication && (appStatus === 'submitted' || appStatus === 'in_review');
 

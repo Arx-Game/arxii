@@ -57,8 +57,9 @@ export function StaffApplicationDetailPage() {
 
   const summary = application.draft_summary;
   // The answer to the last thing staff pressed, when the server refused it (#5773).
-  const lastAction = [claim, approve, requestRevisions, deny].reduce((last, action) =>
-    action.submittedAt > last.submittedAt ? action : last
+  const lastAction = [claim, approve, requestRevisions, deny].reduce(
+    (last, action) => (action.submittedAt > last.submittedAt ? action : last),
+    claim
   );
   const isTerminal = ['approved', 'denied', 'withdrawn'].includes(application.status);
 

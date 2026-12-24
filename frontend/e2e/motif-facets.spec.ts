@@ -116,6 +116,7 @@ test.describe('tying facets to a resonance', () => {
 
     // The removed resonance-associations call (and anything else) never 404ed.
     // The page asks whether staff are reviewing the draft (#5773); 404 there means no.
-    expect(missing.filter((url) => !url.endsWith('/application/'))).toEqual([]);
+    const review = /^\/api\/character-creation\/drafts\/\d+\/application\/$/;
+    expect(missing.filter((url) => !review.test(new URL(url).pathname))).toEqual([]);
   });
 });

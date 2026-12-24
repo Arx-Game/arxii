@@ -36,6 +36,11 @@ from world.character_creation.tests.finalization_fixtures import FinalizationTes
 from world.character_sheets.models import CharacterSheet, Heritage
 from world.covenants.factories import CombatStyleFactory
 from world.distinctions.factories import DistinctionFactory
+from world.forms.factories import (
+    FormTraitFactory,
+    FormTraitOptionFactory,
+    SpeciesFormTraitFactory,
+)
 from world.game_clock.factories import GameClockFactory
 from world.gm.factories import GMTableFactory
 from world.magic.factories import TraditionFactory
@@ -705,3 +710,44 @@ class ACharacterStaffAreReading(CreationAnswersCase):
         again = self.wren.post(f"{self._url(draft)}resubmit/", {}, format="json")
         self.assertEqual(again.status_code, 200, again.content)
         self.assertEqual(DraftApplication.objects.get(pk=application).status, "submitted")
+
+
+class WhatIsToldAndSaved(CreationAnswersCase):
+    """What the player and staff are told of an unfinished character, and what a pick saves."""
+
+    def test_submitting_again_is_refused_while_the_draft_names_the_unfinished_stage(self) -> None:
+        """The page reads the stage it names from this answer (#5773)."""
+        draft = self._new_draft()
+        application = self._submit(draft)
+        self.wren.post(f"{self._url(draft)}unsubmit/", {}, format="json")
+        body = self._patch(draft, {"draft_data": {"selected_technique_ids": []}})
+        unfinished = [stage for stage, done in body["stage_completion"].items() if not done]
+        self.assertEqual(unfinished, [str(int(Stage.GIFT)), str(int(Stage.REVIEW))])
+        refused = self.wren.post(f"{self._url(draft)}resubmit/", {}, format="json")
+        self.assertEqual(refused.status_code, 400, refused.content)
+        self.assertEqual(DraftApplication.objects.get(pk=application).status, "revisions_requested")
+
+    @tag("regression")
+    def test_staff_read_which_stage_stops_an_approval(self) -> None:
+        """Regression for #5773. The staff page prints this answer."""
+        draft = self._new_draft()
+        application = self._submit(draft)
+        self._claim_for_review(application)
+        draft = CharacterDraft.objects.get(pk=draft.pk)
+        draft.age = AGE_MAX_ETERNAL_YOUTH * 10
+        draft.save()
+        refused = self._staff_step(application, "approve")
+        self.assertEqual(refused.status_code, 400, refused.content)
+        self.assertEqual(refused.json()["detail"], "Cannot finalize: incomplete stages: Appearance")
+        self.assertEqual(DraftApplication.objects.get(pk=application).status, "in_review")
+
+    def test_a_pick_sent_alone_leaves_every_other_answer(self) -> None:
+        """The page sends one key, and the server keeps the rest (#5773)."""
+        hair = FormTraitFactory(name="fit_hair", display_name="Hair")
+        braided = FormTraitOptionFactory(trait=hair, name="braided", display_name="Braided")
+        SpeciesFormTraitFactory(species=self.species, trait=hair)
+        draft = self._new_draft()
+        before = dict(CharacterDraft.objects.get(pk=draft.pk).draft_data)
+        self._patch(draft, {"draft_data": {"form_traits": {hair.name: braided.pk}}})
+        after = CharacterDraft.objects.filter(pk=draft.pk).values_list("draft_data", flat=True)
+        self.assertEqual(after.get(), before | {"form_traits": {hair.name: braided.pk}})
