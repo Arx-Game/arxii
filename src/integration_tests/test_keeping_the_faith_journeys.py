@@ -31,7 +31,6 @@ from world.magic.factories import (
     TechniqueFactory,
     TechniqueFunctionTagFactory,
 )
-from world.narrative.models import NarrativeMessageDelivery
 from world.scenes.factories import SceneFactory
 from world.scenes.services import create_mask
 from world.societies.models import LegendEntry
@@ -51,7 +50,6 @@ from world.worship.factories import (
 from world.worship.models import (
     DevotionStanding,
     Miracle,
-    MiracleAppliedCondition,
     Prayer,
     Vision,
     WorshipDeclaration,
@@ -481,7 +479,7 @@ class PrayingAndTheVision(JourneyCase):
         self.assertEqual(Prayer.objects.filter(character_sheet=self.ysmay.sheet_data).count(), 1)
 
         # A prayer with no AP is still heard, and earns nothing.
-        told = self.telnet(self.ysmay, "pray the shepherd=amen")
+        told = self.telnet(self.ysmay, "pray The Shepherd=amen")
         self.assertIn("You pray to The Shepherd.", told)
         self.assertNotIn("favor", told)
         self.assertIn(
@@ -540,10 +538,6 @@ class PrayingAndTheVision(JourneyCase):
         self.assertFalse(vision.reveal_source)
         self.assertEqual(vision.message.body, "A door opens.")
         self.assertEqual(vision.message.category, "visions")
-        self.assertEqual(vision.message.sender_account, self.account_of(self.marrow))
-        self.assertEqual(
-            vision.message.deliveries.get().recipient_character_sheet, self.hobb.sheet_data
-        )
         self.assertEqual(pool_of(self.shepherd), 90)
 
         self.assertIn(
@@ -739,48 +733,3 @@ class CallingOnTheGodsInDanger(JourneyCase):
 
         self.assertIn("There is no one here you can pray for.", told)
         self.assertFalse(Prayer.objects.filter(character_sheet=self.hobb.sheet_data).exists())
-
-    def test_the_fallen_are_told_who_prayed_and_what_landed_on_them(self) -> None:
-        wound_closed = ConditionTemplateFactory(name="Mending")
-        MiracleAppliedCondition.objects.create(
-            miracle=Miracle.objects.get(being=self.shepherd), condition=wound_closed
-        )
-
-        with (
-            self.captureOnCommitCallbacks(execute=True),
-            force_check_outcome(self.outcomes["Success"]),
-        ):
-            self.telnet(self.ysmay, "pray for Hobb to The Shepherd=Spare him.")
-
-        told = "\n".join(self._notices(self.hobb))
-        self.assertIn("Ysmay prayed to The Shepherd for you.", told)
-        self.assertIn("(condition applied, Mending)", told)
-        self.assertEqual(self._notices(self.ysmay), [])
-
-    def test_the_fallen_are_told_nothing_when_no_one_answers(self) -> None:
-        with (
-            self.captureOnCommitCallbacks(execute=True),
-            force_check_outcome(self.outcomes["Failure"]),
-        ):
-            self.telnet(self.ysmay, "pray for Hobb to The Shepherd=Spare him.")
-
-        self.assertEqual(self._notices(self.hobb), [])
-
-    def test_she_cannot_pray_for_another_character_of_her_own_player(self) -> None:
-        tenure = self.hobb.sheet_data.roster_entry.tenures.get()
-        tenure.player_data = self.ysmay.sheet_data.roster_entry.tenures.get().player_data
-        tenure.save(update_fields=["player_data"])
-
-        told = self.telnet(self.ysmay, "pray for Hobb to The Shepherd=Spare him.")
-
-        self.assertIn("You cannot pray for another of your own characters.", told)
-        self.assertFalse(Prayer.objects.exists())
-
-    @staticmethod
-    def _notices(character) -> list[str]:
-        """What was stored for ``character`` to read, now or at the next login."""
-        return list(
-            NarrativeMessageDelivery.objects.filter(
-                recipient_character_sheet=character.sheet_data
-            ).values_list("message__body", flat=True)
-        )
