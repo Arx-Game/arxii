@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import cast
 
-from django.core.exceptions import ObjectDoesNotExist
 from drf_spectacular.utils import extend_schema
 from evennia.accounts.models import AccountDB
 from rest_framework.exceptions import NotFound
@@ -19,6 +18,7 @@ from world.dreams.models import DreamReflection
 from world.dreams.serializers import DreamStateSerializer
 from world.dreams.services import (
     _character_location,
+    active_dreamwalk_of,
     co_dreamers_for,
     dreamspace_for,
     dreamwalk_candidates_for,
@@ -83,10 +83,7 @@ class CharacterDreamStateView(APIView):
             ).exists()
         )
 
-        try:
-            presence = sheet.dreamwalk_presence
-        except ObjectDoesNotExist:
-            presence = None
+        presence = active_dreamwalk_of(sheet)
         dreamwalk_host = _character_ref(presence.host) if presence is not None else None
 
         payload = {

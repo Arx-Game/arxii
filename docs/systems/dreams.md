@@ -96,7 +96,7 @@ Deep dreaming uses real ObjectDB movement — standard exit traversal, scene rou
 
 - REST: `GET /api/dreams/<character_id>/` (`CharacterDreamStateView`, read-only) —
   `is_dreamside`, the current `dream_room` (id/key/description), `co_dreamers` (via
-  `co_dreamers_for`), `dreamwalk_host` (the anchor, if any), `dreamwalk_candidates` (via
+  `co_dreamers_for`), `dreamwalk_host` (the anchor while the walk lasts, read by `active_dreamwalk_of`, #5710), `dreamwalk_candidates` (via
   `dreamwalk_candidates_for`), `can_descend`/`descent_name`, `can_ascend`, and
   `wake_blocked` (via `is_dream_engaged`). Each character is `{persona_id, name}` of the face
   shown, never a sheet number, and the panel dispatches `dreamwalk` with `target_persona_id`
