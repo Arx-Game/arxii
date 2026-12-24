@@ -106,11 +106,12 @@ from world.combat.services import (
     remove_opponent,
     remove_participant,
     resolve_opponent_level,
-    resolve_round,
     scan_round_combos,
     update_encounter_settings,
 )
 from world.combat.services.declarations.rally import rally_resonance_choices
+from world.combat.services.encounter.participant import SeatRefusedError
+from world.combat.services.encounter.readiness import resolve_or_put_back
 from world.conditions.models import ConditionInstance
 from world.covenants.models import CovenantRole
 from world.gm.permissions import IsGMOrStaff
@@ -714,7 +715,7 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
         """
         encounter = self.get_object()
         try:
-            resolve_round(encounter)
+            resolve_or_put_back(encounter)
         except ActionDispatchError as exc:
             return Response(
                 {"detail": exc.user_message},
@@ -746,6 +747,11 @@ class CombatEncounterViewSet(ActingPersonaMixin, ModelViewSet):
                 encounter,
                 sheet,
                 covenant_role=covenant_role,
+            )
+        except SeatRefusedError as exc:
+            return Response(
+                {"detail": exc.user_message},
+                status=status.HTTP_400_BAD_REQUEST,
             )
         except Exception:
             logger.exception(

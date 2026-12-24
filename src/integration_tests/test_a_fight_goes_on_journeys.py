@@ -18,13 +18,19 @@ when the next round opens; a test's own transaction never commits.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager
 from datetime import timedelta
+from decimal import Decimal
+import threading
+import time
 from typing import Any
 from unittest.mock import patch
 
 from django.apps import apps
-from django.test import override_settings, tag
+from django.db import connection
+from django.test import TransactionTestCase, override_settings, tag
 from django.utils import timezone
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import SharedMemoryModel, flush_cache
@@ -33,12 +39,20 @@ from actions.factories import ActionTemplateFactory
 from commands import pending_actions
 from evennia_extensions.factories import ObjectDBFactory
 from integration_tests.harness import JourneyCase, Mailbox
+from world.areas.positioning.factories import (
+    PositionEdgeFactory,
+    PositionFactory,
+    RampartFactory,
+)
+from world.areas.positioning.models import PositionEdge, Rampart
+from world.areas.positioning.services import damage_barrier, damage_rampart
 from world.battles.factories import BattleFactory, BattlePlaceFactory
 from world.battles.services import open_place_encounter
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import force_every_check_outcome
 from world.combat.beat_wiring import wire_encounter_beat_triggers
 from world.combat.constants import (
+    CONCENTRATION_CHECK_TYPE_NAME,
     ClashActionSlot,
     EncounterOutcome,
     EncounterType,
@@ -74,20 +88,26 @@ from world.combat.services import (
     maybe_resolve_on_ready,
     resolve_round,
 )
+from world.combat.services.encounter.failed_try import FightInMemory
+from world.combat.services.thing_damage import damage_thing
 from world.combat.tasks import check_and_resolve_timed_encounters
 from world.combat.test_helpers import seed_damage_levels
 from world.events.factories import EventFactory
 from world.events.services import complete_event, start_event
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.magic.audere_majora import PendingAudereMajoraOffer, resolve_audere_majora_offer
+from world.magic.constants import RitualExecutionKind
 from world.magic.factories import (
     AudereMajoraThresholdFactory,
     CharacterAnimaFactory,
     CharacterTechniqueFactory,
+    RitualCheckConfigFactory,
+    RitualFactory,
     TechniqueFactory,
 )
 from world.magic.models import CharacterAnima
 from world.mechanics.maneuver_effects import ensure_maneuver_effects
+from world.mechanics.models import ObjectDamage
 from world.missions.constants import OptionKind, OptionSource
 from world.missions.factories import (
     MissionNodeFactory,
@@ -101,6 +121,7 @@ from world.scenes.constants import RoundStatus, SceneAction
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.scenes.models import Scene
 from world.scenes.tests.cast_test_helpers import make_hostile_castable_technique
+from world.seeds.modifier_values import seed_level_seam_tables
 from world.traits.factories import CheckSystemSetupFactory
 from world.traits.models import CheckOutcome
 from world.traits.services import ensure_canonical_check_outcome
@@ -113,6 +134,28 @@ FULL_HEALTH = 100
 def scene_frames(page: Mailbox) -> list[dict[str, Any]]:
     """The ``scene`` messages sent to the pages that play one character (#5774)."""
     return [kwargs["scene"][1] for _args, kwargs in page.calls if "scene" in kwargs]
+
+
+def memory_that_differs() -> list[tuple[Any, ...]]:
+    """Each value that a row held in memory has and its table does not."""
+    differing = []
+    for model in apps.get_app_config("arxii").get_models():
+        if model._meta.proxy or not issubclass(model, SharedMemoryModel):
+            continue
+        held = {row.pk: row for row in model.get_all_cached_instances()}
+        stored = {
+            values["pk"]: values
+            for values in model.objects.filter(pk__in=held).values(
+                "pk", *(field.attname for field in model._meta.concrete_fields)
+            )
+        }
+        for pk, row in held.items():
+            differing += [
+                (model.__name__, pk, name, row.__dict__.get(name), value)
+                for name, value in stored.get(pk, {"pk": None}).items()
+                if row.__dict__.get(name, value) != value or pk not in stored
+            ]
+    return differing
 
 
 class _TheYard(JourneyCase):
@@ -355,6 +398,23 @@ class ADuelBetweenPlayersGoesOn(_TheYard):
         self.assertFalse(
             CombatParticipant.objects.filter(character_sheet=self.orla.sheet_data).exists()
         )
+
+    @tag("regression")
+    def test_a_gm_reads_why_nobody_can_be_added_to_a_duel(self) -> None:
+        """Regression for #5753. The website said "Failed to add participant."."""
+        fight = self.accept_a_duel()
+        SceneParticipationFactory(scene=fight.scene, account=self.account_of(self.orla), is_gm=True)
+
+        for added, reason in (
+            (self.orla, "Only the two duelists can fight in this duel."),
+            (self.wynn, "Already participating in this encounter."),
+        ):
+            refused = self.api(self.account_of(self.orla)).post(
+                f"/api/combat/{fight.pk}/add_participant/",
+                {"character_sheet_id": added.sheet_data.pk},
+                format="json",
+            )
+            self.assertEqual((refused.status_code, refused.json()["detail"]), (400, reason))
 
     @tag("regression")
     def test_magic_brings_nobody_else_into_a_duel(self) -> None:
@@ -687,27 +747,162 @@ class AFightWithAGmStaysWithTheGm(_TheYard):
 
         self.assertEqual(self.fight_now().status, RoundStatus.BETWEEN_ROUNDS)
 
-    def fail_a_round_in_which_wynn_casts(self) -> list[str]:
-        """Wynn casts at the brute and Tobias flees with no flee rules authored, so the round
-        fails after Wynn's cast. Returns the rows the room's pages were sent meanwhile."""
+    def declare_a_round_that_fails(self, pace: str = "ready") -> None:
+        """Wynn casts at the brute, and no flee rules are authored: once Tobias has chosen to
+        flee, the round fails after Wynn's cast."""
         FleeConfig.objects.all().delete()
         technique = make_hostile_castable_technique()
         CharacterTechniqueFactory(character=self.wynn.sheet_data, technique=technique)
         CharacterAnimaFactory(character=self.wynn.sheet_data, current=20, maximum=20)
         flush_cache()
-        self.on_ready_pace()
+        self.telnet(self.orla, f"encounter pace {pace}")
         self.begin()
         told = self.telnet(self.wynn, f"cast {technique.name} at Brute")
         self.assertIn("You are ready.", self.telnet(self.wynn, "combat ready"), told)
+
+    def rows_sent_by(self, does: Callable[[], object]) -> list[str]:
+        """The rows of the fight that the room's pages are sent while ``does`` runs."""
         with patch("evennia.objects.objects.DefaultObject.msg", autospec=True) as sent:
-            with self.assertLogs("django.test", "ERROR"), self.commits():
-                self.telnet(self.tobias, "combat flee")
-        self.assertDeclaring(1)
+            does()
         return [
             call.kwargs["interaction"][1]["content"]
             for call in sent.call_args_list
             if "interaction" in call.kwargs
         ]
+
+    def fail_a_round_in_which_wynn_casts(self) -> list[str]:
+        """Tobias's flight is the last choice. Returns the rows the pages were sent."""
+        self.declare_a_round_that_fails()
+        return self.tobias_flees_and_the_round_fails()
+
+    def tobias_flees_and_the_round_fails(self) -> list[str]:
+        def flees() -> None:
+            with self.assertLogs("django.test", "ERROR"), self.commits():
+                self.telnet(self.tobias, "combat flee")
+
+        sent = self.rows_sent_by(flees)
+        self.assertDeclaring(1)
+        return sent
+
+    def the_timer_runs_out(self) -> list[int]:
+        fight = self.fight_now()
+        fight.round_started_at = timezone.now() - timedelta(days=1)
+        fight.save(update_fields=["round_started_at"])
+        with self.commits():
+            return check_and_resolve_timed_encounters()
+
+    def assertLeavesNothing(self, tries: Callable[[], object]) -> None:  # noqa: N802 - unittest style
+        """``tries`` a round on the default pace, which fails after Wynn's cast."""
+        self.declare_a_round_that_fails("timed")
+        self.telnet(self.tobias, "combat flee")
+
+        self.assertEqual(self.rows_sent_by(tries), [])
+
+        self.assertDeclaring(1)
+        self.assertEqual(memory_that_differs(), [])
+        anima = CharacterAnima.objects.get(character=self.wynn.sheet_data)
+        self.assertEqual(anima.current, 20)
+
+    @tag("regression")
+    def test_a_round_that_the_timer_fails_to_resolve_leaves_nothing(self) -> None:
+        """Regression for #5753. Only a round on Ready pace put memory back and kept its blows
+        out of the feed."""
+
+        def by_the_timer() -> None:
+            with self.assertLogs("world.combat.tasks", "ERROR"):
+                self.the_timer_runs_out()
+
+        self.assertLeavesNothing(by_the_timer)
+
+    @tag("regression")
+    def test_a_round_that_a_gm_fails_to_resolve_on_the_web_leaves_nothing(self) -> None:
+        """Regression for #5753."""
+
+        def by_the_web() -> None:
+            with self.commits():
+                refused = self.gm.post(f"/api/combat/{self.fight_pk}/resolve_round/")
+            self.assertGreaterEqual(refused.status_code, 400)
+
+        self.assertLeavesNothing(by_the_web)
+
+    @tag("regression")
+    def test_a_round_that_a_gm_fails_to_resolve_on_telnet_leaves_nothing(self) -> None:
+        """Regression for #5753."""
+
+        def by_telnet() -> None:
+            with self.assertRaises(FleeConfig.DoesNotExist), self.commits():
+                self.telnet(self.orla, "encounter resolve")
+
+        self.assertLeavesNothing(by_telnet)
+
+    @tag("regression")
+    def test_the_timer_tries_a_failed_round_again_only_when_a_declaration_changes(self) -> None:
+        """Regression for #5753. It tried again at every tick."""
+        self.declare_a_round_that_fails("timed")
+        self.telnet(self.tobias, "combat flee")
+        with self.assertLogs("world.combat.tasks", "ERROR"):
+            self.the_timer_runs_out()
+
+        with self.assertNoLogs("world.combat.tasks", "ERROR"):
+            self.assertEqual(self.the_timer_runs_out(), [])
+        self.assertDeclaring(1)
+
+        self.guard(self.tobias)
+        self.assertEqual(self.the_timer_runs_out(), [self.fight_pk])
+        self.assertEqual(self.fight_now().status, RoundStatus.BETWEEN_ROUNDS)
+
+    def test_the_timer_goes_on_once_a_crossing_is_decided(self) -> None:
+        """The crossing held the round, so its end counts as a change (#5753)."""
+        self.begin()
+        offer = PendingAudereMajoraOffer.objects.create(
+            character_sheet=self.wynn.sheet_data,
+            threshold=AudereMajoraThresholdFactory(),
+            fired_intensity=30,
+            soulfray_stage_order=3,
+        )
+        with self.assertLogs("world.combat.tasks", "ERROR"):
+            self.the_timer_runs_out()
+        with self.commits():
+            resolve_audere_majora_offer(offer.pk, accept=False)
+
+        self.assertEqual(self.the_timer_runs_out(), [self.fight_pk])
+
+    @tag("regression")
+    def test_a_round_that_fails_to_resolve_mends_what_it_struck_in_the_room(self) -> None:
+        """Regression for #5753. A thing, a wall and a rampart kept the failed round's damage in
+        memory, and the next blow was counted from there."""
+        crate = ObjectDBFactory(db_key="Crate", location=self.yard)
+        damage_thing(crate, 1, level=Decimal(5))
+        places = [PositionFactory(room=self.yard, name=name) for name in ("Gate", "Well")]
+        PositionEdgeFactory(
+            position_a=places[0],
+            position_b=places[1],
+            is_passable=False,
+            integrity=9,
+            max_integrity=9,
+        )
+        RampartFactory(position=places[1])
+        self.declare_a_round_that_fails()
+        # Held in memory from here on, as a room in play has them.
+        crate = ObjectDB.objects.get(pk=crate.pk)
+        damage = ObjectDamage.objects.get(objectdb=crate)
+        wall, rampart = PositionEdge.objects.get(), Rampart.objects.get()
+
+        def strikes_all_and_fails() -> None:
+            damage_thing(crate, 2, level=Decimal(5))
+            damage_barrier(wall, 3)
+            damage_rampart(rampart, 4)
+            raise FleeConfig.DoesNotExist
+
+        with patch(
+            "world.combat.services.declarations.flee.get_flee_config",
+            side_effect=strikes_all_and_fails,
+        ):
+            self.tobias_flees_and_the_round_fails()
+
+        self.assertEqual(damage.damage_taken, 1)
+        self.assertEqual((wall.integrity, rampart.integrity), (9, 24))
+        self.assertEqual(memory_that_differs(), [])
 
     @tag("regression")
     def test_a_round_that_fails_to_resolve_leaves_no_blow_in_the_feed(self) -> None:
@@ -728,24 +923,7 @@ class AFightWithAGmStaysWithTheGm(_TheYard):
         has the values its table has, and none is of the try's own making."""
         self.fail_a_round_in_which_wynn_casts()
 
-        differing = []
-        for model in apps.get_app_config("arxii").get_models():
-            if model._meta.proxy or not issubclass(model, SharedMemoryModel):
-                continue
-            held = {row.pk: row for row in model.get_all_cached_instances()}
-            stored = {
-                values["pk"]: values
-                for values in model.objects.filter(pk__in=held).values(
-                    "pk", *(field.attname for field in model._meta.concrete_fields)
-                )
-            }
-            for pk, row in held.items():
-                differing += [
-                    (model.__name__, pk, name, row.__dict__.get(name), value)
-                    for name, value in stored.get(pk, {"pk": None}).items()
-                    if row.__dict__.get(name, value) != value or pk not in stored
-                ]
-        self.assertEqual(differing, [])
+        self.assertEqual(memory_that_differs(), [])
 
     @tag("regression")
     def test_only_a_changed_declaration_tries_a_failed_round_again(self) -> None:
@@ -784,6 +962,65 @@ class AFightWithAGmStaysWithTheGm(_TheYard):
         self.guard(self.wynn)
         self.guard(self.tobias)
 
+        self.assertEqual(self.fight_now().status, RoundStatus.BETWEEN_ROUNDS)
+
+    @tag("regression")
+    def test_a_cast_accepted_after_a_flight_is_refused_in_words(self) -> None:
+        """Regression for #5753. In a fight this dangerous a cast at a bystander waits for her
+        answer. The one she gave after she had fled got a server error."""
+        fight = self.fight_now()
+        fight.risk_level = RiskLevel.LETHAL
+        fight.save(update_fields=["risk_level"])
+        flush_cache()
+        ysmay_pk = self.make_player("Ysmay", room=self.yard).pk
+        corin_pk = self.make_player("Corin", room=self.yard).pk
+        technique = make_hostile_castable_technique()
+        self.begin()
+        self.telnet(self._played(ysmay_pk), "say Good evening.")
+        for pk in (corin_pk, self.orla_pk):
+            caster = self._played(pk)
+            CharacterTechniqueFactory(character=caster.sheet_data, technique=technique)
+            CharacterAnimaFactory(character=caster.sheet_data, current=20, maximum=20)
+            self.telnet(caster, "say Good evening.")
+            self.telnet(caster, f"cast {technique.name} at Ysmay")
+        ysmay = self._played(ysmay_pk)
+        self.assertIn("You accept the action against you.", self.telnet(ysmay, "accept"))
+        self.assertIn("You join the fight.", self.telnet(ysmay, "combat join"))
+        self.telnet(ysmay, "combat flee")
+        with (
+            force_every_check_outcome(ensure_canonical_check_outcome("Success")),
+            self.commits(),
+        ):
+            self.telnet(self.orla, "encounter resolve")
+        self.assertEqual(self.seat(ysmay).status, ParticipantStatus.FLED)
+
+        self.assertIn("That fighter is already out of this fight.", self.telnet(ysmay, "accept"))
+
+    @tag("regression")
+    def test_a_ritual_can_be_the_last_choice(self) -> None:
+        """Regression for #5753. The web performs a ritual without the dispatcher, which would
+        ask whether the round can resolve."""
+        seed_level_seam_tables()
+        CheckTypeFactory(name=CONCENTRATION_CHECK_TYPE_NAME)
+        ritual = RitualFactory(
+            execution_kind=RitualExecutionKind.SERVICE,
+            service_function_path="world.magic.services.placeholder_ritual",
+            hedge_accessible=True,
+        )
+        RitualCheckConfigFactory(ritual=ritual, sustained_rounds=2)
+        self.on_ready_pace()
+        self.begin()
+        self.guard(self.wynn)
+        self.assertDeclaring(1)
+
+        with self.commits():
+            performed = self.api(self.account_of(self.tobias)).post(
+                f"/api/magic/rituals/perform/?character_sheet={self.tobias_pk}",
+                {"ritual_id": ritual.pk, "kwargs": {}, "components": []},
+                format="json",
+            )
+
+        self.assertEqual(performed.status_code, 200, performed.content)
         self.assertEqual(self.fight_now().status, RoundStatus.BETWEEN_ROUNDS)
 
     @tag("regression")
@@ -879,6 +1116,67 @@ class AFightACastBegan(_TheYard):
         self.assertEqual(
             (fight.status, fight.outcome), (RoundStatus.COMPLETED, EncounterOutcome.VICTORY)
         )
+
+    def tobias_joins_and_the_fight_has_a_brute(self) -> CombatOpponent:
+        """Returns the body that Wynn's cast made of Tobias. The brute keeps the fight open
+        whatever becomes of him."""
+        self.begin_with_a_cast()
+        CombatOpponentFactory(encounter=self.fight_now(), name="Brute", threat_pool=None)
+        self.assertIn("You join the fight.", self.telnet(self.tobias, "combat join"))
+        return CombatOpponent.objects.get(encounter=self.fight_now(), objectdb=self.tobias)
+
+    @tag("regression")
+    def test_a_cast_at_a_player_who_fled_is_refused_in_words(self) -> None:
+        """Regression for #5753. The caster got a server error."""
+        self.tobias_joins_and_the_fight_has_a_brute()
+        with self.commits():
+            self.telnet(self.wynn, "combat ready")
+        self.flees(self.tobias, "Success")
+        technique = make_hostile_castable_technique()
+        CharacterTechniqueFactory(character=self.orla.sheet_data, technique=technique)
+        CharacterAnimaFactory(character=self.orla.sheet_data, current=20, maximum=20)
+        self.telnet(self.orla, "say Good evening.")
+
+        told = self.telnet(self.orla, f"cast {technique.name} at Tobias")
+
+        self.assertIn("That fighter is already out of this fight.", told)
+        self.assertFalse(
+            CombatParticipant.objects.filter(character_sheet=self.orla.sheet_data).exists()
+        )
+        anima = CharacterAnima.objects.get(character=self.orla.sheet_data)
+        self.assertEqual(anima.current, 20)
+
+    @tag("regression")
+    def test_a_player_whom_a_gm_removes_can_no_longer_be_struck(self) -> None:
+        """Regression for #5753. The row the cast made of him stayed in the fight."""
+        body = self.tobias_joins_and_the_fight_has_a_brute()
+        fight = self.fight_now()
+        SceneParticipationFactory(scene=fight.scene, account=self.account_of(self.orla), is_gm=True)
+
+        with self.commits():
+            removed = self.api(self.account_of(self.orla)).post(
+                f"/api/combat/{fight.pk}/remove_participant/",
+                {"participant_id": self.seat(self.tobias).pk},
+                format="json",
+            )
+
+        self.assertEqual(removed.status_code, 200, removed.content)
+        body.refresh_from_db()
+        self.assertEqual(body.status, OpponentStatus.FLED)
+
+    @tag("regression")
+    def test_a_player_who_fled_and_came_back_can_be_struck(self) -> None:
+        """Regression for #5753. The seat was his again and the row the cast made was not."""
+        body = self.tobias_joins_and_the_fight_has_a_brute()
+        with self.commits():
+            self.telnet(self.wynn, "combat ready")
+        self.flees(self.tobias, "Success")
+        self.assertEqual(body.status, OpponentStatus.FLED)
+
+        self.assertIn("You join the fight.", self.telnet(self.tobias, "combat join"))
+
+        body.refresh_from_db()
+        self.assertEqual(body.status, OpponentStatus.ACTIVE)
 
 
 class AMissionsFightWithNoGm(_TheYard):
@@ -1126,3 +1424,80 @@ class RoundsOpenByOneFunction(_TheYard):
             self.telnet(self.wynn, "say Come on, then.")
 
         self.assertDeclaring(2)
+
+
+class AFailedRoundAndAChoiceAtTheSameMoment(TransactionTestCase):
+    """A second player acts while a failed round is still being put back.
+
+    ``JourneyCase`` keeps a test inside one transaction, which a second connection cannot
+    see, so this class holds the Yard and its fight as ``self.yard`` and commits them.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        AFightWithAGmStaysWithTheGm.setUpTestData()
+        self.yard = AFightWithAGmStaysWithTheGm()
+        self.yard.setUp()
+        self.addCleanup(self.yard.doCleanups)
+
+    @tag("postgres", "regression")
+    def test_the_second_player_never_meets_what_the_failed_round_left(self) -> None:
+        """Regression for #5753. Memory was put back after the lock was released, so the other
+        player's action tried the round again and kept Wynn's spent anima as the state to go
+        back to."""
+        yard = self.yard
+        yard.declare_a_round_that_fails()
+        trying, second_try, put_back = threading.Event(), threading.Event(), threading.Event()
+        keep, restore = FightInMemory.__init__, FightInMemory.put_back
+
+        def kept(memory: FightInMemory, *args: Any) -> None:
+            keep(memory, *args)
+            if trying.is_set():
+                second_try.set()
+                return
+            trying.set()
+            self.wait_until_somebody_waits_for_this_connection()
+
+        def restored(memory: FightInMemory) -> None:
+            if second_try.is_set():
+                put_back.wait(timeout=10)
+            # On repaired code the second player still waits for the lock, and nobody comes.
+            second_try.wait(timeout=2)
+            restore(memory)
+            put_back.set()
+
+        def send(who: str, line: str, *, after: threading.Event | None = None) -> None:
+            try:
+                if after is not None:
+                    after.wait(timeout=30)
+                yard.telnet(getattr(yard, who), line)
+            finally:
+                connection.close()
+
+        with (
+            patch.object(FightInMemory, "__init__", kept),
+            patch.object(FightInMemory, "put_back", restored),
+            ThreadPoolExecutor(2) as players,
+        ):
+            for done in [
+                players.submit(send, "tobias", "combat flee"),
+                players.submit(send, "wynn", "say Hold on.", after=trying),
+            ]:
+                done.result()
+
+        self.assertTrue(put_back.is_set())
+        anima = CharacterAnima.objects.get(character=yard.wynn.sheet_data)
+        self.assertEqual(anima.current, 20)
+        self.assertFalse(second_try.is_set(), "the failed round was tried a second time")
+
+    @staticmethod
+    def wait_until_somebody_waits_for_this_connection() -> None:
+        with connection.cursor() as cursor:
+            for _ in range(500):
+                cursor.execute(
+                    "SELECT 1 FROM pg_locks WHERE NOT granted "
+                    "AND pg_backend_pid() = ANY(pg_blocking_pids(pid))"
+                )
+                if cursor.fetchone():
+                    return
+                time.sleep(0.02)

@@ -44,11 +44,6 @@ def _forget(owner, key, slot):
     owner.__dict__.get(_STATES, {}).pop(slot or key, None)
 
 
-def forget_meters(owner):
-    """Read every meter of ``owner`` again: a transaction that moved one was rolled back."""
-    owner.__dict__.pop(_STATES, None)
-
-
 def definition(owner, key, *, slot=""):
     state = _state(owner, key, slot)
     if state and not state.closed:

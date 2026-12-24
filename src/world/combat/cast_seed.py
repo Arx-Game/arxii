@@ -379,11 +379,9 @@ def seed_or_feed_encounter_from_cast(  # noqa: PLR0913 - cast context + entrance
         objectdb=target_sheet.character,
     ).first()
     if existing_opponent is not None and existing_opponent.status != OpponentStatus.ACTIVE:
-        msg = (
-            f"Cannot target {worn_name(target_sheet)}: already "
-            f"{existing_opponent.get_status_display().lower()} in this encounter."
-        )
-        raise ValueError(msg)
+        from world.magic.exceptions import TargetOutOfFight  # noqa: PLC0415
+
+        raise TargetOutOfFight
     opponent = existing_opponent or add_opponent(
         encounter, **_opponent_kwargs_from_sheet(target_sheet)
     )
