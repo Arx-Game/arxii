@@ -100,6 +100,10 @@ class EachExtraModifierCountsALittleLess(HypothesisTestCase):
     def test_a_pile_is_worth_what_the_owners_rule_gives(self, drawn: list[Row]) -> None:
         self.assertEqual(_pile(drawn).total, _by_the_rule(drawn))
 
+    def test_the_largest_counts_whole_and_the_smaller_one_less(self) -> None:
+        pile = _pile([(CONDITION, 4, 0), (CONDITION, 20, 0)])
+        self.assertEqual([row.counted for row in pile.counted()], [Decimal("3.5"), Decimal(20)])
+
     def test_ten_equal_buffs_are_worth_seventy_three(self) -> None:
         """The spec's own figure: ten +10 buffs count 73, not 100 (#4594)."""
         pile = _pile([(CONDITION, 10, 0)] * 10)
