@@ -208,7 +208,12 @@ describe('replyComposerMode gives an answer the audience of its line (#5778)', (
   it('whispers back whatever conversation is selected', () => {
     for (const mode of ['whisper', 'mutter']) {
       const heard = line({ id: 1, mode, persona: by(BEN), receiver_persona_ids: [ALISE.id] });
-      expect(answer(heard)).toMatchObject({ command: 'whisper', targets: ['Ben'], locked: true });
+      expect(answer(heard)).toMatchObject({
+        command: 'whisper',
+        targets: ['Ben'],
+        targetPersonaId: BEN.id,
+        locked: true,
+      });
     }
   });
 

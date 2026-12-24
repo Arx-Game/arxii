@@ -5133,9 +5133,9 @@ without one stands at the threshold (marked in the Here panel, not addressable r
   loud, a nomination is invisible), `InteractionReaction` count as tie-break, recency last;
   GM-tagged poses headline. Filtered through `Interaction.objects.visible_to`. Frontend:
   `HighlightReel` (`frontend/src/scenes/components/`) — direct-mounted (no extra Accordion
-  wrapper, it's already self-collapsing) in the `/game` right sidebar's Room tab via
-  `SceneHighlightsPanel` (`frontend/src/game/components/room-panel/`), in addition to its
-  original mount on `SceneDetailPage`.
+  wrapper, it's already self-collapsing) in the `/game` right sidebar's Room tab by
+  `RoomPanel` (`frontend/src/game/components/`), in addition to its original mount on
+  `SceneDetailPage`.
 - **API Endpoints:** `GET/POST /api/action-requests/`, `POST /api/action-requests/{id}/respond/`,
   `GET /api/action-targets/` (read-only; filterable by `scene` + `status`; surfaces pending
   additional-target consent rows for the authenticated player's personas).

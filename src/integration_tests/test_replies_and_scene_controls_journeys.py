@@ -26,7 +26,7 @@ from integration_tests.harness import JourneyCase
 from world.companions.factories import CompanionFactory
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory, GMTableFactory, GMTableMembershipFactory
-from world.scenes.constants import InteractionMode, ScenePrivacyMode
+from world.scenes.constants import InteractionMode, ReactionWindowKind, ScenePrivacyMode
 from world.scenes.factories import PlaceFactory, SceneFactory, SceneParticipationFactory
 from world.scenes.models import Interaction, Scene
 from world.scenes.narrator import narrate_room_outcome
@@ -109,6 +109,12 @@ class TheLanternEvening(JourneyCase):
 
     def whisper(self, name: str, to: str, text: str, **kwargs: Any) -> ActionResult:
         return self.send(name, "whisper", text, target_persona_id=self.persona_pk(to), **kwargs)
+
+    def mutter(self, name: str, to: str, text: str) -> None:
+        """*name* mutters on telnet. The room's fragment is a random choice of words, so it is
+        fixed here to one that holds none of them."""
+        with patch("world.scenes.interaction_services.mutter_fragment", return_value="... ..."):
+            self.telnet(self.person(name), f"mutter {to}={text}")
 
     def pose(self, name: str, content: str, **fields: Any):
         """*name* poses into the running scene from the web."""
@@ -219,7 +225,7 @@ class AnsweringALine(TheLanternEvening):
     def test_a_mutter_is_answered_with_a_whisper(self) -> None:
         """Regression for #5778. The full words of a mutter were for Hobb alone, so his answer
         is a whisper back, and a pose to the room does not count as an answer to them."""
-        self.telnet(self.person("Ysmay"), "mutter Hobb=The vault opens at midnight tonight.")
+        self.mutter("Ysmay", "Hobb", "The vault opens at midnight tonight.")
         muttered = self.line("The vault opens at midnight tonight.")
         told = self.whisper("Hobb", "Ysmay", "I will be there.", **self.answering(muttered))
         self.assertTrue(told.success, told.message)
@@ -235,7 +241,7 @@ class AnsweringALine(TheLanternEvening):
     def test_a_mutter_to_two_is_answered_to_the_one_who_spoke(self) -> None:
         """Regression for #5778. Hobb and Corin both heard Ysmay; Hobb whispers back to her
         alone, which is fewer people than heard the mutter, and she can answer him in turn."""
-        self.telnet(self.person("Ysmay"), "mutter Hobb,Corin=The gate is unwatched after dusk.")
+        self.mutter("Ysmay", "Hobb,Corin", "The gate is unwatched after dusk.")
         muttered = self.line("The gate is unwatched after dusk.")
         told = self.whisper("Hobb", "Ysmay", "Until when.", **self.answering(muttered))
         self.assertTrue(told.success, told.message)
@@ -353,6 +359,49 @@ class AnsweringALine(TheLanternEvening):
         self.assertEqual(list(named), [self.persona_pk("Ysmay")])
 
     @tag("regression")
+    def test_an_emit_that_names_somebody_else_is_not_the_same_emit(self) -> None:
+        """Regression for #5778. The same words under the same id, but to another person or at
+        a table, were taken for a repeat of the first line. A pose was already refused there."""
+        self.telnet(self.person("Ysmay"), "pose opens the shutters.")
+        request = {
+            "client_request_id": str(uuid4()),
+            **self.answering(self.line("opens the shutters.")),
+        }
+        words = "A cold wind finds you."
+        self.assertTrue(self.send("Hobb", "emit", words, target_names=["Ysmay"], **request).success)
+        for changed in (
+            {"target_names": ["Bram"]},
+            {"target_names": ["Ysmay"], "place": self.hearth_pk},
+        ):
+            with self.subTest(changed=changed):
+                again = self.send("Hobb", "emit", words, **changed, **request)
+                self.assertFalse(again.success)
+                self.assertEqual(
+                    again.message, "This request id was already used for different text."
+                )
+
+    @tag("regression")
+    def test_only_who_heard_a_private_emit_may_react_to_it(self) -> None:
+        """Regression for #5778. Bram heard nothing of Corin's ``pemit``. The people it was
+        sent to and the people who may react to it are the same."""
+        GMProfileFactory(account=self.person("Corin").db_account, level=GMLevel.STARTING)
+        self.telnet(self.person("Corin"), "pemit Hobb=The wine tastes of almonds.")
+        row = self.line("The wine tastes of almonds.")
+        for name, answer in (("Bram", 400), ("Hobb", 201)):
+            with self.subTest(name=name):
+                reacted = self.api(self.account_of(self.person(name))).post(
+                    "/api/reaction-windows/react-to-interaction/",
+                    {
+                        "interaction_id": row.pk,
+                        "persona_id": self.persona_pk(name),
+                        "kind": ReactionWindowKind.KUDOS,
+                        "choice": "kudos",
+                    },
+                    format="json",
+                )
+                self.assertEqual(reacted.status_code, answer, reacted.content)
+
+    @tag("regression")
     def test_a_companions_pose_answers_a_line(self) -> None:
         """Regression for #5778. The banner shows while Hobb speaks as his hound, too."""
         hobb = self.person("Hobb")
@@ -382,6 +431,60 @@ class AnsweringALine(TheLanternEvening):
         refused = emote("Bracken growls.", self.line("Call him off."))
         self.assertEqual(refused.status_code, 400, refused.content)
         self.assertNotTold(self.person("Bram"), "Bracken growls.")
+
+
+class ASceneThatKeepsNoRecord(TheLanternEvening):
+    """The same evening, in a scene whose lines are shown once and never stored."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        # Only a room that is not listed for everybody may hold such a scene.
+        profile = self.room().room_profile
+        profile.is_public = False
+        profile.save(update_fields=["is_public"])
+        scene = self.scene()
+        scene.privacy_mode = ScenePrivacyMode.EPHEMERAL
+        scene.save(update_fields=["privacy_mode"])
+        self.watch(*(self.person(name) for name in ("Ysmay", "Hobb", "Bram", "Corin")))
+
+    def assert_shown_to(self, words: str, *, shown: set[str]) -> None:
+        for name in ("Ysmay", "Hobb", "Bram", "Corin"):
+            with self.subTest(words=words, name=name):
+                rows = self.shown_rows(self.person(name), words)
+                self.assertEqual(len(rows), 1 if name in shown else 0, rows)
+        self.assertFalse(Interaction.objects.filter(content=words).exists())
+
+    @tag("regression")
+    def test_private_words_are_shown_to_their_audience_alone(self) -> None:
+        """Regression for #5778. The page of everybody in the room was sent a ``pemit``, the
+        full words of a mutter and table talk. The row says whom it was sent to, so an answer
+        goes back to them."""
+        GMProfileFactory(account=self.person("Corin").db_account, level=GMLevel.STARTING)
+        self.telnet(self.person("Corin"), "pemit Hobb=The wine tastes of almonds.")
+        self.assert_shown_to("The wine tastes of almonds.", shown={"Corin", "Hobb"})
+
+        self.mutter("Ysmay", "Hobb", "The vault opens at midnight tonight.")
+        self.assert_shown_to("The vault opens at midnight tonight.", shown={"Ysmay", "Hobb"})
+
+        told = self.send("Ysmay", "pose", "deals the cards.", place=self.hearth_pk)
+        self.assertTrue(told.success, told.message)
+        self.assert_shown_to("deals the cards.", shown={"Ysmay", "Hobb"})
+
+        pushed = [
+            kwargs["interaction"][1]
+            for _args, kwargs in self.mailbox(self.person("Hobb")).calls
+            if "interaction" in kwargs
+        ]
+        by_words = {row["content"]: row for row in pushed}
+        for words in ("The wine tastes of almonds.", "The vault opens at midnight tonight."):
+            self.assertEqual(
+                by_words[words]["receiver_persona_ids"], [self.persona_pk("Hobb")], words
+            )
+        self.assertEqual(by_words["deals the cards."]["place_id"], self.hearth_pk)
+
+    def test_what_the_room_hears_is_still_shown_to_the_room(self) -> None:
+        self.telnet(self.person("Ysmay"), "pose opens the shutters.")
+        self.assert_shown_to("opens the shutters.", shown={"Ysmay", "Hobb", "Bram", "Corin"})
 
 
 class SpeakingAfterDeath(TheLanternEvening):
@@ -524,7 +627,7 @@ class RunningTheSceneFromTheWeb(TheLanternEvening):
         self.assertTrue(frames[-1]["viewer_can_gm"])
 
     @tag("regression")
-    def test_a_scene_started_from_the_room_panel_keeps_its_name(self) -> None:
+    def test_a_scene_started_with_a_name_keeps_it(self) -> None:
         """Regression for #5778. The name that was sent was dropped for "Scene at" and the
         room. A scene started without one is still named after the room."""
         for sent, called in (
@@ -542,9 +645,6 @@ class RunningTheSceneFromTheWeb(TheLanternEvening):
                     format="json",
                     headers={"X-Character-ID": str(ysmay.pk)},
                 )
-                if not sent and started.status_code == 400:
-                    self.assertIn("name", started.json())
-                    continue
                 self.assertEqual(started.status_code, 201, started.content)
                 self.assertEqual(started.json()["name"], called)
                 self.assertEqual(Scene.objects.active_for_room(yard).get().name, called)

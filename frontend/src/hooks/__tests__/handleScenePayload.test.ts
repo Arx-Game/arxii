@@ -28,20 +28,18 @@ describe('handleScenePayload', () => {
     id: number,
     name: string,
     description: string = '',
-    is_owner: boolean = false,
     has_unseen_observer: boolean = false
   ): SceneSummary => ({
     id,
     name,
     description,
-    is_owner,
     has_unseen_observer,
   });
 
   describe('scene start action', () => {
     it('dispatches scene data when action is start', () => {
       const character = 'TestCharacter';
-      const scene = createSceneSummary(1, 'Starting Scene', 'A new adventure begins', false);
+      const scene = createSceneSummary(1, 'Starting Scene', 'A new adventure begins');
       const payload: ScenePayload = {
         action: 'start',
         scene,
@@ -62,7 +60,6 @@ describe('handleScenePayload', () => {
         id: 42,
         name: 'The Quest Begins',
         description: 'Our heroes gather at the tavern',
-        is_owner: true,
         has_unseen_observer: false,
       };
       const payload: ScenePayload = {
@@ -78,7 +75,6 @@ describe('handleScenePayload', () => {
           id: 42,
           name: 'The Quest Begins',
           description: 'Our heroes gather at the tavern',
-          is_owner: true,
           has_unseen_observer: false,
         },
       });
@@ -88,7 +84,7 @@ describe('handleScenePayload', () => {
   describe('scene update action', () => {
     it('dispatches scene data when action is update', () => {
       const character = 'TestCharacter';
-      const scene = createSceneSummary(1, 'Updated Scene', 'The plot thickens', false);
+      const scene = createSceneSummary(1, 'Updated Scene', 'The plot thickens');
       const payload: ScenePayload = {
         action: 'update',
         scene,
@@ -109,7 +105,6 @@ describe('handleScenePayload', () => {
         id: 100,
         name: 'Battle Scene - Round 2',
         description: 'The battle intensifies as reinforcements arrive',
-        is_owner: false,
         has_unseen_observer: false,
       };
       const payload: ScenePayload = {
@@ -125,7 +120,6 @@ describe('handleScenePayload', () => {
           id: 100,
           name: 'Battle Scene - Round 2',
           description: 'The battle intensifies as reinforcements arrive',
-          is_owner: false,
           has_unseen_observer: false,
         },
       });
@@ -133,7 +127,7 @@ describe('handleScenePayload', () => {
 
     it('handles owner change on update', () => {
       const character = 'Rogue';
-      const scene = createSceneSummary(50, 'Heist Scene', 'Taking over the operation', true);
+      const scene = createSceneSummary(50, 'Heist Scene', 'Taking over the operation');
       const payload: ScenePayload = {
         action: 'update',
         scene,
@@ -144,7 +138,6 @@ describe('handleScenePayload', () => {
       expect(setSessionScene).toHaveBeenCalledWith({
         character: 'Rogue',
         scene: expect.objectContaining({
-          is_owner: true,
         }),
       });
     });
@@ -153,7 +146,7 @@ describe('handleScenePayload', () => {
   describe('scene end action', () => {
     it('dispatches null for scene when action is end', () => {
       const character = 'TestCharacter';
-      const scene = createSceneSummary(1, 'Ending Scene', 'The adventure concludes', false);
+      const scene = createSceneSummary(1, 'Ending Scene', 'The adventure concludes');
       const payload: ScenePayload = {
         action: 'end',
         scene,
@@ -177,7 +170,6 @@ describe('handleScenePayload', () => {
         id: 999,
         name: 'Final Battle',
         description: 'The epic conclusion',
-        is_owner: true,
         has_unseen_observer: false,
       };
       const payload: ScenePayload = {
@@ -201,7 +193,6 @@ describe('handleScenePayload', () => {
           id: 12345,
           name: 'Should Be Ignored',
           description: 'This entire scene should be ignored',
-          is_owner: true,
           has_unseen_observer: false,
         },
       };
@@ -297,7 +288,6 @@ describe('handleScenePayload', () => {
         id: 777,
         name: 'Complete Scene',
         description: 'A scene with all fields populated',
-        is_owner: true,
         has_unseen_observer: false,
       };
       const payload: ScenePayload = {
@@ -313,7 +303,6 @@ describe('handleScenePayload', () => {
           id: 777,
           name: 'Complete Scene',
           description: 'A scene with all fields populated',
-          is_owner: true,
           has_unseen_observer: false,
         },
       });
@@ -325,7 +314,6 @@ describe('handleScenePayload', () => {
         id: 888,
         name: 'Updated Complete Scene',
         description: 'An updated scene with all fields',
-        is_owner: false,
         has_unseen_observer: false,
       };
       const payload: ScenePayload = {
@@ -341,7 +329,6 @@ describe('handleScenePayload', () => {
           id: 888,
           name: 'Updated Complete Scene',
           description: 'An updated scene with all fields',
-          is_owner: false,
           has_unseen_observer: false,
         },
       });
@@ -353,7 +340,6 @@ describe('handleScenePayload', () => {
         id: 50,
         name: 'Minimal Scene',
         description: '',
-        is_owner: false,
         has_unseen_observer: false,
       };
       const payload: ScenePayload = {
@@ -377,7 +363,6 @@ describe('handleScenePayload', () => {
         id: 0,
         name: 'Zero ID Scene',
         description: 'A scene with id 0',
-        is_owner: false,
         has_unseen_observer: false,
       };
       const payload: ScenePayload = {
@@ -401,7 +386,6 @@ describe('handleScenePayload', () => {
         id: 2147483647,
         name: 'Large ID Scene',
         description: 'A scene with a very large id',
-        is_owner: true,
         has_unseen_observer: false,
       };
       const payload: ScenePayload = {
@@ -427,7 +411,6 @@ describe('handleScenePayload', () => {
         id: 99,
         name: longName,
         description: longDescription,
-        is_owner: false,
         has_unseen_observer: false,
       };
       const payload: ScenePayload = {
@@ -502,7 +485,7 @@ describe('handleScenePayload', () => {
       // Start scene
       const startPayload: ScenePayload = {
         action: 'start',
-        scene: createSceneSummary(10, 'Chapter 1', 'The journey begins', false),
+        scene: createSceneSummary(10, 'Chapter 1', 'The journey begins'),
       };
       handleScenePayload(character, startPayload, mockDispatch);
 
@@ -517,7 +500,7 @@ describe('handleScenePayload', () => {
       // Update scene
       const updatePayload: ScenePayload = {
         action: 'update',
-        scene: createSceneSummary(10, 'Chapter 1 - Part 2', 'The plot thickens', true),
+        scene: createSceneSummary(10, 'Chapter 1 - Part 2', 'The plot thickens'),
       };
       handleScenePayload(character, updatePayload, mockDispatch);
 
@@ -526,14 +509,13 @@ describe('handleScenePayload', () => {
         scene: expect.objectContaining({
           id: 10,
           name: 'Chapter 1 - Part 2',
-          is_owner: true,
         }),
       });
 
       // End scene
       const endPayload: ScenePayload = {
         action: 'end',
-        scene: createSceneSummary(10, 'Chapter 1 - Part 2', 'The plot thickens', true),
+        scene: createSceneSummary(10, 'Chapter 1 - Part 2', 'The plot thickens'),
       };
       handleScenePayload(character, endPayload, mockDispatch);
 
@@ -553,7 +535,6 @@ describe('handleScenePayload', () => {
           id: 500,
           name: 'Grand Performance',
           description: 'A theatrical production in the great hall',
-          is_owner: true,
           has_unseen_observer: false,
         },
       };
@@ -566,7 +547,6 @@ describe('handleScenePayload', () => {
           id: 500,
           name: 'Grand Performance',
           description: 'A theatrical production in the great hall',
-          is_owner: true,
           has_unseen_observer: false,
         },
       });
@@ -580,7 +560,6 @@ describe('handleScenePayload', () => {
           id: 501,
           name: 'Grand Performance',
           description: 'A theatrical production in the great hall',
-          is_owner: false,
           has_unseen_observer: false,
         },
       };
@@ -593,7 +572,6 @@ describe('handleScenePayload', () => {
           id: 501,
           name: 'Grand Performance',
           description: 'A theatrical production in the great hall',
-          is_owner: false,
           has_unseen_observer: false,
         },
       });

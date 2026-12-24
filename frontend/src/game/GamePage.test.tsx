@@ -390,7 +390,6 @@ function seedActiveSceneWithPose() {
         id: 100,
         name: 'The Grand Ballroom',
         description: '',
-        is_owner: false,
         has_unseen_observer: false,
       },
     })
@@ -460,7 +459,6 @@ function seedActiveSceneWithRoom(viewerPlaceId: number | null = null) {
         id: 100,
         name: 'The Grand Ballroom',
         description: '',
-        is_owner: false,
         has_unseen_observer: false,
       },
     })
@@ -879,7 +877,6 @@ describe('GamePage', () => {
             id: 300,
             name: 'The Garden',
             description: '',
-            is_owner: false,
             has_unseen_observer: false,
           },
         })
@@ -927,7 +924,6 @@ describe('GamePage', () => {
             id: 200,
             name: 'The Kitchen',
             description: '',
-            is_owner: false,
             has_unseen_observer: false,
           },
         })
@@ -1007,7 +1003,6 @@ describe('GamePage', () => {
             id: 200,
             name: 'An Empty Hall',
             description: '',
-            is_owner: false,
             has_unseen_observer: false,
           },
         })
@@ -1392,7 +1387,6 @@ describe('GamePage', () => {
             id: 100,
             name: 'The Grand Ballroom',
             description: '',
-            is_owner: false,
             has_unseen_observer: false,
           },
         })
@@ -1443,7 +1437,6 @@ describe('GamePage', () => {
               id: 200,
               name: 'The Garden',
               description: '',
-              is_owner: false,
               has_unseen_observer: false,
             },
             revision: { epoch: 'garden-visit', sequence: 1 },
@@ -2143,7 +2136,6 @@ describe('GamePage', () => {
             id: 300,
             name: 'The Garden',
             description: '',
-            is_owner: false,
             has_unseen_observer: false,
           },
         })

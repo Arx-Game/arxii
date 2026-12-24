@@ -121,7 +121,6 @@ class SceneSummary:
     id: int
     name: str
     description: str
-    is_owner: bool
     # Whom the server lets run the scene and end it: staff, its GM and its owner (#5778).
     viewer_can_gm: bool
 

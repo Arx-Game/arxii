@@ -599,10 +599,14 @@ def _record_pose_submission(  # noqa: PLR0913
     reply_to: ReplyTarget | None,
     broadcast: Callable[[], None],
     client_request_id: object,
+    mode: InteractionMode = InteractionMode.POSE,
+    on_created: Callable[[Interaction], None] | None = None,
     after_first_acceptance: Callable[[Interaction | None], None] | None = None,
 ) -> ActionResult | None:
-    """Record an idempotent pose and broadcast only on first acceptance.
+    """Record an idempotent pose, or an emit by ``mode``, and broadcast on first acceptance only.
 
+    The row is written before the room hears anything, so an answer that is refused is heard by
+    nobody (#5778). ``on_created`` is ``record_interaction``'s own.
     ``after_first_acceptance`` runs with the recorded row (None in an ephemeral scene) on first
     acceptance only, never on a replay: a retried pose must not record its reflection twice.
     """
@@ -622,10 +626,11 @@ def _record_pose_submission(  # noqa: PLR0913
         },
         character=actor,
         content=text,
-        mode=InteractionMode.POSE,
+        mode=mode,
         target_personas=target_personas,
         place=place,
         reply_to=reply_to,
+        on_created=on_created,
     )
     if result.conflict:
         return ActionResult(
@@ -635,57 +640,6 @@ def _record_pose_submission(  # noqa: PLR0913
         broadcast()
         if after_first_acceptance is not None:
             after_first_acceptance(result.interaction)
-    return None
-
-
-def _record_emit_submission(
-    actor: ObjectDB,
-    *,
-    text: str,
-    kwargs: dict[str, Any],
-    reply_to: ReplyTarget | None,
-    linker: _PromptLinker | None,
-) -> ActionResult | None:
-    """Record an emit sent with a request id; the room hears it on first acceptance only (#5778).
-
-    The web composer sends an emit this way when it answers a line. The row is written before
-    the room hears anything, so an answer that is refused is heard by nobody.
-    """
-    from world.scenes.interaction_services import (  # noqa: PLC0415
-        idempotent_record_interaction,
-        resolve_characters_by_name,
-    )
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
-
-    targets: list[ObjectDB] = list(kwargs.get("targets", []))
-    names = kwargs.get("target_names")
-    if names and actor.location is not None:
-        targets.extend(resolve_characters_by_name(names, actor.location, viewer=actor))
-    place, place_error = _resolve_pose_place(actor, kwargs.get("place"))
-    if place_error is not None:
-        return place_error
-    result = idempotent_record_interaction(
-        persona=active_persona_for_sheet(actor.character_sheet),
-        client_request_id=kwargs["client_request_id"],
-        comparison_fields={"content": text},
-        character=actor,
-        content=text,
-        mode=InteractionMode.EMIT,
-        target_personas=_characters_to_active_personas(targets) if targets else None,
-        place=place,
-        reply_to=reply_to,
-        on_created=linker,
-    )
-    if result.conflict:
-        return ActionResult(
-            success=False, message="This request id was already used for different text."
-        )
-    if not result.replayed:
-        message_location(
-            SceneDataManager().initialize_state_for_object(actor),
-            as_written(text),
-            echo_of=InteractionMode.EMIT if place is None else None,
-        )
     return None
 
 
@@ -1386,18 +1340,12 @@ class EmitAction(Action):
         prompt, prompt_error = _narration_prompt(actor, kwargs)
         if prompt_error is not None:
             return prompt_error
-        targets: list[ObjectDB] = kwargs.get("targets", [])
-        place = kwargs.get("place")
+        targets = _pose_targets(actor, kwargs)
+        place, place_error = _resolve_pose_place(actor, kwargs.get("place"))
+        if place_error is not None:
+            return place_error
         if not text:
             return ActionResult(success=False, message="Emit what?")
-        if kwargs.get("client_request_id") is not None:
-            sent = _prompt_linker(prompt)
-            failure = _record_emit_submission(
-                actor, text=text, kwargs=kwargs, reply_to=reply_to, linker=sent
-            )
-            if failure is not None:
-                return failure
-            return sent.result() if sent is not None else ActionResult(success=True)
 
         sdm = context.scene_data if context else SceneDataManager()
         caller_state = sdm.initialize_state_for_object(actor)
@@ -1409,20 +1357,41 @@ class EmitAction(Action):
         # receivers from PlacePresence) while this room line is not, so the line
         # stays untagged there until room delivery is place-aware (#3933).
         linker = _prompt_linker(prompt)
-        message_location(
-            caller_state,
-            as_written(text),
-            echo_of=InteractionMode.EMIT if place is None else None,
-        )
-        record_interaction(
-            character=actor,
-            content=text,
-            mode=InteractionMode.EMIT,
-            target_personas=target_personas,
-            place=place,
-            reply_to=reply_to,
-            on_created=linker,
-        )
+
+        def tell_the_room() -> None:
+            message_location(
+                caller_state,
+                as_written(text),
+                echo_of=InteractionMode.EMIT if place is None else None,
+            )
+
+        client_request_id = kwargs.get("client_request_id")
+        if client_request_id is not None:
+            # The web composer sends an emit this way when it answers a line (#5778).
+            failure = _record_pose_submission(
+                actor,
+                text=text,
+                place=place,
+                target_personas=target_personas,
+                reply_to=reply_to,
+                broadcast=tell_the_room,
+                client_request_id=client_request_id,
+                mode=InteractionMode.EMIT,
+                on_created=linker,
+            )
+            if failure is not None:
+                return failure
+        else:
+            tell_the_room()
+            record_interaction(
+                character=actor,
+                content=text,
+                mode=InteractionMode.EMIT,
+                target_personas=target_personas,
+                place=place,
+                reply_to=reply_to,
+                on_created=linker,
+            )
 
         return linker.result() if linker is not None else ActionResult(success=True)
 

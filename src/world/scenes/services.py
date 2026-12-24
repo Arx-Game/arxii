@@ -433,14 +433,12 @@ def broadcast_scene_message(scene: Scene, action: ActionType) -> None:
         # Nobody to tell: an exit, a prop, or a story NPC standing in the room unplayed (#4418).
         if account is None:
             continue
-        is_owner = scene.is_owner(account)
         payload = {
             "action": action,
             "scene": {
                 "id": scene.id,
                 "name": scene.name,
                 "description": scene.description,
-                "is_owner": is_owner,
                 "viewer_can_gm": account_can_gm_scene(account, scene),
             },
         }

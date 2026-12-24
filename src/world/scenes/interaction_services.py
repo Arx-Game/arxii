@@ -1189,6 +1189,11 @@ def _speech_render_for(
     return _render_for
 
 
+#: Modes the room hears unless the row names receivers: the full words of a mutter (#905) and a
+#: GM's private emit (#5778).
+_SCOPED_BY_RECEIVERS = frozenset({InteractionMode.MUTTER, InteractionMode.EMIT})
+
+
 def _is_delivery_receiver_scoped(interaction: Interaction, *, has_receivers: bool = False) -> bool:
     """Whether this row's live audience is limited to its writer and receivers.
 
@@ -1212,11 +1217,10 @@ def _is_delivery_receiver_scoped(interaction: Interaction, *, has_receivers: boo
     two channels never disagree about who heard a row -- see ``_query_receivers``
     for the other half of that shared decision.
     """
-    if interaction.mode == InteractionMode.MUTTER:
-        return has_receivers
-    if interaction.mode == InteractionMode.EMIT and has_receivers:
-        # A GM's private emit (#5778): an emit the room heard names no receiver.
+    if interaction.mode in _SCOPED_BY_RECEIVERS and has_receivers:
         return True
+    if interaction.mode == InteractionMode.MUTTER:
+        return False
     return (
         interaction.mode == InteractionMode.WHISPER
         or interaction.place_id is not None
@@ -1615,12 +1619,13 @@ def _is_receiver_scoped(interaction: Interaction) -> bool:
     writer and receivers even inside a public scene, mirroring the real-time push
     rule so the persisted log never shows more than the room heard. A mutter
     WITHOUT receiver rows is the public fragment (#905) — what the room heard —
-    and is not receiver-scoped, so it falls through to scene-level visibility.
+    and is not receiver-scoped, so it falls through to scene-level visibility. An emit
+    is told apart the same way: one with receivers is a GM's private emit (#5778).
     """
     if interaction.mode == InteractionMode.WHISPER or interaction.place_id is not None:
         return True
     return (
-        interaction.mode == InteractionMode.MUTTER
+        interaction.mode in _SCOPED_BY_RECEIVERS
         and InteractionReceiver.objects.filter(interaction=interaction).exists()
     )
 
@@ -2133,13 +2138,34 @@ def _record_ephemeral_interaction(  # noqa: PLR0913
     reply_to: ReplyTarget | None,
     on_before_push: Callable[[Interaction | None], None] | None,
     language: Language | None = None,
+    place: Place | None = None,
+    receivers: list[Persona] | None = None,
 ) -> None:
-    """Push an ephemeral interaction without creating a database row."""
+    """Push an ephemeral interaction without creating a database row.
+
+    A line with receivers or a place goes to its writer and those people alone, as a stored
+    one does (#5778).
+    """
     if reply_to is not None:
         raise InteractionThreadError
     if on_before_push is not None:
         on_before_push(None)
-    location = persona.character_sheet.character.location
+    writer = persona.character_sheet.character
+    heard_by = _effective_interaction_receivers(persona=persona, place=place, receivers=receivers)
+    if heard_by is not None:
+        push_ephemeral_interaction(
+            persona=persona,
+            content=content,
+            mode=mode,
+            scene=scene,
+            recipients=[writer, *(heard.character_sheet.character for heard in heard_by)],
+            place_id=place.pk if place is not None else None,
+            place_name=place.name if place is not None else None,
+            receiver_persona_ids=[heard.pk for heard in heard_by],
+            attributed_companion=attributed_companion,
+        )
+        return
+    location = writer.location
     render_for = (
         _speech_render_for(
             content=content,
@@ -2235,6 +2261,8 @@ def record_interaction(  # noqa: PLR0913 - all fields needed for interaction cre
             reply_to=reply_to,
             on_before_push=on_before_push,
             language=language,
+            place=place,
+            receivers=receivers,
         )
         return None
 

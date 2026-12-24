@@ -2168,7 +2168,7 @@ describe('companion emote branch (#3294, Finding 5)', () => {
     fireEvent.keyDown(textarea, { key: 'Enter' });
 
     await waitFor(() =>
-      expect(companionEmoteMock).toHaveBeenCalledWith(42, 'grooms itself.', expect.any(String))
+      expect(companionEmoteMock).toHaveBeenCalledWith(42, 'grooms itself.', expect.any(String), {})
     );
     await waitFor(() => expect(textarea.value).toBe(''));
   });
@@ -2189,7 +2189,7 @@ describe('companion emote branch (#3294, Finding 5)', () => {
     fireEvent.change(textarea, { target: { value: 'grooms itself.' } });
     fireEvent.keyDown(textarea, { key: 'Enter' });
 
-    expect(companionEmoteMock).toHaveBeenCalledWith(42, 'grooms itself.', expect.any(String));
+    expect(companionEmoteMock).toHaveBeenCalledWith(42, 'grooms itself.', expect.any(String), {});
 
     // A newer, unsent edit happens while the original request is still in
     // flight — it must survive the eventual success response for the OLDER
@@ -2213,7 +2213,7 @@ describe('companion emote branch (#3294, Finding 5)', () => {
     fireEvent.keyDown(textarea, { key: 'Enter' });
 
     await waitFor(() =>
-      expect(companionEmoteMock).toHaveBeenCalledWith(42, 'grooms itself.', expect.any(String))
+      expect(companionEmoteMock).toHaveBeenCalledWith(42, 'grooms itself.', expect.any(String), {})
     );
     const [, , firstRequestId] = companionEmoteMock.mock.calls[0];
     expect(typeof firstRequestId).toBe('string');
@@ -3502,6 +3502,7 @@ describe('an answer is sent with the line it answers, in every mode (#5778)', ()
   const whisper: ComposerMode = {
     command: 'whisper',
     targets: ['Bob'],
+    targetPersonaId: 501,
     label: 'Whisper \u2192 Bob',
     locked: true,
   };
@@ -3528,7 +3529,7 @@ describe('an answer is sent with the line it answers, in every mode (#5778)', ()
     }
     companionEmoteMock.mockImplementation(() => Promise.resolve());
     mockUseMyCompanions.mockReturnValue({ data: [] });
-    mockRoomCharacters = [{ name: 'Bob', thumbnail_url: null, dbref: '#501' }];
+    mockRoomCharacters = [{ name: 'Bob', thumbnail_url: null, persona_id: 501 }];
   });
 
   function write(text: string): HTMLTextAreaElement {

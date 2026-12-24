@@ -5,6 +5,7 @@ import {
   executeActionFrames,
   mockRestRoutes,
   NYX,
+  pushLine,
   reachReadySession,
 } from '../support/gameHarness';
 
@@ -29,53 +30,10 @@ const SPEAK_AS_YOURSELF =
   "The whole room would see your companion's pose. Speak as yourself to send this line.";
 const NARRATOR = { id: 500, name: 'Narrator', thumbnail_url: '' };
 
-/** A line of the running scene, as the server sends it to Tehom. */
-function pushLine(connection: Connection, line: Record<string, unknown>): void {
-  connection.route.send(
-    JSON.stringify([
-      'interaction',
-      [],
-      {
-        persona: { id: NYX.persona_id, name: NYX.name, thumbnail_url: '' },
-        timestamp: SENT_AT,
-        thread_id: null,
-        root_thread_id: null,
-        scene_id: 1,
-        place_id: null,
-        place_name: null,
-        receiver_persona_ids: [],
-        target_persona_ids: [],
-        language_id: null,
-        language_name: null,
-        attributed_companion_id: null,
-        attributed_companion_name: null,
-        reply_to: null,
-        narrates: null,
-        action_links: [],
-        visibility: 'default',
-        pose_kind: 'standard',
-        endorsee_sheet_id: 35,
-        endorsable_resonances: [],
-        conversation: { kind: 'room', key: 'scene:1' },
-        availability: 'retained',
-        pose_endorsers: [],
-        entry_endorsers: [],
-        reactions: [],
-        reaction_windows: [],
-        dramatic_moment_tags: [],
-        act_marks: [],
-        pending_picks: [],
-        pending_actions: [],
-        check_lines: [],
-        ...line,
-      },
-    ])
-  );
-}
-
 function pushWhisper(connection: Connection): void {
   pushLine(connection, {
     id: 903,
+    timestamp: SENT_AT,
     content: 'The key is under the stone.',
     line: 'Nyx whispers, "The key is under the stone."',
     mode: 'whisper',
@@ -129,7 +87,6 @@ function pushRoom(
           id: 1,
           name: 'Evening in the courtyard',
           description: '',
-          is_owner: false,
           viewer_can_gm: false,
           has_unseen_observer: false,
           viewer_entered: true,
@@ -294,6 +251,47 @@ test('an answer to a whisper is whispered back, and the banner goes with it', as
   await shot(page, testInfo, 'after-the-answer.png');
 });
 
+/**
+ * Two people in the room wear the same mask, and the whisper came from the second. "Answer this"
+ * goes to the face that wrote it, whatever the room calls them.
+ */
+test('an answer to a mask goes to the one who wrote', async ({ page }, testInfo) => {
+  const WRITER = 62;
+  const masked = (persona_id: number) => ({
+    ...NYX,
+    persona_id,
+    name: 'a man wearing a stag mask',
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mockRestRoutes(page);
+  const [connection] = await reachReadySession(page, { characters: [masked(61), masked(WRITER)] });
+  pushLine(connection, {
+    id: 905,
+    timestamp: SENT_AT,
+    persona: { id: WRITER, name: 'Stag Mask', thumbnail_url: '' },
+    content: 'You did not see me here.',
+    line: 'Stag Mask whispers, "You did not see me here."',
+    mode: 'whisper',
+    receiver_persona_ids: [CHARACTER.active_persona_id],
+    target_persona_ids: [CHARACTER.active_persona_id],
+  });
+
+  await page.getByRole('button', { name: 'Answer this' }).click();
+  await composer(page).locator('textarea').fill('See whom.');
+  await shot(page, testInfo, 'answer-a-mask.png');
+  await composer(page).locator('textarea').press('Enter');
+
+  await expect
+    .poll(() => executeActionFrames(connection, 'whisper'))
+    .toEqual([
+      expect.objectContaining({
+        text: 'See whom.',
+        target_persona_id: WRITER,
+        reply_to: { id: 905, timestamp: SENT_AT },
+      }),
+    ]);
+});
+
 test('the banner and the words stay when an answer is refused', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await mockRestRoutes(page);
@@ -363,7 +361,6 @@ test('a GM who does not own the scene can end it from the room panel', async ({
           id: 1,
           name: 'Evening in the courtyard',
           description: '',
-          is_owner: false,
           viewer_can_gm: true,
         },
       },

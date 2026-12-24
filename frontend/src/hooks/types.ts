@@ -369,7 +369,6 @@ export interface SceneSummary {
   id: number;
   name: string;
   description: string;
-  is_owner: boolean;
   /** Whether the server lets the viewer run this scene and end it: staff, its GM, its owner (#5778). */
   viewer_can_gm?: boolean;
   has_unseen_observer: boolean;

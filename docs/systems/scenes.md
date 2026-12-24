@@ -2487,7 +2487,9 @@ A whisper sent while the banner names a line the room heard goes out with no `re
 not part of the room's thread. A private line the Narrator wrote (`narrate_privately`) has nobody
 to whisper back to, and the composer says so.
 
-A private emit is pushed only to its writer and receivers (`_is_delivery_receiver_scoped`).
+A private emit is pushed only to its writer and receivers (`_is_delivery_receiver_scoped`), and
+only they may react to it (`_is_receiver_scoped`). A scene that keeps no record pushes a line
+with receivers, or at a place, to the writer and those people alone (`_record_ephemeral_interaction`).
 
 In whisper and table talk, a typed `say ...` or `pose ...` is part of the sentence; `/say` is
 the command. A companion's pose goes to the room, so the composer refuses to send one there.
@@ -2500,7 +2502,7 @@ counts at once. Without a live connection there, the page reads the seat from th
 (`viewer_is_present`), which it asks for again after a change of seat on that page.
 
 An emit that has a `client_request_id` is recorded before the room hears it
-(`_record_emit_submission`), so a refused one is heard by nobody.
+(`_record_pose_submission`, with `mode`), so a refused one is heard by nobody.
 
 ### Who may end a scene, and a pose after death, on the web (#5778)
 
@@ -2514,7 +2516,9 @@ panel changes at once.
 character gets the same answer as on telnet (`GhostWindowPrerequisite`). A retry of a pose that
 already landed is still a replay.
 
-`POST /api/scenes/` passes the sent `name` to `StartSceneAction`.
+`POST /api/scenes/` passes a sent `name` to `StartSceneAction`. The room panel sends none, so the
+scene is called "Scene at <room>": a name made on the page would hold the character's own name,
+also while a mask is worn.
 
 ### Unread of a temporary scene's lines (#5482)
 

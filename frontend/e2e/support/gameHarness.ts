@@ -230,7 +230,6 @@ export async function reachReadySession(
             id: 1,
             name: 'Evening in the courtyard',
             description: '',
-            is_owner: false,
             has_unseen_observer: false,
           }
         : null,

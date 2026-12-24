@@ -69,6 +69,7 @@ import { createActionRequest } from '@/scenes/actionQueries';
 import { useUnsavedNavigationGuard } from '../useUnsavedNavigationGuard';
 import { submitPose, fetchScene, sceneKeys, fetchPoseSubmission } from '@/scenes/queries';
 import type { SceneDetail, SubmitPoseResult } from '@/scenes/queries';
+import { isGameWritten } from '@/scenes/hooks/useThreading';
 import { replyFields } from '@/scenes/replyFields';
 import { replyReachability } from '@/scenes/replyReachability';
 import { tagReachability } from '@/scenes/tagReachability';
@@ -1049,11 +1050,13 @@ export function CommandInput({
     const firstWord = trimmed.split(' ')[0].toLowerCase();
     // A `/`, `+` or `@command` line is a command (#3857, #4346): never a speech
     // dispatch, whatever the mode.
-    const sendMode = draft.status !== 'clean' && draft.mode ? draft.mode : composerMode;
+    // The mode that drives this send: an unchanged retry keeps the mode it was written in, and
+    // anything else goes by the live one.
+    const dispatchMode = draft.status !== 'clean' && draft.mode ? draft.mode : composerMode;
     const hasExplicitCommandOverride = isExplicitCommand(
       firstWord,
       composerLine,
-      sendMode?.command
+      dispatchMode?.command
     );
     // What the line SAYS once the escape is read: `//`, `@@` and `++` leave one
     // literal character (#3857, #4346). The structured dispatches below carry
@@ -1064,11 +1067,6 @@ export function CommandInput({
       draft,
       hasExplicitCommandOverride
     );
-    // The mode actually driving this send: prefer the resolved speech mode
-    // (say/whisper/tt, live or preserved); fall back to the live composerMode
-    // for a genuine pose/explicit-override send, where there is no stored
-    // override to defend against.
-    const dispatchMode = resolvedSpeechMode ?? composerMode;
 
     // I4: Whisper mode requires a target — don't send a malformed command.
     // Checked against the RESOLVED mode, not the live composerMode prop, for
@@ -1146,12 +1144,7 @@ export function CommandInput({
         const clientRequestId = beginSend(liveSpeechMode);
         pendingSpeechRef.current = { clientRequestId, text: trimmed };
         markAnswer(clientRequestId);
-        companionEmote(
-          asCompanion.id,
-          spoken,
-          clientRequestId,
-          ...(replyTarget ? [replyFields(replyTarget)] : [])
-        )
+        companionEmote(asCompanion.id, spoken, clientRequestId, replyFields(replyTarget))
           .then(() => {
             // Finding 5 (#3760 final review) — a newer edit made while this
             // request was in flight survives, because `acknowledge` no-ops
@@ -1847,7 +1840,7 @@ export function CommandInput({
                 happened; naming it here is the same leak the reader's
                 involvement mark had to avoid. Name the event, not the
                 author: show the excerpt alone for those two modes. */}
-            {replyTarget.mode === 'action' || replyTarget.mode === 'outcome' ? (
+            {isGameWritten(replyTarget) ? (
               <>Replying to: {excerptOf(replyTarget.content, 140)}</>
             ) : (
               <>
