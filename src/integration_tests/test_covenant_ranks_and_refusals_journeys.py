@@ -445,6 +445,25 @@ class LeadingTheLanternOath(JourneyCase):
         """Regression for #5794. A technique of the vow goes with the membership."""
         kindle = self.engaged_with_a_technique(self.vow("Hobb"), "Hobb")
 
+        # Another vow of the same type puts this one out, and its technique goes with it.
+        ferry = CovenantFactory(name="The Ferry Oath", covenant_type=CovenantType.DURANCE)
+        role = CovenantRoleFactory(name="Ferryman", covenant_type=CovenantType.DURANCE)
+        rank = CovenantRankFactory(covenant=ferry, tier=1)
+        for name in ("Hobb", "Corvin"):
+            CharacterCovenantRoleFactory(
+                character_sheet=self.who(name).sheet_data,
+                covenant=ferry,
+                covenant_role=role,
+                rank=rank,
+            )
+        other = ferry.memberships.get(character_sheet_id=self.pks["Hobb"])
+        lit = self.page("Hobb").post(f"{ROLES_URL}{other.pk}/engage/")
+        self.assertEqual(lit.status_code, HTTPStatus.OK, lit.content)
+        self.assertFalse(self.vow("Hobb").engaged)
+        self.assertFalse(self.knows("Hobb", kindle))
+        self.page("Hobb").post(f"{ROLES_URL}{self.vow('Hobb').pk}/engage/")
+        self.assertTrue(self.knows("Hobb", kindle))
+
         self.page("Hobb").post(f"{ROLES_URL}{self.vow('Hobb').pk}/leave/")
 
         self.assertIsNotNone(self.vow("Hobb").left_at)

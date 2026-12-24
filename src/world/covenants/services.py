@@ -781,8 +781,8 @@ def set_engaged_membership(
     type-and-standing-scoped — engaging a PRIMARY never un-engages an already
     -engaged SECONDARY of the same type, and vice versa.
 
-    Iterates and calls save() (rather than bulk update) so SharedMemoryModel's
-    identity-map cache stays in sync for rows already held in memory.
+    Each goes out through ``clear_engaged_membership``, which takes back what its role gave
+    (#5794) and saves the row, so a row already held in memory stays in sync.
 
     Raises SupremeCommanderEngagedError or ChampionEngagedError if the covenant already has
     another engaged SUPREME-tier or Champion-flagged membership (covenant-scoped
@@ -832,7 +832,6 @@ def set_engaged_membership(
             raise ChampionEngagedError
 
     sheet = membership.character_sheet
-    before = set(sheet.character.threads.passive_capability_grants())
     other_engaged = list(
         CharacterCovenantRole.objects.filter(
             character_sheet=sheet,
@@ -843,8 +842,9 @@ def set_engaged_membership(
         ).exclude(pk=membership.pk)
     )
     for row in other_engaged:
-        row.engaged = False
-        row.save(update_fields=["engaged"])
+        clear_engaged_membership(membership=row)
+    # Read after the other vow is out: that step has announced what went with it.
+    before = set(sheet.character.threads.passive_capability_grants())
     membership.is_secondary = as_secondary
     membership.engaged = True
     membership.save(update_fields=["engaged", "is_secondary"])
