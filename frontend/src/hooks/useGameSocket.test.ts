@@ -1489,6 +1489,23 @@ describe('useGameSocket asks for its character until the server confirms it (#57
     ]);
   });
 
+  it('does not call a window broken because an earlier room request was lost', async () => {
+    const socket = await open();
+    // Asked for the room at five seconds while the server was away; that answer never comes.
+    act(() => vi.advanceTimersByTime(5000));
+    expect(sentFrames(socket, 'request_room_state')).toHaveLength(1);
+    act(() => vi.advanceTimersByTime(5500));
+    // The character comes back with her room, and then the lost request's wait runs out.
+    receive(socket, roomState(character, 1));
+    receive(socket, ['puppet_changed', [], { character_name: character }]);
+    act(() => vi.advanceTimersByTime(20000));
+
+    expect(dispatched('game/setSessionLifecycle').at(-1)).toEqual({
+      character,
+      lifecycleState: 'ready-no-scene',
+    });
+  });
+
   it("goes on asking after the server refused another window's character", async () => {
     const socket = await open();
     receive(socket, [

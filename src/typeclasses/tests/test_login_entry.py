@@ -160,7 +160,11 @@ class LoginResolvesTheCharacterTests(LoginEntryTestCase):
         self._login()
 
         self.session.msg.assert_any_call(
-            command_error={"error": "That character is retired.", "command": "puppet"}
+            command_error={
+                "error": "That character is retired.",
+                "command": "puppet",
+                "character_name": self.char_a.key,
+            }
         )
         sent = [call.args[0] for call in self.session.msg.call_args_list if call.args]
         self.assertFalse(

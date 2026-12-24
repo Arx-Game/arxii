@@ -256,8 +256,16 @@ function markConnectionReady(
 ): void {
   const state = connectionReadiness[character];
   if (!state || state.socket !== socket || state.generation !== generation) return;
+  const wasEntered = state.puppetConfirmed && state.roomStateAccepted;
   state[milestone] = true;
-  if (state.puppetConfirmed && state.roomStateAccepted) clearEntryRecovery(character);
+  if (!wasEntered && state.puppetConfirmed && state.roomStateAccepted) {
+    clearEntryRecovery(character);
+    // A room request still out was asked while entering, and the room it was for is here.
+    // Left alone, its wait would run out and call this working window broken (#5759).
+    for (const pending of pendingResync.values()) {
+      if (pending.character === character) finishResync(pending, dispatch, 'success');
+    }
+  }
   if (
     state.ready ||
     !state.puppetConfirmed ||
