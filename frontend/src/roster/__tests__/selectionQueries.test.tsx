@@ -172,7 +172,7 @@ describe('useSelectCharacterMutation', () => {
   });
 
   // #3412 review fix (finding 1): a failed select POST must surface, not be
-  // swallowed silently — matches useWithdrawApplication's onError pattern.
+  // swallowed silently — matches useSendRosterApplication's onError pattern.
   it('surfaces a failed select via toast.error instead of swallowing it', async () => {
     vi.mocked(apiFetch).mockResolvedValue({ ok: false } as Response);
 
