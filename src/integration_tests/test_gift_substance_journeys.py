@@ -627,6 +627,14 @@ class WallsAndRoofsKeepTheWeatherOut(JourneyCase):
         vitals.health = 50
         vitals.save(update_fields=["health"])
         told("You feel moderately uncomfortable.", "(wet, injured)", "Uncomfortable (4/10)")
+        for water, feels in ((60, "very"), (150, "extremely")):
+            set_room_stat_modifier(
+                self.street.room_profile, StatKey.WET, source="a broken gutter", value=water
+            )
+            told(f"You feel {feels} uncomfortable.", "(wet, injured)", "Uncomfortable (4/10)")
+        set_room_stat_modifier(
+            self.street.room_profile, StatKey.WET, source="a broken gutter", value=0
+        )
         ysmay.location = self.cellar
         told("You feel slightly uncomfortable.", "(injured)", "Fine (5/10)")
 
@@ -646,6 +654,19 @@ class WallsAndRoofsKeepTheWeatherOut(JourneyCase):
             },
         )
         self.assertEqual(self.api(self.account_of(hobb)).get(url).data["felt"], {"wet": 40})
+
+        hobb.location = self.cellar
+        self.assertEqual(
+            self.api(self.account_of(hobb)).get(url).data,
+            {
+                "band": "Comfortable",
+                "band_index": 0,
+                "discomfort": 0,
+                "reasons": [],
+                "injury": 0,
+                "felt": {},
+            },
+        )
 
         # Nowhere is comfortable: with no room there is no weather and no readout of one.
         ysmay.location = None

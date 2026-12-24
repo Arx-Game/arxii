@@ -60,6 +60,7 @@ from world.locations.services import (
     comfort_level_for_points,
     comfort_summary,
     felt_exposure,
+    room_enclosure,
 )
 from world.magic.factories import ResonanceFactory
 from world.mechanics.factories import (
@@ -200,6 +201,7 @@ class ARoomAndThePersonInIt(HypothesisTestCase):
         self.furnish(room, enclosure, window, weather, fixtures, amenity)
         self.dress(character, clothes, wards, health)
 
+        self.assertEqual(room_enclosure(room), enclosure)
         sheltered = keeps_out(enclosure, window)
         felt = {}
         for axis in WORDS:
@@ -322,15 +324,15 @@ class ComfortLevelsAndCrowds(SimpleTestCase):
     @example(points=0, more=99)
     @example(points=-10_001, more=1)
     @example(points=9_999, more=1)
+    @example(points=-1, more=1)
+    @example(points=99, more=1)
     def test_a_level_is_the_highest_whose_floor_is_met(self, points: int, more: int) -> None:
         """The shape is fixed: "0-100 = L5" and "±10k ends". The cuts between are tunable."""
         met = [level for floor, level in COMFORT_LEVEL_FLOORS if points >= floor]
         level = comfort_level_for_points(points)
         self.assertEqual(level, max(met, default=1))
-        if 0 <= points < 100:
-            self.assertEqual(level, 5)
-        if abs(points) > 10_000:
-            self.assertEqual(level, 10 if points > 0 else 1)
+        self.assertEqual((level > 5, level < 5), (points >= 100, points < 0))
+        self.assertEqual((level == 10, level == 1), (points >= 10_000, points < -10_000))
         # A better level never regenerates slower, and the neutral one changes nothing.
         better = comfort_level_for_points(points + more)
         self.assertGreaterEqual(ap_regen_multiplier_pct(better), ap_regen_multiplier_pct(level))

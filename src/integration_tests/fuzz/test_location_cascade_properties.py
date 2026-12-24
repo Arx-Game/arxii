@@ -31,6 +31,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager, nullcontext
 from datetime import UTC, datetime, timedelta
 from io import StringIO
+from itertools import combinations, product
 
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
@@ -230,6 +231,17 @@ class ARoomReadsTheNearestFixedValueOrTheSum(PlacesCase):
     # The sum passes each end of a stat's bounds, and a fixed value does too.
     @example(axis=KeyType.STAT, fixed={(BUILDING, 1): 150}, modifiers=[(WARD, 0, 150)])
     @example(axis=KeyType.STAT, fixed={}, modifiers=[(WARD, 0, -150), (CHAMBER, 1, -150)])
+    # A fixed value answers for the other two kinds of key as well, whatever adds up beside it.
+    @example(
+        axis=KeyType.RESONANCE,
+        fixed={(CHAMBER, 0): 5, (WARD, 0): 40},
+        modifiers=[(CHAMBER, 0, 30), (BUILDING, 0, 7)],
+    )
+    @example(
+        axis=KeyType.DAMAGE_TYPE,
+        fixed={(CHAMBER, 0): 0, (BUILDING, 1): 3},
+        modifiers=[(CHAMBER, 0, 30), (WARD, 1, -9)],
+    )
     # A resonance has no bounds.
     @example(axis=KeyType.RESONANCE, fixed={}, modifiers=[(CHAMBER, 0, 150), (BARONY, 0, 150)])
     def test_the_nearest_fixed_value_wins_and_otherwise_the_modifiers_add_up(
@@ -380,6 +392,25 @@ class WhatFadesIsReadAsItIsNow(PlacesCase):
                 sum(left[place] for place in stands_in),
                 area,
             )
+
+        crime = {
+            name: STAT_DEFAULTS[StatKey.CRIME] + sum(left[place] for place in stands_in)
+            for name, stands_in in STANDS_IN.items()
+        }
+        bound = LocationStatBound.objects.get(stat_key=StatKey.CRIME)
+        crime = {
+            name: sorted((bound.minimum, points, bound.maximum))[1]
+            for name, points in crime.items()
+        }
+        rooms = self.rooms
+        self.assertEqual(
+            {name: effective_value(room, stat_key=StatKey.CRIME) for name, room in rooms.items()},
+            crime,
+        )
+        many = effective_values_for_rooms(rooms.values(), stat_keys=[StatKey.CRIME])
+        self.assertEqual(
+            {name: many[room.pk][StatKey.CRIME] for name, room in rooms.items()}, crime
+        )
 
         kept = {pk for pk, stays in written.items() if stays}
         gone = len(written) - len(kept)
@@ -811,7 +842,9 @@ class WhoMayGiveAndTakeBack(HoldersCase):
         gave_it = given_by == YSMAY
         still_may = rung is not None and rung >= self.NEEDS[kind]
         if held_by == YSMAY or rung == OWNER or (gave_it and still_may):
+            asked = timezone.now()
             end_room_tenancy(persona=self.persona(YSMAY), tenancy=grant)
+            self.assertLessEqual(asked, grant.ends_at)
             self.assertLessEqual(grant.ends_at, timezone.now())
             return
         with self.assertRaises(RoomEditError) as refused:
@@ -871,13 +904,15 @@ class ShelterAddsUp(PlacesCase):
             hazard_is_covered_for(character, room, radiant, threshold=threshold),
             total >= threshold,
         )
+        # Asked for no amount, any shelter at all covers.
+        self.assertEqual(hazard_is_covered_for(character, room, radiant), total > 0)
         self.assertFalse(hazard_is_covered_for(character, None, radiant))
 
 
 class EachSourceKeepsItsOwnRow(PlacesCase):
     """A room's aura from one source is "one cascade row" that each deed adds to
-    (``upsert_room_resonance_modifier``). A stat from one source is set, "not added", and
-    setting it to 0 "deletes the row" (``set_room_stat_modifier``)."""
+    (``upsert_room_resonance_modifier``), and it does not fade. A stat from one source is set,
+    "not added", and setting it to 0 "deletes the row" (``set_room_stat_modifier``)."""
 
     @classmethod
     def make_more(cls) -> None:
@@ -902,7 +937,8 @@ class EachSourceKeepsItsOwnRow(PlacesCase):
             last[source] = amount
         rows = LocationValueModifier.objects.filter(room_profile=profile)
         self.assertCountEqual(
-            rows.filter(resonance=resonance).values_list("source", "value"), added.items()
+            rows.filter(resonance=resonance).values_list("source", "value", "change_per_day"),
+            [(source, total, 0) for source, total in added.items()],
         )
         self.assertCountEqual(
             rows.filter(stat_key=StatKey.HEAT).values_list("source", "value"),
@@ -950,59 +986,54 @@ class ARowNamesExactlyOnePlaceHolderAndKey(SimpleTestCase):
     """``DiscriminatorMixin``: a row's type names one column, and it "verifies that exactly one
     matching target is set". The writers and readers ask the same of what they are passed."""
 
-    @given(
-        model=st.sampled_from(
-            [LocationValueOverride, LocationValueModifier, LocationOwnership, LocationTenancy]
-        ),
-        place=st.sampled_from(LocationParentType.values),
-        second=st.sampled_from([*KeyType.values, *HolderType.values]),
-        filled=st.sets(
-            st.sampled_from(["area", "room_profile", "stat_key", "resonance", "damage_type"])
-            | st.sampled_from(["persona", "organization"])
-        ),
-    )
-    @example(
-        model=LocationTenancy,
-        place=LocationParentType.ROOM,
-        second=HolderType.PERSONA,
-        filled={"room_profile", "persona"},
-    )
-    @example(
-        model=LocationValueModifier,
-        place=LocationParentType.AREA,
-        second=KeyType.DAMAGE_TYPE,
-        filled={"area", "damage_type"},
-    )
-    def test_a_row_is_refused_unless_only_the_named_columns_are_filled(
-        self, model: type, place: str, second: str, filled: set[str]
-    ) -> None:
-        sample = {
-            "area": Area(),
-            "room_profile": RoomProfile(),
-            "stat_key": StatKey.CRIME,
-            "resonance": Resonance(),
-            "damage_type": DamageType(),
-            "persona": Persona(),
-            "organization": Organization(),
-        }
-        place_column = {"area": "area", "room": "room_profile"}[place]
-        prefix = {LocationOwnership: "holder_", LocationTenancy: "tenant_"}.get(model, "")
-        if prefix:
-            second_columns, second_type = ("persona", "organization"), f"{prefix}type"
-        else:
-            second_columns, second_type = ("stat_key", "resonance", "damage_type"), "key_type"
-        second_column = "stat_key" if second == KeyType.STAT else second
-        filled &= {"area", "room_profile", *second_columns}
-        columns = {
-            (f"{prefix}{name}" if name in second_columns else name): sample[name] for name in filled
-        }
-        row = model(parent_type=place, **{second_type: second}, **columns)
+    def test_a_row_is_refused_unless_only_the_named_columns_are_filled(self) -> None:
+        """Every type with every set of filled columns, since there are few enough to try."""
+        for model, holder in (
+            (LocationValueOverride, None),
+            (LocationValueModifier, None),
+            (LocationOwnership, "holder"),
+            (LocationTenancy, "tenant"),
+        ):
+            for place, second in product(
+                LocationParentType.values, [*KeyType.values, *HolderType.values]
+            ):
+                self.try_every_filling(model, holder, place, second)
 
-        if filled == {place_column, second_column}:
-            row.clean()
+    def try_every_filling(self, model: type, holder: str | None, place: str, second: str) -> None:
+        places = {"area": Area(), "room_profile": RoomProfile()}
+        if holder:
+            seconds = {f"{holder}_persona": Persona(), f"{holder}_organization": Organization()}
+            types, named = HolderType.values, f"{holder}_{second}"
+            row_type, others = f"{holder}_type", {}
         else:
-            with self.assertRaises(ValidationError):
-                row.clean()
+            seconds = {
+                "stat_key": StatKey.CRIME,
+                "resonance": Resonance(),
+                "damage_type": DamageType(),
+            }
+            types, named = KeyType.values, "stat_key" if second == KeyType.STAT else second
+            row_type, others = "key_type", {"value": 1}
+        place_named = {"area": "area", "room": "room_profile"}[place]
+        links = [column.name for column in model._meta.fields if column.is_relation]
+        for size in range(len(places) + len(seconds) + 1):
+            for filled in combinations([*places, *seconds], size):
+                row = model(
+                    parent_type=place,
+                    **{row_type: second},
+                    **{name: (places | seconds)[name] for name in filled},
+                    **others,
+                )
+                wrong = (set(filled) & set(places)) ^ {place_named}
+                # A type of the other kind of row names no column at all.
+                wrong |= (set(filled) & set(seconds)) ^ {named} if second in types else {row_type}
+                if not wrong:
+                    row.clean()
+                    # The admin form asks this too. It finds nothing missing in the empty columns.
+                    row.clean_fields(exclude=links)
+                    continue
+                with self.assertRaises(ValidationError) as refused:
+                    row.clean()
+                self.assertEqual(set(refused.exception.message_dict), wrong, (model, place, second))
 
     @given(
         area=st.booleans(), room=st.booleans(), persona=st.booleans(), organization=st.booleans()
@@ -1020,9 +1051,9 @@ class ARowNamesExactlyOnePlaceHolderAndKey(SimpleTestCase):
                 kind=LocationRole.GUEST, **where, tenant_persona=who[0], tenant_organization=who[1]
             )
         if area == room:
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "exactly one"):
                 ownership_history_for(**where)
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "exactly one"):
                 tenancy_history_for(**where)
 
     @given(asked=st.sets(st.sampled_from(["stat_key", "resonance", "damage_type"])))

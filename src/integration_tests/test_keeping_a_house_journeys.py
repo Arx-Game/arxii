@@ -706,6 +706,12 @@ class OpeningAPortal(JourneyCase):
             [row["room_name"] for row in shown(self.ysmay)], ["Ash Court", "Beacon Hill"]
         )
         self.assertEqual(shown(self.hobb), [ash_court])
+        LocationOwnershipFactory(
+            on_room=True, room_profile=hill, holder_persona=self.hobb.sheet_data.primary_persona
+        )
+        self.assertEqual(
+            [row["room_name"] for row in shown(self.hobb)], ["Ash Court", "Beacon Hill"]
+        )
 
 
 class KeepingAFunctionary(JourneyCase):

@@ -16,7 +16,7 @@ from evennia.utils.ansi import strip_ansi
 
 from actions.constants import ActionBackend
 from actions.player_interface import get_player_actions
-from evennia_extensions.factories import RoomProfileFactory
+from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
 from evennia_extensions.models import ObjectDisplayData, RoomProfile, RoomSizeTier
 from evennia_extensions.seeds import ensure_room_size_tiers
 from integration_tests.harness import JourneyCase
@@ -841,6 +841,9 @@ class KeepingTheHouseUp(HouseCase):
 
         self.purse.balance = 2_000_000
         self.purse.save()
+        # A thing can have the hall as its home. It rests nobody and stops no work on the hall.
+        board = ObjectDBFactory(db_key="Notice Board", location=self.entry)
+        board.home = self.entry
         self.assertIn("Rug placed.", self.telnet(self.ysmay, "room/fixture Rug"))
         self.assertIn("Chandelier placed.", self.telnet(self.ysmay, "room/fixture Chandelier"))
         self.assertIn("This is home now.", self.telnet(self.ysmay, "room/home"))

@@ -48,7 +48,17 @@ from world.societies.models import Organization
 
 YARD = "yard"
 #: What can happen to Ysmay and one of the two rooms, each a method of the test case.
-ACTS = ("rent", "key", "buy", "guild_rents", "ward_grant", "choose", "leave", "give_notice")
+ACTS = (
+    "rent",
+    "key",
+    "buy",
+    "guild_rents",
+    "ward_grant",
+    "choose",
+    "leave",
+    "give_notice",
+    "lose_home",
+)
 acts = st.lists(st.tuples(st.sampled_from(ACTS), st.sampled_from([CHAMBER, YARD])), max_size=7)
 
 
@@ -162,6 +172,12 @@ class WhereAPersonLives(HoldersCase):
             life.residence = None
         life.grants.insert(0, planned)
 
+    def lose_home(self, life: Life, _room: str) -> None:
+        """The room she recalls to is torn down. The residence she declared is still hers."""
+        life.home = None
+        character = self.persona(YSMAY).character_sheet.character
+        character.home = ObjectDB.objects.get(pk=self.limbo_pk)
+
     @tag("regression")
     @settings(max_examples=30, deadline=None)
     @given(acts=acts)
@@ -172,6 +188,7 @@ class WhereAPersonLives(HoldersCase):
     @example(acts=[("rent", CHAMBER), ("buy", YARD), ("leave", CHAMBER), ("choose", YARD)])
     @example(acts=[("ward_grant", YARD), ("guild_rents", CHAMBER), ("choose", CHAMBER)])
     @example(acts=[("guild_rents", CHAMBER), ("rent", CHAMBER), ("leave", CHAMBER)])
+    @example(acts=[("rent", CHAMBER), ("lose_home", CHAMBER), ("rent", YARD)])
     @example(acts=[("rent", CHAMBER), ("give_notice", CHAMBER), ("choose", CHAMBER)])
     def test_a_first_room_or_a_chosen_one_is_home_and_a_key_never_is(
         self, acts: list[tuple[str, str]]
