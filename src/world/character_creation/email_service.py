@@ -16,12 +16,19 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
+from django.conf import settings
+
 from world.roster.email_service import EmailServiceBase
 
 if TYPE_CHECKING:
     from world.character_creation.models import DraftApplication
 
 logger = logging.getLogger(__name__)
+
+
+def _application_url() -> str:
+    """Where a player reads and changes their application, as an address a mail reader can open."""
+    return f"{settings.SITE_URL}/characters/create/application"
 
 
 class CGEmailService(EmailServiceBase):
@@ -63,8 +70,7 @@ class CGEmailService(EmailServiceBase):
                 message=(
                     f"Your character application for {character_name} has been "
                     "submitted for staff review. You'll get another email when "
-                    "it's reviewed. Check status any time at "
-                    "/characters/create/application."
+                    f"it's reviewed. Check status any time at {_application_url()}"
                 ),
                 recipient_list=[email],
             )
@@ -124,7 +130,7 @@ class CGEmailService(EmailServiceBase):
             message=(
                 f"A reviewer requested revisions to your application for {character_name}.\n\n"
                 f"The reviewer wrote:\n\n{comment}\n\n"
-                "Make your changes and resubmit at /characters/create/application."
+                f"Make your changes and resubmit at {_application_url()}"
             ),
             recipient_list=[email],
         )

@@ -16,7 +16,7 @@ the draft and resubmits with a note, and staff read the note.
 from __future__ import annotations
 
 from django.core import mail
-from django.test import tag
+from django.test import override_settings, tag
 from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory
@@ -130,9 +130,11 @@ class TheWaitingSheet(FinalizationTestMixin, JourneyCase):
         self.assertEqual(self._card_names(response.json()), ["Keen Eyes"])
 
     @tag("regression")
+    @override_settings(SITE_URL="https://arx.example")
     def test_staff_send_her_back_with_a_comment_and_she_answers_it(self) -> None:
         """Regression for #5687. The email about a returned character said that a reviewer had
-        written comments and did not carry them."""
+        written comments and did not carry them. It named the page to open without the
+        site's address."""
         application = self._submit()
         thread_url = f"/api/character-creation/drafts/{self.draft.pk}/application/"
         review_url = f"/api/character-creation/applications/{application.pk}/"
@@ -157,6 +159,7 @@ class TheWaitingSheet(FinalizationTestMixin, JourneyCase):
         [email] = mail.outbox
         self.assertEqual(email.to, [self.account.email])
         self.assertIn(request, email.body)
+        self.assertIn("https://arx.example/characters/create/application", email.body)
         # Nobody else reads it.
         stranger = self.api(AccountFactory(username="a_stranger"))
         self.assertEqual(stranger.get(thread_url).status_code, 404)
