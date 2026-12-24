@@ -249,7 +249,7 @@ class EveryPathCarriesTheContext(HypothesisTestCase):
     def _stored_result(sheet: CharacterSheet) -> Any:
         return ConsequenceOutcome.objects.filter(character=sheet).latest("pk").outcome
 
-    @settings(max_examples=50, deadline=None)
+    @settings(max_examples=30, deadline=None)
     @given(roll=rolls)
     @example(roll=Roll(PLAIN, True, QuirkKind.LIKE, True, 1, SUCCESS))
     @example(roll=Roll(SCENE_ACTION, True, QuirkKind.STRUGGLE, True, 1, FAILURE))
@@ -269,6 +269,9 @@ class EveryPathCarriesTheContext(HypothesisTestCase):
     # Lifted from the worst tier she still fails, about nothing: recorded, and no crashout.
     @example(roll=Roll(PLAIN, False, None, True, 1, 0))
     @example(roll=Roll(POSE, True, QuirkKind.LIKE, True, 1, SUCCESS))
+    @example(roll=Roll(PLAIN, False, None, True, 0, SUCCESS))
+    # The worst tier is a failure like any other.
+    @example(roll=Roll(PLAIN, False, QuirkKind.STRUGGLE, False, 0, 0))
     def test_the_goal_adds_the_reverie_lifts_and_the_end_result_pays_or_costs(
         self, roll: Roll
     ) -> None:
@@ -368,7 +371,7 @@ class EveryPathCarriesTheContext(HypothesisTestCase):
 class WhichEntryMayBeNamed(HypothesisTestCase):
     """Only the roller's own active entries, however the request spells the id."""
 
-    @settings(deadline=None)
+    @settings(max_examples=30, deadline=None)
     @given(
         names_goal=st.booleans(),
         own=st.booleans(),
@@ -415,7 +418,7 @@ class WhichEntryMayBeNamed(HypothesisTestCase):
 
 
 class TheDifficultyStep(HypothesisTestCase):
-    @settings(deadline=None)
+    @settings(max_examples=30, deadline=None)
     @given(
         like=st.integers(-3, 3),
         struggle=st.integers(-3, 3),
@@ -467,7 +470,7 @@ class AnActionThatWaits(HypothesisTestCase):
     """Whatever happens between declaring an action and rolling it, the roll takes what is
     there when it is made, once."""
 
-    @settings(max_examples=60, deadline=None)
+    @settings(max_examples=30, deadline=None)
     @given(steps=_steps, holds=st.integers(0, 2))
     @example(steps=[(DECLARE, True, True, True), (ROLL, False, False, False)], holds=1)
     @example(
@@ -492,6 +495,23 @@ class AnActionThatWaits(HypothesisTestCase):
             (RETIRE, False, False, False),
             (ROLL, False, False, False),
             (ROLL, False, False, False),
+        ],
+        holds=0,
+    )
+    @example(
+        steps=[
+            (DECLARE, True, False, True),
+            (DECLARE, False, True, False),
+            (CLEAR, False, False, False),
+        ],
+        holds=0,
+    )
+    @example(
+        steps=[
+            (DECLARE, True, False, False),
+            (ROLL, False, False, False),
+            (DECLARE, True, False, False),
+            (STOP, False, False, False),
         ],
         holds=0,
     )

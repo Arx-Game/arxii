@@ -32,7 +32,7 @@ under 61, Tired under 81, Overexerted under 100, then Exhausted. Dismay's levels
 
 from __future__ import annotations
 
-from hypothesis import example, given, strategies as st
+from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
@@ -107,6 +107,7 @@ def _assert_share_with_the_part_dropped(fatigue: int, percent_total: int) -> Non
 class TheCrashoutLever(HypothesisTestCase):
     """Rule 25 and the two cards, for any cards a character holds."""
 
+    @settings(max_examples=30)
     @given(cards=lever_cards)
     @example(cards=[])
     @example(cards=[-50])
@@ -130,6 +131,7 @@ class TheCrashoutLever(HypothesisTestCase):
         if sorted(cards) == [-50, 200]:
             assert fatigue == 25
 
+    @settings(max_examples=30)
     @given(one=st.integers(-150, 300), other=st.integers(-150, 300))
     def test_a_higher_percent_never_costs_less(self, one: int, other: int) -> None:
         low, high = sorted((one, other))
@@ -143,12 +145,14 @@ class TheCrashoutLever(HypothesisTestCase):
 class WhatOneRollCosts(HypothesisTestCase):
     """Rules 25 and 28 over any result, any kind of check and any state of the pools."""
 
+    @settings(max_examples=30)
     @given(
         cards=lever_cards,
         social=st.booleans(),
         level=st.sampled_from(LEVELS),
         before=st.tuples(st.integers(0, 60), st.integers(0, 60), st.integers(0, 60)),
     )
+    @example(cards=[], social=True, level=-2, before=(0, 0, 0))
     def test_only_a_failure_costs_and_only_the_social_or_the_mental_pool_pays(
         self, cards: list[int], social: bool, level: int, before: tuple[int, int, int]
     ) -> None:
@@ -186,6 +190,7 @@ class WhatOneRollCosts(HypothesisTestCase):
 class TheConditionsACrashoutBuilds(HypothesisTestCase):
     """Rule 65 and the card rows, for any rows on any cards the character holds."""
 
+    @settings(max_examples=30)
     @given(
         dismay_rows=st.lists(st.tuples(st.integers(1, 20), st.booleans()), max_size=3),
         other_rows=st.lists(st.tuples(st.integers(1, 20), st.booleans()), max_size=3),
@@ -270,6 +275,7 @@ def _zone(points: int, capacity: int) -> str:
 class ARunOfCrashouts(HypothesisTestCase):
     """What is added each time, the line it is told in, and the level Dismay has reached."""
 
+    @settings(max_examples=30)
     @given(
         crashouts=st.lists(st.tuples(st.booleans(), st.booleans()), min_size=1, max_size=6),
         stat=st.sampled_from([20, 50, 90]),

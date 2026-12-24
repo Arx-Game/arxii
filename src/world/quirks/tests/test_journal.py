@@ -101,6 +101,11 @@ class QuirkJournalEndpoints(TestCase):
     def _post(self, **data: object):
         return self.client.post(f"{URL}{self.query}", data, format="json")
 
+    def _list(self, query: str = ""):
+        # ``query`` is a filter such as ``?quirk=3``; the sheet joins it.
+        joined = f"{self.query}&{query.removeprefix('?')}" if query else self.query
+        return self.client.get(f"{URL}{joined}")
+
     def test_the_goal_journal_list_narrows_to_one_goal(self) -> None:
         first = CharacterGoalFactory(character=self.sheet)
         second = CharacterGoalFactory(character=self.sheet)
@@ -150,4 +155,45 @@ class QuirkJournalEndpoints(TestCase):
         self.assertIn(
             APIClient().get(URL).status_code,
             (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN),
+        )
+
+    def test_an_entry_is_written_and_read_back_under_its_quirk(self) -> None:
+        created = self._post(
+            quirk=self.like.pk, title="A room that turned", content="They all looked."
+        )
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED, created.data)
+        self.assertEqual(
+            {key: created.data[key] for key in created.data if key not in ("id", "created_at")},
+            {
+                "quirk": self.like.pk,
+                "quirk_name": "Being admired",
+                "quirk_kind": "like",
+                "title": "A room that turned",
+                "content": "They all looked.",
+                "is_public": False,
+                "xp_awarded": 1,
+            },
+        )
+        self._post(quirk=self.struggle.pk, title="Won over again", content="x", is_public=True)
+        # An entry about a goal, and one about nothing, are not in this list.
+        goal = CharacterGoalFactory(character=self.sheet)
+        log_goal_progress(character=self.sheet, goal=goal, title="A step", content="x")
+        log_goal_progress(character=self.sheet, goal=None, title="Idle", content="x")
+
+        everything = self._list()
+        self.assertEqual(everything.status_code, status.HTTP_200_OK)
+        self.assertEqual(everything.data["count"], 2)
+        # Newest first.
+        self.assertEqual(
+            [row["title"] for row in everything.data["results"]],
+            ["Won over again", "A room that turned"],
+        )
+        about_the_like = self._list(f"?quirk={self.like.pk}")
+        self.assertEqual(
+            [row["title"] for row in about_the_like.data["results"]], ["A room that turned"]
+        )
+        struggles = self._list("?kind=struggle")
+        self.assertEqual(
+            [(row["title"], row["is_public"]) for row in struggles.data["results"]],
+            [("Won over again", True)],
         )

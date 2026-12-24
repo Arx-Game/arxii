@@ -160,6 +160,12 @@ class MakingARumor(QuirkCase):
         )
         self.assertFalse(Quirk.objects.get(pk=quirk.pk).is_shareable)
 
+    def test_an_edit_rewrites_the_rumor(self) -> None:
+        quirk = self._rumor()
+        update_quirk(quirk, name="Rising to a dare", description="")
+        secret = Secret.objects.get(pk=quirk.rumor_secret_id)
+        self.assertEqual(secret.content, f"{self.name}: Rising to a dare")
+
 
 class DeletingAQuirk(QuirkCase):
     def test_a_quirk_with_no_record_is_deleted_with_its_rumor(self) -> None:
