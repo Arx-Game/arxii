@@ -687,9 +687,10 @@ than create-if-missing:
   Game Setup hub.
 - `content_load_confirm` (GET, `admin_content_load`) — renders a confirm page.
 - `content_load_run` (POST, `admin_content_load_run`) — drives
-  `core_management.content_fixtures.build_all` then `load_entries` (the same path
+  `core_management.content_fixtures.load_world_content` (the same path
   `tools/build_content_fixtures.py --load` uses), flashes a created/updated/placeholder
-  count via `django.contrib.messages`, and redirects to the Game Setup hub.
+  count via `django.contrib.messages`, and redirects to the Game Setup hub. See
+  `content-authoring.md`, "How a load works".
 
 The Game Setup hub (`src/web/templates/admin/game_setup.html`) shows a "Load content
 repo" link when `CONTENT_REPO_PATH` is configured, else a hint to set it in `src/.env`

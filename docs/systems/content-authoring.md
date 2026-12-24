@@ -182,7 +182,7 @@ request for the whole batch. Merge that PR in the content repo and the
 loop closes: the corpus now matches the database, so the freeze on those
 rows dissolves naturally - the next load finds no difference.
 
-A few builder-domain models (ItemTemplate, NPCRole, BuildingKind,
+A few builder-domain models (ItemTemplate, BuildingKind,
 DecorationKind) carry credit but are database-only; the editor says so in
 place of the export handoff, and that is expected.
 
@@ -203,11 +203,51 @@ content repo (`design/`, `world_bibles/`) and the Arx I dump (`arx1/`
 sibling directory). Missing roots are silently omitted, so database search
 works with no content repo configured at all.
 
+## How a load works
+
+`load_world_content` (`core_management/content_fixtures.py`) is the one driver behind the
+admin button and `tools/build_content_fixtures.py --load`. It runs in this order:
+
+1. Renames from `fixtures/RENAMES.json` (`{"app_label.model": {"Old": "New"}}`), because a
+   load by natural key never renames a row. Only a single-field `name` key can be renamed.
+2. The content files, with an unresolved natural-key link queued instead of skipped.
+3. The grid bundles (`core_management/grid_import.py`), which create the rooms that content
+   files may name (ADR-0140).
+4. The queued rows again, pass after pass while a pass still resolves something, then once
+   with skipping on, so a real gap is reported.
+
+A link to many rows that cannot be resolved defers or skips the whole entry, so no row is
+written half filled. A field the model no longer has is skipped with a warning.
+
+`--strict` (with `--load`) exits 7 when a skipped entry matches no line of
+`fixtures/KNOWN_DRIFT.txt`. A health report of the skips prints on every load.
+
+`seed_dev_database()` loads content before any seed cluster and raises `ContentError` when
+`CONTENT_REPO_PATH` is unset or invalid (ADR-0142).
+
+### What the content repo holds
+
+- Flat fixture JSON under `fixtures/`, and build domains listed in `DOMAIN_BUILDERS`.
+- Four prose domains written as one markdown file per entry: `content/codex_entries`,
+  `content/beginnings`, `content/starting_areas`, and `content/traditions`. A codex entry
+  has a `## Lore` section, a `## Mechanics` section, or both. These four are exported as
+  markdown only, and only the fields an author owns, so values tuned in admin are not
+  written back or overwritten.
+- One grid bundle per authored area, `fixtures/grid/<area-slug>.json`. An authored room must
+  sit in an authored area, or the export refuses it
+  (`grid_export.find_unhoused_authored_rooms`). A load never deletes an authored area, room,
+  or exit that the bundles lack; it reports it.
+
+`CONTENT_MODELS` is an allowlist by model. `EXPORT_FILTERS` and `EXPORT_FIELD_EXCLUSIONS`
+(`content_export.py`) also keep per-player rows and some columns out of an export (ADR-0171).
+
 ## Where the deeper detail lives
 
-- `src/web/admin/CLAUDE.md` - the full admin-surface reference (load
-  conflicts, row export, session branch, workbench, stock-admin
-  complement).
+- `src/web/admin/CLAUDE.md` and `src/web/admin/REFERENCE.md` - the full
+  admin-surface reference (load conflicts, row export, session branch,
+  workbench, stock-admin complement).
+- `src/core_management/CLAUDE.md` - credit, additions withheld from an export,
+  load conflicts, and the session branch.
 - ADR-0191 (export addition gate), ADR-0201 (credited-row load freeze),
   ADR-0142 (content vs config in the dev seed).
 - Issues #3017-#3020 - the approved specs for each part of this program.
