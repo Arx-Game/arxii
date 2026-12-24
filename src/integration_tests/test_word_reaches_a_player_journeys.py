@@ -19,6 +19,7 @@ from django.utils import timezone
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
 
+from evennia_extensions.factories import AccountFactory
 from integration_tests.harness import JourneyCase
 from world.game_clock.factories import GameClockFactory
 from world.game_clock.models import GameClock, ScheduledTaskRecord
@@ -26,13 +27,14 @@ from world.gm.factories import GMProfileFactory, GMTableFactory
 from world.narrative.ambient_texture import AMBIENT_TASK_KEY, roll_and_echo_ambient_texture
 from world.narrative.constants import NarrativeCategory
 from world.narrative.factories import AmbientEmitFactory
-from world.narrative.models import NarrativeMessage, NarrativeMessageDelivery
+from world.narrative.models import NarrativeMessage, NarrativeMessageDelivery, UserStoryMute
 from world.narrative.services import send_narrative_message
 from world.stories.constants import StoryOwner
 from world.stories.factories import StoryFactory
 from world.stories.services.login import catch_up_character_stories
 
 MESSAGES = "/api/narrative/my-messages/"
+STORY_MUTES = "/api/narrative/story-mutes/"
 
 
 class _Tavern(JourneyCase):
@@ -59,6 +61,11 @@ class _Tavern(JourneyCase):
         for character in characters:
             self.connect_telnet(character)
 
+    def make_staff(self, character: Any) -> None:
+        account = self.account_of(character)
+        account.is_staff = True
+        account.save(update_fields=["is_staff"])
+
     def page(self, character: Any) -> Any:
         return self.api(self.account_of(character))
 
@@ -81,11 +88,14 @@ class BeingToldSomething(_Tavern):
         self.assertTold(self.ysmay, "<A bell tolls.>")
         self.assertNotTold(self.hobb, "<A bell tolls.>")
 
+        self.tell(self.hobb, body="<A door slams.>")
+
         self.in_the_game(self.hobb)
         for _ in range(2):
             catch_up_character_stories(self.hobb)
             catch_up_character_stories(self.ysmay)
-        self.assertEqual(self.said(self.hobb).count("<A bell tolls.>"), 1)
+        for waited in ("<A bell tolls.>", "<A door slams.>"):
+            self.assertEqual(self.said(self.hobb).count(waited), 1, waited)
         self.assertEqual(self.said(self.ysmay).count("<A bell tolls.>"), 1)
 
     def test_a_message_is_read_by_kind_and_marked_read_once(self) -> None:
@@ -103,12 +113,17 @@ class BeingToldSomething(_Tavern):
         delivery.refresh_from_db()
         self.assertEqual(delivery.acknowledged_at, read_at)
 
+    def test_an_account_playing_nobody_has_an_empty_page(self) -> None:
+        self.tell(self.ysmay, body="<a vision>")
+
+        page = self.api(AccountFactory()).get(MESSAGES)
+
+        self.assertEqual((page.status_code, page.data["count"]), (200, 0))
+
     def test_staff_may_mark_anyones_message_read(self) -> None:
         self.tell(self.ysmay, body="<a vision>")
         delivery = NarrativeMessageDelivery.objects.get()
-        account = self.account_of(self.hobb)
-        account.is_staff = True
-        account.save(update_fields=["is_staff"])
+        self.make_staff(self.hobb)
 
         address = f"/api/narrative/deliveries/{delivery.pk}/acknowledge/"
         self.assertEqual(self.page(self.hobb).post(address).status_code, 200)
@@ -135,15 +150,10 @@ class BeingToldSomething(_Tavern):
         self.tell(self.ysmay, body="<It pours.>", category=weather)
         self.assertTold(self.ysmay, "<It pours.>")
 
-    def test_silencing_a_story(self) -> None:
+    def test_a_silenced_story_is_not_pushed_and_can_still_be_read(self) -> None:
         self.in_the_game(self.ysmay, self.hobb)
         loud, quiet = StoryFactory(), StoryFactory()
-        mutes = "/api/narrative/story-mutes/"
-        muted = self.page(self.ysmay).post(mutes, {"story": quiet.pk}, format="json")
-        self.assertEqual(muted.status_code, 201, muted.data)
-        for wrong in ({"story": quiet.pk}, {}):
-            refused = self.page(self.ysmay).post(mutes, wrong, format="json")
-            self.assertEqual(refused.status_code, 400, wrong)
+        self.page(self.ysmay).post(STORY_MUTES, {"story": quiet.pk}, format="json")
 
         story = NarrativeCategory.STORY
         self.tell(self.ysmay, self.hobb, body="<quiet>", category=story, related_story=quiet)
@@ -155,43 +165,86 @@ class BeingToldSomething(_Tavern):
         self.assertTold(self.ysmay, "<no story>")
         self.assertIn("<quiet>", self.read(self.ysmay))
 
-        lifted = self.page(self.ysmay).delete(f"{mutes}{muted.data['id']}/")
-        self.assertEqual(lifted.status_code, 204)
-        self.tell(self.ysmay, body="<quiet no more>", category=story, related_story=quiet)
-        self.assertTold(self.ysmay, "<quiet no more>")
+    def test_a_player_or_staff_silences_a_story_once_and_lifts_it(self) -> None:
+        self.in_the_game(self.ysmay, self.hobb)
+        self.make_staff(self.hobb)
+        story = StoryFactory()
+        for character in (self.ysmay, self.hobb):
+            with self.subTest(character.key):
+                page, account = self.page(character), self.account_of(character)
+                muted = page.post(STORY_MUTES, {"story": story.pk}, format="json")
+                self.assertEqual(muted.status_code, 201, muted.data)
+                self.assertTrue(UserStoryMute.objects.filter(account=account, story=story).exists())
+                again = page.post(STORY_MUTES, {"story": story.pk}, format="json")
+                self.assertEqual(again.status_code, 400)
+                unnamed = page.post(STORY_MUTES, {}, format="json")
+                self.assertEqual(unnamed.status_code, 400)
+
+                lifted = page.delete(f"{STORY_MUTES}{muted.data['id']}/")
+                self.assertEqual(lifted.status_code, 204)
+                self.assertFalse(UserStoryMute.objects.filter(account=account).exists())
+                self.tell(character, body="<told again>", category="story", related_story=story)
+                self.assertTold(character, "<told again>")
 
 
 class ANoteFromTheLeadGM(_Tavern):
     """Hobb runs the table that Ysmay's own story is played at."""
 
-    def test_the_note_reaches_the_storys_player(self) -> None:
-        self.in_the_game(self.ysmay)
-        story = StoryFactory(
+    def setUp(self) -> None:
+        super().setUp()
+        self.story = StoryFactory(
             owner=StoryOwner.CHARACTER,
             character_sheet=self.ysmay.sheet_data,
             primary_table=GMTableFactory(gm=GMProfileFactory(account=self.account_of(self.hobb))),
         )
-        address = f"/api/stories/{story.pk}/send-ooc/"
+
+    def address(self) -> str:
+        return f"/api/stories/{self.story.pk}/send-ooc/"
+
+    def test_the_note_reaches_the_storys_player(self) -> None:
+        self.in_the_game(self.ysmay)
 
         sent = self.page(self.hobb).post(
-            address, {"body": "<No game this week.>", "ooc_note": "<She is ill.>"}, format="json"
+            self.address(),
+            {"body": "<No game this week.>", "ooc_note": "<She is ill.>"},
+            format="json",
         )
         self.assertEqual(sent.status_code, 201, sent.data)
+        self.assertEqual(
+            (sent.data["body"], sent.data["category"], sent.data["related_story"]),
+            ("<No game this week.>", NarrativeCategory.STORY, self.story.pk),
+        )
         self.assertTold(self.ysmay, "<No game this week.>")
         self.assertNotTold(self.ysmay, "<She is ill.>")
-        message = NarrativeMessage.objects.get(related_story=story)
+        message = NarrativeMessage.objects.get(related_story=self.story)
         self.assertEqual(message.category, NarrativeCategory.STORY)
         self.assertEqual(message.ooc_note, "<She is ill.>")
 
-        empty = self.page(self.hobb).post(address, {"body": ""}, format="json")
-        self.assertEqual(empty.status_code, 400)
-        # Staff may write to any story's players.
-        account = self.account_of(self.make_player("Marrow", room=self.tavern))
-        account.is_staff = True
-        account.save(update_fields=["is_staff"])
-        by_staff = self.api(account).post(address, {"body": "<From staff.>"}, format="json")
-        self.assertEqual(by_staff.status_code, 201)
+    def test_staff_may_write_to_any_storys_players(self) -> None:
+        self.in_the_game(self.ysmay)
+        marrow = self.make_player("Marrow", room=self.tavern)
+        self.make_staff(marrow)
+
+        sent = self.page(marrow).post(self.address(), {"body": "<From staff.>"}, format="json")
+
+        self.assertEqual(sent.status_code, 201)
         self.assertTold(self.ysmay, "<From staff.>")
+
+    def test_a_note_with_no_words_is_refused(self) -> None:
+        empty = self.page(self.hobb).post(self.address(), {"body": ""}, format="json")
+
+        self.assertEqual(empty.status_code, 400)
+        self.assertFalse(NarrativeMessage.objects.exists())
+
+    def test_a_note_to_a_table_with_nobody_at_it_is_still_kept(self) -> None:
+        self.story.owner = StoryOwner.GROUP
+        self.story.save(update_fields=["owner"])
+
+        sent = self.page(self.hobb).post(self.address(), {"body": "<Anyone?>"}, format="json")
+
+        self.assertEqual(sent.status_code, 201)
+        kept = NarrativeMessage.objects.get(body="<Anyone?>")
+        self.assertEqual(kept.deliveries.count(), 0)
 
 
 class TheRoomStirs(_Tavern):
@@ -222,16 +275,22 @@ class TheRoomStirs(_Tavern):
         )
 
     def test_everyone_there_hears_it_once_in_each_part_of_the_day(self) -> None:
+        """Bram and Wat are not signed in: one left in the tavern, one alone in the yard."""
         AmbientEmitFactory(text="<The fire spits.>")
-        self.make_room("The Empty Yard")
+        self.make_player("Bram", room=self.tavern)
+        self.make_player("Wat", room=self.make_room("The Quiet Yard"))
 
         def heard() -> list[int]:
             return [self.said(player).count("<The fire spits.>") for player in self.players]
 
         self.tick_at(12)
         self.assertEqual(heard(), [1, 1])
-        # One message, for the one room with anybody in it.
+        # One message, for the one room with anybody in it, kept for nobody else.
         self.assertEqual(NarrativeMessage.objects.count(), 1)
+        self.assertCountEqual(
+            NarrativeMessageDelivery.objects.values_list("recipient_character_sheet", flat=True),
+            [player.pk for player in self.players],
+        )
         self.tick_at(13)
         self.assertEqual(heard(), [1, 1])
         self.tick_at(23)

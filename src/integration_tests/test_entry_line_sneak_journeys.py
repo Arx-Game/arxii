@@ -37,11 +37,12 @@ from world.magic.factories import CharacterResonanceFactory, ResonanceFactory
 from world.narrative.ambient_triggers import resync_room_ambient_triggers
 from world.narrative.constants import ConditionConnector, ConditionType, NarrativeCategory
 from world.narrative.factories import AmbientEmoteConditionFactory, AmbientEmoteLineFactory
-from world.narrative.models import NarrativeMessageDelivery
+from world.narrative.models import AmbientEmoteLine, NarrativeMessageDelivery
 from world.scenes.services import active_persona_for_sheet
 from world.societies.constants import FameTier
 from world.societies.factories import LegendEntryFactory, LegendSpreadFactory, SocietyFactory
 from world.species.factories import SpeciesFactory
+from world.species.models import Species
 from world.stealth.services import is_sneaking, start_sneaking
 from world.traits.factories import CheckOutcomeFactory
 
@@ -198,77 +199,146 @@ class EntryLinesAndSneakingArrivals(JourneyCase):
         self.assertEqual(self.lines_ysmay_was_given(), [])
 
     def test_a_line_with_no_condition_is_the_arrivers_alone(self) -> None:
+        """Anybody sets it off: Hobb with his fame and deeds, and Wren with neither."""
         self.author_line(arriver_body="The taproom feels still.")
+        wren = self.make_player("Wren", room=self.street)
 
-        self.hobb_walks_in(sneaking=False)
-
-        self.assertEqual(self.lines_given(self.hobb), ["The taproom feels still."])
+        for arriver in (self.hobb, wren):
+            self.walks_in(arriver)
+            self.assertEqual(self.lines_given(arriver), ["The taproom feels still."])
         self.assertEqual(self.lines_ysmay_was_given(), [])
 
-    def test_each_condition_lets_in_the_one_who_meets_it_and_nobody_else(self) -> None:
-        """Hobb is an Infernal celebrity with a public distinction, a well-known deed and a
-        resonance he has earned 50 of; Wren is none of these. The Hermits see fame one tier
-        lower than it is, so to them Hobb is no celebrity."""
-        infernal, human = SpeciesFactory(name="Infernal"), SpeciesFactory(name="Human")
+    def make_wren(self) -> ObjectDB:
+        """Wren waits in the street: a Human nobody has heard of, with no deeds."""
         wren = self.make_player("Wren", room=self.street)
-        for character, species in ((self.hobb, infernal), (wren, human)):
-            character.sheet_data.species = species
-            character.sheet_data.save(update_fields=["species"])
-        duelist = DistinctionFactory(name="Iron Duelist", slug="iron-duelist")
-        CharacterDistinctionFactory(character=self.hobb.sheet_data, distinction=duelist)
-        resonance = ResonanceFactory(name="<Umbra>")
-        CharacterResonanceFactory(
-            character_sheet=self.hobb.sheet_data, resonance=resonance, lifetime_earned=50
+        self.make_species(wren, "Human")
+        return wren
+
+    @staticmethod
+    def make_species(character: ObjectDB, name: str) -> Species:
+        character.sheet_data.species = SpeciesFactory(name=name)
+        character.sheet_data.save(update_fields=["species"])
+        return character.sheet_data.species
+
+    def author_conditional(self, body: str, *conditions: dict, **fields: Any) -> None:
+        self.author_line(bystander_body=f"<{body}>", conditions=conditions, **fields)
+
+    def assert_sets_off(self, character: ObjectDB, *bodies: str) -> None:
+        """``character`` walks in, and Ysmay is given exactly these lines."""
+        NarrativeMessageDelivery.objects.all().delete()
+        self.walks_in(character)
+        self.assertEqual(sorted(self.lines_ysmay_was_given()), sorted(f"<{b}>" for b in bodies))
+
+    def test_a_line_for_one_species_is_set_off_by_that_species_alone(self) -> None:
+        wren = self.make_wren()
+        infernal, human = self.make_species(self.hobb, "Infernal"), wren.sheet_data.species
+        self.author_conditional("fire", {"condition_type": ConditionType.SPECIES, "species": human})
+        self.author_conditional(
+            "brimstone", {"condition_type": ConditionType.SPECIES, "species": infernal}
         )
+
+        self.assert_sets_off(self.hobb, "brimstone")
+        self.assert_sets_off(wren, "fire")
+
+    def test_a_line_for_a_distinction_is_set_off_by_whoever_is_known_for_it(self) -> None:
+        duelist, oathbreaker = (
+            DistinctionFactory(name=name, slug=slug)
+            for name, slug in (("Iron Duelist", "iron-duelist"), ("Oathbreaker", "oathbreaker"))
+        )
+        CharacterDistinctionFactory(character=self.hobb.sheet_data, distinction=duelist)
+        for distinction in (duelist, oathbreaker):
+            self.author_conditional(
+                distinction.slug,
+                {"condition_type": ConditionType.DISTINCTION, "distinction": distinction},
+            )
+
+        self.assert_sets_off(self.hobb, "iron-duelist")
+        self.assert_sets_off(self.make_wren())
+
+    def test_a_line_for_the_famous_is_set_off_by_fame_as_the_society_named_sees_it(self) -> None:
+        """Hobb is a celebrity. The Hermits see fame one tier lower than it is, so to them he
+        is none. A line about fame is filed as renown, and one about looks is not."""
         celebrity = {
             "condition_type": ConditionType.RENOWN_MIN,
             "min_fame_tier": FameTier.CELEBRITY,
         }
         hermits = SocietyFactory(name="The Hermits", fame_perception_offset=-1)
-        is_infernal = {"condition_type": ConditionType.SPECIES, "species": infernal}
-        is_human = {"condition_type": ConditionType.SPECIES, "species": human}
+        self.author_conditional("fame", celebrity)
+        self.author_conditional("household", {**celebrity, "min_fame_tier": "household_name"})
+        self.author_conditional("hermits", {**celebrity, "perceiving_society": hermits})
+        infernal = self.make_species(self.hobb, "Infernal")
+        self.author_conditional(
+            "horns", {"condition_type": ConditionType.SPECIES, "species": infernal}
+        )
 
-        def earned(minimum: int) -> dict:
-            return {
+        self.assert_sets_off(self.hobb, "fame", "horns")
+        self.assertEqual(self.renown_ysmay_was_given(), ["<fame>"])
+        self.assert_sets_off(self.make_wren())
+
+    def renown_ysmay_was_given(self) -> list[str]:
+        """What of it is filed as renown."""
+        return list(
+            NarrativeMessageDelivery.objects.filter(
+                recipient_character_sheet=self.ysmay.sheet_data,
+                message__category=NarrativeCategory.RENOWN,
+            ).values_list("message__body", flat=True)
+        )
+
+    def test_a_murmur_tells_the_deeds_of_whoever_has_any(self) -> None:
+        """The second line has no slot, so only its condition can hold it back for Wren."""
+        well_known = {"condition_type": ConditionType.LEGEND_DEED}
+        self.author_conditional("{name}: {deeds}", well_known)
+        self.assert_sets_off(self.hobb, f"{self.hobb_name}: Slew the Emperor")
+        self.assertEqual(self.renown_ysmay_was_given(), [f"<{self.hobb_name}: Slew the Emperor>"])
+
+        AmbientEmoteLine.objects.all().delete()
+        self.author_conditional("a hero", well_known)
+        self.assert_sets_off(self.hobb, "a hero")
+        self.assert_sets_off(self.make_wren())
+
+    def test_two_conditions_are_joined_by_and_or_by_or(self) -> None:
+        """Hobb is an Infernal who has earned 50 of the resonance; Wren is a Human with none."""
+        wren = self.make_wren()
+        infernal, human = self.make_species(self.hobb, "Infernal"), wren.sheet_data.species
+        resonance = ResonanceFactory(name="<Umbra>")
+        CharacterResonanceFactory(
+            character_sheet=self.hobb.sheet_data, resonance=resonance, lifetime_earned=50
+        )
+        is_infernal, is_human = (
+            {"condition_type": ConditionType.SPECIES, "species": species}
+            for species in (infernal, human)
+        )
+        fifty, fifty_one = (
+            {
                 "condition_type": ConditionType.RESONANCE_MIN,
                 "resonance": resonance,
                 "minimum_value": minimum,
             }
+            for minimum in (50, 51)
+        )
+        self.author_conditional("both hold", is_infernal, fifty)
+        self.author_conditional("one of two holds", is_infernal, fifty_one)
+        either = {"condition_connector": ConditionConnector.OR}
+        self.author_conditional("either", is_human, fifty, **either)
+        self.author_conditional("neither", is_human, fifty_one, **either)
 
-        either, both = ConditionConnector.OR, ConditionConnector.AND
-        for body, conditions, connector in (
-            ("species", [is_infernal], both),
-            ("distinction", [{"condition_type": "distinction", "distinction": duelist}], both),
-            ("fifty", [earned(50)], both),
-            ("fifty-one", [earned(51)], both),
-            ("fame", [celebrity], both),
-            ("fame to the hermits", [{**celebrity, "perceiving_society": hermits}], both),
-            ("deeds", [{"condition_type": ConditionType.LEGEND_DEED}], both),
-            ("all of them", [is_infernal, earned(50)], both),
-            ("not all of them", [is_infernal, earned(51)], both),
-            ("any of them", [is_human, earned(50)], either),
-        ):
-            self.author_line(
-                bystander_body=f"<{body}>", conditions=conditions, condition_connector=connector
-            )
+        self.assert_sets_off(self.hobb, "both hold", "either")
+        self.assert_sets_off(wren, "either", "neither")
+
+    def test_a_line_he_does_not_set_off_is_never_picked_in_place_of_his(self) -> None:
+        """A room picks by weight among the lines he sets off, however heavy the others are."""
+        self.make_species(self.hobb, "Infernal")
+        human = self.make_wren().sheet_data.species
+        self.author_line(arriver_body="For anybody.")
+        self.author_line(
+            arriver_body="For a Human.",
+            conditions=[{"condition_type": ConditionType.SPECIES, "species": human}],
+            weight=10_000,
+        )
 
         self.walks_in(self.hobb)
 
-        met = {"species", "distinction", "fifty", "fame", "deeds", "all of them", "any of them"}
-        self.assertEqual(set(self.lines_ysmay_was_given()), {f"<{body}>" for body in met})
-        self.assertEqual(
-            set(
-                NarrativeMessageDelivery.objects.filter(
-                    recipient_character_sheet=self.ysmay.sheet_data,
-                    message__category=NarrativeCategory.RENOWN,
-                ).values_list("message__body", flat=True)
-            ),
-            {"<fame>", "<deeds>"},
-        )
-
-        NarrativeMessageDelivery.objects.all().delete()
-        self.walks_in(wren)
-        self.assertEqual(self.lines_ysmay_was_given(), ["<any of them>"])
+        self.assertEqual(self.lines_given(self.hobb), ["For anybody."])
 
     def test_two_and_three_deeds_read_as_a_sentence(self) -> None:
         """The best-known deed comes first, and at most three are told."""

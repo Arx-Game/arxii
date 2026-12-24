@@ -50,6 +50,7 @@ from world.societies.factories import (
     OrganizationMembershipFactory,
     SocietyFactory,
 )
+from world.stories.factories import StoryFactory
 
 NOT_HERE = "'{}' not found."
 
@@ -672,6 +673,7 @@ class ProclaimingToTheRealm(JourneyCase):
         )
         gemit = Gemit.objects.get()
         self.assertEqual(gemit.reach, GemitReach.GAME_WIDE)
+        self.assertFalse(gemit.reach_societies.exists() or gemit.reach_organizations.exists())
         self.assertEqual(gemit.body, "|rWar|n has come to the realm.")
 
         society = SocietyFactory(name="The Compact")
@@ -689,7 +691,9 @@ class ProclaimingToTheRealm(JourneyCase):
             "Gemit sent to the members of: The Wardens.",
             strip_ansi(self.telnet(self.marrow, "gemit/org The Wardens = Muster at dawn.")),
         )
-        self.assertEqual(list(Gemit.objects.latest("pk").reach_organizations.all()), [wardens])
+        muster = Gemit.objects.latest("pk")
+        self.assertEqual(muster.reach, GemitReach.SPECIFIED)
+        self.assertEqual(list(muster.reach_organizations.all()), [wardens])
 
         self.assertIn(
             "'Nowhere' not found.", self.telnet(self.marrow, "gemit/society Nowhere = Hello.")
@@ -711,10 +715,10 @@ class ProclaimingToTheRealm(JourneyCase):
         )
         self.assertEqual(Gemit.objects.count(), 3)
 
-    def test_a_gemit_reaches_its_audience_and_the_page_keeps_it(self) -> None:
+    def test_a_gemit_reaches_its_audience(self) -> None:
         """Internal news goes to members: of an organization in the society named, or of the
         organization named, by the face each wears. A session playing nobody hears only what
-        goes game-wide. Staff can send one from the web page too."""
+        goes game-wide."""
         compact = SocietyFactory(name="The Compact")
         guild = OrganizationFactory(name="The Guild", society=compact)
         wardens = OrganizationFactory(name="The Wardens")
@@ -752,14 +756,25 @@ class ProclaimingToTheRealm(JourneyCase):
         set_active_persona(self.ysmay.sheet_data, mask)
         self.assertEqual(heard("gemit/society The Compact = Stir again."), set())
 
+    def test_staff_send_a_gemit_from_the_web_and_any_player_can_read_it_later(self) -> None:
+        address = "/api/narrative/gemits/"
         page = self.api(self.account_of(self.marrow))
-        sent = page.post("/api/narrative/gemits/", {"body": "The gates open."}, format="json")
+        sent = page.post(address, {"body": "The gates open."}, format="json")
         self.assertEqual(sent.status_code, 201, sent.data)
+        self.assertEqual(Gemit.objects.get(pk=sent.data["id"]).body, "The gates open.")
         for empty in ("", "   "):
-            refused = page.post("/api/narrative/gemits/", {"body": empty}, format="json")
-            self.assertEqual(refused.status_code, 400)
-        history = self.api(self.account_of(wat)).get("/api/narrative/gemits/").data["results"]
-        self.assertEqual({row["body"] for row in history}, {"War.", "The gates open."})
+            with self.subTest(empty):
+                refused = page.post(address, {"body": empty}, format="json")
+                self.assertEqual(refused.status_code, 400)
+        siege = StoryFactory()
+        page.post(address, {"body": "The siege begins.", "related_story": siege.pk}, format="json")
+
+        def read(**filters: int) -> list[str]:
+            rows = self.api(self.account_of(self.ysmay)).get(address, filters).data["results"]
+            return sorted(row["body"] for row in rows)
+
+        self.assertEqual(read(), ["The gates open.", "The siege begins."])
+        self.assertEqual(read(related_story=siege.pk), ["The siege begins."])
 
 
 class RunningTheTraps(JourneyCase):
