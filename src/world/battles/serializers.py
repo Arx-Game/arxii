@@ -85,6 +85,7 @@ class BattlePlaceSerializer(serializers.ModelSerializer):
     footprint_radius = serializers.FloatField()
     controlled_by_id = serializers.IntegerField(read_only=True, allow_null=True)
     encounter_scene_id = serializers.SerializerMethodField()
+    has_encounter = serializers.SerializerMethodField()
     encounter_roster = serializers.SerializerMethodField()
     vehicle = serializers.SerializerMethodField()
     # Sourced from the "cached_fortifications" to_attr the view's Prefetch
@@ -106,6 +107,7 @@ class BattlePlaceSerializer(serializers.ModelSerializer):
             "footprint_radius",
             "controlled_by_id",
             "encounter_scene_id",
+            "has_encounter",
             "encounter_roster",
             "vehicle",
             "fortifications",
@@ -114,10 +116,14 @@ class BattlePlaceSerializer(serializers.ModelSerializer):
     def _viewable_encounter(self, obj: BattlePlace) -> CombatEncounter | None:
         """This front's bridged CombatEncounter, when the reader may view its scene (#5700).
 
-        The encounter has a scene of its own, so seeing the battle does not settle it.
+        The encounter has a scene of its own, so seeing the battle does not settle it. The
+        battle's GM sees every front of it.
         """
         encounter = obj.combat_encounter
-        if encounter is None or not encounter.scene.is_viewable_by(self.context["request"].user):
+        reader = self.context["request"].user
+        if encounter is None or not (
+            encounter.scene.is_viewable_by(reader) or obj.battle.scene.is_gm(reader)
+        ):
             return None
         return encounter
 
@@ -125,6 +131,10 @@ class BattlePlaceSerializer(serializers.ModelSerializer):
         """The scene backing this front's bridged CombatEncounter, if any (#1236)."""
         encounter = self._viewable_encounter(obj)
         return None if encounter is None else encounter.scene_id
+
+    def get_has_encounter(self, obj: BattlePlace) -> bool:
+        """Whether a fight is bound to this front, for every reader of the battle (#5700)."""
+        return obj.combat_encounter_id is not None
 
     def get_encounter_roster(self, obj: BattlePlace) -> dict | None:
         """Compact front-fight roster: status/outcome/participants/opponents (#2008).

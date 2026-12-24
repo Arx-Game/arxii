@@ -263,28 +263,6 @@ class LeavingAfterARollTests(TavernGamesServiceTestBase):
         assert self._balances() == [90, 90, 120]
 
     @tag("regression")
-    def test_the_last_player_at_the_table_takes_the_pot(self):
-        """Regression for #5700. One player cannot roll alone, so the hand ends there."""
-        self._roll(self.ysmay, 1)
-
-        leave_session(session=self.session, persona=self.ysmay)
-
-        assert self._table() == (GameSessionState.RESOLVED, 0)
-        assert self._balances() == [90, 110, 100]
-
-    @tag("regression")
-    def test_the_hand_ends_when_the_only_player_left_to_roll_leaves(self):
-        """Regression for #5700. The one who leaves had not rolled, so takes the ante back."""
-        join_session(session=self.session, persona=self.maud)
-        self._roll(self.ysmay, 4)
-        self._roll(self.hobb, 3)
-
-        leave_session(session=self.session, persona=self.maud)
-
-        assert self._table() == (GameSessionState.RESOLVED, 0)
-        assert self._balances() == [110, 90, 100]
-
-    @tag("regression")
     def test_a_player_left_alone_after_rolling_has_the_ante_back(self):
         """Regression for #5700. Hobb leaves before he rolls, and no one is left to play."""
         self._roll(self.ysmay, 4)

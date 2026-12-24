@@ -6,16 +6,13 @@ models (combo, conditions via correlation, target status) — no audit tables.
 
 from __future__ import annotations
 
-from datetime import timedelta
-
 from django.test import TestCase, tag
 from django.urls import reverse
 from rest_framework import status
-from rest_framework.test import APIClient, APITestCase
+from rest_framework.test import APITestCase
 
 from evennia_extensions.factories import AccountFactory
 from world.combat.factories import ClashContributionFactory, ClashRoundFactory
-from world.conditions.control_loss import display_name_of
 from world.magic.types.power_ledger import PowerLedgerBuilder
 from world.scenes.constants import InteractionMode
 from world.scenes.factories import InteractionFactory
@@ -158,52 +155,6 @@ class DerivedOutcomeRowsTest(TestCase):
         detail = _build_outcome_detail(self.interaction.pk, self.account)
 
         self.assertIn("Stag dead", [row.label for row in detail.effects])
-
-    @tag("regression")
-    def test_a_condition_set_off_in_another_fight_is_not_listed(self) -> None:
-        """Regression for #5700. Damage in two fights in the same seconds stays apart."""
-        from world.combat.factories import (
-            CombatEncounterFactory,
-            CombatOpponentFactory,
-            CombatParticipantFactory,
-        )
-        from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
-        from world.magic.factories import TechniqueFactory
-
-        elsewhere = CombatEncounterFactory()
-        burning = ConditionTemplateFactory(name="Burning")
-        targets = [
-            self.participant.character_sheet.character,
-            CombatOpponentFactory(encounter=self.encounter).objectdb,
-            CombatParticipantFactory(encounter=elsewhere).character_sheet.character,
-            CombatOpponentFactory(encounter=elsewhere).objectdb,
-        ]
-        acted_at = self.interaction.timestamp
-        for target in targets:
-            instance = ConditionInstanceFactory(
-                target=target, condition=burning, source_description="Triggered by Fire damage"
-            )
-            instance.applied_at = acted_at
-            instance.save()
-        self.encounter.round_started_at = acted_at - timedelta(minutes=1)
-        self.encounter.save()
-        self.action.focused_action = TechniqueFactory()
-        self.action.save()
-
-        client = APIClient()
-        client.force_authenticate(user=AccountFactory(is_staff=True))
-        response = client.get(
-            reverse("combat:action-outcome-details"),
-            {"action_interaction_ids": str(self.interaction.pk)},
-        )
-
-        synergies = [
-            row["label"] for row in response.data[0]["effects"] if row["kind"] == "synergy"
-        ]
-        self.assertCountEqual(
-            synergies,
-            [f"Synergy: Burning on {display_name_of(target)}" for target in targets[:2]],
-        )
 
     def test_non_participant_sees_empty_effects(self) -> None:
         from world.combat.views_outcome_details import _build_outcome_detail

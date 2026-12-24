@@ -2596,7 +2596,6 @@
 - `grant_entry_to_species_holders(entry: 'CodexEntry') -> 'int' - Hand a species-owned entry to every character of that species (#3775).`
 - `grant_organization_entry_to_members(grant) -> 'int' - Hand an ``OrganizationCodexGrant``'s entry to every current member; returns`
 - `grant_to_current_holders(grant) -> 'int' - Hand a grant row's entry to everyone already in its group (#3775).`
-- `mask_hidden_links(content: 'str', links: 'Sequence[dict]') -> 'str' - ``content`` as its reader is sent it: ``[[???]]`` where they cannot open the entry.`
 - `readable_entries(roster_entries: 'Sequence[RosterEntry]', *, is_staff: 'bool' = False) -> 'QuerySet[CodexEntry]' - The entries whose whole text this reader may read.`
 - `readable_texts(texts: 'Sequence[tuple[str | None, CodexSubject]]', roster_entries: 'Sequence[RosterEntry]', *, is_staff: 'bool' = False) -> 'list[str | None]' - Each codex text, with its entry's subject, as this reader may read it.`
 - `resolve_codex_links(content: 'str | None', subject: 'CodexSubject', roster_entries: 'Sequence[RosterEntry]', *, is_staff: 'bool' = False) -> 'list[dict]' - Parse ``[[Entry Name]]`` wikilinks from content and resolve to link refs.`

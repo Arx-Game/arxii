@@ -325,7 +325,7 @@ def resolve_codex_links(
         - **Accessible** (entry found, reader can view): real entry name.
         - **Inaccessible** (entry found, reader cannot view): ``"???"`` — the
           entry name is never exposed, so ``match_text`` is ``"[[???]]"`` too, and
-          the content itself is sent through ``mask_hidden_links`` to match (#5700).
+          the content itself is sent through ``readable_texts`` to match (#5700).
         - **No match** (no entry with that name): raw link text, so authors can
           spot typos.
 
@@ -338,7 +338,7 @@ def resolve_codex_links(
     return _resolve_links([(content, subject)], roster_entries, is_staff=is_staff)[0]
 
 
-def mask_hidden_links(content: str, links: Sequence[dict]) -> str:
+def _mask_hidden_links(content: str, links: Sequence[dict]) -> str:
     """``content`` as its reader is sent it: ``[[???]]`` where they cannot open the entry.
 
     ``links`` is what ``resolve_codex_links`` gave that reader for this same content. An
@@ -362,7 +362,7 @@ def readable_texts(
     """
     resolved = _resolve_links(texts, roster_entries, is_staff=is_staff)
     return [
-        mask_hidden_links(content, links) if content else content
+        _mask_hidden_links(content, links) if content else content
         for (content, _subject), links in zip(texts, resolved, strict=True)
     ]
 

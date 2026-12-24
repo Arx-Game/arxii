@@ -683,6 +683,11 @@ rows by:
   `action.encounter.round_started_at <= applied_at <= now()`). Resolving a round clears
   that start time, so afterwards the window opens at the last action an earlier round
   recorded, or when the fight was made (`_RoundActionEffects._round_began`, #5700)
+- the fight roster's rule for a hidden condition: one with `is_visible_to_others=False` goes
+  to its bearer, the encounter's GM and staff only (#5700)
+
+A row names its bearer by the persona recorded on the action's interaction, never by the face
+worn when the page is read, and gives no name when none was recorded (#5700).
 
 Two casts of the same technique in the same round on the same target can
 still collide; for v1 we accept the correlation may over-attribute in that

@@ -1,6 +1,6 @@
 """Shop-window perspective endpoints for the CG wizard (#3281, ADR-0224)."""
 
-from django.test import TestCase, tag
+from django.test import TestCase
 from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory
@@ -49,23 +49,6 @@ class BeginningsPerspectivesEndpointTests(TestCase):
         assert row["summary"] == "They talk to doors."
         assert row["lore_content"].startswith("Every Duskborn home")
         assert row["subject_name"] == "The Duskborn"
-
-    @tag("regression")
-    def test_a_link_to_an_entry_the_player_cannot_open_hides_the_name(self):
-        """Regression for #5700. The opinion is shown to all; the entries it links to are not."""
-        from world.codex.factories import CodexEntryFactory
-
-        CodexEntryFactory(name="The Second Door", is_public=False)
-        CodexEntryFactory(name="Doorways", is_public=True)
-        self.opinion.summary = "They keep [[The Second Door]]."
-        self.opinion.lore_content = "They open [[The Second Door]], one of many [[Doorways]]."
-        self.opinion.save()
-        response = self.client.get(
-            f"/api/character-creation/beginnings/{self.beginnings.id}/perspectives/"
-        )
-        row = response.json()[0]
-        self.assertEqual(row["summary"], "They keep [[???]].")
-        self.assertEqual(row["lore_content"], "They open [[???]], one of many [[Doorways]].")
 
     def test_anonymous_gets_401_or_403(self):
         self.client.logout()

@@ -30938,6 +30938,8 @@ export interface components {
       readonly controlled_by_id: number | null;
       /** @description The scene backing this front's bridged CombatEncounter, if any (#1236). */
       readonly encounter_scene_id: number | null;
+      /** @description Whether a fight is bound to this front, for every reader of the battle (#5700). */
+      readonly has_encounter: boolean;
       /**
        * @description Compact front-fight roster: status/outcome/participants/opponents (#2008).
        *

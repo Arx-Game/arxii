@@ -34,7 +34,10 @@ from world.scenes.action_serializers import PowerLedgerSerializer, PowerPartSeri
 if TYPE_CHECKING:
     from datetime import datetime
 
+    from django.db.models import QuerySet
+
     from world.character_sheets.models import CharacterSheet
+    from world.conditions.models import ConditionInstance
     from world.magic.types.power_ledger import PowerLedger
     from world.magic.types.pull import PowerPart
     from world.scenes.models import Interaction
@@ -151,10 +154,13 @@ class OutcomeDetailSerializer(serializers.Serializer):
 class _RoundActionEffects:
     """Per-action lazy collector — derives effect rows from existing models."""
 
-    def __init__(self, action: CombatRoundAction, bearer_ids: frozenset[int] = frozenset()) -> None:
+    def __init__(
+        self, action: CombatRoundAction, interaction: Interaction, bearer_ids: frozenset[int] | None
+    ) -> None:
         self.action = action
-        #: Characters the viewer reads as the bearer of: a condition one of them does not
-        #: know of is named in no row.
+        self.interaction = interaction
+        #: The characters a player reads as, or None for staff and the encounter's GM, who
+        #: read every condition.
         self.bearer_ids = bearer_ids
 
     @cached_property
@@ -189,6 +195,33 @@ class _RoundActionEffects:
             ).aggregate(last=Max("interaction_timestamp"))["last"],
         )
         return max((at for at in earlier if at is not None), default=encounter.created_at)
+
+    def _shown(self, instances: QuerySet[ConditionInstance]) -> QuerySet[ConditionInstance]:
+        """The ones this reader may know of, as on the fight's roster (#5700).
+
+        A condition hidden from others is named to its bearer, and one its bearer does not
+        know of is not named to them.
+        """
+        if self.bearer_ids is None:
+            return instances
+        return instances.filter(
+            Q(condition__is_visible_to_others=True) | Q(target_id__in=self.bearer_ids)
+        ).exclude(target_id__in=self.bearer_ids, is_aware=False)
+
+    @cached_property
+    def _recorded_names(self) -> dict[int, str]:
+        """The faces recorded on the action's line, by character sheet id."""
+        targets = self.interaction.interaction_targets.select_related("persona")
+        personas = [self.interaction.persona, *(target.persona for target in targets)]
+        return {persona.character_sheet_id: persona.name for persona in personas}
+
+    def _name_in_action(self, instance: ConditionInstance) -> str | None:
+        """The name the bearer had in the action, or None when the action recorded no face.
+
+        A creature with no sheet wears no face, so its own name is read.
+        """
+        sheet = instance.target.character_sheet
+        return instance.target.key if sheet is None else self._recorded_names.get(sheet.pk)
 
     def _add_combo_row(self, result: list[EffectRow]) -> None:
         if self.action.combo_upgrade_id:
@@ -271,23 +304,21 @@ class _RoundActionEffects:
         from world.conditions.models import ConditionInstance  # noqa: PLC0415
 
         source_character = self.action.participant.character_sheet.character
-        condition_instances = (
+        condition_instances = self._shown(
             ConditionInstance.objects.filter(
                 source_character=source_character,
                 source_technique_id=self.action.focused_action_id,
                 applied_at__gte=self._round_began,
                 applied_at__lte=upper,
             )
-            .exclude(target_id__in=self.bearer_ids, is_aware=False)
-            .select_related("condition", "target")
-        )
+        ).select_related("condition", "target")
 
         for ci in condition_instances:
-            target_name = display_name_of(ci.target) if ci.target_id else "target"
+            name = self._name_in_action(ci)
             result.append(
                 EffectRow(
                     kind="condition",
-                    label=f"Applied {ci.condition.name} to {target_name}",
+                    label=f"Applied {ci.condition.name}" + (f" to {name}" if name else ""),
                     deep_link=DeepLinkRef(modal="condition", id=ci.pk),
                 )
             )
@@ -312,7 +343,7 @@ class _RoundActionEffects:
 
         from world.conditions.models import ConditionInstance  # noqa: PLC0415
 
-        interaction_conditions = (
+        interaction_conditions = self._shown(
             ConditionInstance.objects.filter(
                 Q(target__in=encounter.participants.values("character_sheet_id"))
                 | Q(target__in=encounter.opponents.values("objectdb_id")),
@@ -320,16 +351,14 @@ class _RoundActionEffects:
                 applied_at__lte=upper,
                 source_description__startswith="Triggered by",
             )
-            .exclude(target_id__in=self.bearer_ids, is_aware=False)
-            .select_related("condition")
-        )
+        ).select_related("condition", "target")
 
         for ci in interaction_conditions:
-            target_name = display_name_of(ci.target) if ci.target_id else "target"
+            name = self._name_in_action(ci)
             result.append(
                 EffectRow(
                     kind="synergy",
-                    label=f"Synergy: {ci.condition.name} on {target_name}",
+                    label=f"Synergy: {ci.condition.name}" + (f" on {name}" if name else ""),
                     deep_link=None,
                 )
             )
@@ -353,17 +382,17 @@ def _build_round_action_detail(
     action: CombatRoundAction,
     action_interaction_id: int,
     ledger: PowerLedger | None,
-    interaction: Interaction | None,
-    bearer_ids: frozenset[int],
+    interaction: Interaction,
+    bearer_ids: frozenset[int] | None,
 ) -> ActionOutcomeDetail:
     """Build the detail for a regular combat-round action."""
     return ActionOutcomeDetail(
         action_interaction_id=action_interaction_id,
-        effects=_RoundActionEffects(action, bearer_ids).rows,
+        effects=_RoundActionEffects(action, interaction, bearer_ids).rows,
         power_ledger=ledger,
-        strain_committed=interaction.strain_committed if interaction else None,
-        strain_effective=interaction.strain_effective if interaction else None,
-        strain_power_bonus=interaction.strain_power_bonus if interaction else None,
+        strain_committed=interaction.strain_committed,
+        strain_effective=interaction.strain_effective,
+        strain_power_bonus=interaction.strain_power_bonus,
     )
 
 
@@ -440,7 +469,7 @@ def _build_outcome_effects(
         encounter = action.participant.encounter
         # Staff and the encounter's GM read every row; a player reads as the bearer.
         runs_it = user.is_staff or encounter.scene.is_gm(user)
-        bearer_ids = frozenset() if runs_it else frozenset(user.played_character_sheet_ids)
+        bearer_ids = None if runs_it else frozenset(user.played_character_sheet_ids)
         return _build_round_action_detail(
             action, action_interaction_id, ledger, interaction, bearer_ids
         )

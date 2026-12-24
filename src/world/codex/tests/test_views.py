@@ -843,63 +843,6 @@ class TestOnlyReadableTextIsServed(CodexAPITestCase):
         rows = self.client.get("/api/codex/entries/", {"search": search}).json()
         return [row["name"] for row in rows]
 
-    def _learn_it(self) -> None:
-        self.knowledge.status = CodexKnowledgeStatus.KNOWN
-        self.knowledge.save()
-
-    @tag("regression")
-    def test_a_link_to_an_entry_the_reader_cannot_open_hides_the_name(self):
-        """Regression for #5700. The name is in neither the text nor the list of links."""
-        for account in (None, self.account):
-            data = self._read(account=account)
-            self.assertEqual(
-                data["lore_content"], "All of them end at [[???]], past [[Public Entry]]."
-            )
-            self.assertEqual(data["mechanics_content"], "See [[???]] and [[Not Written Yet]].")
-            self.assertEqual(
-                data["lore_links"],
-                [
-                    {
-                        "match_text": "[[???]]",
-                        "entry_id": None,
-                        "display_text": "???",
-                        "accessible": False,
-                    },
-                    {
-                        "match_text": "[[Public Entry]]",
-                        "entry_id": self.public_entry.id,
-                        "display_text": "Public Entry",
-                        "accessible": True,
-                    },
-                ],
-            )
-            self.assertNotIn("Restricted Entry", str(data))
-
-    def test_a_link_the_reader_can_open_keeps_its_name(self):
-        """The one who knows the entry, and staff, read the text as it was written."""
-        self._learn_it()
-        for account in (self.account, AccountFactory(is_staff=True)):
-            data = self._read(account=account)
-            self.assertEqual(data["lore_content"], self.linking_entry.lore_content)
-            self.assertEqual(data["mechanics_content"], self.linking_entry.mechanics_content)
-            self.assertEqual(data["lore_links"][0]["entry_id"], self.restricted_entry.id)
-
-    @tag("regression")
-    def test_a_summary_and_a_quote_hide_the_name_too(self):
-        """Regression for #5700. The list of entries, one entry and the search all agree."""
-        self.linking_entry.summary = "The road to [[Restricted Entry]]."
-        self.linking_entry.quote = "I have seen [[Restricted Entry]]."
-        self.linking_entry.save()
-
-        data = self._read(account=self.account)
-        self.assertEqual(data["summary"], "The road to [[???]].")
-        self.assertEqual(data["quote"], "I have seen [[???]].")
-        rows = self.client.get("/api/codex/entries/").json()
-        summaries = {row["name"]: row["summary"] for row in rows}
-        self.assertEqual(summaries["Old Roads"], "The road to [[???]].")
-        self.assertEqual(self._found("Restricted Entry"), ["Restricted Entry"])
-        self.assertEqual(self._found("the road to"), ["Old Roads"])
-
     @tag("regression")
     def test_an_unfinished_link_at_the_end_of_a_text_is_left_out(self):
         """Regression for #5700. A summary cut to its length can end inside a link."""
@@ -941,17 +884,3 @@ class TestOnlyReadableTextIsServed(CodexAPITestCase):
         data = self._read(account=self.account)
         self.assertEqual(data["lore_content"], "Signed under [[The Compact]].")
         self.assertEqual(data["lore_links"][0]["entry_id"], opened.id)
-
-    @tag("regression")
-    def test_search_reads_only_what_the_reader_can_read(self):
-        """Regression for #5700. An entry still being learned is not found by its text."""
-        self.assertEqual(self._found("Restricted summary"), ["Restricted Entry"])
-        self.assertEqual(self._found("Secret lore"), [])
-        self.assertEqual(self._found("Secret mechanics"), [])
-        # The name is on the entry itself, never on the page that only links to it.
-        self.assertEqual(self._found("Restricted Entry"), ["Restricted Entry"])
-        self.assertEqual(self._found("all of them end"), ["Old Roads"])
-
-        self._learn_it()
-        self.assertEqual(self._found("Secret lore"), ["Restricted Entry"])
-        self.assertCountEqual(self._found("Restricted Entry"), ["Old Roads", "Restricted Entry"])

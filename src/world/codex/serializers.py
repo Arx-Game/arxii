@@ -15,7 +15,7 @@ from world.codex.models import (
     CodexEntry,
     CodexSubject,
 )
-from world.codex.services import mask_hidden_links, readable_texts, resolve_codex_links
+from world.codex.services import readable_texts, resolve_codex_links
 from world.codex.types import CharacterKnowledge
 
 
@@ -321,20 +321,16 @@ class CodexEntryDetailSerializer(EntryKnowledgeMixin, serializers.ModelSerialize
     def to_representation(self, instance: CodexEntry) -> dict:
         """Send each text without the names of linked entries the reader cannot open (#5700)."""
         data = super().to_representation(instance)
-        for text, links in (
-            ("lore_content", "lore_links"),
-            ("mechanics_content", "mechanics_links"),
-        ):
-            if data[text]:
-                data[text] = mask_hidden_links(data[text], data[links])
+        fields = ("summary", "quote", "lore_content", "mechanics_content")
         sections = data["companion"]["sections"] if data["companion"] else []
-        texts = [data["summary"], data["quote"], *(section["body"] for section in sections)]
-        data["summary"], data["quote"], *bodies = readable_texts(
+        texts = [*(data[field] for field in fields), *(section["body"] for section in sections)]
+        sent = readable_texts(
             [(text, instance.subject) for text in texts],
             self.context.get("roster_entries", []),
             is_staff=_reader_is_staff(self.context),
         )
-        for section, body in zip(sections, bodies, strict=True):
+        data.update(zip(fields, sent, strict=False))
+        for section, body in zip(sections, sent[len(fields) :], strict=True):
             section["body"] = body
         return data
 

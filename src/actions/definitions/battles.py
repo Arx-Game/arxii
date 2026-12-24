@@ -1137,6 +1137,7 @@ class ListPlaceEncountersAction(Action):
             return ActionResult(success=False, message=_NOT_IN_BATTLE)
         # A duel has a scene of its own, which the web battle map asks about too (#5700). A
         # front's open fight takes place in the battle's scene, and its fighters may join it.
+        # The battle's GM sees every front.
         places = [
             place
             for place in BattlePlace.objects.filter(
@@ -1146,6 +1147,7 @@ class ListPlaceEncountersAction(Action):
             .order_by("name")
             if place.combat_encounter.scene_id == participant.battle.scene_id
             or place.combat_encounter.scene.is_viewable_by(actor.active_account)
+            or participant.battle.scene.is_gm(actor.active_account)
         ]
         if not places:
             return ActionResult(

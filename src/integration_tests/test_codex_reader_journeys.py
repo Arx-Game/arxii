@@ -2,7 +2,8 @@
 
 "The Buried King" is an entry that is not public. Ysmay knows it, Hobb does not, and Wren is
 staff. Public texts link to it. Each journey reads one place that shows such a text as all
-three: whoever can open the entry reads its name, and whoever cannot reads "???".
+three, and as a visitor where the page is open to one: whoever can open the entry reads its
+name, and whoever cannot reads "???".
 """
 
 from __future__ import annotations
@@ -56,19 +57,28 @@ class _TheReaders(JourneyCase):
             status=CodexKnowledgeStatus.KNOWN,
         )
 
-    def read(self, reader: ObjectDB, path: str, **params: str) -> Any:
-        """The path as the reader's own browser asks for it, playing that character."""
-        response = self.api(self.account_of(reader)).get(
-            path, params, headers={"X-Character-ID": str(reader.pk)}
-        )
+    def read(self, reader: ObjectDB | None, path: str, **params: str) -> Any:
+        """The path as the reader's own browser asks for it, playing that character.
+
+        ``None`` is a visitor who is not signed in.
+        """
+        if reader is None:
+            response = self.api().get(path, params)
+        else:
+            response = self.api(self.account_of(reader)).get(
+                path, params, headers={"X-Character-ID": str(reader.pk)}
+            )
         self.assertEqual(response.status_code, 200, response.content)
-        if reader == self.hobb:
+        if reader in (None, self.hobb):
             self.assertNotIn(NAME, response.content.decode())
         return response.json()
 
     def readers(self) -> tuple[tuple[ObjectDB, str], ...]:
         """Each reader, with the link as they should be sent it."""
         return ((self.ysmay, LINK), (self.hobb, HIDDEN), (self.wren, LINK))
+
+    def readers_and_a_visitor(self) -> tuple[tuple[ObjectDB | None, str], ...]:
+        return (*self.readers(), (None, HIDDEN))
 
 
 @tag("regression")
@@ -77,19 +87,23 @@ class ALinkToAnEntryNotEveryoneCanOpen(_TheReaders):
 
     def test_the_entry_and_the_list_of_entries(self) -> None:
         """Regression for #5700."""
+        doorways = CodexEntryFactory(name="Doorways", is_public=True)
         roads = CodexEntryFactory(
             name="Old Roads",
             summary=f"To {LINK}.",
-            lore_content=f"They end at {LINK}.",
+            lore_content=f"They end at {LINK}, past [[Doorways]] and [[Not Written Yet]].",
             mechanics_content=f"Ask of {LINK}.",
             quote=f"I saw {LINK}.",
             is_public=True,
         )
-        for reader, link in self.readers():
-            with self.subTest(reader=reader.key):
+        for reader, link in self.readers_and_a_visitor():
+            with self.subTest(reader=reader and reader.key):
                 page = self.read(reader, f"/api/codex/entries/{roads.pk}/")
                 self.assertEqual(page["summary"], f"To {link}.")
-                self.assertEqual(page["lore_content"], f"They end at {link}.")
+                self.assertEqual(
+                    page["lore_content"],
+                    f"They end at {link}, past [[Doorways]] and [[Not Written Yet]].",
+                )
                 self.assertEqual(page["mechanics_content"], f"Ask of {link}.")
                 self.assertEqual(page["quote"], f"I saw {link}.")
                 can_open = link == LINK
@@ -99,13 +113,18 @@ class ALinkToAnEntryNotEveryoneCanOpen(_TheReaders):
                     "display_text": NAME if can_open else "???",
                     "accessible": can_open,
                 }
-                self.assertEqual(page["lore_links"], [ref])
+                open_ref = {
+                    "match_text": "[[Doorways]]",
+                    "entry_id": doorways.pk,
+                    "display_text": "Doorways",
+                    "accessible": True,
+                }
+                self.assertEqual(page["lore_links"][:2], [ref, open_ref])
                 self.assertEqual(page["mechanics_links"], [ref])
                 rows = {row["name"]: row for row in self.read(reader, "/api/codex/entries/")}
                 self.assertEqual(rows["Old Roads"]["summary"], f"To {link}.")
-                opened = self.api(self.account_of(reader)).get(
-                    f"/api/codex/entries/{self.king.pk}/"
-                )
+                client = self.api(None if reader is None else self.account_of(reader))
+                opened = client.get(f"/api/codex/entries/{self.king.pk}/")
                 self.assertEqual(opened.status_code, 200 if can_open else 404)
 
     def test_the_stories_on_a_deitys_page(self) -> None:
@@ -118,16 +137,17 @@ class ALinkToAnEntryNotEveryoneCanOpen(_TheReaders):
             name="Ash Night",
             lore=f"{LINK} burned.",
         )
-        for reader, link in self.readers():
-            with self.subTest(reader=reader.key):
+        for reader, link in self.readers_and_a_visitor():
+            with self.subTest(reader=reader and reader.key):
                 page = self.read(reader, f"/api/codex/entries/{entry.pk}/")
                 stories = {part["name"]: part["body"] for part in page["companion"]["sections"]}
                 self.assertEqual(stories["Ash Night"], f"{link} burned.")
 
     def test_the_perspectives_in_character_creation(self) -> None:
         """Regression for #5700."""
+        CodexEntryFactory(name="Night", is_public=True)
         opinion = CodexEntryFactory(
-            name="Doorways", summary=f"Of {LINK}.", lore_content=f"They fear {LINK}."
+            name="Doorways", summary=f"Of {LINK}.", lore_content=f"They fear {LINK}, not [[Night]]."
         )
         beginnings = BeginningsFactory()
         tradition = TraditionFactory(is_active=True)
@@ -138,7 +158,7 @@ class ALinkToAnEntryNotEveryoneCanOpen(_TheReaders):
                 with self.subTest(kind=kind, reader=reader.key):
                     (row,) = self.read(reader, f"/api/character-creation/{kind}/{pk}/perspectives/")
                     self.assertEqual(row["summary"], f"Of {link}.")
-                    self.assertEqual(row["lore_content"], f"They fear {link}.")
+                    self.assertEqual(row["lore_content"], f"They fear {link}, not [[Night]].")
 
     def test_the_magic_milestones(self) -> None:
         """Regression for #5700. Staff read every name here, as they did before."""
@@ -155,8 +175,8 @@ class ALinkToAnEntryNotEveryoneCanOpen(_TheReaders):
                 summaries = [mark["summary"] for stage in stages for mark in stage["milestones"]]
                 self.assertEqual(summaries, [f"The sign of {link}."])
 
-    def test_the_preview_of_a_shared_link_is_the_same_for_every_player(self) -> None:
-        """Regression for #5700. Anyone may be sent the link, so only staff read the name."""
+    def test_the_preview_of_a_shared_link_is_the_same_for_everyone(self) -> None:
+        """Regression for #5700. Anyone may be sent the link, so nobody is sent the name."""
         lore = CodexEntryFactory(name="Tombs", lore_content=f"Of {LINK}.", is_public=True)
         summary = CodexEntryFactory(
             name="Songs", summary=f"For {LINK}.", lore_content=None, is_public=True
@@ -166,20 +186,15 @@ class ALinkToAnEntryNotEveryoneCanOpen(_TheReaders):
         index = Path(folder.name) / "index.html"
         index.write_text(FIXTURE_INDEX, encoding="utf-8")
         with patch("web.views.INDEX_PATH", index):
-            for reader, link in (
-                (None, HIDDEN),
-                (self.ysmay, HIDDEN),
-                (self.hobb, HIDDEN),
-                (self.wren, LINK),
-            ):
+            for reader in (None, self.ysmay, self.hobb, self.wren):
                 self.client.logout()
                 if reader is not None:
                     self.client.force_login(self.account_of(reader))
-                for entry, text in ((lore, f"Of {link}."), (summary, f"For {link}.")):
+                for entry, text in ((lore, f"Of {HIDDEN}."), (summary, f"For {HIDDEN}.")):
                     with self.subTest(reader=reader and reader.key, entry=entry.name):
                         page = self.client.get(f"/codex?entry={entry.pk}").content.decode()
                         self.assertIn(f'property="og:description" content="{text}"', page)
-                        self.assertEqual(NAME in page, link == LINK)
+                        self.assertNotIn(NAME, page)
 
 
 @tag("regression")
@@ -193,7 +208,10 @@ class SearchingTheCodex(_TheReaders):
     def test_a_word_is_found_only_by_those_who_can_read_it(self) -> None:
         """Regression for #5700."""
         CodexEntryFactory(
-            name="Old Roads", lore_content=f"The cobbles end at {LINK}.", is_public=True
+            name="Old Roads",
+            summary=f"The way to {LINK}.",
+            lore_content=f"The cobbles end at {LINK}.",
+            is_public=True,
         )
         learning = CodexEntryFactory(
             name="The Ninth Bell",
@@ -215,6 +233,7 @@ class SearchingTheCodex(_TheReaders):
             ("tremor", []),
             # Read by Hobb: a public text, and what he is shown of the one he is learning.
             ("cobbles", ["Old Roads"]),
+            ("the way to", ["Old Roads"]),
             ("dusk", ["The Ninth Bell"]),
             ("Ninth", ["The Ninth Bell"]),
         ):

@@ -4,24 +4,16 @@ Discord and other unfurlers read the static HTML and never run the React app, so
 the title and description of a shared link have to be in the page the server
 sends. ``FrontendAppView`` asks this module for the preview matching the
 requested path and swaps it into ``index.html``. Only rows an anonymous visitor
-can already read are used, so a preview never says more than the page does. A link
-unfurler is never signed in; staff, who may read every entry, get every name (#5700).
+can already read are used, so a preview never says more than the page does.
 """
-
-from __future__ import annotations
 
 from dataclasses import dataclass
 import html
 import re
-from typing import TYPE_CHECKING
 
 from world.codex.models import CodexEntry
 from world.codex.services import readable_texts
 from world.realms.services import realm_by_slug
-
-if TYPE_CHECKING:
-    from django.contrib.auth.models import AnonymousUser
-    from evennia.accounts.models import AccountDB
 
 DEFAULT_DESCRIPTION = "A text-based collaborative storytelling and roleplaying game."
 
@@ -78,7 +70,7 @@ def _realm_preview(slug: str) -> LinkPreview | None:
     )
 
 
-def _codex_preview(entry_id: str, reader: AccountDB | AnonymousUser) -> LinkPreview | None:
+def _codex_preview(entry_id: str) -> LinkPreview | None:
     if not entry_id.isdigit():
         return None
     entry = (
@@ -88,11 +80,9 @@ def _codex_preview(entry_id: str, reader: AccountDB | AnonymousUser) -> LinkPrev
     )
     if entry is None:
         return None
-    # Anyone the link is sent to reads this, so a player gets the text a visitor would.
+    # Anyone the link is sent to reads this, so it is the text a visitor would get (#5700).
     lore, summary = readable_texts(
-        [(entry.lore_content, entry.subject), (entry.summary, entry.subject)],
-        [],
-        is_staff=reader.is_staff,
+        [(entry.lore_content, entry.subject), (entry.summary, entry.subject)], []
     )
     return LinkPreview(
         title=f"{entry.name} · Codex · Arx",
@@ -100,13 +90,13 @@ def _codex_preview(entry_id: str, reader: AccountDB | AnonymousUser) -> LinkPrev
     )
 
 
-def preview_for(path: str, query: dict[str, str], reader: AccountDB | AnonymousUser) -> LinkPreview:
+def preview_for(path: str, query: dict[str, str]) -> LinkPreview:
     """Pick the preview for a requested path, falling back to the site default."""
     realm_match = _REALM_PATH.match(path)
     if realm_match is not None:
         return _realm_preview(realm_match["slug"]) or DEFAULT_PREVIEW
     if path.rstrip("/") == _CODEX_PATH and _CODEX_ENTRY_PARAM in query:
-        return _codex_preview(query[_CODEX_ENTRY_PARAM], reader) or DEFAULT_PREVIEW
+        return _codex_preview(query[_CODEX_ENTRY_PARAM]) or DEFAULT_PREVIEW
     return DEFAULT_PREVIEW
 
 

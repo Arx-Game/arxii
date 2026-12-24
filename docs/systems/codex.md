@@ -329,12 +329,12 @@ restored_ap = offer.cancel()
   (`readable_entries` in `services.py` is the same rule as a queryset; staff read all)
 - **A link to an entry the reader cannot open never carries its name (#5700).** Wherever an
   entry's text goes to a player, `[[Entry Name]]` is sent as `[[???]]` when that entry is not
-  readable to them. `resolve_codex_links` and `mask_hidden_links` do it for
-  `lore_content`/`mechanics_content` and the `match_text` of their link lists.
-  `readable_texts` does it everywhere else, with one lookup for all the texts of a response:
-  `summary` and `quote`, the companion's stories, the search, the shared-link preview
-  (`web/link_previews.py`), the character creation perspectives and the magic milestones. Staff are sent every name on all
-  of them.
+  readable to them. `readable_texts` does it, with one lookup for all the texts of a response:
+  `summary`, `quote`, `lore_content` and `mechanics_content`, the companion's stories, the
+  search, the shared-link preview (`web/link_previews.py`), the character creation perspectives
+  and the magic milestones. `resolve_codex_links` does it for the `match_text` of the link
+  lists. Staff are sent every name on all of them except the shared-link preview, which is the
+  text a visitor would get, whoever asks.
   Link text that matches no entry is sent as typed. A link left unfinished at the end of a text,
   such as a summary cut to its length, is sent to nobody (`CUT_LINK_RE`). A new surface that sends codex text uses
   `readable_texts`

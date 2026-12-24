@@ -29,8 +29,15 @@ from world.conditions.factories import ConditionDamageInteractionFactory, Condit
 from world.conditions.models import ConditionInstance
 from world.conditions.services import apply_condition
 from world.fatigue.constants import EffortLevel
-from world.magic.factories import CharacterAnimaFactory, CharacterTechniqueFactory
+from world.magic.factories import (
+    CharacterAnimaFactory,
+    CharacterTechniqueFactory,
+    TechniqueAppliedConditionFactory,
+)
+from world.magic.models import Technique
+from world.magic.models.techniques import ConditionTargetKind
 from world.scenes.constants import RoundStatus
+from world.scenes.factories import SceneParticipationFactory
 from world.traits.models import CheckOutcome
 from world.vitals.models import CharacterVitals
 
@@ -80,15 +87,18 @@ class TheDetailsOfOneFightOfTwo(_DamageField):
             apply_condition(enemy.objectdb, oiled)
 
     def burn(self, caster: ObjectDB, fight: CombatEncounter, enemy: CombatOpponent) -> int:
+        return self.cast(self.lash, caster, fight, focused_opponent_target_id=enemy.pk)
+
+    def cast(
+        self, technique: Technique, caster: ObjectDB, fight: CombatEncounter, **target: int
+    ) -> int:
         """The cast as the web client sends it, and the round played; the cast's line."""
         round_number = CombatEncounter.objects.get(pk=fight.pk).round_number
         ref = ActionRef(
-            backend=ActionBackend.COMBAT, technique_id=self.lash.pk, action_slot="focused"
+            backend=ActionBackend.COMBAT, technique_id=technique.pk, action_slot="focused"
         )
         declared = dispatch_player_action(
-            caster,
-            ref,
-            {"effort_level": EffortLevel.MEDIUM, "focused_opponent_target_id": enemy.pk},
+            caster, ref, {"effort_level": EffortLevel.MEDIUM, **target}
         )
         self.assertTrue(declared.deferred, declared)
         with force_every_check_outcome(CheckOutcome.objects.get(name="Success")):
@@ -136,3 +146,60 @@ class TheDetailsOfOneFightOfTwo(_DamageField):
         second = self.burn(self.hobb, self.encounter, self.bandit)
         self.assertEqual(self.effects(self.hobb, first), ["Synergy: Ablaze on Bandit"])
         self.assertEqual(self.effects(self.hobb, second), [])
+
+    def test_a_hidden_condition_is_named_to_its_bearer_the_gm_and_staff(self) -> None:
+        """Regression for #5700. Hobb's ward lays a condition nobody else can see on Maud.
+
+        Maud wore a mask when the ward reached her, so every line names the mask, also once
+        she has taken it off.
+        """
+        bram, gwen, wren = (
+            self.make_player(name, room=self.yard) for name in ("Bram", "Gwen", "Wren")
+        )
+        SceneParticipationFactory(
+            scene=self.encounter.scene, account=self.account_of(gwen), is_gm=True
+        )
+        staff = self.account_of(wren)
+        staff.is_staff = True
+        staff.save()
+        seats = {}
+        for fighter in (self.maud, bram):
+            sheet = fighter.sheet_data
+            CharacterVitals.objects.create(
+                character_sheet=sheet, health=100, max_health=100, base_max_health=100
+            )
+            seats[fighter.key] = CombatParticipantFactory(
+                encounter=self.encounter, character_sheet=sheet, status=ParticipantStatus.ACTIVE
+            )
+        ward = self.technique(self.ember)
+        for condition in (
+            ConditionTemplateFactory(name="Shielded"),
+            ConditionTemplateFactory(name="Watched Over", is_visible_to_others=False),
+        ):
+            TechniqueAppliedConditionFactory(
+                technique=ward, condition=condition, target_kind=ConditionTargetKind.ALLY
+            )
+        self.ablaze.is_visible_to_others = False
+        self.ablaze.save()
+        self.telnet(self.maud, "persona mask the Heron")
+
+        begin_declaration_phase(self.encounter)
+        # Fire from another source catches Bram and the Bandit while the round is open.
+        for caught in (bram, self.bandit.objectdb):
+            apply_condition(caught, self.ablaze, source_description="Triggered by Fire damage")
+        line = self.cast(ward, self.hobb, self.encounter, focused_ally_target_id=seats["Maud"].pk)
+        self.telnet(self.maud, "persona Maud")
+
+        seen_by_all = ["Applied Shielded to the Heron"]
+        wards = [*seen_by_all, "Applied Watched Over to the Heron"]
+        # The line is about Maud and records no face for Bram, so he is not named.
+        fires = ["Synergy: Ablaze", "Synergy: Ablaze on Bandit"]
+        for reader, labels in (
+            (self.hobb, seen_by_all),
+            (bram, [*seen_by_all, "Synergy: Ablaze"]),
+            (self.maud, wards),
+            (gwen, [*wards, *fires]),
+            (wren, [*wards, *fires]),
+        ):
+            with self.subTest(reader=reader.key):
+                self.assertCountEqual(self.effects(reader, line), labels)

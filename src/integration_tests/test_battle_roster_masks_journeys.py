@@ -91,23 +91,41 @@ class AFightInASceneAdaCannotSee(JourneyCase):
 
     @tag("regression")
     def test_the_front_list_shows_the_duel_to_those_in_its_scene(self) -> None:
-        """Regression for #5700. The typed list and the web map follow the duel's own scene."""
+        """Regression for #5700. The typed list and the web map follow the duel's own scene.
+
+        Gwen runs the battle and Wren is staff. Neither is in the duel's scene, and both see it.
+        """
         field = self.make_room("The Field")
-        hobb, ada = (self.make_player(name, room=field) for name in ("Hobb", "Ada"))
+        hobb, ada, gwen, wren = (
+            self.make_player(name, room=field) for name in ("Hobb", "Ada", "Gwen", "Wren")
+        )
         battle = BattleFactory()
         side = BattleSideFactory(battle=battle)
-        for fighter in (hobb, ada):
+        SceneParticipationFactory(scene=battle.scene, account=self.account_of(gwen), is_gm=True)
+        staff = self.account_of(wren)
+        staff.is_staff = True
+        staff.save()
+        for fighter in (hobb, ada, gwen, wren):
             enlist_participant(battle=battle, character_sheet=fighter.sheet_data, side=side)
         duel = CombatEncounterFactory(scene=SceneFactory(privacy_mode=ScenePrivacyMode.PRIVATE))
         BattlePlaceFactory(battle=battle, name="Court", combat_encounter=duel)
         SceneParticipationFactory(scene=duel.scene, account=self.account_of(hobb))
 
-        for player, sees_it in ((hobb, True), (ada, False)):
-            told = self.telnet(player, "battle encounters")
-            self.assertEqual("Court" in told, sees_it, told)
-            read = self.api(self.account_of(player)).get(f"/api/battles/{battle.pk}/")
-            (court,) = read.json()["places"]
-            self.assertEqual(court["encounter_roster"] is not None, sees_it)
+        for player, sees_it in ((hobb, True), (ada, False), (gwen, True), (wren, True)):
+            with self.subTest(player=player.key):
+                told = self.telnet(player, "battle encounters")
+                read = self.api(self.account_of(player)).get(f"/api/battles/{battle.pk}/")
+                (court,) = read.json()["places"]
+                self.assertEqual(
+                    (
+                        "Court" in told,
+                        court["encounter_roster"] is not None,
+                        court["encounter_scene_id"],
+                    ),
+                    (sees_it, sees_it, duel.scene_id if sees_it else None),
+                )
+                # Everyone in the battle learns that the front is taken, and no more.
+                self.assertIs(court["has_encounter"], True)
 
 
 class AFightAtAFrontOfAPrivateBattle(JourneyCase):
