@@ -319,10 +319,10 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     def _refuse_target_not_here(initiator_persona: Persona, target_ids: list[int | None]) -> None:
         """Raise the one 400 for a target the initiator cannot see here (#5403, #5431).
 
-        A face not worn now, someone in another room, someone hidden and an id nobody has all
-        get the same line, so the answer never says which it was. These endpoints never
-        reach the web dispatch, so they ask the seam it asks. It runs before anything reads
-        the character behind a target.
+        Someone in another room, someone hidden, a face the initiator may not name and an id
+        nobody has all get the same line, so the answer never says which it was. These
+        endpoints never reach the web dispatch, so they ask the seam it asks. It runs before
+        anything reads the character behind a target.
         """
         actor = initiator_persona.character_sheet.character
         for target_id in target_ids:

@@ -596,6 +596,14 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
                             (answer.status_code, answer.json()),
                             (400, {"detail": CANNOT_SEE_THEM_MESSAGE}),
                         )
+        for why, face in not_there.items():
+            with self.subTest(target=why, asked="cast sent as an action"):
+                self.assertEqual(
+                    self.said_to_bob(
+                        "cast_technique", technique_id=blast.pk, target_persona_id=face
+                    ),
+                    (False, CANNOT_SEE_THEM_MESSAGE),
+                )
         self.assertFalse(SceneActionRequest.objects.exists())
         self.assertFalse(CombatEncounter.objects.exists())
         self.assertEqual([self.said(who) for who in others], heard)
