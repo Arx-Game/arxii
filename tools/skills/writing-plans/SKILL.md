@@ -55,6 +55,13 @@ into sub-project specs during brainstorming. If it wasn't, suggest breaking this
 into separate plans — one per subsystem. Each plan should produce working,
 testable software on its own.
 
+**Add up the files of every task before you hand the plan over** (ADR-5804). Above
+40, tests and docs included, do not divide the plan into several PRs yet. Go back
+over it: which task can go without making the spec's promise untrue, what does
+existing code already do, and which edit in many files could be one edit in one
+place. Several PRs are the last resort, when the plan is still above the limit of 50
+files after that. Write the number and what you took out at the top of the plan.
+
 ## File Structure
 
 Before defining tasks, map out which files will be created or modified and what
