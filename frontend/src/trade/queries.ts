@@ -11,9 +11,6 @@ export const tradeKeys = {
   all: ['trade-sessions'] as const,
   /** `characterId` splits the cache; the server reads the tab's `X-Character-ID`. */
   open: (characterId: number | null) => [...tradeKeys.all, 'open', characterId] as const,
-  /** Split the same way: which side is the viewer's depends on who reads it. */
-  detail: (sessionId: number, characterId: number) =>
-    [...tradeKeys.all, 'detail', sessionId, characterId] as const,
 };
 
 /** Read again all that a finished swap moved: the things held, the things worn, the purse. */
@@ -29,14 +26,6 @@ export function useOpenTradeSessions(characterId: number | null) {
     queryKey: tradeKeys.open(characterId),
     queryFn: api.getOpenTradeSessions,
     enabled: characterId !== null,
-  });
-}
-
-/** One trade session. A `trade_state` frame refetches it for both sides (#5758). */
-export function useTradeSession(sessionId: number, characterId: number) {
-  return useQuery({
-    queryKey: tradeKeys.detail(sessionId, characterId),
-    queryFn: () => api.getTradeSession(sessionId),
   });
 }
 

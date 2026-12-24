@@ -14,7 +14,6 @@ vi.mock('sonner', () => ({
 /** What a page holds of a trade and of what it moves, read once and fresh. */
 const HELD = {
   open: tradeKeys.open(100),
-  detail: tradeKeys.detail(3, 100),
   inventory: inventoryKeys.inventory(100),
   equipped: inventoryKeys.equipped(100),
   purse: ['status', 'purse', 100],
@@ -39,7 +38,7 @@ describe('handleTradeStatePayload', () => {
   it('reads the trade again on any change, and takes the notice of the proposal away', () => {
     const payload = { session_id: 3, status: 'active', offered_by: '' } as const;
     handleTradeStatePayload('Hobb', payload, dispatch, navigate);
-    expect(stale()).toEqual(['open', 'detail']);
+    expect(stale()).toEqual(['open']);
     expect(toast).not.toHaveBeenCalled();
     expect(toast.dismiss).toHaveBeenCalledWith('trade-3');
   });
@@ -47,7 +46,7 @@ describe('handleTradeStatePayload', () => {
   it('reads both inventories and the purse again once the trade is done', () => {
     const payload = { session_id: 3, status: 'completed', offered_by: '' } as const;
     handleTradeStatePayload('Hobb', payload, dispatch, navigate);
-    expect(stale()).toEqual(['open', 'detail', 'inventory', 'equipped', 'purse']);
+    expect(stale()).toEqual(['open', 'inventory', 'equipped', 'purse']);
   });
 
   it('announces a proposal and takes the player to the character it is for', () => {

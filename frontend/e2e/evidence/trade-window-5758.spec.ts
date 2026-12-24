@@ -52,9 +52,7 @@ const OPEN = {
 async function serveTrade(page: Page) {
   let trade: typeof PROPOSED | null = null;
   await page.route('**/api/items/trade-sessions/**', async (route) => {
-    const one = /trade-sessions\/\d+\//.test(route.request().url());
-    const all = trade === null ? [] : [trade];
-    await route.fulfill({ json: one ? trade : all });
+    await route.fulfill({ json: trade === null ? [] : [trade] });
   });
   const held = { id: 9, display_name: 'tin whistle', game_object_id: 90, carries: [] };
   await page.route('**/api/items/inventory/**', (route) => route.fulfill({ json: [held] }));

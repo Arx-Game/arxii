@@ -19,6 +19,7 @@ from evennia.objects.models import ObjectDB
 
 from actions.base import Action
 from actions.constants import ActionCategory
+from actions.definitions.duels import presented_name
 from actions.definitions.gm_inputs import as_target
 from actions.definitions.item_helpers import resolve_item_instance
 from actions.inputs.kinds import InputKind, Target
@@ -38,6 +39,7 @@ from world.items.trade.exceptions import (
     NotATradeParty,
     TradeAlreadyResolved,
     TradeCoinOverBalance,
+    TradeCoinShort,
     TradeError,
     TradeItemAlreadyStaked,
     TradeItemUnavailable,
@@ -49,12 +51,17 @@ from world.items.trade.services import (
     accept_trade,
     cancel_trade,
     confirm,
+    other_party_sheet,
     propose_trade,
     require_can_propose,
     set_coin_offer,
     stake_item,
     unstake_item,
 )
+from world.roster.services.activity import is_player_character
+from world.roster.services.presence import session_count
+from world.scenes.action_services import NOT_RECEPTIVE_REFUSAL
+from world.scenes.block_services import sheet_blocked_for_viewer
 from world.scenes.name_search import worn_persona_of_sheet
 
 if TYPE_CHECKING:
@@ -109,7 +116,7 @@ def _announce(
     """
     if not _wears_the_face_of(session, actor_sheet):
         return
-    other_sheet = _other_side(session, actor_sheet)
+    other_sheet = other_party_sheet(session, actor_sheet)
     sdm = context.scene_data if context else SceneDataManager()
     other_state = None
     if other_sheet.character.location == actor_sheet.character.location and _wears_the_face_of(
@@ -122,12 +129,6 @@ def _announce(
         target=other_state,
         mapping={"other": other_state or session.name_of(other_sheet.pk)},
     )
-
-
-def _other_side(session: TradeSession, sheet: CharacterSheet) -> CharacterSheet:
-    if session.initiator_sheet_id == sheet.pk:
-        return session.counterparty_sheet
-    return session.initiator_sheet
 
 
 def _wears_the_face_of(session: TradeSession, sheet: CharacterSheet) -> bool:
@@ -151,7 +152,35 @@ def _propose_refusal(
         require_can_propose(actor_sheet, target_sheet)
     except (TradeError, RecipientNotAdjacent) as exc:
         return exc.user_message
+    if not _answers_a_trade(target_sheet):
+        return _CANNOT_TRADE_MESSAGE
+    if _blocked(actor, target_sheet):
+        return NOT_RECEPTIVE_REFUSAL.format(target=presented_name(actor, target))
     return None
+
+
+def _answers_a_trade(sheet: CharacterSheet) -> bool:
+    """Whether somebody is there to answer: a player's character, or an NPC being played now."""
+    return is_player_character(sheet) or session_count(sheet.character) > 0
+
+
+def _blocked(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character, as ``Action.run`` takes it
+    target_sheet: CharacterSheet,
+) -> bool:
+    """A block between the two closes a trade, as it does a challenge (#3827, #5412)."""
+    account = actor.account
+    return account is not None and sheet_blocked_for_viewer(
+        viewer_account=account, sheet=target_sheet
+    )
+
+
+def trade_is_closed(
+    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the viewer of the menu
+    target_sheet: CharacterSheet,
+) -> bool:
+    """True when the menu on a name has no Trade row at all, as with ``challenge_is_closed``."""
+    return not _answers_a_trade(target_sheet) or _blocked(actor, target_sheet)
 
 
 @dataclass
@@ -206,10 +235,10 @@ class ProposeTradeAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
+        # ``run()`` has asked ``TradePartnerPrerequisite``, so both have a sheet.
         target = _resolve_target(kwargs)
-        refusal = _propose_refusal(actor, target)
-        if target is None or refusal is not None:
-            return ActionResult(success=False, message=refusal)
+        if target is None:
+            return ActionResult(success=False, message=_WITH_WHOM_MESSAGE)
 
         actor_sheet = actor.sheet_data
         try:
@@ -401,10 +430,14 @@ class ConfirmTradeAction(Action):
 
         try:
             session = confirm(session, actor_sheet)
-        except (TradeNotActive, NotATradeParty, TradeItemUnavailable, RecipientNotAdjacent) as exc:
+        except (
+            TradeNotActive,
+            NotATradeParty,
+            TradeItemUnavailable,
+            TradeCoinShort,
+            RecipientNotAdjacent,
+        ) as exc:
             return ActionResult(success=False, message=exc.user_message)
-        except ValidationError as exc:
-            return ActionResult(success=False, message="; ".join(exc.messages))
 
         if session.status == TradeSession.Status.COMPLETED:
             _announce(actor_sheet, context, session, "$You() and {other} complete a trade.")

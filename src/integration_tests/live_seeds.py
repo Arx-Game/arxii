@@ -1360,59 +1360,46 @@ def seed_trade_spec(*, username: str, partner_username: str) -> TradeSpecSeed:
     """Three characters who can trade in one room, played by two accounts."""
     from django.db import transaction  # noqa: PLC0415
     from evennia.accounts.models import AccountDB  # noqa: PLC0415
-    from evennia.utils import create  # noqa: PLC0415
 
-    from evennia_extensions.factories import CharacterFactory, ObjectDBFactory  # noqa: PLC0415
-    from evennia_extensions.models import PlayerData  # noqa: PLC0415
-    from world.character_sheets.factories import CharacterSheetFactory  # noqa: PLC0415
+    from evennia_extensions.factories import ObjectDBFactory  # noqa: PLC0415
     from world.currency.services import get_or_create_purse, transfer  # noqa: PLC0415
     from world.items.factories import ItemInstanceFactory, ItemTemplateFactory  # noqa: PLC0415
-    from world.roster.factories import RosterEntryFactory, RosterTenureFactory  # noqa: PLC0415
-    from world.roster.models import RosterEntry  # noqa: PLC0415
     from world.roster.services.selection import set_selected_entry  # noqa: PLC0415
     from world.scenes.services import create_mask  # noqa: PLC0415
-
-    def player_data_of(name: str) -> PlayerData:
-        return PlayerData.objects.get_or_create(account=AccountDB.objects.get(username=name))[0]
 
     cast = (
         (TRADE_SPEC_TRADER, username),
         (TRADE_SPEC_MASKED, username),
         (TRADE_SPEC_PARTNER, partner_username),
     )
-    entries: dict[str, RosterEntry] = {}
+    tenures: dict[str, RosterTenure] = {}
     with transaction.atomic():
-        room = None
+        room = _attested_room(TRADE_SPEC_ROOM)
+        first_run = not room.contents
         for (name, item_name), played_by in cast:
-            entry = RosterEntry.objects.filter(character_sheet__character__db_key=name).first()
-            if entry is None:
-                room = room or create.create_object("typeclasses.rooms.Room", key=TRADE_SPEC_ROOM)
-                character = CharacterFactory(db_key=name, location=room)
-                sheet = CharacterSheetFactory(character=character)
-                entry = RosterEntryFactory(character_sheet=sheet)
-                player_data = player_data_of(played_by)
-                RosterTenureFactory(roster_entry=entry, player_data=player_data, end_date=None)
-                character.db_account = player_data.account
-                character.save()
-                # The playable puppet lock, so the web client can enter the world as them.
-                player_data.account.at_post_create_character(character)
-                transfer(
-                    amount=TRADE_SPEC_PURSE,
-                    reason="trade spec seed",
-                    to_purse=get_or_create_purse(sheet),
-                )
-                ItemInstanceFactory(
-                    template=ItemTemplateFactory(name=item_name),
-                    game_object=ObjectDBFactory(db_key=item_name, location=character),
-                    holder_character_sheet=sheet,
-                )
-                if name == TRADE_SPEC_MASKED[0]:
-                    create_mask(sheet, name=TRADE_SPEC_MASK)
-            entries[name] = entry
-        set_selected_entry(player_data_of(username), entries[TRADE_SPEC_TRADER[0]])
-        set_selected_entry(player_data_of(partner_username), entries[TRADE_SPEC_PARTNER[0]])
+            account = AccountDB.objects.get(username=played_by)
+            tenures[name] = _played_character(account, name, room)
+            if not first_run:
+                continue
+            sheet = tenures[name].roster_entry.character_sheet
+            transfer(
+                amount=TRADE_SPEC_PURSE,
+                reason="trade spec seed",
+                to_purse=get_or_create_purse(sheet),
+            )
+            ItemInstanceFactory(
+                template=ItemTemplateFactory(name=item_name),
+                game_object=ObjectDBFactory(db_key=item_name, location=sheet.character),
+                holder_character_sheet=sheet,
+            )
+            if name == TRADE_SPEC_MASKED[0]:
+                create_mask(sheet, name=TRADE_SPEC_MASK)
+        for (name, _item), _by in (cast[0], cast[2]):
+            set_selected_entry(tenures[name].player_data, tenures[name].roster_entry)
 
-    trader, masked, partner = (entries[name].character_sheet for (name, _item), _by in cast)
+    trader, masked, partner = (
+        tenures[name].roster_entry.character_sheet for (name, _item), _by in cast
+    )
     return TradeSpecSeed(
         trader_name=TRADE_SPEC_TRADER[0],
         trader_id=trader.character_id,

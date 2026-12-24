@@ -28,6 +28,7 @@ from world.items.trade.exceptions import (
     SelfTradeNotAllowed,
     TradeAlreadyResolved,
     TradeCoinOverBalance,
+    TradeCoinShort,
     TradeItemAlreadyStaked,
     TradeItemUnavailable,
     TradeNotActive,
@@ -51,11 +52,11 @@ if TYPE_CHECKING:
 _ABORT_RESETS_CONFIRMS: tuple[type[Exception], ...] = (
     TradeItemUnavailable,
     RecipientNotAdjacent,
-    ValidationError,
+    TradeCoinShort,
 )
 
 
-def _other_party_sheet(session: TradeSession, party_sheet: CharacterSheet) -> CharacterSheet:
+def other_party_sheet(session: TradeSession, party_sheet: CharacterSheet) -> CharacterSheet:
     """Return the other side of ``session``, raising if ``party_sheet`` isn't a party."""
     if party_sheet.pk == session.initiator_sheet_id:
         return session.counterparty_sheet
@@ -157,7 +158,7 @@ def stake_item(
     """
     if session.status != TradeSession.Status.ACTIVE:
         raise TradeNotActive
-    other_sheet = _other_party_sheet(session, party_sheet)
+    other_sheet = other_party_sheet(session, party_sheet)
 
     with transaction.atomic():
         locked_item = ItemInstance.objects.select_for_update().filter(pk=item_instance.pk).first()
@@ -204,6 +205,18 @@ def stake_item(
         _reset_confirms(session)
         notify_trade_changed_on_commit(session)
     return stake
+
+
+def take_off_the_table(item_instance: ItemInstance) -> None:
+    """Pull an item that is used up, or has less left in it, out of the trade it is staked in.
+
+    The other side confirmed what it was. The callers are the two places that spend an item
+    (``items.services.usage`` and ``items.services.materials``), inside their transaction.
+    """
+    for stake in TradeItemStake.objects.filter(
+        item_instance=item_instance, session__status=TradeSession.Status.ACTIVE
+    ).select_related("session"):
+        unstake_item(stake)
 
 
 def unstake_item(stake: TradeItemStake) -> TradeSession:
@@ -264,7 +277,7 @@ def cancel_trade(session: TradeSession, party_sheet: CharacterSheet) -> TradeSes
     Nothing to roll back — stakes are declarations, not escrow; nothing has
     moved until ``execute_trade`` runs.
     """
-    _other_party_sheet(session, party_sheet)  # raises NotATradeParty if not a party
+    other_party_sheet(session, party_sheet)  # raises NotATradeParty if not a party
     if session.status not in (TradeSession.Status.PROPOSED, TradeSession.Status.ACTIVE):
         raise TradeAlreadyResolved
     session.status = TradeSession.Status.CANCELLED
@@ -411,8 +424,8 @@ def _require_staged_coin(locked_session: TradeSession) -> None:
     does not take a move back from the identity map: the server went on holding the items for
     the other side, and the pair could never finish the trade (#5758). The initiator's coin
     moves first, so the counterparty may pay out of it, as in ``_transfer_staged_coin``.
+    The refusal says who can't pay and no sum: the other side reads it too.
     """
-    from world.currency.constants import format_coppers  # noqa: PLC0415
     from world.currency.models import CharacterPurse  # noqa: PLC0415
     from world.currency.services import get_or_create_purse  # noqa: PLC0415
 
@@ -425,8 +438,7 @@ def _require_staged_coin(locked_session: TradeSession) -> None:
             purse_pk = get_or_create_purse(sheet).pk
             purse = CharacterPurse.objects.select_for_update().get(pk=purse_pk)
             if purse.balance + received < offered:
-                msg = f"Insufficient funds: {format_coppers(purse.balance)} on hand."
-                raise ValidationError(msg)
+                raise TradeCoinShort(locked_session.name_of(sheet.pk))
         received = offered
 
 

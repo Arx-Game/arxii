@@ -10,9 +10,6 @@ vi.mock('../../queries', () => {
   const idle = () => ({ mutateAsync: vi.fn(), isPending: false });
   return {
     useOpenTradeSessions: () => ({ data: open() }),
-    useTradeSession: (id: number) => ({
-      data: open().find((session: TradeSession) => session.id === id),
-    }),
     useAcceptTrade: idle,
     useStageTradeItem: idle,
     useUnstageTradeItem: idle,

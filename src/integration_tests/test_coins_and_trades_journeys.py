@@ -4,19 +4,37 @@ sends, and asserts what the player was told and what the ledger holds."""
 
 from __future__ import annotations
 
+from unittest.mock import patch
+
 from django.test import tag
 from django.urls import reverse
+from evennia.objects.models import ObjectDB
+from evennia.utils.idmapper.models import flush_cache
 
-from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
+from actions.factories import ConsequencePoolFactory
+from evennia_extensions.factories import CharacterFactory, ObjectDBFactory, RoomProfileFactory
 from integration_tests.harness import JourneyCase
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import force_check_outcome
 from world.currency.models import CurrencyInstrumentDetails
 from world.currency.services import get_or_create_purse, transfer
 from world.items.constants import ContainerAccessPolicy
-from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
+from world.items.crafting.models import CraftingRecipe
+from world.items.factories import (
+    CraftingMaterialRequirementFactory,
+    ItemInstanceFactory,
+    ItemTemplateFactory,
+    install_full_lab_station,
+    wire_enchanting_crafting,
+)
 from world.items.models import ItemInstance, OwnershipEvent
 from world.items.trade.models import TradeSession
+from world.roster.factories import RosterFactory
+from world.roster.models.choices import RosterType
+from world.scenes.block_services import create_block
 from world.scenes.services import create_mask, set_active_persona
+from world.traits.factories import CharacterTraitValueFactory, CheckOutcomeFactory
+from world.traits.models import Trait
 
 
 def sheet_of(character):
@@ -35,13 +53,16 @@ def purse_balance(character) -> int:
     return purse.balance
 
 
-def held_item(character, name: str, **template_fields):
-    """An item in *character*'s hands: a game object in their inventory and a row they hold."""
+def held_item(character, name: str, **fields):
+    """An item in *character*'s hands: a game object in their inventory and a row they hold.
+    ``charges`` and ``quantity`` are the item's own, every other field its template's."""
+    of_the_item = {key: fields.pop(key) for key in ("charges", "quantity") if key in fields}
     obj = ObjectDBFactory(db_key=name, location=character)
     return ItemInstanceFactory(
-        template=ItemTemplateFactory(name=name, **template_fields),
+        template=ItemTemplateFactory(name=name, **fields),
         game_object=obj,
         holder_character_sheet=sheet_of(character),
+        **of_the_item,
     )
 
 
@@ -170,18 +191,37 @@ class CoinsInHand(JourneyCase):
         self.assertEqual(chest.access_policy, ContainerAccessPolicy.OWNER_ONLY)
 
 
-class TradingAcrossTheTable(JourneyCase):
-    """Ysmay and Hobb swap a brooch for a whistle; the trade has no telnet verb, the
-    web client dispatches each step."""
+class OnTheMarketSteps(JourneyCase):
+    """The situation both trade classes vary: Ysmay with a brooch and Hobb with a whistle and
+    100 coppers, in one place. Built once for a class; each test reads its rows by key."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        steps = cls.make_room("The Market Steps")
+        ysmay = cls.make_player("Ysmay", room=steps)
+        hobb = cls.make_player("Hobb", room=steps)
+        give_coppers(hobb, 100)
+        cls.object_keys = {"steps": steps.pk, "ysmay": ysmay.pk, "hobb": hobb.pk}
+        cls.item_keys = {
+            "brooch": held_item(ysmay, "Moth Brooch").pk,
+            "whistle": held_item(hobb, "Tin Whistle").pk,
+        }
+        # The class holds keys only; nothing built above may be handed to a test warm.
+        flush_cache()
 
     def setUp(self) -> None:
         super().setUp()
-        self.steps = self.make_room("The Market Steps")
-        self.ysmay = self.make_player("Ysmay", room=self.steps)
-        self.hobb = self.make_player("Hobb", room=self.steps)
+        for name, pk in self.object_keys.items():
+            setattr(self, name, ObjectDB.objects.get(pk=pk))
+        for name, pk in self.item_keys.items():
+            setattr(self, name, ItemInstance.objects.get(pk=pk))
         self.watch(self.ysmay, self.hobb)
-        self.brooch = held_item(self.ysmay, "Moth Brooch")
-        self.whistle = held_item(self.hobb, "Tin Whistle")
+
+
+class TradingAcrossTheTable(OnTheMarketSteps):
+    """Ysmay and Hobb swap a brooch for a whistle; the trade has no telnet verb, the
+    web client dispatches each step."""
 
     def propose(self):
         result = self.web(self.ysmay, "propose_trade", target=self.hobb.pk)
@@ -280,19 +320,9 @@ TRADE_FRAME = "trade_state"
 
 
 @tag("regression")
-class BothPagesFollowTheTrade(JourneyCase):
+class BothPagesFollowTheTrade(OnTheMarketSteps):
     """What the two browsers are given: the menu's Trade, the news of a proposal, and word of
     every change, so that neither page needs a reload."""
-
-    def setUp(self) -> None:
-        super().setUp()
-        self.steps = self.make_room("The Market Steps")
-        self.ysmay = self.make_player("Ysmay", room=self.steps)
-        self.hobb = self.make_player("Hobb", room=self.steps)
-        self.watch(self.ysmay, self.hobb)
-        self.brooch = held_item(self.ysmay, "Moth Brooch")
-        self.whistle = held_item(self.hobb, "Tin Whistle")
-        give_coppers(self.hobb, 100)
 
     def face_of(self, character):
         return character.sheet_data.primary_persona
@@ -468,7 +498,7 @@ class BothPagesFollowTheTrade(JourneyCase):
         self.act(self.ysmay, "confirm_trade", session_id=session_id)
         refused = self.act(self.hobb, "confirm_trade", session_id=session_id)
         self.assertFalse(refused.success)
-        self.assertIn("Insufficient funds", refused.message)
+        self.assertEqual(refused.message, "Hobb can't pay the coin they offered.")
         self.both_hear(session_id, "active")
         # What the running server holds, not only the rows: the pages read these.
         self.assertEqual(self.brooch.holder_character_sheet_id, sheet_of(self.ysmay).pk)
@@ -482,6 +512,128 @@ class BothPagesFollowTheTrade(JourneyCase):
             self.assertTrue(detail.success, detail.message)
         self.assertEqual(holder_of(self.brooch), sheet_of(self.hobb).pk)
         self.assertEqual((purse_balance(self.ysmay), purse_balance(self.hobb)), (170, 20))
+
+    def test_the_one_who_can_pay_is_told_who_cannot_and_no_sum(self) -> None:
+        """Regression for #5758. Hobb spends most of what he offered. Ysmay confirms last, and
+        reads that Hobb can't pay, without what is left in his purse."""
+        session_id = self.opened()
+        self.act(self.hobb, "set_trade_coin", session_id=session_id, amount=90)
+        hobbs_purse = get_or_create_purse(sheet_of(self.hobb))
+        transfer(amount=63, reason="journey: spent", from_purse=hobbs_purse)
+        self.act(self.hobb, "confirm_trade", session_id=session_id)
+        refused = self.act(self.ysmay, "confirm_trade", session_id=session_id)
+        self.assertFalse(refused.success)
+        self.assertEqual(refused.message, "Hobb can't pay the coin they offered.")
+        self.both_hear(session_id, "active")
+
+    def table_loses(self, session_id: int, item: ItemInstance, use_some) -> None:
+        """Ysmay stakes ``item`` for 40 of Hobb's coppers and Hobb confirms; then ``use_some``
+        takes from it. It is off the table, nobody has confirmed, and no coin moves."""
+        self.act(self.hobb, "set_trade_coin", session_id=session_id, amount=40)
+        staged = self.act(
+            self.ysmay, "stage_trade_item", session_id=session_id, target=item.game_object.pk
+        )
+        self.assertTrue(staged.success, staged.message)
+        self.act(self.hobb, "confirm_trade", session_id=session_id)
+        self.both_hear(session_id, "active")
+        with self.captureOnCommitCallbacks(execute=True):
+            use_some()
+        self.both_hear(session_id, "active")
+        (row,) = self.shown_to(self.hobb)
+        self.assertEqual((row["item_stakes"], row["counterparty_confirmed"]), ([], False))
+        waiting = self.act(self.ysmay, "confirm_trade", session_id=session_id)
+        self.assertEqual(waiting.message, "Confirmed. Waiting on the other side.")
+        self.assertEqual((purse_balance(self.ysmay), purse_balance(self.hobb)), (0, 100))
+
+    def test_what_is_eaten_leaves_the_table(self) -> None:
+        """Regression for #5758. A pie on the table is eaten, a bite or all of it."""
+        session_id = self.opened()
+        for uses in (2, 1):
+            pie = held_item(
+                self.ysmay,
+                f"Hot Pie {uses}",
+                is_consumable=True,
+                max_charges=uses,
+                on_use_pool=ConsequencePoolFactory(),
+                on_use_check_type=None,
+                charges=uses,
+            )
+            with self.subTest(uses=uses):
+                self.table_loses(
+                    session_id,
+                    pie,
+                    lambda pie=pie: self.assertIn(
+                        f"You use {pie.display_name}.",
+                        self.telnet(self.ysmay, f"use {pie.display_name}"),
+                    ),
+                )
+
+    def test_what_a_craft_takes_from_leaves_the_table(self) -> None:
+        """Regression for #5758. Ysmay works wool from the table into a piece, part of the
+        stack or all of it."""
+        install_full_lab_station(RoomProfileFactory(objectdb=self.steps))
+        wire_enchanting_crafting(base_difficulty_level=0)
+        CharacterTraitValueFactory(
+            character=sheet_of(self.ysmay), trait=Trait.objects.get(name="Enchanting"), value=50
+        )
+        wool = held_item(self.ysmay, "Wool Bolt", quantity=3)
+        CraftingMaterialRequirementFactory(
+            recipe=CraftingRecipe.objects.get(output_item_template__name="Craftable Dagger"),
+            item_template=wool.template,
+            quantity=2,
+        )
+        session_id = self.opened()
+        ok = CheckOutcomeFactory(name="Ok", success_level=2)
+
+        def work_it() -> None:
+            with force_check_outcome(ok):
+                self.telnet(self.ysmay, "craft create Craftable Dagger")
+
+        self.table_loses(session_id, wool, work_it)
+        wool.refresh_from_db()
+        self.assertEqual(wool.quantity, 1)
+        wool.quantity = 2
+        wool.save(update_fields=["quantity"])
+        self.table_loses(session_id, wool, work_it)
+        self.assertFalse(ItemInstance.objects.filter(pk=wool.pk, quantity__gt=0).exists())
+
+    def test_a_block_closes_trade_between_two_players(self) -> None:
+        """Regression for #5758. Hobb blocked Ysmay. Neither menu offers Trade, and a proposal
+        reads the one neutral refusal and opens nothing on the other page."""
+        hers, his = self.face_of(self.ysmay), self.face_of(self.hobb)
+        create_block(
+            blocker_account=self.account_of(self.hobb),
+            blocker_persona=his,
+            blocked_persona=hers,
+            reason="journey",
+        )
+        for viewer, face in ((self.ysmay, his), (self.hobb, hers)):
+            self.assertIsNone(self.trade_row(viewer, face))
+            refused = self.act(viewer, "propose_trade", target_persona_id=face.pk)
+            self.assertFalse(refused.success)
+            self.assertEqual(refused.message, f"{face.name} is not receptive.")
+            self.assertEqual((self.frames(self.ysmay), self.frames(self.hobb)), ([], []))
+            self.assertEqual(self.shown_to(viewer), [])
+
+    def test_a_story_npc_trades_only_while_somebody_plays_it(self) -> None:
+        """Regression for #5758. A story NPC stands here and its GM is away: no Trade, and a
+        proposal is refused. While the GM plays it, a trade is offered as with anybody."""
+        vael = self.make_player("Vael", room=self.steps)
+        entry = sheet_of(vael).roster_entry
+        entry.move_to_roster(RosterFactory(name="NPCs", roster_type=RosterType.NPC))
+        vael.db_account = None
+        vael.save()
+        face = self.face_of(vael)
+        self.assertIsNone(self.trade_row(self.ysmay, face))
+        refused = self.act(self.ysmay, "propose_trade", target_persona_id=face.pk)
+        self.assertFalse(refused.success)
+        self.assertEqual(refused.message, "They can't trade.")
+        self.assertEqual(self.shown_to(self.ysmay), [])
+
+        with patch.object(vael.sessions, "count", return_value=1):
+            self.assertTrue(self.trade_row(self.ysmay, face)["available"])
+            detail = self.act(self.ysmay, "propose_trade", target_persona_id=face.pk)
+            self.assertTrue(detail.success, detail.message)
 
     def test_no_line_of_a_trade_joins_the_mask_to_its_wearer(self) -> None:
         """Regression for #5758. Ysmay proposes as the Owl Mask. The news, the trade Hobb reads

@@ -16,19 +16,19 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { formatCoppers } from '@/lib/currency';
 import { useInventory } from '@/inventory/hooks/useInventory';
-import type { TradeItemStake } from '../api';
+import type { TradeItemStake, TradeSession } from '../api';
 import {
   useAcceptTrade,
   useCancelTrade,
   useConfirmTrade,
   useSetTradeCoin,
   useStageTradeItem,
-  useTradeSession,
   useUnstageTradeItem,
 } from '../queries';
 
 export interface TradePanelProps {
-  sessionId: number;
+  /** An open trade, as `TradeWindow` read it. */
+  session: TradeSession;
   /** ObjectDB pk of the viewer's active character. */
   actorCharacterId: number;
   /** The other side is not in the room under the face they trade as (#5758). */
@@ -47,7 +47,6 @@ interface SideProps {
   confirmed: boolean;
   stakes: TradeItemStake[];
   isMine: boolean;
-  isActive: boolean;
   onUnstage?: (stakeId: number) => void;
   unstageBusy?: boolean;
 }
@@ -58,7 +57,6 @@ function TradeSide({
   confirmed,
   stakes,
   isMine,
-  isActive,
   onUnstage,
   unstageBusy,
 }: SideProps) {
@@ -78,7 +76,7 @@ function TradeSide({
         {stakes.map((stake) => (
           <li key={stake.id} className="flex items-center justify-between text-sm">
             <span>{stake.item_name}</span>
-            {isMine && isActive && onUnstage && (
+            {isMine && onUnstage && (
               <Button
                 size="sm"
                 variant="ghost"
@@ -97,8 +95,8 @@ function TradeSide({
   );
 }
 
-export function TradePanel({ sessionId, actorCharacterId, partnerAway }: TradePanelProps) {
-  const { data: session } = useTradeSession(sessionId, actorCharacterId);
+export function TradePanel({ session, actorCharacterId, partnerAway }: TradePanelProps) {
+  const sessionId = session.id;
   const [coinText, setCoinText] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -109,13 +107,11 @@ export function TradePanel({ sessionId, actorCharacterId, partnerAway }: TradePa
   const confirm = useConfirmTrade(actorCharacterId, sessionId);
   const cancel = useCancelTrade(actorCharacterId, sessionId);
 
-  const isActive = session?.status === 'active';
+  const isActive = session.status === 'active';
   const { data: inventory, isError: inventoryFailed } = useInventory(
     isActive ? actorCharacterId : undefined,
     { throwOnError: false }
   );
-
-  if (!session) return null;
 
   const viewerIsInitiator = session.viewer_is_initiator;
   const partnerName = viewerIsInitiator ? session.counterparty_name : session.initiator_name;
@@ -187,7 +183,7 @@ export function TradePanel({ sessionId, actorCharacterId, partnerAway }: TradePa
           </div>
         )}
 
-        {(session.status === 'active' || session.status === 'completed') && (
+        {isActive && (
           <div className="flex flex-col gap-3 sm:flex-row">
             <TradeSide
               title="Your Offer"
@@ -195,7 +191,6 @@ export function TradePanel({ sessionId, actorCharacterId, partnerAway }: TradePa
               confirmed={myConfirmed}
               stakes={myStakes}
               isMine
-              isActive={isActive}
               onUnstage={(stakeId) => runMutation(() => unstage.mutateAsync(stakeId))}
               unstageBusy={unstage.isPending}
             />
@@ -205,7 +200,6 @@ export function TradePanel({ sessionId, actorCharacterId, partnerAway }: TradePa
               confirmed={theirConfirmed}
               stakes={theirStakes}
               isMine={false}
-              isActive={isActive}
             />
           </div>
         )}
@@ -287,17 +281,6 @@ export function TradePanel({ sessionId, actorCharacterId, partnerAway }: TradePa
               </Button>
             </div>
           </>
-        )}
-
-        {session.status === 'completed' && (
-          <p className="text-sm text-green-600" data-testid="trade-completed">
-            Trade complete.
-          </p>
-        )}
-        {session.status === 'cancelled' && (
-          <p className="text-sm text-muted-foreground" data-testid="trade-cancelled">
-            Trade cancelled.
-          </p>
         )}
 
         {error && (

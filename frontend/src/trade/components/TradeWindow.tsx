@@ -29,7 +29,7 @@ export function TradeWindow({ characterId, present }: TradeWindowProps) {
       {sessions.map((session) => (
         <TradePanel
           key={session.id}
-          sessionId={session.id}
+          session={session}
           actorCharacterId={characterId}
           partnerAway={
             present !== null &&

@@ -97,7 +97,7 @@ def _consent_blocked(target_sheet: CharacterSheet, actor_sheet: CharacterSheet) 
     return _tenure_blocks_actor(target_tenure, actor_tenure, category=None)
 
 
-def _presented_name(actor: ObjectDB, target: ObjectDB) -> str:
+def presented_name(actor: ObjectDB, target: ObjectDB) -> str:
     """The face ``actor`` sees on ``target``: a mask's sdesc, never the real key (#4030)."""
     from flows.scene_data_manager import SceneDataManager  # noqa: PLC0415
 
@@ -174,7 +174,7 @@ def challenge_refusal(actor: ObjectDB, target: ObjectDB | None) -> str | None:
     if refusal is not None:
         return refusal
     if target is not None and _challenge_closed(actor, target):
-        return NOT_RECEPTIVE_REFUSAL.format(target=_presented_name(actor, target))
+        return NOT_RECEPTIVE_REFUSAL.format(target=presented_name(actor, target))
     return None
 
 
@@ -270,7 +270,7 @@ class ChallengeAction(Action):
         challenge = create_challenge(actor_sheet, target_sheet, actor.db_location)
         return ActionResult(
             success=True,
-            message=f"You issue a duel challenge to {_presented_name(actor, target)}.",
+            message=f"You issue a duel challenge to {presented_name(actor, target)}.",
             data={"challenge_id": challenge.pk},
         )
 

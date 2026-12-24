@@ -161,7 +161,7 @@ def consume_materials(allocations: list[tuple[ItemInstance, int]]) -> None:
     Follows the codebase's canonical SharedMemoryModel mutation pattern (ADR-0008):
     mutate the Python attribute, then ``.save(update_fields=)``; a depleted instance goes
     through ``destroy_consumed_item_instance`` (soft- or hard-delete, never a bare
-    ``.delete()``).
+    ``.delete()``). A stack that is only lowered leaves an open trade too (#5758).
     Never uses ``F("quantity") - n`` with ``.update()`` — that would leave
     in-memory cached instances stale.
 
@@ -174,6 +174,7 @@ def consume_materials(allocations: list[tuple[ItemInstance, int]]) -> None:
     from django.db import transaction  # noqa: PLC0415
 
     from world.items.services.usage import destroy_consumed_item_instance  # noqa: PLC0415
+    from world.items.trade.services import take_off_the_table  # noqa: PLC0415
 
     with transaction.atomic():
         for inst, amount in allocations:
@@ -188,6 +189,7 @@ def consume_materials(allocations: list[tuple[ItemInstance, int]]) -> None:
                 destroy_consumed_item_instance(inst, note="Consumed as a material.")
             else:
                 inst.save(update_fields=["quantity"])
+                take_off_the_table(inst)
 
 
 @contextmanager

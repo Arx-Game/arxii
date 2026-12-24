@@ -148,12 +148,16 @@ def destroy_consumed_item_instance(
     compare the holder" check and no container-chain walk can treat it as anyone's.
     The last holder is the event's ``from_character_sheet`` (read it with
     ``provenance.last_holder``). A destroyed container's contents are never destroyed
-    with it: they spill to where the container was (``_spill_contents``).
+    with it: they spill to where the container was (``_spill_contents``). An item staked
+    in an open trade is taken off the table, which takes both confirms back (#5758).
     """
+    from world.items.trade.services import take_off_the_table  # noqa: PLC0415
+
     # A natural weapon (#4898) is never used up, worn or not: refuse before any write.
     require_removable(item_instance)
     if preserve is None:
         preserve = item_instance.differs_from_template
+    take_off_the_table(item_instance)
     _unequip_everywhere(item_instance)
     game_object = item_instance.game_object
     holder_object = game_object.location if game_object is not None else None
@@ -282,8 +286,10 @@ def _invalidate_caches(item_instance: ItemInstance) -> None:
 def consume_item_charges(*, item_instance: ItemInstance, amount: int = 1) -> ItemInstance:
     """Spend ``amount`` charges atomically (row-locked). Logs ACTIVATED; at 0
     charges logs CONSUMED and destroys the instance — soft-delete if it carries
-    per-instance data (``differs_from_template``), else hard-delete. Raises
-    NoChargesRemaining when already empty."""
+    per-instance data (``differs_from_template``), else hard-delete. Either way it
+    leaves an open trade (#5758). Raises NoChargesRemaining when already empty."""
+    from world.items.trade.services import take_off_the_table  # noqa: PLC0415
+
     locked = ItemInstance.objects.select_for_update().get(pk=item_instance.pk)
     if locked.charges <= 0:
         raise NoChargesRemaining
@@ -303,6 +309,8 @@ def consume_item_charges(*, item_instance: ItemInstance, amount: int = 1) -> Ite
         destroy_consumed_item_instance(
             locked, preserve=preserve, note="Consumed: final charge spent."
         )
+    else:
+        take_off_the_table(locked)
     return locked
 
 

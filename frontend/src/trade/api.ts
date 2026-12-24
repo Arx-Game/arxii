@@ -60,13 +60,6 @@ export async function getOpenTradeSessions(): Promise<TradeSession[]> {
   return Array.isArray(body) ? body : body.results;
 }
 
-/** GET /api/items/trade-sessions/{id}/ */
-export async function getTradeSession(sessionId: number): Promise<TradeSession> {
-  const res = await apiFetch(`${TRADE_SESSIONS_URL}/${sessionId}/`);
-  if (!res.ok) throw new Error('Failed to load trade session');
-  return res.json() as Promise<TradeSession>;
-}
-
 // ---------------------------------------------------------------------------
 // Mutations — every one dispatches a REGISTRY action for the actor's own
 // character (`actions/definitions/trade.py`).

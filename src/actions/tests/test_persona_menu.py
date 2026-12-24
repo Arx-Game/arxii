@@ -73,6 +73,8 @@ class PersonaMenuServiceTests(django.test.TestCase):
         self,
     ) -> None:
         # #5423: Study sits with Look in the perception group; it took Identify's place.
+        # A trade needs somebody to answer it (#5758), so the target has a player.
+        RosterTenureFactory(roster_entry=self.target_sheet.roster_entry, end_date=None)
         menu = build_persona_menu(self.viewer, self.persona)
         assert [i.key for i in menu.items] == [
             "look",

@@ -39,6 +39,11 @@ both callers can share it) -> `confirm` (sets the caller's flag; calls
 `cancel_trade` (either party, any time before `COMPLETED`; nothing to roll
 back — stakes are declarations, not escrow).
 
+An item that is used up, or that has less left in it, leaves the table (#5758):
+`consume_item_charges`, `destroy_consumed_item_instance` and `consume_materials` call
+`take_off_the_table`, which goes through `unstake_item`. Both confirms are taken back and both
+sides get the frame.
+
 `execute_trade` mirrors `resolve_crossing_offer`'s
 (`world.magic.services.crossing`) two-phase `select_for_update` shape: one
 `transaction.atomic()` block re-locks the session row and every staked item,
@@ -49,13 +54,13 @@ the purse now short) aborts the *whole* trade — session stays `ACTIVE`, both
 confirms reset to `False` (in a fresh statement after the transaction rolls
 back, so the reset survives even though everything else in the aborted
 attempt doesn't), and `TradeItemUnavailable` (or the underlying
-`RecipientNotAdjacent`/`ValidationError`) propagates so the caller knows
-which stake failed. On success, item relocation mirrors `give()`'s shape
+`RecipientNotAdjacent`, or `TradeCoinShort`) propagates. `TradeCoinShort` names the side
+that can't pay by the face it trades as and gives no sum, because either side may read it.
+On success, item relocation mirrors `give()`'s shape
 (unequip if worn, `move_to`, reassign `holder_character_sheet`, write an
 `OwnershipEvent(TRANSFERRED, notes="trade #<id>")` per item) and coin moves
 both directions through `currency.services.transfer` — the single money
-mutation point, whose own `select_for_update` + insufficient-funds
-`ValidationError` is the final currency guard.
+mutation point.
 
 ## Surfaces
 
@@ -66,8 +71,10 @@ mutation point, whose own `select_for_update` + insufficient-funds
   `propose_trade` asks `TradePartnerPrerequisite`, which asks the service's own
   `require_can_propose`; the menu on a name asks the same prerequisite (ADR-4030),
   so Trade is offered exactly when a proposal would be taken, and shows the refusal
-  otherwise (#5758). The room lines of a trade name both by the faces they trade as:
-  the other side by that face's name once they left or changed it, and an actor who no
+  otherwise (#5758). Two cases have no row at all (`trade_is_closed`): a block between the two
+  players, refused with the shared "`<name>` is not receptive." as for Challenge (ADR-0204,
+  ADR-5412-A), and an NPC nobody is playing, refused with "They can't trade."
+  The room lines of a trade name both by the faces they trade as: the other side by that face's name once they left or changed it, and an actor who no
   longer wears it says nothing.
 - REST (read-only): `/api/items/trade-sessions/` — IC-scoped to sessions
   where the viewer's active character is either party; every mutation
