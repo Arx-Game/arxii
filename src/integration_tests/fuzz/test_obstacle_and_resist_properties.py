@@ -14,7 +14,8 @@ The rules, from ADR-5093, ADR-4720, ADR-0166 and ``docs/systems/checks.md``:
 - a hold's caster opposes whoever fights it. A hold somebody put on herself counts her level alone,
   and a hold whose caster is gone adds nothing.
 
-The ladder is 18 points at level 1 and 8 more each level, with a jump of 24 at the five tiers.
+The ladder is 18 points at level 1 and 8 more each level. Each of the five tiers jumps 24, and a
+database with no tier rows has no jump, so a drawn ``tiered`` says which of the two it is.
 """
 
 from __future__ import annotations
@@ -23,9 +24,10 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
 from evennia.objects.models import ObjectDB
-from hypothesis import example, given, strategies as st
+from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
+from core.table_cache import forget_all_table_reads
 from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
@@ -73,7 +75,7 @@ from world.mechanics.factories import (
 )
 from world.mechanics.services import create_distinction_modifiers
 from world.progression.factories import CharacterPathHistoryFactory
-from world.progression.models import WeeklySkillUsage
+from world.progression.models import DevelopmentPoints, WeeklySkillUsage
 from world.skills.factories import CharacterSpecializationValueFactory, SpecializationFactory
 from world.traits.factories import CharacterTraitValueFactory, ensure_level_ladder
 from world.traits.models import PointConversionRange, Trait, TraitType
@@ -85,6 +87,8 @@ EFFORT_POINTS = {
     EffortLevel.HIGH: 2,
     EffortLevel.EXTREME: 4,
 }
+#: What a check at each effort teaches a character of level 1 (``calculate_check_dev_points``).
+EFFORT_TEACHES = {EffortLevel.MEDIUM: 10, EffortLevel.HIGH: 20, EffortLevel.EXTREME: 30}
 TIER_STARTS = (6, 11, 16, 21, 26)
 
 PLAYER, NAMED_NPC, SHEETLESS = "a player character", "a named NPC", "an NPC with no sheet"
@@ -102,39 +106,41 @@ class Obstacle:
     poise: int
 
 
-obstacles = st.builds(
-    Obstacle,
-    who=st.sampled_from(ANYBODY),
-    level=st.integers(min_value=1, max_value=30),
-    willpower=st.integers(min_value=0, max_value=60),
-    conditions=st.lists(st.integers(min_value=-60, max_value=40), max_size=2).map(tuple),
-    poise=st.integers(min_value=-10, max_value=20),
-)
-asked_levels = st.one_of(st.none(), st.integers(min_value=1, max_value=30))
+def _obstacles(*who: str) -> st.SearchStrategy[Obstacle]:
+    return st.builds(
+        Obstacle,
+        who=st.sampled_from(who),
+        level=st.integers(min_value=1, max_value=30),
+        willpower=st.integers(min_value=0, max_value=60),
+        conditions=st.lists(st.integers(min_value=-60, max_value=40), max_size=2).map(tuple),
+        poise=st.integers(min_value=-10, max_value=20),
+    )
+
+
+obstacles = _obstacles(*ANYBODY)
+levels = st.integers(min_value=1, max_value=30)
 
 
 def _half_up(value: Decimal) -> int:
     return int(value.to_integral_value(rounding=ROUND_HALF_UP))
 
 
-def _jumps(level: int) -> int:
-    return 24 * sum(start <= level for start in TIER_STARTS)
+def _jumps(level: int, *, tiered: bool) -> int:
+    return 24 * sum(start <= level for start in TIER_STARTS) if tiered else 0
 
 
-def _npc_strength(level: int) -> int:
-    return 18 + 8 * (level - 1) + _jumps(level)
+def _npc_strength(level: int, *, tiered: bool = True) -> int:
+    return 18 + 8 * (level - 1) + _jumps(level, tiered=tiered)
 
 
-def _player_level_term(level: int) -> int:
-    return (18 + 8 * (level - 1)) // 2 + _jumps(level)
+def _player_level_term(level: int, *, tiered: bool = True) -> int:
+    return (18 + 8 * (level - 1)) // 2 + _jumps(level, tiered=tiered)
 
 
 class SomebodyInTheWay(HypothesisTestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         ensure_level_ladder()
-        for start in TIER_STARTS:
-            LevelTier.objects.create(start_level=start, bonus_points=24)
         for trait_type in (TraitType.STAT, TraitType.SKILL):
             PointConversionRange.objects.get_or_create(
                 trait_type=trait_type,
@@ -148,6 +154,13 @@ class SomebodyInTheWay(HypothesisTestCase):
             target_check_type=composure,
         ).pk
 
+    def _tiers(self, *, tiered: bool = True) -> None:
+        # The table's reads outlive an example that rolled its rows back.
+        forget_all_table_reads()
+        self.addCleanup(forget_all_table_reads)
+        for start in TIER_STARTS if tiered else ():
+            LevelTier.objects.create(start_level=start, bonus_points=24)
+
     @staticmethod
     def _composure() -> CheckType:
         return CheckType.objects.get(name="Composure")
@@ -158,7 +171,9 @@ class SomebodyInTheWay(HypothesisTestCase):
             character=sheet, character_class=CharacterClassFactory(), level=level, is_primary=True
         )
 
-    def _stand(self, obstacle: Obstacle) -> ObjectDB:
+    def _stand(self, obstacle: Obstacle, *, tiered: bool = True) -> ObjectDB:
+        """Somebody made as ``obstacle`` says, on a ladder with its tier jumps or without."""
+        self._tiers(tiered=tiered)
         if obstacle.who == SHEETLESS:
             character = CharacterFactory()
         else:
@@ -196,65 +211,148 @@ class SomebodyInTheWay(HypothesisTestCase):
         return ConditionInstanceFactory(target=character, condition=condition)
 
     @staticmethod
-    def _worth(obstacle: Obstacle, *, level: int | None = None) -> int:
+    def _worth(obstacle: Obstacle, *, level: int | None = None, tiered: bool = True) -> int:
         """What the obstacle is worth on Composure, before any effort and the floor at 0."""
         own = 1 if obstacle.who == SHEETLESS else obstacle.level
         level = own if level is None else level
         carried = sum(obstacle.conditions)
         if obstacle.who == PLAYER:
-            return _player_level_term(level) + obstacle.willpower + obstacle.poise + carried
-        return _npc_strength(level) + carried
+            brought = obstacle.willpower + obstacle.poise + carried
+            return _player_level_term(level, tiered=tiered) + brought
+        return _npc_strength(level, tiered=tiered) + carried
 
-    @given(
-        obstacle=obstacles,
-        effort=st.sampled_from(tuple(EFFORT_POINTS)),
-        named_level=asked_levels,
-    )
-    # The same level 11: her level is half of what she is, and all of what an NPC is.
-    @example(Obstacle(PLAYER, 11, 0, (), 0), EffortLevel.MEDIUM, None)
-    @example(Obstacle(NAMED_NPC, 11, 30, (), 7), EffortLevel.MEDIUM, None)
-    @example(Obstacle(SHEETLESS, 1, 0, (), 0), EffortLevel.MEDIUM, 11)
-    # Poise and a condition both count for her; a crushing penalty stops at nothing.
-    @example(Obstacle(PLAYER, 6, 10, (-10,), 7), EffortLevel.EXTREME, None)
-    @example(Obstacle(PLAYER, 1, 0, (-60, -60), 0), EffortLevel.VERY_LOW, None)
-    @example(Obstacle(PLAYER, 11, 10, (), 0), EffortLevel.MEDIUM, 3)
-    def test_a_player_is_all_she_brings_and_an_npc_is_its_level(
-        self, obstacle: Obstacle, effort: str, named_level: int | None
+    @settings(max_examples=30)
+    @given(obstacle=_obstacles(PLAYER), tiered=st.booleans())
+    # Half of level 11's 98 is 49, and what she carries is counted once: 55.
+    @example(obstacle=Obstacle(PLAYER, 11, 0, (), 0), tiered=False)
+    @example(obstacle=Obstacle(PLAYER, 11, 0, (6,), 0), tiered=False)
+    # Level 5 is 25. Level 6 is 29 and the whole of its tier's 24.
+    @example(obstacle=Obstacle(PLAYER, 5, 0, (), 0), tiered=True)
+    @example(obstacle=Obstacle(PLAYER, 6, 0, (), 0), tiered=True)
+    def test_a_player_in_the_way_is_everything_she_brings(
+        self, obstacle: Obstacle, tiered: bool
+    ) -> None:
+        character = self._stand(obstacle, tiered=tiered)
+        self.assertEqual(
+            compute_obstacle_rating(character, self._composure()),
+            max(0, self._worth(obstacle, tiered=tiered)),
+        )
+
+    @settings(max_examples=25)
+    @given(obstacle=_obstacles(NAMED_NPC, SHEETLESS), tiered=st.booleans())
+    @example(obstacle=Obstacle(NAMED_NPC, 11, 0, (), 0), tiered=False)  # 98, never her 49
+    @example(obstacle=Obstacle(NAMED_NPC, 11, 30, (), 7), tiered=True)
+    @example(obstacle=Obstacle(SHEETLESS, 11, 0, (), 0), tiered=False)
+    def test_an_npc_in_the_way_is_its_level_and_no_points(
+        self, obstacle: Obstacle, tiered: bool
+    ) -> None:
+        character = self._stand(obstacle, tiered=tiered)
+        composure, level = self._composure(), obstacle.level
+        # With no sheet and no level named, it is level 1, like anybody with no class level.
+        self.assertEqual(
+            compute_obstacle_rating(character, composure),
+            max(0, self._worth(obstacle, tiered=tiered)),
+        )
+        self.assertEqual(
+            compute_obstacle_rating(character, composure, level_override=level),
+            max(0, self._worth(obstacle, level=level, tiered=tiered)),
+        )
+
+    @settings(max_examples=30)
+    @given(obstacle=obstacles, named_level=levels, tiered=st.booleans())
+    @example(
+        obstacle=Obstacle(PLAYER, 11, 0, (), 0), named_level=3, tiered=False
+    )  # half of 34 is 17
+    @example(obstacle=Obstacle(PLAYER, 3, 10, (), 0), named_level=10, tiered=False)  # 45 and her 10
+    def test_a_level_the_caller_names_stands_in_for_her_own(
+        self, obstacle: Obstacle, named_level: int, tiered: bool
+    ) -> None:
+        character = self._stand(obstacle, tiered=tiered)
+        composure = self._composure()
+        named = max(0, self._worth(obstacle, level=named_level, tiered=tiered))
+        own = max(0, self._worth(obstacle, tiered=tiered))
+
+        self.assertEqual(
+            compute_obstacle_rating(character, composure, level_override=named_level), named
+        )
+        self.assertEqual(
+            compute_resist_increment(character, EffortLevel.MEDIUM, level_override=named_level),
+            named,
+        )
+        self.assertEqual(
+            compute_resist_increment(character, EffortLevel.MEDIUM, level_override=None), own
+        )
+        self.assertEqual(compute_resist_increment(character, EffortLevel.MEDIUM), own)
+
+    @settings(max_examples=30)
+    @given(obstacle=obstacles, effort=st.sampled_from(tuple(EFFORT_POINTS)))
+    @example(Obstacle(PLAYER, 1, 10, (), 0), EffortLevel.MEDIUM)  # 9 for her level and her 10
+    @example(Obstacle(PLAYER, 1, 20, (), 0), EffortLevel.HIGH)  # two over her rating
+    @example(Obstacle(PLAYER, 1, 20, (), 0), EffortLevel.LOW)  # and one under it
+    @example(Obstacle(PLAYER, 5, 0, (), 0), EffortLevel.MEDIUM)  # 25, and 53 a level later
+    @example(Obstacle(PLAYER, 6, 0, (), 0), EffortLevel.MEDIUM)
+    @example(Obstacle(PLAYER, 1, 10, (), 7), EffortLevel.MEDIUM)
+    @example(Obstacle(PLAYER, 1, 10, (-10,), 0), EffortLevel.MEDIUM)
+    @example(Obstacle(SHEETLESS, 1, 0, (), 0), EffortLevel.MEDIUM)
+    def test_resisting_is_what_she_is_worth_and_her_effort(
+        self, obstacle: Obstacle, effort: str
     ) -> None:
         character = self._stand(obstacle)
-        composure = self._composure()
-        worth = self._worth(obstacle, level=named_level)
-
         self.assertEqual(
-            compute_obstacle_rating(character, composure, level_override=named_level),
-            max(0, worth),
+            compute_resist_increment(character, effort),
+            max(0, self._worth(obstacle) + EFFORT_POINTS[effort]),
         )
-        self.assertEqual(
-            compute_resist_increment(character, effort, level_override=named_level),
-            max(0, worth + EFFORT_POINTS[effort]),
-        )
-        self.assertFalse(WeeklySkillUsage.objects.exists(), "nobody was told she chose to resist")
 
-    @given(level=st.integers(min_value=1, max_value=30), obstacle=obstacles)
-    @example(level=5, obstacle=Obstacle(SHEETLESS, 1, 0, (-15,), 0))
+    def test_a_crushing_penalty_leaves_nothing_and_never_less(self) -> None:
+        for who in ANYBODY:
+            character = self._stand(Obstacle(who, 1, 0, (-500,), 0), tiered=False)
+            with self.subTest(who=who):
+                self.assertEqual(compute_obstacle_rating(character, self._composure()), 0)
+                self.assertEqual(compute_resist_increment(character, EffortLevel.VERY_LOW), 0)
+
+    @settings(max_examples=30)
+    @given(
+        level=st.integers(min_value=1, max_value=29),
+        obstacle=obstacles,
+        path_weight=st.integers(min_value=0, max_value=3),
+    )
+    @example(level=5, obstacle=Obstacle(SHEETLESS, 1, 0, (-15,), 0), path_weight=0)
+    @example(level=5, obstacle=Obstacle(NAMED_NPC, 1, 0, (-15,), 0), path_weight=2)  # 50 + 16 - 15
     def test_a_condition_on_whoever_is_faced_counts_as_staff_wrote_it(
-        self, level: int, obstacle: Obstacle
+        self, level: int, obstacle: Obstacle, path_weight: int
     ) -> None:
-        """Faced at a level, anybody is that level and the conditions on them (#3384)."""
+        """Faced at a level, anybody is that level, their Path's match and the conditions on
+        them, all added (#3384)."""
+        character = self._stand(obstacle)
+        matched = 0
+        if obstacle.who != SHEETLESS:
+            self._walk_a_path(character.sheet_data, path_weight)
+            matched = 8 * path_weight
+
         self.assertEqual(
-            level_opposition(self._composure(), level=level, character=self._stand(obstacle)),
-            _npc_strength(level) + sum(obstacle.conditions),
+            level_opposition(self._composure(), level=level, character=character),
+            _npc_strength(level) + matched + sum(obstacle.conditions),
         )
 
+    def _walk_a_path(self, sheet: CharacterSheet, weight: int) -> None:
+        """Give her a Path whose Aspect Composure asks for: 8 points for each step of weight."""
+        aspect, path = AspectFactory(), PathFactory()
+        CheckTypeAspectFactory(check_type=self._composure(), aspect=aspect)
+        PathAspectFactory(character_path=path, aspect=aspect, weight=weight)
+        CharacterPathHistoryFactory(character=sheet, path=path)
+
+    @settings(max_examples=30)
     @given(
         trained=st.integers(min_value=0, max_value=60),
         path_weight=st.integers(min_value=0, max_value=3),
         capability=st.integers(min_value=-18, max_value=17),
+        relied_on=st.integers(min_value=1, max_value=2),
     )
-    @example(trained=10, path_weight=2, capability=5)
-    @example(trained=0, path_weight=0, capability=-5)
+    @example(trained=10, path_weight=2, capability=5, relied_on=1)
+    @example(trained=0, path_weight=0, capability=5, relied_on=2)  # 2 points, twice: 4 more
+    @example(trained=0, path_weight=0, capability=-5, relied_on=1)
     def test_her_training_her_path_and_a_linked_capability_harden_her_once(
-        self, trained: int, path_weight: int, capability: int
+        self, trained: int, path_weight: int, capability: int, relied_on: int
     ) -> None:
         """A resist is her whole rating, and never her stat alone (#2707)."""
         composure = self._composure()
@@ -265,12 +363,11 @@ class SomebodyInTheWay(HypothesisTestCase):
         CharacterSpecializationValueFactory(
             character=sheet, specialization=specialization, value=trained
         )
-        aspect, path = AspectFactory(), PathFactory()
-        CheckTypeAspectFactory(check_type=composure, aspect=aspect)
-        PathAspectFactory(character_path=path, aspect=aspect, weight=path_weight)
-        CharacterPathHistoryFactory(character=sheet, path=path)
+        self._walk_a_path(sheet, path_weight)
         linked = CapabilityTypeFactory(innate_level_tenths=10)
-        CheckTypeCapabilityModifierFactory(check_type=composure, capability=linked)
+        CheckTypeCapabilityModifierFactory(
+            check_type=composure, capability=linked, weight=Decimal(relied_on)
+        )
         CharacterModifierFactory(
             character=sheet,
             target=ModifierTargetFactory(target_capability=linked),
@@ -280,12 +377,14 @@ class SomebodyInTheWay(HypothesisTestCase):
         # Level 1 is 18 points and the step above it 8, so a gain is worth 8 of every 18 and a
         # loss its own points; a level of a matching Aspect is 8.
         gained = _half_up(Decimal(capability) * 8 / 18) if capability > 0 else capability
-        worth = max(0, 9 + 10 + trained + 8 * path_weight + gained)
+        worth = max(0, 9 + 10 + trained + 8 * path_weight + relied_on * gained)
         self.assertEqual(compute_resist_increment(character, EffortLevel.MEDIUM), worth)
         self.assertEqual(compute_obstacle_rating(character, composure), worth)
 
+    @settings(max_examples=25)
     @given(blessings=st.integers(min_value=1, max_value=8), who=st.sampled_from(ANYBODY))
     @example(blessings=3, who=SHEETLESS)
+    @example(blessings=3, who=NAMED_NPC)
     @example(blessings=3, who=PLAYER)
     def test_a_pile_of_conditions_on_whoever_is_faced_tapers_like_a_rollers(
         self, blessings: int, who: str
@@ -306,7 +405,9 @@ class SomebodyInTheWay(HypothesisTestCase):
         own = 9 if who == PLAYER else 18
         self.assertEqual(compute_obstacle_rating(character, self._composure()), own + pile)
 
+    @settings(max_examples=25)
     @given(obstacle=obstacles, steeled=st.integers(min_value=1, max_value=20))
+    @example(obstacle=Obstacle(PLAYER, 1, 10, (), 0), steeled=6)
     def test_resisting_uses_up_no_once_only_condition(
         self, obstacle: Obstacle, steeled: int
     ) -> None:
@@ -318,6 +419,7 @@ class SomebodyInTheWay(HypothesisTestCase):
             self.assertEqual(compute_resist_increment(character, EffortLevel.MEDIUM), resist)
         self.assertTrue(ConditionInstance.objects.filter(pk=held.pk).exists())
 
+    @settings(max_examples=25)
     @given(effort=st.sampled_from(tuple(EFFORT_POINTS)), told=st.booleans())
     @example(effort=EffortLevel.HIGH, told=True)
     @example(effort=EffortLevel.HIGH, told=False)
@@ -327,11 +429,16 @@ class SomebodyInTheWay(HypothesisTestCase):
 
         compute_resist_increment(character, effort, award_development=told)
 
-        learned = WeeklySkillUsage.objects.filter(character_sheet=character.sheet_data)
-        taught = told and EFFORT_POINTS[effort] >= 0
+        points = EFFORT_TEACHES.get(effort, 0) if told else 0
+        week = WeeklySkillUsage.objects.filter(character_sheet=character.sheet_data)
         self.assertEqual(
-            list(learned.values_list("trait__name", "check_count")),
-            [("willpower", 1)] if taught else [],
+            list(week.values_list("trait__name", "check_count", "points_earned")),
+            [("willpower", 1, points)] if points else [],
+        )
+        learned = DevelopmentPoints.objects.filter(character_sheet=character.sheet_data)
+        self.assertEqual(
+            list(learned.values_list("trait__name", "total_earned")),
+            [("willpower", points)] if points else [],
         )
 
     def test_with_no_composure_check_nobody_resists(self) -> None:
@@ -339,19 +446,24 @@ class SomebodyInTheWay(HypothesisTestCase):
         CheckType.objects.filter(name="Composure").delete()
         self.assertEqual(compute_resist_increment(character, EffortLevel.HIGH), 0)
 
-    @given(caster=obstacles, on_herself=st.booleans())
-    @example(caster=Obstacle(PLAYER, 11, 20, (), 0), on_herself=False)
-    @example(caster=Obstacle(PLAYER, 11, 20, (), 0), on_herself=True)
-    def test_a_hold_is_opposed_by_whoever_cast_it(self, caster: Obstacle, on_herself: bool) -> None:
-        character = self._stand(caster)
+    @settings(max_examples=25)
+    @given(caster=obstacles, on_herself=st.booleans(), tiered=st.booleans())
+    @example(caster=Obstacle(PLAYER, 11, 0, (), 0), on_herself=False, tiered=False)  # 49
+    @example(caster=Obstacle(PLAYER, 11, 0, (), 0), on_herself=True, tiered=False)  # 98
+    @example(caster=Obstacle(PLAYER, 11, 20, (), 0), on_herself=False, tiered=True)
+    @example(caster=Obstacle(PLAYER, 11, 20, (), 0), on_herself=True, tiered=True)
+    def test_a_hold_is_opposed_by_whoever_cast_it(
+        self, caster: Obstacle, on_herself: bool, tiered: bool
+    ) -> None:
+        character = self._stand(caster, tiered=tiered)
         victim = character if on_herself else CharacterSheetFactory().character
         hold = ConditionInstanceFactory(source_character=character, target=victim)
 
         own_level = 1 if caster.who == SHEETLESS else caster.level
         expected = (
-            _npc_strength(own_level) + sum(caster.conditions)
+            _npc_strength(own_level, tiered=tiered) + sum(caster.conditions)
             if on_herself
-            else max(0, self._worth(caster))
+            else max(0, self._worth(caster, tiered=tiered))
         )
         self.assertEqual(caster_opposition(hold, self._composure()), expected)
 

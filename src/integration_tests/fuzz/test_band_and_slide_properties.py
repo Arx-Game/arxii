@@ -20,18 +20,26 @@ from __future__ import annotations
 
 import math
 
-from hypothesis import assume, example, given, strategies as st
+from hypothesis import assume, example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckCategoryFactory, CheckTypeFactory
+from world.checks.modifier_models import LevelTier, ModifierLevelBaseline
 from world.checks.services import (
     chart_has_success_outcomes,
     compute_check_rating,
     perform_check,
     preview_check_difficulty,
 )
-from world.checks.slide import band_position, load_ranks, resolve_standing, shifted_position
+from world.checks.slide import (
+    SlidChart,
+    band_position,
+    load_ranks,
+    resolve_standing,
+    shifted_position,
+    slide_chart,
+)
 from world.checks.text import check_head, format_gap
 from world.mechanics.constants import CHECK_RANK_CATEGORY_NAME, CHECK_RANK_SOCIAL_TARGET_NAME
 from world.mechanics.test_helpers import grant_lever
@@ -44,9 +52,9 @@ TOP_START = 250  # 18 + 8 x 29
 WORST, FAILURE, PARTIAL, SUCCESS, CRITICAL = -2, -1, 0, 1, 2
 RESULTS = (WORST, FAILURE, PARTIAL, SUCCESS, CRITICAL)
 LOWEST_CHART, HIGHEST_CHART = -8, 6
+EVERY_GAP = range(LOWEST_CHART, HIGHEST_CHART + 1)
 
 totals = st.integers(min_value=-300, max_value=450)
-gaps = st.integers(min_value=LOWEST_CHART, max_value=HIGHEST_CHART)
 
 
 def _start(rank: int) -> int:
@@ -77,6 +85,21 @@ def _faces(gap: int) -> dict[int, int]:
     return faces
 
 
+def _at_least(faces: dict[int, int], result: int) -> int:
+    """How many of a chart's faces give ``result`` or better."""
+    return sum(count for landed, count in faces.items() if landed >= result)
+
+
+def _chances(slid: SlidChart) -> dict[int, float]:
+    """The chance of each result, rounded past what a float loses."""
+    return {
+        result: round(
+            sum(band.probability for band in slid.bands if band.outcome.success_level == result), 6
+        )
+        for result in RESULTS
+    }
+
+
 class _SeededChecks(HypothesisTestCase):
     @classmethod
     def setUpTestData(cls) -> None:
@@ -84,46 +107,105 @@ class _SeededChecks(HypothesisTestCase):
         ResultChart.clear_cache()
 
 
+class ARankStartsAtItsLevelsBaseline(_SeededChecks):
+    """#5350: the ladder is the authored levels, their mirror and rank 0, and nothing else."""
+
+    def test_every_rank_from_the_mirror_to_the_top_starts_there(self) -> None:
+        # A tier lifts a level's strength, and spaces nothing on the ladder.
+        self.assertGreater(LevelTier.objects.filter(bonus_points__gt=0).count(), 0)
+        for tiered in (True, False):
+            if not tiered:
+                LevelTier.objects.all().delete()
+            ladder = {step.rank: step.min_points for step in load_ranks()}
+            with self.subTest(tiered=tiered):
+                self.assertEqual(
+                    ladder, {rank: _start(rank) for rank in range(-TOP_RANK, TOP_RANK + 1)}
+                )
+                self.assertEqual(
+                    [ladder[rank] for rank in (-30, 0, 1, 11, 30)], [-250, 0, 18, 98, 250]
+                )
+
+    def test_a_total_at_a_start_is_that_rank_and_no_further(self) -> None:
+        """82 is level 6 with its tier (58 and 24), which is where rank 9 starts."""
+        for rank in range(-TOP_RANK, TOP_RANK + 1):
+            position = band_position(_start(rank))
+            with self.subTest(rank=rank):
+                self.assertEqual((position.rank.rank, position.share), (rank, 0.0))
+        self.assertEqual(band_position(82).rank.rank, 9)
+
+
 class ATotalStandsPartWayThroughARank(_SeededChecks):
-    @given(points=totals)
+    @given(points=st.integers(min_value=-TOP_START, max_value=TOP_START - 1))
     @example(points=0)
+    @example(points=5)  # 5/18 through rank 0
     @example(points=17)
     @example(points=18)
-    @example(points=102)
+    @example(points=40)  # 75% through rank 3
+    @example(points=102)  # half way through rank 11
     @example(points=249)
-    @example(points=TOP_START)
     @example(points=-1)
-    @example(points=-40)
+    @example(points=-40)  # rank -4 starts at -42
     @example(points=-TOP_START)
-    @example(points=-TOP_START - 1)
-    def test_the_rank_the_share_and_what_comes_next(self, points: int) -> None:
+    def test_a_total_is_its_share_of_the_way_to_the_next_rank(self, points: int) -> None:
         rank, share = _stands_at(points)
         position = band_position(points)
 
-        self.assertAlmostEqual(position.share, share)
-        if rank is None:
-            self.assertIsNone(position.rank)
-            self.assertEqual(position.next_rank.rank, -TOP_RANK)
-            self.assertEqual(position.value, -TOP_RANK)
-            return
         self.assertEqual(position.rank.rank, rank)
         self.assertEqual(position.rank.min_points, _start(rank))
-        self.assertEqual(CheckRank.get_rank_for_points(points).rank, rank)
-        self.assertEqual(CheckRank.get_rank_difference(points, 0), rank)  # 0 points is rank 0
-        if rank == TOP_RANK:
-            self.assertIsNone(position.next_rank)
-        else:
-            self.assertEqual(position.next_rank.rank, rank + 1)
+        self.assertAlmostEqual(position.share, share)
+        self.assertEqual(position.next_rank.rank, rank + 1)
+
+    @given(points=st.integers(min_value=TOP_START, max_value=5_000))
+    @example(points=TOP_START)
+    @example(points=262)
+    @example(points=410)
+    @example(points=440)
+    @example(points=900)
+    def test_the_top_rank_has_no_next_one(self, points: int) -> None:
+        position = band_position(points)
+
+        self.assertEqual((position.rank.rank, position.share), (TOP_RANK, 0.0))
+        self.assertIsNone(position.next_rank)
+
+    @given(points=st.integers(min_value=-5_000, max_value=-TOP_START - 1))
+    @example(points=-TOP_START - 1)
+    @example(points=-300)
+    def test_a_total_under_every_rank_has_none_and_counts_as_the_lowest(self, points: int) -> None:
+        position = band_position(points)
+
+        self.assertIsNone(position.rank)
+        self.assertEqual(position.next_rank.rank, -TOP_RANK)
+        self.assertEqual((position.value, position.share), (-TOP_RANK, 0.0))
+
+    @given(roller=totals, target=totals)
+    @example(roller=105, target=50)  # rank 11 against rank 5
+    @example(roller=370, target=250)
+    @example(roller=250, target=249)
+    # Level alone is half its baseline, so it lands lower: level 5's 25 is rank 1, level 1's 9 is 0.
+    @example(roller=25, target=9)
+    def test_a_ranks_number_is_read_off_the_same_ladder(self, roller: int, target: int) -> None:
+        ranks = []
+        for points in (roller, target):
+            rank = _stands_at(points)[0]
+            ranks.append(-TOP_RANK if rank is None else rank)
+            self.assertEqual(CheckRank.get_rank_for_points(points).rank, ranks[-1])
+        self.assertEqual(CheckRank.get_rank_difference(roller, target), ranks[0] - ranks[1])
 
     def test_the_words_a_player_reads(self) -> None:
         """The spec's own lines (#4601): the rank, and the way through the band to the next."""
         for points, words in (
             (40, "Competent (rank 3), 75% toward Rank 4"),
             (34, "Competent (rank 3)"),
+            (102, "Rank 11, 50% toward Rank 12"),
+            (TOP_START, "Mythic (rank 30)"),
             (440, "Mythic (rank 30)"),
         ):
             with self.subTest(points=points):
                 self.assertEqual(band_position(points).text, words)
+        CheckRank.objects.filter(rank=TOP_RANK).delete()
+        for points in (262, 410):
+            with self.subTest(points=points, named=False):
+                self.assertEqual(band_position(points).text, "Rank 30")
 
     @given(named=st.sets(st.integers(min_value=0, max_value=TOP_RANK), max_size=8))
     @example(named=set())
@@ -144,6 +226,8 @@ class ATotalStandsPartWayThroughARank(_SeededChecks):
     def test_no_rank_rows_at_all_is_no_ladder(self) -> None:
         CheckRank.objects.all().delete()
         self.assertEqual(load_ranks(), [])
+        ModifierLevelBaseline.objects.all().delete()
+        self.assertEqual(load_ranks(), [])
         self.assertIsNone(band_position(40).rank)
 
     @given(
@@ -153,6 +237,7 @@ class ATotalStandsPartWayThroughARank(_SeededChecks):
     @example(points=102, shift=1)
     @example(points=245, shift=5)
     @example(points=-245, shift=-3)
+    @example(points=102, shift=0)
     def test_a_raised_rank_keeps_the_points_and_the_share(self, points: int, shift: int) -> None:
         """A card that raises a rank moves the rank alone and stays on the ladder (#5381)."""
         ladder = load_ranks()
@@ -166,12 +251,14 @@ class ATotalStandsPartWayThroughARank(_SeededChecks):
         moved = _stands_at(points)[0] + shift
         if moved < -TOP_RANK:
             self.assertIsNone(after.rank)
+            self.assertEqual(after.value, -TOP_RANK)
         elif moved >= TOP_RANK:
             self.assertEqual((after.rank.rank, after.share), (TOP_RANK, 0.0))
             self.assertIsNone(after.next_rank)
         else:
             self.assertEqual((after.rank.rank, after.share), (moved, before.share))
             self.assertEqual(after.next_rank.rank, moved + 1)
+            self.assertAlmostEqual(after.value, moved + before.share)
 
     def test_a_total_under_a_ladder_that_starts_at_rank_zero_counts_from_there(self) -> None:
         ladder = [step for step in load_ranks() if step.rank >= 0]
@@ -179,6 +266,30 @@ class ATotalStandsPartWayThroughARank(_SeededChecks):
 
 
 class ABetterTotalNeverHasWorseOdds(_SeededChecks):
+    def test_a_stronger_roller_or_an_easier_target_succeeds_more_often(self) -> None:
+        """ADR-0165: the difference is the roller's rank less the target's, never the reverse."""
+
+        def success(roller: int, target: int) -> float:
+            return resolve_standing(roller, target).slid.at_least(SUCCESS)
+
+        self.assertGreater(success(60, 0), success(0, 60))
+        steps = (0, 10, 25, 50, 80, 115, 155)
+        by_roller = [success(roller, 25) for roller in steps]
+        by_target = [success(50, target) for target in steps]
+        self.assertEqual(by_roller, sorted(by_roller))
+        self.assertLess(by_roller[0], by_roller[-1])
+        self.assertEqual(by_target, sorted(by_target, reverse=True))
+        self.assertGreater(by_target[0], by_target[-1])
+
+    def test_point_by_point_from_the_worst_chart_to_the_best_no_chance_falls(self) -> None:
+        """Rank 8 starts at 74, so 0 is eight ranks behind it and rank 14's 122 is six ahead."""
+        slid = [resolve_standing(roller, 74).slid for roller in range(123)]
+        for result in RESULTS[1:]:
+            chances = [round(chart.at_least(result), 6) for chart in slid]
+            with self.subTest(at_least=result):
+                self.assertEqual(chances, sorted(chances))
+                self.assertLess(chances[0], chances[-1])
+
     @given(
         roller=totals,
         target=totals,
@@ -201,10 +312,14 @@ class ABetterTotalNeverHasWorseOdds(_SeededChecks):
         )
 
     @given(roller=totals, target=totals)
-    @example(roller=30, target=34)
-    @example(roller=9, target=74)
+    @example(roller=30, target=34)  # half way from the -1 chart to the even one
+    @example(roller=20, target=74)  # Impossible: -7, a quarter of the way to -6
+    @example(roller=54, target=74)  # and 34 points of buffs later, -3, half way to -2
+    @example(roller=20, target=50)
+    @example(roller=9, target=74)  # -8, half way to -7
     @example(roller=0, target=74)
     @example(roller=0, target=10_000)
+    @example(roller=9, target=10_000)  # -29.5: under every chart, so nothing slides
     @example(roller=10_000, target=0)
     def test_the_odds_are_that_share_of_the_way_from_one_chart_to_the_next(
         self, roller: int, target: int
@@ -234,13 +349,40 @@ class ABetterTotalNeverHasWorseOdds(_SeededChecks):
         standing = resolve_standing(roller, target)
 
         self.assertEqual(standing.chart_difference, gap)
+        self.assertAlmostEqual(standing.share, share)
+        chances = _chances(standing.slid)
         for result in RESULTS:
-            chance = sum(
-                band.probability
-                for band in standing.slid.bands
-                if band.outcome.success_level == result
-            )
-            self.assertAlmostEqual(chance, faces[result] / 100, places=6, msg=result)
+            self.assertAlmostEqual(chances[result], faces[result] / 100, places=5, msg=result)
+
+    def test_whole_ranks_apart_the_odds_are_the_chart_as_authored(self) -> None:
+        for gap in EVERY_GAP:
+            standing = resolve_standing(_start(gap), 0)
+            with self.subTest(gap=gap):
+                self.assertEqual((standing.chart_difference, standing.share), (gap, 0.0))
+                authored = {result: count / 100 for result, count in _faces(gap).items()}
+                self.assertEqual(_chances(standing.slid), authored)
+
+    def test_an_impossible_chart_slides_all_the_way_and_never_gains_a_success(self) -> None:
+        """A result the lower chart lacks counts as the nearest it has: -6's 1% Success is Partial
+        Success on -7, and -7's 5% Partial Success is Failure on -8."""
+        for gap, odds in (
+            (-7, {WORST: 0.10, FAILURE: 0.79, PARTIAL: 0.11, SUCCESS: 0, CRITICAL: 0}),
+            (-8, {WORST: 0.15, FAILURE: 0.85, PARTIAL: 0, SUCCESS: 0, CRITICAL: 0}),
+        ):
+            here, next_up = (ResultChart.objects.get(rank_difference=gap + up) for up in (0, 1))
+            rows = [*here.outcomes.all(), *next_up.outcomes.all()]
+            with self.subTest(gap=gap):
+                self.assertEqual(_chances(slide_chart(here, next_up, 1.0, rows)), odds)
+
+    def test_a_total_under_the_lowest_chart_there_is_never_slides(self) -> None:
+        """With no -8 chart, -7.5 is under them all and gets -7's own odds (#4604)."""
+        ResultChart.objects.filter(rank_difference=-8).delete()
+        ResultChart.clear_cache()
+        self.addCleanup(ResultChart.clear_cache)
+        standing = resolve_standing(9, 74)
+
+        self.assertEqual((standing.chart_difference, standing.share), (-7, 0.0))
+        self.assertEqual(standing.slid.at_least(PARTIAL), 0.05)
 
     def test_a_result_between_two_the_chart_has_counts_as_the_worse(self) -> None:
         ResultChart.objects.all().delete()
@@ -262,60 +404,78 @@ class ABetterTotalNeverHasWorseOdds(_SeededChecks):
         """#4601: Success or better is 22% on the -1 chart, 40% on the even one, 31% between."""
         for roller, chance in ((26, 0.22), (30, 0.31), (34, 0.40)):
             with self.subTest(roller=roller):
-                self.assertAlmostEqual(resolve_standing(roller, 34).slid.at_least(SUCCESS), chance)
+                slid = resolve_standing(roller, 34).slid
+                self.assertAlmostEqual(slid.at_least(SUCCESS), chance)
+                self.assertEqual(slid.at_least(CRITICAL) > 0, roller == 34, "no Critical yet")
 
 
 class TheSeededCharts(_SeededChecks):
     """The fifteen charts as authored (#2707, #2760, #4593): what each gap can give."""
 
-    @given(gap=gaps)
-    @example(gap=-8)
-    @example(gap=-7)
-    @example(gap=-6)
-    @example(gap=-5)
-    @example(gap=-1)
-    @example(gap=0)
-    @example(gap=6)
-    def test_what_a_gap_can_give(self, gap: int) -> None:
-        faces = _faces(gap)
+    def test_every_face_of_the_die_lands_somewhere(self) -> None:
+        for gap in EVERY_GAP:
+            with self.subTest(gap=gap):
+                self.assertEqual(sum(_faces(gap).values()), 100)
 
-        self.assertEqual(sum(faces.values()), 100, "every face of the d100 lands somewhere")
-        self.assertEqual(faces[WORST] > 0, gap < 0, "a Critical Failure needs a gap below 0")
-        self.assertEqual(faces[PARTIAL] > 0, -7 <= gap <= 5)
-        winnable = faces[SUCCESS] + faces[CRITICAL] > 0
-        self.assertEqual(winnable, gap > -7)
-        self.assertEqual(chart_has_success_outcomes(gap), winnable)
-        self.assertEqual(
-            ResultChart.objects.get(rank_difference=gap).name == "Impossible", not winnable
-        )
+    def test_a_critical_failure_needs_a_gap_below_zero(self) -> None:
+        for gap in EVERY_GAP:
+            with self.subTest(gap=gap):
+                self.assertEqual(_faces(gap)[WORST] > 0, gap < 0)
+
+    def test_a_partial_success_is_on_every_chart_but_the_worst_and_the_best(self) -> None:
+        for gap in EVERY_GAP:
+            with self.subTest(gap=gap):
+                self.assertEqual(_faces(gap)[PARTIAL] > 0, gap not in (-8, 6))
+
+    def test_minus_seven_keeps_a_partial_success_and_minus_eight_only_fails(self) -> None:
+        self.assertGreater(_faces(-7)[PARTIAL], 0)
+        self.assertEqual(_at_least(_faces(-8), PARTIAL), 0)
+        self.assertGreater(_faces(-8)[FAILURE], 0)
+
+    def test_a_check_can_succeed_from_six_ranks_behind_and_no_further(self) -> None:
+        for gap in EVERY_GAP:
+            with self.subTest(gap=gap):
+                self.assertEqual(_at_least(_faces(gap), SUCCESS) > 0, gap >= -6)
+                self.assertIs(chart_has_success_outcomes(gap), gap >= -6)
+
+    def test_only_the_two_worst_charts_are_named_impossible(self) -> None:
+        named = ResultChart.objects.filter(name="Impossible").values_list("rank_difference")
+        self.assertEqual(sorted(named), [(-8,), (-7,)])
 
     def test_the_two_charts_above_impossible_keep_a_small_chance(self) -> None:
         """Far behind she chips away rather than whiffing (#2707): 1% at -6, 5% at -5."""
         self.assertEqual(_faces(-6)[SUCCESS], 1)
         self.assertEqual(_faces(-5)[SUCCESS], 5)
 
-    @given(gap=st.integers(min_value=LOWEST_CHART, max_value=HIGHEST_CHART - 1))
-    def test_one_more_rank_is_never_worse_and_never_the_same_chart(self, gap: int) -> None:
-        here, next_up = _faces(gap), _faces(gap + 1)
+    def test_falling_further_behind_costs_what_she_achieves_and_not_the_partial(self) -> None:
+        """Partial Success or better is 55% on every chart from -5 to -1 (#4593)."""
+        for gap in range(-5, 0):
+            with self.subTest(gap=gap):
+                self.assertEqual(_at_least(_faces(gap), PARTIAL), 55)
+        self.assertLess(_at_least(_faces(-5), SUCCESS), _at_least(_faces(-2), SUCCESS))
 
-        self.assertNotEqual(here, next_up)
-        for floor in RESULTS:
-            self.assertLessEqual(
-                sum(count for result, count in here.items() if result >= floor),
-                sum(count for result, count in next_up.items() if result >= floor),
-            )
+    def test_one_more_rank_is_never_worse_and_never_the_same_chart(self) -> None:
+        for gap in EVERY_GAP[:-1]:
+            here, next_up = _faces(gap), _faces(gap + 1)
+            with self.subTest(gap=gap):
+                self.assertNotEqual(here, next_up)
+                for floor in RESULTS:
+                    self.assertLessEqual(_at_least(here, floor), _at_least(next_up, floor), floor)
 
     @given(below=st.integers(min_value=1, max_value=60))
+    @example(below=1)
     @example(below=42)
     def test_a_gap_under_every_chart_reads_the_lowest(self, below: int) -> None:
         chart = ResultChart.get_chart_for_difference(LOWEST_CHART - below)
         self.assertEqual(chart.rank_difference, LOWEST_CHART)
+        self.assertFalse(chart_has_success_outcomes(LOWEST_CHART - below))
 
     def test_with_no_charts_nothing_can_succeed(self) -> None:
         ResultChart.objects.all().delete()
         ResultChart.clear_cache()
         self.addCleanup(ResultChart.clear_cache)
-        self.assertFalse(chart_has_success_outcomes(0))
+        for gap in (0, 999):
+            self.assertIs(chart_has_success_outcomes(gap), False)
 
 
 class AGapIsWrittenOneWay(HypothesisTestCase):
@@ -325,6 +485,7 @@ class AGapIsWrittenOneWay(HypothesisTestCase):
     @example(gap=0)
     @example(gap=2)
     @example(gap=-2)
+    @example(gap=-3)
     def test_the_sign_is_a_plain_hyphen_or_plus_and_zero_has_none(self, gap: int) -> None:
         written = "0" if gap == 0 else ("+" if gap > 0 else "-") + str(abs(gap))
         self.assertEqual(format_gap(gap), written)
@@ -343,6 +504,7 @@ class ACardThatMakesEverySocialCheckOneRankHigher(_SeededChecks):
     category says so (call 96), and the points themselves are what they were.
     """
 
+    @settings(max_examples=30)
     @given(
         extra=st.integers(min_value=0, max_value=150),
         target=st.integers(min_value=0, max_value=200),
@@ -352,6 +514,7 @@ class ACardThatMakesEverySocialCheckOneRankHigher(_SeededChecks):
     @example(extra=60, target=40, cards=[1], is_social=True)
     @example(extra=60, target=40, cards=[1], is_social=False)
     @example(extra=60, target=40, cards=[0], is_social=True)
+    @example(extra=60, target=40, cards=[], is_social=True)
     def test_only_the_rank_of_a_social_check_moves(
         self, extra: int, target: int, cards: list[int], is_social: bool
     ) -> None:

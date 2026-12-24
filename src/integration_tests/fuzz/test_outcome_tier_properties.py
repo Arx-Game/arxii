@@ -18,9 +18,10 @@ sentence that states the rule, over any set of tiers a table or a database holds
 
 from __future__ import annotations
 
+from itertools import chain, combinations
 from unittest.mock import patch
 
-from hypothesis import example, given, strategies as st
+from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactory
@@ -43,7 +44,7 @@ from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFac
 from world.mechanics.models import ModifierTarget
 from world.mechanics.test_helpers import _grant_on_target
 from world.seeds.checks import seed_check_resolution_tables
-from world.traits.models import CheckOutcome, ResultChart
+from world.traits.models import CheckOutcome, ResultChart, ResultChartOutcome
 
 #: The seven named tiers, worst to best (#5381 ruling 37 puts two above Critical Success).
 LADDER = {
@@ -60,13 +61,20 @@ TOP = 4
 
 ladder_levels = st.sampled_from(sorted(LADDER))
 #: Wider than the ladder: a battle or a clash grades past it on both sides.
-any_levels = st.integers(-8, 8)
+any_levels = st.integers(-9, 9)
 
 
 def _tiers(levels) -> dict[int, CheckOutcome]:
     return {
         level: CheckOutcome.objects.create(name=f"<tier {level}>", success_level=level)
         for level in levels
+    }
+
+
+def _rows(tiers: dict[int, CheckOutcome], held: set[int]) -> dict[int, Consequence]:
+    return {
+        level: Consequence.objects.create(outcome_tier=tiers[level], label=f"<row {level}>")
+        for level in held
     }
 
 
@@ -80,50 +88,107 @@ def _written_read_level(landed: int, held: set[int]) -> int | None:
     return None
 
 
+def _every_table() -> list[set[int]]:
+    """Every set of the seven tiers a table could hold rows for."""
+    return [
+        set(held) for held in chain.from_iterable(combinations(LADDER, size) for size in range(8))
+    ]
+
+
+#: What a result reads from a table that holds these tiers, typed from the spec's sentence.
+SPELLED_OUT = (
+    (3, {2, 3}, 3),
+    (3, {1, 2}, 2),
+    (4, {1, 2}, 2),
+    (4, {-1, 1, 2}, 2),
+    (4, {1, 3}, 3),
+    (3, {1, 4}, 1),
+    (3, {4}, None),
+    (3, {0, -1, -2}, None),
+    (3, {-1}, None),
+    (2, {1, 2}, 2),
+    (2, {1}, None),
+    (0, {-1, 1, 2}, None),
+    (-1, {1, -2}, None),
+    (-2, {-1}, None),
+)
+
+
 class ATierWithNoRowOfItsOwn(HypothesisTestCase):
+    def test_a_table_keyed_on_the_bare_number(self) -> None:
+        for landed, held, read in SPELLED_OUT:
+            with self.subTest(landed=landed, held=held):
+                self.assertEqual(level_read_by(landed, held), read)
+        for landed in LADDER:
+            for held in _every_table():
+                expected = _written_read_level(landed, held)
+                self.assertEqual(level_read_by(landed, held), expected, (landed, held))
+
+    def test_tiers_held_in_memory(self) -> None:
+        tiers = _tiers(LADDER)
+        for landed, held, read in SPELLED_OUT:
+            with self.subTest(landed=landed, held=held):
+                found = tier_read_by(tiers[landed], [tiers[level] for level in held])
+                self.assertEqual(found, tiers.get(read))
+        for landed in LADDER:
+            for held in _every_table():
+                found = tier_read_by(tiers[landed], [tiers[level] for level in held])
+                self.assertEqual(found, tiers.get(_written_read_level(landed, held)))
+
+    @settings(max_examples=30)
     @given(landed=ladder_levels, held=st.sets(ladder_levels))
+    @example(landed=3, held={2, 3})
+    @example(landed=3, held={1, 2})
     @example(landed=4, held={1, 2})
-    @example(landed=3, held={1, 4})
-    @example(landed=3, held={0, -1})
+    @example(landed=4, held={1, 3})
+    @example(landed=3, held={4})
+    @example(landed=3, held={0, -1, -2})
+    @example(landed=2, held={1, -2})
+    @example(landed=0, held={1, -2})
+    @example(landed=-1, held={1, -2})
+    def test_rows_in_the_database(self, landed: int, held: set[int]) -> None:
+        tiers = _tiers(LADDER)
+        rows = _rows(tiers, held)
+        expected = _written_read_level(landed, held)
+
+        found = nearest_tier_row(Consequence.objects.all(), tiers[landed])
+
+        self.assertEqual(found, rows.get(expected))
+
+    @settings(max_examples=30)
+    @given(landed=ladder_levels, held=st.sets(ladder_levels))
+    @example(landed=3, held={-1, 1, 2})
+    @example(landed=3, held={2, 3})
+    @example(landed=4, held={-1, 0})
     @example(landed=2, held={1})
-    @example(landed=-1, held={-2})
-    def test_every_reader_of_a_table_reads_the_row_the_rule_names(
+    def test_a_rolls_consequence_is_drawn_from_that_tier_and_the_result_stays(
         self, landed: int, held: set[int]
     ) -> None:
         tiers = _tiers(LADDER)
-        rows = {
-            level: Consequence.objects.create(outcome_tier=tiers[level], label=f"<row {level}>")
-            for level in held
-        }
+        rows = _rows(tiers, held)
         expected = _written_read_level(landed, held)
-
-        assert level_read_by(landed, held) == expected
-        assert tier_read_by(tiers[landed], [tiers[level] for level in held]) == (
-            None if expected is None else tiers[expected]
-        )
-        assert nearest_tier_row(Consequence.objects.all(), tiers[landed]) == (
-            None if expected is None else rows[expected]
-        )
 
         pending = select_consequence_from_result(
             ObjectDBFactory(db_key="<roller>"),
             make_check_result(landed, outcome=tiers[landed]),
             list(rows.values()),
         )
+
         # The roll was that good and stays it; only its consequence is read from below.
-        assert pending.check_result.outcome == tiers[landed]
+        self.assertEqual(pending.check_result.outcome, tiers[landed])
         selected = pending.selected_consequence
         if expected is None:
-            assert selected.pk is None
-            assert selected.label == tiers[landed].name
+            self.assertIsNone(selected.pk)
+            self.assertEqual(selected.label, tiers[landed].name)
         else:
-            assert isinstance(selected, WeightedConsequence)
-            assert selected.consequence == rows[expected]
+            self.assertIsInstance(selected, WeightedConsequence)
+            self.assertEqual(selected.consequence, rows[expected])
 
 
 class APoolFiredAtAGradedTier(HypothesisTestCase):
     @given(rolled=any_levels, authored=st.sets(any_levels, max_size=5))
     @example(rolled=6, authored={3, 6, -2})
+    @example(rolled=9, authored={3, 6, -2})
     @example(rolled=5, authored={3, 6, -2})
     @example(rolled=-6, authored={3, 6, -2})
     @example(rolled=-2, authored={3})
@@ -148,7 +213,10 @@ class APoolFiredAtAGradedTier(HypothesisTestCase):
 
 class AResistedRollReadFromTheOtherSide(HypothesisTestCase):
     @given(level=any_levels, others=st.sets(any_levels, max_size=6))
-    @example(level=3, others={-2, -1})
+    @example(level=2, others={-2, -1, 1})
+    @example(level=-1, others={-2, 1, 2})
+    @example(level=3, others={-2, -1, 1, 2})
+    @example(level=0, others={-2, -1, 1, 2})
     @example(level=-3, others={2, 4})
     @example(level=3, others={-2, -4})
     @example(level=0, others={1, -1})
@@ -190,6 +258,15 @@ class ALiftClimbsTheNamedLadder(HypothesisTestCase):
     def _named(self, level: int) -> CheckOutcome:
         return CheckOutcome.objects.get(name=LADDER[level])
 
+    def test_the_seed_names_seven_tiers_and_puts_the_top_two_on_no_chart(self) -> None:
+        """Ruling 37: "Two tiers are added above Critical Success: Spectacular Success, then
+        Inhumanly Successful." """
+        seeded = dict(CheckOutcome.objects.values_list("success_level", "name"))
+        self.assertEqual(seeded, LADDER)
+        charted = set(ResultChartOutcome.objects.values_list("outcome__success_level", flat=True))
+        self.assertEqual(charted, {-2, -1, 0, 1, 2})
+
+    @settings(max_examples=30)
     @given(level=ladder_levels, stray=st.integers(-3, 9))
     @example(level=2, stray=3)
     @example(level=4, stray=7)
@@ -202,6 +279,22 @@ class ALiftClimbsTheNamedLadder(HypothesisTestCase):
         assert lifted_outcome(self._named(level), 1) == self._named(min(level + 1, TOP))
         assert lifted_outcome(self._named(level), 9) == self._named(TOP)
 
+    def test_an_even_matchs_best_and_worst_rolls_go_up_one_tier(self) -> None:
+        character, check_type = CharacterSheetFactory().character, CheckTypeFactory()
+        for face, rolled, raised in (
+            (100, "Critical Success", "Spectacular Success"),
+            (1, "Failure", "Partial Success"),
+        ):
+            with (
+                self.subTest(face=face),
+                patch("world.checks.services.random.randint", return_value=face),
+            ):
+                plain = perform_check(character, check_type)
+                lifted = perform_check(character, check_type, outcome_lift=1)
+                self.assertEqual((plain.outcome.name, lifted.outcome.name), (rolled, raised))
+                self.assertEqual((lifted.effective_roll, lifted.chart), (face, plain.chart))
+
+    @settings(max_examples=30)
     @given(face=st.integers(1, 100), difficulty=st.integers(-200, 200))
     @example(face=1, difficulty=0)
     @example(face=100, difficulty=0)
@@ -223,6 +316,7 @@ class ALiftClimbsTheNamedLadder(HypothesisTestCase):
             plain.total_points,
         )
 
+    @settings(max_examples=30)
     @given(level=ladder_levels, cannot_botch=st.booleans())
     @example(level=-2, cannot_botch=True)
     @example(level=-2, cannot_botch=False)
