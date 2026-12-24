@@ -2890,7 +2890,7 @@ describe('the "Reaching for" row on a pose (#5308, #5327)', () => {
     expect(screen.getByText('No resonance suggested.')).toBeInTheDocument();
     expect(screen.getByText('2 minutes ago')).toBeInTheDocument();
     expect(screen.getByTestId('reach-act-none')).toBeChecked();
-    expect(screen.getByText('Nothing: another player has to endorse it')).toBeInTheDocument();
+    expect(screen.getByText('Nothing (another player endorses it)')).toBeInTheDocument();
   });
 
   it('sends the resonance with no act when she points at nothing, and clears when it lands', async () => {
@@ -3002,7 +3002,7 @@ describe('the "Reaching for" row on a pose (#5308, #5327)', () => {
     await reachFor31();
 
     expect(await screen.findByTestId('reach-ephemeral')).toHaveTextContent(
-      'This scene is ephemeral and stores nothing, so a mark here pays nothing. Mark the act later, in a pose in another scene or from a journal entry.'
+      'This scene is not saved, so a mark here pays nothing. Mark it in another scene or a journal entry.'
     );
     expect(screen.queryByTestId('reach-acts')).toBeNull();
   });

@@ -88,7 +88,7 @@ function RequestCard({ request }: { request: TableUpdateRequest }) {
           <div className="space-y-2">
             <Textarea
               rows={2}
-              placeholder="Notes (optional)"
+              placeholder="Notes to the player (optional)"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
             />

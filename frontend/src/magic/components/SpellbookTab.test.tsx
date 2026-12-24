@@ -1117,7 +1117,7 @@ describe('SpellbookTab', () => {
       await userEvent.click(screen.getByTestId('glimpse-save-answers'));
       const confirm = screen.getByTestId('glimpse-confirm');
       expect(confirm).toHaveTextContent('Consequence: Loss');
-      expect(confirm).toHaveTextContent('These answers are final.');
+      expect(confirm).toHaveTextContent('Answers are final.');
       expect(setTagsMutate).not.toHaveBeenCalled();
 
       await userEvent.click(screen.getByTestId('glimpse-confirm-save'));
@@ -1404,7 +1404,7 @@ describe('SpellbookTab personalization (#4099)', () => {
     expect(within(entry).getByText('Flame gutters to white.')).toBeInTheDocument();
     expect(within(entry).getByTestId('technique-price')).toHaveTextContent('Frost on the skin');
     expect(within(entry).getByTestId('technique-price-cost')).toHaveTextContent(
-      'Consumes 2× Shard of rime · Inflicts Frostbitten fingers'
+      'Consumes 2× Shard of rime Inflicts Frostbitten fingers'
     );
     expect(within(entry).getByTestId('technique-next-perk')).toHaveTextContent(
       'Rime walks with you, at thread level 30'

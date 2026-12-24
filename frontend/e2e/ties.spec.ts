@@ -808,7 +808,7 @@ test.describe('Ties, redrawn (#3957)', () => {
     // The depth button above prints the same "340 / 500" — this is the Advance block's
     // own ratio line, which comes second in the DOM.
     await expect(page.getByText('340 / 500').last()).toBeVisible();
-    await expect(page.getByText('Cost: 10xp * tier level.')).toBeVisible();
+    await expect(page.getByText('Cost: 30 XP')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Advance' })).toBeDisabled();
 
     // The plate paints its chips and its doors in its own literals: the paper palette

@@ -316,7 +316,7 @@ describe('AttachFacetDialog', () => {
     await user.click(screen.getByRole('button', { name: /attach/i }));
 
     await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('failed'));
+      expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('not attached'));
     });
   });
 

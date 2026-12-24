@@ -160,7 +160,7 @@ describe('AlterationResolveDialog — cosmetic scar', () => {
     await openAuthorTab(user);
 
     expect(screen.getByText(/resolve the cosmetic touched mage scar/i)).toBeInTheDocument();
-    expect(screen.getByText(/carries no drawbacks/i)).toBeInTheDocument();
+    expect(screen.getByText(/has no drawbacks/i)).toBeInTheDocument();
     expect(screen.queryByLabelText(/weakness magnitude/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/resonance bonus/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/social reactivity/i)).not.toBeInTheDocument();

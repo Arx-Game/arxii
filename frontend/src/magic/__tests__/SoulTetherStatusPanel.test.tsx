@@ -176,7 +176,7 @@ describe('SoulTetherStatusPanel', () => {
     expect(screen.getByText('Elowen Ashveil')).toBeInTheDocument();
   });
 
-  it('shows sheet ID fallback when no name is provided', () => {
+  it('shows Unknown, never a sheet id, when no name is provided', () => {
     const detail = makeTetherDetail({
       relationship_id: 7,
       sinner_sheet_id: 10,
@@ -195,7 +195,7 @@ describe('SoulTetherStatusPanel', () => {
       wrapper: createWrapper(),
     });
 
-    expect(screen.getByText('#99')).toBeInTheDocument();
+    expect(screen.getByText('Unknown')).toBeInTheDocument();
   });
 
   it('shows role label (Sinner) when caller is the sinner', () => {

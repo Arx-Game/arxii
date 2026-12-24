@@ -74,7 +74,7 @@ describe('SearchPanel (#3941)', () => {
     expect(screen.getByText(/Since last visit/)).toHaveTextContent('4');
     expect(screen.getByText('Post mortems')).toBeInTheDocument();
     expect(screen.getByText('Black journals only')).toBeInTheDocument();
-    expect(screen.getByText('Ilsavet du Verane')).toBeInTheDocument(); // About someone
+    expect(screen.getByRole('button', { name: /^Ilsavet du Verane/ })).toBeInTheDocument(); // About someone
     expect(screen.getByText('council')).toBeInTheDocument(); // Tags
     fireEvent.click(screen.getByText('Third correction'));
     expect(onOpen).toHaveBeenCalledWith(1);

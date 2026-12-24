@@ -107,9 +107,7 @@ describe('SettleAuraDialog', () => {
     expect(screen.getByTestId('rite-roll')).toHaveTextContent(
       'Roll: Composure, +2 from the worn focus. A full success carries out every reflection.'
     );
-    expect(screen.getByTestId('rite-roll')).toHaveTextContent(
-      'The offering is spent whatever the roll.'
-    );
+    expect(screen.getByTestId('rite-roll')).toHaveTextContent('The offering is always spent.');
     expect(screen.getByTestId('rite-perform')).toBeEnabled();
   });
 

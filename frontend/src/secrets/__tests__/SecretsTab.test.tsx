@@ -82,7 +82,7 @@ describe('SecretsTab', () => {
   it('prompts to pick a character when none is active', () => {
     mockResults([]);
     render(<SecretsTab subjectId={5} viewerId={null} />);
-    expect(screen.getByText(/choose a character to see the secrets/i)).toBeInTheDocument();
+    expect(screen.getByText('No character selected.')).toBeInTheDocument();
   });
 
   it('offers a grievance response on a secret the viewer is wronged by (#1429)', () => {

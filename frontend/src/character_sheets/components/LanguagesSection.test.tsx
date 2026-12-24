@@ -125,7 +125,7 @@ describe('LanguagesSection', () => {
     const css = readFileSync(resolve(__dirname, '../sheet.css'), 'utf8');
     const selectors = ruleSelectors(css);
     const tagEl = screen.getByText('Temporary');
-    const glossEl = screen.getByText(/^from Understood Tongue/);
+    const glossEl = screen.getByText(/^from Understood Tongue/).closest('.refsheet-gloss')!;
     expect(reachedBy(tagEl, selectors)).toBe(true);
     expect(reachedBy(glossEl, selectors)).toBe(true);
   });
