@@ -11,7 +11,7 @@ from unittest.mock import MagicMock, patch
 from integration_tests.harness import JourneyCase
 from world.boundaries.constants import TreasuredSubjectKind
 from world.boundaries.factories import TreasuredSubjectFactory
-from world.events.factories import EventFactory
+from world.events.factories import EventFactory, EventHostFactory
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory, GMTableFactory, GMTableMembershipFactory
 from world.items.factories import ItemInstanceFactory
@@ -485,6 +485,7 @@ class ProtectingWhatTheStoryNeeds(_TwoTables):
 class CrossingStoriesAtAnEvent(_TwoTables):
     def test_she_invites_his_story_to_her_event_and_he_declines_then_accepts(self) -> None:
         event = EventFactory(name="The Harvest Fair")
+        EventHostFactory(event=event, persona=self.ravenna.sheet_data.primary_persona)
         scene = SceneFactory(event=event, room=self.lantern, is_active=True)
         self.assertIn(
             "You must have a GM profile to do that.",
@@ -493,6 +494,11 @@ class CrossingStoriesAtAnEvent(_TwoTables):
         self.assertIn(
             "No event with that ID exists.",
             self.telnet(self.ravenna, f"story crossover invite 999999 story={self.ledger.pk}"),
+        )
+        # Another GM does not run her event, so his own story stays out of it (#5034).
+        self.assertIn(
+            "You are not authorized to act on this crossover invite.",
+            self.telnet(self.hobb, f"story crossover invite {event.pk} story={self.ledger.pk}"),
         )
         # An episode of her own story is not his to bring.
         self.assertIn(
@@ -580,6 +586,7 @@ class CrossingStoriesAtAnEvent(_TwoTables):
 
     def test_she_takes_an_invitation_back(self) -> None:
         event = EventFactory(name="The Harvest Fair")
+        EventHostFactory(event=event, persona=self.ravenna.sheet_data.primary_persona)
         self.telnet(self.ravenna, f"story crossover invite {event.pk} story={self.ledger.pk}")
         invite = CrossoverInvite.objects.get(event=event)
         self.assertIn(
