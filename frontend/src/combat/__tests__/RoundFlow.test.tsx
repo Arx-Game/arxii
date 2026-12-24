@@ -85,7 +85,6 @@ function makeEncounter(
     opponents: [],
     current_round_actions: currentRoundActions,
     surge_beats: [],
-    waiting_for: [],
     clashes: [],
     engagement_locks: [],
     marks: [],
@@ -472,7 +471,6 @@ describe('SurgeBeats', () => {
     const encounter = makeEncounter([], [], 1, {
       escalation_curve_name: 'Standard Dramatic Escalation',
       surge_beats: [],
-      waiting_for: [],
     });
     mockedUseEndEncounter.mockReturnValue({ mutate: vi.fn(), isPending: false });
 

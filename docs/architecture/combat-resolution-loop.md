@@ -2017,7 +2017,9 @@ turn. `_resolve_npc_attacks` asks again before each attack row of one opponent.
   other, in a duel or after a hostile cast, the blows land on the player's body in the fight, a
   `CombatOpponent` with the same `objectdb`. A fighter whose body is `DEFEATED` is stopped too,
   although the seat is still `ACTIVE`. When the round ends, such a player's part in the fight
-  ends (`take_the_beaten_out`): nobody waits for them, and they cannot join it again. The last
+  ends (`take_the_beaten_out`): nobody waits for them, and they cannot join it again. The same
+  holds for a bystander beaten before they took a seat (`is_beaten`). A hostile cast of theirs is
+  refused (`CasterBeaten`), a heal still lands, and they read the aftermath of the fight. The last
   player left has nobody to fight in their own body, so the fight ends (`hostile_opponents_remain`).
   A duel ends by its own rules.
 - What the fighter had declared is not resolved, so nothing is charged for it. An attack that

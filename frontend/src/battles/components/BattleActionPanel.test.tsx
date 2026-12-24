@@ -139,7 +139,6 @@ const MOCK_BATTLE_DETAIL: BattleDetail = {
   outcome: 'unresolved',
   risk_level: 'low',
   is_paused: false,
-  waiting_for: [],
   round: { number: 1, status: 'declaring' },
   sides: [
     {

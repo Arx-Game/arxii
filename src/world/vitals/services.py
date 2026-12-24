@@ -51,7 +51,6 @@ from world.vitals.constants import (
     NEVER_TO_FULL_FRACTION,
     PERMANENT_WOUND_THRESHOLD,
     SURVIVABILITY_CHECK_CATEGORY,
-    WAKE_COMES_WITH_THE_ROUND,
     CharacterLifeState,
 )
 from world.vitals.exceptions import DeathCheckNotAuthored
@@ -2225,7 +2224,7 @@ def _fight_wake_blocked(
     is no other.
     """
     if not in_combat_tick:
-        return WAKE_COMES_WITH_THE_ROUND
+        return "You cannot wake yet. Your next chance comes with the end of the round."
     if fight is not None and _count_round_of_fight(instance, fight):
         return None
     return ""
