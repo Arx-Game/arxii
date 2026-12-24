@@ -178,6 +178,18 @@ attempt_revert_form(sheet)                       # Player path (#4802): rolls a 
                                                  # she is talked down (#4887); else free.
 ```
 
+### Blends and exotic styles
+
+- **A blend adds a color.** `change_appearance(..., blend=True)` moves the trait to its
+  `composite_option` (multihued hair, mismatched eyes) and keeps the real colors as ordered
+  `FormValueComponent` rows. A viewer then reads "red-green", not only the umbrella word, even
+  when a disguise hides the descriptor. A plain change clears the components. A trait with no
+  composite option refuses a blend.
+- **An exotic option has to be learned** (`FormTraitOption.requires_teaching`). A choose-at-use
+  cosmetic refuses it unless the character using it holds a `CharacterKnownStyle`. Having it done
+  teaches it: an NPC stylist's service or a knowing player stylist grants the row
+  (`learn_style`). `knows_style` answers yes for any option that needs no teaching.
+
 ### The one appearance resolver (#5403, ADR-5403-A)
 
 `world/forms/services/appearance.py` answers what a character looks like to a viewer, and every
