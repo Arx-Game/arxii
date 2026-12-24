@@ -592,6 +592,26 @@ class ProposeLethalDuelTest(CombatEncounterViewSetTestBase):
         self.assertIn("does not permit danger above low", response.data["detail"])
         self.assertFalse(DuelChallenge.objects.filter(is_lethal=True).exists())
 
+    @tag("regression")
+    def test_a_lethal_duel_needs_an_experienced_gm(self) -> None:
+        """Regression for #5729. A lethal duel is extreme danger; a GM's limit stops at high."""
+        for level, status in (
+            (GMLevel.JUNIOR, http_status.HTTP_400_BAD_REQUEST),
+            (GMLevel.GM, http_status.HTTP_400_BAD_REQUEST),
+            (GMLevel.EXPERIENCED, http_status.HTTP_201_CREATED),
+        ):
+            with self.subTest(level=level):
+                account = GMProfileFactory(level=level).account
+                SceneParticipationFactory(scene=self.lethal_scene, account=account, is_gm=True)
+                client = APIClient()
+                client.force_authenticate(user=account)
+                response = client.post(
+                    "/api/combat/duel-challenges/propose_lethal_duel/",
+                    self._payload(),
+                    format="json",
+                )
+                self.assertEqual(response.status_code, status, response.data)
+
     def test_gm_proposes_creates_pending_lethal_challenge_no_encounter(self) -> None:
         client = APIClient()
         client.force_authenticate(user=self.gm_account)

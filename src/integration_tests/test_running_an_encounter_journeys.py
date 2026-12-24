@@ -40,7 +40,9 @@ from world.combat.factories import (
     ThreatPoolFactory,
     seed_scaling_defaults,
 )
-from world.combat.models import CombatEncounter, CombatOpponent
+from world.combat.models import CombatEncounter, CombatOpponent, DuelChallenge
+from world.gm.constants import GMLevel
+from world.gm.factories import GMProfileFactory, seed_default_gm_level_caps
 from world.scenes.constants import RoundStatus
 from world.scenes.factories import PersonaFactory, SceneFactory, SceneParticipationFactory
 from world.vitals.models import CharacterVitals
@@ -234,6 +236,23 @@ class RunningAnEncounter(_TheHall):
         told = self.telnet(self.orla, f"encounter duel tier=boss pool={self.pool.pk} Kit=Warlord")
 
         self.assertIn("You propose a lethal duel: Warlord vs Kit.", told)
+
+    @tag("regression")
+    def test_a_lethal_duel_needs_a_gm_whose_danger_limit_reaches_it(self) -> None:
+        """Regression for #5729. The scene's GM is refused, and the player hears of no duel."""
+        gm = self.account_of(self.orla)
+        gm.is_staff = False
+        gm.save()
+        seed_default_gm_level_caps()
+        profile = GMProfileFactory(account=gm, level=GMLevel.STARTING)
+        line = f"encounter duel tier=boss pool={self.pool.pk} Kit=Warlord"
+
+        self.assertIn("does not permit danger above low", self.telnet(self.orla, line))
+        self.assertFalse(DuelChallenge.objects.exists())
+
+        profile.level = GMLevel.EXPERIENCED
+        profile.save()
+        self.assertIn("You propose a lethal duel: Warlord vs Kit.", self.telnet(self.orla, line))
 
     def test_a_player_who_does_not_run_the_fight_is_told_nothing_is_found(self) -> None:
         self.assertIn(

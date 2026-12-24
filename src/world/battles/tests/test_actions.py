@@ -7,6 +7,7 @@ active BattleParticipant in a DECLARING round.
 
 from __future__ import annotations
 
+from decimal import Decimal
 from unittest.mock import MagicMock, patch
 
 from django.test import TestCase, tag
@@ -36,9 +37,15 @@ from world.battles.factories import (
 from world.battles.models import BattleActionDeclaration
 from world.battles.services import conclude_battle
 from world.character_sheets.factories import CharacterSheetFactory
-from world.combat.constants import OpponentTier
+from world.classes.factories import CharacterClassLevelFactory
+from world.combat.constants import OpponentTier, RiskLevel
 from world.combat.factories import ThreatPoolFactory, seed_scaling_defaults
-from world.combat.scaling import compute_opponent_stat_block
+from world.combat.models import (
+    CombatEncounter,
+    EncounterScalingConfig,
+    OpponentTierTemplate,
+    RiskScalingModifier,
+)
 from world.covenants.constants import CommandTier, CovenantType
 from world.covenants.factories import CovenantFactory, CovenantRankFactory, CovenantRoleFactory
 from world.covenants.models import CharacterCovenantRole
@@ -638,7 +645,20 @@ class ChallengeChampionDuelActionTests(BattleActionTestBase):
         client = APIClient()
         client.force_authenticate(user=player)
 
-        def challenge(**kwargs: object) -> None:
+        # A boss has 100 health, a lethal fight triples it, and each level of the challenger
+        # adds a tenth: 100 x 3 x (1 + 5 x 0.10) = 450.
+        boss = OpponentTierTemplate.objects.get(tier=OpponentTier.BOSS)
+        boss.base_health, boss.base_actions_per_round = 100, 2
+        boss.save()
+        lethal = RiskScalingModifier.objects.get(risk_level=RiskLevel.LETHAL)
+        lethal.multiplier = 3
+        lethal.save()
+        scaling = EncounterScalingConfig.objects.get()
+        scaling.per_avg_level_pct = Decimal("0.10")
+        scaling.save()
+        CharacterClassLevelFactory(character=self.player_sheet, level=5, is_primary=True)
+
+        def challenge(**kwargs: object) -> dict:
             response = client.post(
                 f"/api/actions/characters/{self.player_char.pk}/dispatch/",
                 {
@@ -649,9 +669,11 @@ class ChallengeChampionDuelActionTests(BattleActionTestBase):
             )
             self.assertEqual(response.status_code, 200, response.content)
             self.place.refresh_from_db()
+            return response.json()
 
         numbers = {"name": "Straw Man", "max_health": 7, "threat_pool": self.threat_pool.pk}
-        challenge(opponent_kwargs=numbers)
+        refused = challenge(opponent_kwargs=numbers)
+        self.assertEqual(refused["message"], "Name the enemy to challenge.")
         self.assertIsNone(self.place.combat_encounter)
 
         challenge(
@@ -662,11 +684,25 @@ class ChallengeChampionDuelActionTests(BattleActionTestBase):
         encounter = self.place.combat_encounter
         self.assertIsNotNone(encounter)
         enemy = encounter.opponents.get()
-        block = compute_opponent_stat_block(OpponentTier.BOSS, encounter)
         self.assertEqual(enemy.name, "Warlord's Champion")
         self.assertEqual(enemy.threat_pool, self.threat_pool)
-        self.assertEqual(enemy.max_health, block.max_health)
-        self.assertEqual(enemy.actions_per_round, block.actions_per_round)
+        self.assertEqual(enemy.max_health, 450)
+        self.assertEqual(enemy.actions_per_round, 2)
+
+    @tag("regression")
+    def test_a_duel_the_game_has_no_numbers_for_is_refused(self) -> None:
+        """Regression for #5729. The champion is told, and no half-made fight is left behind."""
+        OpponentTierTemplate.objects.filter(tier=OpponentTier.BOSS).delete()
+
+        result = ChallengeChampionDuelAction().run(
+            self.player_char, battle_place_id=self.place.pk, boss="Warlord's Champion"
+        )
+
+        self.assertFalse(result.success)
+        self.assertIn("The duel could not be opened.", result.message)
+        self.place.refresh_from_db()
+        self.assertIsNone(self.place.combat_encounter_id)
+        self.assertFalse(CombatEncounter.objects.exists())
 
 
 class OpenPlaceEncounterActionTests(BattleActionTestBase):

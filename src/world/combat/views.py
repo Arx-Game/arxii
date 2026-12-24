@@ -236,7 +236,7 @@ class DuelChallengeViewSet(ActingPersonaMixin, ReadOnlyModelViewSet):
             lethal_duel_problem,
         )
 
-        problem = lethal_duel_problem(request.user)
+        problem = lethal_duel_problem(cast(AccountDB, request.user))
         if problem:
             return Response({"detail": problem}, status=status.HTTP_400_BAD_REQUEST)
 

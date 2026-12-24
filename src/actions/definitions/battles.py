@@ -377,7 +377,7 @@ class ChallengeChampionDuelAction(Action):
         from world.battles.exceptions import BattleError  # noqa: PLC0415
         from world.battles.models import BattleParticipant, BattlePlace  # noqa: PLC0415
         from world.battles.services import open_champion_duel  # noqa: PLC0415
-        from world.combat.models import ThreatPool  # noqa: PLC0415
+        from world.combat.models import OpponentTierTemplate, ThreatPool  # noqa: PLC0415
 
         try:
             sheet = actor.sheet_data
@@ -418,6 +418,12 @@ class ChallengeChampionDuelAction(Action):
             )
         except BattleError as exc:
             return ActionResult(success=False, message=exc.user_message)
+        except (OpponentTierTemplate.DoesNotExist, ValueError):
+            # No authored numbers for the tier, or no room to stand the enemy in.
+            return ActionResult(
+                success=False,
+                message="The duel could not be opened. Tell staff this battle needs setup.",
+            )
 
         return ActionResult(
             success=True,
