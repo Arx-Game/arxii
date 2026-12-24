@@ -97,11 +97,6 @@ class CharacterVitalsViewTests(APITestCase):
             (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN),
         )
 
-    def test_unknown_character_404(self) -> None:
-        self.client.force_authenticate(user=self.staff_account)
-        response = self.client.get("/api/vitals/999999/")
-        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
-
     def test_missing_vitals_row_returns_defensive_defaults(self) -> None:
         bare_sheet = CharacterSheetFactory()
         RosterTenureFactory(

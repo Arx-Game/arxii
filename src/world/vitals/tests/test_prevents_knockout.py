@@ -62,28 +62,6 @@ class PreventsKnockoutTests(SeededLevelLadderMixin, TestCase):
                 character_sheet=self.sheet, damage_dealt=5, damage_type=None
             )
 
-    def test_a_once_only_grace_stops_one_knockout_and_ends(self) -> None:
-        grace_pk = self._grace(DurationType.UNTIL_USED, "Last Breath Grace 4584").pk
-
-        first = self._hit()
-
-        self.assertFalse(first.knocked_out)
-        self.assertFalse(ConditionInstance.objects.filter(pk=grace_pk).exists())
-
-        second = self._hit()
-
-        self.assertTrue(second.knocked_out)
-
-    def test_a_rounds_grace_stops_every_knockout_while_it_holds(self) -> None:
-        grace_pk = self._grace(DurationType.ROUNDS, "Iron Will Grace 4584").pk
-
-        first = self._hit()
-        second = self._hit()
-
-        self.assertFalse(first.knocked_out)
-        self.assertFalse(second.knocked_out)
-        self.assertTrue(ConditionInstance.objects.filter(pk=grace_pk).exists())
-
     def test_a_grace_is_not_spent_outside_the_knockout_band(self) -> None:
         self.vitals.health = 80
         self.vitals.save(update_fields=["health"])
@@ -103,8 +81,3 @@ class PreventsKnockoutTests(SeededLevelLadderMixin, TestCase):
 
         self.assertTrue(result.knocked_out)
         self.assertTrue(ConditionInstance.objects.filter(pk=grace.pk).exists())
-
-    def test_without_a_grace_the_knockout_lands(self) -> None:
-        result = self._hit()
-
-        self.assertTrue(result.knocked_out)

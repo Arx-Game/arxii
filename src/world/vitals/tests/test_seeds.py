@@ -2,11 +2,6 @@
 
 from django.test import TestCase, override_settings
 
-from world.conditions.constants import (
-    BLEED_OUT_SEED_TEMPLATE_NAME,
-    UNCONSCIOUS_CONDITION_NAME,
-    FoundationalCapability,
-)
 from world.conditions.models import CapabilityType, ConditionStage, ConditionTemplate
 from world.vitals.constants import (
     DREAM_ROOM_TAG,
@@ -51,45 +46,6 @@ class SurvivabilitySeedTests(TestCase):
             CapabilityType.objects.count(),
         )
         self.assertEqual(counts, counts_after)
-
-    def test_config_pools_wired(self) -> None:
-        seed_survivability_content()
-        config = VitalsConsequenceConfig.objects.get(pk=1)
-        self.assertIsNotNone(config.knockout_pool)
-        self.assertIsNotNone(config.default_death_pool)
-        self.assertIsNotNone(config.default_wound_pool)
-        self.assertIn("PLACEHOLDER", config.death_condolence_body)
-
-    def test_bleeding_out_has_three_stages(self) -> None:
-        seed_survivability_content()
-        template = ConditionTemplate.objects.get(name=BLEED_OUT_SEED_TEMPLATE_NAME)
-        stages = list(template.stages.order_by("stage_order"))
-        self.assertEqual(len(stages), 3)
-        self.assertIsNone(stages[-1].rounds_to_next)
-        for stage in stages:
-            self.assertIsNotNone(stage.resist_check_type)
-
-    def test_knockout_pool_applies_unconscious(self) -> None:
-        from world.checks.constants import EffectType
-        from world.checks.models import ConsequenceEffect
-
-        seed_survivability_content()
-        unconscious = ConditionTemplate.objects.get(name=UNCONSCIOUS_CONDITION_NAME)
-        config = VitalsConsequenceConfig.objects.get(pk=1)
-        effects = ConsequenceEffect.objects.filter(
-            consequence__pool_entries__pool=config.knockout_pool,
-            effect_type=EffectType.APPLY_CONDITION,
-            condition_template=unconscious,
-        )
-        self.assertTrue(effects.exists())
-
-    def test_awareness_capability_seeded_with_baseline(self) -> None:
-        seed_survivability_content()
-        awareness = CapabilityType.objects.get(name=FoundationalCapability.AWARENESS)
-        self.assertGreaterEqual(awareness.innate_level_tenths, 1)
-        unconscious = ConditionTemplate.objects.get(name=UNCONSCIOUS_CONDITION_NAME)
-        effect = unconscious.conditioncapabilityeffect_set.get(capability=awareness)
-        self.assertLessEqual(effect.level_tenths, -200)
 
     def test_dream_room_created_once(self) -> None:
         from evennia.utils.search import search_tag

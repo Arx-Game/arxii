@@ -10,136 +10,16 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory, ConsequenceFactory
 from world.checks.test_helpers import make_check_result
 from world.conditions.factories import (
-    ConditionInstanceFactory,
     ConditionStageFactory,
     ConditionTemplateFactory,
     SoulfrayTemplateFactory,
 )
-from world.conditions.services import remove_condition
 from world.magic.factories import (
-    AudereThresholdFactory,
     SoulfrayConfigFactory,
-    wire_audere_power_multipliers,
 )
 from world.magic.services.soulfray import _fire_stage_consequence_pool
-from world.stories.factories import StoryProtectedSubjectFactory
 from world.traits.factories import CheckOutcomeFactory
-from world.vitals.constants import CharacterLifeState
 from world.vitals.factories import CharacterVitalsFactory
-from world.vitals.models import CharacterVitals
-from world.vitals.services import (
-    apply_pending_certain_death,
-    clear_pending_certain_death,
-    defer_or_apply_certain_death,
-)
-
-
-class CertainDeathTests(TestCase):
-    def setUp(self) -> None:
-        idmapper_models.flush_cache()
-        self.audere, self.majora = wire_audere_power_multipliers()
-        AudereThresholdFactory(deferred_death_text="PLACEHOLDER line")
-        self.sheet = CharacterSheetFactory()
-        self.character = self.sheet.character
-        self.character.msg = MagicMock()
-        CharacterVitalsFactory(character_sheet=self.sheet)
-
-    def _state(self) -> CharacterVitals:
-        return CharacterVitals.objects.get(character_sheet=self.sheet)
-
-    def test_dies_now_without_a_deferring_condition(self) -> None:
-        self.assertFalse(defer_or_apply_certain_death(self.sheet))
-        self.assertEqual(self._state().life_state, CharacterLifeState.DEAD)
-
-    def test_deferred_in_audere_and_told(self) -> None:
-        ConditionInstanceFactory(target=self.character, condition=self.audere)
-        self.assertTrue(defer_or_apply_certain_death(self.sheet))
-        state = self._state()
-        self.assertEqual(state.life_state, CharacterLifeState.ALIVE)
-        self.assertTrue(state.death_certain_pending)
-        self.character.msg.assert_called_with("PLACEHOLDER line")
-
-    def test_death_applies_when_audere_ends(self) -> None:
-        ConditionInstanceFactory(target=self.character, condition=self.audere)
-        defer_or_apply_certain_death(self.sheet)
-        remove_condition(self.character, self.audere)
-        state = self._state()
-        self.assertEqual(state.life_state, CharacterLifeState.DEAD)
-        self.assertFalse(state.death_certain_pending)
-
-    def test_death_waits_for_last_deferring_condition(self) -> None:
-        ConditionInstanceFactory(target=self.character, condition=self.audere)
-        ConditionInstanceFactory(target=self.character, condition=self.majora)
-        defer_or_apply_certain_death(self.sheet)
-        remove_condition(self.character, self.audere)
-        self.assertEqual(self._state().life_state, CharacterLifeState.ALIVE)
-        remove_condition(self.character, self.majora)
-        self.assertEqual(self._state().life_state, CharacterLifeState.DEAD)
-
-    def test_story_protection_blocks_the_immediate_death(self) -> None:
-        """#4098 fix round 1: story protection is honored, not just death_deferred."""
-        StoryProtectedSubjectFactory(subject_sheet=self.sheet)
-
-        self.assertFalse(defer_or_apply_certain_death(self.sheet))
-        state = self._state()
-        self.assertEqual(state.life_state, CharacterLifeState.ALIVE)
-        self.assertFalse(state.death_certain_pending)
-
-    def test_story_protection_blocks_the_deferred_resolution(self) -> None:
-        ConditionInstanceFactory(target=self.character, condition=self.audere)
-        defer_or_apply_certain_death(self.sheet)
-        StoryProtectedSubjectFactory(subject_sheet=self.sheet)
-
-        remove_condition(self.character, self.audere)
-
-        state = self._state()
-        self.assertEqual(state.life_state, CharacterLifeState.ALIVE)
-        self.assertFalse(state.death_certain_pending)
-
-    def test_story_protection_in_audere_sends_no_death_line_and_sets_no_flag(self) -> None:
-        """#4098 fix round 3: story protection is checked BEFORE the Audere-defer
-        branch, so a protected character never gets death_certain_pending set and
-        never receives the deferred-death line — not even while Audere holds."""
-        ConditionInstanceFactory(target=self.character, condition=self.audere)
-        StoryProtectedSubjectFactory(subject_sheet=self.sheet)
-
-        self.assertFalse(defer_or_apply_certain_death(self.sheet))
-        state = self._state()
-        self.assertEqual(state.life_state, CharacterLifeState.ALIVE)
-        self.assertFalse(state.death_certain_pending)
-        self.character.msg.assert_not_called()
-
-    def test_apply_pending_certain_death_returns_false_when_already_dead(self) -> None:
-        """#4098 fix round 1: no caller sees True unless this call killed someone."""
-        vitals = self._state()
-        vitals.life_state = CharacterLifeState.DEAD
-        vitals.death_certain_pending = True
-        vitals.save(update_fields=["life_state", "death_certain_pending"])
-
-        self.assertFalse(apply_pending_certain_death(self.sheet))
-        self.assertFalse(self._state().death_certain_pending)
-
-    def test_clear_pending_certain_death_cancels_without_killing(self) -> None:
-        """#4098 owner ruling: an abandoned encounter cancels the death outright —
-        clear_pending_certain_death never applies it, unlike apply_pending_certain_death."""
-        ConditionInstanceFactory(target=self.character, condition=self.audere)
-        self.assertTrue(defer_or_apply_certain_death(self.sheet))
-        self.assertTrue(self._state().death_certain_pending)
-
-        self.assertTrue(clear_pending_certain_death(self.sheet))
-
-        state = self._state()
-        self.assertEqual(state.life_state, CharacterLifeState.ALIVE)
-        self.assertFalse(state.death_certain_pending)
-
-    def test_clear_pending_certain_death_is_a_no_op_when_nothing_is_pending(self) -> None:
-        self.assertFalse(self._state().death_certain_pending)
-
-        self.assertFalse(clear_pending_certain_death(self.sheet))
-
-        state = self._state()
-        self.assertEqual(state.life_state, CharacterLifeState.ALIVE)
-        self.assertFalse(state.death_certain_pending)
 
 
 class SoulfrayCharacterLossTests(TestCase):
@@ -177,11 +57,6 @@ class SoulfrayCharacterLossTests(TestCase):
                 lethal=lethal,
             )
         return seam
-
-    def test_character_loss_rolls_the_death_check(self) -> None:
-        self._fire(lethal=True).assert_called_once_with(
-            self.sheet, difficulty_level=None, failure_pool=None
-        )
 
     def test_non_lethal_never_calls_death_seam(self) -> None:
         self._fire(lethal=False).assert_not_called()

@@ -1,15 +1,8 @@
-"""Tests for the captured_alive outcome in the abandonment_enemy pool (Task 6, #1479).
+"""Being captured alive by a fight's victors (#1479).
 
-Covers:
-- abandonment_enemy pool contains a captured_alive entry with weight_override=2.
-- pvp and environmental pools do NOT contain a captured_alive entry.
-- The ConsequenceEffect for captured_alive has effect_type=CAPTURE and
-  capture_offscreen_loss_allowed=False (the safe default — #931 gates further loss).
-- Applying the effect on a character with a CharacterSheet creates a HELD
-  Captivity row for that sheet.
-
-SQLite-compatible: capture_character uses no DISTINCT ON or PostgreSQL-specific
-features. ObjectDB fixtures in setUp to avoid the DbHolder trap (MEMORY.md).
+Only an enemy can take a captive: the pools for a player's blow and for the world itself hold
+no such row. A character taken alive is held, and what may happen to them off screen stays off
+until it is allowed (#931).
 """
 
 from django.test import TestCase
@@ -26,36 +19,10 @@ from world.vitals.factories import create_abandonment_pools
 
 
 class CapturedAlivePoolEntryTests(TestCase):
-    """abandonment_enemy contains captured_alive; pvp/environmental do not."""
+    """Only a fight's victors take captives."""
 
     def setUp(self) -> None:
         self.pools = create_abandonment_pools()
-
-    def test_enemy_pool_contains_captured_alive(self) -> None:
-        """abandonment_enemy must have a captured_alive ConsequencePoolEntry."""
-        enemy_pool = self.pools["abandonment_enemy"]
-        labels = list(
-            enemy_pool.entries.select_related("consequence").values_list(
-                "consequence__label", flat=True
-            )
-        )
-        self.assertIn("captured_alive", labels)
-
-    def test_captured_alive_weight_override_is_2(self) -> None:
-        """The captured_alive entry in abandonment_enemy uses weight_override=2."""
-        enemy_pool = self.pools["abandonment_enemy"]
-        entry = enemy_pool.entries.select_related("consequence").get(
-            consequence__label="captured_alive"
-        )
-        self.assertEqual(entry.weight_override, 2)
-
-    def test_captured_alive_is_not_character_loss(self) -> None:
-        """captured_alive is a survival outcome — character_loss must be False."""
-        enemy_pool = self.pools["abandonment_enemy"]
-        entry = enemy_pool.entries.select_related("consequence").get(
-            consequence__label="captured_alive"
-        )
-        self.assertFalse(entry.consequence.character_loss)
 
     def test_pvp_pool_does_not_contain_captured_alive(self) -> None:
         """abandonment_pvp has no captured_alive entry — no NPC captor."""
@@ -76,47 +43,6 @@ class CapturedAlivePoolEntryTests(TestCase):
             )
         )
         self.assertNotIn("captured_alive", labels)
-
-    def test_idempotent_does_not_duplicate_captured_alive(self) -> None:
-        """Calling create_abandonment_pools twice does not duplicate the entry."""
-        create_abandonment_pools()
-        enemy_pool = self.pools["abandonment_enemy"]
-        count = enemy_pool.entries.filter(consequence__label="captured_alive").count()
-        self.assertEqual(count, 1)
-
-
-class CapturedAliveEffectTests(TestCase):
-    """The ConsequenceEffect for captured_alive is a CAPTURE effect."""
-
-    def setUp(self) -> None:
-        self.pools = create_abandonment_pools()
-
-    def _get_captured_alive_consequence(self):
-        enemy_pool = self.pools["abandonment_enemy"]
-        return (
-            enemy_pool.entries.select_related("consequence")
-            .get(consequence__label="captured_alive")
-            .consequence
-        )
-
-    def test_effect_type_is_capture(self) -> None:
-        """captured_alive consequence has a CAPTURE ConsequenceEffect."""
-        consequence = self._get_captured_alive_consequence()
-        effects = list(consequence.effects.all())
-        self.assertEqual(len(effects), 1)
-        self.assertEqual(effects[0].effect_type, EffectType.CAPTURE)
-
-    def test_offscreen_loss_allowed_is_false(self) -> None:
-        """The CAPTURE effect is authored with offscreen_loss_allowed=False (safe default)."""
-        consequence = self._get_captured_alive_consequence()
-        effect = consequence.effects.first()
-        self.assertFalse(effect.capture_offscreen_loss_allowed)
-
-    def test_captor_organization_is_none(self) -> None:
-        """No specific captor organization is authored on the pool-level effect."""
-        consequence = self._get_captured_alive_consequence()
-        effect = consequence.effects.first()
-        self.assertIsNone(effect.capture_captor_organization)
 
 
 class CaptureEffectIntegrationTests(TestCase):

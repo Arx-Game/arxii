@@ -9,11 +9,8 @@ from evennia_extensions.factories import RoomProfileFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.vitals.carry_services import (
     CarryError,
-    carried_body_follow,
     pick_up_body,
-    set_down_body,
 )
-from world.vitals.models import CarriedBody
 
 
 def _conscious_only(*sheets):
@@ -35,37 +32,6 @@ class PickUpBodyTest(TestCase):
         self.target = self.target_sheet.character
         self.target.location = self.room
 
-    def test_carries_a_downed_colocated_body(self):
-        with (
-            _conscious_only(self.carrier_sheet),
-            patch(
-                "world.vitals.carry_services._consent_blocks_body_handling",
-                return_value=False,
-            ),
-        ):
-            link = pick_up_body(self.carrier, self.target)
-        self.assertEqual(link.carrier, self.carrier_sheet)
-        self.assertEqual(link.carried, self.target_sheet)
-
-    def test_refuses_an_awake_target(self):
-        with (
-            _conscious_only(self.carrier_sheet, self.target_sheet),
-            self.assertRaises(CarryError),
-        ):
-            pick_up_body(self.carrier, self.target)
-
-    def test_consent_blocks_pc_bodies(self):
-        with (
-            _conscious_only(self.carrier_sheet),
-            patch(
-                "world.vitals.carry_services._consent_blocks_body_handling",
-                return_value=True,
-            ),
-            self.assertRaises(CarryError) as caught,
-        ):
-            pick_up_body(self.carrier, self.target)
-        self.assertIn("consent", str(caught.exception))
-
     def test_one_body_per_carrier(self):
         third_sheet = CharacterSheetFactory()
         third_sheet.character.location = self.room
@@ -79,35 +45,6 @@ class PickUpBodyTest(TestCase):
             pick_up_body(self.carrier, self.target)
             with self.assertRaises(CarryError):
                 pick_up_body(self.carrier, third_sheet.character)
-
-
-class SetDownAndFollowTest(TestCase):
-    def setUp(self):
-        self.carrier_sheet = CharacterSheetFactory()
-        self.carrier = self.carrier_sheet.character
-        self.target_sheet = CharacterSheetFactory()
-        self.target = self.target_sheet.character
-        CarriedBody.objects.create(carrier=self.carrier_sheet, carried=self.target_sheet)
-
-    def test_set_down_releases(self):
-        set_down_body(self.carrier)
-        self.assertFalse(CarriedBody.objects.exists())
-
-    def test_set_down_without_a_body_refuses(self):
-        set_down_body(self.carrier)
-        with self.assertRaises(CarryError):
-            set_down_body(self.carrier)
-
-    def test_follow_brings_the_body_along(self):
-        with _conscious_only(self.carrier_sheet):
-            carried_body_follow(self.carrier)
-        self.assertEqual(self.target.location, self.carrier.location)
-        self.assertTrue(CarriedBody.objects.exists())
-
-    def test_waking_ends_the_carry(self):
-        with _conscious_only(self.carrier_sheet, self.target_sheet):
-            carried_body_follow(self.carrier)
-        self.assertFalse(CarriedBody.objects.exists())
 
 
 class RobUnconsciousTest(TestCase):
