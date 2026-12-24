@@ -15,7 +15,7 @@ from django.utils import timezone
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
 
-from evennia_extensions.factories import CharacterFactory, RoomProfileFactory
+from evennia_extensions.factories import AccountFactory, CharacterFactory, RoomProfileFactory
 from integration_tests.harness import JourneyCase
 from world.areas.constants import AreaLevel
 from world.areas.factories import AreaFactory
@@ -65,6 +65,7 @@ from world.traits.factories import CheckOutcomeFactory
 from world.traits.models import CheckOutcome
 
 BOARD = "/api/tasking/tasks/"
+ROUTES = "/api/tasking/routes/"
 RULES = "/api/consent/category-rules/"
 CLOSED = "They are not open to that kind of play."
 NOT_AN_ASKING_GROUP = "Ask me is only offered for things done to your character."
@@ -196,6 +197,12 @@ class AskMeOnlyWhereTheGameAsks(LeadingTheLedger):
         body = {"preference": preference.data["id"], "category": category.pk, "mode": mode}
         return page.post(RULES, body, format="json")
 
+    def test_a_new_rule_refuses_ask_me_on_a_group_that_never_asks(self) -> None:
+        answer = self.make_rule("hostile", ConsentMode.ASK)
+        self.assertEqual(answer.status_code, 400, answer.data)
+        self.assertEqual(answer.data, {"mode": [NOT_AN_ASKING_GROUP]})
+        self.assertIsNone(self.rule("hostile"))
+
     @tag("regression")
     def test_editing_a_rule_refuses_ask_me_on_a_group_that_never_asks(self) -> None:
         """Regression for #5709. The edit is refused as a new rule is, and changes nothing."""
@@ -242,6 +249,19 @@ class NamesWithoutTheirType(LeadingTheLedger):
         self.assertIn("Wren followed Galen.", self.run_job(authored, target_persona=galen))
         rows = self.page().get(BOARD).data["results"]
         self.assertIn("Galen", [row["target_label"] for row in rows])
+
+    @tag("regression")
+    def test_the_board_names_a_room_and_an_organization(self) -> None:
+        """Regression for #5709. The board shows a room and an organization by name alone."""
+        cellar = RoomProfileFactory(objectdb__db_key="The Cellar", area=AreaFactory())
+        for kind, target, name in (
+            (TaskTargetKind.ROOM, {"target_room": cellar}, "The Cellar"),
+            (TaskTargetKind.ORG, {"target_org": self.house}, "House Hobb"),
+        ):
+            issued = self.issue(self.template(kind), **target)
+            self.assertEqual(issued.status_code, 201, issued.data)
+            rows = {row["id"]: row for row in self.page().get(BOARD).data["results"]}
+            self.assertEqual(rows[issued.data["id"]]["target_label"], name)
 
     @tag("regression")
     def test_a_job_she_ran_herself_names_her(self) -> None:
@@ -346,6 +366,29 @@ class JobsAgainstAPredatorBand(LeadingTheLedger):
         # The board names the band and leaves its stage to the scout's report.
         rows = self.page().get(BOARD).data["results"]
         self.assertEqual({row["target_label"] for row in rows}, {"The Ashen Hand"})
+
+    @tag("regression")
+    def test_staff_write_what_a_band_job_does_over_the_api(self) -> None:
+        """Regression for #5709. The staff page keeps the payouts it used to drop, and a job
+        written there scouts a band."""
+        template = self.template(TaskTargetKind.PREDATOR)
+        pays = {
+            "scout_predator": True,
+            "sabotage_predator": True,
+            "whisper_stature_delta": 7,
+            "collection_success_level": 1,
+        }
+        staff = self.api(AccountFactory(is_staff=True))
+        body = {"template": template.pk, "outcome_tier": self.win_pk}
+        made = staff.post(ROUTES, body | pays, format="json")
+        self.assertEqual(made.status_code, 201, made.data)
+        route = f"{ROUTES}{made.data['id']}/"
+        kept = staff.get(route).data
+        self.assertEqual({field: kept.get(field) for field in pays}, pays)
+        only_scouts = {**pays, "sabotage_predator": False, "collection_success_level": None}
+        self.assertEqual(staff.patch(route, only_scouts, format="json").status_code, 200)
+        band = PredatorBandFactory(name="The Ashen Hand", strength=80)
+        self.assertIn("strength 80", self.run_job(template, target_band=band))
 
     @tag("regression")
     def test_a_band_already_broken_is_not_broken_twice(self) -> None:
