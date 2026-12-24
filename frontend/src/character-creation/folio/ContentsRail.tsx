@@ -119,7 +119,7 @@ export function ContentsRail({
 }: ContentsRailProps) {
   return (
     <details className="toc-fold" id="toc-fold" open>
-      <summary aria-label={`All stages, now on ${STAGE_LABELS[currentStage]}`}>
+      <summary aria-label={`All stages. Now on ${STAGE_LABELS[currentStage]}`}>
         {STAGE_LABELS[currentStage]} <span aria-hidden="true">▾</span>
       </summary>
       <nav aria-label="Character creation stages">
