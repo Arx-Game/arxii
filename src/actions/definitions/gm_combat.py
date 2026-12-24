@@ -274,7 +274,9 @@ class ResolveEncounterRoundAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         from actions.errors import ActionDispatchError  # noqa: PLC0415
-        from world.combat.services import resolve_round  # noqa: PLC0415
+        from world.combat.services.encounter.readiness import (  # noqa: PLC0415
+            resolve_or_put_back,
+        )
 
         encounter, error = _active_encounter_for_gm(actor)
         if error:
@@ -286,7 +288,7 @@ class ResolveEncounterRoundAction(Action):
             )
 
         try:
-            resolve_round(encounter)
+            resolve_or_put_back(encounter)
         except (ValueError, ActionDispatchError) as err:
             return ActionResult(success=False, message=str(err))
         return ActionResult(success=True, message="The round resolves.")

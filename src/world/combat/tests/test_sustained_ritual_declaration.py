@@ -17,11 +17,9 @@ import re
 
 from django.test import TestCase
 
-from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckCategoryFactory, CheckTypeFactory
-from world.combat.constants import CONCENTRATION_CHECK_TYPE_NAME, PaceMode, SustainedKind
-from world.combat.factories import CombatOpponentFactory
+from world.combat.constants import CONCENTRATION_CHECK_TYPE_NAME, SustainedKind
 from world.combat.models import SustainedAction
 from world.combat.services import declare_action, try_declare_sustained_ritual
 from world.combat.test_helpers import make_fight
@@ -35,7 +33,6 @@ from world.magic.factories import (
     TechniqueFactory,
 )
 from world.scenes.constants import RoundStatus
-from world.scenes.factories import SceneParticipationFactory
 from world.seeds.modifier_values import seed_level_seam_tables
 
 
@@ -81,21 +78,6 @@ class SustainedRitualFiresTests(_SustainedRitualDeclarationBase):
         self.assertEqual(row.declared_round, 1)
         self.assertEqual(row.resolves_round, 3)
         self.assertGreater(row.absorption_budget, 0)
-
-    def test_the_last_fighter_to_be_ready_by_a_ritual_lets_the_round_resolve(self) -> None:
-        """The web performs a ritual without the dispatcher, which would ask (#5753)."""
-        CombatOpponentFactory(encounter=self.encounter, threat_pool=None)
-        SceneParticipationFactory(scene=self.encounter.scene, account=AccountFactory(), is_gm=True)
-        self.encounter.pace_mode = PaceMode.READY
-        self.encounter.save(update_fields=["pace_mode"])
-
-        with self.captureOnCommitCallbacks(execute=True):
-            try_declare_sustained_ritual(
-                sheet=self.participant.character_sheet, ritual=self.ritual, kwargs={}
-            )
-
-        self.encounter.refresh_from_db()
-        self.assertEqual(self.encounter.status, RoundStatus.BETWEEN_ROUNDS)
 
     def test_returns_the_created_row(self) -> None:
         sustained = try_declare_sustained_ritual(

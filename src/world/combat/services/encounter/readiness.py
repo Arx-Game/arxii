@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from django.db import transaction
@@ -49,11 +50,8 @@ def maybe_resolve_on_ready(encounter: CombatEncounter) -> RoundResolutionResult 
     The encounter is locked and read again first, so of two players who become ready
     together only one resolves the round. When no fighter can act any more, the fight ends if
     that ends it (``end_fight_if_over``), and the round waits otherwise. Returns the
-    resolution result, or ``None`` when the round didn't resolve.
-
-    A round that fails to resolve leaves nothing behind: the database rolls back, the rows in
-    memory are put back (``FightInMemory``), and what it told the room is never sent. It is
-    not tried again until a declaration or a seat changes.
+    resolution result, or ``None`` when the round didn't resolve. A round that failed is not
+    tried again until a declaration or a seat changes.
     """
     from world.combat.services.rounds.resolution import end_fight_if_over  # noqa: PLC0415
 
@@ -63,37 +61,54 @@ def maybe_resolve_on_ready(encounter: CombatEncounter) -> RoundResolutionResult 
         or encounter.is_paused
     ):
         return None
-    before: FightInMemory | None = None
-    try:
-        with transaction.atomic(), sent_on_commit():
-            locked = (
-                CombatEncounter.objects.select_for_update()
-                .filter(
-                    pk=encounter.pk,
-                    status=RoundStatus.DECLARING,
-                    pace_mode=PaceMode.READY,
-                    is_paused=False,
-                )
-                .first()
+    with transaction.atomic():
+        locked = (
+            CombatEncounter.objects.select_for_update()
+            .filter(
+                pk=encounter.pk,
+                status=RoundStatus.DECLARING,
+                pace_mode=PaceMode.READY,
+                is_paused=False,
             )
-            if locked is None or _would_fail_again(encounter):
-                return None
-            able = _fighters_who_can_act(locked)
-            if able and not _nobody_left_to_wait_for(locked, able):
-                return None
-            before = FightInMemory(encounter)
-            if not able:
-                end_fight_if_over(locked)
-                return None
-            return resolve_round(encounter)
-    except BaseException:
-        if before is not None:
+            .first()
+        )
+        if locked is None or would_fail_again(encounter):
+            return None
+        able = _fighters_who_can_act(locked)
+        if not able:
+            _put_back_if_it_fails(encounter, end_fight_if_over)
+            return None
+        if not _nobody_left_to_wait_for(locked, able):
+            return None
+        return resolve_or_put_back(encounter)
+
+
+def resolve_or_put_back(encounter: CombatEncounter) -> RoundResolutionResult:
+    """Resolve the round. Whoever asks for it (the players, the timer, a GM) comes through here.
+
+    A round that fails to resolve leaves nothing behind: the database rolls back, the rows in
+    memory are put back (``FightInMemory``), and what it told the room is never sent. The error
+    goes on to the caller.
+    """
+    return _put_back_if_it_fails(encounter, resolve_round)
+
+
+def _put_back_if_it_fails[T](encounter: CombatEncounter, step: Callable[[CombatEncounter], T]) -> T:
+    """Run ``step``. The encounter stays locked until memory is as it was, so nobody who
+    waits for the lock meets what a failed try left."""
+    with transaction.atomic():
+        CombatEncounter.objects.select_for_update().get(pk=encounter.pk)
+        before = FightInMemory(encounter)
+        try:
+            with transaction.atomic(), sent_on_commit():
+                return step(encounter)
+        except BaseException:
             before.put_back()
             encounter.declarations_that_failed = declarations_of_the_round(encounter)
-        raise
+            raise
 
 
-def _would_fail_again(encounter: CombatEncounter) -> bool:
+def would_fail_again(encounter: CombatEncounter) -> bool:
     """Whether the round already failed with the declarations it has now."""
     if encounter.declarations_that_failed is None:
         return False

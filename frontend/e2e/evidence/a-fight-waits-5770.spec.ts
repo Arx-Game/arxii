@@ -9,9 +9,8 @@ import { CHARACTER, mockRestRoutes, reachReadySession } from '../support/gameHar
  * Expected, from the issue: "Players on the web and on telnet see that the fight is paused and
  * whom it waits for." A GM's own pause waits for nobody, so its notice names nobody.
  *
- * REST is answered here, and so is the frame that says a fight changed. That the server pauses,
- * resumes and sends that frame is what `frontend/e2e/a-duel-goes-on.spec.ts` shows, against a
- * live server.
+ * REST is answered here, and so is the frame that says a fight changed. That the server pauses
+ * and resumes is what `src/integration_tests/test_a_fight_goes_on_journeys.py` shows.
  */
 
 const ENCOUNTER_ID = 77;

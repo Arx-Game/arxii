@@ -16,7 +16,9 @@ from evennia.utils.idmapper.models import SharedMemoryModel
 from core.identity_map import CacheGuard
 from core.table_cache import forget_all_table_reads
 from evennia_extensions.mixins import clear_django_cached_properties
+from world.areas.positioning.models import Position, invalidate_position_graph_caches
 from world.character_sheets.models import CharacterSheet
+from world.combat.constants import ParticipantStatus
 from world.combat.models import (
     ClashContributionDeclaration,
     CombatEncounter,
@@ -27,9 +29,11 @@ from world.combat.models import (
     RoundChallengeDeclaration,
     SustainedAction,
 )
-from world.mechanics.meters.runtime import forget_meters
+from world.combat.services.thing_damage import things_to_strike
+from world.magic.audere_majora import any_character_mid_audere_majora_crossing
+from world.mechanics.meters.runtime import _STATES as _METERS
 
-_OWNERS = (CombatEncounter, CombatParticipant, CombatOpponent, CharacterSheet, ObjectDB)
+_OWNERS = (CombatEncounter, CombatParticipant, CombatOpponent, CharacterSheet, ObjectDB, Position)
 
 
 @cache
@@ -47,8 +51,9 @@ def _our_models() -> tuple[type[SharedMemoryModel], ...]:
 
 @cache
 def _models_of_a_fight() -> dict[type[SharedMemoryModel], list[tuple[str, type]]]:
-    """Each model with a key to a fight, its fighters, their sheets or their objects, and
-    those keys: a fighter's anima, vitals, fatigue, conditions, engagement, declarations, ..."""
+    """Each model with a key to a fight, its fighters, their sheets, their objects or a place
+    in the room, and those keys: a fighter's anima, vitals, fatigue, conditions, engagement,
+    declarations, a thing's damage, a wall between two places, a rampart, ..."""
     found = {}
     for model in _our_models():
         keys = [
@@ -71,6 +76,8 @@ class FightInMemory:
         foes = encounter.opponents.values_list("pk", "objectdb_id")
         participant_ids = {pk for pk, _ in seats}
         opponent_ids = {pk for pk, _ in foes}
+        room = encounter.room
+        things = things_to_strike(room) if room is not None else []
         # A sheet has the pk of its character object.
         body_ids = {body for _, body in [*seats, *foes] if body is not None}
         ids: dict[type, set[int]] = {
@@ -78,11 +85,13 @@ class FightInMemory:
             CombatParticipant: participant_ids,
             CombatOpponent: opponent_ids,
             CharacterSheet: body_ids,
-            ObjectDB: body_ids,
+            ObjectDB: body_ids | {thing.pk for thing in things},
+            Position: set(Position.objects.filter(room=room).values_list("pk", flat=True)),
         }
         self._bodies = [
             body for pk in body_ids if (body := ObjectDB.get_cached_instance(pk)) is not None
         ]
+        self._bodies += things
         self._rows = [
             encounter,
             *(
@@ -103,7 +112,7 @@ class FightInMemory:
         for row in self._rows:
             clear_django_cached_properties(row)
             row.__dict__.pop("_prefetched_objects_cache", None)
-            forget_meters(row)
+            row.__dict__.pop(_METERS, None)
         for body in self._bodies:
             triggers = body.__dict__.get("trigger_handler")
             clear_django_cached_properties(body)
@@ -114,10 +123,12 @@ class FightInMemory:
             body.contents_cache.init()
         if self._encounter.room is not None:
             self._encounter.room.contents_cache.init()
+            invalidate_position_graph_caches(self._encounter.room)
 
 
 def declarations_of_the_round(encounter: CombatEncounter) -> tuple[object, ...]:
-    """Everything declared for the round and who holds a seat, to tell a changed one by."""
+    """What the round resolves from, to tell a changed one by: everything declared for it, who
+    holds a seat, and whether an undecided Audere Majora crossing holds it up."""
     of_the_round = {
         "participant__encounter": encounter,
         "round_number": encounter.round_number,
@@ -135,4 +146,10 @@ def declarations_of_the_round(encounter: CombatEncounter) -> tuple[object, ...]:
         ClashContributionDeclaration.objects.filter(**of_the_round).order_by("pk").values_list(),
         SustainedAction.objects.filter(encounter=encounter).order_by("pk").values_list(),
     )
-    return (encounter.round_number, *(tuple(found) for found in rows))
+    held_up = any_character_mid_audere_majora_crossing(
+        seat.character_sheet
+        for seat in encounter.participants.filter(status=ParticipantStatus.ACTIVE).select_related(
+            "character_sheet"
+        )
+    )
+    return (encounter.round_number, held_up, *(tuple(found) for found in rows))
