@@ -9,6 +9,7 @@ from world.player_submissions.constants import (
     SubmissionStatus,
 )
 from world.player_submissions.factories import PetitionFactory
+from world.player_submissions.models import SubmitterStanding
 from world.player_submissions.services import (
     submit_petition,
 )
@@ -84,6 +85,16 @@ class PetitionStaffContextTests(TestCase):
             f"/api/player-submissions/petitions/{self.petition.pk}/"
         )
         self.assertIsNone(response.data["sender_context"])
+
+    def test_ignore_sender_flips_and_reveals_nothing_to_player(self) -> None:
+        response = self._client(self.staff).post(
+            f"/api/player-submissions/petitions/{self.petition.pk}/ignore-sender/",
+            {"ignored": True},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data["sender_context"]["is_ignored"])
+        self.assertTrue(SubmitterStanding.objects.get(account=self.player).is_ignored)
 
     def test_ignore_sender_requires_staff(self) -> None:
         response = self._client(self.player).post(

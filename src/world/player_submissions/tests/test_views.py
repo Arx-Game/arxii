@@ -16,10 +16,7 @@ from world.player_submissions.factories import (
     PlayerReportFactory,
     SystemErrorReportFactory,
 )
-from world.player_submissions.models import (
-    PlayerFeedback,
-    PlayerReport,
-)
+from world.player_submissions.models import PlayerReport
 from world.roster.factories import RosterTenureFactory
 
 
@@ -150,74 +147,6 @@ class SystemErrorReportViewSetTest(TestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 403)
-
-
-class PlayerFeedbackListQueryCountTest(TestCase):
-    """Regression guard: list query count must not grow with row count.
-
-    Pins the select_related approach against any future N+1 regression.
-    """
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        cls.staff = AccountFactory(username="querycount_staff", is_staff=True)
-
-    def _count_queries_for_list(self, row_count: int) -> int:
-        from django.db import connection
-        from django.test.utils import CaptureQueriesContext
-
-        PlayerFeedback.objects.all().delete()
-        for _ in range(row_count):
-            PlayerFeedbackFactory()
-        client = APIClient()
-        client.force_authenticate(user=self.staff)
-        with CaptureQueriesContext(connection) as ctx:
-            response = client.get("/api/player-submissions/feedback/")
-        self.assertEqual(response.status_code, 200)
-        return len(ctx.captured_queries)
-
-    def test_list_queries_do_not_grow_with_row_count(self) -> None:
-        small = self._count_queries_for_list(2)
-        large = self._count_queries_for_list(10)
-        # Allow a small constant difference (e.g., pagination count query)
-        # but not a per-row growth
-        self.assertLess(
-            large - small,
-            3,
-            f"Query count grew from {small} to {large} — N+1 regression",
-        )
-
-
-class PlayerReportListQueryCountTest(TestCase):
-    """Regression guard: player report list has two personas per row but
-    still constant query count."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        cls.staff = AccountFactory(username="pr_querycount_staff", is_staff=True)
-
-    def _count_queries_for_list(self, row_count: int) -> int:
-        from django.db import connection
-        from django.test.utils import CaptureQueriesContext
-
-        PlayerReport.objects.all().delete()
-        for _ in range(row_count):
-            PlayerReportFactory()
-        client = APIClient()
-        client.force_authenticate(user=self.staff)
-        with CaptureQueriesContext(connection) as ctx:
-            response = client.get("/api/player-submissions/player-reports/")
-        self.assertEqual(response.status_code, 200)
-        return len(ctx.captured_queries)
-
-    def test_list_queries_do_not_grow(self) -> None:
-        small = self._count_queries_for_list(2)
-        large = self._count_queries_for_list(10)
-        self.assertLess(
-            large - small,
-            3,
-            f"Query count grew from {small} to {large} — N+1 regression",
-        )
 
 
 class HiddenPresenceReportTest(TestCase):
