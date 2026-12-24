@@ -33,13 +33,6 @@ from world.character_sheets.factories import MoodOptionFactory
 from world.companions.factories import CompanionFactory
 from world.conditions.factories import ConditionCategoryFactory, ConditionTemplateFactory
 from world.conditions.services import apply_condition
-from world.covenants.constants import CovenantType
-from world.covenants.factories import (
-    CharacterCovenantRoleFactory,
-    CovenantFactory,
-    CovenantRoleFactory,
-)
-from world.covenants.models import CharacterCovenantRole
 from world.dreams.models import DreamReflection
 from world.events.constants import EventStatus
 from world.events.factories import EventFactory
@@ -466,38 +459,6 @@ class TheTable(_TheTaproom):
         self.assertEqual(
             [row["content"] for row in hers.json()["results"]], ["Now that she is back."]
         )
-
-
-class TheVow(_TheTaproom):
-    """Item 2's second half: a vow that needs company follows its people through an exit."""
-
-    def setUp(self) -> None:
-        super().setUp()
-        covenant = CovenantFactory(name="The Lantern Oath", covenant_type=CovenantType.DURANCE)
-        role = CovenantRoleFactory(covenant_type=CovenantType.DURANCE)
-        for character in (self.ysmay, self.hobb):
-            CharacterCovenantRoleFactory(
-                covenant=covenant, covenant_role=role, character_sheet=character.character_sheet
-            )
-        ensure_scene_for_location(self.taproom)
-
-    def lit(self, character: ObjectDB) -> bool:
-        return CharacterCovenantRole.objects.get(character_sheet=character.character_sheet).engaged
-
-    @tag("regression")
-    def test_a_vow_dims_and_lights_as_its_people_walk(self) -> None:
-        """Regression for #5774. Only ``home`` and portals told a vow that company had gone."""
-        self.assertEqual((self.lit(self.ysmay), self.lit(self.hobb)), (True, True))
-        self.watch(self.hobb)
-
-        told = self.telnet(self.ysmay, "out")
-
-        self.assertEqual((self.lit(self.ysmay), self.lit(self.hobb)), (False, False))
-        self.assertIn("Your vow dims", told)
-        self.assertTold(self.hobb, "Your vow dims")
-
-        self.telnet(self.ysmay, "in")
-        self.assertEqual((self.lit(self.ysmay), self.lit(self.hobb)), (True, True))
 
 
 class ThePageAndItsScene(_TheTaproom):
