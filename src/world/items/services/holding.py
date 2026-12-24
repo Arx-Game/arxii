@@ -94,7 +94,8 @@ def leave_contents(
     """
     from world.items.models import ItemInstance  # noqa: PLC0415
 
-    for inner in ItemInstance.objects.in_play().filter(contained_in=bag):
+    # Locked, so that a piece a trade is moving at this moment stays where the trade puts it.
+    for inner in ItemInstance.objects.in_play().select_for_update().filter(contained_in=bag):
         if inner.game_object is not None and not inner.game_object.move_to(place, quiet=True):
             raise NotReachable
         leave_container_and_body(inner)
