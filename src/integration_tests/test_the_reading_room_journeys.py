@@ -16,6 +16,7 @@ from evennia.utils.idmapper.models import flush_cache
 
 from evennia_extensions.factories import AccountFactory
 from integration_tests.harness import JourneyCase
+from world.character_sheets.models import CharacterSheet
 from world.character_sheets.types import LifecycleState
 from world.conditions.factories import ConditionInstanceFactory, UnconsciousConditionFactory
 from world.game_clock.factories import GameClockFactory
@@ -89,6 +90,8 @@ class TheReadingRoom(JourneyCase):
 
         read = self.reader.get(row).json()
         self.assertEqual((read["title"], read["body"]), ("A Misunderstanding", "He was late."))
+        saved = JournalEntry.objects.filter(pk=entry["id"]).values_list("title", "about")
+        self.assertEqual(saved.get(), ("A Misunderstanding", None))
 
     def test_an_answer_is_read_under_the_entry_and_never_reworded(self) -> None:
         self.telnet(self.ysmay, "journal/public write title=A Courtly Observation body=b")
@@ -182,6 +185,11 @@ class TheReadingRoom(JourneyCase):
             refused = self.writer.patch(url, nonsense, format="json")
             self.assertEqual(refused.status_code, 400, nonsense)
         self.assertEqual(self.writer.get(url).json()["retort_consent"], "anyone")
+        # Saved, and not only held by the sheet the server keeps in memory.
+        saved = CharacterSheet.objects.filter(pk=self.ysmay.sheet_data.pk).values_list(
+            "retort_consent", "posthumous_journal_disposition"
+        )
+        self.assertEqual(saved.get(), ("anyone", "seal"))
 
     def test_no_word_comes_from_a_cell_a_sickbed_a_grave_or_a_quiet_life(self) -> None:
         """An act away from the scene is refused by where the character is (#3412)."""
