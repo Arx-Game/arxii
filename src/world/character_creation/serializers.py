@@ -39,6 +39,7 @@ from world.character_creation.constants import (
     PRESTIGE_STORIES_KEY,
     PRESTIGE_STORY_MAX_LENGTH,
     RETIRED_BACKGROUND_KEYS,
+    SERVER_OWNED_DRAFT_KEYS,
     TECHNIQUE_PERSONALIZATIONS_KEY,
     TIE_KIND,
     TIE_ORGANIZATION_ID,
@@ -2644,10 +2645,15 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(error)
 
     def validate_draft_data(self, value):
-        """Validate draft_data fields, including stat allocations and goals."""
+        """Validate draft_data fields, including stat allocations and goals.
+
+        The keys only the server writes are dropped first (#5034); ``update`` merges what
+        is left, so the draft keeps its own.
+        """
         if not isinstance(value, dict):
             msg = "draft_data must be a dictionary"
             raise serializers.ValidationError(msg)
+        value = {key: held for key, held in value.items() if key not in SERVER_OWNED_DRAFT_KEYS}
 
         stats = value.get("stats")
         if stats is not None:
