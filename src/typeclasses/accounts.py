@@ -750,3 +750,8 @@ class Guest(DefaultGuest):
     This class is used for guest logins. Unlike Accounts, Guests and their
     characters are deleted after disconnection.
     """
+
+    @lazy_property
+    def nicks(self) -> NickHandler:
+        """Evennia's nicks, held to our limits (#5699)."""
+        return NickHandler(self, ModelAttributeBackend)

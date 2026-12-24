@@ -14,6 +14,7 @@ from types import SimpleNamespace
 
 from django.conf import settings
 from django.contrib.auth import SESSION_KEY, get_user
+from django.db import DatabaseError, connection
 from evennia.accounts.models import AccountDB
 from evennia.server.portal.webclient import CLOSE_NORMAL, WebSocketClient
 from evennia.utils import logger, mod_import
@@ -358,6 +359,9 @@ class SecureWebSocketClient(WebSocketClient):
                 self.csessid = None
                 return None
 
+            # Nothing else in the Portal replaces a connection the database has dropped.
+            if connection.connection is not None and not connection.is_usable():
+                connection.close()
             _CLIENT_SESSIONS = mod_import(settings.SESSION_ENGINE).SessionStore
             csession = _CLIENT_SESSIONS(session_key=sessionid)
             account_id = csession.get(_GAME_ACCOUNT_KEY)
@@ -374,6 +378,10 @@ class SecureWebSocketClient(WebSocketClient):
 
             return csession
 
+        except DatabaseError:
+            # No answer is not the answer "signed out". The socket fails, and the web client
+            # tries again.
+            raise
         except Exception as e:  # noqa: BLE001
             logger.log_err(
                 f"SecureWebSocketClient: Error reading session from cookies: {e}",

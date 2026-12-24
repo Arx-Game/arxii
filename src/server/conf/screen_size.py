@@ -13,13 +13,14 @@ from collections.abc import Mapping
 WIDTH_RANGE = (20, 500)
 HEIGHT_RANGE = (5, 500)
 _RANGES = {"SCREENWIDTH": WIDTH_RANGE, "SCREENHEIGHT": HEIGHT_RANGE}
+SIZE_OPTIONS = frozenset(_RANGES)
 
 
 def size_in_range(name: str, size: object) -> object:
     """``size`` moved into the range for the option ``name``.
 
     An option that is no screen size, and a size that is no number, come back unchanged:
-    Evennia's own check answers those.
+    the ``option`` command tells the player about those.
     """
     limits = _RANGES.get(name.upper())
     if limits is None:

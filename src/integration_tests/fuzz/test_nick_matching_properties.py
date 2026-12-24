@@ -5,9 +5,7 @@ the time it takes is bounded. The issue asks that ordinary nicks go on working a
 Evennia's own two functions say what each nick should do, and ours has to agree.
 
 A nick is ordinary when it is built as ``help nick`` builds one: words, ``$1``, ``?``, ``*`` and
-``[...]``, with one space or nothing between them. ``*`` together with a ``$``-marker is left
-out. Evennia gives such a ``*`` as much of the line as it can and ours as little, so the two can
-put different words in the marker (``* $1``). Both still match the same lines. The
+``[...]``, with one space or nothing between them. The
 lines have single spaces: a run of spaces is one gap here, where Evennia may let a ``?`` stand
 for one of them. A doubled space in an ordinary place is in the examples.
 """
@@ -71,7 +69,9 @@ class OrdinaryNicksKeepWorking(SimpleTestCase):
         """The same lines match, and the same words land in each marker."""
         self.assertEqual(expand(*case), _evennia(*case))
 
-    @given(_nick_and_line(("word", "word", "*", "?", "[ab]", "[!ab]")))
+    @given(_nick_and_line(("word", "word", "$", "*", "?", "[ab]", "[!ab]")))
+    @example(("* $1", "look $1", "open the red door"))
+    @example(("* to $1", "page $1", "tell hi to Bob to Ann"))
     @example(("hi*", "say Hello", "hippo"))
     @example(("hi*", "say Hello", "hi"))
     def test_a_nick_with_a_star_agrees_with_evennia(self, case: tuple[str, str, str]) -> None:

@@ -1060,8 +1060,7 @@ read it when working on a specific command. The traps that apply to every comman
   (80 characters and 10 wildcards in the text it matches, 1,000 characters and 10 `$`-markers in
   its replacement, 100 nicks) and matches it in bounded time; a nick saved past a limit is not
   used. `server/conf/screen_size.py` keeps a width in 20 to 500 and a height in 5 to 500 for
-  `option`, for what a client reports and for the sizes an account saved. A `*` before a
-  `$`-marker takes as little of the line as it can, where Evennia's took as much. `nick` sits
+  `option`, for what a client reports and for the sizes an account saved. `nick` sits
   in the `AccountCmdSet` alone and serves a character too.
 - **`who.py`**: `CmdWho` (`who`, #1463) — the online roster. An account command since #5699, so a
   player with no character in play reads it too; Evennia's `who`, which lists accounts, and its

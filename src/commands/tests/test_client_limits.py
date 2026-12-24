@@ -98,8 +98,11 @@ class NickTests(TestCase):
         self.assertEqual(self._becomes(f"go {words}"), f"go {words}")
 
     def test_the_largest_nicks_are_fast(self) -> None:
-        """Regression for #5699. The largest nicks and the longest line, as often as a full
-        list of nicks would be tried on it. The slowest nick is one that does not match."""
+        """Regression for #5699. The largest nicks and the longest line.
+
+        A line is tried on every nick of the character and of its account until one matches,
+        so each shape is tried as often as two full lists where none does.
+        """
         longest = settings.MAX_CHAR_LIMIT
         room = MAX_PATTERN_LENGTH - len("$1b00")
         for name, pattern, line in (
@@ -107,6 +110,7 @@ class NickTests(TestCase):
             ("spaces", "$1 ", " " * longest),
             ("line ends", "$1", "\n" * (longest - 1) + "a"),
             ("words", "$1 $2 $3 $4 $5 $6 $7 $8 $9 $10 ", "a " * (longest // 2)),
+            ("star", "*" + "a" * (room - 2) + "$1", "a" * longest),
             ("wildcards", ("$1" + "? " * (MAX_MARKERS - 1)).ljust(room, "a"), "a " * 3000),
         ):
             with self.subTest(name):
@@ -114,9 +118,9 @@ class NickTests(TestCase):
                 self.ysmay.nicks.clear()
                 self.ysmay.nicks.add(f"{pattern}b00", replacement)
                 started = perf_counter()
-                for _ in range(MAX_NICKS):
+                for _ in range(2 * MAX_NICKS):
                     self.assertEqual(self._becomes(line), line)
-                self.assertLess(perf_counter() - started, 0.5)
+                self.assertLess(perf_counter() - started, 2)
 
 
 @tag("regression")
@@ -164,6 +168,14 @@ class ScreenSizeTests(TestCase):
                 )
                 self.assertEqual(self._size(), (WIDTH_RANGE[1], HEIGHT_RANGE[1]))
                 self.session.protocol_flags.update(SCREENWIDTH={0: 78}, SCREENHEIGHT={0: 24})
+
+    def test_a_size_that_is_no_number_leaves_the_other_options_alone(self) -> None:
+        """Regression for #5699. It raised, and the options sent with it were lost."""
+        from evennia.server.sessionhandler import _INPUT_FUNCS
+
+        _INPUT_FUNCS["client_options"](self.session, screenwidth="wide", nocolor=True)
+        self.assertEqual(self._size(), (78, 24))
+        self.assertTrue(self.session.protocol_flags["NOCOLOR"])
 
     def test_a_size_saved_or_sent_by_the_portal_is_kept_in_range(self) -> None:
         """Regression for #5699. The saved options of a login, and a telnet window's size."""

@@ -39,7 +39,7 @@ from evennia.server.inputfuncs import (
 
 from core.wire_options import TextFrameOption
 from server.conf.mush_markup import normalize_mush_markup
-from server.conf.screen_size import size_in_range
+from server.conf.screen_size import SIZE_OPTIONS, size_in_range
 from web.webclient.message_types import WebsocketMessageType
 
 # def oob_echo(session, *args, **kwargs):
@@ -91,6 +91,8 @@ def text(session, *args, **kwargs):
 
     Evennia sets every keyword it is handed as an attribute of the command that runs, so only
     the line and its ``cmdid`` go on (#5699). Evennia reads ``cmdid`` to tag its own errors.
+    The web client's ``client_request_id`` is dropped too: no command reads one, and actions
+    and REST requests carry theirs another way.
     """
     console = bool(kwargs.pop(TextFrameOption.CONSOLE.value, False))
     args = args[:1]
@@ -119,6 +121,10 @@ def bot_data_in(session, *args, **kwargs):
 def client_options(session, *args, **kwargs):
     """What a client says about itself, with its screen size in range (#5699)."""
     sized = {name: size_in_range(name, value) for name, value in kwargs.items()}
+    # Evennia raises on a size that is no number, and the client's other options go with it.
+    for name in [name for name in sized if name.upper() in SIZE_OPTIONS]:
+        if not isinstance(sized[name], int):
+            del sized[name]
     _evennia_client_options(session, *args, **sized)
 
 

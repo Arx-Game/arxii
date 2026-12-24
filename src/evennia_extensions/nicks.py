@@ -5,7 +5,7 @@ among its wildcards, and fills the replacement in with ``str.format``. ``NickHan
 Evennia's storage and its rules for what a nick matches, and replaces those two steps:
 
 - each piece of the pattern takes the first place it fits and is never tried again, so a line
-  is read once however many wildcards the nick has;
+  is read once, or three times for some nicks with a ``*``, however many wildcards there are;
 - a replacement is text. Only its ``$``-markers are filled in.
 
 ``Account`` and ``ObjectParent`` (``typeclasses``) hand this handler out as ``nicks``. The
@@ -16,6 +16,7 @@ Evennia's storage and its rules for what a nick matches, and replaces those two 
 from __future__ import annotations
 
 from collections.abc import Iterable
+from dataclasses import dataclass
 from fnmatch import translate
 from functools import lru_cache
 import re
@@ -36,7 +37,9 @@ _PIECES = re.compile(
     r"|(?P<space>\s+)|(?P<letter>.)",
     re.DOTALL,
 )
-_WILDCARDS = frozenset({"marker", "any", "one", "listed"})
+#: The names of two groups above.
+_MARKER_PIECE, _STAR = "marker", "any"
+_WILDCARDS = frozenset({_MARKER_PIECE, _STAR, "one", "listed"})
 
 
 class NickRefused(ValueError):
@@ -90,42 +93,75 @@ def _regex_of(piece: re.Match[str]) -> str:
             return re.escape(piece[0])
 
 
-@lru_cache(maxsize=4096)
-def _matcher(pattern: str, replacement: str) -> re.Pattern[str] | None:
-    """The expression a saved nick matches with, or None for one past a limit.
+def _compiled(pieces: Iterable[re.Match[str]], end: str = "") -> re.Pattern[str]:
+    """Pieces of a pattern, in the order given, as an expression that is never retried.
 
     A ``$``-marker or ``*`` and the fixed pieces after it form one atomic group: the group
     takes the first place its fixed pieces fit, and a later failure never reopens it. That
     finds a match whenever there is one, since an earlier place only leaves more of the line
-    for the rest. The last group ends the line, so it alone looks for its place to the end.
+    for the rest. The last group is followed by ``end``, so it looks for its place up to there.
     """
-    try:
-        _check(pattern, replacement)
-    except NickRefused:
-        return None
     groups = [""]
-    for piece in _PIECES.finditer(pattern):
-        if piece.lastgroup in {"marker", "any"}:
+    for piece in pieces:
+        if piece.lastgroup in {_MARKER_PIECE, _STAR}:
             groups.append("")
         groups[-1] += _regex_of(piece)
-    groups[-1] += r"\Z"
+    groups[-1] += end
     return re.compile(
         groups[0] + "".join(f"(?>{group})" for group in groups[1:]), re.IGNORECASE | re.DOTALL
     )
 
 
-def expand(pattern: str, replacement: str, line: str) -> str | None:
-    """What the nick ``pattern`` -> ``replacement`` turns ``line`` into, or None for no match.
+@dataclass(frozen=True)
+class _Matcher:
+    """A nick that may be used, ready to match. The last two are set only for a nick with a
+    ``$``-marker somewhere after its last ``*``."""
 
-    A ``*`` takes as little of the line as it can. Evennia's takes as much, which shows only in
-    a nick that has a ``$``-marker after a ``*``: ``* $1`` catches all but the first word here.
-    """
+    head: re.Pattern[str]
+    tail_backwards: re.Pattern[str] | None = None
+    tail: re.Pattern[str] | None = None
+
+    def match(self, line: str) -> dict[str, str] | None:
+        """What each marker caught, or None when the line does not match.
+
+        The last ``*`` takes as much of the line as it can, as Evennia's does, so what follows
+        it starts at the last place it fits. Reading the line backwards finds that place in one
+        pass. Reading on from there fills the markers.
+        """
+        head = self.head.match(line)
+        if head is None or self.tail is None or self.tail_backwards is None:
+            return head and head.groupdict()
+        backwards = self.tail_backwards.match(line[::-1])
+        start = len(line) - backwards.end() if backwards else -1
+        tail = self.tail.match(line, start) if start >= head.end() else None
+        return tail and head.groupdict() | tail.groupdict()
+
+
+@lru_cache(maxsize=4096)
+def _matcher(pattern: str, replacement: str) -> _Matcher | None:
+    """What a saved nick matches with, or None for one past a limit."""
+    try:
+        _check(pattern, replacement)
+    except NickRefused:
+        return None
+    pieces = list(_PIECES.finditer(pattern))
+    kinds = [piece.lastgroup for piece in pieces]
+    last_star = max((at for at, kind in enumerate(kinds) if kind == _STAR), default=None)
+    if last_star is None or _MARKER_PIECE not in kinds[last_star:]:
+        return _Matcher(_compiled(pieces, r"\Z"))
+    tail = pieces[last_star + 1 :]
+    return _Matcher(
+        _compiled(pieces[:last_star]), _compiled(reversed(tail)), _compiled(tail, r"\Z")
+    )
+
+
+def expand(pattern: str, replacement: str, line: str) -> str | None:
+    """What the nick ``pattern`` -> ``replacement`` turns ``line`` into, or None for no match."""
     matcher = _matcher(pattern, replacement)
     # The line break that came over the wire is no part of what was typed.
-    match = matcher.match(line.rstrip("\r\n")) if matcher else None
-    if match is None:
+    found = matcher.match(line.rstrip("\r\n")) if matcher else None
+    if found is None:
         return None
-    found = match.groupdict()
     return _MARKER.sub(lambda marker: found.get(f"arg{marker[1]}", ""), replacement)
 
 
@@ -175,9 +211,10 @@ class NickHandler(EvenniaNickHandler):
     ) -> str:
         """``raw_string`` as the first nick that matches it rewrites it.
 
-        A line longer than telnet accepts is never a nick's; it comes back as it was sent.
+        A line longer than telnet accepts is never a nick's; it comes back as it was sent. So
+        does an object: Evennia's ``search`` hands over what it was given.
         """
-        if len(raw_string) > settings.MAX_CHAR_LIMIT:
+        if not isinstance(raw_string, str) or len(raw_string) > settings.MAX_CHAR_LIMIT:
             return raw_string
         categories = make_iter(categories)
         nicks = self._saved(categories)
