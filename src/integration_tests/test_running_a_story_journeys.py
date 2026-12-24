@@ -968,6 +968,7 @@ class AGMTakesOnAStory(JourneyCase):
         self.assertEqual(self.other_gm.get(url).status_code, 200)
         self.assertEqual(self.member.get(url).status_code, 200)
         self.assertEqual(self.member.patch(url, stop, format="json").status_code, 403)
+        self.assertEqual(self.other_gm.patch(url, stop, format="json").status_code, 200)
 
     @tag("regression")
     def test_each_episode_asks_for_its_own_session(self) -> None:

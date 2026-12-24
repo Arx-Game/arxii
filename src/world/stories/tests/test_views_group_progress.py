@@ -54,7 +54,7 @@ class GroupStoryProgressViewSetPermissionTest(APITestCase):
         cls.unrelated_account = AccountFactory()
 
         # A GROUP-owned story with a progress record
-        cls.story = StoryFactory(owner=StoryOwner.GROUP)
+        cls.story = StoryFactory(owner=StoryOwner.GROUP, primary_table=cls.gm_table)
         cls.progress = GroupStoryProgressFactory(
             story=cls.story,
             gm_table=cls.gm_table,
@@ -135,9 +135,9 @@ class GroupStoryProgressViewSetPermissionTest(APITestCase):
         assert response.status_code == status.HTTP_201_CREATED
 
     def test_lead_gm_can_create(self):
-        """Lead GM of the table can create a progress record for that table."""
-        other_story = StoryFactory(owner=StoryOwner.GROUP)
+        """The Lead GM of a story can create its progress record at the story's table."""
         other_table = GMTableFactory(gm=self.lead_gm_profile)
+        other_story = StoryFactory(owner=StoryOwner.GROUP, primary_table=other_table)
         self.client.force_authenticate(user=self.lead_gm_account)
         url = reverse("groupstoryprogress-list")
         data = {
@@ -179,9 +179,9 @@ class GroupStoryProgressViewSetPermissionTest(APITestCase):
         assert response.status_code == status.HTTP_200_OK
 
     def test_lead_gm_can_update_own_table(self):
-        """Lead GM can update progress for their own table."""
-        fresh_story = StoryFactory(owner=StoryOwner.GROUP)
+        """Lead GM can update the progress of a story at their own table."""
         fresh_table = GMTableFactory(gm=self.lead_gm_profile)
+        fresh_story = StoryFactory(owner=StoryOwner.GROUP, primary_table=fresh_table)
         fresh_progress = GroupStoryProgressFactory(
             story=fresh_story, gm_table=fresh_table, current_episode=None
         )

@@ -952,10 +952,12 @@ class GroupStoryProgressSerializer(serializers.ModelSerializer):
             instance.clean()
         except DjangoValidationError as exc:
             raise serializers.ValidationError(exc.message_dict) from exc
+        # A run keeps the table it began at when its story moves; naming one means the present.
+        table = attrs.get("gm_table")
+        story = instance.story
         user = self.context["request"].user
         if not user.is_staff and not (
-            user_leads_story(user, instance.story)
-            and instance.gm_table_id == instance.story.primary_table_id
+            user_leads_story(user, story) and (table is None or table == story.primary_table)
         ):
             msg = "You can only change the runs of stories at your tables."
             raise serializers.ValidationError(msg)
@@ -1914,7 +1916,9 @@ class TransitionRequiredOutcomeSerializer(serializers.ModelSerializer):
     """
 
     beat = SeenBeatField()
-    stake = SeenStakeField(queryset=Stake.objects.all(), required=False, allow_null=True)
+    stake = SeenStakeField(
+        queryset=Stake.objects.all(), required=False, allow_null=True, default=None
+    )
 
     class Meta:
         model = TransitionRequiredOutcome

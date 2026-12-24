@@ -299,6 +299,9 @@ class GMQueueAssignedSessionRequestsTest(APITestCase):
         )
         cls.chapter = ChapterFactory(story=cls.story, order=1)
         cls.episode = EpisodeFactory(chapter=cls.chapter, order=1)
+        StoryProgressFactory(
+            story=cls.story, character_sheet=cls.char_sheet, current_episode=cls.episode
+        )
         cls.session_req = SessionRequestFactory(
             episode=cls.episode,
             assigned_gm=cls.profile,
