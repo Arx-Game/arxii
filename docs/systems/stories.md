@@ -1348,8 +1348,9 @@ A Lead GM may surrender oversight of a story, clearing its `primary_table`
 so the story enters "seeking GM" state — mirroring the player-side
 `detach-from-table` flow. The `surrender_character_story(gm, story)` service
 (`world/gm/services.py`) validates oversight, stamps GM activity
-(`touch_gm_activity`), clears `primary_table`, and notifies the affected
-player via a narrative SYSTEM message.
+(`touch_gm_activity`), takes the story off the table through
+`detach_story_from_table` (which clears `primary_table` and withdraws the accepted
+offer, #5693), and notifies the affected player via a narrative SYSTEM message.
 
 - **Web:** `POST /api/stories/{id}/surrender/` (Lead GM or staff).
 - **Telnet:** `story surrender <story-id>`.

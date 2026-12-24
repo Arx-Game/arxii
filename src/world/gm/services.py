@@ -402,9 +402,11 @@ def agreed_seats(seats: QuerySet[GMTableMembership]) -> QuerySet[GMTableMembersh
     - the player claimed this GM's invite to the character;
     - the player sent the table a request from this seat.
 
-    Leaving the table takes back what came before it, and so does taking the story back
-    (``detach_story_from_table`` withdraws the offer): the GM can seat the character or pick
-    the story up again alone, and that opens nothing.
+    Leaving the table ends every agreement. Taking the story off the table, by the player
+    or by the GM, ends only the agreement that came from offering it
+    (``detach_story_from_table`` withdraws the offer); a claimed invite, a request and a
+    character made for the table stay in force, because the player still sits there. The GM
+    can seat the character or pick the story up again alone, and that opens nothing.
 
     A character made for the table needs no act, and opens before anybody plays it: its player
     applies for it knowing the table. A GM's own character is never agreed, so nobody reads as
@@ -635,7 +637,9 @@ def surrender_character_story(gm: GMProfile, story: Story) -> None:
     Clears the Story's ``primary_table`` so the story becomes orphaned.
 
     Semantics:
-    - The Story's ``primary_table`` is set to None.
+    - ``detach_story_from_table`` sets the Story's ``primary_table`` to None and withdraws
+      the accepted offer, so taking the story again alone is no agreement of the player's
+      (``agreed_seats``, #5693).
     - Existing ``StoryParticipation`` records remain ACTIVE — the character
       is still in the story, there's simply no one overseeing it.
     - ``actively_overseen()`` will exclude the character from default
@@ -650,9 +654,10 @@ def surrender_character_story(gm: GMProfile, story: Story) -> None:
     if story.primary_table is None or story.primary_table.gm != gm:
         msg = "You do not oversee this story."
         raise ValidationError(msg)
+    from world.stories.services.tables import detach_story_from_table  # noqa: PLC0415
+
     touch_gm_activity(gm)
-    story.primary_table = None
-    story.save(update_fields=["primary_table"])
+    detach_story_from_table(story=story)
     _notify_surrender(story, gm)
 
 

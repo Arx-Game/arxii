@@ -5,6 +5,7 @@ character waits for its player's word (#5693)."""
 
 from __future__ import annotations
 
+from django.test import tag
 from django.urls import reverse
 from evennia.objects.models import ObjectDB
 
@@ -16,6 +17,8 @@ from world.gm.models import GMTableMembership
 from world.gm.services import join_table
 from world.secrets.factories import SecretFactory
 from world.secrets.services import secrets_owned_by
+from world.stories.constants import StoryOwner
+from world.stories.factories import StoryFactory, StoryParticipationFactory
 
 
 class ATableGMReadsHooks(JourneyCase):
@@ -122,6 +125,61 @@ class ATableGMReadsHooks(JourneyCase):
         seat = GMTableMembership.objects.get(pk=response.data["id"])
         self.sends_the_table_a_request(self.wat, seat)
         self.assertEqual([h["content"] for h in gm.get(url).data], ["A debt he hides."])
+
+    @tag("regression")
+    def test_a_claimed_invite_outlasts_the_story_and_ends_when_the_player_leaves(self) -> None:
+        """Regression for #5693. Taking a story back ends the agreement its offer gave; an
+        invite the player claimed counts until they leave the table."""
+        wat = self.wat.sheet_data
+        SecretFactory(subject_sheet=wat, content="A debt he hides.")
+        gm = self.api(self.gm_account)
+        player = self.api(self.account_of(self.wat))
+        seats_url = reverse("gm:gm-table-membership-list")
+        seat_body = {"table": self.table.pk, "persona": wat.primary_persona.pk}
+        seat = gm.post(seats_url, seat_body, format="json")
+        self.assertEqual(seat.status_code, 201, seat.content)
+        hooks_url = reverse("gm:gm-table-player-hooks", args=[self.table.pk, wat.pk])
+
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=wat)
+        StoryParticipationFactory(story=story, character=wat)
+        offer = player.post(
+            reverse("story-offer-to-gm", args=[story.pk]),
+            {"gm_profile_id": self.table.gm.pk},
+            format="json",
+        )
+        self.assertEqual(offer.status_code, 201, offer.content)
+        self.assertEqual(gm.get(hooks_url).status_code, 403)
+        accepted = gm.post(
+            reverse("storygmoffer-accept", args=[offer.data["id"]]), {}, format="json"
+        )
+        self.assertEqual(accepted.status_code, 200, accepted.content)
+        self.assertEqual(gm.get(hooks_url).status_code, 200)
+
+        invite = gm.post(
+            reverse("gm:gm-invite-list"),
+            {"roster_entry": wat.roster_entry.pk, "is_public": True},
+            format="json",
+        )
+        self.assertEqual(invite.status_code, 201, invite.content)
+        claimed = player.post(
+            reverse("gm:gm-invite-claim"), {"code": invite.data["code"]}, format="json"
+        )
+        self.assertIn(claimed.status_code, (200, 201), claimed.content)
+
+        taken_back = player.post(reverse("story-detach-from-table", args=[story.pk]))
+        self.assertEqual(taken_back.status_code, 200, taken_back.content)
+        self.assertEqual([h["content"] for h in gm.get(hooks_url).data], ["A debt he hides."])
+
+        left = player.delete(reverse("gm:gm-table-membership-detail", args=[seat.data["id"]]))
+        self.assertEqual(left.status_code, 204)
+        self.assertEqual(gm.get(hooks_url).status_code, 403)
+
+        again = gm.post(seats_url, seat_body, format="json")
+        self.assertEqual(again.status_code, 201, again.content)
+        self.assertNotEqual(again.data["id"], seat.data["id"])
+        refused = gm.get(hooks_url)
+        self.assertEqual(refused.status_code, 403)
+        self.assertIn("has not agreed to play at this table yet", refused.data["detail"])
 
     def test_staff_read_any_table(self) -> None:
         staff = self.account_of(self.wat)

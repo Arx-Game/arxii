@@ -260,6 +260,27 @@ class TableAccessTests(TestCase):
         accept_story_offer(offer=self.offer(story))
         self.assertEqual(gm.get(self.hooks_url()).status_code, 200)
 
+    @tag("regression")
+    def test_a_story_the_gm_gave_up_opens_nothing_when_the_gm_takes_it_again(self) -> None:
+        """Regression for #5693. Giving a story up withdraws the offer that brought it."""
+        self.seat(self.sheet)
+        story = StoryFactory(owner=StoryOwner.CHARACTER, character_sheet=self.sheet)
+        gm = self.api(self.gm)
+        accept_story_offer(offer=self.offer(story))
+        self.assertEqual(gm.get(self.hooks_url()).status_code, 200)
+
+        surrendered = gm.post(reverse("story-surrender", args=[story.pk]))
+        self.assertEqual(surrendered.status_code, 200, surrendered.content)
+        self.assertEqual(gm.get(self.hooks_url()).status_code, 403)
+        assign = reverse("story-assign-to-table", args=[story.pk])
+        taken = gm.post(assign, {"table": self.table.pk}, format="json")
+        self.assertEqual(taken.status_code, 200, taken.content)
+        self.assertEqual(gm.get(self.hooks_url()).status_code, 403)
+
+        gm.post(reverse("story-surrender", args=[story.pk]))
+        accept_story_offer(offer=self.offer(story))
+        self.assertEqual(gm.get(self.hooks_url()).status_code, 200)
+
     def offer(self, story: Story) -> StoryGMOffer:
         return StoryGMOfferFactory(
             story=story, offered_to=self.gm_profile, offered_by_account=self.player

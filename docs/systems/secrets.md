@@ -198,9 +198,11 @@ nothing: the GM is refused (403) until the character's player has agreed (`agree
 story and it is at this table; the player claimed this GM's invite to the character; the player
 sent the table a request from this membership; the character was made for the table (this one
 holds before and after somebody plays it). An offer, a claim or a request counts only from the
-character's current player, and a GM's own character never opens. Leaving the table, or taking
-the story back from it, ends the agreement: a GM who seats the character or picks up the story
-again waits for the player's next word. Until then the
+character's current player, and a GM's own character never opens. Leaving the table
+ends every agreement. Taking the story off the table, by the player or by the GM, ends only the
+agreement that came from offering it: a claimed invite, a request and a character made for the
+table stay in force until the player leaves. A GM who seats the character or picks up the story
+again waits for the player's next word. While no agreement is in force the
 membership list also keeps a masked member's sheet id from the GM.
 
 **The write.** `POST` the same route with `{content, consequences?, level?, category?}` to add a
