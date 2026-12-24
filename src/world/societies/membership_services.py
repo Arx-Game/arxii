@@ -103,12 +103,8 @@ def active_membership_for_persona(
     from world.societies.models import OrganizationMembership  # noqa: PLC0415
 
     return (
-        OrganizationMembership.objects.filter(
-            organization=organization,
-            persona=persona,
-            left_at__isnull=True,
-            exiled_at__isnull=True,
-        )
+        OrganizationMembership.objects.active()
+        .filter(organization=organization, persona=persona)
         .select_related("rank")
         .first()
     )

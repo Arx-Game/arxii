@@ -103,9 +103,9 @@ def get_society_prestige_top_n(society, *, n: int = 10) -> list[RankingRow]:
     from world.scenes.models import Persona  # noqa: PLC0415
 
     members = Persona.objects.filter(
-        pk__in=OrganizationMembership.objects.filter(organization__society=society).values_list(
-            "persona_id", flat=True
-        )
+        pk__in=OrganizationMembership.objects.active()
+        .filter(organization__society=society)
+        .values_list("persona_id", flat=True)
     )
     scored = sorted(
         ((p.total_prestige * _perceived_multiplier(p.fame_tier, society), p.name) for p in members),
@@ -135,9 +135,9 @@ def get_society_fashion_top_n(society, *, n: int = 10) -> list[RankingRow]:
     from world.scenes.models import Persona  # noqa: PLC0415
 
     members = Persona.objects.filter(
-        pk__in=OrganizationMembership.objects.filter(organization__society=society).values_list(
-            "persona_id", flat=True
-        )
+        pk__in=OrganizationMembership.objects.active()
+        .filter(organization__society=society)
+        .values_list("persona_id", flat=True)
     )
     scored = sorted(
         (
@@ -250,7 +250,7 @@ def get_realm_legend_top_n(realm, *, n: int = 10) -> list[RankingRow]:
 
 
 def viewer_is_member_of_society(viewer_persona, society) -> bool:
-    """True iff ``viewer_persona`` holds any membership in an org in ``society``.
+    """True iff ``viewer_persona`` belongs to an org in ``society`` now.
 
     Per spec: per-society rankings are gated by the viewer's society
     membership ("you see what your character would know"). The viewer's
@@ -259,10 +259,11 @@ def viewer_is_member_of_society(viewer_persona, society) -> bool:
     """
     if viewer_persona is None or society is None:
         return False
-    return OrganizationMembership.objects.filter(
-        persona=viewer_persona,
-        organization__society=society,
-    ).exists()
+    return (
+        OrganizationMembership.objects.active()
+        .filter(persona=viewer_persona, organization__society=society)
+        .exists()
+    )
 
 
 # ---------------------------------------------------------------------------

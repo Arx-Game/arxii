@@ -645,9 +645,8 @@ def _house_block(node: Kinsperson, org: Organization | None) -> dict | None:
     rank = None
     if persona is not None:
         membership = (
-            OrganizationMembership.objects.filter(
-                organization=org, persona=persona, left_at__isnull=True
-            )
+            OrganizationMembership.objects.active()
+            .filter(organization=org, persona=persona)
             .select_related("rank")
             .first()
         )

@@ -12,6 +12,13 @@ from rest_framework.views import APIView
 
 from web.api.payload_helpers import build_account_payload_context
 from web.api.serializers import AccountPlayerSerializer
+from web.api.throttles import AccountLookupThrottle
+
+VERIFICATION_SENT = "Verification email sent"
+#: What an address typed in before signing in is answered, whatever we hold for it (#5692).
+VERIFICATION_SENT_IF_NEEDED = (
+    "If an unverified account exists with this email, a verification email has been sent"
+)
 
 
 @method_decorator(ensure_csrf_cookie, name="dispatch")
@@ -32,9 +39,14 @@ class CurrentUserAPIView(APIView):
 
 
 class RegisterAvailabilityAPIView(APIView):
-    """Check if a username or email is available for registration."""
+    """Check if a username or email may be submitted for registration.
+
+    Sign-up has to say when a username is taken, so this does too. Every email address gets
+    the same answer (#5692): sign-up tells the owner of a used address by mail instead.
+    """
 
     permission_classes = [AllowAny]
+    throttle_classes = [AccountLookupThrottle]
 
     def get(self, request, *args, **kwargs):
         """Return availability of requested credentials."""
@@ -53,7 +65,7 @@ class RegisterAvailabilityAPIView(APIView):
                 username__iexact=username,
             ).exists()
         if email is not None:
-            data["email"] = not AccountDB.objects.filter(email__iexact=email).exists()
+            data["email"] = True
         return Response(data)
 
 
@@ -170,44 +182,19 @@ class ResendEmailVerificationAPIView(APIView):
     """Resend email verification for users (authenticated or with email parameter)."""
 
     permission_classes = [AllowAny]
+    throttle_classes = [AccountLookupThrottle]
 
     def post(self, request, *args, **kwargs):
         """Resend verification email to current user or specified email."""
-        user = None
-        email_address = None
-
-        # If authenticated, use current user
-        if request.user.is_authenticated:
-            user = request.user
-            try:
-                email_address = EmailAddress.objects.get(user=user, primary=True)
-            except EmailAddress.DoesNotExist:
-                return Response(
-                    {"detail": "No email address found"},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-        else:
-            # For unauthenticated users, require email parameter
-            email = request.data.get("email")
-            if not email:
-                return Response(
-                    {"detail": "Email address is required"},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-
-            # Find unverified user with this email
-            try:
-                email_address = EmailAddress.objects.get(email__iexact=email, verified=False)
-                user = email_address.user
-            except EmailAddress.DoesNotExist:
-                # Don't reveal if email exists or not (prevent enumeration)
-                # Return success message but don't actually send email
-                return Response(
-                    {
-                        "detail": "If an unverified account exists with this email, a verification "
-                        "email has been sent"
-                    }
-                )
+        if not request.user.is_authenticated:
+            return self._resend_to_address(request)
+        try:
+            email_address = EmailAddress.objects.get(user=request.user, primary=True)
+        except EmailAddress.DoesNotExist:
+            return Response(
+                {"detail": "No email address found"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         # Check if already verified
         if email_address.verified:
@@ -218,4 +205,17 @@ class ResendEmailVerificationAPIView(APIView):
 
         # Send the confirmation email
         email_address.send_confirmation(request, signup=False)
-        return Response({"detail": "Verification email sent"})
+        return Response({"detail": VERIFICATION_SENT})
+
+    def _resend_to_address(self, request) -> Response:
+        """Mail the address if it is waiting to be verified. Every address gets one answer."""
+        email = request.data.get("email")
+        if not email:
+            return Response(
+                {"detail": "Email address is required"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        waiting = EmailAddress.objects.filter(email__iexact=email, verified=False).first()
+        if waiting is not None:
+            waiting.send_confirmation(request, signup=False)
+        return Response({"detail": VERIFICATION_SENT_IF_NEEDED})

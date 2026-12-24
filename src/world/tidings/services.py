@@ -81,7 +81,8 @@ def _viewer_society_ids(persona: Persona) -> set[int]:
         SocietyReputation.objects.filter(persona=persona).values_list("society_id", flat=True)
     )
     society_ids.update(
-        OrganizationMembership.objects.filter(persona=persona)
+        OrganizationMembership.objects.active()
+        .filter(persona=persona)
         .exclude(organization__society__isnull=True)
         .values_list("organization__society_id", flat=True)
     )

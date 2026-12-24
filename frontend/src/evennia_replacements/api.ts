@@ -313,15 +313,6 @@ export async function checkUsername(username: string): Promise<boolean> {
   return data.username;
 }
 
-export async function checkEmail(email: string): Promise<boolean> {
-  const res = await apiFetch(`/api/register/availability/?email=${encodeURIComponent(email)}`);
-  if (!res.ok) {
-    throw new Error('Email check failed');
-  }
-  const data = await res.json();
-  return data.email;
-}
-
 // Password reset functionality
 async function passwordResetResponse(
   res: Response,

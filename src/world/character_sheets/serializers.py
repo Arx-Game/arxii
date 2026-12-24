@@ -454,8 +454,8 @@ def _resolve_vacancy(
         ]
         membership = memberships[0] if memberships else None
     else:
-        held = OrganizationMembership.objects.filter(
-            persona__character_sheet=sheet, vacancy__isnull=False, left_at__isnull=True
+        held = OrganizationMembership.objects.active().filter(
+            persona__character_sheet=sheet, vacancy__isnull=False
         )
         if face is not None:
             held = held.filter(persona=face)

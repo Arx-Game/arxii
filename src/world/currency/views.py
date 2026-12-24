@@ -137,9 +137,11 @@ class OrgBooksViewSet(ActingPersonaMixin, viewsets.ViewSet):
         persona = self.acting_persona
         if persona is None:
             return Response([])
-        memberships = persona.organization_memberships.select_related(
-            "organization", "organization__org_type", "rank"
-        ).order_by("rank__tier", "organization__name")
+        memberships = (
+            persona.organization_memberships.active()
+            .select_related("organization", "organization__org_type", "rank")
+            .order_by("rank__tier", "organization__name")
+        )
         rows = [
             {
                 "organization_id": m.organization.pk,
@@ -247,9 +249,9 @@ def _require_member_org(persona: Persona | None, pk: str | None):
         raise NotFound(_MSG_NO_ORG)
     is_member = (
         persona is not None
-        and OrganizationMembership.objects.filter(
-            persona=persona, organization=organization
-        ).exists()
+        and OrganizationMembership.objects.active()
+        .filter(persona=persona, organization=organization)
+        .exists()
     )
     if not is_member:
         raise PermissionDenied(_MSG_NOT_MEMBER)

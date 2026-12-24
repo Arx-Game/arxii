@@ -1,6 +1,8 @@
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from allauth.account.models import EmailConfirmationHMAC
+from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -21,6 +23,7 @@ from world.roster.factories import (
 
 class WebAPITests(TestCase):
     def setUp(self):
+        cache.clear()  # the caller's allowance (AccountLookupThrottle)
         self.account = AccountDB.objects.create_user(
             username="tester",
             email="tester@test.com",
@@ -36,7 +39,7 @@ class WebAPITests(TestCase):
         assert response.status_code == 200
         data = response.json()
         assert not data["username"]
-        assert not data["email"]
+        assert data["email"]  # every address gets one answer (#5692)
 
         response = self.client.get(
             url,
@@ -47,14 +50,16 @@ class WebAPITests(TestCase):
         assert data["username"]
         assert data["email"]
 
-    @patch("web.api.views.search_views.AccountDB.objects.get_connected_accounts")
-    def test_online_character_search_returns_results(self, mock_connected):
-        mock_connected.return_value = [self.account]
+    @patch("evennia.SESSION_HANDLER")
+    def test_online_character_search_returns_results(self, handler):
         player_data = PlayerDataFactory(account=self.account)
         character = CharacterFactory(db_key="Bob")
         entry = RosterEntryFactory(character_sheet__character=character)
         tenure = RosterTenureFactory(roster_entry=entry, player_data=player_data)
         TenureDisplaySettingsFactory(tenure=tenure)
+        handler.get_sessions.return_value = [
+            SimpleNamespace(puppet=character, cmd_last_visible=None)
+        ]
         self.client.force_login(self.account)
         url = reverse("api-online-characters")
         response = self.client.get(url, {"search": "Bob"})
