@@ -620,8 +620,8 @@ class TheListedValuesOfRowsTheGameMade(BeforeAnyPress):
         SpeciesFactory(name="Elf")
         KindledStrengthTierFactory(rank=1)
         KindledStrengthTierFactory(rank=2, pull_levels=7)
-        for rank in (1, 2):
-            ResonanceChargeStepFactory(rank=rank)
+        ResonanceChargeStepFactory(rank=1, name="<Charge Step 1>")
+        ResonanceChargeStepFactory(rank=2, name="Staff named this")
         # #5664's anima numbers as the game made them, one of each kind changed by staff.
         for level, pool in ((1, 100), (2, 200), (6, 600), (11, 999)):
             ModifierLevelBaseline.objects.create(
@@ -705,9 +705,13 @@ class TheListedValuesOfRowsTheGameMade(BeforeAnyPress):
                     "added_share",
                     "failure_harm",
                     "botch_harm",
+                    "name",
                 )
             ),
-            [(1, None, 0, 0, 1), (2, 1, 5, 1, 2)],
+            [
+                (1, None, 0, 0, 1, "[PLACEHOLDER] charge step 1"),
+                (2, 1, 5, 1, 2, "Staff named this"),
+            ],
         )
 
 

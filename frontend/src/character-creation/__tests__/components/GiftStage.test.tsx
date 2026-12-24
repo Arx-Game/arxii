@@ -260,6 +260,29 @@ describe('GiftStage (folio)', () => {
       });
     });
 
+    it('says a side still wants its resonance, and holds her there (#5746)', async () => {
+      const register = vi.fn();
+      renderWithCharacterCreationProviders(
+        <GiftStage
+          draft={pickedDraft([{ resonance_id: 2, weight: 10 }])}
+          onRegisterBeforeLeave={register}
+        />
+      );
+      const leave = () => register.mock.lastCall![0]({ quiet: false });
+      await userEvent.click(screen.getByRole('button', { name: 'Helping them' }));
+
+      const line = screen.getByText('Pick a resonance for helping them.');
+      expect(resonanceStepRows()[3]).not.toHaveClass('chosen');
+      expect(resonanceStepRows()[4]).toHaveClass('closed');
+      await expect(leave()).resolves.toBe(false);
+      expect(line).toHaveFocus();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Neither' }));
+      expect(screen.queryByText('Pick a resonance for helping them.')).not.toBeInTheDocument();
+      expect(resonanceStepRows()[3]).toHaveClass('chosen');
+      await expect(leave()).resolves.toBe(true);
+    });
+
     it('reads as chosen, naming the feeling and then the second pick', () => {
       renderWithCharacterCreationProviders(
         <GiftStage

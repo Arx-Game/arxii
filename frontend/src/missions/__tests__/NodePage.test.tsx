@@ -327,9 +327,9 @@ describe('NodePage graph controls', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Copy node' }));
 
     expect(api.copyNode).toHaveBeenCalledWith(5, { new_key: 'siege-2' });
-    await vi.waitFor(() => expect(api.getMissionNode).toHaveBeenCalledWith(77));
-    // The copy's page has rendered, so no update lands after the test ends.
+    // Testing Library's wait, never `vi.waitFor`: that one lets React update outside act().
     expect(await screen.findByText('Node "siege-2"')).toBeInTheDocument();
+    expect(api.getMissionNode).toHaveBeenCalledWith(77);
   });
 
   it('copies the node and everything after it with a key prefix', async () => {
@@ -350,8 +350,8 @@ describe('NodePage graph controls', () => {
     );
 
     expect(api.copySubtree).toHaveBeenCalledWith(5, { new_key_prefix: 'b-' });
-    await vi.waitFor(() => expect(api.getMissionNode).toHaveBeenCalledWith(88));
-    // The copy's page has rendered, so no update lands after the test ends.
+    // Testing Library's wait, never `vi.waitFor`: that one lets React update outside act().
     expect(await screen.findByText('Node "b-siege"')).toBeInTheDocument();
+    expect(api.getMissionNode).toHaveBeenCalledWith(88);
   });
 });

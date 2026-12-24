@@ -10,7 +10,7 @@
  * holding every point. The server owns the rule; `resonanceWeights.ts` keeps this in step.
  */
 
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { NEUTRAL_HEX } from '@/magic/auraSwirl';
 import { AuraSwirl } from '@/magic/components/AuraSwirl';
 import type { Affinity, CGExplanations, Resonance, ResonanceWeightPick } from '../../types';
@@ -33,7 +33,12 @@ interface StrengthStepProps {
   budget: number;
   copy: CGExplanations | undefined;
   onChange: (weights: ResonanceWeightPick[]) => void;
+  /** Whether a side is pressed with none of its resonances picked (#5746). */
+  onSidePending?: (pending: boolean) => void;
 }
+
+/** The line saying a side still wants a resonance; GiftStage focuses it by this id. */
+export const PENDING_SIDE_ID = 'strength-side-pending';
 
 const LEANS: { lean: Lean; key: string; fallback: string }[] = [
   { lean: 'give', key: 'gift_strength_answer_helping', fallback: 'Helping them' },
@@ -163,6 +168,7 @@ export function StrengthStep({
   budget,
   copy,
   onChange,
+  onSidePending,
 }: StrengthStepProps) {
   const sliderId = useId();
   const pointsId = useId();
@@ -212,6 +218,13 @@ export function StrengthStep({
   const feeling = nameOf(picks.primal);
   const chosenSide = lean === 'give' || lean === 'take' ? lean : null;
   const outward = chosenSide && picks.lean === chosenSide ? nameOf(picks.outward) : undefined;
+  // A side alone is not in the saved list, so it is lost on a reload unless she is told.
+  const sidePending = chosenSide != null && outward == null;
+  const sideLabel = LEANS.find((choice) => choice.lean === chosenSide);
+  useEffect(() => {
+    onSidePending?.(sidePending);
+    return () => onSidePending?.(false);
+  }, [sidePending, onSidePending]);
   // The balance exists once both picks do; before that the slider is off.
   const balanced = feeling != null && outward != null;
   const neither = lean === 'none' && feeling != null;
@@ -301,6 +314,11 @@ export function StrengthStep({
             picked={outward?.id ?? null}
             onPick={chooseOutward}
           />
+          {sidePending && sideLabel && (
+            <output className="strength-skipped" id={PENDING_SIDE_ID} tabIndex={-1}>
+              Pick a resonance for {text(sideLabel.key, sideLabel.fallback).toLowerCase()}.
+            </output>
+          )}
         </>
       )}
 
