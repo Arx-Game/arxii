@@ -10,6 +10,10 @@ The maintainer's rules, from the issue:
         costs."
     65. "A crashout adds 2. Hubris adds 10 more on a failed goal check."
 
+    26. "The player is told only the owner's line: 'You become more socially fatigued.
+        <New state>.' No reason is given."
+    89. An ephemeral scene keeps no record of the roll, and the roll still counts.
+
 and the card rows: Easygoing "The penalty from a crashout is halved", Insufferably Smug
 "Every crashout is three times as bad", and "Easygoing and Insufferably Smug together:
 percentages add, so the crashout is 25 fatigue". A card's percent on a condition is the
@@ -20,6 +24,10 @@ The oracles below are written from those sentences, never read back from the cod
 percent leaves a part of a point, the fatigue drops it (``crashout_fatigue_for``'s
 docstring) and a condition's gain rounds it up (``severity_at_build_rate``'s docstring), so
 each is stated as the exact share with less than one point of difference on that side.
+
+The zones are ``docs/systems/fatigue.md``'s: Fresh under 41 percent of capacity, Strained
+under 61, Tired under 81, Overexerted under 100, then Exhausted. Dismay's levels are Alas at
+10, Alack at 30 and Woe at 90 (the amendments to rulings 65 and 67).
 """
 
 from __future__ import annotations
@@ -30,11 +38,12 @@ from hypothesis.extra.django import TestCase as HypothesisTestCase
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckCategoryFactory, CheckTypeFactory
 from world.checks.test_helpers import make_check_result
-from world.conditions.factories import ConditionTemplateFactory
+from world.conditions.factories import ConditionStageFactory, ConditionTemplateFactory
 from world.conditions.models import ConditionInstance
 from world.distinctions.factories import CharacterDistinctionFactory, DistinctionFactory
 from world.distinctions.models import DistinctionCrashoutCondition
 from world.fatigue.models import FatiguePool
+from world.fatigue.tests import setup_stat
 from world.goals.factories import CharacterGoalFactory
 from world.mechanics.constants import (
     CONDITION_INTENSITY_PERCENT_CATEGORY_NAME,
@@ -42,14 +51,17 @@ from world.mechanics.constants import (
     CRASHOUT_FATIGUE_PERCENT_TARGET_NAME,
 )
 from world.mechanics.test_helpers import grant_condition_percent, grant_lever
+from world.narrative.models import NarrativeMessageDelivery
 from world.quirks.check_context import (
     crashout_fatigue_for,
     open_check_context,
     settle_check_context,
 )
 from world.quirks.factories import QuirkFactory
-from world.quirks.models import SINGLETON_PK, QuirkConfig
+from world.quirks.models import SINGLETON_PK, QuirkConfig, TaggedCheck
+from world.quirks.tests.roll_setup import make_player, make_room
 from world.quirks.types import CheckContext
+from world.traits.models import TraitCategory
 
 #: Rule 25's flat fatigue and rule 65's Dismay, before any card.
 BASE_FATIGUE = 10
@@ -244,3 +256,117 @@ class TheConditionsACrashoutBuilds(HypothesisTestCase):
             assert gained[other.pk] == other_asked
         else:
             assert other.pk not in gained
+
+
+#: Dismay's levels and the points each needs, and the fatigue zones by percent of capacity.
+DISMAY_LEVELS = (("Alas", 10), ("Alack", 30), ("Woe", 90))
+ZONES = ((41, "Fresh"), (61, "Strained"), (81, "Tired"), (100, "Overexerted"))
+
+
+def _zone(points: int, capacity: int) -> str:
+    return next((name for under, name in ZONES if points * 100 < under * capacity), "Exhausted")
+
+
+class ARunOfCrashouts(HypothesisTestCase):
+    """What is added each time, the line it is told in, and the level Dismay has reached."""
+
+    @given(
+        crashouts=st.lists(st.tuples(st.booleans(), st.booleans()), min_size=1, max_size=6),
+        stat=st.sampled_from([20, 50, 90]),
+        flat=st.sampled_from([BASE_FATIGUE, 4]),
+        dismay_points=st.sampled_from([BASE_DISMAY, 3, 25]),
+        dismay_linked=st.booleans(),
+        percent=st.sampled_from([0, -50, 200, -100]),
+    )
+    @example([(True, False)] * 5, 20, BASE_FATIGUE, BASE_DISMAY, True, 0)
+    @example([(True, False), (False, True)], 90, BASE_FATIGUE, BASE_DISMAY, False, 0)
+    @example([(False, True)], 20, BASE_FATIGUE, BASE_DISMAY, True, -100)
+    @example([(True, False)], 20, 4, 25, True, 0)
+    def test_each_adds_its_flat_points_says_the_new_zone_and_climbs_dismay(  # noqa: PLR0913 - one per rule
+        self,
+        crashouts: list[tuple[bool, bool]],
+        stat: int,
+        flat: int,
+        dismay_points: int,
+        dismay_linked: bool,
+        percent: int,
+    ) -> None:
+        _forget_rolled_back_rows()
+        kathryn = make_player("Kathryn", room=make_room("The Gilded Hall"))
+        sheet = kathryn.sheet_data
+        # Ten points of capacity for each ten of the stat, so the stat is the capacity.
+        setup_stat(kathryn, "composure", stat, TraitCategory.SOCIAL)
+        setup_stat(kathryn, "stability", stat, TraitCategory.MENTAL)
+        dismay = ConditionTemplateFactory()
+        levels = {
+            threshold: ConditionStageFactory(
+                condition=dismay,
+                stage_order=order,
+                name=name,
+                severity_threshold=threshold,
+                rounds_to_next=None,
+            )
+            for order, (name, threshold) in enumerate(DISMAY_LEVELS, start=1)
+        }
+        QuirkConfig.objects.create(
+            pk=SINGLETON_PK,
+            crashout_fatigue=flat,
+            crashout_dismay=dismay_points,
+            dismay_condition=dismay if dismay_linked else None,
+        )
+        _held(sheet, [percent])
+        quirk = QuirkFactory(character=sheet)
+        checks = {
+            social: CheckTypeFactory(category=CheckCategoryFactory(is_social=social))
+            for social in (True, False)
+        }
+        added = flat * (100 + percent) // 100
+
+        pools = {True: 0, False: 0}
+        said = []
+        for number, (social, ephemeral) in enumerate(crashouts, start=1):
+            with self.captureOnCommitCallbacks(execute=True):
+                opened = open_check_context(
+                    sheet, CheckContext(quirk=quirk), check_type=checks[social]
+                )
+                record = settle_check_context(
+                    opened,
+                    make_check_result(FAILURE_OR_WORSE, check_type=checks[social]),
+                    ephemeral=ephemeral,
+                )
+            assert (record is None) == ephemeral
+            pools[social] += added
+            if added:
+                # Said each time, whether or not the zone changed; and never when nothing
+                # was added, because the line says she is more fatigued.
+                word = "socially" if social else "mentally"
+                said.append(f"You become more {word} fatigued. {_zone(pools[social], stat)}.")
+
+            pool = FatiguePool.objects.filter(character_sheet=sheet).first()
+            assert (
+                (pool.social_current, pool.mental_current, pool.physical_current)
+                if pool
+                else (0, 0, 0)
+            ) == (pools[True], pools[False], 0)
+            instance = ConditionInstance.objects.filter(target=kathryn, condition=dismay).first()
+            if not dismay_linked:
+                assert instance is None
+                continue
+            points = dismay_points * number
+            reached = [
+                levels[threshold] for _name, threshold in DISMAY_LEVELS if points >= threshold
+            ]
+            assert (instance.severity, instance.current_stage) == (
+                points,
+                reached[-1] if reached else None,
+            )
+
+        assert (
+            list(
+                NarrativeMessageDelivery.objects.filter(recipient_character_sheet=sheet)
+                .order_by("pk")
+                .values_list("message__body", flat=True)
+            )
+            == said
+        )
+        assert TaggedCheck.objects.count() == sum(1 for _s, ephemeral in crashouts if not ephemeral)
