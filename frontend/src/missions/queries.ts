@@ -630,6 +630,9 @@ export function useResolveBeat() {
       qc.invalidateQueries({ queryKey: ['worship', 'invocation-options'] }).catch(() => {});
       qc.invalidateQueries({ queryKey: [...missionKeys.all, 'beat'] }).catch(() => {});
     },
+    // A refused choice means the card is out of date. Somebody may have joined since it was
+    // read, which makes the beat a group's (#5780): the journal then shows the group's card.
+    onError: () => refreshMissionRuns(qc),
   });
 }
 

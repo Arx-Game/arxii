@@ -35,6 +35,7 @@ from world.missions.models import (
     MissionOption,
     MissionParticipant,
 )
+from world.missions.services.beat import activate_stakes_for_party
 from world.missions.services.play import _story_text_for
 from world.missions.services.resolution import resolve_option
 from world.missions.types import PresentedOption
@@ -115,6 +116,7 @@ def satisfy_external_act(character_sheet: CharacterSheet, act: str) -> list[Miss
         ).first()
         if option is None:
             continue
+        activate_stakes_for_party(instance)
         deed = resolve_option(instance, node, option, participant)
         deeds.append(deed)
         _send_actor_story(character_sheet, instance, option, deed)
@@ -172,8 +174,8 @@ def fast_forward_external_acts(instance: MissionInstance, node: MissionNode) -> 
 
     Recursion: resolving the option can advance the run into a new node whose
     own durable act is ALSO already satisfied (e.g. two durable-gated nodes
-    authored back to back). Re-entering ``enter_node`` on that new node calls
-    this function again, so the fast-forward naturally walks the whole
+    authored back to back). This function then runs again on that new node, so the
+    fast-forward naturally walks the whole
     already-satisfied prefix of the chain (sending one acknowledging message
     per fast-forwarded node). Termination is guaranteed because authored
     chains are finite (graph authoring, not player input, bounds the depth)
@@ -192,6 +194,4 @@ def fast_forward_external_acts(instance: MissionInstance, node: MissionNode) -> 
     deed = resolve_option(instance, node, option, holder)
     _send_actor_story(sheet, instance, option, deed)
     if instance.current_node is not None:
-        from world.missions.services.resolution import enter_node  # noqa: PLC0415
-
-        enter_node(instance, instance.current_node)
+        fast_forward_external_acts(instance, instance.current_node)

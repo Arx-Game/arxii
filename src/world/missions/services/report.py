@@ -41,6 +41,7 @@ from world.missions.constants import (
     MissionStatus,
     ReportStyle,
 )
+from world.missions.models import MissionDeedRewardLine
 from world.missions.services._situation import mission_situation_ctx
 from world.missions.services.play import BeatActionError, participant_for
 from world.missions.services.rewards import apply_deed_rewards
@@ -54,6 +55,7 @@ if TYPE_CHECKING:
 
 # PLACEHOLDER tuning — fame/prestige swing per report style, and the resonance a style grants.
 _FAME_PRESTIGE_DELTA = 5
+_ERR_NOT_AWAITING_REPORT = "This mission is not awaiting a report."
 _STYLE_RESONANCE = {ReportStyle.HUMBLE: "Bene", ReportStyle.EMBELLISHED: "Insidia"}
 
 
@@ -94,14 +96,20 @@ def _report_functionary(character: ObjectDB, role: NPCRole) -> Functionary | Non
     return functionaries_in_location(character.location).filter(role=role).first()
 
 
-def _terminal_deed(instance: MissionInstance) -> MissionDeedRecord | None:
-    """The deed carrying this run's emitted reward lines (the terminal/anchor deed)."""
-    return instance.deeds.filter(reward_lines__isnull=False).distinct().order_by("-pk").first()
+def _rewarded_deeds(instance: MissionInstance) -> list[MissionDeedRecord]:
+    """Every deed of the run that carries reward lines, in the order they were done (#5780).
+
+    A random turn halfway pays on its own deed and the ending on another. A line has no paid
+    mark of its own: the run's status is the mark. ``report_mission`` pays the lines of a
+    RESOLVED run and makes it COMPLETE in one transaction, under a lock.
+    """
+    return list(instance.deeds.filter(reward_lines__isnull=False).distinct().order_by("pk"))
 
 
-def _base_money_for(deed: MissionDeedRecord, reporter: ObjectDB) -> int:
-    """Total authored IMMEDIATE/MONEY the reporter is due on this deed."""
-    total = deed.reward_lines.filter(
+def _base_money_for(instance: MissionInstance, reporter: ObjectDB) -> int:
+    """Total authored IMMEDIATE/MONEY the reporter is due on this run."""
+    total = MissionDeedRewardLine.objects.filter(
+        deed__instance=instance,
         recipient_id=reporter.pk,
         kind=DeedRewardKind.IMMEDIATE,
         sink=DeedRewardSink.MONEY,
@@ -303,8 +311,8 @@ def _apply_style_payout(
 
     Returns ``(embellish_success, dodge_success)`` — each None unless its style ran.
     """
-    deed = _terminal_deed(instance)
-    base_money = _base_money_for(deed, reporter) if deed is not None else 0
+    deeds = _rewarded_deeds(instance)
+    base_money = _base_money_for(instance, reporter)
 
     embellish_success: bool | None = None
     if style == ReportStyle.EMBELLISHED:
@@ -313,18 +321,19 @@ def _apply_style_payout(
     if style == ReportStyle.MOSTLY_ACCURATE:
         dodge_success = _run_consequence_dodge_check(reporter, functionary, instance)
 
-    # Baseline money (all styles) — the authored lines. CRIME_WATCH is live
+    # Baseline money (all styles) — the authored lines of every deed of the run. CRIME_WATCH is live
     # (#1765): it mints at the report room unless the dodge succeeded; RUMOR
     # stays skip_unbuilt. The association chance runs regardless of style —
     # dodging the *new* consequence doesn't erase the risk of being connected
     # to the mask that already carries the heat.
-    if deed is not None:
+    for deed in deeds:
         apply_deed_rewards(
             deed,
             skip_unbuilt=True,
             room=reporter.location,
             skip_criminal=bool(dodge_success),
         )
+    if deeds:
         _apply_masked_deed_association(instance, reporter, functionary)
 
     # Scale the embellishment bonus with the authored base payout.
@@ -352,15 +361,15 @@ def report_mission(
     Gates: *reporter* is a participant (404 otherwise); the run is RESOLVED; a Functionary of
     the report-to role stands in the reporter's room; the style is offerable (Embellished needs
     Persuasion). On success, delivers the style's money / fame-prestige / resonance, records the
-    style, and transitions RESOLVED → COMPLETE.
+    style, and transitions RESOLVED → COMPLETE. Any participant may report for the group: every
+    line pays its own recipient, and the run is reported once.
     """
     if style not in ReportStyle.values:
         msg = f"Unknown reporting style '{style}'."
         raise MissionReportError(msg)
     participant_for(instance, reporter)  # NotParticipantError (404) if not on this mission
     if instance.status != MissionStatus.RESOLVED:
-        msg = "This mission is not awaiting a report."
-        raise MissionReportError(msg)
+        raise MissionReportError(_ERR_NOT_AWAITING_REPORT)
     role = report_to_role_for(instance)
     if role is None:
         msg = "There is no one to report this mission to."
@@ -371,6 +380,17 @@ def report_mission(
         raise MissionReportError(msg)
 
     with transaction.atomic():
+        # Two players may report at once. The second waits here for the first to finish, and
+        # then reads what the first one wrote: the status in hand may be older (#5780).
+        status = (
+            type(instance)
+            .objects.select_for_update()
+            .filter(pk=instance.pk)
+            .values_list("status", flat=True)
+            .get()
+        )
+        if status != MissionStatus.RESOLVED:
+            raise MissionReportError(_ERR_NOT_AWAITING_REPORT)
         embellish_success, dodge_success = _apply_style_payout(
             instance=instance, style=style, reporter=reporter, functionary=functionary
         )

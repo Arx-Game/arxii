@@ -576,7 +576,7 @@ class GroupResolveJointTests(TestCase):
                 ),
             ),
             patch(
-                "world.missions.services.multiplayer._finish_terminal",
+                "world.missions.services.resolution._finish_terminal",
                 wraps=__import__(
                     "world.missions.services.resolution",
                     fromlist=["_finish_terminal"],

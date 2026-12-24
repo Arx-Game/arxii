@@ -51,8 +51,8 @@ def postings_for_giver(giver: MissionGiver, character: ObjectDB) -> list[BoardPo
 
     Filters the giver's ``templates`` pool through
     :func:`template_visible_to` — the SAME gate trigger dispatch and the
-    NPC-offer path use. No cooldown check, no grant, no announce: this is
-    pure preview. Capped at :data:`MAX_BOARD_POSTINGS`.
+    NPC-offer path use. No grant, no announce: this is pure preview.
+    Capped at :data:`MAX_BOARD_POSTINGS`.
 
     A GM's StoryScenario template is excluded outright regardless of its
     visibility flag (#3565) - it is reached only through its beat, never a
@@ -60,8 +60,11 @@ def postings_for_giver(giver: MissionGiver, character: ObjectDB) -> list[BoardPo
     attaches it to a giver.
 
     Returns an empty list when the character has no eligible templates
-    (RESTRICTED + failing predicate, or all inactive).
+    (RESTRICTED + failing predicate, or all inactive), and while they wait out this board's
+    cooldown: nothing on it can be taken until then (#5780).
     """
+    if waits_for_board(giver, character):
+        return []
     try:
         persona = persona_for_character(cast("Character", character))
     except MissingPrimaryPersonaError:
@@ -82,6 +85,15 @@ def postings_for_giver(giver: MissionGiver, character: ObjectDB) -> list[BoardPo
         )
         for t in eligible
     ]
+
+
+def waits_for_board(giver: MissionGiver, character: ObjectDB) -> bool:
+    """Whether ``character`` took a posting from ``giver`` and its cooldown still runs."""
+    from world.missions.models import MissionGiverCooldown  # noqa: PLC0415
+
+    return MissionGiverCooldown.objects.filter(
+        giver=giver, character_id=character.pk, available_at__gt=timezone.now()
+    ).exists()
 
 
 class BoardTakeError(Exception):

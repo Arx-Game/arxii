@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.missions.services.journal import JournalEntry
-    from world.missions.types import BeatOption
+    from world.missions.types import BeatOption, GroupBeatView
 
 _ERR_CHOOSE_NUMBER = "Choose an option by its number, e.g. 'mission resolve <id> option=1'."
 _INVOKE_HINT = (
@@ -79,16 +79,6 @@ def _feeds_lines(option: BeatOption) -> list[str]:
     ]
 
 
-def _is_group_beat(instance: MissionInstance, node: Any) -> bool:
-    """True when the node resolves as a group decision and the run is shared."""
-    from world.missions.constants import ConflictMode  # noqa: PLC0415
-
-    return (
-        node.conflict_mode in (ConflictMode.GROUP_VOTE, ConflictMode.JOINT)
-        and instance.participants.count() > 1
-    )
-
-
 def _option_at(options: tuple[BeatOption, ...], ordinal: int) -> BeatOption:
     if ordinal < 1 or ordinal > len(options):
         msg = (
@@ -115,8 +105,9 @@ def _group_option_at(
 
 
 def _require_group_beat(instance: MissionInstance) -> None:
-    node = instance.current_node
-    if node is None or not _is_group_beat(instance, node):
+    from world.missions.services.multiplayer import is_group_beat  # noqa: PLC0415
+
+    if not is_group_beat(instance):
         msg = (
             f"Mission #{instance.pk} isn't a group decision — use "
             f"'mission resolve {instance.pk} option=<n>'."
@@ -162,7 +153,7 @@ def _resolved_lines(instance: MissionInstance, resolved: Any) -> list[str]:
 
 
 def _group_result_lines(instance: MissionInstance, result: Any) -> list[str]:
-    from world.missions.services.play import PHASE_VOTE  # noqa: PLC0415
+    from world.missions.services.multiplayer import PHASE_VOTE  # noqa: PLC0415
 
     if result.resolved is not None:
         return ["The group decides.", *_resolved_lines(instance, result.resolved)]
@@ -177,6 +168,27 @@ def _group_result_lines(instance: MissionInstance, result: Any) -> list[str]:
         lines.extend(_feeds_lines(opt))
     verb = "vote" if view.phase == PHASE_VOTE else "pick"  # noqa: STRING_LITERAL
     lines.append(f"Use 'mission {verb} {instance.pk} option=<n>'.")
+    lines.extend(_support_lines(instance, view))
+    return lines
+
+
+def _support_lines(instance: MissionInstance, view: GroupBeatView) -> list[str]:
+    """Who has helped at this beat, and the ways to help open to the reader, by the number
+    ``mission support`` takes (#2046). A move they do not qualify for shows its rumor alone."""
+    lines = [
+        f"Help given by {support.character_name}: {support.label}"
+        for support in view.declared_supports
+    ]
+    moves = list(enumerate(view.support_moves, 1))
+    ways = [
+        f"  {i}) {move.label} (rolls {move.check_type_name})"
+        for i, move in moves
+        if not move.rumored
+    ]
+    if ways:
+        lines += ["You can help instead:", *ways]
+        lines.append(f"Use 'mission support {instance.pk} option=<n>' to help.")
+    lines.extend(move.rumor_text for _, move in moves if move.rumored)
     return lines
 
 
@@ -279,6 +291,7 @@ class MissionBeatAction(MissionCommandAction):
     inputs: ClassVar[dict[str, InputKind]] = {"mission": _MISSION}
 
     def perform(self, actor: ObjectDB | None, **kwargs: Any) -> list[str]:  # noqa: OBJECTDB_PARAM - the acting character
+        from world.missions.services.multiplayer import is_group_beat  # noqa: PLC0415
         from world.missions.services.play import (  # noqa: PLC0415
             BeatActionError,
             beat_for,
@@ -286,12 +299,11 @@ class MissionBeatAction(MissionCommandAction):
         )
 
         instance = kwargs["mission"]
-        node = instance.current_node
         concluded = [f"Mission #{instance.pk} has concluded."]
-        if node is None:
+        if instance.current_node is None:
             return concluded
         try:
-            if _is_group_beat(instance, node):
+            if is_group_beat(instance):
                 return _group_result_lines(instance, group_beat(instance, actor))
             beat = beat_for(instance, actor)
         except BeatActionError as exc:
@@ -321,20 +333,14 @@ class MissionResolveAction(MissionCommandAction):
         from world.missions.services.play import (  # noqa: PLC0415
             BeatActionError,
             beat_for,
+            refuse_group_beat,
             resolve_beat_option,
         )
 
         instance = kwargs["mission"]
         invoke = invocation_choice(kwargs)
-        node = instance.current_node
-        if node is not None and _is_group_beat(instance, node):
-            msg = (
-                f"Mission #{instance.pk} is a group decision — use "
-                f"'mission pick {instance.pk} option=<n>' then "
-                f"'mission vote {instance.pk} option=<n>'."
-            )
-            raise CommandError(msg)
         try:
+            refuse_group_beat(instance)
             beat = beat_for(instance, actor)
             if beat is None:
                 msg = f"Mission #{instance.pk} has concluded."

@@ -759,6 +759,7 @@ model/service/API/clearance-lifecycle detail: `docs/systems/custody.md`.
 | Lethal duel entry | `combat.duels.create_lethal_duel` → same | the PC's sheet |
 | Hostile cast seed/feed | `combat.cast_seed.seed_or_feed_encounter_from_cast` → same | caster + target sheets |
 | Mission acceptance | `missions.services.offer_handler.issue_mission` → `missions.services.beat.activate_stakes_for_instance` | accepting persona's sheet (no-op for a free run or an offer whose `MissionOfferDetails.source_beat` is null; live for a staked linked beat since #1780 — see ADR-0085) |
+| First act on a mission a GM assigned or a scene started (ADR-0104) | `missions.services.beat.activate_stakes_for_party`, called by `play.resolve_beat_option`, `submit_group_pick`, `cast_group_vote`, `support.declare_support` and `external_acts.satisfy_external_act` once the act is allowed and before it has a result (#5780) | every participant of the run, whoever acts first; one who joins later is added at the next act and the price stays |
 | Freeform scene | `declare_stakes` GM action (`actions/definitions/gm_stories.py`) | the scene's active participants' sheets |
 | Battle round 1 opening | `battles.services.begin_battle_round` → `battles.beat_wiring.activate_stakes_for_battle` | all enlisted ACTIVE participants' sheets, `scale_by_party_level=False` (see [Effective Risk](#effective-risk)) |
 
