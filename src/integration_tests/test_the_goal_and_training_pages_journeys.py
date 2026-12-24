@@ -136,15 +136,21 @@ class TheGoalsSection(JourneyCase):
         )
         self.assertEqual(listed["point_limit"], 25)
 
+    def test_three_entries_a_week_pay_and_the_first_earns_a_reverie(self) -> None:
+        """Three entries a week pay (#3004), and the week's first progress on a goal earns a
+        reverie (ruling 38)."""
+        self.telnet(self.ysmay, "goal add title=Pay the debt points=5")
+        for number in range(4):
+            self.telnet(self.ysmay, f"goal log goal=1 title=Entry {number} content=A step.")
+        self.assertEqual(xp_of(self, self.ysmay), 3)
+        self.assertEqual(reveries_held(self.ysmay.sheet_data), 1)
+
     def test_the_weeks_paid_entries_and_the_reverie_come_back_with_the_week(self) -> None:
-        """Three entries a week pay (#3004); the week's first progress on a goal earns a
-        reverie, which waits while she holds the most she can (rulings 38 and 41)."""
+        """The reverie waits while she holds the most she can (ruling 41)."""
         self.telnet(self.ysmay, "goal add title=Pay the debt points=5")
         sheet = self.ysmay.sheet_data
         for number in range(4):
             self.telnet(self.ysmay, f"goal log goal=1 title=Entry {number} content=A step.")
-        self.assertEqual(xp_of(self, self.ysmay), 3)
-        self.assertEqual(reveries_held(sheet), 1)
 
         advance_game_week()
         ReveriePool.objects.update_or_create(character=sheet, defaults={"held": 7})
