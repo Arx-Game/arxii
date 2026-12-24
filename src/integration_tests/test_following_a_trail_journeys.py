@@ -30,6 +30,7 @@ from world.captivity.services import capture_character, resolve_captivity
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import force_every_check_outcome
+import world.clues.apps as clues_apps
 from world.clues.constants import ClueResolution, ClueTargetKind
 from world.clues.factories import (
     CharacterClueFactory,
@@ -39,7 +40,7 @@ from world.clues.factories import (
     RoomClueFactory,
 )
 from world.clues.models import CharacterClue, Clue, RoomClue
-from world.clues.research import resolve_research, start_research_project
+from world.clues.research import start_research_project
 from world.clues.services import plant_rescue_clue
 from world.codex.constants import CodexKnowledgeStatus
 from world.codex.factories import CodexEntryFactory
@@ -52,7 +53,7 @@ from world.missions.models import MissionInstance
 from world.missions.services.run import staff_assign_mission
 from world.projects.constants import ProjectKind, ProjectStatus
 from world.projects.models import ContributionMethod, Project
-from world.projects.services import register_kind_handler, scan_active_projects
+from world.projects.services import scan_active_projects
 from world.room_features.factories import RoomFeatureInstanceFactory
 from world.room_features.seeds import ensure_lab_kind
 from world.roster.factories import RosterEntryFactory
@@ -380,7 +381,7 @@ class TakingUpAThing(TrailCase):
                 resolution_mode=ClueResolution.AUTOMATIC,
             ),
         )
-        old = ClueFactory(name="<known already>")
+        old = ClueFactory(name="<known already>", description="<She read this last week.>")
         ItemClueTriggerFactory(item_template=locket, clue=old)
         CharacterClueFactory(roster_entry=self.entry(self.ysmay), clue=old)
         self.lay_down("ring", clue=ClueFactory(name="<for others>"), eligibility_rule=NOBODY)
@@ -395,6 +396,7 @@ class TakingUpAThing(TrailCase):
 
         self.assertEqual(self.held(self.ysmay), ["<a name in the lid>", "<known already>"])
         self.assertTold(self.ysmay, "<It says Oriel.>")
+        self.assertNotTold(self.ysmay, "<She read this last week.>")  # held already
         self.assertTrue(self.knows(self.ysmay, taught))
 
     def test_being_handed_it_gives_the_clue_to_the_one_who_is_handed_it(self) -> None:
@@ -437,8 +439,9 @@ class RunningAnInvestigation(TrailCase):
 
     def setUp(self) -> None:
         super().setUp()
-        # Another package's tests may clear the shared registry the app fills at startup.
-        register_kind_handler(ProjectKind.RESEARCH, resolve_research)
+        # Another package's tests may clear the shared registry. The app's own startup hook
+        # fills it again, so a hook that forgets research fails these tests.
+        clues_apps.ready()
         self.type(self.ysmay, "north")
 
     def open_on(self, **clue: Any) -> Project:
@@ -491,7 +494,18 @@ class RunningAnInvestigation(TrailCase):
         self.assertTrue(self.knows(self.ysmay, taught))
         self.assertTrue(self.knows(self.hobb, taught))
 
-    def test_a_trail_to_a_mission_opens_it_once_to_each(self) -> None:
+    def test_a_trail_to_a_mission_opens_it_to_everyone_who_helped(self) -> None:
+        template = mission_template("<the drowned bell>")
+        project = self.mission_trail(template)
+        self.study_it(self.ysmay, project)
+        self.study_it(self.hobb, project)
+
+        self.assertEqual(self.settle(project), ProjectStatus.COMPLETED)
+
+        self.assertEqual(self.missions(self.ysmay, template), 1)
+        self.assertEqual(self.missions(self.hobb, template), 1)
+
+    def test_a_trail_to_a_mission_gives_no_second_run_to_one_who_holds_it(self) -> None:
         template = mission_template("<the drowned bell>")
         held = staff_assign_mission(
             template, self.hobb, persona=self.hobb.sheet_data.primary_persona

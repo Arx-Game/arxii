@@ -34,8 +34,9 @@ class TheTrailAFrameLeaves(HypothesisTestCase):
         later=st.integers(0, 20),
     )
     @example(hubs=2, level=4, later=30)
-    @example(hubs=5, level=6, later=6)
-    @settings(max_examples=20, deadline=None)
+    @example(hubs=2, level=6, later=30)
+    @example(hubs=7, level=6, later=6)
+    @settings(max_examples=25, deadline=None)
     def test_the_trail_lies_in_at_most_three_hubs_of_the_region_as_first_laid(
         self, hubs, level, later
     ) -> None:

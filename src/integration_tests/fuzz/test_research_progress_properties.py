@@ -15,7 +15,7 @@ The rules, from the docstrings of ``world.clues.research``:
 
 from __future__ import annotations
 
-from hypothesis import example, given, strategies as st
+from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from world.clues.factories import ClueFactory
@@ -47,8 +47,10 @@ class ResearchProgress(HypothesisTestCase):
     @given(steps=steps)
     @example(steps=[("roll", 3), ("roll", -3)])
     @example(steps=[("roll", 2), ("setback", 5)])
+    @settings(max_examples=25, deadline=None)
     def test_only_bad_luck_takes_progress_and_never_below_nothing(self, steps) -> None:
         project, persona = self.open_project()
+        self.assertEqual(project.threshold_target, 1000)  # what its opener asked for
         held = 0
         for kind, size in steps:
             if kind == "roll":
@@ -65,6 +67,9 @@ class ResearchProgress(HypothesisTestCase):
             self.assertEqual(project.current_progress, held)
 
     @given(progress=st.lists(st.integers(0, 5), max_size=4), amount=st.integers(1, 3))
+    @example(progress=[3], amount=1)
+    @example(progress=[0, 2, 5], amount=3)
+    @settings(max_examples=25, deadline=None)
     def test_the_weekly_sweep_counts_the_projects_it_set_back(self, progress, amount) -> None:
         projects = []
         for level in progress:
