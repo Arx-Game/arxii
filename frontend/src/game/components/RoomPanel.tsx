@@ -169,7 +169,7 @@ function RoomLocationRecovery({
       {status !== 'idle' && status !== 'pending' && (
         <p className="text-xs text-muted-foreground" aria-live="polite">
           {status === 'success' && 'Location refreshed.'}
-          {status === 'partial' && 'Location refresh failed. Try again.'}
+          {status === 'partial' && 'The location may be out of date. Try again.'}
           {status === 'failure' && (error ?? 'Location refresh failed. Try again.')}
         </p>
       )}

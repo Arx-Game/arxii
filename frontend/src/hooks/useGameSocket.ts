@@ -183,7 +183,9 @@ function finishGenerationResyncs(
       pending,
       dispatch,
       pending.snapshotAccepted ? 'partial' : 'failure',
-      'Room refresh failed. Retry.'
+      pending.snapshotAccepted
+        ? 'The room may be out of date. Retry.'
+        : 'Room refresh failed. Retry.'
     );
   }
 }
@@ -1147,7 +1149,9 @@ export function useGameSocket() {
           pending,
           dispatch,
           pending.snapshotAccepted ? 'partial' : 'failure',
-          'Room refresh failed. Retry.'
+          pending.snapshotAccepted
+            ? 'The room may be out of date. Retry.'
+            : 'Room refresh failed. Retry.'
         );
         if (!pending.snapshotAccepted) {
           dispatch(setSessionLifecycle({ character, lifecycleState: 'entry-error' }));
