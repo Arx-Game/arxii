@@ -156,7 +156,8 @@ Git state, not a database table, is the source of truth: `ensure_session_branch`
   obligation, and without it admin's markup has no rules behind it (#3667). Do not
   test this by looking for the class name: `responsive.css` mentions every one of
   those names in media queries, so the name-presence check passes with the layout
-  entirely absent. `BuilderStylingTest` names the stylesheet instead.
+  entirely absent. `BuilderPageCase.open` (`src/integration_tests/builder_pages.py`) names the
+  stylesheet instead, so a new page gets the check with its journey.
 
 Upbringing Builder (#3660), Rendering:
 

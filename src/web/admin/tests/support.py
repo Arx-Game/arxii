@@ -1,6 +1,11 @@
 """Helpers shared by admin page tests."""
 
+from pathlib import Path
+import re
+
 from django import forms
+from django.conf import settings
+from django.contrib.staticfiles import finders
 
 from world.seeds.modifier_values import seed_modifier_value_tables
 from world.traits.factories import (
@@ -42,3 +47,43 @@ def even_chart() -> None:
         )
         ResultChartOutcomeFactory(chart=chart, outcome=outcome, min_roll=low, max_roll=high)
     ResultChart.clear_cache()
+
+
+def stylesheet_hrefs(body: str) -> list[str]:
+    """Every stylesheet a rendered page links, in order."""
+    hrefs = []
+    for tag in re.findall(r"<link[^>]*>", body):
+        if 'rel="stylesheet"' not in tag:
+            continue
+        match = re.search(r'href="([^"]+)"', tag)
+        if match is not None:
+            hrefs.append(match.group(1))
+    return hrefs
+
+
+def reachable_css(body: str) -> str:
+    """The CSS that actually reaches a rendered page: its inline styles plus every
+    linked stylesheet resolved off disk (#3667)."""
+    css = "\n".join(re.findall(r"<style[^>]*>(.*?)</style>", body, flags=re.DOTALL))
+    missing: list[str] = []
+    for href in stylesheet_hrefs(body):
+        if not href.startswith(settings.STATIC_URL):
+            continue
+        found = finders.find(href[len(settings.STATIC_URL) :])
+        if found is None:
+            missing.append(href)
+            continue
+        css += "\n" + Path(found).read_text()
+    if missing:
+        msg = f"the page links stylesheets that do not resolve: {missing}"
+        raise AssertionError(msg)
+    return css
+
+
+def emitted_classes(template_path: Path) -> set[str]:
+    """Every class token a template emits, template tags stripped."""
+    markup = re.sub(r"\{\{.*?\}\}|\{%.*?%\}", "", template_path.read_text(), flags=re.DOTALL)
+    emitted: set[str] = set()
+    for attr in re.findall(r'class="([^"]*)"', markup):
+        emitted.update(token for token in attr.split() if token)
+    return emitted

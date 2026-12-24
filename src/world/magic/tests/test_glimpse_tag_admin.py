@@ -1,9 +1,7 @@
 """GlimpseTag's stock change form carries "The card it gives" inline (#3675, Task 9; #5292).
 
-A stock admin change form, extended - not a new builder page. Mirrors the
-Distinction Builder's own offer save/credit test shape
-(`web.admin.tests.test_distinction_builder`), scoped to this page's own
-inline + preview.
+A stock admin change form, extended - not a new builder page. Scoped to this
+page's own inline + preview.
 """
 
 from pathlib import Path
@@ -206,11 +204,10 @@ class GlimpseTagOfferSaveTest(GlimpseTagOfferTestCase):
 class GlimpseTagOfferStylingTest(GlimpseTagOfferTestCase):
     """The shared preview fragment's own classes must have a rule reaching the page.
 
-    Mirrors `DistinctionBuilderStylingTest`'s shape: asserting a class name
-    appears in the body proves nothing on its own - the fragment carries its
-    own self-contained ``<style>``, so this checks that style block is
-    actually present in the rendered response, not merely that the class
-    name is echoed somewhere in the markup.
+    Asserting a class name appears in the body proves nothing on its own - the
+    fragment carries its own self-contained ``<style>``, so this checks that
+    style block is actually present in the rendered response, not merely that
+    the class name is echoed somewhere in the markup.
     """
 
     def _body(self) -> str:

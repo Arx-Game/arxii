@@ -135,10 +135,10 @@ recommendation first, and in the spec's Decisions section as pending.
    header chips, submit row or right-hand rail, and none of its own class hooks
    defined; nineteen tests passed and a human found it on production (#3667).
 
-   Where a finding is a class hook with no rule, fold in the mechanical guard as
-   well as the fix - a test that collects every class the surface's templates
-   emit and asserts each has a rule on the rendered page
-   (`BuilderStylingTest` in `web.admin.tests.test_upbringing_builder`).
+   Where a finding is a missing stylesheet, the page's journey is the guard:
+   `BuilderPageCase.open` (`src/integration_tests/builder_pages.py`) fails for a builder
+   page that does not link `forms.css`. A class hook with no rule is fixed by adding the
+   rule; no test is written for panel markup (owner ruling).
 
 ## When the human is not in the room
 

@@ -111,8 +111,7 @@ surface, say that you did not, and that your review is therefore incomplete.
 
 ## The mechanical companion
 
-`web.admin.tests.test_upbringing_builder.BuilderStylingTest` is the linter-shaped
-half of finding 1 for that one page: it collects every class the Builder's
-templates emit and asserts each has a rule on the rendered page. When you report a
-finding of that shape on a *new* surface, propose the equivalent test for it. The
-agent catches the shape; the test catches the instance forever after.
+`BuilderPageCase.open` (`src/integration_tests/builder_pages.py`) is the mechanical half of
+finding 1 for the admin's builder pages: every builder journey opens its page there, and it
+fails for a page that does not link `admin/css/forms.css`. When a *new* builder page has no
+journey, say so. Do not ask for a test that reads class names out of the markup.

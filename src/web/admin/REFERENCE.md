@@ -901,10 +901,10 @@ others.
   .DistinctionOfferFormSetMixin` and set their own `owner_noun`.
 - Tests: `web/admin/tests/test_authoring_builders_panel.py` (the panel's five
   rows and their option lists, the setup-gate absence, the four pick
-  routes' redirects and 400s, and the panel's own styling guard); the
-  cross-link assertions live beside each builder's own tests
-  (`test_distinction_builder.py`, `test_tradition_slate.py`,
-  `test_upbringing_builder.py`).
+  routes' redirects and 400s, and the panel's own styling guard). Each builder page has a
+  journey module under `src/integration_tests/` (`test_*_builder_journeys.py`,
+  `test_tradition_slate_journeys.py`, `test_standoff_pages_journeys.py`), and the rules every
+  page keeps are asserted once, in `builder_pages.py` there.
 - Deliberate no-ADR: recorded in the approved #3675 spec, the same precedent
   the Builder pages set above.
 
@@ -969,9 +969,9 @@ in the builder.
   live rail right), the question header chips, the live lines, the checks list and the
   rail's stat rows. #3660 shipped `{{ form.as_div }}` and hand-written `<p><label>`
   rows instead, which admin's stylesheet does not target, so the page rendered with
-  browser defaults on production (#3667). `BuilderStylingTest` is the guard: it asserts
-  the admin contract and that every class the templates emit has a rule on the
-  rendered page.
+  browser defaults on production (#3667). `BuilderPageCase.open`
+  (`src/integration_tests/builder_pages.py`) is the guard: every builder journey opens its
+  page there, and it fails for a page that does not link `forms.css`.
 - **URLs** (all superuser-only): `_upbringing_builder/new/` ->
   `admin_upbringing_builder_new` (`?beginning=<id>`), `_upbringing_builder/pick/` ->
   `admin_upbringing_builder_pick` (`?pk=`, GET redirect, 400 on a missing/unknown
@@ -1136,7 +1136,7 @@ forms, `base_site.html`, a page-owned `extrastyle` link to `forms.css`.
   not teach its skill, each row `offer: role, skill`), and the consequence of `magic-skill-courses` now says
   that without a course characters raise those skills only through a mentor whose Tradition teaches them,
   unless a distinction lets them teach themselves. Tests:
-  `web/admin/tests/test_tradition_slate.py`, `test_magic_skill_probes.py`.
+  `src/integration_tests/test_tradition_slate_journeys.py`, `test_magic_skill_probes.py`.
 - **Stats on each active Path (#5394, ADR-5394)** - the TUNING row `path-stat-counts`
   (`_probe_path_stat_counts`, label "Stats on each active Path", admin model `Path`) lists every
   active Path whose number of stats (`Path.stats`) is not its stage number. A magic check adds
@@ -1160,10 +1160,9 @@ forms, `base_site.html`, a page-owned `extrastyle` link to `forms.css`.
   every `DistinctionOffer` row `_sync_schooling_offers` touches (below) - a
   `DistinctionOffer` is `CreditedContent` in its own right, not just the line
   that opens it (#3675 review Important 1: this was missing on first cut).
-  `BeginningTradition` carries no authorship fields, so slate rows are never
-  stamped. "Mark reviewed" likewise stamps every standard line, not the
-  Beginning's own slate rows - the standard lines are shared, so review here
-  is not per-Beginning.
+  A slate row the save changed is credited too (`BeginningTradition` is `CreditedContent`).
+  "Mark reviewed" stamps every standard line and none of the Beginning's own slate
+  rows - the standard lines are shared, so review here is not per-Beginning.
 - **A refused save drops the lines from the identity map** - validating a ModelForm writes
   the posted values onto the shared `SchoolingLine`/`TraditionStateLine`/`BeginningTradition`
   instances, so `_save_slate` renders the errors first and then calls
@@ -1171,7 +1170,8 @@ forms, `base_site.html`, a page-owned `extrastyle` link to `forms.css`.
   Distinction Builder and Upbringing Builder do the same). Without it the next load showed
   the refused values and the corrected save found no change and skipped the write while
   reporting success (#4457 real-testing). Guard:
-  `SchoolingFloorTest.test_a_correction_after_a_refused_save_is_written_to_the_database`.
+  `TraditionSlate.test_a_correction_after_a_refused_save_is_written`
+  (`src/integration_tests/test_tradition_slate_journeys.py`).
   Reviewer: `tools/agents/idmapper-form-binding-reviewer.md`.
 - **Stock admin pages** are covered site-wide; see "A refused stock admin save is put back
   in place" below.
@@ -1335,7 +1335,9 @@ gate, plain Django forms, `base_site.html`, a page-owned `extrastyle` link.
   field it lists and `page.html` does not draw is posted absent and saved as off, 0 or
   blank. The page shipped without `final_touches_prompt` and two fields since removed
   (#5283): none could be authored here, and every save cleared them.
-  `BuilderEveryFieldTest` walks `DistinctionForm.base_fields` against the rendered page.
+  Every builder page is held to this: `CreditedPageRules
+  .test_saving_the_page_untouched_changes_nothing` (`src/integration_tests/builder_pages.py`)
+  saves a page as it was drawn and compares every stored column.
   The slug is not required: blank means "made from the name" (`clean_slug`, as the table
   paste makes it), because a required field under the folded "More" cannot be focused and
   the browser then stops Save with no message.
@@ -1604,13 +1606,11 @@ slice 7 (#4932).
   `builder_label`, "Open the vow page").
 - **Not done here** - a perk's level change is not warned for (only cost changes and
   deletes are), and a new vow is made on the stock add form.
-- Tests: `web/admin/tests/test_vow_builder.py` (journeys through the test client, the
-  refused and warned saves leaving the cached pick as stored, `VowBuilderStylingTest`: in
-  both states every class under `#vow-builder-root`, `<template>` contents included, has a
-  rule reaching the page, no bare `<button>` in a `.submit-row`, one `<h1>` in `#content`)
-  and `test_vow_builder_live.py` (holders by pick, holder impact, pick changes).
-  `VowPageRestoreTests` checks each refusal shape and a save that raises through a fresh
-  read, a membership the handler loaded before the POST and a sub-role's `parent_role`.
+- Tests: `src/integration_tests/test_vow_builder_journeys.py` (one save, a held perk's new
+  price and its holders, what cannot be deleted, the power preview and its ranks, the combat
+  styles). `test_a_save_that_writes_nothing_leaves_every_reader_on_the_stored_vow` checks each
+  refusal shape and a save that raises through a fresh read, a membership the handler loaded
+  before the POST and a sub-role's `parent_role`.
   Deliberate no-ADR: the page layout and the warn-then-confirm save follow the approved
   #4843 spec and its 2026-11-01 rulings.
 
@@ -1925,8 +1925,7 @@ with `forms.css`/`widgets.css` linked by the page itself, `builder_formsets.js` 
   are not credited content. A refused save drops the template and the posted drive and rule
   rows from the identity map, since validating a ModelForm writes the posted values onto the
   shared instance.
-- **Guard** - `web/admin/tests/test_standoff_profile_builder.py`'s styling test, the same
-  "the rule must reach the page" check as the other Builders.
+- **Tests** - `StandoffProfile` in `src/integration_tests/test_standoff_pages_journeys.py`.
 
 ## Placement page, Faction Rules page and the predicate widget (#4361)
 
@@ -1959,8 +1958,8 @@ with `forms.css`/`widgets.css` linked by the page itself, `builder_formsets.js` 
 - **Shared styling** - all three standoff pages include
   `admin/standoff_profile/_css.html`, now scoped to a `.sp-root` class (each page's root keeps
   its own id), which also carries the widget's `.pred-*` rules.
-- **Guard** - `web/admin/tests/test_faction_rules_page.py` (render, save, character test,
-  links, and the same styling test for both new template directories).
+- **Tests** - `FactionRulesPage` and `PlacementPage` in
+  `src/integration_tests/test_standoff_pages_journeys.py`.
 
 ## Being Service builder and Answer builder (#4333)
 
@@ -1988,9 +1987,8 @@ contributor gate, `base_site.html` with `forms.css`/`widgets.css` linked by the 
 - **Ways in** - the being's change form (`admin/arxii/worshippedbeing/change_form_object_tools.html`
   adds "Open the Answer builder" beside `change_form.html`'s Being Service link), each
   builder's object tools, and the Deity Editor's Overview card.
-- **Guards** - `web/admin/tests/test_being_service_builder.py` and
-  `web/admin/tests/test_answer_builder.py`, each with the "the rule must reach the page"
-  styling test.
+- **Tests** - `test_being_service_builder_journeys.py` and `test_answer_builder_journeys.py`
+  in `src/integration_tests/`.
 
 ## Soulfray Stage Builder (#4089)
 
@@ -2023,7 +2021,7 @@ page in one transaction. Pattern mirrors the Distinction and Upbringing Builders
   `related_name="+"` ones included, so a technique's clash pool, a trap's or an item's never
   shows; a pool some non-Soulfray stage holds, or some pool other than a Soulfray stage's
   own inherits from, is held too). The relations are UNIONed into one subquery, so the
-  list is one query however many pools or consumers exist (pinned by `assertNumQueries`).
+  list is one query however many pools or consumers exist.
   The parent select never offers the stage's own pool. A switched pool whose parent
   select the author left alone keeps its own parent (`clean` swaps it in, and the page
   script resets the select to the chosen pool's parent from the `sf-pool-parents` JSON), and
@@ -2057,8 +2055,8 @@ page in one transaction. Pattern mirrors the Distinction and Upbringing Builders
 - **Stylesheets** - the page links `admin/css/forms.css` and `admin/css/widgets.css`
   itself, in its own `extrastyle` block (the same obligation every custom admin page
   extending `base_site.html` carries, #3667), plus the jsi18n script and the shared
-  `admin/js/builder_formsets.js`. `SoulfrayBuilderStylingTest`
-  (`web/admin/tests/test_soulfray_builder.py`) is the guard - it asserts the stylesheet
+  `admin/js/builder_formsets.js`. `BuilderPageCase.open`
+  (`src/integration_tests/builder_pages.py`) is the guard - it asserts the stylesheet
   link reaches the page, never that a class name merely appears in the markup.
 - **Rendering** - every form row is admin's aligned row (`_form_row.html`, the markup
   `admin/includes/fieldset.html` emits): the label and an `.sf-field` holding the widget
@@ -2066,9 +2064,8 @@ page in one transaction. Pattern mirrors the Distinction and Upbringing Builders
   widget beside it, and the help line sits under the widget. A row with a second widget
   (Resist check and its difficulty, Applied on entry, the pool and its "inherits" pick)
   keeps them inside the one `.sf-field`, whose own labels `_css.html` sizes to their text.
-  The styling test reads the rendered tree for that shape and requires the forms.css rules
-  that lay it out; #4089's demo-fidelity review caught the first build stacking every label
-  above its field because the `.flex-container` was missing.
+  #4089's demo-fidelity review caught the first build stacking every label above its field
+  because the `.flex-container` was missing.
 - **URLs** (all superuser-only): `_soulfray_builder/` -> `admin_soulfray_builder_index`;
   `_soulfray_builder/pick/` -> `admin_soulfray_builder_pick` (`?pk=`, GET redirect, 400
   on a missing, unknown or non-Soulfray pk - the Builders panel's own picker);
@@ -2445,4 +2442,4 @@ option's change page through `authoring.links.builder_url`.
   when anything blocks.
 - The page owns four effect slots per tier (codex 0, training 1, cost 2, reward 3); other effects on
   the consequence are left and moved after them. A consequence another row also uses is read-only.
-- Links `admin/css/forms.css` itself (#3667); `StylingTests` assert the stylesheet reaches the page.
+- Links `admin/css/forms.css` itself (#3667). Tests: `src/integration_tests/test_trial_builder_journeys.py`.
