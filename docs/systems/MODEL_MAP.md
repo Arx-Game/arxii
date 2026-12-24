@@ -4680,8 +4680,8 @@
 - `complete_event(event: world.events.models.Event) -> world.events.models.Event - Transition an event from ACTIVE to COMPLETED, finish linked scenes, and revert room.`
 - `contribute_grandeur(event: world.events.models.Event, persona: world.scenes.models.Persona, *, category: str, amount: int, from_purse: 'CharacterPurse | None' = None, from_treasury: 'OrganizationTreasury | None' = None) -> world.events.models.EventGrandeurContribution - Spend on an event's grandeur budget — a currency sink tagged per category (#2357).`
 - `create_event(*, name: str, location_id: int, scheduled_real_time: datetime.datetime, host_persona: world.scenes.models.Persona, description: str = '', is_public: bool = True, scheduled_ic_time: datetime.datetime | None = None, time_phase: str = TimePhase.DAY, status: str = EventStatus.DRAFT) -> world.events.models.Event - Create an event with a primary host.`
-- `derive_ic_time_from_real(real_time: datetime.datetime) -> datetime.datetime | None - Derive an IC datetime from a real datetime using the game clock.`
 - `designate_catering_container(event: world.events.models.Event, contributor: 'ObjectDB', container_instance: 'ItemInstance') -> world.events.models.EventCatering - Flag a container as catering for *event* (#2869).`
+- `get_ic_date_for_real_time(real_dt: datetime.datetime) -> datetime.datetime | None - Convert a present or future real datetime to IC datetime, or None if no clock exists.`
 - `get_visible_events(persona: world.scenes.models.Persona | None = None, *, include_public: bool = True) -> django.db.models.query.QuerySet - Return events visible to a persona.`
 - `invitations_shown_to(invitations: 'Iterable[EventInvitation]', hosts: 'Iterable[EventHost]', *, sheet_ids: 'Collection[int]', is_staff: bool) -> list[world.events.models.EventInvitation] - The invitations a viewer playing ``sheet_ids`` reads off an event's guest list (#5403).`
 - `invite_organization(event: world.events.models.Event, organization: world.societies.models.Organization, *, invited_by: world.scenes.models.Persona | None = None) -> world.events.models.EventInvitation - Invite an organization to an event.`
@@ -5039,6 +5039,7 @@
 - `get_light_level(*, real_now: datetime.datetime | None = None) -> float | None - Return a smooth 0.0-1.0 light level, or None if no clock exists.`
 - `get_moon_illumination(*, real_now: datetime.datetime | None = None) -> float | None - Return the current 0.0-1.0 lunar illumination, or None if no clock exists.`
 - `get_moon_phase(*, real_now: datetime.datetime | None = None) -> world.game_clock.constants.MoonPhase | None - Return the current lunar phase, or None if no clock exists.`
+- `get_real_time_after_ic_delay(delay: datetime.timedelta) -> datetime.datetime - The real time at which an in-game ``delay`` that starts now is over.`
 - `get_real_time_for_ic_date(ic_dt: datetime.datetime) -> datetime.datetime | None - Convert an IC datetime to real datetime, or None if no clock exists.`
 - `ic_month_name(month: int) -> str - The IC name of a 1-indexed month, e.g. 1 -> "Dreaming".`
 - `light_level_from_ic_time(ic_now: datetime.datetime) -> float - Derive a smooth 0.0-1.0 light level from a concrete IC datetime.`
@@ -8575,7 +8576,7 @@
 - `get_effective_capability_value(character_sheet: 'CharacterSheet', capability: world.conditions.models.CapabilityType, *, action_ctx: 'PullActionContext | None' = None) -> int - Effective capability value: the effective level read as check points (#5350).`
 - `get_ic_now(*, real_now: datetime.datetime | None = None) -> datetime.datetime | None - Return the current IC datetime, or None if no clock exists.`
 - `get_or_create_purse(character_sheet: 'CharacterSheet') -> 'CharacterPurse'`
-- `get_real_time_for_ic_date(ic_dt: datetime.datetime) -> datetime.datetime | None - Convert an IC datetime to real datetime, or None if no clock exists.`
+- `get_real_time_after_ic_delay(delay: datetime.timedelta) -> datetime.datetime - The real time at which an in-game ``delay`` that starts now is over.`
 - `get_visible_missive(sheet: 'CharacterSheet', missive_id: 'int') -> 'Missive' - One missive this character may see, else the same refusal whatever the reason.`
 - `is_natural_weapon(item: 'ItemInstance') -> 'bool' - Whether ``item`` is a natural weapon, and so can never be removed. No query.`
 - `listed_faces() -> 'QuerySet[Persona]' - The faces a list, a picker or a letter may reach: primary or established, no system one.`

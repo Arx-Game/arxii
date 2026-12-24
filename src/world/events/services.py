@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 from world.events.types import EventError
 from world.game_clock.constants import TimePhase
 from world.game_clock.jump import JumpPlan
-from world.game_clock.models import GameClock
+from world.game_clock.services import get_ic_date_for_real_time
 from world.progression.services.scene_rewards import on_scene_finished
 from world.scenes.constants import ScenePrivacyMode
 from world.scenes.known_faces import is_listed_face
@@ -39,20 +39,6 @@ from world.societies.models import Organization, Society
 
 # Minimum gap between events at the same location (real hours)
 LOCATION_GAP_HOURS = 6
-
-
-def derive_ic_time_from_real(real_time: datetime) -> datetime | None:
-    """Derive an IC datetime from a real datetime using the game clock.
-
-    Returns None if no game clock is configured.
-    """
-    clock = GameClock.get_active()
-    if clock is None or clock.paused or clock.time_ratio == 0:
-        return None
-    ic_elapsed = timedelta(
-        seconds=(real_time - clock.anchor_real_time).total_seconds() * clock.time_ratio
-    )
-    return clock.anchor_ic_time + ic_elapsed
 
 
 def validate_location_gap(
@@ -90,7 +76,9 @@ def create_event(  # noqa: PLR0913 - event creation requires all scheduling fiel
 ) -> Event:
     """Create an event with a primary host.
 
-    If scheduled_ic_time is not provided, it is derived from the game clock.
+    If scheduled_ic_time is not provided, it is read from the game clock: the date a
+    running clock will show at the event's real time, or the date a paused clock shows
+    (#5712). With no clock the real time is stored.
     Validates the location gap constraint before creating.
 
     Raises:
@@ -100,9 +88,7 @@ def create_event(  # noqa: PLR0913 - event creation requires all scheduling fiel
         raise EventError(EventError.LOCATION_GAP)
 
     if scheduled_ic_time is None:
-        scheduled_ic_time = derive_ic_time_from_real(scheduled_real_time)
-        if scheduled_ic_time is None:
-            scheduled_ic_time = scheduled_real_time  # fallback if no clock
+        scheduled_ic_time = get_ic_date_for_real_time(scheduled_real_time) or scheduled_real_time
 
     event = Event.objects.create(
         name=name,

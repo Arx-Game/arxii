@@ -273,7 +273,10 @@ Sun vulnerability is a graded continuum, not a boolean:
   exits to the nearest shade-safe room (non-public wins ties); the AFK guard
   (`world.conditions.hazard_prompt`, `HazardResponseState`) prompts once on a
   damaging stage and auto-flees after the second unanswered damage instance.
-  Player answers are the `hazard_endure` / `hazard_retreat` actions.
+  Player answers are the `hazard_endure` / `hazard_retreat` actions. Enduring stamps
+  `HazardResponseState.endured_until` `ENDURE_IC_HOURS` in-game hours on, through
+  `game_clock.services.get_real_time_after_ic_delay`, so it works while the clock is
+  paused (#5712).
 - **CG gate** — `species_innate_distinction_ids(species)` backs the draft
   validator: an innately-granted distinction is unselectable as a choice.
 - Tuning constants (all PLACEHOLDER) live in `sun_constants.py`. Headline

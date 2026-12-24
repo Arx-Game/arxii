@@ -9,6 +9,10 @@ date always keeps ages, and the aging tasks carry on from the new date. A holdin
 people grow only by the time the clock ran, at the speed it ran at (#5674).
 
 Every step goes through ``/api/clock/``, the seam the staff hub's Game clock page uses.
+
+While the clock is paused a delay counted in in-game hours still ends: a character who
+toughs out the sun holds for that long in real time, and a letter takes that long to
+arrive (#5712). The expected behavior comes from the issue.
 """
 
 from __future__ import annotations
@@ -17,27 +21,35 @@ from datetime import UTC, date, datetime, timedelta
 import math
 from unittest.mock import patch
 
+from django.test import tag
 from django.utils import timezone
 
-from evennia_extensions.factories import AccountFactory, CharacterFactory
+from evennia_extensions.factories import AccountFactory, CharacterFactory, ObjectDBFactory
 from integration_tests.harness import JourneyCase
 from world.character_creation.factories import RealmFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import Heritage
+from world.combat.test_helpers import seed_damage_levels
+from world.conditions.models import HazardResponseState
+from world.distinctions.models import CharacterDistinction
 from world.events.constants import EventStatus
 from world.events.factories import EventFactory
 from world.game_clock.factories import GameClockFactory
 from world.game_clock.models import GameClock, GameClockHistory, ScheduledTaskRecord
 from world.game_clock.services import get_ic_now
 from world.game_clock.tasks import aging_birthday_tick_task
+from world.messengers.models import Missive
+from world.messengers.seeds import ensure_messenger_method
 from world.societies.factories import OrganizationFactory
 from world.societies.houses.almanach import plant_rung
 from world.societies.houses.constants import TitleTier
 from world.societies.houses.models import Domain, DominionConfig
-from world.species.factories import SpeciesFactory
+from world.species.factories import SpeciesFactory, ensure_sunlight_distinctions
+from world.species.tasks import sun_reconcile_tick
 from world.vitals.aging import run_death_sweep
 from world.vitals.constants import CharacterLifeState
 from world.vitals.factories import CharacterVitalsFactory
+from world.vitals.services import tick_round_for_targets
 
 BIRTHDAY_TASK = "aging.birthday_tick"
 #: Real seconds a test may take between two reads of a running clock, in IC terms.
@@ -490,3 +502,83 @@ class StaffRunTheGameClock(JourneyCase):
         )
         self.assertEqual(moved.status_code, 403)
         self.assertEqual(self._state()["year"], 1000)
+
+
+class ADelayStillEndsWhileTheClockIsPaused(JourneyCase):
+    """Noon at midsummer, in an open plaza with a cellar below it. Ysmay and Hobb each burn
+    in the sun, and somewhere else Tam waits for their letters."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        seed_damage_levels()
+        self.staff = self.api(AccountFactory(is_staff=True))
+        self.plaza = self.make_room("The Plaza")
+        self.cellar = self.make_room("The Cellar")
+        self.plaza.room_profile.is_outdoor = True
+        self.plaza.room_profile.save()
+        self.cellar.room_profile.is_outdoor = False
+        self.cellar.room_profile.save()
+        ObjectDBFactory(
+            db_key="down",
+            db_typeclass_path="typeclasses.exits.Exit",
+            location=self.plaza,
+            destination=self.cellar,
+        )
+        self.bane, _allergy = ensure_sunlight_distinctions()
+        self.ysmay = self._burns_in_the_sun("Ysmay")
+        self.hobb = self._burns_in_the_sun("Hobb")
+        self.tam = self.make_player("Tam", room=self.cellar)
+        self.watch(self.ysmay, self.hobb)
+        ensure_messenger_method()
+        GameClockFactory(anchor_ic_time=_ic(1000, 7, 1, hour=12))
+
+    def _burns_in_the_sun(self, name: str) -> object:
+        character = self.make_player(name, room=self.plaza)
+        CharacterVitalsFactory(character_sheet=character.sheet_data)
+        CharacterDistinction.objects.create(character=character.sheet_data, distinction=self.bane)
+        return character
+
+    def _the_sun_burns(self, character: object) -> None:
+        """A round of harm, then the sweep that counts it."""
+        before = character.sheet_data.vitals.health
+        tick_round_for_targets([character])
+        self.assertLess(character.sheet_data.vitals.health, before)
+        sun_reconcile_tick()
+
+    def _hold(self, character: object) -> timedelta:
+        """How much real time ``character`` has said they will stand their ground for."""
+        state = HazardResponseState.objects.get(condition_instance__target=character)
+        return state.endured_until - state.responded_at
+
+    def _letter_takes(self, sender: object) -> timedelta:
+        told = self.telnet(sender, "missive/send Tam body=The sun is out.")
+        self.assertIn("Your missive to Tam is on its way.", told)
+        letter = Missive.objects.get(sender_persona__character_sheet=sender.sheet_data)
+        return letter.available_at - letter.sent_at
+
+    @tag("regression")
+    def test_they_tough_out_the_sun_and_write_a_letter_on_a_paused_and_a_running_clock(
+        self,
+    ) -> None:
+        """Regression for #5712. On a paused clock ``hazard endure`` gave an error and the
+        choice was not recorded, so the sun drove the character to shelter."""
+        self.assertEqual(self.staff.post("/api/clock/pause/").status_code, 200)
+        sun_reconcile_tick()
+        self.assertTold(self.ysmay, "hazard endure")
+
+        told = self.telnet(self.ysmay, "hazard endure")
+
+        self.assertIn("You grit your teeth and endure", told)
+        self._the_sun_burns(self.ysmay)
+        self._the_sun_burns(self.ysmay)
+        self.assertEqual(self.ysmay.location, self.plaza)
+        # Four in-game hours and thirty in-game minutes, both counted in real time.
+        second = timedelta(seconds=1)
+        self.assertAlmostEqual(self._hold(self.ysmay), timedelta(hours=4), delta=second)
+        self.assertAlmostEqual(self._letter_takes(self.ysmay), timedelta(minutes=30), delta=second)
+
+        # Three in-game days pass for each real day once the clock runs again.
+        self.assertEqual(self.staff.post("/api/clock/unpause/").status_code, 200)
+        self.assertIn("You grit your teeth and endure", self.telnet(self.hobb, "hazard endure"))
+        self.assertAlmostEqual(self._hold(self.hobb), timedelta(minutes=80), delta=second)
+        self.assertAlmostEqual(self._letter_takes(self.hobb), timedelta(minutes=10), delta=second)
