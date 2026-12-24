@@ -56,6 +56,35 @@ class PromoteSummonTests(TestCase):
         self.encounter = CombatEncounterFactory()
         self.threat_pool = ThreatPoolFactory()
 
+    def test_over_capacity_rejected(self):
+        """Promotion fails when Companion Capacity is exceeded."""
+
+        # Fill capacity with an expensive companion.
+        expensive_archetype = CompanionArchetypeFactory(
+            name="Expensive Beast",
+            bind_difficulty_level=1,
+            capacity_cost=100,  # exceeds capacity (thread level 10 → low capacity)
+        )
+        # Use a summon to attempt promotion
+        opponent = CombatOpponentFactory(
+            encounter=self.encounter,
+            threat_pool=self.threat_pool,
+        )
+        opponent.allegiance = CombatAllegiance.ALLY
+        opponent.summoned_by = self.sheet
+        opponent.status = OpponentStatus.ACTIVE
+        opponent.save(update_fields=["allegiance", "summoned_by", "status"])
+
+        with self.assertRaises(PromoteSummonError) as ctx:
+            promote_summon_to_companion(
+                caster_sheet=self.sheet,
+                combat_opponent=opponent,
+                archetype=expensive_archetype,
+                granting_gift=self.gift,
+                name="Should Fail",
+            )
+        self.assertIn("Capacity", ctx.exception.user_message)
+
     def test_failed_charm_cleanup_rolls_back_the_new_companion(self):
         """Binding and charm cleanup share one transaction."""
         from world.checks.test_helpers import force_check_outcome
@@ -133,5 +162,65 @@ class PromoteSummonTests(TestCase):
                 archetype=self.archetype,
                 granting_gift=self.gift,
                 name="Should Fail",
+            )
+        self.assertIn("cannot be promoted", ctx.exception.user_message)
+
+    def test_second_promote_of_same_won_over_opponent_is_refused_cleanly(self):
+        """Fix round 1: a successful won-over promote deletes the nameless body
+        and nulls the cached ``objectdb`` (``delete_won_over_npc``) — a second
+        promote attempt on the same ``CombatOpponent`` must be refused cleanly
+        rather than reaching ``_is_charmed_by_caster`` with a deleted object."""
+        from world.checks.test_helpers import force_check_outcome
+        from world.conditions.constants import CHARM_CONDITION_NAME
+        from world.conditions.models import ConditionTemplate
+        from world.conditions.services import apply_condition
+        from world.scenes.constants import RoundStatus
+        from world.traits.factories import CheckOutcomeFactory
+
+        charmed_archetype = CompanionArchetypeFactory(
+            name="Twice Bound Beast",
+            bind_difficulty_level=1,
+            capacity_cost=5,
+            charm_difficulty_reduction_tenths=40,  # auto-success
+        )
+
+        opponent = CombatOpponentFactory(
+            encounter=self.encounter,
+            threat_pool=self.threat_pool,
+        )
+        opponent.allegiance = CombatAllegiance.ENEMY
+        opponent.status = OpponentStatus.WON_OVER
+        opponent.save(update_fields=["allegiance", "status"])
+        self.encounter.status = RoundStatus.COMPLETED
+        self.encounter.save(update_fields=["status"])
+
+        self.sheet.character.location = opponent.objectdb.location
+        self.sheet.character.save()
+
+        charm_template = ConditionTemplate.get_by_name(CHARM_CONDITION_NAME)
+        target_character = opponent.objectdb
+        apply_condition(target_character, charm_template, source_character=self.sheet.character)
+
+        success = CheckOutcomeFactory(name="Forced Twice Bind Success", success_level=5)
+        with force_check_outcome(success):
+            promote_summon_to_companion(
+                caster_sheet=self.sheet,
+                combat_opponent=opponent,
+                archetype=charmed_archetype,
+                granting_gift=self.gift,
+                name="First Bind",
+            )
+
+        # The held opponent instance's own cache, not a re-query: proves the
+        # delete fix, not just the DB row.
+        self.assertIsNone(opponent.objectdb_id)
+
+        with self.assertRaises(PromoteSummonError) as ctx:
+            promote_summon_to_companion(
+                caster_sheet=self.sheet,
+                combat_opponent=opponent,
+                archetype=charmed_archetype,
+                granting_gift=self.gift,
+                name="Second Bind",
             )
         self.assertIn("cannot be promoted", ctx.exception.user_message)

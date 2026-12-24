@@ -39,6 +39,7 @@ from evennia.objects.models import ObjectDB
 from evennia.utils.create import create_object
 from evennia.utils.idmapper.models import flush_cache
 from rest_framework.response import Response
+from rest_framework.test import APIClient
 
 from actions.constants import ActionCategory
 from actions.models import ConsequencePool, ConsequencePoolEntry
@@ -221,15 +222,23 @@ class KennelCase(JourneyCase):
 
 
 class SendingACompanionIn(KennelCase):
+    def test_a_companion_goes_nowhere_without_a_fight_or_a_battle(self) -> None:
+        ysmay = self.ysmay()
+        for verb, reply in (
+            ("fight", "You are not in active combat."),
+            ("deploy", "You are not in a battle."),
+        ):
+            with self.subTest(verb=verb):
+                refused = self.post(ysmay, self.grey(), verb)
+                self.assertEqual((refused.status_code, refused.data["detail"]), (400, reply))
+        # In a fight, with no companion named.
+        self.open_fight()
+        unnamed = self.web(ysmay, "companion_fight").detail
+        self.assertEqual((unnamed.success, unnamed.message), (False, "Choose a target first."))
+        self.assertFalse(CombatOpponent.objects.filter(name="Old Grey").exists())
+
     def test_a_companion_joins_her_fight_at_her_side(self) -> None:
         ysmay = self.ysmay()
-        refused = self.post(ysmay, self.grey(), "fight")
-        self.assertEqual(
-            (refused.status_code, refused.data["detail"]), (400, "You are not in active combat.")
-        )
-        self.assertEqual(
-            self.web(ysmay, "companion_fight").detail.message, "Choose a target first."
-        )
         encounter = self.open_fight()
         spot = create_position(self.room(), "By the gate")
         place_in_position(ysmay, spot)
@@ -249,19 +258,19 @@ class SendingACompanionIn(KennelCase):
         self.assertEqual(ally.objectdb_id, self.grey().objectdb_id)
         self.assertEqual(position_of(ally.objectdb), spot)
 
-    def test_a_companion_is_named_in_any_letter_case(self) -> None:
+    def test_a_companion_is_named_in_any_letter_case_or_by_number(self) -> None:
         self.open_fight()
         self.assertIn(
             "Old Grey joins the fight!", self.telnet(self.ysmay(), "companion fight old grey")
         )
-        self.assertIsNone(self.ysmay().companions.find("Old"))  # a whole name, not a part
+        handler = self.ysmay().companions
+        for given in ("old grey", str(self.grey_pk)):
+            self.assertEqual(handler.find(given), self.grey())
+        self.assertIsNone(handler.find("Old"))  # a whole name, not a part
+        self.assertIsNone(handler.find(str(self.grey_pk + 1000)))
 
     def test_a_companion_is_deployed_into_her_battle_and_can_still_be_released(self) -> None:
         ysmay = self.ysmay()
-        refused = self.post(ysmay, self.grey(), "deploy")
-        self.assertEqual(
-            (refused.status_code, refused.data["detail"]), (400, "You are not in a battle.")
-        )
         battle = self.open_battle()
 
         reply = self.post(ysmay, self.grey(), "deploy")
@@ -307,72 +316,94 @@ class SendingACompanionIn(KennelCase):
 
 
 class TheCompanionPages(KennelCase):
-    def test_she_binds_poses_and_releases_from_the_web(self) -> None:
+    def client_of(self, who: ObjectDB) -> APIClient:
+        return self.api(self.account_of(who))
+
+    def listed(self) -> dict[str, bool]:
+        """Each companion on Ysmay's page, and whether it is marked as present."""
+        rows = self.client_of(self.ysmay()).get(COMPANIONS).data["results"]
+        return {row["name"]: row["is_present"] for row in rows}
+
+    def test_a_bind_from_the_web_answers_with_the_companion_or_the_reason(self) -> None:
         ysmay = self.ysmay()
-        self.watch(self.hobb())
-        client = self.api(self.account_of(ysmay))
+        client = self.client_of(ysmay)
         hawk = CompanionArchetype.objects.get(name="Hawk")
         body = {"archetype_id": hawk.pk, "gift_id": self.gift_pk, "name": "Skree"}
+        nameless = client.post(f"{COMPANIONS}bind/", {"archetype_id": hawk.pk}, format="json")
+        self.assertEqual(nameless.status_code, 400)
         with force_check_outcome(CheckOutcomeFactory(name="Resisted", success_level=-1)):
             resisted = client.post(f"{COMPANIONS}bind/", body, format="json")
-        self.assertEqual(
-            (resisted.status_code, resisted.data["detail"]),
-            (400, "The Hawk resists your attempt to bind it."),
-        )
+        self.assertEqual(resisted.status_code, 400, resisted.data)
+        self.assertEqual(resisted.data["detail"], "The Hawk resists your attempt to bind it.")
+        self.assertFalse(Companion.objects.filter(name="Skree").exists())
+
         with force_check_outcome(CheckOutcomeFactory(name="Bound", success_level=1)):
             bound = client.post(f"{COMPANIONS}bind/", body, format="json")
         self.assertEqual(bound.status_code, 201, bound.data)
         skree = Companion.objects.get(pk=bound.data["companion_id"])
         self.assertEqual((skree.name, skree.owner_id), ("Skree", ysmay.sheet_data.pk))
-        nameless = client.post(f"{COMPANIONS}bind/", {"archetype_id": hawk.pk}, format="json")
-        self.assertEqual(nameless.status_code, 400)
-
-        # Her own active companions and nobody else's, each marked present or not.
-        self.another_companion("Hobb's Fang", owner=self.hobb())
-        rows = client.get(COMPANIONS).data["results"]
-        self.assertEqual(
-            {row["name"]: row["is_present"] for row in rows},
-            {
-                "Old Grey": True,
-                "Skree": True,
-            },
-        )
-        catalog = client.get("/api/companions/companion-archetypes/").data
-        self.assertLessEqual({"Hawk", "Wolf", "Direwolf"}, {row["name"] for row in catalog})
-
         # A body of the companion kind, which sets off no traps or triggers as it follows her.
-        self.assertEqual(skree.objectdb.db_typeclass_path, "typeclasses.companions.CompanionObject")
+        self.assertEqual(
+            (skree.objectdb.db_typeclass_path, skree.objectdb.location),
+            ("typeclasses.companions.CompanionObject", self.room()),
+        )
+
+    def test_the_page_lists_her_own_companions_and_every_beast(self) -> None:
+        self.another_companion("Hobb's Fang", owner=self.hobb())
+        astray = self.another_companion("Ash")
+        astray.objectdb.location = self.make_room("The Yard")
+        self.assertEqual(self.listed(), {"Old Grey": True, "Ash": False})
+
+        catalog = self.client_of(self.ysmay()).get("/api/companions/companion-archetypes/").data
+        self.assertLessEqual(
+            {("Hawk", "BEAST"), ("Wolf", "BEAST"), ("Direwolf", "BEAST")},
+            {(row["name"], row["domain"]) for row in catalog},
+        )
+
+    def test_a_pose_from_the_web_is_sent_once(self) -> None:
+        ysmay, grey = self.ysmay(), self.grey()
+        self.watch(self.hobb())
         # A retry of one send is one pose; with no request id each send is its own.
-        line = "Skree ruffles its feathers."
+        line = "Old Grey pricks up his ears."
         request_id = "5b1f9b7a-6b6b-4b8a-9b3d-1a2b3c4d5e6f"
         for _send in range(2):
-            sent = self.post(ysmay, skree, "emote", text=line, client_request_id=request_id)
+            sent = self.post(ysmay, grey, "emote", text=line, client_request_id=request_id)
             self.assertEqual(sent.status_code, 200, sent.data)
         self.assertEqual(Interaction.objects.filter(content=line).count(), 1)
         self.assertTold(self.hobb(), line)
+        # The pose is the wolf's to look at and hers to answer for.
+        pose = Interaction.objects.get(content=line)
+        self.assertEqual(
+            (pose.mode, pose.attributed_companion_id, pose.persona.character_sheet_id),
+            (InteractionMode.POSE, grey.pk, ysmay.sheet_data.pk),
+        )
         for _send in range(2):
-            self.assertEqual(
-                self.post(ysmay, skree, "emote", text="Skree preens.").status_code, 200
-            )
-        self.assertEqual(Interaction.objects.filter(content="Skree preens.").count(), 2)
-        self.assertEqual(self.post(ysmay, skree, "emote").status_code, 400)
+            self.assertEqual(self.post(ysmay, grey, "emote", text="He yawns.").status_code, 200)
+        self.assertEqual(Interaction.objects.filter(content="He yawns.").count(), 2)
+        self.assertEqual(self.post(ysmay, grey, "emote").status_code, 400)
 
-        # Companions follow her from room to room; one left behind cannot be posed.
+    def test_companions_follow_her_and_one_left_behind_cannot_be_posed(self) -> None:
+        ysmay = self.ysmay()
+        ash = self.another_companion("Ash")
         yard = self.make_room("The Yard")
         ysmay.move_to(yard, quiet=True)
-        self.assertEqual(self.grey().objectdb.location, yard)
-        skree.objectdb.location = self.room()
-        absent = self.post(ysmay, skree, "emote", text=line)
-        self.assertEqual((absent.status_code, absent.data["detail"]), (400, "Skree is not here."))
-        self.assertEqual(Interaction.objects.filter(content=line).count(), 1)
+        self.assertEqual((self.grey().objectdb.location, ash.objectdb.location), (yard, yard))
+        ash.objectdb.location = self.room()
+        absent = self.post(ysmay, ash, "emote", text="Ash howls from afar.")
+        self.assertEqual((absent.status_code, absent.data["detail"]), (400, "Ash is not here."))
+        self.assertFalse(Interaction.objects.filter(content="Ash howls from afar.").exists())
 
-        self.assertEqual(self.post(ysmay, skree, "release").status_code, 200)
-        self.assertEqual(
-            [row["name"] for row in client.get(COMPANIONS).data["results"]],
-            [
-                "Old Grey",
-            ],
+    def test_letting_a_companion_go_from_the_web(self) -> None:
+        ysmay = self.ysmay()
+        ash = self.another_companion("Ash")
+        self.assertCountEqual(
+            [each.name for each in ysmay.companions.active()], ["Old Grey", "Ash"]
         )
+        self.assertEqual(self.post(ysmay, ash, "release").status_code, 200)
+        self.assertEqual(self.listed(), {"Old Grey": True})
+        left = [each.name for each in ysmay.companions.active()]
+        self.assertEqual(left, ["Old Grey"])
+
         husk = CompanionFactory(owner=ysmay.sheet_data, name="Husk")  # it has no body
         ysmay.companions.invalidate()
         refused = self.post(ysmay, husk, "release")
@@ -399,6 +430,7 @@ class TheCompanionPages(KennelCase):
             format="json",
         )
         self.assertEqual((reply.status_code, reply.data["detail"]), (400, "No active character."))
+        self.assertFalse(Companion.objects.filter(name="Skree").exists())
 
 
 class RidingACompanion(KennelCase):
@@ -619,7 +651,7 @@ class WhatADefeatCosts(KennelCase):
         )
 
     def test_a_death_at_lethal_risk_is_seen_by_the_room(self) -> None:
-        self.watch(self.hobb())
+        self.watch(self.ysmay(), self.hobb())
         self.telnet(self.ysmay(), "companion mount Old Grey")
         self.draw_only(COMPANION_DIE_LABEL)
         body_pk = self.grey().objectdb_id
@@ -641,10 +673,19 @@ class WhatADefeatCosts(KennelCase):
             1,
         )
 
-    def test_the_risk_and_the_draw_decide_what_a_fall_costs(self) -> None:
-        low = (RiskLevel.LOW, RiskLevel.MODERATE, RiskLevel.HIGH)
+    def test_a_fall_at_low_moderate_or_high_risk_costs_nothing(self) -> None:
+        for risk_level in (RiskLevel.LOW, RiskLevel.MODERATE, RiskLevel.HIGH):
+            with self.subTest(risk_level=risk_level):
+                self.reset_grey()
+                self.draw_only(COMPANION_DIE_LABEL)
+                encounter = self.fall(risk_level)
+                self.assertTrue(self.grey().is_active)
+                self.assertIsNotNone(self.grey().objectdb)
+                self.assertFalse(self.savaged())
+                self.assertEqual(self.loss_lines(encounter.scene), [])
+
+    def test_at_extreme_and_lethal_risk_the_draw_decides(self) -> None:
         for risk_level, drawn, savaged in (
-            *((level, COMPANION_DIE_LABEL, False) for level in low),
             (RiskLevel.EXTREME, COMPANION_STAY_INCAPACITATED_LABEL, True),
             (RiskLevel.LETHAL, COMPANION_STAY_INCAPACITATED_LABEL, True),
             (RiskLevel.LETHAL, COMPANION_RECOVER_LABEL, False),

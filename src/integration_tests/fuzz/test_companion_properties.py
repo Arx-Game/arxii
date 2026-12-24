@@ -23,6 +23,7 @@ The rules, from ``docs/systems/companions.md`` and the docstrings of
 from __future__ import annotations
 
 from django.core.exceptions import ValidationError
+from django.test import TestCase
 from django.utils import timezone
 from evennia.utils.create import create_object
 from evennia.utils.idmapper.models import flush_cache
@@ -41,10 +42,12 @@ from world.companions.factories import CompanionArchetypeFactory, CompanionFacto
 from world.companions.models import Companion, CompanionAbility, CompanionOrder, StablesDetails
 from world.companions.mount_content import ensure_mount_conditions
 from world.companions.services import (
+    CompanionOrderError,
     MountError,
     NoCompanionThreadError,
     companion_capacity,
     mount_companion,
+    order_companion,
     resolve_bonded_companion,
     used_companion_capacity,
 )
@@ -67,8 +70,12 @@ bonds = st.lists(st.tuples(st.integers(1, 30), st.booleans()), max_size=4)
 
 
 class WhatACharacterCanKeep(HypothesisTestCase):
-    @settings(max_examples=40)
+    @settings(max_examples=30)
     @given(tiers=tiers, level=st.sampled_from([0, 9, 10, 19, 20, 30]), stables=stables)
+    @example(tiers={}, level=10, stables=[])
+    @example(tiers={}, level=0, stables=[(2, 3, LocationRole.TENANT)])
+    @example(tiers={}, level=0, stables=[(2, 3, STRANGER)])
+    @example(tiers={0: 10}, level=0, stables=[])
     @example(tiers={0: 10, 20: 15}, level=10, stables=[])
     @example(tiers={0: 10, 20: 15}, level=20, stables=[])
     @example(tiers={0: 10}, level=0, stables=[(3, 2, LocationRole.TENANT)])
@@ -151,7 +158,7 @@ class WhatACharacterCanKeep(HypothesisTestCase):
 
 
 class WhoseCompanionAnAllyIs(HypothesisTestCase):
-    @settings(max_examples=32)
+    @settings(max_examples=30)
     @given(
         allegiance=st.sampled_from([CombatAllegiance.ALLY, CombatAllegiance.ENEMY]),
         summoned=st.booleans(),
@@ -192,7 +199,7 @@ class WhoseCompanionAnAllyIs(HypothesisTestCase):
 
 
 class WhoMayRideWhat(HypothesisTestCase):
-    @settings(max_examples=32)
+    @settings(max_examples=30)
     @given(
         hers=st.booleans(),
         ridable=st.booleans(),
@@ -248,37 +255,58 @@ def _is_accepted(row: CompanionAbility | CompanionOrder) -> bool:
     return True
 
 
-class WhatStaffMayAuthor(HypothesisTestCase):
-    @settings(max_examples=12)
-    @given(
-        kind=st.sampled_from(CompanionAbilityKind.values),
-        category=st.booleans(),
-        grants=st.booleans(),
-    )
-    def test_an_attack_has_a_category_and_a_utility_grants_a_property(
-        self, kind: str, category: bool, grants: bool
-    ) -> None:
-        ability = CompanionAbility(
-            archetype=CompanionArchetypeFactory(),
-            name="Rend",
-            ability_kind=kind,
-            attack_category=ActionCategory.PHYSICAL if category else "",
-            grants_property=PropertyFactory() if grants else None,
-        )
-        needed = category if kind == CompanionAbilityKind.ATTACK else grants
-        assert _is_accepted(ability) == needed
+class WhatStaffMayAuthor(TestCase):
+    """The cases are few, so each is listed and none is drawn."""
 
-    @settings(max_examples=8)
-    @given(in_fight=st.booleans(), in_battle=st.booleans())
-    def test_an_order_belongs_to_one_fight_or_one_battle(
-        self, in_fight: bool, in_battle: bool
-    ) -> None:
-        flush_cache()
-        order = CompanionOrder(
-            companion=CompanionFactory(),
-            encounter=CombatEncounterFactory() if in_fight else None,
-            battle=BattleFactory() if in_battle else None,
-            round_number=1,
-            order_kind=CompanionOrderKind.HOLD,
-        )
-        assert _is_accepted(order) == (in_fight != in_battle)
+    def test_an_attack_has_a_category_and_a_utility_grants_a_property(self) -> None:
+        archetype, granted = CompanionArchetypeFactory(), PropertyFactory()
+        for kind, category, grants, accepted in (
+            (CompanionAbilityKind.ATTACK, ActionCategory.PHYSICAL, None, True),
+            (CompanionAbilityKind.ATTACK, ActionCategory.PHYSICAL, granted, True),
+            (CompanionAbilityKind.ATTACK, "", None, False),
+            (CompanionAbilityKind.ATTACK, "", granted, False),
+            (CompanionAbilityKind.UTILITY, "", granted, True),
+            (CompanionAbilityKind.UTILITY, ActionCategory.PHYSICAL, granted, True),
+            (CompanionAbilityKind.UTILITY, "", None, False),
+            (CompanionAbilityKind.UTILITY, ActionCategory.PHYSICAL, None, False),
+        ):
+            with self.subTest(kind=kind, category=category, grants=grants):
+                ability = CompanionAbility(
+                    archetype=archetype,
+                    name="Rend",
+                    ability_kind=kind,
+                    attack_category=category,
+                    grants_property=grants,
+                )
+                assert _is_accepted(ability) == accepted
+
+    def test_an_order_belongs_to_one_fight_or_one_battle(self) -> None:
+        companion = CompanionFactory()
+        fight, battle = CombatEncounterFactory(), BattleFactory()
+        for encounter, war, accepted in (
+            (fight, None, True),
+            (None, battle, True),
+            (None, None, False),
+            (fight, battle, False),
+        ):
+            with self.subTest(in_fight=encounter is not None, in_battle=war is not None):
+                order = CompanionOrder(
+                    companion=companion,
+                    encounter=encounter,
+                    battle=war,
+                    round_number=1,
+                    order_kind=CompanionOrderKind.HOLD,
+                )
+                assert _is_accepted(order) == accepted
+                if accepted:
+                    continue
+                with self.assertRaisesMessage(
+                    CompanionOrderError, "requires either an encounter or a battle (not both)"
+                ):
+                    order_companion(
+                        companion=companion,
+                        encounter=encounter,
+                        battle=war,
+                        round_number=1,
+                        order_kind=CompanionOrderKind.HOLD,
+                    )
