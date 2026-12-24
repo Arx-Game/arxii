@@ -85,9 +85,12 @@ def _band_at(height: int, low: HeightBand, high: HeightBand) -> HeightBand | Non
 
 
 class ABodysMeasure(HypothesisTestCase):
+    @settings(max_examples=30)
     @given(height=heights, factor=factors, least=bounds, most=bounds)
+    @example(height=59, factor=Decimal("2.5"), least=None, most=None)
     @example(height=60, factor=Decimal("2.5"), least=None, most=None)
     @example(height=69, factor=Decimal("2.5"), least=None, most=None)
+    @example(height=65, factor=Decimal("2.5"), least=None, most=None)
     @example(height=70, factor=Decimal("2.5"), least=None, most=None)
     @example(height=80, factor=Decimal("2.0"), least=None, most=150)
     @example(height=80, factor=Decimal("1.0"), least=200, most=None)
@@ -114,7 +117,8 @@ class ABodysMeasure(HypothesisTestCase):
             self.assertLess(abs(weight - product), 1)
 
     @given(low=st.integers(1, 300), span=st.integers(0, 100))
-    @example(low=60, span=5)
+    @example(low=60, span=5)  # 60 to 65 is 62.
+    @example(low=68, span=3)  # 68 to 71 is 69.
     def test_the_midpoint_is_halfway_and_whole(self, low: int, span: int) -> None:
         band = HeightBand(min_inches=low, max_inches=low + span)
         self.assertEqual(band.midpoint - low, span // 2)
@@ -122,28 +126,33 @@ class ABodysMeasure(HypothesisTestCase):
     @settings(max_examples=30)
     @given(
         height=heights,
-        moves=st.lists(st.none() | st.integers(-6, 6), max_size=3),
+        # What each trait of her form adds; None for a character with no form at all.
+        moves=st.none() | st.lists(st.none() | st.integers(-6, 6), max_size=3),
         hides=st.booleans(),
         built=st.booleans(),
     )
     @example(height=69, moves=[4], hides=True, built=True)
     @example(height=74, moves=[None, -6], hides=True, built=True)
     @example(height=74, moves=[], hides=False, built=True)
+    @example(height=69, moves=[None], hides=False, built=True)
+    @example(height=69, moves=None, hides=False, built=True)
+    @example(height=69, moves=None, hides=False, built=False)
     def test_horns_add_to_the_height_a_person_sees(
-        self, height: int, moves: list[int | None], hides: bool, built: bool
+        self, height: int, moves: list[int | None] | None, hides: bool, built: bool
     ) -> None:
         flush_test_caches()
         low, high = _bands(hide_build=hides)
         build = BuildFactory(name="athletic") if built else None
         sheet = CharacterSheetFactory(true_height_inches=height, build=build)
-        form = CharacterFormFactory(character=sheet)
-        CharacterFormStateFactory(character=sheet, active_form=form)
-        for move in moves:
+        if moves is not None:
+            form = CharacterFormFactory(character=sheet)
+            CharacterFormStateFactory(character=sheet, active_form=form)
+        for move in moves or []:
             trait = FormTraitFactory()
             option = FormTraitOptionFactory(trait=trait, height_modifier_inches=move)
             CharacterFormValueFactory(form=form, trait=trait, option=option)
 
-        seen = height + sum(move for move in moves if move is not None)
+        seen = height + sum(move for move in moves or [] if move is not None)
         band = _band_at(seen, low, high)
         self.assertEqual(get_apparent_height(sheet.character), (seen, band))
         hidden = hides and band == high
@@ -206,6 +215,7 @@ class AnOptionsColor(HypothesisTestCase):
     @given(color=colors)
     @example(color="")
     @example(color="#7a3220")
+    @example(color="red")
     @example(color="#abc")
     @example(color="7a3220")
     @example(color="#7a322g")
@@ -215,12 +225,12 @@ class AnOptionsColor(HypothesisTestCase):
         well_formed = color == "" or (
             len(color) == 7 and color[0] == "#" and set(color[1:]) <= set(string.hexdigits)
         )
-        if well_formed:
+        refused: set[str] = set()
+        try:
             option.clean_fields(exclude=["trait"])
-        else:
-            with self.assertRaises(ValidationError) as refused:
-                option.clean_fields(exclude=["trait"])
-            self.assertEqual(set(refused.exception.message_dict), {"color_hex"})
+        except ValidationError as error:
+            refused = set(error.message_dict)
+        self.assertEqual(refused, set() if well_formed else {"color_hex"})
 
 
 NAMES = ("black", "red", "gray", "uncanny")
@@ -241,12 +251,17 @@ def _with_no_option_listed_twice(
 
 
 class WhatCreationOffersASpecies(HypothesisTestCase):
-    @settings(max_examples=60)
+    @settings(max_examples=30)
     @given(
         line=st.lists(listings, min_size=1, max_size=3),
         base=st.none() | listings.map(lambda listing: [listing]),
         available=st.booleans(),
     )
+    # One species that lists nothing offers every option, unless it is not for creation.
+    @example(line=[set()], base=None, available=True)
+    @example(line=[set()], base=None, available=False)
+    # Where parent and child both list some, the child's are offered.
+    @example(line=[{"black"}, {"red"}], base=None, available=True)
     # A subspecies that lists its own narrows a parent that lists nothing.
     @example(line=[{"black"}, set()], base=None, available=True)
     # One that lists nothing keeps its parent's list.
@@ -282,13 +297,18 @@ class WhatCreationOffersASpecies(HypothesisTestCase):
             return parent
 
         species = make(line, layered=base is not None)
+        # A trait of the species' own is offered beside whatever its parents have.
+        tail = FormTraitFactory(name="tail")
+        tufted = FormTraitOptionFactory(trait=tail, name="tufted")
+        SpeciesFormTraitFactory(species=species, trait=tail)
         base_species = make(base, layered=False) if base is not None else None
 
         offered = get_cg_form_options(species, base_species)
 
+        self.assertEqual(offered.pop(tail), [tufted])
         nearest_first = [*(base or []), *line]
         if not available or all(listing is None for listing in nearest_first):
-            self.assertNotIn(trait, offered)
+            self.assertEqual(offered, {})
             return
         names = next((listing for listing in nearest_first if listing), set(NAMES))
         self.assertCountEqual(

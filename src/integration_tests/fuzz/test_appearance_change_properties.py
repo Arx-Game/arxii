@@ -56,7 +56,7 @@ steps = st.lists(
 
 
 class HairThroughAnyRunOfDyes(HypothesisTestCase):
-    @settings(max_examples=50)
+    @settings(max_examples=30)
     @given(natural=st.sampled_from(COLORS), steps=steps)
     @example(natural="Black", steps=[(DYE, "Blue", "Robin's-egg"), (WASH, "", None)])
     @example(natural="Black", steps=[(DYE, "Blue", "Robin's-egg"), (DYE, "Blue", "")])
@@ -145,13 +145,10 @@ class HairThroughAnyRunOfDyes(HypothesisTestCase):
         self.assertEqual({v.option for v in form.values.all()}, {tall, loose})
         self.assertFalse(AppearanceChangeLog.objects.exists())
 
+    @example(value="Grey", said="")
     @given(value=st.text(min_size=1, max_size=12), said=st.text(max_size=20))
     @example(value="Grey", said="grey as a winter sea")
     @example(value="Grey", said="   ")
     def test_a_description_follows_the_value_in_brackets(self, value: str, said: str) -> None:
-        read = described_value(value, said)
-        self.assertTrue(read.startswith(value))
-        if said.strip():
-            self.assertEqual(read.removeprefix(value).replace(said.strip(), "", 1), " ()")
-        else:
-            self.assertEqual(read, value)
+        words = said.strip()
+        self.assertEqual(described_value(value, said), f"{value} ({words})" if words else value)

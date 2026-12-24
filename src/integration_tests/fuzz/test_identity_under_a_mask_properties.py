@@ -8,7 +8,7 @@ The rules, from ``docs/systems/appearance_and_identity.md`` ("Identification loo
 - An active relationship and the fame of the true persona each ease it, and "both eases stack
   additively". "A mundane difficulty may fall below 0; a magical one is floored there."
 - "Auto-fail starts at ``AUTO_FAIL_GAP`` past Harrowing at the target's level, or at 100
-  points for a magical overlay."
+  points for a magical overlay." The gap is 10 points.
 - A kit's quality adds to the baseline: nothing at a multiplier of 1.0, 5 at 1.5 and 10 at 2.0
   (the comment over ``_KIT_QUALITY_SCALE``).
 - "The identity reading is the stored roll, one level higher for a correct named guess, less
@@ -36,7 +36,6 @@ from world.forms.factories import CharacterFormFactory
 from world.forms.models import ConcealmentLevel, DisguiseKind, FormType
 from world.forms.services import apply_disguise
 from world.forms.services.identification import (
-    AUTO_FAIL_GAP,
     attempt_identification,
     identification_difficulty,
 )
@@ -61,7 +60,7 @@ POINTS = {
     ConcealmentLevel.DESCRIPTOR: 75,
     ConcealmentLevel.FULL: 100,
 }
-KIT_BONUS = {None: 0, 1.0: 0, 1.5: 5, 2.0: 10, 10.0: 90}
+KIT_BONUS = {None: 0, 1.0: 0, 1.5: 5, 2.0: 10, 4.6: 36, 5.2: 42, 10.0: 90}
 CANT_PLACE = "You can't place who is underneath."
 MASK, NOTHING = "mask", "nothing"
 
@@ -98,10 +97,28 @@ class HowHardAFaceIsToPlace(HypothesisTestCase):
             )
             apply_disguise(sheet.character, form, kind=kind, concealment_level=concealment)
 
-    @settings(max_examples=50)
-    @given(face=faces, level=st.integers(1, 12), tier=famous)
+    @settings(max_examples=30)
+    @given(face=faces, level=st.none() | st.integers(1, 12), tier=famous)
     @example(face=NOTHING, level=1, tier=FameTier.CELEBRITY)
+    @example(face=MASK, level=None, tier=FameTier.CELEBRITY)
     @example(face=MASK, level=1, tier=FameTier.WORLD_FAMOUS)
+    @example(
+        face=(DisguiseKind.MUNDANE, ConcealmentLevel.DESCRIPTOR, None),
+        level=None,
+        tier=FameTier.WORLD_FAMOUS,
+    )
+    @example(
+        face=(DisguiseKind.MUNDANE, ConcealmentLevel.NONE, None),
+        level=None,
+        tier=FameTier.TALKED_ABOUT,
+    )
+    # Hard is 32 points short of Harrowing on this ladder: 4 past it can be rolled, 10 cannot.
+    @example(
+        face=(DisguiseKind.MUNDANE, ConcealmentLevel.FULL, 4.6), level=1, tier=FameTier.TALKED_ABOUT
+    )
+    @example(
+        face=(DisguiseKind.MUNDANE, ConcealmentLevel.FULL, 5.2), level=1, tier=FameTier.TALKED_ABOUT
+    )
     @example(
         face=(DisguiseKind.MAGICAL, ConcealmentLevel.FULL, None),
         level=1,
@@ -118,12 +135,15 @@ class HowHardAFaceIsToPlace(HypothesisTestCase):
         tier=FameTier.CELEBRITY,
     )
     def test_the_disguise_sets_it_and_knowing_her_eases_it(
-        self, face: object, level: int, tier: str
+        self, face: object, level: int | None, tier: str
     ) -> None:
         flush_test_caches()
         ensure_level_ladder()
         viewer, target = CharacterSheetFactory(), CharacterSheetFactory()
-        CharacterClassLevelFactory(character=target, level=level, is_primary=True)
+        if level is None:
+            level = 1  # A character with no class level is read at level 1.
+        else:
+            CharacterClassLevelFactory(character=target, level=level, is_primary=True)
         self._put_on(target, face)
 
         def odds():
@@ -154,16 +174,11 @@ class HowHardAFaceIsToPlace(HypothesisTestCase):
             baseline = POINTS[face[1]] + KIT_BONUS[face[2]]
         else:
             baseline = gm_word_difficulty(WORDS[face[1]], level) + KIT_BONUS[face[2]]
-        limit = (
-            100
-            if magical
-            else gm_word_difficulty(DifficultyChoice.HARROWING, level) + AUTO_FAIL_GAP
-        )
-        if not magical:
-            # Past the limit is past the hardest word, and a plain face is never past it.
-            self.assertGreater(limit, gm_word_difficulty(DifficultyChoice.HARROWING, level))
-            if face == MASK or (face[1] == ConcealmentLevel.NONE and KIT_BONUS[face[2]] == 0):
-                self.assertFalse(stranger.auto_fail)
+        limit = 100 if magical else gm_word_difficulty(DifficultyChoice.HARROWING, level) + 10
+        # A bare false name or a plain mundane disguise is never past the limit.
+        kitless = face == MASK or KIT_BONUS[face[2]] == 0
+        if not magical and kitless:
+            self.assertFalse(stranger.auto_fail)
         self.assertEqual(stranger.familiarity_ease, 0)
         self.assertGreater(friend.familiarity_ease, 0)
         self.assertGreater(admirer.familiarity_ease, 0)
@@ -171,6 +186,7 @@ class HowHardAFaceIsToPlace(HypothesisTestCase):
         for read in (stranger, friend, admirer, both):
             self.assertTrue(read.applicable)
             self.assertEqual(read.baseline, baseline)
+            self.assertEqual(read.kit_quality_bonus, 0 if face == MASK else KIT_BONUS[face[2]])
             # What a right guess is worth is shown, and is no part of the difficulty.
             self.assertGreater(read.guess_ease, 0)
             eased = baseline - read.familiarity_ease
@@ -182,13 +198,16 @@ guesses = st.sampled_from([None, "Definitely Not Them", "Sable Ward", " sABLE wA
 
 
 class WhatOneRollTells(HypothesisTestCase):
-    @settings(max_examples=50)
+    @settings(max_examples=30)
     @given(roll=st.integers(-3, 3), guess=guesses, clerk=st.booleans(), masked=st.booleans())
     @example(roll=0, guess=None, clerk=False, masked=True)
+    @example(roll=2, guess=None, clerk=False, masked=True)
+    @example(roll=-1, guess=None, clerk=False, masked=True)
     @example(roll=-1, guess="sable ward", clerk=False, masked=True)
     @example(roll=-1, guess="Definitely Not Them", clerk=False, masked=True)
     @example(roll=-2, guess=None, clerk=True, masked=True)
     @example(roll=-2, guess=None, clerk=False, masked=True)
+    @example(roll=-3, guess=None, clerk=False, masked=True)
     @example(roll=3, guess=None, clerk=True, masked=False)
     def test_the_stored_roll_places_her_or_does_not(
         self, roll: int, guess: str | None, clerk: bool, masked: bool

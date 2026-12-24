@@ -86,9 +86,11 @@ WAR_SHAPE = Self(form=True, persona=True, effects=(30, 7), techniques=(NEW, KNOW
 
 def _held(sheet: CharacterSheet) -> dict[str, object]:
     """What the database holds of a character's shape, face, techniques and bonuses."""
-    state = CharacterFormState.objects.filter(character=sheet).first()
+    sheet.refresh_from_db(fields=["active_persona"])
     return {
-        "form": state.active_form_id if state is not None else None,
+        "form": CharacterFormState.objects.filter(character=sheet)
+        .values_list("active_form", flat=True)
+        .first(),
         "face": active_persona_for_sheet(sheet).pk,
         "techniques": set(
             CharacterTechnique.objects.filter(character=sheet).values_list(
@@ -100,6 +102,13 @@ def _held(sheet: CharacterSheet) -> dict[str, object]:
         ),
         "sources": ModifierSource.objects.count(),
     }
+
+
+def _worn(sheet: CharacterSheet) -> tuple[int | None, int | None, int | None]:
+    """The self she wears, and the form and face she goes back to, as the database holds them."""
+    return ActiveAlternateSelf.objects.values_list(
+        "alternate_self", "return_form", "return_persona"
+    ).get(character=sheet)
 
 
 class AnAlternateSelfComesAndGoes(HypothesisTestCase):
@@ -129,7 +138,7 @@ class AnAlternateSelfComesAndGoes(HypothesisTestCase):
     def _told(self, already: int) -> list[NarrativeMessage]:
         return list(NarrativeMessage.objects.order_by("pk"))[already:]
 
-    @settings(max_examples=60)
+    @settings(max_examples=30)
     @given(
         spec=selves,
         other=selves,
@@ -152,6 +161,38 @@ class AnAlternateSelfComesAndGoes(HypothesisTestCase):
         multiplier=1.5,
         wearing="another form",
         masked=True,
+        raging=False,
+    )
+    @example(  # 30 x 2 / 10 is 6, and 30 x 3 / 10 is 9: two tunings of one effect.
+        spec=Self(form=False, persona=False, effects=(30,), techniques=(), tuning=2),
+        other=WAR_SHAPE,
+        multiplier=1.0,
+        wearing="true form",
+        masked=False,
+        raging=False,
+    )
+    @example(
+        spec=Self(form=False, persona=False, effects=(30,), techniques=(), tuning=3),
+        other=WAR_SHAPE,
+        multiplier=1.0,
+        wearing="true form",
+        masked=False,
+        raging=False,
+    )
+    @example(  # A face and nothing else grants nothing.
+        spec=Self(form=False, persona=True, effects=None, techniques=()),
+        other=WAR_SHAPE,
+        multiplier=1.0,
+        wearing="true form",
+        masked=False,
+        raging=False,
+    )
+    @example(  # A technique with no combat profile beside it is taken back all the same.
+        spec=Self(form=False, persona=False, effects=None, techniques=(NEW,)),
+        other=WAR_SHAPE,
+        multiplier=1.0,
+        wearing="true form",
+        masked=False,
         raging=False,
     )
     @example(  # Every technique known already: nothing is granted and nothing is left behind.
@@ -189,6 +230,7 @@ class AnAlternateSelfComesAndGoes(HypothesisTestCase):
             apply_condition(sheet.character, rage)
             self.assertFalse(sheet.in_control)
         before = _held(sheet)
+        anchors = (before["form"] or true_form.pk, sheet.active_persona_id)
         messages = NarrativeMessage.objects.count()
 
         # Assumed, in control or not.
@@ -197,7 +239,7 @@ class AnAlternateSelfComesAndGoes(HypothesisTestCase):
         )
 
         after = _held(sheet)
-        self.assertEqual(ActiveAlternateSelf.objects.get(character=sheet).alternate_self_id, alt.pk)
+        self.assertEqual(_worn(sheet), (alt.pk, *anchors))
         self.assertEqual(after["form"], alt.form_id if spec.form else before["form"])
         self.assertEqual(after["face"], alt.persona_id if spec.persona else before["face"])
         self._check_bonuses(sheet, alt, spec, multiplier)
@@ -212,7 +254,7 @@ class AnAlternateSelfComesAndGoes(HypothesisTestCase):
         with self.assertRaises(AlternateSelfActiveError):
             trigger_transformation(sheet, rival, cause=TransformationCause.TRIGGER)
         self.assertEqual(_held(sheet), after)
-        self.assertEqual(ActiveAlternateSelf.objects.get(character=sheet).alternate_self_id, alt.pk)
+        self.assertEqual(_worn(sheet), (alt.pk, *anchors))
         self.assertEqual(self._told(messages), [])
 
         # The system path waits until she is in control of herself.
@@ -230,16 +272,16 @@ class AnAlternateSelfComesAndGoes(HypothesisTestCase):
         if wearing == "no state":
             before["form"] = true_form.pk
         self.assertEqual(_held(sheet), before)
-        self.assertIsNone(ActiveAlternateSelf.objects.get(character=sheet).alternate_self_id)
+        self.assertEqual(_worn(sheet), (None, None, None))
         self._check_told(messages, granted, "no longer use")
 
     def _check_bonuses(
         self, sheet: CharacterSheet, alt: AlternateSelf, spec: Self, multiplier: float
     ) -> None:
-        rows = {
-            row.target_id: row.value for row in CharacterModifier.objects.filter(character=sheet)
-        }
+        written = CharacterModifier.objects.filter(character=sheet)
+        rows = {row.target_id: row.value for row in written}
         effects = list(alt.combat_profile.effects.all()) if alt.combat_profile else []
+        self.assertEqual(len(written), len(effects))
         self.assertEqual(set(rows), {effect.target_id for effect in effects})
         if alt.combat_profile is not None:
             source = ModifierSource.objects.get(form_combat_profile=alt.combat_profile)

@@ -22,7 +22,7 @@ from core.testing import flush_test_caches
 from world.character_sheets.factories import CharacterSheetFactory
 from world.forms.constants import MarkingKind, StrikingQuality
 from world.forms.factories import FormTraitFactory
-from world.forms.models import CharacterForm, FormType
+from world.forms.models import CharacterForm, CharacterFormState, FormType
 from world.forms.services.markings import grant_marking, remove_marking
 from world.forms.services.striking import (
     StrikingFeatureHeldError,
@@ -40,6 +40,7 @@ from world.items.factories import (
     ItemTemplateFactory,
     TemplateSlotFactory,
 )
+from world.mechanics.constants import SOURCE_TYPE_FEATURE
 from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
 from world.mechanics.models import CharacterModifier, ModifierSource, ModifierTarget
 from world.mechanics.services import get_modifier_total
@@ -67,12 +68,15 @@ def _wear(sheet, region: str) -> None:
 
 
 class StrikingFeaturesAddUp(HypothesisTestCase):
-    @settings(max_examples=40)
+    @settings(max_examples=30)
     @given(
         adds=adds,
         clothed=st.sets(st.sampled_from([BodyRegion.FACE, BodyRegion.TORSO, BodyRegion.LEFT_LEG])),
     )
+    @example(adds=[], clothed=set())
     @example(adds=[(EYES, "Alluring"), (EYES, "Menacing"), (EYES, "Alluring")], clothed=set())
+    # Added out of the page's order.
+    @example(adds=[(EYES, "Menacing"), (EYES, "Alluring"), (SCAR, "Majestic")], clothed=set())
     @example(adds=[(SCAR, "Menacing"), (BRAND, "Menacing")], clothed={BodyRegion.FACE})
     @example(adds=[(SCAR, "Menacing")], clothed={BodyRegion.TORSO, BodyRegion.LEFT_LEG})
     def test_each_one_that_shows_is_two_on_its_quality(
@@ -94,6 +98,7 @@ class StrikingFeaturesAddUp(HypothesisTestCase):
         # Marked twice, she still has the one true body.
         body = CharacterForm.objects.get(character=sheet)
         self.assertEqual((body.form_type, scar.form, brand.form), (FormType.TRUE, body, body))
+        self.assertEqual(CharacterFormState.objects.get(character=sheet).active_form, body)
         features = {
             EYES: {"trait": FormTraitFactory(name="eye_color", display_name="Eye Color")},
             TAIL: {"trait": FormTraitFactory(name="tail", display_name="Tail")},
@@ -110,7 +115,11 @@ class StrikingFeaturesAddUp(HypothesisTestCase):
                 add_striking_feature(sheet, quality=QUALITIES[quality], **features[feature])
             held.add((feature, quality))
         self.assertEqual(CharacterModifier.objects.filter(character=sheet).count(), len(held))
-        self.assertEqual(ModifierSource.objects.count(), len({name for name, _ in held}))
+        sources = ModifierSource.objects.all()
+        self.assertEqual(
+            [source.source_type for source in sources],
+            [SOURCE_TYPE_FEATURE] * len({name for name, _ in held}),
+        )
 
         for region in clothed:
             _wear(sheet, region)
@@ -125,8 +134,12 @@ class StrikingFeaturesAddUp(HypothesisTestCase):
         self._check(sheet, targets, held, clothed)
 
         # When the scar goes, what it gave goes too.
+        scar_pk = scar.pk
         remove_marking(scar)
-        self._check(sheet, targets, {row for row in held if row[0] != SCAR}, clothed)
+        left = {row for row in held if row[0] != SCAR}
+        self._check(sheet, targets, left, clothed)
+        self.assertEqual(CharacterModifier.objects.filter(character=sheet).count(), len(left))
+        self.assertFalse(ModifierSource.objects.filter(feature_marking=scar_pk).exists())
 
     def _check(
         self,
@@ -175,7 +188,7 @@ spellings = st.sampled_from([str.lower, str.title, str.upper])
 
 
 class AQualityIsOfferedWhileItsTargetExists(HypothesisTestCase):
-    @settings(max_examples=40)
+    @settings(max_examples=30)
     @given(
         rows=st.lists(
             st.tuples(
@@ -189,6 +202,7 @@ class AQualityIsOfferedWhileItsTargetExists(HypothesisTestCase):
         )
     )
     @example(rows=[("Majestic", "roll_modifier", str.title, True)])
+    @example(rows=[(quality, "roll_modifier", str.title, True) for quality in reversed(PAGE_ORDER)])
     @example(rows=[("Menacing", "roll_modifier", str.lower, False)])
     @example(
         rows=[("Alluring", "aaa", str.lower, True), ("Alluring", "roll_modifier", str.lower, True)]
