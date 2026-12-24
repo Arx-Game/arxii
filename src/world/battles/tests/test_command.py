@@ -26,7 +26,7 @@ from world.battles.factories import (
 )
 from world.battles.models import BattleActionDeclaration
 from world.character_sheets.factories import CharacterSheetFactory
-from world.combat.factories import ThreatPoolFactory, seed_scaling_defaults
+from world.combat.factories import ThreatPoolEntryFactory, seed_scaling_defaults
 from world.covenants.constants import CommandTier, CovenantType
 from world.covenants.factories import CovenantFactory, CovenantRankFactory, CovenantRoleFactory
 from world.covenants.models import CharacterCovenantRole
@@ -588,7 +588,7 @@ class CmdBattleDuelTests(TestCase):
 
     def test_duel_subverb_challenges_champion_duel(self) -> None:
         cmd = CmdBattle()
-        ThreatPoolFactory(name="soldiers")
+        ThreatPoolEntryFactory(pool__name="soldiers")
         _run(cmd, self.player_char, "duel The Main Gates vs Warlord's Champion pool=soldiers")
 
         self.place.refresh_from_db()

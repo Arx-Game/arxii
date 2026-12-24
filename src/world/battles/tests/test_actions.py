@@ -39,7 +39,7 @@ from world.battles.services import conclude_battle
 from world.character_sheets.factories import CharacterSheetFactory
 from world.classes.factories import CharacterClassLevelFactory
 from world.combat.constants import OpponentTier, RiskLevel
-from world.combat.factories import ThreatPoolFactory, seed_scaling_defaults
+from world.combat.factories import ThreatPoolEntryFactory, seed_scaling_defaults
 from world.combat.models import (
     CombatEncounter,
     EncounterScalingConfig,
@@ -620,7 +620,7 @@ class ChallengeChampionDuelActionTests(BattleActionTestBase):
             engaged=False,
         )
         set_engaged_membership(membership=membership)
-        self.threat_pool = ThreatPoolFactory()
+        self.threat_pool = ThreatPoolEntryFactory().pool
         seed_scaling_defaults()
 
     def test_challenge_champion_duel_action_binds_place(self) -> None:
