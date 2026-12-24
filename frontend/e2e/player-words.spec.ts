@@ -18,7 +18,17 @@ import { test, expect, type Browser, type Locator, type Page } from '@playwright
  *   other person, and the server saves the answer as addressed to them alone.
  * - Braces, a dollar sign and a backslash read as typed on both screens, and the box is free
  *   for the next line.
+ * - In a second room, where no scene runs, a whisper that nobody has answered is answered from
+ *   the list. Three other accounts play this case, so the evening above is not disturbed. The
+ *   other person reads both lines, a bystander is sent neither, and the server has saved them
+ *   as whispers to that person with no scene.
  */
+
+interface Person {
+  username: string;
+  name: string;
+  persona_id: number;
+}
 
 interface Seed {
   scene_id: number;
@@ -29,6 +39,9 @@ interface Seed {
   other_username: string;
   other_name: string;
   other_persona_id: number;
+  quiet_room_name: string;
+  /** The writer, the other person and the bystander of the room with no scene. */
+  quiet_people: [Person, Person, Person];
 }
 
 let SEED: Seed;
@@ -64,11 +77,11 @@ async function signIn(browser: Browser, username: string): Promise<Page> {
 }
 
 /** Take up the character on the game page. */
-async function enter(page: Page, name: string): Promise<void> {
+async function enter(page: Page, name: string, arrived = sceneLink(page)): Promise<void> {
   await page.goto('/game');
   await page.locator(`button[title="Connect as ${name}"], button[title="${name}"]`).first().click();
   // The scene in the room panel says the character is in the world and in the scene's room.
-  await expect(sceneLink(page)).toBeVisible({ timeout: 30_000 });
+  await expect(arrived).toBeVisible({ timeout: 30_000 });
 }
 
 function sceneLink(page: Page): Locator {
@@ -280,4 +293,73 @@ test('braces, a dollar sign and a backslash read as typed', async () => {
   await send(writer, posed);
   await readsOnBoth(posed);
   await writer.screenshot({ path: test.info().outputPath('braces-scene-page.png') });
+});
+
+/** Everything the server sends this page over the game's socket, from now on. */
+function framesTo(page: Page): string[] {
+  const frames: string[] = [];
+  page.on('websocket', (socket) =>
+    socket.on('framereceived', ({ payload }) => frames.push(payload.toString()))
+  );
+  return frames;
+}
+
+test('a whisper where no scene runs is answered from the list', async ({ browser }) => {
+  const [writing, addressed] = SEED.quiet_people;
+  const pages: Page[] = [];
+  for (const person of SEED.quiet_people) pages.push(await signIn(browser, person.username));
+  const [quietWriter, quietOther, bystander] = pages;
+  const bystanderFrames = framesTo(bystander);
+  for (const [index, page] of pages.entries()) {
+    const room = page.getByText(SEED.quiet_room_name, { exact: true }).first();
+    await enter(page, SEED.quiet_people[index].name, room);
+  }
+  const mark = Date.now();
+  const first = `Low word ${mark}.`;
+  const second = `Lower word ${mark}.`;
+
+  await send(quietWriter, `/whisper ${addressed.name}=${first}`);
+  await expect(quietOther.getByText(first)).toBeVisible();
+
+  // The other person has written nothing. The row and the box name them, and the answer arrives.
+  await railWhisper(quietWriter, addressed.name).click();
+  await expect(
+    quietWriter
+      .locator('.play-composer-safe')
+      .getByText(`Whisper \u2192 ${addressed.name}`, { exact: true })
+  ).toBeVisible();
+  await send(quietWriter, second);
+  await expect(quietOther.getByText(second)).toBeVisible();
+  await quietWriter.screenshot({ path: test.info().outputPath('no-scene-whisper-writer.png') });
+  await quietOther.screenshot({ path: test.info().outputPath('no-scene-whisper-other.png') });
+
+  // The bystander hears what is said aloud afterwards, and was sent neither whisper.
+  const aloud = `Good evening to the stair ${mark}.`;
+  await quietWriter.locator('[data-rail-key="all"]').getByRole('button').click();
+  await send(quietWriter, `/say ${aloud}`);
+  await expect(bystander.getByText(aloud).first()).toBeVisible();
+  expect(bystanderFrames.filter((frame) => frame.includes(aloud))).not.toEqual([]);
+  expect(bystanderFrames.filter((frame) => /low(er)? word/i.test(frame))).toEqual([]);
+  await expect(bystander.getByText(/low(er)? word/i)).toHaveCount(0);
+  await bystander.screenshot({ path: test.info().outputPath('no-scene-whisper-bystander.png') });
+
+  // What the server saved, read by the writer. The bystander may not read it.
+  const saved = await quietWriter.request.get(
+    `/api/interactions/?mode=whisper&persona=${writing.persona_id}`
+  );
+  expect(saved.status()).toBe(200);
+  const rows = (await saved.json()).results as { id: number; content: string }[];
+  for (const content of [first, second]) {
+    const row = rows.find((item) => item.content === content);
+    expect(row).toMatchObject({
+      mode: 'whisper',
+      scene: null,
+      receiver_persona_ids: [addressed.persona_id],
+      target_persona_ids: [addressed.persona_id],
+    });
+    expect((await quietOther.request.get(`/api/interactions/${row!.id}/`)).status()).toBe(200);
+    expect((await bystander.request.get(`/api/interactions/${row!.id}/`)).status()).toBe(404);
+  }
+
+  for (const page of pages) await page.context().close();
 });

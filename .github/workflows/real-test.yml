@@ -343,7 +343,8 @@ jobs:
       - name: Seed the player words spec's own accounts, characters and scene
         # #5759: the player words spec signs in as its own two accounts, e2e_words_writer
         # and e2e_words_other, whose characters share a room and a running scene no other
-        # spec uses. Its ids go to the JSON file the spec reads (PLAYER_WORDS_SEED in
+        # spec uses, and as three more that the seed makes, whose characters stand in a room
+        # with no scene. Its ids go to the JSON file the spec reads (PLAYER_WORDS_SEED in
         # frontend/e2e/player-words.spec.ts).
         run: |
           uv run arx manage shell -c "

@@ -8656,6 +8656,22 @@ PLAYER_WORDS_WRITER = "Maren Quill"
 PLAYER_WORDS_OTHER = "Tobin Reed"
 PLAYER_WORDS_ROOM = "The Lamp Room"
 PLAYER_WORDS_SCENE = "Lines at the Lamp"
+#: The three people of the case with no scene, by account, and the room they stand in.
+PLAYER_WORDS_QUIET_ROOM = "The Unlit Stair"
+PLAYER_WORDS_QUIET_PEOPLE = {
+    "e2e_words_quiet_writer": "Sorrel Finch",
+    "e2e_words_quiet_other": "Callum Wray",
+    "e2e_words_quiet_bystander": "Isolde Marsh",
+}
+
+
+@dataclass(frozen=True)
+class PlayerWordsPerson:
+    """One character of the player words spec and the account that plays it."""
+
+    username: str
+    name: str
+    persona_id: int
 
 
 @dataclass(frozen=True)
@@ -8670,6 +8686,8 @@ class PlayerWordsSeed:
     other_username: str
     other_name: str
     other_persona_id: int
+    quiet_room_name: str
+    quiet_people: tuple[PlayerWordsPerson, ...]
 
 
 def seed_player_words_spec(*, username: str, other_username: str) -> PlayerWordsSeed:
@@ -8678,6 +8696,9 @@ def seed_player_words_spec(*, username: str, other_username: str) -> PlayerWords
     Both accounts are made here. Each character has posed once, so the scene page lists both
     and the menu on the other's name offers the game's own social actions, which are seeded
     too. Every consent setting is a default, so "Intimidate" is open to both.
+
+    Three more characters, each on an account of its own, stand in a second room where no
+    scene has ever run: the writer, the other person and a bystander, in that order.
     """
     from django.db import transaction  # noqa: PLC0415
 
@@ -8699,6 +8720,14 @@ def seed_player_words_spec(*, username: str, other_username: str) -> PlayerWords
             set_selected_entry(PlayerData.objects.get(account=account), entry)
             _consent_binds_pose(entry.character_sheet, scene, f"{name} takes a seat by the lamp.")
             faces.append(entry.character_sheet.primary_persona)
+        quiet_room = _attested_room(PLAYER_WORDS_QUIET_ROOM)
+        quiet_people = []
+        for quiet_username, name in PLAYER_WORDS_QUIET_PEOPLE.items():
+            account = _consent_binds_account(quiet_username)
+            entry = _played_character(account, name, quiet_room).roster_entry
+            set_selected_entry(PlayerData.objects.get(account=account), entry)
+            face = entry.character_sheet.primary_persona
+            quiet_people.append(PlayerWordsPerson(quiet_username, face.name, face.pk))
 
     return PlayerWordsSeed(
         scene_id=scene.pk,
@@ -8709,4 +8738,6 @@ def seed_player_words_spec(*, username: str, other_username: str) -> PlayerWords
         other_username=other_username,
         other_name=faces[1].name,
         other_persona_id=faces[1].pk,
+        quiet_room_name=PLAYER_WORDS_QUIET_ROOM,
+        quiet_people=tuple(quiet_people),
     )
