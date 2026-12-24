@@ -10,7 +10,7 @@ import { test, expect, type Page, type Route } from '@playwright/test';
  * Readings. Lineage: the house block comes first, then the beats by stage; a taken one-of
  * beat draws its answers across, a taken any-that-apply beat down; adding a beat sends
  * the whole `draft_data.beats` map; picking a one-of answer syncs one entry. The sheet:
- * the owner's payload carries beats and the page draws "Public sheet" and a "Private
+ * the owner's payload carries beats and the page draws the public sheet and a "Private
  * sheet" region; a stranger's carries none and the page is the public sheet alone.
  */
 const __dirname = path.dirname(fileURLToPath(import.meta.url));

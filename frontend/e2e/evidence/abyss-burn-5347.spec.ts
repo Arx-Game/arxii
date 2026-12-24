@@ -259,7 +259,7 @@ test.describe('A mage adds the Abyss to a cast (#5347)', () => {
     await expect(surplus).toContainText('This can cause mishaps and corruption.');
     await expect(page.getByTestId('pull-burn-corruption')).toHaveCount(0);
     await expect(page.getByTestId('pull-burn-check')).toContainText(
-      'A strain roll decides how much of what you burn takes hold.'
+      'A strain roll decides how much of the burn takes hold.'
     );
 
     // The power preview: the pull, the kindled Devotion (free), a burn line per resonance and
