@@ -137,8 +137,7 @@ describe('handleScenePayload', () => {
 
       expect(setSessionScene).toHaveBeenCalledWith({
         character: 'Rogue',
-        scene: expect.objectContaining({
-        }),
+        scene: expect.objectContaining({}),
       });
     });
   });

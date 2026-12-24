@@ -387,7 +387,6 @@ describe('handleRoomStatePayload', () => {
           id: 42,
           name: 'Full Scene',
           description: 'A complete scene with all fields',
-          is_owner: true,
           has_unseen_observer: false,
         },
       });
@@ -703,7 +702,6 @@ describe('handleRoomStatePayload', () => {
           id: 123,
           name: 'The Coronation',
           description: 'A grand ceremony is underway',
-          is_owner: false,
           has_unseen_observer: false,
         },
       });
