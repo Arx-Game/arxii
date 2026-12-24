@@ -28,7 +28,9 @@ kind}))`), whose dict becomes the frame's kwargs; a sibling keyword would leave 
   The reply is structured, never text: a `puppet_changed` naming **this** socket's
   character sets `session.puppetConfirmed`, a `puppet_changed` for another
   character (a sibling tab switching) is ignored, and a refusal arrives as
-  `command_error` and is toasted. Readiness still gates on `room_state`.
+  `command_error` and is toasted. Readiness still gates on `room_state`. The request is
+  repeated until both have arrived, and a `room_state` naming another character is ignored
+  (#5759, `docs/frontend/architecture.md`).
 - **Wake resume** (#3992, #4026): `resume(character)` replaces a socket that a
   frozen page may have left looking OPEN. It removes the socket from `sockets`,
   marks it in `localCloseIntent`, closes it with `PAGE_RESUME_CLOSE_CODE` (4000)

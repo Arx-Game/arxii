@@ -340,6 +340,19 @@ jobs:
           open('/tmp/striking-seed.json', 'w').write(json.dumps(dataclasses.asdict(striking_seed)))
           print(dataclasses.asdict(striking_seed))
           "
+      - name: Seed the player words spec's own accounts, characters and scene
+        # #5759: the player words spec signs in as its own two accounts, e2e_words_writer
+        # and e2e_words_other, whose characters share a room and a running scene no other
+        # spec uses. Its ids go to the JSON file the spec reads (PLAYER_WORDS_SEED in
+        # frontend/e2e/player-words.spec.ts).
+        run: |
+          uv run arx manage shell -c "
+          import dataclasses, json
+          from integration_tests.live_seeds import seed_player_words_spec
+          words_seed = seed_player_words_spec(username='e2e_words_writer', other_username='e2e_words_other')
+          open('/tmp/player-words-seed.json', 'w').write(json.dumps(dataclasses.asdict(words_seed)))
+          print({k: v for k, v in dataclasses.asdict(words_seed).items() if k != 'password'})
+          "
       - name: Run the live-server Playwright specs
         working-directory: frontend
         # The specs that talk to :4001 are listed in e2e/live-specs.txt (#5156); the rest

@@ -8649,3 +8649,64 @@ def seed_card_words_spec(*, username: str) -> CardWordsSeed:
         stat_name=CARD_WORDS_STAT,
         stat_hover_text=CARD_WORDS_STAT_HOVER,
     )
+
+
+#: The two people `player-words.spec.ts` plays, their scene and the password of both accounts.
+PLAYER_WORDS_WRITER = "Maren Quill"
+PLAYER_WORDS_OTHER = "Tobin Reed"
+PLAYER_WORDS_ROOM = "The Lamp Room"
+PLAYER_WORDS_SCENE = "Lines at the Lamp"
+
+
+@dataclass(frozen=True)
+class PlayerWordsSeed:
+    """What `frontend/e2e/player-words.spec.ts` reads back (#5759)."""
+
+    scene_id: int
+    password: str
+    writer_username: str
+    writer_name: str
+    writer_persona_id: int
+    other_username: str
+    other_name: str
+    other_persona_id: int
+
+
+def seed_player_words_spec(*, username: str, other_username: str) -> PlayerWordsSeed:
+    """Two player characters in one room and one running scene, each on an account of its own.
+
+    Both accounts are made here. Each character has posed once, so the scene page lists both
+    and the menu on the other's name offers the game's own social actions, which are seeded
+    too. Every consent setting is a default, so "Intimidate" is open to both.
+    """
+    from django.db import transaction  # noqa: PLC0415
+
+    from evennia_extensions.models import PlayerData  # noqa: PLC0415
+    from world.roster.services.selection import set_selected_entry  # noqa: PLC0415
+
+    with transaction.atomic():
+        accounts = (_consent_binds_account(username), _consent_binds_account(other_username))
+        _consent_binds_game_rows()
+        room = _attested_room(PLAYER_WORDS_ROOM)
+        scene = _attested_scene(
+            room,
+            tuple((account, False, False) for account in accounts),
+            name=PLAYER_WORDS_SCENE,
+        )
+        faces = []
+        for account, name in zip(accounts, (PLAYER_WORDS_WRITER, PLAYER_WORDS_OTHER), strict=True):
+            entry = _played_character(account, name, room).roster_entry
+            set_selected_entry(PlayerData.objects.get(account=account), entry)
+            _consent_binds_pose(entry.character_sheet, scene, f"{name} takes a seat by the lamp.")
+            faces.append(entry.character_sheet.primary_persona)
+
+    return PlayerWordsSeed(
+        scene_id=scene.pk,
+        password=CONSENT_BINDS_PASSWORD,
+        writer_username=username,
+        writer_name=faces[0].name,
+        writer_persona_id=faces[0].pk,
+        other_username=other_username,
+        other_name=faces[1].name,
+        other_persona_id=faces[1].pk,
+    )

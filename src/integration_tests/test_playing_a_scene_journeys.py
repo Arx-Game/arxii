@@ -375,6 +375,18 @@ class SpeakingInTheRoom(JourneyCase):
         self.assertEqual({row[1] for row in feed_of(self.scene)}, set(LOOKS_LIKE_A_TEMPLATE))
 
     @tag("regression")
+    def test_a_room_state_names_the_character_whose_room_it_is(self) -> None:
+        """Regression for #5759. A window with a sibling open for another character tells its
+        own room from the other's by this name, the one ``puppet_changed`` carries."""
+        self.ysmay.send_room_state()
+        frames = [
+            kwargs["room_state"][1]
+            for _args, kwargs in self.mailbox(self.ysmay).calls
+            if "room_state" in kwargs
+        ]
+        self.assertEqual(frames[-1]["character_name"], self.ysmay.key)
+
+    @tag("regression")
     def test_a_line_at_a_table_with_a_brace_in_its_name(self) -> None:
         """Regression for #5759. The place's name is a player's words too, and so is hers: a
         pose that opens with a name of that kind is not given a second one."""
