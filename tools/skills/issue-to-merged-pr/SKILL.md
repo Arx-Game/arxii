@@ -505,7 +505,9 @@ commit time.
 
 Before opening the PR, inspect the actual diff and record selected/skipped lanes
 in the PR Notes. Dispatch only reviewers whose triggers match the touched surfaces;
-do not convene a permanent council. Existing narrow reviewers take precedence:
+do not convene a permanent council. How much review a diff gets follows what a mistake in
+it could cost (owner, 2026-12-24): documents only get none, and `first-look-reviewer`
+(Haiku) says whether a diff is simple. Existing narrow reviewers take precedence:
 
 | Diff/risk signal | Required review |
 |---|---|
