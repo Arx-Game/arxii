@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.constants import ActionCategory
-from actions.errors import TARGET_INVALID_MESSAGE, TARGET_MISSING_MESSAGE
+from actions.errors import TARGET_INVALID_MESSAGE, TARGET_MISSING_MESSAGE, RefusalReason
 from actions.inputs.kinds import InputKind, Record
 from actions.inputs.requirements import Miss, Requirement
 from actions.inputs.shapes import Shape, best_named
@@ -91,7 +91,7 @@ def researchable_clues(
 ) -> list[Clue]:
     """The held leads that want researching at a lab, in the order ``search start`` lists them.
 
-    A lead to a mission the actor has already been on is used up: research pays a mission out
+    A lead to a mission the actor has already held is used up: research pays a mission out
     once to each character (#5710).
     """
     from world.missions.models import MissionParticipant  # noqa: PLC0415
@@ -100,12 +100,14 @@ def researchable_clues(
     missions = {clue.target_mission_id for clue in leads if clue.target_mission_id is not None}
     if not missions:
         return leads
-    been_on = set(
+    # The rule is ``world.clues.services.target_already_known``'s, which answers for one clue;
+    # this asks the same for the whole list in one query. Change both together.
+    already_held = set(
         MissionParticipant.objects.filter(
-            character_id=actor.pk, instance__template_id__in=missions
+            character_id=actor.pk, is_contract_holder=True, instance__template_id__in=missions
         ).values_list("instance__template_id", flat=True)
     )
-    return [clue for clue in leads if clue.target_mission_id not in been_on]
+    return [clue for clue in leads if clue.target_mission_id not in already_held]
 
 
 @dataclass(frozen=True)
@@ -138,8 +140,8 @@ class HeldLead(Shape):
 @dataclass(frozen=True)
 class WantsResearch(Requirement):
     """The lead is one that is researched at a lab: a research-mode lead about a secret, a
-    codex entry or a mission. A lead to a mission the actor has already been on, or one a lab
-    cannot work on, is a found lead the act cannot use."""
+    codex entry or a mission. One a lab cannot work on is a found lead the act cannot
+    use, and so is a lead to a mission the actor has already held, which the refusal says."""
 
     line: ClassVar[str] = TARGET_INVALID_MESSAGE
 
@@ -148,12 +150,21 @@ class WantsResearch(Requirement):
         actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
         value: object,
     ) -> Miss | None:
+        from world.clues.constants import ClueTargetKind  # noqa: PLC0415
         from world.clues.models import Clue  # noqa: PLC0415
+        from world.clues.services import target_already_known  # noqa: PLC0415
 
-        usable = isinstance(value, Clue) and any(
-            clue.pk == value.pk for clue in researchable_clues(actor)
-        )
-        return None if usable else (None, {})
+        if not isinstance(value, Clue) or not _wants_research(value):
+            return (None, {})
+        sheet = actor.character_sheet
+        entry = None if sheet is None else sheet.roster_entry_or_none
+        if (
+            value.target_kind == ClueTargetKind.MISSION
+            and entry is not None
+            and target_already_known(value, entry)
+        ):
+            return (RefusalReason.MISSION_ALREADY_HELD, {"mission": value.target_mission.name})
+        return None
 
 
 @dataclass

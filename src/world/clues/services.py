@@ -118,6 +118,8 @@ def target_already_known(clue: Clue, roster_entry: RosterEntry) -> bool:
     surfaces a known-target clue rather than hiding it. Dispatches on target kind.
     RESCUE, PERSONA_LINK, and ITEM (#2540) have no "already known" concept — an item
     pointer clue simply grants the pointer, so unhandled kinds fall through to False.
+    A mission counts for whoever held its contract, in any run, finished or not; a
+    character who came along on somebody else's has yet to have it (#5710).
     """
     if clue.target_kind == ClueTargetKind.CODEX:
         from world.codex.constants import CodexKnowledgeStatus  # noqa: PLC0415
@@ -137,6 +139,7 @@ def target_already_known(clue: Clue, roster_entry: RosterEntry) -> bool:
             return False
         return MissionParticipant.objects.filter(
             character_id=character.pk,
+            is_contract_holder=True,
             instance__template=clue.target_mission,
         ).exists()
 

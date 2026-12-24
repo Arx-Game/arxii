@@ -2,10 +2,11 @@
 
 Plugs the Investigation & Discovery clue (#1144) into the projects framework as a new
 ``ProjectKind``: players set up a research project targeting a clue, contributors spend
-AP to make Research rolls that add (floored) progress, a weekly cron can deal bad-luck
-setbacks (never below zero), and on success the clue's target is granted to everyone who
-helped. Magnitudes (progress per tier, setback severity, thresholds, the bad-luck odds)
-are placeholder data deferred to a later author pass per #1143.
+AP to make Research rolls that add (floored) progress, a setback can take some of it back
+(never below zero), and on success the clue's target is granted to everyone who helped.
+Nothing deals the setback yet: it waits for the weekly bad-luck roll (#1146). Magnitudes
+(progress per tier, setback severity, thresholds, the bad-luck odds) are placeholder data
+deferred to a later author pass per #1143.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ from django.utils import timezone
 
 from world.clues.constants import ClueTargetKind
 from world.clues.models import ResearchProjectDetails
-from world.clues.services import grant_clue_mission
+from world.clues.services import grant_clue_mission, target_already_known
 from world.projects.constants import (
     CompletionMode,
     ContributionKind,
@@ -110,18 +111,14 @@ def apply_research_setback(project: Project, amount: int) -> int:
 def apply_research_setbacks(amount: int = 1) -> int:
     """Weekly cron sweep: deal a bad-luck setback to ACTIVE research projects.
 
-    Run by the weekly rollover (``game_clock.tasks``, #5710). A project that has reached its
-    threshold is finished work waiting for the lifecycle tick, so it takes no setback.
-    Returns the number of projects actually set back. WHICH projects get hit (the
-    bad-luck roll) and HOW MUCH are placeholder magnitudes deferred to a later pass
-    (#1143); for now every active research project takes a small placeholder setback.
+    Not on the game clock. #1146 asks for a bad-luck roll that picks WHICH projects are hit,
+    and that roll is not built: run as it stands, this is a certain loss for every active
+    project. Put it on the weekly rollover together with the roll. HOW MUCH is a placeholder
+    (#1143). Returns the number of projects actually set back.
     """
     count = 0
     active = Project.objects.filter(kind=ProjectKind.RESEARCH, status=ProjectStatus.ACTIVE)
     for project in active:
-        target = project.threshold_target
-        if target is not None and project.current_progress >= target:
-            continue
         if apply_research_setback(project, amount) > 0:
             count += 1
     return count
@@ -184,23 +181,25 @@ def _resolve_mission_research(project: Project, clue: Clue) -> None:
 
     Each contributor gets the shared ``grant_clue_mission`` grant (the same one an
     AUTOMATIC clue makes, #4327), plus the research narrative message. A contributor who has
-    already been on the mission is passed over, so research pays it out once each (#5710).
+    already held the mission is told so instead, so research pays it out once each (#5710).
     """
+    from world.narrative.constants import NarrativeCategory  # noqa: PLC0415
+    from world.narrative.services import send_narrative_message  # noqa: PLC0415
+
     template = clue.target_mission
     if template is None:
         return
-    from world.missions.models import MissionParticipant  # noqa: PLC0415
-
-    contributors = _distinct_contributor_roster_entries(project)
-    # A sheet shares its character's pk.
-    been_on = set(
-        MissionParticipant.objects.filter(
-            instance__template=template,
-            character_id__in=[entry.character_sheet_id for entry in contributors],
-        ).values_list("character_id", flat=True)
-    )
-    for roster_entry in contributors:
-        if roster_entry.character_sheet_id in been_on:
+    for roster_entry in _distinct_contributor_roster_entries(project):
+        if target_already_known(clue, roster_entry):
+            send_narrative_message(
+                recipients=[roster_entry.character_sheet],
+                body=(
+                    f"The research you helped with is finished. It leads to {template.name}, "
+                    "and you have already been on that mission."
+                ),
+                category=NarrativeCategory.STORY,
+                ooc_note=f"Research project #{project.pk} resolved (clue #{clue.pk}).",
+            )
             continue
         grant_clue_mission(
             template,

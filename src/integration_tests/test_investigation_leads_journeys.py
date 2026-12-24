@@ -1,8 +1,8 @@
-"""Journeys: a lead to a mission, the weekly setback, and an accusation's trail (#5710).
+"""Journeys: a lead to a mission, and an accusation's trail (#5710).
 
 The rules come from ``docs/systems/investigation_and_discovery.md`` (a finished investigation
-grants a codex entry, a secret or a mission; "a weekly cron setback is the only negative") and
-from ``ACCUSATION_CLUE_HUB_CAP`` ("at most this many hub placements per counter-clue").
+grants a codex entry, a secret or a mission) and from
+``ACCUSATION_CLUE_HUB_CAP`` ("at most this many hub placements per counter-clue").
 """
 
 from __future__ import annotations
@@ -20,11 +20,10 @@ from world.clues.constants import ClueResolution, ClueTargetKind
 from world.clues.factories import CharacterClueFactory, ClueFactory
 from world.clues.models import RoomClue
 from world.clues.research import resolve_research
-from world.game_clock.tasks import weekly_rollover_task
 from world.justice.models import AccusationNullification
 from world.missions.constants import MissionStatus
 from world.missions.factories import MissionNodeFactory, MissionTemplateFactory
-from world.missions.models import MissionInstance
+from world.missions.models import MissionInstance, MissionParticipant
 from world.projects.constants import ProjectKind, ProjectStatus
 from world.projects.models import ContributionMethod, Project
 from world.projects.services import register_kind_handler, scan_active_projects
@@ -74,12 +73,9 @@ class FollowingALead(JourneyCase):
         self.assertIn(f"You open an investigation: {name}.", told)
         return Project.objects.get(kind=ProjectKind.RESEARCH, research_details__clue__name=name)
 
-    def study(self, project: Project) -> None:
+    def study(self, project: Project, *, by=None) -> None:
         with force_every_check_outcome(self.made):
-            self.telnet(self.ysmay, f"project/check {project.pk}=Study")
-
-    def progress(self, project: Project) -> int:
-        return Project.objects.values_list("current_progress", flat=True).get(pk=project.pk)
+            self.telnet(by or self.ysmay, f"project/check {project.pk}=Study")
 
     @tag("regression")
     def test_a_lead_to_a_mission_is_researched_and_opens_it(self) -> None:
@@ -133,36 +129,33 @@ class FollowingALead(JourneyCase):
 
         self.assertIn("You hold no leads", self.telnet(self.ysmay, "search start"))
         told = self.telnet(self.ysmay, "search start A bell under the water")
-        self.assertIn("That is not a valid target.", told)
+        self.assertIn(
+            "That is not a valid target. You have already been on The Drowned Bell.", told
+        )
 
-        self.study(second)
-        scan_active_projects()
+        # Hobb came along on her run, which is not the same as having had the mission.
+        hobb = self.make_player("Hobb", room=self.ysmay.location)
+        MissionParticipant.objects.create(
+            instance=run, character=hobb.sheet_data, is_contract_holder=False
+        )
+        pool = ActionPointPool.get_or_create_for_character(hobb)
+        pool.current = 200
+        pool.save()
+        self.connect_telnet(self.ysmay)
+        self.watch(self.ysmay)
+        self.study(second, by=hobb)
+        with self.captureOnCommitCallbacks(execute=True):
+            scan_active_projects()
+
         second.refresh_from_db()
         self.assertEqual(second.status, ProjectStatus.COMPLETED)
-        self.assertEqual(MissionInstance.objects.filter(template=bell).count(), 1)
-
-    @tag("regression")
-    def test_the_weekly_rollover_sets_an_open_investigation_back(self) -> None:
-        """Regression for #5710. No weekly job ran the setback the docs describe."""
-        self.hold("A ledger in a false drawer")
-        project = self.open("A ledger in a false drawer")
-        self.study(project)
-        self.assertEqual(self.progress(project), 5)
-
-        weekly_rollover_task()
-        self.assertEqual(self.progress(project), 4)
-
-        for _ in range(5):
-            weekly_rollover_task()
-        self.assertEqual(self.progress(project), 0)
-
-        # Work that has reached its goal is done, and only waits for the job that pays it out.
-        self.study(project)
-        self.study(project)
-        weekly_rollover_task()
-        scan_active_projects()
-        project.refresh_from_db()
-        self.assertEqual(project.status, ProjectStatus.COMPLETED)
+        holders = MissionParticipant.objects.filter(
+            instance__template=bell, is_contract_holder=True
+        )
+        self.assertEqual(
+            sorted(holders.values_list("character_id", flat=True)), sorted([self.ysmay.pk, hobb.pk])
+        )
+        self.assertTold(self.ysmay, "you have already been on that mission.")
 
     @tag("regression")
     def test_the_trail_to_a_framer_lies_in_three_hubs(self) -> None:

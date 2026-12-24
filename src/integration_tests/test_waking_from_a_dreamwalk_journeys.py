@@ -84,6 +84,9 @@ class WakingFromADreamwalk(JourneyCase):
         self.assertIn("back to consciousness", self.telnet(self.ysmay, "wake"))
 
         self.assertIsNone(self.host())
+        # She is awake: no dream room and nobody dreaming beside her.
+        self.assertIsNone(self.panel()["dream_room"])
+        self.assertEqual(self.company(), set())
 
     @tag("regression")
     def test_the_panel_names_no_host_once_he_wakes(self) -> None:

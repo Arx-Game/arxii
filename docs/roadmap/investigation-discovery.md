@@ -33,8 +33,8 @@ Every player-facing detail — clue text, difficulties, eligibility, research ma
 - **Investigation skill + Search/Research CheckTypes** (#1145) — seed data.
 - **`search` action + declarative AP/fatigue cost on the `Action` base** (#1154 A/B).
 - **Eligibility gating** (#1154 C) — predicate access layer over the skill check.
-- **RESEARCH project kind** (#1146) — collaborative, AP-funded, floored progress,
-  weekly setbacks (on the game clock since #5710).
+- **RESEARCH project kind** (#1146) — collaborative, AP-funded, floored progress. The
+  weekly setback is not on the game clock: it waits for its bad-luck roll.
 - **Rescue-as-clue** (#931 / #1159) — capture plants a discoverable rescue clue; closes the
   captivity arc.
 - **Passive enter-room triggers** (#1160 slice A) — clues revealed on entry by precondition.

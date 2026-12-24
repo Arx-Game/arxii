@@ -102,9 +102,9 @@ A `Clue` is a pointer defined by three orthogonal things:
 - **RESEARCH** (`world/clues/research.py`): a `ProjectKind.RESEARCH` project (on the shared
   `world/projects` framework) targeting a clue. Contributors spend AP to make Research rolls
   (`contribute_research`); progress scales with the outcome, **floored at 0** (a failed help
-  never detracts). A weekly setback of 1 (`apply_research_setbacks`, run by
-  `weekly_rollover_task` since #5710) is the only negative. It skips a project that has
-  already reached its threshold.
+  never detracts). The weekly setback #1146 asks for would be the only negative.
+  `apply_research_setbacks` is `[BUILT, NOT WIRED]`: it waits for the bad-luck roll that
+  picks which projects are hit, which is `[ABSENT]`.
   On completion, `resolve_research` grants the clue's target to every distinct
   contributor: CODEX (`grant_codex_entry`), SECRET (`grant_secret_knowledge`, plus
   accusation nullification), and MISSION (#3429 — `grant_clue_mission`, the shared grant
@@ -112,8 +112,9 @@ A `Clue` is a pointer defined by three orthogonal things:
   PERSONA_LINK / ITEM targets remain a documented RESEARCH-resolution extension point
   (#1143) — their AUTOMATIC-mode grants above are unaffected. `search start` lists and
   opens exactly the wired kinds (`RESEARCHABLE_CLUE_TARGET_KINDS`, #5710). A mission is paid
-  out once to each character: a lead to one the character has been on is not listed or opened,
-  and a finished project passes over a contributor who has been on it.
+  out once to each character who has held its contract (`target_already_known`): a lead to one
+  the character has held is not listed, `search start` with its name says why, and a finished
+  project tells a contributor who has held it. Coming along on somebody else's does not count.
 
 ## Two-layer gating
 

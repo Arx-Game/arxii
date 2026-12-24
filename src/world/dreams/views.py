@@ -61,7 +61,10 @@ class CharacterDreamStateView(APIView):
         except CharacterSheet.DoesNotExist:
             raise NotFound from None
 
-        room = dreamspace_for(sheet)
+        # Someone awake is in nobody's dream, whatever walk is still stored: no dream room, no
+        # company, no host (#5710).
+        is_dreamside = perceives_dreamside(sheet)
+        room = dreamspace_for(sheet) if is_dreamside else None
         dream_room = None
         if room is not None:
             dream_room = {
@@ -83,14 +86,13 @@ class CharacterDreamStateView(APIView):
             ).exists()
         )
 
-        # Someone awake is in nobody's dream, whatever walk is still stored (#5710).
-        is_dreamside = perceives_dreamside(sheet)
+        co_dreamers = co_dreamers_for(sheet) if is_dreamside else []
         host = dreamwalk_host_of(sheet) if is_dreamside else None
 
         payload = {
             "is_dreamside": is_dreamside,
             "dream_room": dream_room,
-            "co_dreamers": [_character_ref(s) for s in co_dreamers_for(sheet)],
+            "co_dreamers": [_character_ref(s) for s in co_dreamers],
             "dreamwalk_host": _character_ref(host) if host is not None else None,
             "dreamwalk_candidates": [_character_ref(s) for s in dreamwalk_candidates_for(sheet)],
             "can_descend": can_descend,
