@@ -16,6 +16,7 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import CheckCallTargetStatus
 from world.checks.factories import CheckTypeFactory
 from world.checks.models import CheckCall, CheckCallTarget, CheckType
+from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory
 from world.magic.factories import CharacterResonanceFactory, ResonanceFactory
@@ -43,6 +44,7 @@ from world.scenes.round_services import ensure_round_for_acute_condition
 from world.stories.constants import BeatPredicateType
 from world.stories.factories import BeatFactory, EpisodeSceneFactory
 from world.traits.factories import CheckSystemSetupFactory
+from world.vitals.peril_designations import designate_unset_peril_conditions
 
 # A roll of 95 lands in the top band of every chart CheckSystemSetupFactory builds.
 ROLL_WELL = patch("world.checks.services.random.randint", return_value=95)
@@ -657,19 +659,48 @@ class PacingTheRoom(JourneyCase):
         self.assertEqual(rnd.start_reason, SceneRoundStartReason.DANGER)
 
         # Hobb was here when the scene began, so he co-owns it; that is not enough.
-        refused = self.web(self.hobb, "end_round")
-        self.assertFalse(refused.detail.success, refused.detail.message)
-        self.assertEqual(refused.detail.message, "Only the scene's GM or staff can do that.")
-        rnd.refresh_from_db()
-        self.assertNotEqual(rnd.status, RoundStatus.COMPLETED)
+        self.assert_not_cut_short(rnd)
 
         garrow = self.make_player("Garrow", room=self.lantern)
         SceneGMParticipationFactory(
             scene=active_scene(self.lantern), account=self.account_of(garrow)
         )
-        self.assertEqual(self.web(garrow, "end_round").detail.message, "The round ends.")
+        self.assertTrue(self.web(garrow, "force_resolve_round").detail.success)
         rnd.refresh_from_db()
+        if rnd.status != RoundStatus.COMPLETED:
+            self.assertEqual(self.web(garrow, "end_round").detail.message, "The round ends.")
+            rnd.refresh_from_db()
         self.assertEqual(rnd.status, RoundStatus.COMPLETED)
+
+    @tag("regression")
+    def test_danger_that_joins_an_open_round_keeps_it_going(self) -> None:
+        """Regression for #5034. Danger can join a round that somebody opened before, and then
+        that round is what keeps the peril moving."""
+        bleeding_out = ConditionTemplateFactory(name="Bleeding Out")
+        designate_unset_peril_conditions(bleed_out=bleeding_out)
+        self.telnet(self.ysmay, "scene start")
+        self.assertEqual(self.web(self.ysmay, "start_round").detail.message, "A round begins.")
+        rnd = self.current_round()
+        self.assertEqual(rnd.start_reason, SceneRoundStartReason.OPT_IN)
+        self.assertTrue(self.web(self.hobb, "force_resolve_round").detail.success)
+
+        peril = ConditionInstanceFactory(target=self.ysmay, condition=bleeding_out)
+        self.assertEqual(ensure_round_for_acute_condition(self.ysmay.sheet_data), rnd)
+        self.assert_not_cut_short(rnd)
+
+        peril.delete()
+        self.assertEqual(self.web(self.hobb, "end_round").detail.message, "The round ends.")
+
+    def assert_not_cut_short(self, rnd: SceneRound) -> None:
+        """Hobb, who is no GM here, can neither end the round nor force it on."""
+        rnd.refresh_from_db()
+        number = rnd.round_number
+        for key in ("end_round", "force_resolve_round"):
+            refused = self.web(self.hobb, key)
+            self.assertFalse(refused.detail.success, key)
+            self.assertEqual(refused.detail.message, "Only the scene's GM or staff can do that.")
+        rnd.refresh_from_db()
+        self.assertEqual((rnd.status, rnd.round_number), (RoundStatus.DECLARING, number))
 
     def test_the_owner_opens_the_round_at_her_own_pace(self) -> None:
         self.telnet(self.ysmay, "scene start The Lantern Hour")

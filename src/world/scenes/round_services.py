@@ -453,6 +453,14 @@ def _danger_persists(scene_round: SceneRound) -> bool:
     ).exists()
 
 
+def round_holds_danger(scene_round: SceneRound) -> bool:
+    """Whether someone's peril rides on this round, so it is not anybody's to cut short (#5034).
+
+    Danger began the round, or it joined one that people had opened before.
+    """
+    return scene_round.start_reason == SceneRoundStartReason.DANGER or _danger_persists(scene_round)
+
+
 def _plummeting_character_ids(scene_round: SceneRound) -> set[int]:
     """Character ids of ACTIVE participants currently carrying the Plummeting condition.
 

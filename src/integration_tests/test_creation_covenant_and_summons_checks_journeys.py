@@ -15,6 +15,7 @@ from world.character_creation.factories import (
     StartingAreaFactory,
 )
 from world.covenants.constants import BattleBinding, CovenantType
+from world.covenants.exceptions import NotACovenantMemberError
 from world.covenants.factories import (
     CharacterCovenantRoleFactory,
     CovenantFactory,
@@ -64,6 +65,7 @@ class ADraftUnderReview(JourneyCase):
         DraftApplicationFactory(draft=self.draft, status=ApplicationStatus.SUBMITTED)
         refused = self._rename("Mallory")
         self.assertEqual(refused.status_code, 403, refused.content)
+        self.assertIn("Un-submit it on the Review page", refused.json()["detail"])
         read = self.api(self.player).get(self.url)
         self.assertEqual(read.json()["draft_data"]["first_name"], "Ysmay")
 
@@ -125,8 +127,8 @@ class ARestingBattleCovenant(JourneyCase):
             )
         self.rite = BattleCovenantRiseRitualFactory()
 
-    def _call_the_banners(self, caller):
-        """The caller drafts the rite, Brenna joins it, and the caller performs it."""
+    def _gather_the_rite(self, caller) -> int:
+        """The caller drafts the rite and Brenna joins it."""
         sessions = "/api/magic/rituals/sessions/"
         drafted = self.api(self.account_of(caller)).post(
             sessions,
@@ -140,10 +142,19 @@ class ARestingBattleCovenant(JourneyCase):
             format="json",
         )
         self.assertEqual(drafted.status_code, 201, drafted.content)
-        session = f"{sessions}{drafted.json()['id']}/"
-        joined = self.api(self.account_of(self.brenna)).post(f"{session}accept/", {}, format="json")
+        session = drafted.json()["id"]
+        joined = self.api(self.account_of(self.brenna)).post(
+            f"{sessions}{session}/accept/", {}, format="json"
+        )
         self.assertEqual(joined.status_code, 200, joined.content)
-        fired = self.api(self.account_of(caller)).post(f"{session}fire/", {}, format="json")
+        return session
+
+    def _call_the_banners(self, caller):
+        """The caller gathers the rite and performs it."""
+        session = self._gather_the_rite(caller)
+        fired = self.api(self.account_of(caller)).post(
+            f"/api/magic/rituals/sessions/{session}/fire/", {}, format="json"
+        )
         self.guard.refresh_from_db()
         return fired
 
@@ -155,6 +166,12 @@ class ARestingBattleCovenant(JourneyCase):
                 refused = self._call_the_banners(outsider)
                 self.assertEqual(refused.status_code, 400, refused.content)
                 self.assertTrue(self.guard.is_dormant)
+        corvin = self.make_player("Corvin", room=self.tomas.location)
+        told = self.telnet(corvin, f"ritual fire {self._gather_the_rite(corvin)}")
+        self.assertIn(NotACovenantMemberError.user_message, told)
+        self.guard.refresh_from_db()
+        self.assertTrue(self.guard.is_dormant)
+
         called = self._call_the_banners(self.ysmay)
         self.assertEqual(called.status_code, 200, called.content)
         self.assertFalse(self.guard.is_dormant)

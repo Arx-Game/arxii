@@ -13,7 +13,12 @@ from __future__ import annotations
 from django.test import TestCase
 
 from actions.definitions.rounds import ForceResolveRoundAction, PassRoundAction
-from evennia_extensions.factories import CharacterFactory, ObjectDBFactory, RoomProfileFactory
+from evennia_extensions.factories import (
+    AccountFactory,
+    CharacterFactory,
+    ObjectDBFactory,
+    RoomProfileFactory,
+)
 from world.character_sheets.factories import CharacterSheetFactory
 from world.scenes.constants import (
     RoundStatus,
@@ -88,9 +93,12 @@ class RoundRegressionTests(TestCase):
         self.assertTrue(row.is_pass)
 
     def test_force_resolve_danger_round_resolves_and_auto_ends(self) -> None:
-        """#1466: force_resolve resolves a danger round like any other; with no peril
-        remaining on any ACTIVE participant, ``resolve_scene_round`` completes it."""
+        """#1466: force_resolve resolves a danger round like any other, for staff and the
+        scene's GM (#5034); with no peril remaining on any ACTIVE participant,
+        ``resolve_scene_round`` completes it."""
         self._make_danger_round()
+        self.actor.db_account = AccountFactory(is_staff=True)
+        self.actor.save()
         SceneActionDeclaration.objects.create(
             scene_round=self.round, round_number=1, participant=self.participant, is_pass=True
         )

@@ -26,6 +26,7 @@ from world.scenes.round_services import (
     active_round_for_room,
     end_scene_round,
     resolve_scene_round,
+    round_holds_danger,
     set_scene_round_mode,
     start_scene_round,
 )
@@ -51,6 +52,18 @@ def _sheet(actor: ObjectDB) -> CharacterSheet | None:
 def _active_round_for_room(room: ObjectDB) -> SceneRound | None:
     """Return the active (non-completed) SceneRound for a room, or None."""
     return active_round_for_room(room)
+
+
+def _danger_round_refusal(actor: ObjectDB, rnd: SceneRound) -> ActionResult | None:
+    """Refuse ending or forcing a round someone's peril rides on, unless a GM or staff asks.
+
+    Each round of danger brings the peril closer or gives a friend the time to help, and the
+    round ends by itself when the peril does (#5034).
+    """
+    if not round_holds_danger(rnd):
+        return None
+    may_act, reason = IsSceneGMPrerequisite().is_met(actor)
+    return None if may_act else ActionResult(success=False, message=reason)
 
 
 def _resolve_guard_and_ally(
@@ -446,9 +459,8 @@ class LeaveRoundAction(Action):
 class EndRoundAction(Action):
     """End the active round in the actor's current room.
 
-    A round people opened by choice is anyone's to end. A round danger began keeps someone's
-    peril moving and ends by itself when the peril does, so only the scene's GM or staff may
-    cut it short (#5034).
+    A round people opened by choice is anyone's to end, until somebody in it is in danger
+    (``_danger_round_refusal``).
     """
 
     key: str = "end_round"
@@ -472,10 +484,9 @@ class EndRoundAction(Action):
         if rnd is None:
             return ActionResult(success=False, message=NO_ACTIVE_ROUND_MESSAGE)
 
-        if rnd.start_reason == SceneRoundStartReason.DANGER:
-            may_end, reason = IsSceneGMPrerequisite().is_met(actor)
-            if not may_end:
-                return ActionResult(success=False, message=reason)
+        refusal = _danger_round_refusal(actor, rnd)
+        if refusal is not None:
+            return refusal
 
         end_scene_round(rnd)
         return ActionResult(success=True, message="The round ends.")
@@ -541,8 +552,8 @@ class PassRoundAction(Action):
 class ForceResolveRoundAction(Action):
     """Force the active round to resolve now, sweeping undeclared participants as passes.
 
-    A GM meta-action, not a participant turn — ``costs_turn`` stays False. Ungated for
-    now (consistent with start/end having no permission prerequisites in this foundation).
+    Not a participant's turn, so ``costs_turn`` stays False. Anyone may do it in a round people
+    opened by choice, until somebody in it is in danger (``_danger_round_refusal``).
     """
 
     key: str = "force_resolve_round"
@@ -568,6 +579,10 @@ class ForceResolveRoundAction(Action):
 
         if rnd.status != RoundStatus.DECLARING:
             return ActionResult(success=False, message="The round is not gathering declarations.")
+
+        refusal = _danger_round_refusal(actor, rnd)
+        if refusal is not None:
+            return refusal
 
         resolve_scene_round(rnd)
         return ActionResult(success=True, message="You force the round to resolve.")
