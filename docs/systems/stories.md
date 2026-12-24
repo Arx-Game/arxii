@@ -200,7 +200,7 @@ There is **no dedicated `pitch` field** — by design: `description` *is* the GM
 pitch, `summary` *is* the player recap. (Resolves design follow-up I-2.)
 
 **Owner account names (#5403).** `StoryDetailSerializer.owners` lists an owner's username only
-to that player, the story's GMs (`user_runs_story`: an active GM or the Lead GM of the primary
+to that player, the story's GMs (`user_is_staff_or_story_gm`: an active GM or the Lead GM of the primary
 table) and staff; anybody else gets an empty list. The list serializer sends a count only.
 
 **Enforcement point 1 — detail serializers.** `StoryDetailSerializer`,
