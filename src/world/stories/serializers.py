@@ -540,6 +540,22 @@ class SeenBeatField(serializers.PrimaryKeyRelatedField):
         return beats_seen_by(self.context["request"].user, super().get_queryset())
 
 
+class SeenStakeField(serializers.PrimaryKeyRelatedField):
+    """A stake named by its number: one on a beat the caller may not know of is not there."""
+
+    def get_queryset(self) -> QuerySet[Stake]:
+        beats = beats_seen_by(self.context["request"].user, Beat.objects.all())
+        return super().get_queryset().filter(beat__in=beats)
+
+
+class SeenStakeResolutionField(serializers.PrimaryKeyRelatedField):
+    """A stake's branch named by its number, as ``SeenStakeField``."""
+
+    def get_queryset(self) -> QuerySet[StakeResolution]:
+        beats = beats_seen_by(self.context["request"].user, Beat.objects.all())
+        return super().get_queryset().filter(stake__beat__in=beats)
+
+
 def _refuse_unless_running(serializer: serializers.Serializer, story: Story) -> None:
     """Refuse a new part of a story the caller neither owns nor leads (#5693)."""
     user = serializer.context["request"].user
@@ -643,6 +659,8 @@ class EpisodeDetailSerializer(serializers.ModelSerializer):
             "routing_ambiguous",
             "routing_problems",
         ]
+        # ``promote`` moves it and checks that a Plot episode is ready.
+        read_only_fields = ["maturity"]
 
     def get_routing_ambiguous(self, obj: Episode) -> bool:
         """Whether any pair of this episode's outbound transitions is ambiguous (#3565)."""
@@ -934,6 +952,13 @@ class GroupStoryProgressSerializer(serializers.ModelSerializer):
             instance.clean()
         except DjangoValidationError as exc:
             raise serializers.ValidationError(exc.message_dict) from exc
+        user = self.context["request"].user
+        if not user.is_staff and not (
+            user_leads_story(user, instance.story)
+            and instance.gm_table_id == instance.story.primary_table_id
+        ):
+            msg = "You can only change the runs of stories at your tables."
+            raise serializers.ValidationError(msg)
         return attrs
 
 
@@ -1299,6 +1324,8 @@ class BeatSerializer(serializers.ModelSerializer):
             "updated_at",
             "can_mark",
             "scenario",
+            # Written when the beat completes: ``mark`` and the services that grade a beat.
+            "outcome",
         ]
 
     def get_can_mark(self, obj: Beat) -> bool:
@@ -1887,6 +1914,7 @@ class TransitionRequiredOutcomeSerializer(serializers.ModelSerializer):
     """
 
     beat = SeenBeatField()
+    stake = SeenStakeField(queryset=Stake.objects.all(), required=False, allow_null=True)
 
     class Meta:
         model = TransitionRequiredOutcome
@@ -1992,7 +2020,7 @@ class OutcomeInputSerializer(serializers.Serializer):
     required_outcome_key = serializers.CharField(
         required=False, allow_blank=True, default="", max_length=100
     )
-    stake = serializers.PrimaryKeyRelatedField(
+    stake = SeenStakeField(
         queryset=Stake.objects.all(), required=False, allow_null=True, default=None
     )
     required_stake_column = serializers.ChoiceField(
@@ -3348,6 +3376,17 @@ def _check_stake_beat_lock(beat: Any, old_beat: Any, is_repoint: bool) -> None:
             raise serializers.ValidationError(msg)
 
 
+def refuse_closed_contract(beat: Beat) -> None:
+    """Refuse a change to the stakes contract of a beat that is locked or has completed."""
+    from world.stories.services.stakes import get_open_activation  # noqa: PLC0415
+
+    if get_open_activation(beat) is not None:
+        raise serializers.ValidationError(_STAKES_LOCKED_MESSAGE)
+    if beat.outcome != BeatOutcome.UNSATISFIED:
+        msg = "This beat has completed; its stakes contract can no longer be edited."
+        raise serializers.ValidationError(msg)
+
+
 def _check_stake_beat_ownership(
     user: Any, is_staff: bool, beat: Any, old_beat: Any, is_repoint: bool
 ) -> None:
@@ -3725,6 +3764,7 @@ class StakeRewardLineSerializer(serializers.ModelSerializer):
     (pillar 7 auto-downgrade); the payout re-checks the band at pay time.
     """
 
+    resolution = SeenStakeResolutionField(queryset=StakeResolution.objects.all())
     amount = serializers.IntegerField(required=False, min_value=1)
     item_template_name = serializers.SerializerMethodField()
     clue_name = serializers.SerializerMethodField()
@@ -3894,18 +3934,10 @@ class StakeRewardLineSerializer(serializers.ModelSerializer):
         re-authored after the contract ran and pay out on the stale activation's
         readiness verdict.
         """
-        from world.stories.services.stakes import get_open_activation  # noqa: PLC0415
-
         resolutions_to_check = [resolution] if not is_repoint else [resolution, old_resolution]
         for candidate in resolutions_to_check:
-            if candidate is None:
-                continue
-            if get_open_activation(candidate.stake.beat) is not None:
-                msg = _STAKES_LOCKED_MESSAGE
-                raise serializers.ValidationError(msg)
-            if candidate.stake.beat.outcome != BeatOutcome.UNSATISFIED:
-                msg = "This beat has completed; its stakes contract can no longer be edited."
-                raise serializers.ValidationError(msg)
+            if candidate is not None:
+                refuse_closed_contract(candidate.stake.beat)
 
     def _validate_sink_shape(self, attrs: Any) -> None:
         """Exactly the sink's FK is required; every other sink's FK stays null.
@@ -3947,6 +3979,7 @@ class StakeResolutionSerializer(serializers.ModelSerializer):
     read-only; they are written via the stake-reward-lines endpoint.
     """
 
+    stake = SeenStakeField(queryset=Stake.objects.all())
     reward_lines = StakeRewardLineSerializer(many=True, read_only=True)
 
     class Meta:
@@ -4020,16 +4053,10 @@ class StakeResolutionSerializer(serializers.ModelSerializer):
         a contract that already ran. Contract editing ends when the beat
         completes (pillar 8's spirit).
         """
-        from world.stories.services.stakes import get_open_activation  # noqa: PLC0415
-
         stakes_to_check = [stake] if not is_repoint else [stake, old_stake]
         for candidate in stakes_to_check:
-            if candidate is not None and get_open_activation(candidate.beat) is not None:
-                msg = _STAKES_LOCKED_MESSAGE
-                raise serializers.ValidationError(msg)
-            if candidate is not None and candidate.beat.outcome != BeatOutcome.UNSATISFIED:
-                msg = "This beat has completed; its stakes contract can no longer be edited."
-                raise serializers.ValidationError(msg)
+            if candidate is not None:
+                refuse_closed_contract(candidate.beat)
 
     def _validate_writer_payloads(self, attrs: Any, stake: Any) -> None:
         """Pillar-12 no-fiat guard on the writer payloads (#1770 PR2).

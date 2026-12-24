@@ -18,6 +18,7 @@ from evennia_extensions.factories import AccountFactory, CharacterFactory, RoomP
 from integration_tests.harness import JourneyCase
 from world.boundaries.factories import TreasuredSubjectFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.combat.factories import CombatEncounterFactory
 from world.covenants.factories import (
     CharacterCovenantRoleFactory,
     CovenantFactory,
@@ -38,6 +39,7 @@ from world.missions.factories import MissionInstanceFactory, MissionParticipantF
 from world.narrative.models import NarrativeMessageDelivery
 from world.progression.models import XPTransaction
 from world.progression.types import ProgressionReason
+from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.stories.constants import (
     AssistantClaimStatus,
     BeatKind,
@@ -45,6 +47,7 @@ from world.stories.constants import (
     BeatPredicateType,
     BeatVisibility,
     CanonReviewStatus,
+    ProgressStatus,
     SessionRequestStatus,
     StakeSubjectKind,
     StoryMaturity,
@@ -55,6 +58,7 @@ from world.stories.factories import (
     BeatFactory,
     ChapterFactory,
     EpisodeFactory,
+    EpisodeSceneFactory,
     GroupStoryProgressFactory,
     StakeFactory,
     StoryFactory,
@@ -69,6 +73,7 @@ from world.stories.models import (
     EpisodeResolution,
     SessionRequest,
     Story,
+    Transition,
 )
 from world.stories.services.beats import evaluate_auto_beats
 from world.stories.services.crossover import create_crossover_invite
@@ -936,6 +941,142 @@ class AGMTakesOnAStory(JourneyCase):
         )
         self.assertIn("Who sent the collector", hinted)
         self.assertNotIn("Who sent the collector", secret)
+
+    # --- what whoever runs the story may not do either ---------------------------------------
+
+    @tag("regression")
+    def test_a_covenants_run_follows_its_story_to_another_table(self) -> None:
+        """Regression for #5764. The run answered to the table it began at, so the former GM
+        could still stop it and the present one could not find it."""
+        story, _first = self.running_covenant_story()
+        run = story.group_progress_records.get()
+        url = f"/api/group-story-progress/{run.pk}/"
+        theirs = GMTableFactory(gm=self.bram_gm, name="Bram's Table")
+        # A run of somebody else's story cannot be opened at one's own table.
+        refused = self.write(
+            self.other_gm, "group-story-progress", {"story": story.pk, "gm_table": theirs.pk}
+        )
+        self.assertEqual(refused.status_code, 400, refused.content)
+
+        moved = self.api(self.staff).post(
+            f"/api/stories/{story.pk}/assign-to-table/", {"table": theirs.pk}, format="json"
+        )
+        self.assertEqual(moved.status_code, 200, moved.content)
+        stop = {"is_active": False}
+        self.assertEqual(self.gm.patch(url, stop, format="json").status_code, 404)
+        self.assertEqual(self.gm.delete(url).status_code, 404)
+        self.assertEqual(self.other_gm.get(url).status_code, 200)
+        self.assertEqual(self.member.get(url).status_code, 200)
+        self.assertEqual(self.member.patch(url, stop, format="json").status_code, 403)
+
+    @tag("regression")
+    def test_each_episode_asks_for_its_own_session(self) -> None:
+        """Regression for #5764. Only an episode written in full before the start opened a
+        session request, and the request of an episode left behind stayed in the queue."""
+        story = self.covenant_story()
+        first, second = self.two_episodes(self.gm, story)
+        third = EpisodeFactory(chapter=first.chapter, title="The Third Knock", order=3)
+        self.assertEqual(self.start(self.gm, first).status_code, 200)
+        self.assertEqual(self.queue(self.gm)["assigned_session_requests"], [])
+        # Written while the story stands on the episode.
+        self.written(self.gm, "beats", self.beat_body(first))
+        rows = self.queue(self.gm)["assigned_session_requests"]
+        self.assertEqual([row["episode_id"] for row in rows], [first.pk])
+
+        self.written(self.gm, "beats", self.beat_body(second))
+        self.written(
+            self.gm, "transitions", {"source_episode": second.pk, "target_episode": third.pk}
+        )
+        resolved = self.gm.post(f"/api/episodes/{first.pk}/resolve/", {}, format="json")
+        self.assertEqual(resolved.status_code, 201, resolved.content)
+        rows = self.queue(self.gm)["assigned_session_requests"]
+        self.assertEqual([row["episode_id"] for row in rows], [second.pk])
+
+    def test_a_story_goes_on_from_the_frontier_and_plays_no_episode_twice(self) -> None:
+        """A branch that leads nowhere yet leaves the story on no episode."""
+        story = self.covenant_story()
+        first, second = self.two_episodes(self.gm, story)
+        way = Transition.objects.get(source_episode=first)
+        way.target_episode = None
+        way.save(update_fields=["target_episode"])
+        self.assertEqual(self.start(self.gm, first).status_code, 200)
+        resolved = self.gm.post(f"/api/episodes/{first.pk}/resolve/", {}, format="json")
+        self.assertEqual(resolved.status_code, 201, resolved.content)
+        again = self.start(self.gm, first)
+        self.assertEqual(again.status_code, 400)
+        self.assertEqual(again.json()["detail"], "This episode has already been resolved.")
+
+        run = story.group_progress_records.get()
+        run.status = ProgressStatus.WAITING_FOR_GM
+        run.save(update_fields=["status"])
+        self.assertEqual(self.start(self.gm, second).status_code, 200)
+        run.refresh_from_db()
+        self.assertEqual(run.status, ProgressStatus.ACTIVE)
+
+        ended = self.personal_story(self.ysmay)
+        self.offer_and_accept(ended, self.ysmay, self.gm, self.ravenna_gm)
+        opening, _next = self.two_episodes(self.gm, ended)
+        ended.status = StoryStatus.CANCELLED
+        ended.save(update_fields=["status"])
+        refused = self.start(self.gm, opening)
+        self.assertEqual(
+            (refused.status_code, refused.json()["detail"]), (400, "This story has ended.")
+        )
+
+    @tag("regression")
+    def test_writing_a_story_does_not_grade_it(self) -> None:
+        """Regression for #5764. Whoever runs a story writes its beats and episodes, but an
+        outcome is recorded by marking, a Plot episode is promoted, and a contract that has run
+        is not taken apart."""
+        _story, first = self.running_covenant_story()
+        beat = self.beat_with_visibility(first, BeatVisibility.HINTED, 1)
+        stake = StakeFactory(beat=beat)
+        self.gm.patch(f"/api/beats/{beat.pk}/", {"outcome": BeatOutcome.SUCCESS}, format="json")
+        self.gm.patch(f"/api/episodes/{first.pk}/", {"maturity": StoryMaturity.PLOT}, format="json")
+        beat.refresh_from_db()
+        first.refresh_from_db()
+        self.assertEqual(beat.outcome, BeatOutcome.UNSATISFIED)
+        self.assertEqual(first.maturity, StoryMaturity.PITCH)
+
+        marked = self.gm.post(
+            f"/api/beats/{beat.pk}/mark/", {"outcome": BeatOutcome.SUCCESS}, format="json"
+        )
+        self.assertEqual(marked.status_code, 201, marked.content)
+        self.assertEqual(self.gm.delete(f"/api/stakes/{stake.pk}/").status_code, 400)
+
+    @tag("regression")
+    def test_a_fight_and_a_decisive_check_keep_a_secret_beat_from_the_players(self) -> None:
+        """Regression for #5764. The fight's panel showed the hint and number of the beat it was
+        for, and the pending marker named it, a Secret one too. Its scene's GM knows it."""
+        _story, first = self.running_covenant_story()
+        scene = SceneFactory(room=self.lantern, is_active=True)
+        SceneParticipationFactory(scene=scene, account=self.account_of(self.bram), is_gm=True)
+        EpisodeSceneFactory(episode=first, scene=scene)
+        for visibility, order in ((BeatVisibility.SECRET, 1), (BeatVisibility.HINTED, 2)):
+            with self.subTest(visibility=visibility):
+                beat = self.beat_with_visibility(first, visibility, order)
+                fight = CombatEncounterFactory(scene=scene, story_beat=beat)
+                url = f"/api/combat/{fight.pk}/"
+                seen = self.member.get(url, HTTP_X_CHARACTER_ID=self.wick.pk)
+                self.assertEqual(seen.status_code, 200, seen.content)
+                self.assertEqual(
+                    self.other_gm.get(url).json()["objective"]["key"], f"beat:{beat.pk}"
+                )
+                if visibility == BeatVisibility.SECRET:
+                    self.assertIsNone(seen.json()["objective"])
+                else:
+                    self.assertEqual(seen.json()["objective"]["label"], "Who sent the collector")
+
+        secret = BeatFactory(
+            episode=first,
+            order=3,
+            visibility=BeatVisibility.SECRET,
+            predicate_type=BeatPredicateType.OUTCOME_TIER,
+        ).pk
+        marked = self.telnet(self.bram, f"scene decisive {secret}")
+        self.assertIn(f"Decisive check marked for beat #{secret}", marked)
+        self.assertIn(f"beat #{secret}", self.telnet(self.bram, "scene decisive status"))
+        self.assertIn("No pending", self.telnet(self.wick, "scene decisive status"))
 
 
 class CallingTheCanon(_StoryTable):

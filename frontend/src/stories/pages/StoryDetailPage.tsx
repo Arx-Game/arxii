@@ -92,7 +92,8 @@ function StoryDetailInner({ storyId }: StoryDetailInnerProps) {
     ...(myActive?.global_stories ?? []),
   ];
   // The GM takes no part in the story, so the server puts the entry on the story for them.
-  const activeEntry = allEntries.find((e) => e.story_id === storyId) ?? story?.progress;
+  const playerEntry = allEntries.find((e) => e.story_id === storyId);
+  const activeEntry = playerEntry ?? story?.progress;
 
   // The "Change my GM" CTA is visible only when:
   //   1. The story is CHARACTER-owned.
@@ -191,7 +192,7 @@ function StoryDetailInner({ storyId }: StoryDetailInnerProps) {
       )}
 
       {/* Session request status (Wave 4 — read-only display) */}
-      {activeEntry && <SessionRequestStatusCard activeEntry={activeEntry} />}
+      {playerEntry && <SessionRequestStatusCard activeEntry={playerEntry} />}
 
       {/* Story log */}
       <section className="space-y-3">

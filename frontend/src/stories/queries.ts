@@ -100,6 +100,8 @@ export const storiesKeys = {
 
   // Stories
   storyList: listKey<ListStoriesParams>('list'),
+  /** Every story page: each holds the GM's progress line (#5764). */
+  storyPages: () => [...storiesKeys.all, 'story'] as const,
   story: (id: number) => [...storiesKeys.all, 'story', id] as const,
 
   // Chapters
@@ -448,6 +450,7 @@ export function useCreateBeat() {
   return useMutation({
     mutationFn: (data: Parameters<typeof api.createBeat>[0]) => api.createBeat(data),
     onSuccess: () => {
+      qc.invalidateQueries({ queryKey: storiesKeys.storyPages() }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.beatList() }).catch(() => {});
     },
   });
@@ -459,6 +462,7 @@ export function useUpdateBeat() {
     mutationFn: ({ id, data }: { id: number; data: Parameters<typeof api.updateBeat>[1] }) =>
       api.updateBeat(id, data),
     onSuccess: (_, { id }) => {
+      qc.invalidateQueries({ queryKey: storiesKeys.storyPages() }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.beat(id) }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.beatList() }).catch(() => {});
       // A risk/target_level/consequence-pool edit can flip readiness
@@ -495,6 +499,7 @@ export function useDeleteBeat() {
   return useMutation({
     mutationFn: (id: number) => api.deleteBeat(id),
     onSuccess: () => {
+      qc.invalidateQueries({ queryKey: storiesKeys.storyPages() }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.beatList() }).catch(() => {});
     },
   });
@@ -592,6 +597,7 @@ export function useResolveEpisode() {
     }: { episodeId: number; storyId: number } & ResolveEpisodeBody) =>
       api.resolveEpisode(episodeId, body),
     onSuccess: (_, { episodeId, storyId }) => {
+      qc.invalidateQueries({ queryKey: storiesKeys.storyPages() }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.episode(episodeId) }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.myActive() }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.gmQueue() }).catch(() => {});
@@ -643,6 +649,7 @@ export function useMarkBeat() {
       ...body
     }: { beatId: number; storyId: number } & MarkBeatBody) => api.markBeat(beatId, body),
     onSuccess: (_, { beatId, storyId }) => {
+      qc.invalidateQueries({ queryKey: storiesKeys.storyPages() }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.beat(beatId) }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.beatList() }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.myActive() }).catch(() => {});
@@ -765,6 +772,7 @@ export function useCreateEventFromSessionRequest() {
     mutationFn: ({ requestId, ...body }: { requestId: number } & CreateEventBody) =>
       api.createEventFromSessionRequest(requestId, body),
     onSuccess: (_, { requestId }) => {
+      qc.invalidateQueries({ queryKey: storiesKeys.storyPages() }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.sessionRequest(requestId) }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.sessionRequests() }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.gmQueue() }).catch(() => {});
@@ -884,6 +892,7 @@ export function useDeleteTransition() {
   return useMutation({
     mutationFn: (id: number) => api.deleteTransition(id),
     onSuccess: () => {
+      qc.invalidateQueries({ queryKey: storiesKeys.storyPages() }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.transitionList() }).catch(() => {});
     },
   });
@@ -895,6 +904,7 @@ export function useSaveTransitionWithOutcomes() {
   return useMutation({
     mutationFn: (body: SaveTransitionWithOutcomesBody) => api.saveTransitionWithOutcomes(body),
     onSuccess: (transition) => {
+      qc.invalidateQueries({ queryKey: storiesKeys.storyPages() }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.transitionList() }).catch(() => {});
       qc.invalidateQueries({ queryKey: storiesKeys.transition(transition.id) }).catch(() => {});
       // The atomic save replaces the transition's full outcome set — without

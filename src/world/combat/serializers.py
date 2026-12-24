@@ -1320,6 +1320,7 @@ class ParticipantSerializer(serializers.ModelSerializer):
             return None
 
         from world.combat.aftermath import build_aftermath_digest  # noqa: PLC0415
+        from world.combat.objective_branches import objective_snapshot  # noqa: PLC0415
 
         digest = build_aftermath_digest(encounter, obj)
 
@@ -1363,7 +1364,9 @@ class ParticipantSerializer(serializers.ModelSerializer):
                 for entry in digest.legend_entries
             ],
             "beat": beat,
-            "objective": digest.objective,
+            "objective": objective_snapshot(encounter, include_secret=True)
+            if is_gm_or_staff
+            else digest.objective,
             "peril_round_active": digest.peril_round_active,
             "won_over": WonOverRowSerializer(digest.won_over, many=True, context=self.context).data,
         }
@@ -2337,7 +2340,9 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
         """Expose the active authored objective and selected branch (#3916)."""
         from world.combat.objective_branches import objective_snapshot  # noqa: PLC0415
 
-        return objective_snapshot(obj)
+        request = self.context.get("request")
+        is_staff = request is not None and request.user.is_staff
+        return objective_snapshot(obj, include_secret=is_staff or self.get_is_gm(obj))
 
     def get_resolution_order(self, obj: CombatEncounter) -> list[int]:
         """ACTIVE PC participant PKs in initiative (speed-rank) order.

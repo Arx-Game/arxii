@@ -247,6 +247,7 @@ from world.stories.serializers import (
     UpdateBulletinPostInputSerializer,
     UpdateBulletinReplyInputSerializer,
     WithdrawOfferInputSerializer,
+    refuse_closed_contract,
     stakes_summary_for_beat,
 )
 from world.stories.services.canon_review import clear_canon_review, request_changes
@@ -1184,8 +1185,8 @@ class StoryFeedbackViewSet(viewsets.ModelViewSet):
 class GroupStoryProgressViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     """ViewSet for GroupStoryProgress — per-GMTable progress pointer.
 
-    Read access: active members of the GMTable.
-    Write access: Lead GM (GMTable.gm) and staff.
+    Read access: active members of the GMTable, and the story's Lead GM.
+    Write access: the story's Lead GM and staff.
     """
 
     queryset = GroupStoryProgress.objects.select_related(
@@ -1218,9 +1219,11 @@ class GroupStoryProgressViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             ),
             gm_table__memberships__left_at__isnull=True,
         )
-        # Lead GMs can also see records for their own tables.
-        lead_gm_q = models.Q(gm_table__gm=gm_profile) if gm_profile is not None else models.Q()
-        return qs.filter(member_q | lead_gm_q).distinct()
+        # Lead GMs also see the runs of the stories they lead.
+        # Who that is follows the story's table, which can change after the run began (#5764).
+        if gm_profile is not None:
+            member_q |= models.Q(story__primary_table__gm=gm_profile)
+        return qs.filter(member_q).distinct()
 
 
 class GlobalStoryProgressViewSet(viewsets.ModelViewSet):
@@ -1563,6 +1566,15 @@ class SessionRequestViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
         return Response(SessionRequestSerializer(updated).data, status=status.HTTP_200_OK)
 
 
+def _open_due_session_request(episode: Episode) -> None:
+    """Ask for a session when what was just written makes the running episode need one (#5764)."""
+    from world.stories.services.scheduling import maybe_create_session_request  # noqa: PLC0415
+
+    progress = get_active_progress_for_story(episode.chapter.story)
+    if progress is not None and progress.current_episode_id == episode.pk:
+        maybe_create_session_request(progress)
+
+
 class BeatViewSet(StoryScopedMixin, viewsets.ModelViewSet):
     """ViewSet for Beat — includes all Phase 2 predicate config fields.
 
@@ -1597,6 +1609,14 @@ class BeatViewSet(StoryScopedMixin, viewsets.ModelViewSet):
         are listed is ``StoryScopedMixin``'s.
         """
         return beats_seen_by(self.request.user, super().get_queryset())
+
+    def perform_create(self, serializer: BaseSerializer) -> None:
+        super().perform_create(serializer)
+        _open_due_session_request(serializer.instance.episode)
+
+    def perform_update(self, serializer: BaseSerializer) -> None:
+        super().perform_update(serializer)
+        _open_due_session_request(serializer.instance.episode)
 
     @action(
         detail=True,
@@ -2148,6 +2168,10 @@ class TransitionViewSet(StoryScopedMixin, viewsets.ModelViewSet):
     ordering_fields = ["order", "created_at"]
     ordering = ["source_episode", "order"]
 
+    def perform_create(self, serializer: BaseSerializer) -> None:
+        super().perform_create(serializer)
+        _open_due_session_request(serializer.instance.source_episode)
+
     @action(
         detail=False,
         methods=[HTTPMethod.POST],
@@ -2224,6 +2248,7 @@ class TransitionViewSet(StoryScopedMixin, viewsets.ModelViewSet):
             outcomes=outcome_inputs,
             existing_transition=existing,
         )
+        _open_due_session_request(source_episode)
         out_ser = TransitionSerializer(transition, context={"request": request})
         http_status = status.HTTP_200_OK if existing is not None else status.HTTP_201_CREATED
         return Response(out_ser.data, status=http_status)
@@ -2550,9 +2575,11 @@ def _build_gm_queue_inputs(lead_stories: list[Story]) -> _GMQueueInputs:
 
     # Every pending request of a story the GM leads now, whatever GM it names: nothing writes
     # ``assigned_gm`` when a request opens, and a name would go stale with the table (#5764).
+    # Only for the episode a story stands on: one left without a session needs none.
+    current_episode_ids = {progress.current_episode_id for _, _, progress in progress_rows}
     assigned_by_story: dict[int, list[SessionRequest]] = defaultdict(list)
     for sr in SessionRequest.objects.filter(
-        episode__chapter__story_id__in=story_ids,
+        episode_id__in=current_episode_ids - {None},
         status__in=[SessionRequestStatus.OPEN, SessionRequestStatus.SCHEDULED],
     ).select_related("episode__chapter"):
         assigned_by_story[sr.episode.chapter.story_id].append(sr)
@@ -3553,6 +3580,11 @@ class StakeViewSet(StoryScopedMixin, viewsets.ModelViewSet):
     ordering_fields = ["severity", "created_at", "updated_at"]
     ordering = ["beat", "-severity", "pk"]
 
+    def perform_destroy(self, instance: Stake) -> None:
+        """A locked or completed contract is not taken apart, as it is not edited."""
+        refuse_closed_contract(instance.beat)
+        super().perform_destroy(instance)
+
 
 class StakeResolutionViewSet(StoryScopedMixin, viewsets.ModelViewSet):
     """ViewSet for StakeResolution (#1770 pillar 1).
@@ -3576,6 +3608,11 @@ class StakeResolutionViewSet(StoryScopedMixin, viewsets.ModelViewSet):
     pagination_class = StandardResultsSetPagination
     ordering_fields = ["column"]
     ordering = ["stake", "column"]
+
+    def perform_destroy(self, instance: StakeResolution) -> None:
+        """A locked or completed contract is not taken apart, as it is not edited."""
+        refuse_closed_contract(instance.stake.beat)
+        super().perform_destroy(instance)
 
 
 class StakeRewardLineViewSet(StoryScopedMixin, viewsets.ModelViewSet):
@@ -3603,6 +3640,11 @@ class StakeRewardLineViewSet(StoryScopedMixin, viewsets.ModelViewSet):
     pagination_class = StandardResultsSetPagination
     ordering_fields = ["amount"]
     ordering = ["resolution", "pk"]
+
+    def perform_destroy(self, instance: StakeRewardLine) -> None:
+        """A locked or completed contract is not taken apart, as it is not edited."""
+        refuse_closed_contract(instance.resolution.stake.beat)
+        super().perform_destroy(instance)
 
 
 class StakeContractActivationViewSet(StoryScopedMixin, viewsets.ReadOnlyModelViewSet):

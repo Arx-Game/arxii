@@ -427,8 +427,8 @@ class IsStakeRewardLineBeatStoryOwnerOrStaff(permissions.BasePermission):
 
 
 class IsGroupProgressMemberOrStaff(permissions.BasePermission):
-    """Members of the GMTable with active membership can read; Lead GM of
-    the table (GMTable.gm) and staff can write.
+    """Members of the GMTable with active membership can read; the story's Lead GM
+    (``user_leads_story``) and staff can read and write.
     """
 
     def has_permission(self, request: Request, view: APIView) -> bool:
@@ -459,21 +459,16 @@ class IsGroupProgressMemberOrStaff(permissions.BasePermission):
         if request.user.is_staff:
             return True
 
-        gm_table = obj.gm_table
-
-        if request.method in permissions.SAFE_METHODS:
-            # Any active member of this table (left_at is null = active membership).
-            return gm_table.memberships.filter(
+        if user_leads_story(request.user, obj.story):
+            return True
+        # Any active member of this table (left_at is null = active membership).
+        return (
+            request.method in permissions.SAFE_METHODS
+            and obj.gm_table.memberships.filter(
                 persona__character_sheet_id__in=played_sheet_ids(request.user),
                 left_at__isnull=True,
             ).exists()
-
-        # Write: Lead GM only (GMTable.gm is the Lead GM's GMProfile)
-        try:
-            gm_profile = request.user.gm_profile
-        except GMProfile.DoesNotExist:
-            return False
-        return gm_table.gm_id == gm_profile.pk
+        )
 
 
 class IsGlobalProgressReadableOrStaff(permissions.BasePermission):

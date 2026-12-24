@@ -12742,16 +12742,16 @@ export interface paths {
     /**
      * @description ViewSet for GroupStoryProgress — per-GMTable progress pointer.
      *
-     *     Read access: active members of the GMTable.
-     *     Write access: Lead GM (GMTable.gm) and staff.
+     *     Read access: active members of the GMTable, and the story's Lead GM.
+     *     Write access: the story's Lead GM and staff.
      */
     get: operations['group_story_progress_list'];
     put?: never;
     /**
      * @description ViewSet for GroupStoryProgress — per-GMTable progress pointer.
      *
-     *     Read access: active members of the GMTable.
-     *     Write access: Lead GM (GMTable.gm) and staff.
+     *     Read access: active members of the GMTable, and the story's Lead GM.
+     *     Write access: the story's Lead GM and staff.
      */
     post: operations['group_story_progress_create'];
     delete?: never;
@@ -12770,23 +12770,23 @@ export interface paths {
     /**
      * @description ViewSet for GroupStoryProgress — per-GMTable progress pointer.
      *
-     *     Read access: active members of the GMTable.
-     *     Write access: Lead GM (GMTable.gm) and staff.
+     *     Read access: active members of the GMTable, and the story's Lead GM.
+     *     Write access: the story's Lead GM and staff.
      */
     get: operations['group_story_progress_retrieve'];
     /**
      * @description ViewSet for GroupStoryProgress — per-GMTable progress pointer.
      *
-     *     Read access: active members of the GMTable.
-     *     Write access: Lead GM (GMTable.gm) and staff.
+     *     Read access: active members of the GMTable, and the story's Lead GM.
+     *     Write access: the story's Lead GM and staff.
      */
     put: operations['group_story_progress_update'];
     post?: never;
     /**
      * @description ViewSet for GroupStoryProgress — per-GMTable progress pointer.
      *
-     *     Read access: active members of the GMTable.
-     *     Write access: Lead GM (GMTable.gm) and staff.
+     *     Read access: active members of the GMTable, and the story's Lead GM.
+     *     Write access: the story's Lead GM and staff.
      */
     delete: operations['group_story_progress_destroy'];
     options?: never;
@@ -12794,8 +12794,8 @@ export interface paths {
     /**
      * @description ViewSet for GroupStoryProgress — per-GMTable progress pointer.
      *
-     *     Read access: active members of the GMTable.
-     *     Write access: Lead GM (GMTable.gm) and staff.
+     *     Read access: active members of the GMTable, and the story's Lead GM.
+     *     Write access: the story's Lead GM and staff.
      */
     patch: operations['group_story_progress_partial_update'];
     trace?: never;
@@ -31072,7 +31072,7 @@ export interface components {
        *     * `failure` - Failure
        *     * `expired` - Expired
        */
-      outcome?: components['schemas']['Outcome425Enum'];
+      readonly outcome: components['schemas']['Outcome425Enum'];
       visibility?: components['schemas']['BeatVisibilityEnum'];
       /** @description Author/Lead GM/staff view: real predicate + meaning. */
       internal_description: string;
@@ -31351,15 +31351,6 @@ export interface components {
       episode: number;
       /** @default outcome_tier */
       predicate_type: components['schemas']['PredicateTypeEnum'];
-      /**
-       * @description The story's current outcome on this beat — a single shared value across the story's progression (the owning character for CHARACTER owner, the group for GROUP owner, the world for GLOBAL owner). A story has exactly one progression trail, so this field represents the whole story's state, not per-character state. Historical per-character contributions live in BeatCompletion.
-       *
-       *     * `unsatisfied` - Unsatisfied
-       *     * `success` - Success
-       *     * `failure` - Failure
-       *     * `expired` - Expired
-       */
-      outcome?: components['schemas']['Outcome425Enum'];
       visibility?: components['schemas']['BeatVisibilityEnum'];
       /** @description Author/Lead GM/staff view: real predicate + meaning. */
       internal_description: string;
@@ -36491,7 +36482,7 @@ export interface components {
       is_active?: boolean;
       /** @description Summary of this episode's plot beats */
       summary?: string;
-      maturity?: components['schemas']['MaturityEnum'];
+      readonly maturity: components['schemas']['MaturityEnum'];
       /** @description Player-facing text shown when progress RESTS at this episode (no chosen transition). Required before PLOT promotion. */
       resting_conclusion?: string;
       /** @description Explicit 'this is an ending' marker; satisfies PLOT promotion when there is no outbound transition. */
@@ -36516,7 +36507,6 @@ export interface components {
       is_active?: boolean;
       /** @description Summary of this episode's plot beats */
       summary?: string;
-      maturity?: components['schemas']['MaturityEnum'];
       /** @description Player-facing text shown when progress RESTS at this episode (no chosen transition). Required before PLOT promotion. */
       resting_conclusion?: string;
       /** @description Explicit 'this is an ending' marker; satisfies PLOT promotion when there is no outbound transition. */
@@ -48538,15 +48528,6 @@ export interface components {
       episode?: number;
       /** @default outcome_tier */
       predicate_type: components['schemas']['PredicateTypeEnum'];
-      /**
-       * @description The story's current outcome on this beat — a single shared value across the story's progression (the owning character for CHARACTER owner, the group for GROUP owner, the world for GLOBAL owner). A story has exactly one progression trail, so this field represents the whole story's state, not per-character state. Historical per-character contributions live in BeatCompletion.
-       *
-       *     * `unsatisfied` - Unsatisfied
-       *     * `success` - Success
-       *     * `failure` - Failure
-       *     * `expired` - Expired
-       */
-      outcome?: components['schemas']['Outcome425Enum'];
       visibility?: components['schemas']['BeatVisibilityEnum'];
       /** @description Author/Lead GM/staff view: real predicate + meaning. */
       internal_description?: string;
@@ -48878,7 +48859,6 @@ export interface components {
       is_active?: boolean;
       /** @description Summary of this episode's plot beats */
       summary?: string;
-      maturity?: components['schemas']['MaturityEnum'];
       /** @description Player-facing text shown when progress RESTS at this episode (no chosen transition). Required before PLOT promotion. */
       resting_conclusion?: string;
       /** @description Explicit 'this is an ending' marker; satisfies PLOT promotion when there is no outbound transition. */
@@ -50373,7 +50353,6 @@ export interface components {
         components['schemas']['RequiredOutcomeEnum'] | components['schemas']['BlankEnum'];
       /** @description Beat-level rows only: also require Beat.outcome_key to equal this MissionOption.key (#3565). Blank = any key. */
       required_outcome_key?: string;
-      /** @description When set, this requirement routes on the stake's StakeOutcome column instead of the beat's outcome. */
       stake?: number | null;
       /**
        * @description Required StakeOutcome column; only with stake set.
@@ -58471,7 +58450,6 @@ export interface components {
         components['schemas']['RequiredOutcomeEnum'] | components['schemas']['BlankEnum'];
       /** @description Beat-level rows only: also require Beat.outcome_key to equal this MissionOption.key (#3565). Blank = any key. */
       required_outcome_key?: string;
-      /** @description When set, this requirement routes on the stake's StakeOutcome column instead of the beat's outcome. */
       stake?: number | null;
       /**
        * @description Required StakeOutcome column; only with stake set.
@@ -58508,7 +58486,6 @@ export interface components {
         components['schemas']['RequiredOutcomeEnum'] | components['schemas']['BlankEnum'];
       /** @description Beat-level rows only: also require Beat.outcome_key to equal this MissionOption.key (#3565). Blank = any key. */
       required_outcome_key?: string;
-      /** @description When set, this requirement routes on the stake's StakeOutcome column instead of the beat's outcome. */
       stake?: number | null;
       /**
        * @description Required StakeOutcome column; only with stake set.

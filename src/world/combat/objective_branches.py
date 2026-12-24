@@ -95,18 +95,25 @@ def _stake_branch_snapshots(beat: Any) -> list[dict[str, Any]]:
     return branches
 
 
-def objective_snapshot(encounter: CombatEncounter) -> dict[str, Any] | None:
+def objective_snapshot(
+    encounter: CombatEncounter, *, include_secret: bool = False
+) -> dict[str, Any] | None:
     """Build a safe active-objective/branch payload for encounter readers.
 
     The payload is derived from the existing scenario deed, beat, stakes, and
     scene clock rows.  ``branch`` is null until a route or stake outcome has
     actually been selected.  A FLED encounter therefore reports its authored
     scenario/withdrawal branch rather than being rewritten as a victory.
+
+    A SECRET beat is no objective at all unless ``include_secret`` (the scene's GM and
+    staff): its hint, its text and its number stay with them (#5764).
     """
+    from world.stories.constants import BeatVisibility  # noqa: PLC0415
+
     if encounter.scenario_deed_id is not None:
         return _scenario_snapshot(encounter)
     beat = _beat_for_encounter(encounter)
-    if beat is None:
+    if beat is None or (beat.visibility == BeatVisibility.SECRET and not include_secret):
         return None
     branches = _stake_branch_snapshots(beat)
     if not branches:

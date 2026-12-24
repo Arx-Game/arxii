@@ -914,7 +914,7 @@ write-up.
 |----------|-----------|-------------|
 | `_select_transition` | `(progress: AnyStoryProgress) -> Transition` | The transition that fires now (#3565): zero eligible edges is a genuine frontier (routes through `resolve_frontier`) or raises `NoEligibleTransitionError`; several eligible edges fire the lowest `(order, pk)` - routing is decided when the episode is authored, never by a GM after the players act |
 | `resolve_episode` | `(*, progress, gm_notes="", resolved_by=None) -> EpisodeResolution` | Selects the transition via `_select_transition`, creates EpisodeResolution, advances progress; raises `NoEligibleTransitionError` on bad state (`AmbiguousTransitionError` is retired along with `TransitionMode.GM_CHOICE` - routing is fully automatic). Now reconciles progress.status after advancing (`_reconcile_status_after_advance`): a non-PLOT target routes through `resolve_frontier` (WAITING_FOR_GM / RESTING), a PLOT target clears a stale frontier status back to ACTIVE, a None target is left untouched. Distinguishes a genuine authoring frontier (current episode has *no* outbound transitions → `resolve_frontier`) from a transient routing block (outbound transitions exist but none routable yet → status stays ACTIVE) before re-raising `NoEligibleTransitionError`. When `resolved_by` is set: stamps `touch_gm_activity` (#2004) *and* credits GM Story Reward XP (#2123) via `gm_rewards.credit_gm_story_reward` |
-| `start_story` | `(episode: Episode) -> AnyStoryProgress` | Puts the active run of the episode's story on that episode, for every owner, then evaluates its beats (which opens a due session request) (#5764). Raises `StoryNotStartableError` when there is no active run or the story is on an episode already |
+| `start_story` | `(episode: Episode) -> AnyStoryProgress` | Puts the active run of the episode's story on that episode, for every owner, then evaluates its beats (which opens a due session request) (#5764). Also takes a run that paused at the frontier on to an episode it has not played, and sets its status back to ACTIVE. Raises `StoryNotStartableError` when the story ended, has no active run or is on an episode already, or when the episode was resolved before |
 | `_reconcile_status_after_advance` | `(progress: AnyStoryProgress) -> None` | Internal; called by `resolve_episode` after the atomic advance — see above |
 
 ### completion.py
@@ -1068,7 +1068,7 @@ Never pass `str(exc)` to API responses — use `exc.user_message`.
 |--------|-----|------------|-------------|
 | GET | `/api/stories/{pk}/log/` | Participant or staff | Story log with visibility filtering |
 | GET | `/api/stories/my-active/` | Authenticated | Player's active CHARACTER-owned stories |
-| GET | `/api/stories/gm-queue/` | GMProfile required | Lead GM's episodes-ready-to-run dashboard. Response includes `episodes_ready_to_run`, `pending_agm_claims`, `assigned_session_requests` (every open or scheduled request of the stories the caller leads, whoever `assigned_gm` names, #5764), and `waiting_for_gm` (active progress rows parked at `ProgressStatus.WAITING_FOR_GM` — no eligible transition yet, a dropped ball — each with `last_advanced_at` + `days_waiting`). **Query-bounded** (follow-up #2/#3 resolved): `_collect_gm_queue` hoists every per-story lookup into a batched pass keyed on candidate episodes via the `GMQueueBuckets` / `_GMQueueInputs` dataclasses, so total query count is a small constant independent of how many stories the GM leads. Locked by `assertNumQueries` in `tests/test_views_gm_queue.py`. Response shape/values/order unchanged from the pre-bounding loop |
+| GET | `/api/stories/gm-queue/` | GMProfile required | Lead GM's episodes-ready-to-run dashboard. Response includes `episodes_ready_to_run`, `pending_agm_claims`, `assigned_session_requests` (the open or scheduled request of the episode each led story stands on, whoever `assigned_gm` names, #5764), and `waiting_for_gm` (active progress rows parked at `ProgressStatus.WAITING_FOR_GM` — no eligible transition yet, a dropped ball — each with `last_advanced_at` + `days_waiting`). **Query-bounded** (follow-up #2/#3 resolved): `_collect_gm_queue` hoists every per-story lookup into a batched pass keyed on candidate episodes via the `GMQueueBuckets` / `_GMQueueInputs` dataclasses, so total query count is a small constant independent of how many stories the GM leads. Locked by `assertNumQueries` in `tests/test_views_gm_queue.py`. Response shape/values/order unchanged from the pre-bounding loop |
 | GET | `/api/stories/staff-workload/` | Staff | Cross-story metrics: per-GM queue depth, `stale_stories`, `stories_at_frontier`, and `stories_waiting_for_gm` (WAITING_FOR_GM progress across all three owners, any age, with `days_waiting`). **Query-bounded** (follow-up #2 resolved): per-GM queue depth assembled from batched inputs via the `_StaffPerGMInputs` dataclass (one query per map, zero per-GM/per-story queries); the stale / waiting / frontier sections are one `.values()` scan per progress model (fixed three queries each), not per-row. Locked by `assertNumQueries` in `tests/test_views_staff_workload.py`. **Per-GM membership is status-agnostic**: the per-GM section iterates the full `GMProfile.objects.filter(tables__primary_stories__isnull=False).distinct()` set (a GM whose only primary story is non-active still appears with `episodes_ready=0` + their status-agnostic `pending_claims`) — preserved/restored after the C2 bounding refactor briefly narrowed it to active-lead-story GMs |
 | POST | `/api/stories/expire-beats/` | Staff | Trigger `expire_overdue_beats` |
 | POST | `/api/stories/{pk}/assign-to-owner/` | Lead GM of `story.primary_table` or staff (`IsLeadGMOnStoryOrStaff`) | Lift a story out of UNASSIGNED. Body: `{owner, character_sheet?, gm_table?}`. Sets `Story.owner` and creates the owner-appropriate progress record atomically (CHARACTER → also sets `story.character_sheet` + `create_character_progress`; GROUP → `create_group_progress`; GLOBAL → `create_global_progress`). Returns the updated `StoryDetailSerializer`. **400 if the story is not currently UNASSIGNED** (re-assignment is rejected by `AssignStoryInputSerializer.validate()` — would otherwise 500 on a duplicate progress row or silently corrupt scope). **400 on a scope↔target invariant violation** (CHARACTER requires `character_sheet` and forbids `gm_table`; GROUP requires `gm_table` and forbids `character_sheet`; GLOBAL forbids both; UNASSIGNED is not an accepted input scope — excluded from the ChoiceField) |
@@ -1078,7 +1078,7 @@ Never pass `str(exc)` to API responses — use `exc.user_message`.
 | Method | URL | Permission | Description |
 |--------|-----|------------|-------------|
 | POST | `/api/episodes/{pk}/promote/` | Lead GM of `story.primary_table` or staff (`IsLeadGMOnStoryOrStaff`) | Set the episode's authoring maturity. Body: `{target}` (a `StoryMaturity` value). Calls `promote_episode_maturity`; returns the updated `EpisodeDetailSerializer`. The **PLOT-gate** is mirrored in `PromoteEpisodeInputSerializer.validate()` so a violation surfaces as a clean **400** (`MaturityPromotionError().user_message`) instead of a service-raised 500. The gate fires **only** on an upward move *to* PLOT (lateral moves and demotions are unvalidated by design — non-linear sketchpad); it requires a non-empty `resting_conclusion` AND (≥ 1 outbound transition OR `is_ending`) |
-| POST | `/api/episodes/{pk}/start/` | Lead GM of `story.primary_table` or staff (`IsLeadGMOnStoryOrStaff`) | Start the story on this episode, for all three owners. No body. Calls `start_story`; returns the `EpisodeDetailSerializer`. 400 when the story has no active run or is already on an episode (#5764) |
+| POST | `/api/episodes/{pk}/start/` | Lead GM of `story.primary_table` or staff (`IsLeadGMOnStoryOrStaff`) | Start the story on this episode, for all three owners. No body. Calls `start_story`; returns the `EpisodeDetailSerializer`. 400 with the message of `StoryNotStartableError` (#5764) |
 | POST | `/api/episodes/{pk}/resolve/` | Lead GM of `story.primary_table` or staff | Fire `resolve_episode`. Body: `{progress_id?, gm_notes?}` - no `chosen_transition` (#3565): routing is automatic, the lowest-order eligible edge fires. Returns 201 with the `EpisodeResolution`; a 400 with `NoEligibleTransitionError().user_message` when nothing is routable yet |
 
 ### Beat Actions
@@ -1134,8 +1134,8 @@ All ViewSets support standard REST verbs (GET list/detail, POST create, PATCH/PU
 | BeatViewSet | `/api/beats/` | Whoever runs the story, staff |
 | TransitionViewSet | `/api/transitions/` | Lead GM of every story the row touches, staff |
 | EpisodeProgressionRequirementViewSet, TransitionRequiredOutcomeViewSet | `/api/episode-progression-requirements/`, `/api/transition-required-outcomes/` | Lead GM of every story the row touches, staff |
-| GroupStoryProgressViewSet | `/api/group-story-progress/` | Lead GM of table, staff; `current_episode` is read-only after the create |
-| GlobalStoryProgressViewSet | `/api/global-story-progress/` | Staff only; `current_episode` is read-only after the create |
+| GroupStoryProgressViewSet | `/api/group-story-progress/` | Lead GM of the story, staff; `current_episode` is read-only |
+| GlobalStoryProgressViewSet | `/api/global-story-progress/` | Staff only; `current_episode` is read-only |
 | AggregateBeatContributionViewSet | `/api/aggregate-beat-contributions/` | Read-only |
 | AssistantGMClaimViewSet | `/api/assistant-gm-claims/` | Read-only (AGM creates via custom action) |
 | SessionRequestViewSet | `/api/session-requests/` | Read-only |
@@ -1161,8 +1161,17 @@ owner for the same reason. The story's own row stays staff-only to change or del
 
 **Secret beats (#5764).** `beats_seen_by(user, beats)` leaves a SECRET beat out for everybody
 except staff, whoever runs its story, and an Assistant GM with an APPROVED claim on that beat.
-Every read and every beat named in a request goes through it, so a beat that is refused reads
-like a beat that does not exist. A completed SECRET beat still appears in the story log.
+`/api/beats/`, every beat or stake named in a request, the telnet verbs, the mission journal
+and the fight's objective follow it, so a beat that is refused reads like a beat that does not
+exist. The GM of a scene linked to the beat's episode also knows it there (`scene decisive`). A completed SECRET beat still appears in the story log.
+
+**What writing does not do.** `Beat.outcome` and `Episode.maturity` are read-only on the row:
+`mark` and the grading services write the one, `promote` the other. A stake, a branch or a reward
+of a locked or completed contract is not deleted (`refuse_closed_contract`).
+
+**When a session request opens.** `maybe_create_session_request` runs when the story starts or
+moves to an episode, when a beat completes, and when a beat or a transition of the running
+episode is written.
 
 **Who reads a session request.** Whoever runs the story, the GM named in `assigned_gm`, and
 the people whose story it is (`stories_of_characters`): the character of a personal story, the
