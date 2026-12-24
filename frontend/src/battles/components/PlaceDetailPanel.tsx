@@ -264,11 +264,8 @@ function ChampionDuelSection({ sceneId, battleId, place, participants }: Champio
     dispatchAction(
       registryRef('challenge_champion_duel', {
         battle_place_id: place.id,
-        opponent_kwargs: {
-          name: trimmedName,
-          max_health: 300,
-          threat_pool: threatPoolId === '' ? null : threatPoolId,
-        },
+        boss: trimmedName,
+        threat_pool_id: threatPoolId === '' ? null : threatPoolId,
       })
     )
       .then((result) => {

@@ -160,7 +160,7 @@ describe('PlaceDetailPanel — ChampionDuelSection (#3389 Phase 3)', () => {
     expect(screen.getByTestId('champion-duel-section')).toBeInTheDocument();
   });
 
-  it('dispatches challenge_champion_duel with battle_place_id + opponent_kwargs', async () => {
+  it('dispatches challenge_champion_duel with the front, the boss name and the threat pool', async () => {
     const mockMutateAsync = vi.fn(() => Promise.resolve());
     vi.mocked(useDispatchPlayerAction).mockReturnValue({
       mutateAsync: mockMutateAsync,
@@ -188,12 +188,13 @@ describe('PlaceDetailPanel — ChampionDuelSection (#3389 Phase 3)', () => {
       ref: { backend: 'registry', registry_key: 'challenge_champion_duel' },
       kwargs: {
         battle_place_id: 900,
-        opponent_kwargs: { name: "Warlord's Champion", max_health: 300, threat_pool: 900 },
+        boss: "Warlord's Champion",
+        threat_pool_id: 900,
       },
     });
   });
 
-  it('sends threat_pool: null when no threat pool is picked', async () => {
+  it('sends threat_pool_id: null when no threat pool is picked', async () => {
     const mockMutateAsync = vi.fn(() => Promise.resolve());
     vi.mocked(useDispatchPlayerAction).mockReturnValue({
       mutateAsync: mockMutateAsync,
@@ -220,7 +221,8 @@ describe('PlaceDetailPanel — ChampionDuelSection (#3389 Phase 3)', () => {
       ref: { backend: 'registry', registry_key: 'challenge_champion_duel' },
       kwargs: {
         battle_place_id: 900,
-        opponent_kwargs: { name: 'Boss', max_health: 300, threat_pool: null },
+        boss: 'Boss',
+        threat_pool_id: null,
       },
     });
   });

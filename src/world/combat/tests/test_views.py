@@ -1,6 +1,6 @@
 """Tests for CombatEncounterViewSet."""
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from rest_framework import status as http_status
 from rest_framework.test import APIClient
 
@@ -42,6 +42,8 @@ from world.combat.scaling import compute_opponent_stat_block
 from world.combat.test_helpers import make_fight, seed_damage_levels
 from world.conditions.models import ConditionInstance
 from world.covenants.constants import RoleArchetype
+from world.gm.constants import GMLevel
+from world.gm.factories import GMProfileFactory, seed_default_gm_level_caps
 from world.magic.factories import (
     CharacterAnimaFactory,
     CharacterTechniqueFactory,
@@ -572,7 +574,23 @@ class ProposeLethalDuelTest(CombatEncounterViewSetTestBase):
         room = ObjectDBFactory()
         self.lethal_scene = SceneFactory(room=room)
         SceneParticipationFactory(scene=self.lethal_scene, account=self.gm_account, is_gm=True)
+        seed_default_gm_level_caps()
+        GMProfileFactory(account=self.gm_account, level=GMLevel.SENIOR)
         self.threat_pool = ThreatPoolFactory()
+
+    @tag("regression")
+    def test_a_gm_below_the_danger_limit_is_refused(self) -> None:
+        """Regression for #5729. A lethal duel is the highest danger there is."""
+        starting = GMProfileFactory(level=GMLevel.STARTING).account
+        SceneParticipationFactory(scene=self.lethal_scene, account=starting, is_gm=True)
+        client = APIClient()
+        client.force_authenticate(user=starting)
+        response = client.post(
+            "/api/combat/duel-challenges/propose_lethal_duel/", self._payload(), format="json"
+        )
+        self.assertEqual(response.status_code, http_status.HTTP_400_BAD_REQUEST, response.data)
+        self.assertIn("does not permit danger above low", response.data["detail"])
+        self.assertFalse(DuelChallenge.objects.filter(is_lethal=True).exists())
 
     def test_gm_proposes_creates_pending_lethal_challenge_no_encounter(self) -> None:
         client = APIClient()

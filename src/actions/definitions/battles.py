@@ -342,9 +342,14 @@ class DeclareBattleActionAction(Action):
 
 @dataclass
 class ChallengeChampionDuelAction(Action):
-    """Issue a Champion duel at a BattlePlace against a GM-authored boss (#1710)."""
+    """Issue a Champion duel at a BattlePlace against a named boss (#1710).
 
-    # Typed, ``duel <front> vs <boss name>``; the web names the front's id and the opponent.
+    The request names the front, the boss and the boss's threat pool. The boss's numbers are
+    the game's own (``open_champion_duel``, #5729).
+    """
+
+    # Typed, ``duel <front> vs <boss name>``; the web sends the same ``boss`` and may add a
+    # ``threat_pool_id``, which the body reads.
     inputs: ClassVar[dict[str, InputKind]] = {
         "place": Record(
             battle_shapes.my_front(),
@@ -393,28 +398,26 @@ class ChallengeChampionDuelAction(Action):
         if participant is None:
             return ActionResult(success=False, message=_NOT_IN_BATTLE)
 
-        opponent_kwargs = dict(kwargs.get("opponent_kwargs") or {})
-        if kwargs.get("boss"):
-            opponent_kwargs = {"name": kwargs["boss"], "max_health": 300, "threat_pool": None}
-        threat_pool_id = opponent_kwargs.get("threat_pool")
+        boss = str(kwargs.get("boss") or "").strip()
+        if not boss:
+            return ActionResult(success=False, message="Name the enemy to challenge.")
+        threat_pool = None
+        threat_pool_id = kwargs.get("threat_pool_id")
         if threat_pool_id is not None:
             try:
-                opponent_kwargs["threat_pool"] = ThreatPool.objects.get(pk=threat_pool_id)
-            except ThreatPool.DoesNotExist:
+                threat_pool = ThreatPool.objects.get(pk=threat_pool_id)
+            except (ThreatPool.DoesNotExist, TypeError, ValueError):
                 return ActionResult(success=False, message="No such threat pool.")
 
         try:
             enc = open_champion_duel(
                 battle_place=battle_place,
                 challenger_participant=participant,
-                opponent_kwargs=opponent_kwargs,
+                opponent_name=boss,
+                threat_pool=threat_pool,
             )
         except BattleError as exc:
             return ActionResult(success=False, message=exc.user_message)
-        except (TypeError, ValueError):
-            return ActionResult(
-                success=False, message="Could not open the duel; check the opponent details."
-            )
 
         return ActionResult(
             success=True,

@@ -228,9 +228,17 @@ class DuelChallengeViewSet(ActingPersonaMixin, ReadOnlyModelViewSet):
         existing duel-challenge inbox (``accept``/``decline``, same as a
         PvP challenge) before ``create_lethal_duel`` ever runs; a GM cannot
         force this open. Gated to the named scene's GM/owner or staff
-        (``IsEncounterGMOrStaff``, widened #3068).
+        (``IsEncounterGMOrStaff``, widened #3068), and held to the GM's danger limit
+        like any encounter risk (#5729).
         """
-        from world.combat.duels import create_lethal_duel_challenge  # noqa: PLC0415
+        from world.combat.duels import (  # noqa: PLC0415
+            create_lethal_duel_challenge,
+            lethal_duel_problem,
+        )
+
+        problem = lethal_duel_problem(request.user)
+        if problem:
+            return Response({"detail": problem}, status=status.HTTP_400_BAD_REQUEST)
 
         serializer = ProposeLethalDuelSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)

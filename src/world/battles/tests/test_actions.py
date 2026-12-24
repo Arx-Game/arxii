@@ -9,7 +9,8 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
+from rest_framework.test import APIClient
 
 from actions.definitions.battles import (
     BeginBattleRoundAction,
@@ -35,7 +36,9 @@ from world.battles.factories import (
 from world.battles.models import BattleActionDeclaration
 from world.battles.services import conclude_battle
 from world.character_sheets.factories import CharacterSheetFactory
-from world.combat.factories import ThreatPoolFactory
+from world.combat.constants import OpponentTier
+from world.combat.factories import ThreatPoolFactory, seed_scaling_defaults
+from world.combat.scaling import compute_opponent_stat_block
 from world.covenants.constants import CommandTier, CovenantType
 from world.covenants.factories import CovenantFactory, CovenantRankFactory, CovenantRoleFactory
 from world.covenants.models import CharacterCovenantRole
@@ -611,20 +614,59 @@ class ChallengeChampionDuelActionTests(BattleActionTestBase):
         )
         set_engaged_membership(membership=membership)
         self.threat_pool = ThreatPoolFactory()
+        seed_scaling_defaults()
 
     def test_challenge_champion_duel_action_binds_place(self) -> None:
         result = ChallengeChampionDuelAction().run(
             self.player_char,
             battle_place_id=self.place.pk,
-            opponent_kwargs={
-                "name": "Warlord's Champion",
-                "max_health": 300,
-                "threat_pool": self.threat_pool.pk,
-            },
+            boss="Warlord's Champion",
+            threat_pool_id=self.threat_pool.pk,
         )
         self.assertTrue(result.success, result.message)
         self.place.refresh_from_db()
         self.assertIsNotNone(self.place.combat_encounter_id)
+
+    @tag("regression")
+    def test_the_server_sets_the_enemys_strength(self) -> None:
+        """Regression for #5729. The request names the enemy; its numbers are the game's."""
+        player = AccountFactory()
+        RosterTenureFactory(
+            roster_entry=RosterEntryFactory(character_sheet=self.player_sheet),
+            player_data__account=player,
+        )
+        client = APIClient()
+        client.force_authenticate(user=player)
+
+        def challenge(**kwargs: object) -> None:
+            response = client.post(
+                f"/api/actions/characters/{self.player_char.pk}/dispatch/",
+                {
+                    "ref": {"backend": "registry", "registry_key": "challenge_champion_duel"},
+                    "kwargs": {"battle_place_id": self.place.pk, **kwargs},
+                },
+                format="json",
+            )
+            self.assertEqual(response.status_code, 200, response.content)
+            self.place.refresh_from_db()
+
+        numbers = {"name": "Straw Man", "max_health": 7, "threat_pool": self.threat_pool.pk}
+        challenge(opponent_kwargs=numbers)
+        self.assertIsNone(self.place.combat_encounter)
+
+        challenge(
+            boss="Warlord's Champion",
+            threat_pool_id=self.threat_pool.pk,
+            opponent_kwargs=numbers,
+        )
+        encounter = self.place.combat_encounter
+        self.assertIsNotNone(encounter)
+        enemy = encounter.opponents.get()
+        block = compute_opponent_stat_block(OpponentTier.BOSS, encounter)
+        self.assertEqual(enemy.name, "Warlord's Champion")
+        self.assertEqual(enemy.threat_pool, self.threat_pool)
+        self.assertEqual(enemy.max_health, block.max_health)
+        self.assertEqual(enemy.actions_per_round, block.actions_per_round)
 
 
 class OpenPlaceEncounterActionTests(BattleActionTestBase):
