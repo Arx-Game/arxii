@@ -196,10 +196,7 @@ CG_EXPLANATION_COPY: dict[str, str] = {
         "Choose how you were raised within your beginning, answer what it asks of you, "
         "and settle your family: name your own, claim one, or carry none."
     ),
-    # Lineage questions by kind (#3660): hints shown under a group/person prompt.
-    "origin_group_hint": "The group is real and staff wrote it. What you were to it is yours.",
-    "origin_person_hint": "Someone of your own, below the group's leaders.",
-    "origin_same_group_hint": "About the group you chose above.",
+    # Lineage questions by kind (#3660).
     "origin_derived_group_missing": "No group was found for your family yet. Tell staff.",
     # Lineage's own offered distinctions (#3675 Task 14): a chosen answer's
     # bundled/priced offers, and the route's closed-distinctions note.
@@ -414,9 +411,6 @@ CG_EXPLANATION_COPY: dict[str, str] = {
     "offers_word_held": "held",
     "offers_chip_distinctions": "Distinctions",
     "glimpse_story_label": "Your story",
-    "glimpse_story_hint": (
-        "The detail behind any of the picks above goes here; the picks stay short."
-    ),
     # Per-axis name on GlimpseAxes.tsx, the heading of each axis (#5191; it was
     # a chip beside the question before, and the keys keep that name so a row
     # staff edited still applies). Values mirror `GlimpseTagAxis`'s own choice
@@ -504,9 +498,6 @@ CG_EXPLANATION_COPY: dict[str, str] = {
     ),  # PLACEHOLDER: Apostate rewrite
     "finaltouches_enemy_scales_heading": "The two scales",
     "finaltouches_enemy_public_line_prompt": "As the sheet will say it",
-    "finaltouches_enemy_public_line_hint": (
-        "The public line. The name, the reach and the price are yours, your GM's and staff's."
-    ),  # PLACEHOLDER: Apostate rewrite
     # The Introductions (#3621): world-level copy, the reviewer's own wording. The
     # question keys (first_journal_q1.. / application_q1..) are also read at finalize.
     "introductions_heading": "The Introductions",

@@ -145,7 +145,6 @@ export function UpbringingPrompts({ draft, template, path, influence, copy, scop
               slot={slot}
               template={template}
               draft={draft}
-              copy={copy}
               value={figures[String(slot.id)] ?? ''}
               onSetFigure={(value) => setFigure(slot.id, value)}
             />
@@ -317,7 +316,7 @@ function TextOrPickQuestion({
           id={`origin-slot-${slot.id}`}
           value={text}
           onChange={(e) => onSetText(e.target.value)}
-          placeholder={slot.example || (slot.choices.length > 0 ? 'Or describe another...' : '...')}
+          placeholder={slot.choices.length > 0 ? 'Or describe another' : undefined}
           rows={3}
           className="resize-y"
         />
@@ -384,12 +383,6 @@ function GroupQuestion({
   const chosenGroup = chosenGroupForSlot(slot, template, draft);
   const groupInfluence = questionInfluence(slot, chosenGroup, draft, path);
   const chosenChoice = slot.choices.find((c) => c.id === picked) ?? null;
-  const hint =
-    slot.anchor_source === 'same_as'
-      ? (copy?.origin_same_group_hint ?? 'About the group you chose above.')
-      : (copy?.origin_group_hint ??
-        'The group is real and staff wrote it. What you were to it is yours.');
-
   let groupDisplay: ReactNode;
   if (isDerivedAnchor && groups.length === 0) {
     groupDisplay = (
@@ -483,7 +476,6 @@ function GroupQuestion({
           className="resize-y"
         />
       )}
-      <p className="text-xs text-muted-foreground">{hint}</p>
       {slot.example && <p className="text-xs text-muted-foreground">Example: {slot.example}</p>}
     </div>
   );
@@ -497,12 +489,11 @@ interface PersonQuestionProps {
   slot: OriginTemplateSlot;
   template: OriginTemplate;
   draft: CharacterDraft;
-  copy: CGExplanations | undefined;
   value: string;
   onSetFigure: (value: string) => void;
 }
 
-function PersonQuestion({ slot, template, draft, copy, value, onSetFigure }: PersonQuestionProps) {
+function PersonQuestion({ slot, template, draft, value, onSetFigure }: PersonQuestionProps) {
   const anchorSlot =
     slot.same_anchor_as != null
       ? template.slots.find((s) => s.id === slot.same_anchor_as)
@@ -520,11 +511,8 @@ function PersonQuestion({ slot, template, draft, copy, value, onSetFigure }: Per
         id={`origin-slot-${slot.id}`}
         value={value}
         onChange={(e) => onSetFigure(e.target.value)}
-        placeholder={slot.example || 'Name...'}
+        placeholder={slot.example || undefined}
       />
-      <p className="text-xs text-muted-foreground">
-        {copy?.origin_person_hint ?? "Someone of your own, below the group's leaders."}
-      </p>
     </div>
   );
 }

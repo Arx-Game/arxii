@@ -120,8 +120,7 @@ export function ContentsRail({
   return (
     <details className="toc-fold" id="toc-fold" open>
       <summary>
-        <span aria-hidden="true">¶</span> {stageEyebrow(currentStage)} ·{' '}
-        {STAGE_LABELS[currentStage]} <span className="toc-summary-note">· all stages</span>
+        {STAGE_LABELS[currentStage]} <span aria-hidden="true">▾</span>
       </summary>
       <nav aria-label="Character creation stages">
         <p className="toc-title">Stages</p>

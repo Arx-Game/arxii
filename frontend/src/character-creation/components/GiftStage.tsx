@@ -18,6 +18,7 @@
  * explains nothing (Decision 8).
  */
 
+import { LabelParts } from '@/components/LabelParts';
 import { HelpWord } from '@/help/HelpWord';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -25,7 +26,7 @@ import { useStageFormSave } from '../useStageFormSave';
 import type { ReactNode } from 'react';
 import { useDraftDistinctions } from '@/hooks/useDistinctions';
 import type { DraftDistinctionEntry } from '@/types/distinctions';
-import { ChapterLeaf, Entry, EntryList, RecordRail, type RecordRow, stageEyebrow } from '../folio';
+import { ChapterLeaf, Entry, EntryList, RecordRail, type RecordRow } from '../folio';
 import {
   useCGExplanations,
   useCGCombatStyles,
@@ -303,9 +304,12 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
   // picked (the tradition step's own SchoolingStances, #3675): the same "How
   // you came to it" line the tradition step itself asks.
   const schoolingName = schoolingPickName(draft.selected_tradition, draftDistinctions);
-  const traditionValue = draft.selected_tradition
-    ? [draft.selected_tradition.name, schoolingName].filter(Boolean).join(' · ')
-    : undefined;
+  const traditionValue = draft.selected_tradition ? (
+    <LabelParts>
+      {draft.selected_tradition.name}
+      {schoolingName}
+    </LabelParts>
+  ) : undefined;
 
   // The Glimpse's rows (#5292): the card each part's answer gave, from the chapter's
   // own list of what the Glimpse gave this draft. The answers are read from the draft,
@@ -357,7 +361,6 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
         ...glimpseRows,
         record.points,
       ]}
-      ledger={stageEyebrow(draft.current_stage)}
     />
   );
 

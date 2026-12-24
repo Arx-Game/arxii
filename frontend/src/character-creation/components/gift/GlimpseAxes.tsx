@@ -191,14 +191,7 @@ export function GlimpseAxes({
         return step.axis === BLACKOUT_BEFORE ? [blackout, part] : part;
       })}
 
-      <Field
-        id="glimpse-story"
-        label={copy?.glimpse_story_label ?? 'Story'}
-        hint={
-          copy?.glimpse_story_hint ??
-          'The detail behind any of the picks above goes here; the picks stay short.'
-        }
-      >
+      <Field id="glimpse-story" label={copy?.glimpse_story_label ?? 'Story'}>
         <textarea
           id="glimpse-story"
           rows={4}

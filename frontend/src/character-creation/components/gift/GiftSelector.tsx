@@ -66,11 +66,11 @@ export function GiftSelector({ draft }: GiftSelectorProps) {
   }, [gifts, isFetching]);
 
   if (!draft.selected_tradition) {
-    return <p className="ledger-line">Select a tradition above to see your gifts.</p>;
+    return <p className="ledger-line">No tradition chosen.</p>;
   }
 
   if (!draft.selected_path) {
-    return <p className="ledger-line">Select a Path in the Path stage to see available gifts.</p>;
+    return <p className="ledger-line">No Path chosen.</p>;
   }
 
   if (isLoading) {
@@ -82,7 +82,7 @@ export function GiftSelector({ draft }: GiftSelectorProps) {
   }
 
   if (!gifts || gifts.length === 0) {
-    return <p className="ledger-line">No gifts are available for your tradition and path.</p>;
+    return <p className="ledger-line">No gifts for this tradition and Path.</p>;
   }
 
   return (

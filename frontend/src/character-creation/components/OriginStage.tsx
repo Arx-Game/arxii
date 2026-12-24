@@ -23,7 +23,6 @@ import {
   PageTurn,
   Paragraphs,
   RecordRail,
-  stageEyebrow,
 } from '../folio';
 import { useCGExplanations, useStartingAreas, useUpdateDraft } from '../queries';
 import { Stage, STAGE_LABELS } from '../types';
@@ -107,10 +106,7 @@ export function OriginStage({ draft, onStageSelect }: OriginStageProps) {
         aside={
           // No marginal note about changing realm: the confirm dialog already says it,
           // and the player is never warned twice.
-          <RecordRail
-            rows={[...record.head, record.points]}
-            ledger={stageEyebrow(draft.current_stage)}
-          />
+          <RecordRail rows={[...record.head, record.points]} />
         }
       >
         <Field
@@ -152,7 +148,7 @@ export function OriginStage({ draft, onStageSelect }: OriginStageProps) {
                 {area.realm_slug && (
                   <p className="ledger-line">
                     <Link to={`/realms/${area.realm_slug}`}>
-                      About {area.realm_name ?? realmName} <span aria-hidden="true">→</span>
+                      About {area.realm_name ?? realmName}
                     </Link>
                   </p>
                 )}
@@ -186,8 +182,7 @@ export function OriginStage({ draft, onStageSelect }: OriginStageProps) {
         }}
         onCancel={() => setPending(null)}
       >
-        Changing your starting realm clears the stages that depended on it (Heritage, Lineage and
-        Species choices).
+        This clears your Heritage, Lineage, and Species choices.
       </ConfirmDialog>
     </>
   );

@@ -88,7 +88,7 @@ function pickLine(beat: BeatPoolEntry, copy: CGExplanations | undefined): string
   if (beat.allowance === null) return copy?.beats_pick_any ?? 'pick any';
   if (beat.allowance_is_points) return '';
   if (beat.allowance === 1) return '';
-  return (copy?.beats_pick_up_to ?? 'pick up to {n}; an older character takes more').replace(
+  return (copy?.beats_pick_up_to ?? 'pick up to {n} (more with age)').replace(
     '{n}',
     String(beat.allowance)
   );
@@ -175,9 +175,7 @@ export function LifeGrids({ draft, copy }: Props) {
   // The Amnesiac card (#5102). Its text is the staff copy row; the default is the line
   // the stage-wide Unknown mark it replaces carried.
   const amnesiacName = copy?.life_amnesiac_name ?? 'Amnesiac';
-  const amnesiacText =
-    copy?.life_amnesiac_text ??
-    'No idea what happened in this part of your life. No memory of it at all.';
+  const amnesiacText = copy?.life_amnesiac_text ?? 'No memory of this part of your life.';
   const beginning = draft.selected_beginnings;
   const stages = LIFE_STAGE_ORDER.filter((stage) => (byStage.get(stage) ?? []).length > 0);
 
@@ -193,7 +191,7 @@ export function LifeGrids({ draft, copy }: Props) {
     beginning.strikes_adulthood;
   const struck = struckAll
     ? beginning.struck_stages_text.trim() ||
-      (copy?.life_struck_fallback ?? 'Every stage of this life is struck.')
+      (copy?.life_struck_fallback ?? 'This life has no stages to fill in.')
     : '';
   if (beats.length === 0) {
     return struck ? (
@@ -516,7 +514,7 @@ export function LifeGrids({ draft, copy }: Props) {
   });
 
   // The life's choices, by life stage, each with its signed price. They stand in the
-  // chapter's right-hand panel under the "CG selections" every stage shows (#5148); the
+  // chapter's right-hand panel under the "Selections" every stage shows (#5148); the
   // points line there is the panel's own, so this list prints no totals.
   const life = copy?.life_so_far_heading ?? 'Life So Far';
   const ledger = (

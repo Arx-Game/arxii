@@ -185,7 +185,7 @@ describe('GiftStage (folio)', () => {
     const line = screen.getByText(
       (_, el) => el?.tagName === 'P' && (el.textContent ?? '').startsWith('Teaches well')
     );
-    expect(line).toHaveTextContent('Teaches well · Gifts: Whispers of Shadow · Affinity: Abyssal');
+    expect(line).toHaveTextContent('Teaches well Gifts: Whispers of Shadow Affinity: Abyssal');
     expect(screen.getByText('Whispers of Shadow', { selector: '.tag' })).toBeInTheDocument();
   });
 
@@ -211,7 +211,7 @@ describe('GiftStage (folio)', () => {
     );
     expect(screen.getByText('Teaches Reflection')).toBeInTheDocument();
     expect(screen.getByText('Teaches Reflection and Heroism')).toBeInTheDocument();
-    expect(screen.getByText('Teaches Reflection, Heroism and Villainy')).toBeInTheDocument();
+    expect(screen.getByText('Teaches Reflection, Heroism, and Villainy')).toBeInTheDocument();
     expect(screen.getAllByText(/^Teaches (Reflection|Heroism|Villainy)/)).toHaveLength(3);
   });
 
@@ -481,10 +481,10 @@ describe('GiftStage (folio)', () => {
       expect(step).toHaveTextContent('Step 5 of 6');
       expect(step.querySelector('details')).toHaveAttribute('open');
       const list = within(step).getByRole('list', { name: 'Fighting styles' });
-      expect(list).toHaveTextContent('one-handed melee, thrown · hits with Agility');
-      expect(list).toHaveTextContent('evasion · light armor, 3 of 10 counts');
+      expect(list).toHaveTextContent('one-handed melee, thrown (hits with Agility)');
+      expect(list).toHaveTextContent('evasion (light armor, 3 of 10 counts)');
       expect(list).toHaveTextContent('two-handed melee');
-      expect(list).toHaveTextContent('mitigation · medium armor or heavy armor, all of it counts');
+      expect(list).toHaveTextContent('mitigation (medium armor or heavy armor, all of it counts)');
       expect(list).not.toHaveTextContent(/vow/i);
       // The training waits on the style, whose skill its list holds.
       expect(steps[5]).toHaveTextContent('Choose a style first');
@@ -579,7 +579,8 @@ describe('GiftStage (folio)', () => {
     renderWithCharacterCreationProviders(
       <GiftStage draft={draft} onRegisterBeforeLeave={vi.fn()} />
     );
-    expect(screen.getByText('Self-taught · slower to learn · Awards 75')).toBeInTheDocument();
+    expect(screen.getByText('Self-taught · slower to learn')).toBeInTheDocument();
+    expect(screen.getByText('Awards 75')).toBeInTheDocument();
     expect(screen.queryByText('Newly taken in')).not.toBeInTheDocument();
     expect(screen.queryByText(/Schooling in/)).not.toBeInTheDocument();
   });
@@ -645,7 +646,8 @@ describe('GiftStage (folio)', () => {
       <GiftStage draft={draft} onRegisterBeforeLeave={vi.fn()} />
     );
     const rail = within(container.querySelector('.record-rail')!);
-    expect(rail.getByText('The Whispering Path · Trained for years')).toBeInTheDocument();
+    expect(rail.getByText('The Whispering Path')).toBeInTheDocument();
+    expect(rail.getByText('Trained for years')).toBeInTheDocument();
   });
 
   it('rail has no "Techniques to pick" row beside "Techniques" (#5199)', () => {

@@ -39,7 +39,7 @@ import {
   useUpdateDraft,
 } from '../queries';
 import { Input } from '@/components/ui/input';
-import { ChapterLeaf, Paragraphs, RecordRail, stageEyebrow } from '../folio';
+import { ChapterLeaf, Paragraphs, RecordRail } from '../folio';
 import { useShownPicks } from '../useShownPicks';
 import { PARENT_FATES, resolveFamilyPath, Stage, STAGE_LABELS } from '../types';
 import { joinParticle } from '../utils';
@@ -95,8 +95,8 @@ export function LineageStage({ draft, onStageSelect }: LineageStageProps) {
         animate={{ opacity: 1, y: 0 }}
         className="py-12 text-center"
       >
-        <p className="mb-4 text-muted-foreground">Please select a starting area first.</p>
-        <Button onClick={() => onStageSelect(Stage.ORIGIN)}>Go to Origin Selection</Button>
+        <p className="mb-4 text-muted-foreground">No starting realm chosen.</p>
+        <Button onClick={() => onStageSelect(Stage.ORIGIN)}>Go to Origin</Button>
       </motion.div>
     );
   }
@@ -109,17 +109,15 @@ export function LineageStage({ draft, onStageSelect }: LineageStageProps) {
         animate={{ opacity: 1, y: 0 }}
         className="py-12 text-center"
       >
-        <p className="mb-4 text-muted-foreground">Please select a beginnings option first.</p>
-        <Button onClick={() => onStageSelect(Stage.HERITAGE)}>Go to Heritage Selection</Button>
+        <p className="mb-4 text-muted-foreground">No Beginning chosen.</p>
+        <Button onClick={() => onStageSelect(Stage.HERITAGE)}>Go to Heritage</Button>
       </motion.div>
     );
   }
 
   // The same panel as every other stage (#5148): the selections so far and the points
   // line. The life's choices are listed under it by `LifeGrids`, through the leaf's slot.
-  const rail = (
-    <RecordRail rows={[...record.head, record.points]} ledger={stageEyebrow(draft.current_stage)} />
-  );
+  const rail = <RecordRail rows={[...record.head, record.points]} />;
 
   return (
     <ChapterLeaf
@@ -134,7 +132,7 @@ export function LineageStage({ draft, onStageSelect }: LineageStageProps) {
       <div className="space-y-8">
         {!template && (
           <p className="text-muted-foreground">
-            The family paths for this beginning are not set up yet. Please contact staff.
+            No family paths for this Beginning yet. Tell staff.
           </p>
         )}
 
@@ -232,7 +230,7 @@ export function InventedParentsCard({
       </Label>
       {sameGender && !adoptive && (
         <p className="text-xs text-muted-foreground">
-          Two parents of the same gender bore you through the Tree of Souls; the first parent
+          Two parents of the same gender bore you through the Tree of Souls. The first parent
           invoked the ritual and carries your line.
         </p>
       )}
@@ -476,7 +474,7 @@ function seatConstraints(item: {
   if (item.allowed_genders.length > 0) {
     parts.push(item.allowed_genders.join('/'));
   }
-  return parts.join(' · ');
+  return parts.join(', ');
 }
 
 const SEAT_CARD = 'rounded-md border p-3 text-left text-sm transition-colors';
@@ -660,22 +658,22 @@ export function TarotNamingRitual({ draft }: TarotNamingRitualProps) {
     );
   }
 
+  const flavor = ritualConfig?.flavor_text;
+
   return (
     <section className="space-y-6" data-testid="tarot-naming-ritual">
       {/* Section header */}
       <div>
         <h3 className="theme-heading text-lg font-semibold">Naming Ritual</h3>
-        <p className="mt-1 text-sm italic text-muted-foreground">
-          {ritualConfig?.codex_entry_id ? (
-            <CodexTerm entryId={ritualConfig.codex_entry_id}>
-              {ritualConfig?.flavor_text ??
-                'A Mirrormask draws from the Arcana to divine your name...'}
-            </CodexTerm>
-          ) : (
-            (ritualConfig?.flavor_text ??
-            'A Mirrormask draws from the Arcana to divine your name...')
-          )}
-        </p>
+        {flavor && (
+          <p className="mt-1 text-sm italic text-muted-foreground">
+            {ritualConfig?.codex_entry_id ? (
+              <CodexTerm entryId={ritualConfig.codex_entry_id}>{flavor}</CodexTerm>
+            ) : (
+              flavor
+            )}
+          </p>
+        )}
       </div>
 
       {/* Surname preview */}
@@ -700,9 +698,7 @@ export function TarotNamingRitual({ draft }: TarotNamingRitualProps) {
               </p>
             </div>
           ) : (
-            <p className="text-center text-muted-foreground">
-              Draw a card to determine your surname.
-            </p>
+            <p className="text-center text-muted-foreground">No card drawn.</p>
           )}
         </CardContent>
       </Card>

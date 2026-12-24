@@ -36,6 +36,7 @@
  * (`world/seeds/character_creation.py`).
  */
 
+import { LabelParts } from '@/components/LabelParts';
 import { HelpWord } from '@/help/HelpWord';
 import { ENTRY_LABELS } from '@/quirks/labels';
 import type { QuirkKind } from '@/quirks/types';
@@ -52,7 +53,6 @@ import {
   Note,
   RecordRail,
   type RecordRow,
-  stageEyebrow,
 } from '../folio';
 import { ChapterOffers } from './offers/ChapterOffers';
 import { EntryVisibilityControls, QuirkSection } from './finaltouches/PersonalEntries';
@@ -191,7 +191,7 @@ function personalityGroup(offer: VisibleOffer): PersonalityGroup {
   return offer.cost_per_rank < 0 ? 'disadvantage' : 'neutral';
 }
 
-/** The legend under the grid, as the approved demo words it. */
+/** The legend under the grid. */
 const LEGEND = {
   advantage: 'Green is an advantage and costs its points.',
   disadvantage: 'Red is a disadvantage and gives them back.',
@@ -207,23 +207,11 @@ const QUIRK_SECTIONS: ReadonlyArray<{ kind: QuirkKind; copy: string }> = [
 ];
 
 /** The four degrees, in order; labels mirror `EnemyDegree` on the server. */
-const DEGREES: ReadonlyArray<{ value: string; label: string; gloss: string }> = [
-  { value: 'annoyed', label: 'They want you annoyed', gloss: 'Watched, followed, reminded.' },
-  {
-    value: 'thwarted',
-    label: 'They want you thwarted',
-    gloss: 'Kept from doing what you came to do.',
-  },
-  {
-    value: 'ruined',
-    label: 'They want you ruined',
-    gloss: 'Name, position, friends, gone. Dead, if that is what it takes.',
-  },
-  {
-    value: 'destroy',
-    label: 'They will relentlessly try to destroy you',
-    gloss: 'A nemesis. They will not stop, and they will not be quiet about it.',
-  },
+const DEGREES: ReadonlyArray<{ value: string; label: string }> = [
+  { value: 'annoyed', label: 'They want you annoyed' },
+  { value: 'thwarted', label: 'They want you thwarted' },
+  { value: 'ruined', label: 'They want you ruined' },
+  { value: 'destroy', label: 'They will relentlessly try to destroy you' },
 ];
 
 const POWER_TIERS: ReadonlyArray<{ value: string; label: string }> = [
@@ -251,9 +239,6 @@ const HOW_GOALS_WORK =
 const ENEMY_INTRO =
   'A person or a group. Offered from your Lineage and your Beginning, or write your own. ' +
   'The price is what the world owes you for carrying them, and the worst of them mark you.';
-
-const PUBLIC_LINE_HINT =
-  "The public line. The name, the reach and the price are yours, your GM's and staff's.";
 
 // PLACEHOLDER: Apostate rewrite
 const MARK_HINT =
@@ -428,7 +413,7 @@ const FACE_TEXTS: ReadonlyArray<{
 }> = [
   { key: 'concept', label: 'Concept', rows: 1 },
   { key: 'quote', label: 'Quote', rows: 1 },
-  { key: 'background', label: 'The story the world knows', rows: 4 },
+  { key: 'background', label: 'Background', rows: 4 },
 ];
 
 /** The face as the draft stores it: whole when named, null when the door is skipped. */
@@ -484,7 +469,14 @@ function awardLabel(points: number): string {
  */
 function enemyRailRows(asked: boolean, line: string | undefined, award: number): RecordRow[] {
   if (!asked) return [];
-  return [{ label: 'Enemy', value: line ? `${line} · ${awardLabel(award)}` : undefined }];
+  return [{ label: 'Enemy', value: line ? `${line} (${awardLabel(award)})` : undefined }];
+}
+
+/** An offered enemy's reach or strength, as its entry prints it. */
+function scaleLabel(offer: EnemyOffer): string | undefined {
+  if (offer.kind === 'group') return REACH_LABELS[offer.reach] ?? offer.reach;
+  if (!offer.power_tier) return 'Rate their power';
+  return POWER_TIERS.find((t) => t.value === offer.power_tier)?.label;
 }
 
 /** Which offer the draft's enemy pick is, if any (by kind, group id and name). */
@@ -792,7 +784,7 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
 
   // --- introductions ----------------------------------------------------------------
   const firstJournalOffered = draft.introductions_offered?.first_journal ?? false;
-  const firstName = draftData.first_name || 'Your';
+  const firstName = draftData.first_name;
   const setIntroAnswer = (kind: 'first_journal' | 'application', index: number, value: string) =>
     setIntros((prev) => {
       const next = [...prev[kind]];
@@ -824,13 +816,9 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
           ...enemyRailRows(enemyAsked, enemyLine, enemyAward),
           record.points,
         ]}
-        ledger={stageEyebrow(draft.current_stage)}
       />
       <Marginalia id="note-finaltouches">
         <Note lead="Goals">{copy?.finaltouches_how_note ?? HOW_GOALS_WORK}</Note>
-        {enemyAsked && (
-          <Note lead="Enemy">{copy?.finaltouches_enemy_public_line_hint ?? PUBLIC_LINE_HINT}</Note>
-        )}
       </Marginalia>
     </>
   );
@@ -1206,9 +1194,10 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
                   name={offer.name}
                   gloss={offer.why || undefined}
                   tag={
-                    offer.kind === 'group'
-                      ? `${REACH_LABELS[offer.reach] ?? offer.reach} · from ${offer.source === 'lineage' ? 'Lineage' : 'Beginning'}`
-                      : `${offer.power_tier ? POWER_TIERS.find((t) => t.value === offer.power_tier)?.label : 'Rate their power'} · from ${offer.source === 'lineage' ? 'Lineage' : 'Beginning'}`
+                    <LabelParts>
+                      {scaleLabel(offer)}
+                      {`from ${offer.source === 'lineage' ? 'Lineage' : 'Beginning'}`}
+                    </LabelParts>
                   }
                   chosen={chosen}
                   open={chosen}
@@ -1226,8 +1215,7 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
             })}
             <Entry
               name={enemyKind === 'group' ? 'Another group' : 'Someone else'}
-              gloss="write who, and staff place them at review"
-              tag="Free-written · priced at review"
+              tag="Priced at review"
               chosen={writtenOwn}
               open={writtenOwn}
               onChoose={writeOwn}
@@ -1330,8 +1318,7 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
                     const grant = draft.enemy_degree_grants?.[d.value];
                     return {
                       value: d.value,
-                      label: `${d.label} · ${awardLabel(priceAt(d.value))}${grant ? ` · bundles ${grant}` : ''}`,
-                      title: d.gloss,
+                      label: `${d.label} (${awardLabel(priceAt(d.value))}${grant ? `, bundles ${grant}` : ''})`,
                     };
                   })}
                   value={enemy.degree || null}
@@ -1384,7 +1371,6 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
               <Field
                 id="enemy-public-line"
                 label={copy?.finaltouches_enemy_public_line_prompt ?? 'As the sheet will say it'}
-                hint={copy?.finaltouches_enemy_public_line_hint ?? PUBLIC_LINE_HINT}
               >
                 <input
                   id="enemy-public-line"
@@ -1414,7 +1400,7 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
           maxLength={BACKGROUND_MAX_LENGTH}
           placeholder={
             copy?.finaltouches_background_placeholder ??
-            'You can write an optional description of the character’s background, and it will be listed as their Background on the character sheet.'
+            'Optional. Shown as Background on the character sheet.'
           }
           value={background}
           onChange={(e) => setBackground(e.target.value)}
@@ -1431,7 +1417,7 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
         >
           <FaceForm
             idPrefix="face"
-            nameLabel="The face the world meets"
+            nameLabel="Name of the new face"
             face={face}
             onChange={setFace}
           />
@@ -1447,7 +1433,7 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
         >
           <FaceForm
             idPrefix="alter-ego"
-            nameLabel="The name the other circles know"
+            nameLabel="Name of the second face"
             face={alterEgo}
             onChange={setAlterEgo}
           />
@@ -1464,7 +1450,7 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
       {firstJournalOffered && (
         <IntroductionBlock
           id="first_journal"
-          title={`${firstName}'s First Journal`}
+          title={firstName ? `${firstName}'s First Journal` : 'First Journal'}
           institution={copy?.first_journal_institution ?? FIRST_JOURNAL.institution}
           frame={copy?.first_journal_frame ?? FIRST_JOURNAL.frame}
           open={openIntros.first_journal}
@@ -1604,7 +1590,8 @@ function IntroductionBlock({
       <div className="entry-act">
         <h3 className="section-h" id={`intro-${id}-title`}>
           <HelpWord>{title}</HelpWord>
-          {institution && <small> · {institution}</small>}
+          {institution && ' '}
+          {institution && <small>{institution}</small>}
         </h3>
         <button type="button" className="btn-small" aria-pressed={!open} onClick={onToggle}>
           {open ? 'Skip' : 'Write it'}

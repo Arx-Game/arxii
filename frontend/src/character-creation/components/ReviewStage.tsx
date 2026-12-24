@@ -9,6 +9,7 @@
  *   4. Denied / Withdrawn (read-only grace period)
  */
 
+import { LabelParts } from '@/components/LabelParts';
 import { HelpWord } from '@/help/HelpWord';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
@@ -30,7 +31,7 @@ import type { DraftDistinctionEntry } from '@/types/distinctions';
 import { ExternalLink } from 'lucide-react';
 import { visibilityWord } from '@/quirks/components/sheet/words';
 import { ENTRY_LABELS, type EntryKind } from '@/quirks/labels';
-import { ChapterLeaf, Marginalia, Note, NightPlate } from '../folio';
+import { ChapterLeaf, NightPlate } from '../folio';
 import { FinalizeForTableDialog } from './FinalizeForTableDialog';
 import { MARKINGS_QUERY_KEY } from './MarkingsEditor';
 import { listDraftMarkings } from '../api';
@@ -198,9 +199,7 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
   };
 
   const handleWithdraw = () => {
-    const confirmed = window.confirm(
-      'Are you sure you want to withdraw this application? This cannot be undone.'
-    );
+    const confirmed = window.confirm('Withdraw this application? This cannot be undone.');
     if (confirmed) {
       withdraw.mutate(draft.id);
     }
@@ -282,19 +281,16 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
         intro={copy?.review_intro}
         introKey="review_intro"
         className="review"
-        aside={
-          <Marginalia id="note-rite">
-            <Note lead="Nothing is final">
-              until staff approve the character. You can reopen any stage until then.
-            </Note>
-          </Marginalia>
-        }
+        // Empty on purpose: the panel holds the help slot.
+        aside={<></>}
       >
         <h2 className="plate-name">{fullName}</h2>
         <p className="plate-kicker">
-          {[draft.selected_beginnings?.name, draft.surname, draft.selected_area?.name]
-            .filter(Boolean)
-            .join(' · ')}
+          <LabelParts>
+            {draft.selected_beginnings?.name}
+            {draft.surname}
+            {draft.selected_area?.name}
+          </LabelParts>
         </p>
 
         {groups.map((group) => (
@@ -490,10 +486,7 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Unspent</DialogTitle>
-            <DialogDescription>
-              Left unspent: {unspent.map((item) => item.text).join('; ')}. Are you sure you want to
-              submit?
-            </DialogDescription>
+            <DialogDescription>{unspent.map((item) => item.text).join(', ')}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowConversionModal(false)}>

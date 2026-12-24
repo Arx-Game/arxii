@@ -422,7 +422,7 @@ test.describe('what gives a character strength', () => {
     await slider.fill('2');
     expect((await saved).status()).toBe(200);
     await expect(step.locator('.strength-pts')).toHaveText(
-      `${seed.feeling_name} 8 · ${seed.outward_name} 2`
+      `${seed.feeling_name} 8 ${seed.outward_name} 2`
     );
     const mostlyOrange = await plate(page);
     // Mostly the feeling's colour, with streaks of the second (dark) one.
@@ -459,7 +459,7 @@ test.describe('what gives a character strength', () => {
     await expect(card(outwards(page), seed.outward_name)).toHaveAttribute('aria-pressed', 'true');
     await expect(step.locator('input[type="range"]')).toHaveValue('2');
     await expect(step.locator('.strength-pts')).toHaveText(
-      `${seed.feeling_name} 8 · ${seed.outward_name} 2`
+      `${seed.feeling_name} 8 ${seed.outward_name} 2`
     );
 
     // A4: an even split reads Primal.
@@ -467,7 +467,7 @@ test.describe('what gives a character strength', () => {
     await step.locator('input[type="range"]').fill('5');
     expect((await saved).status()).toBe(200);
     await expect(step.locator('.strength-pts')).toHaveText(
-      `${seed.feeling_name} 5 · ${seed.outward_name} 5`
+      `${seed.feeling_name} 5 ${seed.outward_name} 5`
     );
     await expect(step.locator('.strength-named')).toContainText('Primal');
     await expect(step.locator('.strength-named')).toContainText('Abyssal');
@@ -480,7 +480,7 @@ test.describe('what gives a character strength', () => {
     await step.locator('input[type="range"]').fill('8');
     expect((await saved).status()).toBe(200);
     await expect(step.locator('.strength-pts')).toHaveText(
-      `${seed.feeling_name} 2 · ${seed.outward_name} 8`
+      `${seed.feeling_name} 2 ${seed.outward_name} 8`
     );
     await expect(step.locator('.strength-named')).toHaveText('Abyssal, with a Primal side');
     await expect(step.locator('.strength-said')).toHaveText(
@@ -515,7 +515,7 @@ test.describe('what gives a character strength', () => {
     saved = draftSaved(page);
     await card(outwards(page), 'Bene').click();
     expect((await saved).status()).toBe(200);
-    await expect(step.locator('.strength-pts')).toHaveText(`${seed.feeling_name} 7 · Bene 3`);
+    await expect(step.locator('.strength-pts')).toHaveText(`${seed.feeling_name} 7 Bene 3`);
     await expect(step.locator('.strength-named')).toHaveText('Primal, with a Celestial side');
     await expect(step.locator('.strength-said')).toHaveText(
       'Most of your strength comes from what you feel.'

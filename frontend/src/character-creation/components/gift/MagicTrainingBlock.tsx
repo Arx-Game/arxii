@@ -37,10 +37,7 @@ function increaseTitleFor(
   copy: CGExplanations | undefined
 ): string | undefined {
   if (!atCap) return undefined;
-  return (copy?.gift_training_at_cap ?? 'At {max}, the most it can be').replace(
-    '{max}',
-    String(max)
-  );
+  return (copy?.gift_training_at_cap ?? 'Already at {max}').replace('{max}', String(max));
 }
 
 function ledgerRight(over: number, remaining: number, copy: CGExplanations | undefined): ReactNode {
@@ -118,7 +115,7 @@ export function MagicTrainingBlock({ draft }: MagicTrainingBlockProps) {
       <InstrumentFrame
         label={copy?.gift_training_skills ?? 'Magic skills'}
         ledger={{
-          left: copy?.gift_training_spend ?? 'Spend all of it',
+          left: copy?.gift_training_spend ?? 'Spend every point',
           right: ledgerRight(over, remaining, copy),
           over: over > 0 || remaining > 0,
         }}
