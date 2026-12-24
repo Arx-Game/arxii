@@ -344,14 +344,15 @@ class AChampionChallengesAnEnemy(_TheHall):
     @tag("regression")
     def test_an_enemy_with_no_attacks_cannot_be_challenged(self) -> None:
         """Regression for #5729. Telnet could name no threat pool and the web need not, and
-        such an enemy never struck. The refusal names the pools there are."""
-        typed = self.telnet(self.kit, "battle duel The Ford vs Warlord")
+        such an enemy never struck. Neither did one with a pool that has no attacks yet. The
+        refusal names the pools that have some."""
+        ThreatPoolFactory(name="bare hands")
+        line = "Name what the enemy fights with. Threat pools: toll men."
+        for pool in ("", " pool=bare hands"):
+            self.assertIn(line, self.telnet(self.kit, f"battle duel The Ford vs Warlord{pool}"))
         sent = self.web(
             self.kit, "challenge_champion_duel", battle_place_id=self.ford.pk, boss="Warlord"
         )
-
-        line = "Name what the enemy fights with. Threat pools: toll men."
-        self.assertIn(line, typed)
         self.assertEqual((sent.detail.success, sent.detail.message), (False, line))
         self.assertFalse(CombatEncounter.objects.exists())
 

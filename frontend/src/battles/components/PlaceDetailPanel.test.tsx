@@ -228,6 +228,36 @@ describe('PlaceDetailPanel — ChampionDuelSection (#3389 Phase 3)', () => {
     });
   });
 
+  it('asks the server when there is no pool, which says so (#5729)', async () => {
+    vi.mocked(useThreatPools).mockReturnValue({ data: [] } as unknown as ReturnType<
+      typeof useThreatPools
+    >);
+    const message = 'Name what the enemy fights with. Threat pools: none.';
+    vi.mocked(useDispatchPlayerAction).mockReturnValue({
+      mutateAsync: vi.fn(() =>
+        Promise.resolve({ backend: 'registry', deferred: false, message, success: false })
+      ),
+      isPending: false,
+    } as unknown as ReturnType<typeof useDispatchPlayerAction>);
+
+    const user = userEvent.setup();
+    render(
+      <PlaceDetailPanel
+        place={OPEN_PLACE}
+        sides={[]}
+        units={[]}
+        participants={[CHAMPION_PARTICIPANT]}
+        sceneId={1}
+        battleId={7}
+      />,
+      { wrapper: createWrapper() }
+    );
+    await user.type(screen.getByTestId('champion-duel-name'), 'Boss');
+    await user.click(screen.getByTestId('champion-duel-submit'));
+
+    expect(await screen.findByTestId('champion-duel-feedback')).toHaveTextContent(message);
+  });
+
   it('shows the server failure message on a business-rule rejection', async () => {
     const mockMutateAsync = vi.fn(() =>
       Promise.resolve({

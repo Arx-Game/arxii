@@ -585,8 +585,8 @@ read it when working on a specific command. The traps that apply to every comman
 - **`battle.py`**: `CmdBattle` (`battle`, #1592/#1710/#1712/#1713/#1715/#2010/#2007) — the
   large-scale-battle namespace. One `ArxCommand` routes a leading subverb (`battle declare
   strike/support/rescue/rout/rally/repel/hold/breach/fortify/set_environment/move/reposition
-  ... with <technique>` / `battle duel <front> vs <boss name>` / `round` / `resolve` /
-  `conclude`) to the four round-lifecycle REGISTRY actions in `actions/definitions/battles.py`,
+  ... with <technique>` / `battle duel <front> vs <boss name> pool=<threat pool>` / `round` /
+  `resolve` / `conclude`) to the four round-lifecycle REGISTRY actions in `actions/definitions/battles.py`,
   all via `Action().run()` directly. GM staging subverbs (#2010 — turn a catalog pick into a live
   Battle): `battle create <name> [risk=<level>] [map=<blueprint>]` → `CreateBattleAction`;
   `battle stage <blueprint> [replace]` → `StageBattleMapAction`; `battle spawn <template>

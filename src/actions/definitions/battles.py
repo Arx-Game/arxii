@@ -410,10 +410,12 @@ class ChallengeChampionDuelAction(Action):
         boss = str(kwargs.get("boss") or "").strip()
         if not boss:
             return ActionResult(success=False, message="Name the enemy to challenge.")
-        threat_pool = ThreatPool.objects.filter(pk=kwargs.get("threat_pool_id")).first()
+        # A pool that staff have not given an attack yet is as good as none.
+        armed = ThreatPool.objects.filter(entries__isnull=False).distinct()
+        threat_pool = armed.filter(pk=kwargs.get("threat_pool_id")).first()
         if threat_pool is None:
             pools = iter_to_str(
-                ThreatPool.objects.order_by("name").values_list("name", flat=True), endsep=", and"
+                armed.order_by("name").values_list("name", flat=True), endsep=", and"
             )
             return ActionResult(
                 success=False,

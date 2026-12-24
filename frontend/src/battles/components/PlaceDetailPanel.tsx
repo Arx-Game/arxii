@@ -262,7 +262,7 @@ function ChampionDuelSection({ sceneId, battleId, place, participants }: Champio
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
     const trimmedName = name.trim();
-    if (!trimmedName || threatPoolId === undefined) return;
+    if (!trimmedName) return;
     dispatchAction(
       registryRef('challenge_champion_duel', {
         battle_place_id: place.id,
@@ -328,7 +328,7 @@ function ChampionDuelSection({ sceneId, battleId, place, participants }: Champio
       </select>
       <button
         type="submit"
-        disabled={isPending || !name.trim() || threatPoolId === undefined}
+        disabled={isPending || !name.trim()}
         className={DISPATCH_BUTTON_CLASS}
         data-testid="champion-duel-submit"
       >
