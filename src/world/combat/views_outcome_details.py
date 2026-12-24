@@ -14,7 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from django.db.models import Q
+from django.db.models import Max, Q
 from django.utils.functional import cached_property
 from drf_spectacular.utils import extend_schema
 from evennia.accounts.models import AccountDB
@@ -32,6 +32,8 @@ from world.conditions.control_loss import display_name_of
 from world.scenes.action_serializers import PowerLedgerSerializer, PowerPartSerializer
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from world.character_sheets.models import CharacterSheet
     from world.magic.types.power_ledger import PowerLedger
     from world.magic.types.pull import PowerPart
@@ -164,6 +166,30 @@ class _RoundActionEffects:
         self._add_synergy_rows(result)
         return result
 
+    @cached_property
+    def _round_began(self) -> datetime:
+        """The earliest time a condition of this action's round can have been applied.
+
+        Resolving a round clears the encounter's ``round_started_at``, and the next round
+        sets a new one, so that time is only right while this action's round is open. After
+        that, the round is taken to begin at the last action an earlier round recorded, or
+        when the fight was made if there is none (#5700).
+        """
+        encounter = self.action.participant.encounter
+        round_number = self.action.round_number
+        if encounter.round_number == round_number and encounter.round_started_at is not None:
+            return encounter.round_started_at
+        earlier = (
+            CombatRoundAction.objects.filter(
+                participant__encounter=encounter, round_number__lt=round_number
+            ).aggregate(last=Max("interaction_timestamp"))["last"],
+            ClashContribution.objects.filter(
+                clash_round__clash__encounter=encounter,
+                clash_round__round_number__lt=round_number,
+            ).aggregate(last=Max("interaction_timestamp"))["last"],
+        )
+        return max((at for at in earlier if at is not None), default=encounter.created_at)
+
     def _add_combo_row(self, result: list[EffectRow]) -> None:
         if self.action.combo_upgrade_id:
             combo = self.action.combo_upgrade
@@ -236,13 +262,10 @@ class _RoundActionEffects:
         """
         if self.action.focused_action_id is None:
             return
-        # Window: from the round's start to "now"-ish. We use the action's
-        # interaction_timestamp (set at resolve-time) as the upper bound, and
-        # the encounter's round_started_at as the lower bound. If neither is
-        # set, no conditions are reported.
+        # Window: from the round's start to the action's interaction_timestamp, set when
+        # it resolved. An action that has not resolved reports no conditions.
         upper = self.action.interaction_timestamp
-        lower = self.action.participant.encounter.round_started_at
-        if upper is None or lower is None:
+        if upper is None:
             return
 
         from world.conditions.models import ConditionInstance  # noqa: PLC0415
@@ -252,7 +275,7 @@ class _RoundActionEffects:
             ConditionInstance.objects.filter(
                 source_character=source_character,
                 source_technique_id=self.action.focused_action_id,
-                applied_at__gte=lower,
+                applied_at__gte=self._round_began,
                 applied_at__lte=upper,
             )
             .exclude(target_id__in=self.bearer_ids, is_aware=False)
@@ -284,8 +307,7 @@ class _RoundActionEffects:
             return
         encounter = self.action.participant.encounter
         upper = self.action.interaction_timestamp
-        lower = encounter.round_started_at
-        if upper is None or lower is None:
+        if upper is None:
             return
 
         from world.conditions.models import ConditionInstance  # noqa: PLC0415
@@ -294,7 +316,7 @@ class _RoundActionEffects:
             ConditionInstance.objects.filter(
                 Q(target__in=encounter.participants.values("character_sheet_id"))
                 | Q(target__in=encounter.opponents.values("objectdb_id")),
-                applied_at__gte=lower,
+                applied_at__gte=self._round_began,
                 applied_at__lte=upper,
                 source_description__startswith="Triggered by",
             )

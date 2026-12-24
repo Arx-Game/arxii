@@ -680,7 +680,9 @@ rows by:
 - `source_character = action.participant.character_sheet.character`
 - `source_technique = action.focused_action`
 - `applied_at` within the round's resolve window (e.g.
-  `action.encounter.round_started_at <= applied_at <= now()`)
+  `action.encounter.round_started_at <= applied_at <= now()`). Resolving a round clears
+  that start time, so afterwards the window opens at the last action an earlier round
+  recorded, or when the fight was made (`_RoundActionEffects._round_began`, #5700)
 
 Two casts of the same technique in the same round on the same target can
 still collide; for v1 we accept the correlation may over-attribute in that

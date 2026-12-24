@@ -58,7 +58,9 @@ class _Prefetched:
     summary_by_entry_id: dict[int, str]  # as this character may read each one (#5700)
 
 
-def _prefetch_facts(sheet: CharacterSheet, entries: list[CodexEntry]) -> _Prefetched:
+def _prefetch_facts(
+    sheet: CharacterSheet, entries: list[CodexEntry], *, is_staff: bool
+) -> _Prefetched:
     """Load all per-sheet facts in one pass before the loop."""
     resonance_exists = CharacterResonance.objects.filter(character_sheet=sheet).exists()
     weaving_exists = CharacterThreadWeavingUnlock.objects.filter(character=sheet).exists()
@@ -77,6 +79,7 @@ def _prefetch_facts(sheet: CharacterSheet, entries: list[CodexEntry]) -> _Prefet
     summaries = readable_texts(
         [(entry.summary, entry.subject) for entry in entries],
         [] if roster_entry is None else [roster_entry],
+        is_staff=is_staff,
     )
 
     return _Prefetched(
@@ -238,7 +241,9 @@ def _build_stage_view(  # noqa: PLR0913
     )
 
 
-def build_progression_dashboard(sheet: CharacterSheet) -> list[StageView]:
+def build_progression_dashboard(
+    sheet: CharacterSheet, *, is_staff: bool = False
+) -> list[StageView]:
     """Return one StageView per PathStage (all six, ascending), with milestones
     gated by Codex discovery tier and eligibility checks.
 
@@ -256,7 +261,9 @@ def build_progression_dashboard(sheet: CharacterSheet) -> list[StageView]:
 
     # Prefetch per-sheet "already-have" facts before the loop.
     prefetched = _prefetch_facts(
-        sheet, [m.codex_entry for m in all_milestones if m.codex_entry is not None]
+        sheet,
+        [m.codex_entry for m in all_milestones if m.codex_entry is not None],
+        is_staff=is_staff,
     )
 
     # Prefetch codex knowledge in one query so _knowledge_tier has no per-milestone DB hit.

@@ -3154,7 +3154,7 @@ class MagicProgressionView(ActingPersonaMixin, APIView):
         )
 
         sheet = acting_sheet(self)
-        stages = build_progression_dashboard(sheet)
+        stages = build_progression_dashboard(sheet, is_staff=request.user.is_staff)
         return Response({"stages": ProgressionStageSerializer(stages, many=True).data})
 
 

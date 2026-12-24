@@ -333,7 +333,8 @@ restored_ap = offer.cancel()
   `lore_content`/`mechanics_content` and the `match_text` of their link lists.
   `readable_texts` does it everywhere else, with one lookup for all the texts of a response:
   `summary` and `quote`, the companion's stories, the search, the shared-link preview
-  (`web/link_previews.py`), the character creation perspectives and the magic milestones.
+  (`web/link_previews.py`), the character creation perspectives and the magic milestones. Staff are sent every name on all
+  of them.
   Link text that matches no entry is sent as typed. A new surface that sends codex text uses
   `readable_texts`
 - **The companion (#4198, ADR-4198):** `CodexEntryDetailSerializer.companion` is what the

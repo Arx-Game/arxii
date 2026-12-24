@@ -140,8 +140,8 @@ class ALinkToAnEntryNotEveryoneCanOpen(_TheReaders):
                     self.assertEqual(row["summary"], f"Of {link}.")
                     self.assertEqual(row["lore_content"], f"They fear {link}.")
 
-    def test_the_magic_milestones_go_by_what_the_character_knows(self) -> None:
-        """Regression for #5700. The page is one character's own, so Wren reads hers as Wren."""
+    def test_the_magic_milestones(self) -> None:
+        """Regression for #5700. Staff read every name here, as they did before."""
         MagicProgressionMilestoneFactory(
             stage=PathStage.PROSPECT,
             kind=MagicMilestoneKind.MOTIF,
@@ -149,14 +149,14 @@ class ALinkToAnEntryNotEveryoneCanOpen(_TheReaders):
                 name="The Sign", summary=f"The sign of {LINK}.", is_public=True
             ),
         )
-        for reader, link in ((self.ysmay, LINK), (self.hobb, HIDDEN), (self.wren, HIDDEN)):
+        for reader, link in self.readers():
             with self.subTest(reader=reader.key):
                 stages = self.read(reader, "/api/magic/progression/")["stages"]
                 summaries = [mark["summary"] for stage in stages for mark in stage["milestones"]]
                 self.assertEqual(summaries, [f"The sign of {link}."])
 
-    def test_the_preview_of_a_shared_link_is_the_same_for_everyone(self) -> None:
-        """Regression for #5700. Anyone may be sent the link, so no preview has the name."""
+    def test_the_preview_of_a_shared_link_is_the_same_for_every_player(self) -> None:
+        """Regression for #5700. Anyone may be sent the link, so only staff read the name."""
         lore = CodexEntryFactory(name="Tombs", lore_content=f"Of {LINK}.", is_public=True)
         summary = CodexEntryFactory(
             name="Songs", summary=f"For {LINK}.", lore_content=None, is_public=True
@@ -166,15 +166,20 @@ class ALinkToAnEntryNotEveryoneCanOpen(_TheReaders):
         index = Path(folder.name) / "index.html"
         index.write_text(FIXTURE_INDEX, encoding="utf-8")
         with patch("web.views.INDEX_PATH", index):
-            for reader in (None, self.ysmay, self.hobb, self.wren):
+            for reader, link in (
+                (None, HIDDEN),
+                (self.ysmay, HIDDEN),
+                (self.hobb, HIDDEN),
+                (self.wren, LINK),
+            ):
                 self.client.logout()
                 if reader is not None:
                     self.client.force_login(self.account_of(reader))
-                for entry, text in ((lore, f"Of {HIDDEN}."), (summary, f"For {HIDDEN}.")):
+                for entry, text in ((lore, f"Of {link}."), (summary, f"For {link}.")):
                     with self.subTest(reader=reader and reader.key, entry=entry.name):
                         page = self.client.get(f"/codex?entry={entry.pk}").content.decode()
                         self.assertIn(f'property="og:description" content="{text}"', page)
-                        self.assertNotIn(NAME, page)
+                        self.assertEqual(NAME in page, link == LINK)
 
 
 @tag("regression")

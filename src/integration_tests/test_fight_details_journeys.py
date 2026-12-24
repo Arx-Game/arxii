@@ -1,9 +1,9 @@
 """Journey for the details a player opens on a fight's line (#5700).
 
 Two fights go on at the same time in two rooms. In each, a caster burns an oiled enemy, and
-the fire sets off the same condition on it. Hobb opens the details of his own cast. They name
-the enemy of his fight and nobody from the other one. A player who is not in the fight reads
-no effects at all.
+the fire sets off the same condition on it. Once the rounds are over, Hobb opens the details of
+his own cast. They name the enemy of his fight and nobody from the other one, and they still do
+in the next round. A player who is not in the fight reads no effects at all.
 """
 
 from __future__ import annotations
@@ -81,6 +81,7 @@ class TheDetailsOfOneFightOfTwo(_DamageField):
 
     def burn(self, caster: ObjectDB, fight: CombatEncounter, enemy: CombatOpponent) -> int:
         """The cast as the web client sends it, and the round played; the cast's line."""
+        round_number = CombatEncounter.objects.get(pk=fight.pk).round_number
         ref = ActionRef(
             backend=ActionBackend.COMBAT, technique_id=self.lash.pk, action_slot="focused"
         )
@@ -92,7 +93,9 @@ class TheDetailsOfOneFightOfTwo(_DamageField):
         self.assertTrue(declared.deferred, declared)
         with force_every_check_outcome(CheckOutcome.objects.get(name="Success")):
             resolve_round(fight)
-        action = CombatRoundAction.objects.get(participant__encounter=fight)
+        action = CombatRoundAction.objects.get(
+            participant__encounter=fight, round_number=round_number
+        )
         self.assertIsNotNone(action.interaction_id)
         return action.interaction_id
 
@@ -107,8 +110,7 @@ class TheDetailsOfOneFightOfTwo(_DamageField):
         """Regression for #5700. Both enemies caught fire while Hobb's round was open."""
         begin_declaration_phase(self.encounter)
         begin_declaration_phase(self.elsewhere)
-        opened = CombatEncounter.objects.get(pk=self.encounter.pk).round_started_at
-        self.burn(self.ysmay, self.elsewhere, self.cutpurse)
+        elsewhere_line = self.burn(self.ysmay, self.elsewhere, self.cutpurse)
         line = self.burn(self.hobb, self.encounter, self.bandit)
         self.assertCountEqual(
             ConditionInstance.objects.filter(
@@ -116,12 +118,21 @@ class TheDetailsOfOneFightOfTwo(_DamageField):
             ).values_list("target_id", flat=True),
             [self.bandit.objectdb_id, self.cutpurse.objectdb_id],
         )
-        # Resolving a round clears its start time, and the details list a set-off condition
-        # only while the time is there. It is put back, so this reads the round as still open.
         fight = CombatEncounter.objects.get(pk=self.encounter.pk)
-        fight.round_started_at = opened
-        fight.save(update_fields=["round_started_at"])
+        self.assertEqual(fight.status, RoundStatus.BETWEEN_ROUNDS)
 
         self.assertEqual(self.effects(self.hobb, line), ["Synergy: Ablaze on Bandit"])
+        self.assertEqual(self.effects(self.ysmay, elsewhere_line), ["Synergy: Ablaze on Cutpurse"])
         for stranger in (self.ysmay, self.maud):
             self.assertEqual(self.effects(stranger, line), [])
+
+    def test_the_details_stay_with_their_own_round(self) -> None:
+        """Regression for #5700. The Bandit caught fire in round one and not in round two."""
+        begin_declaration_phase(self.encounter)
+        first = self.burn(self.hobb, self.encounter, self.bandit)
+        begin_declaration_phase(self.encounter)
+        self.assertEqual(self.effects(self.hobb, first), ["Synergy: Ablaze on Bandit"])
+
+        second = self.burn(self.hobb, self.encounter, self.bandit)
+        self.assertEqual(self.effects(self.hobb, first), ["Synergy: Ablaze on Bandit"])
+        self.assertEqual(self.effects(self.hobb, second), [])

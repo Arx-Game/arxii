@@ -87,7 +87,7 @@ class FrontendAppView(View):
             query = request.GET.dict()  # noqa: USE_FILTERSET
             html = apply_preview(
                 html,
-                preview_for(request.path, query),
+                preview_for(request.path, query, request.user),
                 request.build_absolute_uri(request.get_full_path()),
             )
 
