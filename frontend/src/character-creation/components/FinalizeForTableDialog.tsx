@@ -213,9 +213,7 @@ export function FinalizeForTableDialog({
             </div>
 
             <div className="flex items-center justify-between">
-              <Label htmlFor="finalize-claim-as-npc">
-                Claim as an NPC instead of an appable character
-              </Label>
+              <Label htmlFor="finalize-claim-as-npc">Claim as an NPC</Label>
               <Switch
                 id="finalize-claim-as-npc"
                 checked={claimAsNpc}
