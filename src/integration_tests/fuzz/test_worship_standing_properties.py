@@ -452,6 +452,7 @@ class PrayersAtAHolySite(HypothesisTestCase):
                 favor += earned
                 assert (outcome.prayer.ap_spent, outcome.prayer.devotion_granted) == (used, earned)
                 assert outcome.prayer.text == "[words]"
+                assert outcome.prayer.dire_straits == ""
                 assert outcome.prayer.room_profile_id == self.profile
             pool = ActionPointPool.objects.filter(character=sheet)
             assert pool.values_list("current", flat=True).get() == 200 - spent

@@ -479,6 +479,7 @@ class WhatSheWearsAndCarries(HypothesisTestCase):
         piece_cap=st.sampled_from([1, 3, 8]),
         ease_cap=st.sampled_from([5, 40]),
     )
+    @example([], 8, 40)
     @example([(["Kestrel"], 20, True)], 8, 40)
     @example([(["Kestrel"], 400, False)], 8, 40)
     @example([(["Plain"], 400, True)], 8, 40)
@@ -515,7 +516,10 @@ class WhatSheWearsAndCarries(HypothesisTestCase):
         assert worn_meaning(sheet, WorshippedBeing.objects.get(pk=self.stranger)).pieces == ()
         shown = earning_rate_breakdown(sheet, being)
         assert (shown.worn_bonus, shown.total) == (earning, 100 + earning)
-        assert invocation_difficulty(sheet, being, level=1).points == 40 - ease
+        difficulty = invocation_difficulty(sheet, being, level=1)
+        assert difficulty.points == 40 - ease
+        lines = [row.points for row in difficulty.eases if row.label.startswith("What you wear")]
+        assert lines == ([ease] if ease else [])
         # The item given up at a sacrifice is its own ease.
         assert sacrifice_difficulty(sheet, being, 0) == 40
 
