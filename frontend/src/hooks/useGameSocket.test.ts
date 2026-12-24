@@ -667,6 +667,25 @@ describe('useGameSocket sessions the server ends on purpose', () => {
     expect(mockDispatch).not.toHaveBeenCalledWith({ type: 'game/resetGame', payload: undefined });
   });
 
+  // Regression for #5679: the dropped socket's retry carried a booted player back in.
+  it('a boot also stops a character whose own socket was waiting to reconnect', async () => {
+    const { result } = renderHook(() => useGameSocket());
+    await act(async () => {
+      await result.current.connect('Aria');
+      await result.current.connect('Bram');
+    });
+    const [ariaSocket, bramSocket] = MockWebSocket.instances;
+
+    act(() => {
+      bramSocket.dispatch('close', { code: 1006, reason: '' });
+      ariaSocket.dispatch('close', { code: 1000, reason: 'boot' });
+      vi.advanceTimersByTime(60_000);
+    });
+
+    expect(MockWebSocket.instances).toHaveLength(2);
+    expect(mockDispatch).toHaveBeenCalledWith({ type: 'game/endSession', payload: 'Bram' });
+  });
+
   it('still reconnects a normal close that carries any other reason', async () => {
     const { result } = renderHook(() => useGameSocket());
     await act(async () => {
@@ -1265,6 +1284,7 @@ describe('useGameSocket control frames (#3933)', () => {
     expect(mockToast.error).toHaveBeenCalledWith('Staff ended this session.', {
       id: 'session-ended',
       duration: Infinity,
+      closeButton: true,
     });
   });
 

@@ -531,7 +531,11 @@ function handlerFor(msgType: SocketMessageType): IncomingMessageHandler | undefi
     case WS_MESSAGE_TYPE.SESSION_ENDED:
       return ({ kwargs }) => {
         if (typeof kwargs?.message === 'string') {
-          toast.error(kwargs.message, { id: 'session-ended', duration: Infinity });
+          toast.error(kwargs.message, {
+            id: 'session-ended',
+            duration: Infinity,
+            closeButton: true,
+          });
         }
       };
 
@@ -934,6 +938,15 @@ export function useGameSocket() {
           // The rest of "Leave the world" (#3818), which `disconnect` and its
           // menu item do themselves for a local close.
           if (wasServerQuit) dispatch(endSession(character));
+          // Every reason but a plain `quit` is about the account, not this one socket.
+          // Another character whose socket had dropped is waiting to reconnect, and
+          // would carry the player straight back in (#5679).
+          if (wasServerQuit && event.reason !== 'quit') {
+            Object.keys(reconnectTimers).forEach((waiting) => {
+              clearReconnect(waiting);
+              dispatch(endSession(waiting));
+            });
+          }
           // Only reset game state if this was the last active connection.
           const remainingConnections = Object.keys(sockets).length;
           if (remainingConnections === 0) {
