@@ -30,10 +30,14 @@ A hostile cast starts an encounter, or joins the one already under way in the sc
 (`cast_seed.seed_or_feed_encounter_from_cast`). An encounter accepts new casts while it is
 declaring or between rounds. A new one is a moderate-risk party fight with the default
 escalation curve. A player character who is the target of the cast stands in it as an
-Elite-tier opponent that mirrors them. The seeding also asks for the risk acknowledgement,
-refuses a caster the GM has removed from the fight, and activates the scene's stakes, leaving
-out quietly any stake a boundary blocks. A Technique Entrance seeds a fight the same way; see
-"Technique Entrance" in `magic.md`.
+Elite-tier opponent that mirrors them. The seeding also records the caster's risk
+acknowledgement, refuses a caster the GM has removed from the fight, and activates the scene's
+stakes, leaving out quietly any stake a boundary blocks. A Technique Entrance seeds a fight the
+same way; see "Technique Entrance" in `magic.md`.
+
+A hostile cast at a character who would be pulled into a high-risk fight without having
+acknowledged the risk waits for that character to accept, before anything is seeded
+(`encounter_requiring_risk_acknowledgement`).
 
 A character who is not fighting is seated when their harmless cast lands on an ally who is
 already embattled (`seat_caster_for_benign_intervention`, ADR-0119). Seating adds no opponent,
@@ -75,7 +79,7 @@ curve also removes its room triggers. The curve catalog is readable only by GMs 
 `complete_encounter` is the one way an encounter completes, whether a round ends it or a GM
 does. An encounter is over when no hostile opponent is still standing (opponents who were won
 over do not count, and allied summons do not block the end) or when no player character can
-act. A GM ending the fight marks it abandoned, which skips aftermath rules and counters.
+act. A duel ends by its own rules; see [Duels](#duels). A GM ending the fight marks it abandoned, which skips aftermath rules and counters.
 
 `beat_wiring` decides which story beat, if any, a finished fight grades. It grades at most one:
 the encounter's own `story_beat` while that beat is still unsatisfied, else the scene's running
@@ -138,12 +142,15 @@ pipeline.
 A level typed by a GM wins. A blank level is the named character's own level, else the level of
 the creature template or companion kind, else the scene's level, else 1
 (`resolve_opponent_level`). A typed level is held to the GM's rank limit
-(`check_level_refusal`). A spell's summons do not follow this: a summoned ally is level 1.
+(`check_level_refusal`). A mission's opponent line with no level of its own takes the mission's
+level in place of the scene's (`spawn_opponent_lines`). A spell's summons do not follow this
+order: a summoned ally is level 1, and a being's avatar takes the party's average level.
 
 ### Adding and removing
 
 `add_opponent` scales health from the opponent's tier when no `max_health` is given. Passing
-`max_health` turns that off: the opponent gets no soak and no phases. Naming an existing
+`max_health` turns that off: a stat that is not passed takes a plain default (no soak, one
+action a round), and no phases are made. Naming an existing
 character or persona as the opponent asks the custody gate when an account is acting.
 
 `spawn_from_creature_template` puts a bestiary entry on the field with its phases and break bar.
@@ -169,9 +176,9 @@ broken wall, which the room has already been told.
 
 ## Declaring and resolving a round
 
-A participant has one action a round. Every declaration writes it through
+A participant has one action a round. A declaration of that action writes it through
 `upsert_round_action`, which also drops any object action or volatile target declared earlier
-in the round. An object action counts as the round's declared, ready action.
+in the round. A Rally rides beside the action and does not go through it. An object action counts as the round's declared, ready action.
 
 Starting a round resets the per-round reaction and dodge counts, refills barrier pools, ticks
 the escalation curve and dissolves mentor bonds that the adjusted character has outgrown.
@@ -296,7 +303,8 @@ the striker's own place or the next one.
 
 The striker rolls to hit with the check type for the weapon's kind
 (`STRIKE_CHECK_TYPE_BY_ARCHETYPE`), using that weapon's stat, never the strongest weapon
-equipped. A hit then rolls impact against the target's toughness, and the damage comes from the
+equipped. Where the striker's combat style fits the Strike, the style's hit stat replaces the
+weapon's and the style's skill adds. A hit then rolls impact against the target's toughness, and the damage comes from the
 damage level (see `COMBAT_DEFENSES.md`). "Strike: base damage" modifiers add to every landed
 Strike. Bare hands add only the modifiers scoped to bare hands on top of that. A landed Strike
 wears the weapon.
@@ -368,7 +376,7 @@ through `apply_damage_to_participant`. `COMBAT_DEFENSES.md` describes the pipeli
 apply on top of it:
 
 - **Condition interactions.** A condition on the target can raise or lower damage of a type, or
-  be consumed or changed by it. The summed percentage on an opponent is limited to
+  be consumed or changed by it. The summed percentage on any target is limited to
   `ENEMY_LANE_CAP_PERCENT` each way, and the room is told only when a condition is removed or
   transforms. See "The Damage Identity" in `magic.md`.
 - **Execute.** A damage profile can scale a hit by the health the target was already missing.
@@ -378,8 +386,9 @@ apply on top of it:
 Wind lowers the roll of a ranged or thrown attack made in a windy room, and adds the same amount
 to a player character's defense against an NPC's missile attack (`wind_penalty`, ADR-0129).
 
-A Rampart over the target's place takes its chip first. While a ward clash is holding that
-Rampart, the clash's progress is the Rampart's integrity.
+A Rampart over the target's place takes its share of a hit first. While a ward clash is active on
+that Rampart it takes no share, because the clash wears it down: the clash's progress is the
+Rampart's integrity.
 
 ## Reactive costs and upkeep
 
@@ -388,7 +397,9 @@ whoever cast it, at the start of the round. When the payer cannot pay, the ward 
 payer, the bearer and the room are told. A participant with no anima row is skipped altogether,
 including any ward an ally cast on them. When the caster consented to Soulfray for that ward and
 can still act, the ward holds, the pool goes into deficit and Soulfray builds (ADR-0255). A
-reactive fire follows the same consent rule.
+reactive fire asks a different question. In a fight it reads the payer's own
+`dodge_into_soulfray` setting, which is on by default. Outside a fight it reads the consent
+stored on the ward.
 
 A condition whose category grants intangibility makes its bearer block nobody's way
 (`is_intangible`). It does not stop attacks from targeting them.
@@ -439,8 +450,8 @@ threat pool and soak and resets probing, and the room is told the phase's descri
 ### Holding the window
 
 A boss whose vulnerability window is open, and that a player character holds with a lock or
-that is charmed, turned or calmed, plans no attack that round. Under a party lock the window
-also stops counting down (`services/boss/window_hold.py`).
+that is charmed, turned or calmed, plans no attack that round. While the boss is held in any of
+these ways its window does not count down (`services/boss/window_hold.py`).
 
 ### Engagement locks
 
@@ -459,8 +470,8 @@ curve the pool fires on every such hit, so author it to be safe to repeat.
 
 ### Dramatic surges
 
-Every burst of intensity goes through `apply_dramatic_surge`, which needs a combat engagement
-for this encounter and records a `DramaticSurgeRecord` so that one cause surges once. An
+Every surge goes through `apply_dramatic_surge`, which needs a combat engagement for this
+encounter and records a `DramaticSurgeRecord` so that one cause surges once. An
 escalation curve sets the amounts. Surges come from an ally falling or in mortal peril, a hated
 foe, high stakes, a boss's phases and break, a missed attack, a companion's fall, an
 emotional condition, a GM, and the rolled causes below. A GM's stated reason is stored and never
@@ -483,7 +494,9 @@ The rules staff should know:
 - A player character's taunt of another is resisted by the target's own roll, against the
   taunter's rating. An authored NPC taunt entry affects player characters only.
 - A Rally's own roll picks the band, and a successful Rally also gives the ally free dig deeps.
-- A bystander sees the narration of a surge and nothing about the roll.
+- When the surged player made the roll (a taunt, a dig deep, an ally's hurt), the room's line
+  carries that roll and everyone the line reaches can read it. The cause line and the surge's
+  figures are shown only to the surged player, GMs and staff.
 
 ### Digging deep
 

@@ -45,12 +45,15 @@ trust (ADR-0097). `GM_LEVEL_ORDER` and `gm_level_index` order it.
 
 Actions gate on `MinimumGMLevelPrerequisite` (`actions/prerequisites.py`): staff pass, and an
 account with no `GMProfile` always fails. The DRF counterpart is `HasGMTrust` (Junior or higher,
-staff pass). `IsGM` and `IsGMOrStaff` only check that a profile exists.
+staff pass). `IsGMOrStaff` passes staff and any account with a profile. `IsGM` needs a profile even
+from staff, because its views read the caller's own `gm_profile`.
 
 ## GM applications and GM characters
 
 - A player applies with `GMApplication` (one pending application per account) at
   `/api/gm/applications/`. Staff review it there. Approval creates the `GMProfile`.
+- Any signed-in account can list GM profiles at `/api/gm/profiles/`. Players use the list to pick a
+  GM when they offer a story.
 - A GM or staff account mints one out-of-character GM or Staff character from the Hall's GM slot
   (`POST /api/gm/profiles/character/`, `mint_gm_character`). A staff account gets a
   `StaffCharacter`, a GM gets a `GMCharacter`, and anyone else is refused. Both typeclasses
@@ -74,6 +77,7 @@ A `GMTable` is a GM's working group. A `GMTableMembership` seats a `Persona`, ne
 one, and leaving sets `left_at` without deleting the row. The table belongs to the account, so
 every character that account plays counts as a member's character (`played_sheet_ids`).
 
+- Telnet `gm table` manages tables too.
 - `join_table` is idempotent and clears the player's looking-for-table flag.
 - `leave_table` also detaches that character's own stories from the table. Group stories stay.
 - Archive and ownership transfer are staff only (`GMTableViewSet` actions). Staff see every
@@ -97,8 +101,9 @@ every character that account plays counts as a member's character (`played_sheet
 
 - A GM's application queue holds pending roster applications for characters in stories at their
   tables (`/api/gm/queue/`, approve or deny).
-- `GMRosterInvite` is a single-use code for one roster character. It is public, or private and
-  claimable only by the invited email address. It lasts 30 days unless set otherwise. Claiming it
+- `GMRosterInvite` is a single-use code for one roster character. A private invite that names an
+  email address can be claimed only from an account with that address. Any other invite can be
+  claimed by whoever holds the code. An invite lasts 30 days unless set otherwise. Claiming it
   (`POST /api/gm/invites/claim/`) creates a roster application, or adds a note to the one that
   player already has for that character.
 - In the web client these are the table page's Recruitment tab and `/invites/claim`. A GM can
@@ -138,7 +143,9 @@ still completes.
   Lead or Assistant), a resolved episode, a completed story, and a positive feedback rating on GM
   performance from a player who was served. Machine-graded combat and mission outcomes never pay.
 - The award is the per-player value times players served, capped per event, then cut to what is
-  left of the GM's weekly cap (`GMWeeklyRewardTracker`, one game week).
+  left of the GM's weekly cap (`GMWeeklyRewardTracker`, one game week). A feedback award uses the
+  rounded average rating in place of players served, and a rating that rounds to 0 or less pays
+  nothing.
 - Players served (`players_served_for_owner`): 1 for a character story, and 0 if the character is
   the GM's own; for a group story, the active table members other than the GM's characters, up to
   `MAX_GROUP_PLAYERS_SERVED`; 0 for a global story.
@@ -213,8 +220,9 @@ tab only offers scene participants; telnet `gm summon <character>` reaches anyon
 Condition, Dramatic Beat and Traps tabs while an encounter runs. It dispatches the registry
 actions directly (these actions have no `ActionTemplate`, so they are not in the player's action
 list), and the server's prerequisites are the only tier check: a GM below the tier sees the
-refusal as a toast. It sends a target as the character's pk; see
-[scenes.md](scenes.md) for the dispatch details.
+refusal as a toast. It sends a target as the character's pk, except the Grant Item tab, which sends
+the display name because `grant_item` finds its target by name. See [scenes.md](scenes.md) for the
+dispatch details.
 
 ## Scenario catalog and discovery
 
@@ -231,7 +239,8 @@ A GM asks for "a chase" and gets authored content that fits (ADR-0110).
   and challenges are searched only with a query, up to 15 each.
 - A GM proposes catalog growth with `gm suggest <kind>=<text>`. Which kinds of proposal a GM may
   send depends on level (`PROPOSAL_KIND_MIN_LEVEL`). It lands in the staff inbox. Accepting a
-  suggestion creates nothing: staff author the rows themselves.
+  suggestion creates nothing: staff author the rows themselves. Staff triage suggestions at
+  `/api/gm/catalog-suggestions/`, which has no create route.
 - The starter taxonomy is content-repo content. The seeder invents rows only when sample content
   is on (ADR-0168).
 

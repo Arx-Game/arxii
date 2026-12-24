@@ -4724,7 +4724,7 @@ neither model is expected to use every value:
 kwarg (default `CHARACTER_CREATION`), stamped only on a freshly-minted `CharacterGift`
 — an already-owned gift keeps its original provenance on re-grant. See the sibling
 acquisition-provenance record for in-place trait/skill value mutation,
-`traits.CharacterTraitChange`, in [traits.md](traits.md).
+`traits.CharacterTraitChange`, in [skills.md](skills.md).
 
 ### Check-Based Training Session Trigger (#2739) [BUILT & WIRED]
 
