@@ -12,7 +12,7 @@ from actions.base import Action
 from actions.errors import NOT_IN_ROOM_MESSAGE
 from actions.inputs.kinds import Choice, InputKind, Number, Target
 from actions.inputs.shapes import PersonSeen
-from actions.prerequisites import Prerequisite
+from actions.prerequisites import IsSceneGMPrerequisite, Prerequisite
 from actions.types import ActionContext, ActionResult, TargetType, character_of
 from world.scenes.constants import (
     ACTIVE_SCENE_ROUND_STATUSES,
@@ -444,7 +444,12 @@ class LeaveRoundAction(Action):
 
 @dataclass
 class EndRoundAction(Action):
-    """End the active round in the actor's current room."""
+    """End the active round in the actor's current room.
+
+    A round people opened by choice is anyone's to end. A round danger began keeps someone's
+    peril moving and ends by itself when the peril does, so only the scene's GM or staff may
+    cut it short (#5034).
+    """
 
     key: str = "end_round"
     name: str = "End Round"
@@ -466,6 +471,11 @@ class EndRoundAction(Action):
         rnd = _active_round_for_room(room)
         if rnd is None:
             return ActionResult(success=False, message=NO_ACTIVE_ROUND_MESSAGE)
+
+        if rnd.start_reason == SceneRoundStartReason.DANGER:
+            may_end, reason = IsSceneGMPrerequisite().is_met(actor)
+            if not may_end:
+                return ActionResult(success=False, message=reason)
 
         end_scene_round(rnd)
         return ActionResult(success=True, message="The round ends.")

@@ -26,8 +26,9 @@ from world.scenes.constants import (
     RoundStatus,
     SceneRoundMode,
     SceneRoundParticipantStatus,
+    SceneRoundStartReason,
 )
-from world.scenes.factories import PlaceFactory
+from world.scenes.factories import PlaceFactory, SceneGMParticipationFactory
 from world.scenes.models import (
     Interaction,
     Scene,
@@ -38,6 +39,7 @@ from world.scenes.models import (
     WindowReaction,
     get_scene_round_defaults_config,
 )
+from world.scenes.round_services import ensure_round_for_acute_condition
 from world.stories.constants import BeatPredicateType
 from world.stories.factories import BeatFactory, EpisodeSceneFactory
 from world.traits.factories import CheckSystemSetupFactory
@@ -642,6 +644,30 @@ class PacingTheRoom(JourneyCase):
         ).values_list("status", flat=True)
         self.assertEqual(list(status), [SceneRoundParticipantStatus.LEFT])
         self.assertEqual(self.web(self.ysmay, "end_round").detail.message, "The round ends.")
+        rnd.refresh_from_db()
+        self.assertEqual(rnd.status, RoundStatus.COMPLETED)
+
+    @tag("regression")
+    def test_only_the_scenes_gm_ends_a_round_danger_began(self) -> None:
+        """Regression for #5034. A round that danger began keeps someone's peril moving, and any
+        onlooker could end it. It ends by itself when the danger is over."""
+        self.telnet(self.ysmay, "scene start")
+        ensure_round_for_acute_condition(self.ysmay.sheet_data)
+        rnd = self.current_round()
+        self.assertEqual(rnd.start_reason, SceneRoundStartReason.DANGER)
+
+        # Hobb was here when the scene began, so he co-owns it; that is not enough.
+        refused = self.web(self.hobb, "end_round")
+        self.assertFalse(refused.detail.success, refused.detail.message)
+        self.assertEqual(refused.detail.message, "Only the scene's GM or staff can do that.")
+        rnd.refresh_from_db()
+        self.assertNotEqual(rnd.status, RoundStatus.COMPLETED)
+
+        garrow = self.make_player("Garrow", room=self.lantern)
+        SceneGMParticipationFactory(
+            scene=active_scene(self.lantern), account=self.account_of(garrow)
+        )
+        self.assertEqual(self.web(garrow, "end_round").detail.message, "The round ends.")
         rnd.refresh_from_db()
         self.assertEqual(rnd.status, RoundStatus.COMPLETED)
 
