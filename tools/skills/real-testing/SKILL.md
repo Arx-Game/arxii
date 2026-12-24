@@ -140,7 +140,7 @@ Form B's whole setup for you:
 just shot /characters/1/sheet /roster         # signed in as e2e_test_account
 just shot --anon /                            # signed out
 just shot --as other_account /journals        # an account your seed made
-just shot --spec e2e/evidence/foo-1234.spec.ts  # a spec that clicks through steps
+just shot --spec e2e/foo.spec.ts              # a live-server spec that clicks through steps
 ```
 
 - It runs only from a worktree, and refuses with `BLOCKED: resources` under 8 GiB

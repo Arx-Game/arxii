@@ -9,8 +9,9 @@ The page was made by the pull request's own code, and the reviewer job holds a s
 everything in the page is untrusted:
 
 - the download stops at ``MAX_PAGE_BYTES``, and nothing in it is unpacked or run;
-- only base64 PNG images are read out of it. Each is checked chunk by chunk and written
-  again with its drawing chunks alone, so no text, profile or trailing data comes along;
+- only base64 PNG images are read out of it. Each is checked chunk by chunk, its pixels
+  are unpacked and counted, and it is written again with its drawing chunks alone, so no
+  text, profile or trailing data comes along;
 - at most ``MAX_PICTURES`` are kept, each under ``MAX_PICTURE_BYTES`` and ``MAX_PIXELS``;
 - a file name is a number and the ASCII letters, digits, dots and hyphens of its caption;
 - ``--out`` must be a new directory outside the checkout;
@@ -28,6 +29,7 @@ from pathlib import Path
 import re
 import struct
 import subprocess
+import threading
 from typing import Any
 import zlib
 
@@ -39,12 +41,15 @@ MAX_PICTURE_BYTES = 5 * 1024 * 1024
 MAX_PAGE_BYTES = 60 * 1024 * 1024
 MAX_SIDE = 20_000
 MAX_PIXELS = 40_000_000
-_NAME_LENGTH = 100
+_NAME_LENGTH = 60
 _DOWNLOAD_SECONDS = 120
 
 _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 _CHUNK_OVERHEAD = 12
 _IHDR_LENGTH = 13
+# The browser writes 8-bit pictures. Samples per pixel for each PNG colour type it can use.
+_SAMPLES = {0: 1, 2: 3, 4: 2, 6: 4}
+_LAST_ROW_FILTER = 4
 # The chunks that draw the picture. Text, profiles, metadata and animation are dropped.
 _DRAWING_CHUNKS = frozenset(
     {b"IHDR", b"PLTE", b"IDAT", b"IEND", b"tRNS", b"gAMA", b"cHRM", b"sRGB", b"sBIT", b"pHYs"}
@@ -68,37 +73,77 @@ def clean_png(data: bytes) -> bytes | None:
     """Return the PNG with only its drawing chunks, or None when it is not a sound PNG."""
     if len(data) > MAX_PICTURE_BYTES or not data.startswith(_PNG_MAGIC):
         return None
-    kept = [_PNG_MAGIC]
+    chunks = _chunks(data)
+    kinds = [kind for kind, _ in chunks]
+    if kinds[:1] != [b"IHDR"] or kinds.count(b"IHDR") != 1 or kinds[-1] != b"IEND":
+        return None
+    # An upper-case first letter marks a chunk that a decoder may not skip.
+    if any(kind[:1].isupper() and kind not in _DRAWING_CHUNKS for kind in kinds):
+        return None
+    header = chunks[0][1]
+    pixels = b"".join(body for kind, body in chunks if kind == b"IDAT")
+    if not _sound_header(header) or not _sound_pixels(header, pixels):
+        return None
+    drawing = [_chunk(kind, body) for kind, body in chunks if kind in _DRAWING_CHUNKS]
+    return _PNG_MAGIC + b"".join(drawing)
+
+
+def _chunks(data: bytes) -> list[tuple[bytes, bytes]]:
+    """Return each chunk's kind and body, or nothing when the file is not whole.
+
+    Data after the end chunk counts as damage: it is how one file passes for two kinds.
+    """
+    chunks: list[tuple[bytes, bytes]] = []
     position = len(_PNG_MAGIC)
-    first = True
-    while position + _CHUNK_OVERHEAD <= len(data):
-        length = int.from_bytes(data[position : position + 4], "big")
-        end = position + _CHUNK_OVERHEAD + length
-        if end > len(data):
-            return None
-        kind = data[position + 4 : position + 8]
-        body = data[position + 8 : end - 4]
-        if zlib.crc32(kind + body) != int.from_bytes(data[end - 4 : end], "big"):
-            return None
-        if first != (kind == b"IHDR") or (first and not _sound_header(body)):
-            return None
-        if kind in _DRAWING_CHUNKS:
-            kept.append(data[position:end])
-        elif kind[:1].isupper():
-            return None  # An unknown chunk that a decoder may not skip.
-        if kind == b"IEND":
-            # Data after the end is how one file passes for two kinds.
-            return b"".join(kept) if end == len(data) else None
-        first = False
+    while position < len(data):
+        end = position + _CHUNK_OVERHEAD + int.from_bytes(data[position : position + 4], "big")
+        kind, body = data[position + 4 : position + 8], data[position + 8 : end - 4]
+        ended = bool(chunks) and chunks[-1][0] == b"IEND"
+        if ended or end > len(data) or data[position:end] != _chunk(kind, body):
+            return []
+        chunks.append((kind, body))
         position = end
-    return None
+    return chunks
+
+
+def _chunk(kind: bytes, body: bytes) -> bytes:
+    checksum = zlib.crc32(kind + body)
+    return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", checksum)
 
 
 def _sound_header(body: bytes) -> bool:
     if len(body) != _IHDR_LENGTH:
         return False
-    width, height = struct.unpack(">II", body[:8])
-    return 0 < width <= MAX_SIDE and 0 < height <= MAX_SIDE and width * height <= MAX_PIXELS
+    width, height, depth, colour, *methods = struct.unpack(">IIBBBBB", body)
+    return (
+        0 < width <= MAX_SIDE
+        and 0 < height <= MAX_SIDE
+        and width * height <= MAX_PIXELS
+        and depth == 8  # noqa: PLR2004
+        and colour in _SAMPLES
+        and not any(methods)
+    )
+
+
+def _sound_pixels(header: bytes, compressed: bytes) -> bool:
+    """Return whether the picture data unpacks to exactly the rows the header promises.
+
+    The model's API refuses a picture it cannot read, which would end the review.
+    """
+    width, height, _, colour = struct.unpack(">IIBB", header[:10])
+    row = 1 + width * _SAMPLES[colour]
+    unpacker = zlib.decompressobj()
+    try:
+        # Never more than one byte over the promised size, whatever the data expands to.
+        rows = unpacker.decompress(compressed, row * height + 1)
+    except zlib.error:
+        return False
+    return (
+        len(rows) == row * height
+        and unpacker.eof
+        and not unpacker.unused_data
+        and max(rows[::row]) <= _LAST_ROW_FILTER
+    )
 
 
 def file_name(number: int, caption: bytes) -> str:
@@ -166,10 +211,17 @@ def download(repository: str, artifact: dict[str, Any]) -> bytes | None:
     with subprocess.Popen(command, stdout=subprocess.PIPE) as process:  # noqa: S603
         if process.stdout is None:
             raise RuntimeError
-        page = process.stdout.read(MAX_PAGE_BYTES + 1)
-        if len(page) > MAX_PAGE_BYTES:
-            process.kill()
-            return None
+        # A stalled download ends here, as an error, and not at the job's limit.
+        stop = threading.Timer(_DOWNLOAD_SECONDS, process.kill)
+        stop.start()
+        try:
+            page = process.stdout.read(MAX_PAGE_BYTES + 1)
+            if len(page) > MAX_PAGE_BYTES:
+                process.kill()
+                return None
+            process.wait()
+        finally:
+            stop.cancel()
     if process.returncode:
         raise subprocess.CalledProcessError(process.returncode, command)
     return page
@@ -219,11 +271,13 @@ def fetch(repository: str, number: int, out: Path) -> str:
         )
         content = download(repository, page)
         if content is None:
-            return f"State: the picture page is too large for this job. Link it: {url}"
+            return f"State: too large. This job cannot open the picture page. Page to link: {url}"
         pictures = pictures_in(content)
         save(pictures, out)
         return pictures_note(pictures, out, url)
-    if not runs or any(run["status"] != "completed" for run in runs):
+    if not runs:
+        return "State: no CI run. GitHub starts none for a head commit that conflicts with main."
+    if any(run["status"] != "completed" for run in runs):
         return "State: waiting. The CI run for the head commit has not finished."
     return "State: no pictures. The finished CI run for the head commit uploaded no picture page."
 

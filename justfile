@@ -546,7 +546,7 @@ fe-e2e-install:
 # Run from a worktree, by the coordinator or PR shepherd, never by an implementer.
 #   just shot /characters/1/sheet /roster
 #   just shot --anon /
-#   just shot --spec e2e/evidence/foo-1234.spec.ts
+#   just shot --spec e2e/foo.spec.ts
 shot *args:
     bash tools/shot.sh {{args}}
 

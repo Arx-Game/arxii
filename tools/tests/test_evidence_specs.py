@@ -100,6 +100,9 @@ class ChangedEvidenceSpecsTests(unittest.TestCase):
         self.write(f"{EVIDENCE}/new-2.spec.ts", "new")
         self.write(f"{EVIDENCE}/two words.spec.ts", "new")
         self.commit()
+        # The picture check reads the same list, so a spec CI cannot run does not pass it.
+        listed = evidence_specs.changed_evidence_specs("HEAD^1", "HEAD", self.repo)
+        self.assertNotIn(f"{EVIDENCE}/live-3.spec.ts", listed)
         output = self.repo / "specs"
         done = subprocess.run(
             [

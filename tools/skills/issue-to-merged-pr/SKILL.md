@@ -683,7 +683,7 @@ Run `scripts/watch-ci.sh <pr-N>`. Outcomes:
     PR whose only conflict is that file, pushes a merge commit, re-arms the queue and
     comments `<!-- migration-auto-rebase sha=... status=resolved -->`. Then
     `git pull --ff-only` and re-arm the watcher. On `status=refused`, or for any
-    other conflict: merge main in (never rebase once evidence URLs are published),
+    other conflict: merge main in (never rebase a pushed branch),
     push, re-enqueue, re-arm the watcher. No evidence is redone for a merge of main.
   - `DROPPED` (exit 9): the queue ejected it or a check failed there. Read the checks,
     enter the CI-fix phase, re-enqueue, re-arm the watcher.
@@ -729,7 +729,8 @@ Run `scripts/watch-ci.sh <pr-N>`. Outcomes:
 answer. It takes its claims from the spec and asks, claim by claim, whether the
 running program does what the spec said. It is **advisory**: never a required
 check (ADR-4246, ADR-5484). You still owe it real answers. Start on it as soon
-as the first challenge appears; do not wait for CI to go green.
+as the first challenge appears; do not wait for CI to go green, except for a
+`WAITING` item, which needs the finished run.
 
 It runs until it is satisfied, with 8 rounds as the backstop. Once any
 challenge says `verdict=satisfied`, or a maintainer approves the PR, it never

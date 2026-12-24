@@ -10,6 +10,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stripVTControlCharacters } from 'node:util';
 
 import type { FullResult, Reporter, TestCase, TestResult } from '@playwright/test/reporter';
 
@@ -34,6 +35,12 @@ function escapeHtml(text: string): string {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+function figure({ name, png }: Picture, source: string): string {
+  const alt = escapeHtml(`${source} ${name}`.slice(-200));
+  const src = `data:image/png;base64,${png.toString('base64')}`;
+  return `<figure><figcaption>${escapeHtml(name)}</figcaption>\n<img alt="${alt}" src="${src}"></figure>`;
 }
 
 function pngFiles(): string[] {
@@ -77,11 +84,7 @@ export default class EvidencePage implements Reporter {
 
     const spec = path.relative(path.join(frontend, 'e2e', 'evidence'), test.location.file);
     const title = test.titlePath().slice(3).join(' › ');
-    const figures = pictures.map(({ name, png }) => {
-      const alt = escapeHtml(`${spec} ${title} ${name}`.slice(-200));
-      const src = `data:image/png;base64,${png.toString('base64')}`;
-      return `<figure><figcaption>${escapeHtml(name)}</figcaption>\n<img alt="${alt}" src="${src}"></figure>`;
-    });
+    const figures = pictures.map((picture) => figure(picture, `${spec} ${title}`));
     this.sections.push(
       [
         `<section><h2>${escapeHtml(title)}</h2>`,
@@ -93,10 +96,23 @@ export default class EvidencePage implements Reporter {
   }
 
   onError(error: { message?: string }) {
-    this.errors.push(error.message ?? 'Playwright stopped with an error.');
+    this.errors.push(
+      stripVTControlCharacters(error.message ?? 'Playwright stopped with an error.')
+    );
   }
 
   onEnd(result: FullResult) {
+    // A run that reaches its time limit ends without telling us about the test in progress.
+    const unclaimed = this.newPictures();
+    if (unclaimed.length > 0) {
+      this.sections.push(
+        [
+          '<section><h2>Taken before the run stopped</h2>',
+          ...unclaimed.map((picture) => figure(picture, 'the test that did not finish')),
+          '</section>',
+        ].join('\n')
+      );
+    }
     const errors = this.errors.map((message) => `<pre>${escapeHtml(message)}</pre>`);
     const html = `<!doctype html>
 <html lang="en">

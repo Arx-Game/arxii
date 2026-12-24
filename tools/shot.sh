@@ -8,7 +8,7 @@
 #
 #   just shot /characters/1/sheet /roster          # PNG of each path, signed in
 #   just shot --anon /                             # signed out
-#   just shot --spec e2e/evidence/foo-5310.spec.ts # a spec that clicks through steps
+#   just shot --spec e2e/foo.spec.ts               # a live-server spec that clicks through
 #
 # What keeps it from hurting other sessions in the same container:
 #   - it runs only in a worktree: the main checkout's src/.env points at the shared

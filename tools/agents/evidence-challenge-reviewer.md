@@ -50,7 +50,7 @@ had not. #3660 shipped a broken admin page past nineteen green tests.
    this prompt, says which state they are in and lists the files. They come from
    the specs in `frontend/e2e/evidence/` that the PR adds or changes. Open every
    listed file with the Read tool, one file per call, before you judge a claim
-   about a screen.
+   about a screen. Read the spec in the diff too, to see how it made each picture.
 
 **Dispatched locally, before a PR exists:** you get an issue number and a
 branch. Read the diff with `git diff origin/main...HEAD`, the spec from the
@@ -82,7 +82,9 @@ that someone operated the real program and saw the result:
   thing. It proves a visual claim. Say what you saw in it. A picture's name, or
   a spec that passed, is not enough: look at the picture. The spec answers the
   API with its own fixtures, so a picture proves what the screen shows and not
-  what the server sends or saves;
+  what the server sends or saves. It counts only when the spec opens a page of
+  the built app (`page.goto('/...')`) and photographs that. A picture of a local
+  file, or of markup or styles the spec put in itself, is a mockup;
 - a screenshot or recording of the running application in the PR body or a
   comment;
 - a journey test, or a `real-test.yml` run (run URL and artifact URL: see
@@ -94,16 +96,21 @@ that someone operated the real program and saw the result:
 
 - `PROVEN`: concrete evidence of the real program doing the promised thing.
 - `OPEN`: no evidence, or evidence that does not count (see below).
-- `WAITING`: the claim is about a screen, nothing else proves it, and the
-  "Pictures from CI" section says that the CI run has not finished or that the
-  job could not fetch the pictures. Say that you are waiting for the pictures.
-  Do not call the claim unproven. When that section says there are no pictures,
-  this status does not apply: judge the claim on the other evidence.
+- `WAITING`: the claim is about a screen, nothing else proves it, the diff adds
+  or changes a spec in `frontend/e2e/evidence/`, and the "Pictures from CI"
+  section says `waiting` or `no CI run`. Say that you are waiting for the
+  pictures. Do not call the claim unproven. For `no CI run`, add that a PR in
+  conflict with main gets no run until the conflict is fixed. When the diff has
+  no such spec, or the section says `no pictures`, no picture will come: judge
+  the claim on the other evidence.
 - `BLOCKED`: the agent says it could not run the check (for example
   `BLOCKED: resources` on a small machine) and says why. This is honest, and
   you say so. It is **not** `PROVEN`. Keep it on the list for the maintainer,
   and say what evidence would close it (for example, a CI run or a run on a
-  larger machine).
+  larger machine). Use it too when the "Pictures from CI" section says `not
+  fetched` or `too large` and nothing else proves the claim: this job could not
+  open the pictures, which is not the agent's fault. Link the page if you have
+  its address, and leave it to the maintainer.
 
 **Evidence that does not count:**
 

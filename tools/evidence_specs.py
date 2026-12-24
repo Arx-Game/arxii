@@ -2,13 +2,14 @@
 
 A spec in ``frontend/e2e/evidence/`` takes the pictures of a changed screen. CI's
 ``frontend-e2e`` job runs the ones this lists, and the ``frontend-screenshot`` check
-passes when there is at least one. A deleted spec takes no picture, so it is not listed.
+passes when there is at least one. Two kinds are not listed, because CI takes no picture
+of them: a deleted spec, and one that needs a server (``live-specs.txt`` and
+``manual-specs.txt`` name those).
 
     python3 tools/evidence_specs.py --base HEAD^1 --head HEAD --output /tmp/specs
 
 writes the paths, relative to ``frontend/`` and separated by NUL so that a space in a
-name is safe, and prints ``count=<n>`` for ``$GITHUB_OUTPUT``. A spec named in
-``live-specs.txt`` or ``manual-specs.txt`` needs a server, so the command leaves it out.
+name is safe, and prints ``count=<n>`` for ``$GITHUB_OUTPUT``.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ _SERVER_LISTS = ("frontend/e2e/live-specs.txt", "frontend/e2e/manual-specs.txt")
 
 
 def changed_evidence_specs(base: str, head: str, root: Path) -> list[str]:
-    """Return the evidence specs that ``head`` adds or changes since it left ``base``.
+    """Return the evidence specs CI runs for what ``head`` changed since it left ``base``.
 
     ``-z`` because git quotes an unusual name otherwise; ``--diff-filter=d`` leaves out
     deleted files, and a renamed spec is listed under its new name.
@@ -45,7 +46,10 @@ def changed_evidence_specs(base: str, head: str, root: Path) -> list[str]:
         text=True,
         encoding="utf-8",
     ).stdout
-    return [name for name in output.split("\0") if name.endswith(".spec.ts")]
+    need_server = specs_that_need_a_server(root)
+    return [
+        name for name in output.split("\0") if name.endswith(".spec.ts") and name not in need_server
+    ]
 
 
 def specs_that_need_a_server(root: Path) -> set[str]:
@@ -67,8 +71,7 @@ def main() -> int:
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
-    need_server = specs_that_need_a_server(root)
-    specs = [s for s in changed_evidence_specs(args.base, args.head, root) if s not in need_server]
+    specs = changed_evidence_specs(args.base, args.head, root)
     args.output.write_text(
         "\0".join(spec.removeprefix("frontend/") for spec in specs), encoding="utf-8"
     )

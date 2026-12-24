@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 from pathlib import Path
 import struct
+import subprocess
 import tempfile
 from typing import Any
 import unittest
@@ -22,9 +23,16 @@ def chunk(kind: bytes, body: bytes) -> bytes:
     return struct.pack(">I", len(body)) + kind + body + checksum
 
 
-def png(width: int = 1, height: int = 1, extra: bytes = b"", after: bytes = b"") -> bytes:
-    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
-    drawing = chunk(b"IDAT", zlib.compress(b"\0\xff\0\0"))
+def png(  # noqa: PLR0913 - each argument spoils one part of a sound picture
+    width: int = 1,
+    height: int = 1,
+    extra: bytes = b"",
+    after: bytes = b"",
+    depth: int = 8,
+    pixels: bytes = zlib.compress(b"\0\xff\0\0"),
+) -> bytes:
+    header = struct.pack(">IIBBBBB", width, height, depth, 2, 0, 0, 0)
+    drawing = chunk(b"IDAT", pixels)
     return (
         b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + extra + drawing + chunk(b"IEND", b"")
     ) + after
@@ -47,12 +55,18 @@ class PageTests(unittest.TestCase):
         refused = {
             "another type under a PNG label": b"#!/bin/sh\necho hi\n",
             "a zip after the picture": png(after=b"PK\x03\x04"),
+            "a second end after the first": png(after=chunk(b"IEND", b"")),
             "cut short": whole[:-6],
             "a damaged chunk": whole[:20] + b"\xff" + whole[21:],
             "no header chunk first": whole[:8] + chunk(b"IEND", b""),
             "too many pixels to open": png(width=20_000, height=20_000),
             "too long a side": png(width=fetcher.MAX_SIDE + 1),
             "an unknown critical chunk": png(extra=chunk(b"EVIL", b"x")),
+            "a depth no browser writes": png(depth=99),
+            "pixels that do not unpack": png(pixels=b"<script>"),
+            "fewer rows than promised": png(height=2),
+            "a bomb": png(pixels=zlib.compress(b"\0" * 50_000_000)),
+            "a row that says nothing readable": png(pixels=zlib.compress(b"\x09\0\0\0")),
         }
         for label, data in refused.items():
             with self.subTest(label):
@@ -135,7 +149,7 @@ class FetchTests(unittest.TestCase):
         self.assertEqual((self.out / "01-a-spec-shot.png").read_bytes(), png())
 
     def test_unfinished_run_means_waiting(self) -> None:
-        for runs in ([run(1, "in_progress")], [run(1), run(2, "queued")], []):
+        for runs in ([run(1, "in_progress")], [run(1), run(2, "queued")]):
             with self.subTest(runs=runs):
                 self.assertIn("waiting", self.fetch(runs, {}))
 
@@ -152,7 +166,18 @@ class FetchTests(unittest.TestCase):
         )
         for changes in others:
             with self.subTest(changes):
-                self.assertIn("waiting", self.fetch([run(1, **changes)], {1: [page_artifact(1)]}))
+                self.assertIn("no CI run", self.fetch([run(1, **changes)], {1: [page_artifact(1)]}))
+
+    def test_a_stalled_download_ends_as_an_error(self) -> None:
+        script = self.out.parent / "gh"
+        script.write_text("#!/bin/sh\nexec sleep 20\n", encoding="utf-8")
+        script.chmod(0o755)
+        with (
+            mock.patch.dict("os.environ", {"PATH": f"{script.parent}:/usr/bin:/bin"}),
+            mock.patch.object(fetcher, "_DOWNLOAD_SECONDS", 0.2),
+            self.assertRaises(subprocess.CalledProcessError),
+        ):
+            fetcher.download(REPO, page_artifact(1))
 
     def test_download_stops_at_the_limit(self) -> None:
         """A listed size can be wrong, so the limit also holds while the bytes arrive."""
