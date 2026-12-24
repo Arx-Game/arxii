@@ -225,6 +225,10 @@ Redirects to frontend /auth/callback?next=<the page that was asked for>
 Frontend fetches user data and opens that page
 ```
 
+When nobody is signed in yet, the frontend reads the waiting step from
+`/api/auth/browser/v1/auth/session`. It then shows the form for the two-factor code, or the page
+that sends the verification mail again.
+
 ### Key Files
 
 **Backend:**

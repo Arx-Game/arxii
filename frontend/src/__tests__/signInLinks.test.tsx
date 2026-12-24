@@ -24,6 +24,8 @@ const NOTHING = Object.assign([], { count: 0, next: null, previous: null, result
 
 let signedIn = false;
 let mfaPending = false;
+/** The step the session waits for after a provider sent the player back. */
+let waitingFor: string | null = null;
 const sentLogins: unknown[] = [];
 
 function answer(url: string, init?: RequestInit): Response {
@@ -39,6 +41,10 @@ function answer(url: string, init?: RequestInit): Response {
     }
     signedIn = true;
     return Response.json({ status: 200 });
+  }
+  if (pathname.endsWith('/auth/session')) {
+    const flows = waitingFor ? [{ id: waitingFor, is_pending: true }] : [{ id: 'login' }];
+    return Response.json({ status: 401, data: { flows } }, { status: 401 });
   }
   if (pathname.endsWith('/auth/2fa/authenticate')) {
     signedIn = true;
@@ -91,6 +97,7 @@ describe('signing in opens the page that was asked for', () => {
   beforeEach(() => {
     signedIn = false;
     mfaPending = false;
+    waitingFor = null;
     sentLogins.length = 0;
     queryClient.clear();
     store.dispatch(setAccount(null));
@@ -128,6 +135,29 @@ describe('signing in opens the page that was asked for', () => {
     await userEvent.type(await screen.findByLabelText(/authenticator code/i), '123456');
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
     await waitFor(() => expect(loaded).toHaveBeenCalledWith('/admin/'));
+  });
+
+  // Regression for #5788.
+  it('asks for the code after a provider sent the player back, and then opens the page', async () => {
+    waitingFor = 'mfa_authenticate';
+    open('/auth/callback?next=/admin/');
+    await userEvent.type(await screen.findByLabelText(/authenticator code/i), '123456');
+    expect(screen.queryByText('Login Failed')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await waitFor(() => expect(loaded).toHaveBeenCalledWith('/admin/'));
+  });
+
+  // Regression for #5788.
+  it('opens the page that sends the mail again when the address is not verified', async () => {
+    waitingFor = 'verify_email';
+    open('/auth/callback');
+    expect(await screen.findByText('Check Your Email')).toBeInTheDocument();
+    expect(screen.getByTestId('where')).toHaveTextContent('/register/verify-email');
+  });
+
+  it('says that a sign-in through a provider failed when nothing waits', async () => {
+    open('/auth/callback');
+    expect(await screen.findByText('Login Failed')).toBeInTheDocument();
   });
 
   // Regression for #5788.

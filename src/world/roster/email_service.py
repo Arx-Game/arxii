@@ -6,19 +6,13 @@ Handles sending approval/rejection emails and password resets.
 import html
 import logging
 import re
-from typing import TYPE_CHECKING
 
-from allauth.account import app_settings as account_settings
-from allauth.account.utils import user_pk_to_url_str
 from django.conf import settings
 from django.core.mail import send_mail
 from django.template.loader import render_to_string
 from django.utils.html import strip_tags
 
 from world.roster.models import RosterApplication, RosterTenure
-
-if TYPE_CHECKING:
-    from django.contrib.auth.models import AbstractUser
 
 logger = logging.getLogger(__name__)
 
@@ -281,42 +275,6 @@ class RosterEmailService(EmailServiceBase):
             logger.exception(
                 f"Failed to send staff notification for app {application.id}: {e}",
             )
-            return False
-
-    @classmethod
-    def send_password_reset_email(cls, user: "AbstractUser") -> bool:
-        """
-        Send a password reset email whose link opens the web client's reset page.
-
-        The page hands its key to allauth, so the key is allauth's (#5788).
-
-        Args:
-            user: The User account to send reset email to
-
-        Returns:
-            bool: True if email was sent successfully
-        """
-        try:
-            token = account_settings.PASSWORD_RESET_TOKEN_GENERATOR().make_token(user)
-            key = f"{user_pk_to_url_str(user)}-{token}"
-            address = settings.HEADLESS_FRONTEND_URLS["account_reset_password_from_key"]
-
-            subject = "[Arx II] Password Reset Request"
-
-            context = {"user": user, "reset_url": address.format(key=key)}
-
-            html_message = render_to_string("roster/email/password_reset.html", context)
-            plain_message = mail_text(html_message)
-
-            return cls._send_email(
-                subject=subject,
-                message=plain_message,
-                html_message=html_message,
-                recipient_list=[user.email],
-            )
-
-        except Exception as e:
-            logger.exception(f"Failed to send password reset email to {user.email}: {e}")
             return False
 
     @classmethod

@@ -5,6 +5,7 @@ import {
   RegistrationStatus,
   SignupResponse,
   SocialProvider,
+  WaitingStep,
 } from './types';
 import { getCookie } from '@/lib/utils';
 import { noteWheelsHeader } from '@/checks/wheelExpectation';
@@ -110,12 +111,8 @@ async function handleLoginFailure(res: Response): Promise<LoginResult> {
 
   // A 401 with a pending flow means the password was correct and one more
   // step is needed, not that login failed.
-  if (res.status === 401 && hasPendingFlow(errorData, 'mfa_authenticate')) {
-    return { kind: 'mfa_required' };
-  }
-  if (res.status === 401 && hasPendingFlow(errorData, 'verify_email')) {
-    return { kind: 'verify_email' };
-  }
+  const waiting = res.status === 401 ? waitingStep(errorData) : null;
+  if (waiting) return waiting;
 
   // Handle different error response formats
   if (errorData.detail) {
@@ -205,6 +202,19 @@ export async function postLogout(): Promise<void> {
  * is still pending, rather than an actual auth failure. */
 function hasPendingFlow(responseData: SignupResponse | null, id: string): boolean {
   return responseData?.data?.flows?.some((flow) => flow.id === id && flow.is_pending) ?? false;
+}
+
+/** The step a sign-in still waits for: the code, or a verified address. */
+function waitingStep(responseData: SignupResponse | null): WaitingStep | null {
+  if (hasPendingFlow(responseData, 'mfa_authenticate')) return { kind: 'mfa_required' };
+  if (hasPendingFlow(responseData, 'verify_email')) return { kind: 'verify_email' };
+  return null;
+}
+
+/** The step this browser's sign-in waits for, after a provider sent the player back (#5788). */
+export async function fetchWaitingStep(): Promise<WaitingStep | null> {
+  const res = await apiFetch('/api/auth/browser/v1/auth/session');
+  return waitingStep(await res.json().catch(() => null));
 }
 
 /** Builds the Error to throw for a failed /auth/signup response. Tries, in

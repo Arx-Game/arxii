@@ -4,7 +4,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useAppDispatch } from '@/store/hooks';
 import { setAccount } from '@/store/authSlice';
 import { addressAfterSignIn, loginAddress, ownAddress, useGoTo } from '@/lib/siteAddress';
-import { fetchAccount } from './api';
+import { fetchAccount, fetchWaitingStep } from './api';
+import { MfaStep } from './MfaStep';
 
 export function AuthCallbackPage() {
   const [searchParams] = useSearchParams();
@@ -12,6 +13,7 @@ export function AuthCallbackPage() {
   const queryClient = useQueryClient();
   const dispatch = useAppDispatch();
   const [error, setError] = useState<string | null>(null);
+  const [mfaStep, setMfaStep] = useState(false);
 
   useEffect(() => {
     async function handleCallback() {
@@ -35,8 +37,16 @@ export function AuthCallbackPage() {
           queryClient.invalidateQueries({ queryKey: ['account'] });
 
           goTo(addressAfterSignIn(account, searchParams.get('next')));
+          return;
+        }
+
+        // Nobody is signed in yet. The provider's answer may still wait for one more step.
+        const waiting = await fetchWaitingStep();
+        if (waiting?.kind === 'mfa_required') {
+          setMfaStep(true);
+        } else if (waiting?.kind === 'verify_email') {
+          goTo('/register/verify-email');
         } else {
-          // No account returned - authentication may have failed
           setError('Authentication failed. Please try again.');
         }
       } catch (err) {
@@ -47,6 +57,14 @@ export function AuthCallbackPage() {
 
     handleCallback();
   }, [searchParams, goTo, queryClient, dispatch]);
+
+  if (mfaStep) {
+    return (
+      <MfaStep
+        onSignedIn={(account) => goTo(addressAfterSignIn(account, searchParams.get('next')))}
+      />
+    );
+  }
 
   if (error) {
     return (

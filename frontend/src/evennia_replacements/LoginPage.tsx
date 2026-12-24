@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { useCompleteMfaLogin, useLogin } from './queries';
+import { MfaStep } from './MfaStep';
+import { useLogin } from './queries';
 import { SITE_NAME } from '@/config';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { SubmitButton } from '@/components/SubmitButton';
 import { Button } from '@/components/ui/button';
 import { ownAddress } from '@/lib/siteAddress';
@@ -21,7 +21,6 @@ export function LoginPage() {
   const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
   const [mfaStep, setMfaStep] = useState(false);
-  const [code, setCode] = useState('');
 
   // Fetch available social auth providers
   const { data: providers = [] } = useQuery({
@@ -44,38 +43,7 @@ export function LoginPage() {
     }
   });
 
-  const mfa = useCompleteMfaLogin();
-
-  if (mfaStep) {
-    return (
-      <div className="mx-auto max-w-sm">
-        <h1 className="mb-6 text-2xl font-bold">Login to {SITE_NAME}</h1>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            mfa.mutate(code);
-          }}
-          className="space-y-4"
-        >
-          <p className="text-sm text-muted-foreground">
-            Enter the 6-digit code from your authenticator app, or one of your recovery codes.
-          </p>
-          <Label htmlFor="mfa-code">Authenticator code or recovery code</Label>
-          <Input
-            id="mfa-code"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-          />
-          <SubmitButton className="w-full" isLoading={mfa.isPending} disabled={!code}>
-            Continue
-          </SubmitButton>
-          {mfa.isError && <p className="text-red-600">{mfa.error.message}</p>}
-        </form>
-      </div>
-    );
-  }
+  if (mfaStep) return <MfaStep />;
 
   return (
     <div className="mx-auto max-w-sm">

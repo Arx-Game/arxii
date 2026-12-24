@@ -12,6 +12,7 @@ import re
 from urllib.parse import parse_qs, unquote, urlparse
 
 from allauth.account.models import EmailAddress
+from allauth.mfa.totp.internal import auth as totp_auth
 from django.conf import settings
 from django.core import mail
 from django.core.cache import cache
@@ -186,6 +187,30 @@ class SigningInAndTheLinksThatLeadThere(JourneyCase):
         self.assertEqual(provider.netloc, "accounts.google.com")
         self.assertEqual(parse_qs(provider.query)["client_id"], ["made-up-client"])
 
+    def test_the_session_names_the_step_a_sign_in_waits_for(self) -> None:
+        """The page a provider sends the player back to asks this address when nobody is
+        signed in: ``AuthCallbackPage`` then shows the form for the code or the mail page."""
+
+        def waiting(client: APIClient) -> list[str]:
+            session = client.get(f"{AUTH}session")
+            self.assertEqual(session.status_code, status.HTTP_401_UNAUTHORIZED, session.content)
+            flows = session.json()["data"]["flows"]
+            return [flow["id"] for flow in flows if flow.get("is_pending")]
+
+        self.assertEqual(waiting(self.api()), [])
+        self._register()
+        client = self.api()
+        self._post("login", client, username="wren@keep", password=PASSWORD)
+        self.assertEqual(waiting(client), ["verify_email"])
+
+        EmailAddress.objects.filter(email="wren@example.com").update(verified=True)
+        flush_cache()
+        wren = AccountDB.objects.get(username="wren@keep")
+        totp_auth.TOTP.activate(wren, totp_auth.generate_totp_secret())
+        client = self.api()
+        self._post("login", client, username="wren@keep", password=PASSWORD)
+        self.assertEqual(waiting(client), ["mfa_authenticate"])
+
     # -- the roster's gender filter -------------------------------------------
 
     @tag("regression")
@@ -219,7 +244,6 @@ class SigningInAndTheLinksThatLeadThere(JourneyCase):
         for email in ("wren@example.com", "nobody@example.com"):
             self._post("password/request", email=email)
         wren = AccountDB.objects.get(username="wren@keep")
-        RosterEmailService.send_password_reset_email(wren)
         issue_invite("newcomer@example.com", AccountFactory(username="warden", is_staff=True))
         application = RosterApplicationFactory(
             player_data=PlayerData.objects.get(account=wren),
@@ -239,7 +263,7 @@ class SigningInAndTheLinksThatLeadThere(JourneyCase):
         }
         named |= addresses_in_the_source()
         self._send_every_mail()
-        self.assertEqual(len(mail.outbox), 10, [message.subject for message in mail.outbox])
+        self.assertEqual(len(mail.outbox), 9, [message.subject for message in mail.outbox])
         for message in mail.outbox:
             named |= dict.fromkeys(
                 (urlparse(link).path for link in self._links(message)), message.subject
@@ -251,15 +275,3 @@ class SigningInAndTheLinksThatLeadThere(JourneyCase):
             path = urlparse(address).path or "/"
             with self.subTest(address=address, source=source):
                 self.assertTrue(any(route.fullmatch(path) for route in routes))
-
-    @tag("regression")
-    def test_the_reset_link_of_the_roster_service_opens_the_reset_page(self) -> None:
-        """Regression for #5788. The link named a page and a key that nothing here reads."""
-        self._register()
-        RosterEmailService.send_password_reset_email(AccountDB.objects.get(username="wren@keep"))
-        link = urlparse(self._links(mail.outbox[-1])[0]).path
-        self.assertTrue(link.startswith("/reset-password/"), link)
-        key = unquote(link.rsplit("/", 1)[1])
-
-        read = self.api().get(f"{AUTH}password/reset", headers={"X-Password-Reset-Key": key})
-        self.assertEqual(read.status_code, status.HTTP_200_OK, read.content)
