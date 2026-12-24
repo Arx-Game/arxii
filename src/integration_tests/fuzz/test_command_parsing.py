@@ -65,6 +65,9 @@ printable_lines = st.text(
 )
 letters = st.characters(whitelist_categories=("Ll", "Lu"))
 typed = st.characters(whitelist_categories=("Lu", "Ll", "Nd", "Po", "Zs"))
+# What the database can hold. A Text input refuses the rest (#5759), which
+# ``fuzz/test_player_words_fuzz.py`` asserts.
+storable = st.characters(blacklist_categories=("Cs",), blacklist_characters="\0")
 
 
 class SplitSwitchesHoldsItsContract(unittest.TestCase):
@@ -231,14 +234,17 @@ class ATextInputTakesTheRestOfTheLine(unittest.TestCase):
     """Spec: "A Text input takes the rest of the line as typed, so ``say I'll go with Bob`` is
     never read as a clause." """
 
-    @given(before=st.text(min_size=1, max_size=20), after=st.text(min_size=1, max_size=20))
+    @given(
+        before=st.text(alphabet=storable, min_size=1, max_size=20),
+        after=st.text(alphabet=storable, min_size=1, max_size=20),
+    )
     def test_text_input_takes_rest_of_line(self, before: str, after: str) -> None:
         line = f"{before} with {after}"
         assume(line.strip())
         command = fake_command(Form("<text>", fake_action("say", {"text": Text()})))
         self.assertEqual(parse(command, line).kwargs, {"text": line.strip()})
 
-    @given(name=NAME_WITH_CLAUSE_WORD, rest=st.text(max_size=20))
+    @given(name=NAME_WITH_CLAUSE_WORD, rest=st.text(alphabet=storable, max_size=20))
     def test_text_after_a_head_word_is_not_split(self, name: str, rest: str) -> None:
         assume(rest.strip())
         action = fake_action("tell", {"target": Target(called(name)), "text": Text()})
@@ -249,7 +255,7 @@ class ATextInputTakesTheRestOfTheLine(unittest.TestCase):
         )
 
     @given(
-        rest=st.text(alphabet=st.characters(blacklist_characters="\r\n"), min_size=1, max_size=20),
+        rest=st.text(alphabet=storable.filter(lambda c: c not in "\r\n"), min_size=1, max_size=20),
         gap_before=st.sampled_from(["", " "]),
         gap_after=st.sampled_from(["", " "]),
     )
