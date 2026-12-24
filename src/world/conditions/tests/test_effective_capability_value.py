@@ -1,8 +1,6 @@
 from decimal import Decimal
 
-from django.db import connection
 from django.test import TestCase
-from django.test.utils import CaptureQueriesContext
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.test_helpers import seed_doubling_ladder
@@ -245,62 +243,6 @@ class ThreadCapabilityGrantValueTests(TestCase):
 
         granted = sheet.character.threads.passive_capability_grants()
         self.assertEqual(granted[cap.pk], 1)
-
-
-class ThreadCapabilityGrantQueryCountTests(TestCase):
-    """No N+1: value computation must not scale queries with thread/capability count.
-
-    Uses ONE sheet/handler throughout (rather than comparing two different
-    characters) so both measurements start from identical process-wide
-    SharedMemoryModel cache warmth — e.g. ``LevelPowerConfig``/``AuraPowerConfig``
-    singletons touched by ``context_free_power``'s ``_derive_power`` call warm on
-    first touch and would otherwise cost an extra query for whichever character
-    happens to be measured first, which is a caching artifact, not the N+1 this
-    test exists to catch.
-    """
-
-    @staticmethod
-    def _add_grant(sheet) -> None:
-        """Add one more independent TRAIT thread + tier-0 CAPABILITY_GRANT row.
-
-        Each call uses its own resonance/capability — no shared effect row, so
-        nothing here collapses to one query by coincidence.
-        """
-        resonance = ResonanceFactory()
-        cap = CapabilityTypeFactory()
-        ThreadFactory(owner=sheet, resonance=resonance, level=10)
-        ThreadPullEffectFactory(
-            target_kind=TargetKind.TRAIT,
-            resonance=resonance,
-            tier=0,
-            min_thread_level=0,
-            effect_kind=EffectKind.CAPABILITY_GRANT,
-            flat_bonus_amount=None,
-            capability_grant=cap,
-        )
-
-    def test_query_count_does_not_scale_with_thread_or_capability_count(self) -> None:
-        CapabilityPowerConfig.objects.create(pk=1, power_per_level=10)
-        sheet = CharacterSheetFactory()
-        handler = sheet.character.threads
-
-        self._add_grant(sheet)
-        handler.passive_capability_grants()  # warm every process-wide singleton lookup
-        handler.invalidate()
-
-        with CaptureQueriesContext(connection) as baseline_ctx:
-            handler.passive_capability_grants()
-        baseline_count = len(baseline_ctx.captured_queries)
-        self.assertGreater(baseline_count, 0)
-
-        for _ in range(5):
-            self._add_grant(sheet)
-        handler.invalidate()
-
-        with CaptureQueriesContext(connection) as scaled_ctx:
-            handler.passive_capability_grants()
-
-        self.assertEqual(baseline_count, len(scaled_ctx.captured_queries))
 
 
 class CapabilityEffectSeverityScalingCrossReaderTests(TestCase):

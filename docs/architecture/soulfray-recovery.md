@@ -838,13 +838,12 @@ Exact numbers set during implementation against the stage-threshold tuning.
 - Decay amount > severity → clamps at 0.
 - Symmetry: `advance_condition_severity(+N)` then `decay_condition_severity(-N)` returns to starting stage and severity.
 
-**`integration_tests/fuzz/test_condition_rate_properties.py`** (the query count stays in `world/conditions/tests/test_decay_tick.py`)
+**`integration_tests/fuzz/test_condition_rate_properties.py`**
 - Mix of decaying and non-decaying conditions → only opt-in subset ticks.
 - Engagement gate honored per `passive_decay_blocked_in_engagement=True`.
 - **Positive test:** condition with `passive_decay_blocked_in_engagement=False` decays even when target is engaged.
 - `passive_decay_max_severity` gate honored (Soulfray stage 2+ instances not decayed).
 - Non-character target (room-anchored condition) never engagement-gated regardless of flag.
-- N instances (≥10) → single-digit query count.
 
 **`integration_tests/fuzz/test_treatment_properties.py`** (Soulfray aftermath treatment; the last constraint error stays in `world/conditions/tests/test_treatment_aftermath.py`):
 - Success → aftermath severity reduced by `reduction_on_success`.

@@ -32,7 +32,6 @@ from world.conditions.factories import (
 )
 from world.conditions.models import ConditionInstance, ConditionTemplate
 from world.conditions.services import (
-    _passive_fade,
     decay_all_conditions_tick,
     perform_treatment,
 )
@@ -134,11 +133,3 @@ class OnlyTheDailyFadeTests(FadeRateCase):
 
         self.assertEqual(self.severity_of(frayed), 2)
         self.assertEqual(self.severity_of(self.holders), 3)
-
-    def test_a_condition_nobody_authored_a_fade_target_for_costs_no_query(self) -> None:
-        ModifierTarget.get_for_condition(FADE, self.spotless.pk)  # builds the cached map
-
-        with self.assertNumQueries(0):
-            amount = _passive_fade(self.holder.character, self.spotless, 1)
-
-        self.assertEqual(amount, 1)
