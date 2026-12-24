@@ -202,10 +202,18 @@ class ALevelIsItsBaselineAndTheTiersItHasReached(HypothesisTestCase):
 
     def test_each_level_reads_its_own_row_and_the_step_to_the_next(self) -> None:
         """The ladder's rows are 18 and 8 more a level; below 0 they are read negated (#5350)."""
-        for level, baseline in ((0, 0), (4, 42), (30, 250), (-1, -18), (-3, -34), (-30, -250)):
+        for level, baseline in (
+            (0, 0),
+            (4, 42),
+            (11, 98),
+            (30, 250),
+            (-1, -18),
+            (-3, -34),
+            (-30, -250),
+        ):
             with self.subTest(level=level):
                 self.assertEqual(level_baseline(level), baseline)
-        self.assertEqual([level_width(level) for level in (0, 1, 29, -1)], [18, 8, 8, 8])
+        self.assertEqual([level_width(level) for level in (0, 1, 11, 29, -1)], [18, 8, 8, 8, 8])
 
     def test_the_top_row_has_no_step_and_no_level_stands_in_for_a_missing_one(self) -> None:
         for read, level in (

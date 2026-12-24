@@ -115,8 +115,8 @@ class EachExtraModifierCountsALittleLess(HypothesisTestCase):
             ("bonuses and penalties", [(CONDITION, 10, 0), (CONDITION, -10, 0)] * 2, 0),
             ("two kinds", [(CONDITION, 10, 0), (EQUIPMENT, 10, 0)], 20),
             ("her own standing", [(effort, 10, 0), (effort, 10, 0), (rollmod, 5, 0)], 25),
-            # 10 of 20 is the vow's: the pile is 10 and 8.75, and the vow's 10 rides on top.
-            ("a vow's part", [(CONDITION, 10, 0), (CONDITION, 20, 5)], 29),
+            # 6 of 16 is the vow's: the pile is 10 and 8.75, and the vow's 6 rides on top.
+            ("a vow's part", [(CONDITION, 10, 0), (CONDITION, 16, 4)], 25),
         ):
             with self.subTest(what):
                 self.assertEqual(_pile(drawn).total, total)
