@@ -8675,6 +8675,12 @@ class OwnCharacterSeed:
     isolde_id: int
     isolde_entry_id: int
     isolde_tenure_id: int
+    orla_id: int
+    orla_entry_id: int
+    orla_tenure_id: int
+    perrin_id: int
+    perrin_entry_id: int
+    perrin_tenure_id: int
     npc_summons_id: int
     scene_id: int
     deed_id: int
@@ -8683,11 +8689,12 @@ class OwnCharacterSeed:
 def seed_own_character_spec() -> OwnCharacterSeed:
     """Two players and the rows each request of #5690 names, for a server on a fresh database.
 
-    One player has Ysmay and Isolde, and the other has Hobb. A scene runs in the Long Gallery
-    with Hobb's player in it and nobody else, and all three characters stand there. A GM has
-    invited Ysmay and Isolde to the scene, and an NPC has sent Ysmay a summons. Ysmay knows a
-    tale and is held for trial. Isolde has a will. The staff account can end a tenure in the
-    admin, which is how the spec gives Isolde up while a page of hers is open.
+    One player has Ysmay, Isolde, Orla and Perrin, and the other has Hobb. A scene runs in the Long
+    Gallery with Hobb's player in it and nobody else, and every character stands there. A GM has
+    invited Ysmay and Isolde to the scene, and an NPC has sent Ysmay a summons. Ysmay knows a tale
+    and is held for trial. Isolde and Orla each have a will, and Perrin has none. The staff account
+    can end a tenure in the admin, which is how the spec gives a character up while a page of
+    theirs is open.
     """
     from django.db import transaction  # noqa: PLC0415
     from evennia.accounts.models import AccountDB  # noqa: PLC0415
@@ -8728,6 +8735,8 @@ def seed_own_character_spec() -> OwnCharacterSeed:
         room = _attested_room(OWN_CHARACTER_ROOM)
         ysmay = _played_character(player, "Ysmay", room)
         isolde = _played_character(player, "Isolde", room)
+        orla = _played_character(player, "Orla", room)
+        perrin = _played_character(player, "Perrin", room)
         hobb = _played_character(other, "Hobb", room)
         for account, tenure in ((player, ysmay), (other, hobb)):
             set_selected_entry(PlayerData.objects.get(account=account), tenure.roster_entry)
@@ -8757,7 +8766,8 @@ def seed_own_character_spec() -> OwnCharacterSeed:
             society=SocietyFactory(name="The Harbor Watch"),
             prosecution_weight=20,
         )
-        Will.objects.create(character_sheet=isoldes_sheet, testament_text="All to the crows.")
+        for sheet in (isoldes_sheet, orla.roster_entry.character_sheet):
+            Will.objects.create(character_sheet=sheet, testament_text="All to the crows.")
 
     return OwnCharacterSeed(
         player_username=OWN_CHARACTER_PLAYER,
@@ -8771,6 +8781,12 @@ def seed_own_character_spec() -> OwnCharacterSeed:
         isolde_id=isoldes_sheet.pk,
         isolde_entry_id=isolde.roster_entry_id,
         isolde_tenure_id=isolde.pk,
+        orla_id=orla.roster_entry.character_sheet_id,
+        orla_entry_id=orla.roster_entry_id,
+        orla_tenure_id=orla.pk,
+        perrin_id=perrin.roster_entry.character_sheet_id,
+        perrin_entry_id=perrin.roster_entry_id,
+        perrin_tenure_id=perrin.pk,
         npc_summons_id=npc_summons.pk,
         scene_id=scene.pk,
         deed_id=deed.pk,

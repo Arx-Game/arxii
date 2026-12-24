@@ -1,17 +1,18 @@
 import { readFileSync } from 'node:fs';
 
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 
 /**
  * What a player meets when a request names a character that is not theirs (#5690), against a
  * live server (no mocked /api/**). Runs with `--config e2e.backend.config.ts`.
  *
  * Needs the rows `integration_tests.live_seeds.seed_own_character_spec` writes, with its ids in
- * the JSON file named by OWN_CHARACTER_SEED. One player has Ysmay and Isolde; another has Hobb.
+ * the JSON file named by OWN_CHARACTER_SEED. One player has Ysmay, Isolde, Orla and Perrin;
+ * another has Hobb.
  *
- * The pages offer a player only their own characters. So the last test opens Isolde's pages as
- * her player, staff end that tenure in the admin, and the tab left open then sends its requests.
- * It gives Isolde up, so a second run needs a fresh database.
+ * The pages offer a player only their own characters. So the last three tests open a character's
+ * pages as their player, staff end that tenure in the admin, and the tab left open then sends its
+ * requests. They give Orla, Perrin and Isolde up, so a second run needs a fresh database.
  */
 
 interface Seed {
@@ -26,6 +27,12 @@ interface Seed {
   isolde_id: number;
   isolde_entry_id: number;
   isolde_tenure_id: number;
+  orla_id: number;
+  orla_entry_id: number;
+  orla_tenure_id: number;
+  perrin_id: number;
+  perrin_entry_id: number;
+  perrin_tenure_id: number;
   npc_summons_id: number;
   scene_id: number;
   deed_id: number;
@@ -86,6 +93,71 @@ const toastFor = (page: Page, name: string): Locator =>
 
 const sections = (page: Page) =>
   page.getByRole('navigation', { name: 'Character sheet sections' }).getByRole('button');
+
+/** Staff end a tenure in the admin, so the character is no longer its player's. */
+async function endTenure(browser: Browser, seed: Seed, tenureId: number): Promise<void> {
+  const staff = await browser.newContext();
+  const admin = await staff.newPage();
+  await logIn(admin, seed.staff_username, seed.staff_password);
+  await admin.goto(`/admin/arxii/rostertenure/${tenureId}/change/`);
+  await admin.locator('#id_end_date_0').fill('2026-01-02');
+  await admin.locator('#id_end_date_1').fill('00:00:00');
+  await admin.locator('input[name="_continue"]').click();
+  await expect(admin.locator('.messagelist .success')).toBeVisible();
+  await staff.close();
+}
+
+interface SavedWill {
+  testament_text: string;
+  executors: { persona_name: string }[];
+}
+
+/** The character's wills as the server holds them, read by staff, who see everybody's. */
+async function savedWills(browser: Browser, seed: Seed, characterId: number) {
+  const staff = await browser.newContext();
+  const reader = await staff.newPage();
+  await logIn(reader, seed.staff_username, seed.staff_password);
+  const response = await reader.request.get(`/api/estates/wills/?character_sheet=${characterId}`);
+  expect(response.status()).toBe(200);
+  const { results } = (await response.json()) as { results: SavedWill[] };
+  await staff.close();
+  console.log('saved wills:', JSON.stringify(results));
+  return results;
+}
+
+/** Opens the will of one of the player's own characters. */
+async function openWill(page: Page, seed: Seed, entryId: number): Promise<void> {
+  await logIn(page, seed.player_username);
+  await page.goto(`/characters/${entryId}`);
+  await sections(page).filter({ hasText: 'Estate' }).click();
+  await expect(page.getByPlaceholder('The testament read aloud')).toBeVisible();
+  // Isolde's invitation comes up on every page and closes itself. Let it, so it does not
+  // count as a word that went.
+  await expect(toastFor(page, 'Isolde')).toBeVisible();
+  await expect(toastFor(page, 'Isolde')).toHaveCount(0, { timeout: 15000 });
+}
+
+/** The words on the page, a line at a time. */
+const words = async (page: Page) =>
+  (await page.locator('body').innerText())
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+/** Prints and returns the lines that came and went between two readings of the page. */
+function difference(before: string[], after: string[]) {
+  const without = (lines: string[], other: string[]) => {
+    const left = [...other];
+    return lines.filter((line) => {
+      const at = left.indexOf(line);
+      if (at >= 0) left.splice(at, 1);
+      return at < 0;
+    });
+  };
+  const found = { added: without(after, before), gone: without(before, after) };
+  console.log('page words:', JSON.stringify(found));
+  return found;
+}
 
 test.describe.configure({ mode: 'serial' });
 test.use({ viewport: { width: 1280, height: 1100 } });
@@ -187,6 +259,69 @@ test('a trial: the page names the case and nobody else', async ({ page }) => {
   expect(Object.keys(answer.request().postDataJSON() as object)).toEqual(['case']);
 });
 
+test('an executor: a player who no longer has the character is refused', async ({
+  browser,
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const seed = readSeed();
+  await openWill(page, seed, seed.orla_entry_id);
+  await expect(page.getByPlaceholder('The testament read aloud')).toHaveValue('All to the crows.');
+  await endTenure(browser, seed, seed.orla_tenure_id);
+
+  printWrites(page);
+  const before = await words(page);
+  await page.screenshot({ path: test.info().outputPath('executor-1-before.png') });
+  // The bequest's search box is the first on the page and the executor's is the last.
+  await page.getByPlaceholder('Search characters…').last().fill('Hobb');
+  const answered = page.waitForResponse((r) => r.url().endsWith('/api/estates/executors/'));
+  await page.getByRole('button', { name: 'Hobb', exact: true }).last().click();
+  const answer = await answered;
+  const { will } = answer.request().postDataJSON() as { will: number };
+  expect(answer.status()).toBe(400);
+  expect(await answer.json()).toEqual({ will: [`Invalid pk "${will}" - object does not exist.`] });
+
+  // Long enough for a message to come up, if the page had one.
+  await page.waitForTimeout(3000);
+  expect(difference(before, await words(page))).toEqual({ added: [], gone: [] });
+  await page.getByText('No executors named.').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath('executor-2-refused.png') });
+  expect((await savedWills(browser, seed, seed.orla_id)).map((w) => w.executors)).toEqual([[]]);
+});
+
+test('a first will: a player who no longer has the character is refused', async ({
+  browser,
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const seed = readSeed();
+  await openWill(page, seed, seed.perrin_entry_id);
+  await expect(page.getByText('No will written.')).toBeVisible();
+  await endTenure(browser, seed, seed.perrin_tenure_id);
+
+  printWrites(page);
+  const testament = page.getByPlaceholder('The testament read aloud');
+  await testament.fill('All to the ravens.');
+  const before = await words(page);
+  await page.screenshot({ path: test.info().outputPath('first-will-1-before.png') });
+  const answered = page.waitForResponse(
+    (r) => r.request().method() === 'POST' && r.url().endsWith('/api/estates/wills/')
+  );
+  await page.getByRole('button', { name: 'Write will' }).click();
+  const answer = await answered;
+  expect(answer.status()).toBe(400);
+  expect(await answer.json()).toEqual({
+    character_sheet: [`Invalid pk "${seed.perrin_id}" - object does not exist.`],
+  });
+
+  await page.waitForTimeout(3000);
+  expect(difference(before, await words(page))).toEqual({ added: [], gone: [] });
+  await expect(testament).toHaveValue('All to the ravens.');
+  await expect(page.getByRole('button', { name: 'Write will' })).toBeEnabled();
+  await page.screenshot({ path: test.info().outputPath('first-will-2-refused.png') });
+  expect(await savedWills(browser, seed, seed.perrin_id)).toEqual([]);
+});
+
 test('a tab left open after the character changed hands is refused', async ({ browser, page }) => {
   test.setTimeout(60_000);
   const seed = readSeed();
@@ -197,15 +332,7 @@ test('a tab left open after the character changed hands is refused', async ({ br
   const toast = toastFor(page, 'Isolde');
   await toast.hover();
 
-  const staff = await browser.newContext();
-  const admin = await staff.newPage();
-  await logIn(admin, seed.staff_username, seed.staff_password);
-  await admin.goto(`/admin/arxii/rostertenure/${seed.isolde_tenure_id}/change/`);
-  await admin.locator('#id_end_date_0').fill('2026-01-02');
-  await admin.locator('#id_end_date_1').fill('00:00:00');
-  await admin.locator('input[name="_continue"]').click();
-  await expect(admin.locator('.messagelist .success')).toBeVisible();
-  await staff.close();
+  await endTenure(browser, seed, seed.isolde_tenure_id);
 
   printWrites(page);
   // The toast's own refusal, from the check every action makes on whose character it is.
