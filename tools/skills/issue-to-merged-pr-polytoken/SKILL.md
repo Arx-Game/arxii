@@ -313,9 +313,9 @@ keep-open override: for partial work, file a child issue for the remaining
 scope and make this PR close that child instead of leaving the parent open.
 
 For a design/demo issue you may run `demo-fidelity-reviewer` before opening. It is
-optional and writes no report. Screenshots: take them with `just shot`, then run
-`just shot-post <PR>`, which writes them into the PR body. Open the PR as a draft,
-post them, and mark it ready, so the evidence challenge finds them.
+optional and writes no report. Pictures of a changed screen: add or change a spec in
+`frontend/e2e/evidence/`, and CI takes them (ADR-5745). Open the PR as a draft and mark
+it ready when CI has finished, so the evidence challenge finds them.
 
 Compose the PR body's substitution values. For each deferred follow-up, call
 `scripts/file-followup.sh <title> <body-path> <labels...>` NOW (before opening
@@ -390,12 +390,14 @@ The newest one's first line is `<!-- evidence-challenge round=R verdict=V -->`.
 - **`verdict=satisfied`, or the PR is approved:** nothing to do, and nothing
   to redo later.
 - **`verdict=open`:** answer each `OPEN` item until the verdict is `satisfied`.
-  Do the check with the `real-testing` skill, or point to the screenshot, journey
+  Do the check with the `real-testing` skill, or point to the picture, journey
   test or `real-test.yml` run that already shows it. Post **one** PR comment that
   starts with `<!-- evidence-answer -->` and answers each item: what you did,
   what you expected, what you saw, and where the evidence is;
   `BLOCKED: <reason>` for what you cannot run. That comment starts the next
   round. Keep watching CI while it runs.
+- **A `WAITING` item:** the CI run with the pictures had not finished. When it has,
+  post an answer that says so; the next round opens them.
 - **An item that makes no sense** (it cannot be met, or proves nothing, such as an
   unresolved review thread that only another PR could create): answer it with
   `DISMISSED: <reason>`. The challenger closes it unless the spec or the PR body
@@ -506,11 +508,11 @@ as Step 8's.
 Each bail writes a structured PR or issue comment with: what was attempted,
 where it stopped, what the human should decide.
 
-## Screenshots on an issue or PR
+## Pictures of a changed screen
 
-Take them from the running app with `just shot` and post them with
-`just shot-post <issue-or-pr> <png>...`, which pushes them to `refs/evidence/`,
-touches no branch (#5310) and, on a PR number, writes them into the PR body. The full procedure is in
+CI takes them from the specs a PR adds or changes in `frontend/e2e/evidence/` and links
+one page in the `frontend-e2e` job summary (ADR-5745). Use `just shot` to look at a page
+locally. The full procedure is in
 `tools/skills/issue-to-merged-pr/references/evidence-screenshots-not-in-main.md`.
 
 ## Quick reference

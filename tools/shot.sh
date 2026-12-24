@@ -3,7 +3,8 @@
 #   (just shot, #5310)
 #
 # Screenshots of THIS worktree's code running for real: its own server, its own
-# database, its own build. Then `just shot-post <pr> <png>...` puts them on the PR.
+# database, its own build. They are for looking at here: the pictures of a PR come from
+# the specs in frontend/e2e/evidence/ that CI runs (ADR-5745).
 #
 #   just shot /characters/1/sheet /roster          # PNG of each path, signed in
 #   just shot --anon /                             # signed out
@@ -188,7 +189,6 @@ if [[ -n "$spec" ]]; then
 fi
 if (( status == 0 )); then
   log "screenshots are in $out"
-  log "post them with: just shot-post <pr-or-issue> $out/*.png"
 else
   log "FAILED with exit $status; whatever was saved is in $out"
 fi

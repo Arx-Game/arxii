@@ -31,6 +31,8 @@ on:
 
 permissions:
   contents: read
+  # To list the PR's CI runs and download the picture page (#5745).
+  actions: read
   pull-requests: write
   issues: write
 
@@ -151,6 +153,33 @@ jobs:
             echo "run=true"
           } >> "$GITHUB_OUTPUT"
 
+      # The pictures CI took of the PR's screens (#5745, ADR-5745). They come from the
+      # PR's own code, and the next step holds a secret, so the script (from the default
+      # branch, `-I` so that no planted module loads) accepts PNG files only, caps their
+      # number and size, keeps them outside the checkout and runs nothing it downloads.
+      # The note it prints holds no text from the download except cleaned file names.
+      # A failure here must not stop the review.
+      - name: Fetch the evidence pictures
+        id: pictures
+        if: steps.prep.outputs.run == 'true'
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number || github.event.issue.number || inputs.pr }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if ! note=$(python3 -I tools/fetch_evidence_pictures.py \
+              --repo "$REPO" --pr "$PR" --out "$RUNNER_TEMP/evidence-pictures"); then
+            echo "::warning::The evidence pictures could not be fetched."
+            note="State: this job could not fetch the pictures."
+          fi
+          {
+            echo "note<<__EVIDENCE_PICTURES__"
+            echo "$note"
+            echo "__EVIDENCE_PICTURES__"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Run the evidence challenger
         id: claude
         if: steps.prep.outputs.run == 'true'
@@ -158,7 +187,12 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
-          prompt: ${{ steps.prep.outputs.prompt }}
+          prompt: |
+            ${{ steps.prep.outputs.prompt }}
+
+            ## Pictures from CI
+
+            ${{ steps.pictures.outputs.note }}
           # Read-only commands only, one per call (a compound is refused).
           # Not `gh api`: it can write with this token's permissions. Write is
           # for the comment file (posted with --body-file); the runner is
@@ -166,10 +200,11 @@ jobs:
           # 60 turns, not 30: a round that reads a long evidence answer (run
           # logs, pasted test output, a shard table) took 34 on PR #4363 and
           # the action then reported failure AFTER the verdict was posted, so
-          # main showed a red run for a satisfied challenge.
+          # main showed a red run for a satisfied challenge. 80 since #5745: up to
+          # 20 pictures, each opened with its own Read call.
           claude_args: >-
             --model claude-haiku-5-5
-            --max-turns 60
+            --max-turns 80
             --allowed-tools "Read,Grep,Glob,Write,Bash(gh run view:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh issue view:*),Bash(gh pr comment:*),Bash(git fetch:*),Bash(git log:*),Bash(git show:*),Bash(git diff:*),Bash(git cat-file:*),Bash(git grep:*),Bash(git ls-tree:*)"
 
       # The action hides the model's output, so a refused tool call is

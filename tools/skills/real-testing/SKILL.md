@@ -125,16 +125,22 @@ It cannot show that a page renders or that the WebSocket path works.
 
 ### Screenshots of a screen: `just shot` (#5310)
 
-For any change a player or staff member sees, the evidence includes a screenshot
-of the running app, posted on the PR. An HTML mock or a Claude artifact of the
-design is never that screenshot. One command does Form B's whole setup for you:
+For any change a player or staff member sees, the evidence includes pictures of the
+app, and CI takes them (ADR-5745): add or change a spec in `frontend/e2e/evidence/`
+that opens the screen with its own fixtures, and the `frontend-e2e` job puts its
+pictures on a page linked from the job summary (`docs/testing/README.md`, "Pictures of
+a changed screen"). An HTML mock or a Claude artifact of the design is never such a
+picture. The evidence reviewer opens the page of the finished run, so open the PR as a
+draft and mark it ready when CI has finished.
+
+To look at a screen of the running app here, against a real server, one command does
+Form B's whole setup for you:
 
 ```bash
 just shot /characters/1/sheet /roster         # signed in as e2e_test_account
 just shot --anon /                            # signed out
 just shot --as other_account /journals        # an account your seed made
 just shot --spec e2e/evidence/foo-1234.spec.ts  # a spec that clicks through steps
-just shot-post <pr-or-issue> frontend/test-results/shots/<stamp>/*.png
 ```
 
 - It runs only from a worktree, and refuses with `BLOCKED: resources` under 8 GiB
@@ -151,14 +157,9 @@ The coordinator or PR shepherd runs it, in the background (`run_in_background`),
 because a first run builds a database and the frontend and can pass ten minutes. An
 implementer subagent never runs it: a build or a lock wait outlasts its two minutes.
 Seed whatever state the screen needs into `rt_<issue>` first (the shell commands in
-Form B step 1, with `DATABASE_URL` pointing at it). `just shot-post <PR>` then puts
-the images on the PR without touching the branch and writes them into the PR body
-under a `## Screenshots` heading, which the `frontend-screenshot` check reads. Post
-them before the evidence challenge starts: open the PR as a draft and mark it ready
-once they are up. A screenshot that `just shot-post` posted on the PR proves a
-visual claim. A posted screenshot is public and permanent: the repo
-is public and evidence refs are never deleted. Look at every PNG before posting it,
-and post only factory or seed data, never anything copied from the dev database.
+Form B step 1, with `DATABASE_URL` pointing at it). The PNGs stay on this machine and
+never go into git. The repo is public, so an evidence spec holds only made-up data,
+never anything copied from the dev database.
 
 ### Form B: your own server (when the ports are free and the machine has room)
 
@@ -349,8 +350,9 @@ support the claim. They never replace operating it.
 `.github/workflows/evidence-challenge.yml` runs `evidence-challenge-reviewer`
 on a PR when it opens or is marked ready. It takes its claims from the spec and
 posts a comment that starts with `<!-- evidence-challenge` and lists them as
-`PROVEN`, `OPEN` or `BLOCKED`. For each `OPEN` item, do the check above, or point
-to the screenshot, journey test or `real-test.yml` run that already shows it, and
+`PROVEN`, `OPEN`, `WAITING` or `BLOCKED`. `WAITING` means that the CI run with the
+pictures had not finished: answer when it has, and the next round opens them. For each
+`OPEN` item, do the check above, or point to the picture, journey test or `real-test.yml` run that already shows it, and
 answer in one PR comment that starts with `<!-- evidence-answer -->`, in the
 format of section 7. If you cannot run it, say `BLOCKED` and why. If the item
 makes no sense (it cannot be met, or proves nothing), answer
