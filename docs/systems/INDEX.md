@@ -4346,7 +4346,8 @@ GM at a given level may author (#2000, ADR-0097).
   `signoff_table_update_request` (prose applies immediately; distinction
   creates-and-approves a #2628 `SheetUpdateRequest` — XP auto-debits — both →
   COMPLETED), `withdraw_table_update_request`, `gm_may_review_for_persona` (the
-  #2631 review-pool rule: staff or any GM whose table the persona actively sits at;
+  #2631 review-pool rule: staff or any GM whose table the persona actively sits at,
+  but never the GM who plays the character, `is_own_character_request`, #5034;
   also gates the #2628 `review_sheet_update` action).
   API: `TableUpdateRequestViewSet` (`/api/gm/table-update-requests/`, actions
   `signoff`/`withdraw`, FilterSet `status`/`kind`/`role`)

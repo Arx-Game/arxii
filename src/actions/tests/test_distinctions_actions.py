@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from actions.definitions.distinctions import (
     GMAwardDistinctionAction,
@@ -228,6 +228,22 @@ class ReviewSheetUpdateRequestActionTableAccessTests(TestCase):
 
         assert result.success is False
         assert "your own tables" in result.message
+        req.refresh_from_db()
+        assert req.status == SheetUpdateRequestStatus.PENDING
+
+    @tag("regression")
+    def test_a_gm_may_not_review_their_own_characters_request(self) -> None:
+        """Regression for #5034. A GM's character at the GM's own table was theirs to approve."""
+        actor = self._actor_for_account(self.table_gm.account, db_key="OwnCharacterReviewer")
+        GMTableMembershipFactory(
+            table=GMTableFactory(gm=self.table_gm), persona=actor.sheet_data.primary_persona
+        )
+        req = SheetUpdateRequestFactory(character_sheet=actor.sheet_data)
+
+        result = self._run(actor, req)
+
+        assert result.success is False
+        assert "your own character" in result.message
         req.refresh_from_db()
         assert req.status == SheetUpdateRequestStatus.PENDING
 

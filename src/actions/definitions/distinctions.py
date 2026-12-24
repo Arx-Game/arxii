@@ -68,6 +68,25 @@ def _reviewer_has_table_access(reviewer_account: Any, req: Any) -> bool:
     return account_is_table_gm_for_sheet(reviewer_account, req.character_sheet)
 
 
+def _review_refusal(reviewer_account: Any, req: Any) -> str | None:
+    """Why this account may not judge this request, or None when it may.
+
+    The table rule above, and never a GM's own character, as at a table's sign-off (#5034).
+    """
+    from world.gm.services import (  # noqa: PLC0415
+        OWN_CHARACTER_REQUEST_MESSAGE,
+        is_own_character_request,
+    )
+
+    if not _reviewer_has_table_access(reviewer_account, req):
+        return "You may only review requests from characters at your own tables."
+    if reviewer_account is not None and is_own_character_request(
+        reviewer_account, req.character_sheet_id
+    ):
+        return OWN_CHARACTER_REQUEST_MESSAGE
+    return None
+
+
 @dataclass
 class GMAwardDistinctionAction(Action):
     """JUNIOR-tier GM action: add or remove a distinction via the request framework (#2628).
@@ -594,11 +613,9 @@ class ReviewSheetUpdateRequestAction(Action):
         if req is None:
             return ActionResult(success=False, message=f"Request #{request_id_int} not found.")
 
-        if not _reviewer_has_table_access(actor.account, req):
-            return ActionResult(
-                success=False,
-                message="You may only review requests from characters at your own tables.",
-            )
+        refusal = _review_refusal(actor.account, req)
+        if refusal is not None:
+            return ActionResult(success=False, message=refusal)
 
         if req.status != SheetUpdateRequestStatus.PENDING:
             return ActionResult(

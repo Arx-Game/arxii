@@ -12,7 +12,7 @@ from world.distinctions.factories import DistinctionFactory
 from world.distinctions.types import SheetUpdateRequestType
 from world.gm.constants import TableRequestKind, TableRequestStatus
 from world.gm.factories import GMTableFactory, GMTableMembershipFactory
-from world.gm.services import submit_profile_text_request
+from world.gm.services import submit_profile_text_request, table_update_requests_for
 from world.scenes.factories import PersonaFactory
 from world.stories.tests.played_by import play_as
 
@@ -178,3 +178,38 @@ class TableUpdateRequestActionTests(TestCase):
         response = self.client.post(f"{BASE}{self.request_obj.pk}/withdraw/")
         assert response.status_code == 200, response.data
         assert response.data["status"] == TableRequestStatus.WITHDRAWN
+
+    @tag("regression")
+    def test_a_gm_cannot_sign_off_their_own_characters_request(self):
+        """Regression for #5034. A GM's character at the GM's own table approved itself."""
+        own = submit_profile_text_request(
+            _linked_membership(self.gm_account, table=self.membership.table),
+            field=ProfileTextField.BACKGROUND,
+            proposed_text="I was always a duke.",
+            reasoning="Reason.",
+        )
+        self.client.force_authenticate(user=self.gm_account)
+        url = f"{BASE}{own.pk}/signoff/"
+        response = self.client.post(url, {"approve": True}, format="json")
+        assert response.status_code == 400, response.data
+        own.refresh_from_db()
+        assert own.status == TableRequestStatus.PENDING
+        # It is not work waiting on them either.
+        assert own not in table_update_requests_for(self.gm_account)
+        assert self.request_obj in table_update_requests_for(self.gm_account)
+
+    @tag("regression")
+    def test_another_gm_signs_off_a_gms_own_character(self):
+        """Regression for #5034. The character's request goes to a GM they also sit with."""
+        membership = _linked_membership(self.gm_account, table=self.membership.table)
+        other_table = GMTableFactory()
+        GMTableMembershipFactory(table=other_table, persona=membership.persona)
+        own = submit_profile_text_request(
+            membership,
+            field=ProfileTextField.BACKGROUND,
+            proposed_text="I was always a duke.",
+            reasoning="Reason.",
+        )
+        self.client.force_authenticate(user=other_table.gm.account)
+        response = self.client.post(f"{BASE}{own.pk}/signoff/", {"approve": True}, format="json")
+        assert response.status_code == 200, response.data
