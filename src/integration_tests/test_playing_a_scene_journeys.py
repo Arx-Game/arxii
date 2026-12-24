@@ -5,7 +5,7 @@ player, the room and the scene's feed were told."""
 
 from __future__ import annotations
 
-from unittest.mock import patch
+from unittest.mock import PropertyMock, patch
 from uuid import uuid4
 
 from django.test import tag
@@ -386,7 +386,9 @@ class SpeakingInTheRoom(JourneyCase):
     def test_a_room_state_names_the_character_whose_room_it_is(self) -> None:
         """Regression for #5759. A window with a sibling open for another character tells its
         own room from the other's by this name, the one ``puppet_changed`` carries."""
-        self.ysmay.send_room_state()
+        with patch.object(type(self.ysmay), "has_account", new_callable=PropertyMock) as has:
+            has.return_value = True
+            self.ysmay.send_room_state()
         frames = [
             kwargs["room_state"][1]
             for _args, kwargs in self.mailbox(self.ysmay).calls
