@@ -603,6 +603,13 @@ class OrderingACompanion(KennelCase):
             battle=battle, side=BattleSideFactory(battle=battle, role=BattleSideRole.DEFENDER)
         )
 
+        # Old Grey's place in the battle is his alone: a wolf left behind still cannot be ordered.
+        self.another_companion("Skoll")
+        self.assertIn(
+            "Skoll is not deployed in this battle.",
+            self.telnet(ysmay, "companion order Skoll hold"),
+        )
+
         self.assertIn("ordered to Hold.", self.telnet(ysmay, "companion order Old Grey hold"))
         self.assertEqual(self.order(battle=battle).order_kind, CompanionOrderKind.HOLD)
         self.assertIn(
