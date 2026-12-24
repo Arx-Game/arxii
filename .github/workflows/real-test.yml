@@ -90,8 +90,6 @@ jobs:
       CLOUDINARY_API_SECRET: test-secret
       SENDGRID_API_KEY: test-sendgrid-key
       DEFAULT_FROM_EMAIL: test@example.com
-      # Read back from the server log by roster-application-road.spec.ts (#5751).
-      STAFF_NOTIFICATION_EMAILS: 'warden@example.com, steward@example.com'
     steps:
       - uses: actions/checkout@v7
       - name: Mint throwaway secrets for this job
@@ -341,19 +339,6 @@ jobs:
           striking_seed = seed_striking_features_spec(username='e2e_striking_account', viewer_username='e2e_striking_viewer')
           open('/tmp/striking-seed.json', 'w').write(json.dumps(dataclasses.asdict(striking_seed)))
           print(dataclasses.asdict(striking_seed))
-          "
-      - name: Seed the roster application spec's own accounts and characters
-        # #5751: an applicant one character short of full slots, another player, a staff
-        # account, an account with an unverified address, and a character on offer. The
-        # values go to the JSON file the spec reads (ROSTER_APPLICATION_SEED in
-        # frontend/e2e/roster-application-road.spec.ts).
-        run: |
-          uv run arx manage shell -c "
-          import dataclasses, json
-          from integration_tests.live_seeds import seed_roster_application_spec
-          application_seed = seed_roster_application_spec()
-          open('/tmp/roster-application-seed.json', 'w').write(json.dumps(dataclasses.asdict(application_seed)))
-          print({k: v for k, v in dataclasses.asdict(application_seed).items() if k != 'staff_password'})
           "
       - name: Run the live-server Playwright specs
         working-directory: frontend

@@ -667,8 +667,8 @@ def claim_invite(invite: GMRosterInvite, account: AccountDB) -> RosterApplicatio
     character = invite.roster_entry.character_sheet
 
     # Use get_or_create to race-safely handle duplicate applications: only one
-    # PENDING application per (player_data, character) can exist. Withdrawn ones
-    # stay beside it (#5751).
+    # PENDING application per (player_data, character) can exist. Withdrawn and
+    # answered ones stay beside it (#5751).
     app, created = RosterApplication.objects.get_or_create(
         player_data=player_data,
         character=character,
