@@ -8849,7 +8849,8 @@ holder is never notified a claim exists.
   Telnet: `CmdUse` (`use <item>` / `use <item> on <target>`).
 - **Exceptions:** `FacetAlreadyAttached`, `FacetCapacityExceeded`, `StyleAlreadyAttached`,
   `StyleCapacityExceeded`, `SlotConflict`, `SlotIncompatible`, `ItemNotUsable`,
-  `NoChargesRemaining`, `CraftingNotConfigured`, `CraftingCostUnaffordable`,
+  `NoChargesRemaining`, `CraftingNotConfigured`, `CraftingCostUnaffordable`, `CrafterSpent`
+  (its subclass: the crafter's AP or anima is short, #5775),
   `OwnedByAnother` (#1909 — plain take refused a someone-else's-owned room item),
   `ContainerAccessDenied` (#1909 — container's `access_policy` bars this taker),
   `TheftNotPermitted` (#1909 — `steal` refused: no ownership gate to bypass, or consent

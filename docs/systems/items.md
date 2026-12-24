@@ -1414,6 +1414,7 @@ Exposed as read-only `GET` actions on the facet and style ViewSets:
 |-----------|-----------|
 | `CraftingNotConfigured` | No recipe for kind, or `check_type` is null |
 | `CraftingCostUnaffordable` | AP / Anima / materials insufficient |
+| `CrafterSpent` | A `CraftingCostUnaffordable` for the crafter's own AP or anima. `run_service_craft` turns it into a line of its own for the buyer (#5775) |
 | `CraftingStationRequired` | `recipe.requires_station` is True and no active LAB station is installed in the crafter's room |
 | `CraftingStationBroken` | `recipe.requires_station` is True and the installed station is at 0 durability |
 

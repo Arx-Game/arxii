@@ -38,7 +38,9 @@ from world.estates.constants import BequestKind, SettlementDoor, SettlementStatu
 from world.estates.factories import BequestFactory, WillExecutorFactory, WillFactory
 from world.estates.models import EstateSettlement, Will
 from world.estates.services import open_settlement
-from world.game_clock.tasks import auto_settle_estates
+from world.game_clock.models import ScheduledTaskRecord
+from world.game_clock.task_registry import clear_registry, get_registered_tasks, run_due_tasks
+from world.game_clock.tasks import register_all_tasks
 from world.items.constants import (
     BodyRegion,
     ClaimStatus,
@@ -46,16 +48,18 @@ from world.items.constants import (
     OwnershipEventType,
     VaultTransitResolution,
 )
+from world.items.exceptions import NotReachable
 from world.items.factories import (
     GemInstanceDetailsFactory,
     ItemInstanceFactory,
     ItemTemplateFactory,
 )
 from world.items.gems.models import Adornment, PendingRareFind
-from world.items.gems.services import adorn_item, pry_adornment
+from world.items.gems.services import PryResult, adorn_item, pry_adornment
 from world.items.models import EquippedItem, ItemInstance, OwnershipEvent, ReclamationClaim
 from world.items.org_vault_models import VaultHolding, VaultTransit
 from world.items.services.equip import equip_item
+from world.items.services.materialize import materialize_item_game_object
 from world.messengers.factories import TransmissionMethodFactory
 from world.npc_services.constants import OfferKind
 from world.npc_services.factories import (
@@ -313,8 +317,26 @@ class WhatIsOwedArrives(JourneyCase):
         settlement = EstateSettlement.objects.get(character_sheet_id=self.keys["marrow"])
         settlement.deadline = timezone.now() - timedelta(hours=1)
         settlement.save(update_fields=["deadline"])
-        auto_settle_estates()
+        self.assertIn("You are not carrying anything.", self.telnet(self.hobb, "inventory"))
+
+        self.assertEqual(self.one_tick_of("estates.auto_settle"), ["estates.auto_settle"])
+
         self.assertEstateArrived(SettlementDoor.AUTO)
+        self.assertIn("Notched Sword", self.telnet(self.hobb, "inventory"))
+        self.assertIn("Satchel", self.telnet(self.ysmay, "inventory"))
+        # The hour is not over, so the next tick leaves the estates alone.
+        self.assertEqual(run_due_tasks(), [])
+
+    def one_tick_of(self, task_key: str) -> list[str]:
+        """Run the scheduler's tick, with every other task switched off."""
+        clear_registry()
+        self.addCleanup(clear_registry)
+        register_all_tasks()
+        ScheduledTaskRecord.objects.bulk_create(
+            ScheduledTaskRecord(task_key=task.task_key, enabled=task.task_key == task_key)
+            for task in get_registered_tasks()
+        )
+        return run_due_tasks()
 
     @tag("regression")
     def test_an_item_that_will_not_move_does_not_stop_the_estate(self) -> None:
@@ -549,22 +571,45 @@ class WhatIsOwedArrives(JourneyCase):
 
     # -- a gem pried out of a piece -------------------------------------------
 
-    @tag("regression")
-    def test_a_pried_gem_is_in_the_hands_that_pried_it(self) -> None:
-        """Regression for #5775. A pried gem was in nobody's inventory."""
+    def ruby_scepter(self) -> Adornment:
+        """A Star Ruby set in a Scepter."""
         gem = ItemInstanceFactory(template=ItemTemplateFactory(name="Star Ruby", value=100))
         GemInstanceDetailsFactory(item_instance=gem)
         host = ItemInstanceFactory(
             template=ItemTemplateFactory(name="Scepter", adornment_capacity=1), lore_value=0
         )
-        adornment = adorn_item(host_instance=host, gem_instance=gem)
+        return adorn_item(host_instance=host, gem_instance=gem)
+
+    def pry(self, adornment: Adornment) -> PryResult:
         with force_check_outcome(CheckOutcomeFactory(name="Pried", success_level=2)):
-            result = pry_adornment(
+            return pry_adornment(
                 adornment=adornment,
                 crafter_character=self.ysmay,
                 crafter_character_sheet=sheet_of(self.ysmay),
                 check_type=CheckTypeFactory(),
             )
+
+    def test_a_gem_that_will_not_move_stays_in_the_piece(self) -> None:
+        """The piece keeps the stone, and what the stone is worth to it."""
+        adornment = self.ruby_scepter()
+        gem, host = adornment.gem_instance, adornment.host_instance
+        worth = host.lore_value
+        self.assertGreater(worth, 0)
+        materialize_item_game_object(gem, sheet_of(self.rook))
+
+        with will_not_move(gem), self.assertRaises(NotReachable):
+            self.pry(adornment)
+
+        flush_cache()
+        kept = Adornment.objects.get(pk=adornment.pk)
+        self.assertEqual(kept.gem_instance, gem)
+        self.assertEqual(kept.host_instance.lore_value, worth)
+        self.assertEqual(self.pack(self.ysmay), [])
+
+    @tag("regression")
+    def test_a_pried_gem_is_in_the_hands_that_pried_it(self) -> None:
+        """Regression for #5775. A pried gem was in nobody's inventory."""
+        result = self.pry(self.ruby_scepter())
         self.assertFalse(result.shattered)
         self.assertFalse(Adornment.objects.exists())
         self.assertEqual(self.pack(self.ysmay), ["Star Ruby"])
