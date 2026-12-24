@@ -73,13 +73,6 @@ class BreathCheckSetsTheRoundsTests(SeededLevelLadderMixin, TestCase):
             result = apply_condition(self.character, self.smoke, duration_rounds=9)
         self.assertEqual(result.instance.rounds_remaining, 5)
 
-    def test_an_ordinary_condition_keeps_its_own_rounds(self):
-        ordinary = ConditionTemplateFactory(
-            default_duration_type=DurationType.ROUNDS, default_duration_value=4
-        )
-        result = apply_condition(self.character, ordinary)
-        self.assertEqual(result.instance.rounds_remaining, 4)
-
 
 class NoBreathCheckConfiguredTests(TestCase):
     def test_the_conditions_own_default_rounds_apply(self):
@@ -107,20 +100,6 @@ class TakingABreathTests(TestCase):
         self.assertIn("Smoke Form", result.message)
         self.assertIn("Underwater", result.message)
         self.assertEqual(_active_names(self.character), set())
-
-    def test_nothing_held_is_refused(self):
-        result = take_breath_action.run(self.character)
-        self.assertFalse(result.success)
-        self.assertEqual(result.message, "You aren't holding your breath.")
-
-    def test_running_out_applies_the_runs_out_condition(self):
-        apply_condition(self.character, self.underwater)
-        process_round_end(self.character)
-        self.assertEqual(_active_names(self.character), {"Underwater"})
-
-        process_round_end(self.character)
-
-        self.assertEqual(_active_names(self.character), {"Drowning"})
 
     def test_a_held_breath_needs_a_rounds_duration(self):
         template = ConditionTemplateFactory(

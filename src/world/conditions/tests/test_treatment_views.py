@@ -2,14 +2,11 @@
 
 Verifies ``GET /api/conditions/treatments/?target_persona_id=<id>`` resolves the
 helper via the ``X-Character-ID`` header, resolves the active scene at the
-helper's location, and delegates to ``get_treatment_candidates`` (the same
-service the telnet ``treat`` command uses). The candidate-listing test mirrors
-the telnet test's factory setup and patches the same scene/bond/engagement gates.
+helper's location, and refuses a request that lacks any of them. What the list holds
+is in ``integration_tests/test_conditions_journeys.py``.
 """
 
 from __future__ import annotations
-
-from unittest.mock import MagicMock, patch
 
 from django.db import connection
 from django.test import TestCase, tag
@@ -19,13 +16,12 @@ from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory, CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
-from world.conditions.constants import TARGET_EFFECT_CONDITION, TreatmentTargetKind
+from world.conditions.constants import TreatmentTargetKind
 from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionTemplateFactory,
     TreatmentTemplateFactory,
 )
-from world.conditions.views import TreatmentCandidateViewSet
 from world.roster.factories import (
     PlayerDataFactory,
     RosterEntryFactory,
@@ -65,18 +61,6 @@ class TreatmentCandidateViewTests(TestCase):
 
         self.user = AccountFactory()
         _give_account_character(self.user, self.helper_char)
-
-        self.condition = ConditionTemplateFactory(name="Test Ailment")
-        self.treatment = TreatmentTemplateFactory(
-            target_condition=self.condition,
-            target_kind=TreatmentTargetKind.PRIMARY,
-            requires_bond=False,
-            scene_required=True,
-        )
-        self.instance = ConditionInstanceFactory(
-            target=self.target_char,
-            condition=self.condition,
-        )
 
         self.client = APIClient()
         self.client.force_authenticate(user=self.user)
@@ -135,42 +119,6 @@ class TreatmentCandidateViewTests(TestCase):
         response = self._get()
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert response.data["detail"] == "You are not in an active scene."
-
-    @patch("world.conditions.services._scene_participant", return_value=True)
-    @patch(
-        "world.mechanics.engagement.CharacterEngagement.objects.filter",
-        return_value=MagicMock(exists=MagicMock(return_value=False)),
-    )
-    def test_list_returns_candidates(
-        self,
-        mock_engagement_filter: MagicMock,
-        mock_scene_participant: MagicMock,
-    ) -> None:
-        """Helper & target in an active scene -> 200 with one condition candidate."""
-        self._bust_scene_cache()
-        SceneFactory(is_active=True, room=self.room)
-
-        response = self._get()
-        assert response.status_code == status.HTTP_200_OK, response.data
-        assert response.data["scene_id"] is not None
-        candidates = response.data["candidates"]
-        assert len(candidates) == 1
-        candidate = candidates[0]
-        assert candidate["target_effect_type"] == TARGET_EFFECT_CONDITION
-        assert candidate["treatment"]["name"] == self.treatment.name
-        assert candidate["target_effect"]["id"] == self.instance.id
-        assert candidate["bond_thread"] is None
-
-    def test_viewset_class_shape(self) -> None:
-        """The ViewSet matches the established read-only discovery pattern."""
-        from rest_framework import viewsets
-        from rest_framework.permissions import IsAuthenticated
-
-        from web.api.mixins import ActingPersonaMixin
-
-        assert issubclass(TreatmentCandidateViewSet, ActingPersonaMixin)
-        assert issubclass(TreatmentCandidateViewSet, viewsets.ViewSet)
-        assert IsAuthenticated in TreatmentCandidateViewSet.permission_classes
 
 
 class TreatmentCandidateQueryCountTests(TestCase):

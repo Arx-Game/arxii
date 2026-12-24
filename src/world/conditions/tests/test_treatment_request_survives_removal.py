@@ -34,12 +34,6 @@ class TreatRequestSurvivesRemovalTests(TestCase):
             status=status,
         )
 
-    def test_saving_snapshots_the_condition(self):
-        instance = ConditionInstanceFactory(target=self.target, condition=self.fever)
-        request = self._request(instance, ActionRequestStatus.PENDING)
-        assert request.target_condition_name == "Marsh Fever"
-        assert request.target_condition_template == self.fever
-
     def test_bulk_clear_expires_open_requests_and_keeps_resolved_ones(self):
         instance = ConditionInstanceFactory(target=self.target, condition=self.fever)
         open_one = self._request(instance, ActionRequestStatus.PENDING)

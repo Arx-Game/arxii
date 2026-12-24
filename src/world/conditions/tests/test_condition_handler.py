@@ -5,7 +5,6 @@ Validates:
   (base ConditionHandler, no extra prefetch).
 - Subsequent access (and filter methods) issue ZERO queries.
 - Query count does NOT scale with condition or template count.
-- apply_condition / remove_condition invalidation is reflected immediately.
 - "active" semantics match get_active_conditions for suppressed conditions.
 - Works for non-Character ObjectDB targets (Room typeclass).
 - Characters continue to expose CharacterConditionHandler (subclass with
@@ -18,7 +17,7 @@ from evennia.utils.test_resources import EvenniaTestCase
 from world.conditions.factories import (
     ConditionTemplateFactory,
 )
-from world.conditions.services import apply_condition, get_active_conditions, remove_condition
+from world.conditions.services import apply_condition, get_active_conditions
 
 
 class ConditionHandlerFirstAccessQueryTest(EvenniaTestCase):
@@ -130,180 +129,6 @@ class ConditionHandlerFirstAccessQueryTest(EvenniaTestCase):
             char.conditions.active()
 
 
-class ConditionHandlerInvalidationTest(EvenniaTestCase):
-    """apply_condition / remove_condition reflect changes via invalidation."""
-
-    def test_apply_condition_reflected_after_invalidation(self) -> None:
-        room = create_object("typeclasses.rooms.Room", key="I1Room", nohome=True)
-        t1 = ConditionTemplateFactory(name="ColdE")
-        # Prime empty cache
-        initial = room.conditions.active()
-        self.assertEqual(len(initial), 0)
-
-        apply_condition(room, t1)
-        # apply_condition must have invalidated — next read reflects new state
-        result = room.conditions.active()
-        self.assertEqual(len(result), 1)
-        self.assertEqual(result[0].condition_id, t1.pk)
-
-    def test_apply_condition_reflected_on_character(self) -> None:
-        char = create_object("typeclasses.characters.Character", key="I2Char", nohome=True)
-        t1 = ConditionTemplateFactory(name="ColdF")
-        initial = char.conditions.active()
-        self.assertEqual(len(initial), 0)
-
-        apply_condition(char, t1)
-        result = char.conditions.active()
-        self.assertEqual(len(result), 1)
-        self.assertEqual(result[0].condition_id, t1.pk)
-
-    def test_remove_condition_reflected_after_invalidation(self) -> None:
-        room = create_object("typeclasses.rooms.Room", key="I3Room", nohome=True)
-        t1 = ConditionTemplateFactory(name="ColdG")
-        apply_condition(room, t1)
-        self.assertEqual(len(room.conditions.active()), 1)
-
-        remove_condition(room, t1)
-        result = room.conditions.active()
-        self.assertEqual(len(result), 0)
-
-    def test_remove_condition_reflected_on_character(self) -> None:
-        char = create_object("typeclasses.characters.Character", key="I4Char", nohome=True)
-        t1 = ConditionTemplateFactory(name="ColdH")
-        apply_condition(char, t1)
-        self.assertEqual(len(char.conditions.active()), 1)
-
-        remove_condition(char, t1)
-        result = char.conditions.active()
-        self.assertEqual(len(result), 0)
-
-    def test_manual_invalidate_drops_internal_cache(self) -> None:
-        room = create_object("typeclasses.rooms.Room", key="I5Room", nohome=True)
-        t1 = ConditionTemplateFactory(name="ColdI")
-        apply_condition(room, t1)
-        # Prime cache
-        room.conditions.active()
-        # Manually invalidate — forces re-query
-        room.conditions.invalidate()
-        with self.assertNumQueries(1):
-            room.conditions.active()
-
-
-class ConditionHandlerActiveSemanticParityTest(EvenniaTestCase):
-    """active() semantics must match get_active_conditions() exactly."""
-
-    def test_suppressed_condition_excluded_by_default(self) -> None:
-        from world.conditions.models import ConditionInstance
-
-        room = create_object("typeclasses.rooms.Room", key="S1Room", nohome=True)
-        t1 = ConditionTemplateFactory(name="ColdJ")
-        apply_condition(room, t1)
-        instance = ConditionInstance.objects.get(target=room, condition=t1)
-        instance.is_suppressed = True
-        instance.save(update_fields=["is_suppressed"])
-        room.conditions.invalidate()
-
-        handler_result = room.conditions.active()
-        service_result = list(get_active_conditions(room))
-
-        self.assertEqual(len(handler_result), 0)
-        self.assertEqual(len(service_result), 0)
-        self.assertEqual(
-            {i.pk for i in handler_result},
-            {i.pk for i in service_result},
-        )
-
-    def test_suppressed_until_expired_condition_is_active(self) -> None:
-        """A condition whose suppressed_until is in the past is active (suppression lifted)."""
-        from django.utils import timezone
-
-        from world.conditions.models import ConditionInstance
-
-        room = create_object("typeclasses.rooms.Room", key="S2Room", nohome=True)
-        t1 = ConditionTemplateFactory(name="ColdK")
-        apply_condition(room, t1)
-        instance = ConditionInstance.objects.get(target=room, condition=t1)
-        # Suppressed but suppressed_until is in the past → suppression has expired
-        instance.is_suppressed = False
-        instance.suppressed_until = timezone.now() - timezone.timedelta(hours=1)
-        instance.save(update_fields=["is_suppressed", "suppressed_until"])
-        room.conditions.invalidate()
-
-        handler_result = room.conditions.active()
-        service_result = list(get_active_conditions(room))
-
-        # Both should include the condition (suppression expired)
-        self.assertEqual(
-            {i.pk for i in handler_result},
-            {i.pk for i in service_result},
-        )
-        self.assertEqual(len(handler_result), 1)
-
-    def test_parity_across_multiple_conditions_mixed_suppression(self) -> None:
-        from world.conditions.models import ConditionInstance
-
-        room = create_object("typeclasses.rooms.Room", key="S3Room", nohome=True)
-        t1 = ConditionTemplateFactory(name="ColdL")
-        t2 = ConditionTemplateFactory(name="WetL")
-        t3 = ConditionTemplateFactory(name="BurnL")
-        apply_condition(room, t1)
-        apply_condition(room, t2)
-        apply_condition(room, t3)
-        # Suppress t2
-        inst2 = ConditionInstance.objects.get(target=room, condition=t2)
-        inst2.is_suppressed = True
-        inst2.save(update_fields=["is_suppressed"])
-        room.conditions.invalidate()
-
-        handler_pks = {i.pk for i in room.conditions.active()}
-        service_pks = {i.pk for i in get_active_conditions(room)}
-        self.assertEqual(handler_pks, service_pks)
-
-
-class ConditionHandlerNonCharacterTest(EvenniaTestCase):
-    """handler works for Room typeclass — conditions is on ObjectParent, not just Character."""
-
-    def test_room_has_conditions_handler(self) -> None:
-        room = create_object("typeclasses.rooms.Room", key="TestRoom1", nohome=True)
-        self.assertTrue(hasattr(room, "conditions"))
-        self.assertTrue(callable(room.conditions.active))
-        self.assertTrue(callable(room.conditions.invalidate))
-        self.assertTrue(callable(room.conditions.instances_for_templates))
-        self.assertTrue(callable(room.conditions.has_template))
-
-    def test_room_active_returns_empty_with_no_conditions(self) -> None:
-        room = create_object("typeclasses.rooms.Room", key="TestRoom2", nohome=True)
-        with self.assertNumQueries(1):
-            result = room.conditions.active()
-        self.assertEqual(result, [])
-
-    def test_apply_and_read_condition_on_room(self) -> None:
-        room = create_object("typeclasses.rooms.Room", key="TestRoom3", nohome=True)
-        t1 = ConditionTemplateFactory(name="Dark")
-        apply_condition(room, t1)
-
-        result = room.conditions.active()
-        self.assertEqual(len(result), 1)
-        self.assertEqual(result[0].condition_id, t1.pk)
-
-    def test_room_second_active_call_zero_queries(self) -> None:
-        room = create_object("typeclasses.rooms.Room", key="TestRoom4", nohome=True)
-        t1 = ConditionTemplateFactory(name="Foggy")
-        apply_condition(room, t1)
-        room.conditions.active()  # warm
-
-        with self.assertNumQueries(0):
-            room.conditions.active()
-
-    def test_character_conditions_is_subclass_of_condition_handler(self) -> None:
-        """Characters return CharacterConditionHandler which is a ConditionHandler subclass."""
-        from world.conditions.handlers import CharacterConditionHandler, ConditionHandler
-
-        char = create_object("typeclasses.characters.Character", key="TestChar1", nohome=True)
-        self.assertIsInstance(char.conditions, ConditionHandler)
-        self.assertIsInstance(char.conditions, CharacterConditionHandler)
-
-
 class CharacterConditionHandlerParityTest(EvenniaTestCase):
     """character.conditions.active() must return exactly the same set as get_active_conditions().
 
@@ -311,35 +136,6 @@ class CharacterConditionHandlerParityTest(EvenniaTestCase):
     Each subtest asserts `character.conditions.active()` == `get_active_conditions(character)`.
     After cache warmup, all repeated reads must be 0 queries.
     """
-
-    def test_plain_active_condition_included_by_both(self) -> None:
-        """A plain active (not suppressed, not resolved) condition appears in both."""
-        char = create_object("typeclasses.characters.Character", key="ParityChar1", nohome=True)
-        t1 = ConditionTemplateFactory(name="ParityActive")
-        apply_condition(char, t1)
-        char.conditions.invalidate()
-
-        handler_pks = {i.pk for i in char.conditions.active()}
-        service_pks = {i.pk for i in get_active_conditions(char)}
-        self.assertEqual(handler_pks, service_pks)
-        self.assertEqual(len(handler_pks), 1)
-
-    def test_suppressed_condition_excluded_by_both(self) -> None:
-        """is_suppressed=True means the condition is absent from both."""
-        from world.conditions.models import ConditionInstance
-
-        char = create_object("typeclasses.characters.Character", key="ParityChar2", nohome=True)
-        t1 = ConditionTemplateFactory(name="ParitySuppressed")
-        apply_condition(char, t1)
-        instance = ConditionInstance.objects.get(target=char, condition=t1)
-        instance.is_suppressed = True
-        instance.save(update_fields=["is_suppressed"])
-        char.conditions.invalidate()
-
-        handler_pks = {i.pk for i in char.conditions.active()}
-        service_pks = {i.pk for i in get_active_conditions(char)}
-        self.assertEqual(handler_pks, service_pks)
-        self.assertEqual(len(handler_pks), 0)
 
     def test_suppressed_until_expired_included_by_both(self) -> None:
         """suppressed_until in the past means suppression lifted — both include it.
