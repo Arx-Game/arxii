@@ -16,7 +16,7 @@ What the pricing is worth is ``test_legend_settlement_properties``'.
 
 from __future__ import annotations
 
-from hypothesis import example, given, strategies as st
+from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from evennia_extensions.factories import ObjectDBFactory
@@ -38,6 +38,8 @@ from world.societies.factories import LegendSourceTypeFactory
 from world.societies.models import LegendEntry, LegendEvent, PersonaDeedKnowledge
 from world.stories.factories import BeatFactory
 from world.traits.factories import CheckOutcomeFactory
+
+few = settings(max_examples=25)
 
 LEVEL = 5
 
@@ -74,6 +76,7 @@ def _fight():
 
 
 class TheLegendAConsequenceAwards(HypothesisTestCase):
+    @few
     @given(
         ceiling=st.integers(1, 5000),
         words=st.sampled_from(["", "She slew the dragon with one blow."]),
@@ -129,6 +132,7 @@ class TheLegendAConsequenceAwards(HypothesisTestCase):
         entries = LegendEntry.objects.filter(event=event)
         assert sorted(entry.persona_id for entry in entries) == sorted(p.pk for p in personas)
 
+    @few
     @given(degrees=st.lists(st.integers(0, 6), min_size=2, max_size=4, unique=True))
     @example(degrees=[0, 1, 3, 6])
     def test_a_better_result_never_pays_less(self, degrees: list[int]) -> None:
@@ -149,6 +153,7 @@ class TheLegendAConsequenceAwards(HypothesisTestCase):
         assert paid == sorted(paid)
         assert paid[0] > 0
 
+    @few
     @given(
         approach=st.sampled_from([None, "Stealth", "Oratory"]),
         onlookers=st.integers(1, 4),

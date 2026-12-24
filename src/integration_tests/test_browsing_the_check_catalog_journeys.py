@@ -54,13 +54,14 @@ class AGMLooksUpACheckToCall(JourneyCase):
         self.assertEqual(response.status_code, 200, response.content)
         return {row["name"]: row["trait_summary"] for row in response.json()["results"]}
 
-    def test_one_search_finds_the_same_checks_on_the_web_and_at_the_command_line(self) -> None:
+    def test_the_catalog_lists_the_checks_staff_wrote_and_still_use(self) -> None:
         listed = self.on_the_web()
         self.assertEqual(set(listed), {"Power Strike", "Long Vigil", "Slow Waltz"})
         in_arms = self.on_the_web(category="feats of arms")
         self.assertEqual(set(in_arms), {"Power Strike", "Long Vigil"})
         self.assertIn("Grit", listed["Power Strike"])
 
+    def test_one_search_finds_the_same_checks_on_the_web_and_at_the_command_line(self) -> None:
         for search, found in (
             ("power", self.strike),
             ("grit", self.strike),
