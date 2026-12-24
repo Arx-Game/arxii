@@ -268,6 +268,8 @@ export function pushForeignPose(
     /** A companion pose (#3294): the companion Nyx posed as, named in the line. */
     attributedCompanionId: number;
     attributedCompanionName: string;
+    /** The personas the pose is addressed to (#5703); the viewer's own is 7. */
+    targetPersonaIds: number[];
   }> = {}
 ): void {
   connection.route.send(
@@ -287,7 +289,7 @@ export function pushForeignPose(
         place_id: null,
         place_name: null,
         receiver_persona_ids: [],
-        target_persona_ids: [],
+        target_persona_ids: overrides.targetPersonaIds ?? [],
       },
     ])
   );

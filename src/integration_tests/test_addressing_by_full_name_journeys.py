@@ -119,6 +119,15 @@ class AddressingByFullNameJourneys(_HallCase):
                 self.assertEqual(content, "nod.")
                 self.assertCountEqual(targets, ["Ser Aldric", "Nyx"])
 
+    def test_a_name_that_runs_into_punctuation_addresses_nobody(self) -> None:
+        """Regression for #5703. The line lost "Ser". It is posted as it was typed, as the line
+        with a one-word name always was."""
+        for line in ("@Ser Aldric's sword gleams.", "@Nyx's sword gleams."):
+            for verb in VERBS:
+                with self.subTest(verb=verb, line=line):
+                    _, content, targets = self.typed(f"{verb} {line}")
+                    self.assertEqual((content, targets), (line, []))
+
     def test_the_web_names_the_same_person(self) -> None:
         """Regression for #5703. A say sent by the web carried no target at all."""
         self.assertEqual(self.sent("Ser Aldric"), [(True, None, ["Ser Aldric"])] * 4)

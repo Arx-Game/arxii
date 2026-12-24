@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test';
 
-import { NYX, mockRestRoutes, reachReadySession } from '../support/gameHarness';
+import {
+  CHARACTER,
+  NYX,
+  mockRestRoutes,
+  pushForeignPose,
+  reachReadySession,
+} from '../support/gameHarness';
 
 /**
  * Review evidence for #5703: `@` and a full name of two words addresses that person. The room
@@ -42,4 +48,32 @@ test('a pose opening with a full name is sent to that person, and an unknown one
   await composer.fill('@Old Marrow nods.');
   await expect(page.getByTestId('line-held')).toContainText('called Old is here');
   await page.screenshot({ path: testInfo.outputPath('unknown-name-held.png') });
+});
+
+test('the person a pose is addressed to sees it marked, and a pose to a mask is not', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mockRestRoutes(page);
+  const [connection] = await reachReadySession(page, { people: [NYX, MASK] });
+
+  pushForeignPose(connection, {
+    id: 910,
+    content: 'Nyx raises a glass.',
+    targetPersonaIds: [CHARACTER.active_persona_id],
+  });
+  pushForeignPose(connection, {
+    id: 911,
+    content: 'Nyx studies the mask.',
+    targetPersonaIds: [MASK.persona_id],
+  });
+
+  const marked = page.getByTestId('involvement-mark-910');
+  await expect(marked).toContainText('This happened to you');
+  await expect(marked).toContainText('Nyx raises a glass.');
+  await expect(marked.getByRole('button', { name: 'Answer this' })).toBeVisible();
+  await expect(page.getByText('Nyx studies the mask.')).toBeVisible();
+  await expect(page.getByTestId('involvement-mark-911')).toHaveCount(0);
+  await expect(page.getByText('This happened to you')).toHaveCount(1);
+  await page.screenshot({ path: testInfo.outputPath('window-of-the-person-addressed.png') });
 });
