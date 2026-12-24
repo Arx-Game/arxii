@@ -20,7 +20,9 @@ if TYPE_CHECKING:
     from core.identity_map import CacheGuard
 
 
-def begin_declaration_phase(encounter: CombatEncounter) -> None:
+def begin_declaration_phase(
+    encounter: CombatEncounter, *, opened_by_a_person: bool = False
+) -> None:
     """Advance round_number by 1 and set status to DECLARING.
 
     Uses select_for_update to prevent concurrent calls.
@@ -28,7 +30,9 @@ def begin_declaration_phase(encounter: CombatEncounter) -> None:
 
     Every round of every fight opens here, so each has a number and a start time. The first
     round of a fight that goes on by itself (``fight_goes_on_by_itself``) puts it on Ready
-    pace in place of the default, Timed; Manual, and any pace set after that, is kept.
+    pace in place of the default, Timed; Manual, and any pace set after that, is kept. A
+    person who pressed Begin Round (``opened_by_a_person``) runs the fight, so the pace they
+    chose is kept, Timed as well.
     A round on Ready pace may open with nobody to wait for: everybody is busy with a longer
     technique, or fell as it opened. That is asked once the opening has committed.
 
@@ -49,7 +53,7 @@ def begin_declaration_phase(encounter: CombatEncounter) -> None:
     guard.watch_created(CharacterEngagement, DramaticSurgeRecord)
     try:
         with transaction.atomic():
-            _open_round(encounter, guard)
+            _open_round(encounter, guard, opened_by_a_person=opened_by_a_person)
             notify_encounter_changed_on_commit(encounter)
             _ask_when_open(encounter)
     except BaseException:
@@ -70,7 +74,9 @@ def _refill_barrier_pools(targets: list) -> None:
     refill_barrier_pools(targets)
 
 
-def _open_round(encounter: CombatEncounter, guard: CacheGuard) -> None:  # noqa: PLR0915 - one ordered round opening
+def _open_round(  # noqa: PLR0915 - one ordered round opening
+    encounter: CombatEncounter, guard: CacheGuard, *, opened_by_a_person: bool
+) -> None:
     """The round opening itself; ``guard`` keeps each cached row before it changes."""
     from world.mechanics.engagement import CharacterEngagement  # noqa: PLC0415
     from world.standoffs.services.state import is_in_standoff  # noqa: PLC0415
@@ -101,7 +107,12 @@ def _open_round(encounter: CombatEncounter, guard: CacheGuard) -> None:  # noqa:
 
         assert_duel_lethality_valid(enc)
 
-    if enc.round_number == 0 and enc.pace_mode == PaceMode.TIMED and fight_goes_on_by_itself(enc):
+    if (
+        enc.round_number == 0
+        and enc.pace_mode == PaceMode.TIMED
+        and not opened_by_a_person
+        and fight_goes_on_by_itself(enc)
+    ):
         enc.pace_mode = PaceMode.READY
     enc.round_number += 1
     enc.status = RoundStatus.DECLARING

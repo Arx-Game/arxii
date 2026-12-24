@@ -28,8 +28,8 @@ def fight_goes_on_by_itself(encounter: CombatEncounter) -> bool:
 
     Such a fight is put on Ready pace when its first round opens (``begin_declaration_phase``),
     so no clock runs and a player who is away is waited for, never hurt (ADR-0004). Staff who
-    run a fight in a scene with no GM choose Manual pace, before or during the fight, and it
-    is theirs.
+    run a fight in a scene with no GM press Begin Round and keep the pace they chose, or set
+    another pace during the fight, and it is theirs.
     """
     if (
         encounter.encounter_type == EncounterType.DUEL

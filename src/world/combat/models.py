@@ -280,6 +280,10 @@ class CombatEncounter(AbstractRound):
         ),
     )
 
+    #: The declarations with which this round last failed to resolve, in memory only: the
+    #: round is tried again when they change (``maybe_resolve_on_ready``, #5753).
+    declarations_that_failed: tuple[object, ...] | None = None
+
     @cached_property
     def combat(self) -> "EncounterCombatHandler":
         """Handler for encounter-scoped combat state (clashes, actions, etc.).

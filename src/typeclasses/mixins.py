@@ -1,8 +1,10 @@
-from typing import TYPE_CHECKING, Self, Union
+from functools import partial
+from typing import TYPE_CHECKING, Any, Self, Union
 
 from django.utils.functional import cached_property
 
 from core.descriptors import ReverseOneToOneOrNone
+from core.outgoing import send
 from evennia_extensions.cached_property import PoppedCachedProperty, PrunedCachedProperty
 from flows.object_states.base_state import BaseState
 from flows.scene_data_manager import SceneDataManager
@@ -28,6 +30,10 @@ class ObjectParent:
     """
 
     state_class = BaseState
+
+    def msg(self: Union[Self, "DefaultObject"], *args: Any, **kwargs: Any) -> None:
+        """Send a message to whoever plays this object, on commit inside ``sent_on_commit``."""
+        send(partial(super().msg, *args, **kwargs))
 
     @property
     def item_data(self: Union[Self, "DefaultObject"]):

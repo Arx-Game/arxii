@@ -1956,8 +1956,9 @@ rounds:
 | A fight in a scene with a GM | the GM, a cast, a lethal duel's acceptance, or the end of a standoff | the GM, on every pace | the GM's choice, Timed by default |
 
 The pace is set once, when round one opens, and only in place of the default (Timed). If staff
-chose Manual before that, or a GM or staff changes the pace later, that person has the fight in
-hand and opens its rounds. Pause stops only the Timed clock (see the next section).
+chose Manual before that, press Begin Round themselves (`opened_by_a_person`, which keeps Timed
+too), or change the pace later, that person has the fight in hand and opens its rounds.
+A pause stops every round (see the next section).
 
 ```
 a player acts → dispatch_player_action → the action runs
@@ -1975,13 +1976,20 @@ a player acts → dispatch_player_action → the action runs
        busy, or in which the last fighter fell as it opened
 ```
 
-- **Nobody is hurt because they are away** (ADR-0004). No clock runs on Ready pace. A player
-  whom a hostile cast made an opponent has no seat to be ready from, so the round waits until
-  they join the fight.
+- **Nobody is hurt because they are away** (ADR-0004). No clock runs on Ready pace. The player
+  whom the cast that began a fight struck has no seat to be ready from, so the round waits until
+  they join. A cast into a fight that was already running makes nobody wait.
 - **Two fighters ready at once** both ask. The lock lets one resolve the round; the other then
   finds a round that is closed, or a new one in which nobody is ready.
 - **It cannot loop.** A round resolves with no choice made only while a longer technique runs,
   and only a player's own choice starts one.
+- **A round that fails to resolve leaves nothing behind.** The database rolls back, the rows in
+  memory are put back (`FightInMemory` in `services/encounter/failed_try.py`), and its lines are
+  never sent (`core.outgoing.sent_on_commit` holds every `msg` until the commit). It is tried
+  again only once a declaration or a seat has changed.
+- **A duel has two fighters** (`duel_is_closed_to`). Nobody else can join, be added, or be
+  brought in by a hostile cast, and only the two whose bodies the duel holds decide it.
+- **A player who flees leaves as an opponent too**, if a hostile cast had made them one.
 - **A duel ends** (`resolve_duel_end`) when a duelist is defeated, when one flees (the one who
   stayed wins a duel between players; a lethal duel ends as Fled, also when its foe leaves in the
   same round), or when a lethal duel's foe alone leaves the fight.

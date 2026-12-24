@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 
 from world.combat.constants import (
+    CLOSED_DUEL_MESSAGE,
     EncounterOutcome,
     EncounterType,
     OpponentStatus,
@@ -26,6 +27,24 @@ if TYPE_CHECKING:
 ALREADY_PARTICIPATING_MESSAGE = "Already participating in this encounter."
 REMOVED_BY_GM_MESSAGE = "A GM removed you from this fight."
 LEAVE_RESISTED_MESSAGE = "You cannot break away."
+_SIDES_OF_A_DUEL = 2
+
+
+def duel_is_closed_to(encounter: CombatEncounter, sheet: CharacterSheet) -> bool:
+    """Whether this is a duel that already has both its fighters, and ``sheet`` is neither.
+
+    The two are two seats, or one seat and the foe of a lethal duel (#5753).
+    """
+    if encounter.encounter_type != EncounterType.DUEL:
+        return False
+    seated = set(encounter.participants.values_list("character_sheet_id", flat=True))
+    foes = set(
+        encounter.opponents.filter(mirrors_participant__isnull=True).values_list(
+            "objectdb_id", flat=True
+        )
+    )
+    # A sheet has the pk of its character object.
+    return sheet.pk not in seated | foes and len(seated) + len(foes) >= _SIDES_OF_A_DUEL
 
 
 def fighting_seat(sheet: CharacterSheet) -> CombatParticipant | None:
@@ -97,6 +116,8 @@ def _create_participant(
     ).first()
     if participant is not None and participant.status == ParticipantStatus.ACTIVE:
         raise ValueError(ALREADY_PARTICIPATING_MESSAGE)
+    if duel_is_closed_to(encounter, character_sheet):
+        raise ValueError(CLOSED_DUEL_MESSAGE)
     if participant is None:
         participant = CombatParticipant.objects.create(
             encounter=encounter,
@@ -185,6 +206,8 @@ def refuse_join(encounter: CombatEncounter, character_sheet: CharacterSheet) -> 
         raise ValueError(ALREADY_PARTICIPATING_MESSAGE)
     if status == ParticipantStatus.REMOVED_BY_GM:
         raise ValueError(REMOVED_BY_GM_MESSAGE)
+    if duel_is_closed_to(encounter, character_sheet):
+        raise ValueError(CLOSED_DUEL_MESSAGE)
 
 
 def join_encounter(
