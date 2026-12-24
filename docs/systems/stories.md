@@ -1264,7 +1264,8 @@ broadcast has no single decliner), `claimed_by` FK → `gm.GMProfile` (nullable,
 `created_story` FK → `Story` (nullable, SET_NULL), `created_at`/`responded_at`/`updated_at`.
 A partial-unique constraint enforces one PENDING request per covenant at a time; the
 service layer does not pre-check it — `IntegrityError` is the contract (mirrors
-`StoryGMOffer`'s per-(story, GM) constraint).
+`StoryGMOffer`'s per-(story, GM) constraint), and `RequestGMForCovenantAction` answers it in
+words (#5794).
 
 **Authoring gate:** `covenants.CovenantRank.can_request_gm` (new rank flag, mirrors
 `can_lead_rituals`) — deliberately a separate authority from `can_invite`, since admitting
@@ -1280,11 +1281,10 @@ character's sheet: a rank another of the account's characters holds grants nothi
   -> GroupStoryRequest` — `table` defaults to the GM's first ACTIVE table (mirrors
   `accept_story_offer`); creates `Story(owner=GROUP, covenant=request.covenant,
   primary_table=table, ...)` + `GroupStoryProgress`; walks the covenant's active
-  `CharacterCovenantRole` rows, resolves each to `active_persona_for_sheet()`, and calls the
-  existing `gm.services.join_table()` per persona — **no schema change to
-  `GMTableMembership`**, which stays deliberately persona-anchored (#2119 Decision 4).
-  Seating is best-effort: a `ValidationError` from `join_table()` (TEMPORARY active persona)
-  is swallowed per-member rather than failing the whole claim. Sends a narrative
+  `CharacterCovenantRole` rows and calls the existing `gm.services.join_table()` with the
+  face each member swore under (`sworn_as`), never the one they wear at that moment (#5794)
+  — **no schema change to `GMTableMembership`**, which stays deliberately persona-anchored
+  (#2119 Decision 4). Sends a narrative
   notification to the requesting account.
 - `withdraw_group_story_request(*, request) -> GroupStoryRequest` — PENDING → WITHDRAWN only.
 

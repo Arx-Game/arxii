@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from contextlib import suppress
-from functools import partial
 import logging
 from typing import TYPE_CHECKING
 
@@ -463,9 +461,9 @@ def change_role(
     still a minor member, and only ``swear_core`` makes them a full one.
     """
     existing_rank = membership.rank
-    membership.engaged = False
+    clear_engaged_membership(membership=membership)
     membership.left_at = timezone.now()
-    membership.save(update_fields=["engaged", "left_at"])
+    membership.save(update_fields=["left_at"])
     new_row = CharacterCovenantRole.objects.create(
         character_sheet=membership.character_sheet,
         covenant=membership.covenant,
@@ -539,9 +537,9 @@ def dissolve_covenant(*, covenant: Covenant) -> None:
         covenant.memberships.filter(left_at__isnull=True).select_related("character_sheet")
     )
     for membership in active_memberships:
-        membership.engaged = False
+        clear_engaged_membership(membership=membership)
         membership.left_at = timezone.now()
-        membership.save(update_fields=["engaged", "left_at"])
+        membership.save(update_fields=["left_at"])
         affected_sheet_ids.add(membership.character_sheet_id)
     # Release every active CourtPact for the covenant (#1589) — a dissolved Court
     # must leave no dangling active pacts (would block re-induction if revived).
@@ -594,9 +592,9 @@ def end_covenant_role(*, assignment: CharacterCovenantRole) -> None:
     """Mark an active assignment as ended. Idempotent. Un-engages first."""
     if assignment.left_at is not None:
         return
-    assignment.engaged = False
+    clear_engaged_membership(membership=assignment)
     assignment.left_at = timezone.now()
-    assignment.save(update_fields=["engaged", "left_at"])
+    assignment.save(update_fields=["left_at"])
     assignment.character_sheet.character.covenant_roles.invalidate()
     _invalidate_role_caches(assignment.character_sheet)
     assignment.covenant.member_roster.invalidate()
@@ -713,10 +711,9 @@ def _anchor_role_id(role: CovenantRole) -> int:
 
 
 def validate_secondary_engage_rules(membership: CharacterCovenantRole) -> None:
-    """Secondary-vow engage-time validation (#2641).
+    """Raise when ``membership`` may not be engaged as a secondary vow (#2641).
 
-    A no-op unless ``membership.is_secondary``. Requires an engaged PRIMARY
-    membership of the SAME covenant type for the SAME character
+    Requires an engaged PRIMARY membership of the SAME covenant type for the SAME character
     (``SecondaryVowRequiresEngagedPrimaryError`` otherwise — a secondary is
     never available solo), except for a MINOR-standing row (#2992), whose
     secondary vow may stand alone with no engaged primary — a guest never
@@ -726,15 +723,9 @@ def validate_secondary_engage_rules(membership: CharacterCovenantRole) -> None:
     vow), and caps the secondary's COVENANT_ROLE thread level at the
     primary's (``SecondaryVowThreadExceedsPrimaryError`` — a missing thread
     on either side counts as level 0). Called by
-    ``CharacterCovenantRole.clean()``; ``set_engaged_membership`` asks the same
-    rules through ``_assert_secondary_lane_open`` before it marks the row.
+    ``CharacterCovenantRole.clean()`` for a row that is marked as secondary, and by
+    ``set_engaged_membership`` before it marks the row.
     """
-    if membership.is_secondary:
-        _assert_secondary_lane_open(membership)
-
-
-def _assert_secondary_lane_open(membership: CharacterCovenantRole) -> None:
-    """Raise when ``membership`` may not be engaged as a secondary vow, marked as one or not."""
     primary = (
         CharacterCovenantRole.objects.filter(
             character_sheet=membership.character_sheet,
@@ -812,7 +803,7 @@ def set_engaged_membership(
     if membership.standing == MembershipStanding.MINOR and not as_secondary:
         raise MinorStandingRequiresSecondaryEngageError
     if as_secondary:
-        _assert_secondary_lane_open(membership)
+        validate_secondary_engage_rules(membership)
     if membership.covenant_role.command_tier == CommandTier.SUPREME:
         other_supreme = (
             CharacterCovenantRole.objects.filter(
@@ -1123,8 +1114,10 @@ def _assert_keeps_a_manager(covenant: Covenant, *, exclude_rank: CovenantRank) -
     """Raise LastManagerRankError if the proposed change would leave zero active members
     holding a can_manage_ranks rank.
 
-    ``exclude_rank`` is the rank being deleted or demoted: nobody on it counts.
+    ``exclude_rank`` is the rank being deleted or demoted: nobody on it counts. The covenant's
+    row is locked first, so two changes at once are checked one after the other.
     """
+    Covenant.objects.select_for_update().get(pk=covenant.pk)
     qs = CharacterCovenantRole.objects.filter(
         covenant=covenant,
         left_at__isnull=True,
@@ -1141,8 +1134,10 @@ def _assert_keeps_a_manager_excluding_membership(
     active members holding a can_manage_ranks rank.
 
     Used by leave_covenant and kick_member when somebody would remain, and by
-    set_member_rank and transfer_top. Members on the same rank count.
+    set_member_rank and transfer_top. Members on the same rank count. The covenant's row
+    is locked first, so two changes at once are checked one after the other.
     """
+    Covenant.objects.select_for_update().get(pk=covenant.pk)
     has_other_manager = (
         CharacterCovenantRole.objects.filter(
             covenant=covenant,
@@ -1187,16 +1182,6 @@ def create_rank(  # noqa: PLR0913
 
 
 @transaction.atomic
-def rename_rank(*, rank: CovenantRank, actor: CharacterCovenantRole, name: str) -> CovenantRank:
-    """Rename a rank. Requires can_manage_ranks."""
-    if not actor.rank.can_manage_ranks:
-        raise NotAuthorizedToManageRanksError
-    rank.name = name
-    rank.save(update_fields=["name"])
-    return rank
-
-
-@transaction.atomic
 def set_rank_capabilities(  # noqa: PLR0913
     *,
     rank: CovenantRank,
@@ -1208,9 +1193,9 @@ def set_rank_capabilities(  # noqa: PLR0913
     can_request_gm: bool | None = None,
     name: str | None = None,
 ) -> CovenantRank:
-    """Update capability flags on a rank. Requires can_manage_ranks.
+    """Update the name and the capability flags of a rank. Requires can_manage_ranks.
 
-    A new ``name`` sent with the flags is written with them, so a refusal leaves both.
+    A new ``name`` sent with flags is written with them, so a refusal leaves both.
 
     Lock-out invariant: if demoting can_manage_ranks to False would leave no
     active member with a can_manage_ranks rank, raises LastManagerRankError.
@@ -1528,16 +1513,10 @@ def stand_down_battle_covenant(*, covenant: Covenant) -> None:
         raise NotAStandingBattleCovenantError
     covenant.is_dormant = True
     covenant.save(update_fields=["is_dormant"])
-    for m in covenant.memberships.filter(  # noqa: SHARED_MEMORY
+    for membership in covenant.memberships.filter(  # noqa: SHARED_MEMORY
         engaged=True, left_at__isnull=True
     ).select_related("character_sheet"):
-        m.engaged = False
-        m.save(update_fields=["engaged"])
-        m.character_sheet.character.covenant_roles.invalidate()
-        _invalidate_role_caches(m.character_sheet)
-        from world.magic.services.threads import recompute_max_health_with_threads  # noqa: PLC0415
-
-        recompute_max_health_with_threads(m.character_sheet)
+        clear_engaged_membership(membership=membership)
     covenant.provisioning_ratio = None
     covenant.save(update_fields=["provisioning_ratio"])
 
@@ -1605,7 +1584,7 @@ def revalidate_engagements(
     for membership in roles.active_memberships:
         if not membership.engaged:
             continue
-        if can_engage_membership(membership, as_secondary=membership.is_secondary):
+        if can_engage_membership(membership):
             continue
         clear_engaged_membership(membership=membership)
         _emit_vow_dim_notice(membership)
@@ -1683,16 +1662,17 @@ def _auto_engage_durance(
             )
     if not _durance_lane_engaged(active, secondary=True):
         minor_rows = [m for m in active if m.standing == MembershipStanding.MINOR]
-        chosen = _durance_best_candidate(
-            minor_rows,
-            room=room,
-            can_engage_membership=partial(can_engage_membership, as_secondary=True),
-        )
-        if chosen is not None:
+        while chosen := _durance_best_candidate(
+            minor_rows, room=room, can_engage_membership=can_engage_membership
+        ):
             # Nobody asked for this vow, so a refusal (the same role as the engaged primary, or
-            # a deeper thread) leaves it dark and never stops what the character was doing.
-            with suppress(CovenantError):
+            # a deeper thread) leaves it dark, never stops what the character was doing, and
+            # gives the next vow its turn.
+            try:
                 set_engaged_membership(membership=chosen, as_secondary=True)
+                break
+            except CovenantError:
+                minor_rows.remove(chosen)
 
 
 def _auto_engage_court(

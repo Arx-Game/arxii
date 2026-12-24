@@ -16,17 +16,36 @@ from evennia.utils.idmapper.models import flush_cache
 
 from evennia_extensions.factories import AccountFactory
 from integration_tests.harness import JourneyCase
-from world.covenants.constants import BattleBinding, CovenantType, MembershipStanding
+from world.covenants.constants import (
+    BattleBinding,
+    CommandTier,
+    CovenantType,
+    MembershipStanding,
+)
 from world.covenants.factories import (
     CharacterCovenantRoleFactory,
     CovenantFactory,
     CovenantRankFactory,
     CovenantRoleFactory,
 )
-from world.covenants.models import CharacterCovenantRole, Covenant, CovenantRank
+from world.covenants.models import (
+    CharacterCovenantRole,
+    Covenant,
+    CovenantRank,
+    CovenantRole,
+    CovenantRoleGiftGrant,
+)
 from world.covenants.services import create_covenant, end_covenant_role
 from world.covenants.types import CovenantFounder
-from world.scenes.factories import SceneFactory
+from world.gm.constants import GMTableStatus
+from world.gm.factories import GMProfileFactory, GMTableFactory
+from world.gm.models import GMTableMembership
+from world.magic.factories import GiftFactory, TechniqueFactory
+from world.magic.models import CharacterTechnique, Technique
+from world.scenes.constants import PersonaType
+from world.scenes.factories import PersonaFactory, SceneFactory
+from world.scenes.services import set_active_persona
+from world.stories.factories import StoryFactory
 from world.stories.models import GroupStoryRequest
 from world.vitals.models import CharacterVitals
 
@@ -35,9 +54,15 @@ RANKS_URL = "/api/covenants/ranks/"
 # The sentences are the game's own, as the issue quotes them.
 SECONDARY_ONLY = "A minor member's vow only ever burns in the secondary lane."
 KEEP_A_MANAGER = "The covenant must keep at least one member who can manage ranks."
-ONE_CHAMPION = (
-    "Another member is already engaged as Champion, and only one can be engaged at a time."
+ONE_CHAMPION = "Only one Champion can be engaged at a time. Ask the other one to disengage first."
+ONE_COMMANDER = (
+    "Only one Supreme Commander can be engaged at a time. Ask the other one to disengage first."
 )
+ONE_REQUEST = "A covenant can have one open request for a GM. Withdraw it before you post another."
+MEMBERS_ONLY = (
+    "Only a member can engage this vow. You can return if the covenant inducts you again."
+)
+DORMANT = "This battle covenant is dormant — it must be raised again before you can engage."
 LADDER_AFTER = [("Warden", 1), ("Founder", 2), ("Herald", 3)]
 NO_GM_AUTHORITY = "You lack the authority to request a GM for this covenant."
 
@@ -176,6 +201,44 @@ class LeadingTheLanternOath(JourneyCase):
         self.assertIn("request for a GM has been posted", told)
         self.assertEqual(GroupStoryRequest.objects.get().covenant_id, self.covenant_pk)
 
+        # A second one while the first is open, typed and from the page.
+        self.assertIn(ONE_REQUEST, self.telnet(self.who("Ysmay"), "covenant request-gm Again."))
+        again = self.web(self.who("Ysmay"), "request_gm_for_covenant", covenant_id=self.covenant_pk)
+        self.assertEqual((again.detail.success, again.detail.message), (False, ONE_REQUEST))
+        self.assertEqual(GroupStoryRequest.objects.count(), 1)
+
+    @tag("regression")
+    def test_a_gm_seats_each_member_under_the_face_they_swore_under(self) -> None:
+        """Regression for #5794. What a member wears that evening does not come to the table."""
+        grey = PersonaFactory(
+            character_sheet_id=self.pks["Hobb"],
+            name="The Grey Rider",
+            persona_type=PersonaType.ESTABLISHED,
+        )
+        vow = self.vow("Hobb")
+        vow.sworn_as = grey
+        vow.save()
+        mask = PersonaFactory(
+            character_sheet_id=self.pks["Corvin"],
+            name="A Hooded Man",
+            persona_type=PersonaType.TEMPORARY,
+        )
+        set_active_persona(self.who("Corvin").sheet_data, mask)
+        self.telnet(self.who("Ysmay"), "covenant request-gm We need a road.")
+        ravenna = self.make_player("Ravenna", room=self.who("Ysmay").location)
+        table = GMTableFactory(
+            gm=GMProfileFactory(account=self.account_of(ravenna)), status=GMTableStatus.ACTIVE
+        )
+
+        told = self.telnet(ravenna, f"gm claim {GroupStoryRequest.objects.get().pk}")
+
+        self.assertIn("You claim The Lantern Oath's request", told)
+        seated = GMTableMembership.objects.filter(table=table, left_at__isnull=True)
+        self.assertEqual(
+            sorted(seated.values_list("persona__name", flat=True)),
+            ["Corvin", "The Grey Rider", "Wren", "Ysmay"],
+        )
+
     @tag("regression")
     def test_a_leader_gives_the_right_to_ask_to_another_rank(self) -> None:
         """Regression for #5794. The right is given on a rank, on a new one and on an old one."""
@@ -273,27 +336,172 @@ class LeadingTheLanternOath(JourneyCase):
         self.assertEqual((guest.engaged, guest.is_secondary), (False, False))
 
     @tag("regression")
+    def test_a_guest_is_lit_by_the_next_vow_when_the_first_is_refused(self) -> None:
+        """Regression for #5794. The refused vow has more mates here, and the other one lights."""
+        hobb = self.who("Hobb")
+        role = self.vow("Hobb").covenant_role
+        other_role = CovenantRoleFactory(name="Roadwarden", covenant_type=CovenantType.DURANCE)
+        guest_vows = {}
+        for title, held, mates in (
+            ("The Second Oath", role, ("Corvin", "Ysmay")),
+            ("The Third Oath", other_role, ("Corvin",)),
+        ):
+            covenant = CovenantFactory(name=title, covenant_type=CovenantType.DURANCE)
+            rank = CovenantRankFactory(covenant=covenant, tier=1)
+            guest_vows[title] = CharacterCovenantRoleFactory(
+                character_sheet=hobb.sheet_data,
+                covenant=covenant,
+                covenant_role=held,
+                rank=rank,
+                standing=MembershipStanding.MINOR,
+            )
+            for name in mates:
+                CharacterCovenantRoleFactory(
+                    character_sheet=self.who(name).sheet_data,
+                    covenant=covenant,
+                    covenant_role=held,
+                    rank=rank,
+                )
+
+        self.telnet(hobb, "say Good evening.")
+
+        self.assertEqual(
+            {title: (vow.engaged, vow.is_secondary) for title, vow in guest_vows.items()},
+            {"The Second Oath": (False, False), "The Third Oath": (True, True)},
+        )
+
+    @tag("regression")
+    def test_one_who_has_left_cannot_engage(self) -> None:
+        """Regression for #5794. The vow ended with the membership, though mates stand here."""
+        ended = self.vow("Dunmore")
+
+        self.refused(self.page("Dunmore").post(f"{ROLES_URL}{ended.pk}/engage/"), MEMBERS_ONLY)
+
+        self.assertFalse(self.vow("Dunmore").engaged)
+        row = self.page("Dunmore").get(f"{ROLES_URL}{ended.pk}/").json()
+        self.assertEqual((row["can_engage"], row["engage_blocked_reason"]), (False, MEMBERS_ONLY))
+
+    def banner(self, role: CovenantRole, *names: str, **fields: Any) -> dict[str, Any]:
+        """A battle covenant whose members all hold ``role``; the vow of each by name."""
+        battle = {"battle_binding": BattleBinding.STANDING, "is_dormant": False, **fields}
+        covenant = CovenantFactory(
+            name="The Iron Banner", covenant_type=CovenantType.BATTLE, **battle
+        )
+        rank = CovenantRankFactory(covenant=covenant, tier=1)
+        return {
+            name: CharacterCovenantRoleFactory(
+                character_sheet=self.who(name).sheet_data,
+                covenant=covenant,
+                covenant_role=role,
+                rank=rank,
+            )
+            for name in names
+        }
+
+    @tag("regression")
+    def test_a_dormant_banner_gives_one_reason(self) -> None:
+        """Regression for #5794. The row, the request and the command say the same."""
+        role = CovenantRoleFactory(name="Footman", covenant_type=CovenantType.BATTLE)
+        vow = self.banner(role, "Hobb", is_dormant=True)["Hobb"]
+
+        row = self.page("Hobb").get(f"{ROLES_URL}{vow.pk}/").json()
+        self.assertEqual((row["can_engage"], row["engage_blocked_reason"]), (False, DORMANT))
+        self.refused(self.page("Hobb").post(f"{ROLES_URL}{vow.pk}/engage/"), DORMANT)
+        told = self.telnet(self.who("Hobb"), "covenant engage The Iron Banner")
+        self.assertIn(DORMANT, told)
+
+    @tag("regression")
+    def test_a_second_supreme_commander_is_told_what_to_do(self) -> None:
+        """Regression for #5794. The rule, and then what the player can do."""
+        role = CovenantRoleFactory(
+            name="Marshal", covenant_type=CovenantType.BATTLE, command_tier=CommandTier.SUPREME
+        )
+        self.banner(role, "Hobb", "Corvin")
+        self.telnet(self.who("Hobb"), "covenant engage The Iron Banner")
+
+        told = self.telnet(self.who("Corvin"), "covenant engage The Iron Banner")
+
+        self.assertIn(ONE_COMMANDER, told)
+
+    # -- what a vow gives, and when it goes --------------------------------------------
+
+    def engaged_with_a_technique(self, vow: CharacterCovenantRole, name: str) -> Technique:
+        """Give the vow's role a gift, and engage it from the page of ``name``."""
+        gift = GiftFactory(name="Lamplight")
+        technique = TechniqueFactory(name="Kindle", gift=gift)
+        CovenantRoleGiftGrant.objects.create(covenant_role=vow.covenant_role, gift=gift)
+        lit = self.page(name).post(f"{ROLES_URL}{vow.pk}/engage/")
+        self.assertEqual(lit.status_code, HTTPStatus.OK, lit.content)
+        self.assertTrue(self.knows(name, technique))
+        return technique
+
+    def knows(self, name: str, technique: Technique) -> bool:
+        return CharacterTechnique.objects.filter(
+            character_id=self.pks[name], technique=technique
+        ).exists()
+
+    @tag("regression")
+    def test_leaving_takes_back_what_the_vow_gave(self) -> None:
+        """Regression for #5794. A technique of the vow goes with the membership."""
+        kindle = self.engaged_with_a_technique(self.vow("Hobb"), "Hobb")
+
+        self.page("Hobb").post(f"{ROLES_URL}{self.vow('Hobb').pk}/leave/")
+
+        self.assertIsNotNone(self.vow("Hobb").left_at)
+        self.assertFalse(self.vow("Hobb").engaged)
+        self.assertFalse(self.knows("Hobb", kindle))
+
+    @tag("regression")
+    def test_a_new_role_takes_back_what_the_old_one_gave(self) -> None:
+        """Regression for #5794. Staff change the role, and the old role's technique goes."""
+        kindle = self.engaged_with_a_technique(self.vow("Hobb"), "Hobb")
+        role = CovenantRoleFactory(name="Wickkeeper", covenant_type=CovenantType.DURANCE)
+
+        changed = self.staff_change("Hobb", covenant_role=role.pk)
+
+        self.assertEqual(changed.status_code, HTTPStatus.OK, changed.content)
+        self.assertEqual(self.vow("Hobb").covenant_role.name, "Wickkeeper")
+        self.assertFalse(self.knows("Hobb", kindle))
+
+    @tag("regression")
+    def test_lowering_the_banners_takes_back_what_the_vow_gave(self) -> None:
+        """Regression for #5794. Standing down ends the vow's technique for each member."""
+        role = CovenantRoleFactory(name="Footman", covenant_type=CovenantType.BATTLE)
+        vow = self.banner(role, "Hobb")["Hobb"]
+        kindle = self.engaged_with_a_technique(vow, "Hobb")
+
+        told = self.telnet(self.who("Hobb"), "covenant standdown The Iron Banner")
+
+        self.assertIn("the covenant stands down", told)
+        self.assertFalse(CharacterCovenantRole.objects.get(pk=vow.pk).engaged)
+        self.assertFalse(self.knows("Hobb", kindle))
+
+    @tag("regression")
+    def test_the_end_of_a_campaign_takes_back_what_the_vow_gave(self) -> None:
+        """Regression for #5794. The story ends, its covenant dissolves, and the technique goes."""
+        story = StoryFactory()
+        role = CovenantRoleFactory(name="Footman", covenant_type=CovenantType.BATTLE)
+        campaign = {"battle_binding": BattleBinding.CAMPAIGN, "campaign_story": story}
+        vow = self.banner(role, "Hobb", **campaign)["Hobb"]
+        kindle = self.engaged_with_a_technique(vow, "Hobb")
+        ravenna = self.make_player("Ravenna", room=self.who("Hobb").location)
+        staff = self.account_of(ravenna)
+        staff.is_staff = True
+        staff.save(update_fields=["is_staff"])
+
+        ended = self.web(ravenna, "complete_story", story_id=story.pk)
+
+        self.assertTrue(ended.detail.success, ended.detail.message)
+        self.assertIsNotNone(CharacterCovenantRole.objects.get(pk=vow.pk).left_at)
+        self.assertFalse(self.knows("Hobb", kindle))
+
+    @tag("regression")
     def test_a_second_champion_is_told_that_the_seat_is_taken(self) -> None:
         """Regression for #5794. The one other refusal that Engage meets is in words too."""
-        banner = CovenantFactory(
-            name="The Iron Banner",
-            covenant_type=CovenantType.BATTLE,
-            battle_binding=BattleBinding.STANDING,
-            is_dormant=False,
-        )
         champion = CovenantRoleFactory(
             name="Champion", covenant_type=CovenantType.BATTLE, is_champion_role=True
         )
-        rank = CovenantRankFactory(covenant=banner, tier=1)
-        vows = {
-            name: CharacterCovenantRoleFactory(
-                character_sheet=self.who(name).sheet_data,
-                covenant=banner,
-                covenant_role=champion,
-                rank=rank,
-            )
-            for name in ("Hobb", "Corvin")
-        }
+        vows = self.banner(champion, "Hobb", "Corvin")
         first = self.page("Hobb").post(f"{ROLES_URL}{vows['Hobb'].pk}/engage/")
         self.assertEqual(first.status_code, HTTPStatus.OK, first.content)
 

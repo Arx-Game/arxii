@@ -72,7 +72,6 @@ from world.covenants.services import (
     delete_rank,
     kick_member,
     leave_covenant,
-    rename_rank,
     reorder_ranks,
     set_engaged_membership,
     set_rank_capabilities,
@@ -561,7 +560,7 @@ class CovenantRankViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     (requester's active membership must have rank.can_manage_ranks=True).
 
     All rank management operations route through the Task 5 service functions
-    (create_rank, rename_rank, set_rank_capabilities, reorder_ranks, delete_rank).
+    (create_rank, set_rank_capabilities, reorder_ranks, delete_rank).
     No business logic lives in the view.
     """
 
@@ -670,13 +669,11 @@ class CovenantRankViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
 
         A name sent with flags goes in one call with them, so a refusal leaves both.
         """
-        caps = {cap: validated[cap] for cap in RANK_CAPABILITIES if cap in validated}
-        name = validated.get("name")
+        changes = {
+            field: validated[field] for field in ("name", *RANK_CAPABILITIES) if field in validated
+        }
         try:
-            if caps:
-                rank = set_rank_capabilities(rank=rank, actor=actor, name=name, **caps)
-            elif name is not None:
-                rank = rename_rank(rank=rank, actor=actor, name=name)
+            rank = set_rank_capabilities(rank=rank, actor=actor, **changes)
         except NotAuthorizedToManageRanksError as exc:
             return Response({"detail": exc.user_message}, status=status.HTTP_403_FORBIDDEN)
         except LastManagerRankError as exc:

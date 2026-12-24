@@ -446,8 +446,8 @@ never a replacement for a real specialist (the specialist-supremacy invariant).
   doubling down on one vow is allocation, not a second vow), and its COVENANT_ROLE
   thread level is capped at the primary's (`SecondaryVowThreadExceedsPrimaryError`
   — a missing thread on either side counts as level 0). `set_engaged_membership`
-  gains a keyword-only `as_secondary: bool = False` that stamps the flag before
-  validation.
+  takes a keyword-only `as_secondary: bool = False` and stamps the flag once the rules
+  are met. `clean()` asks them only of a row that is marked as secondary.
 - **Layer split** — chassis layers (Layer 1 combat-identity blend, Layer 3
   defense/gear/stat scaling) read ONLY `currently_engaged_primary_roles()`; a
   secondary membership never contributes to them (zero chassis leak). Layer 2
@@ -491,11 +491,11 @@ ADR-0213 for the rationale.
   `MinorStandingRequiresSecondaryEngageError` up front when a MINOR-standing
   membership tries to engage with `as_secondary=False`, before any other
   engage-time work runs. `clean()` mirrors this at the model layer.
-  `can_engage_membership(membership, *, as_secondary=False)` (#5794) answers no for a
-  minor member unless asked about the secondary lane, so the page's button is off;
-  auto-engage and `revalidate_engagements` ask about the row's own lane.
-  `handlers.engage_refusal(membership)` is the one sentence that the page's request and
-  `EngageCovenantMembershipAction` answer with.
+  `handlers.engage_refusal(membership)` (#5794) is the one reason for the page's button, its
+  request and `EngageCovenantMembershipAction`: an ended membership, a minor member, a
+  dormant battle covenant, then whatever `can_engage_membership` misses. Auto-engage asks
+  `can_engage_membership` for both lanes, and when one minor vow is refused it offers the
+  next one.
 - **Solo-secondary waiver** — `validate_secondary_engage_rules` normally requires
   an engaged PRIMARY of the same covenant type before a secondary may engage
   (`SecondaryVowRequiresEngagedPrimaryError`). A MINOR-standing row is the one
@@ -614,14 +614,15 @@ ADR-0213 for the rationale.
   `world.mechanics.services`) — reads `CovenantRoleBonus`; returns
   `char_level × bonus_per_level`; 0 if no row
 - **Rank management** — all require `actor.rank.can_manage_ranks=True`:
-  `create_rank`, `rename_rank`, `set_rank_capabilities`, `reorder_ranks`,
+  `create_rank`, `set_rank_capabilities` (name and flags), `reorder_ranks`,
   `delete_rank`, `assign_rank`, `transfer_top`. Lock-out invariant:
   `LastManagerRankError` if an op would leave zero active managers. Another member on the
   same rank counts as a manager who is left when one member is moved. Each of these refuses
   before it changes a row, so a refusal leaves the cached rank or membership as it was; a
   name sent with flags is written with them or not at all. `delete_rank` moves ended
   memberships too, because a membership keeps its rank (PROTECT) after the member
-  leaves (#5794).
+  leaves (#5794). The check for a manager who is left locks the covenant's row, so two
+  leaders who move each other down at once cannot both succeed.
   `set_member_rank(*, membership, rank)` (#4229) is `assign_rank`'s write with the actor
   check left out; staff edit mode calls it directly. The cross-covenant and lock-out
   rules still hold.

@@ -45,7 +45,6 @@ function mockOpenRequest(overrides: Partial<GroupStoryRequest> = {}) {
   const request: GroupStoryRequest = {
     id: 1,
     covenant: 7,
-    requested_by_account: 1,
     message: 'Seeking a GM for grand adventures!',
     status: 'pending',
     claimed_by: null,

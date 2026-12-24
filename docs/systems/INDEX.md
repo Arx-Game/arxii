@@ -9161,7 +9161,8 @@ weights, speed_rank, Thread pulls). `CovenantRank` = administrative authority
   - `change_role(*, membership, new_role) -> CharacterCovenantRole` — a new row with the same
     rank, standing (#5794) and sworn face.
   - `engage_refusal(membership) -> str | None` (`world.covenants.handlers`, #5794) — why a
-    member who presses Engage is refused; the page and the command answer with it.
+    member who presses Engage is refused; the page's row, its request and the command
+    answer with it.
   - `swear_core(*, membership) -> None` / `step_back_to_minor(*, membership) -> None`
     (#2992) — MINOR↔CORE standing transitions; `swear_core` re-runs the level-band
     gate, `step_back_to_minor` un-engages a primary-lane engagement first.
@@ -9174,7 +9175,7 @@ weights, speed_rank, Thread pulls). `CovenantRank` = administrative authority
   - `role_base_bonus_for_target(role, target, char_level) -> int` (in
     `world.mechanics.services`)
   - **Rank management** — all require `actor.rank.can_manage_ranks=True`:
-    `create_rank`, `rename_rank`, `set_rank_capabilities`, `reorder_ranks`,
+    `create_rank`, `set_rank_capabilities` (name and flags), `reorder_ranks`,
     `delete_rank`, `assign_rank`, `transfer_top`. Lock-out invariant:
     `LastManagerRankError` if an op would leave zero active managers. Each refuses before
     it changes a row, and `delete_rank` moves ended memberships too (#5794).

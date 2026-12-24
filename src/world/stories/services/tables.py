@@ -218,7 +218,8 @@ def request_gm_for_covenant(
 
     A DB-level partial unique constraint prevents a second PENDING request
     for the same covenant; IntegrityError will surface if violated — the
-    service does not pre-check it (mirrors offer_story_to_gm).
+    service does not pre-check it (mirrors offer_story_to_gm), and
+    ``RequestGMForCovenantAction`` answers it in words.
     """
     if covenant.dissolved_at is not None:
         msg = "A dissolved covenant cannot request a GM."
@@ -245,9 +246,6 @@ def claim_group_story_request(
     Raises GroupStoryRequestError if the request is not PENDING or the GM
     has no ACTIVE table to receive it (table defaults to the GM's first
     ACTIVE table, mirroring accept_story_offer).
-
-    Seating is best-effort: a TEMPORARY-persona rejection from join_table()
-    for one member does not fail the whole claim (Decision 4).
     """
     if request.status != GroupStoryRequestStatus.PENDING:
         msg = "This request is no longer pending and cannot be claimed."
@@ -292,30 +290,20 @@ def withdraw_group_story_request(*, request: GroupStoryRequest) -> GroupStoryReq
 
 
 def _seat_covenant_members(*, covenant: Covenant, table: GMTable) -> None:
-    """Best-effort seat every active covenant member's active persona at *table*.
+    """Seat every active covenant member at *table* under the face they swore under.
 
-    Walks active CharacterCovenantRole rows, resolves each to
-    active_persona_for_sheet(), and calls the existing join_table() per
-    persona (Decision 4 — no covenant field on GMTableMembership; per-persona
-    rows achieve "join as a unit"). join_table() already rejects TEMPORARY
-    personas via ValidationError; that rejection is swallowed per-member so
-    one member's mask doesn't fail the whole claim.
+    Calls join_table() per member (Decision 4 — no covenant field on
+    GMTableMembership; per-persona rows achieve "join as a unit"). Nobody swears
+    under a mask, so what a member wears at the time does not matter (#5794).
     """
-    from django.core.exceptions import ValidationError  # noqa: PLC0415
-
     from world.covenants.models import CharacterCovenantRole  # noqa: PLC0415
     from world.gm.services import join_table  # noqa: PLC0415
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
     active_roles = CharacterCovenantRole.objects.filter(
         covenant=covenant, left_at__isnull=True
-    ).select_related("character_sheet")
+    ).select_related("sworn_as")
     for role in active_roles:
-        persona = active_persona_for_sheet(role.character_sheet)
-        try:
-            join_table(table, persona)
-        except ValidationError:
-            continue
+        join_table(table, role.sworn_as)
 
 
 def _send_group_request_claimed_notification(request: GroupStoryRequest) -> None:

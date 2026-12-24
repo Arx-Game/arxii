@@ -225,24 +225,33 @@ class CovenantMembershipHandler:
         self._covenant.__dict__.pop("cached_membership_rows", None)
 
 
+ENDED_MEMBERSHIP_REFUSAL = (
+    "Only a member can engage this vow. You can return if the covenant inducts you again."
+)
+DORMANT_COVENANT_REFUSAL = (
+    "This battle covenant is dormant — it must be raised again before you can engage."
+)
+
+
 def engage_refusal(membership: CharacterCovenantRole) -> str | None:
     """Why a member who asks to engage this vow is refused, or None when they may.
 
-    One answer for the page's request and the typed command.
+    One answer for the page, its request and the typed command. Engage asks for the primary
+    lane, and a minor member's vow burns only in the secondary one (#2992).
     """
-    if can_engage_membership(membership):
-        return None
+    if membership.left_at is not None:
+        return ENDED_MEMBERSHIP_REFUSAL
     if membership.standing == MembershipStanding.MINOR:
         return MinorStandingRequiresSecondaryEngageError.user_message
+    if can_engage_membership(membership):
+        return None
+    if membership.covenant.covenant_type == CovenantType.BATTLE:
+        return DORMANT_COVENANT_REFUSAL
     return CovenantEngagementPrerequisiteNotMetError.user_message
 
 
-def can_engage_membership(membership: CharacterCovenantRole, *, as_secondary: bool = False) -> bool:
+def can_engage_membership(membership: CharacterCovenantRole) -> bool:
     """Shared prerequisite check used by manual + auto engage paths.
-
-    ``as_secondary`` asks about the secondary lane. A minor member's vow burns only there
-    (#2992), so without it the answer for a minor member is always no. A member who presses
-    Engage asks about the primary lane; arriving and leaving ask about the row's own lane.
 
     - BATTLE: engageable iff the covenant is risen (not dormant). A dormant
       battle covenant cannot be engaged — vows lie latent until a "call the
@@ -262,8 +271,6 @@ def can_engage_membership(membership: CharacterCovenantRole, *, as_secondary: bo
     from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
     from world.societies.on_business import is_on_organization_business  # noqa: PLC0415
 
-    if membership.standing == MembershipStanding.MINOR and not as_secondary:
-        return False
     covenant = membership.covenant
     if covenant.covenant_type == CovenantType.BATTLE:
         return not covenant.is_dormant

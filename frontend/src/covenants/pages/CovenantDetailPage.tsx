@@ -48,7 +48,6 @@ import { GroupStoryRequestPanel } from '@/covenants/components/GroupStoryRequest
 import { Refusal } from '@/covenants/components/Refusal';
 import { RitesPanel } from '@/covenants/components/RitesPanel';
 import { RolePowersPanel } from '@/covenants/components/RolePowersPanel';
-import { PromoteRoleDialog } from '@/covenants/components/PromoteRoleDialog';
 import { RankManagementPanel } from '@/covenants/components/RankManagementPanel';
 import { TreasuryPanel } from '@/covenants/components/TreasuryPanel';
 import { useRefusal } from '@/covenants/useRefusal';
@@ -212,7 +211,6 @@ function MemberRow({
   const kick = useKickMember(covenantId);
   const assignRank = useAssignMemberToRank(covenantId);
   const isBusy = engage.isPending || disengage.isPending;
-  const [promoteOpen, setPromoteOpen] = useState(false);
   const { refusal, send } = useRefusal();
 
   const role = membership.covenant_role;
@@ -318,9 +316,6 @@ function MemberRow({
                 {engage.isPending ? 'Engaging…' : 'Engage'}
               </Button>
             )}
-            <Button size="sm" variant="outline" onClick={() => setPromoteOpen(true)}>
-              Promote
-            </Button>
             <AlertDialog>
               <AlertDialogTrigger asChild>
                 <Button
@@ -350,12 +345,6 @@ function MemberRow({
           {!membership.can_engage && membership.engage_blocked_reason && !membership.engaged && (
             <p className="text-xs text-muted-foreground">{membership.engage_blocked_reason}</p>
           )}
-          <PromoteRoleDialog
-            covenantId={covenantId}
-            membership={membership}
-            open={promoteOpen}
-            onOpenChange={setPromoteOpen}
-          />
         </div>
       )}
 
