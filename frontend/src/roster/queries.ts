@@ -138,7 +138,6 @@ export function useSendRosterApplication(id: RosterEntryData['id']) {
       // without a full page reload.
       queryClient.invalidateQueries({ queryKey: ['account'] });
     },
-    onError: (err) => toast.error(err instanceof Error ? err.message : 'Failed to send.'),
   });
 }
 
@@ -173,7 +172,7 @@ export function useSelectCharacterMutation() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['account'] });
     },
-    // PLACEHOLDER wording — matches useSendRosterApplication's toast pattern
+    // PLACEHOLDER wording — matches useWithdrawApplication's toast pattern
     // above. The local switch already happened (fire-and-forget, see the doc
     // comment above), so this is purely "your reload-durable pick didn't
     // save" — never blocking, never re-thrown.
