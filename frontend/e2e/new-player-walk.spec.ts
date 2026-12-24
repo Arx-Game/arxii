@@ -354,16 +354,6 @@ test('a new player goes from an invite to roleplay with another player', async (
     await expect(button(page, RITUAL_MISSION), 'the ritual mission is over').toHaveCount(0);
     // A mission with a giver ends only once it is reported, in front of them, from the journal.
     await page.getByRole('link', { name: /Full journal/ }).click();
-    await expect
-      .soft(
-        page.getByTestId(/^report-mission-/),
-        'the journal shows the mission waiting for a report without a reload'
-      )
-      .toBeVisible({ timeout: 1500 });
-    // A reload shows it, but also takes her out of the world, where no report is accepted.
-    await enterWorld(player, /Shroudwatch Academy/);
-    await button(page, 'Stories').click();
-    await page.getByRole('link', { name: /Full journal/ }).click();
     await page.getByTestId(/^report-mission-/).click();
     await snap(page, '07-report');
     await page
