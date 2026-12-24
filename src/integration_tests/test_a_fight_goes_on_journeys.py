@@ -28,6 +28,7 @@ from django.utils import timezone
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
 
+from actions.errors import ActionDispatchError
 from actions.factories import ActionTemplateFactory
 from evennia_extensions.factories import ObjectDBFactory
 from integration_tests.harness import JourneyCase
@@ -584,7 +585,8 @@ class AFightWithAGmStaysWithTheGm(_TheYard):
         self.begin()
         self.guard(self.wynn)
         broken = patch(
-            "world.combat.services.rounds.resolution._resolve_actions", side_effect=RuntimeError
+            "world.combat.services.rounds.resolution._resolve_actions",
+            side_effect=ActionDispatchError(ActionDispatchError.TECHNIQUE_NOT_COMBAT_READY),
         )
         with broken, self.assertLogs("world.combat.services.encounter.readiness", "ERROR"):
             self.guard(self.tobias)

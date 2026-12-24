@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from django.db import transaction
 
+from actions.errors import ActionDispatchError
 from world.combat.constants import OpponentStatus, PaceMode, ParticipantStatus
 from world.combat.models import (
     CombatEncounter,
@@ -94,8 +95,9 @@ def ask_after_a_choice(sheet: CharacterSheet) -> None:
     """Take this character's fight on, if what they just did leaves nobody to wait for.
 
     Also opens the next round of a fight that goes on by itself, should its opening have
-    failed or been cut off by a restart. A failure is logged and never reported as a failure
-    of the choice, which has already been carried out.
+    failed or been cut off by a restart. A round that refuses to resolve or open (a technique
+    with no check authored, for one) is logged and never reported as a failure of the choice,
+    which has already been carried out.
     """
     from world.combat.round_context import resolve_combat_round_context  # noqa: PLC0415
     from world.combat.services.encounter.going_on import reopen_if_stranded  # noqa: PLC0415
@@ -107,7 +109,7 @@ def ask_after_a_choice(sheet: CharacterSheet) -> None:
     try:
         reopen_if_stranded(encounter)
         maybe_resolve_on_ready(encounter)
-    except Exception:
+    except (ActionDispatchError, ValueError):
         logger.exception("The round of encounter %s could not go on", encounter.pk)
 
 
