@@ -296,7 +296,8 @@ new `Companion` row ([ABSENT]). See `docs/systems/magic.md`'s "Manifesting a bou
   Stables, used capacity, who may ride what, whose companion an ally is, and what staff may
   author on an ability or an order.
 - `world/companions/tests/`: the seeders, the authored defeat rows, a promotion that rolls
-  back whole, and the service's own check that the charmer is still in the room.
+  back whole, the service's own checks (the charmer is still in the room, the capacity limit,
+  a summon already bound), who may read a companion list, and a death told to the room only.
 
 ## Deferred (see #672 issue body for the full list)
 
