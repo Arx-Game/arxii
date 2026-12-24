@@ -146,7 +146,7 @@ def _is_active_member(persona: Persona, org: Organization) -> bool:
     ).exists()
 
 
-def create_task(  # noqa: PLR0913 - the five target kwargs are co-equal discriminator legs
+def create_task(  # noqa: PLR0913 - the six target kwargs are co-equal discriminator legs
     template: TaskTemplate,
     org: Organization,
     issued_by: Persona,
@@ -156,6 +156,7 @@ def create_task(  # noqa: PLR0913 - the five target kwargs are co-equal discrimi
     target_domain=None,
     target_persona=None,
     target_crisis=None,
+    target_band=None,
 ) -> OrgTask:
     """Create an OPEN task instance. Caller (view/action) gates leadership."""
     _assert_target_consent(
@@ -176,6 +177,7 @@ def create_task(  # noqa: PLR0913 - the five target kwargs are co-equal discrimi
         target_domain=target_domain,
         target_persona=target_persona,
         target_crisis=target_crisis,
+        target_band=target_band,
     )
     task.derived_difficulty = _steward_difficulty(task)
     task.full_clean()

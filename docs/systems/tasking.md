@@ -143,7 +143,9 @@ COMPROMISED). The crisis catalog itself is the `crisis_types` cluster
 - `templates/`, `routes/` — staff authoring CRUD (`IsAdminUser`).
 - `tasks/` — the member board: list/retrieve scoped to the active persona's org
   memberships (non-member ⇒ empty, per IC-reads-scope-to-active-character);
-  `POST tasks/` leader-gated (`IsOrgLeaderForCreate` → `is_org_leader`);
+  `POST tasks/` leader-gated (`IsOrgLeaderForCreate` → `is_org_leader`), with the target in
+  the field its template's kind maps to (`target_room`, `target_org`, `target_domain`,
+  `target_persona`, `target_crisis`, `target_band`);
   `POST tasks/{id}/assign/` any active member dispatching their own asset.
   Reports serialize only after resolution. Fulfillments reach the serializer via
   a context map on the list path — no `Prefetch` onto SharedMemoryModel parents.

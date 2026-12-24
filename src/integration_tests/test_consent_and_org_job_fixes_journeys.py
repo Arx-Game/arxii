@@ -38,6 +38,8 @@ from world.locations.constants import HolderType, LocationParentType
 from world.locations.models import LocationOwnership, LocationTenancy
 from world.locations.services import assign_room_tenant
 from world.missions.factories import MissionNodeFactory, MissionTemplateFactory
+from world.predators.constants import MenaceStage
+from world.predators.factories import PredatorBandFactory
 from world.scenes.factories import PersonaFactory
 from world.secrets.constants import SecretProvenance
 from world.secrets.factories import SecretFactory
@@ -322,3 +324,22 @@ class NamesWithoutTheirType(LeadingTheLedger):
             author_persona=self.hobb.sheet_data.primary_persona,
         )
         self.assertNamesOnly(nullify_accusation(charge).authorship_secret.content, "by Hobb.")
+
+
+class JobsAgainstAPredatorBand(LeadingTheLedger):
+    @tag("regression")
+    def test_a_band_is_scouted_and_struck(self) -> None:
+        """Regression for #5709. The board takes the band a job is aimed at."""
+        band = PredatorBandFactory(name="The Ashen Hand", strength=80, stage=MenaceStage.RAIDS)
+        scout = self.template(TaskTargetKind.PREDATOR, scout_predator=True)
+        self.assertIn("strength 80", self.run_job(scout, target_band=band))
+        strike = self.template(TaskTargetKind.PREDATOR, sabotage_predator=True)
+        self.assertIn("The Ashen Hand reels", self.run_job(strike, target_band=band))
+        # The board names the band and leaves its stage to the scout's report.
+        rows = self.page().get(BOARD).data["results"]
+        self.assertEqual({row["target_label"] for row in rows}, {"The Ashen Hand"})
+
+    def test_a_band_job_with_no_band_is_refused(self) -> None:
+        scout = self.template(TaskTargetKind.PREDATOR, scout_predator=True)
+        self.assertEqual(self.issue(scout).status_code, 400)
+        self.assertFalse(OrgTask.objects.exists())
