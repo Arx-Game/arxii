@@ -398,7 +398,7 @@ class ADuelBetweenPlayersGoesOn(_ADuel):
 
         told = self.telnet(self.orla, "combat join")
 
-        self.assertIn("This duel is between two fighters. Nobody else can enter it.", told)
+        self.assertIn("Only the two duelists can fight in this duel.", told)
         self.assertFalse(
             CombatParticipant.objects.filter(character_sheet=self.orla.sheet_data).exists()
         )
@@ -416,7 +416,7 @@ class ADuelBetweenPlayersGoesOn(_ADuel):
 
         told = self.telnet(self.orla, f"cast {technique.name} at Tobias")
 
-        self.assertIn("This duel is between two fighters. Nobody else can enter it.", told)
+        self.assertIn("Only the two duelists can fight in this duel.", told)
         fight = self.fight_now()
         self.assertEqual((fight.participants.count(), fight.opponents.count()), (2, 2))
 
