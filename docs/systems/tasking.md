@@ -130,10 +130,7 @@ missing/mismatched target, never an exception:
 
 Consent: `template_is_offensive` classifies routes; offensive jobs refuse at
 ISSUE time (`TargetConsentError`) when the target is a PC — or a PC-led org /
-domain (owner org's `can_manage_ranks` members' tenures), or a room or its building
-that one of them owns (an ownership row on the room or its building, or
-`Building.owner_persona`; the builder when the building has no owner yet; an owner further
-up the map only when nobody nearer is recorded) — who hasn't opted
+domain (owner org's `can_manage_ranks` members' tenures) — who hasn't opted
 into the `espionage` category. Defensive templates (quash-only, soothe-only)
 and NPC targets are ungated. An organization's job on itself, its own domain or its own
 crisis asks nobody, and the issuer is never asked for their own leave (#5709).

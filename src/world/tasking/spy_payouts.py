@@ -611,7 +611,8 @@ def _incriminate(task: OrgTask, fulfillment: TaskFulfillment, level: int) -> lis
 #: Quashing gossip and soothing unrest (negative deltas) are defensive; reports,
 #: recruitment, agitation, and amplification are offense. Residue hits the
 #: handler, not the mark, so it has no entry here. PREDATOR has none because a
-#: band is never a player's. A new payout that works against its target goes here too.
+#: band is never a player's, and ROOM none because consent covers jobs aimed at people and
+#: what they lead (#2833). A new payout that works against its target goes here too.
 _OFFENSIVE_ROUTE_PREDICATES = {
     TaskTargetKind.PERSONA: lambda route: bool(
         route.movements_report
@@ -628,7 +629,6 @@ _OFFENSIVE_ROUTE_PREDICATES = {
         or route.reveal_schemes
         or route.whisper_stature_delta
     ),
-    TaskTargetKind.ROOM: lambda route: route.building_condition_delta < 0,
     TaskTargetKind.CRISIS: lambda route: bool(
         route.crisis_severity_delta > 0 or route.exploit_crisis
     ),

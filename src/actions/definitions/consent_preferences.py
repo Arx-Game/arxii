@@ -378,7 +378,7 @@ class SetSocialConsentCategoryRuleAction(Action):
     ) -> ActionResult:
         from world.consent.services import (  # noqa: PLC0415
             ModeNotOfferedError,
-            check_mode_offered,
+            effective_consent_mode,
             remove_social_consent_category_rule,
             set_social_consent_category_rule,
         )
@@ -396,12 +396,12 @@ class SetSocialConsentCategoryRuleAction(Action):
             preference = set_social_consent_preference(tenure, True)
         if mode == _MODE_DEFAULT or mode is None:
             remove_social_consent_category_rule(preference, category)
+            now = _display_mode(effective_consent_mode(preference, category))
             return ActionResult(
                 success=True,
-                message=f"{category.name} reverted to default (everyone).",
+                message=f"{category.name} reverted to default ({now}).",
             )
         try:
-            check_mode_offered(category, mode)
             set_social_consent_category_rule(preference, category, mode)
         except ModeNotOfferedError as exc:
             return ActionResult(success=False, message=exc.user_message)

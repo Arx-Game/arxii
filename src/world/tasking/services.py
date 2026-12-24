@@ -42,7 +42,6 @@ from world.tasking.exceptions import (
 from world.tasking.models import OrgTask, TaskFulfillment
 
 if TYPE_CHECKING:
-    from evennia_extensions.models import RoomProfile
     from world.areas.models import Area
     from world.assets.models import NPCAsset
     from world.character_sheets.models import CharacterSheet
@@ -84,41 +83,6 @@ def _pc_tenure_for_sheet(sheet_id):
     ).first()
 
 
-def _room_owners(room: RoomProfile) -> tuple[list[Persona], list[Organization]]:
-    """Who holds a room and the building around it, which is what a job there damages.
-
-    A room can have an owner of its own inside somebody else's building, and a granted house
-    has an owner on record but no ownership row, so all of these count. A building nobody
-    owns yet is its builder's. Whoever holds the land further up is asked only when none of
-    them is there.
-    """
-    from world.buildings.models import Building  # noqa: PLC0415
-    from world.locations.services import (  # noqa: PLC0415
-        effective_owner,
-        effective_owner_for_area,
-    )
-
-    room_row = effective_owner(room.objectdb)
-    area_row = effective_owner_for_area(room.area)
-    rows = []
-    if room_row is not None and room_row.room_profile_id == room.pk:
-        rows.append(room_row)
-    area_is_held = area_row is not None and area_row.area_id == room.area_id
-    if area_is_held:
-        rows.append(area_row)
-    people = []
-    building = Building.objects.filter(area_id=room.area_id).first() if room.area_id else None
-    if building is not None:
-        people.append(building.owner_persona)
-        if building.owner_persona is None and not area_is_held:
-            people.append(building.constructed_by_persona)
-    if area_row is not None and not rows and not any(people):
-        rows.append(area_row)
-    people.extend(row.holder_persona for row in rows)
-    orgs = [row.holder_organization for row in rows]
-    return [each for each in people if each is not None], [each for each in orgs if each]
-
-
 def _whose_affair(task: OrgTask) -> tuple[list[Persona], list[Organization | None]]:
     """The people and the organizations a job's target belongs to (#2833 addendum).
 
@@ -135,8 +99,6 @@ def _whose_affair(task: OrgTask) -> tuple[list[Persona], list[Organization | Non
         return [], [target.owner_org]
     if task.target_kind == TaskTargetKind.CRISIS:
         return [], [target.target_org]
-    if task.target_kind == TaskTargetKind.ROOM:
-        return _room_owners(target)
     return [], []
 
 
@@ -166,7 +128,7 @@ def _consent_owner_tenures(task: OrgTask) -> list[RosterTenure]:
 
 
 def _assert_target_consent(task: OrgTask) -> None:
-    """#2833: offensive jobs against a PC (or PC-led org, domain or room) route through
+    """#2833: offensive jobs against a PC (or PC-led org/domain) route through
     the espionage consent category AT ISSUE TIME: the task refuses creation,
     so there is never an offscreen surprise. NPC targets and defensive jobs
     (quash/soothe-only templates) are ungated."""

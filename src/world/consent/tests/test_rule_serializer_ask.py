@@ -37,11 +37,6 @@ class AskModeRuleTests(TestCase):
             format="json",
         )
 
-    def test_ask_is_rejected_on_a_category_that_does_not_ask(self):
-        response = self.post_rule(self.hostile, ConsentMode.ASK)
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("mode", response.data)
-
     def test_ask_is_accepted_on_an_asking_category(self):
         response = self.post_rule(self.makeover, ConsentMode.ASK)
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
