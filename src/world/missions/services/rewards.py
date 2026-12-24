@@ -426,17 +426,16 @@ def link_mission_trophies(
     this, so the order does not matter.
     """
     from world.items.services.trophies import link_trophy  # noqa: PLC0415
+    from world.societies.models import LegendEntry  # noqa: PLC0415
 
-    def succeeded(minting: MissionDeedRecord) -> bool:
-        return minting.outcome is not None and minting.outcome.success_level > 0
-
-    entries = [
-        entry
-        for minting in deed.instance.deeds.filter(legend_entries__isnull=False).distinct()
-        if succeeded(minting)
-        for entry in minting.legend_entries.select_related("persona")
-    ]
-    if succeeded(deed):
+    entries = list(
+        LegendEntry.objects.filter(
+            mission_deeds__in=deed.instance.deeds.filter(outcome__success_level__gt=0)
+        )
+        .select_related("persona")
+        .distinct()
+    )
+    if deed.outcome is not None and deed.outcome.success_level > 0:
         entries.extend(extra_entries)
     if not entries:
         return
