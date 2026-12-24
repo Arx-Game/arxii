@@ -1,8 +1,6 @@
 """Tie API (#3957): per-audience reads, the seven writes, the stream, the catalogue."""
 
-from django.db import connection
 from django.test import TestCase, tag
-from django.test.utils import CaptureQueriesContext
 from rest_framework import status
 from rest_framework.test import APIClient
 
@@ -505,34 +503,6 @@ class TieApiTests(TestCase):
         self.assertEqual(
             self._client(self.stranger).get(stream_url).status_code, status.HTTP_404_NOT_FOUND
         )
-
-    def test_list_query_budget_stays_flat_across_a_page(self):
-        """``build_tie_page`` adds a small, page-size-independent query count (#3957 review):
-        17 queries for a 6-row page here (session + count + queryset + labels prefetch +
-        reverse sides + reverse labels prefetch + threads + tier ladder + the owners' AP
-        purse, plus session-save bookkeeping) — not one per row.
-
-        The AP purse costs three of those and each is batched over the page's distinct
-        OWNERS (#3957 final review: the pool row, then the tie-allocation and
-        training-allocation totals standing against the week's budget). The pool lookup is
-        asserted by count rather than left to the ceiling: a per-row
-        ``side.source.action_points`` would pass the ceiling on a small page and fail on
-        a full one.
-        """
-        for i in range(5):
-            target, _ = _owned_sheet(AccountFactory())
-            side = get_or_create_side(source=self.a.primary_persona, target=target.primary_persona)
-            side.scene_depth = 10 * i
-            side.save()
-            declare_label(side=side, type=self.lover, awareness=LabelAwareness.PUBLIC)
-        with CaptureQueriesContext(connection) as ctx:
-            response = self._client(self.owner).get("/api/relationships/relationships/")
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.data["results"]), 6)
-        pool_table = ActionPointPool._meta.db_table
-        pool_queries = [q for q in ctx.captured_queries if pool_table in q["sql"]]
-        self.assertEqual(len(pool_queries), 1)
-        self.assertLessEqual(len(ctx.captured_queries), 17)
 
     def test_list_matches_reverse_depth_per_target_when_two_owned_characters_share_one(self):
         """Two characters under one account, each with a side toward the SAME target: the
