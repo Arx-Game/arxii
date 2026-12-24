@@ -52,6 +52,7 @@ from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import force_every_check_outcome
 from world.combat.beat_wiring import wire_encounter_beat_triggers
 from world.combat.constants import (
+    CONCENTRATION_CHECK_TYPE_NAME,
     ClashActionSlot,
     EncounterOutcome,
     EncounterType,
@@ -95,10 +96,13 @@ from world.events.factories import EventFactory
 from world.events.services import complete_event, start_event
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.magic.audere_majora import PendingAudereMajoraOffer, resolve_audere_majora_offer
+from world.magic.constants import RitualExecutionKind
 from world.magic.factories import (
     AudereMajoraThresholdFactory,
     CharacterAnimaFactory,
     CharacterTechniqueFactory,
+    RitualCheckConfigFactory,
+    RitualFactory,
     TechniqueFactory,
 )
 from world.magic.models import CharacterAnima
@@ -117,6 +121,7 @@ from world.scenes.constants import RoundStatus, SceneAction
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.scenes.models import Scene
 from world.scenes.tests.cast_test_helpers import make_hostile_castable_technique
+from world.seeds.modifier_values import seed_level_seam_tables
 from world.traits.factories import CheckSystemSetupFactory
 from world.traits.models import CheckOutcome
 from world.traits.services import ensure_canonical_check_outcome
@@ -963,6 +968,65 @@ class AFightWithAGmStaysWithTheGm(_TheYard):
         self.assertEqual(self.fight_now().status, RoundStatus.BETWEEN_ROUNDS)
 
     @tag("regression")
+    def test_a_cast_accepted_after_a_flight_is_refused_in_words(self) -> None:
+        """Regression for #5753. In a fight this dangerous a cast at a bystander waits for her
+        answer. The one she gave after she had fled got a server error."""
+        fight = self.fight_now()
+        fight.risk_level = RiskLevel.LETHAL
+        fight.save(update_fields=["risk_level"])
+        flush_cache()
+        ysmay_pk = self.make_player("Ysmay", room=self.yard).pk
+        corin_pk = self.make_player("Corin", room=self.yard).pk
+        technique = make_hostile_castable_technique()
+        self.begin()
+        self.telnet(self._played(ysmay_pk), "say Good evening.")
+        for pk in (corin_pk, self.orla_pk):
+            caster = self._played(pk)
+            CharacterTechniqueFactory(character=caster.sheet_data, technique=technique)
+            CharacterAnimaFactory(character=caster.sheet_data, current=20, maximum=20)
+            self.telnet(caster, "say Good evening.")
+            self.telnet(caster, f"cast {technique.name} at Ysmay")
+        ysmay = self._played(ysmay_pk)
+        self.assertIn("You accept the action against you.", self.telnet(ysmay, "accept"))
+        self.assertIn("You join the fight.", self.telnet(ysmay, "combat join"))
+        self.telnet(ysmay, "combat flee")
+        with (
+            force_every_check_outcome(ensure_canonical_check_outcome("Success")),
+            self.commits(),
+        ):
+            self.telnet(self.orla, "encounter resolve")
+        self.assertEqual(self.seat(ysmay).status, ParticipantStatus.FLED)
+
+        self.assertIn("That fighter is already out of this fight.", self.telnet(ysmay, "accept"))
+
+    @tag("regression")
+    def test_a_ritual_can_be_the_last_choice(self) -> None:
+        """Regression for #5753. The web performs a ritual without the dispatcher, which would
+        ask whether the round can resolve."""
+        seed_level_seam_tables()
+        CheckTypeFactory(name=CONCENTRATION_CHECK_TYPE_NAME)
+        ritual = RitualFactory(
+            execution_kind=RitualExecutionKind.SERVICE,
+            service_function_path="world.magic.services.placeholder_ritual",
+            hedge_accessible=True,
+        )
+        RitualCheckConfigFactory(ritual=ritual, sustained_rounds=2)
+        self.on_ready_pace()
+        self.begin()
+        self.guard(self.wynn)
+        self.assertDeclaring(1)
+
+        with self.commits():
+            performed = self.api(self.account_of(self.tobias)).post(
+                f"/api/magic/rituals/perform/?character_sheet={self.tobias_pk}",
+                {"ritual_id": ritual.pk, "kwargs": {}, "components": []},
+                format="json",
+            )
+
+        self.assertEqual(performed.status_code, 200, performed.content)
+        self.assertEqual(self.fight_now().status, RoundStatus.BETWEEN_ROUNDS)
+
+    @tag("regression")
     def test_a_fighter_committed_to_a_clash_can_say_ready(self) -> None:
         """Regression for #5753. A clash counted as no action, so the round waited forever."""
         self.on_ready_pace()
@@ -1078,7 +1142,7 @@ class AFightACastBegan(_TheYard):
 
         told = self.telnet(self.orla, f"cast {technique.name} at Tobias")
 
-        self.assertIn("They are already out of this fight.", told)
+        self.assertIn("That fighter is already out of this fight.", told)
         self.assertFalse(
             CombatParticipant.objects.filter(character_sheet=self.orla.sheet_data).exists()
         )

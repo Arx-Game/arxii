@@ -3,7 +3,6 @@ per the project's no-str(exc)-in-API rule (CLAUDE.md)."""
 
 from typing import ClassVar
 
-from world.combat.constants import CLOSED_DUEL_MESSAGE
 from world.magic.constants import InapplicabilityReason
 from world.magic.perk_text import counted
 
@@ -1140,16 +1139,23 @@ class CasterRemovedFromFight(MagicError):
     user_message = "A GM removed you from this fight."
 
 
-class DuelTakesNobodyElse(MagicError):
-    """A hostile cast would bring a third body into a duel (#5753)."""
+class DuelTakesNobodyElse(MagicError, ValueError):
+    """A hostile cast would bring a third body into a duel (#5753).
 
-    user_message = CLOSED_DUEL_MESSAGE
+    Also a ``ValueError``, which the answer to a consent request and a berserk's rampage
+    already handle.
+    """
+
+    user_message = "Only the two duelists can fight in this duel."
 
 
-class TargetOutOfFight(MagicError):
-    """A hostile cast at somebody who fled, left or was beaten in the scene's fight (#5753)."""
+class TargetOutOfFight(MagicError, ValueError):
+    """A hostile cast at somebody who fled, left or was beaten in the scene's fight (#5753).
 
-    user_message = "They are already out of this fight."
+    Also a ``ValueError``, as ``DuelTakesNobodyElse`` is.
+    """
+
+    user_message = "That fighter is already out of this fight."
 
 
 class ManifestChoiceError(MagicError):

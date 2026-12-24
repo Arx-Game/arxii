@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 
 from world.combat.constants import (
-    CLOSED_DUEL_MESSAGE,
     EncounterOutcome,
     EncounterType,
     OpponentStatus,
@@ -18,6 +17,7 @@ from world.combat.services.encounter.completion import complete_encounter
 from world.combat.services.encounter.encounter_risk import acknowledge_encounter_risk
 from world.combat.services.encounter.engagement import _ensure_combat_engagement
 from world.conditions.constants import CompulsionForbidden
+from world.magic.exceptions import DuelTakesNobodyElse
 from world.scenes.constants import RoundStatus
 
 if TYPE_CHECKING:
@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 
 ALREADY_PARTICIPATING_MESSAGE = "Already participating in this encounter."
 REMOVED_BY_GM_MESSAGE = "A GM removed you from this fight."
+CLOSED_DUEL_MESSAGE = DuelTakesNobodyElse.user_message
 LEAVE_RESISTED_MESSAGE = "You cannot break away."
 _SIDES_OF_A_DUEL = 2
 
