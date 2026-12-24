@@ -15,13 +15,14 @@ from django.utils import timezone
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
 
-from evennia_extensions.factories import CharacterFactory
+from evennia_extensions.factories import CharacterFactory, RoomProfileFactory
 from integration_tests.harness import JourneyCase
+from world.areas.constants import AreaLevel
 from world.areas.factories import AreaFactory
 from world.assets.constants import AssetRoleContext
 from world.assets.factories import NPCAssetFactory
 from world.assets.models import NPCAsset
-from world.buildings.factories import PropertyGrantProfileFactory
+from world.buildings.factories import BuildingFactory, PropertyGrantProfileFactory
 from world.buildings.models import BuildingSizeTier
 from world.buildings.property_grant_services import grant_property_house
 from world.character_sheets.factories import CharacterSheetFactory
@@ -47,7 +48,7 @@ from world.seeds.consent import seed_social_consent_categories
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
 from world.societies.houses.services import create_domain
 from world.societies.models import Organization
-from world.tasking.constants import TaskTargetKind
+from world.tasking.constants import TaskStatus, TaskTargetKind
 from world.tasking.factories import (
     OrgTaskFactory,
     TaskFulfillmentFactory,
@@ -136,8 +137,9 @@ class LeadingTheLedger(JourneyCase):
 
     def template(self, kind: str = TaskTargetKind.NONE, **route: Any) -> Any:
         """A kind of job whose winning route does what ``route`` says."""
+        does = " ".join(f"{field}={value}" for field, value in route.items())
         template = TaskTemplateFactory(
-            name=f"<{kind} job {' '.join(route)}>", duration=timedelta(days=1), target_kind=kind
+            name=f"<{kind} job {does}>", duration=timedelta(days=1), target_kind=kind
         )
         if route:
             TaskOutcomeRouteFactory(template=template, outcome_tier=self.win, **route)
@@ -367,3 +369,57 @@ class SweepingHerOwnHouse(LeadingTheLedger):
         # Hobb's house has opened nothing, so sweeping it is still refused.
         refused = self.issue(sweep, target_org=self.house)
         self.assertEqual((refused.status_code, refused.data["detail"]), (400, CLOSED))
+
+
+class WorkingAgainstAPlayer(LeadingTheLedger):
+    def building_of(self, **holder: Any) -> Any:
+        """A room in a building held by ``holder``."""
+        area = AreaFactory(level=AreaLevel.BUILDING)
+        BuildingFactory(area=area, condition_tier=3)
+        self.owned(area, **holder)
+        return RoomProfileFactory(area=area)
+
+    @tag("regression")
+    def test_every_job_that_works_against_a_player_needs_their_leave(self) -> None:
+        """Regression for #5709. Each of these is refused until Hobb opens espionage."""
+        his = {
+            "holder_type": HolderType.PERSONA,
+            "holder_persona": self.hobb.sheet_data.primary_persona,
+        }
+        theirs = {"holder_type": HolderType.ORGANIZATION, "holder_organization": self.house}
+        whisper = self.template(TaskTargetKind.ORG, whisper_stature_delta=5)
+        wreck = self.template(TaskTargetKind.ROOM, building_condition_delta=-1)
+        granted = BuildingFactory(
+            area=AreaFactory(level=AreaLevel.BUILDING),
+            owner_persona=self.hobb.sheet_data.primary_persona,
+        )
+        offensive = (
+            (whisper, {"target_org": self.house}),
+            (wreck, {"target_room": RoomProfileFactory(area=granted.area)}),
+            (wreck, {"target_room": self.building_of(**his)}),
+            (wreck, {"target_room": self.building_of(**theirs)}),
+        )
+        for template, target in offensive:
+            with self.subTest(template=template.name):
+                answer = self.issue(template, **target)
+                self.assertEqual(answer.status_code, 400, answer.data)
+                self.assertEqual(answer.data["detail"], CLOSED)
+        self.assertFalse(OrgTask.objects.exists())
+
+        # Nobody plays these targets, or the job helps them.
+        mend = self.template(TaskTargetKind.ROOM, building_condition_delta=1)
+        npc = {"holder_type": HolderType.PERSONA, "holder_persona": self.mark("Galen")}
+        own = {"holder_type": HolderType.ORGANIZATION, "holder_organization": self.ledger}
+        for template, target in (
+            (whisper, {"target_org": OrganizationFactory()}),
+            (wreck, {"target_room": self.building_of(**npc)}),
+            (wreck, {"target_room": self.building_of(**own)}),
+            (wreck, {"target_room": RoomProfileFactory()}),
+            (mend, offensive[1][1]),
+        ):
+            self.assertEqual(self.issue(template, **target).status_code, 201)
+
+        self.telnet(self.hobb, "consent category espionage=everyone")
+        for template, target in offensive:
+            self.assertEqual(self.issue(template, **target).status_code, 201)
+        self.assertFalse(OrgTask.objects.exclude(status=TaskStatus.OPEN).exists())

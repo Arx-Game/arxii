@@ -42,6 +42,7 @@ from world.tasking.exceptions import (
 from world.tasking.models import OrgTask, TaskFulfillment
 
 if TYPE_CHECKING:
+    from evennia_extensions.models import RoomProfile
     from world.areas.models import Area
     from world.assets.models import NPCAsset
     from world.character_sheets.models import CharacterSheet
@@ -83,6 +84,24 @@ def _pc_tenure_for_sheet(sheet_id):
     ).first()
 
 
+def _room_owners(room: RoomProfile) -> tuple[list[Persona], Organization | None]:
+    """Who holds a room: the owner of the place, and the owner on record of its building.
+
+    A granted house has an owner on record and no ownership row, so both are read.
+    """
+    from world.buildings.models import Building  # noqa: PLC0415
+    from world.locations.services import effective_owner  # noqa: PLC0415
+
+    ownership = effective_owner(room.objectdb)
+    building = Building.objects.filter(area_id=room.area_id).first() if room.area_id else None
+    people = {
+        ownership.holder_persona if ownership else None,
+        building.owner_persona if building else None,
+    }
+    org = ownership.holder_organization if ownership else None
+    return [persona for persona in people if persona is not None], org
+
+
 def _whose_affair(task: OrgTask) -> tuple[list[Persona], Organization | None]:
     """The people and the organization a job's target belongs to (#2833 addendum)."""
     target = task.get_active_target()
@@ -96,6 +115,8 @@ def _whose_affair(task: OrgTask) -> tuple[list[Persona], Organization | None]:
         return [], target.owner_org
     if task.target_kind == TaskTargetKind.CRISIS:
         return [], target.target_org
+    if task.target_kind == TaskTargetKind.ROOM:
+        return _room_owners(target)
     return [], None
 
 
@@ -122,7 +143,7 @@ def _consent_owner_tenures(task: OrgTask) -> list[RosterTenure]:
 
 
 def _assert_target_consent(task: OrgTask) -> None:
-    """#2833: offensive jobs against a PC (or PC-led org/domain) route through
+    """#2833: offensive jobs against a PC (or PC-led org, domain or room) route through
     the espionage consent category AT ISSUE TIME: the task refuses creation,
     so there is never an offscreen surprise. NPC targets and defensive jobs
     (quash/soothe-only templates) are ungated."""
