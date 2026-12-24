@@ -632,7 +632,7 @@ class GMApplicationQueueView(generics.ListAPIView):
                         GMTableStatus.ACTIVE
                     ),
                 )
-                .select_related("character", "player_data__account")
+                .select_related("character__character", "player_data__account")
                 .distinct()
             )
         return gm_application_queue(user.gm_profile)
