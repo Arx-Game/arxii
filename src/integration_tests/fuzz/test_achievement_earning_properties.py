@@ -495,7 +495,11 @@ class CeremonyRules(TestCase):
             (PLAYED, BY_STAFF, ON_THE_ROSTER, NPC),
             (True, False),
             (True, False),
-            (AccessChangeSource.CHARACTER_CREATION, AccessChangeSource.CODEX_LEARNING),
+            (
+                AccessChangeSource.CHARACTER_CREATION,
+                AccessChangeSource.CODEX_LEARNING,
+                AccessChangeSource.ASSUMED_ALTERNATE_SELF,
+            ),
         ):
             with self.subTest(standing=standing, lore=lore, starting=starting_content, by=source):
                 onlooker = CharacterSheetFactory()

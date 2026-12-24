@@ -696,6 +696,8 @@ class AWeddingInTheChapel(_TheChapel):
 
         self.assertEqual(Ceremony.objects.get().status, CeremonyStatus.ABANDONED)
         self.assertIn("No ceremony is underway here.", self.finish())
+        with self.assertRaises(CeremonyError):  # however it is reached
+            finish_ceremony(ceremony=Ceremony.objects.get())
         self.assertEqual(Union.objects.count(), 0)
 
     def test_a_betrothed_pair_wed_and_their_houses_pact_begins(self) -> None:
@@ -862,6 +864,7 @@ class CallingTheDead(_TheChapel):
         )
 
         self.assertLetGoWhenItEnds("abandon")
+        self.assertEqual(Ceremony.objects.get().status, CeremonyStatus.ABANDONED)
 
     def test_finishing_the_seance_lets_the_retired_soul_go(self) -> None:
         retire_character(self.wat.sheet_data)
@@ -869,6 +872,7 @@ class CallingTheDead(_TheChapel):
         offer = SeanceManifestationOffer.objects.get()
         self.telnet(self.wat, f"accept seance {offer.pk}")
         self.assertLetGoWhenItEnds("finish")
+        self.assertEqual(Ceremony.objects.get().status, CeremonyStatus.COMPLETED)
 
     def assertLetGoWhenItEnds(self, ending: str) -> None:  # noqa: N802 - unittest style
         """When the rite ends, the player of the retired Wat stops playing him."""
