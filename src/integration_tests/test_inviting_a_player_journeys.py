@@ -73,28 +73,54 @@ class StaffInviteANewPlayer(JourneyCase):
     def _resend(self, invite_id: int) -> Response:
         return self.api(self.staff).post(f"{STAFF_INVITES}{invite_id}/resend/")
 
-    def test_the_mailed_link_lets_exactly_the_invited_address_in_once(self) -> None:
-        self.assertEqual(self.api().get(STATUS).json(), {"open": False})
+    def _mailed_token(self) -> str:
+        """The token in the newest mail's link to the signup page."""
+        body = mail.outbox[-1].body
+        link = re.search(rf"{re.escape(SITE)}/register\?invite=([\w-]+)", body)
+        self.assertIsNotNone(link, body)
+        return link.group(1)
 
+    def test_nobody_needs_an_invite_once_staff_open_registration(self) -> None:
+        # A visitor with no account can ask, and the game ships closed.
+        asked = self.api().get(STATUS)
+        self.assertEqual((asked.status_code, asked.json()), (200, {"open": False}))
+        refused = self._sign_up("walk_in", "walk-in@example.com", None)
+        self.assertEqual(refused.status_code, 403)
+
+        open_registration(True)
+        self.assertEqual(self.api().get(STATUS).json(), {"open": True})
+        accepted = self._sign_up("walk_in", "walk-in@example.com", None)
+        self.assertEqual(accepted.status_code, 401, accepted.content)
+
+    def test_an_invite_is_on_record_and_its_link_is_mailed(self) -> None:
         # The address is stored in lower case, and the link in the mail is the signup page's.
         invite = self._issue("Newcomer@Example.com")
-        self.assertEqual(invite["email"], "newcomer@example.com")
-        self.assertEqual(invite["status"], "pending")
+        self.assertEqual((invite["email"], invite["status"]), ("newcomer@example.com", "pending"))
         # Staff can later see who let this person in, and why.
         self.assertEqual(
             (invite["invited_by_username"], invite["note"]), ("warden", "Met at the con.")
         )
-        self.assertEqual(mail.outbox[0].to, ["newcomer@example.com"])
-        link = re.search(rf"{re.escape(SITE)}/register\?invite=([\w-]+)", mail.outbox[0].body)
-        self.assertIsNotNone(link, mail.outbox[0].body)
-        token = link.group(1)
-
-        # Inviting the same person again, or pressing Resend, mails the same link.
-        self.assertEqual(self._issue("newcomer@example.com")["id"], invite["id"])
-        self.assertEqual(self._resend(invite["id"]).status_code, 200)
-        self.assertEqual(len(mail.outbox), 3)
-        self.assertTrue(all(token in sent.body for sent in mail.outbox))
         self.assertEqual(self._listed(), {"newcomer@example.com": "pending"})
+        self.assertEqual([sent.to for sent in mail.outbox], [["newcomer@example.com"]])
+        self.assertEqual(self._mailed_token(), invite["token"])
+
+    def test_inviting_again_or_resending_mails_the_same_link(self) -> None:
+        invite = self._issue("newcomer@example.com")
+        mail.outbox.clear()
+        self.assertEqual(self._issue("newcomer@example.com")["id"], invite["id"])
+        rows = self.api(self.staff).get(STAFF_INVITES).json()["results"]
+        self.assertEqual([row["id"] for row in rows], [invite["id"]])
+        self.assertEqual([sent.to for sent in mail.outbox], [["newcomer@example.com"]])
+        self.assertEqual(self._mailed_token(), invite["token"])
+
+        mail.outbox.clear()
+        self.assertEqual(self._resend(invite["id"]).status_code, 200)
+        self.assertEqual([sent.to for sent in mail.outbox], [["newcomer@example.com"]])
+        self.assertEqual(self._mailed_token(), invite["token"])
+
+    def test_the_mailed_link_lets_exactly_the_invited_address_in_once(self) -> None:
+        invite = self._issue("newcomer@example.com")
+        token = self._mailed_token()
 
         # Another address, a made-up token and no token at all are refused alike.
         refusals = [
@@ -130,10 +156,11 @@ class StaffInviteANewPlayer(JourneyCase):
         self.assertEqual(self._listed(status="revoked"), {"revoked@example.com": "revoked"})
         self.assertEqual(self._listed(status="expired"), {"expired@example.com": "expired"})
         uninvited = self._sign_up("walk_in", "walk-in@example.com", None).content
-        for dead in (revoked, expired):
-            with self.subTest(email=dead["email"]):
+        for dead, state in ((revoked, "revoked"), (expired, "expired")):
+            with self.subTest(state=state):
                 sent = len(mail.outbox)
-                self.assertEqual(self._resend(dead["id"]).status_code, 400)
+                resent = self._resend(dead["id"])
+                self.assertEqual((resent.status_code, resent.json()["status"]), (400, state))
                 self.assertEqual(len(mail.outbox), sent)
                 name = dead["email"].split("@", maxsplit=1)[0]
                 refused = self._sign_up(name, dead["email"], dead["token"])
@@ -155,7 +182,10 @@ class StaffInviteANewPlayer(JourneyCase):
         self.assertEqual(
             resent.json()["detail"], "The invite could not be emailed. Use Copy Link instead."
         )
-        with patch(TEMPLATE, side_effect=TemplateDoesNotExist("account_invite.html")):
+        with (
+            self.assertLogs("world.registration.email_service", level="ERROR"),
+            patch(TEMPLATE, side_effect=TemplateDoesNotExist("account_invite.html")),
+        ):
             self.assertEqual(self._issue("untemplated@example.com")["status"], "pending")
         self.assertEqual(mail.outbox, [])
 
