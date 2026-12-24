@@ -20,7 +20,6 @@ from world.combat.services.encounter.state_ping import (
 )
 from world.roster.services.npc_lending import current_player_of
 from world.roster.services.presence import pause_line, players_away
-from world.scenes.constants import RoundStatus
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
@@ -38,7 +37,7 @@ def _away_from(encounter: CombatEncounter) -> dict[int, list[CharacterSheet]]:
 
 def waiting_for(encounter: CombatEncounter) -> list[str]:
     """The names of the fighters a paused fight waits for; none for a GM's own pause."""
-    if not encounter.paused_for_absence:
+    if not (encounter.is_paused and encounter.paused_for_absence):
         return []
     from world.scenes.services import persona_names_for_sheets  # noqa: PLC0415
 
@@ -76,9 +75,10 @@ def _pause(encounter: CombatEncounter, *, for_absence: bool) -> None:
 def _resume(encounter: CombatEncounter) -> None:
     """End the pause. After one for a lost connection the round's timer starts again."""
     fields = ["is_paused", "paused_for_absence"]
-    if encounter.paused_for_absence and encounter.status == RoundStatus.DECLARING:
-        encounter.round_started_at = timezone.now()
-        fields.append("round_started_at")
+    if encounter.paused_for_absence:
+        # Not ``round_started_at``: one Break Free a round, and what is new in it, go by that.
+        encounter.timer_restarted_at = timezone.now()
+        fields.append("timer_restarted_at")
     encounter.is_paused = False
     encounter.paused_for_absence = False
     encounter.save(update_fields=fields)
@@ -97,9 +97,10 @@ def go_on_if_everyone_is_back(encounter: CombatEncounter) -> None:
     """Resume a fight that waited for somebody, once nobody who is still in it is away.
 
     Asked when a player arrives, when a fighter is taken out of the fight, and when a round
-    has resolved, since one it waited for may have fallen. A GM's own pause is left alone.
+    has resolved, since one it waited for may have fallen. The timer sweep asks too, for what
+    no hook tells: a character whose player gave them up. A GM's own pause is left alone.
     """
-    if encounter.paused_for_absence and not _away_from(encounter):
+    if encounter.is_paused and encounter.paused_for_absence and not _away_from(encounter):
         _resume(encounter)
 
 

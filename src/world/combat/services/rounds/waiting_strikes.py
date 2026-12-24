@@ -32,7 +32,6 @@ from world.combat.constants import (
     WAITING_STRIKE_NARRATION,
     WAITING_STRIKE_NEVER_CAME_NARRATION,
     CombatManeuver,
-    EncounterType,
     OpponentMoveKind,
     OpponentStatus,
     ParticipantStatus,
@@ -78,8 +77,9 @@ def combatant_name(combatant: Combatant) -> str:
 def is_stopped(combatant: Combatant) -> bool:
     """True when ``combatant`` can no longer go on this round (defeated, downed, fled).
 
-    In a duel between players each one's body is a ``CombatOpponent`` of its own
-    (``mirrors_participant``) and the blows land there, so a duelist is also asked about it.
+    Players who fight each other each have a body in the fight, a ``CombatOpponent`` of its
+    own (a duel's mirror, or the row a hostile cast made), and the blows land there. So a
+    player's seat is also asked about that body.
     """
     if isinstance(combatant, CombatOpponent):
         return combatant.status != OpponentStatus.ACTIVE
@@ -87,10 +87,11 @@ def is_stopped(combatant: Combatant) -> bool:
 
     if combatant.status != ParticipantStatus.ACTIVE or not can_act(combatant.character_sheet):
         return True
-    return (
-        combatant.encounter.encounter_type == EncounterType.DUEL
-        and combatant.mirror_surface.filter(status=OpponentStatus.DEFEATED).exists()
-    )
+    return CombatOpponent.objects.filter(
+        encounter_id=combatant.encounter_id,
+        objectdb_id=combatant.character_sheet_id,
+        status=OpponentStatus.DEFEATED,
+    ).exists()
 
 
 def say_stopped(combatant: Combatant) -> None:

@@ -2063,15 +2063,21 @@ def count_wake_in_rounds(character_sheet: CharacterSheet) -> None:
     last_for_rounds(instance, _wake_rounds_left(instance, timezone.now()))
 
 
-def settle_wake_into_clock(character_sheet: CharacterSheet | None) -> None:
-    """Out of the fight, the rounds still left of a knockout pass by the clock (#5770)."""
+def settle_wake_into_clock(
+    character_sheet: CharacterSheet | None, *, fight_over: bool = False
+) -> None:
+    """Out of the fight, the rounds still left of a knockout pass by the clock (#5770).
+
+    ``fight_over`` says that the fight that counted them has ended, so another one that was
+    left open with this character in it cannot hold the count.
+    """
     from world.combat.services.encounter.participant import running_fight_of  # noqa: PLC0415
     from world.conditions.services import SECONDS_PER_ROUND  # noqa: PLC0415
 
     instance = unconscious_instance(character_sheet)
     if character_sheet is None or instance is None or instance.rounds_remaining is None:
         return
-    if running_fight_of(character_sheet) is not None:
+    if not fight_over and running_fight_of(character_sheet) is not None:
         return
     if instance.expires_at is None:
         last_for_seconds(instance, instance.rounds_remaining * SECONDS_PER_ROUND)
@@ -2090,7 +2096,7 @@ def settle_wakes_into_clock(
         rounds_remaining__isnull=False,
     ).select_related("target")
     for instance in out:
-        settle_wake_into_clock(instance.target.character_sheet)
+        settle_wake_into_clock(instance.target.character_sheet, fight_over=True)
 
 
 def _stamp_unconscious_wake_deadline(character_sheet: CharacterSheet | None) -> None:
@@ -2181,10 +2187,29 @@ def _maybe_move_to_destination(
     refresh_resonance_alignment(character_sheet=character_sheet)
 
 
+def _fight_that_counts(
+    instance: ConditionInstance, character_sheet: CharacterSheet, in_combat_tick: bool
+) -> CombatEncounter | None:
+    """The fight whose rounds this knockout is counted in; None when the clock counts it.
+
+    A round that ends starts the count for whoever was knocked out in it some other way than
+    by a blow, a spell for example.
+    """
+    from world.combat.services.encounter.participant import running_fight_of  # noqa: PLC0415
+    from world.scenes.constants import RoundStatus  # noqa: PLC0415
+
+    fight = running_fight_of(character_sheet)
+    if fight is None:
+        settle_wake_into_clock(character_sheet)
+        return None
+    if in_combat_tick and fight.status == RoundStatus.RESOLVING:
+        count_wake_in_rounds(character_sheet)
+    return fight if instance.rounds_remaining is not None else None
+
+
 def _fight_wake_blocked(
     instance: ConditionInstance,
     fight: CombatEncounter,
-    character_sheet: CharacterSheet,
     in_combat_tick: bool,
 ) -> str | None:
     """The gate of a wake roll in a fight: None = roll; a message = blocked (#5770).
@@ -2194,7 +2219,6 @@ def _fight_wake_blocked(
     """
     from world.scenes.constants import RoundStatus  # noqa: PLC0415
 
-    count_wake_in_rounds(character_sheet)
     if not in_combat_tick:
         return STILL_SUNK_TOO_DEEP
     if fight.status == RoundStatus.RESOLVING and _count_round_of_fight(instance, fight):
@@ -2253,18 +2277,15 @@ def attempt_wake(
     lever: a dreamwalker who reached a bonded dreamer's dreamspace can wake up
     at the target's location instead of their own body's location.
     """
-    from world.combat.services.encounter.participant import running_fight_of  # noqa: PLC0415
     from world.vitals.peril_resolution import acute_peril_instances  # noqa: PLC0415
 
     instance = unconscious_instance(character_sheet)
     if character_sheet is None or instance is None:
         return WakeResult(attempted=False, woke=False, message="You are already awake.")
-    fight = running_fight_of(character_sheet)
-    fight_blocks: str | None = None
-    if fight is None:
-        settle_wake_into_clock(character_sheet)
-    else:
-        fight_blocks = _fight_wake_blocked(instance, fight, character_sheet, in_combat_tick)
+    fight = _fight_that_counts(instance, character_sheet, in_combat_tick)
+    fight_blocks = (
+        _fight_wake_blocked(instance, fight, in_combat_tick) if fight is not None else None
+    )
     if acute_peril_instances(character_sheet).exists():
         return WakeResult(
             attempted=False,
@@ -2753,7 +2774,8 @@ def tick_round_for_targets(
     """
     from world.conditions.services import process_round_end, process_round_start  # noqa: PLC0415
 
-    target_list = [t for t in targets if t is not None]
+    # Once each: a player who fights another is there as a fighter and as a body to hit (#5770).
+    target_list = list({t.pk: t for t in targets if t is not None}.values())
     for target in target_list:
         if timing == ROUND_TICK_START:
             result = process_round_start(target)

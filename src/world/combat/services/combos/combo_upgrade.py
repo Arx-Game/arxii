@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 from world.combat.models import CombatEncounter, CombatRoundAction, ComboDefinition
 from world.combat.services.combos.combo_detection import (
     _available_combo_for_action,
@@ -11,11 +9,6 @@ from world.combat.services.combos.combo_detection import (
     _set_up_combo_for_action,
     detect_available_combos,
 )
-
-if TYPE_CHECKING:
-    from collections.abc import Iterable
-
-    from world.combat.models import CombatParticipant
 
 
 def _revalidate_combo_upgrades(
@@ -49,24 +42,23 @@ def _revalidate_combo_upgrades(
             action.save(update_fields=["combo_upgrade_id"])
 
 
-def drop_combos_without(fallen: CombatParticipant, actions: Iterable[CombatRoundAction]) -> None:
-    """Take back the combos that ``fallen``, stopped before their turn, had a part in (#5770).
+def drop_broken_combo(action: CombatRoundAction, acted: set[int]) -> None:
+    """Take back ``action``'s combo when a partner was stopped before their turn (#5770).
 
-    ``actions`` are those of the fighters still to act. The fallen one's part never happened,
-    so none of them earns the rider for it.
+    ``acted`` holds the participants who have had their turn. A partner's part that can no
+    longer happen earns nobody the rider; one who acted and fell afterwards has done theirs.
     """
-    upgraded = [action for action in actions if action.combo_upgrade_id is not None]
-    if not upgraded:
-        return
-    broken = {
-        available.combo.pk
-        for available in detect_available_combos(fallen.encounter, fallen.encounter.round_number)
-        if any(match.participant.pk == fallen.pk for match in available.slot_matches)
-    }
-    for action in upgraded:
-        if action.combo_upgrade_id in broken:
+    from world.combat.services.rounds.waiting_strikes import is_stopped  # noqa: PLC0415
+
+    encounter = action.participant.encounter
+    for available in detect_available_combos(encounter, action.round_number):
+        partners = [match.participant for match in available.slot_matches]
+        if available.combo.pk != action.combo_upgrade_id or action.participant not in partners:
+            continue
+        if any(each.pk not in acted and is_stopped(each) for each in partners):
             action.combo_upgrade = None
             action.save(update_fields=["combo_upgrade_id"])
+        return
 
 
 def upgrade_action_to_combo(

@@ -43,8 +43,21 @@ def fighting_seat(sheet: CharacterSheet) -> CombatParticipant | None:
 
 
 def running_fight_of(sheet: CharacterSheet) -> CombatEncounter | None:
-    """The fight the character is in and still up in: from a seat, or as an opponent."""
-    seat = fighting_seat(sheet)
+    """The fight the character is in and still up in: from a seat, or as an opponent.
+
+    The newest one, as in ``resolve_combat_round_context``, should an older fight have been
+    left open.
+    """
+    seat = (
+        CombatParticipant.objects.filter(
+            character_sheet=sheet,
+            status=ParticipantStatus.ACTIVE,
+            encounter__completed_at__isnull=True,
+        )
+        .select_related("encounter")
+        .order_by("-encounter_id")
+        .first()
+    )
     if seat is not None:
         return seat.encounter
     faced = (
@@ -54,7 +67,7 @@ def running_fight_of(sheet: CharacterSheet) -> CombatEncounter | None:
             encounter__completed_at__isnull=True,
         )
         .select_related("encounter")
-        .order_by("pk")
+        .order_by("-encounter_id")
         .first()
     )
     return faced.encounter if faced is not None else None

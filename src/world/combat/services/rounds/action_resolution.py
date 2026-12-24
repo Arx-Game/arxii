@@ -18,7 +18,7 @@ from world.combat.models import (
     CombatParticipant,
     CombatRoundAction,
 )
-from world.combat.services.combos.combo_upgrade import drop_combos_without
+from world.combat.services.combos.combo_upgrade import drop_broken_combo
 from world.combat.services.declarations.charge import _resolve_charge_movement
 from world.combat.services.npc.npc_action import _resolve_npc_action
 from world.combat.services.npc.npc_movement import (
@@ -202,7 +202,6 @@ def _falls_away(
     entity: CombatParticipant | CombatOpponent,
     pc_actions: dict[int, CombatRoundAction],
     attack_rows: list[CombatOpponentAction],
-    still_to_act: list[CombatRoundAction],
 ) -> None:
     """What a fighter who was stopped before their turn had declared does not happen (#5770).
 
@@ -214,11 +213,8 @@ def _falls_away(
             say_stopped(entity)
         return
     action = pc_actions.get(entity.pk)
-    if action is None:
-        return
-    if _pc_attack_defenders(action):
+    if action is not None and _pc_attack_defenders(action):
         say_stopped(entity)
-    drop_combos_without(entity, still_to_act)
 
 
 def _resolve_actions(  # noqa: PLR0913 - resolution needs all check params
@@ -257,19 +253,21 @@ def _resolve_actions(  # noqa: PLR0913 - resolution needs all check params
     # The row of one who is sustaining declares a longer action; it is not this round's.
     pc_actions = {pk: row for pk, row in pc_actions.items() if pk not in sustaining_participant_ids}
     outcomes: list[ActionOutcome] = []
-    for turn, (entity_type, entity) in enumerate(resolution_order, start=1):
+    acted: set[int] = set()
+    for entity_type, entity in resolution_order:
         # A wound trigger a slot sets off is told after the slot's own lines (#4802).
         with trigger_lines_after_action():
             if is_stopped(entity):
-                later = [e.pk for kind, e in resolution_order[turn:] if kind == ENTITY_TYPE_PC]
                 _falls_away(
                     entity,
                     pc_actions,
                     npc_actions.get(entity.pk, []),
-                    [pc_actions[pk] for pk in later if pk in pc_actions],
                 )
             elif entity_type == ENTITY_TYPE_PC and isinstance(entity, CombatParticipant):
                 action = pc_actions.get(entity.pk)
+                if action is not None and action.combo_upgrade_id is not None:
+                    drop_broken_combo(action, acted)
+                acted.add(entity.pk)
                 if action is not None:
                     outcomes.extend(
                         _resolve_pc_slot(

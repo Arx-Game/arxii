@@ -3748,6 +3748,8 @@
 - `is_place_condition(condition_id: int) -> bool - Whether a pairing names this condition template as its place condition (#3771).`
 - `is_sight(template: 'ConditionTemplate') -> 'bool' - Whether ``template`` raises a sight capability: a condition with that is a sight.`
 - `knockout_preventing_instance(target: 'ObjectDB') -> world.conditions.models.ConditionInstance | None - The bearer's oldest active, unsuppressed ``prevents_knockout`` instance, or None (#4584).`
+- `last_for_rounds(instance: world.conditions.models.ConditionInstance, rounds: int) -> None - Let ``instance`` last this many more rounds, counted by whoever ticks them.`
+- `last_for_seconds(instance: world.conditions.models.ConditionInstance, seconds: int) -> None - Let ``instance`` last this many more seconds of real time.`
 - `level_opposition(check_type: 'CheckType', *, level: int, character: 'ObjectDB | None' = None) -> int - Difficulty an opposing NPC of *level* adds to *check_type* (#2707, #5093).`
 - `levels_to_points(levels: 'Decimal', *, holder_level: 'int') -> 'int' - ``levels`` read as check points from the holder's level, rounded half up.`
 - `load_baselines(lane: 'str' = ModifierLane.CHECK) -> 'BaselineTable' - ``lane``'s ``ModifierLevelBaseline`` rows, cached until written.`
@@ -13165,6 +13167,8 @@
 - `is_dead(character_sheet: 'CharacterSheet | None') -> 'bool' - Return True if the character's mortality marker is DEAD.`
 - `is_retired(character_sheet: 'CharacterSheet | None') -> 'bool' - True when the dead character has been released (retire fired, #2287).`
 - `knockout_preventing_instance(target: 'ObjectDB') -> world.conditions.models.ConditionInstance | None - The bearer's oldest active, unsuppressed ``prevents_knockout`` instance, or None (#4584).`
+- `last_for_rounds(instance: world.conditions.models.ConditionInstance, rounds: int) -> None - Let ``instance`` last this many more rounds, counted by whoever ticks them.`
+- `last_for_seconds(instance: world.conditions.models.ConditionInstance, seconds: int) -> None - Let ``instance`` last this many more seconds of real time.`
 - `level_for_character_scene(character: 'ObjectDB') -> 'int' - The level of the scene ``character`` is playing in; 1 with no scene.`
 - `mark_executed(character_sheet: 'CharacterSheet') -> 'bool' - Kill a character a justice sentence executed. Returns True on death.`
 - `mark_fed_to_death(victim_sheet: 'CharacterSheet') -> 'bool' - Kill an NPC drained past empty by feeding (#2853). Returns True on death.`
@@ -13182,7 +13186,7 @@
 - `resolve_vitals_consequence(character_sheet: 'CharacterSheet', check_type: 'CheckTypeHint', target_difficulty: 'int', pool: 'ConsequencePool', *, extra_modifiers: 'int' = 0, source_character: 'ObjectDB | None' = None, interaction: 'Interaction | None' = None, rolled: 'CheckResult | None' = None) -> 'PendingResolution' - Resolve one survivability consequence through the consequence-pool pipeline.`
 - `retire_character(character_sheet: 'CharacterSheet', *, forced_by: 'object | None' = None) -> 'None' - Release a dead character: the final lock of the ghost interlude (#2287).`
 - `roll_death_check(character_sheet: 'CharacterSheet', *, difficulty_level: 'int | None', health_pct: 'float | None' = None, extra_modifiers: 'int' = 0) -> 'CheckResult' - Roll the one death check every outcome that can lose a character goes through (#5424).`
-- `settle_wake_into_clock(character_sheet: 'CharacterSheet | None') -> 'None' - Out of the fight, the rounds still left of a knockout pass by the clock (#5770).`
+- `settle_wake_into_clock(character_sheet: 'CharacterSheet | None', *, fight_over: 'bool' = False) -> 'None' - Out of the fight, the rounds still left of a knockout pass by the clock (#5770).`
 - `settle_wakes_into_clock(bodies: 'Iterable[ObjectDB | None]') -> 'None' - ``settle_wake_into_clock`` for everybody a fight that is over leaves knocked out.`
 - `spend_condition_use(instance: world.conditions.models.ConditionInstance, *, narration: world.conditions.constants.SpendNarration = SpendNarration.FULL) -> bool - End a once-only (``UNTIL_USED``) condition because it was just used (#4584).`
 - `spend_contributing_conditions(breakdown: world.checks.types.ModifierBreakdown) -> None - Spend every once-only condition whose nonzero term helped a real roll (#4584).`

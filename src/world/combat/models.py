@@ -174,6 +174,14 @@ class CombatEncounter(AbstractRound):
             "back (#5770). Clear on a pause a GM set, which only a GM ends."
         ),
     )
+    timer_restarted_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=(
+            "When a pause for a lost connection last ended (#5770). The timer of the round "
+            "counts from here, while the round itself still began at round_started_at."
+        ),
+    )
     escalation_curve = models.ForeignKey(
         "arxii.EscalationCurve",
         on_delete=models.PROTECT,

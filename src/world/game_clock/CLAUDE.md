@@ -136,7 +136,8 @@ time through the clock's current anchor, so they count a pause on resume and nev
 
 ### GameTickScript (Evennia Script)
 Persistent script that ticks every 30 seconds (`TICK_INTERVAL`), calling `run_due_tasks()`.
-No task may be registered for a shorter interval, and none runs more often than its own. A tick
+No task may be registered for a shorter interval, and none runs more often than its own; one that
+fails is tried again after five minutes (`FAILED_RETRY`), or its own interval if shorter. A tick
 with nothing to do reads every `ScheduledTaskRecord` in one query, plus one for the IC clock.
 Created automatically in `at_server_start()`, and **re-armed there too** (#4001):
 `ensure_game_tick_script` checks `time_until_next_repeat()` and calls `start()` when

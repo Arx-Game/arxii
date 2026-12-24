@@ -1058,7 +1058,8 @@ def conclude_battle(*, battle: Battle, outcome: str) -> Battle:
 
     battle.outcome = outcome
     battle.concluded_at = timezone.now()
-    battle.save(update_fields=["outcome", "concluded_at"])
+    battle.is_paused = False
+    battle.save(update_fields=["outcome", "concluded_at", "is_paused"])
 
     # End the backing scene.
     scene = battle.scene

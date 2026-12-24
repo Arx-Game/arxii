@@ -106,6 +106,9 @@ def ensure_game_tick_script() -> None:
             logger.warning("GameTickScript is paused by hand; leaving it paused.")
             return
         if stale:
+            if script.time_until_next_repeat() is not None:
+                # start() on a live timer would leave the row marked inactive.
+                script.stop()
             script.start(interval=TICK_INTERVAL)
             logger.warning("GameTickScript now ticks every %d seconds.", TICK_INTERVAL)
             return

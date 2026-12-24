@@ -178,6 +178,7 @@ class EnsureGameTickScriptRearmTests(TestCase):
 
                 script = GameTickScript.objects.get()
                 self.assertEqual(script.interval, 30)
+                self.assertTrue(script.is_active)
                 self.assertTrue(script.ndb._task.running)
                 self.assertEqual(script.ndb._task.interval, 30)
                 self.assertLessEqual(script.time_until_next_repeat(), 30)

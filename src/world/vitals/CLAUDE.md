@@ -225,7 +225,8 @@ rate-limited via `ConditionInstance.last_resist_attempt_at`; `tick_round_for_tar
 free roll per combat round. In a fight the rounds are the fight's own, however long each takes
 (#5770): `count_wake_in_rounds` keeps them in `rounds_remaining` with no `expires_at`, each round
 end counts one and rolls once, `wake` gives no extra roll, and `settle_wake_into_clock` turns what
-is left into a deadline when the fight ends or the fighter is taken out. Dying (active Bleeding
+is left into a deadline when the fight ends or the fighter is taken out. A fight that stands
+still, or that a GM leaves open, holds the knockout until a round resolves or the fight ends. Dying (active Bleeding
 Out) blocks waking. Surface: `WakeAction` (key `wake`) / telnet `wake`.
 
 **Dreamside perception:** while Unconscious, `perceives_dreamside` is True and the player's view

@@ -14,11 +14,15 @@ from world.game_clock.models import ScheduledTaskRecord
 
 logger = logging.getLogger("world.game_clock.scheduler")
 
-#: A tick that comes this little early is still the tick a task is due on. Ticks are
-#: ``TICK_INTERVAL`` apart give or take milliseconds, so without it a task registered for
-#: exactly that interval would miss every other tick (#5770). Ticks themselves never come
-#: closer together, so no task runs more often than it is registered for.
-TICK_SLACK = timedelta(seconds=1)
+#: How early a tick may come and still be the one a task is due on: half a tick. Ticks sit on
+#: a grid of ``TICK_INTERVAL``, but one that a busy server starts late makes the next follow
+#: sooner. Without this a task registered for 30 seconds would skip that next tick (#5770). On
+#: the grid no task runs more often than it is registered for.
+TICK_SLACK = timedelta(seconds=15)
+
+#: A task that failed is tried again after this long, or after its own interval if shorter.
+FAILED_RETRY = timedelta(minutes=5)
+_retry_at: dict[str, datetime] = {}
 
 
 class FrequencyType(Enum):
@@ -89,6 +93,7 @@ def get_registered_tasks() -> list[CronDefinition]:
 def clear_registry() -> None:
     """Clear all registered tasks (for testing)."""
     _registry.clear()
+    _retry_at.clear()
 
 
 def phase_transitioned_since_last_run(task_key: str) -> bool:
@@ -135,7 +140,7 @@ def run_due_tasks(*, ic_now: datetime | None = None) -> list[str]:
         record = records.get(task_def.task_key)
         if record is None:
             record, _ = ScheduledTaskRecord.objects.get_or_create(task_key=task_def.task_key)
-        if not record.enabled:
+        if not record.enabled or now < _retry_at.get(task_def.task_key, now):
             continue
 
         if _is_task_due(record, task_def, now=now, ic_now=ic_now):
@@ -149,6 +154,8 @@ def run_due_tasks(*, ic_now: datetime | None = None) -> list[str]:
                 logger.info("Executed task: %s", task_def.task_key)
             except Exception:
                 logger.exception("Task failed: %s", task_def.task_key)
+                wait = min(task_def.interval, FAILED_RETRY) - TICK_SLACK
+                _retry_at[task_def.task_key] = now + wait
 
     return executed
 

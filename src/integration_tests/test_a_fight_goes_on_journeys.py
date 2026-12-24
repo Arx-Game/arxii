@@ -35,14 +35,14 @@ from actions.factories import (
 )
 from evennia_extensions.factories import ObjectDBFactory
 from integration_tests.harness import JourneyCase
-from world.battles.constants import BattleParticipantStatus
+from world.battles.constants import BattleOutcome, BattleParticipantStatus
 from world.battles.factories import (
     BattleFactory,
     BattleParticipantFactory,
     BattlePlaceFactory,
     BattleSideFactory,
 )
-from world.battles.services import open_place_encounter
+from world.battles.services import conclude_battle, open_place_encounter
 from world.checks.constants import EffectType
 from world.checks.factories import (
     CheckTypeFactory,
@@ -72,6 +72,9 @@ from world.combat.factories import (
     CombatEncounterFactory,
     CombatOpponentActionFactory,
     CombatOpponentFactory,
+    CombatRoundActionFactory,
+    ComboDefinitionFactory,
+    ComboSlotFactory,
     CreatureTemplateFactory,
     SustainedActionFactory,
     ThreatPoolEntryFactory,
@@ -94,6 +97,7 @@ from world.combat.services import (
     maybe_resolve_on_ready,
     resolve_round,
 )
+from world.combat.services.combos.combo_detection import detect_available_combos
 from world.combat.services.damage_level import npc_blow_damage
 from world.combat.tasks import check_and_resolve_timed_encounters
 from world.combat.test_helpers import seed_damage_levels
@@ -1135,6 +1139,69 @@ class ABeatenFighterTakesNoFurtherTurn(_ABrawl):
         self.assertEqual(hound.status, OpponentStatus.DEFEATED)
         self.assertEqual(self.brute.health, 200)
 
+    def test_a_player_beaten_in_a_fight_that_casts_began_does_not_strike(self) -> None:
+        """Regression for #5770. There the blows land on a row of the player's own too, as in
+        a duel, and nothing marks it as a mirror."""
+        for character in (self.wynn, self.tobias):
+            CombatOpponentFactory(
+                encounter=self.fight_now(),
+                name=character.key,
+                health=1,
+                max_health=100,
+                threat_pool=None,
+                persona=character.sheet_data.primary_persona,
+            )
+        self.begin()
+        bodies = {row.name: row for row in self.fight_now().opponents.exclude(name="Brute")}
+        self.strikes(self.wynn, bodies["Tobias"])
+        self.strikes(self.tobias, bodies["Wynn"])
+
+        self.resolve()
+
+        for row in bodies.values():
+            row.refresh_from_db()
+        self.assertEqual(bodies["Tobias"].status, OpponentStatus.DEFEATED)
+        self.assertEqual(bodies["Wynn"].status, OpponentStatus.ACTIVE)
+
+    def test_a_combo_loses_its_bonus_when_a_partner_falls_before_their_turn(self) -> None:
+        """Regression for #5770. The one who acts after the blow still had the bonus, for a
+        combo whose other half never happened."""
+        self.knock_out_pool()
+        sheets = [self.wynn.sheet_data, self.tobias.sheet_data]
+        combo = ComboDefinitionFactory(name="Pincer", bonus_damage=30)
+        techniques = []
+        for number, sheet in enumerate(sheets, start=1):
+            technique = TechniqueFactory(action_template=ActionTemplateFactory())
+            techniques.append(technique)
+            ComboSlotFactory(
+                combo=combo, slot_number=number, required_action_type=technique.effect_type
+            )
+            CharacterAnimaFactory(character=sheet, current=50, maximum=50)
+        wynn = self.seat(self.wynn)
+        wynn.covenant_role = CovenantRoleFactory(speed_rank=19)
+        wynn.save(update_fields=["covenant_role"])
+        self.begin()
+        self.about_to_drop(self.tobias)
+        rows = [
+            CombatRoundActionFactory(
+                participant=self.seat(character),
+                round_number=1,
+                focused_action=technique,
+                focused_opponent_target=self.brute,
+                combo_upgrade=combo,
+            )
+            for character, technique in zip((self.wynn, self.tobias), techniques, strict=True)
+        ]
+        self.assertEqual(
+            [each.combo for each in detect_available_combos(self.fight_now(), 1)], [combo]
+        )
+
+        self.resolve("Failure")
+
+        self.assertTrue(self.is_out(self.tobias))
+        rows[0].refresh_from_db()
+        self.assertIsNone(rows[0].combo_upgrade)
+
     def test_a_fighter_knocked_out_adds_nothing_to_a_clash(self) -> None:
         """Regression for #5770. The clash runs after the turns, and took Tobias's anima."""
         self.knock_out_pool()
@@ -1257,6 +1324,7 @@ class AFightWaitsForAPlayerWhoLostTheConnection(_AFightWithAGm, _ComesAndGoes):
             self.arrive(self.tobias)
             self.assertEqual(check_and_resolve_timed_encounters(), [])
         self.assertDeclaring(1)
+        self.assertLess(self.fight_now().round_started_at, an_hour_on)
 
         with patch("django.utils.timezone.now", return_value=an_hour_on + ROUND):
             self.assertEqual(check_and_resolve_timed_encounters(), [self.fight_pk])
@@ -1327,6 +1395,17 @@ class AFightWaitsForAPlayerWhoLostTheConnection(_AFightWithAGm, _ComesAndGoes):
 
         self.assertGoesOn()
 
+    def test_it_goes_on_when_the_absent_player_gives_the_character_up(self) -> None:
+        """Regression for #5770. No hook runs then, so the timer sweep asks."""
+        self.leave(self.tobias)
+        tenure = self.tobias.sheet_data.roster_entry.current_tenure
+        tenure.end_date = timezone.now()
+        tenure.save()
+
+        check_and_resolve_timed_encounters()
+
+        self.assertGoesOn()
+
     def test_a_character_nobody_plays_never_pauses_a_fight(self) -> None:
         """Regression for #5770."""
         tenure = self.tobias.sheet_data.roster_entry.current_tenure
@@ -1382,6 +1461,14 @@ class ABattleWaitsForAPlayerWhoLostTheConnection(_ComesAndGoes):
         self.leave(self.tobias)
         self.assertShows(paused=True, waiting_for=["Tobias"])
         self.assertIn("It waits for Tobias.", self.telnet(self.wynn, "battle"))
+
+    def test_a_battle_that_ends_is_paused_no_more(self) -> None:
+        """Regression for #5770. Its page would have gone on waiting for Tobias."""
+        self.leave(self.tobias)
+
+        conclude_battle(battle=self.battle, outcome=BattleOutcome.DEFENDER_MARGINAL)
+
+        self.assertShows(paused=False, waiting_for=[])
 
     def test_a_fighter_who_is_out_of_it_does_not_hold_the_battle(self) -> None:
         """Regression for #5770."""
@@ -1493,6 +1580,18 @@ class AKnockoutLastsRoundsOfTheFight(_ABrawl):
 
         self.now += timedelta(seconds=2)
         batch_condition_expiration_cleanup()
+        self.assertFalse(self.is_out(self.tobias))
+
+    def test_an_older_fight_left_open_does_not_hold_him(self) -> None:
+        """Regression for #5770. A seat in it would have stopped the count for good."""
+        stale = CombatEncounterFactory(status=RoundStatus.BETWEEN_ROUNDS, round_number=1)
+        add_participant(stale, self.tobias.sheet_data)
+        with self.commits():
+            self.gm.post(f"/api/combat/{self.fight_pk}/end/")
+        self.now += timedelta(seconds=6 * self.GUARANTEED + 1)
+
+        batch_condition_expiration_cleanup()
+
         self.assertFalse(self.is_out(self.tobias))
 
     def test_he_can_wake_by_the_clock_when_the_gm_takes_him_out(self) -> None:
