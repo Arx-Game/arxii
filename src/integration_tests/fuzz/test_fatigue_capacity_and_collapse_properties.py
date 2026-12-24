@@ -357,6 +357,10 @@ class WhenATiredCharacterPushesOn(SeededLevelLadderMixin, HypothesisTestCase):
         willpower="Critical Success",
     )
     @example(current=200, base=5, effort=EffortLevel.HIGH, endurance="Failure", willpower="Failure")
+    @example(
+        current=0, base=10, effort=EffortLevel.VERY_LOW, endurance="Success", willpower="Success"
+    )
+    @example(current=0, base=10, effort=EffortLevel.LOW, endurance="Success", willpower="Success")
     def test_an_action_costs_then_risks_collapse_by_its_effort(
         self, current: int, base: int, effort: str, endurance: str, willpower: str
     ) -> None:

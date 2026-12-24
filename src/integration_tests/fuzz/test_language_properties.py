@@ -56,6 +56,7 @@ from world.species.language_services import (
     fluency_value,
     render_speech,
 )
+from world.species.models import Language
 from world.traits.factories import CharacterTraitValueFactory, TraitFactory
 from world.traits.models import (
     CharacterTraitChange,
@@ -84,7 +85,11 @@ class HowMuchOfALineSurvives(HypothesisTestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
-        cls.language = LanguageFactory(name="Probe Khatic")
+        cls.language_id = LanguageFactory(name="Probe Khatic").pk
+
+    @property
+    def language(self) -> Language:
+        return Language.objects.get(pk=self.language_id)
 
     @settings(max_examples=30)
     @given(value=st.integers(-5, 120))
@@ -144,16 +149,38 @@ class WhatAConditionLendsAListener(HypothesisTestCase):
     def setUpTestData(cls) -> None:
         super().setUpTestData()
         ModifierTarget.clear_trait_cache()
-        cls.language, first = make_language_with_target("Probe Lent Tongue")
-        cls.other, cls.other_target = make_language_with_target("Probe Other Tongue")
+        language, first = make_language_with_target("Probe Lent Tongue")
+        other, other_target = make_language_with_target("Probe Other Tongue")
         second = ModifierTargetFactory(
             name="Probe Lent Alias",
             category=ModifierCategoryFactory(name="language"),
-            target_trait=cls.language.trait,
+            target_trait=language.trait,
         )
         # Two rows name the tongue; the one ``get_for_trait`` returns is the one that counts.
-        cls.target = ModifierTarget.get_for_trait(cls.language.trait)
-        cls.ignored = second if cls.target == first else first
+        target = ModifierTarget.get_for_trait(language.trait)
+        cls.language_id, cls.other_id = language.pk, other.pk
+        cls.target_id, cls.other_target_id = target.pk, other_target.pk
+        cls.ignored_id = second.pk if target == first else first.pk
+
+    @property
+    def language(self) -> Language:
+        return Language.objects.get(pk=self.language_id)
+
+    @property
+    def other(self) -> Language:
+        return Language.objects.get(pk=self.other_id)
+
+    @property
+    def target(self) -> ModifierTarget:
+        return ModifierTarget.objects.get(pk=self.target_id)
+
+    @property
+    def other_target(self) -> ModifierTarget:
+        return ModifierTarget.objects.get(pk=self.other_target_id)
+
+    @property
+    def ignored(self) -> ModifierTarget:
+        return ModifierTarget.objects.get(pk=self.ignored_id)
 
     @settings(max_examples=30)
     @given(

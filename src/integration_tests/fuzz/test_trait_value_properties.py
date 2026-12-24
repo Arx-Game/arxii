@@ -66,10 +66,10 @@ class WhatATraitReads(HypothesisTestCase):
             target = ModifierTargetFactory(
                 category=category, name=f"probe_{trait_type}", target_trait=trait
             )
-            cls.traits[trait_type] = (trait.pk, trait.name, target)
-        cls.height = ModifierTargetFactory(
+            cls.traits[trait_type] = (trait.pk, trait.name, target.pk)
+        cls.height_id = ModifierTargetFactory(
             category=ModifierCategoryFactory(name="height_band"), name="max_height_band_bonus"
-        )
+        ).pk
 
     @settings(max_examples=30)
     @given(
@@ -111,18 +111,20 @@ class WhatATraitReads(HypothesisTestCase):
             if bonus:
                 card = DistinctionFactory()
                 DistinctionEffectFactory(
-                    distinction=card, target=self.traits[trait_type][2], value_per_rank=bonus
+                    distinction=card, target_id=self.traits[trait_type][2], value_per_rank=bonus
                 )
                 # The card also opens a height band, as Giant's Blood does.
-                DistinctionEffectFactory(distinction=card, target=self.height, value_per_rank=1)
+                DistinctionEffectFactory(
+                    distinction=card, target_id=self.height_id, value_per_rank=1
+                )
                 grant_distinction(sheet, card, origin=DistinctionOrigin.CHARACTER_CREATION)
                 # Holding it writes one modifier for each of its effects.
                 written = CharacterModifier.objects.filter(
                     character=sheet, source__character_distinction__distinction=card
                 )
                 assert dict(written.values_list("target_id", "value")) == {
-                    self.traits[trait_type][2].pk: bonus,
-                    self.height.pk: 1,
+                    self.traits[trait_type][2]: bonus,
+                    self.height_id: 1,
                 }
 
         stored = dict.fromkeys(WHICH, 0)

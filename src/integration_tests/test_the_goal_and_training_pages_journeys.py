@@ -83,7 +83,10 @@ class TheGoalsSection(JourneyCase):
         self.assertEqual(refused.status_code, 400)
         self.assertEqual(refused.data["detail"], "Total goal points exceed the maximum of 30.")
         for row in ({"title": "Idle", "points": 0}, {"points": 5}, {"title": "", "points": 5}):
-            self.assertEqual(self._save(row).status_code, 400, row)
+            refused = self._save(row)
+            self.assertEqual(refused.status_code, 400, row)
+            if not row.get("title"):
+                self.assertIn("title", refused.data["goals"][0])
         self.assertEqual(self._goals(), [("Pay the debt", 5, 1, GoalStatus.ACTIVE)])
 
     def test_progress_is_written_on_her_own_goal_or_on_none(self) -> None:
@@ -136,12 +139,17 @@ class TheGoalsSection(JourneyCase):
         )
         self.assertEqual(listed["point_limit"], 25)
 
+    def _log(self, title: str) -> None:
+        """Progress on her first goal, typed, and the line she reads back."""
+        told = self.telnet(self.ysmay, f"goal log goal=1 title={title} content=A step.")
+        self.assertIn(f"You log progress: {title}.", told)
+
     def test_three_entries_a_week_pay_and_the_first_earns_a_reverie(self) -> None:
         """Three entries a week pay (#3004), and the week's first progress on a goal earns a
         reverie (ruling 38)."""
         self.telnet(self.ysmay, "goal add title=Pay the debt points=5")
         for number in range(4):
-            self.telnet(self.ysmay, f"goal log goal=1 title=Entry {number} content=A step.")
+            self._log(f"Entry {number}")
         self.assertEqual(xp_of(self, self.ysmay), 3)
         self.assertEqual(reveries_held(self.ysmay.sheet_data), 1)
 
@@ -150,17 +158,17 @@ class TheGoalsSection(JourneyCase):
         self.telnet(self.ysmay, "goal add title=Pay the debt points=5")
         sheet = self.ysmay.sheet_data
         for number in range(4):
-            self.telnet(self.ysmay, f"goal log goal=1 title=Entry {number} content=A step.")
+            self._log(f"Entry {number}")
 
         advance_game_week()
         ReveriePool.objects.update_or_create(character=sheet, defaults={"held": 7})
-        self.telnet(self.ysmay, "goal log goal=1 title=New week content=A step.")
+        self._log("New week")
         self.assertEqual(xp_of(self, self.ysmay), 4)
         self.assertEqual(reveries_held(sheet), 7)
 
         # She spends one, and the week's reverie is still there to be earned.
         self.assertTrue(spend_reverie(sheet))
-        self.telnet(self.ysmay, "goal log goal=1 title=Another content=A step.")
+        self._log("Another")
         self.assertEqual(reveries_held(sheet), 7)
 
 
@@ -223,7 +231,12 @@ class TheTrainingPage(JourneyCase):
             {"skill_id": other.pk, "specialization_id": self.specialization.pk, "ap_amount": 5},
             {"skill_id": 99999, "ap_amount": 5},
         ):
-            self.assertEqual(self._plan(**body).status_code, 400, body)
+            refused = self._plan(**body)
+            self.assertEqual(refused.status_code, 400, body)
+            if ("skill_id" in body) == ("specialization_id" in body):
+                self.assertIn(
+                    "Provide exactly one of skill_id or specialization_id.", str(refused.data)
+                )
         self.assertEqual(self.page.get(self.url).json(), listed)
 
     def test_a_plan_is_changed_and_dropped(self) -> None:

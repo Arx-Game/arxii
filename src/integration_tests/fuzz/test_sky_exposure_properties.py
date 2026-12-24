@@ -44,7 +44,9 @@ from world.items.models import GarmentMitigation
 from world.locations.constants import KeyType, StatKey
 from world.locations.models import LocationValueOverride
 from world.magic.factories import ResonanceFactory
+from world.magic.models import Resonance
 from world.mechanics.factories import CharacterModifierFactory, ModifierTargetFactory
+from world.mechanics.models import ModifierTarget
 from world.species.moon_pull import felt_moon_pull, moon_clarity_instance_value
 from world.species.sun_exposure import SunExposure, felt_sun_exposure
 from world.species.sun_sensitivity import SunSensitivity, sun_severity
@@ -132,8 +134,16 @@ class HowMuchReachesHer(HypothesisTestCase):
     def setUpTestData(cls) -> None:
         super().setUpTestData()
         cls.radiant_pk = ensure_radiant_damage_type().pk
-        cls.ward_target = ModifierTargetFactory(name="sun_mitigation")
-        cls.resonance = ResonanceFactory()
+        cls.ward_target_id = ModifierTargetFactory(name="sun_mitigation").pk
+        cls.resonance_id = ResonanceFactory().pk
+
+    @property
+    def ward_target(self) -> ModifierTarget:
+        return ModifierTarget.objects.get(pk=self.ward_target_id)
+
+    @property
+    def resonance(self) -> Resonance:
+        return Resonance.objects.get(pk=self.resonance_id)
 
     def _wear(self, sheet, region, *, revealing: bool, mitigation: dict) -> None:
         template = ItemTemplateFactory(is_revealing=revealing)
