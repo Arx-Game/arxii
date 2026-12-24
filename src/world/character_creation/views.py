@@ -1122,11 +1122,11 @@ class CharacterDraftViewSet(viewsets.ModelViewSet):
         }
     )
 
-    def get_permissions(self) -> list[permissions.BasePermission]:
+    def get_permissions(self) -> list:
         """Add the review lock to the actions that edit the draft."""
         if self.action in self.draft_edit_actions:
             return [*super().get_permissions(), DraftNotUnderReview()]
-        return super().get_permissions()
+        return list(super().get_permissions())
 
     def get_queryset(self) -> QuerySet[CharacterDraft]:
         """Return only the current user's drafts."""
