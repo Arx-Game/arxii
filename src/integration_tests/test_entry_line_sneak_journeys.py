@@ -46,6 +46,10 @@ from world.species.models import Species
 from world.stealth.services import is_sneaking, start_sneaking
 from world.traits.factories import CheckOutcomeFactory
 
+#: Lines whose conditions compile to the same filter share one draw. The line that must stay
+#: silent weighs this much, so if its condition were lost it would win the draw every time.
+HEAVY = 10_000
+
 
 class EntryLinesAndSneakingArrivals(JourneyCase):
     """Ysmay waits in the taproom; Hobb walks in, sneaking or not."""
@@ -232,7 +236,9 @@ class EntryLinesAndSneakingArrivals(JourneyCase):
     def test_a_line_for_one_species_is_set_off_by_that_species_alone(self) -> None:
         wren = self.make_wren()
         infernal, human = self.make_species(self.hobb, "Infernal"), wren.sheet_data.species
-        self.author_conditional("fire", {"condition_type": ConditionType.SPECIES, "species": human})
+        self.author_conditional(
+            "fire", {"condition_type": ConditionType.SPECIES, "species": human}, weight=HEAVY
+        )
         self.author_conditional(
             "brimstone", {"condition_type": ConditionType.SPECIES, "species": infernal}
         )
@@ -246,10 +252,11 @@ class EntryLinesAndSneakingArrivals(JourneyCase):
             for name, slug in (("Iron Duelist", "iron-duelist"), ("Oathbreaker", "oathbreaker"))
         )
         CharacterDistinctionFactory(character=self.hobb.sheet_data, distinction=duelist)
-        for distinction in (duelist, oathbreaker):
+        for distinction, weight in ((duelist, 1), (oathbreaker, HEAVY)):
             self.author_conditional(
                 distinction.slug,
                 {"condition_type": ConditionType.DISTINCTION, "distinction": distinction},
+                weight=weight,
             )
 
         self.assert_sets_off(self.hobb, "iron-duelist")
@@ -264,8 +271,11 @@ class EntryLinesAndSneakingArrivals(JourneyCase):
         }
         hermits = SocietyFactory(name="The Hermits", fame_perception_offset=-1)
         self.author_conditional("fame", celebrity)
-        self.author_conditional("household", {**celebrity, "min_fame_tier": "household_name"})
-        self.author_conditional("hermits", {**celebrity, "perceiving_society": hermits})
+        household = {**celebrity, "min_fame_tier": FameTier.HOUSEHOLD_NAME}
+        self.author_conditional("household", household, weight=HEAVY)
+        self.author_conditional(
+            "hermits", {**celebrity, "perceiving_society": hermits}, weight=HEAVY
+        )
         infernal = self.make_species(self.hobb, "Infernal")
         self.author_conditional(
             "horns", {"condition_type": ConditionType.SPECIES, "species": infernal}
@@ -317,13 +327,13 @@ class EntryLinesAndSneakingArrivals(JourneyCase):
             for minimum in (50, 51)
         )
         self.author_conditional("both hold", is_infernal, fifty)
-        self.author_conditional("one of two holds", is_infernal, fifty_one)
+        self.author_conditional("one of two holds", is_infernal, fifty_one, weight=HEAVY)
         either = {"condition_connector": ConditionConnector.OR}
         self.author_conditional("either", is_human, fifty, **either)
-        self.author_conditional("neither", is_human, fifty_one, **either)
+        self.author_conditional("too few", is_human, fifty_one, weight=HEAVY, **either)
 
         self.assert_sets_off(self.hobb, "both hold", "either")
-        self.assert_sets_off(wren, "either", "neither")
+        self.assert_sets_off(wren, "either", "too few")
 
     def test_a_line_he_does_not_set_off_is_never_picked_in_place_of_his(self) -> None:
         """A room picks by weight among the lines he sets off, however heavy the others are."""
@@ -333,7 +343,7 @@ class EntryLinesAndSneakingArrivals(JourneyCase):
         self.author_line(
             arriver_body="For a Human.",
             conditions=[{"condition_type": ConditionType.SPECIES, "species": human}],
-            weight=10_000,
+            weight=HEAVY,
         )
 
         self.walks_in(self.hobb)

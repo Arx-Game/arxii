@@ -91,11 +91,11 @@ class BeingToldSomething(_Tavern):
         self.tell(self.hobb, body="<A door slams.>")
 
         self.in_the_game(self.hobb)
-        for _ in range(2):
+        for login in ("first", "second"):
             catch_up_character_stories(self.hobb)
             catch_up_character_stories(self.ysmay)
-        for waited in ("<A bell tolls.>", "<A door slams.>"):
-            self.assertEqual(self.said(self.hobb).count(waited), 1, waited)
+            for waited in ("<A bell tolls.>", "<A door slams.>"):
+                self.assertEqual(self.said(self.hobb).count(waited), 1, (waited, login))
         self.assertEqual(self.said(self.ysmay).count("<A bell tolls.>"), 1)
 
     def test_a_message_is_read_by_kind_and_marked_read_once(self) -> None:
@@ -284,7 +284,7 @@ class TheRoomStirs(_Tavern):
             return [self.said(player).count("<The fire spits.>") for player in self.players]
 
         self.tick_at(12)
-        self.assertEqual(heard(), [1, 1])
+        self.assertEqual(heard(), [1, 1], "the first run")
         # One message, for the one room with anybody in it, kept for nobody else.
         self.assertEqual(NarrativeMessage.objects.count(), 1)
         self.assertCountEqual(
@@ -292,9 +292,9 @@ class TheRoomStirs(_Tavern):
             [player.pk for player in self.players],
         )
         self.tick_at(13)
-        self.assertEqual(heard(), [1, 1])
+        self.assertEqual(heard(), [1, 1], "still day")
         self.tick_at(23)
-        self.assertEqual(heard(), [2, 2])
+        self.assertEqual(heard(), [2, 2], "night")
 
     def test_nobody_in_the_game_and_nothing_is_said(self) -> None:
         AmbientEmitFactory(text="<The fire spits.>")
