@@ -55,7 +55,11 @@ from world.ceremonies.services import sacrifice_items
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
 from world.checks.factories import CheckTypeFactory
-from world.checks.test_helpers import force_check_outcome, set_size_worths
+from world.checks.test_helpers import (
+    force_check_outcome,
+    force_every_check_outcome,
+    set_size_worths,
+)
 from world.game_clock.week_services import advance_game_week
 from world.items.constants import BodyRegion, EquipmentLayer, KeepsakeSubject, MeaningSignalKind
 from world.items.factories import (
@@ -200,8 +204,41 @@ class GivingThingsUp(_AtTheShrine):
                 slots = 0 if result == "Critical Failure" else slots - 1
             else:
                 assert offering.outcome_tier is None
+            assert offering.signals.exists() == (kind != "bought")
             assert (self._favor(), self._pool()) == (favor, pool)
             assert sacrifice_slots_left(self._sheet(), self._being()) == slots
+
+    @settings(max_examples=25)
+    @given(
+        kinds=st.lists(st.sampled_from(sorted(POINTS)), min_size=1, max_size=5),
+        result=st.sampled_from(TIERS),
+    )
+    @example(kinds=["bought", "made", "made", "made", "made"], result="Success")
+    @example(kinds=["made", "made"], result="Critical Failure")
+    def test_things_given_up_together_share_the_weeks_limit(
+        self, kinds: list[str], result: str
+    ) -> None:
+        forget_rows()
+        silk = Facet.objects.get(pk=self.rows.silk)
+        items = [
+            carried_item(
+                self._sheet(), made=kind != "bought", facet=silk if "silk" in kind else None
+            )
+            for kind in kinds
+        ]
+        with force_every_check_outcome(tier(result)):
+            given_up = sacrifice_items(self._sheet(), items)
+
+        slots, counted = WEEKLY_LIMIT, []
+        for kind in kinds:
+            counted.append(POINTS[kind] > 0 and slots > 0)
+            if counted[-1]:
+                slots = 0 if result == "Critical Failure" else slots - 1
+        paid = [2 * SACRIFICE_AWARD[result] if counts else 0 for counts in counted]
+        assert [item.credited for item in given_up.items] == paid
+        offered = CeremonyOffering.objects.order_by("pk")
+        assert list(offered.values_list("counted", flat=True)) == counted
+        assert self._favor() == sum(paid)
 
     @settings(max_examples=25)
     @given(
@@ -233,6 +270,8 @@ class GivingThingsUp(_AtTheShrine):
         [(False, 2, True, False)] * 3
         + [(True, 2, False, False), "a new week", (True, 2, False, True)],
     )
+    @example(True, 1, 3, [(False, 2, False, False)])
+    @example(True, 1, 3, [(True, 50, False, False)])
     def test_what_the_pledge_asks_for_counts_until_it_is_filled_and_never_botches(
         self,
         by_template: bool,
@@ -262,11 +301,19 @@ class GivingThingsUp(_AtTheShrine):
                 facet=wolf if wanted and not by_template else None,
                 template=template,
             )
-            offering, _ = self._sacrifice(item, "Critical Failure" if botches else "Success")
+            favor = self._favor()
+            offering, capture = self._sacrifice(item, "Critical Failure" if botches else "Success")
+            assert offering.pledge_details_id == open_pledge_for(self._sheet()).pk
             fills = wanted and value <= CHEAP and given < quantity
             counts = (fills or made) and slots > 0
             assert offering.counted == counts
+            assert (capture.check_type is not None) == counts
             if counts:
+                # As in the property above: 10 off a point, the request's points among them.
+                eased = 30 + (30 if favor >= 60 else 15 if favor >= 30 else 0)
+                eased += 10 * ((2 if made else 0) + (points if fills else 0))
+                assert capture.target_difficulty == max(40 - eased, -40)
+                assert offering.difficulty_points == capture.target_difficulty
                 signals = {s.kind: s.points for s in offering.signals.all()}
                 assert signals == (
                     ({MeaningSignalKind.CARRIED: 1, MeaningSignalKind.OWN_WORK: 1} if made else {})
@@ -278,18 +325,29 @@ class GivingThingsUp(_AtTheShrine):
                 given += fills
             (line,) = request_lines(open_pledge_for(self._sheet()))
             assert (line.given, line.quantity, line.points) == (given, quantity, points)
+            assert sacrifice_slots_left(self._sheet(), self._being()) == slots
 
-    @settings(max_examples=20)
+    @settings(max_examples=25)
     @given(
         used=st.integers(0, 3),
         kinds=st.lists(st.sampled_from([*sorted(POINTS), "asked for"]), max_size=5),
+        limit=st.sampled_from([WEEKLY_LIMIT, 6]),
     )
-    @example(used=0, kinds=["made"] * 4)
-    @example(used=2, kinds=["bought", "made with silk", "made"])
-    @example(used=0, kinds=["asked for"])
-    @example(used=3, kinds=["asked for"])
-    def test_a_gift_eases_the_rite_it_is_given_up_in(self, used: int, kinds: list[str]) -> None:
+    @example(used=0, kinds=["made"] * 4, limit=3)
+    # A rite reads three things, however many the week has room for.
+    @example(used=0, kinds=["made"] * 4, limit=6)
+    @example(used=0, kinds=["made"], limit=3)
+    @example(used=0, kinds=["bought"], limit=3)
+    @example(used=2, kinds=["bought", "made with silk", "made"], limit=3)
+    @example(used=0, kinds=["asked for"], limit=3)
+    @example(used=3, kinds=["asked for"], limit=3)
+    def test_a_gift_eases_the_rite_it_is_given_up_in(
+        self, used: int, kinds: list[str], limit: int
+    ) -> None:
         forget_rows()
+        config = get_devotion_config()
+        config.sacrifices_per_week = limit
+        config.save(update_fields=["sacrifices_per_week"])
         for _ in range(used):
             self._sacrifice(carried_item(self._sheet(), made=True), "Success")
         wolf = FacetFactory(name="Wolf")
@@ -320,19 +378,18 @@ class GivingThingsUp(_AtTheShrine):
                 offered_items=items,
             )
 
-        counted = [kind for kind in kinds if worth[kind]][: min(3, WEEKLY_LIMIT - used)]
+        counted = [kind for kind in kinds if worth[kind]][: min(3, limit - used)]
         assert outcome.items_given == names
         assert outcome.items_ease == 3 * sum(worth[kind] for kind in counted)
         assert outcome.outcome_name == ("Failure" if "asked for" in counted else "Critical Failure")
-        assert sacrifice_slots_left(self._sheet(), self._being()) == (
-            WEEKLY_LIMIT - used - len(counted)
-        )
+        assert sacrifice_slots_left(self._sheet(), self._being()) == (limit - used - len(counted))
         assert self._pool() == pool + 5 * sum(worth[kind] for kind in counted)
         for item in items:
             assert ItemInstance.objects.get(pk=item.pk).destroyed_at is not None
         # A gift in a rite rolls no sacrifice of its own.
         offered = CeremonyOffering.objects.order_by("-pk")[: len(items)]
         assert all(offering.outcome_tier is None for offering in offered)
+        assert sum(offering.counted for offering in offered) == len(counted)
 
 
 _REGIONS = (
@@ -357,6 +414,7 @@ class WhatSheWearsAndCarries(HypothesisTestCase):
         DevotionConfigFactory(invocation_check_type=CheckTypeFactory(name="Invocation"))
         being = WorshippedBeingFactory(name="Highwind")
         cls.being = being.pk
+        cls.stranger = WorshippedBeingFactory().pk
         for name, (ease, earning) in FACETS.items():
             BeingFacetFactory(
                 being=being,
@@ -453,6 +511,8 @@ class WhatSheWearsAndCarries(HypothesisTestCase):
         assert len(worn.pieces) == len(read)
         assert (worn.ease, worn.earning_percent) == (ease, earning)
         assert earning_rate(sheet, being) == 100 + earning
+        # A being that favors no facet reads nothing.
+        assert worn_meaning(sheet, WorshippedBeing.objects.get(pk=self.stranger)).pieces == ()
         shown = earning_rate_breakdown(sheet, being)
         assert (shown.worn_bonus, shown.total) == (earning, 100 + earning)
         assert invocation_difficulty(sheet, being, level=1).points == 40 - ease
@@ -468,10 +528,10 @@ class WhatSheWearsAndCarries(HypothesisTestCase):
 
         for equipped in list(sheet.character.equipped_items):
             unequip_item(equipped_item=equipped)
-        assert worn_meaning(sheet, being).ease == 0
+        assert worn_meaning(sheet, being).pieces == ()  # still hers, no longer worn
         assert earning_rate(sheet, being) == 100
 
-    @settings(max_examples=20)
+    @settings(max_examples=25)
     @given(
         relic=st.integers(0, 4),
         keepsake=st.sampled_from([None, "of her", "still waiting", "of another", "left at home"]),
@@ -479,7 +539,11 @@ class WhatSheWearsAndCarries(HypothesisTestCase):
     )
     @example(relic=0, keepsake="of her", ease_cap=40)
     @example(relic=4, keepsake="of her", ease_cap=10)
-    @example(relic=2, keepsake="still waiting", ease_cap=40)
+    @example(relic=0, keepsake="still waiting", ease_cap=40)
+    @example(relic=0, keepsake="of another", ease_cap=40)
+    @example(relic=0, keepsake="left at home", ease_cap=40)
+    @example(relic=2, keepsake=None, ease_cap=40)
+    @example(relic=0, keepsake=None, ease_cap=40)
     def test_a_keepsake_of_the_being_and_its_relic_ease_the_call_while_she_carries_them(
         self, relic: int, keepsake: str | None, ease_cap: int
     ) -> None:
@@ -510,9 +574,10 @@ class WhatSheWearsAndCarries(HypothesisTestCase):
         assert (worn.ease, worn.earning_percent) == (ease, 0)
         # A keepsake still waiting is listed; one of another being or left at home is not.
         assert len(worn.pieces) == (relic > 0) + (keepsake in {"of her", "still waiting"})
+        assert len(worn.counted) == (relic > 0) + (keepsake == "of her")
         assert invocation_difficulty(sheet, being, level=1).points == 40 - ease
 
-    @settings(max_examples=30)
+    @settings(max_examples=25)
     @given(
         made=st.booleans(),
         stripped=st.booleans(),

@@ -183,6 +183,17 @@ class DeliveryTests(AnswerTestBase):
             )
         )
 
+    def test_conceals_source(self) -> None:
+        self._ready()
+        self._full_answer("Success", conceals_source=True)
+
+        self._close("Success")
+
+        vision = Vision.objects.get()
+        self.assertFalse(vision.reveal_source)
+        self.assertNotIn("You know whose vision this is", vision.message.body)
+        self.assertIn("source concealed", vision.message.ooc_note)
+
     def test_the_pledges_prayer_is_answered(self) -> None:
         details = take_pledge(self.sheet, self.pledge, prayer_text="[player-written prayer]")
         self._reach_target(details)

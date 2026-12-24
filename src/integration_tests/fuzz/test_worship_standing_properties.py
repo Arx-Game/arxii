@@ -42,7 +42,7 @@ from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
 from flows.models import Trigger
-from integration_tests.fuzz.worship_rows import forget_rows, make_shrine
+from integration_tests.fuzz.worship_rows import every_case, forget_rows, make_shrine
 from world.achievements.models import Achievement, CharacterAchievement
 from world.action_points.factories import ActionPointPoolFactory
 from world.action_points.models import ActionPointPool
@@ -74,6 +74,7 @@ from world.worship.models import (
     DevotionStanding,
     PatronageValence,
     Pledge,
+    PledgeCredit,
     Prayer,
     WorshipDeclaration,
     WorshipGrant,
@@ -111,7 +112,7 @@ class FavorEarnedWithABeing(HypothesisTestCase):
         ensure_being_modifier_targets(WorshippedBeing.objects.get(pk=cls.rows.being))
         cls.other_pledge = PledgeFactory().pk
 
-    @settings(max_examples=40)
+    @settings(max_examples=30)
     @given(
         chosen=st.booleans(),
         lever=st.integers(-250, 150),
@@ -127,6 +128,7 @@ class FavorEarnedWithABeing(HypothesisTestCase):
     @example(chosen=False, lever=-250, favor=5, owed=0, amount=10, pledged="this being")
     @example(chosen=True, lever=0, favor=6, owed=4, amount=-2, pledged="this being")
     @example(chosen=False, lever=0, favor=0, owed=0, amount=5, pledged="another being")
+    @example(chosen=True, lever=0, favor=0, owed=0, amount=3, pledged="nobody")
     def test_earned_favor_pays_the_debt_then_lands_at_the_rate(  # noqa: PLR0913 - one gift's whole situation
         self, chosen: bool, lever: int, favor: int, owed: int, amount: int, pledged: str
     ) -> None:
@@ -167,6 +169,7 @@ class FavorEarnedWithABeing(HypothesisTestCase):
             assert sum(credit.credited for credit in details.credits.all()) == progress
         if pledged != "this being":
             assert bump.pledge_credit is None
+            assert not PledgeCredit.objects.exists()
 
     @override_settings(SEED_SAMPLE_CONTENT=True)
     @settings(max_examples=25)
@@ -212,6 +215,7 @@ class WhoCountsAsAPatron(HypothesisTestCase):
             (None, False, 50),
         ]
     )
+    @example(bonds=[])
     def test_active_patrons_and_the_chosens_patrons_are_read_by_favor(
         self, bonds: list[tuple[str | None, bool, int]]
     ) -> None:
@@ -263,6 +267,9 @@ class TheGodsFavorite(HypothesisTestCase):
     # A tie earns it too, and pulling ahead again takes nothing from the other.
     @example(authored=True, gifts=[(1, 10), (0, 10), (1, 5), (2, 3)])
     @example(authored=True, gifts=[(3, 10), (2, 5)])
+    @example(authored=True, gifts=[(0, 10)])
+    @example(authored=True, gifts=[(2, 5)])
+    @example(authored=True, gifts=[(1, 50), (0, 10)])
     @example(authored=False, gifts=[(0, 10)])
     def test_whoever_reaches_the_top_earns_it_and_keeps_it(
         self, authored: bool, gifts: list[tuple[int, int]]
@@ -279,8 +286,9 @@ class TheGodsFavorite(HypothesisTestCase):
         earned: set[tuple[int, str]] = set()
         for who, amount in gifts:
             pk, gender, played = self.people[who]
-            bump_devotion(CharacterSheet.objects.get(pk=pk), being, amount)
+            bump = bump_devotion(CharacterSheet.objects.get(pk=pk), being, amount)
             favor[who] += amount
+            assert bump.standing.favor == favor[who]
             if authored and played and favor[who] == max(favor):
                 earned.add((pk, FAVORITE[gender]))
             held = CharacterAchievement.objects.values_list(
@@ -327,10 +335,7 @@ class TheWorshipPool(HypothesisTestCase):
 
 
 class AConversion(HypothesisTestCase):
-    @settings(max_examples=16)
-    @given(
-        declared=st.booleans(), secret=st.booleans(), sincere=st.sampled_from([True, False, None])
-    )
+    @every_case(declared=[True, False], secret=[True, False], sincere=[True, False, None])
     def test_it_moves_the_public_faith_and_nothing_else(
         self, declared: bool, secret: bool, sincere: bool | None
     ) -> None:
@@ -361,17 +366,11 @@ class AConversion(HypothesisTestCase):
 
 
 class BirthFavor(HypothesisTestCase):
-    @settings(max_examples=30)
-    @given(
-        card=st.sampled_from(["represents her", "represents her reversed", "another", None]),
-        birthday=st.sampled_from([(9, 14), (9, 15), (8, 14)]),
-        clock=st.booleans(),
+    @every_case(
+        card=["represents her", "represents her reversed", "another", None],
+        birthday=[(9, 14), (9, 15), (8, 14)],
+        clock=[True, False],
     )
-    @example(card="represents her", birthday=(9, 14), clock=True)
-    @example(card="represents her reversed", birthday=(9, 14), clock=True)
-    @example(card="represents her", birthday=(9, 14), clock=False)
-    @example(card="another", birthday=(9, 14), clock=True)
-    @example(card=None, birthday=(9, 14), clock=True)
     def test_it_needs_the_beings_card_and_the_birthday_on_the_games_calendar(
         self, card: str | None, birthday: tuple[int, int], clock: bool
     ) -> None:
@@ -451,6 +450,7 @@ class PrayersAtAHolySite(HypothesisTestCase):
                 assert outcome.intervention is None
                 spent += used
                 favor += earned
+                assert (outcome.prayer.ap_spent, outcome.prayer.devotion_granted) == (used, earned)
                 assert outcome.prayer.text == "[words]"
                 assert outcome.prayer.room_profile_id == self.profile
             pool = ActionPointPool.objects.filter(character=sheet)
@@ -467,7 +467,7 @@ class PrayersAtAHolySite(HypothesisTestCase):
 
 
 class TwoGodsAndTheirStories(HypothesisTestCase):
-    @settings(max_examples=16)
+    @settings(max_examples=25)
     @given(
         backwards=st.booleans(),
         again_backwards=st.booleans(),
@@ -480,6 +480,7 @@ class TwoGodsAndTheirStories(HypothesisTestCase):
         valence="rival",
         stories=("[one side]", "[the other]"),
     )
+    @example(backwards=False, again_backwards=True, valence="rival", stories=("", ""))
     def test_one_row_a_pair_and_each_god_tells_its_own_side(
         self, backwards: bool, again_backwards: bool, valence: str, stories: tuple[str, str]
     ) -> None:

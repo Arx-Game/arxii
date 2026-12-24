@@ -52,6 +52,7 @@ from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.scenes.models import Scene
 from world.tarot.factories import TarotCardFactory
 from world.traits.factories import ensure_level_ladder
+from world.worship.consecration_services import consecration_bonus_percent
 from world.worship.constants import (
     BeingResonanceTier,
     ConsecrationScope,
@@ -198,6 +199,7 @@ class PerformingARite(HypothesisTestCase):
     @example(True, (10, 4), False, None, None, (True, 0), (True, 0), False, 8)
     @example(True, (10, 4), False, None, None, (True, 9), (True, 10), False, 8)
     @example(True, (10, 4), False, None, None, (False, 0), None, False, 8)
+    @example(True, (10, 4), False, None, None, (False, 10), (False, 10), False, 8)
     @example(False, (4, 2), False, None, None, None, None, False, 0)
     def test_the_award_is_multiplied_and_the_site_it_is_done_at_grows(  # noqa: PLR0913 - one rite's whole situation
         self,
@@ -247,6 +249,7 @@ class PerformingARite(HypothesisTestCase):
                 stored = WorshipRitePerformance.objects.latest("pk")
                 assert (stored.resonance_granted, stored.favor_granted) == (gained, earned)
                 assert stored.outcome_tier.name == "Success"
+                assert (stored.rite_id, stored.scene_id) == (rite.pk, self.scene)
                 favor_landed = favor_landed or earned > 0
                 favor += earned
                 resonance += gained
@@ -258,6 +261,8 @@ class PerformingARite(HypothesisTestCase):
             assert WorshipRitePerformance.objects.count() == performed
         self._everything_is_on_record(sheet, rite, favor=favor, resonance=resonance)
         self._sites_stand_at(grounds)
+        # A place with no profile holds no site.
+        assert consecration_bonus_percent(None, being) == 0
 
     @staticmethod
     def _everything_is_on_record(
@@ -270,6 +275,7 @@ class PerformingARite(HypothesisTestCase):
         )
         assert sum(ledger.values_list("amount", flat=True)) == resonance
         assert set(ledger.values_list("source", flat=True)) <= {GainSource.WORSHIP_RITE}
+        assert not ledger.exclude(source_worship_rite_performance__rite=rite).exists()
         held = CharacterResonance.objects.filter(
             character_sheet=sheet, resonance=rite.resonance.resonance
         )
@@ -281,6 +287,8 @@ class PerformingARite(HypothesisTestCase):
             model = ShrineDetails if scope == ConsecrationScope.SHRINE else TempleDedication
             held = model.objects.filter(pk=pk).values_list("consecration_points", flat=True)
             assert held.get() == points
+            # The row the game server holds was told too.
+            assert model.objects.get(pk=pk).consecration_points == points
 
     def _perform(self, sheet: CharacterSheet, rite: WorshipRite):
         with force_check_outcome(tier("Success")):
@@ -319,7 +327,23 @@ class CallingOnFavor(HypothesisTestCase):
             source__distinction_effect__target=ModifierTarget.objects.get(**target),
         )
 
-    @settings(max_examples=35)
+    def _pull_the_levers(
+        self, sheet: CharacterSheet, being: WorshippedBeing, levers: tuple[int, int]
+    ) -> None:
+        """``levers``: the being's own ease and the any-being one."""
+        of_her = {"category__name": FAVOR_INVOCATION_CATEGORY_NAME, "target_being": being}
+        any_being = {
+            "category__name": FAVOR_INVOCATION_CATEGORY_NAME,
+            "target_being": None,
+            "targets_patron": False,
+        }
+        self._lever(sheet, levers[0], **of_her)
+        self._lever(sheet, levers[1], **any_being)
+        # Neither another being's ease nor what raises her earning touches the roll.
+        self._lever(sheet, 100, **{**of_her, "target_being": self.other})
+        self._lever(sheet, 100, **{**of_her, "category__name": FAVOR_EARNING_CATEGORY_NAME})
+
+    @settings(max_examples=30)
     @given(
         chosen=st.booleans(),
         favor=st.integers(-2, 90),
@@ -352,17 +376,7 @@ class CallingOnFavor(HypothesisTestCase):
         DevotionStanding.objects.update_or_create(
             character_sheet=sheet, being=being, defaults={"favor": favor}
         )
-        of_her = {"category__name": FAVOR_INVOCATION_CATEGORY_NAME, "target_being": being}
-        any_being = {
-            "category__name": FAVOR_INVOCATION_CATEGORY_NAME,
-            "target_being": None,
-            "targets_patron": False,
-        }
-        self._lever(sheet, levers[0], **of_her)
-        self._lever(sheet, levers[1], **any_being)
-        # Neither another being's ease nor what raises her earning touches this roll.
-        self._lever(sheet, 100, **{**of_her, "target_being": self.other})
-        self._lever(sheet, 100, **{**of_her, "category__name": FAVOR_EARNING_CATEGORY_NAME})
+        self._pull_the_levers(sheet, being, levers)
         rolls = "Invocation"
         if setup == "being's own check":
             rolls = "River Calling"
@@ -375,7 +389,9 @@ class CallingOnFavor(HypothesisTestCase):
 
         ease = (30 if chosen else 0) + (30 if favor >= 60 else 15 if favor >= 30 else 0)
         points = max(40 - ease - sum(levers), -40)
-        assert invocation_difficulty(sheet, being, level=1).points == points
+        difficulty = invocation_difficulty(sheet, being, level=1)
+        assert difficulty.points == points
+        assert points != 40 or difficulty.band == "daunting"
 
         for used, result in enumerate(results):
             refusal = (
@@ -395,6 +411,7 @@ class CallingOnFavor(HypothesisTestCase):
                         invoke_favor(sheet, being, actor_name="Ysmay")
                     assert refused.exception.user_message == refusal
                     assert capture.check_type is None
+                    assert FavorInvocation.objects.count() == used
                     break
                 called = invoke_favor(sheet, being, actor_name="Ysmay", player_line=" [line] ")
             assert (capture.check_type.name, capture.target_difficulty) == (rolls, points)
@@ -403,6 +420,7 @@ class CallingOnFavor(HypothesisTestCase):
             if bonus:
                 added = called.contribution
                 assert (added.value, added.source_kind) == (bonus, ModifierSourceKind.FAVOR)
+                assert added.source_label == f"Ombrin's favor (invocation: {result})"
             else:
                 assert called.contribution is None
             assert (called.call_line, called.outcome_line) == (

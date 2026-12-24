@@ -69,6 +69,7 @@ class WordFromTheGods(JourneyCase):
     def test_the_fallen_are_told_who_prayed_and_what_landed_on_them(self) -> None:
         self.pray_for_hobb("Success")
 
+        self.assertEqual(len(notices_to(self.hobb)), 2)
         told = "\n".join(notices_to(self.hobb))
         self.assertIn("Ysmay prayed to The Shepherd for you.", told)
         self.assertIn("(condition applied, Mending)", told)

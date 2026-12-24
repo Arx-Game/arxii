@@ -139,7 +139,7 @@ class CallingOnAGodInDanger(HypothesisTestCase):
             for name, amount in amounts.items():
                 FavorOutcomeAwardFactory(kind=kind, outcome_tier=tier(name), amount=amount)
 
-    @settings(max_examples=50)
+    @settings(max_examples=30)
     @given(
         result=st.sampled_from(TIERS),
         favor=st.integers(-5, 100),
@@ -279,6 +279,7 @@ class CallingOnAGodInDanger(HypothesisTestCase):
     @given(health=st.integers(1, 100))
     @example(health=20)
     @example(health=21)
+    @example(health=100)
     def test_only_a_prayer_near_death_calls_on_the_being(self, health: int) -> None:
         forget_rows()
         self._hurt(self.praying, health)
@@ -293,7 +294,7 @@ class CallingOnAGodInDanger(HypothesisTestCase):
         assert prayed.prayer.dire_straits == prayed.dire_straits.kind  # as staff read it
         assert (prayed.intervention is not None) == (health <= 20)
 
-    @settings(max_examples=20)
+    @settings(max_examples=25)
     @given(
         favors=st.lists(st.integers(60, 110), max_size=3, unique=True),
         patron=st.integers(0, 2),

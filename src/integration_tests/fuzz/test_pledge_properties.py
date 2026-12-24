@@ -33,6 +33,7 @@ from integration_tests.fuzz.worship_rows import (
     CLOSING_AWARD,
     LEVELS,
     TIERS,
+    every_case,
     forget_rows,
     make_shrine,
     tier,
@@ -49,7 +50,6 @@ from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.models import ConditionInstance
 from world.distinctions.factories import CharacterDistinctionFactory
 from world.magic.constants import GainSource
-from world.magic.factories import ResonanceFactory
 from world.magic.models import Resonance
 from world.magic.services.resonance import grant_resonance
 from world.missions.constants import MissionStatus
@@ -59,14 +59,20 @@ from world.projects.constants import ProjectStatus
 from world.projects.services import scan_active_projects
 from world.scenes.models import Scene
 from world.worship.answer_services import deliver_held_answers, draw_answer
-from world.worship.constants import PledgeCreditSource, PledgeState
+from world.worship.constants import BeingResonanceTier, PledgeCreditSource, PledgeState
 from world.worship.exceptions import (
     NoOpenPledge,
     PledgeAlreadyOpen,
     PledgeNotReady,
     PledgeSpanEnded,
 )
-from world.worship.factories import AnswerFactory, PledgeFactory, VisionFactory
+from world.worship.factories import (
+    AnswerFactory,
+    BeingResonanceFactory,
+    PledgeFactory,
+    VisionFactory,
+    WorshippedBeingFactory,
+)
 from world.worship.models import (
     Answer,
     DevotionStanding,
@@ -122,9 +128,12 @@ class DeedsDoneWhilePledged(_Served):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
-        cls.unlisted = ResonanceFactory().pk
+        # Another being's favored resonance is worth nothing to this one.
+        cls.unlisted = BeingResonanceFactory(
+            being=WorshippedBeingFactory(), tier=BeingResonanceTier.FAVORED
+        ).resonance_id
 
-    @settings(max_examples=40)
+    @settings(max_examples=30)
     @given(
         pledged=st.sampled_from([True, True, True, False]),
         grants=st.lists(
@@ -209,7 +218,7 @@ class ClosingAPledge(_Served):
         for performance in WorshipRitePerformance.objects.all():
             assert (performance.resonance_granted, performance.favor_granted) == (0, 0)
 
-    @settings(max_examples=40)
+    @settings(max_examples=30)
     @given(
         progress=st.integers(0, 30),
         expired=st.booleans(),
@@ -267,6 +276,7 @@ class ClosingAPledge(_Served):
                     assert pledge_card(waiting).retry_available
                     result = results[1]
                     closed = self._close(result)
+                    assert PledgeDetails.objects.get(pk=details.pk).close_attempts == 2
                 award = CLOSING_AWARD[result]
                 assert closed.resolved
                 assert (closed.award_base, closed.award) == (award, 2 * award)
@@ -302,7 +312,7 @@ class TheAnswerABeingGives(_Served):
         ).pk
         cls.condition = ConditionTemplateFactory(name="Marked by Ombrin").pk
 
-    @settings(max_examples=40)
+    @settings(max_examples=30)
     @given(
         result=st.sampled_from(TIERS),
         written=st.lists(
@@ -317,6 +327,7 @@ class TheAnswerABeingGives(_Served):
     @example("Success", [("general", "Failure", "fresh"), ("pledge", "Partial Success", "fresh")])
     @example("Success", [("pledge", "Partial Success", "fresh"), ("general", "Success", "fresh")])
     @example("Success", [("general", "Success", "fresh"), ("pledge", "Success", "fresh")])
+    @example("Critical Success", [("pledge", "Success", "fresh")])
     @example(
         "Failure", [("general", "Critical Success", "fresh"), ("other pledge", "Failure", "fresh")]
     )
@@ -364,12 +375,7 @@ class TheAnswerABeingGives(_Served):
 
         assert (drawn.pk in expected) if expected else (drawn is None)
 
-    @settings(max_examples=30)
-    @given(result=st.sampled_from(TIERS), concealed=st.booleans(), short=st.booleans())
-    @example("Success", False, False)
-    @example("Success", True, True)
-    @example("Partial Success", False, False)
-    @example("Failure", False, False)
+    @every_case(result=TIERS, concealed=[True, False], short=[True, False])
     def test_the_tier_decides_which_parts_reach_her(
         self, result: str, concealed: bool, short: bool
     ) -> None:

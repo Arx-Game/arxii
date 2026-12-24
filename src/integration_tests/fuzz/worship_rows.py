@@ -8,11 +8,14 @@ rollback takes its writes away and leaves the identity-mapped instances behind.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
+from itertools import product
 
 from django.utils import timezone
 from evennia.utils.idmapper.models import flush_cache
+from hypothesis import Phase, example, given, settings, strategies as st
 
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
 from world.action_points.factories import ActionPointPoolFactory
@@ -64,6 +67,19 @@ SACRIFICE_AWARD = {
 def forget_rows() -> None:
     """Drop every cached row, so an example reads the database and not an earlier example."""
     flush_cache()
+
+
+def every_case(**axes: Sequence) -> Callable:
+    """Run a property on every combination of ``axes`` and draw none: the cases are few, so they
+    are listed. Each one still rolls back on its own, as any Hypothesis example does."""
+
+    def wrap(test: Callable) -> Callable:
+        for values in product(*axes.values()):
+            test = example(**dict(zip(axes, values, strict=True)))(test)
+        drawn = given(**{name: st.sampled_from(list(values)) for name, values in axes.items()})
+        return settings(phases=[Phase.explicit])(drawn(test))
+
+    return wrap
 
 
 def make_tiers() -> None:
