@@ -14,7 +14,7 @@ from django.utils import timezone
 from core.managers import ArxSharedMemoryQuerySet, GuardedSharedMemoryManager
 
 if TYPE_CHECKING:
-    from django.contrib.auth.models import AnonymousUser
+    from django.contrib.auth.models import AbstractBaseUser, AnonymousUser
     from evennia.accounts.models import AccountDB
     from evennia.objects.models import ObjectDB
 
@@ -88,7 +88,7 @@ class RosterEntryQuerySet(ArxSharedMemoryQuerySet):
         """Entries somebody plays now; ``tenure_lookups`` narrow that open tenure."""
         return self.filter(open_tenure_q(**tenure_lookups))
 
-    def listed_for(self, user: AccountDB | AnonymousUser) -> RosterEntryQuerySet:
+    def listed_for(self, user: AbstractBaseUser | AnonymousUser) -> RosterEntryQuerySet:
         """Entries ``user`` may read about: all but other people's NPC-shelf entries (#3426).
 
         Staff see every entry. Anyone else sees an NPC-shelf entry only when they hold an
@@ -204,7 +204,7 @@ class RosterEntryManager(GuardedSharedMemoryManager):
     def currently_played(self, **tenure_lookups: object) -> RosterEntryQuerySet:
         return self.get_queryset().currently_played(**tenure_lookups)
 
-    def listed_for(self, user: AccountDB | AnonymousUser) -> RosterEntryQuerySet:
+    def listed_for(self, user: AbstractBaseUser | AnonymousUser) -> RosterEntryQuerySet:
         return self.get_queryset().listed_for(user)
 
     def playable_by(self, user: AccountDB) -> RosterEntryQuerySet:
