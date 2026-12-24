@@ -52,7 +52,6 @@ const SQUARE: MarketSquare = {
   ],
 };
 const HAT: FinishingPass = { id: 40, listing: 6, item_instance: 11, item_name: 'Plain Hat' };
-const COAT: FinishingPass = { id: 41, listing: 7, item_instance: 12, item_name: 'Plain Coat' };
 
 /** What `/api/items/finishing-passes/` answers. */
 function waiting(...pieces: FinishingPass[]) {
@@ -66,13 +65,14 @@ describe('MarketPage', () => {
     vi.clearAllMocks();
     vi.mocked(getMarketSquares).mockResolvedValue([SQUARE]);
     vi.mocked(getServiceOffers).mockResolvedValue([]);
-    vi.mocked(dispatchMarketAction).mockResolvedValue('Done.');
+    vi.mocked(dispatchMarketAction).mockResolvedValue({
+      message: 'Done.',
+      data: { finishing_pass_id: 41 },
+    });
   });
 
   it('opens the form for the piece just bought and sends the words with its right', async () => {
-    vi.mocked(apiFetch).mockImplementation((url) =>
-      Promise.resolve(String(url).endsWith('?listing=7') ? waiting(COAT) : waiting(HAT))
-    );
+    vi.mocked(apiFetch).mockResolvedValue(waiting(HAT));
     renderWithProviders(<MarketPage />);
     await screen.findByText('Plain Hat');
     await user.click(screen.getByRole('button', { name: 'Buy' }));
@@ -107,13 +107,11 @@ describe('MarketPage', () => {
     expect(screen.queryByText('Waiting for a name')).not.toBeInTheDocument();
   });
 
-  it('reports the purchase when the pieces waiting for a name do not load', async () => {
-    vi.mocked(apiFetch)
-      .mockResolvedValueOnce(waiting())
-      .mockResolvedValue({ ok: false, status: 500 } as Response);
+  it('opens the form also when the pieces waiting for a name do not load', async () => {
+    vi.mocked(apiFetch).mockResolvedValue({ ok: false, status: 500 } as Response);
     renderWithProviders(<MarketPage />);
     await user.click(await screen.findByRole('button', { name: 'Buy' }));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Done.'));
+    expect(await screen.findByRole('dialog', { name: 'Plain Coat' })).toBeInTheDocument();
     expect(toast.error).not.toHaveBeenCalled();
   });
 

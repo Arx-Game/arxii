@@ -105,6 +105,15 @@ def unequip_item(*, equipped_item: EquippedItem) -> None:
     _reconcile_worn_conditions(sheet)
 
 
+def unequip_everywhere(item_instance: ItemInstance) -> None:
+    """Take an item off whoever wears it, from every slot it fills, through ``unequip_item``."""
+    # The rows are read once, before the loop deletes them.
+    for equipped in EquippedItem.objects.filter(item_instance=item_instance).select_related(
+        "character"
+    ):
+        unequip_item(equipped_item=equipped)
+
+
 def _close_opened_layers(character_sheet: object, body_region: str) -> None:
     """Dressing re-closes (#2985): equipping at a region clears the worn-open
     state on every layer there — you dressed; you're covered. Per-row saves so
