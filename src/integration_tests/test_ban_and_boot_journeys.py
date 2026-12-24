@@ -19,6 +19,7 @@ from django.contrib.auth.models import AnonymousUser
 from django.contrib.messages.middleware import MessageMiddleware
 from django.contrib.sessions.middleware import SessionMiddleware
 from django.test import Client, RequestFactory, tag
+import evennia
 from evennia.accounts.models import AccountDB
 from evennia.utils.utils import class_from_module
 
@@ -364,6 +365,66 @@ class BanAndBootJourney(JourneyCase):
         self.unban()
         self.ban(self.warden.username, by=reeve)
         self.assertTrue(self.staff.closed)
+
+    def test_a_ban_ends_every_session_when_closing_one_goes_wrong(self) -> None:
+        """Regression for #5679. An error in one session's close left it and the rest open."""
+        browser = self.browser()
+        self.sign_in(browser)
+        sockets = [self.open_game(browser), self.open_game(browser)]
+        with mock.patch.object(type(self.ysmay), "at_disconnect", side_effect=RuntimeError("lost")):
+            self.ban(self.ysmay.username)
+        for socket in sockets:
+            self.assertFalse(socket.signed_in)
+            self.assertEqual(socket.close, (1000, "ban"))
+
+    def test_a_ban_holds_when_the_restart_itself_goes_wrong(self) -> None:
+        """Regression for #5679. An error while the sessions came back skipped the check."""
+        browser = self.browser()
+        self.sign_in(browser)
+        self.ban(self.ysmay.username)
+        broken = mock.patch.object(
+            evennia.SESSION_HANDLER, "announce_all", side_effect=RuntimeError("lost")
+        )
+        with broken, self.assertRaises(RuntimeError), self.wire.server_restart():
+            socket = self.open_game(browser)
+        self.assert_refused(socket)
+
+    def test_ban_stores_the_name_as_the_account_has_it(self) -> None:
+        """Regression for #5679. A letter with two capital forms was stored as another name."""
+        self.ysmay.username = "\u0131smay"  # a dotless i, which has the capital of a plain one
+        self.ysmay.save()
+        self.staff.type("ban ismay")
+        self.staff.type("yes")
+        self.assertEqual(self.sign_in(self.browser()).status_code, 403)
+
+    def test_an_address_pattern_that_could_match_nobody_is_refused(self) -> None:
+        """Regression for #5679. ``ban/ip 203.0.113.***`` was added and matched no short number."""
+        for address in ("203.0.113.***", "203.0.113.1*", "203.0.113.007", "203.0.113.256"):
+            with self.subTest(address=address):
+                self.assertIn("four numbers", self.staff.type(f"ban/ip {address}"))
+        self.assertIn("No active bans", self.staff.type("ban"))
+
+    def test_only_a_yes_answers_the_question(self) -> None:
+        """Regression for #5679. The next command staff typed counted as a yes."""
+        self.staff.type("ban/ip 203.0.113.7")
+        self.assertIn("Aborted", self.staff.type("look"))
+        self.assertIn("No active bans", self.staff.type("ban"))
+        self.ban("203.0.113.7")
+        self.staff.type("unban 1")
+        self.assertIn("Aborted", self.staff.type("look"))
+        self.assertIn("203.0.113.7", self.staff.type("ban"))
+
+    def test_a_ban_typed_while_unban_waits_for_an_answer_is_kept(self) -> None:
+        """Regression for #5679. ``unban`` wrote back the list it read before its question."""
+        reeve = self.staff_window(self.reeve, OTHER_ADDRESS)
+        self.ban("192.0.2.99")
+        self.assertIn("[Y]/N?", self.staff.type("unban 1"))
+        self.ban(self.ysmay.username, by=reeve)
+        self.assertIn("Cleared ban 1", self.staff.type("y"))
+        self.assertEqual(self.sign_in(self.browser()).status_code, 403)
+        listed = self.staff.type("ban")
+        self.assertIn(self.ysmay.username, listed)
+        self.assertNotIn("192.0.2.99", listed)
 
     def test_ban_says_when_no_account_has_the_name(self) -> None:
         """Regression for #5679. A ban on a character's name was added and kept nobody out."""

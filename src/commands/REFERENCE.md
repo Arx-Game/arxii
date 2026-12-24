@@ -24,8 +24,8 @@ read it when working on a specific command. The traps that apply to every comman
   joined with "or") and sends it typed `error`. Telnet output is byte-identical. Also
 - **`evennia_overrides/moderation.py`**: `CmdBan`, `CmdUnban` and `CmdBoot` (#5679). `ban`
   is our own `func`: it splits the line at its first colon, takes an address only with `/ip`, asks
-  first when no account has the name, and ends the sessions the ban covers. Evennia's `unban` still
-  writes the list, and ours has it read again. `boot` is our own `func`: it ends each
+  first when no account has the name, and ends the sessions the ban covers. `unban` takes one ban off
+  the list as it is when staff answer its question. `boot` is our own `func`: it ends each
   session through `ServerSessionHandler.end_session` so that the web client stays out. The whole
   picture is in `docs/systems/registration.md`, "Bans and boot".
 - **`CmdOOC`** (`ooc <message>`, `evennia_overrides/communication.py`, #4337): out-of-character
