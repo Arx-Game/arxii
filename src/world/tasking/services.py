@@ -88,7 +88,9 @@ def _room_owners(room: RoomProfile) -> tuple[list[Persona], list[Organization]]:
     """Who holds a room and the building around it, which is what a job there damages.
 
     A room can have an owner of its own inside somebody else's building, and a granted house
-    has an owner on record but no ownership row, so all three are read.
+    has an owner on record but no ownership row, so all of these count. A building nobody
+    owns yet is its builder's. Whoever holds the land further up is asked only when none of
+    them is there.
     """
     from world.buildings.models import Building  # noqa: PLC0415
     from world.locations.services import (  # noqa: PLC0415
@@ -96,14 +98,24 @@ def _room_owners(room: RoomProfile) -> tuple[list[Persona], list[Organization]]:
         effective_owner_for_area,
     )
 
-    people, orgs = [], []
-    for ownership in (effective_owner(room.objectdb), effective_owner_for_area(room.area)):
-        if ownership is not None:
-            people.append(ownership.holder_persona)
-            orgs.append(ownership.holder_organization)
+    room_row = effective_owner(room.objectdb)
+    area_row = effective_owner_for_area(room.area)
+    rows = []
+    if room_row is not None and room_row.room_profile_id == room.pk:
+        rows.append(room_row)
+    area_is_held = area_row is not None and area_row.area_id == room.area_id
+    if area_is_held:
+        rows.append(area_row)
+    people = []
     building = Building.objects.filter(area_id=room.area_id).first() if room.area_id else None
     if building is not None:
         people.append(building.owner_persona)
+        if building.owner_persona is None and not area_is_held:
+            people.append(building.constructed_by_persona)
+    if area_row is not None and not rows and not any(people):
+        rows.append(area_row)
+    people.extend(row.holder_persona for row in rows)
+    orgs = [row.holder_organization for row in rows]
     return [each for each in people if each is not None], [each for each in orgs if each]
 
 

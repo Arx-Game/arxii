@@ -373,6 +373,9 @@ class SweepingHerOwnHouse(LeadingTheLedger):
             target_kind=TaskTargetKind.ORG,
             target_org=self.ledger,
         )
+        TaskOutcomeRouteFactory(
+            template=hostile.template, outcome_tier=self.win, organization_report=True
+        )
         TaskFulfillmentFactory(task=hostile, is_active=True)
         march = self.domain("The March", self.ledger)
         kind = DomainCrisisType.objects.create(
@@ -384,6 +387,9 @@ class SweepingHerOwnHouse(LeadingTheLedger):
             target_kind=TaskTargetKind.CRISIS,
             target_crisis=open_crisis(march, origin=CrisisOrigin.AMBIENT, crisis_type=kind),
         )
+        TaskOutcomeRouteFactory(
+            template=fanned.template, outcome_tier=self.win, crisis_severity_delta=1
+        )
         TaskFulfillmentFactory(task=fanned, is_active=True)
         sweep = self.template(TaskTargetKind.ORG, reveal_schemes=True)
         report = self.run_job(sweep, target_org=self.ledger)
@@ -392,9 +398,34 @@ class SweepingHerOwnHouse(LeadingTheLedger):
         self.assertIn("House Hobb", report)
         on_land = self.template(TaskTargetKind.DOMAIN, reveal_schemes=True)
         self.run_job(on_land, target_domain=march)
+        on_trouble = self.template(TaskTargetKind.CRISIS, crisis_severity_delta=1)
+        self.assertEqual(
+            self.issue(on_trouble, target_crisis=fanned.target_crisis).status_code, 201
+        )
         # Hobb's house has opened nothing, so sweeping it is still refused.
         refused = self.issue(sweep, target_org=self.house)
         self.assertEqual((refused.status_code, refused.data["detail"]), (400, CLOSED))
+
+    @tag("regression")
+    def test_a_sweep_does_not_accuse_a_house_that_helps(self) -> None:
+        """Regression for #5709. The sweep names jobs that work against her house, and leaves
+        out one that calms the trouble on its land."""
+        march = self.domain("The March", self.ledger)
+        kind = DomainCrisisType.objects.create(
+            name="<trouble>", valence=CrisisValence.THREAT, audience=CrisisAudience.DOMAIN
+        )
+        calmed = OrgTaskFactory(
+            template=TaskTemplateFactory(name="Calm It", target_kind=TaskTargetKind.CRISIS),
+            org=self.house,
+            target_kind=TaskTargetKind.CRISIS,
+            target_crisis=open_crisis(march, origin=CrisisOrigin.AMBIENT, crisis_type=kind),
+        )
+        TaskOutcomeRouteFactory(
+            template=calmed.template, outcome_tier=self.win, crisis_severity_delta=-1
+        )
+        TaskFulfillmentFactory(task=calmed, is_active=True)
+        sweep = self.template(TaskTargetKind.ORG, reveal_schemes=True)
+        self.assertNotIn("Calm It", self.run_job(sweep, target_org=self.ledger))
 
 
 class WorkingAgainstAPlayer(LeadingTheLedger):
@@ -479,3 +510,29 @@ class WorkingAgainstAPlayer(LeadingTheLedger):
         ):
             with self.subTest(template=template.name):
                 self.assertEqual(self.issue(template, **target).status_code, 201)
+
+    @tag("regression")
+    def test_a_house_is_its_builders_until_somebody_owns_it(self) -> None:
+        """Regression for #5709. A finished house records who built it and no owner, so its
+        builder is asked. The house that holds the ward is asked only where nobody is nearer."""
+        wreck = self.template(TaskTargetKind.ROOM, building_condition_delta=-1)
+        hobb = self.hobb.sheet_data.primary_persona
+        ward = AreaFactory(level=AreaLevel.WARD)
+
+        def room_in(place: Any, **building: Any) -> Any:
+            area = AreaFactory(level=AreaLevel.BUILDING, parent=place)
+            BuildingFactory(area=area, condition_tier=3, **building)
+            return RoomProfileFactory(area=area)
+
+        built = room_in(None, constructed_by_persona=hobb)
+        answer = self.issue(wreck, target_room=built)
+        self.assertEqual((answer.status_code, answer.data.get("detail")), (400, CLOSED))
+        # Once it is somebody else's, the builder is no longer asked.
+        self.owned(built.area, holder_type=HolderType.PERSONA, holder_persona=self.mark("Galen"))
+        self.assertEqual(self.issue(wreck, target_room=built).status_code, 201)
+
+        self.owned(ward, holder_type=HolderType.ORGANIZATION, holder_organization=self.house)
+        npcs = room_in(ward, owner_persona=self.mark("Marrow"))
+        self.assertEqual(self.issue(wreck, target_room=npcs).status_code, 201)
+        nobodys = room_in(ward, constructed_by_persona=None)
+        self.assertEqual(self.issue(wreck, target_room=nobodys).status_code, 400)

@@ -121,7 +121,7 @@ missing/mismatched target, never an exception:
 - **Threat-loop counterplay (#2837, ADR-0177)**: `reveal_schemes` (ORG/DOMAIN —
   mints `CrisisIntel` for the issuing org on still-covert generated crises;
   on your own org also names active hostile tasks aimed at you, your domains or
-  a crisis on either —
+  a crisis on either, and leaves out jobs that help you —
   counter-intelligence), `crisis_severity_delta` (CRISIS target — negative
   counters a step, resolving below trouble as TASK_COMPLETED; positive
   inflames), `exploit_crisis` (CRISIS target — resolves EXPLOITED and pays
@@ -131,9 +131,9 @@ missing/mismatched target, never an exception:
 Consent: `template_is_offensive` classifies routes; offensive jobs refuse at
 ISSUE time (`TargetConsentError`) when the target is a PC — or a PC-led org /
 domain (owner org's `can_manage_ranks` members' tenures), or a room or its building
-that one of them owns (`effective_owner`, `effective_owner_for_area` and
-`Building.owner_persona`; an owner further up the map counts when nothing nearer has
-one) — who hasn't opted
+that one of them owns (an ownership row on the room or its building, or
+`Building.owner_persona`; the builder when the building has no owner yet; an owner further
+up the map only when nobody nearer is recorded) — who hasn't opted
 into the `espionage` category. Defensive templates (quash-only, soothe-only)
 and NPC targets are ungated. An organization's job on itself, its own domain or its own
 crisis asks nobody, and the issuer is never asked for their own leave (#5709).
