@@ -4,6 +4,8 @@ from datetime import datetime
 from http import HTTPMethod
 from typing import TYPE_CHECKING, Any, cast
 
+from django.contrib.auth.base_user import AbstractBaseUser
+from django.contrib.auth.models import AnonymousUser
 from django.db import models, transaction
 from django.db.models import Count, Manager, Prefetch, QuerySet
 from django.shortcuts import get_object_or_404
@@ -157,6 +159,7 @@ from world.stories.permissions import (
     IsStoryOwnerOrStaff,
     MayPlayRequestedCharacter,
     _user_can_read_bulletin_post,
+    beats_approved_for,
     beats_seen_by,
     classify_story_log_viewer_role,
     stories_of_characters,
@@ -229,6 +232,7 @@ from world.stories.serializers import (
     StakeSerializer,
     StakesSummarySerializer,
     StakeTemplateSerializer,
+    StartStoryInputSerializer,
     StoryCreateSerializer,
     StoryDetailSerializer,
     StoryFeedbackCreateSerializer,
@@ -323,7 +327,13 @@ class StoryScopedMixin(ActingPersonaMixin):
             if self.run_by_viewer_only
             else stories_readable_by(user, _acting_sheet_ids(self.acting_persona))
         )
-        return rows.filter(**{f"{self.story_path}__in": stories.values("pk")})
+        return rows.filter(
+            models.Q(**{f"{self.story_path}__in": stories.values("pk")}) | self.rows_given_to(user)
+        )
+
+    def rows_given_to(self, user: AbstractBaseUser | AnonymousUser) -> models.Q:
+        """Rows the caller sees of a story they may not read. None, unless a view names some."""
+        return models.Q()
 
 
 class EraViewSet(viewsets.ModelViewSet):
@@ -1041,14 +1051,12 @@ class EpisodeViewSet(StoryScopedMixin, viewsets.ModelViewSet):
         Lead GM or staff. The one way a Personal, a Group and a Global story starts; a story
         already on an episode is moved on by ``resolve``. No request body.
         """
-        from world.stories.exceptions import StoryNotStartableError  # noqa: PLC0415
         from world.stories.services.episodes import start_story  # noqa: PLC0415
 
         episode = self.get_object()
-        try:
-            start_story(episode)
-        except StoryNotStartableError as exc:
-            return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
+        ser = StartStoryInputSerializer(data={}, context={"episode": episode})
+        ser.is_valid(raise_exception=True)
+        start_story(episode)
         return Response(
             EpisodeDetailSerializer(episode, context=self.get_serializer_context()).data
         )
@@ -1609,6 +1617,10 @@ class BeatViewSet(StoryScopedMixin, viewsets.ModelViewSet):
         are listed is ``StoryScopedMixin``'s.
         """
         return beats_seen_by(self.request.user, super().get_queryset())
+
+    def rows_given_to(self, user: AbstractBaseUser | AnonymousUser) -> models.Q:
+        """The beat an Assistant GM was approved to run, in a private story too (#5764)."""
+        return models.Q(pk__in=beats_approved_for(user).values("pk"))
 
     def perform_create(self, serializer: BaseSerializer) -> None:
         super().perform_create(serializer)

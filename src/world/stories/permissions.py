@@ -293,8 +293,12 @@ class IsBeatStoryOwnerOrStaff(permissions.BasePermission):
         # Read keeps the permissive IsStoryOwnerOrStaff._can_read_story rule
         # (public stories, participants, invite-only trust, etc.) — unchanged
         # from the original delegation to IsStoryOwnerOrStaff.
+        # An Assistant GM also reads the one beat they were approved to run (#5764).
         if request.method in permissions.SAFE_METHODS:
-            return IsStoryOwnerOrStaff()._can_read_story(request.user, story)  # noqa: SLF001
+            return (
+                IsStoryOwnerOrStaff()._can_read_story(request.user, story)  # noqa: SLF001
+                or beats_approved_for(request.user).filter(pk=obj.pk).exists()
+            )
 
         # Write: the rule BeatSerializer.validate() also asks on a create.
         return user_owns_or_leads_story(request.user, story)
@@ -1555,6 +1559,18 @@ def accounts_running(story: Story) -> list[AbstractBaseUser]:
     return accounts
 
 
+def beats_approved_for(user: AbstractBaseUser | AnonymousUser) -> QuerySet[Beat]:
+    """The beats a GM approved ``user`` to run as their Assistant GM.
+
+    The approval gives them that beat whatever the story's privacy is, and nothing else of the
+    story: they mark it (``CanMarkBeat``), so they have to find it (#5764).
+    """
+    approved = AssistantGMClaim.objects.filter(
+        assistant_gm__account_id=user.pk, status=AssistantClaimStatus.APPROVED
+    )
+    return Beat.objects.filter(pk__in=approved.values("beat_id"))
+
+
 def beats_seen_by(user: AbstractBaseUser | AnonymousUser, beats: QuerySet[Beat]) -> QuerySet[Beat]:
     """``beats`` without the SECRET ones ``user`` may not know of (#1923, #5764).
 
@@ -1565,13 +1581,10 @@ def beats_seen_by(user: AbstractBaseUser | AnonymousUser, beats: QuerySet[Beat])
     """
     if user.is_staff:
         return beats
-    approved = AssistantGMClaim.objects.filter(
-        assistant_gm__account_id=user.pk, status=AssistantClaimStatus.APPROVED
-    )
     return beats.filter(
         ~Q(visibility=BeatVisibility.SECRET)
         | Q(episode__chapter__story__in=stories_run_by(user).values("pk"))
-        | Q(pk__in=approved.values("beat_id"))
+        | Q(pk__in=beats_approved_for(user).values("pk"))
     )
 
 

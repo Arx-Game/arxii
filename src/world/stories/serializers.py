@@ -2219,6 +2219,25 @@ class PromoteEpisodeInputSerializer(serializers.Serializer):
         return attrs
 
 
+class StartStoryInputSerializer(serializers.Serializer):
+    """Input for POST /api/episodes/{id}/start/: no fields, only the rule (#5764).
+
+    Context required:
+        episode (Episode): the episode the story is to start on.
+
+    Validates:
+        - The story can start on it (``start_refusal``, the rule ``start_story`` keeps).
+    """
+
+    def validate(self, attrs: Any) -> Any:  # type: ignore[override]
+        from world.stories.services.episodes import start_refusal  # noqa: PLC0415
+
+        refusal = start_refusal(self.context["episode"])
+        if refusal is not None:
+            raise serializers.ValidationError(refusal)
+        return attrs
+
+
 class ResolveEpisodeInputSerializer(serializers.Serializer):
     """Input for POST /api/episodes/{id}/resolve/.
 

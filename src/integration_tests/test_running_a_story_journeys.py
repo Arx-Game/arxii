@@ -84,7 +84,7 @@ from world.stories.services.progress import (
     create_global_progress,
 )
 from world.stories.tests.played_by import play_as
-from world.stories.types import StoryStatus
+from world.stories.types import StoryPrivacy, StoryStatus
 
 
 class _StoryTable(JourneyCase):
@@ -655,7 +655,7 @@ class AGMTakesOnAStory(JourneyCase):
 
         again = self.start(self.gm, second)
         self.assertEqual(again.status_code, 400)
-        self.assertIn("already on an episode", again.json()["detail"])
+        self.assertEqual(again.json()["non_field_errors"], ["This story is already on an episode."])
 
     @tag("regression")
     def test_a_personal_and_a_global_story_start_the_same_way(self) -> None:
@@ -792,6 +792,52 @@ class AGMTakesOnAStory(JourneyCase):
             self.gm.get(url).json()["internal_description"], "The collector answers to the regent."
         )
         self.assertEqual(self.stranger.get("/api/beats/").json()["results"], [])
+
+    @tag("regression")
+    def test_an_assistant_runs_her_beat_of_a_story_she_may_not_read(self) -> None:
+        """Regression for #5764. The beat of a private story was missing for the Assistant GM
+        its GM had approved, who could then neither read it nor mark it. The approval gives
+        them that one beat, and nothing else of the story."""
+        story, first = self.running_covenant_story()
+        other = self.beat_with_visibility(first, BeatVisibility.HINTED, 1)
+        claimed = self.beat_with_visibility(first, BeatVisibility.HINTED, 2)
+        claimed.agm_eligible = True
+        claimed.save(update_fields=["agm_eligible"])
+        url = f"/api/beats/{claimed.pk}/"
+        story_url = f"/api/stories/{story.pk}/"
+
+        asked = self.written(
+            self.other_gm, "assistant-gm-claims/request", {"beat": claimed.pk}
+        ).json()
+        story.privacy = StoryPrivacy.PRIVATE
+        story.save(update_fields=["privacy"])
+        self.assertEqual(self.other_gm.get(url).status_code, 404)
+        approved = self.gm.post(
+            f"/api/assistant-gm-claims/{asked['id']}/approve/", {}, format="json"
+        )
+        self.assertEqual(approved.status_code, 200, approved.content)
+
+        for privacy in (StoryPrivacy.PRIVATE, StoryPrivacy.INVITE_ONLY):
+            with self.subTest(privacy=privacy):
+                story.privacy = privacy
+                story.save(update_fields=["privacy"])
+                self.assertEqual(self.other_gm.get(url).status_code, 200)
+                listed = self.other_gm.get("/api/beats/").json()["results"]
+                self.assertEqual([row["id"] for row in listed], [claimed.pk])
+                for hidden in (
+                    story_url,
+                    f"/api/episodes/{first.pk}/",
+                    f"/api/beats/{other.pk}/",
+                ):
+                    self.assertIn(self.other_gm.get(hidden).status_code, (403, 404), hidden)
+                self.assertEqual(self.stranger.get(url).status_code, 404)
+
+        outcome = {"outcome": BeatOutcome.SUCCESS}
+        self.assertEqual(self.stranger.post(f"{url}mark/", outcome, format="json").status_code, 404)
+        marked = self.other_gm.post(f"{url}mark/", outcome, format="json")
+        self.assertEqual(marked.status_code, 201, marked.content)
+        claimed.refresh_from_db()
+        self.assertEqual(claimed.outcome, BeatOutcome.SUCCESS)
 
     @tag("regression")
     def test_a_request_that_names_a_secret_beat_is_refused_as_if_there_were_none(self) -> None:
@@ -1041,7 +1087,9 @@ class AGMTakesOnAStory(JourneyCase):
         self.assertEqual(resolved.status_code, 201, resolved.content)
         again = self.start(self.gm, first)
         self.assertEqual(again.status_code, 400)
-        self.assertEqual(again.json()["detail"], "This episode has already been resolved.")
+        self.assertEqual(
+            again.json()["non_field_errors"], ["This episode has already been resolved."]
+        )
 
         run = story.group_progress_records.get()
         run.status = ProgressStatus.WAITING_FOR_GM
@@ -1056,9 +1104,8 @@ class AGMTakesOnAStory(JourneyCase):
         ended.status = StoryStatus.CANCELLED
         ended.save(update_fields=["status"])
         refused = self.start(self.gm, opening)
-        self.assertEqual(
-            (refused.status_code, refused.json()["detail"]), (400, "This story has ended.")
-        )
+        self.assertEqual(refused.status_code, 400)
+        self.assertEqual(refused.json()["non_field_errors"], ["This story has ended."])
 
     @tag("regression")
     def test_writing_a_story_does_not_grade_it(self) -> None:

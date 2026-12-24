@@ -4,11 +4,13 @@ Public API:
     resolve_episode(*, progress, gm_notes="", resolved_by=None)
         - evaluates eligibility, selects the transition, creates an
           EpisodeResolution row, and advances progress.
+    start_refusal(episode)
+        - why the story cannot start on this episode, or None.
     start_story(episode)
         - places a story that stands on no episode on this one.
 """
 
-from typing import Any
+from typing import Any, cast
 
 from django.db import transaction
 
@@ -144,6 +146,25 @@ def resolve_episode(
     return resolution
 
 
+def start_refusal(episode: Episode) -> str | None:
+    """Why the story of ``episode`` cannot start on it, or None: ``start_story``'s one rule.
+
+    The web's input serializer asks it first, so the page gets the sentence as a refused
+    request; ``start_story`` asks it again for every caller.
+    """
+    story = episode.chapter.story
+    progress = get_active_progress_for_story(story)
+    if story.status in (StoryStatus.COMPLETED, StoryStatus.CANCELLED):
+        return StoryNotStartableError.ENDED
+    if progress is None or not progress.is_active:
+        return StoryNotStartableError.NO_PROGRESS
+    if progress.current_episode_id is not None:
+        return StoryNotStartableError.UNDER_WAY
+    if episode.resolutions.exists():
+        return StoryNotStartableError.PLAYED
+    return None
+
+
 def start_story(episode: Episode) -> AnyStoryProgress:
     """Place the story of ``episode`` on it: how every kind of story starts (#5764).
 
@@ -162,16 +183,11 @@ def start_story(episode: Episode) -> AnyStoryProgress:
     from world.stories.services.frontier import set_progress_status  # noqa: PLC0415
     from world.stories.services.reactivity import on_story_advanced  # noqa: PLC0415
 
+    refusal = start_refusal(episode)
+    if refusal is not None:
+        raise StoryNotStartableError(refusal)
     story = episode.chapter.story
-    progress = get_active_progress_for_story(story)
-    if story.status in (StoryStatus.COMPLETED, StoryStatus.CANCELLED):
-        raise StoryNotStartableError(StoryNotStartableError.ENDED)
-    if progress is None or not progress.is_active:
-        raise StoryNotStartableError(StoryNotStartableError.NO_PROGRESS)
-    if progress.current_episode_id is not None:
-        raise StoryNotStartableError(StoryNotStartableError.UNDER_WAY)
-    if episode.resolutions.exists():
-        raise StoryNotStartableError(StoryNotStartableError.PLAYED)
+    progress = cast(AnyStoryProgress, get_active_progress_for_story(story))
     with transaction.atomic():
         advance_progress_to_episode(progress, episode)
         if progress.status != ProgressStatus.ACTIVE:

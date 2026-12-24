@@ -914,6 +914,7 @@ write-up.
 |----------|-----------|-------------|
 | `_select_transition` | `(progress: AnyStoryProgress) -> Transition` | The transition that fires now (#3565): zero eligible edges is a genuine frontier (routes through `resolve_frontier`) or raises `NoEligibleTransitionError`; several eligible edges fire the lowest `(order, pk)` - routing is decided when the episode is authored, never by a GM after the players act |
 | `resolve_episode` | `(*, progress, gm_notes="", resolved_by=None) -> EpisodeResolution` | Selects the transition via `_select_transition`, creates EpisodeResolution, advances progress; raises `NoEligibleTransitionError` on bad state (`AmbiguousTransitionError` is retired along with `TransitionMode.GM_CHOICE` - routing is fully automatic). Now reconciles progress.status after advancing (`_reconcile_status_after_advance`): a non-PLOT target routes through `resolve_frontier` (WAITING_FOR_GM / RESTING), a PLOT target clears a stale frontier status back to ACTIVE, a None target is left untouched. Distinguishes a genuine authoring frontier (current episode has *no* outbound transitions → `resolve_frontier`) from a transient routing block (outbound transitions exist but none routable yet → status stays ACTIVE) before re-raising `NoEligibleTransitionError`. When `resolved_by` is set: stamps `touch_gm_activity` (#2004) *and* credits GM Story Reward XP (#2123) via `gm_rewards.credit_gm_story_reward` |
+| `start_refusal` | `(episode: Episode) -> str \| None` | Why the story cannot start on this episode, or `None`: the one rule of `StartStoryInputSerializer` and `start_story` (#5764) |
 | `start_story` | `(episode: Episode) -> AnyStoryProgress` | Puts the active run of the episode's story on that episode, for every owner, then evaluates its beats (which opens a due session request) (#5764). Also takes a run that paused at the frontier on to an episode it has not played, and sets its status back to ACTIVE. Raises `StoryNotStartableError` when the story ended, has no active run or is on an episode already, or when the episode was resolved before |
 | `_reconcile_status_after_advance` | `(progress: AnyStoryProgress) -> None` | Internal; called by `resolve_episode` after the atomic advance — see above |
 
@@ -1078,7 +1079,7 @@ Never pass `str(exc)` to API responses — use `exc.user_message`.
 | Method | URL | Permission | Description |
 |--------|-----|------------|-------------|
 | POST | `/api/episodes/{pk}/promote/` | Lead GM of `story.primary_table` or staff (`IsLeadGMOnStoryOrStaff`) | Set the episode's authoring maturity. Body: `{target}` (a `StoryMaturity` value). Calls `promote_episode_maturity`; returns the updated `EpisodeDetailSerializer`. The **PLOT-gate** is mirrored in `PromoteEpisodeInputSerializer.validate()` so a violation surfaces as a clean **400** (`MaturityPromotionError().user_message`) instead of a service-raised 500. The gate fires **only** on an upward move *to* PLOT (lateral moves and demotions are unvalidated by design — non-linear sketchpad); it requires a non-empty `resting_conclusion` AND (≥ 1 outbound transition OR `is_ending`) |
-| POST | `/api/episodes/{pk}/start/` | Lead GM of `story.primary_table` or staff (`IsLeadGMOnStoryOrStaff`) | Start the story on this episode, for all three owners. No body. Calls `start_story`; returns the `EpisodeDetailSerializer`. 400 with the message of `StoryNotStartableError` (#5764) |
+| POST | `/api/episodes/{pk}/start/` | Lead GM of `story.primary_table` or staff (`IsLeadGMOnStoryOrStaff`) | Start the story on this episode, for all three owners. No body. Calls `start_story`; returns the `EpisodeDetailSerializer`. `StartStoryInputSerializer` asks `start_refusal` first: 400 with its sentence (#5764) |
 | POST | `/api/episodes/{pk}/resolve/` | Lead GM of `story.primary_table` or staff | Fire `resolve_episode`. Body: `{progress_id?, gm_notes?}` - no `chosen_transition` (#3565): routing is automatic, the lowest-order eligible edge fires. Returns 201 with the `EpisodeResolution`; a 400 with `NoEligibleTransitionError().user_message` when nothing is routable yet |
 
 ### Beat Actions
@@ -1163,7 +1164,10 @@ owner for the same reason. The story's own row stays staff-only to change or del
 except staff, whoever runs its story, and an Assistant GM with an APPROVED claim on that beat.
 `/api/beats/`, every beat or stake named in a request, the telnet verbs, the mission journal
 and the fight's objective follow it, so a beat that is refused reads like a beat that does not
-exist. The GM of a scene linked to the beat's episode also knows it there (`scene decisive`). A completed SECRET beat still appears in the story log.
+exist. The approval gives an Assistant GM that one beat to read and mark whatever the story's
+privacy is, and nothing else of the story (`beats_approved_for`). The GM of a scene linked to
+the beat's episode also knows it there (`scene decisive`). A completed SECRET beat still appears
+in the story log.
 
 **What writing does not do.** `Beat.outcome` and `Episode.maturity` are read-only on the row:
 `mark` and the grading services write the one, `promote` the other. A stake, a branch or a reward
