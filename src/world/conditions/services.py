@@ -2468,7 +2468,7 @@ def _settle_into_wall_clock(
     instance.save(update_fields=["expires_at", "last_settled_tick_at", "rounds_remaining"])
 
 
-def last_for_rounds(instance: ConditionInstance, rounds: int, *, until: datetime) -> None:
+def last_for_rounds(instance: ConditionInstance, rounds: int, *, until: datetime | None) -> None:
     """Let ``instance`` last this many more rounds, counted by whoever ticks them, and no
     longer than ``until``."""
     instance.rounds_remaining = max(0, rounds)

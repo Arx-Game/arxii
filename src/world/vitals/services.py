@@ -2161,8 +2161,7 @@ def _count_round_of_fight(instance: ConditionInstance, fight: CombatEncounter) -
     """
     if fight.round_started_at is not None and instance.applied_at >= fight.round_started_at:
         return False
-    instance.rounds_remaining = max(0, (instance.rounds_remaining or 0) - 1)
-    instance.save(update_fields=["rounds_remaining"])
+    last_for_rounds(instance, (instance.rounds_remaining or 0) - 1, until=instance.expires_at)
     return True
 
 
