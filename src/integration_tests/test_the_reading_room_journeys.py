@@ -14,12 +14,6 @@ from django.utils import timezone
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
 
-from actions.constants import (
-    OFFSCREEN_REASON_CAPTURED,
-    OFFSCREEN_REASON_DEAD,
-    OFFSCREEN_REASON_RETIRED,
-    OFFSCREEN_REASON_UNCONSCIOUS,
-)
 from evennia_extensions.factories import AccountFactory
 from integration_tests.harness import JourneyCase
 from world.character_sheets.types import LifecycleState
@@ -64,7 +58,7 @@ class TheReadingRoom(JourneyCase):
         self.assertEqual(response.status_code, 200, response.content)
         return sorted(row["title"] for row in response.json()["results"])
 
-    def test_an_entry_is_written_about_someone_and_corrected(self) -> None:
+    def test_an_entry_is_written_about_someone_and_dated(self) -> None:
         unclocked = self.write("Before the clock")
         self.assertIsNone(unclocked["ic_timestamp_display"])
         GameClockFactory(anchor_ic_time=datetime(1012, 1, 14, 20, 0, tzinfo=UTC), paused=True)
@@ -75,12 +69,19 @@ class TheReadingRoom(JourneyCase):
         self.assertEqual([tag["name"] for tag in entry["tags"]], ["court"])
         self.assertEqual(entry["about"], self.hobb.sheet_data.pk)
         self.assertEqual(entry["kind"], JournalKind.ENTRY)
-        row = f"{URL}{entry['id']}/"
 
+    def test_an_entry_is_corrected_by_its_writer_alone(self) -> None:
+        entry = self.write("A Quarrel", body="He was late.", about=self.hobb.sheet_data.pk)
+        row = f"{URL}{entry['id']}/"
         # Who it is about is not a correction; a changed word is.
         cleared = self.writer.patch(row, {"about": None}, format="json").json()
         self.assertIsNone(cleared["about"])
         self.assertIsNone(cleared["edited_at"])
+        # Either the words or the title alone marks it as edited.
+        other = f"{URL}{self.write('Another')['id']}/"
+        reworded = self.writer.patch(other, {"body": "Never mind."}, format="json").json()
+        self.assertEqual(reworded["body"], "Never mind.")
+        self.assertIsNotNone(reworded["edited_at"])
         edited = self.writer.patch(row, {"title": "A Misunderstanding"}, format="json").json()
         self.assertEqual(edited["title"], "A Misunderstanding")
         self.assertIsNotNone(edited["edited_at"])
@@ -110,6 +111,7 @@ class TheReadingRoom(JourneyCase):
         rows = {row["title"]: row for row in self.reader.get(URL).json()["results"]}
         self.assertEqual(rows["A Courtly Observation"]["response_count"], 1)
         self.assertEqual(rows["A Courtly Observation"]["body"], "b")
+        self.assertEqual(rows["A Courtly Observation"]["kind"], "entry")
         reworded = self.reader.patch(f"{URL}{answer['id']}/", {"body": "Or not."}, format="json")
         self.assertEqual(reworded.status_code, 400)
         self.assertEqual(JournalEntry.objects.get(pk=answer["id"]).body, "I agree.")
@@ -137,7 +139,9 @@ class TheReadingRoom(JourneyCase):
             self.assertEqual(self.titles(**query), expected, query)
         [row] = self.reader.get(URL, {"tag": "feud"}).json()["results"]
         self.assertEqual(row["about_name"], "Hobb")
+        self.assertEqual(row["about"], hobbs.pk)
         self.assertFalse(row["is_own"])
+        self.assertFalse(row["can_retort"])  # no enemy of hers, and she lets only rivals
 
     def test_the_room_says_what_is_new_since_his_last_visit(self) -> None:
         self.write("Old news")
@@ -147,15 +151,17 @@ class TheReadingRoom(JourneyCase):
         self.assertIsNone(first["visited_at"])
         self.assertEqual(first["since_visit_count"], 1)
 
-        second = self.reader.get(URL).json()
-        self.assertIsNotNone(second["visited_at"])
-        self.assertEqual(second["since_visit_count"], 0)
+        self.assertEqual(self.reader.get(URL).json()["since_visit_count"], 0)
         self.write("Written since")
-        self.assertEqual(self.reader.get(URL).json()["since_visit_count"], 1)
+        second = self.reader.get(URL).json()
+        self.assertEqual(second["since_visit_count"], 1)
+        # The mark is when he came, which is before the new entry was written.
         self.assertEqual(self.titles(since=second["visited_at"]), ["Written since"])
 
     def test_she_settles_who_may_answer_and_what_is_read_after_her_death(self) -> None:
         url = f"{URL}disposition/"
+        # Someone who has never posted reads the page too.
+        self.assertEqual(self.writer.get(url).json()["posts_this_week"], 0)
         self.write("First of the week")
         settings = self.writer.get(url).json()
         self.assertEqual(
@@ -188,9 +194,13 @@ class TheReadingRoom(JourneyCase):
             return response.json()["detail"]
 
         for state, reason in (
-            (LifecycleState.CAPTURED, OFFSCREEN_REASON_CAPTURED),
-            (LifecycleState.DEAD, OFFSCREEN_REASON_DEAD),
-            (LifecycleState.RETIRED, OFFSCREEN_REASON_RETIRED),
+            (
+                LifecycleState.CAPTURED,
+                "You are held captive. Word might be smuggled out by someone reaching you in "
+                "the world.",
+            ),
+            (LifecycleState.DEAD, "The dead have no further word to send."),
+            (LifecycleState.RETIRED, "You have stepped away from the story for now."),
         ):
             set_lifecycle_state(sheet, state)
             self.assertEqual(refusal(), reason)
@@ -198,7 +208,7 @@ class TheReadingRoom(JourneyCase):
         fainted = ConditionInstanceFactory(
             target=self.ysmay, condition=UnconsciousConditionFactory()
         )
-        self.assertEqual(refusal(), OFFSCREEN_REASON_UNCONSCIOUS)
+        self.assertEqual(refusal(), "You are unconscious. You might be reached through dreams.")
         self.assertFalse(JournalEntry.objects.exists())
         fainted.delete()
         self.write("Awake again")

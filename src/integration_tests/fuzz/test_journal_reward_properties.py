@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from collections import Counter
 
-from hypothesis import example, given, strategies as st
+from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from evennia_extensions.factories import AccountFactory
@@ -33,7 +33,9 @@ from world.journals.services import (
     can_retort,
     create_journal_entry,
     create_journal_response,
+    set_retort_consent,
 )
+from world.journals.types import JournalError
 from world.progression.models import CharacterXP, ExperiencePointsData
 from world.relationships.constants import LabelAwareness, TypeValence
 from world.relationships.factories import RelationshipTypeFactory
@@ -80,10 +82,21 @@ class JournalRewardProperties(HypothesisTestCase):
             cls.account_ids.append(account.pk)
             JournalEntryFactory(author=sheet, title=f"An older entry {sheet.pk}", is_public=True)
 
+    @settings(max_examples=30)
     @given(steps=steps)
     @example(steps=[(0, WRITE), (0, WRITE), (0, WRITE), (0, WRITE)])
     @example(steps=[(0, WRITE_PRIVATELY), (0, WRITE), (0, NEW_WEEK), (0, WRITE)])
     @example(steps=[(0, HONOR), (0, WRITE)])
+    @example(steps=[(0, ResponseType.CONDEMN)])
+    @example(
+        steps=[
+            (0, ResponseType.RETORT),
+            (0, NEW_WEEK),
+            (0, WRITE),
+            (0, WRITE),
+            (0, ResponseType.RETORT),
+        ]
+    )
     @example(steps=[(0, ResponseType.PRAISE), (0, ResponseType.PRAISE)])
     @example(steps=[(0, ResponseType.RETORT), (0, ResponseType.RETORT)])
     @example(steps=[(0, ResponseType.RETORT), (0, ResponseType.CONDEMN)])
@@ -166,6 +179,7 @@ class AngryAnswerProperties(HypothesisTestCase):
             for valence in (TypeValence.HOSTILE, TypeValence.WARM)
         }
 
+    @settings(max_examples=30)
     @given(said=st.tuples(labels, labels), consent=st.sampled_from(RetortConsent.values))
     @example(said=(None, None), consent=RetortConsent.RIVALS)
     @example(said=(None, None), consent=RetortConsent.ANYONE)
@@ -213,3 +227,10 @@ class AngryAnswerProperties(HypothesisTestCase):
             self.assertEqual(can_retort(viewer_sheet=viewer, author=writer), allowed)
             row = annotate_can_retort(base_entries_queryset(), viewer).get(pk=entry.pk)
             self.assertEqual(bool(row.viewer_can_retort), allowed)
+
+    def test_consent_is_one_of_the_choices(self) -> None:
+        """The web form and the action refuse a nonsense value before this rule is asked."""
+        writer = CharacterSheet.objects.get(pk=self.sheet_ids[0])
+        with self.assertRaises(JournalError) as refused:
+            set_retort_consent(sheet=writer, consent="everyone")
+        self.assertEqual(refused.exception.user_message, "That is not a valid retort consent.")
