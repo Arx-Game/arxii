@@ -7,8 +7,13 @@ every mail is read from the outbox, as the person who got it would read it.
 
 from __future__ import annotations
 
+import json
+import os
 import re
+import subprocess
+import sys
 
+from django.conf import settings
 from django.core import mail
 from django.core.mail import EmailMultiAlternatives
 from django.test import override_settings, tag
@@ -28,6 +33,29 @@ from world.roster.models.choices import ActivityRequirement, RosterType
 SITE = "https://arx.test"
 STAFF_ADDRESS = "staff@example.com"
 APPLICATION_TEXT = "Her quarrel with the harbor guild is the story I'd most like to play out."
+
+#: Prints the staff addresses that the server's settings hold, as JSON.
+READ_THE_SETTING = (
+    "import json; from server.conf import settings; "
+    "print(json.dumps(getattr(settings, 'STAFF_NOTIFICATION_EMAILS', None)))"
+)
+
+
+def staff_addresses_read_from(value: str) -> list[str] | None:
+    """What `settings.py` makes of STAFF_NOTIFICATION_EMAILS=``value``, in a fresh process."""
+    read = subprocess.run(
+        [sys.executable, "-c", READ_THE_SETTING],
+        cwd=settings.GAME_DIR,
+        env={
+            **os.environ,
+            "DJANGO_SETTINGS_MODULE": "server.conf.settings",
+            "STAFF_NOTIFICATION_EMAILS": value,
+        },
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return json.loads(read.stdout.splitlines()[-1])
 
 
 @override_settings(SITE_URL=SITE, STAFF_NOTIFICATION_EMAILS=[STAFF_ADDRESS])
@@ -181,6 +209,30 @@ class TheRoadToARosterCharacter(JourneyCase):
             self._button_address(self._mail_to(STAFF_ADDRESS)),
             f"{SITE}/staff/roster-applications/{application.pk}",
         )
+
+    @tag("regression")
+    def test_the_staff_mail_reaches_every_address_in_the_environment(self) -> None:
+        """Regression for #5751. The server never read the addresses the operator set."""
+        named = staff_addresses_read_from(" warden@example.com , steward@example.com,")
+        self.assertEqual(named, ["warden@example.com", "steward@example.com"])
+
+        with override_settings(STAFF_NOTIFICATION_EMAILS=named):
+            self._applied(self.corin, self._on_offer("Ysmay"))
+
+        (staff_mail,) = [m for m in mail.outbox if m.to != [self.corin.email]]
+        self.assertEqual(staff_mail.subject, "[Arx II Staff] New Application: Ysmay")
+        self.assertEqual(staff_mail.to, ["warden@example.com", "steward@example.com"])
+
+    @tag("regression")
+    def test_with_no_staff_address_set_only_the_applicant_gets_mail(self) -> None:
+        """Regression for #5751. An empty setting is an empty list, and nothing fails."""
+        named = staff_addresses_read_from("")
+        self.assertEqual(named, [])
+
+        with override_settings(STAFF_NOTIFICATION_EMAILS=named):
+            self._applied(self.corin, self._on_offer("Ysmay"))
+
+        self.assertEqual([m.to for m in mail.outbox], [[self.corin.email]])
 
     @tag("regression")
     def test_the_text_part_of_every_mail_holds_only_the_message(self) -> None:

@@ -91,28 +91,9 @@ class EmailServiceBase:
             return False
 
     @classmethod
-    def _get_staff_emails(cls) -> list:
-        """
-        Get list of staff email addresses for notifications.
-
-        Returns:
-            list: List of staff email addresses
-        """
-        # TODO: This could be made configurable or pulled from a staff group
-        try:
-            staff_emails = settings.STAFF_NOTIFICATION_EMAILS
-        except AttributeError:
-            staff_emails = []
-
-        if not staff_emails:
-            # Fallback to admin emails
-            try:
-                admins = settings.ADMINS
-            except AttributeError:
-                admins = []
-            return [admin[1] for admin in admins]
-
-        return staff_emails
+    def _get_staff_emails(cls) -> list[str]:
+        """The addresses that get staff mail; empty when the operator set none."""
+        return settings.STAFF_NOTIFICATION_EMAILS
 
 
 class RosterEmailService(EmailServiceBase):
@@ -285,7 +266,6 @@ class RosterEmailService(EmailServiceBase):
             )
             plain_message = mail_text(html_message)
 
-            # Get staff email list (could be configurable)
             staff_emails = cls._get_staff_emails()
 
             if staff_emails:

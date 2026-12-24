@@ -8649,3 +8649,115 @@ def seed_card_words_spec(*, username: str) -> CardWordsSeed:
         stat_name=CARD_WORDS_STAT,
         stat_hover_text=CARD_WORDS_STAT_HOVER,
     )
+
+
+@dataclass(frozen=True)
+class RosterApplicationSeed:
+    """What `frontend/e2e/roster-application-road.spec.ts` reads back (#5751).
+
+    The applicant, the other player and the account with the unverified address log in
+    with ``player_password``.
+    """
+
+    player_password: str
+    applicant_username: str
+    other_username: str
+    staff_username: str
+    staff_password: str
+    unverified_username: str
+    unverified_email: str
+    entry_id: int
+    character_name: str
+
+
+ROSTER_APPLICATION_APPLICANT = "e2e_applicant"
+ROSTER_APPLICATION_OTHER = "e2e_other_player"
+ROSTER_APPLICATION_STAFF = "e2e_roster_staff"
+ROSTER_APPLICATION_UNVERIFIED = "e2e_unverified"
+ROSTER_APPLICATION_ROOM = "The Tidewatch Steps"
+#: Invented names; no game character. The first is on offer.
+ROSTER_APPLICATION_CHARACTER = "Ysmay Vell"
+ROSTER_APPLICATION_HELD = (
+    "Corin Ashdown",
+    "Tamsin Reeve",
+    "Hobb Marlowe",
+    "Odile Fenn",
+    "Perrin Sallow",
+)
+
+
+def seed_roster_application_spec() -> RosterApplicationSeed:
+    """A roster character on offer and the four accounts of the road to her (#5751).
+
+    The applicant already plays one character fewer than the slots allow, so applying
+    fills the last one and the Hall lists what holds the slots. Run again, it removes the
+    applications for the character on offer and gives the staff account a new password.
+    Restart the server after a second run: it still holds the old password in memory.
+    """
+    from allauth.account.models import EmailAddress  # noqa: PLC0415
+    from django.conf import settings  # noqa: PLC0415
+    from django.db import transaction  # noqa: PLC0415
+    from evennia.accounts.models import AccountDB  # noqa: PLC0415
+    from evennia.objects.models import ObjectDB  # noqa: PLC0415
+    from evennia.utils import create  # noqa: PLC0415
+
+    from evennia_extensions.factories import CharacterFactory  # noqa: PLC0415
+    from world.character_sheets.factories import CharacterSheetFactory  # noqa: PLC0415
+    from world.roster.factories import RosterEntryFactory, RosterFactory  # noqa: PLC0415
+    from world.roster.models import RosterApplication, RosterEntry  # noqa: PLC0415
+    from world.roster.models.choices import (  # noqa: PLC0415
+        ActivityRequirement,
+        RosterType,
+    )
+    from world.seeds.test_account import DEFAULT_PASSWORD, seed_test_account  # noqa: PLC0415
+
+    held = settings.CHARACTER_SLOTS_BASELINE - 1
+    if held > len(ROSTER_APPLICATION_HELD):
+        msg = f"This seed names {len(ROSTER_APPLICATION_HELD)} characters and needs {held}."
+        raise RuntimeError(msg)
+    for username in (
+        ROSTER_APPLICATION_APPLICANT,
+        ROSTER_APPLICATION_OTHER,
+        ROSTER_APPLICATION_STAFF,
+        ROSTER_APPLICATION_UNVERIFIED,
+    ):
+        seed_test_account(username=username, email=f"{username}@example.com")
+    staff_password = secrets.token_urlsafe(18)
+    staff = AccountDB.objects.get(username=ROSTER_APPLICATION_STAFF)
+    staff.set_password(staff_password)
+    staff.is_staff = True
+    staff.save()
+    EmailAddress.objects.filter(user__username=ROSTER_APPLICATION_UNVERIFIED).update(verified=False)
+
+    with transaction.atomic():
+        room = ObjectDB.objects.filter(
+            db_key=ROSTER_APPLICATION_ROOM, db_typeclass_path="typeclasses.rooms.Room"
+        ).first() or create.create_object("typeclasses.rooms.Room", key=ROSTER_APPLICATION_ROOM)
+        applicant = AccountDB.objects.get(username=ROSTER_APPLICATION_APPLICANT)
+        for name in ROSTER_APPLICATION_HELD[:held]:
+            # No activity requirement, or the one activity slot would refuse the application.
+            played = _played_character(applicant, name, room).roster_entry
+            played.activity_requirement = ActivityRequirement.NONE
+            played.save(update_fields=["activity_requirement"])
+        entry = RosterEntry.objects.filter(
+            character_sheet__character__db_key=ROSTER_APPLICATION_CHARACTER
+        ).first()
+        if entry is None:
+            character = CharacterFactory(db_key=ROSTER_APPLICATION_CHARACTER)
+            entry = RosterEntryFactory(
+                character_sheet=CharacterSheetFactory(character=character),
+                roster=RosterFactory(roster_type=RosterType.AVAILABLE),
+                activity_requirement=ActivityRequirement.NONE,
+            )
+        RosterApplication.objects.filter(character=entry.character_sheet).delete()
+    return RosterApplicationSeed(
+        player_password=DEFAULT_PASSWORD,
+        applicant_username=ROSTER_APPLICATION_APPLICANT,
+        other_username=ROSTER_APPLICATION_OTHER,
+        staff_username=ROSTER_APPLICATION_STAFF,
+        staff_password=staff_password,
+        unverified_username=ROSTER_APPLICATION_UNVERIFIED,
+        unverified_email=f"{ROSTER_APPLICATION_UNVERIFIED}@example.com",
+        entry_id=entry.pk,
+        character_name=ROSTER_APPLICATION_CHARACTER,
+    )

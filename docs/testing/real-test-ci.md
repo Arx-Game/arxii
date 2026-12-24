@@ -45,6 +45,12 @@ queue.
    authored for them, a finished character with striking features (one of them a marking
    under a mask), and a second account, `e2e_striking_viewer`, who plays a stranger to
    her; its identifiers go to `/tmp/striking-seed.json`.
+   The roster application spec (#5751) uses four accounts of its own from
+   `seed_roster_application_spec`: an applicant one character short of full slots, another
+   player, a staff account and an account with an unverified address. The seed also puts one
+   character on offer. Its values go to `/tmp/roster-application-seed.json`. The job sets
+   `STAFF_NOTIFICATION_EMAILS` to two example addresses, and the spec reads the mails the
+   server printed in `src/server/logs`.
 5. Runs the Playwright specs that need a live server, with one worker, using
    `frontend/e2e.backend.config.ts`: `e2e/account-settings.spec.ts`,
    `e2e/user-journey.spec.ts`, `e2e/motif-facets.spec.ts` (the Spellbook Facets
@@ -67,6 +73,9 @@ queue.
    Appearance stage and reads the draft from the server after each (the first row moves
    no CG point, each one after moves one), reads the hover on the button, and opens the
    finished character's Physical page as its player and as a stranger.
+   `e2e/roster-application-road.spec.ts` (#5751) applies for a roster character at the
+   length limit, follows the application through the Hall and the staff inbox, withdraws it,
+   and signs in with an unverified address to have the verification mail sent again.
    Every other spec mocks the API and runs against `vite preview` under
    `frontend/playwright.config.ts`. A new spec that talks
    to :4001 must be added to the spec list in the workflow, and its rows to

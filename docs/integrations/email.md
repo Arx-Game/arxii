@@ -53,10 +53,22 @@ The `sites` row itself is left alone: nothing user-facing reads it any more, and
 fresh database would only recreate the placeholder.
 `world.registration.tests.test_account_mail` pins the sender name and the body.
 
-Optional staff notification settings:
+### Staff mail
+
+`STAFF_NOTIFICATION_EMAILS` names who gets the mail about a new roster application or a
+new character. It holds addresses separated by commas:
+
 ```env
-STAFF_NOTIFICATION_EMAILS=admin1@yoursite.org,admin2@yoursite.org
+STAFF_NOTIFICATION_EMAILS=warden@example.com,steward@example.com
 ```
+
+`settings.py` reads it as a list and ignores spaces around an address. It is empty by
+default, and then nobody on staff gets mail. There is no other source for these addresses.
+
+In production the operator sets the secret `ARXII_STAFF_NOTIFICATION_EMAILS` in the gated
+`prod` GitHub Environment and presses the deployment button
+([infra/README.md](../../infra/README.md)). The addresses are personal, so they never go
+in a file in this repository.
 
 ## Implementation Details
 
@@ -131,14 +143,14 @@ Staff members receive notifications containing:
 - Character name and primary key
 - Application text and date
 - Policy review information
-- Direct link to admin review interface
+- Direct link to the staff review page
 
 ## Error Handling
 
 The email service implements graceful degradation:
 - Email failures are logged but don't block game operations
 - Applications can be processed even if notifications fail
-- Fallback to admin email list if staff emails not configured
+- With no staff address set, no staff mail is sent and nothing fails
 
 Note: this graceful degradation is a domain-service-level choice
 (`EmailServiceBase._send_email` catches and logs). It does not apply to allauth's own

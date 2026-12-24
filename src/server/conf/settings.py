@@ -267,6 +267,13 @@ _from_email = env("DEFAULT_FROM_EMAIL", default="noreply@arx2.com")
 DEFAULT_FROM_EMAIL = (
     _from_email if parseaddr(_from_email)[0] else formataddr(("Arx II", _from_email))
 )
+# Who gets the mail about a new roster application or a new character: addresses
+# separated by commas. Empty means no staff mail (#5751).
+STAFF_NOTIFICATION_EMAILS = [
+    address.strip()
+    for address in env("STAFF_NOTIFICATION_EMAILS", default="").split(",")
+    if address.strip()
+]
 # Prod renders SITE_URL (and FRONTEND_URL) into the EnvironmentFile from the
 # deployed web FQDN (infra/ansible/roles/secrets_vault), so this default only
 # reaches a dev box whose .env leaves it unset. It used to be the Arx I domain.
