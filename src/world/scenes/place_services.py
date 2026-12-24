@@ -196,6 +196,25 @@ def join_place(
     return presence
 
 
+def carry_seat_to_face(sheet: CharacterSheet, persona: Persona) -> None:
+    """Keep a character at their table when they change the face they wear (#5774).
+
+    The room already shows them seated under the new face, because a seat is listed by
+    character. The seat moves to that face, so the table hears them and they hear it.
+    """
+    seats = list(sheet.cached_place_seats)
+    taken = {seat.place_id for seat in seats if seat.persona_id == persona.pk}
+    for seat in seats:
+        if seat.persona_id == persona.pk:
+            continue
+        if seat.place_id in taken:
+            seat.delete()
+            continue
+        taken.add(seat.place_id)
+        seat.persona = persona
+        seat.save(update_fields=["persona"])
+
+
 def leave_places_elsewhere(character: ObjectDB) -> None:
     """Take a character off every place that is not in the room they stand in now (#5774).
 

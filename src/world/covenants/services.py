@@ -1597,8 +1597,9 @@ def settle_vows_after_move(
 ) -> None:
     """Light and dim the vows a move from ``origin`` changed (#2051, #5774).
 
-    The mover's own vows are asked about in the room they stand in now. Then the people
-    still in ``origin`` are, because the mover may have been the company their vow needs.
+    The mover's own vows are asked about in the room they stand in now, and so are those of
+    a covenant-mate already there, who has company again. Then the people still in
+    ``origin`` are, because the mover may have been the company their vow needs.
     The memberships are read from the cached handlers, so a move among people with no
     covenant reads nothing.
     """
@@ -1606,6 +1607,13 @@ def settle_vows_after_move(
     if sheet is not None and character.location is not None:
         evaluate_scene_engagement(character_sheet=sheet, room=character.location)
         revalidate_engagements(character_sheet=sheet, room=character.location)
+        covenants = character.active_covenant_ids()
+        for other in character.location.contents if covenants else ():
+            mate = other.character_sheet
+            if mate is None or mate == sheet:
+                continue
+            if covenants & mate.character.active_covenant_ids():
+                evaluate_scene_engagement(character_sheet=mate, room=character.location)
     if origin is None:
         return
     for remaining in origin.contents:

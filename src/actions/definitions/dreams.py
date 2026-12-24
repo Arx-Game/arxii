@@ -111,7 +111,7 @@ class DescendAction(Action):
         actor.location = reflection.descent_target.objectdb
         actor.save(update_fields=["db_location"])
         # A direct location write runs no ``at_post_move`` (#3771, #5774).
-        actor.settle_into_room(left)
+        actor.settle_after_direct_move(left)
         return ActionResult(
             success=True,
             message="You sink deeper into the dream...",
@@ -155,7 +155,7 @@ class AscendAction(Action):
         actor.location = reflection.dream_room.objectdb
         actor.save(update_fields=["db_location"])
         # A direct location write runs no ``at_post_move`` (#3771, #5774).
-        actor.settle_into_room(left)
+        actor.settle_after_direct_move(left)
         return ActionResult(
             success=True,
             message="You rise back toward the surface of the dream...",

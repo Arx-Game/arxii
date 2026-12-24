@@ -21,8 +21,8 @@ Three public surfaces:
 
 Only lines written in the scene's own room are candidates (#5774). A line outside a scene
 holds its room (``Interaction.room``, #5482), or the place it was spoken at, which is in a
-room; ``_lines_before`` asks for both. A line that holds neither, written before the
-column existed, was written nobody knows where and joins no scene.
+room; ``_lines_before`` asks for both. A line that holds neither joins no scene: a whisper,
+which records no room, or a line written before the column existed.
 """
 
 from __future__ import annotations

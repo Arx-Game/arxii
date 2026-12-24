@@ -27,7 +27,7 @@ from django.db import transaction
 from django.db.models import Prefetch
 from django.utils import timezone
 
-from actions.constants import CANNOT_SEE_THEM_MESSAGE
+from actions.constants import CANNOT_SEE_THEM_MESSAGE, ActionTargetType
 from actions.services import spend_or_defer_condition_uses, start_action_resolution
 from world.checks.types import ResolutionContext
 from world.combat.cast_seed import (
@@ -1322,8 +1322,6 @@ def request_technique_cast(  # noqa: PLR0913
             FILTERED_GROUP technique (a deferred path), or if somebody picked for a benign
             one is not here for the caster to see (#5774).
     """
-    from actions.constants import ActionTargetType  # noqa: PLC0415
-
     knows_technique = CharacterTechnique.objects.filter(
         character_id=initiator_persona.character_sheet_id,
         technique=technique,
@@ -1530,7 +1528,8 @@ def _maybe_seat_caster_after_benign_cast(  # noqa: PLR0913 - cohesive seating pa
     Enumerates the target sheets by targeting mode:
     - SINGLE: the single ``target_persona``.
     - FILTERED_GROUP: the ``supplied_personas`` list.
-    - AREA: ``resolve_targets`` (which writes nothing) for the people the cast reached.
+    - AREA: the same list, which ``_route_immediate_cast`` reads before the cast resolves,
+      because what the cast does may hide or move the people it reached (#5774).
     """
     if result is None:
         return False
@@ -1548,17 +1547,6 @@ def _maybe_seat_caster_after_benign_cast(  # noqa: PLR0913 - cohesive seating pa
         target_sheets = [p.character_sheet for p in supplied_personas]
     elif target_persona is not None:
         target_sheets = [target_persona.character_sheet]
-    else:
-        # AREA cast: the people it reached.
-        from actions.constants import ActionTargetType  # noqa: PLC0415
-
-        if technique.target_type == ActionTargetType.AREA:
-            resolved = resolve_targets(
-                technique=technique,
-                initiator_persona=initiator_persona,
-                supplied_personas=[],
-            )
-            target_sheets = [p.character_sheet for p in resolved]
 
     if not target_sheets:
         return False
@@ -1619,6 +1607,16 @@ def _route_immediate_cast(  # noqa: PLR0913 - cohesive immediate-cast routing pa
         if warning is not None:
             return CastResult(soulfray_warning=warning)
 
+    reached = supplied_personas
+    if (
+        reached is None
+        and target_persona is None
+        and technique.target_type == ActionTargetType.AREA
+    ):
+        reached = resolve_targets(
+            technique=technique, initiator_persona=initiator_persona, supplied_personas=[]
+        )
+
     with transaction.atomic():
         request = _create_cast_request(
             scene=scene,
@@ -1662,7 +1660,7 @@ def _route_immediate_cast(  # noqa: PLR0913 - cohesive immediate-cast routing pa
             initiator_persona=initiator_persona,
             target_persona=target_persona,
             technique=technique,
-            supplied_personas=supplied_personas,
+            supplied_personas=reached,
             result=result,
         ),
     )

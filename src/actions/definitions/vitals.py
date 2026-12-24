@@ -197,7 +197,7 @@ class WakeAction(Action):
                 actor.location = destination
                 actor.save(update_fields=["db_location"])
                 # A direct write runs no ``at_post_move`` (#3771, #5774).
-                actor.settle_into_room(left)
+                actor.settle_after_direct_move(left)
                 return ActionResult(
                     success=True,
                     message=(

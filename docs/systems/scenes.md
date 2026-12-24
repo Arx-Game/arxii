@@ -292,6 +292,9 @@ from world.scenes.place_services import leave_places_elsewhere
 # Called by Character.settle_into_room, the one step every change of room shares, so a caller
 # never clears a seat itself. The seats are kept on the sheet (cached_place_seats).
 leave_places_elsewhere(character)
+
+# Logging out keeps the seat, because the character comes back to the same room. A change of
+# face keeps it too: set_active_persona calls carry_seat_to_face.
 ```
 
 ```python
@@ -1722,7 +1725,8 @@ one call site (post-#3074).
   implementation constant, not a tuning knob — it only keeps the candidate list sane; truncation
   is the real cutoff mechanism.
 - **The room** (#5774) is `Interaction.room`, or the room of `Interaction.place` for a line spoken
-  at a place. A line that holds neither was written before the column existed, and joins no scene.
+  at a place. A line that holds neither joins no scene: a whisper, which records no room, or a line written
+  before the column existed.
   A line from another room is never gathered, and its writer is not asked. "Present" is resolved by
   the candidate's pinned `writer_account` (#1219 party identity) matching an account controlling a
   present, sheeted character (the same room walk `add_present_as_co_owners` does).

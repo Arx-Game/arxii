@@ -5212,7 +5212,8 @@ without one stands at the threshold (marked in the Here panel, not addressable r
   within a room. `JoinPlaceAction`/`LeavePlaceAction` (`actions/definitions/places.py`)
   are the seam both `PlaceViewSet` (`place_views.py`) and telnet `CmdPlaces` (`places`,
   `commands/places.py`) dispatch through. The web acts for the character the tab plays, and
-  leaving the room by any way gives up the seat (`Character.settle_into_room`, #5774).
+  moving to another room by any way gives up the seat (`Character.settle_into_room`, #5774);
+  logging out and changing face keep it.
 - **Block/Mute/Friendship (#1278, #1727, #2170, #2996):** the OOC safety + connection
   primitives, all keyed on `PlayerData`/`RosterTenure` (never derived from IC relationships).
   Rivalry is the exception and left this set in #3957: antagonism consent is now an IC

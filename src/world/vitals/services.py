@@ -2087,7 +2087,7 @@ def _maybe_move_to_destination(
     """Move a waking character to their dreamwalk destination (#2290 escape lever).
 
     Called after a successful wake when ``destination_room`` is provided. The location is
-    written directly, so no ``at_post_move`` runs; ``settle_into_room`` does what every
+    written directly, so no ``at_post_move`` runs; ``settle_after_direct_move`` does what every
     arrival shares (#3771, #5774).
     """
     if destination_room is None:
@@ -2095,7 +2095,7 @@ def _maybe_move_to_destination(
     left = character.location
     character.location = destination_room
     character.save(update_fields=["db_location"])
-    character.settle_into_room(left)
+    character.settle_after_direct_move(left)
 
 
 def attempt_wake(

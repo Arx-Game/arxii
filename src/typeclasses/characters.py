@@ -1144,11 +1144,10 @@ class Character(ObjectParent, DefaultCharacter):
         """Bring what depends on the room she stands in up to date, after any change of room.
 
         The one step every arrival shares (#5774): ``at_post_move`` calls it for each
-        ``move_to``, and so does code that writes ``location`` directly, which runs no move
-        hook (waking elsewhere, going deeper into a dream). It lays the room's resonance
-        conditions, gives up a seat in another room, and lights or dims the vows of the mover
-        and of the people left behind in ``source_location``. A failure is reported and never
-        undoes the move.
+        ``move_to``, and ``settle_after_direct_move`` for a room written directly. It lays the
+        room's resonance conditions, gives up a seat in another room, and lights or dims the
+        vows of the mover, of a covenant-mate in the new room and of the people left behind in
+        ``source_location``. A failure is reported and never undoes the move.
         """
         from world.covenants.services import settle_vows_after_move
         from world.player_submissions.services import run_safely
@@ -1163,6 +1162,17 @@ class Character(ObjectParent, DefaultCharacter):
             lambda: settle_vows_after_move(self, source_location),
             actor=self,
         )
+
+    def settle_after_direct_move(self, source_location) -> None:
+        """``settle_into_room`` for code that wrote ``location`` itself: waking elsewhere, or
+        going deeper into a dream. No move hook ran, so nobody's page was told; the people in
+        both rooms and the character are sent the list as it is now (#5774).
+        """
+        self.settle_into_room(source_location)
+        if source_location is not None:
+            self._refresh_room_for_others(source_location)
+        self._refresh_room_for_others()
+        self.send_room_state()
 
     def _maybe_justice_room_arrival(self):
         """Max-tier guard pressure on public-room arrival (#2378)."""
@@ -1363,6 +1373,10 @@ class Character(ObjectParent, DefaultCharacter):
             # Another window still has this character (#3812): closing one of
             # two tabs is not going offline, and the character stays on the grid.
             return
+        # Nobody is walking any more: a scheduled hop checks this token (#5774). A story NPC
+        # keeps its room, and a quick return finds the walk over too.
+        self.ndb.active_travel_token = None
+        self.ndb.active_travel_task = None
         stays = self._stays_when_unplayed()
         if not stays:
             self._leave_the_grid(reason=kwargs.get("reason", ""))

@@ -7,7 +7,10 @@ from django.db import transaction
 from django.db.models import Q
 
 from world.scenes.constants import SceneAction
-from world.scenes.interaction_services import invalidate_active_scene_cache
+from world.scenes.interaction_services import (
+    get_active_scene,
+    invalidate_active_scene_cache,
+)
 from world.scenes.models import Persona, Scene
 
 if TYPE_CHECKING:
@@ -222,12 +225,16 @@ def set_active_persona(sheet: CharacterSheet, persona: Persona) -> None:
     The room is sent its list again, built for each viewer, so the others read the new
     face without reloading. It is sent after the change commits (#5403).
     """
-    from world.scenes.place_services import broadcast_room_state_after_commit  # noqa: PLC0415
+    from world.scenes.place_services import (  # noqa: PLC0415
+        broadcast_room_state_after_commit,
+        carry_seat_to_face,
+    )
 
     if persona.character_sheet_id != sheet.pk:
         raise ActivePersonaError
     sheet.active_persona = persona
     sheet.save(update_fields=["active_persona"])
+    carry_seat_to_face(sheet, persona)
     broadcast_room_state_after_commit(persona)
 
 
@@ -426,6 +433,8 @@ def broadcast_scene_message(scene: Scene, action: ActionType) -> None:
     location = scene.room
     if location is None:
         return
+    if action == SceneAction.UPDATE and scene.is_finished:
+        return  # An edit of a scene that is over must not put pages back into it (#5774).
     if action in (SceneAction.START, SceneAction.END):
         invalidate_active_scene_cache(location)
         cast(Any, location).active_scene = scene if action == SceneAction.START else None
@@ -491,7 +500,7 @@ def _follows_from_afar(
         return True
     if not puppet.is_story_runner or puppet.location == room:
         return False
-    return puppet.location is None or puppet.location.active_scene is None
+    return get_active_scene(puppet.location) is None
 
 
 def _normalized_persona_pair(

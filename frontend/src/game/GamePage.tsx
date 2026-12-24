@@ -183,6 +183,8 @@ function placeWidgets(
   return {
     placeBar: (
       <PlaceBar
+        // A refusal belongs to one room and one character (#5774).
+        key={`${character}-${placesRoomId}`}
         sceneId={placesRoomId}
         character={character}
         currentPlaceId={currentPlaceId}

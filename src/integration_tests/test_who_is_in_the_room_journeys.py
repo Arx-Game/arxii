@@ -64,6 +64,7 @@ from world.scenes.place_services import ensure_scene_for_location
 from world.scenes.services import active_persona_for_sheet, create_mask, set_active_persona
 from world.traits.factories import CheckSystemSetupFactory
 from world.traits.models import CheckOutcome
+from world.vitals.constants import SLEEPING_CONDITION_NAME
 from world.vitals.models import CharacterVitals
 
 if TYPE_CHECKING:
@@ -388,6 +389,37 @@ class TheTable(_TheTaproom):
         line = Interaction.objects.get(content__contains="lifts a cup.")
         self.assertEqual((line.persona.name, line.place), ("The Heron", self.table))
 
+    def test_a_mask_put_on_at_the_table_keeps_the_seat(self) -> None:
+        """The seat moves with the face, so ``tt`` finds it before and after the change."""
+        self.both_sit_down()
+        create_mask(self.ysmay.character_sheet, name="The Heron")
+
+        told = self.telnet(self.ysmay, "tt lifts a cup.")
+
+        self.assertNotIn(NOT_AT_A_PLACE, told)
+        self.assertEqual(self.seated(), ["Hobb", "Ysmay"])
+        set_active_persona(self.ysmay.character_sheet, self.ysmay.character_sheet.primary_persona)
+        self.assertNotIn(NOT_AT_A_PLACE, self.telnet(self.ysmay, "tt sets it down."))
+
+    @tag("regression")
+    def test_a_room_changed_without_a_walk_gives_up_the_seat_and_tells_both_rooms(self) -> None:
+        """Regression for #5774. Waking elsewhere told no page and kept the seat."""
+        self.both_sit_down()
+        self.bram.location = self.yard
+        self.open_page(self.hobb)
+        self.open_page(self.bram)
+        self.open_page(self.ysmay)
+        with patch("world.dreams.services.end_dreamwalk", return_value=self.yard):
+            sleeping = ConditionTemplateFactory(name=SLEEPING_CONDITION_NAME)
+            apply_condition(self.ysmay, sleeping)
+            woke = self.web(self.ysmay, "wake")
+
+        self.assertIn("The dream has carried you elsewhere.", woke.detail.message)
+        self.assertOffTheTable()
+        self.assertEqual(self.names_shown(self.hobb), [])
+        self.assertEqual(self.names_shown(self.bram), ["Ysmay"])
+        self.assertEqual(self.frames(self.ysmay, "room_state")[-1]["room"]["name"], "The Yard")
+
 
 class TheVow(_TheTaproom):
     """Item 2's second half: a vow that needs company follows its people through an exit."""
@@ -418,7 +450,7 @@ class TheVow(_TheTaproom):
         self.assertTold(self.hobb, "Your vow dims")
 
         self.telnet(self.ysmay, "in")
-        self.assertIs(self.lit(self.ysmay), True)
+        self.assertEqual((self.lit(self.ysmay), self.lit(self.hobb)), (True, True))
 
 
 class ThePageAndItsScene(_TheTaproom):
@@ -474,13 +506,18 @@ class ThePageAndItsScene(_TheTaproom):
             start_event(event)
         return Scene.objects.get(event=event)
 
-    def end_the_ball(self, scene: Scene) -> None:
-        staff = self.make_player("Marrow", room=self.lane)
-        account = self.account_of(staff)
+    def make_staff(self, name: str) -> ObjectDB:
+        character = self.make_player(name, room=self.lane)
+        account = self.account_of(character)
         account.is_staff = True
         account.save(update_fields=["is_staff"])
+        return character
+
+    def end_the_ball(self, scene: Scene) -> None:
         with self.commits():
-            done = self.api(account).post(f"/api/events/{scene.event_id}/complete/")
+            done = self.api(self.account_of(self.make_staff("Marrow"))).post(
+                f"/api/events/{scene.event_id}/complete/"
+            )
         self.assertEqual(done.status_code, 200, done.content)
 
     def pose_in(self, scene: Scene, content: str, request_id: str | None = None) -> Response:
@@ -526,6 +563,17 @@ class ThePageAndItsScene(_TheTaproom):
             mode__in=[InteractionMode.SAY, InteractionMode.WHISPER]
         ).values_list("content", "scene_id")
         self.assertEqual(set(later), {("Good night.", None), ("Walk with me.", None)})
+
+    @tag("regression")
+    def test_editing_a_finished_scene_puts_no_page_back_into_it(self) -> None:
+        """Regression for #5774. The room was sent the finished scene as its scene."""
+        scene = self.the_ball()
+        self.end_the_ball(scene)
+        self.open_page(self.hobb)
+        staff = self.api(self.account_of(self.make_staff("Orla")))
+        edited = staff.patch(f"/api/scenes/{scene.pk}/", {"name": "The Old Ball"}, format="json")
+        self.assertEqual(edited.status_code, 200, edited.content)
+        self.assertEqual(self.scene_news(self.hobb), [])
 
     def test_the_last_person_out_ends_the_scene_and_keeps_no_page_in_it(self) -> None:
         for character in (self.hobb, self.bram):
@@ -609,6 +657,20 @@ class TheAutomaticWalk(_TheTaproom):
         self.next_hop()
 
         self.assertIsNone(self.ysmay.location)
+        self.assertEqual(self._waiting, [])
+
+    @tag("regression")
+    def test_a_walk_does_not_outlive_a_quick_return(self) -> None:
+        """Regression for #5774. Logging out and back in at once left the walk running."""
+        page = self.open_page(self.ysmay)
+        self.set_off_for(self.ysmay, self.lane)
+        page.close_tab()
+        self.ysmay.at_post_unpuppet(account=self.account_of(self.ysmay))
+        self.ysmay.location = self.taproom
+
+        self.next_hop()
+
+        self.assertEqual(self.ysmay.location, self.taproom)
         self.assertEqual(self._waiting, [])
 
 
