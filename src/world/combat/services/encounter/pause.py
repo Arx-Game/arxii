@@ -29,9 +29,11 @@ FIGHT_GOES_ON = "The fight goes on."
 
 
 def _away_from(encounter: CombatEncounter) -> dict[int, list[CharacterSheet]]:
-    seats = CombatParticipant.objects.filter(
-        encounter=encounter, status=ParticipantStatus.ACTIVE
-    ).select_related("character_sheet__character")
+    seats = (
+        CombatParticipant.objects.filter(encounter=encounter, status=ParticipantStatus.ACTIVE)
+        .select_related("character_sheet__character")
+        .order_by("pk")
+    )
     return players_away(seat.character_sheet for seat in seats)
 
 

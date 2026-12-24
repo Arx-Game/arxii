@@ -1111,7 +1111,9 @@ def _away_from(battle: Battle) -> dict[int, list[CharacterSheet]]:
         participant.character_sheet
         for participant in BattleParticipant.objects.filter(
             battle=battle, status=BattleParticipantStatus.ACTIVE
-        ).select_related("character_sheet__character")
+        )
+        .select_related("character_sheet__character")
+        .order_by("pk")
     ]
     away = players_away(fighters)
     if len(fighters) < LARGE_SCALE_BATTLE_PARTICIPANT_THRESHOLD:
