@@ -1146,7 +1146,9 @@ offers no gift on the Path named by `?path_id=`, or on any Path when none is nam
 
 ### Staff Review
 - `GET /api/character-creation/applications/` - List all applications (filterable by status)
-- `GET /api/character-creation/applications/{id}/` - Application detail with thread
+- `GET /api/character-creation/applications/{id}/` - Application detail with thread and
+  `draft_summary`, which names the Path, tradition, gift, techniques, stats, skills and cards as
+  `build_waiting_sheet` builds them (#5746)
 - `POST /api/character-creation/applications/{id}/claim/` - Claim for review
 - `POST /api/character-creation/applications/{id}/approve/` - Approve
 - `POST /api/character-creation/applications/{id}/request-revisions/` - Request revisions

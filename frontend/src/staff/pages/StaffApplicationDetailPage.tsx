@@ -6,7 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { ApplicationThread } from '@/character-creation/components/ApplicationThread';
-import { statusLabel } from '@/character-creation/utils';
+import { STAT_CATEGORIES } from '@/character-creation/constants';
+import { capitalize, statusLabel } from '@/character-creation/utils';
 import {
   useAddStaffComment,
   useApplicationDetail,
@@ -23,6 +24,17 @@ function InfoRow({ label, value }: { label: string; value: string }) {
       <span>{value}</span>
     </div>
   );
+}
+
+/** The stats in the order the Attributes stage lists them, any other after. */
+function statLine(stats: Record<string, number>): string {
+  const order: string[] = STAT_CATEGORIES.flatMap((c) => c.stats);
+  return [
+    ...order.filter((name) => name in stats),
+    ...Object.keys(stats).filter((name) => !order.includes(name)),
+  ]
+    .map((name) => `${capitalize(name)} ${stats[name]}`)
+    .join(', ');
 }
 
 export function StaffApplicationDetailPage() {
@@ -64,6 +76,29 @@ export function StaffApplicationDetailPage() {
           {summary.family && <InfoRow label="Family" value={summary.family} />}
           {summary.gender && <InfoRow label="Gender" value={summary.gender} />}
           {summary.age && <InfoRow label="Age" value={String(summary.age)} />}
+          {summary.path && <InfoRow label="Path" value={summary.path} />}
+          {summary.tradition && <InfoRow label="Tradition" value={summary.tradition} />}
+          {summary.gift && <InfoRow label="Gift" value={summary.gift} />}
+          {summary.techniques.length > 0 && (
+            <InfoRow label="Techniques" value={summary.techniques.join(', ')} />
+          )}
+          {Object.keys(summary.stats).length > 0 && (
+            <InfoRow label="Stats" value={statLine(summary.stats)} />
+          )}
+          {summary.skills.length > 0 && (
+            <InfoRow
+              label="Skills"
+              value={summary.skills.map((s) => `${s.name} ${s.value}`).join(', ')}
+            />
+          )}
+          {summary.cards.length > 0 && (
+            <InfoRow
+              label="Cards"
+              value={summary.cards
+                .map((c) => (c.rank > 1 ? `${c.name} (rank ${c.rank})` : c.name))
+                .join(', ')}
+            />
+          )}
           {summary.description && (
             <div>
               <p className="font-medium text-muted-foreground">Description</p>
