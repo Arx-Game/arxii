@@ -30466,6 +30466,14 @@ export interface components {
       readonly name: string;
       readonly room: string;
     };
+    /**
+     * @description * `none` - Not yet
+     *     * `picked` - Picked
+     *     * `voted` - Voted
+     *     * `helped` - Helped
+     * @enum {string}
+     */
+    AnswerEnum: 'none' | 'picked' | 'voted' | 'helped';
     /** @description ``{loan_id, accept}``. */
     AnswerRequest: {
       loan_id: number;
@@ -38627,7 +38635,10 @@ export interface components {
       conflict_mode: string;
       phase: string;
       options: components['schemas']['BeatOption'][];
-      ballots: components['schemas']['GroupBallotState'][];
+      members: components['schemas']['GroupMemberState'][];
+      asks_reader: boolean;
+      support_moves: components['schemas']['SupportMove'][];
+      declared_supports: components['schemas']['SupportDeclaration'][];
       expires_at: string | null;
       is_paused: boolean;
       track: components['schemas']['TrackView'] | null;
@@ -38640,6 +38651,13 @@ export interface components {
      * @enum {string}
      */
     GroupDbaEnum: 'perception' | 'items' | 'movement' | 'authored';
+    /** @description Read-only mirror of :class:`world.missions.types.GroupMemberState` (#5786). */
+    GroupMemberState: {
+      participant_id: number;
+      character_name: string;
+      answer: components['schemas']['AnswerEnum'];
+      is_reader: boolean;
+    };
     /** @description POST body for the #1036 group-pick endpoint. */
     GroupPickRequestRequest: {
       invoke_being_id?: number | null;
@@ -56865,6 +56883,13 @@ export interface components {
       /** @default false */
       acknowledge_risk: boolean;
     };
+    /** @description Help given at this visit of the beat, as the whole group reads it (#5786). */
+    SupportDeclaration: {
+      participant_id: number;
+      character_name: string;
+      label: string;
+      outcome_name: string | null;
+    };
     /** @description POST body for the #2046 support-declare endpoint. */
     SupportDeclareRequestRequest: {
       source_kind: components['schemas']['SupportDeclareRequestSourceKindEnum'];
@@ -56876,6 +56901,21 @@ export interface components {
      * @enum {string}
      */
     SupportDeclareRequestSourceKindEnum: 'pattern' | 'gem';
+    /**
+     * @description One way to help at a group beat (#5786).
+     *
+     *     A move that is only a rumor to the reader is sent as its ``rumor_text`` and no other field:
+     *     they do not qualify for it, so what it is and what it rolls stay unknown. Any other move
+     *     has every field but ``rumor_text``.
+     */
+    SupportMove: {
+      source_kind?: string;
+      source_id?: number;
+      label?: string;
+      flavor?: string;
+      check_card?: components['schemas']['CheckCard'];
+      rumor_text?: string;
+    };
     /**
      * @description Shape of one dramatic-surge beat in a round payload (#2013, #4737); read-only.
      *

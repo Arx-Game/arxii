@@ -6549,11 +6549,24 @@ state is node position + snapshots + already-applied consequences, never a scrat
   beats and opportunities (`refreshMissionRuns`, `frontend/src/missions/queries.ts`); the
   journal query also re-reads each time it mounts.
   A terminal result is kept client-side (`useEndedMissions`) so the Stories tray still shows it
-  after the mission leaves the active list, until the player presses Continue.
+  after the mission leaves the active list, until the player presses Continue. The scene
+  page's `ScenarioCard` keeps it the same way.
+- **How an ending is read (#5686):** `MissionInstance.closing_text` says whether a run has a
+  closing text to show: the template's epilogue while the run is RESOLVED or COMPLETE, else "".
+  The journal, the answer (`ResolvedBeat.epilogue`) and the message all read it.
+  `resolution.tell_party_the_ending(instance, reader=)` sends it once, after the last step's
+  text. Whoever starts what ends the run calls it: `resolve_group_node`, `satisfy_external_act`,
+  `_grade_pending_deed` (a fight) and `run.begin_run` (a run whose first steps were already
+  done). `reader` is the character whose own answer shows the text; they get no message. A
+  caller that does not show the result passes `group_beat(..., shows_ending=False)`, as the
+  scene's scenario read does. `fast_forward_external_acts` never sends it.
 - **A mission several players share (#5780):** `services/multiplayer.py` owns who has answered
   a beat: `group_answers(instance, node)` returns a `GroupAnswers` (picked, voted, helped at
-  this visit; `phase`, `is_done`), and help stands for the helper's pick and vote.
-  `resolve_group_node(..., stories=)` tells every participant the text of what happened and
+  this visit; `phase`, `is_done`), and help stands for the helper's pick and vote. The web
+  payload's `members` (`GroupAnswer` each), `asks_reader` and `support_moves` come from it too
+  (`answer_of`, `asks`, `takes_help_from`, #5786). `SupportMoveSerializer` sends a rumored move
+  as its `rumor_text` alone; any other move carries its roll's card (`support.with_check_card`).
+  `resolve_group_node(..., stories=, reader=)` tells every participant the text of what happened and
   hands it to the caller. `is_group_beat` / `play.refuse_group_beat` refuse one player's choice
   for the group. `resolution.move_to_node` is the one way a run reaches a node (snapshots for
   everybody, track counter reset); `enter_node` adds the external-act fast-forward.

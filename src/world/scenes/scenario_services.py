@@ -129,7 +129,8 @@ def build_scene_scenario_payload(scene: Scene, user: AccountDB) -> dict[str, Any
     (never for a bystander or a GM with no PC here). ``gm`` is populated
     only for staff or viewers with standing on the running story
     (``viewer_has_story_standing``) - the same leak invariant #3434's story
-    rail enforces.
+    rail enforces. If this read runs out a vote's window and so ends the run, the page shows no
+    result of it (the card goes with the run), so the viewer is sent the closing text (#5686).
     """
     instance = _running_instance(scene)
     payload: dict[str, Any] = {
@@ -145,7 +146,7 @@ def build_scene_scenario_payload(scene: Scene, user: AccountDB) -> dict[str, Any
     character = _viewer_character(scene, user, instance)
     if character is not None:
         payload["viewer_is_participant"] = True
-        payload["group_beat"] = group_beat_service(instance, character)
+        payload["group_beat"] = group_beat_service(instance, character, shows_ending=False)
 
     beat = scene.running_beat
     if beat is not None and viewer_has_story_standing(user, beat.episode.chapter.story):

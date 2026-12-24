@@ -334,7 +334,7 @@ def _journal_entry_for(  # noqa: PLR0913
         is_contract_holder=part.is_contract_holder,
         deeds=tuple(node_deeds),
         summary=instance.template.summary,
-        epilogue=(instance.template.epilogue if instance.status == MissionStatus.COMPLETE else ""),
+        epilogue=instance.closing_text,
         current_node_flavor=current.flavor_text if current is not None else "",
         compass_rooms=compass_rooms,
         compass_anywhere=compass_anywhere,

@@ -5,7 +5,7 @@
  * view. Mirrors the StoryTray.test.tsx mocking pattern (vi.mock queries).
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { Provider } from 'react-redux';
@@ -14,7 +14,7 @@ import { vi } from 'vitest';
 
 import { store } from '@/store/store';
 
-import type { GroupBeatResult, ResolvedBeat } from '../types';
+import type { GroupBeatResult, GroupBeatView, ResolvedBeat, SupportMove } from '../types';
 
 const PICK_BEAT: GroupBeatResult = {
   group_beat: {
@@ -37,15 +37,13 @@ const PICK_BEAT: GroupBeatResult = {
         check_card: null,
       },
     ],
-    ballots: [
-      { participant_id: 1, character_name: 'Hero', picked_option_id: null, voted_option_id: null },
-      {
-        participant_id: 2,
-        character_name: 'Companion',
-        picked_option_id: 31,
-        voted_option_id: null,
-      },
+    members: [
+      { participant_id: 1, character_name: 'Hero', answer: 'none', is_reader: true },
+      { participant_id: 2, character_name: 'Companion', answer: 'picked', is_reader: false },
     ],
+    asks_reader: true,
+    support_moves: [],
+    declared_supports: [],
     expires_at: null,
     is_paused: false,
     track: null,
@@ -58,14 +56,9 @@ const VOTE_BEAT: GroupBeatResult = {
     ...PICK_BEAT.group_beat!,
     phase: 'vote',
     expires_at: new Date(Date.now() + 60_000).toISOString(),
-    ballots: [
-      { participant_id: 1, character_name: 'Hero', picked_option_id: 31, voted_option_id: null },
-      {
-        participant_id: 2,
-        character_name: 'Companion',
-        picked_option_id: 31,
-        voted_option_id: null,
-      },
+    members: [
+      { participant_id: 1, character_name: 'Hero', answer: 'picked', is_reader: true },
+      { participant_id: 2, character_name: 'Companion', answer: 'voted', is_reader: false },
     ],
   },
   resolved: null,
@@ -85,6 +78,7 @@ const RESOLVED: ResolvedBeat = {
 const useGroupBeatMock = vi.fn();
 const submitPickMock = vi.fn();
 const castVoteMock = vi.fn();
+const declareSupportMock = vi.fn();
 
 vi.mock('../queries', async () => {
   const actual = await vi.importActual<typeof import('../queries')>('../queries');
@@ -93,6 +87,7 @@ vi.mock('../queries', async () => {
     useGroupBeat: (...args: unknown[]) => useGroupBeatMock(...args),
     useSubmitGroupPick: () => ({ mutate: submitPickMock, isPending: false, error: null }),
     useCastGroupVote: () => ({ mutate: castVoteMock, isPending: false, error: null }),
+    useDeclareSupport: () => ({ mutate: declareSupportMock, isPending: false, error: null }),
   };
 });
 
@@ -111,8 +106,16 @@ function withProviders(children: ReactNode) {
   );
 }
 
+function memberRows(): (string | null)[] {
+  const row = screen.getByTestId('group-beat-participants');
+  return within(row)
+    .getAllByRole('listitem')
+    .map((item) => item.textContent);
+}
+
 describe('GroupBeatCard', () => {
   beforeEach(() => {
+    declareSupportMock.mockClear();
     submitPickMock.mockClear();
     castVoteMock.mockClear();
   });
@@ -123,9 +126,7 @@ describe('GroupBeatCard', () => {
     expect(screen.getByTestId('group-beat-phase')).toHaveTextContent('picking');
     expect(screen.getByText('PLACEHOLDER the crossroads.')).toBeInTheDocument();
     expect(screen.getByText('PLACEHOLDER take the path')).toBeInTheDocument();
-    // Hero hasn't picked (…), Companion has (✓).
-    expect(screen.getByText(/Hero/)).toHaveTextContent('…');
-    expect(screen.getByText(/Companion/)).toHaveTextContent('✓');
+    expect(memberRows()).toEqual(['Hero: no pick yet', 'Companion: picked']);
   });
 
   it('submits a pick when an option is clicked in pick phase', async () => {
@@ -180,5 +181,92 @@ describe('GroupBeatCard', () => {
     useGroupBeatMock.mockReturnValue({ data: PICK_BEAT, isLoading: false });
     render(withProviders(<GroupBeatCard instanceId={7} roomKey="Tavern" />));
     expect(screen.queryByTestId('invite-picker')).not.toBeInTheDocument();
+  });
+});
+
+const ROPE: SupportMove = {
+  source_kind: 'gem',
+  source_id: 9,
+  label: 'PLACEHOLDER hold the rope',
+  flavor: 'PLACEHOLDER a wet rope and a firm grip',
+  check_card: {
+    check_name: 'Athletics',
+    difficulty_word: 'Hard',
+    rank_gap: -1,
+    can_kill: false,
+    results: [
+      { success_level: 1, name: 'Success', chance_percent: 60, can_kill: false, outcomes: [] },
+      {
+        success_level: -1,
+        name: 'Failure',
+        chance_percent: 40,
+        can_kill: false,
+        outcomes: [{ label: 'Soaked', hidden: false, can_kill: false, weight_percent: 100 }],
+      },
+    ],
+    modifiers: [],
+  },
+};
+
+function showCard(changes: Partial<GroupBeatView>) {
+  const group_beat = { ...PICK_BEAT.group_beat!, ...changes };
+  useGroupBeatMock.mockReturnValue({ data: { group_beat, resolved: null }, isLoading: false });
+  render(withProviders(<GroupBeatCard instanceId={7} roomKey="Tavern" />));
+}
+
+describe('Regression for #5786: helping from the group card', () => {
+  beforeEach(() => declareSupportMock.mockClear());
+
+  it('lists each way to help below the options, with its roll, and sends the one chosen', async () => {
+    showCard({ support_moves: [ROPE] });
+    const help = screen.getByTestId('group-beat-support');
+    expect(
+      screen.getByTestId('group-beat-options').compareDocumentPosition(help) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(help).toHaveTextContent('Ways to help');
+    expect(help).toHaveTextContent('Hard');
+    expect(help).toHaveTextContent('Soaked');
+    await userEvent.click(within(help).getByRole('button', { name: /hold the rope/ }));
+    expect(declareSupportMock).toHaveBeenCalledWith(
+      { instanceId: 7, source_kind: 'gem', source_id: 9 },
+      expect.anything()
+    );
+  });
+
+  it('shows a rumor as text that cannot be chosen', () => {
+    showCard({ support_moves: [{ rumor_text: 'PLACEHOLDER an old ford is spoken of' }] });
+    const help = screen.getByTestId('group-beat-support');
+    expect(help).toHaveTextContent('PLACEHOLDER an old ford is spoken of');
+    expect(within(help).queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('asks a player who helped for nothing more, and says who helped and how it went', () => {
+    showCard({
+      asks_reader: false,
+      members: [
+        { participant_id: 1, character_name: 'Hero', answer: 'helped', is_reader: true },
+        { participant_id: 2, character_name: 'Companion', answer: 'none', is_reader: false },
+      ],
+      declared_supports: [
+        {
+          participant_id: 1,
+          character_name: 'Hero',
+          label: 'PLACEHOLDER hold the rope',
+          outcome_name: 'Success',
+        },
+      ],
+    });
+    expect(screen.queryByRole('button', { name: /take the path/ })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('group-beat-support')).not.toBeInTheDocument();
+    expect(screen.getByTestId('group-beat-help-given')).toHaveTextContent(
+      'Help from Hero: PLACEHOLDER hold the ropeSuccess'
+    );
+    expect(memberRows()).toEqual(['Hero: helped', 'Companion: no pick yet']);
+  });
+
+  it('says who still has to vote', () => {
+    showCard(VOTE_BEAT.group_beat!);
+    expect(memberRows()).toEqual(['Hero: no vote yet', 'Companion: voted']);
   });
 });

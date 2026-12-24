@@ -40,7 +40,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from django.db import transaction
 from django.db.models import Sum
 
-from world.missions.constants import SUCCESS_TIER_LEVEL, ConflictMode, JointCombine
+from world.missions.constants import SUCCESS_TIER_LEVEL, ConflictMode, GroupAnswer, JointCombine
 from world.missions.models import MissionOptionRoute
 from world.missions.services.resolution import (
     _current_room_profile,
@@ -50,6 +50,7 @@ from world.missions.services.resolution import (
     option_is_locally_live,
     present_options_for_character,
     resolve_option,
+    tell_party_the_ending,
     tier_is_success,
 )
 from world.missions.services.rewards import emit_candidate_rewards
@@ -60,6 +61,8 @@ from world.narrative.services import emit_ambient_room_stir, send_narrative_mess
 from world.worship.types import InvocationRequest
 
 if TYPE_CHECKING:
+    from evennia.objects.models import ObjectDB
+
     from world.character_sheets.models import CharacterSheet
     from world.mechanics.models import ChallengeApproach
     from world.missions.models import (
@@ -117,6 +120,30 @@ class GroupAnswers:
         if self.phase == PHASE_PICK:
             return self.all_picked
         return self.members <= self.voted | self.helped
+
+    def answer_of(self, participant_id: int) -> GroupAnswer:
+        """What this player has done at this visit of the beat."""
+        if participant_id in self.helped:
+            return GroupAnswer.HELPED
+        if participant_id in self.voted:
+            return GroupAnswer.VOTED
+        if participant_id in self.picked:
+            return GroupAnswer.PICKED
+        return GroupAnswer.NONE
+
+    def asks(self, participant_id: int) -> bool:
+        """Whether this player is asked to pick or vote: not once they have helped (#5786).
+
+        When everybody has helped and nobody has picked, everybody is asked, or the beat
+        would never end.
+        """
+        return participant_id not in self.helped or (
+            not self.picked and self.members <= self.helped
+        )
+
+    def takes_help_from(self, participant_id: int) -> bool:
+        """Whether this player can still help: once each, up to the beat's own limit."""
+        return participant_id not in self.helped and len(self.helped) < self.node.max_support
 
 
 def group_answers(instance: MissionInstance, node: MissionNode) -> GroupAnswers:
@@ -218,6 +245,7 @@ def resolve_group_node(
     node: MissionNode,
     *,
     stories: dict[int, str] | None = None,
+    reader: ObjectDB | None = None,
 ) -> list[MissionDeedRecord]:
     """Resolve a group ``node`` from its collected ``MissionGroupBallot`` rows (#1036).
 
@@ -229,7 +257,9 @@ def resolve_group_node(
     result routes once.
 
     ``stories``, when given, is filled with the text each participant was told, by character
-    id, for a caller that answers one of them.
+    id, for a caller that answers one of them. ``reader`` is the character that caller
+    answers with the closing text, if this ends the run: ``tell_party_the_ending`` sends it to
+    the others.
 
     Ballots are deleted after resolution. Returns the resulting deeds; an empty
     list when no ballots exist (nothing to resolve) OR when ``instance`` is
@@ -296,6 +326,7 @@ def resolve_group_node(
     if stories is not None:
         stories.update(told)
     _tell_party_the_rolls(instance, presented, reports)
+    tell_party_the_ending(instance, reader=reader)
     return deeds
 
 

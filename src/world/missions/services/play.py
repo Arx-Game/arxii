@@ -67,9 +67,9 @@ from world.missions.services.resolution import (
 from world.missions.types import (
     BeatOption,
     BeatView,
-    GroupBallotState,
     GroupBeatResult,
     GroupBeatView,
+    GroupMemberState,
     KindledFeed,
     OptionRollReport,
     PresentedOption,
@@ -354,11 +354,12 @@ def _beat_options(
 
 
 @dataclass
-class _RouteRow(WeightedConsequence):
-    """A route's consequence, at the success level its route is picked for.
+class TierRow(WeightedConsequence):
+    """A consequence at the success level that brings it about.
 
     A route is picked by the tier rolled, whatever tier its consequence row names, so the
-    row sits at the route's tier. ``outcome_tier`` is the only property overridden.
+    row sits at the route's tier. So does the complication of a failed support move
+    (``support.with_check_card``). ``outcome_tier`` is the only property overridden.
     """
 
     tier: CheckOutcome
@@ -368,7 +369,7 @@ class _RouteRow(WeightedConsequence):
         return self.tier
 
 
-def _route_rows_by_option(presented: Sequence[PresentedOption]) -> dict[int, list[_RouteRow]]:
+def _route_rows_by_option(presented: Sequence[PresentedOption]) -> dict[int, list[TierRow]]:
     """What each option's routes lead to, as rows of its check card, by option id.
 
     A route holds one consequence, so a plain route is one row at its tier. A random-set
@@ -391,7 +392,7 @@ def _route_rows_by_option(presented: Sequence[PresentedOption]) -> dict[int, lis
         route_id__in=[route.pk for route in routes if route.is_random_set]
     ).select_related("consequence"):
         candidates.setdefault(candidate.route_id, []).append(candidate)
-    rows: dict[int, list[_RouteRow]] = {}
+    rows: dict[int, list[TierRow]] = {}
     for route in routes:
         if route.is_random_set:
             drawn = [
@@ -401,7 +402,7 @@ def _route_rows_by_option(presented: Sequence[PresentedOption]) -> dict[int, lis
         else:
             drawn = [(route.consequence, 1)]
         rows.setdefault(route.option_id, []).extend(
-            _RouteRow(
+            TierRow(
                 consequence=consequence,
                 weight=weight,
                 character_loss=consequence.character_loss,
@@ -648,7 +649,7 @@ def resolve_beat_option(  # noqa: PLR0913 - the option, its approach and what ri
         story_text=story_text,
         is_terminal=is_terminal,
         next_beat=None if is_terminal else beat_for(instance, character),
-        epilogue=instance.template.epilogue if is_terminal else "",
+        epilogue=instance.closing_text,
         invocation=(beat_invocation(report.invocation) if report.invocation is not None else None),
         check_line=_option_check_line(presented, report, sheet),
     )
@@ -750,8 +751,12 @@ def _group_window_deadline(instance: MissionInstance, node: MissionNode) -> date
     return earliest + timedelta(seconds=GROUP_VOTE_TIMEOUT_SECONDS)
 
 
-def _resolve_group_if_ready(instance: MissionInstance, node: MissionNode) -> dict[int, str] | None:
+def _resolve_group_if_ready(
+    instance: MissionInstance, node: MissionNode, reader: ObjectDB
+) -> dict[int, str] | None:
     """Resolve the group node if it waits for nobody, or the window expired; else None.
+
+    ``reader`` is the character the caller answers (``resolve_group_node``).
 
     ``GroupAnswers.is_done`` says who it waits for. The timeout backstops it. Returns the text
     each participant was told, by character id (``resolve_group_node``'s ``stories``).
@@ -768,11 +773,13 @@ def _resolve_group_if_ready(instance: MissionInstance, node: MissionNode) -> dic
     if instance.is_paused:
         return None
     if group_answers(instance, node).is_done:
-        return _resolve_group(instance, node)
-    return _resolve_if_expired(instance, node)
+        return _resolve_group(instance, node, reader)
+    return _resolve_if_expired(instance, node, reader)
 
 
-def _resolve_if_expired(instance: MissionInstance, node: MissionNode) -> dict[int, str] | None:
+def _resolve_if_expired(
+    instance: MissionInstance, node: MissionNode, reader: ObjectDB | None
+) -> dict[int, str] | None:
     """Resolve the group node only if its vote window has elapsed; else None.
 
     The cheap start-of-action check: a fresh pick/vote can't *complete* the round
@@ -787,21 +794,23 @@ def _resolve_if_expired(instance: MissionInstance, node: MissionNode) -> dict[in
         return None
     deadline = _group_window_deadline(instance, node)
     if deadline is not None and timezone.now() >= deadline:
-        return _resolve_group(instance, node)
+        return _resolve_group(instance, node, reader)
     return None
 
 
-def _resolve_group(instance: MissionInstance, node: MissionNode) -> dict[int, str]:
+def _resolve_group(
+    instance: MissionInstance, node: MissionNode, reader: ObjectDB | None
+) -> dict[int, str]:
     """Resolve the node now; the text each participant was told, by character id."""
     stories: dict[int, str] = {}
-    resolve_group_node(instance, node, stories=stories)
+    resolve_group_node(instance, node, stories=stories, reader=reader)
     return stories
 
 
 def _group_beat_view(
     instance: MissionInstance, node: MissionNode, character: ObjectDB
 ) -> GroupBeatView:
-    """Compose the group beat as ``character`` sees it: options, ballots, support moves.
+    """Compose the group beat as ``character`` sees it: options, members, support moves.
 
     While the group picks, the options are the character's own, each of which they may pick.
     While it votes, they are the options that were picked, once each, the same for everybody
@@ -812,20 +821,21 @@ def _group_beat_view(
         .select_related("participant", "picked_option", "picked_approach")
         .order_by("participant__pk")
     )
-    phase = group_answers(instance, node).phase
+    answers = group_answers(instance, node)
+    reader = participant_for(instance, character)
     presented = (
         picked_options(ballots)
-        if phase == PHASE_VOTE
-        else build_option_list(instance, node, participant_for(instance, character))
+        if answers.phase == PHASE_VOTE
+        else build_option_list(instance, node, reader)
     )
-    ballot_states = tuple(
-        GroupBallotState(
-            participant_id=ballot.participant_id,
-            character_name=_party_name(instance, ballot.participant),
-            picked_option_id=ballot.picked_option_id,
-            voted_option_id=ballot.voted_option_id,
+    members = tuple(
+        GroupMemberState(
+            participant_id=member.pk,
+            character_name=_party_name(instance, member),
+            answer=answers.answer_of(member.pk),
+            is_reader=member.pk == reader.pk,
         )
-        for ballot in ballots
+        for member in instance.participants.select_related("character", "persona").order_by("pk")
     )
     earliest = min((ballot.created_at for ballot in ballots), default=None)
     deadline = (
@@ -833,9 +843,19 @@ def _group_beat_view(
     )
 
     # #2046: support moves for the viewing character + declared supports
-    from world.missions.services.support import support_moves_for  # noqa: PLC0415
+    from world.missions.services.support import (  # noqa: PLC0415
+        support_moves_for,
+        with_check_card,
+    )
 
-    support_moves = tuple(support_moves_for(instance, node, character))
+    support_moves = (
+        tuple(
+            with_check_card(move, instance, character)
+            for move in support_moves_for(instance, node, character)
+        )
+        if answers.takes_help_from(reader.pk)
+        else ()
+    )
     declared_supports = _declared_supports_for(instance, node)
 
     return GroupBeatView(
@@ -843,9 +863,10 @@ def _group_beat_view(
         node_key=node.key,
         flavor_text=node.flavor_text,
         conflict_mode=node.conflict_mode,
-        phase=phase,
+        phase=answers.phase,
         options=_beat_options(instance, presented, character),
-        ballots=ballot_states,
+        members=members,
+        asks_reader=answers.asks(reader.pk),
         expires_at=deadline.isoformat() if deadline is not None else None,
         is_paused=instance.is_paused,
         support_moves=support_moves,
@@ -855,7 +876,11 @@ def _group_beat_view(
 
 
 def _resolved_group_result(
-    instance: MissionInstance, character: ObjectDB, stories: dict[int, str]
+    instance: MissionInstance,
+    character: ObjectDB,
+    stories: dict[int, str],
+    *,
+    shows_ending: bool = True,
 ) -> GroupBeatResult:
     """Build the resolved-beat payload after a group node advances/terminates.
 
@@ -863,7 +888,8 @@ def _resolved_group_result(
     requesting character reads the same words in the answer. The instance
     position/status was updated in-place by ``resolve_group_node``. ``stories`` is empty when
     somebody else's answer, or the sweep, resolved the beat a moment earlier: that resolution
-    has told everybody already.
+    has told everybody already, the closing text included. The answer holds the closing text
+    exactly when the character was not sent it (``tell_party_the_ending``).
     """
     is_terminal = instance.current_node_id is None
     resolved = ResolvedBeat(
@@ -872,18 +898,24 @@ def _resolved_group_result(
         story_text=stories.get(character.pk, GROUP_RESOLVED_TEXT),
         is_terminal=is_terminal,
         next_beat=None if is_terminal else beat_for(instance, character),
-        epilogue=instance.template.epilogue if is_terminal else "",
+        epilogue=instance.closing_text if shows_ending and stories else "",
     )
     return GroupBeatResult(group_beat=None, resolved=resolved)
 
 
-def group_beat(instance: MissionInstance, character: ObjectDB) -> GroupBeatResult:
-    """Present the group decision beat, resolving first if the window expired."""
+def group_beat(
+    instance: MissionInstance, character: ObjectDB, *, shows_ending: bool = True
+) -> GroupBeatResult:
+    """Present the group decision beat, resolving first if the window expired.
+
+    A caller that does not show ``resolved`` to the player passes ``shows_ending`` False. If
+    this read ends the mission, the character is then sent the closing text as the others are.
+    """
     participant_for(instance, character)
     node = _group_node(instance)
-    stories = _resolve_if_expired(instance, node)
+    stories = _resolve_if_expired(instance, node, character if shows_ending else None)
     if stories is not None:
-        return _resolved_group_result(instance, character, stories)
+        return _resolved_group_result(instance, character, stories, shows_ending=shows_ending)
     return GroupBeatResult(group_beat=_group_beat_view(instance, node, character), resolved=None)
 
 
@@ -903,7 +935,7 @@ def submit_group_pick(
     """
     participant = participant_for(instance, character)
     node = _group_node(instance)
-    stories = _resolve_if_expired(instance, node)
+    stories = _resolve_if_expired(instance, node, character)
     if stories is not None:
         return _resolved_group_result(instance, character, stories)
     entry = next(
@@ -933,7 +965,7 @@ def submit_group_pick(
     )
     # JOINT has no vote stage — the last pick resolves it (GROUP_VOTE returns
     # None here and opens the vote phase instead).
-    stories = _resolve_group_if_ready(instance, node)
+    stories = _resolve_group_if_ready(instance, node, character)
     if stories is not None:
         return _resolved_group_result(instance, character, stories)
     return GroupBeatResult(group_beat=_group_beat_view(instance, node, character), resolved=None)
@@ -948,7 +980,7 @@ def cast_group_vote(
     """Record ``character``'s stage-2 vote; auto-resolve when all have voted."""
     participant = participant_for(instance, character)
     node = _group_node(instance)
-    stories = _resolve_if_expired(instance, node)
+    stories = _resolve_if_expired(instance, node, character)
     if stories is not None:
         return _resolved_group_result(instance, character, stories)
     if group_answers(instance, node).phase != PHASE_VOTE:
@@ -968,7 +1000,7 @@ def cast_group_vote(
     activate_stakes_for_party(instance)
     ballot.voted_option_id = option_id
     ballot.save(update_fields=["voted_option"])
-    stories = _resolve_group_if_ready(instance, node)
+    stories = _resolve_group_if_ready(instance, node, character)
     if stories is not None:
         return _resolved_group_result(instance, character, stories)
     return GroupBeatResult(group_beat=_group_beat_view(instance, node, character), resolved=None)
@@ -1016,11 +1048,11 @@ def declare_support_play(
 
     participant_for(instance, character)
     node = _group_node(instance)
-    stories = _resolve_if_expired(instance, node)
+    stories = _resolve_if_expired(instance, node, character)
     if stories is not None:
         return _resolved_group_result(instance, character, stories)
     declare_support(instance, character, source_kind=source_kind, source_id=source_id)
-    stories = _resolve_group_if_ready(instance, node)
+    stories = _resolve_group_if_ready(instance, node, character)
     if stories is not None:
         return _resolved_group_result(instance, character, stories)
     return GroupBeatResult(group_beat=_group_beat_view(instance, node, character), resolved=None)

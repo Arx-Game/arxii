@@ -100,6 +100,7 @@ from world.missions.services.challenge_options import (
 from world.missions.services.renown_emission import emit_terminal_renown_awards
 from world.missions.services.rewards import emit_candidate_rewards, emit_terminal_rewards
 from world.missions.types import PresentedOption
+from world.narrative.constants import NarrativeCategory
 from world.narrative.services import send_narrative_message
 from world.predicates.describe import describe_leaf
 from world.predicates.predicates import CharacterPredicateContext, matched_leaves
@@ -755,6 +756,38 @@ def finish_run(
     emit_terminal_renown_awards(instance, route, deed)
 
 
+def tell_party_the_ending(instance: MissionInstance, *, reader: ObjectDB | None = None) -> None:
+    """Send everybody on a run that just ended its closing text (#5686); nothing if it has none.
+
+    ``reader`` is the character whose own request ended the run and whose answer shows them
+    the closing text: they are left out, so nobody reads it twice.
+
+    Whoever starts what ends the run calls this once, after the last step's text is sent: a
+    vote or its window, a fight, an act outside the mission, or the start of a run whose first
+    steps were already done. ``fast_forward_external_acts`` never calls it, because the steps
+    it takes belong to the choice or the start that led to them. A player alone who chooses
+    reads the text in the answer.
+    """
+    text = instance.closing_text
+    if not text:
+        return
+    recipients = [
+        member.character
+        for member in instance.participants.select_related("character")
+        if reader is None or member.character_id != reader.pk
+    ]
+    if not recipients:
+        return
+    send_narrative_message(
+        recipients=recipients,
+        body=text,
+        category=NarrativeCategory.STORY,
+        ooc_note=f"Mission ended (instance #{instance.pk}).",
+        # The page reads its missions again, and holds the text back while a wheel turns.
+        frame_tags={"roll_result": True, "missions_changed": True},
+    )
+
+
 def resolve_option(  # noqa: PLR0913
     # args identify "who-resolves-what-where" and are co-equal, plus the
     # keyword-only ``chosen_approach``/``advance`` toggles. Collapsing them
@@ -1170,7 +1203,6 @@ def _announce_conditions_put_on_actor(
     by the surfaces those already have.
     """
     from world.checks.constants import EffectTarget, EffectType  # noqa: PLC0415
-    from world.narrative.constants import NarrativeCategory  # noqa: PLC0415
 
     sheet = character.character_sheet
     if sheet is None or consequence.pk is None:

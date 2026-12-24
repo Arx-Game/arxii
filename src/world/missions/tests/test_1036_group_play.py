@@ -225,22 +225,13 @@ class GroupVoteApiTests(TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertIsNotNone(r.data["resolved"])
 
-    def test_group_beat_ballot_has_character_name(self):
-        """GroupBallotState exposes character_name alongside character_id (#2049)."""
-        # Submit picks first — ballots are created on pick, not on beat access.
-        with self._as(self.holder):
-            self.client.post(self._url("group-pick"), {"option_id": self.opt_a.pk}, format="json")
-        with self._as(self.p2):
-            self.client.post(self._url("group-pick"), {"option_id": self.opt_a.pk}, format="json")
+    def test_group_beat_names_everybody_on_the_mission(self):
+        """Each member's row names them, before anybody has picked (#2049, #5786)."""
         with self._as(self.holder):
             r = self.client.get(self._url("group-beat"))
         self.assertEqual(r.status_code, 200)
-        ballots = r.data["group_beat"]["ballots"]
-        self.assertEqual(len(ballots), 2)
-        names = {self.holder.key, self.p2.key}
-        for ballot in ballots:
-            self.assertIn(ballot["character_name"], names)
-            self.assertTrue(ballot["character_name"])
+        names = [member["character_name"] for member in r.data["group_beat"]["members"]]
+        self.assertCountEqual(names, [self.holder.key, self.p2.key])
 
     def test_group_beat_non_participant_404(self):
         with self._as(_pc()):

@@ -945,7 +945,7 @@ class ResolveGroupIfReadyPauseGateTests(TestCase, _PausableJointNodeMixin):
         instance, node, ballot, success = self._build_pausable_joint_fixture(is_paused=True)
 
         with patch(_PERFORM_CHECK, return_value=_result_for(None, success)):
-            result = _resolve_group_if_ready(instance, node)
+            result = _resolve_group_if_ready(instance, node, ballot.participant.character.character)
 
         # Every participant has picked (JOINT "unanimity"), so absent the pause
         # gate this would resolve via ``resolve_group_node`` and return deeds.

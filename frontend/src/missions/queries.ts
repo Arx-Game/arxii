@@ -31,6 +31,7 @@ import {
   resolveBeat,
   respondToMissionInvite,
   castGroupVote,
+  declareSupport,
   submitGroupPick,
   copyNode,
   copySubtree,
@@ -708,6 +709,13 @@ export function useGroupBeat(
   });
 }
 
+/** A pick, a vote or help went in: keep an ending, and read the group's card again. */
+function afterGroupAnswer(qc: QueryClient, entryId: number | null, view: GroupBeatResult): void {
+  keepEnding(qc, entryId, view.resolved);
+  qc.invalidateQueries({ queryKey: [...missionKeys.all, 'group-beat'] }).catch(() => {});
+  qc.invalidateQueries({ queryKey: missionKeys.journal() }).catch(() => {});
+}
+
 export function useSubmitGroupPick() {
   const qc = useQueryClient();
   const { entryId } = useBrowsingIdentity();
@@ -725,11 +733,7 @@ export function useSubmitGroupPick() {
       invoke_being_id?: number | null;
       invoke_line?: string;
     }) => submitGroupPick(instanceId, { option_id, approach_id, invoke_being_id, invoke_line }),
-    onSuccess: (view) => {
-      keepEnding(qc, entryId, view.resolved);
-      qc.invalidateQueries({ queryKey: [...missionKeys.all, 'group-beat'] }).catch(() => {});
-      qc.invalidateQueries({ queryKey: missionKeys.journal() }).catch(() => {});
-    },
+    onSuccess: (view) => afterGroupAnswer(qc, entryId, view),
   });
 }
 
@@ -739,11 +743,24 @@ export function useCastGroupVote() {
   return useMutation({
     mutationFn: ({ instanceId, option_id }: { instanceId: number; option_id: number }) =>
       castGroupVote(instanceId, { option_id }),
-    onSuccess: (view) => {
-      keepEnding(qc, entryId, view.resolved);
-      qc.invalidateQueries({ queryKey: [...missionKeys.all, 'group-beat'] }).catch(() => {});
-      qc.invalidateQueries({ queryKey: missionKeys.journal() }).catch(() => {});
-    },
+    onSuccess: (view) => afterGroupAnswer(qc, entryId, view),
+  });
+}
+
+export function useDeclareSupport() {
+  const qc = useQueryClient();
+  const { entryId } = useBrowsingIdentity();
+  return useMutation({
+    mutationFn: ({
+      instanceId,
+      source_kind,
+      source_id,
+    }: {
+      instanceId: number;
+      source_kind: string;
+      source_id: number;
+    }) => declareSupport(instanceId, { source_kind, source_id }),
+    onSuccess: (view) => afterGroupAnswer(qc, entryId, view),
   });
 }
 

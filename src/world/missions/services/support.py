@@ -15,24 +15,31 @@ as ``MissionOption.visibility_rule`` does — no new qualification logic.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from django.db import transaction
 from django.db.models import Max
 
 from world.checks.consequence_resolution import apply_resolution
+from world.checks.display import describe_check
 from world.checks.gm_words import normal_at_own_level
 from world.checks.services import load_difficulty_tables, perform_check
-from world.checks.types import ResolutionContext
+from world.checks.types import ModifierBreakdown, ResolutionContext
 from world.conditions.services import get_effective_capability_value
 from world.mechanics.services import castable_technique_sources
 from world.mechanics.technique_casts import cast_for_roll, cast_link_points
 from world.missions.services._situation import mission_situation_ctx
 from world.missions.services.beat import activate_stakes_for_party
 from world.missions.services.challenge_options import technique_to_cast
-from world.missions.services.resolution import mission_level, write_node_snapshots
+from world.missions.services.resolution import (
+    SUCCESS_LEVEL,
+    mission_level,
+    write_node_snapshots,
+)
 from world.missions.types import SupportMove
 from world.predicates.predicates import CharacterPredicateContext, evaluate
+from world.traits.models import CheckOutcome, ResultChartOutcome
 
 _ERR_NOT_PARTICIPANT = "You are not part of that mission."
 _ERR_NODE_RESOLVED = "That beat has already resolved."
@@ -225,6 +232,47 @@ def support_moves_for(
     return moves
 
 
+def with_check_card(
+    move: SupportMove, instance: MissionInstance, character: ObjectDB
+) -> SupportMove:
+    """``move`` with the card of the roll ``character`` makes by helping that way (#5786).
+
+    The card is built as an option's is, with an empty breakdown, because ``_support_roll`` is
+    a bare ``perform_check`` too. A move whose failure has a complication lists it at every
+    level that is a failure. A rumored move is returned as it is: it has no roll to show.
+    """
+    from world.missions.services.play import TierRow  # noqa: PLC0415
+
+    if move.rumored:
+        return move
+    source = _resolve_move_source(move.source_kind, move.source_id)
+    complication = source.complication_consequence
+    rows = (
+        [
+            TierRow(
+                consequence=complication,
+                weight=1,
+                character_loss=complication.character_loss,
+                tier=tier,
+            )
+            for tier in CheckOutcome.objects.filter(
+                success_level__lt=SUCCESS_LEVEL, pk__in=ResultChartOutcome.objects.values("outcome")
+            )
+        ]
+        if complication is not None
+        else []
+    )
+    card = describe_check(
+        character,
+        source.support_check_type,
+        move.difficulty,
+        rows,
+        breakdown=ModifierBreakdown(),
+        situation_ctx=mission_situation_ctx(character, instance),
+    )
+    return replace(move, check_card=card)
+
+
 def current_support_declarations(
     instance: MissionInstance, node: MissionNode
 ) -> QuerySet[MissionSupportDeclaration]:
@@ -350,7 +398,7 @@ def _roll_and_bank(  # noqa: PLR0913
         activate_stakes_for_party(instance)
 
         result = _support_roll(instance, character, move)
-        is_success = result.success_level >= 1
+        is_success = result.success_level >= SUCCESS_LEVEL
         easing_banked = move.easing if is_success else 0
 
         if not is_success and move.complication_consequence_id is not None:

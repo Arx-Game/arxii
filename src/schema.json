@@ -49766,6 +49766,18 @@ components:
       required:
       - name
       - room
+    AnswerEnum:
+      enum:
+      - none
+      - picked
+      - voted
+      - helped
+      type: string
+      description: |-
+        * `none` - Not yet
+        * `picked` - Picked
+        * `voted` - Voted
+        * `helped` - Helped
     AnswerRequest:
       type: object
       description: '``{loan_id, accept}``.'
@@ -67640,10 +67652,20 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/BeatOption'
-        ballots:
+        members:
           type: array
           items:
-            $ref: '#/components/schemas/GroupBallotState'
+            $ref: '#/components/schemas/GroupMemberState'
+        asks_reader:
+          type: boolean
+        support_moves:
+          type: array
+          items:
+            $ref: '#/components/schemas/SupportMove'
+        declared_supports:
+          type: array
+          items:
+            $ref: '#/components/schemas/SupportDeclaration'
         expires_at:
           type: string
           nullable: true
@@ -67654,15 +67676,18 @@ components:
           - $ref: '#/components/schemas/TrackView'
           nullable: true
       required:
-      - ballots
+      - asks_reader
       - conflict_mode
+      - declared_supports
       - expires_at
       - flavor_text
       - instance_id
       - is_paused
+      - members
       - node_key
       - options
       - phase
+      - support_moves
       - track
     GroupDbaEnum:
       enum:
@@ -67676,6 +67701,24 @@ components:
         * `items` - items
         * `movement` - movement
         * `authored` - authored
+    GroupMemberState:
+      type: object
+      description: Read-only mirror of :class:`world.missions.types.GroupMemberState`
+        (#5786).
+      properties:
+        participant_id:
+          type: integer
+        character_name:
+          type: string
+        answer:
+          $ref: '#/components/schemas/AnswerEnum'
+        is_reader:
+          type: boolean
+      required:
+      - answer
+      - character_name
+      - is_reader
+      - participant_id
     GroupPickRequestRequest:
       type: object
       description: 'POST body for the #1036 group-pick endpoint.'
@@ -103076,6 +103119,25 @@ components:
           default: false
       required:
       - accept
+    SupportDeclaration:
+      type: object
+      description: Help given at this visit of the beat, as the whole group reads
+        it (#5786).
+      properties:
+        participant_id:
+          type: integer
+        character_name:
+          type: string
+        label:
+          type: string
+        outcome_name:
+          type: string
+          nullable: true
+      required:
+      - character_name
+      - label
+      - outcome_name
+      - participant_id
     SupportDeclareRequestRequest:
       type: object
       description: 'POST body for the #2046 support-declare endpoint.'
@@ -103096,6 +103158,27 @@ components:
       description: |-
         * `pattern` - pattern
         * `gem` - gem
+    SupportMove:
+      type: object
+      description: |-
+        One way to help at a group beat (#5786).
+
+        A move that is only a rumor to the reader is sent as its ``rumor_text`` and no other field:
+        they do not qualify for it, so what it is and what it rolls stay unknown. Any other move
+        has every field but ``rumor_text``.
+      properties:
+        source_kind:
+          type: string
+        source_id:
+          type: integer
+        label:
+          type: string
+        flavor:
+          type: string
+        check_card:
+          $ref: '#/components/schemas/CheckCard'
+        rumor_text:
+          type: string
     SurgeBeat:
       type: object
       description: |-
