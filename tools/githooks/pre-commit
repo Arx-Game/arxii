@@ -73,7 +73,7 @@ fi
 if ! git rev-parse -q --verify MERGE_HEAD >/dev/null; then
   read -r size_files size_lines < <(bash tools/change_size.sh 2>/dev/null) || true
   if [ "${size_files:-0}" -gt 30 ] || [ "${size_lines:-0}" -gt 5000 ]; then
-    say "This branch now changes $size_files files and $size_lines lines (limit: 50 files, 10000 lines)."
+    say "Compared with main, this branch now changes $size_files files and $size_lines lines (limit: 50 files, 10000 lines)."
     say "Before adding more: what does the issue not need, and what could be one edit in one place? (CLAUDE.md, 'Keep a change small')"
   fi
 fi

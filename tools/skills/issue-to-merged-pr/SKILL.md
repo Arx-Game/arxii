@@ -352,7 +352,9 @@ its PR closes that child, never the parent. The other use is the last resort for
 change that is still over 50 files or 10,000 lines after its scope and its build
 were made smaller. There each slice is built on the branch of the one before, so
 nothing waits for a merge (`PR_BASE=<that branch>` for `open-pr.sh`), and its body
-says what was tried first.
+says what was tried first. When the slice before it has merged, merge `main` into
+the next one, change its base to `main`, and enqueue it then. Enqueuing it earlier
+would merge it into the other branch and leave its issue open.
 
 **Before posting the spec, and before any issue body you file, dispatch the
 `plain-prose-reviewer` agent (Haiku, `tools/agents/`) on the text** and fix every
@@ -914,14 +916,15 @@ Run `scripts/post-merge-cleanup.sh <branch> <pr-N>`. Read the JSON:
   file with `scripts/file-followup.sh` only for a genuine, stated blocker
   (CLAUDE.md "Fold In, Don't File" — the same default as Step 5).
 
-#### Checkpoints and parallel slices
+#### Checkpoints and slices
 
 Most specs ship as one PR (Step 2), so this applies in two cases: a checkpoint
-the build paused at, and a parallel slice set. If the merged PR closed a
+the build paused at, and a set of slices. If the merged PR closed a
 `Slice N of #M` issue, read #M's Scope section and its open slice children.
 Then, without asking:
 
-- **Open parallel slices remain:** run `scripts/start-work.sh` on each one not
+- **Open slices remain:** for one that was built on the merged branch, change its
+  base to `main` and enqueue it. For the others run `scripts/start-work.sh` on each one not
   yet started and carry it through this same lifecycle (no spec gate: the
   validator passes it while #M is open with `spec:approved`). Tell the
   maintainer in one line what you are starting; they can stop it, but nothing
