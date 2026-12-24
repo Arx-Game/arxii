@@ -94,7 +94,7 @@
 
 ### Service Functions
 - `advance_resolution(pending: 'PendingActionResolution', context: 'ResolutionContext', player_decision: 'str | None' = None) -> 'PendingActionResolution' - Resume a paused pipeline after player decision.`
-- `apply_resolution(pending: 'PendingResolution', context: 'ResolutionContext', *, deals_lethal_hit: 'bool' = True) -> 'list[AppliedEffect]' - Apply all effects from the selected consequence.`
+- `apply_resolution(pending: 'PendingResolution', context: 'ResolutionContext', *, deals_lethal_hit: 'bool' = True, spare_roller: 'bool' = False) -> 'list[AppliedEffect]' - Apply all effects from the selected consequence.`
 - `contributing_condition_ids(breakdown: world.checks.types.ModifierBreakdown) -> tuple[int, ...] - The condition instances whose nonzero term is in ``breakdown``, in pk order (#4584).`
 - `gate_consequences(template: 'ActionTemplate') -> 'list[WeightedConsequence]' - The consequences of a GATED template's gate pools; none for any other pipeline.`
 - `get_effective_consequences(pool: 'ConsequencePool') -> 'list[WeightedConsequence]' - Resolve pool inheritance into a flat list of weighted consequences.`
