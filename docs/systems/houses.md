@@ -204,6 +204,67 @@ through the normal Secrets → tidings channel, staff-authored),
 societies `apps.ready()`). `register_gifted_power_rater` is the
 MOST_POWERFUL_GIFTED plug. `HousesServiceError.user_message` on refusals.
 
+## Running a domain in play
+
+`can_administer_domain(persona, domain)` decides who may run a domain: a leader
+(`is_org_leader`, a rank with `can_manage_ranks`) of the owning organization, or
+the holder of its `domain-steward` office. The actions are in
+`actions/definitions/domains.py`, and telnet reaches them with `domain <verb>`
+(`CmdDomain`). `holding`, `improve`, `transfer`, `offices` and `stature` use the
+rule above. `appoint` and `vacate` require a leader, so a steward cannot hand the
+office on. The garrison actions use the rule above.
+
+## Crises and opportunities (#2238, #2837, ADR-0177)
+
+A `DomainCrisis` hangs on a domain or on an organization, never both, and
+`crisis_services.open_crisis` is its only creation path.
+
+- A crisis type has a `valence` (threat or opportunity) and an `audience`
+  (domain, organization, or criminal organization). An organization counts as
+  criminal when it is covert or has an active crime kick-up stream.
+- A target holds at most one open crisis of each valence.
+- A crisis that staff did not open stays covert for `COVERT_WINDOW_DAYS`. Another
+  organization sees it early only through `CrisisIntel`, which spying grants.
+  `org_knows_of` is the visibility test, and a covert threat takes no income yet.
+- `crisis_generation_tick` (weekly) spawns ambient threats and opportunities per
+  domain, and per organization that has an active income stream or is covert. The
+  target's stature band scales the threat chance.
+- The administrator picks an option with `choose_crisis_option`, on the web
+  through `POST /api/societies/organizations/{id}/crisis-option/`. A MISSION
+  option mints the mission for the chooser's character.
+- An opportunity expires after `OPPORTUNITY_LIFETIME_DAYS`, chosen or not.
+- Seizing an opportunity pays through `apply_crisis_boon`. The owning house gains
+  prosperity from its own domain's opportunity. Any other seizure pays coppers
+  into the acting organization's treasury.
+- An open threat on an organization cuts its stream income
+  (`org_crisis_income_factor`). A threat on a domain cuts `income_multiplier`.
+
+Spies can reveal schemes, change a crisis's severity, or exploit it
+([tasking.md](tasking.md)). The `crisis_types` seed cluster holds the catalog.
+
+## Prosperity and unrest (#2238)
+
+- Prosperity scales income: `Domain.income_multiplier` is prosperity divided by
+  `DOMAIN_PROSPERITY_BASELINE` (50), so a domain at 0 earns nothing.
+- The weekly food tick (`domain_consumption_tick`, see
+  [agriculture.md](agriculture.md)) raises unrest and lowers prosperity after a
+  shortage. A fed week eases unrest toward 0 and lifts prosperity back up toward
+  the equilibrium.
+- The same tick then rolls `maybe_open_unrest_crisis`, which can open a crisis
+  when unrest is above its threshold and none is open.
+- Unrest also takes a share of each food collection.
+
+## Domain edicts (#2842, ADR-0178)
+
+An `EdictKind` carries a stance and a payload: an income percentage, a weekly
+unrest change, and a weekly upkeep cost. `proclamations.enact_edict` requires
+domain authority, proclaims the stance (see
+[societies.md](societies.md#proclamations)), and leaves one active `DomainEdict`
+per domain. A new edict replaces the old one. The income percentage applies at
+stream accrual and `edict_weekly_tick` applies the unrest and upkeep. A treasury
+that cannot pay skips the upkeep and keeps the edict. `revoke_edict` rescinds the
+active edict, but no action or endpoint exposes it.
+
 ## Surfaces
 
 - **REST:** `OrganizationSerializer.house` block (family, liege, vassals,

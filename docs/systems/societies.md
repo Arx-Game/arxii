@@ -343,6 +343,29 @@ public `DossierPage` (readable by any authenticated player — the "Appeal to
 
 ---
 
+## Proclamations
+
+A proclamation (#2842, ADR-0178) is a public position that each society judges.
+`proclamations.issue_proclamation` rolls the first seeded check of Persuasion,
+Diplomacy, Oratory and Etiquette, at the level of the speaker's scene plus
+`levels_above` (#5405). The stance's six axes are compared with each society's
+principles:
+
+- A society that agrees gains nothing from a failed roll, and more the better the
+  roll.
+- A society that disagrees cools whatever the roll. A good roll softens the loss
+  and a botch deepens it.
+
+Speaking for an organization requires a rank with `can_manage_ranks`. The prose a
+player writes is shown and never read by any rule. A domain edict is a
+proclamation that also leaves a standing policy
+([houses.md](houses.md#domain-edicts-2842-adr-0178)).
+
+`GET /api/societies/proclamations/` is readable by any signed-in player.
+`POST /api/societies/proclamations/proclaim/` issues one through
+`IssueProclamationAction`, so a captured, unconscious or dead speaker is refused
+(ADR-0246). The `proclamations` seed cluster holds the stances and edict kinds.
+
 ## Principles System
 
 Six value axes on a -5 to +5 scale. Organizations can override society values.
