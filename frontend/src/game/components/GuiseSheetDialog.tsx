@@ -21,6 +21,7 @@ import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   NO_DESCRIPTION,
   DialogFooter,
   DialogHeader,
@@ -128,9 +129,15 @@ export function GuiseSheetDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent {...NO_DESCRIPTION} className="max-h-[90vh] max-w-lg overflow-y-auto">
+      <DialogContent
+        {...(persona && !alternateSelf ? {} : NO_DESCRIPTION)}
+        className="max-h-[90vh] max-w-lg overflow-y-auto"
+      >
         <DialogHeader>
           <DialogTitle>{guiseTitle}</DialogTitle>
+          {persona && !alternateSelf && (
+            <DialogDescription>An empty bio can expose a guise.</DialogDescription>
+          )}
         </DialogHeader>
         <div className="space-y-3">
           <section className="space-y-2 border-b pb-3" aria-label="How this face looks">

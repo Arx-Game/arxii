@@ -1959,7 +1959,7 @@ describe('ThreadedNarrativeReader', () => {
       // 84-char excerpt (the default `excerptOf` length) followed by an
       // ellipsis, since `longContent` is well over 84 characters.
       const excerpt = `${longContent.slice(0, 84)}…`;
-      expect(screen.getByText((text) => text.startsWith(excerpt))).toBeInTheDocument();
+      expect(screen.getByTestId('thread-excerpt').textContent).toBe(excerpt);
       // Same locale-formatted timestamp convention PoseUnit.tsx uses for
       // every per-pose timestamp elsewhere in the reader.
       expect(
@@ -2014,9 +2014,9 @@ describe('ThreadedNarrativeReader', () => {
       // the stripped phrase appears there (excerpt + timestamp). #3787 Task
       // 7 deleted the reply's own "Reply in <title>" role label (see the
       // test above), so it no longer appears a second time here.
-      expect(
-        screen.getByText('Something happened at the broken seal', { exact: false })
-      ).toBeInTheDocument();
+      expect(screen.getByTestId('thread-excerpt').textContent).toBe(
+        'Something happened at the broken seal'
+      );
       // The mocked `SceneMessages` below (this file's own mock, standing in
       // for the REAL component -- which parses markup via
       // `<FormattedContent>`, untested here) legitimately still renders the

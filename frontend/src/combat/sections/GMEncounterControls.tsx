@@ -111,9 +111,9 @@ const TIER_OPTIONS: { value: OpponentTier; label: string }[] = [
 ];
 
 const PACE_OPTIONS: { value: PaceMode; label: string }[] = [
-  { value: 'timed', label: 'Timed' },
-  { value: 'ready', label: 'Ready' },
-  { value: 'manual', label: 'Manual' },
+  { value: 'timed', label: 'Timed (ends on a timer)' },
+  { value: 'ready', label: 'Ready (ends when all are ready)' },
+  { value: 'manual', label: 'Manual (GM ends the round)' },
 ];
 
 /** Sentinel Select value for "clear the escalation curve" (#3552): a curve id is

@@ -237,5 +237,5 @@ test('a room that arrives after the page stopped waiting shows no fault', async 
 
   // An answer with no room in it is malformed, whether or not a request is still out.
   socket!.send(JSON.stringify(['state_resync', [], answer]));
-  await expect(notice).toContainText('malformed or out of sequence');
+  await expect(notice).toContainText('Connection error. Try again.');
 });

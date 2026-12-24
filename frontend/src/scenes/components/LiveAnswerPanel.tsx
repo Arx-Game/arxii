@@ -167,7 +167,9 @@ export function LiveAnswerPanel({
             />
             <span className="flex-1 space-y-1">
               <b>Miracle: {miracle.name}</b>
-              {off && <span className="block text-xs text-muted-foreground">{miracle.reason}</span>}
+              <span className="block text-xs text-muted-foreground">
+                {off ? miracle.reason : 'Counts as this week’s live answer.'}
+              </span>
             </span>
           </label>
         );
