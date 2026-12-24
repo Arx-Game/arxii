@@ -54,14 +54,14 @@ from world.distinctions.factories import CharacterDistinctionFactory, Distinctio
 from world.distinctions.models import SocialFatiguePresenceRule
 from world.fatigue.action_pipeline import execute_action_with_fatigue
 from world.fatigue.constants import EffortLevel, FatigueZone
-from world.fatigue.models import FatigueConfig, FatiguePool
+from world.fatigue.models import EffortCheckModifier, FatigueConfig, FatiguePool
 from world.fatigue.services import (
     apply_fatigue,
     apply_technique_fatigue,
-    effort_check_modifier,
     fatigue_cost_for,
     get_fatigue_capacities,
     get_fatigue_penalty,
+    get_fatigue_percentage,
     get_fatigue_zone,
     get_fatigue_zone_readonly,
     get_full_status,
@@ -258,6 +258,12 @@ class WhatAPoolHolds(HypothesisTestCase):
         assert get_fatigue_penalty(sheet, pool) == penalty
         block = get_full_status(sheet, pool=FatiguePool.objects.get(character_sheet=sheet))[pool]
         assert (block["current"], block["zone"]) == (current, zone)
+        # The share itself is the bar the player sees: past 100 when over, and full at once
+        # for a pool with no room.
+        room = max(0, points * 10 + lever)
+        share = 100 * current / room if room else 100.0 if current else 0.0
+        assert abs(get_fatigue_percentage(sheet, pool) - share) < 0.001
+        assert abs(block["percentage"] - share) <= 0.051
         for effort, risky in RISK.items():
             assert should_check_collapse(sheet, pool, effort) == (zone in risky), effort
 
@@ -303,13 +309,13 @@ class WhenATiredCharacterPushesOn(SeededLevelLadderMixin, HypothesisTestCase):
         super().setUpTestData()
         outcome_tiers()
 
-    def _character(self, current: int) -> CharacterSheet:
+    def _character(self, current: int, pool: str = PHYSICAL) -> CharacterSheet:
         _forget_rolled_back_rows()
         sheet = _sheet((100, 100, 100))
         CharacterVitalsFactory(
             character_sheet=sheet, health=HEALTH, max_health=HEALTH, base_max_health=HEALTH
         )
-        _tire(sheet, PHYSICAL, current)
+        _tire(sheet, pool, current)
         return sheet
 
     @settings(max_examples=40)
@@ -353,7 +359,9 @@ class WhenATiredCharacterPushesOn(SeededLevelLadderMixin, HypothesisTestCase):
         # Fatigue has no ceiling: it may pass capacity.
         assert _held(sheet) == {PHYSICAL: current + cost, SOCIAL: 0, MENTAL: 0}
         # The check is rolled at the zone she was in before the action tired her.
-        assert seen == [(effort_check_modifier(effort), zone_and_penalty(current, 100)[1])]
+        # Staff write each effort level's number on its own row.
+        number = EffortCheckModifier.objects.get(effort_level=effort).modifier_value
+        assert seen == [(number, zone_and_penalty(current, 100)[1])]
         assert result.check_result == "the roll"
 
         zone = zone_and_penalty(current + cost, 100)[0]
@@ -370,31 +378,31 @@ class WhenATiredCharacterPushesOn(SeededLevelLadderMixin, HypothesisTestCase):
 
     @settings(max_examples=30)
     @given(
+        pool=pools,
         current=st.integers(0, 260),
         anima=st.integers(0, 200),
         immune=st.booleans(),
         endurance=results,
     )
-    @example(current=0, anima=8, immune=False, endurance="Failure")
-    @example(current=0, anima=0, immune=False, endurance="Failure")
-    @example(current=200, anima=8, immune=True, endurance="Failure")
-    @example(current=200, anima=8, immune=False, endurance="Failure")
-    @example(current=80, anima=4, immune=False, endurance="Failure")
+    @example(pool=PHYSICAL, current=0, anima=8, immune=False, endurance="Failure")
+    @example(pool=SOCIAL, current=0, anima=4, immune=False, endurance="Failure")
+    @example(pool=PHYSICAL, current=0, anima=0, immune=False, endurance="Failure")
+    @example(pool=MENTAL, current=200, anima=8, immune=True, endurance="Failure")
+    @example(pool=PHYSICAL, current=200, anima=8, immune=False, endurance="Failure")
+    @example(pool=PHYSICAL, current=80, anima=4, immune=False, endurance="Failure")
     def test_a_cast_tires_by_a_quarter_of_its_anima_and_risks_collapse_from_overexerted(
-        self, current: int, anima: int, immune: bool, endurance: str
+        self, pool: str, current: int, anima: int, immune: bool, endurance: str
     ) -> None:
-        sheet = self._character(current)
+        sheet = self._character(current, pool)
         StrainConfigFactory()  # 25 percent
         tiers = outcome_tiers()
         endures = tiers[endurance].success_level > 0
 
         with force_check_outcome(tiers[endurance], tiers["Failure"]) as rolled:
-            added = apply_technique_fatigue(
-                sheet, PHYSICAL, anima, immune_to_fatigue_collapse=immune
-            )
+            added = apply_technique_fatigue(sheet, pool, anima, immune_to_fatigue_collapse=immune)
 
         assert added == anima // 4
-        assert _held(sheet) == {PHYSICAL: current + added, SOCIAL: 0, MENTAL: 0}
+        assert _held(sheet) == {**dict.fromkeys(POOLS, 0), pool: current + added}
         at_risk = added > 0 and not immune
         at_risk = at_risk and zone_and_penalty(current + added, 100)[0] in CAST_RISK
         assert len(rolled.calls) == (0 if not at_risk else 1 if endures else 2)

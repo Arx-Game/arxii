@@ -106,6 +106,7 @@ from world.quirks.models import (
     TaggedCheck,
 )
 from world.quirks.services import reveries_held
+from world.scenes.action_models import SceneActionRequest
 from world.scenes.constants import RoundStatus, ScenePrivacyMode
 from world.scenes.factories import SceneFactory, SceneGMParticipationFactory
 from world.scenes.tests.cast_test_helpers import grant_technique
@@ -566,6 +567,7 @@ class ASceneActionWaitsForItsAnswer(_TheLanternWithEntries):
 
         self.assertEqual(asked.status_code, 400, asked.content)
         self.assertEqual(asked.json()["detail"], ["No such goal found."])
+        self.assertFalse(SceneActionRequest.objects.exists())
 
 
 class ACombatActionWaitsForTheRound(_TheLanternWithEntries):

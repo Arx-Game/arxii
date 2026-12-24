@@ -1,6 +1,7 @@
 """Tests for SpeciesGiftGrant through-model (#1580)."""
 
 from django.core.exceptions import ValidationError
+from django.db import IntegrityError
 from django.test import TestCase
 
 from world.magic.constants import GiftKind
@@ -15,6 +16,7 @@ class SpeciesGiftGrantModelTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.species = SpeciesFactory(name="TestVampire")
+        cls.minor_gift = GiftFactory(name="Nocturnal Sight", kind=GiftKind.MINOR)
         cls.major_gift = GiftFactory(name="Shadow Majesty", kind=GiftKind.MAJOR)
 
     def test_grant_rejects_major_gift(self):
@@ -23,3 +25,9 @@ class SpeciesGiftGrantModelTests(TestCase):
         with self.assertRaises(ValidationError) as ctx:
             grant.full_clean()
         self.assertIn("gift", ctx.exception.message_dict)
+
+    def test_unique_per_species_gift(self):
+        """A second grant with the same (species, gift) should raise IntegrityError."""
+        SpeciesGiftGrant.objects.create(species=self.species, gift=self.minor_gift)
+        with self.assertRaises(IntegrityError):
+            SpeciesGiftGrant.objects.create(species=self.species, gift=self.minor_gift)

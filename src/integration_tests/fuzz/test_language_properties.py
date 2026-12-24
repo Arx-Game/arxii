@@ -57,7 +57,12 @@ from world.species.language_services import (
     render_speech,
 )
 from world.traits.factories import CharacterTraitValueFactory, TraitFactory
-from world.traits.models import CharacterTraitChange, CharacterTraitValue, TraitType
+from world.traits.models import (
+    CharacterTraitChange,
+    CharacterTraitValue,
+    TraitChangeSource,
+    TraitType,
+)
 
 ORDER = [Fluency.NONE, Fluency.BROKEN, Fluency.CONVERSATIONAL, Fluency.FLUENT]
 #: What one step of a trait costs, by the ten its starting value is in.
@@ -277,6 +282,8 @@ class WhereStudyingStops(HypothesisTestCase):
         assert spent == (price if bought else 0)
         if not parked:
             assert line == f"Your {language.name} is not waiting at a breakthrough."
+        elif not bought:
+            assert "Insufficient XP" in line
         if not bought:
             assert holds() == (value, earned)
             return
@@ -286,6 +293,14 @@ class WhereStudyingStops(HypothesisTestCase):
         assert (
             CharacterTraitChange.objects.filter(character_sheet=sheet, trait=trait).count()
             == changes + 1
+        )
+        change = CharacterTraitChange.objects.filter(character_sheet=sheet, trait=trait).latest(
+            "pk"
+        )
+        assert (change.old_value, change.new_value, change.source) == (
+            value,
+            value + 1,
+            TraitChangeSource.XP_BREAKTHROUGH,
         )
         if value + 2 not in locks:
             # Asked for again at once, it is not sold twice.

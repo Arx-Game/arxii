@@ -1,9 +1,11 @@
 """Tests for goals models."""
 
+from django.db import IntegrityError
 from django.db.models import RestrictedError
 from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
+from world.goals.constants import GoalStatus
 from world.goals.factories import CharacterGoalFactory, GoalJournalFactory
 from world.goals.models import CharacterGoal, GoalJournal
 
@@ -42,3 +44,22 @@ class GoalJournalModelTests(TestCase):
         assert journal.goal is None
         assert journal.xp_awarded == 0
         assert journal.is_public is False
+
+
+class CharacterGoalModelTests(TestCase):
+    """Tests for CharacterGoal model."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.character = CharacterSheetFactory()
+
+    def test_a_goals_number_is_unique_for_its_character(self):
+        CharacterGoalFactory(character=self.character, ordinal=1)
+        with self.assertRaises(IntegrityError):
+            CharacterGoalFactory(character=self.character, ordinal=1)
+
+    def test_an_active_goal_holds_at_least_a_point(self):
+        with self.assertRaises(IntegrityError):
+            CharacterGoal.objects.create(
+                character=self.character, title="A note", points=0, status=GoalStatus.ACTIVE
+            )

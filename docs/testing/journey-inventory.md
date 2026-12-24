@@ -12,8 +12,8 @@ surface that is dead, and the ledger (`tools/test_ledger.py`) decides which.
 | Registry | Surfaces | Named by no test |
 |---|---|---|
 | Actions (`actions.registry`) | 1030 | 0 |
-| Commands (character + account cmdsets) | 286 | 42 |
-| API routes (`urls.py` under `src/`) | 627 | 80 |
+| Commands (character + account cmdsets) | 286 | 41 |
+| API routes (`urls.py` under `src/`) | 627 | 79 |
 | Frontend routes (`App.tsx`) | 137 | 57 |
 
 ## Actions
@@ -1182,7 +1182,7 @@ surface that is dead, and the ledger (`tools/test_ledger.py`) decides which.
 | `guard` | guards | `commands.guard.CmdGuard` | `src/world/battles/tests/test_services_setup.py` |
 | `harvest` |  | `commands.agriculture.CmdHarvest` | none |
 | `hazard endure` |  | `commands.hazard.CmdEndure` | none |
-| `hazard retreat` |  | `commands.hazard.CmdRetreat` | none |
+| `hazard retreat` |  | `commands.hazard.CmdRetreat` | `src/integration_tests/test_the_sky_over_her_journeys.py` |
 | `help` | ? | `evennia.commands.default.help.CmdHelp` | `frontend/e2e/evidence/help-entries-5346.spec.ts`, `src/core_management/tests/test_makemigrations_fix.py`, `src/integration_tests/fuzz/test_command_parsing.py`, `src/integration_tests/test_account_commands_journeys.py` (+17) |
 | `hire` |  | `commands.hire.CmdHire` | `src/integration_tests/pipeline/test_tutorial_chain_e2e.py`, `src/integration_tests/test_academy_skill_course_journeys.py`, `src/integration_tests/test_academy_training_journeys.py`, `src/integration_tests/test_learning_the_anima_ritual_journeys.py` (+2) |
 | `home` | recall | `commands.evennia_overrides.movement.CmdHome` | `frontend/e2e/home-while-connected.spec.ts`, `frontend/src/home/__tests__/queries.test.ts`, `src/actions/tests/test_base.py`, `src/actions/tests/test_fatigue_action.py` (+4) |
@@ -1550,7 +1550,7 @@ surface that is dead, and the ledger (`tools/test_ledger.py`) decides which.
 | `call-preview/` | `CheckCallPreviewView` | `world.checks.urls` | `frontend/src/checks/api.test.ts`, `src/integration_tests/test_check_levels_journeys.py`, `src/integration_tests/test_rolling_a_check_journeys.py`, `src/world/checks/tests/test_call_preview_permission_regression.py` |
 | `card/` | `CheckCardView` | `world.checks.urls` | `frontend/e2e/charged-rooms.spec.ts`, `frontend/e2e/evidence/abyss-burn-5347.spec.ts`, `frontend/e2e/evidence/acting-character-5593.spec.ts`, `frontend/e2e/evidence/action-panel-fits-5373.spec.ts` (+465) |
 | `paths/` | `PathViewSet` | `world.classes.urls` | `frontend/e2e/evidence/staff-estate-4226.spec.ts`, `frontend/e2e/evidence/staff-group-fit-4229.spec.ts`, `frontend/e2e/glimpse-cards.spec.ts`, `frontend/src/character-creation/__tests__/cgRecord.test.ts` (+146) |
-| `classes/` | `CharacterClassViewSet` | `world.classes.urls` | `frontend/e2e/composer-commands.spec.ts`, `frontend/e2e/narrative-play-delivery.spec.ts`, `frontend/src/character-creation/__tests__/ReviewStage.test.tsx`, `frontend/src/character-creation/__tests__/components/AppearanceStage.test.tsx` (+872) |
+| `classes/` | `CharacterClassViewSet` | `world.classes.urls` | `frontend/e2e/composer-commands.spec.ts`, `frontend/e2e/narrative-play-delivery.spec.ts`, `frontend/src/character-creation/__tests__/ReviewStage.test.tsx`, `frontend/src/character-creation/__tests__/components/AppearanceStage.test.tsx` (+874) |
 | `aspects/` | `AspectViewSet` | `world.classes.urls` | `frontend/e2e/almanach-definer.spec.ts`, `frontend/e2e/evidence/almanach-3983.spec.ts`, `frontend/e2e/evidence/family-kin-4210.spec.ts`, `frontend/e2e/evidence/family-page-4209.spec.ts` (+15) |
 | `search/` | `ClueSearchView` | `world.clues.urls` | `frontend/e2e/atlas-one-way.spec.ts`, `frontend/e2e/atlas-region-map-4242.spec.ts`, `frontend/e2e/charged-rooms.spec.ts`, `frontend/e2e/evidence/acting-character-5593.spec.ts` (+229) |
 | `held/` | `MyHeldCluesView` | `world.clues.urls` | `frontend/e2e/almanach-definer.spec.ts`, `frontend/e2e/battle-map-main-view.spec.ts`, `frontend/e2e/combat-movement-panel.spec.ts`, `frontend/e2e/composer-escapes.spec.ts` (+595) |
@@ -1572,7 +1572,7 @@ surface that is dead, and the ledger (`tools/test_ledger.py`) decides which.
 | `capabilities/` | `CapabilityTypeViewSet` | `world.conditions.urls` | `frontend/src/covenants/__tests__/CovenantDetailPage.test.tsx`, `frontend/src/covenants/components/__tests__/PromoteRoleDialog.test.tsx`, `src/integration_tests/fuzz/test_carried_item_capability_properties.py`, `src/integration_tests/pipeline/test_battle_staging_telnet_e2e.py` (+61) |
 | `damage-types/` | `DamageTypeViewSet` | `world.conditions.urls` | none |
 | `templates/` | `ConditionTemplateViewSet` | `world.conditions.urls` | `frontend/e2e/almanach-definer.spec.ts`, `frontend/e2e/evidence/almanach-3983.spec.ts`, `frontend/e2e/evidence/almanach-every-family-4239.spec.ts`, `frontend/e2e/evidence/backgrounds-beats-4124.spec.ts` (+210) |
-| `character/` | `CharacterConditionsViewSet` | `world.conditions.urls` | `frontend/e2e/account-settings.spec.ts`, `frontend/e2e/almanach-definer.spec.ts`, `frontend/e2e/atlas-one-way.spec.ts`, `frontend/e2e/atlas-region-map-4242.spec.ts` (+3070) |
+| `character/` | `CharacterConditionsViewSet` | `world.conditions.urls` | `frontend/e2e/account-settings.spec.ts`, `frontend/e2e/almanach-definer.spec.ts`, `frontend/e2e/atlas-one-way.spec.ts`, `frontend/e2e/atlas-region-map-4242.spec.ts` (+3073) |
 | `instances/` | `ConditionInstanceViewSet` | `world.conditions.urls` | `frontend/src/areas/components/TacticalMap.test.tsx`, `frontend/src/game/playPreferences.test.ts`, `frontend/src/hooks/useGameSocket.test.ts`, `frontend/src/missions/__tests__/queries.test.tsx` (+201) |
 | `treatments/` | `TreatmentCandidateViewSet` | `world.conditions.urls` | `frontend/src/conditions/components/TreatActionPanel.test.tsx`, `frontend/src/magic/components/SpellbookTab.test.tsx`, `frontend/src/scenes/components/ActionPanel.test.tsx`, `frontend/src/scenes/components/__tests__/EntranceTechniqueAttachment.test.tsx` (+19) |
 | `categories/` | `SocialConsentCategoryViewSet` | `world.consent.urls` | `frontend/e2e/evidence/codex-companion-4198.spec.ts`, `frontend/e2e/evidence/codex-restricted-4191.spec.ts`, `frontend/e2e/evidence/house-page-codex-prose-5090.spec.ts`, `frontend/src/character-creation/__tests__/AttributesStage.test.tsx` (+78) |
@@ -1625,7 +1625,7 @@ surface that is dead, and the ledger (`tools/test_ledger.py`) decides which.
 | `unpause/` | `clock_unpause` | `world.game_clock.urls` | `src/actions/tests/test_gm_combat_actions.py`, `src/integration_tests/test_game_clock_journeys.py`, `src/world/game_clock/tests/test_admin.py`, `src/world/game_clock/tests/test_scripts.py` (+5) |
 | `applications/` | `GMApplicationViewSet` | `world.gm.urls` | `frontend/e2e/almanach-definer.spec.ts`, `frontend/e2e/evidence/almanach-3983.spec.ts`, `frontend/e2e/evidence/almanach-every-family-4239.spec.ts`, `frontend/e2e/evidence/anima-check-edit-5222.spec.ts` (+107) |
 | `profiles/` | `GMProfileViewSet` | `world.gm.urls` | `frontend/e2e/evidence/staff-estate-4226.spec.ts`, `frontend/e2e/evidence/staff-group-fit-4229.spec.ts`, `frontend/src/character_sheets/components/sheet/__tests__/StaffEdit.test.tsx`, `frontend/src/stories/__tests__/ChangeMyGMDialog.test.tsx` (+45) |
-| `tables/` | `GMTableViewSet` | `world.gm.urls` | `frontend/e2e/almanach-definer.spec.ts`, `frontend/e2e/battle-map-main-view.spec.ts`, `frontend/e2e/bulletin.spec.ts`, `frontend/e2e/evidence/backgrounds-beats-4124.spec.ts` (+231) |
+| `tables/` | `GMTableViewSet` | `world.gm.urls` | `frontend/e2e/almanach-definer.spec.ts`, `frontend/e2e/battle-map-main-view.spec.ts`, `frontend/e2e/bulletin.spec.ts`, `frontend/e2e/evidence/backgrounds-beats-4124.spec.ts` (+232) |
 | `guides/` | `GuideViewSet` | `world.gm.urls` | `frontend/src/gm-adjudication/__tests__/SituationFinder.test.tsx`, `frontend/src/gm/npcs/__tests__/NpcOwnerPanel.test.tsx`, `frontend/src/gm/npcs/__tests__/NpcRosterPage.test.tsx`, `frontend/src/scenes/components/GMAdjudicationPanel.test.tsx` (+6) |
 | `table-memberships/` | `GMTableMembershipViewSet` | `world.gm.urls` | `src/integration_tests/test_masked_naming_journeys.py` |
 | `invites/` | `GMRosterInviteViewSet` | `world.gm.urls` | `frontend/e2e/evidence/acting-character-5593.spec.ts`, `frontend/e2e/evidence/gming-nav-4188.spec.ts`, `frontend/src/crossover/__tests__/CrossoverInboxPage.test.tsx`, `frontend/src/estates/__tests__/AgreementsPanel.test.tsx` (+33) |
@@ -1644,8 +1644,8 @@ surface that is dead, and the ledger (`tools/test_ledger.py`) decides which.
 | `dashboard/` | `GMDashboardView` | `world.gm.urls` | `frontend/e2e/evidence/gming-nav-4188.spec.ts`, `frontend/e2e/evidence/standoff-named-npc-4373.spec.ts`, `frontend/e2e/pantheon.spec.ts`, `frontend/e2e/stories-gm.spec.ts` (+53) |
 | `attention/` | `GMAttentionView` | `world.gm.urls` | `frontend/e2e/evidence/character-slots-3996.spec.ts`, `frontend/e2e/evidence/gming-nav-4188.spec.ts`, `frontend/e2e/header-overflow-4781.spec.ts`, `frontend/e2e/selected-character-chip.spec.ts` (+34) |
 | `looking-for-table/` | `LookingForTableBrowseView` | `world.gm.urls` | `src/world/gm/tests/test_looking_for_table_services.py`, `src/world/gm/tests/test_looking_for_table_views.py` |
-| `my-goals/` | `CharacterGoalViewSet` | `world.goals.urls` | `frontend/e2e/evidence/roll-context-5381.spec.ts`, `frontend/e2e/evidence/sheet-5381.spec.ts`, `frontend/e2e/ties.spec.ts`, `frontend/src/quirks/components/sheet/OwnEntries.test.tsx` (+5) |
-| `my-goals/update/` | `CharacterGoalViewSet` | `world.goals.urls` | `frontend/src/quirks/components/sheet/OwnEntries.test.tsx`, `src/integration_tests/test_earning_your_keep_journeys.py`, `src/world/goals/tests/test_offscreen_gate_web.py`, `src/world/goals/tests/test_views.py` (+1) |
+| `my-goals/` | `CharacterGoalViewSet` | `world.goals.urls` | `frontend/e2e/evidence/roll-context-5381.spec.ts`, `frontend/e2e/evidence/sheet-5381.spec.ts`, `frontend/e2e/ties.spec.ts`, `frontend/src/quirks/components/sheet/OwnEntries.test.tsx` (+6) |
+| `my-goals/update/` | `CharacterGoalViewSet` | `world.goals.urls` | `frontend/src/quirks/components/sheet/OwnEntries.test.tsx`, `src/integration_tests/test_earning_your_keep_journeys.py`, `src/world/goals/tests/test_offscreen_gate_web.py`, `src/world/goals/tests/test_views.py` (+2) |
 | `my-goals/<int:pk>/complete/` | `CharacterGoalViewSet` | `world.goals.urls` | `src/world/goals/tests/test_offscreen_gate_web.py`, `src/world/goals/tests/test_views.py` |
 | `journals/` | `GoalJournalViewSet` | `world.goals.urls` | `frontend/e2e/evidence/attested-resonance-5327.spec.ts`, `frontend/e2e/evidence/backgrounds-beats-4124.spec.ts`, `frontend/e2e/evidence/facet-picker-4197.spec.ts`, `frontend/e2e/evidence/family-kin-4210.spec.ts` (+59) |
 | `entries/` | `HelpEntryViewSet` | `world.help.urls` | `frontend/e2e/almanach-definer.spec.ts`, `frontend/e2e/charged-rooms.spec.ts`, `frontend/e2e/evidence/almanach-3983.spec.ts`, `frontend/e2e/evidence/almanach-every-family-4239.spec.ts` (+369) |
@@ -1827,7 +1827,7 @@ surface that is dead, and the ledger (`tools/test_ledger.py`) decides which.
 | `tagged-checks/` | `TaggedCheckViewSet` | `world.quirks.urls` | `frontend/e2e/evidence/sheet-5381.spec.ts`, `frontend/src/quirks/api.test.ts`, `frontend/src/quirks/components/sheet/OwnEntries.test.tsx`, `src/integration_tests/test_tagged_check_journeys.py` (+1) |
 | `tagged-checks/<int:pk>/` | `TaggedCheckViewSet` | `world.quirks.urls` | none |
 | `/` | `RealmViewSet` | `world.realms.urls` | none |
-| `status/` | `RegistrationStatusView` | `world.registration.urls` | `frontend/e2e/almanach-definer.spec.ts`, `frontend/e2e/atlas-one-way.spec.ts`, `frontend/e2e/atlas-region-map-4242.spec.ts`, `frontend/e2e/battle-map-main-view.spec.ts` (+1680) |
+| `status/` | `RegistrationStatusView` | `world.registration.urls` | `frontend/e2e/almanach-definer.spec.ts`, `frontend/e2e/atlas-one-way.spec.ts`, `frontend/e2e/atlas-region-map-4242.spec.ts`, `frontend/e2e/battle-map-main-view.spec.ts` (+1681) |
 | `conditions/` | `RelationshipConditionViewSet` | `world.relationships.urls` | `frontend/e2e/charged-rooms.spec.ts`, `frontend/e2e/combat-movement-panel.spec.ts`, `frontend/e2e/dodging-and-area-attacks.spec.ts`, `frontend/e2e/evidence/abyss-burn-5347.spec.ts` (+890) |
 | `types/` | `RelationshipTypeViewSet` | `world.relationships.urls` | `frontend/e2e/evidence/backgrounds-beats-4124.spec.ts`, `frontend/e2e/evidence/card-words-5654.spec.ts`, `frontend/e2e/evidence/facet-picker-4197.spec.ts`, `frontend/e2e/evidence/family-kin-4210.spec.ts` (+1276) |
 | `relationships/` | `CharacterRelationshipViewSet` | `world.relationships.urls` | `frontend/e2e/evidence/backgrounds-beats-4124.spec.ts`, `frontend/e2e/evidence/facet-picker-4197.spec.ts`, `frontend/e2e/evidence/family-kin-4210.spec.ts`, `frontend/e2e/evidence/sheet-gallery-4151.spec.ts` (+129) |
@@ -1852,7 +1852,7 @@ surface that is dead, and the ledger (`tools/test_ledger.py`) decides which.
 | `looking-for-table/` | `LookingForTableToggleView` | `world.roster.urls` | `src/world/gm/tests/test_looking_for_table_services.py`, `src/world/gm/tests/test_looking_for_table_views.py` |
 | `kin/tree/<int:character_id>/` | `CharacterKinTreeView` | `world.roster.urls` | `src/world/roster/tests/test_kin_api.py` |
 | `kin/relationship/` | `KinRelationshipView` | `world.roster.urls` | `frontend/e2e/evidence/family-kin-4210.spec.ts`, `frontend/e2e/evidence/family-page-4209.spec.ts`, `src/world/roster/tests/test_kin_api.py` |
-| `scenes/` | `SceneViewSet` | `world.scenes.urls` | `frontend/e2e/battle-map.spec.ts`, `frontend/e2e/charged-rooms.spec.ts`, `frontend/e2e/combat.spec.ts`, `frontend/e2e/evidence/abyss-burn-5347.spec.ts` (+1204) |
+| `scenes/` | `SceneViewSet` | `world.scenes.urls` | `frontend/e2e/battle-map.spec.ts`, `frontend/e2e/charged-rooms.spec.ts`, `frontend/e2e/combat.spec.ts`, `frontend/e2e/evidence/abyss-burn-5347.spec.ts` (+1205) |
 | `personas/` | `PersonaViewSet` | `world.scenes.urls` | `frontend/e2e/evidence/anima-check-edit-5222.spec.ts`, `frontend/e2e/evidence/backgrounds-beats-4124.spec.ts`, `frontend/e2e/evidence/dominion-5076.spec.ts`, `frontend/e2e/evidence/dominion-5080.spec.ts` (+186) |
 | `interactions/` | `InteractionViewSet` | `world.scenes.urls` | `frontend/e2e/composer-commands.spec.ts`, `frontend/e2e/composer-escapes.spec.ts`, `frontend/e2e/evidence/dominion-5076.spec.ts`, `frontend/e2e/evidence/dominion-5080.spec.ts` (+107) |
 | `interaction-favorites/` | `InteractionFavoriteViewSet` | `world.scenes.urls` | none |
@@ -1885,7 +1885,7 @@ surface that is dead, and the ledger (`tools/test_ledger.py`) decides which.
 | `ship-types/` | `ShipTypeViewSet` | `world.ships.urls` | `src/world/ships/tests/test_views.py` |
 | `skills/` | `SkillViewSet` | `world.skills.urls` | `frontend/e2e/evidence/anima-check-edit-5222.spec.ts`, `frontend/e2e/evidence/backgrounds-beats-4124.spec.ts`, `frontend/e2e/evidence/family-kin-4210.spec.ts`, `frontend/e2e/evidence/sheet-5381.spec.ts` (+177) |
 | `specializations/` | `SpecializationViewSet` | `world.skills.urls` | `frontend/e2e/evidence/anima-check-edit-5222.spec.ts`, `frontend/e2e/evidence/staff-estate-4226.spec.ts`, `frontend/e2e/evidence/staff-group-fit-4229.spec.ts`, `frontend/src/character-creation/__tests__/ReviewStage.test.tsx` (+17) |
-| `path-skill-suggestions/` | `PathSkillSuggestionViewSet` | `world.skills.urls` | none |
+| `path-skill-suggestions/` | `PathSkillSuggestionViewSet` | `world.skills.urls` | `src/world/skills/tests/test_views.py` |
 | `skill-budget/` | `SkillPointBudgetViewSet` | `world.skills.urls` | `src/world/skills/tests/test_views.py` |
 | `training-allocations/` | `TrainingAllocationViewSet` | `world.skills.urls` | `src/integration_tests/test_earning_your_keep_journeys.py`, `src/integration_tests/test_traditions_teach_journeys.py`, `src/world/skills/tests/test_training_views.py` |
 | `rankings/` | `RankingDisplayViewSet` | `world.societies.urls` | `src/world/societies/tests/test_ranking_services.py`, `src/world/societies/tests/test_renown_fiction_layer.py` |

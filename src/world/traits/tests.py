@@ -146,3 +146,47 @@ class StatLaneReadQueryTests(TestCase):
         queries = self.lane_queries()
         self.assertEqual(len(queries), 1)
         self.assertIn(ModifierTaper._meta.db_table, queries[0])
+
+
+class PrimaryStatTests(TestCase):
+    """Test primary stat constants and trait creation."""
+
+    @classmethod
+    def setUpTestData(cls):
+        """Create primary stats for testing."""
+        from world.traits.constants import PrimaryStat
+
+        cls.stats = []
+        for name, category, description in PrimaryStat.get_stat_metadata():
+            stat, _ = Trait.objects.get_or_create(
+                name=name,
+                defaults={
+                    "trait_type": TraitType.STAT,
+                    "category": category,
+                    "description": description,
+                    "is_public": True,
+                },
+            )
+            cls.stats.append(stat)
+
+    def test_primary_stats_have_categories(self):
+        """Test that primary stats have correct categories."""
+        physical_stats = ["strength", "agility", "stamina"]
+        for stat_name in physical_stats:
+            stat = Trait.objects.get(name=stat_name, trait_type=TraitType.STAT)
+            assert stat.category == TraitCategory.PHYSICAL, f"{stat_name} should be PHYSICAL"
+
+        social_stats = ["charm", "presence", "composure"]
+        for stat_name in social_stats:
+            stat = Trait.objects.get(name=stat_name, trait_type=TraitType.STAT)
+            assert stat.category == TraitCategory.SOCIAL, f"{stat_name} should be SOCIAL"
+
+        mental_stats = ["intellect", "wits", "stability"]
+        for stat_name in mental_stats:
+            stat = Trait.objects.get(name=stat_name, trait_type=TraitType.STAT)
+            assert stat.category == TraitCategory.MENTAL, f"{stat_name} should be MENTAL"
+
+        meta_stats = ["luck", "perception", "willpower"]
+        for stat_name in meta_stats:
+            stat = Trait.objects.get(name=stat_name, trait_type=TraitType.STAT)
+            assert stat.category == TraitCategory.META, f"{stat_name} should be META"

@@ -2,7 +2,8 @@
 
 Sabine holds the sunlight bane and Dorn the sunlight allergy (#2846). The game's own sweep
 (``species.sun_reconcile``) looks at each of them where they stand: nobody has to move for the
-sun to rise on them. The expected severities are worked from ``docs/systems/species.md``: the
+sun to rise on them. The expected severities are worked from the tuning numbers in
+``world.species.sun_constants``, which that module marks as a first pass: the
 full sun is 10, each covered region takes 1 off, a bane rides one above what reaches her, an
 allergy shrugs off the first 3, and from 6 the sun burns. "Every 2 in-character hours" under
 it adds 1, "capped" at 4.
@@ -122,8 +123,10 @@ class TheSunFindsHerWhereSheStands(_UnderTheSky):
         who.equipped_items.invalidate()
 
     def test_noon_dressing_dusk_and_shelter(self) -> None:
+        self.watch(self.sabine, self.hobb)
         self.sweep(TimePhase.NIGHT)
         self.assertIsNone(self.sun_on(self.sabine))
+        self.assertNotTold(self.sabine, "is burning you")
 
         # A card doubles how fast conditions build on her. The sun is not hurried by it (#5381).
         grant_condition_percent(
@@ -135,6 +138,10 @@ class TheSunFindsHerWhereSheStands(_UnderTheSky):
         self.assertEqual(self.sun_on(self.sabine), (11, SUNLIGHT_STAGE_SEARING))
         self.assertEqual(self.sun_on(self.dorn), (7, SUNLIGHT_STAGE_BURNING))
         self.assertIsNone(self.sun_on(self.hobb))
+        # She is told what is happening and what she can do about it; he is told nothing.
+        self.assertTold(self.sabine, f"{SUNLIGHT_EXPOSURE_NAME} is burning you")
+        self.assertTold(self.sabine, "hazard retreat")
+        self.assertNotTold(self.hobb, "is burning")
         # The burning runs in rounds, so the room is given one.
         self.assertTrue(SceneRound.objects.filter(room=self.field.room_profile).exists())
 

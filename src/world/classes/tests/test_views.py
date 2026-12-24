@@ -77,6 +77,15 @@ class PathViewSetTests(ClassesAPITestCase):
         response = self.client.get("/api/classes/paths/")
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
+    def test_filter_by_is_active(self):
+        """Can explicitly filter paths by is_active."""
+        PathFactory(is_active=True)
+        PathFactory(is_active=False)
+
+        response = self.client.get("/api/classes/paths/?is_active=false")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 1)
+
 
 class CharacterClassViewSetTests(ClassesAPITestCase):
     """Tests for CharacterClassViewSet."""

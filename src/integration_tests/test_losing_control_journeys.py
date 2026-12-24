@@ -946,14 +946,14 @@ class MoonTrigger(_ControlLossCase):
         self.assertNotTold(tam, "You fight to keep control")
 
     def test_a_weak_moon_never_rolls(self) -> None:
-        """A night moon at 0.4 pulls 4, short of the seeded trigger's minimum pull of 6."""
+        """A night moon at 0.5 pulls 5, short of the seeded trigger's minimum pull of 6."""
         self.watch(self.wynn)
         with (
             self.captureOnCommitCallbacks(execute=True),
             patch.multiple(
                 "world.species.moon_pull",
                 get_ic_phase=lambda: TimePhase.NIGHT,
-                get_moon_illumination=lambda: 0.4,
+                get_moon_illumination=lambda: 0.5,
             ),
             patch("world.checks.services.perform_check", wraps=perform_check) as rolled,
         ):

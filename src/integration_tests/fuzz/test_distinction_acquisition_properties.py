@@ -146,6 +146,12 @@ class ExclusionProperties(HypothesisTestCase):
         self.assertEqual(added.status_code, 400 if refused else 201, added.content)
         if refused:
             self.assertIn(words, added.data["detail"])
+            if tie == "mutual":
+                # The one lock pattern (#4979): it names the pick that is in the way.
+                self.assertEqual(
+                    added.data["detail"],
+                    f"Unavailable because mutually exclusive with {first.name}.",
+                )
         synced = desk.sync([(first, 1), (second, 1)])
         self.assertEqual(synced.status_code, 400 if refused else 200, synced.content)
         if refused:
@@ -276,7 +282,15 @@ class DraftPicksProperties(HypothesisTestCase):
         taken = 1 if rank is None else rank
         if not active:
             self.assertEqual(added.status_code, 404)
-            self.assertEqual(desk.sync([(card, 1)]).status_code, 400)
+            offer = desk.offer(card)
+            for unusable in (card.pk, card.pk + 100_000):
+                synced = desk.client.put(
+                    f"{desk.url}sync/",
+                    {"distinctions": [{"id": unusable, "rank": 1, "offer_id": offer}]},
+                    format="json",
+                )
+                self.assertEqual(synced.status_code, 400)
+                self.assertIn("not found or inactive", synced.data["detail"])
         elif not 1 <= taken <= _MAX_RANK:
             self.assertEqual(added.status_code, 400)
             self.assertIn("Rank must be between", added.data["detail"])

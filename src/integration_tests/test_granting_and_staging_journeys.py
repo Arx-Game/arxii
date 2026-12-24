@@ -340,6 +340,9 @@ class AwardingADistinction(JourneyCase):
         denied = asked(self.ysmay)
         self.telnet(self.marrow, f"sheet/request deny {denied}")
         self.assertIn(f"#{denied} [Denied]", self.telnet(self.ysmay, "sheet/request"))
+        self.assertEqual(
+            SheetUpdateRequest.objects.get(pk=denied).reviewed_by, self.account_of(self.marrow)
+        )
         self.assertIsNone(self.held(self.ysmay, self.silver_tongue))
         self.assertEqual(xp_spent(self, self.ysmay), 0)
         self.assertIn(

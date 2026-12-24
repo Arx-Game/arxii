@@ -154,7 +154,7 @@ class ASceneAction(TestCase):
 
     def test_the_answer_rolls_with_the_goal_and_records_the_roll(self) -> None:
         # Her first action of the day, so nothing else is on the roll: a fresh character
-        # with no card, no condition and no fatigue adds 0 (the test above), at the
+        # with no card, no condition and no fatigue adds 0, at the
         # difficulty the request carries.
         request = self.declare(CheckContext(goal=self.goal, quirk=self.like))
 

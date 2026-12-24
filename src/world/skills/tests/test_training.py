@@ -1,12 +1,15 @@
 """Tests for the training allocation system."""
 
+from django.db import IntegrityError
 from django.test import TestCase
 
 from world.action_points.models import ActionPointPool
 from world.character_sheets.factories import CharacterSheetFactory
 from world.roster.factories import RosterEntryFactory
+from world.scenes.factories import PersonaFactory
 from world.skills.factories import (
     SkillFactory,
+    SpecializationFactory,
 )
 from world.skills.models import (
     TrainingAllocation,
@@ -72,3 +75,60 @@ class SkillCronRegistrationTests(TestCase):
 
         self.assertIn("skills.weekly_training", task_map)
         self.assertIs(task_map["skills.weekly_training"].callable, run_weekly_skill_cron)
+
+
+class TrainingAllocationModelTests(TestCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        cls.identity = CharacterSheetFactory()
+        cls.character = cls.identity.character
+        cls.skill = SkillFactory()
+        cls.specialization = SpecializationFactory(parent_skill=cls.skill)
+        cls.mentor = PersonaFactory()
+
+    def test_unique_skill_per_character(self) -> None:
+        """Cannot create two allocations for same skill+character."""
+        TrainingAllocation.objects.create(
+            character=self.identity,
+            skill=self.skill,
+            ap_amount=10,
+        )
+        with self.assertRaises(IntegrityError):
+            TrainingAllocation.objects.create(
+                character=self.identity,
+                skill=self.skill,
+                ap_amount=5,
+            )
+
+    def test_unique_specialization_per_character(self) -> None:
+        """Cannot create two allocations for same specialization+character."""
+        TrainingAllocation.objects.create(
+            character=self.identity,
+            specialization=self.specialization,
+            ap_amount=10,
+        )
+        with self.assertRaises(IntegrityError):
+            TrainingAllocation.objects.create(
+                character=self.identity,
+                specialization=self.specialization,
+                ap_amount=5,
+            )
+
+    def test_rejects_both_skill_and_specialization(self) -> None:
+        """Cannot set both skill and specialization."""
+        with self.assertRaises(IntegrityError):
+            TrainingAllocation.objects.create(
+                character=self.identity,
+                skill=self.skill,
+                specialization=self.specialization,
+                ap_amount=10,
+            )
+
+    def test_rejects_neither_skill_nor_specialization(self) -> None:
+        """Must set either skill or specialization."""
+        with self.assertRaises(IntegrityError):
+            TrainingAllocation.objects.create(
+                character=self.identity,
+                ap_amount=10,
+            )

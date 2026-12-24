@@ -220,6 +220,7 @@ class EveryPathCarriesTheContext(HypothesisTestCase):
                     check_context=given,
                 )
                 ended = cast.result.action_resolution.main_result.check_result.outcome
+                self.cast_line_id = cast.outcome_interaction.pk
             elif roll.path == MISSION:
                 actor = MissionParticipant.objects.get(pk=self.actor_id)
                 option = MissionOption.objects.get(pk=self.option_id)
@@ -265,6 +266,8 @@ class EveryPathCarriesTheContext(HypothesisTestCase):
     @example(roll=Roll(EPHEMERAL, True, QuirkKind.STRUGGLE, False, 0, FAILURE))
     @example(roll=Roll(EPHEMERAL, False, QuirkKind.LIKE, True, 1, PARTIAL))
     @example(roll=Roll(PLAIN, False, None, True, 1, FAILURE))
+    # Lifted from the worst tier she still fails, about nothing: recorded, and no crashout.
+    @example(roll=Roll(PLAIN, False, None, True, 1, 0))
     @example(roll=Roll(POSE, True, QuirkKind.LIKE, True, 1, SUCCESS))
     def test_the_goal_adds_the_reverie_lifts_and_the_end_result_pays_or_costs(
         self, roll: Roll
@@ -350,6 +353,16 @@ class EveryPathCarriesTheContext(HypothesisTestCase):
         self.assertEqual(record.note, "")
         # A mission step has no line in a scene to hang on; every other path has.
         self.assertEqual(record.interaction_id is None, roll.path == MISSION)
+        # The record points at the roll that was stored, where the path stores one, and at
+        # the line that roll printed.
+        if roll.path in (PLAIN, SCENE_ACTION):
+            stored = ConsequenceOutcome.objects.latest("pk")
+            self.assertEqual(record.consequence_outcome, stored)
+            self.assertEqual(record.interaction_id, stored.action_interaction_id)
+        else:
+            self.assertIsNone(record.consequence_outcome)
+        if roll.path == CAST:
+            self.assertEqual(record.interaction_id, self.cast_line_id)
 
 
 class WhichEntryMayBeNamed(HypothesisTestCase):

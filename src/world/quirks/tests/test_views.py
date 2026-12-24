@@ -11,6 +11,7 @@ from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.goals.models import CharacterGoal
 from world.quirks.constants import QuirkKind, QuirkStatus
 from world.quirks.factories import QuirkFactory
 from world.quirks.models import Quirk
@@ -147,3 +148,57 @@ class QuirkEndpoints(TestCase):
         self.assertEqual(
             APIClient().get(f"{URL}{self.query}").status_code, status.HTTP_403_FORBIDDEN
         )
+
+
+class GoalVisibilityOnTheGoalsEndpoints(TestCase):
+    def setUp(self) -> None:
+        self.account = AccountFactory()
+        self.sheet = CharacterSheetFactory()
+        play_as(self.account, self.sheet)
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.account)
+        self.query = f"?character_sheet={self.sheet.pk}"
+
+    def _update(self, goals: list[dict]):
+        return self.client.post(
+            f"/api/goals/my-goals/update/{self.query}", {"goals": goals}, format="json"
+        )
+
+    def test_a_goal_carries_who_can_see_it(self) -> None:
+        first = self._update([{"title": "Keep the door", "points": 5}])
+        self.assertEqual(first.status_code, status.HTTP_200_OK, first.data)
+        (row,) = first.data["goals"]
+        self.assertEqual(
+            (row["visibility"], row["is_shareable"], row["public_reach"], row["secret_level"]),
+            ("private", False, "", None),
+        )
+
+        rumor = self._update(
+            [
+                {
+                    "id": row["id"],
+                    "title": "Keep the door",
+                    "points": 5,
+                    "visibility": "public",
+                    "public_reach": "rumor",
+                }
+            ]
+        )
+        (row,) = rumor.data["goals"]
+        self.assertEqual(
+            (row["visibility"], row["public_reach"], row["secret_level"]),
+            ("public", "rumor", SecretLevel.UNCOMMON_KNOWLEDGE),
+        )
+        listed = self.client.get(f"/api/goals/my-goals/{self.query}")
+        self.assertEqual(listed.data["goals"][0]["secret_level"], SecretLevel.UNCOMMON_KNOWLEDGE)
+
+        # A save that says nothing about visibility keeps the rumor.
+        kept = self._update([{"id": row["id"], "title": "Keep the door", "points": 6}])
+        self.assertEqual(kept.data["goals"][0]["public_reach"], "rumor")
+        self.assertTrue(CharacterGoal.objects.get(pk=row["id"]).is_rumor)
+
+        refused = self._update(
+            [{"id": row["id"], "title": "Keep the door", "points": 6, "visibility": "public"}]
+        )
+        self.assertEqual(refused.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(refused.data["detail"], "A public entry is a rumor or well known.")

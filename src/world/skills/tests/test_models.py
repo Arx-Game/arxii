@@ -49,3 +49,44 @@ class SkillPointBudgetModelTests(TestCase):
         assert budget.specialization_unlock_threshold == 30
         assert budget.max_skill_value == 30
         assert budget.max_specialization_value == 30
+
+
+class PathSkillSuggestionModelTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        from world.classes.models import Path, PathStage
+
+        cls.trait = Trait.objects.create(
+            name="Defense",
+            trait_type=TraitType.SKILL,
+            category=TraitCategory.COMBAT,
+        )
+        cls.character_path = Path.objects.create(
+            name="Fighter Path",
+            description="A martial warrior path",
+            stage=PathStage.PROSPECT,
+            minimum_level=1,
+        )
+
+    def setUp(self):
+        from world.skills.models import Skill
+
+        self.skill = Skill.objects.get(pk=self.trait.pk)
+
+    def test_path_skill_suggestion_unique(self):
+        """Path can only have one suggestion per skill."""
+        from django.db import IntegrityError
+
+        from world.skills.models import PathSkillSuggestion
+
+        PathSkillSuggestion.objects.create(
+            character_path=self.character_path,
+            skill=self.skill,
+            suggested_value=10,
+        )
+        with self.assertRaises(IntegrityError):
+            PathSkillSuggestion.objects.create(
+                character_path=self.character_path,
+                skill=self.skill,
+                suggested_value=20,
+            )
