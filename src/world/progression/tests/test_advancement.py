@@ -133,3 +133,74 @@ class AdvanceViaSessionEphemeralSceneTests(TestCase):
         assert receipt.scene is not None
         assert receipt.declaration_interaction is None
         assert not Interaction.objects.filter(content__startswith="I have earned this.").exists()
+
+
+class LegendRequirementWiredIntoUnlockCheckTests(TestCase):
+    """`check_requirements_for_unlock` must actually enforce `LegendRequirement`.
+
+    Regression guard: `LegendRequirement` was omitted from the requirement_types list in
+    `check_requirements_for_unlock`, so the legend gate was silently bypassed (only the
+    PG matview integration test caught it). This runs on the SQLite fast tier by mocking
+    the PG-only legend total, so the wiring can't regress without PG.
+    """
+
+    def _make_unlock_with_legend_req(self):
+        from world.progression.models import ClassLevelUnlock, LegendRequirement
+
+        cc = CharacterClassFactory()
+        unlock = ClassLevelUnlock.objects.create(character_class=cc, target_level=3)
+        LegendRequirement.objects.create(
+            class_level_unlock=unlock, minimum_legend=50, is_active=True
+        )
+        return unlock
+
+    @staticmethod
+    def _deed(sheet, *, value: int, station: int):
+        """A LegendEntry on this sheet's primary persona at a given station."""
+        from world.societies.models import LegendEntry, LegendSourceType
+
+        source_type, _ = LegendSourceType.objects.get_or_create(name="Test Deeds")
+        return LegendEntry.objects.create(
+            persona=sheet.primary_persona,
+            title="A deed",
+            source_type=source_type,
+            base_value=value,
+            earned_at_level=station,
+        )
+
+    def test_legend_requirement_blocks_when_banded_total_below_minimum(self) -> None:
+        from world.progression.services.spends import check_requirements_for_unlock
+
+        sheet = CharacterSheetFactory()
+        unlock = self._make_unlock_with_legend_req()  # target_level 3, offset 1 -> band >= 2
+        self._deed(sheet, value=10, station=2)
+        met, failed = check_requirements_for_unlock(sheet.character, unlock)
+        assert met is False
+        assert failed
+
+    def test_legend_requirement_passes_on_banded_deeds(self) -> None:
+        from world.progression.services.spends import check_requirements_for_unlock
+
+        sheet = CharacterSheetFactory()
+        unlock = self._make_unlock_with_legend_req()
+        # station 3 -> counted, and multiplied by station on read: 30 * 3 = 90 >= 50.
+        self._deed(sheet, value=30, station=3)
+        met, failed = check_requirements_for_unlock(sheet.character, unlock)
+        assert met is True
+        assert failed == []
+
+    def test_station_zero_never_qualifies_however_large(self) -> None:
+        """Safe play cannot advance you, at any level, at any value.
+
+        Station 0 marks a deed won outside a perilous stakes contract — a
+        masterwork, a feast, a lockpick. Real Legend for fame and spread;
+        qualifies nothing.
+        """
+        from world.progression.services.spends import check_requirements_for_unlock
+
+        sheet = CharacterSheetFactory()
+        unlock = self._make_unlock_with_legend_req()
+        self._deed(sheet, value=1_000_000, station=0)
+        met, failed = check_requirements_for_unlock(sheet.character, unlock)
+        assert met is False
+        assert failed
