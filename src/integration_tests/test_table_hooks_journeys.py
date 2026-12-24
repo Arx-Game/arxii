@@ -110,6 +110,19 @@ class ATableGMReadsHooks(JourneyCase):
         self.assertEqual(hooks.status_code, 200, hooks.content)
         self.assertEqual([h["content"] for h in hooks.data], ["A debt he hides."])
 
+    @tag("regression")
+    def test_a_gm_never_reads_the_hooks_of_a_character_they_play(self) -> None:
+        """Regression for #5693. Hobb's player runs the table and seats Hobb at it."""
+        own = self.hobb.sheet_data
+        SecretFactory(subject_sheet=own, content="His brother is alive.")
+        join_table(self.table, own.primary_persona)
+        url = reverse("gm:gm-table-player-hooks", args=[self.table.pk, own.pk])
+        gm = self.api(self.gm_account)
+        self.assertEqual(gm.get(url).status_code, 403)
+        written = gm.post(url, {"content": "He owns a mine."}, format="json")
+        self.assertEqual(written.status_code, 403, written.content)
+        self.assertEqual(gm.get(self.url).status_code, 200)
+
     def test_staff_read_any_table(self) -> None:
         staff = self.account_of(self.wat)
         staff.is_staff = True

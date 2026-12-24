@@ -85,6 +85,21 @@ describe('TableHooks', () => {
     expect(within(section).getByText('(the player does not know this)')).toBeInTheDocument();
   });
 
+  it('gives the reason when the server refuses the hooks', () => {
+    mockAll([]);
+    vi.mocked(usePlayerHooks).mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      error: new Error('A GM cannot read the hooks of their own character.'),
+    } as unknown as ReturnType<typeof usePlayerHooks>);
+    render(<TableHooks table={table} />);
+    expect(
+      screen.getByText('A GM cannot read the hooks of their own character.')
+    ).toBeInTheDocument();
+    expect(screen.queryByText('No hooks yet.')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Add a hook')).not.toBeInTheDocument();
+  });
+
   it('writes a truth under a hook through the route', async () => {
     mutate.mockClear();
     mockAll([dreams]);
