@@ -281,7 +281,7 @@ class BanAndBootJourney(GameWireCase):
         self.assertEqual(self.sign_in(other).status_code, 200)
 
     def test_a_ban_holds_after_the_server_restarts(self) -> None:
-        """Regression for #5679. A session the restart brings back had no ban check."""
+        """Regression for #5679. A session the restart brings back gets the check of a sign-in."""
         browser = self.browser()
         self.sign_in(browser)
         for stopped in (False, True):
@@ -345,7 +345,7 @@ class BanAndBootJourney(GameWireCase):
             self.assertEqual(socket.close, (1000, "ban"))
 
     def test_a_ban_holds_when_the_restart_itself_goes_wrong(self) -> None:
-        """Regression for #5679. An error while the sessions came back skipped the check."""
+        """Regression for #5679. The check runs also when the sync raises an error."""
         browser = self.browser()
         self.sign_in(browser)
         self.ban(self.ysmay.username)
@@ -357,8 +357,8 @@ class BanAndBootJourney(GameWireCase):
         self.assert_refused(socket)
 
     def test_ban_stores_the_name_as_the_account_has_it(self) -> None:
-        """Regression for #5679. A letter with two capital forms was stored as another name."""
-        self.ysmay.username = "\u0131smay"  # a dotless i, which has the capital of a plain one
+        """Regression for #5679. The stored name is the one the ban list is asked for."""
+        self.ysmay.username = "\u0131smay"  # its capital is that of a plain i
         self.ysmay.save()
         self.staff.type("ban ismay")
         self.staff.type("yes")
