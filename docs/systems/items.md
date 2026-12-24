@@ -823,7 +823,10 @@ used from its own list), a stone in a mine (nobody holds it) and a GM's stage pr
 belongs to the room). `holding.hand_item_over(item, to_sheet, *, event)` moves an item to
 another character: the object moves, the item leaves its container and the body that wore it,
 both inventories are read afresh and `set_item_holder` records the holder. A gift, a trade,
-a ware sale, a theft and a granted boon use it.
+a ware sale, a theft and a granted boon use it. `holding.leave_contents(bag, place)` then takes
+out what does not go along with a sold bag, and `holding.can_hand_over(item, giver, receiver)`
+says whether the giver still holds an item and may give it. `equip.unequip_everywhere(item)` is
+the one way to take an item off whoever wears it.
 
 **An item's name lives in two places (#4338).** `_create_item_object_db` sets the game
 object's key from `ItemInstance.display_name` once, and `look` and the room listing read the

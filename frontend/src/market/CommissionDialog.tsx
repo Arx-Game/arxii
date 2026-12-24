@@ -100,7 +100,7 @@ export function CommissionDialog({
         description: canWriteDescription ? description.trim() : '',
         dedicate_to_id: item?.dedicated_to_name ? undefined : dedicatee?.id,
       }),
-    onSuccess: (message) => {
+    onSuccess: ({ message }) => {
       toast.success(message);
       void queryClient.invalidateQueries({ queryKey: ['inventory'] });
       onOpenChange(false);

@@ -56,14 +56,49 @@ def hand_item_over(
 
 def leave_container_and_body(item: ItemInstance) -> None:
     """Take ``item`` out of its container and off whoever wears it. Its object stays put."""
-    from world.items.services.equip import unequip_item  # noqa: PLC0415
+    from world.items.services.equip import unequip_everywhere  # noqa: PLC0415
 
     if item.contained_in is not None:
         item.contained_in = None
         item.save(update_fields=["contained_in"])
-    # Snapshot rows before iteration: unequip_item deletes them as we go.
-    for equipped in list(item.equipped_slots.all()):
-        unequip_item(equipped_item=equipped)
+    unequip_everywhere(item)
+
+
+def can_hand_over(item: ItemInstance, giver: CharacterSheet, receiver: CharacterSheet) -> bool:
+    """Whether ``giver`` still holds ``item`` and may give it to ``receiver``.
+
+    ``can_give`` is the gate a gift passes: the giver carries the item, and no behavior on it
+    refuses. Ask with the item's row locked, or the answer can be old.
+    """
+    from flows.object_states.item_state import ItemState  # noqa: PLC0415
+    from flows.scene_data_manager import SceneDataManager  # noqa: PLC0415
+
+    if item.holder_character_sheet_id != giver.pk:
+        return False
+    sdm = SceneDataManager()
+    return ItemState(item, context=sdm).can_give(  # ty: ignore[invalid-argument-type]
+        giver=sdm.initialize_state_for_object(giver.character),
+        recipient=sdm.initialize_state_for_object(receiver.character),
+    )
+
+
+def leave_contents(
+    bag: ItemInstance,
+    place: ObjectDB,  # noqa: OBJECTDB_PARAM - the character or the room the bag was with
+) -> None:
+    """Take what is in ``bag`` out and lay it at ``place``, when only the bag changes hands.
+
+    Call it after ``hand_item_over``, with the ``carrier_of`` the bag had before. The holder
+    of each piece stays its holder, and what is in a pouch stays in the pouch. Raises
+    ``NotReachable`` when a piece will not move. The caller owns the transaction.
+    """
+    from world.items.models import ItemInstance  # noqa: PLC0415
+
+    for inner in ItemInstance.objects.in_play().filter(contained_in=bag):
+        if inner.game_object is not None and not inner.game_object.move_to(place, quiet=True):
+            raise NotReachable
+        leave_container_and_body(inner)
+    refresh_carried_items(place)
 
 
 def carrier_of(item: ItemInstance) -> ObjectDB | None:

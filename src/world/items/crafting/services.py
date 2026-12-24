@@ -918,14 +918,13 @@ def run_crafting_recipe(  # noqa: PLR0913
     kind: CraftingRecipeKind,
     crafter_account: AccountDB,
     crafter_character: ObjectDB,
-    room: ObjectDB | None,
     item_instance: ItemInstance | None = None,
     target: object | None = None,
     output_overrides: dict | None = None,
     accent_targets: list | None = None,
     optional_requirement_ids: Collection[int] = (),
 ) -> CraftRunResult:
-    """Run a crafting attempt end-to-end: ``prepare_craft``, then ``perform_craft``.
+    """Run a crafting attempt where the crafter stands: ``prepare_craft``, then ``perform_craft``.
 
     A caller that takes a payment for the work calls the two itself and takes it between
     them, so that a refused attempt was never paid for (``run_service_craft``).
@@ -935,7 +934,7 @@ def run_crafting_recipe(  # noqa: PLR0913
             kind=kind,
             crafter_account=crafter_account,
             crafter_character=crafter_character,
-            room=room,
+            room=crafter_character.location,
             item_instance=item_instance,
             target=target,
             output_overrides=output_overrides,
@@ -1067,7 +1066,7 @@ def prepare_craft(  # noqa: PLR0913
     )
 
 
-def perform_craft(craft: PreparedCraft) -> CraftRunResult:
+def perform_craft(craft: PreparedCraft, *, spare_crafter: bool = False) -> CraftRunResult:
     """Do the work ``prepare_craft`` checked: roll, wear the station, spend, attach.
 
     5. Roll the recipe's check.
@@ -1081,6 +1080,7 @@ def perform_craft(craft: PreparedCraft) -> CraftRunResult:
         apply via the handler (attach for FACET/STYLE, create for ITEM_CREATE).
 
     The caller owns the transaction, which is the one ``prepare_craft`` ran in.
+    ``spare_crafter`` leaves out of step 9 all that would land on the crafter.
 
     Returns:
         A ``CraftRunResult`` describing the outcome.
@@ -1144,7 +1144,11 @@ def perform_craft(craft: PreparedCraft) -> CraftRunResult:
     )
 
     # --- 9. Apply the consequence's effects ---
-    apply_resolution(pending, ResolutionContext(character=crafter_character, place=craft.room))
+    apply_resolution(
+        pending,
+        ResolutionContext(character=crafter_character, place=craft.room),
+        spare_roller=spare_crafter,
+    )
 
     # --- 10. Resolve quality + apply via the handler ---
     tier = _resolve_outcome_tier(

@@ -56,13 +56,18 @@ Work ordered in a shop is done in that shop, wherever the crafter is (#5757):
 `offer.shop_room` is the `room` of `prepare_craft`, so its station is the one required and
 worn, and a botch's effects on a place land there. The roll uses the crafter's own skill,
 threads and present condition, and the recipe's action points and anima come from the
-crafter, online or not. The materials come from the buyer, who holds the item.
+crafter, online or not. The materials come from the buyer, who holds the item. When nobody
+is playing the crafter, a result that goes wrong deals no lethal hit and applies no effect
+that lands on the crafter (`apply_resolution(spare_roller=True)`). The station still wears,
+the materials are still spent, and effects on the shop still land.
 
 **What is bought arrives (#5757).** `purchase_stock` puts the goods in the buyer's pack
 with their uses (`create_item_for_character`), and `purchase_ware` hands the piece over
 (`hand_item_over`): it leaves the seller's pack and body. See "One function creates an item"
 in `docs/systems/items.md`. A ware is sold only while its seller owns and carries it
-("They are no longer holding that piece.").
+("They are no longer holding that piece."): `holding.can_hand_over` is asked with the item's
+row locked, as a trade locks it. Only the piece is sold. What the seller keeps in a bag stays
+with the seller (`holding.leave_contents`).
 
 **A refusal costs nothing (#5757).** A rollback restores the row and not the purse in memory
 (ADR-0008), so every check comes before the first payment. `run_service_craft` calls

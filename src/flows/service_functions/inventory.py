@@ -39,6 +39,7 @@ from world.items.exceptions import (
 )
 from world.items.models import EquippedItem, OwnershipEvent
 from world.items.services import equip_item, unequip_item
+from world.items.services.equip import unequip_everywhere
 from world.items.services.holding import hand_item_over, set_item_holder
 from world.scenes.name_search import worn_persona_of_sheet
 
@@ -389,9 +390,7 @@ def drop(character: CharacterState, item: ItemState) -> None:
     if item.instance.contained_in is not None:
         item.instance.contained_in = None
         item.instance.save(update_fields=["contained_in"])
-    # Snapshot rows before iteration — unequip_item deletes them as we go.
-    for equipped in list(item.instance.equipped_slots.all()):
-        unequip_item(equipped_item=equipped)
+    unequip_everywhere(item.instance)
     if not item.instance.game_object.move_to(character.obj.location, quiet=True):
         raise NotReachable
     # Vault deposit: clear ownership so the item becomes a true unheld
@@ -596,9 +595,7 @@ def put_in(
         raise NotReachable
     item.instance.contained_in = container.instance
     item.instance.save(update_fields=["contained_in"])
-    # Snapshot rows before iteration — unequip_item deletes them as we go.
-    for equipped in list(item.instance.equipped_slots.all()):
-        unequip_item(equipped_item=equipped)
+    unequip_everywhere(item.instance)
     # Item moved off the character (now nested in the container's game_object),
     # so the carried-items cache for the character is stale.
     character.obj.carried_items.invalidate()

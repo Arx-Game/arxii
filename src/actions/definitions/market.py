@@ -50,28 +50,14 @@ def _positive_amount(kwargs: dict[str, Any]) -> int | None:
     return None
 
 
-def _area_of(
-    actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
-) -> Any:
-    """The area of the room the actor stands in, or None."""
-    from evennia_extensions.models import RoomProfile  # noqa: PLC0415
-
-    location = actor.location
-    profile = (
-        RoomProfile.objects.filter(objectdb=location).select_related("area").first()
-        if location
-        else None
-    )
-    return None if profile is None else profile.area
-
-
 def _square_of(
     actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
 ) -> Any:
     """The market square the actor stands in, or None."""
     from world.items.market.models import MarketSquare  # noqa: PLC0415
+    from world.justice.services import area_for_room  # noqa: PLC0415
 
-    area = _area_of(actor)
+    area = area_for_room(actor.location) if actor.location is not None else None
     return None if area is None else MarketSquare.objects.filter(area=area).first()
 
 
@@ -659,11 +645,12 @@ class SellToFenceAction(_MarketAction):
             MarketServiceError,
             sell_to_fence,
         )
+        from world.justice.services import area_for_room  # noqa: PLC0415
 
         persona = _active_persona(actor)
         if persona is None:
             return ActionResult(success=False, message=_MSG_NO_PERSONA)
-        area = _area_of(actor)
+        area = area_for_room(actor.location) if actor.location is not None else None
         if area is None:
             return _cannot_now(RefusalReason.NO_FENCE)
         # By area, since one area may hold several squares.

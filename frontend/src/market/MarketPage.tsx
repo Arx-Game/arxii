@@ -21,12 +21,12 @@ import { useBrowsingIdentity } from '@/roster/useBrowsingIdentity';
 import {
   dispatchMarketAction,
   finishingPassesQuery,
-  getFinishingPasses,
   getMarketSquares,
   getServiceOffers,
-  type FinishingPass,
   type MarketSquare,
   type ServiceOffer,
+  type StockListing,
+  type UnnamedPiece,
   type WareListing,
 } from './api';
 import { CommissionDialog } from './CommissionDialog';
@@ -35,7 +35,7 @@ export function MarketPage() {
   const { entry: activeEntry, name: myName } = useBrowsingIdentity();
   const characterId = activeEntry?.character_id ?? undefined;
   const [commissioning, setCommissioning] = useState<ServiceOffer | null>(null);
-  const [naming, setNaming] = useState<FinishingPass | null>(null);
+  const [naming, setNaming] = useState<UnnamedPiece | null>(null);
 
   const { data: squares = [], isLoading } = useQuery({
     queryKey: ['market-squares'],
@@ -118,37 +118,30 @@ export function MarketPage() {
   );
 }
 
+type Purchase =
+  | { key: 'market_buy_stock'; listing: StockListing }
+  | { key: 'market_buy_ware'; listing: WareListing };
+
 interface SquareSectionProps {
   square: MarketSquare;
   characterId: number | undefined;
   /** Opens the form that names a piece just bought. */
-  onNaming: (piece: FinishingPass) => void;
+  onNaming: (piece: UnnamedPiece) => void;
 }
 
 function SquareSection({ square, characterId, onNaming }: SquareSectionProps) {
   const queryClient = useQueryClient();
   const buy = useMutation({
-    mutationFn: ({
-      key,
-      kwargs,
-    }: {
-      key: 'market_buy_stock' | 'market_buy_ware';
-      kwargs: Record<string, unknown>;
-    }) => dispatchMarketAction(characterId!, key, kwargs),
-    onSuccess: async (message, { key, kwargs }) => {
+    mutationFn: ({ key, listing }: Purchase) =>
+      dispatchMarketAction(characterId!, key, { listing_id: listing.id }),
+    onSuccess: ({ message, data }, purchase) => {
       void queryClient.invalidateQueries({ queryKey: ['market-squares'] });
       void queryClient.invalidateQueries({ queryKey: ['inventory'] });
       void queryClient.invalidateQueries({ queryKey: ['status', 'purse'] });
-      if (key === 'market_buy_ware') {
-        void queryClient.invalidateQueries({
-          queryKey: finishingPassesQuery(characterId).queryKey,
-        });
-        // The form that opens is the answer; the message gives the telnet line for it. The
-        // piece is bought whether or not this load succeeds, so a failure is not the sale's.
-        const [bought] = await getFinishingPasses(kwargs.listing_id as number).catch(() => []);
-        if (bought) return onNaming(bought);
-      }
-      toast.success(message);
+      if (purchase.key === 'market_buy_stock') return toast.success(message);
+      void queryClient.invalidateQueries({ queryKey: finishingPassesQuery(characterId).queryKey });
+      // The form that opens is the answer; the message gives the telnet line for it.
+      onNaming({ id: data?.finishing_pass_id as number, item_name: purchase.listing.item_name });
     },
     onError: (error: Error) => toast.error(error.message),
   });
@@ -179,9 +172,7 @@ function SquareSection({ square, characterId, onNaming }: SquareSectionProps) {
                       size="sm"
                       variant="outline"
                       disabled={!characterId || buy.isPending}
-                      onClick={() =>
-                        buy.mutate({ key: 'market_buy_stock', kwargs: { listing_id: stock.id } })
-                      }
+                      onClick={() => buy.mutate({ key: 'market_buy_stock', listing: stock })}
                     >
                       Buy
                     </Button>
@@ -193,9 +184,7 @@ function SquareSection({ square, characterId, onNaming }: SquareSectionProps) {
                   key={`w${ware.id}`}
                   ware={ware}
                   disabled={!characterId || buy.isPending}
-                  onBuy={() =>
-                    buy.mutate({ key: 'market_buy_ware', kwargs: { listing_id: ware.id } })
-                  }
+                  onBuy={() => buy.mutate({ key: 'market_buy_ware', listing: ware })}
                 />
               ))}
               {stall.stock_listings.length === 0 && stall.ware_listings.length === 0 && (
@@ -238,8 +227,8 @@ function WareRow({ ware, disabled, onBuy }: WareRowProps) {
 interface UnnamedPiecesProps {
   characterId: number;
   /** The piece whose form is open. */
-  naming: FinishingPass | null;
-  onNaming: (piece: FinishingPass | null) => void;
+  naming: UnnamedPiece | null;
+  onNaming: (piece: UnnamedPiece | null) => void;
 }
 
 /** The pieces the player has bought and not named, and the form that names one (#5757). */
@@ -309,7 +298,7 @@ function FinishWareForm({
         name,
         description,
       }),
-    onSuccess: (message) => {
+    onSuccess: ({ message }) => {
       toast.success(message);
       void queryClient.invalidateQueries({ queryKey: finishingPassesQuery(characterId).queryKey });
       void queryClient.invalidateQueries({ queryKey: ['inventory'] });

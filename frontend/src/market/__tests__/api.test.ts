@@ -49,7 +49,7 @@ describe('market/api dispatchMarketAction', () => {
 
     const result = await dispatchMarketAction(42, 'market_buy_stock', { listing_id: 1 });
 
-    expect(result).toBe('Purchase complete.');
+    expect(result.message).toBe('Purchase complete.');
   });
 
   it('throws with the server message on success: false (HTTP 200)', async () => {

@@ -8,7 +8,9 @@ from __future__ import annotations
 from datetime import timedelta
 from unittest.mock import patch
 
+from django.db import connection
 from django.test import tag
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from evennia.objects.models import ObjectDB
 from evennia.utils.ansi import strip_ansi
@@ -23,7 +25,10 @@ from integration_tests.harness import JourneyCase
 from integration_tests.test_handling_your_things_journeys import effect_pool, wearable
 from world.areas.factories import AreaFactory
 from world.buildings.factories import DecorationKindFactory
+from world.checks.constants import EffectTarget, EffectType
+from world.checks.factories import ConsequenceEffectFactory, ConsequenceFactory
 from world.checks.test_helpers import force_check_outcome
+from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.models import ConditionTemplate
 from world.conditions.services import has_condition
 from world.consent.constants import ConsentMode
@@ -52,7 +57,7 @@ from world.forms.factories import (
 from world.gm.constants import GMLevel, GMTableStatus
 from world.gm.factories import GMProfileFactory, GMTableFactory
 from world.gm.models import GMTableMembership
-from world.items.crafting.constants import CraftingRecipeKind
+from world.items.crafting.constants import CostConsumption, CraftingRecipeKind
 from world.items.crafting.models import (
     CraftedItemRecipe,
     CraftingMaterialRequirement,
@@ -60,6 +65,7 @@ from world.items.crafting.models import (
     LabStationDetails,
 )
 from world.items.factories import (
+    CraftingRecipeConsequenceFactory,
     ItemInstanceFactory,
     ItemTemplateFactory,
     MaterialBucketFactory,
@@ -86,6 +92,8 @@ from world.items.org_vault_models import VaultHolding, VaultTransit
 from world.items.services.org_vault import get_or_create_org_vault
 from world.locations.factories import LocationOwnershipFactory
 from world.magic.factories import FacetFactory
+from world.mechanics.factories import PropertyFactory
+from world.mechanics.models import ObjectProperty
 from world.room_features.constants import VAULT_MAX_ITEMS_PER_LEVEL, RoomFeatureServiceStrategy
 from world.room_features.factories import RoomFeatureInstanceFactory, RoomFeatureKindFactory
 from world.room_features.models import VaultDetails
@@ -95,6 +103,7 @@ from world.societies.factories import OrganizationFactory, OrganizationMembershi
 from world.stories.constants import GroupStoryRequestStatus, StoryOwner
 from world.stories.models import GroupStoryProgress, GroupStoryRequest
 from world.traits.factories import CheckOutcomeFactory
+from world.vitals.factories import CharacterVitalsFactory
 
 
 def persona_of(character):
@@ -109,12 +118,12 @@ def profile_of(room):
     return room.room_profile
 
 
-def held_item(character, name: str) -> ItemInstance:
+def held_item(character, name: str, **template_fields) -> ItemInstance:
     """An item in *character*'s hands as play makes one: a game object in their inventory
     and a row they hold (#4474; an item with no game object never reaches the deposit's
     object branch)."""
     return ItemInstanceFactory(
-        template=ItemTemplateFactory(name=name),
+        template=ItemTemplateFactory(name=name, **template_fields),
         game_object=ObjectDBFactory(db_key=name, location=character),
         holder_character_sheet=sheet_of(character),
     )
@@ -1217,6 +1226,43 @@ class WhatIsBoughtArrives(JourneyCase):
         )
 
     @tag("regression")
+    def test_a_sold_bag_leaves_what_the_seller_keeps_in_it(self) -> None:
+        """Regression for #5757. The ring in the seller's bag went to the buyer with the bag."""
+        corwen, linnet = self.thing("corwen"), self.thing("linnet")
+        satchel = held_item(corwen, "Satchel", is_container=True, container_capacity=5)
+        satchel.is_open = True
+        satchel.crafter_character_sheet = sheet_of(corwen)
+        satchel.save(update_fields=["is_open", "crafter_character_sheet"])
+        ring = held_item(corwen, "Ring")
+        self.telnet(corwen, "put Ring in Satchel")
+        self.assertEqual(ring.contained_in, satchel)
+        self.telnet(corwen, f"market/list {self.keys['bench']}=Satchel price={self.COAT_PRICE}")
+        listing = WareListing.objects.get(item_instance=satchel)
+
+        told = self.telnet(linnet, f"market/buyware {listing.pk}")
+        self.assertIn("You buy Satchel", told)
+        self.assertEqual(self.pack(linnet), ["Plain Belt", "Satchel"])
+        self.assertEqual(self.pack(corwen), ["Plain Coat", "Ring"])
+        self.assertIsNone(ring.contained_in)
+        self.assertEqual(ring.holder_character_sheet_id, sheet_of(corwen).pk)
+        self.assertIn("You drop Ring.", self.telnet(corwen, "drop Ring"))
+
+    @tag("regression")
+    def test_a_sale_waits_for_a_trade_of_the_same_piece(self) -> None:
+        """Regression for #5757. The sale locks the piece's row, as a trade does, before it asks
+        whose it is. One connection runs a test, so this reads the lock itself."""
+        listing = self.list_the_coat()
+        with CaptureQueriesContext(connection) as asked:
+            told = self.telnet(self.thing("linnet"), f"market/buyware {listing.pk}")
+        self.assertIn("You buy Plain Coat", told)
+        locks = [
+            query["sql"]
+            for query in asked
+            if 'FROM "arxii_iteminstance"' in query["sql"] and "FOR UPDATE" in query["sql"]
+        ]
+        self.assertIn(f'"arxii_iteminstance"."id" = {self.keys["coat"]}', " ".join(locks))
+
+    @tag("regression")
     def test_what_a_recycled_coat_gives_back_can_be_given_away(self) -> None:
         """Regression for #5757. The materials of a recycled piece were in no inventory."""
         corwen, linnet = self.thing("corwen"), self.thing("linnet")
@@ -1323,6 +1369,69 @@ class WhatIsBoughtArrives(JourneyCase):
                 self.assertEqual(station.durability, worn_from - 1)
                 self.assertTrue(self.item("belt").item_facets.filter(facet__name="Kestrel"))
                 self.assertPurse(linnet, before - self.FEE)
+
+    @tag("regression")
+    def test_work_that_goes_wrong_spares_a_crafter_nobody_is_playing(self) -> None:
+        """Regression for #5757. A botch in the shop struck down a crafter who was offline. It
+        still wears the station, spends the material and marks the shop."""
+        corwen, linnet, shop = self.thing("corwen"), self.thing("linnet"), self.thing("shop")
+        linnet.location = shop
+        CharacterVitalsFactory(character_sheet=sheet_of(corwen), health=50, base_max_health=50)
+        botch = CheckOutcomeFactory(name="Botch", success_level=-2)
+        mishap = ConsequenceFactory(
+            outcome_tier=botch, label="It catches fire", character_loss=True
+        )
+        burned = ConditionTemplateFactory(name="Burned")
+        ConsequenceEffectFactory(
+            consequence=mishap,
+            effect_type=EffectType.APPLY_CONDITION,
+            target=EffectTarget.SELF,
+            condition_template=burned,
+        )
+        scorched = PropertyFactory(name="Scorched")
+        ConsequenceEffectFactory(
+            consequence=mishap,
+            effect_type=EffectType.ADD_PROPERTY,
+            target=EffectTarget.LOCATION,
+            property=scorched,
+            property_value=1,
+        )
+        recipe = CraftingRecipe.objects.get(kind=CraftingRecipeKind.FACET_ATTACH)
+        CraftingRecipeConsequenceFactory(
+            recipe=recipe, consequence=mishap, cost_consumption=CostConsumption.FULL
+        )
+        wool = ItemTemplateFactory(name="Wool Bolt")
+        CraftingMaterialRequirement.objects.create(recipe=recipe, item_template=wool, quantity=1)
+        station = LabStationDetails.objects.get(pk=self.keys["station"])
+
+        def order_it() -> None:
+            held_item(linnet, "Wool Bolt")
+            linnet.carried_items.invalidate()
+            worn_from = station.durability
+            with force_check_outcome(botch):
+                told = self.telnet(
+                    linnet,
+                    f"market/commission {self.keys['offer']}=Plain Belt "
+                    f"target={self.keys['kestrel']}",
+                )
+            self.assertIn(f"{self.FEE} coppers", told)
+            self.assertEqual(station.durability, worn_from - 1)
+            self.assertNotIn("Wool Bolt", self.pack(linnet))
+            self.assertTrue(ObjectProperty.objects.filter(object=shop, property=scorched).exists())
+
+        corwen.location = None
+        order_it()
+        vitals = sheet_of(corwen).vitals
+        self.assertEqual(vitals.health, 50)
+        self.assertFalse(has_condition(corwen, burned))
+
+        # With Corwen's player at the keyboard the same botch lands on him.
+        ObjectProperty.objects.filter(object=shop).delete()
+        corwen.location = shop
+        with patch.object(corwen.sessions, "count", return_value=1):
+            order_it()
+        self.assertLess(vitals.health, 50)
+        self.assertTrue(has_condition(corwen, burned))
 
     @tag("regression")
     def test_work_offered_for_nothing_can_be_ordered(self) -> None:

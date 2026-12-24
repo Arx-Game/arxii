@@ -58,7 +58,6 @@ class ItemCreationCraftTests(TestCase):
                 kind=CraftingRecipeKind.ITEM_CREATE,
                 crafter_account=self.account,
                 crafter_character=self.character,
-                room=self.character.location,
                 item_instance=None,
                 target=None,
                 output_overrides={
@@ -112,7 +111,6 @@ class ItemCreationCraftTests(TestCase):
                 kind=CraftingRecipeKind.ITEM_CREATE,
                 crafter_account=self.account,
                 crafter_character=self.character,
-                room=self.character.location,
                 item_instance=None,
                 target=None,
                 output_overrides={
@@ -147,7 +145,6 @@ class ItemCreationCraftTests(TestCase):
                 kind=CraftingRecipeKind.ITEM_CREATE,
                 crafter_account=self.account,
                 crafter_character=self.character,
-                room=self.character.location,
                 item_instance=None,
                 target=None,
                 output_overrides={
@@ -173,7 +170,6 @@ class ItemCreationCraftTests(TestCase):
                 kind=CraftingRecipeKind.ITEM_CREATE,
                 crafter_account=self.account,
                 crafter_character=self.character,
-                room=self.character.location,
                 item_instance=None,
                 target=None,
                 output_overrides={
@@ -223,7 +219,6 @@ class ItemCreationCraftTests(TestCase):
                 kind=CraftingRecipeKind.ITEM_CREATE,
                 crafter_account=self.account,
                 crafter_character=self.character,
-                room=self.character.location,
                 item_instance=None,
                 target=None,
                 output_overrides={"output_template": template},
@@ -288,7 +283,6 @@ class StylesAtCreateTests(TestCase):
                 kind=CraftingRecipeKind.ITEM_CREATE,
                 crafter_account=self.account,
                 crafter_character=self.character,
-                room=self.character.location,
                 item_instance=None,
                 target=None,
                 output_overrides={
@@ -343,7 +337,6 @@ class StylesAtCreateTests(TestCase):
                 kind=CraftingRecipeKind.ITEM_CREATE,
                 crafter_account=self.account,
                 crafter_character=self.character,
-                room=self.character.location,
                 item_instance=None,
                 target=None,
                 output_overrides={

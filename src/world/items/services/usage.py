@@ -63,17 +63,6 @@ def hard_delete_item_instance(item_instance: ItemInstance) -> None:
         item_instance.delete()
 
 
-def _unequip_everywhere(item_instance: ItemInstance) -> None:
-    """An item leaving play is no longer worn: unequip through the canonical service,
-    which also invalidates the wearer's equipped_items handler."""
-    from world.items.services.equip import unequip_item  # noqa: PLC0415
-
-    for equipped in EquippedItem.objects.filter(item_instance=item_instance).select_related(
-        "character"
-    ):
-        unequip_item(equipped_item=equipped)
-
-
 def release_item_for_custody(item_instance: ItemInstance) -> None:
     """Take an item off the body and out of any container before custody that keeps it (#4474).
 
@@ -83,8 +72,10 @@ def release_item_for_custody(item_instance: ItemInstance) -> None:
     ``dematerialize_item_instance``. Caller owns the transaction. Refuses a natural
     weapon (#4898), worn or not.
     """
+    from world.items.services.equip import unequip_everywhere  # noqa: PLC0415
+
     require_removable(item_instance)
-    _unequip_everywhere(item_instance)
+    unequip_everywhere(item_instance)
     game_object = item_instance.game_object
     holder_object = game_object.location if game_object is not None else None
     _spill_contents(item_instance, landing=holder_object)
@@ -150,11 +141,13 @@ def destroy_consumed_item_instance(
     ``provenance.last_holder``). A destroyed container's contents are never destroyed
     with it: they spill to where the container was (``_spill_contents``).
     """
+    from world.items.services.equip import unequip_everywhere  # noqa: PLC0415
+
     # A natural weapon (#4898) is never used up, worn or not: refuse before any write.
     require_removable(item_instance)
     if preserve is None:
         preserve = item_instance.differs_from_template
-    _unequip_everywhere(item_instance)
+    unequip_everywhere(item_instance)
     game_object = item_instance.game_object
     holder_object = game_object.location if game_object is not None else None
     _spill_contents(item_instance, landing=holder_object)

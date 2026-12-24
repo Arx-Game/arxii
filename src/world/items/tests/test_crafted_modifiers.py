@@ -328,7 +328,6 @@ class CraftedModifierWriteTests(TestCase):
                 kind=CraftingRecipeKind.FACET_ATTACH,
                 crafter_account=self.account,
                 crafter_character=self.character,
-                room=self.character.location,
                 item_instance=item,
                 target=self._facet(),
             )
@@ -353,7 +352,6 @@ class CraftedModifierWriteTests(TestCase):
                 kind=CraftingRecipeKind.FACET_ATTACH,
                 crafter_account=self.account,
                 crafter_character=self.character,
-                room=self.character.location,
                 item_instance=item,
                 target=self._facet(),
             )
@@ -366,7 +364,6 @@ class CraftedModifierWriteTests(TestCase):
                 kind=CraftingRecipeKind.FACET_ATTACH,
                 crafter_account=self.account,
                 crafter_character=self.character,
-                room=self.character.location,
                 item_instance=item,
                 target=self._facet(),
             )
@@ -390,7 +387,6 @@ class CraftedModifierWriteTests(TestCase):
                 kind=CraftingRecipeKind.FACET_ATTACH,
                 crafter_account=self.account,
                 crafter_character=self.character,
-                room=self.character.location,
                 item_instance=item,
                 target=self._facet(),
             )

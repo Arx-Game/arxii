@@ -22,7 +22,7 @@ from world.items.market.models import (
     StockListing,
     WareListing,
 )
-from world.items.services.holding import hand_item_over
+from world.items.services.holding import can_hand_over, hand_item_over, leave_contents
 from world.items.services.materialize import create_item_for_character
 
 if TYPE_CHECKING:
@@ -230,19 +230,10 @@ def _check_seller_can_hand_over(listing: WareListing, buyer: Persona) -> None:
     """Refuse the sale of a piece the seller no longer has (#5757).
 
     The seller must own it and carry it: one left on the floor or given away is gone from
-    the stall too. ``can_give`` is the gate a gift and a trade pass.
+    the stall too.
     """
-    from flows.object_states.item_state import ItemState  # noqa: PLC0415
-    from flows.scene_data_manager import SceneDataManager  # noqa: PLC0415
-
-    instance = listing.item_instance
-    seller_sheet = listing.seller_persona.character_sheet
-    sdm = SceneDataManager()
-    if instance.holder_character_sheet_id != seller_sheet.pk or not ItemState(
-        instance, context=sdm
-    ).can_give(
-        giver=sdm.initialize_state_for_object(seller_sheet.character),
-        recipient=sdm.initialize_state_for_object(buyer.character_sheet.character),
+    if not can_hand_over(
+        listing.item_instance, listing.seller_persona.character_sheet, buyer.character_sheet
     ):
         msg = f"seller of ware listing {listing.pk} no longer has the piece"
         raise MarketServiceError(msg, user_message="They are no longer holding that piece.")
@@ -252,10 +243,12 @@ def _check_seller_can_hand_over(listing: WareListing, buyer: Persona) -> None:
 def purchase_ware(*, listing: WareListing, buyer: Persona) -> FinishingPass:
     """Buy an unfinished ware: transfer item + coin, mint the finishing pass.
 
+    Only the piece is sold: what the seller keeps in it stays with the seller.
     Every refusal comes before the first payment, the buyer's means for the whole price
     included, because a rollback does not restore a purse in memory (ADR-0008, #5757).
     """
     from world.currency.services import require_funds, transfer  # noqa: PLC0415
+    from world.items.models import ItemInstance  # noqa: PLC0415
 
     # Two buyers at once: the second waits here and then reads the sale.
     listing = WareListing.objects.select_for_update().get(pk=listing.pk)
@@ -265,10 +258,12 @@ def purchase_ware(*, listing: WareListing, buyer: Persona) -> FinishingPass:
     if listing.seller_persona_id == buyer.pk:
         msg = "buying own listing"
         raise MarketServiceError(msg, user_message="It is already yours.")
-    instance = listing.item_instance
+    # A trade of the same piece at once: it locks this row too, so one of the two waits.
+    instance = ItemInstance.objects.select_for_update().get(pk=listing.item_instance_id)
     _check_seller_can_hand_over(listing, buyer)
     require_funds(_purse(buyer), listing.price)
     hand_item_over(instance, buyer.character_sheet, event=None)
+    leave_contents(instance, listing.seller_persona.character_sheet.character)
 
     cut = _host_cut(listing.stall, listing.price)
     if listing.price > cut:
@@ -442,7 +437,8 @@ def run_service_craft(  # noqa: PLR0913 - the commissioner's words and dedicatio
     station is the one required and worn, and what a botch does to a place it does there.
     The roll is still the crafter's, made with their skill, threads and present condition,
     and a recipe's action points and anima come from them. Its materials come from the
-    buyer, who holds the item.
+    buyer, who holds the item. Work that goes wrong does nothing to a crafter nobody is
+    playing: nobody is hurt because their player is away (#5664).
 
     A refused order costs nothing: every check of the work comes before the fee is paid.
 
@@ -458,6 +454,7 @@ def run_service_craft(  # noqa: PLR0913 - the commissioner's words and dedicatio
     """
     from world.items.crafting.constants import CraftingRecipeKind  # noqa: PLC0415
     from world.items.crafting.services import perform_craft, prepare_craft  # noqa: PLC0415
+    from world.roster.services.presence import session_count  # noqa: PLC0415
 
     if item_instance.destroyed_at is not None:
         msg = "item is no longer in play"
@@ -496,7 +493,7 @@ def run_service_craft(  # noqa: PLR0913 - the commissioner's words and dedicatio
     )
     if fee:
         _pay(buyer, offer.crafter_persona, fee, f"crafting service: {offer.recipe_kind}")
-    result = perform_craft(prepared)
+    result = perform_craft(prepared, spare_crafter=session_count(crafter_sheet.character) == 0)
     _write_commission_words(item_instance, buyer, name=name, description=description)
     if dedicate_to is not None:
         from world.items.services.dedication import dedicate_item  # noqa: PLC0415

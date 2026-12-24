@@ -55,6 +55,9 @@ export interface FinishingPass {
   item_name: string;
 }
 
+/** What the form needs to name a piece. A purchase answers with it. */
+export type UnnamedPiece = Pick<FinishingPass, 'id' | 'item_name'>;
+
 interface Paginated<T> {
   results: T[];
 }
@@ -77,10 +80,9 @@ export async function getServiceOffers(): Promise<ServiceOffer[]> {
   return Array.isArray(data) ? data : data.results;
 }
 
-/** The pieces the character of this tab has bought and not named yet, or that of one listing. */
-export async function getFinishingPasses(listingId?: number): Promise<FinishingPass[]> {
-  const query = listingId == null ? '' : `?listing=${listingId}`;
-  const res = await apiFetch(`/api/items/finishing-passes/${query}`);
+/** The pieces the character of this tab has bought and not named yet. */
+export async function getFinishingPasses(): Promise<FinishingPass[]> {
+  const res = await apiFetch('/api/items/finishing-passes/');
   if (!res.ok) {
     throw new Error('Failed to load the pieces waiting for a name');
   }
@@ -91,7 +93,7 @@ export async function getFinishingPasses(listingId?: number): Promise<FinishingP
 export function finishingPassesQuery(characterId: number | undefined) {
   return {
     queryKey: ['market-finishing-passes', characterId ?? -1] as const,
-    queryFn: () => getFinishingPasses(),
+    queryFn: getFinishingPasses,
   };
 }
 
@@ -107,13 +109,13 @@ export async function dispatchMarketAction(
   characterId: number,
   registryKey: MarketActionKey,
   kwargs: Record<string, unknown>
-): Promise<string> {
+): Promise<{ message: string; data: Record<string, unknown> | undefined }> {
   const res = await apiFetch(`/api/actions/characters/${characterId}/dispatch/`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ref: { backend: 'registry', registry_key: registryKey }, kwargs }),
   });
-  const { success, message } = await parseDispatchBody(res);
+  const { success, message, data } = await parseDispatchBody(res);
   if (!res.ok || success === false) throw new Error(message ?? 'The action failed.');
-  return message ?? 'Done.';
+  return { message: message ?? 'Done.', data };
 }
