@@ -159,13 +159,11 @@ export function CreateItemDialog({
                   id="create-item-description"
                   value={customDescription}
                   onChange={(e) => setCustomDescription(e.target.value)}
-                  placeholder="How it looks"
                   rows={3}
                 />
               </div>
               <p className="text-xs text-muted-foreground">
-                Left blank, whoever holds the piece can write its design later, on a finishing pass
-                or on any commission for it, and is then credited as designer.
+                Whoever writes these later is credited as designer.
               </p>
               <DedicateToField
                 idPrefix="create-item"
@@ -175,9 +173,7 @@ export function CreateItemDialog({
                 excludeName={myName}
               />
               <div className="space-y-1.5">
-                <Label htmlFor="create-item-worked-from">
-                  Worked from (optional; the chosen item is used up)
-                </Label>
+                <Label htmlFor="create-item-worked-from">Worked from (optional, used up)</Label>
                 <Combobox
                   items={items.map((item) => ({
                     value: String(item.id),
@@ -195,7 +191,7 @@ export function CreateItemDialog({
                     data-testid="worked-from-meaning"
                   >
                     <p className="font-medium">Meaning</p>
-                    {meaningQuery.isLoading && <p>Reading its record...</p>}
+                    {meaningQuery.isLoading && <p>Loading…</p>}
                     {(meaningQuery.data?.lines ?? []).map((line) => (
                       <p key={`${line.label}-${line.detail}`}>
                         {line.label}
@@ -204,19 +200,14 @@ export function CreateItemDialog({
                     ))}
                     {meaningQuery.data && (
                       <p>
-                        {meaningQuery.data.total} point{meaningQuery.data.total === 1 ? '' : 's'};{' '}
+                        {meaningQuery.data.total} point{meaningQuery.data.total === 1 ? '' : 's'}.{' '}
                         {Math.min(meaningQuery.data.total, meaningQuery.data.made_from_cap)}{' '}
                         recorded on the new piece
                         {meaningQuery.data.total > meaningQuery.data.made_from_cap && ' (the cap)'}.
                       </p>
                     )}
                     <p className="text-destructive">
-                      {workedFrom.display_name} is used up by the making; its design and record are
-                      kept. The piece records that it was made from it.
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      Only the item you choose here is recorded. Recipe materials are allocated as
-                      today and record nothing.
+                      {workedFrom.display_name} is used up. Its design and record are kept.
                     </p>
                   </div>
                 )}

@@ -93,11 +93,11 @@ describe('JournalComposerDialog', () => {
     makeCreateMock();
     render(<JournalComposerDialog open onClose={vi.fn()} />);
 
-    expect(screen.getByRole('button', { name: 'White journal · Public' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'White journal Public' })).toHaveAttribute(
       'aria-pressed',
       'true'
     );
-    expect(screen.getByRole('button', { name: 'Black journal · Private' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Black journal Private' })).toHaveAttribute(
       'aria-pressed',
       'false'
     );
@@ -218,7 +218,7 @@ describe('JournalComposerDialog', () => {
 
     await user.type(screen.getByLabelText('Title'), 'Private Thoughts');
     await user.type(screen.getByLabelText('Entry'), 'Body text here.');
-    await user.click(screen.getByRole('button', { name: 'Black journal · Private' }));
+    await user.click(screen.getByRole('button', { name: 'Black journal Private' }));
 
     // Only a black entry is asked what becomes of it afterwards.
     expect(screen.getByLabelText('After death')).toBeInTheDocument();

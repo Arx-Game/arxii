@@ -364,7 +364,7 @@ describe('GoalsPanel', () => {
     await userEvent.type(screen.getByTestId('goals-log-content-input'), 'Today I made progress.');
     await userEvent.click(screen.getByTestId('goals-log-submit'));
 
-    expect(success).toHaveBeenCalledWith('Logged — no XP awarded (weekly cap reached).');
+    expect(success).toHaveBeenCalledWith('Logged. No XP (weekly cap reached).');
     success.mockRestore();
   });
 

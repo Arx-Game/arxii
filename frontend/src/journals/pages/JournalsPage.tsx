@@ -47,7 +47,7 @@ function Stream({ rows, viewer, openId, onToggleRow, isLoading }: StreamProps) {
     return <p className="jr-sans text-[.875rem] text-muted-foreground">Loading…</p>;
   }
   if (rows.length === 0) {
-    return <p className="jr-sans text-[.875rem] text-muted-foreground">Nothing here yet.</p>;
+    return <p className="jr-sans text-[.875rem] text-muted-foreground">No entries yet.</p>;
   }
   return (
     <div>
@@ -356,7 +356,7 @@ export function JournalsPage() {
     }
     return (
       <header className="mb-4 flex flex-wrap items-baseline justify-between gap-4">
-        <h1 className="m-0 font-display text-[1.6rem] font-semibold tracking-[.04em]">Journals</h1>
+        <h1 className="m-0 font-display text-[1.6rem] font-semibold">Journals</h1>
         <div className="flex flex-wrap items-center gap-2">
           {onStream ? (
             <button

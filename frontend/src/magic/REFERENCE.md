@@ -403,7 +403,7 @@ gets every resonance the character holds from `useCharacterResonances` (#5123).
 The Perks panel on `ThreadDetailPage` (a live thread only): the counters line, the Owned section
 and the Available section. An owned row is titled `display_name` (her own text, else the text she
 wrote for the perk this one upgrades, else staff's). Under it the staff line reads
-`{staff name} · {n} point(s)`, or just `{n} point(s)` when `display_name` equals the staff name;
+the staff name and `{n} point(s)` set apart by space, or just `{n} point(s)` when `display_name` equals the staff name;
 then the staff description, her description (`display_description`, shown only when it differs
 from the staff description), the chips, the inactive reason, and Edit name and look / Refund. The
 chips (`components/PerkChips.tsx`, `PerkTags`) are the resonance and affinity chips, then one chip
@@ -626,14 +626,14 @@ leader there is no choice to show and nothing is sent.
 ### `components/threads/PayerOptions.tsx`, `PerkInspect.tsx` (#5123)
 
 The pull's "Pay with" choice, for one pulled thread, drawn from `per_thread` in the pull
-preview. `PayerOptions` lists each payer with `cost` Name `· you have` balance and its own
+preview. `PayerOptions` lists each payer with `cost` Name `(balance available)` and its own
 perk rows (label, value, flavor snippet), starting on the thread's leading resonance (or
 the first that can pay when the leader cannot); a payer that cannot afford the cost cannot be picked, and one the thread never took in
 reads "No perks on this thread". The picked (or only) payer shows its `place_hint` (#3771), the server's
 warning about a place that tests its affinity, when it has one. A thread holding one resonance shows "Pays with X" and its
 perks with no radio, unless its own resonance cannot pay: `showsPayerChoice` (`burn.ts`) is
 true for several rows or an unaffordable own resonance, and the picker's tier strip uses the
-same rule. `ThreadMakeup` is the "Level 3 · mostly Fury,
+same rule. `ThreadMakeup` is the "Level 3" and "mostly Fury,
 some Domination" line (just "Level 3" for one resonance). "Inspect perks" opens `PerkInspect`: per perk the amount, how it was
 worked out (authored value x level multiplier), its source ("{Resonance} pull perk for {kind}
 threads, tier N") and "Thread level used" (`level_read`, with a note when the payer is not the
@@ -973,11 +973,11 @@ reading, the pending chance, `reflectionOptionsAll`, `characterResonanceList`, t
 `['character-sheets']`), `usePendingDriftConversionOffers(enabled?)` (read, not polled).
 
 **Components:** `AuraReflections` (the sheet's aura card, owner only: "Reflections" as
-`<where> · <title>`, one "Settle the aura" button shown only while a reflection waits, "Not yet reflected
+the place and then the title, set apart by space, one "Settle the aura" button shown only while a reflection waits, "Not yet reflected
 on" with the unreflected deeds and burdens and `atoneChanceLine`'s "A chance to atone is open: up to 3 toward Fury.";
 renders nothing with nothing to list) and `SettleAuraDialog` (Screen 6: "Settling the aura", each
 reflection's title, quoted excerpt with its `from_line` and effect line, an "Offering" pill per carried
-item that counts (`offeringLabel`: "Iron collar · a keepsake of Fury"; a lone one is the choice), the roll
+item that counts (`offeringLabel`: "Iron collar (a keepsake of Fury)"; a lone one is the choice), the roll
 line ("Roll: Composure, +2 from the worn focus. ..." with the bonus only when above 0), the server's
 refusal in an alert, "Not now" and "Perform the rite"; after it runs, the outcome and one line per
 reflection with a Close button; `not_ready_message` replaces the offering when staff have not set the

@@ -6,6 +6,7 @@
  */
 
 import { useState } from 'react';
+import { LabelParts } from '@/components/LabelParts';
 import { Loader2 } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
@@ -48,7 +49,11 @@ function RequestCard({ request }: { request: TableUpdateRequest }) {
       <CardHeader>
         <CardTitle className="flex items-center justify-between gap-2 text-base">
           <span>
-            {request.persona_name} · {request.table_name} · {summary}
+            <LabelParts>
+              {request.persona_name}
+              {request.table_name}
+              {summary}
+            </LabelParts>
           </span>
           <Badge variant="outline">{request.status}</Badge>
         </CardTitle>
@@ -83,7 +88,7 @@ function RequestCard({ request }: { request: TableUpdateRequest }) {
           <div className="space-y-2">
             <Textarea
               rows={2}
-              placeholder="Notes to the player (optional for approval, kind for rejection)"
+              placeholder="Notes (optional)"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
             />

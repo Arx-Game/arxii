@@ -87,7 +87,8 @@ describe('LanguagesSection', () => {
     render(<LanguagesSection />);
     expect(screen.getByText('Fluent')).toBeInTheDocument();
     expect(screen.getByText('Temporary')).toBeInTheDocument();
-    expect(screen.getByText('from Understood Tongue · trained Broken')).toBeInTheDocument();
+    expect(screen.getByText('from Understood Tongue')).toBeInTheDocument();
+    expect(screen.getByText('trained Broken')).toBeInTheDocument();
   });
 
   it('shows no trained text for a condition-only language (Ruling Q1)', () => {

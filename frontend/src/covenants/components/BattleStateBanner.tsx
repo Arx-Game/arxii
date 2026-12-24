@@ -75,7 +75,7 @@ export function BattleStateBanner({
   const riseRitual = findRiseRitual(allRituals);
 
   const bindingChip = covenant.battle_binding_display ? (
-    <Badge variant="outline" className="text-xs uppercase tracking-wide">
+    <Badge variant="outline" className="section-label">
       {covenant.battle_binding_display}
     </Badge>
   ) : null;
@@ -103,7 +103,6 @@ export function BattleStateBanner({
               <h3 className="text-sm font-semibold text-destructive">Dormant</h3>
               {bindingChip}
             </div>
-            <p className="text-sm text-muted-foreground">This battle covenant is dormant.</p>
           </div>
           <Button
             size="sm"
@@ -146,7 +145,6 @@ export function BattleStateBanner({
             <h3 className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">Risen</h3>
             {bindingChip}
           </div>
-          <p className="text-sm text-muted-foreground">This battle covenant has risen to war.</p>
         </div>
         <Button
           size="sm"

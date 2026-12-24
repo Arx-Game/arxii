@@ -37,9 +37,7 @@ export default function AlterationResolutionPage() {
       <div>
         <h1 className="text-2xl font-bold">Mage Scars</h1>
         <p className="text-muted-foreground">
-          Overburned magic leaves its mark. Each unresolved scar locks that character&apos;s XP
-          spending until you decide what shape it takes. A cosmetic scar is a reward: it holds
-          nothing back.
+          An unresolved scar blocks that character&apos;s XP spending. Cosmetic scars do not.
         </p>
       </div>
 
@@ -48,8 +46,7 @@ export default function AlterationResolutionPage() {
       {isError && (
         <Card>
           <CardContent className="py-8 text-center text-destructive" role="alert">
-            Could not load your pending alterations; the gate may still be active. Try again
-            shortly.
+            Mage Scars could not be loaded. Try again.
           </CardContent>
         </Card>
       )}
@@ -57,7 +54,7 @@ export default function AlterationResolutionPage() {
       {!isLoading && !isError && pendings.length === 0 && (
         <Card>
           <CardContent className="py-8 text-center text-muted-foreground">
-            No unresolved alterations. Your flesh is your own; for now.
+            No unresolved Mage Scars.
           </CardContent>
         </Card>
       )}
@@ -82,7 +79,7 @@ export default function AlterationResolutionPage() {
             <CardContent className="flex items-center justify-between">
               <p className="text-sm text-muted-foreground">
                 {pending.is_cosmetic
-                  ? 'A reward: no drawbacks, and it does not hold back advancement. Describe it when you like.'
+                  ? 'No drawbacks. Does not block advancement.'
                   : `Caps for this tier: social ${caps.social_cap}, weakness ${caps.weakness_cap}, resonance ${caps.resonance_cap}${caps.visibility_required ? ', always visible' : ''}`}
               </p>
               <Button onClick={() => setResolving(pending)}>Resolve</Button>

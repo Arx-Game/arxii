@@ -44,10 +44,7 @@ export function SanctumDashboardPage() {
     <div className="mx-auto max-w-5xl space-y-4 p-6">
       <h1 className="text-2xl font-semibold">Sanctums</h1>
       {sanctums.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          You don't have any Sanctums yet. Open an install Project in a room you own to consecrate
-          one.
-        </p>
+        <p className="text-sm text-muted-foreground">No Sanctums yet.</p>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {sanctums.map((sanctum) => (

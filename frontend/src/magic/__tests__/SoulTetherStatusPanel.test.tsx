@@ -330,7 +330,7 @@ describe('SoulTetherStatusPanel', () => {
 
     render(<SoulTetherStatusPanel relationshipIds={[1]} />, { wrapper: createWrapper() });
 
-    expect(screen.getByText(/could not be read/i)).toBeInTheDocument();
+    expect(screen.getByText(/could not load this tether/i)).toBeInTheDocument();
   });
 
   describe('the Mire a Sineater carries (#5177)', () => {

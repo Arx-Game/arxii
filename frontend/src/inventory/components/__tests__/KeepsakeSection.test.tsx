@@ -77,7 +77,7 @@ describe('KeepsakeSection', () => {
     expect(within(form).getByText('It stands for')).toBeInTheDocument();
     expect(within(form).getByTestId('keepsake-chips')).toHaveTextContent('carried 2 months');
     expect(form).toHaveTextContent(
-      'Keepsakes: 2 of 5 used. A keepsake counts 14 days after you declare it. Its points come from the subject you choose. Nobody scores the words.'
+      'Keepsakes: 2 of 5 used. A keepsake counts 14 days after you declare it. Its points come from the subject you choose.'
     );
     const save = within(form).getByRole('button', { name: 'Save keepsake' });
     expect(save).toBeDisabled();

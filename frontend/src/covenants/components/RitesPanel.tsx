@@ -49,7 +49,7 @@ interface RiteCardProps {
 }
 
 function RiteCard({ rite, ritual, isActiveMember, characterSheetId, onPerform }: RiteCardProps) {
-  const label = ritual?.name ?? `Rite #${rite.id}`;
+  const label = ritual?.name ?? 'Unknown rite';
 
   // Gate evaluation. Order the blocking reasons most-fundamental first.
   let blockedReason: string | null = null;

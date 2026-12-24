@@ -506,7 +506,7 @@ test.describe('the Glimpse gives a card from each of four parts', () => {
     await page.goto(`/characters/${seed.later_entry_id}`);
     await page.getByRole('button', { name: 'Magic', exact: true }).click();
     // A Glimpse left for later reads as unwritten, with no line about memory.
-    await expect(page.getByText('You have not looked into your own aura yet.')).toBeVisible();
+    await expect(page.getByText('No Glimpse yet.')).toBeVisible();
     await expect(page.getByText('No memory of the Glimpse.')).toHaveCount(0);
     await expect(page.getByText('Blacked out during the Glimpse.')).toHaveCount(0);
     await shot(page, info, 'sheet-later-unwritten.png');
@@ -527,7 +527,7 @@ test.describe('the Glimpse gives a card from each of four parts', () => {
     const confirm = dialog.getByTestId('glimpse-confirm');
     await expect(confirm).toContainText('Trigger: Crisis');
     await expect(confirm).toContainText('Tone: Wonder');
-    await expect(confirm).toContainText('These answers are final.');
+    await expect(confirm).toContainText('Answers are final.');
     await shot(page, info, 'sheet-confirm-answers.png', dialog);
     await dialog.getByTestId('glimpse-confirm-save').click();
     await expect(confirm).toHaveCount(0);

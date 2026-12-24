@@ -22,14 +22,7 @@ import { cn } from '@/lib/utils';
 /** What the row is, above everything else. Absent when the row is an ordinary one. */
 export function EntryBand({ children, accent }: { children: ReactNode; accent?: boolean }) {
   return (
-    <div
-      className={cn(
-        'jr-sans jr-soft text-[.6875rem] uppercase tracking-[.14em] text-muted-foreground',
-        accent && 'text-primary'
-      )}
-    >
-      {children}
-    </div>
+    <div className={cn('section-label jr-sans jr-soft', accent && 'text-primary')}>{children}</div>
   );
 }
 

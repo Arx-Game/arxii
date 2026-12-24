@@ -98,7 +98,7 @@ describe('SearchPanel (#3941)', () => {
     );
 
     // The live subject is pressed, and pressing it again is the way back out.
-    const subject = screen.getByRole('button', { name: 'Ilsavet du Verane · 1' });
+    const subject = screen.getByRole('button', { name: 'Ilsavet du Verane 1' });
     expect(subject).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(subject);
     expect(onFilters).toHaveBeenCalledWith(expect.objectContaining({ about_persona: undefined }));

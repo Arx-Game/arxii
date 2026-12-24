@@ -65,7 +65,7 @@ export function GroupStoryRequestPanel({
       return (
         <div className="space-y-2" data-testid="open-gm-request">
           <p className="text-sm text-muted-foreground">
-            An open ask for a GM has been posted
+            GM request posted
             {openRequest.message ? `: "${openRequest.message}"` : '.'}
           </p>
           {viewerCapabilities.can_request_gm && (

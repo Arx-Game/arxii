@@ -23,6 +23,7 @@
  * (`fluency > 0`) — a condition grants understanding, never speech.
  */
 
+import { LabelParts } from '@/components/LabelParts';
 import { useMyLanguages } from '@/species/queries';
 import { Glance, Tag } from '@/character_sheets/components/sheet/primitives';
 import type { GlanceRow } from '@/character_sheets/components/sheet/primitives';
@@ -36,10 +37,12 @@ function levelValue(row: MyLanguage) {
   if (row.temporary_sources.length === 0) {
     return capitalize(row.effective_band);
   }
-  const gloss =
-    row.fluency > 0
-      ? `from ${row.temporary_sources.join(', ')} · trained ${capitalize(row.band)}`
-      : `from ${row.temporary_sources.join(', ')}`;
+  const gloss = (
+    <LabelParts>
+      {`from ${row.temporary_sources.join(', ')}`}
+      {row.fluency > 0 && `trained ${capitalize(row.band)}`}
+    </LabelParts>
+  );
   return (
     <>
       {capitalize(row.effective_band)}
@@ -64,7 +67,7 @@ export function LanguagesSection({
   if (rows.length === 0) {
     return (
       <p className="refsheet-ledger" data-testid="languages-empty-state">
-        No tongue but their own.
+        No languages yet.
       </p>
     );
   }

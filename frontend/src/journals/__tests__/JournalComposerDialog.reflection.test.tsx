@@ -48,7 +48,7 @@ describe('JournalComposerDialog reflection', () => {
     const user = userEvent.setup();
     renderWithProviders(<JournalComposerDialog open onClose={vi.fn()} />);
 
-    await user.click(screen.getByRole('button', { name: 'Black journal · Private' }));
+    await user.click(screen.getByRole('button', { name: 'Black journal Private' }));
     await user.type(screen.getByLabelText('Title'), 'The collar');
     await user.type(screen.getByLabelText('Entry'), 'I am putting it down.');
     await user.click(await screen.findByTestId('reflect-option-resonance-21'));

@@ -347,8 +347,8 @@ describe('AttachFacetDialog', () => {
       <AttachFacetDialog open={true} onOpenChange={vi.fn()} itemInstanceId={ITEM_INSTANCE_ID} />
     );
 
-    expect(screen.getByText('Facet #3')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /remove facet 3/i })).toBeInTheDocument();
+    expect(screen.getByText('Unknown facet')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /remove facet unknown facet/i })).toBeInTheDocument();
 
     // Suppress unused variable warning — mutate is set up but not clicked here.
     expect(mutate).not.toHaveBeenCalled();
@@ -512,15 +512,15 @@ describe('AttachFacetDialog', () => {
     // Cost line
     expect(panel).toHaveTextContent('5/2 AP');
     expect(panel).toHaveTextContent('8/10 Anima');
-    expect(panel).toHaveTextContent('Spider Silk · 3, Common or better');
+    expect(panel).toHaveTextContent('3× Spider Silk, Common or better');
     expect(panel).toHaveTextContent('have 5');
 
     // Check and cap lines
     expect(panel).toHaveTextContent('Check: Tailoring');
     expect(panel).toHaveTextContent('Excellent');
 
-    // Risk line — 'partial' maps to 'some materials/effort lost'
-    expect(panel).toHaveTextContent('some materials/effort lost');
+    // Risk line — 'partial' maps to 'some materials and effort lost'
+    expect(panel).toHaveTextContent('some materials and effort lost');
   });
 
   // -------------------------------------------------------------------------

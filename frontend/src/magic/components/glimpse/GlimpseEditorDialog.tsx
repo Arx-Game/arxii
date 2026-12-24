@@ -196,7 +196,7 @@ export function GlimpseEditorDialog({
                 </li>
               ))}
             </ul>
-            {!staff && <p>These answers are final. A part you answer cannot be changed.</p>}
+            {!staff && <p>Answers are final.</p>}
             <div className="flex gap-2">
               <Button
                 type="button"

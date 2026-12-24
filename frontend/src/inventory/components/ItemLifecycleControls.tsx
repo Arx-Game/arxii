@@ -118,8 +118,8 @@ export function ItemLifecycleControls({ item, onRecycled }: ItemLifecycleControl
           <AlertDialogHeader>
             <AlertDialogTitle>Remove the {removing?.label} accent?</AlertDialogTitle>
             <AlertDialogDescription>
-              The crafter&apos;s work is undone for good; there is no refund, and adding it back
-              means another commission.
+              This cannot be undone. There is no refund, and adding it back takes another
+              commission.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -139,8 +139,7 @@ export function ItemLifecycleControls({ item, onRecycled }: ItemLifecycleControl
           <AlertDialogHeader>
             <AlertDialogTitle>Recycle {item.display_name}?</AlertDialogTitle>
             <AlertDialogDescription>
-              The piece is destroyed permanently. You recover a fraction of its materials; never the
-              work itself.
+              The item is destroyed. You recover some of its materials.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -161,7 +160,7 @@ export function ItemLifecycleControls({ item, onRecycled }: ItemLifecycleControl
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>A story stands in the way</AlertDialogTitle>
+            <AlertDialogTitle>GM sign-off needed</AlertDialogTitle>
             <AlertDialogDescription>{blockedMessage}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

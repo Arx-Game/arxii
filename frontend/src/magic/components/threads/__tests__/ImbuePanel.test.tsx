@@ -97,7 +97,7 @@ describe('ImbuePanel', () => {
     render(<ImbuePanel thread={makeThread()} balance={7} characterSheetId={100} />, {
       wrapper: createWrapper(),
     });
-    expect(screen.getByText(/Available balance:/)).toBeInTheDocument();
+    expect(screen.getByText(/Balance:/)).toBeInTheDocument();
     expect(screen.getByText('7')).toBeInTheDocument();
   });
 

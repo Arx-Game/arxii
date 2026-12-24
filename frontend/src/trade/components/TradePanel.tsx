@@ -168,7 +168,7 @@ export function TradePanel({ sessionId, actorCharacterId }: TradePanelProps) {
         {(session.status === 'active' || session.status === 'completed') && (
           <div className="flex flex-col gap-3 sm:flex-row">
             <TradeSide
-              title="Your Offer"
+              title="You offer"
               coppers={myCoppers}
               confirmed={myConfirmed}
               stakes={myStakes}
@@ -178,7 +178,7 @@ export function TradePanel({ sessionId, actorCharacterId }: TradePanelProps) {
               unstageBusy={unstage.isPending}
             />
             <TradeSide
-              title="Their Offer"
+              title="They offer"
               coppers={theirCoppers}
               confirmed={theirConfirmed}
               stakes={theirStakes}
@@ -220,7 +220,7 @@ export function TradePanel({ sessionId, actorCharacterId }: TradePanelProps) {
 
             {stageableItems.length > 0 && (
               <div className="space-y-1">
-                <p className="text-sm text-muted-foreground">Stage an item:</p>
+                <p className="text-sm text-muted-foreground">Add an item:</p>
                 <div className="flex flex-wrap gap-2">
                   {stageableItems.map((item) => (
                     <Button

@@ -58,8 +58,8 @@ export function HonorForm({ deedId, hareCost, valueAdded }: Props) {
   return (
     <div className="space-y-4" data-testid="honor-form">
       <p className="text-sm text-muted-foreground" data-testid="honor-form-cost">
-        Honoring this deed costs <span className="font-medium">{hareCost}</span>{' '}
-        {hareCost === 1 ? 'Golden Hare' : 'Golden Hares'} and adds{' '}
+        Cost: <span className="font-medium">{hareCost}</span>{' '}
+        {hareCost === 1 ? 'Golden Hare' : 'Golden Hares'}. Adds{' '}
         <span className="font-medium">{valueAdded}</span> legend.
       </p>
       <div className="space-y-2">
@@ -68,7 +68,6 @@ export function HonorForm({ deedId, hareCost, valueAdded }: Props) {
           id="honor-journal-title"
           value={journalTitle}
           onChange={(e) => setJournalTitle(e.target.value)}
-          placeholder="A title for this account"
         />
       </div>
       <div className="space-y-2">

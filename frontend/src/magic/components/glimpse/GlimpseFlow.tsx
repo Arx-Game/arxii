@@ -199,9 +199,6 @@ export function GlimpseFlow({
 
       <div className="space-y-3">
         <Label htmlFor="glimpse-flow-story">Story</Label>
-        <p className="text-sm text-muted-foreground">
-          What did you see? What did you hear? What did you <em>know</em>, after?
-        </p>
         {sensoryTags.length > 0 && (
           <div className="flex flex-wrap gap-2">
             {sensoryTags.map((tag) => {
@@ -233,7 +230,6 @@ export function GlimpseFlow({
           id="glimpse-flow-story"
           value={prose}
           onChange={(event) => onChangeProse(event.target.value)}
-          placeholder="The first time you glimpsed the magical world..."
           rows={4}
           className="resize-y"
         />

@@ -8,6 +8,7 @@
  */
 
 import { useState } from 'react';
+import { LabelParts } from '@/components/LabelParts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -44,10 +45,6 @@ export function MarketPage() {
     <div className="mx-auto max-w-5xl space-y-8 p-6">
       <div>
         <h1 className="theme-heading text-3xl font-bold">The Markets</h1>
-        <p className="mt-2 text-muted-foreground">
-          Materials and ready wares trade in the squares. Unfinished pieces are yours to name and
-          describe. For custom work, commission a crafter at their shop.
-        </p>
       </div>
 
       {isLoading && <div className="h-24 animate-pulse rounded bg-muted" />}
@@ -61,15 +58,15 @@ export function MarketPage() {
         </CardHeader>
         <CardContent>
           {offers.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No standing service offers yet.</p>
+            <p className="text-sm text-muted-foreground">No offers yet.</p>
           ) : (
             <ul className="space-y-1 text-sm">
               {offers.map((offer) => (
                 <li key={offer.id} className="flex items-baseline justify-between">
-                  <span>
-                    <span className="font-medium">{offer.crafter_name}</span> -{' '}
+                  <LabelParts>
+                    <span className="font-medium">{offer.crafter_name}</span>
                     {offer.recipe_kind.replace('_', ' ')}
-                  </span>
+                  </LabelParts>
                   <span className="flex items-center gap-2 text-muted-foreground">
                     {offer.fee}c
                     <Button
@@ -85,9 +82,6 @@ export function MarketPage() {
               ))}
             </ul>
           )}
-          <p className="mt-3 text-xs text-muted-foreground">
-            A commission runs in the crafter&apos;s shop: you must be standing there to commission.
-          </p>
         </CardContent>
       </Card>
 
@@ -172,7 +166,7 @@ function SquareSection({ square, characterId }: SquareSectionProps) {
                 />
               ))}
               {stall.stock_listings.length === 0 && stall.ware_listings.length === 0 && (
-                <li className="text-muted-foreground">Nothing on the shelves.</li>
+                <li className="text-muted-foreground">Nothing for sale.</li>
               )}
             </ul>
           </div>

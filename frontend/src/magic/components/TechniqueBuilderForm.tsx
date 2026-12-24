@@ -111,13 +111,7 @@ interface BudgetMeterProps {
 
 function BudgetMeter({ breakdown, mode }: BudgetMeterProps) {
   if (!breakdown) {
-    return (
-      <div className="space-y-1">
-        <p className="text-sm text-muted-foreground">
-          Fill in the form above to see the cost breakdown.
-        </p>
-      </div>
-    );
+    return null;
   }
 
   const pct = breakdown.budget > 0 ? (breakdown.total_cost / breakdown.budget) * 100 : 0;
@@ -333,7 +327,6 @@ export function TechniqueBuilderForm({
               id="tech-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Veilstep"
               disabled={isPending}
               required
             />
@@ -346,7 +339,6 @@ export function TechniqueBuilderForm({
               id="tech-desc"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Describe what this technique does…"
               rows={3}
               disabled={isPending}
             />

@@ -32,7 +32,7 @@ export interface AlterationResolveDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
-const RESOLVED_TOAST = 'The mark settles into your flesh. It is part of you now.';
+const RESOLVED_TOAST = 'Mage Scar saved.';
 
 /** Field keys that have dedicated per-field rendering in the form. */
 const FORM_FIELD_KEYS = new Set([
@@ -107,8 +107,7 @@ export function AlterationResolveDialog({
           </DialogTitle>
           <DialogDescription>
             {pending.character_name} was marked by {pending.origin_affinity_name} magic (
-            {pending.origin_resonance_name}). This choice is permanent: take a known alteration from
-            the library, or describe your own.
+            {pending.origin_resonance_name}). This choice is permanent.
           </DialogDescription>
         </DialogHeader>
 
@@ -139,9 +138,7 @@ export function AlterationResolveDialog({
           >
             {libraryLoading && <p className="text-sm text-muted-foreground">Searching…</p>}
             {!libraryLoading && (library ?? []).length === 0 && (
-              <p className="text-sm text-muted-foreground">
-                No library entries match this scar&apos;s tier and origin.
-              </p>
+              <p className="text-sm text-muted-foreground">No matching library entries.</p>
             )}
             {(library ?? []).map((entry) => (
               <LibraryEntryCard

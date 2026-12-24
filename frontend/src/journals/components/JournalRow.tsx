@@ -20,7 +20,8 @@
  * the query cache (invalidating the feed after a mute), it reads the client
  * out of context and does nothing when there isn't one.
  */
-import { useCallback, useContext, useState } from 'react';
+import { useCallback, useContext, useState, type ReactNode } from 'react';
+import { LabelParts } from '@/components/LabelParts';
 import { Link, useInRouterContext } from 'react-router-dom';
 import { QueryClientContext } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -80,8 +81,15 @@ const ACTION_CLASS =
 const CHIP_CLASS =
   'jr-sans jr-chip rounded-full border px-[.55rem] py-[.05rem] text-[.75rem] text-muted-foreground';
 
-function bandText(entry: JournalEntrySummary): string | null {
-  if (entry.revealed_at) return `Post mortem · ${formatPostingDate(entry.revealed_at)}`;
+function bandText(entry: JournalEntrySummary): ReactNode {
+  if (entry.revealed_at) {
+    return (
+      <LabelParts>
+        Post mortem
+        {formatPostingDate(entry.revealed_at)}
+      </LabelParts>
+    );
+  }
   if (!entry.is_public) return BLACK_JOURNAL_BAND;
   if (entry.kind !== 'entry') return KIND_BANDS[entry.kind] ?? null;
   return null;
@@ -191,7 +199,7 @@ function ResponseItem({ response }: { response: JournalEntrySummary }) {
     <div className="grid gap-[.15rem]">
       <div className="jr-sans jr-soft flex flex-wrap items-baseline gap-[.6rem] text-[.8125rem] text-muted-foreground">
         {response.response_type ? (
-          <span className="rounded-[2px] border px-[.45rem] py-[.05rem] text-[.6875rem] uppercase tracking-[.12em]">
+          <span className="rounded-[2px] border px-[.45rem] py-[.05rem] text-xs">
             {response.response_type}
           </span>
         ) : null}

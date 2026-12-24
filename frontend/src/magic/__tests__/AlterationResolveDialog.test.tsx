@@ -231,7 +231,7 @@ describe('AlterationResolveDialog — library path', () => {
 
     renderDialog();
 
-    await screen.findByText(/no library entries match/i);
+    await screen.findByText(/no matching library entries/i);
   });
 
   it('Accept button is disabled until an entry is selected', async () => {

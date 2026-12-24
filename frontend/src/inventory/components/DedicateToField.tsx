@@ -47,9 +47,7 @@ export function DedicateToField({
       <div className="space-y-1.5" data-testid={`${idPrefix}-dedication-locked`}>
         <p className="text-sm font-medium">{label}</p>
         <p className="text-sm">{lockedTo}</p>
-        <p className="text-xs text-muted-foreground">
-          This item already has a dedication, so this choice is locked. A dedication is permanent.
-        </p>
+        <p className="text-xs text-muted-foreground">A dedication is permanent.</p>
       </div>
     );
   }
@@ -79,7 +77,7 @@ export function DedicateToField({
       <Input
         id={`${idPrefix}-for-search`}
         aria-label="Choose a persona"
-        placeholder="choose a persona"
+        placeholder="Search…"
         value={value ? value.name : query}
         onChange={(e) => {
           onChange(null);

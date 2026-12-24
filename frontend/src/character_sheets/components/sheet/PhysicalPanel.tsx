@@ -149,10 +149,12 @@ export function PhysicalPanel({
             <Glance rows={conditionRows(vitals, identity)} />
           </Stack>
         ) : (
-          <Stack>
-            <Heading>Condition</Heading>
-            <Ledger>{plainSight(vitals)}</Ledger>
-          </Stack>
+          vitals && (
+            <Stack>
+              <Heading>Condition</Heading>
+              <Ledger>{plainSight(vitals)}</Ledger>
+            </Stack>
+          )
         )}
       </div>
 
@@ -230,8 +232,7 @@ function healthWord(vitals: CharacterVitalsData): string {
  * names no numbers and no wound description, because the sheet is not a scene and
  * reading someone's condition is something you do in one.
  */
-function plainSight(vitals: CharacterVitalsData | null): string {
-  if (!vitals) return 'What you can tell by looking is what the scene shows you.';
+function plainSight(vitals: CharacterVitalsData): string {
   if (vitals.status === 'dead') return 'They are dead.';
   if (vitals.status === 'dying' || vitals.status === 'incapacitated') {
     return 'They are in a bad way.';

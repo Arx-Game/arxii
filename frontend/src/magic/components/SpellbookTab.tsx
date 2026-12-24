@@ -25,6 +25,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { useCharacterSheetQuery, useStaffRowMutation } from '@/character_sheets/queries';
+import { LabelParts } from '@/components/LabelParts';
 import {
   Entries,
   Entry,
@@ -119,9 +120,7 @@ function TechniqueForms({ technique }: { technique: CharacterSheetTechnique }) {
     <div className="mt-2 space-y-2 border-t pt-2" data-testid="technique-forms">
       {(unlocked.length > 1 || locked.length > 0) && (
         <div className="space-y-1">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Available forms
-          </p>
+          <p className="section-label">Available forms</p>
           {unlocked.map((form) => (
             <div key={form.variant_id ?? 'base'} data-testid="technique-form">
               <div className="flex flex-wrap items-center gap-2">
@@ -146,9 +145,7 @@ function TechniqueForms({ technique }: { technique: CharacterSheetTechnique }) {
 
       {(locked.length > 0 || technique.next_perk) && (
         <div className="space-y-1">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Not yet unlocked
-          </p>
+          <p className="section-label">Not yet unlocked</p>
           {locked.map((form) => (
             <p
               key={form.variant_id ?? 'base'}
@@ -195,7 +192,7 @@ function TechniqueForms({ technique }: { technique: CharacterSheetTechnique }) {
               className="block text-xs text-muted-foreground"
               data-testid="technique-price-cost"
             >
-              {priceCost.join(' · ')}
+              <LabelParts>{priceCost}</LabelParts>
             </span>
           )}
         </p>
@@ -237,9 +234,9 @@ function glimpseStateLine(aura: CharacterSheetAura): string {
   // With no memory there is nothing for the owner to write: the memory line says it.
   if (aura.glimpse_memory === 'no_memory') return '';
   const state = aura.glimpse_state;
-  if (state === 'COMPLETE') return 'Your Glimpse is written.';
-  if (state === 'TAGS_ONLY') return 'Your Glimpse has its shape, and no story yet.';
-  return 'You have not looked into your own aura yet.';
+  if (state === 'COMPLETE') return '';
+  if (state === 'TAGS_ONLY') return 'No Glimpse story yet.';
+  return 'No Glimpse yet.';
 }
 
 /** One resonance the character holds: its colour in the aura, its strength while it is
@@ -258,7 +255,7 @@ function ResonanceBalance({
         {resonance.name}
       </dt>
       <dd>
-        {`${resonance.balance} of ${resonance.lifetime_earned} ever earned`}
+        {`${resonance.balance} of ${resonance.lifetime_earned} earned`}
         {color?.strength_name && (
           <span className="ml-2">
             <KindledChip strength={color.strength_name} />
@@ -284,7 +281,7 @@ export function SpellbookTab({ characterId, isMyCharacter, slot = 'all', payload
   const staffRow = useStaffRowMutation(characterId);
 
   if (isLoading) {
-    return <Ledger>Reading their spellbook…</Ledger>;
+    return <Ledger>Loading…</Ledger>;
   }
 
   const magic = payload?.magic ?? null;
@@ -297,7 +294,7 @@ export function SpellbookTab({ characterId, isMyCharacter, slot = 'all', payload
     <Stack wide>
       {magic === null && drawsMain && (
         <p className="refsheet-ledger" data-testid="spellbook-empty-state">
-          Nothing is known of their magic.
+          No magic known.
         </p>
       )}
 
@@ -333,9 +330,10 @@ export function SpellbookTab({ characterId, isMyCharacter, slot = 'all', payload
                       name={technique.name}
                       aside={
                         <span className="refsheet-note">
-                          {technique.name !== technique.catalog_name
-                            ? `${technique.catalog_name} · Level ${technique.level}`
-                            : `Level ${technique.level}`}
+                          <LabelParts>
+                            {technique.name !== technique.catalog_name && technique.catalog_name}
+                            {`Level ${technique.level}`}
+                          </LabelParts>
                         </span>
                       }
                       tags={<Tag>{technique.style}</Tag>}
@@ -480,7 +478,7 @@ export function SpellbookTab({ characterId, isMyCharacter, slot = 'all', payload
             <SheetAura aura={magic.aura} ownAura={ownAura} />
           ) : (
             magic.aura.dominant_affinity && (
-              <Ledger>{`It reads as ${magic.aura.dominant_affinity.toLowerCase()}.`}</Ledger>
+              <Ledger>{`Mostly ${magic.aura.dominant_affinity.toLowerCase()}.`}</Ledger>
             )
           )}
           {isMyCharacter && <AuraReflections characterSheetId={characterId} />}
@@ -512,9 +510,6 @@ export function SpellbookTab({ characterId, isMyCharacter, slot = 'all', payload
           )}
           {isMyCharacter && magic.aura.can_finish_glimpse && (
             <Stack>
-              {magic.aura.glimpse_state === 'TAGS_ONLY' && (
-                <Ledger>You have chosen the shape of it; write the story when ready.</Ledger>
-              )}
               <div className="refsheet-doors">
                 <button
                   type="button"

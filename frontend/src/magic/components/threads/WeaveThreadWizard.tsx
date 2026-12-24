@@ -85,7 +85,7 @@ const KIND_META: Record<string, KindMeta> = {
   RELATIONSHIP_CAPSTONE: {
     label: 'Relationship Capstone',
     supported: false,
-    unsupportedNote: 'Not yet available: deferred.',
+    unsupportedNote: 'Not yet available.',
   },
 };
 
@@ -151,7 +151,7 @@ function fetchTraitOptions(summary: ThreadHubSummary | undefined): AnchorOption[
   return (summary?.weavable_traits ?? []).map((t) => ({
     id: t.trait_id,
     label: t.name,
-    sublabel: `${t.trait_type} · ${t.value}`,
+    sublabel: `${t.trait_type} (${t.value})`,
   }));
 }
 
@@ -278,7 +278,7 @@ function KindButton({ kind, hasUnlock, onSelect }: KindButtonProps) {
 
   let tooltipText = '';
   if (noUnlock && !notSupported) {
-    tooltipText = `Acquire a Thread Weaving Unlock for ${meta.label} first. Browse Teachers to find one.`;
+    tooltipText = `Needs a Thread Weaving Unlock for ${meta.label}.`;
   } else if (notSupported && meta.unsupportedNote) {
     tooltipText = meta.unsupportedNote;
   }
@@ -525,9 +525,6 @@ export function WeaveThreadWizard({
   function renderStep1() {
     return (
       <div className="space-y-3" data-testid="wizard-step-1">
-        <p className="text-sm text-muted-foreground">
-          Choose what your Thread will be anchored to.
-        </p>
         <div className="grid gap-2">
           {ALL_KINDS.map((kind) => (
             <KindButton
@@ -554,9 +551,8 @@ export function WeaveThreadWizard({
       return (
         <div className="space-y-3" data-testid="wizard-step-2-unsupported">
           <p className="text-sm text-muted-foreground">
-            {meta?.unsupportedNote ?? 'This anchor kind is not yet supported in the UI.'}
+            {meta?.unsupportedNote ?? 'Not yet available.'}
           </p>
-          <p className="text-sm">Please choose a different anchor kind.</p>
         </div>
       );
     }
@@ -579,10 +575,6 @@ export function WeaveThreadWizard({
 
     return (
       <div className="space-y-3" data-testid="wizard-step-2">
-        <p className="text-sm text-muted-foreground">
-          Select the {meta.label} to anchor your Thread to.
-        </p>
-
         {isFacet && !anchorLoading && anchorOptions.length > 0 && (
           <Input
             type="text"
@@ -609,7 +601,7 @@ export function WeaveThreadWizard({
 
         {!anchorLoading && !anchorError && anchorOptions.length === 0 && (
           <p className="text-sm text-muted-foreground" data-testid="anchor-empty">
-            No {meta.label.toLowerCase()} options found. You may not have any qualifying records.
+            No {meta.label.toLowerCase()} to choose from.
           </p>
         )}
 
@@ -649,9 +641,7 @@ export function WeaveThreadWizard({
     if (state.selectedPartnerPersonaId == null) {
       return (
         <div className="space-y-3" data-testid="wizard-step-2-partner">
-          <p className="text-sm text-muted-foreground">
-            Whose relationship track will this Thread anchor to?
-          </p>
+          <p className="text-sm text-muted-foreground">Choose a partner.</p>
 
           {anchorLoading && (
             <div className="space-y-2">
@@ -669,7 +659,7 @@ export function WeaveThreadWizard({
 
           {!anchorLoading && !anchorError && partnerOptions.length === 0 && (
             <p className="text-sm text-muted-foreground" data-testid="partner-empty">
-              No relationships with a developed track yet. Develop a relationship first.
+              No developed relationship tracks yet.
             </p>
           )}
 
@@ -710,7 +700,7 @@ export function WeaveThreadWizard({
 
         {anchorOptions.length === 0 ? (
           <p className="text-sm text-muted-foreground" data-testid="anchor-empty">
-            No qualifying tracks found for this partner.
+            No tracks for this partner.
           </p>
         ) : (
           <div className="max-h-72 space-y-1 overflow-y-auto" data-testid="anchor-list">
@@ -738,9 +728,7 @@ export function WeaveThreadWizard({
   function renderStep3() {
     return (
       <div className="space-y-3" data-testid="wizard-step-3">
-        <p className="text-sm text-muted-foreground">
-          Which resonance will power this Thread? Each Thread channels one resonance for currency.
-        </p>
+        <p className="text-sm text-muted-foreground">A thread uses one resonance.</p>
 
         {resonancesLoading && (
           <div className="space-y-2">
@@ -752,7 +740,7 @@ export function WeaveThreadWizard({
 
         {!resonancesLoading && (!characterResonances || characterResonances.length === 0) && (
           <p className="text-sm text-muted-foreground" data-testid="resonance-empty">
-            No resonances found. Claim a resonance first before weaving.
+            No claimed resonances.
           </p>
         )}
 
@@ -792,10 +780,6 @@ export function WeaveThreadWizard({
   function renderStep4() {
     return (
       <div className="space-y-4" data-testid="wizard-step-4">
-        <p className="text-sm text-muted-foreground">
-          Name your Thread and describe its meaning. Names make Threads easier to find and recall.
-        </p>
-
         <div className="space-y-1.5">
           <Label htmlFor="thread-wizard-name">Name (optional)</Label>
           <Input
@@ -803,12 +787,8 @@ export function WeaveThreadWizard({
             value={state.name}
             onChange={(e) => setState((prev) => ({ ...prev, name: e.target.value }))}
             maxLength={120}
-            placeholder="e.g., The Sorrow I Carry"
             data-testid="wizard-name-input"
           />
-          <p className="text-xs text-muted-foreground">
-            A memorable name. You can rename it later.
-          </p>
         </div>
 
         <div className="space-y-1.5">
@@ -832,8 +812,6 @@ export function WeaveThreadWizard({
   function renderStep5() {
     return (
       <div className="space-y-4" data-testid="wizard-step-5">
-        <p className="text-sm text-muted-foreground">Review your Thread before weaving.</p>
-
         <div className="space-y-2 rounded-lg border p-4 text-sm" data-testid="wizard-summary">
           <div className="flex gap-2">
             <span className="w-28 shrink-0 text-muted-foreground">Anchor Kind</span>

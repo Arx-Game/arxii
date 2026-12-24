@@ -584,7 +584,6 @@ test.describe('Backgrounds, a life in beats (#4124) on the production bundle', (
     await page.setViewportSize({ width: 1280, height: 900 });
     await mockSheet(page, true);
     await page.goto(`/characters/${ENTRY_ID}`);
-    await expect(page.getByRole('heading', { name: 'Public sheet' })).toBeVisible();
     const region = page.getByRole('region', { name: 'Private sheet' });
     await expect(region.getByText('The household')).toBeVisible();
     await expect(region.getByText('Patient')).toBeVisible();
@@ -609,7 +608,6 @@ test.describe('Backgrounds, a life in beats (#4124) on the production bundle', (
     await page.goto(`/characters/${ENTRY_ID}`);
     await expect(page.getByText('Strike first at a table.')).toBeVisible();
     await expect(page.getByRole('region', { name: 'Private sheet' })).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Public sheet' })).toHaveCount(0);
     await page.screenshot({ path: shot('sheet-stranger-1280.png'), fullPage: true });
   });
 

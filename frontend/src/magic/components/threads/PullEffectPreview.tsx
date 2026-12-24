@@ -162,7 +162,7 @@ export function PullEffectPreview({ thread }: PullEffectPreviewProps) {
               className="text-sm text-yellow-700 dark:text-yellow-400"
               data-testid="preview-capped-intensity"
             >
-              Intensity has been capped by thread level or tier constraints.
+              Intensity is capped by thread level or tier.
             </p>
           )}
 
@@ -182,7 +182,7 @@ export function PullEffectPreview({ thread }: PullEffectPreviewProps) {
       {/* Note: Pulls are declared inline during combat cast/clash dispatch.
           This panel is read-only preview only. */}
       <p className="text-xs text-muted-foreground" data-testid="pull-preview-note">
-        To pull this thread, select it when declaring a combat cast or clash.
+        Pull this thread from a combat cast or clash.
       </p>
     </div>
   );

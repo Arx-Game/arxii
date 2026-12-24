@@ -120,9 +120,7 @@ export function KindledResonancesPanel({ characterSheetId, refreshKey = null }: 
     <section className="space-y-1.5" data-testid="kindled-resonances-panel">
       {rows.length > 0 && (
         <>
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Resonances
-          </h3>
+          <h3 className="section-label">Resonances</h3>
           {rows.map((row) => (
             <ResonanceRow key={row.id} row={row} />
           ))}
@@ -130,9 +128,7 @@ export function KindledResonancesPanel({ characterSheetId, refreshKey = null }: 
       )}
       {impulses.length > 0 && (
         <div className="space-y-1.5" data-testid="impulses">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Impulses
-          </h3>
+          <h3 className="section-label">Impulses</h3>
           {impulses.map((impulse) => (
             <ImpulseRow key={impulse.resonance_id} impulse={impulse} />
           ))}

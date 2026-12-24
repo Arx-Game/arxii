@@ -114,8 +114,7 @@ export function ImbuePanel({
       {!atCap && (
         <>
           <p className="text-sm text-muted-foreground">
-            Spend resonance to advance this thread. Available balance:{' '}
-            <span className="font-medium tabular-nums">{balance}</span>
+            Balance: <span className="font-medium tabular-nums">{balance}</span>
           </p>
 
           {!hasChoice && payer && payerId !== thread.resonance && (

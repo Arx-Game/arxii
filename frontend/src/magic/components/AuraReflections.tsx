@@ -9,6 +9,7 @@
  */
 
 import { useState } from 'react';
+import { LabelParts } from '@/components/LabelParts';
 import { Subheading } from '@/character_sheets/components/sheet/primitives';
 import { Button } from '@/components/ui/button';
 import {
@@ -52,8 +53,10 @@ export function AuraReflections({ characterSheetId }: Props) {
           <ul className="refsheet-ledger space-y-1" data-testid="aura-reflections-waiting">
             {reflections.map((reflection) => (
               <li key={reflection.id}>
-                {reflection.where ? `${reflection.where} · ` : ''}
-                {reflection.title}
+                <LabelParts>
+                  {reflection.where}
+                  {reflection.title}
+                </LabelParts>
               </li>
             ))}
           </ul>

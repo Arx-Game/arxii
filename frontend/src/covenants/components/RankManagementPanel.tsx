@@ -80,8 +80,7 @@ function DeleteConfirm({ rank, otherRanks, onConfirm, isPending }: DeleteConfirm
         <AlertDialogHeader>
           <AlertDialogTitle>Delete rank "{rank.name}"?</AlertDialogTitle>
           <AlertDialogDescription>
-            Members currently in this rank will be moved to the rank you choose below. This cannot
-            be undone.
+            Its members move to the rank chosen below. This cannot be undone.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <div className="py-2">
@@ -312,9 +311,7 @@ export function RankManagementPanel({ covenantId, viewerCapabilities }: RankMana
       </CardHeader>
       <CardContent className="space-y-3">
         {ranks.length === 0 ? (
-          <p className="py-2 text-sm text-muted-foreground">
-            No ranks yet. Create the first rank below.
-          </p>
+          <p className="py-2 text-sm text-muted-foreground">No ranks yet.</p>
         ) : (
           <div className="space-y-2">
             {ranks.map((rank, index) => (

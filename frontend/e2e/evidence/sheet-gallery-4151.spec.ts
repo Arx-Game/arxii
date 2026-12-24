@@ -399,7 +399,7 @@ test.describe('The Gallery (#4151) on the production bundle', () => {
     await expect(page.getByText('Click a look to wear it.')).toHaveCount(0);
     await page.screenshot({ path: shot('01-owner-plate-1280.png') });
     await openGallery(page);
-    await expect(page.getByText('9 pictures · 10.9 MB of 100.0 MB')).toBeVisible();
+    await expect(page.getByText('9 pictures 10.9 MB of 100.0 MB')).toBeVisible();
     await page.screenshot({ path: shot('02-owner-gallery-1280.png'), fullPage: true });
     await page.locator('.gallery-looks .gallery-pic').first().hover();
     await page.screenshot({ path: shot('03-owner-hover-look-1280.png'), fullPage: true });

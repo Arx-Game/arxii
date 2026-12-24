@@ -13,6 +13,7 @@
  */
 
 import { useState } from 'react';
+import { LabelParts } from '@/components/LabelParts';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useActiveCharacterId } from '@/gm-adjudication/useActiveCharacterId';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
@@ -94,7 +95,7 @@ export function blendSummary(role: BlendWeights): string {
     axes
       .filter(([, w]) => w > 0)
       .map(([label, w]) => `${label} ${Math.round(w * 100)}%`)
-      .join(' · ') || 'Unaligned'
+      .join(', ') || 'Unaligned'
   );
 }
 
@@ -257,7 +258,7 @@ function MemberRow({
       <div className="min-w-0 flex-1 space-y-0.5">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm font-medium">
-            {membership.display_name ?? `Character #${characterSheetId}`}
+            {membership.display_name ?? 'Unknown character'}
           </span>
           <Badge variant="secondary" className="text-xs">
             {membership.rank.name}
@@ -285,10 +286,12 @@ function MemberRow({
           )}
         </div>
         <p className="text-xs text-muted-foreground">
-          Joined {new Date(membership.joined_at).toLocaleDateString()}
-          {!membership.is_active && membership.left_at
-            ? ` · Left ${new Date(membership.left_at).toLocaleDateString()}`
-            : ''}
+          <LabelParts>
+            {`Joined ${new Date(membership.joined_at).toLocaleDateString()}`}
+            {!membership.is_active && membership.left_at
+              ? `Left ${new Date(membership.left_at).toLocaleDateString()}`
+              : null}
+          </LabelParts>
         </p>
       </div>
 
@@ -494,8 +497,10 @@ export function CovenantDetailInner({ covenantId }: { covenantId: number }) {
         </CardHeader>
         <CardContent className="space-y-2">
           <p className="text-sm text-muted-foreground">
-            {covenant.member_count} {covenant.member_count === 1 ? 'member' : 'members'} · Level{' '}
-            {covenant.level}
+            <LabelParts>
+              {`${covenant.member_count} ${covenant.member_count === 1 ? 'member' : 'members'}`}
+              {`Level ${covenant.level}`}
+            </LabelParts>
           </p>
           {covenant.sworn_objective && (
             <p className="rounded-md bg-muted px-3 py-2 text-sm italic">

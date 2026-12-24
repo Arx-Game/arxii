@@ -76,7 +76,7 @@ describe('SecretsTab', () => {
   it('shows an empty state when no secrets are known', () => {
     mockResults([]);
     render(<SecretsTab subjectId={5} viewerId={7} />);
-    expect(screen.getByText(/you know nothing of theirs/i)).toBeInTheDocument();
+    expect(screen.getByText('No secrets known.')).toBeInTheDocument();
   });
 
   it('prompts to pick a character when none is active', () => {

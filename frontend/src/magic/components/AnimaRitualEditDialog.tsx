@@ -19,10 +19,10 @@ import { toast } from 'sonner';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  NO_DESCRIPTION,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { MAGIC_SKILL_CATEGORY } from '@/character-creation/constants';
@@ -339,13 +339,10 @@ export function AnimaRitualEditDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent {...NO_DESCRIPTION} className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <form onSubmit={handleSubmit}>
           <DialogHeader>
             <DialogTitle>{creating ? 'Create Anima Ritual' : 'Edit Anima Ritual'}</DialogTitle>
-            <DialogDescription>
-              Customise your personal anima ritual. All fields marked * are required.
-            </DialogDescription>
           </DialogHeader>
 
           {/* Error banner */}
