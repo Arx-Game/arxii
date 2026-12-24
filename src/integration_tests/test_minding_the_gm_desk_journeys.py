@@ -26,6 +26,7 @@ from world.gm.factories import (
     GMPromptFilterFactory,
 )
 from world.gm.models import GMLevelChange, GMPromptNarration, GMTable, GMTableMembership
+from world.gm.services import join_table
 from world.magic.factories import (
     CharacterResonanceFactory,
     DramaticMomentTypeFactory,
@@ -172,6 +173,49 @@ class KeepingATable(JourneyCase):
         )
         table.refresh_from_db()
         self.assertEqual(table.status, GMTableStatus.ARCHIVED)
+
+    @tag("regression")
+    def test_the_first_table_is_opened_on_the_web_and_a_refusal_is_said(self) -> None:
+        """Regression for #5764. A GM with no table sent GM number 0 and was refused. The
+        server takes the GM from the account."""
+        hobb = self.api(self.account_of(self.hobb))
+        opened = hobb.post("/api/gm/tables/", {"name": "The Lantern"}, format="json")
+        self.assertEqual(opened.status_code, 201, opened.content)
+        self.assertEqual((opened.data["gm"], opened.data["viewer_role"]), (self.hobb_gm.pk, "gm"))
+        named = hobb.post(
+            "/api/gm/tables/", {"name": "The Lamp", "gm": self.bram_gm.pk}, format="json"
+        )
+        self.assertEqual(named.data["gm"], self.hobb_gm.pk)
+        refused = hobb.post("/api/gm/tables/", {"name": "  "}, format="json")
+        self.assertEqual(refused.status_code, 400)
+        self.assertTrue(refused.data["name"])
+        ysmay = self.api(self.account_of(self.ysmay))
+        self.assertEqual(
+            ysmay.post("/api/gm/tables/", {"name": "Hers"}, format="json").status_code, 403
+        )
+
+    @tag("regression")
+    def test_a_player_leaves_with_the_membership_the_page_was_given(self) -> None:
+        """Regression for #5764. The page always sent membership 0. The table names the
+        viewer's own memberships and nobody else's."""
+        table = GMTable.objects.create(gm=self.hobb_gm, name="The Lantern")
+        hers = join_table(table, self.ysmay.sheet_data.primary_persona)
+        join_table(table, self.bram.sheet_data.primary_persona)
+        url = f"/api/gm/tables/{table.pk}/"
+        ysmay = self.api(self.account_of(self.ysmay))
+        self.assertEqual(
+            ysmay.get(url).data["viewer_memberships"], [{"id": hers.pk, "persona_name": "Ysmay"}]
+        )
+        self.assertEqual(
+            ysmay.get("/api/gm/tables/").data["results"][0]["viewer_memberships"],
+            [{"id": hers.pk, "persona_name": "Ysmay"}],
+        )
+        for other in (self.hobb, self.marrow):
+            seen = self.api(self.account_of(other)).get(url).data["viewer_memberships"]
+            self.assertEqual(seen, [])
+        left = ysmay.delete(f"/api/gm/table-memberships/{hers.pk}/")
+        self.assertEqual(left.status_code, 204)
+        self.assertEqual(ysmay.get(url).status_code, 404)
 
 
 class TrustingAGM(JourneyCase):
