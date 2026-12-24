@@ -23,7 +23,7 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory, PathFactory
 from world.classes.models import CharacterClass, CharacterClassLevel, Path, PathStage
 from world.classes.services import ensure_class_stage_health_rates, set_primary_class_level
-from world.magic.constants import ParticipationRule
+from world.magic.constants import ParticipantState, ParticipationRule
 from world.magic.factories import (
     GiftFactory,
     PathGiftGrantFactory,
@@ -33,7 +33,7 @@ from world.magic.factories import (
     TechniqueFactory,
     ensure_audere_majora_threshold,
 )
-from world.magic.models import CharacterTechnique
+from world.magic.models import CharacterGift, CharacterTechnique
 from world.magic.models.sessions import RitualSession
 from world.progression.factories import (
     CharacterPathHistoryFactory,
@@ -61,7 +61,7 @@ from world.societies.factories import LegendEntryFactory, OrganizationFactory
 from world.societies.models import LegendEntry
 from world.stories.constants import BeatOutcome, BeatPredicateType, StoryOwner
 from world.stories.factories import BeatFactory, EpisodeFactory, StoryProgressFactory
-from world.stories.models import Beat, Story
+from world.stories.models import Beat, BeatCompletion, Story
 from world.vitals.factories import CharacterVitalsFactory
 from world.vitals.models import CharacterVitals
 
@@ -251,6 +251,7 @@ class ReadingHowFarSheIs(DuranceCase):
             self.assertIn("You have no class level to advance.", self.telnet(self.wren, "durance"))
             page = self.status()
             self.assertEqual((page["level"], page["target_level"]), (0, 1))
+            self.assertFalse(page["is_tier_boundary"])
             gate = page["unlock_gate"]
             self.assertEqual((gate["has_class_level"], gate["ready"]), (False, False))
             self.assertIn(
@@ -263,16 +264,25 @@ class ReadingHowFarSheIs(DuranceCase):
 class ConveningAtTheTrainingSite(DuranceCase):
     """No officiant need be playing: the hall's trainer leads, and joining completes the rite."""
 
-    def test_she_buys_convenes_and_speaks_and_rises_onto_her_path(self) -> None:
+    def test_the_trainer_opens_the_rite_for_her_once_the_unlock_is_bought(self) -> None:
         self.assertIn(NOT_BOUGHT, self.telnet(self.wren, "durance convene"))
         self.assertFalse(RitualSession.objects.exists())
         self.buy(self.wren)
-        self.telnet(self.hobb, "pose bows his head.")
 
         told = self.telnet(self.wren, "durance convene")
+
         session = RitualSession.objects.get()
         self.assertIn(f"ritual join {session.pk}", told)
         self.assertEqual(session.initiator_id, self.tamsin_pk)
+        self.assertEqual(session.ritual.name, "Ritual of the Durance")
+        invited = session.participants.filter(state=ParticipantState.INVITED)
+        self.assertEqual([row.character_sheet_id for row in invited], [self.wren_pk])
+
+    def test_she_speaks_her_testament_and_rises_onto_her_path(self) -> None:
+        self.buy(self.wren)
+        self.telnet(self.hobb, "pose bows his head.")
+        self.telnet(self.wren, "durance convene")
+        session = RitualSession.objects.get()
         told = self.telnet(
             self.wren, f"ritual join {session.pk} path=path of the ford testament={ORATION}"
         )
@@ -284,11 +294,14 @@ class ConveningAtTheTrainingSite(DuranceCase):
         self.assertEqual(spoken.persona_id, self.wren.sheet_data.primary_persona.pk)
         self.assertEqual(self.level_of(self.wren), 3)
         self.assertEqual(current_path_for_character(self.wren).pk, self.ford_pk)
-        known = CharacterTechnique.objects.filter(character_id=self.wren_pk)
-        self.assertEqual([row.technique.name for row in known], ["Ford Word"])
         receipt = ClassLevelAdvancement.objects.get()
         self.assertEqual((receipt.level_before, receipt.level_after), (2, 3))
         self.assertEqual(receipt.officiant_id, self.tamsin_pk)
+        self.assertEqual(
+            (receipt.character_class.name, receipt.ritual.name),
+            ("Duelist", "Ritual of the Durance"),
+        )
+        # Hobb stood by and posed; Wren posed too, and is no witness of her own rite.
         self.assertEqual(
             [witness.character_sheet_id for witness in receipt.witnesses.all()], [self.hobb_pk]
         )
@@ -314,7 +327,7 @@ class ConveningAtTheTrainingSite(DuranceCase):
         self.assertEqual(self.level_of(self.wren), 3)
         self.assertFalse(RitualSession.objects.exists())
 
-    def test_unmet_legend_or_no_trainer_refuses_before_a_session_opens(self) -> None:
+    def test_unmet_legend_refuses_before_a_session_opens(self) -> None:
         shortfall = "Legend 0 won at station >= 2 < 12 required"
         with self.subTest("no legend and the unlock not bought: the legend is named first"):
             deed = LegendEntry.objects.get(persona__character_sheet_id=self.wren_pk)
@@ -335,16 +348,30 @@ class ConveningAtTheTrainingSite(DuranceCase):
             refused = client.post(CONVENE)
             self.assertEqual(refused.status_code, 400)
             self.assertIn("does not yet meet the requirements", refused.data["detail"])
-            deed.is_active = True
-            deed.save()
+        self.assertFalse(RitualSession.objects.exists())
+
+    def test_with_no_trainer_here_to_lead_no_session_opens(self) -> None:
+        self.buy(self.wren)
+        client = self.api(self.account_of(self.wren))
         no_trainer = "There is no Durance training site with an eligible trainer here."
         with self.subTest("the trainer stands no higher than the step"):
             rank = CharacterClassLevel.objects.get(character_id=self.tamsin_pk)
             rank.level = 3
             rank.save()
             self.assertIn(no_trainer, self.telnet(self.wren, "durance convene"))
-        with self.subTest("no trainer in the room"):
-            DuranceTrainingSite.objects.get(pk=self.site_pk).delete()
+            rank.level = 10
+            rank.save()
+        with self.subTest("the trainer no longer teaches here"):
+            site = DuranceTrainingSite.objects.get(pk=self.site_pk)
+            site.is_active = False
+            site.save()
+            self.assertIn(no_trainer, self.telnet(self.wren, "durance convene"))
+            site.is_active = True
+            site.save()
+        with self.subTest("no trainer in the room: she has left the hall"):
+            wren = self.wren
+            wren.location = self.make_room("The Ford")
+            wren.save()
             self.assertIn("No training site here.", self.telnet(self.wren, "durance"))
             self.assertFalse(client.get(STATUS).data["site_present"])
             self.assertIn(no_trainer, self.telnet(self.wren, "durance convene"))
@@ -379,6 +406,7 @@ class LedByAnotherPlayer(DuranceCase):
         )
         self.assertEqual(joined.status_code, 200)
         self.assertNotIn("fired", joined.data)
+        self.assertTrue(RitualSession.objects.filter(pk=session).exists())
         self.assert_still_level_two()
 
         self.assertIn("has been fired", self.telnet(self.maren, f"ritual fire {session}"))
@@ -391,6 +419,7 @@ class LedByAnotherPlayer(DuranceCase):
         self.assertEqual(len({row.scene_id for row in receipts}), 1)
         # Neither named a Path, so both rise and stay on the one they walk, with nothing granted.
         self.assertEqual(current_path_for_character(self.wren).pk, self.reeds_pk)
+        self.assertFalse(CharacterGift.objects.exists())
         self.assertFalse(CharacterTechnique.objects.exists())
 
     def test_the_path_she_declared_beforehand_is_the_one_she_takes(self) -> None:
@@ -406,54 +435,72 @@ class LedByAnotherPlayer(DuranceCase):
 
         self.assertIn("level 3, seeking 4", self.telnet(self.wren, "durance"))
         self.assertEqual(current_path_for_character(self.wren).pk, self.ford_pk)
+        # The Path's magic comes with it.
+        gifts = CharacterGift.objects.filter(character_id=self.wren_pk)
+        self.assertEqual([row.gift.name for row in gifts], ["River Tongue"])
+        known = CharacterTechnique.objects.filter(character_id=self.wren_pk)
+        self.assertEqual([row.technique.name for row in known], ["Ford Word"])
 
-    def test_each_gate_refuses_the_rite_and_the_session_waits(self) -> None:
-        """The legend is asked for first, then the unlock (#2116)."""
+    def _joined(self) -> int:
         session = self.draft("Wren")
         self.telnet(self.wren, f"ritual join {session} testament={ORATION}")
+        return session
+
+    def _refused(self, session: int, line: str) -> None:
+        """Maren fires the rite and reads why not; the session waits and nobody rises."""
+        self.assertIn(line, self.telnet(self.maren, f"ritual fire {session}"))
+        self.assertTrue(RitualSession.objects.filter(pk=session).exists())
+        self.assertFalse(ClassLevelAdvancement.objects.exists())
+
+    def test_the_legend_is_asked_for_first_and_then_the_unlock(self) -> None:
+        """Both are needed: XP unlocks and never grants (#2116)."""
+        session = self._joined()
         deed = LegendEntry.objects.get(persona__character_sheet_id=self.wren_pk)
+        shortfall = "Legend 10 won at station >= 2 < 12 required"
+        deed.base_value = 5
+        deed.save()
+        with self.subTest("legend unmet, and the unlock not bought either"):
+            self._refused(session, shortfall)
+            self.assert_still_level_two()
+        with self.subTest("legend unmet, with the unlock bought"):
+            CharacterUnlock.objects.create(
+                character=self.wren.sheet_data,
+                character_class_id=self.duelist_pk,
+                target_level=3,
+            )
+            self._refused(session, shortfall)
+            CharacterUnlock.objects.get().delete()
+        deed.base_value = 6
+        deed.save()
+        with self.subTest("the legend won, the unlock not bought"):
+            self._refused(session, NOT_BOUGHT)
+            self.assert_still_level_two()
+        self.buy(self.wren)
+        self.assertIn("has been fired", self.telnet(self.maren, f"ritual fire {session}"))
+        self.assertEqual(self.level_of(self.wren), 3)
+
+    def test_the_officiant_and_the_step_itself_can_refuse_the_rite(self) -> None:
+        self.buy(self.wren)
+        session = self._joined()
         rank = CharacterClassLevel.objects.get(character_id=self.maren_pk)
         duelist = CharacterClassLevel.objects.get(character_id=self.wren_pk)
-
-        def refused(line: str) -> None:
-            self.assertIn(line, self.telnet(self.maren, f"ritual fire {session}"))
-            self.assertTrue(RitualSession.objects.filter(pk=session).exists())
-            self.assertFalse(ClassLevelAdvancement.objects.exists())
-
-        with self.subTest("legend unmet, and the unlock not bought either"):
-            deed.base_value = 5
-            deed.save()
-            refused("Legend 10 won at station >= 2 < 12 required")
-            deed.base_value = 6
-            deed.save()
-        with self.subTest("the unlock not bought"):
-            refused(NOT_BOUGHT)
-        self.buy(self.wren)
         with self.subTest("an officiant no higher than the step"):
             rank.level = 3
             rank.save()
-            refused("You are not eligible to officiate this advancement.")
+            self._refused(session, "You are not eligible to officiate this advancement.")
+            self.assert_still_level_two()
             rank.level = 10
             rank.save()
         with self.subTest("a level nobody has written a step for"):
             duelist.level = 4
             duelist.save()
-            refused("No advancement path has been authored for this level.")
+            self._refused(session, "No advancement path has been authored for this level.")
         with self.subTest("a tier ends here"):
             ensure_audere_majora_threshold(boundary_level=4)
-            refused("This step crosses a tier boundary")
+            self._refused(session, "This step crosses a tier boundary")
         with self.subTest("no class at all"):
             duelist.delete()
-            refused("This character has no class level to advance.")
-        CharacterClassLevelFactory(
-            character=self.wren.sheet_data,
-            character_class=CharacterClass.objects.get(pk=self.duelist_pk),
-            level=2,
-            is_primary=True,
-        )
-        self.assert_still_level_two()
-        self.assertIn("has been fired", self.telnet(self.maren, f"ritual fire {session}"))
-        self.assertEqual(self.level_of(self.wren), 3)
+            self._refused(session, "This character has no class level to advance.")
 
     def test_a_new_level_brings_health_and_moves_a_story_that_waited_for_it(self) -> None:
         ensure_class_stage_health_rates()  # nine health a level
@@ -482,6 +529,8 @@ class LedByAnotherPlayer(DuranceCase):
         vitals = CharacterVitals.objects.get(character_sheet_id=self.wren_pk)
         self.assertEqual((vitals.max_health, vitals.health), (27, 1))  # room to heal, no healing
         self.assertEqual(Beat.objects.get(pk=beat.pk).outcome, BeatOutcome.SUCCESS)
+        completion = BeatCompletion.objects.get(beat=beat)
+        self.assertEqual(completion.character_sheet_id, self.wren_pk)
 
 
 class TheFirstRiteWithNobodyAbove(JourneyCase):
@@ -510,6 +559,7 @@ class TheFirstRiteWithNobodyAbove(JourneyCase):
         self.assertIn("ritual join", self.telnet(wren, "durance convene"))
         session = RitualSession.objects.get()
         self.assertEqual(session.initiator.character.key, "Path of the Voice Trainer")
+        self.assertEqual(session.ritual.name, "Ritual of the Durance")
         self.assertIn(
             "The rite is complete",
             self.telnet(wren, f"ritual join {session.pk} testament={ORATION}"),

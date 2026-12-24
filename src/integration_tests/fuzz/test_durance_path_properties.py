@@ -18,8 +18,18 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
 from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory, PathFactory
 from world.classes.models import CharacterClass, CharacterClassLevel, Path, PathStage
-from world.progression.exceptions import OfficiantIneligibleError, PathRequirementsNotMet
-from world.progression.models import CharacterPathHistory, TraitRequirement
+from world.codex.constants import CodexKnowledgeStatus
+from world.codex.factories import CharacterCodexKnowledgeFactory, CodexEntryFactory
+from world.progression.exceptions import (
+    ClassLevelAdvancementError,
+    OfficiantIneligibleError,
+    PathRequirementsNotMet,
+)
+from world.progression.models import (
+    CharacterPathHistory,
+    CodexKnowledgeRequirement,
+    TraitRequirement,
+)
 from world.progression.selectors import (
     current_path_for_character,
     eligible_advanced_paths_for,
@@ -32,6 +42,7 @@ from world.progression.services.advancement import (
     cross_into_path,
     primary_class_level,
 )
+from world.roster.factories import RosterEntryFactory
 from world.traits.factories import CharacterTraitValueFactory, SkillTraitFactory
 
 few = settings(max_examples=25)
@@ -146,104 +157,168 @@ class WhoMayLeadTheRite(_Walkers):
                 lead()
 
 
+POTENTIAL, PUISSANT = PathStage.POTENTIAL, PathStage.PUISSANT
+# What a Path asks of Wren. Her Oratory is 30 and she has never rowed; the last two ask that a
+# codex entry is known to her, and she knows the first alone.
+OPEN, MET, UNMET, UNTRAINED = "asks nothing", "Oratory 30", "Oratory 40", "Rowing 10"
+KNOWN, UNLEARNED = "The Old Road", "The Lost Road"
+SHE_MEETS = {OPEN, MET, KNOWN}
+#: The words of a refusal that say what is missing.
+MISSING = {UNMET: "Oratory", UNTRAINED: "Rowing", UNLEARNED: "The Lost Road"}
+
+Road = tuple[PathStage, bool, str, set[int]]
 roads = st.lists(
     st.tuples(
-        st.sampled_from([PathStage.POTENTIAL, PathStage.PUISSANT]),
+        st.sampled_from([POTENTIAL, PUISSANT]),
         st.booleans(),  # still offered (is_active)
-        st.sampled_from(["open", "met", "unmet"]),  # what it asks of her
+        st.sampled_from([OPEN, MET, UNMET, UNTRAINED, KNOWN, UNLEARNED]),
         st.sets(st.integers(0, 2)),  # the starting Paths it grows from
     ),
     max_size=3,
 )
-POTENTIAL, PUISSANT = PathStage.POTENTIAL, PathStage.PUISSANT
 
 
 class WhichPathsOpen(_Walkers):
-    def _grow(self, offered: list[tuple[PathStage, bool, str, set[int]]]) -> list[Path]:
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        RosterEntryFactory(character_sheet_id=cls.wren_pk)
+        flush_cache()
+
+    def _grow(self, offered: list[Road]) -> list[Path]:
         self.starts = [PathFactory(name=f"Start {n}", stage=PathStage.PROSPECT) for n in range(3)]
-        skill = SkillTraitFactory(name="Oratory")
-        CharacterTraitValueFactory(character=self.wren, trait=skill, value=30)
+        oratory, rowing = SkillTraitFactory(name="Oratory"), SkillTraitFactory(name="Rowing")
+        CharacterTraitValueFactory(character=self.wren, trait=oratory, value=30)
+        entries = {name: CodexEntryFactory(name=name) for name in (KNOWN, UNLEARNED)}
+        CharacterCodexKnowledgeFactory(
+            roster_entry=self.wren.roster_entry,
+            entry=entries[KNOWN],
+            status=CodexKnowledgeStatus.KNOWN,
+        )
+        asked = {MET: (oratory, 30), UNMET: (oratory, 40), UNTRAINED: (rowing, 10)}
         grown = []
         for at, (stage, active, gate, parents) in enumerate(offered):
             path = PathFactory(name=f"Road of Ash {at}", stage=stage, is_active=active)
             path.parent_paths.add(*[self.starts[parent] for parent in parents])
-            if gate != "open":
-                TraitRequirement.objects.create(
-                    path=path, trait=skill, minimum_value=30 if gate == "met" else 40
-                )
+            if gate in asked:
+                trait, least = asked[gate]
+                TraitRequirement.objects.create(path=path, trait=trait, minimum_value=least)
+            elif gate in entries:
+                CodexKnowledgeRequirement.objects.create(path=path, codex_entry=entries[gate])
             grown.append(path)
         return grown
 
     @few
     @given(level=st.integers(1, 8), walks=st.none() | st.integers(0, 2), offered=roads)
-    @example(2, 0, [(POTENTIAL, True, "open", {0})])
-    @example(2, 0, [(POTENTIAL, True, "met", {0}), (POTENTIAL, True, "unmet", {0})])
-    @example(2, 0, [(POTENTIAL, True, "met", {0, 1})])  # a hybrid, from either parent
-    @example(2, 1, [(POTENTIAL, True, "met", {0, 1})])
-    @example(2, 2, [(POTENTIAL, True, "met", {0, 1, 2})])
-    @example(2, 1, [(POTENTIAL, True, "open", {0})])
-    @example(2, 0, [(POTENTIAL, False, "open", {0}), (PUISSANT, True, "open", {0})])
-    @example(1, 0, [(POTENTIAL, True, "open", {0})])  # the next level is no new stage for it
-    @example(5, 0, [(PUISSANT, True, "open", {0})])
-    @example(2, None, [(POTENTIAL, True, "open", {0})])
-    def test_a_path_is_offered_at_its_stage_to_those_who_meet_it(
-        self,
-        level: int,
-        walks: int | None,
-        offered: list[tuple[PathStage, bool, str, set[int]]],
+    @example(2, 0, [(POTENTIAL, True, OPEN, {0})])
+    @example(2, 0, [(POTENTIAL, True, MET, {0}), (POTENTIAL, True, UNMET, {0})])
+    @example(2, 0, [(POTENTIAL, True, OPEN, {0}), (POTENTIAL, True, UNTRAINED, {0})])
+    @example(2, 0, [(POTENTIAL, True, KNOWN, {0})])
+    @example(2, 0, [(POTENTIAL, True, OPEN, {0}), (POTENTIAL, True, UNLEARNED, {0})])
+    @example(2, 1, [(POTENTIAL, True, OPEN, {0})])
+    @example(2, 0, [(POTENTIAL, False, OPEN, {0}), (PUISSANT, True, OPEN, {0})])
+    @example(1, 0, [(POTENTIAL, True, OPEN, {0})])  # the next level is no new stage for it
+    @example(5, 0, [(PUISSANT, True, OPEN, {0})])
+    @example(2, None, [(POTENTIAL, True, OPEN, {0})])
+    def test_the_rite_offers_a_path_at_its_stage_to_those_who_meet_it(
+        self, level: int, walks: int | None, offered: list[Road]
     ) -> None:
-        """The rite offers active children at the next level's stage whose requirements she
-        meets; the general picker offers every active child."""
+        """``eligible_advanced_paths_for``: active children of the Path she walks, at the next
+        level's stage, whose requirements she meets."""
         grown = self._grow(offered)
         self.give_level(self.wren, level)
+        if walks is not None:
+            CharacterPathHistory.objects.create(character=self.wren, path=self.starts[walks])
+        next_stage = max(stage for stage, begins in STAGE_BEGINS.items() if begins <= level + 1)
+        at_the_rite = {
+            path.pk
+            for path, (stage, active, gate, parents) in zip(grown, offered, strict=True)
+            if active and walks in parents and stage == next_stage and gate in SHE_MEETS
+        }
+        self.assertEqual({p.pk for p in eligible_advanced_paths_for(self.wren)}, at_the_rite)
+
+    def test_a_hybrid_is_reached_from_each_of_its_parents_and_no_other_path(self) -> None:
+        """Every set of one, two or three parents, from every starting Path (#2538)."""
+        families = [{0}, {1}, {2}, {0, 1}, {0, 2}, {1, 2}, {0, 1, 2}]
+        hybrids = self._grow([(POTENTIAL, True, MET, parents) for parents in families])
+        self.give_level(self.wren, 2)
+        for walks, start in enumerate(self.starts):
+            CharacterPathHistory.objects.create(character=self.wren, path=start)
+            reached = {
+                path.pk for path, parents in zip(hybrids, families, strict=True) if walks in parents
+            }
+            self.assertEqual({p.pk for p in eligible_advanced_paths_for(self.wren)}, reached)
+
+    def test_a_typed_name_finds_only_a_path_the_rite_offers(self) -> None:
+        """``resolve_advanced_path_by_name``: in any case, and among the Paths offered to her."""
+        ford, _too_hard, _closed = self._grow(
+            [
+                (POTENTIAL, True, OPEN, {0}),
+                (POTENTIAL, True, UNMET, {0}),
+                (POTENTIAL, False, OPEN, {0}),
+            ]
+        )
+        self.give_level(self.wren, 2)
+        CharacterPathHistory.objects.create(character=self.wren, path=self.starts[0])
+        for typed in ("road of ash 0", " ROAD OF ASH 0 "):
+            self.assertEqual(resolve_advanced_path_by_name(self.wren, typed), ford)
+        for typed in ("road of ash 1", "road of ash 2", "nope", ""):
+            self.assertIsNone(resolve_advanced_path_by_name(self.wren, typed))
+
+    @few
+    @given(walks=st.none() | st.integers(0, 2), offered=roads)
+    @example(None, [(POTENTIAL, True, OPEN, {0})])
+    @example(0, [(POTENTIAL, True, OPEN, {0}), (POTENTIAL, True, UNMET, {0})])
+    @example(0, [(POTENTIAL, True, OPEN, {0}), (POTENTIAL, False, OPEN, {0})])
+    @example(1, [(POTENTIAL, True, OPEN, {0})])  # nothing grows from the Path she walks
+    def test_the_picker_shows_every_active_child_of_the_path_she_walks(
+        self, walks: int | None, offered: list[Road]
+    ) -> None:
+        """``next_path_options``: whatever they ask of her and whatever their stage, and nothing
+        with no Path on record."""
+        grown = self._grow(offered)
         if walks is None:
             self.assertIsNone(current_path_for_character(self.wren.character))
         else:
             CharacterPathHistory.objects.create(character=self.wren, path=self.starts[walks])
             self.assertEqual(current_path_for_character(self.wren.character), self.starts[walks])
-        next_stage = max(stage for stage, begins in STAGE_BEGINS.items() if begins <= level + 1)
-        children = [
-            (path, stage, gate)
-            for path, (stage, active, gate, parents) in zip(grown, offered, strict=True)
+        children = {
+            path.pk
+            for path, (_, active, _, parents) in zip(grown, offered, strict=True)
             if active and walks in parents
-        ]
-        at_the_rite = {
-            path.pk for path, stage, gate in children if stage == next_stage and gate != "unmet"
         }
-
-        self.assertEqual({p.pk for p in eligible_advanced_paths_for(self.wren)}, at_the_rite)
-        self.assertEqual(
-            {p.pk for p in next_path_options(self.wren.character)}, {p.pk for p, _, _ in children}
-        )
-        for path in grown:  # a typed name finds it in any case, and only when it is offered
-            found = resolve_advanced_path_by_name(self.wren, f" {path.name.upper()} ")
-            self.assertEqual(found, path if path.pk in at_the_rite else None)
+        self.assertEqual({p.pk for p in next_path_options(self.wren.character)}, children)
 
     @few
     @given(offered=roads.filter(bool))
-    @example([(POTENTIAL, True, "open", {0})])
-    @example([(POTENTIAL, True, "met", {0})])
-    @example([(POTENTIAL, True, "unmet", {0})])
+    @example([(POTENTIAL, True, OPEN, {0})])
+    @example([(POTENTIAL, True, MET, {0})])
+    @example([(POTENTIAL, True, UNMET, {0})])
+    @example([(POTENTIAL, True, UNTRAINED, {0})])
+    @example([(PUISSANT, True, OPEN, {0}), (POTENTIAL, True, OPEN, {0})])
     def test_a_crossing_needs_what_the_path_asks_and_the_last_one_taken_is_current(
-        self, offered: list[tuple[PathStage, bool, str, set[int]]]
+        self, offered: list[Road]
     ) -> None:
-        """``cross_into_path``: unmet requirements refuse it by name and change nothing."""
+        """``cross_into_path``: unmet requirements refuse it by name and change nothing. The
+        history reads in the order of the stages."""
         grown = self._grow(offered)
         CharacterPathHistory.objects.create(character=self.wren, path=self.starts[0])
         walked = [self.starts[0].pk]
         for path, (_, _, gate, _) in zip(grown, offered, strict=True):
-            if gate == "unmet":
-                with self.assertRaises(PathRequirementsNotMet) as refused:
-                    cross_into_path(self.wren, path)
-                self.assertIn(path.name, refused.exception.user_message)
-                self.assertIn("Oratory", refused.exception.user_message)
-            else:
+            if gate in SHE_MEETS:
                 cross_into_path(self.wren, path)
                 walked.append(path.pk)
+            else:
+                # The rite's callers show the sentence of any ClassLevelAdvancementError.
+                with self.assertRaises(ClassLevelAdvancementError) as refused:
+                    cross_into_path(self.wren, path)
+                self.assertIsInstance(refused.exception, PathRequirementsNotMet)
+                self.assertIn(path.name, refused.exception.user_message)
+                self.assertIn(MISSING[gate], refused.exception.user_message)
             self.assertEqual(current_path_for_character(self.wren.character).pk, walked[-1])
-        self.assertEqual(
-            sorted(self.wren.path_history.values_list("path_id", flat=True)), sorted(walked)
-        )
+        history = [row.path for row in self.wren.path_history.select_related("path")]
+        self.assertCountEqual([path.pk for path in history], walked)
+        self.assertEqual([path.stage for path in history], sorted(path.stage for path in history))
 
 
 class WhichLevelRises(_Walkers):
@@ -254,6 +329,7 @@ class WhichLevelRises(_Walkers):
         rises_to=st.integers(1, 21),
     )
     @example(levels=[], primary=None, rises_to=3)
+    @example(levels=[2], primary=0, rises_to=3)
     @example(levels=[10, 1], primary=1, rises_to=2)
     @example(levels=[3, 7], primary=None, rises_to=8)
     def test_the_primary_class_rises_or_else_the_highest(
@@ -270,6 +346,9 @@ class WhichLevelRises(_Walkers):
         self.assertEqual(
             found and found.character_class_id, None if rising is None else self.class_pks[rising]
         )
+
+        # Read once before, so that the sheet has an old answer to forget.
+        self.assertEqual(self.wren.current_level, max(levels, default=0))
 
         apply_class_level_advance(self.wren, level_after=rises_to)
 

@@ -13,6 +13,7 @@ from typing import cast
 from evennia.accounts.models import AccountDB
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
+from rest_framework.response import Response
 
 from evennia_extensions.factories import AccountFactory
 from integration_tests.harness import JourneyCase
@@ -67,15 +68,15 @@ class PathCase(JourneyCase):
 
 
 class PickingAFirstPath(PathCase):
-    def test_she_names_a_starting_path_once(self) -> None:
+    def test_a_name_that_is_no_starting_path_is_refused(self) -> None:
         self.assertIn("durance selectpath <path>", self.telnet(self.wren, "durance selectpath"))
-        for line, name in (
-            ("durance selectpath Path of Glass", "Path of Glass"),
-            ("durance selectpath Path of the Anvil", "Path of the Anvil"),  # not a starting Path
-        ):
-            self.assertIn(f"'{name}' not found.", self.telnet(self.wren, line))
+        for name in ("Path of Glass", "Path of the Anvil"):  # unknown; not a starting Path
+            self.assertIn(
+                f"'{name}' not found.", self.telnet(self.wren, f"durance selectpath {name}")
+            )
         self.assert_walks(None)
 
+    def test_she_names_a_starting_path_and_is_given_level_one_and_no_magic(self) -> None:
         self.assertIn(
             "You have chosen to walk Path of Nails.",
             self.telnet(self.wren, "durance selectpath Path of Nails"),
@@ -90,6 +91,9 @@ class PickingAFirstPath(PathCase):
         )
         self.assertFalse(CharacterGift.objects.filter(character_id=self.wren_pk).exists())
         self.assertFalse(CharacterTechnique.objects.filter(character_id=self.wren_pk).exists())
+
+    def test_a_path_on_record_is_not_changed_here(self) -> None:
+        self.walk("nails")
         self.assertIn(ALREADY, self.telnet(self.wren, "durance selectpath Path of Reeds"))
         self.assert_walks("nails")
 
@@ -152,22 +156,44 @@ class LookingAhead(PathCase):
         self.walk("anvil")  # nothing grows from it
         self.assertEqual(self.options(), ("Path of the Anvil", set()))
 
-    def test_an_intent_is_declared_replaced_and_withdrawn(self) -> None:
+    def declare(self, name: str) -> Response:
+        return self.api(self.account_of(self.wren)).put(
+            self.mine, {"path_id": self.path_pks[name]}, format="json"
+        )
+
+    @property
+    def mine(self) -> str:
+        return f"{INTENT}?character_sheet={self.wren_pk}"
+
+    def test_an_intent_is_declared_and_replaced(self) -> None:
         self.walk("nails")
         client = self.api(self.account_of(self.wren))
-        mine = f"{INTENT}?character_sheet={self.wren_pk}"
-        self.assertEqual(client.get(mine).data, {"intent": None})
+        self.assertEqual(client.get(self.mine).data, {"intent": None})
 
         for name in ("Anvil", "Hammer"):
-            declared = client.put(mine, {"path_id": self.path_pks[name.lower()]}, format="json")
+            declared = self.declare(name.lower())
             self.assertEqual(declared.status_code, 200)
-            for reply in (declared, client.get(mine)):
+            for reply in (declared, client.get(self.mine)):
+                self.assertEqual(reply.status_code, 200)
+                intended = reply.data["intent"]["intended_path"]
                 self.assertEqual(
-                    reply.data["intent"]["intended_path"]["name"], f"Path of the {name}"
+                    (intended["name"], intended["stage"]),
+                    (f"Path of the {name}", PathStage.POTENTIAL),
                 )
+                self.assertIsNotNone(reply.data["intent"]["declared_at"])
+            # One intent, her own, for the Path named last.
+            intent = PathIntent.objects.get()
+            self.assertEqual(
+                (intent.character_sheet_id, intent.intended_path_id),
+                (self.wren_pk, self.path_pks[name.lower()]),
+            )
         self.assertIn("Declared intent: Path of the Hammer.", self.telnet(self.wren, "durance"))
 
-        # Not hers to walk next, no longer offered, unknown, or left out: the intent stands.
+    def test_a_refused_intent_leaves_the_one_she_declared(self) -> None:
+        self.walk("nails")
+        self.assertEqual(self.declare("hammer").status_code, 200)
+        client = self.api(self.account_of(self.wren))
+        # Not hers to walk next, no longer offered, unknown, or left out.
         for asked, told in (
             ({"path_id": self.path_pks["reeds"]}, "not found"),
             ({"path_id": self.path_pks["rust"]}, "Path does not exist or is not active."),
@@ -175,7 +201,7 @@ class LookingAhead(PathCase):
             ({}, "This field is required."),
         ):
             with self.subTest(asked=asked):
-                refused = client.put(mine, asked, format="json")
+                refused = client.put(self.mine, asked, format="json")
                 self.assertEqual(refused.status_code, 400)
                 self.assertIn(told, str(refused.data))
         for unnamed in (
@@ -188,7 +214,11 @@ class LookingAhead(PathCase):
         intent = PathIntent.objects.get(character_sheet_id=self.wren_pk)
         self.assertEqual(intent.intended_path_id, self.path_pks["hammer"])
 
-        for _ in range(2):  # withdrawing it twice is no error
-            self.assertEqual(client.delete(mine).status_code, 204)
+    def test_an_intent_is_withdrawn_and_withdrawing_it_again_is_no_error(self) -> None:
+        self.walk("nails")
+        self.assertEqual(self.declare("hammer").status_code, 200)
+        client = self.api(self.account_of(self.wren))
+        for _ in range(2):
+            self.assertEqual(client.delete(self.mine).status_code, 204)
             self.assertFalse(PathIntent.objects.filter(character_sheet_id=self.wren_pk).exists())
         self.assertIn("No path intent declared.", self.telnet(self.wren, "durance"))

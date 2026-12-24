@@ -11,10 +11,12 @@ from world.magic.factories import (
     RitualFactory,
 )
 from world.progression.models import DuranceTrainingSite
+from world.progression.models.durance_cohort import CohortEnrollment, DuranceCohort
 from world.progression.services.advancement import (
     _DURANCE_REGISTRATION_SERVICE_PATH,
     convene_durance_registration_at_site,
 )
+from world.progression.services.durance_registration import enroll_in_durance_cohort
 from world.societies.factories import OrganizationFactory
 
 
@@ -25,6 +27,19 @@ def _place_in_room(sheet, room) -> None:
 
 
 class TestDuranceRegistrationServices(TestCase):
+    def test_enroll_idempotent(self):
+        sheet = CharacterSheetFactory()
+        persona = sheet.primary_persona
+        academy = OrganizationFactory(name="Shroudwatch Academy")
+        cohort = DuranceCohort.objects.create(organization=academy)
+
+        first = enroll_in_durance_cohort(persona=persona, cohort=cohort)
+        second = enroll_in_durance_cohort(persona=persona, cohort=cohort)
+        self.assertEqual(first.pk, second.pk)
+        self.assertEqual(CohortEnrollment.objects.count(), 1)
+        sheet.refresh_from_db()
+        self.assertEqual(sheet.durance_cohort, cohort)
+
     def test_convene_registration_at_site(self):
         officiant = CharacterSheetFactory()
         inductee = CharacterSheetFactory()
