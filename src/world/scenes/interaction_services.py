@@ -423,10 +423,20 @@ def _new_interaction(*, scene: Scene | None, **fields: Any) -> Interaction:
 def _effective_interaction_receivers(
     *, persona: Persona, place: Place | None, receivers: list[Persona] | None
 ) -> list[Persona] | None:
-    """Resolve explicit or place-presence receivers."""
+    """The explicit receivers, or the face that each other person at the place wears now."""
+    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
     if receivers is not None or place is None:
         return receivers
-    return list(Persona.objects.filter(place_presences__place=place).exclude(pk=persona.pk))
+    # A presence keeps the face its character sat down with (#5778).
+    seated = (
+        CharacterSheet.objects.filter(personas__place_presences__place=place)
+        .exclude(pk=persona.character_sheet_id)
+        .select_related("active_persona")
+        .distinct()
+    )
+    return [active_persona_for_sheet(sheet) for sheet in seated]
 
 
 def _validate_interaction_targets(  # noqa: PLR0913
@@ -2357,6 +2367,8 @@ def record_whisper_interaction(  # noqa: PLR0913 - on_before_push is the #3783 l
             mode=InteractionMode.WHISPER,
             scene=scene,
             recipients=[character, target],
+            receiver_persona_ids=[target_persona.pk],
+            target_persona_ids=[target_persona.pk],
         )
         return None
 

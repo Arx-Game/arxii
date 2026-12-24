@@ -26,8 +26,18 @@ from integration_tests.harness import JourneyCase
 from world.companions.factories import CompanionFactory
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory, GMTableFactory, GMTableMembershipFactory
-from world.scenes.constants import InteractionMode, ReactionWindowKind, ScenePrivacyMode
-from world.scenes.factories import PlaceFactory, SceneFactory, SceneParticipationFactory
+from world.scenes.constants import (
+    InteractionMode,
+    PersonaType,
+    ReactionWindowKind,
+    ScenePrivacyMode,
+)
+from world.scenes.factories import (
+    PersonaFactory,
+    PlaceFactory,
+    SceneFactory,
+    SceneParticipationFactory,
+)
 from world.scenes.models import Interaction, Scene
 from world.scenes.narrator import narrate_room_outcome
 from world.scenes.place_models import PlacePresence
@@ -454,6 +464,14 @@ class ASceneThatKeepsNoRecord(TheLanternEvening):
                 self.assertEqual(len(rows), 1 if name in shown else 0, rows)
         self.assertFalse(Interaction.objects.filter(content=words).exists())
 
+    def rows_on_the_page_of(self, name: str) -> dict[str, dict[str, Any]]:
+        """Every row *name*'s page was sent, by what it says."""
+        return {
+            kwargs["interaction"][1]["content"]: kwargs["interaction"][1]
+            for _args, kwargs in self.mailbox(self.person(name)).calls
+            if "interaction" in kwargs
+        }
+
     @tag("regression")
     def test_private_words_are_shown_to_their_audience_alone(self) -> None:
         """Regression for #5778. The page of everybody in the room was sent a ``pemit``, the
@@ -470,17 +488,39 @@ class ASceneThatKeepsNoRecord(TheLanternEvening):
         self.assertTrue(told.success, told.message)
         self.assert_shown_to("deals the cards.", shown={"Ysmay", "Hobb"})
 
-        pushed = [
-            kwargs["interaction"][1]
-            for _args, kwargs in self.mailbox(self.person("Hobb")).calls
-            if "interaction" in kwargs
-        ]
-        by_words = {row["content"]: row for row in pushed}
-        for words in ("The wine tastes of almonds.", "The vault opens at midnight tonight."):
+        self.whisper("Ysmay", "Hobb", "Meet me under the bridge.")
+        self.assert_shown_to("Meet me under the bridge.", shown={"Ysmay", "Hobb"})
+
+        by_words = self.rows_on_the_page_of("Hobb")
+        for words in (
+            "The wine tastes of almonds.",
+            "The vault opens at midnight tonight.",
+            "Meet me under the bridge.",
+        ):
             self.assertEqual(
                 by_words[words]["receiver_persona_ids"], [self.persona_pk("Hobb")], words
             )
         self.assertEqual(by_words["deals the cards."]["place_id"], self.hearth_pk)
+
+    @tag("regression")
+    def test_table_talk_names_the_faces_people_wear(self) -> None:
+        """Regression for #5778. Ysmay and Hobb sit down with bare faces and then put on
+        masks. The row named the faces they sat down with, and Ysmay's own page was sent her
+        line twice."""
+        bare = {name: self.persona_pk(name) for name in ("Ysmay", "Hobb")}
+        for name, mask in (("Ysmay", "the Stag"), ("Hobb", "the Heron")):
+            worn = PersonaFactory(
+                character_sheet=self.person(name).sheet_data,
+                name=mask,
+                persona_type=PersonaType.TEMPORARY,
+            )
+            self.web(self.person(name), "set_active_persona", persona_id=worn.pk)
+
+        self.telnet(self.person("Ysmay"), "tt deals the cards again.")
+        self.assert_shown_to("deals the cards again.", shown={"Ysmay", "Hobb"})
+        row = self.rows_on_the_page_of("Hobb")["deals the cards again."]
+        self.assertEqual(row["receiver_persona_ids"], [self.persona_pk("Hobb")])
+        self.assertNotIn(self.persona_pk("Hobb"), bare.values())
 
     def test_what_the_room_hears_is_still_shown_to_the_room(self) -> None:
         self.telnet(self.person("Ysmay"), "pose opens the shutters.")
