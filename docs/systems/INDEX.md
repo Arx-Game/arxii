@@ -11680,7 +11680,9 @@ lightly-structured freeform RP. Full doc: `docs/systems/worship.md`; model decis
   via `create_solo_deed` — `_mint_ceremony_deed` takes optional `archetypes`/`scene` kwargs,
   #2361; officiant cut; funeral → `execute_will` NO-OP seam for #1985; WEDDING
   refuses to marry until every `WeddingConsentOffer` is ACCEPTED, then marries the
-  honorees — their active Betrothal when one stands, else `kinship.record_marriage` (#4232);
+  honorees — their active Betrothal when one stands, else `kinship.record_marriage` (#4232).
+  The marriage or the crowning is recorded before the roll and the honors, so a refused rite
+  pays nothing and stays open (#5710);
   CORONATION (open precondition: exactly one honoree holding
   `title`) mints the permanent `Coronation` record; conversion → `convert_public_worship` per
   confirmed honoree, tags the deed with the existing "Treacherous Scandal"
