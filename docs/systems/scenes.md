@@ -1061,7 +1061,15 @@ who spoke in that scene, masks included.
 ### Action Requests (`/api/action-requests/`)
 - `GET /api/action-requests/` - List requests where the caller is initiator or primary target
 - `POST /api/action-requests/` - Dispatch a new action request (single- or multi-target)
+- `POST /api/action-requests/cast/` - Cast a technique in a scene
+- `GET /api/action-requests/boon-options/` - What the initiator could ask a target for
 - `POST /api/action-requests/{id}/respond/` - Accept or deny a primary-target request; also handles additional-target consent when `target_persona_id` is included in the payload
+
+**Who a target may be (#5431):** a request, a cast and a boon-options read reach only somebody
+the initiator can see where they stand, by the face worn there now, or the initiator. That holds
+in a battle too, whose scene has no room. Any other id gets one 400, `You can't see them from
+here.`, whether it names a person elsewhere, a hidden person, a face not worn or nobody
+(`actions.target_resolution.character_in_front_of`).
 
 **Filters:** `scene`, `status`, `initiator`, `target`, `role` (#2166 — `incoming`/
 `outgoing`, mirroring `world.combat.filters.DuelChallengeFilter.role` verbatim;

@@ -61,6 +61,7 @@ from world.conditions.constants import TreatmentTargetKind
 from world.conditions.factories import (
     CapabilityTypeFactory,
     ConditionCategoryFactory,
+    ConditionInstanceFactory,
     ConditionTemplateFactory,
     TreatmentTemplateFactory,
 )
@@ -548,12 +549,10 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
         asked, and so is she in a battle, whose scene stands in no room.
         """
         dorn = self.make_player("Dorn", room=self.lantern)
-        apply_condition(
-            dorn,
-            ConditionTemplateFactory(
-                name="Shrouded", category=ConditionCategoryFactory(conceals_from_perception=True)
-            ),
+        shroud = ConditionTemplateFactory(
+            name="Shrouded", category=ConditionCategoryFactory(conceals_from_perception=True)
         )
+        ConditionInstanceFactory(target=dorn, condition=shroud)
         own = {who: who.sheet_data.primary_persona.pk for who in (self.bob, self.alice, self.carol)}
         not_there = {
             "across town": own[self.carol],

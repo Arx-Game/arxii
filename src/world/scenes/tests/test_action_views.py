@@ -477,6 +477,7 @@ class SceneActionRequestViewSetTestCase(APITestCase):
         ActionTemplateFactory(name="Intimidate")
         npc_persona = PersonaFactory()
         set_active_persona(npc_persona.character_sheet, npc_persona)
+        _stand_together(self.character, npc_persona.character_sheet.character)
         url = reverse("sceneactionrequest-list")
         data = {
             "scene": self.scene.pk,
