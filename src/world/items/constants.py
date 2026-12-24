@@ -451,7 +451,3 @@ class MakeoverRemember(models.TextChoices):
 
     ALWAYS = "always", "Always let them"
     NEVER = "never", "Never from them"
-
-
-#: The longest name an item can have: its game object's key (``ObjectDB.db_key``) holds no more.
-ITEM_NAME_MAX_LENGTH = 255

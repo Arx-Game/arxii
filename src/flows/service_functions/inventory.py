@@ -39,8 +39,8 @@ from world.items.exceptions import (
 )
 from world.items.models import EquippedItem, OwnershipEvent
 from world.items.services import equip_item, unequip_item
-from world.items.services.equip import unequip_everywhere
 from world.items.services.holding import hand_item_over, set_item_holder
+from world.items.services.usage import unequip_everywhere
 from world.scenes.name_search import worn_persona_of_sheet
 
 if TYPE_CHECKING:

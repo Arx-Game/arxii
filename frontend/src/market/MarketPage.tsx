@@ -23,6 +23,7 @@ import {
   finishingPassesQuery,
   getMarketSquares,
   getServiceOffers,
+  runMarketAction,
   type MarketSquare,
   type ServiceOffer,
   type StockListing,
@@ -133,7 +134,7 @@ function SquareSection({ square, characterId, onNaming }: SquareSectionProps) {
   const queryClient = useQueryClient();
   const buy = useMutation({
     mutationFn: ({ key, listing }: Purchase) =>
-      dispatchMarketAction(characterId!, key, { listing_id: listing.id }),
+      runMarketAction(characterId!, key, { listing_id: listing.id }),
     onSuccess: ({ message, data }, purchase) => {
       void queryClient.invalidateQueries({ queryKey: ['market-squares'] });
       void queryClient.invalidateQueries({ queryKey: ['inventory'] });
@@ -298,7 +299,7 @@ function FinishWareForm({
         name,
         description,
       }),
-    onSuccess: ({ message }) => {
+    onSuccess: (message) => {
       toast.success(message);
       void queryClient.invalidateQueries({ queryKey: finishingPassesQuery(characterId).queryKey });
       void queryClient.invalidateQueries({ queryKey: ['inventory'] });

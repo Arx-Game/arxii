@@ -64,7 +64,7 @@ def provision_natural_weapon(sheet: CharacterSheet, gift: Gift) -> ItemInstance 
     if template is None or not template.is_active:
         return None
     from world.items.models import ItemInstance  # noqa: PLC0415
-    from world.items.services.materialize import create_item_for_character  # noqa: PLC0415
+    from world.items.services.materialize import materialize_item_game_object  # noqa: PLC0415
 
     instance = (
         ItemInstance.objects.in_play()
@@ -73,7 +73,10 @@ def provision_natural_weapon(sheet: CharacterSheet, gift: Gift) -> ItemInstance 
         .first()
     )
     if instance is None:
-        instance = create_item_for_character(template, sheet, natural_weapon_gift=gift)
+        instance = ItemInstance.objects.create(
+            template=template, holder_character_sheet=sheet, natural_weapon_gift=gift
+        )
+        materialize_item_game_object(instance, sheet)
     _equip_at_every_slot(sheet, instance)
     return instance
 

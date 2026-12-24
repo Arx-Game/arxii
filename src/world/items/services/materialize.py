@@ -100,7 +100,7 @@ def create_item_for_character(
 ) -> ItemInstance:
     """Create an item of ``template`` and put it in the inventory of ``sheet`` (#5757).
 
-    Every new item a character gets comes from here. A consumable starts with all the uses
+    Every new item a character is given comes from here. A consumable starts with all the uses
     its template names, and the item has its game object from the start, so the character
     can use, wear, drop and give it. ``fields`` are the other columns of the instance
     (``quantity``, ``quality_tier``, the crafter). The caller owns the transaction.

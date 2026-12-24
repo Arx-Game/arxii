@@ -817,15 +817,15 @@ directly.
 **One function creates an item for a character, and one hands an item over (#5757).**
 `materialize.create_item_for_character(template, sheet, **fields)` makes the row and its
 game object together and sets `charges` from the template's `max_charges`; stall stock,
-crafting, salvage, grants and rewards, Primum, coins, evidence and natural weapons come from
-it. Three callers of `ItemInstance.objects.create` stay outside: a building permit (read and
+crafting, salvage, grants and rewards, Primum, coins and evidence come from it. A natural
+weapon makes its row and its object itself. Three more callers of `ItemInstance.objects.create` stay outside: a building permit (read and
 used from its own list), a stone in a mine (nobody holds it) and a GM's stage prop (it
 belongs to the room). `holding.hand_item_over(item, to_sheet, *, event)` moves an item to
 another character: the object moves, the item leaves its container and the body that wore it,
 both inventories are read afresh and `set_item_holder` records the holder. A gift, a trade,
 a ware sale, a theft and a granted boon use it. `holding.leave_contents(bag, place)` then takes
 out what does not go along with a sold bag, and `holding.can_hand_over(item, giver, receiver)`
-says whether the giver still holds an item and may give it. `equip.unequip_everywhere(item)` is
+says whether the giver still holds an item and may give it. `usage.unequip_everywhere(item)` is
 the one way to take an item off whoever wears it.
 
 **An item's name lives in two places (#4338).** `_create_item_object_db` sets the game
