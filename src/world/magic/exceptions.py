@@ -1147,7 +1147,7 @@ class DuelTakesNobodyElse(MagicError):
 
 
 class TargetOutOfFight(MagicError):
-    """A hostile cast at somebody who has fled or left the scene's fight (#5753)."""
+    """A hostile cast at somebody who fled, left or was beaten in the scene's fight (#5753)."""
 
     user_message = "They are already out of this fight."
 

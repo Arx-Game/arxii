@@ -288,6 +288,7 @@ class SeedOrFeedEncounterFromCastTests(EvenniaTestCase):
     def test_defeated_target_in_same_encounter_raises(self):
         from world.combat.constants import OpponentStatus
         from world.combat.models import CombatOpponent
+        from world.magic.exceptions import TargetOutOfFight
 
         caster, target = self._make_caster_and_target()
         technique = self._make_damage_technique()
@@ -298,7 +299,7 @@ class SeedOrFeedEncounterFromCastTests(EvenniaTestCase):
         row.status = OpponentStatus.DEFEATED
         row.save(update_fields=["status"])
 
-        with self.assertRaises(ValueError):
+        with self.assertRaises(TargetOutOfFight):
             self._seed(caster, target, technique, scene, room)
 
 
