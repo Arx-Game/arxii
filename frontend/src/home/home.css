@@ -72,12 +72,13 @@
   gap: 0.75rem;
   color: #8b93a3;
   font-size: 1rem;
-  white-space: nowrap;
 }
 .gatefold-hero-plays::after {
   content: '';
   display: block;
-  width: 3.5rem;
+  /* The rule takes only the width the words leave, so a phone keeps them on one row. */
+  flex: 1 1 0;
+  max-width: 3.5rem;
   height: 1px;
   background: rgba(201, 168, 62, 0.35);
 }
