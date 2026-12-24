@@ -18,7 +18,7 @@ import {
   useMemo,
   useState,
 } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -101,10 +101,14 @@ import {
 } from '@/game/persona-menu/lookData';
 import { reportPlayerHref } from '@/submissions/playerReportApi';
 import type { VisibleWornItem } from '@/inventory/api';
-import { ANIMA_RITUAL_ACTION_KEY, createActionRequest } from '../actionQueries';
+import {
+  ANIMA_RITUAL_ACTION_KEY,
+  createActionRequest,
+  fetchPeopleHere,
+  peopleHereKeys,
+} from '../actionQueries';
 import type { ActionAttachmentInfo, PlayerAction, SoulfrayWarningData } from '../actionTypes';
 import { takesAim, takesThreadPull } from '../hooks/useActionSetUp';
-import type { SceneDetail } from '../types';
 import { WhisperReceiverPicker } from './WhisperReceiverPicker';
 import { TreatActionPanel } from '@/conditions/components/TreatActionPanel';
 import { GiveMissionDialog } from './GiveMissionDialog';
@@ -285,13 +289,20 @@ export function PersonaMenu({
   // #4030: the server is the only source of scene identity now — no sceneId
   // prop, and the scene cache is read only when the server says one exists.
   const sceneId = data?.scene_id != null ? String(data.scene_id) : null;
-  const sceneCache =
-    sceneId !== null ? queryClient.getQueryData<SceneDetail>(['scene', sceneId]) : undefined;
 
-  // #907: present scene personas (excluding the target) are the extra-listener pool.
+  // #907, #5431: the people here now, as the server lists them, are the extra listeners. The
+  // target always hears it, and the player's own character is the one who speaks.
+  const { data: peopleHere } = useQuery({
+    queryKey: peopleHereKeys.forCharacter(characterId ?? 0),
+    queryFn: () => fetchPeopleHere(characterId!),
+    enabled: open && sceneId !== null && characterId !== null,
+  });
   const whisperCandidates = useMemo(
-    () => (sceneCache?.personas ?? []).filter((p) => p.id !== personaId),
-    [sceneCache, personaId]
+    () =>
+      (peopleHere ?? [])
+        .filter((p) => p.persona_id !== personaId && p.persona_id !== initiatorPersonaId)
+        .map((p) => ({ id: p.persona_id, name: p.name })),
+    [peopleHere, personaId, initiatorPersonaId]
   );
 
   // The server's scene_actions carry the generated PlayerAction shape, which

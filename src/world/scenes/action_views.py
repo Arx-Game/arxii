@@ -317,7 +317,8 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
 
     @staticmethod
     def _refuse_target_not_here(initiator_persona: Persona, target_ids: list[int | None]) -> None:
-        """Raise the one 400 for a target the initiator cannot see here (#5403, #5431).
+        """Raise the one 400 for a target, or somebody who is to hear a whispered action, the
+        initiator cannot see here (#5403, #5431).
 
         Someone in another room, someone hidden, a face the initiator may not name and an id
         nobody has all get the same line, so the answer never says which it was. These
@@ -373,14 +374,6 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         except DjangoValidationError as exc:
             raise DRFValidationError({"detail": exc.messages}) from exc
         return {"ritual_id": ritual.pk}
-
-    @staticmethod
-    def _resolve_delivery_receivers(receiver_ids: list[int]) -> tuple[list[Persona], bool]:
-        """Return (resolved_personas, all_found). ``all_found`` is False if any id is missing."""
-        if not receiver_ids:
-            return [], True
-        delivery_receivers = list(Persona.objects.filter(pk__in=receiver_ids))
-        return delivery_receivers, len(delivery_receivers) == len(set(receiver_ids))
 
     @staticmethod
     def _reject_treatment_fields_for_non_treat(
@@ -625,7 +618,8 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         except Scene.DoesNotExist:
             return _scene_not_found()
 
-        self._refuse_target_not_here(initiator_persona, target_ids)
+        receiver_ids: list[int] = serializer.validated_data.get("delivery_receiver_ids", [])
+        self._refuse_target_not_here(initiator_persona, [*target_ids, *receiver_ids])
 
         primary_id = target_ids[0] if target_ids else None
         target_persona = (
@@ -641,13 +635,7 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             technique = get_object_or_404(Technique, pk=technique_id)
 
         delivery = serializer.validated_data.get("delivery", "")
-        receiver_ids = serializer.validated_data.get("delivery_receiver_ids", [])
-        delivery_receivers, all_found = self._resolve_delivery_receivers(receiver_ids)
-        if not all_found:
-            return Response(
-                {"detail": "One or more delivery receivers not found."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        delivery_receivers = list(Persona.objects.filter(pk__in=receiver_ids))
 
         _treatment, target_effect, target_effect_type, matched_candidate = self._resolve_treatment(
             serializer,

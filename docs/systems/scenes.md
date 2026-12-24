@@ -1065,8 +1065,11 @@ who spoke in that scene, masks included.
 - `GET /api/action-requests/boon-options/` - What the initiator could ask a target for
 - `POST /api/action-requests/{id}/respond/` - Accept or deny a primary-target request; also handles additional-target consent when `target_persona_id` is included in the payload
 
-**Who a target may be (#5431):** a persona id sent with a request, a cast or a boon-options read
-must name somebody the initiator can see where they stand, or the initiator. The face is the one
+**Who a target may be (#5431):** a persona id sent with a request, a cast or a boon-options read,
+and each of the `delivery_receiver_ids` who are to hear a whispered action, must name somebody the
+initiator can see where they stand, or the initiator. "Can see" is `perceives`
+(`world/scenes/name_search.py`), the rule of the people-here list, so a GM or staff character may
+name a hidden person that list offers. The face is the one
 worn there now; staff, and somebody who knows who is under it, may name another of that person's
 faces (`face_reaches`). The rule holds in a battle too, whose scene has no room. Any other id gets
 one 400, `You can't see them from here.`, whether it names a person elsewhere, a hidden person, a

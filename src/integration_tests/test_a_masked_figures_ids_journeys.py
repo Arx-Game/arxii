@@ -545,7 +545,8 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
         """Regression for #5431. A request named somebody who was not there and was opened.
 
         Carol is across town, Dorn is hidden in the Lantern, and Alice's own face is under the
-        mask. Each is refused in the words an id nobody has gets. The mask in front of him is
+        mask. Each is refused in the words an id nobody has gets, as the target and as somebody
+        who is to hear a whispered action. The mask in front of him is
         asked, and so is she in a battle, whose scene stands in no room.
         """
         dorn = self.make_player("Dorn", room=self.lantern)
@@ -581,6 +582,14 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
                 answers = {
                     "request": ask(scene, face, "", action_key="intimidate"),
                     "entrance": ask(scene, face, "", action_key="entrance", technique_id=blast.pk),
+                    "listener": ask(
+                        scene,
+                        self.mask.pk,
+                        "",
+                        action_key="intimidate",
+                        delivery="whisper",
+                        delivery_receiver_ids=[self.mask.pk, face],
+                    ),
                     "cast": ask(scene, face, "cast/", technique_id=blast.pk),
                     "group cast": ask(
                         scene, face, "cast/", technique_id=blast.pk, target_persona_ids=[face]
@@ -621,6 +630,37 @@ class ASheetIdSentBackForAMaskedFigureIsRefused(JourneyCase):
         self.assertEqual(
             (nowhere.status_code, nowhere.json()), (400, {"detail": CANNOT_SEE_THEM_MESSAGE})
         )
+
+    @tag("regression")
+    def test_staff_may_ask_the_hidden_person_their_list_offers(self) -> None:
+        """Regression for #5431. The list offered staff a hidden person, and the request that
+        named that person was refused."""
+        dorn = self.make_player("Dorn", room=self.lantern)
+        shroud = ConditionTemplateFactory(
+            name="Shrouded", category=ConditionCategoryFactory(conceals_from_perception=True)
+        )
+        ConditionInstanceFactory(target=dorn, condition=shroud)
+        scene = SceneFactory(location=get_room_profile(self.lantern))
+        account = self.account_of(self.bob)
+        account.is_staff = True
+        account.save(update_fields=["is_staff"])
+        client = self.api(account)
+        offered = client.get(f"/api/actions/characters/{self.bob.pk}/people-here/").json()
+        faces = {row["name"]: row["persona_id"] for row in offered}
+        self.assertIn("Dorn", faces)
+
+        asked = client.post(
+            "/api/action-requests/",
+            {
+                "scene": scene.pk,
+                "initiator_persona": self.bob.sheet_data.primary_persona.pk,
+                "target_persona": faces["Dorn"],
+                "action_key": "intimidate",
+            },
+            format="json",
+        )
+
+        self.assertEqual(asked.status_code, 201, asked.content)
 
     def test_somebody_who_has_seen_through_the_mask_may_use_the_number(self) -> None:
         record_persona_discovery(
