@@ -333,7 +333,10 @@ class SendingAnAgentToWork(LanternCase):
         self.assertNotIn("Gather Intel", self.talk())
 
     def test_a_plain_clue_is_understood_at_once_and_a_hard_one_is_only_held(self) -> None:
-        for mode, known in ((ClueResolution.AUTOMATIC, True), (ClueResolution.RESEARCH, False)):
+        for mode, known in (
+            (ClueResolution.AUTOMATIC, [CodexKnowledgeStatus.KNOWN]),
+            (ClueResolution.RESEARCH, []),
+        ):
             with self.subTest(mode=mode):
                 entry = CodexEntryFactory(learn_threshold=5)
                 clue = self.add_clue(target_codex_entry=entry, resolution_mode=mode)
@@ -341,11 +344,11 @@ class SendingAnAgentToWork(LanternCase):
                 self.assertIn(f"Your asset brings back word: {clue.name}.", self.take(self.intel))
                 self.assertTrue(self.holds(clue))
                 self.assertEqual(
-                    CharacterCodexKnowledge.objects.filter(
-                        roster_entry=self.ysmay().sheet_data.roster_entry,
-                        entry=entry,
-                        status=CodexKnowledgeStatus.KNOWN,
-                    ).exists(),
+                    list(
+                        CharacterCodexKnowledge.objects.filter(
+                            roster_entry=self.ysmay().sheet_data.roster_entry, entry=entry
+                        ).values_list("status", flat=True)
+                    ),
                     known,
                 )
 

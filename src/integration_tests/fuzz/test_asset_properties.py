@@ -26,6 +26,7 @@ so that one pair is left out.
 from __future__ import annotations
 
 from contextlib import nullcontext
+from itertools import product
 
 from evennia.utils.idmapper.models import flush_cache
 from hypothesis import example, given, settings, strategies as st
@@ -67,10 +68,7 @@ from world.secrets.factories import LeverageFactory, SecretFactory
 
 ACTIVE, COMPROMISED = AssetStatus.ACTIVE, AssetStatus.COMPROMISED
 LOST, DISMISSED = AssetStatus.LOST, AssetStatus.DISMISSED
-FINAL = (LOST, DISMISSED)
-moves = st.tuples(st.sampled_from(AssetStatus.values), st.sampled_from(AssetStatus.values)).filter(
-    lambda move: move != (COMPROMISED, DISMISSED)
-)
+THERE, ELSEWHERE, NOWHERE = "there", "elsewhere", "both nowhere"
 grants = st.dictionaries(
     st.sampled_from(AssetRoleContext.values),
     st.tuples(st.integers(-50, 50), st.sampled_from(["Old Friends", "A courier"])),
@@ -79,29 +77,24 @@ grants = st.dictionaries(
 
 
 class WhatBecomesOfAnAgent(HypothesisTestCase):
-    @settings(max_examples=60)
-    @given(move=moves)
-    @example((ACTIVE, COMPROMISED))
-    @example((ACTIVE, LOST))
-    @example((ACTIVE, DISMISSED))
-    @example((COMPROMISED, ACTIVE))
-    @example((COMPROMISED, LOST))
-    @example((LOST, ACTIVE))
-    @example((LOST, COMPROMISED))
-    @example((DISMISSED, ACTIVE))
-    @example((ACTIVE, ACTIVE))
-    @example((LOST, LOST))
-    def test_the_lost_and_the_dismissed_never_come_back(self, move: tuple[str, str]) -> None:
-        flush_cache()
-        before, after = move
-        asset = NPCAssetFactory(status=before)
-        if before in FINAL and after != before:
-            with self.assertRaises(IllegalAssetTransitionError):
-                transition_asset_status(asset, after)
-            after = before
-        else:
-            transition_asset_status(asset, after)
-        assert NPCAsset.objects.values_list("status", flat=True).get(pk=asset.pk) == after
+    def test_the_lost_and_the_dismissed_never_come_back(self) -> None:
+        """Every pair of statuses but the one ADR-0092 leaves open is listed."""
+        may_become = {
+            ACTIVE: (ACTIVE, COMPROMISED, LOST, DISMISSED),
+            COMPROMISED: (COMPROMISED, ACTIVE, LOST),
+            LOST: (LOST,),
+            DISMISSED: (DISMISSED,),
+        }
+        for before, after in product(may_become, may_become):
+            if (before, after) == (COMPROMISED, DISMISSED):
+                continue
+            with self.subTest(before=before, after=after):
+                asset = NPCAssetFactory(status=before)
+                allowed = after in may_become[before]
+                with nullcontext() if allowed else self.assertRaises(IllegalAssetTransitionError):
+                    transition_asset_status(asset, after)
+                now = NPCAsset.objects.values_list("status", flat=True).get(pk=asset.pk)
+                assert now == (after if allowed else before)
 
     @settings(max_examples=25)
     @given(claims=st.lists(st.sampled_from(AssetStatus.values), max_size=4))
@@ -128,27 +121,29 @@ class WhoMayBeIntroduced(HypothesisTestCase):
     @given(
         hers=st.booleans(),
         status=st.sampled_from(AssetStatus.values),
-        present=st.booleans(),
+        ally_is=st.sampled_from([THERE, ELSEWHERE, NOWHERE]),
         has_one=st.booleans(),
     )
-    @example(hers=True, status=ACTIVE, present=True, has_one=False)
-    @example(hers=False, status=ACTIVE, present=True, has_one=False)
-    @example(hers=True, status=COMPROMISED, present=True, has_one=False)
-    @example(hers=True, status=ACTIVE, present=False, has_one=False)
-    @example(hers=True, status=ACTIVE, present=True, has_one=True)
+    @example(hers=True, status=ACTIVE, ally_is=THERE, has_one=False)
+    @example(hers=False, status=ACTIVE, ally_is=THERE, has_one=False)
+    @example(hers=True, status=COMPROMISED, ally_is=THERE, has_one=False)
+    @example(hers=True, status=ACTIVE, ally_is=ELSEWHERE, has_one=False)
+    @example(hers=True, status=ACTIVE, ally_is=NOWHERE, has_one=False)
+    @example(hers=True, status=ACTIVE, ally_is=THERE, has_one=True)
     def test_her_own_active_agent_meets_an_ally_who_is_there(
-        self, hers: bool, status: str, present: bool, has_one: bool
+        self, hers: bool, status: str, ally_is: str, has_one: bool
     ) -> None:
         flush_cache()
         owner, ally = PersonaFactory(), PersonaFactory()
-        room = RoomFactory()
+        # Two characters who are in no room at all are not in the same one.
+        room = None if ally_is == NOWHERE else RoomFactory()
         owner.character_sheet.character.location = room
-        ally.character_sheet.character.location = room if present else RoomFactory()
+        ally.character_sheet.character.location = RoomFactory() if ally_is == ELSEWHERE else room
         agent = NPCAssetFactory(promoter_persona=owner if hers else PersonaFactory(), status=status)
         if has_one:
             NPCAssetFactory(promoter_persona=ally, asset_persona=agent.asset_persona)
 
-        met = hers and status == ACTIVE and present and not has_one
+        met = hers and status == ACTIVE and ally_is == THERE and not has_one
         if met:
             introduce_asset(introducer_persona=owner, ally_persona=ally, asset=agent)
         else:
@@ -158,7 +153,7 @@ class WhoMayBeIntroduced(HypothesisTestCase):
 
 
 class WhoMayBePressedIntoService(HypothesisTestCase):
-    @settings(max_examples=24)
+    @settings(max_examples=25)
     @given(
         by_charm=st.booleans(),
         hold=st.sampled_from(["hers", "another's", "nobody's"]),
@@ -167,9 +162,12 @@ class WhoMayBePressedIntoService(HypothesisTestCase):
     @example(by_charm=False, hold="hers", claimed=None)
     @example(by_charm=False, hold="hers", claimed=AssetAcquisitionSource.COERCION)
     @example(by_charm=False, hold="another's", claimed=None)
+    @example(by_charm=False, hold="nobody's", claimed=None)
+    @example(by_charm=False, hold="hers", claimed=AssetAcquisitionSource.PROMOTION)
     @example(by_charm=True, hold="hers", claimed=None)
     @example(by_charm=True, hold="hers", claimed=AssetAcquisitionSource.CHARM)
     @example(by_charm=True, hold="another's", claimed=None)
+    @example(by_charm=True, hold="nobody's", claimed=None)
     def test_her_own_hold_makes_the_first_claim_of_its_kind(
         self, by_charm: bool, hold: str, claimed: str | None
     ) -> None:
