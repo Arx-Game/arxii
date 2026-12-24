@@ -96,6 +96,7 @@ class ThePresenceRowsAlone(HypothesisTestCase):
     @example(others=1)
     @example(others=5)
     @example(others=6)
+    @example(others=9)
     def test_introvert_is_sixty_less_ten_a_head_held_between_nothing_and_fifty(
         self, others: int
     ) -> None:
@@ -168,6 +169,7 @@ class WhatSocialFatigueCostsInARoom(HypothesisTestCase):
     @example(others=1)
     @example(others=5)
     @example(others=6)
+    @example(others=9)
     def test_an_introvert_pays_by_her_sentence(self, others: int) -> None:
         sheet = self._kathryn(others, introvert=True)
 
@@ -179,6 +181,9 @@ class WhatSocialFatigueCostsInARoom(HypothesisTestCase):
         effort=st.sampled_from(list(EffortLevel)),
         company=st.sampled_from([("introvert", 0), ("introvert", 1), ("extrovert", 5)]),
     )
+    @example(base=100, effort=EffortLevel.MEDIUM, company=("introvert", 0))
+    @example(base=100, effort=EffortLevel.MEDIUM, company=("introvert", 1))
+    @example(base=100, effort=EffortLevel.MEDIUM, company=("extrovert", 5))
     def test_shy_and_a_fifty_percent_cut_cancel(
         self, base: int, effort: str, company: tuple[str, int]
     ) -> None:
@@ -190,9 +195,11 @@ class WhatSocialFatigueCostsInARoom(HypothesisTestCase):
         assert fatigue_cost_for(with_both, ActionCategory.SOCIAL, base, effort) == fatigue_cost_for(
             with_neither, ActionCategory.SOCIAL, base, effort
         )
+        assert self._social(with_both) == 100
 
     @settings(max_examples=15)
     @given(others=st.integers(0, 6), extrovert=st.booleans(), introvert=st.booleans())
+    @example(others=5, extrovert=True, introvert=False)
     def test_the_room_never_changes_what_the_other_pools_pay(
         self, others: int, extrovert: bool, introvert: bool
     ) -> None:

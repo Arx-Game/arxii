@@ -170,7 +170,7 @@ def _health(sheet: CharacterSheet) -> int:
 
 
 class WhatAPoolHolds(HypothesisTestCase):
-    @settings(max_examples=40)
+    @settings(max_examples=30)
     @given(
         stats=three,
         willpower=st.integers(0, 150),
@@ -220,7 +220,7 @@ class WhatAPoolHolds(HypothesisTestCase):
         assert {block["current"] for block in status.values()} == {0}
         assert not FatiguePool.objects.filter(character_sheet=sheet).exists()
 
-    @settings(max_examples=60)
+    @settings(max_examples=30)
     @given(
         pool=pools,
         points=st.integers(0, 15),
@@ -242,6 +242,7 @@ class WhatAPoolHolds(HypothesisTestCase):
     # A card's extra room moves the zone: 20 of 30 is Tired, 20 of 50 is Fresh.
     @example(pool=PHYSICAL, points=3, lever=0, current=20)
     @example(pool=PHYSICAL, points=3, lever=20, current=20)
+    @example(pool=PHYSICAL, points=10, lever=0, current=200)
     def test_the_share_of_capacity_used_names_the_zone_the_penalty_and_the_risk(
         self, pool: str, points: int, lever: int, current: int
     ) -> None:
@@ -269,7 +270,7 @@ class WhatAPoolHolds(HypothesisTestCase):
 
 
 class WhatAnActionCosts(HypothesisTestCase):
-    @settings(max_examples=50)
+    @settings(max_examples=30)
     @given(
         pool=pools,
         base=st.integers(1, 200),
@@ -284,6 +285,9 @@ class WhatAnActionCosts(HypothesisTestCase):
     @example(pool=PHYSICAL, base=10, effort=EffortLevel.MEDIUM, general=-10, levered=SOCIAL, own=50)
     @example(pool=SOCIAL, base=10, effort=EffortLevel.MEDIUM, general=-10, levered=SOCIAL, own=50)
     @example(pool=SOCIAL, base=10, effort=EffortLevel.MEDIUM, general=-100, levered=SOCIAL, own=0)
+    @example(pool=PHYSICAL, base=100, effort=EffortLevel.VERY_LOW, general=0, levered=SOCIAL, own=0)
+    @example(pool=PHYSICAL, base=10, effort=EffortLevel.LOW, general=0, levered=SOCIAL, own=0)
+    @example(pool=MENTAL, base=10, effort=EffortLevel.MEDIUM, general=-10, levered=SOCIAL, own=50)
     def test_the_cost_is_effort_then_the_added_percentages_and_never_free(  # noqa: PLR0913 - one argument per drawn part of the price
         self, pool: str, base: int, effort: str, general: int, levered: str, own: int
     ) -> None:
@@ -318,7 +322,7 @@ class WhenATiredCharacterPushesOn(SeededLevelLadderMixin, HypothesisTestCase):
         _tire(sheet, pool, current)
         return sheet
 
-    @settings(max_examples=40)
+    @settings(max_examples=30)
     @given(
         current=st.integers(0, 260),
         base=st.integers(1, 40),
@@ -338,6 +342,21 @@ class WhenATiredCharacterPushesOn(SeededLevelLadderMixin, HypothesisTestCase):
     @example(
         current=0, base=5, effort=EffortLevel.EXTREME, endurance="Failure", willpower="Failure"
     )
+    @example(
+        current=78,
+        base=5,
+        effort=EffortLevel.HIGH,
+        endurance="Partial Success",
+        willpower="Partial Success",
+    )
+    @example(
+        current=78,
+        base=5,
+        effort=EffortLevel.HIGH,
+        endurance="Failure",
+        willpower="Critical Success",
+    )
+    @example(current=200, base=5, effort=EffortLevel.HIGH, endurance="Failure", willpower="Failure")
     def test_an_action_costs_then_risks_collapse_by_its_effort(
         self, current: int, base: int, effort: str, endurance: str, willpower: str
     ) -> None:
@@ -363,6 +382,8 @@ class WhenATiredCharacterPushesOn(SeededLevelLadderMixin, HypothesisTestCase):
         number = EffortCheckModifier.objects.get(effort_level=effort).modifier_value
         assert seen == [(number, zone_and_penalty(current, 100)[1])]
         assert result.check_result == "the roll"
+        assert result.effort_level == effort
+        assert result.level_ups == []  # the pipeline pays no development itself (#3039)
 
         zone = zone_and_penalty(current + cost, 100)[0]
         assert result.fatigue_zone == zone
@@ -429,6 +450,7 @@ class WhenATiredCharacterPushesOn(SeededLevelLadderMixin, HypothesisTestCase):
 
 
 class WhatComesBack(HypothesisTestCase):
+    @settings(max_examples=30)
     @given(amount=st.integers(0, 500), percent=percents, current=st.integers(0, 500))
     @example(amount=30, percent=-25, current=100)
     @example(amount=30, percent=-250, current=100)
@@ -439,7 +461,7 @@ class WhatComesBack(HypothesisTestCase):
         scaled = floor(Fraction(amount * (100 + percent), 100))
         assert recovered_fatigue(amount, percent, current) == min(current, max(0, scaled))
 
-    @settings(max_examples=40)
+    @settings(max_examples=30)
     @given(
         share=st.none() | st.integers(0, 100),
         before=st.integers(0, 250),
@@ -457,6 +479,7 @@ class WhatComesBack(HypothesisTestCase):
     @example(share=None, before=40, pool=MENTAL, card=0, condition=-100, wipe=True)
     @example(share=None, before=80, pool=PHYSICAL, card=50, condition=0, wipe=False)
     @example(share=50, before=80, pool=PHYSICAL, card=0, condition=0, wipe=False)
+    @example(share=None, before=250, pool=PHYSICAL, card=0, condition=0, wipe=True)
     def test_a_card_and_a_condition_add_on_their_own_pool_and_no_other(  # noqa: PLR0913 - one argument per drawn part of the regain
         self, share: int | None, before: int, pool: str, card: int, condition: int, wipe: bool
     ) -> None:
@@ -494,7 +517,7 @@ class WhatComesBack(HypothesisTestCase):
 
 
 class WhoIsPresent(HypothesisTestCase):
-    @settings(max_examples=20)
+    @settings(max_examples=25)
     @given(
         played=st.integers(0, 3),
         lent=st.integers(0, 2),

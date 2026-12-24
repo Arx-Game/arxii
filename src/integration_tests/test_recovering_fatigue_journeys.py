@@ -156,6 +156,11 @@ class TheRegainEveryEightHours(_YsmayAtHome):
         return run_due_tasks(ic_now=get_ic_now())
 
     def test_thirty_percent_of_capacity_comes_back_every_eight_in_character_hours(self) -> None:
+        # The regain is the only task that touches fatigue: no wipe comes at dawn (ruling 55).
+        self.assertEqual(
+            [task.task_key for task in get_registered_tasks() if "fatigue" in task.task_key],
+            [REGAIN_TASK],
+        )
         # The task's first run, before she is tired, starts its 8 hours.
         self.assertEqual(self.tick(), [REGAIN_TASK])
         self.tire(physical=80, social=45, mental=20)
@@ -166,9 +171,9 @@ class TheRegainEveryEightHours(_YsmayAtHome):
         FatiguePool.objects.create(character_sheet=hobb.sheet_data, physical_current=50)
         SceneParticipationFactory(scene=SceneFactory(is_active=True), account=self.account_of(hobb))
 
-        # No in-character time has passed, then seven hours: nothing yet.
+        # No in-character time has passed, then a minute short of eight hours: nothing yet.
         self.assertEqual(self.tick(), [])
-        self.at(MORNING + timedelta(hours=7))
+        self.at(MORNING + timedelta(hours=7, minutes=59))
         self.assertEqual(self.tick(), [])
         self.assertEqual(self.fatigue(), (80, 45, 20))
 
@@ -180,8 +185,8 @@ class TheRegainEveryEightHours(_YsmayAtHome):
         # Corin has never been tired, and the regain writes nothing for him.
         self.assertFalse(FatiguePool.objects.filter(pk=rested.pk).exists())
 
-        # Seven hours more: nothing. Eight: another 30, and no wipe at any hour.
-        self.at(MORNING + timedelta(hours=15))
+        # A minute short of eight hours more: nothing. Eight: another 30.
+        self.at(MORNING + timedelta(hours=15, minutes=59))
         self.assertEqual(self.tick(), [])
         self.assertEqual(self.fatigue(), (50, 15, 0))
         self.at(MORNING + timedelta(hours=16))

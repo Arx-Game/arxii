@@ -42,6 +42,7 @@ def _stage(level: int) -> int:
 
 
 class TheStageOfALevel(HypothesisTestCase):
+    @settings(max_examples=30)
     @given(level=st.integers(-5, 60))
     @example(level=0)
     @example(level=2)

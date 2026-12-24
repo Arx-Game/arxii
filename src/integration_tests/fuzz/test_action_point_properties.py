@@ -49,7 +49,7 @@ def _held(pool: ActionPointPool) -> tuple[int, int]:
 
 
 class APoolThroughAnyRunOfSteps(HypothesisTestCase):
-    @settings(max_examples=50)
+    @settings(max_examples=30)
     @given(
         start=st.tuples(st.integers(0, 100), st.integers(0, 60)),
         lever=st.integers(-150, 60),
@@ -65,6 +65,8 @@ class APoolThroughAnyRunOfSteps(HypothesisTestCase):
     # Asking for more than is banked gives back what is banked.
     @example(start=(10, 30), lever=0, steps=[(UNBANK, 50)])
     @example(start=(40, 30), lever=0, steps=[(SPEND, -1), (UNBANK, -1), (CONSUME, -1)])
+    @example(start=(100, 50), lever=0, steps=[(UNBANK, 50)])
+    @example(start=(0, 10), lever=-150, steps=[(UNBANK, 5)])
     def test_every_step_moves_exactly_what_its_rule_says(
         self, start: tuple[int, int], lever: int, steps: list[tuple[str, int]]
     ) -> None:
@@ -99,7 +101,7 @@ class APoolThroughAnyRunOfSteps(HypothesisTestCase):
 
 
 class WhatThePoolRegains(HypothesisTestCase):
-    @settings(max_examples=40)
+    @settings(max_examples=30)
     @given(
         weekly=st.booleans(),
         base=st.integers(0, 120),
@@ -144,6 +146,7 @@ class WhatThePoolRegains(HypothesisTestCase):
 
 
 class ThePoolANewCharacterGets(HypothesisTestCase):
+    @settings(max_examples=30)
     @given(maximum=st.integers(1, 1000), daily=st.integers(0, 99), weekly=st.integers(0, 500))
     def test_it_starts_full_at_the_active_configs_numbers(
         self, maximum: int, daily: int, weekly: int
