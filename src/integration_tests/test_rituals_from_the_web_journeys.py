@@ -1,4 +1,4 @@
-"""Journeys: every seeded ritual can be begun and finished from the web (#5765).
+"""Journeys: every ritual the Rituals page lists is begun and finished from the web (#5765).
 
 ``ThePage`` fills in the form the server sends for a ritual, the way the Rituals page and its
 two dialogs do, and refuses to send what no field asked for. A journey that passes shows that
@@ -9,6 +9,9 @@ Names and numbers are placeholders.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from functools import wraps
+from http import HTTPStatus
 from typing import Any
 from unittest.mock import patch
 
@@ -88,6 +91,9 @@ from world.roster.models import RosterTenure
 from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneFactory
 from world.seeds.character_creation import ensure_durance_registration_ritual
+from world.seeds.default_rows import create_missing_default_rows, default_specs
+from world.seeds.tests.content_stub import stub_content_root
+from world.seeds.tests.press_helpers import seed_dev_database_with_sample_topup
 from world.societies.factories import OrganizationFactory
 from world.societies.membership_services import (
     active_membership_for_persona,
@@ -113,6 +119,30 @@ DRAWN_TYPES = {
     "covenant_role_picker",
     "soul_tether_role_picker",
 }
+#: The journey that begins and finishes each ritual, by the ritual's name (``finishes``).
+FINISHED_BY: dict[str, str] = {}
+
+
+def finishes(ritual_name: str) -> Callable[[Callable[..., None]], Callable[..., None]]:
+    """Mark the journey that begins ``ritual_name`` on the page and finishes it.
+
+    The journey fails unless the server answered 200 to finishing that very ritual, so
+    ``FINISHED_BY`` names no journey that stopped short of it.
+    """
+
+    def mark(journey: Callable[..., None]) -> Callable[..., None]:
+        FINISHED_BY[ritual_name] = journey.__qualname__
+
+        @wraps(journey)
+        def run(self: _PageCase) -> None:
+            journey(self)
+            self.assertIn(ritual_name, self.finished)
+
+        return run
+
+    return mark
+
+
 REFERENCE_KEYS = {
     "COVENANT": "ref_covenant_id",
     "COVENANT_ROLE": "ref_covenant_role_id",
@@ -120,19 +150,31 @@ REFERENCE_KEYS = {
 }
 
 
+class _PageCase(JourneyCase):
+    """A journey that remembers which ritual each session was begun for, and which finished."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.begun: dict[int, str] = {}
+        self.finished: set[str] = set()
+
+
 class ThePage:
     """The Rituals page of one player: reads each form from the server and sends its answers."""
 
-    def __init__(self, case: JourneyCase, character: Any) -> None:
+    def __init__(self, case: _PageCase, character: Any) -> None:
         self.case = case
         self.sheet = character.sheet_data
         self.client = case.api(case.account_of(character))
         self.client.credentials(HTTP_X_CHARACTER_ID=str(self.sheet.pk))
 
-    def ritual(self, name: str) -> dict[str, Any]:
+    def rituals(self) -> list[dict[str, Any]]:
         response = self.client.get(RITUALS_URL, {"page_size": 100})
         self.case.assertEqual(response.status_code, 200, response.content)
-        return next(row for row in response.json()["results"] if row["name"] == name)
+        return response.json()["results"]
+
+    def ritual(self, name: str) -> dict[str, Any]:
+        return next(row for row in self.rituals() if row["name"] == name)
 
     def _offered_role(self, field: dict[str, Any], known: dict[str, Any], role_id: int) -> None:
         """The role picker lists the roles of the covenant type its ``depends_on`` names."""
@@ -221,7 +263,9 @@ class ThePage:
             format="json",
         )
         self.case.assertEqual(response.status_code, 201, response.content)
-        return response.json()["id"]
+        session_id = response.json()["id"]
+        self.case.begun[session_id] = name
+        return session_id
 
     def accept(self, session_id: int, mine: dict[str, Any] | None = None) -> None:
         session = self.client.get(f"{SESSIONS_URL}{session_id}/").json()
@@ -244,6 +288,7 @@ class ThePage:
         response = self.fire(session_id)
         self.case.assertEqual(response.status_code, 200, response.content)
         self.case.assertFalse(RitualSession.objects.filter(pk=session_id).exists())
+        self.case.finished.add(self.case.begun[session_id])
 
     def perform(self, name: str, answers: dict[str, Any] | None = None) -> Any:
         """Open the dialog for one person, fill it in and send it."""
@@ -252,7 +297,10 @@ class ThePage:
         form = ritual["input_schema"] or {"fields": []}
         plain, references = self._answered(form["fields"], answers or {})
         self.case.assertEqual(references, [])
-        return self.send_perform(ritual["id"], plain)
+        response = self.send_perform(ritual["id"], plain)
+        if response.status_code == HTTPStatus.OK:
+            self.case.finished.add(name)
+        return response
 
     def send_perform(self, ritual_id: int, kwargs: dict[str, Any] | None = None) -> Any:
         return self.client.post(
@@ -263,7 +311,7 @@ class ThePage:
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
-class _SeededRituals(JourneyCase):
+class _SeededRituals(_PageCase):
     """Ysmay, Corvin and Wren stand in one room, in a game with every ritual seeded."""
 
     def setUp(self) -> None:
@@ -394,6 +442,7 @@ class SwearingACovenant(_SeededRituals):
             )
         return covenant
 
+    @finishes("Covenant Formation")
     def test_a_covenant_is_founded_with_the_roles_both_founders_chose(self) -> None:
         session = self.ysmay_page.begin(
             "Covenant Formation",
@@ -436,15 +485,47 @@ class SwearingACovenant(_SeededRituals):
         covenant = Covenant.objects.get(name="The Iron Muster")
         self.assertEqual(covenant.battle_binding, BattleBinding.STANDING)
 
+    @finishes("Covenant Induction")
     def test_a_member_is_inducted_from_the_covenants_page(self) -> None:
-        covenant = self._covenant(covenant_type=CovenantType.DURANCE)
-        self._level(self.make_player("Odalys", room=self.room), 4)
-        candidate = self.ysmay.search("Odalys")
-        session = self.ysmay_page.begin("Covenant Induction", candidate, covenant=covenant)
-        ThePage(self, candidate).accept(session, {"chosen_covenant_role": self.blade.pk})
-        self.ysmay_page.finish(session)
-        self.assertEqual(self._roles(covenant)[candidate.sheet_data.pk], "Blade")
+        """Three players: two found the covenant, and the third is inducted into it."""
+        founding = self.ysmay_page.begin(
+            "Covenant Formation",
+            self.corvin,
+            answers={
+                "name": "The Lantern Oath",
+                "covenant_type": CovenantType.DURANCE.label,
+                "sworn_objective": "Keep the light.",
+            },
+            mine={"chosen_covenant_role": self.shield.pk},
+        )
+        self.corvin_page.accept(founding, {"chosen_covenant_role": self.blade.pk})
+        self.ysmay_page.finish(founding)
+        covenant = Covenant.objects.get(name="The Lantern Oath")
+        odalys = self.make_player("Odalys", room=self.room)
+        # A new covenant is level 1, and only a character near its level may join it.
+        self._level(odalys, 1)
+        lantern = CovenantRoleFactory(name="Lantern", covenant_type=CovenantType.DURANCE)
 
+        session = self.ysmay_page.begin("Covenant Induction", odalys, covenant=covenant)
+        ThePage(self, odalys).accept(session, {"chosen_covenant_role": lantern.pk})
+        self.ysmay_page.finish(session)
+
+        # Exactly these three: ``_roles`` reads every active member of the covenant.
+        self.assertEqual(
+            self._roles(covenant),
+            {
+                self.ysmay.sheet_data.pk: "Shield",
+                self.corvin.sheet_data.pk: "Blade",
+                odalys.sheet_data.pk: "Lantern",
+            },
+        )
+        members = self.corvin_page.client.get(
+            "/api/covenants/character-roles/", {"covenant": covenant.pk}
+        )
+        self.assertEqual(members.status_code, 200, members.content)
+        self.assertEqual(members.json()["count"], 3)
+
+    @finishes("Call the Banners")
     def test_the_banners_are_called_from_the_covenants_page(self) -> None:
         covenant = self._covenant(
             covenant_type=CovenantType.BATTLE,
@@ -462,6 +543,7 @@ class SwearingACovenant(_SeededRituals):
         covenant.refresh_from_db()
         self.assertFalse(covenant.is_dormant)
 
+    @finishes("Renew the Oath")
     def test_the_oath_is_renewed_in_a_fight_from_the_covenants_page(self) -> None:
         covenant = self._covenant(covenant_type=CovenantType.DURANCE)
         session = self.ysmay_page.begin("Renew the Oath", self.corvin, covenant=covenant)
@@ -477,6 +559,7 @@ class SwearingACovenant(_SeededRituals):
         self.ysmay_page.finish(session)
         self.assertEqual(CovenantRiteInstance.objects.get().covenant, covenant)
 
+    @finishes("Mentor's Vow")
     def test_a_mentors_vow_makes_the_higher_level_the_mentor_whoever_begins_it(self) -> None:
         covenant = self._covenant(covenant_type=CovenantType.DURANCE)
         wren_page = ThePage(self, self.wren)
@@ -605,6 +688,7 @@ class SwearingACovenant(_SeededRituals):
 class JoiningAndRising(_SeededRituals):
     """Regression for #5765."""
 
+    @finishes("Organization Induction")
     def test_a_guild_inducts_a_member(self) -> None:
         guild = OrganizationFactory(name="The Lamplighters")
         ladder = ensure_default_rank_ladder(guild)
@@ -652,6 +736,7 @@ class JoiningAndRising(_SeededRituals):
         )
         self.assertEqual(told, response.json()["detail"])
 
+    @finishes("Ritual of the Durance")
     def test_the_durance_raises_the_one_who_was_invited(self) -> None:
         path = PathFactory(stage=PathStage.PROSPECT)
         for character, level in ((self.ysmay, 10), (self.corvin, 1)):
@@ -675,6 +760,7 @@ class JoiningAndRising(_SeededRituals):
             ClassLevelAdvancement.objects.get().character_sheet, self.corvin.sheet_data
         )
 
+    @finishes("Ritual of the Durance: Registration")
     def test_the_registration_enters_the_one_who_was_invited(self) -> None:
         OrganizationFactory(name="Shroudwatch Academy")
         SceneFactory(room=self.room, is_active=True)
@@ -698,7 +784,15 @@ class BindingASoulTether(_SeededRituals):
         self.moss = ResonanceFactory(name="Moss", affinity=primal)
         set_aura_split(self.ysmay.sheet_data.aura, celestial="10", primal="10", abyssal="80")
         for resonance in (self.ruin, self.dusk):
-            CharacterResonanceFactory(character_sheet=self.ysmay.sheet_data, resonance=resonance)
+            row = CharacterResonanceFactory(
+                character_sheet=self.ysmay.sheet_data, resonance=resonance
+            )
+            if row.pk == resonance.pk:
+                # Two numbers that agree by chance would hide a page that sends the wrong one.
+                row.delete()
+                CharacterResonanceFactory(
+                    character_sheet=self.ysmay.sheet_data, resonance=resonance
+                )
         CharacterThreadWeavingUnlockFactory(
             character=self.ysmay.sheet_data,
             unlock=ThreadWeavingUnlockFactory(
@@ -724,6 +818,7 @@ class BindingASoulTether(_SeededRituals):
         self.corvin_page.accept(session, {"soul_tether_role": SoulTetherRole.SINEATER})
         self.ysmay_page.finish(session)
 
+    @finishes("accept_soul_tether")
     def test_the_tether_holds_the_resonance_that_was_picked(self) -> None:
         self._bind()
         bond = CharacterRelationship.objects.get(
@@ -736,6 +831,7 @@ class BindingASoulTether(_SeededRituals):
         )
         self.assertEqual(thread.resonance, self.dusk)
 
+    @finishes("soul_tether_rescue")
     def test_the_sineater_pulls_the_sinner_back(self) -> None:
         self._bind()
         CharacterResonanceFactory(
@@ -756,6 +852,7 @@ class BindingASoulTether(_SeededRituals):
 class RitualsForOnePerson(_SeededRituals):
     """Regression for #5765."""
 
+    @finishes("Ritual of Falling")
     def test_she_falls_to_the_affinity_she_picks(self) -> None:
         celestial, primal, _abyssal = ensure_conversion_pairs()
         bright = ResonanceFactory(name="Bright", affinity=celestial)
@@ -770,6 +867,7 @@ class RitualsForOnePerson(_SeededRituals):
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(FallRedemptionRecord.objects.get().to_affinity, primal)
 
+    @finishes("Summon Ghostly Tutor")
     def test_she_summons_the_tutor_of_her_own_tradition(self) -> None:
         tradition = TraditionFactory(name="The Ashen Court")
         TraditionFactory(name="The Dawn Vigil")
@@ -784,6 +882,7 @@ class RitualsForOnePerson(_SeededRituals):
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(GhostTutelage.objects.get().tradition, tradition)
 
+    @finishes(ATTUNEMENT_RITUAL_NAME)
     def test_she_attunes_an_item_she_holds(self) -> None:
         moss = ResonanceFactory(name="Moss")
         CharacterResonanceFactory(character_sheet=self.ysmay.sheet_data, resonance=moss)
@@ -803,3 +902,25 @@ class RitualsForOnePerson(_SeededRituals):
         self.assertEqual(response.status_code, 200, response.content)
         hers.refresh_from_db()
         self.assertEqual(hers.attuned_to_character_sheet, self.ysmay.sheet_data)
+
+
+@tag("regression")
+class EveryRitualOnThePageIsFinishedByAJourney(_PageCase):
+    """Regression for #5765. No ritual that the Rituals page lists is without its journey."""
+
+    @stub_content_root()
+    def test_each_listed_ritual_has_a_journey_that_finishes_it(self) -> None:
+        """Every row the game's own seeders make, read the way the page reads it."""
+        seed_dev_database_with_sample_topup()
+        create_missing_default_rows({spec.group for spec in default_specs()})
+        ensure_attunement_ritual()
+        ysmay = self.make_player("Ysmay", room=self.make_room("The Lantern"))
+        CharacterAuraFactory(character=ysmay.sheet_data)
+
+        # The page leaves out a ritual with a screen of its own (RitualsListPage.tsx).
+        listed = {row["name"] for row in ThePage(self, ysmay).rituals() if not row["client_hosted"]}
+        self.assertGreaterEqual(len(listed), 13)
+        for name in sorted(listed):
+            with self.subTest(ritual=name):
+                self.assertIn(name, FINISHED_BY)
+        self.assertEqual(set(FINISHED_BY) - listed, set(), "marked, and not on the page")

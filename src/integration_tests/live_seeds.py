@@ -8272,9 +8272,12 @@ class RitualsSeed:
 
     ysmay: str
     corvin: str
+    wren: str
     ysmay_sheet_id: int
     shield: str
     blade: str
+    lantern: str
+    banner: str
     resonance: str
     resonance_id: int
     other_resonance: str
@@ -8282,18 +8285,24 @@ class RitualsSeed:
 
 RITUALS_SPEC_YSMAY = "Ysmay Ritualspec"
 RITUALS_SPEC_CORVIN = "Corvin Ritualspec"
+RITUALS_SPEC_WREN = "Wren Ritualspec"
 RITUALS_SPEC_ROOM = "The Ritual Lantern"
 RITUALS_SPEC_PICKED = "Duskspec"
 RITUALS_SPEC_OTHER = "Ruinspec"
+#: Rites whose names come first in the list. The API sends 20 rituals unless it is asked for
+#: more, so with these every ritual the spec looks for stands after the 20th.
+RITUALS_SPEC_FIRST_RITES = tuple(f"A Ritualspec rite {n:02}" for n in range(1, 21))
 
 
-def seed_rituals_spec(*, username: str, partner_username: str) -> RitualsSeed:
-    """Two players who can found a covenant and bind a Soul Tether, for the rituals spec.
+def seed_rituals_spec(*, username: str, partner_username: str, third_username: str) -> RitualsSeed:
+    """Three players for the rituals spec: two found a covenant and bind a Soul Tether, and the
+    third is inducted into the covenant.
 
     *username* plays Ysmay, who leans Abyssal, may weave bonds and holds two resonances, and
-    *partner_username* plays Corvin, who leans Primal. Both accounts exist already. The seeded
-    rituals are written as the game writes its sample content. A tether an earlier run left
-    between the two is dissolved, so the spec can bind it again.
+    *partner_username* plays Corvin, who leans Primal, as does Wren, whom *third_username*
+    plays. The accounts exist already. The seeded rituals are written as the game writes its
+    sample content, and ``RITUALS_SPEC_FIRST_RITES`` stand before them in the list. A tether an
+    earlier run left between the two is dissolved, so the spec can bind it again.
     """
     from django.db import transaction  # noqa: PLC0415
     from django.test import override_settings  # noqa: PLC0415
@@ -8310,6 +8319,7 @@ def seed_rituals_spec(*, username: str, partner_username: str) -> RitualsSeed:
         CharacterResonanceFactory,
         CharacterThreadWeavingUnlockFactory,
         ResonanceFactory,
+        RitualFactory,
         ThreadWeavingUnlockFactory,
         set_aura_split,
         wire_covenant_lifecycle_rituals,
@@ -8329,11 +8339,14 @@ def seed_rituals_spec(*, username: str, partner_username: str) -> RitualsSeed:
     with transaction.atomic(), override_settings(SEED_SAMPLE_CONTENT=True):
         wire_soul_tether_content()
         wire_covenant_lifecycle_rituals()
+        for name in RITUALS_SPEC_FIRST_RITES:
+            RitualFactory(name=name, description="", narrative_prose="")
         room = _attested_room(RITUALS_SPEC_ROOM)
         sheets = {}
         for account_name, name, primal, abyssal in (
             (username, RITUALS_SPEC_YSMAY, "10", "80"),
             (partner_username, RITUALS_SPEC_CORVIN, "80", "10"),
+            (third_username, RITUALS_SPEC_WREN, "80", "10"),
         ):
             account = AccountDB.objects.get(username=account_name)
             tenure = _played_character(account, name, room)
@@ -8368,9 +8381,20 @@ def seed_rituals_spec(*, username: str, partner_username: str) -> RitualsSeed:
                     unlock_trait=None,
                 ),
             )
-        for name in ("Shieldspec", "Bladespec"):
+        for name, covenant_type in (
+            ("Shieldspec", CovenantType.DURANCE),
+            ("Bladespec", CovenantType.DURANCE),
+            ("Lanternspec", CovenantType.DURANCE),
+            ("Bannerspec", CovenantType.BATTLE),
+        ):
             if not CovenantRole.objects.filter(name=name).exists():
-                CovenantRoleFactory(name=name, covenant_type=CovenantType.DURANCE)
+                CovenantRoleFactory(
+                    # The factory finds a role by its numbered slug, so another seed step's
+                    # role would answer for one with no slug of its own.
+                    name=name,
+                    slug=name.lower(),
+                    covenant_type=covenant_type,
+                )
         old = CharacterRelationship.objects.filter(
             source=ysmay, target=corvin, is_soul_tether=True
         ).first()
@@ -8380,9 +8404,12 @@ def seed_rituals_spec(*, username: str, partner_username: str) -> RitualsSeed:
     return RitualsSeed(
         ysmay=ysmay.primary_persona.name,
         corvin=corvin.primary_persona.name,
+        wren=sheets[RITUALS_SPEC_WREN].primary_persona.name,
         ysmay_sheet_id=ysmay.pk,
         shield="Shieldspec",
         blade="Bladespec",
+        lantern="Lanternspec",
+        banner="Bannerspec",
         resonance=RITUALS_SPEC_PICKED,
         resonance_id=held[RITUALS_SPEC_PICKED].pk,
         other_resonance=RITUALS_SPEC_OTHER,

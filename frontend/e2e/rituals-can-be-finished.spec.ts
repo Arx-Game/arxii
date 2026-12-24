@@ -6,11 +6,12 @@ import { test, expect, type Browser, type Page, type TestInfo } from '@playwrigh
  * Rituals for several people, begun and finished on the web (#5765), against a live server
  * (no mocked /api/**). Runs with `--config e2e.backend.config.ts`.
  *
- * Two players, one browser session each. Needs the rows
+ * Three players, one browser session each. Needs the rows
  * `integration_tests.live_seeds.seed_rituals_spec` writes (the real-test workflow seeds them
  * after the server starts and writes what it made to the JSON file named by RITUALS_SEED):
- * e2e_rituals_ysmay plays Ysmay, who leans Abyssal and holds two resonances, and
- * e2e_rituals_corvin plays Corvin, who leans Primal.
+ * e2e_rituals_ysmay plays Ysmay, who leans Abyssal and holds two resonances,
+ * e2e_rituals_corvin plays Corvin, and e2e_rituals_wren plays Wren, who both lean Primal.
+ * Twenty rites named "A Ritualspec rite ..." stand first in the list of rituals.
  *
  * The expected results are the issue's: a ritual that needs more than one person opens the
  * dialog that invites them; the player who begins it makes their own choices there; a covenant
@@ -19,14 +20,18 @@ import { test, expect, type Browser, type Page, type TestInfo } from '@playwrigh
 
 const YSMAY_ACCOUNT = 'e2e_rituals_ysmay';
 const CORVIN_ACCOUNT = 'e2e_rituals_corvin';
+const WREN_ACCOUNT = 'e2e_rituals_wren';
 const PASSWORD = 'TestPass123!';
 
 interface Seed {
   ysmay: string;
   corvin: string;
+  wren: string;
   ysmay_sheet_id: number;
   shield: string;
   blade: string;
+  lantern: string;
+  banner: string;
   resonance: string;
   resonance_id: number;
   other_resonance: string;
@@ -85,7 +90,9 @@ async function sendAndAccept(
 ) {
   await page.getByTestId('draft-submit-button').click();
   await page.waitForURL(/\/rituals\/sessions\/\d+$/);
-  await expect(page.getByTestId('fire-button')).toBeDisabled();
+  // Nobody but the player who began it has answered yet.
+  const answers = page.getByTestId('participants-list');
+  await expect(answers.getByText('Invited', { exact: true })).toHaveCount(1);
 
   await partner.goto(new URL(page.url()).pathname);
   await partner.getByTestId('respond-button').click();
@@ -95,17 +102,16 @@ async function sendAndAccept(
   await expect(partner.getByRole('dialog')).toBeHidden();
 
   // The page of the player who began it asks the server again every five seconds.
-  await expect(page.getByTestId('fire-button')).toBeEnabled({ timeout: 15000 });
+  await expect(answers.getByText('Accepted', { exact: true })).toHaveCount(2, { timeout: 15000 });
+  await expect(page.getByTestId('fire-button')).toBeEnabled();
   await page.getByTestId('fire-button').click();
   await page.waitForURL(/\/rituals$/);
 }
 
-test('two players found a covenant from the Rituals page', async ({ browser }, info) => {
+/** Ysmay and Corvin found a covenant; Ysmay ends on its page. Returns its name. */
+async function foundCovenant(ysmay: Page, corvin: Page, info: TestInfo): Promise<string> {
   const seed = readSeed();
-  const ysmay = await signedIn(browser, YSMAY_ACCOUNT);
-  const corvin = await signedIn(browser, CORVIN_ACCOUNT);
   const covenant = `The Lantern Oath ${Date.now()}`;
-
   await openDialog(ysmay, 'Covenant Formation');
   await invite(ysmay, seed.corvin);
   await ysmay.getByLabel('Covenant name').fill(covenant);
@@ -128,11 +134,55 @@ test('two players found a covenant from the Rituals page', async ({ browser }, i
     .getByRole('link', { name: 'Detail' })
     .click();
   await ysmay.waitForURL(/\/covenants\/\d+$/);
+  return covenant;
+}
+
+test('two players found a covenant from the Rituals page', async ({ browser }, info) => {
+  const seed = readSeed();
+  const ysmay = await signedIn(browser, YSMAY_ACCOUNT);
+  const corvin = await signedIn(browser, CORVIN_ACCOUNT);
+  const covenant = await foundCovenant(ysmay, corvin, info);
   const main = ysmay.getByRole('main');
   for (const words of [covenant, seed.ysmay, seed.shield, seed.corvin, seed.blade]) {
     await expect(main.getByText(words).first()).toBeVisible();
   }
   await picture(ysmay, info, 'the-covenant-they-founded');
+});
+
+test('a third player is inducted from the covenant page', async ({ browser }, info) => {
+  const seed = readSeed();
+  const ysmay = await signedIn(browser, YSMAY_ACCOUNT);
+  const corvin = await signedIn(browser, CORVIN_ACCOUNT);
+  const wren = await signedIn(browser, WREN_ACCOUNT);
+  await foundCovenant(ysmay, corvin, info);
+  const page = new URL(ysmay.url()).pathname;
+  await expect(ysmay.getByTestId('member-row')).toHaveCount(2);
+
+  await ysmay.getByTestId('induct-member-button').click();
+  await expect(ysmay.getByRole('dialog')).toBeVisible();
+  await invite(ysmay, seed.wren);
+  await sendAndAccept(
+    ysmay,
+    wren,
+    { label: 'Chosen covenant role', option: seed.lantern },
+    (page, name) => picture(page, info, name)
+  );
+
+  // Each of the three reads the same three members, each with the role that player picked.
+  for (const player of [ysmay, corvin, wren]) {
+    await player.goto(page);
+    const rows = player.getByTestId('member-row');
+    await expect(rows).toHaveCount(3);
+    for (const [name, role] of [
+      [seed.ysmay, seed.shield],
+      [seed.corvin, seed.blade],
+      [seed.wren, seed.lantern],
+    ]) {
+      await expect(rows.filter({ hasText: name })).toContainText(role);
+    }
+  }
+  await expect(wren.getByRole('main')).toContainText('3 members');
+  await picture(wren, info, 'three-members');
 });
 
 test('a Soul Tether is bound with the resonance that was picked', async ({ browser }, info) => {
@@ -169,17 +219,7 @@ test('a ritual for several people is not performed alone', async ({ browser }, i
   for (const name of ['Covenant Formation', "Mentor's Vow", 'accept_soul_tether']) {
     await expect(cardOf(ysmay, name).getByRole('button')).toHaveText('Begin Session');
   }
-  await expect(cardOf(ysmay, 'Renew the Oath').getByRole('link')).toHaveText('Covenants');
   await picture(ysmay, info, 'the-rituals-page');
-
-  // The longest form still reaches its last button on a phone.
-  await ysmay.setViewportSize({ width: 390, height: 664 });
-  await openDialog(ysmay, 'Covenant Formation');
-  await pick(ysmay, 'Covenant type', 'Covenant of Battle');
-  await expect(ysmay.getByRole('combobox', { name: 'Battle binding' })).toBeVisible();
-  await ysmay.getByTestId('draft-submit-button').scrollIntoViewIfNeeded();
-  await expect(ysmay.getByTestId('draft-submit-button')).toBeInViewport({ ratio: 0.9 });
-  await picture(ysmay, info, 'the-whole-form-on-a-phone');
 
   const listed = await ysmay.request.get('/api/magic/rituals/?page_size=100');
   const { results } = (await listed.json()) as { results: { id: number; name: string }[] };
@@ -197,4 +237,72 @@ test('a ritual for several people is not performed alone', async ({ browser }, i
   );
   expect(refused.status()).toBe(400);
   expect(await refused.json()).toEqual({ detail: 'This ritual takes more than one person.' });
+});
+
+test('the rites of a covenant lead to the covenants', async ({ browser }) => {
+  const ysmay = await signedIn(browser, YSMAY_ACCOUNT);
+  for (const name of ['Covenant Induction', 'Call the Banners', 'Renew the Oath']) {
+    await ysmay.goto('/rituals');
+    const card = cardOf(ysmay, name);
+    // The link stands in place of a button that would begin the rite here.
+    await expect(card.getByRole('button')).toHaveCount(0);
+    const link = card.getByRole('link', { name: 'Covenants', exact: true });
+    await expect(link).toHaveAttribute('href', '/covenants');
+    await link.click();
+    await ysmay.waitForURL(/\/covenants$/);
+    await expect(ysmay.getByRole('heading', { name: 'Covenants', exact: true })).toBeVisible();
+  }
+});
+
+test('the Rituals page shows the rituals after the 20th', async ({ browser }, info) => {
+  const ysmay = await signedIn(browser, YSMAY_ACCOUNT);
+  // What the API sends when it is not asked for more: the first 20 in the list's order.
+  const unasked = await ysmay.request.get('/api/magic/rituals/');
+  const first = (await unasked.json()) as { count: number; results: { name: string }[] };
+  expect(first.results).toHaveLength(20);
+  expect(first.count).toBeGreaterThan(20);
+
+  await ysmay.goto('/rituals');
+  for (const name of ['Covenant Formation', "Mentor's Vow", 'Renew the Oath']) {
+    expect(first.results.map((ritual) => ritual.name)).not.toContain(name);
+    await cardOf(ysmay, name).scrollIntoViewIfNeeded();
+    await expect(cardOf(ysmay, name)).toBeInViewport();
+  }
+  await picture(ysmay, info, 'after-the-twentieth');
+});
+
+test('the longest form is scrolled and sent on a phone', async ({ browser }, info) => {
+  const seed = readSeed();
+  const ysmay = await signedIn(browser, YSMAY_ACCOUNT);
+  await ysmay.setViewportSize({ width: 390, height: 664 });
+  await openDialog(ysmay, 'Covenant Formation');
+  await invite(ysmay, seed.corvin);
+  await ysmay.getByLabel('Covenant name').fill(`The Iron Muster ${Date.now()}`);
+  await pick(ysmay, 'Covenant type', 'Covenant of Battle');
+  await pick(ysmay, 'Battle binding', 'Standing (unit or banner — can rise again)');
+  await ysmay.getByLabel('Sworn objective').fill('Hold the pass.');
+  await pick(ysmay, 'Chosen covenant role', seed.banner);
+
+  // Filling the form in moved the dialog, so it goes back to the top by the wheel first.
+  const dialog = ysmay.getByRole('dialog');
+  const button = ysmay.getByTestId('draft-submit-button');
+  await ysmay.mouse.move(195, 332);
+  await ysmay.mouse.wheel(0, -3000);
+  await expect.poll(() => dialog.evaluate((box) => box.scrollTop)).toBe(0);
+  await expect(button).not.toBeInViewport();
+  const behind = await ysmay.evaluate(() => window.scrollY);
+  await picture(ysmay, info, 'the-form-on-a-phone-at-the-top');
+
+  // The wheel inside the dialog is the only thing that moves from here on.
+  await ysmay.mouse.wheel(0, 3000);
+  await expect(button).toBeInViewport({ ratio: 1 });
+  expect(await dialog.evaluate((box) => box.scrollTop)).toBeGreaterThan(0);
+  expect(await ysmay.evaluate(() => window.scrollY)).toBe(behind);
+  await picture(ysmay, info, 'the-form-on-a-phone-at-the-end');
+
+  // Pressed at its place in the window: locator.click() would scroll to it by itself.
+  const place = await button.boundingBox();
+  if (place === null) throw new Error('the button has no place in the window');
+  await ysmay.mouse.click(place.x + place.width / 2, place.y + place.height / 2);
+  await ysmay.waitForURL(/\/rituals\/sessions\/\d+$/);
 });

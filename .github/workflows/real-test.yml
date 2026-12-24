@@ -305,18 +305,20 @@ jobs:
           open('/tmp/strength-fight-seed.json', 'w').write(json.dumps(dataclasses.asdict(fight_seed)))
           print({k: v for k, v in dataclasses.asdict(fight_seed).items() if k != 'staff_password'})
           "
-      - name: Seed the rituals spec's two accounts and characters
-        # #5765: the rituals spec signs in as two accounts of its own, one browser session
-        # each, who found a covenant and bind a Soul Tether. What it made goes to the JSON
-        # file the spec reads (RITUALS_SEED in frontend/e2e/rituals-can-be-finished.spec.ts).
+      - name: Seed the rituals spec's three accounts and characters
+        # #5765: the rituals spec signs in as three accounts of its own, one browser session
+        # each: two found a covenant and bind a Soul Tether, and the third is inducted. What it
+        # made goes to the JSON file the spec reads (RITUALS_SEED in
+        # frontend/e2e/rituals-can-be-finished.spec.ts).
         run: |
           uv run arx manage shell -c "
           import dataclasses, json
           from world.seeds.test_account import seed_test_account
           print(seed_test_account(username='e2e_rituals_ysmay', email='e2e_rituals_ysmay@example.com', password='TestPass123!'))
           print(seed_test_account(username='e2e_rituals_corvin', email='e2e_rituals_corvin@example.com', password='TestPass123!'))
+          print(seed_test_account(username='e2e_rituals_wren', email='e2e_rituals_wren@example.com', password='TestPass123!'))
           from integration_tests.live_seeds import seed_rituals_spec
-          rituals_seed = seed_rituals_spec(username='e2e_rituals_ysmay', partner_username='e2e_rituals_corvin')
+          rituals_seed = seed_rituals_spec(username='e2e_rituals_ysmay', partner_username='e2e_rituals_corvin', third_username='e2e_rituals_wren')
           open('/tmp/rituals-seed.json', 'w').write(json.dumps(dataclasses.asdict(rituals_seed)))
           print(rituals_seed)
           "
