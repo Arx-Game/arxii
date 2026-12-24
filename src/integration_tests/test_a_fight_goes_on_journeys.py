@@ -1538,6 +1538,18 @@ class AKnockoutLastsRoundsOfTheFight(_ABrawl):
         self.next_round("Success")
         self.assertFalse(self.is_out(self.tobias))
 
+    def test_a_fighter_with_a_body_in_the_fight_rolls_once_too(self) -> None:
+        """Regression for #5770. One whom a player struck is also a row to hit, so the end of
+        the round reached him twice."""
+        CombatOpponentFactory(
+            encounter=self.fight_now(),
+            name="Tobias",
+            threat_pool=None,
+            persona=self.tobias.sheet_data.primary_persona,
+        )
+
+        self.assertEqual(len(self.next_round()), 1)
+
     def test_he_surely_wakes_after_the_authored_number_of_rounds(self) -> None:
         """Regression for #5770."""
         for _round in range(self.GUARANTEED - 1):
