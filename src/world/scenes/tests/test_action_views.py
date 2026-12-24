@@ -817,7 +817,7 @@ class CastEndpointTestCase(APITestCase):
         )
 
         cls.target_account = AccountFactory()
-        cls.target_character = CharacterFactory()
+        cls.target_character = CharacterFactory(location=room)
         cls.target_roster_entry = RosterEntryFactory(
             character_sheet__character=cls.target_character
         )
