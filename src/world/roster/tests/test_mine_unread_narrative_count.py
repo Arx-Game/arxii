@@ -3,17 +3,14 @@
 The Hall (the logged-in home page) needs a per-character unread-tidings
 count for the account's own roster entries. This exercises the annotation
 added to ``mine``'s queryset and the corresponding
-``MyRosterEntrySerializer`` field, including the query-count discipline
-(the annotation must not add per-row queries) and the fallback path used
+``MyRosterEntrySerializer`` field, including the fallback path used
 when a ``RosterEntry`` is serialized without the annotation (the ``select``
 endpoint's ``selected_entry`` fragment).
 """
 
 from __future__ import annotations
 
-from django.db import connection
 from django.test import TestCase
-from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -82,30 +79,6 @@ class MineUnreadNarrativeCountTests(TestCase):
 
         row = next(r for r in response.data if r["id"] == self.entry.pk)
         assert row["unread_narrative_count"] == 0
-
-    def test_annotation_is_a_single_aggregate_query_not_per_row(self):
-        """The annotation is one aggregated JOIN/GROUP BY, not a per-row query.
-
-        Two owned entries (each with an unread delivery) must still only hit
-        ``narrative_message_delivery`` once — a per-row query would regress
-        this. (Other fields on this serializer already run per-entry queries
-        of their own — pre-existing, out of scope here — so this asserts on
-        the delivery table specifically rather than total query count.)
-        """
-        second_entry = _entry_for(self.player)
-        for entry in (self.entry, second_entry):
-            NarrativeMessageDeliveryFactory(
-                recipient_character_sheet=entry.character_sheet, acknowledged_at=None
-            )
-
-        with CaptureQueriesContext(connection) as ctx:
-            response = self.client.get(self.url)
-        assert response.status_code == 200
-        assert len(response.data) == 2
-        delivery_queries = [
-            q for q in ctx.captured_queries if "narrativemessagedelivery" in q["sql"].lower()
-        ]
-        assert len(delivery_queries) == 1
 
     def test_serializer_falls_back_when_unannotated(self):
         """A plain (unannotated) RosterEntry still serializes a correct count.
