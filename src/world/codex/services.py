@@ -312,8 +312,9 @@ def resolve_codex_links(
         2. Global match (any entry with matching name).
         3. No match (typo or not-yet-created entry).
 
-    Entries in several subjects can share a name. The link goes to the first one, by
-    display_order, that the reader can open.
+    Entries can share a name. Within the step that matched, the link goes to the first one,
+    by display_order, that the reader can open. A hidden entry of the same subject still
+    wins over an open one elsewhere, because it is the entry the author meant.
 
     Three display_text cases:
         - **Accessible** (entry found, reader can view): real entry name.

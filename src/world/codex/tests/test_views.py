@@ -507,10 +507,10 @@ class TestCodexTreeQueryCount(TestCase):
             assert relevant[subject.name] == 2
 
     def test_authenticated_entry_list_query_count_no_player_data_refetch(self):
-        """Entry list stays O(1) though _selected_roster_entries() reads three times.
+        """Entry list stays O(1) though selected_roster_entries() reads three times.
 
         CodexEntryViewSet.get_queryset() and get_serializer_context() each call
-        _selected_roster_entries() (three calls total per request), so this pins
+        selected_roster_entries() (three calls total per request), so this pins
         that Account.get_available_roster_entries() being a cache read - never a
         PlayerData.get_or_create() - keeps the query count flat (#3597).
         """
@@ -530,7 +530,7 @@ class TestCodexTreeQueryCount(TestCase):
         # Steady-state queries for the authenticated entry list endpoint (#3597):
         # roster entries and knowledge are cache hits after the warm-up above, and
         # Account.get_available_roster_entries() never touches player_data, so no
-        # PlayerData query appears despite _selected_roster_entries() being read
+        # PlayerData query appears despite selected_roster_entries() being read
         # three times in this one request.
         #   1. SELECT django_session
         #   2. SELECT public CodexEntry ids (visibility set, for get_queryset)
@@ -903,14 +903,14 @@ class TestOnlyReadableTextIsServed(CodexAPITestCase):
     @tag("regression")
     def test_a_shared_name_leads_to_the_entry_the_reader_can_open(self):
         """Regression for #5700. A hidden entry of the same name does not hide the open one."""
-        opened, _hidden = (
+        _hidden, opened = (
             CodexEntryFactory(
                 subject=CodexSubjectFactory(category=self.category, name=subject),
                 name="The Compact",
                 is_public=is_public,
                 display_order=order,
             )
-            for order, (subject, is_public) in enumerate((("Law", True), ("Oaths", False)))
+            for order, (subject, is_public) in enumerate((("Oaths", False), ("Law", True)))
         )
         self.linking_entry.lore_content = "Signed under [[The Compact]]."
         self.linking_entry.save()

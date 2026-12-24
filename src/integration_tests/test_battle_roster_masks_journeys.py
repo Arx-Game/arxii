@@ -22,7 +22,7 @@ from evennia.objects.models import ObjectDB
 from evennia_extensions.factories import CharacterFactory
 from integration_tests.harness import JourneyCase
 from world.battles.factories import BattleFactory, BattlePlaceFactory, BattleSideFactory
-from world.battles.services import enlist_participant
+from world.battles.services import enlist_participant, open_place_encounter
 from world.character_sheets.factories import CharacterSheetFactory
 from world.combat.factories import CombatEncounterFactory
 from world.conditions.thumbnail_services import BUILTIN_FACE_PLACEHOLDER_URL
@@ -108,6 +108,23 @@ class AFightInASceneAdaCannotSee(JourneyCase):
             read = self.api(self.account_of(player)).get(f"/api/battles/{battle.pk}/")
             (court,) = read.json()["places"]
             self.assertEqual(court["encounter_roster"] is not None, sees_it)
+
+
+class AFightAtAFrontOfAPrivateBattle(JourneyCase):
+    """Hobb is enlisted in a battle whose scene is private; he has not joined that scene."""
+
+    @tag("regression")
+    def test_an_enlisted_fighter_is_told_of_the_fight_they_may_join(self) -> None:
+        """Regression for #5700. A front's open fight takes place in the battle's own scene."""
+        hobb = self.make_player("Hobb", room=self.make_room("The Field"))
+        battle = BattleFactory(scene=SceneFactory(privacy_mode=ScenePrivacyMode.PRIVATE))
+        side = BattleSideFactory(battle=battle)
+        gates = BattlePlaceFactory(battle=battle, name="Gates")
+        enlist_participant(battle=battle, character_sheet=hobb.sheet_data, side=side, place=gates)
+        open_place_encounter(battle_place=gates)
+
+        self.assertIn("Gates", self.telnet(hobb, "battle encounters"))
+        self.assertIn("You join the fight at Gates!", self.telnet(hobb, "battle join Gates"))
 
 
 class AMaskedFighterIsNotNamedByASheetId(JourneyCase):
