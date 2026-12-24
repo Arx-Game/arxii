@@ -1000,9 +1000,13 @@ service function:
 
 - `handle_submission` — confirmation to the applicant + notification to staff; called from
   `submit_draft_for_review`
-- `send_application_approved` — called from `approve_application`
-- `send_revisions_requested` — called from `request_revisions`
-- `send_application_denied` — called from `deny_application`
+- `send_application_approved` — called from `approve_application`; carries the reviewer's
+  comment if there is one, because approval deletes the draft and the player reaches the
+  thread only through the draft (#5687)
+- `send_revisions_requested` — called from `request_revisions`; carries the reviewer's comment
+  (#5687)
+- `send_application_denied` — called from `deny_application`; names the application page, which
+  still lists the reviewer's comment because a denial keeps the draft
 
 `CGEmailService` extends `world.roster.email_service.EmailServiceBase` (not `RosterEmailService`
 itself) — `EmailServiceBase` was split out of `RosterEmailService` in the same change so sibling

@@ -81,16 +81,19 @@ class CGEmailService(EmailServiceBase):
         return ok
 
     @classmethod
-    def send_application_approved(cls, application: DraftApplication) -> bool:
+    def send_application_approved(cls, application: DraftApplication, *, comment: str) -> bool:
+        """Tell the applicant. Approval deletes the draft and its Review page, so the player
+        can read the reviewer's comment only in this email."""
         email = cls._applicant_email(application)
         if not email:
             return False
         character_name = cls._character_name(application)
+        message = f"{character_name} has been approved! Log in and enter the game to start playing."
+        if comment and comment.strip():
+            message += f"\n\nThe reviewer wrote:\n\n{comment}"
         return cls._send_email(
             subject=f"Application approved: {character_name}",
-            message=(
-                f"{character_name} has been approved! Log in and enter the game to start playing."
-            ),
+            message=message,
             recipient_list=[email],
         )
 
@@ -110,7 +113,8 @@ class CGEmailService(EmailServiceBase):
         )
 
     @classmethod
-    def send_revisions_requested(cls, application: DraftApplication) -> bool:
+    def send_revisions_requested(cls, application: DraftApplication, *, comment: str) -> bool:
+        """Tell the applicant their character was sent back, with the reviewer's comment."""
         email = cls._applicant_email(application)
         if not email:
             return False
@@ -118,9 +122,9 @@ class CGEmailService(EmailServiceBase):
         return cls._send_email(
             subject=f"Revisions requested: {character_name}",
             message=(
-                f"A reviewer requested revisions to your application for "
-                f"{character_name}. See their comments and resubmit at "
-                "/characters/create/application."
+                f"A reviewer requested revisions to your application for {character_name}.\n\n"
+                f"The reviewer wrote:\n\n{comment}\n\n"
+                "Make your changes and resubmit at /characters/create/application."
             ),
             recipient_list=[email],
         )

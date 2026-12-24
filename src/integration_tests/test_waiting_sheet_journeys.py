@@ -7,9 +7,17 @@ sheet. Staff send it back for revisions; Wren lets one card go through the disti
 sync and the sheet shows the one she kept. After approval, and for a withdrawn draft,
 there is no waiting sheet. The expected shapes come from the spec's rulings 3, 5 and 9 and
 its leak analysis (404, not 403, for anyone but the draft's account and staff).
+
+Staff read her Path, tradition and gift before they decide, and send her back with a
+comment (#5687). Wren reads the comment on her returned draft and in the email, changes
+the draft and resubmits with a note, and staff read the note.
 """
 
 from __future__ import annotations
+
+from django.core import mail
+from django.test import tag
+from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory
 from integration_tests.harness import JourneyCase
@@ -66,6 +74,15 @@ class TheWaitingSheet(FinalizationTestMixin, JourneyCase):
     def _card_names(self, payload: dict) -> list[str]:
         return [row["name"] for row in payload["distinctions"]]
 
+    def _messages(self, reader: APIClient, url: str) -> list[str]:
+        """What people wrote in the application's conversation, oldest first, as ``reader``
+        is served it; the status lines the game adds are left out."""
+        response = reader.get(url)
+        self.assertEqual(response.status_code, 200, response.content)
+        return [
+            row["text"] for row in response.json()["comments"] if row["comment_type"] == "message"
+        ]
+
     def test_the_player_and_staff_read_it_while_it_waits(self) -> None:
         # Not yet submitted: there is nothing to read.
         self.assertEqual(self.player.get(_sheet_url(self.draft.pk)).status_code, 404)
@@ -111,6 +128,72 @@ class TheWaitingSheet(FinalizationTestMixin, JourneyCase):
             response.json()["awaiting"]["status"], ApplicationStatus.REVISIONS_REQUESTED
         )
         self.assertEqual(self._card_names(response.json()), ["Keen Eyes"])
+
+    @tag("regression")
+    def test_staff_send_her_back_with_a_comment_and_she_answers_it(self) -> None:
+        """Regression for #5687. The email about a returned character said that a reviewer had
+        written comments and did not carry them."""
+        application = self._submit()
+        thread_url = f"/api/character-creation/drafts/{self.draft.pk}/application/"
+        review_url = f"/api/character-creation/applications/{application.pk}/"
+        # The Review stage reads the conversation as soon as she has submitted.
+        self.assertEqual(self._messages(self.player, thread_url), [])
+
+        staff = self.api(self.staff)
+        summary = staff.get(review_url).json()["draft_summary"]
+        self.assertEqual(
+            (summary["path"], summary["tradition"], summary["gift"]),
+            (self.path.name, self.tradition.name, self.gift.name),
+        )
+        self.assertEqual(staff.post(f"{review_url}claim/").status_code, 200)
+        mail.outbox.clear()
+        request = "Say where Wren learned to fight."
+        sent_back = staff.post(
+            f"{review_url}request-revisions/", {"comment": request}, format="json"
+        )
+        self.assertEqual(sent_back.status_code, 200, sent_back.content)
+
+        self.assertEqual(self._messages(self.player, thread_url), [request])
+        [email] = mail.outbox
+        self.assertEqual(email.to, [self.account.email])
+        self.assertIn(request, email.body)
+        # Nobody else reads it.
+        stranger = self.api(AccountFactory(username="a_stranger"))
+        self.assertEqual(stranger.get(thread_url).status_code, 404)
+        self.assertEqual(stranger.get(review_url).status_code, 403)
+        self.assertIn(self.api().get(thread_url).status_code, (401, 403))
+
+        draft_url = f"/api/character-creation/drafts/{self.draft.pk}/"
+        background = "Her aunt kept a fencing school."
+        draft_data = self.player.get(draft_url).json()["draft_data"]
+        changed = self.player.patch(
+            draft_url, {"draft_data": {**draft_data, "background": background}}, format="json"
+        )
+        self.assertEqual(changed.status_code, 200, changed.content)
+        note = "Added to her background."
+        resubmitted = self.player.post(f"{draft_url}resubmit/", {"comment": note}, format="json")
+        self.assertEqual(resubmitted.status_code, 200, resubmitted.content)
+
+        self.assertEqual(self._messages(staff, review_url), [request, note])
+        returned = staff.get(review_url).json()
+        self.assertEqual(returned["status"], ApplicationStatus.SUBMITTED)
+        self.assertEqual(returned["draft_summary"]["background"], background)
+
+    @tag("regression")
+    def test_an_approval_brings_her_the_reviewers_comment(self) -> None:
+        """Regression for #5687. The comment was saved on a conversation the player can no
+        longer open, because approval deletes the draft, and the email did not carry it."""
+        application = self._submit()
+        review_url = f"/api/character-creation/applications/{application.pk}/"
+        staff = self.api(self.staff)
+        self.assertEqual(staff.post(f"{review_url}claim/").status_code, 200)
+        mail.outbox.clear()
+        comment = "Ask for Magister Orrin at the gate."
+        approved = staff.post(f"{review_url}approve/", {"comment": comment}, format="json")
+        self.assertEqual(approved.status_code, 200, approved.content)
+        [email] = mail.outbox
+        self.assertEqual(email.to, [self.account.email])
+        self.assertIn(comment, email.body)
 
     def test_a_withdrawn_draft_has_no_waiting_sheet(self) -> None:
         self._submit()
