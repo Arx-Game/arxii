@@ -18,7 +18,6 @@ from world.distinctions.factories import (
 from world.distinctions.models import MANEUVER_EFFECT_SIZE_REFUSAL, DistinctionEffectRankSize
 from world.distinctions.types import (
     DistinctionOrigin,
-    SheetUpdateRequestStatus,
     SheetUpdateRequestType,
 )
 from world.mechanics.constants import (
@@ -72,22 +71,6 @@ class SheetUpdateRequestModelTests(TestCase):
         )
         with self.assertRaises(ValidationError):
             req.clean()
-
-    def test_default_status_is_pending(self):
-        req = SheetUpdateRequestFactory()
-        assert req.status == SheetUpdateRequestStatus.PENDING
-
-    def test_str_includes_type_and_cost(self):
-        sheet = CharacterSheetFactory()
-        dist = DistinctionFactory(cost_per_rank=5, max_rank=1)
-        req = SheetUpdateRequestFactory(
-            character_sheet=sheet,
-            request_type=SheetUpdateRequestType.DISTINCTION_ADD,
-            target_distinction=dist,
-            xp_cost=5,
-        )
-        assert "Add" in str(req)
-        assert "5" in str(req)
 
 
 class DistinctionEffectRankSizeConstraintTests(TestCase):

@@ -21,8 +21,8 @@ from world.conditions.factories import (
     ConditionTemplateFactory,
 )
 from world.distinctions.factories import DistinctionFactory
-from world.distinctions.models import CharacterDistinction
-from world.distinctions.types import DistinctionOrigin
+from world.distinctions.models import CharacterDistinction, SheetUpdateRequest
+from world.distinctions.types import DistinctionOrigin, SheetUpdateRequestStatus
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory
 from world.missions.factories import MissionNodeFactory, MissionTemplateFactory
@@ -321,6 +321,66 @@ class AwardingADistinction(JourneyCase):
             "Requires Junior GM or higher.",
             self.telnet(self.hobb, "gm grant distinction/remove Ysmay=cursed"),
         )
+
+    def test_a_player_asks_for_a_change_and_staff_answer_it(self) -> None:
+        """A request costs nothing until it is approved, and is answered once (#2628)."""
+
+        def asked(by) -> int:
+            self.web(
+                by,
+                "submit_sheet_update",
+                request_type="distinction_add",
+                distinction_slug="silver-tongue",
+                justification="She talked the siege down",
+            )
+            made = SheetUpdateRequest.objects.latest("pk")
+            self.assertEqual((made.xp_cost, made.character_sheet), (10, by.sheet_data))
+            return made.pk
+
+        denied = asked(self.ysmay)
+        self.telnet(self.marrow, f"sheet/request deny {denied}")
+        self.assertIn(f"#{denied} [Denied]", self.telnet(self.ysmay, "sheet/request"))
+        self.assertIsNone(self.held(self.ysmay, self.silver_tongue))
+        self.assertEqual(xp_spent(self, self.ysmay), 0)
+        self.assertIn(
+            f"Request #{denied} has already been processed.",
+            self.telnet(self.marrow, f"sheet/request approve {denied}"),
+        )
+
+        cancelled = asked(self.ysmay)
+        self.assertIn(
+            f"Cancelled request #{cancelled}.",
+            self.telnet(self.ysmay, f"sheet/request cancel {cancelled}"),
+        )
+        self.assertFalse(SheetUpdateRequest.objects.filter(pk=cancelled).exists())
+
+        # Hobb has no XP: approval is refused and his request keeps waiting.
+        waiting = SheetUpdateRequest.objects.get(pk=asked(self.hobb))
+        self.assertIn(
+            "Need 10 XP, have 0.", self.telnet(self.marrow, f"sheet/request approve {waiting.pk}")
+        )
+        waiting.refresh_from_db()
+        self.assertEqual(waiting.status, SheetUpdateRequestStatus.PENDING)
+        self.assertIsNone(self.held(self.hobb, self.silver_tongue))
+
+        approved = asked(self.ysmay)
+        self.telnet(self.marrow, f"sheet/request approve {approved}")
+        held = self.held(self.ysmay, self.silver_tongue)
+        self.assertEqual((held.rank, held.origin), (1, DistinctionOrigin.UNLOCK_PURCHASE))
+        self.assertEqual(xp_spent(self, self.ysmay), 10)
+        answered = SheetUpdateRequest.objects.get(pk=approved)
+        self.assertEqual(answered.reviewed_by, self.account_of(self.marrow))
+        self.assertIsNotNone(answered.reviewed_at)
+        for again in ("approve", "deny"):
+            self.assertIn(
+                f"Request #{approved} has already been processed.",
+                self.telnet(self.marrow, f"sheet/request {again} {approved}"),
+            )
+        self.assertIn(
+            "Cannot cancel a request that has already been processed.",
+            self.telnet(self.ysmay, f"sheet/request cancel {approved}"),
+        )
+        self.assertEqual(xp_spent(self, self.ysmay), 10)
 
 
 class InvitingToAMission(JourneyCase):
