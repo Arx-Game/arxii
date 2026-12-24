@@ -162,7 +162,7 @@ class RosterEntryViewSet(viewsets.ReadOnlyModelViewSet):
             # character, undoing a move made meanwhile (#3771). No to_attr: it must fill
             # the relation itself, a forward FK with no list.
             .prefetch_related(
-                Prefetch("character_sheet__character__db_location")  # noqa: PREFETCH_STRING
+                Prefetch("character_sheet__character__db_location")  # noqa: PREFETCH_STRING - a move rewrites this key
             )
             .annotate(
                 is_crowd_voice=Exists(

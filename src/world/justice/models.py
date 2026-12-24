@@ -14,7 +14,7 @@ from django.db import models
 from django.utils import timezone
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
-from evennia_extensions.cached_property import PopsParentRowsMixin
+from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
 from world.justice.constants import (
     DEFAULT_HEAT_WEIGHT,
     EvidenceState,
@@ -182,14 +182,22 @@ class PersonaHeat(PopsParentRowsMixin, SharedMemoryModel):
     def __str__(self) -> str:
         return f"heat {self.value} for persona {self.persona_id} in area {self.area_id}"
 
+    @PrunedCachedProperty
+    def cached_sources(self) -> list["HeatSource"]:
+        """What this heat was raised for, newest first, with the deed each names (#5771). Any
+        ``HeatSource`` write drops it (``PopsParentRowsMixin``)."""
+        return list(self.sources.select_related("deed"))
 
-class HeatSource(SharedMemoryModel):
+
+class HeatSource(PopsParentRowsMixin, SharedMemoryModel):
     """Provenance for a heat row — the *allegation* trail feeding the crime tab.
 
     Records an alleged deed against the accused persona (via ``heat``) and
     never verifies actorship: a false accusation is just a divergence between
     allegation and truth, not a stored flag.
     """
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("heat", "cached_sources")]
 
     heat = models.ForeignKey(
         PersonaHeat,

@@ -3540,7 +3540,7 @@ class HouseCharterQuestionSerializer(serializers.ModelSerializer):
             if by_tradition is not None:
                 return by_tradition.get(obj.patron_tradition_id, [])
             return patron_choice_rows(obj)
-        active = [option for option in obj.options.all() if option.is_active]
+        active = [option for option in obj.cached_options if option.is_active]
         return HouseCharterOptionSerializer(active, many=True).data
 
 

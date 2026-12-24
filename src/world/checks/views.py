@@ -161,7 +161,7 @@ class CheckCallTargetViewSet(ReadOnlyModelViewSet):
                 "target_sheet",
             )
             .prefetch_related(
-                Prefetch("target_sheet__character")  # noqa: PREFETCH_STRING
+                Prefetch("target_sheet__character")  # noqa: PREFETCH_STRING - a key, never repointed
             )
             .order_by("-call__created_at")
         )
@@ -288,7 +288,7 @@ class ConsequenceOutcomeViewSet(ActingPersonaMixin, ReadOnlyModelViewSet):
             )
             .prefetch_related(
                 _MODIFIERS_PREFETCH,
-                Prefetch("character__character"),  # noqa: PREFETCH_STRING
+                Prefetch("character__character"),  # noqa: PREFETCH_STRING - a key, never repointed
             )
             .order_by("-created_at")
         )

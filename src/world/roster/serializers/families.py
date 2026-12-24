@@ -5,7 +5,6 @@ edges the requesting viewer is allowed to see (public record + truths they
 know) — never raw graph rows.
 """
 
-from django.core.exceptions import ObjectDoesNotExist
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
@@ -112,22 +111,16 @@ class FamilySerializer(serializers.ModelSerializer):
         org = house_for_family(obj)
         if org is None:
             return {"facets": [], "features": [], "liege_name": ""}
-        try:
-            liege = org.fealty
-        except ObjectDoesNotExist:
-            liege = None
+        liege = org.cached_liege_edge
         return {
-            "facets": [
-                facet_payload(facet)
-                for facet in org.facets.select_related("definition", "option", "option__being")
-            ],
+            "facets": [facet_payload(facet) for facet in org.cached_facets],
             "features": [
                 {
                     "name": s.feature.name,
                     "slug": s.feature.slug,
                     "description": s.feature.description,
                 }
-                for s in org.features.select_related("feature")
+                for s in org.cached_features
             ],
             "liege_name": liege.liege.name if liege is not None else "",
         }

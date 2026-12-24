@@ -3391,7 +3391,7 @@ class StakeSerializer(serializers.ModelSerializer):
     ``outcomes`` (PR2) exposes the read-only resolution audit rows.
     """
 
-    outcomes = StakeOutcomeSerializer(many=True, read_only=True)
+    outcomes = StakeOutcomeSerializer(source="cached_outcomes", many=True, read_only=True)
 
     class Meta:
         model = Stake
@@ -3892,7 +3892,9 @@ class StakeResolutionSerializer(serializers.ModelSerializer):
     read-only; they are written via the stake-reward-lines endpoint.
     """
 
-    reward_lines = StakeRewardLineSerializer(many=True, read_only=True)
+    reward_lines = StakeRewardLineSerializer(
+        source="prefetched_reward_lines", many=True, read_only=True
+    )
 
     class Meta:
         model = StakeResolution

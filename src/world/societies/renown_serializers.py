@@ -438,18 +438,14 @@ def _build_owned_dwellings(persona: Persona, tier_resolver) -> list[dict]:
         BuildingPolish,
     )
 
-    # ``to_attr`` is omitted intentionally — using it on a
-    # SharedMemoryModel parent (Building) leaks the cached list across
-    # requests via the identity map (see feedback_prefetch_to_attr_leaks).
-    # Without ``to_attr`` the prefetch attaches to ``_prefetched_objects_cache``
-    # which the standard manager reads through on each request.
     buildings = (
         Building.objects.filter(owner_persona=persona)
         .select_related("area")
         .prefetch_related(
-            Prefetch(  # noqa: PREFETCH_STRING — see comment above re identity-map leak.
+            Prefetch(
                 "polish_by_category",
                 queryset=BuildingPolish.objects.select_related("category"),
+                to_attr="cached_polish_rows",
             ),
         )
     )
@@ -464,7 +460,7 @@ def _serialize_owned_building(building, tier_resolver) -> dict:
             "value": row.value,
             "tier_label": tier_resolver(row.category_id, row.value),
         }
-        for row in building.polish_by_category.all()
+        for row in building.cached_polish_rows
     ]
     return {
         "id": building.pk,
@@ -503,9 +499,10 @@ def _build_tenanted_rooms(persona: Persona, tier_resolver) -> list[dict]:
         .distinct()
         .select_related("objectdb")
         .prefetch_related(
-            Prefetch(  # noqa: PREFETCH_STRING — see _build_owned_dwellings re identity-map.
+            Prefetch(
                 "polish_by_category",
                 queryset=RoomPolish.objects.select_related("category"),
+                to_attr="cached_polish_rows",
             ),
         )
     )
@@ -520,7 +517,7 @@ def _serialize_tenanted_room(room, tier_resolver) -> dict:
             "value": row.value,
             "tier_label": tier_resolver(row.category_id, row.value),
         }
-        for row in room.polish_by_category.all()
+        for row in room.cached_polish_rows
     ]
     return {
         "id": room.pk,

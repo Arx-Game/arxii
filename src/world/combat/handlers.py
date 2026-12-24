@@ -57,7 +57,8 @@ class CharacterCombatPullHandler:
             .select_related("encounter", "participant")
             .prefetch_related(
                 # A pull may mix resonances (#5066): what each paid, and which resonances
-                # a round's cast pulled, are read off the threads.
+                # a round's cast pulled, are read off the threads. Neither list can go stale:
+                # both are written once, with the pull, before anybody can read it.
                 Prefetch(  # noqa: PREFETCH_STRING - read as pull.threads.all() by every reader
                     "threads", queryset=Thread.objects.select_related("resonance")
                 ),

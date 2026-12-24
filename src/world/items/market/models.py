@@ -14,10 +14,13 @@ provenance renders "Crafted by X, Designed by Y" (designer fields live on
 ``ItemInstance`` beside the crafter pair).
 """
 
+from typing import ClassVar
+
 from django.core.exceptions import ValidationError
 from django.db import models
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
+from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
 from world.npc_services.models import regard_validators
 
 _PERSONA_FK = "arxii.Persona"
@@ -53,8 +56,14 @@ class MarketSquare(SharedMemoryModel):
     def __str__(self) -> str:
         return self.name
 
+    @PrunedCachedProperty
+    def cached_stalls(self) -> list["MarketStall"]:
+        """The stalls of this square, in name order (#5771). Any ``MarketStall`` write drops
+        it (``PopsParentRowsMixin``)."""
+        return list(self.stalls.select_related("owner_persona", "shopkeeper_persona"))
 
-class MarketStall(SharedMemoryModel):
+
+class MarketStall(PopsParentRowsMixin, SharedMemoryModel):
     """A stall in a market square (#2066). Cheap and abstract by design.
 
     ``owner_persona`` null = an NPC stall (materials/reagents/necessities;
@@ -69,6 +78,8 @@ class MarketStall(SharedMemoryModel):
     past a hostile floor — refuses service outright. Both null (the default)
     is a fully anonymous stall: ungated, behavior unchanged.
     """
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("square", "cached_stalls")]
 
     class StallKind(models.TextChoices):
         SQUARE = "square", "Market Stall"
@@ -143,14 +154,28 @@ class MarketStall(SharedMemoryModel):
     def __str__(self) -> str:
         return f"{self.name} ({self.square.name})"
 
+    @PrunedCachedProperty
+    def cached_stock_listings(self) -> list["StockListing"]:
+        """Everything this stall stocks, on sale or not; a reader skips the rest (#5771). Any
+        ``StockListing`` write drops it (``PopsParentRowsMixin``)."""
+        return list(self.stock_listings.select_related("template"))
 
-class StockListing(SharedMemoryModel):
+    @PrunedCachedProperty
+    def cached_open_ware_listings(self) -> list["WareListing"]:
+        """The wares on this stall that nobody has bought yet, newest first (#5771). Any
+        ``WareListing`` write drops it (``PopsParentRowsMixin``); a sale is one."""
+        return list(open_ware_listings().filter(stall=self))
+
+
+class StockListing(PopsParentRowsMixin, SharedMemoryModel):
     """NPC stall stock: a template at an authored price, infinite supply (#2066).
 
     Materials, magical reagents, and plain-quality necessities — the floor
     that keeps nobody blocked on a crafter being online. Purchases mint an
     instance and sink the coin (deflationary tenet).
     """
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("stall", "cached_stock_listings")]
 
     stall = models.ForeignKey(
         MarketStall,
@@ -198,7 +223,7 @@ class StockListing(SharedMemoryModel):
         return f"{self.template} @ {self.price}c ({self.stall.name})"
 
 
-class WareListing(SharedMemoryModel):
+class WareListing(PopsParentRowsMixin, SharedMemoryModel):
     """A PC's unfinished ware for sale: a real crafted instance (#2066).
 
     Stock is finite because each unit is an actual ``ItemInstance`` the
@@ -206,6 +231,10 @@ class WareListing(SharedMemoryModel):
     plus a ``FinishingPass`` (name, prose, whichever style/facet slots the
     crafter left open).
     """
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("stall", "cached_open_ware_listings"),
+    ]
 
     stall = models.ForeignKey(
         MarketStall,
@@ -241,6 +270,14 @@ class WareListing(SharedMemoryModel):
 
     def __str__(self) -> str:
         return f"{self.item_instance} @ {self.price}c"
+
+
+def open_ware_listings() -> "models.QuerySet[WareListing]":
+    """The unsold wares, with what a browse names: the one query behind
+    ``MarketStall.cached_open_ware_listings`` and the Market page's prefetch of it."""
+    return WareListing.objects.filter(sold_at__isnull=True).select_related(
+        "item_instance", "seller_persona"
+    )
 
 
 class FinishingPass(SharedMemoryModel):

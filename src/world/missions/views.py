@@ -228,7 +228,7 @@ class MissionTemplateViewSet(ScenarioScopedQuerysetMixin, viewsets.ModelViewSet)
     queryset = (
         MissionTemplate.objects.all()
         .select_related("story_scenario", "story_scenario__story")
-        .prefetch_related("categories")  # noqa: PREFETCH_STRING
+        .prefetch_related("categories")  # noqa: PREFETCH_STRING - only set() on this row writes it
         .order_by("pk")
     )
     permission_classes = [IsAuthenticated, IsStaffOrScenarioOwner]
@@ -652,7 +652,11 @@ class MissionGiverViewSet(viewsets.ModelViewSet):
     (Option A, #729).
     """
 
-    queryset = MissionGiver.objects.all().prefetch_related("templates").order_by("pk")  # noqa: PREFETCH_STRING
+    queryset = (
+        MissionGiver.objects.all()
+        .prefetch_related("templates")  # noqa: PREFETCH_STRING - only set() on this row writes it
+        .order_by("pk")
+    )
     serializer_class = MissionGiverSerializer
     permission_classes = [IsAuthenticated, IsAdminUser]
     pagination_class = MissionStudioPagination
@@ -1197,7 +1201,7 @@ class MissionBoardViewSet(ActingPersonaMixin, viewsets.ViewSet):
             MissionGiver.objects.filter(
                 target_id=object_pk, giver_kind=GiverKind.BOARD, is_active=True
             )
-            .prefetch_related("templates")  # noqa: PREFETCH_STRING
+            .prefetch_related("templates")  # noqa: PREFETCH_STRING - read by .filter(), which asks
             .first()
         )
 

@@ -54,7 +54,8 @@ def reachable_vacancies(draft: CharacterDraft, *, require_open: bool = True) -> 
             # convention as ``roster.services.kinship.open_slots_for`` - the
             # nested ``KinSlotPoolSerializer``/``KinSlotSerializer`` read these
             # M2Ms, so a kin-basis row would otherwise cost one extra query
-            # each for ``allowed_genders`` (and ``parents``, on a pool).
+            # each for ``allowed_genders`` (and ``parents``, on a pool). Each is written
+            # only by a set() on its own row, which drops the list.
             "kin_pool__allowed_genders",  # noqa: PREFETCH_STRING
             "kin_pool__parents",  # noqa: PREFETCH_STRING
             "kin_node__allowed_genders",  # noqa: PREFETCH_STRING

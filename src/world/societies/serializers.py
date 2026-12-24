@@ -77,7 +77,7 @@ class HouseDomainSerializer(serializers.ModelSerializer):
         fields = ["name", "population", "prosperity", "unrest", "holding_names"]
 
     def get_holding_names(self, obj) -> list[str]:
-        return [holding.name for holding in obj.holdings.all()]
+        return [holding.name for holding in obj.cached_holdings]
 
 
 class HouseFacetSerializer(serializers.Serializer):
@@ -236,7 +236,7 @@ class OrganizationShopWindowSerializer(serializers.ModelSerializer):
 class OrganizationSerializer(serializers.ModelSerializer):
     society_name = serializers.CharField(source="society.name", read_only=True)
     org_type_name = serializers.CharField(source="org_type.name", read_only=True)
-    ranks = OrganizationRankSerializer(many=True, read_only=True)
+    ranks = OrganizationRankSerializer(source="cached_ranks", many=True, read_only=True)
     house = serializers.SerializerMethodField()
 
     class Meta:
@@ -265,42 +265,35 @@ class OrganizationSerializer(serializers.ModelSerializer):
         if obj.family is None:
             return None
 
-        # Read the prefetched relations (OrganizationViewSet queryset, 2026-07
-        # audit) — `.all()` uses the prefetch cache; titles are sorted in Python
-        # to avoid a fresh ordered query per org. The liege edge (`fealty`,
-        # OneToOne) and direct vassals (`vassal_edges`) are prefetched too, so
-        # the whole house payload costs zero extra queries per org on a list.
-        try:
-            liege_edge = obj.fealty  # reverse OneToOne, prefetched
-        except ObjectDoesNotExist:
-            liege_edge = None
-        titles = sorted(obj.titles.all(), key=lambda t: (t.tier, t.name))
+        # Read the organization's own kept lists, which OrganizationViewSet fills for a
+        # whole page (2026-07 audit) and any write to one of their rows drops (#5771), so
+        # the house payload costs zero extra queries per org on a list.
+        liege_edge = obj.cached_liege_edge
+        titles = sorted(obj.cached_titles, key=lambda t: (t.tier, t.name))
         payload = {
             "family_name": obj.family.name,
             "family_id": obj.family_id,
             "house_state": obj.house_state,
             "demesne": demesne_count(titles),
             "liege_name": liege_edge.liege.name if liege_edge is not None else "",
-            "vassal_names": [edge.vassal.name for edge in obj.vassal_edges.all()],
+            "vassal_names": [edge.vassal.name for edge in obj.cached_vassal_edges],
             "titles": titles,
-            "domains": obj.domains.all(),
+            "domains": obj.cached_domains,
             # Both read prefetched relations: ``patron`` (#5110) and
             # ``facets__option__being`` (#4205).
             "patron": patron_payload(obj, public_only=not self._reader_is_staff()),
-            "facets": [facet_payload(facet) for facet in obj.facets.all()],
+            "facets": [facet_payload(facet) for facet in obj.cached_facets],
             "features": [
                 {
                     "name": stamped.feature.name,
                     "slug": stamped.feature.slug,
                     "description": stamped.feature.description,
                 }
-                for stamped in obj.features.all()
+                for stamped in obj.cached_features
             ],
             "open_crises": _house_open_crises(obj),
             "stature": _house_stature_payload(obj),
-            # Reads the prefetched ``vacancies`` relation (OrganizationViewSet
-            # queryset, #3648) - filtered in Python, not a per-org ``.filter()``
-            # query, mirroring the facets/features pattern above.
+            # Filtered in Python (#3648), not a per-org ``.filter()`` query.
             "vacancies": [
                 {
                     "id": vacancy.id,
@@ -308,11 +301,10 @@ class OrganizationSerializer(serializers.ModelSerializer):
                     "basis": vacancy.basis,
                     "presumed_importance": vacancy.presumed_importance,
                 }
-                for vacancy in obj.vacancies.all()
+                for vacancy in obj.cached_vacancies
                 if vacancy.is_open
             ],
-            # Reads the prefetched ``observances`` relation (#4206); the spelling
-            # of the day is the document's, so both surfaces agree.
+            # The spelling of the day is the document's, so both surfaces agree (#4206).
             "observances": observance_rows(obj),
         }
         return HouseDetailSerializer(payload).data
@@ -471,8 +463,8 @@ def _house_stature_payload(organization) -> dict | None:
 def _house_open_crises(organization) -> list[dict]:
     """Open crises across the org's domains (#2238), options included.
 
-    Reads the viewset's prefetched ``domains`` relation; the per-crisis option
-    menu comes from ``crisis_options`` (computed PAY costs).
+    Reads the kept lists of the organization, its domains and each crisis type (#5771);
+    the per-crisis option menu comes from ``crisis_options`` (computed PAY costs).
     """
     from django.utils import timezone  # noqa: PLC0415
 
@@ -496,15 +488,9 @@ def _house_open_crises(organization) -> list[dict]:
 
     now = timezone.now()
     candidates: list[tuple] = []
-    for domain in organization.domains.all():
-        candidates.extend(
-            (crisis, domain.name) for crisis in domain.crises.all() if crisis.resolved_at is None
-        )
-    candidates.extend(
-        (crisis, organization.name)
-        for crisis in organization.org_crises.all()
-        if crisis.resolved_at is None
-    )
+    for domain in organization.cached_domains:
+        candidates.extend((crisis, domain.name) for crisis in domain.cached_open_crises)
+    candidates.extend((crisis, organization.name) for crisis in organization.cached_open_crises)
     # A still-covert generated crisis is hidden even from its target — a
     # spymaster's sweep (CrisisIntel) is how you see it early (#2837). One
     # batched intel query, only when something is actually hidden.
@@ -686,7 +672,7 @@ class OrgAppealSerializer(serializers.ModelSerializer):
         source="petitioner_persona.name", read_only=True
     )
     resolved_by_persona_name = serializers.SerializerMethodField()
-    signons = OrgAppealSignonSerializer(many=True, read_only=True)
+    signons = OrgAppealSignonSerializer(source="cached_signons", many=True, read_only=True)
 
     class Meta:
         model = OrgAppeal
@@ -981,7 +967,7 @@ class DeedDetailSerializer(serializers.ModelSerializer):
     event = serializers.SerializerMethodField()
     ceiling = serializers.SerializerMethodField()
     headroom = serializers.SerializerMethodField()
-    honors = LegendHonorSerializer(many=True, read_only=True)
+    honors = LegendHonorSerializer(source="cached_honors", many=True, read_only=True)
     can_honor = serializers.SerializerMethodField()
 
     class Meta:

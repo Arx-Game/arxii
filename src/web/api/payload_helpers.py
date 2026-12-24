@@ -72,7 +72,7 @@ def build_account_payload_context(account: AccountDB) -> AccountPayloadContext:
             # Never joined: a join writes the row it read onto the shared character,
             # undoing a move made meanwhile (#3771). A prefetch skips a loaded location.
             # No to_attr: it must fill the relation itself, a forward FK with no list.
-            Prefetch("character_sheet__character__db_location"),  # noqa: PREFETCH_STRING
+            Prefetch("character_sheet__character__db_location"),  # noqa: PREFETCH_STRING - a move rewrites this key
             Prefetch(
                 "character_sheet__personas",
                 queryset=Persona.objects.filter(

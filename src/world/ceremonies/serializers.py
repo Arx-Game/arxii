@@ -37,8 +37,8 @@ class CeremonySerializer(serializers.ModelSerializer):
     ceremony_type_key = serializers.CharField(source="ceremony_type.key", read_only=True)
     officiant_name = serializers.CharField(source="officiant.name", read_only=True)
     presented_being_name = serializers.CharField(source="presented_being.name", read_only=True)
-    honorees = CeremonyHonoreeSerializer(many=True, read_only=True)
-    speeches = CeremonySpeechSerializer(many=True, read_only=True)
+    honorees = CeremonyHonoreeSerializer(source="cached_honorees", many=True, read_only=True)
+    speeches = CeremonySpeechSerializer(source="cached_speeches", many=True, read_only=True)
     offering_count = serializers.IntegerField(source="offerings.count", read_only=True)
     worship_rite_name = serializers.SerializerMethodField()
 

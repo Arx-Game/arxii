@@ -591,11 +591,17 @@ class MissionNode(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     # row-level; route-set completeness is graph-level-deferred. See the
     # MissionOptionRoute DESIGN note. This split is intentional-on-record.
 
+    @PrunedCachedProperty
+    def cached_options(self) -> list["MissionOption"]:
+        """The choices on this step, in no set order. Any ``MissionOption``
+        write drops it (``PopsParentRowsMixin``, #5771)."""
+        return list(self.options.all())
+
     def __str__(self) -> str:
         return f"{self.template.name}:{self.key}"
 
 
-class MissionOption(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
+class MissionOption(PopsParentRowsMixin, NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     """One choice available at a :class:`MissionNode`.
 
     An option is either AUTHORED (hand-written) or CHALLENGE (references a
@@ -604,6 +610,8 @@ class MissionOption(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     (routes the graph with no dice) or a CHECK (resolves a ``checks.CheckType``
     first). CHALLENGE-sourced options are always CHECK.
     """
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("node", "cached_options")]
 
     node = models.ForeignKey(
         MissionNode,
@@ -997,6 +1005,12 @@ class MissionOption(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         self.clean()
         super().save(*args, **kwargs)
 
+    @PrunedCachedProperty
+    def cached_routes(self) -> list["MissionOptionRoute"]:
+        """Where this choice can lead. Any ``MissionOptionRoute``
+        write drops it (``PopsParentRowsMixin``, #5771)."""
+        return list(self.routes.all())
+
     def __str__(self) -> str:
         return f"{self.node}#{self.order}"
 
@@ -1028,7 +1042,7 @@ class MissionOptionOpponentLine(PlacementEdits, SharedMemoryModel):
         return f"{self.count}x {self.creature_template_id} on option {self.option_id}"
 
 
-class MissionOptionRoute(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
+class MissionOptionRoute(PopsParentRowsMixin, NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     """Where a :class:`MissionOption` leads.
 
     For a CHECK option there is one route per resolved ``traits.CheckOutcome``
@@ -1038,6 +1052,8 @@ class MissionOptionRoute(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     weighted :class:`MissionOptionRouteCandidate` rows instead of
     ``target_node``.
     """
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("option", "cached_routes")]
 
     # DESIGN: route-set well-formedness is GRAPH-level, NOT row-level, and is
     # deliberately deferred to the Phase-3 authoring/resolution service:
@@ -1167,12 +1183,26 @@ class MissionOptionRoute(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
                     }
                 )
 
+    @PrunedCachedProperty
+    def cached_candidates(self) -> list["MissionOptionRouteCandidate"]:
+        """What a random route draws from. Any ``MissionOptionRouteCandidate``
+        write drops it (``PopsParentRowsMixin``, #5771)."""
+        return list(self.candidates.all())
+
+    @PrunedCachedProperty
+    def cached_reward_templates(self) -> list["MissionOptionRouteReward"]:
+        """What this route pays. Any ``MissionOptionRouteReward``
+        write drops it (``PopsParentRowsMixin``, #5771)."""
+        return list(self.reward_templates.all())
+
     def __str__(self) -> str:
         tier = self.outcome_tier.name if self.outcome_tier_id else "branch"
         return f"{self.option} [{tier}]"
 
 
-class MissionOptionRouteCandidate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
+class MissionOptionRouteCandidate(
+    PopsParentRowsMixin, NaturalKeyMixin, CreditedContent, SharedMemoryModel
+):
     """One weighted destination in a randomized :class:`MissionOptionRoute`.
 
     When the parent route's ``is_random_set`` is true the engine picks one
@@ -1188,6 +1218,8 @@ class MissionOptionRouteCandidate(NaturalKeyMixin, CreditedContent, SharedMemory
     ``emit_candidate_rewards``). null/blank values still mean "fall back
     to the parent route's".
     """
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("route", "cached_candidates")]
 
     route = models.ForeignKey(
         MissionOptionRoute,
@@ -1250,11 +1282,19 @@ class MissionOptionRouteCandidate(NaturalKeyMixin, CreditedContent, SharedMemory
             ),
         ]
 
+    @PrunedCachedProperty
+    def cached_reward_templates(self) -> list["MissionOptionRouteReward"]:
+        """What this destination pays. Any ``MissionOptionRouteReward``
+        write drops it (``PopsParentRowsMixin``, #5771)."""
+        return list(self.reward_templates.all())
+
     def __str__(self) -> str:
         return f"{self.route} → {self.target_node} ({self.weight})"
 
 
-class MissionOptionRouteReward(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
+class MissionOptionRouteReward(
+    PopsParentRowsMixin, NaturalKeyMixin, CreditedContent, SharedMemoryModel
+):
     """Authored reward template attached to a route OR a route candidate.
 
     Phase 5b.0 closed the Phase-3 gap that left no authored source for
@@ -1284,6 +1324,11 @@ class MissionOptionRouteReward(NaturalKeyMixin, CreditedContent, SharedMemoryMod
 
     See :func:`world.missions.services.rewards.emit_terminal_rewards`.
     """
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("route", "cached_reward_templates"),
+        ("candidate", "cached_reward_templates"),
+    ]
 
     route = models.ForeignKey(
         MissionOptionRoute,

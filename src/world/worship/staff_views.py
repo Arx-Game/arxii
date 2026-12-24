@@ -310,7 +310,7 @@ def _worship_tab(being: WorshippedBeing) -> dict[str, Any]:
         for offering in CeremonyOffering.objects.filter(Q(ceremony__being=being) | Q(being=being))
         .select_related("offered_by", "worship_grant", "outcome_tier")
         # Read back as offering.signals.all() below, so a plain prefetch.
-        .prefetch_related("signals")  # noqa: PREFETCH_STRING
+        .prefetch_related("signals")  # noqa: PREFETCH_STRING - written once, with its row
         .order_by("-pk")[:TAB_ROWS]
     ]
     most_devoted = [

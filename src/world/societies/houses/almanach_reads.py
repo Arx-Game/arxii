@@ -90,8 +90,6 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from django.core.exceptions import ObjectDoesNotExist
-
 from world.areas.constants import AreaLevel
 from world.areas.models import Area
 from world.game_clock.services import format_ic_month_day
@@ -763,10 +761,7 @@ def _house_payload(house: Organization) -> dict:
         "particle": _particle_payload(house),
         "default_succession_law": law_payload,
         "patron": patron_payload(house),
-        "facets": [
-            facet_payload(facet)
-            for facet in house.facets.select_related("definition", "option", "option__being").all()
-        ],
+        "facets": [facet_payload(facet) for facet in house.cached_facets],
         "charter_questions": charter_questions_for_house(house),
         "features": [
             {
@@ -774,7 +769,7 @@ def _house_payload(house: Organization) -> dict:
                 "slug": stamped.feature.slug,
                 "description": stamped.feature.description,
             }
-            for stamped in house.features.select_related("feature").all()
+            for stamped in house.cached_features
         ],
         "offices": [
             {
@@ -800,7 +795,7 @@ def observance_rows(house: Organization) -> list[dict]:
             "lore": row.lore,
             "when": format_ic_month_day(row.ic_month, row.ic_day),
         }
-        for row in house.observances.all()
+        for row in house.cached_observances
     ]
 
 
@@ -915,10 +910,7 @@ def _realm_payload(house: Organization, titles: list[Title], all_rows: list[Ladd
             **facts,
         }
     top = _family_top(titles)
-    try:
-        fealty = house.fealty
-    except ObjectDoesNotExist:
-        fealty = None
+    fealty = house.cached_liege_edge
     sworn_to = fealty.liege.name if fealty is not None else ""
     obligation_pct = None
     if fealty is not None and fealty.obligation_id is not None:

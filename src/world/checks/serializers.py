@@ -215,7 +215,7 @@ class CheckCallPreviewQuerySerializer(serializers.Serializer):
         sheets = {
             sheet.pk: sheet
             for sheet in CharacterSheet.objects.filter(pk__in=attrs["targets"]).prefetch_related(
-                Prefetch("character")  # noqa: PREFETCH_STRING
+                Prefetch("character")  # noqa: PREFETCH_STRING - a key, never repointed
             )
         }
         resolved: list[CharacterSheet] = []

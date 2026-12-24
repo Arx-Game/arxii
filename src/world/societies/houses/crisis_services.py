@@ -176,7 +176,7 @@ def _maybe_auto_mint_mission(
     """
     if origin == CrisisOrigin.STAFF or crisis_type is None:
         return
-    options = list(crisis_type.options.all())
+    options = crisis_type.cached_options
     if len(options) != 1 or options[0].kind != CrisisResolutionKind.MISSION:
         return
     crisis.chosen_option = options[0]
@@ -204,7 +204,7 @@ def crisis_options(crisis: DomainCrisis) -> list[dict]:
             "self_resolve_pct": option.self_resolve_pct,
             "worsen_pct": option.worsen_pct,
         }
-        for option in crisis.crisis_type.options.all()
+        for option in crisis.crisis_type.cached_options
     ]
 
 

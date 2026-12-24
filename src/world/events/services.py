@@ -129,12 +129,10 @@ def schedule_event(event: Event) -> Event:
 
 def _apply_room_overlay(event: Event) -> None:
     """Apply the event's room description overlay to the room's temporary description."""
-    try:
-        overlay = event.modification.room_description_overlay
-    except EventModification.DoesNotExist:
+    modification = event.cached_modification
+    if modification is None or not modification.room_description_overlay:
         return
-    if not overlay:
-        return
+    overlay = modification.room_description_overlay
     display_data, _ = ObjectDisplayData.objects.get_or_create(object_id=event.location_id)
     display_data.temporary_description = overlay
     display_data.save(update_fields=["temporary_description", "updated_date"])
@@ -146,12 +144,10 @@ def _revert_room_overlay(event: Event) -> None:
     Only clears if the current temporary_description matches the event's overlay,
     so a subsequent event's overlay is not accidentally wiped.
     """
-    try:
-        overlay = event.modification.room_description_overlay
-    except EventModification.DoesNotExist:
+    modification = event.cached_modification
+    if modification is None or not modification.room_description_overlay:
         return
-    if not overlay:
-        return
+    overlay = modification.room_description_overlay
     try:
         display_data = ObjectDisplayData.objects.get(object_id=event.location_id)
     except ObjectDisplayData.DoesNotExist:

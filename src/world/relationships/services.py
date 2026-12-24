@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import BooleanField, Exists, ExpressionWrapper, F, OuterRef, Q, Sum
+from django.db.models import BooleanField, Exists, ExpressionWrapper, F, OuterRef, Prefetch, Q, Sum
 from django.utils import timezone
 
 from world.progression.services.xp_ledger import spend_xp_for_character
@@ -827,8 +827,14 @@ def relationship_gated_contributions(
         )
         .filter(is_active=True)
         .prefetch_related(
+            # Both many-to-many lists are written only through their own row, which drops them.
             "conditions__gates_modifiers",  # noqa: PREFETCH_STRING
-            "temporary_conditions__condition__gates_modifiers",  # noqa: PREFETCH_STRING
+            Prefetch(
+                "temporary_conditions",
+                queryset=TemporaryRelationshipCondition.objects.select_related("condition"),
+                to_attr="cached_temporary_conditions",
+            ),
+            "cached_temporary_conditions__condition__gates_modifiers",  # noqa: PREFETCH_STRING - the same list
         )
     )
     now = timezone.now()
@@ -837,7 +843,7 @@ def relationship_gated_contributions(
     for relationship in relationships:
         for condition in relationship.conditions.all():
             active_conditions[condition.pk] = condition
-        for temp in relationship.temporary_conditions.all():
+        for temp in relationship.cached_temporary_conditions:
             if temp.expires_at > now:
                 active_conditions[temp.condition_id] = temp.condition
     contributions: list[ModifierContribution] = []

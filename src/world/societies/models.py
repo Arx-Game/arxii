@@ -18,7 +18,7 @@ Note: Realm model is in the `realms` app, not here.
 """
 
 from decimal import Decimal
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
@@ -29,7 +29,11 @@ from django.utils.functional import cached_property
 from core.managers import ArxSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
-from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
+from evennia_extensions.cached_property import (
+    PoppedCachedProperty,
+    PopsParentRowsMixin,
+    PrunedCachedProperty,
+)
 from world.checks.constants import EffectType
 from world.checks.models import OutcomeTierAward
 from world.contributors.models import CreditedContent
@@ -59,6 +63,13 @@ from world.societies.constants import (
 from world.societies.houses.constants import HouseState
 from world.societies.renown_config import RenownAwardConfig
 from world.societies.types import ReputationTier
+
+if TYPE_CHECKING:
+    from world.societies.houses.models import (
+        OrganizationFacet,
+        OrganizationFeature,
+        OrganizationObservance,
+    )
 
 # Cross-app FK string constants (SonarCloud python:S1192 duplicate-literal).
 PERSONA_MODEL = "arxii.Persona"
@@ -598,6 +609,66 @@ class Organization(NaturalKeyMixin, SharedMemoryModel):
             )
         )
 
+    # What the organization's page shows (#5771). Each list lives on the shared row until a
+    # write to one of its own rows drops it (``parent_cached_rows`` on the child model), and
+    # ``OrganizationViewSet`` fills the cold ones for a whole page at once.
+
+    @PrunedCachedProperty
+    def cached_ranks(self) -> "list[OrganizationRank]":
+        """The rank ladder, highest first."""
+        return list(self.ranks.all())
+
+    @PrunedCachedProperty
+    def cached_titles(self) -> "list[Title]":
+        """The titles this house holds, with who holds each."""
+        return list(self.titles.select_related("holder"))
+
+    @PrunedCachedProperty
+    def cached_domains(self) -> "list[Domain]":
+        """The lands this organization owns."""
+        return list(self.domains.all())
+
+    @PrunedCachedProperty
+    def cached_facets(self) -> "list[OrganizationFacet]":
+        """The house's picked answers, with the question, the answer and what it is (#4205)."""
+        return list(self.facets.select_related("definition", "option__being"))
+
+    @PrunedCachedProperty
+    def cached_features(self) -> "list[OrganizationFeature]":
+        """The cultural features stamped on the house."""
+        return list(self.features.select_related("feature"))
+
+    @PrunedCachedProperty
+    def cached_open_crises(self) -> "list[DomainCrisis]":
+        """The unresolved crises on the organization itself, newest first (#2837)."""
+        from world.societies.houses.models import open_crises  # noqa: PLC0415
+
+        return list(open_crises().filter(org=self))
+
+    @PoppedCachedProperty
+    def cached_liege_edge(self) -> "FealtyEdge | None":
+        """The oath this organization has sworn, with its liege, or None. One row and not a
+        list, because the key is one-to-one; the reverse accessor ``fealty`` would go on
+        answering with an oath that was released."""
+        from world.societies.houses.models import FealtyEdge  # noqa: PLC0415
+
+        return FealtyEdge.objects.filter(vassal=self).select_related("liege").first()
+
+    @PrunedCachedProperty
+    def cached_vassal_edges(self) -> "list[FealtyEdge]":
+        """The oaths sworn to this organization, with who swore each."""
+        return list(self.vassal_edges.select_related("vassal"))
+
+    @PrunedCachedProperty
+    def cached_vacancies(self) -> "list[Vacancy]":
+        """Every opening, filled or not; a reader asks each for ``is_open`` (#3648)."""
+        return list(self.vacancies.all())
+
+    @PrunedCachedProperty
+    def cached_observances(self) -> "list[OrganizationObservance]":
+        """The house's days of remembrance in calendar order (#4206)."""
+        return list(self.observances.all())
+
     @PrunedCachedProperty
     def cached_ownership_rows(self) -> list:
         """The locations this organization owns now, loaded once (#2731). Cleared by any
@@ -633,12 +704,14 @@ class Organization(NaturalKeyMixin, SharedMemoryModel):
         return OrganizationGiftGrantHandler(self)
 
 
-class OrganizationRank(SharedMemoryModel):
+class OrganizationRank(PopsParentRowsMixin, SharedMemoryModel):
     """A single rung on an organization's five-tier rank ladder.
 
     Tier 1 is the highest authority; tier 5 is the lowest. Capability flags
     decide which members can invite, kick, or manage ranks.
     """
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("organization", "cached_ranks")]
 
     organization = models.ForeignKey(
         Organization,
@@ -976,7 +1049,7 @@ class OrganizationMembership(PopsParentRowsMixin, SharedMemoryModel):
         return self.organization.get_rank_title(self.rank.tier)
 
 
-class Vacancy(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
+class Vacancy(PopsParentRowsMixin, NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     """An opening on a staff-minted family's organization (#3648).
 
     Staff mark places a character may enter the family through at CG: what the
@@ -987,6 +1060,8 @@ class Vacancy(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     vacancy: always open, never decremented. Authored in the database; not a
     corpus row because it belongs to one installation's family (ADR-0273).
     """
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("organization", "cached_vacancies")]
 
     organization = models.ForeignKey(
         Organization,
@@ -1242,13 +1317,21 @@ class OrgAppeal(SharedMemoryModel):
     def __str__(self) -> str:
         return f"OrgAppeal({self.organization.name}: {self.title!r} state={self.state})"
 
+    @PrunedCachedProperty
+    def cached_signons(self) -> "list[OrgAppealSignon]":
+        """Who has signed on, in order (#5771). Any ``OrgAppealSignon`` write drops it
+        (``PopsParentRowsMixin``)."""
+        return list(self.signons.select_related("member_persona"))
 
-class OrgAppealSignon(SharedMemoryModel):
+
+class OrgAppealSignon(PopsParentRowsMixin, SharedMemoryModel):
     """A member's public show of support for an open :class:`OrgAppeal` (#3293).
 
     Visible to org members and the petitioner — leadership sees who champions the
     ask, and the petitioner sees who to thank. One row per (appeal, member).
     """
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("appeal", "cached_signons")]
 
     appeal = models.ForeignKey(
         OrgAppeal,
@@ -2379,6 +2462,12 @@ class LegendEntry(AbstractLegendRecord):
     def __str__(self) -> str:
         return f"{self.persona.name}: {self.title}"
 
+    @PrunedCachedProperty
+    def cached_honors(self) -> "list[LegendHonor]":
+        """The honors paid to this deed, newest first (#5771). Any ``LegendHonor`` write
+        drops it (``PopsParentRowsMixin``)."""
+        return list(self.honors.select_related("honorer", "journal_entry"))
+
     @property
     def max_spread(self) -> int:
         """Calculate the maximum total spread value for this entry."""
@@ -2691,7 +2780,7 @@ class LegendLevelCalibration(SharedMemoryModel):
         return f"Level {self.level} legend calibration"
 
 
-class LegendHonor(SharedMemoryModel):
+class LegendHonor(PopsParentRowsMixin, SharedMemoryModel):
     """One person's paid, written testimony to one deed (#3466).
 
     An honor is the record of the Rite of Honors: Golden Hares surrendered, a public
@@ -2703,6 +2792,8 @@ class LegendHonor(SharedMemoryModel):
     its deed (``LegendEntry.is_active``), which zeroes the deed's value without
     destroying who said what.
     """
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("deed", "cached_honors")]
 
     deed = models.ForeignKey(LegendEntry, on_delete=models.CASCADE, related_name="honors")
     # PROTECT (unlike sibling persona FKs LegendSpread.spreader_persona / LegendDeedStory.author,

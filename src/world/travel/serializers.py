@@ -87,13 +87,15 @@ class VoyageInviteSerializer(serializers.ModelSerializer):
 
 
 class VoyageSerializer(serializers.ModelSerializer):
-    """Serializer for Voyage — includes nested participants and invites."""
+    """Serializer for Voyage — includes nested participants."""
 
     destination_name = serializers.CharField(source="destination_hub.name", read_only=True)
     origin_name = serializers.CharField(source="origin_hub.name", read_only=True)
     travel_method_name = serializers.CharField(source="travel_method.name", read_only=True)
     leader_name = serializers.CharField(source="leader.name", read_only=True)
-    participants = VoyageParticipantSerializer(many=True, read_only=True)
+    participants = VoyageParticipantSerializer(
+        source="cached_participants", many=True, read_only=True
+    )
 
     class Meta:
         model = Voyage

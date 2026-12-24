@@ -135,7 +135,7 @@ def pledge_sacrifices(details: PledgeDetails) -> list[CeremonyOffering]:
         CeremonyOffering.objects.filter(pledge_details=details)
         .select_related("facet", "outcome_tier", "offered_by")
         # Read back as offering.signals.all() in sacrifice_detail, so a plain prefetch.
-        .prefetch_related("signals")  # noqa: PREFETCH_STRING
+        .prefetch_related("signals")  # noqa: PREFETCH_STRING - written once, with its row
         .order_by("pk")
     )
 
@@ -153,7 +153,7 @@ def pledge_invocations(details: PledgeDetails) -> list[FavorInvocation]:
         )
         .select_related("outcome_tier", "character_sheet")
         # Read back as invocation.pieces.all() and piece.signals.all() in invocation_detail.
-        .prefetch_related("pieces__signals")  # noqa: PREFETCH_STRING
+        .prefetch_related("pieces__signals")  # noqa: PREFETCH_STRING - written once, with its row
         .order_by("pk")
     )
 

@@ -121,8 +121,8 @@ class BequestSerializer(serializers.ModelSerializer):
 
 
 class WillSerializer(serializers.ModelSerializer):
-    bequests = BequestSerializer(many=True, read_only=True)
-    executors = WillExecutorSerializer(many=True, read_only=True)
+    bequests = BequestSerializer(source="cached_bequests", many=True, read_only=True)
+    executors = WillExecutorSerializer(source="cached_executors", many=True, read_only=True)
     is_frozen = serializers.SerializerMethodField()
 
     class Meta:

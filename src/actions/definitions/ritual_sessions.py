@@ -67,9 +67,12 @@ class ListRitualSessionsAction(_SessionAction):
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
     ) -> ActionResult:
-        from django.db.models import Q  # noqa: PLC0415
+        from django.db.models import Prefetch, Q  # noqa: PLC0415
 
-        from world.magic.models.sessions import RitualSession  # noqa: PLC0415
+        from world.magic.models.sessions import (  # noqa: PLC0415
+            RitualSession,
+            RitualSessionParticipant,
+        )
 
         sheet = actor.sheet_data
         sessions = list(
@@ -78,15 +81,23 @@ class ListRitualSessionsAction(_SessionAction):
             )
             .distinct()
             .select_related("ritual", "initiator__character")
-            .prefetch_related("participants__persona")  # noqa: PREFETCH_STRING
+            .prefetch_related(
+                Prefetch(
+                    "participants",
+                    queryset=RitualSessionParticipant.objects.select_related(
+                        "character_sheet", "persona"
+                    ),
+                    to_attr="participants_cached",
+                )
+            )
         )
         if not sessions:
             return ActionResult(success=True, message="You have no pending ritual sessions.")
         lines = ["|wPending ritual sessions:|n"]
         for session in sessions:
             # Each is named by the face on the row, whatever is worn since (#5403).
-            names = {p.character_sheet_id: p.name_shown() for p in session.participants.all()}
-            summary = ", ".join(f"{p.name_shown()}:{p.state}" for p in session.participants.all())
+            names = {p.character_sheet_id: p.name_shown() for p in session.participants_cached}
+            summary = ", ".join(f"{p.name_shown()}:{p.state}" for p in session.participants_cached)
             leader = names.get(
                 session.initiator_id
             ) or session.initiator.character.get_display_name(actor)

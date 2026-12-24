@@ -622,7 +622,7 @@ class MissionTakeAction(MissionCommandAction):
             MissionGiver.objects.filter(
                 target__db_location=room, giver_kind=GiverKind.BOARD, is_active=True
             )
-            .prefetch_related("templates")  # noqa: PREFETCH_STRING
+            .prefetch_related("templates")  # noqa: PREFETCH_STRING - read by .filter(), which asks
             .first()
         )
         if giver is None:

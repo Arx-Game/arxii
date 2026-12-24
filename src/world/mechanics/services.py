@@ -2158,9 +2158,10 @@ def get_available_actions(
             # The through rows, not the Property rows: Property is identity-mapped, so
             # prefetching the M2M puts one shared Property under every template that has
             # it and only the last template keeps it (#5373).
-            Prefetch(  # noqa: PREFETCH_STRING - read back as .all(); no to_attr on a template
+            Prefetch(
                 "template__challenge_template_properties",
-                queryset=ChallengeTemplateProperty.objects.all(),
+                queryset=ChallengeTemplateProperty.objects.select_related("property"),
+                to_attr="cached_template_properties",
             ),
             Prefetch(
                 "template__approaches",
@@ -2278,7 +2279,7 @@ def _build_action_for_source(  # noqa: PLR0913
 
 def challenge_property_ids(template: ChallengeTemplate) -> set[int]:
     """The properties a challenge carries: what an approach's target property is matched to."""
-    return {row.property_id for row in template.challenge_template_properties.all()}
+    return {row.property_id for row in template.cached_template_properties}
 
 
 def approach_sources(

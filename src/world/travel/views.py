@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+from django.db.models import Prefetch
 from rest_framework import viewsets
 from rest_framework.permissions import IsAuthenticated
 
 from web.api.mixins import ActingPersonaMixin
-from world.travel.models import TravelHub, TravelMethod, Voyage, VoyageInvite
+from world.travel.models import TravelHub, TravelMethod, Voyage, VoyageInvite, VoyageParticipant
 from world.travel.serializers import (
     TravelHubSerializer,
     TravelMethodSerializer,
@@ -44,8 +45,6 @@ class VoyageViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        from world.travel.models import VoyageParticipant  # noqa: PLC0415
-
         persona = self.acting_persona
         if persona is None:
             return Voyage.objects.none()
@@ -56,7 +55,13 @@ class VoyageViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
         return (
             Voyage.objects.filter(pk__in=persona_ids)
             .select_related("leader", "travel_method", "origin_hub", "destination_hub")
-            .prefetch_related("participants", "invites")  # noqa: PREFETCH_STRING
+            .prefetch_related(
+                Prefetch(
+                    "participants",
+                    queryset=VoyageParticipant.objects.select_related("persona"),
+                    to_attr="cached_participants",
+                )
+            )
         )
 
 

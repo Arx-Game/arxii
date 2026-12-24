@@ -17,7 +17,7 @@ from django.utils.functional import cached_property
 from core.managers import ArxSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
-from evennia_extensions.cached_property import PopsParentRowsMixin
+from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
 from world.contributors.models import CreditedContent
 from world.magic.constants import SoulTetherRole
 from world.relationships.constants import (
@@ -362,6 +362,20 @@ class CharacterRelationship(PopsParentRowsMixin, SharedMemoryModel):
     def open_labels(self):
         return self.labels.filter(ended_at__isnull=True).select_related("type", "type__counterpart")
 
+    @PrunedCachedProperty
+    def cached_labels(self) -> list[RelationshipLabel]:
+        """Every label this side has held, ended ones too, oldest first (#5771). A reader
+        keeps what its audience may see. Any ``RelationshipLabel`` write drops it
+        (``PopsParentRowsMixin``)."""
+        return list(labels_for_ties().filter(relationship=self))
+
+    @PrunedCachedProperty
+    def cached_temporary_conditions(self) -> list[TemporaryRelationshipCondition]:
+        """The conditions with an end time on this side, lapsed or not (#1697, #5771). The
+        clock is compared by the reader. Any ``TemporaryRelationshipCondition`` write drops
+        it (``PopsParentRowsMixin``)."""
+        return list(self.temporary_conditions.select_related("condition"))
+
     def next_tier(self) -> RelationshipTier | None:
         return RelationshipTier.objects.filter(tier_number=self.tier + 1).first()
 
@@ -377,7 +391,7 @@ class CharacterRelationship(PopsParentRowsMixin, SharedMemoryModel):
         self._cached_conditions = value
 
 
-class RelationshipLabel(SharedMemoryModel):
+class RelationshipLabel(PopsParentRowsMixin, SharedMemoryModel):
     """One side naming one type, at one awareness, with its history (#3957).
 
     Never deleted: a shift ends this row and starts another whose ``replaced`` points
@@ -386,6 +400,8 @@ class RelationshipLabel(SharedMemoryModel):
     a roster successor inherits the label but the RIVALS gate needs a label declared under
     a tenure that is still open.
     """
+
+    parent_cached_rows = [("relationship", "cached_labels")]
 
     relationship = models.ForeignKey(
         CharacterRelationship, on_delete=models.CASCADE, related_name="labels"
@@ -441,6 +457,14 @@ class RelationshipLabel(SharedMemoryModel):
     @property
     def is_former(self) -> bool:
         return self.ended_at is not None
+
+
+def labels_for_ties() -> models.QuerySet[RelationshipLabel]:
+    """Labels with everything a tie card names, oldest first: the one query behind
+    ``CharacterRelationship.cached_labels`` and every page that fills it."""
+    return RelationshipLabel.objects.select_related(
+        "type", "type__counterpart", "replaced__type", "declared_by_tenure"
+    ).order_by("since")
 
 
 class RelationshipAllocation(SharedMemoryModel):
@@ -678,7 +702,7 @@ class AffectionShift(SharedMemoryModel):
         return f"AffectionShift {self.amount:+d} on {self.relationship} (scene {self.scene_id})"
 
 
-class TemporaryRelationshipCondition(SharedMemoryModel):
+class TemporaryRelationshipCondition(PopsParentRowsMixin, SharedMemoryModel):
     """A time-limited :class:`RelationshipCondition` on a directed relationship (#1697).
 
     Permanent conditions ("Attracted To") live on ``CharacterRelationship.conditions`` (the M2M).
@@ -688,6 +712,8 @@ class TemporaryRelationshipCondition(SharedMemoryModel):
     permanent M2M — counting allure once per gating condition, so an active Very Attracted is the
     second (doubling) allure application. Pruned by a game_clock cron.
     """
+
+    parent_cached_rows = [("relationship", "cached_temporary_conditions")]
 
     relationship = models.ForeignKey(
         CharacterRelationship,

@@ -33,6 +33,7 @@ from __future__ import annotations
 from collections import deque
 
 from django.db import transaction
+from django.db.models import Prefetch
 
 from world.missions.constants import DURABLE_EXTERNAL_ACTS, MissionVisibility
 from world.missions.models import (
@@ -219,7 +220,7 @@ def _copy_candidates_into(
     as their parent route — internal targets are re-pointed; external
     targets land null + flagged.
     """
-    for cand in source_route.candidates.all():
+    for cand in source_route.cached_candidates:
         if cand.target_node_id and cand.target_node_id in node_map:
             new_target = node_map[cand.target_node_id]
             needs_rewrite = True  # always flag copied candidate text
@@ -244,7 +245,7 @@ def _copy_rewards(
     candidate: MissionOptionRouteCandidate | None,
 ) -> None:
     """Clone ``source``'s reward lines onto the new route or the new candidate."""
-    for reward in source.reward_templates.all():
+    for reward in source.cached_reward_templates:
         MissionOptionRouteReward.objects.create(
             route=route,
             candidate=candidate,
@@ -291,13 +292,13 @@ def _copy_options_routes_rewards(
     choices only an entry step may hold.
     """
     _copy_track_targets(source_node, new_node, node_map)
-    for source_option in source_node.options.all():
+    for source_option in source_node.cached_options:
         if source_option.required_act in DURABLE_EXTERNAL_ACTS and not new_node.is_entry:
             # Only an entry step may hold a "wove a thread" or "swore to a covenant"
             # choice, and a copy of a step is not one, so the copy leaves it out.
             continue
         new_option = _copy_option_into(new_node, source_option, node_map)
-        for source_route in source_option.routes.all():
+        for source_route in source_option.cached_routes:
             if node_map and source_route.target_node_id in node_map:
                 # Internal target — re-point to the copy.
                 new_target = node_map[source_route.target_node_id]
@@ -373,12 +374,24 @@ def copy_template(source: MissionTemplate, *, new_name: str | None = None) -> Mi
     forget_themes(new_template)
     # Prefetch the full graph in one shot so the two-pass iteration below
     # fires a constant number of queries regardless of template size.
-    # Bare-string prefetch is acceptable here — source-side bulk read,
-    # not exposed in any serializer.
     source_nodes = list(
         source.nodes.all().prefetch_related(
-            "options__routes__candidates",  # noqa: PREFETCH_STRING
-            "options__routes__reward_templates",  # noqa: PREFETCH_STRING
+            Prefetch("options", queryset=MissionOption.objects.all(), to_attr="cached_options"),
+            Prefetch(
+                "cached_options__routes",
+                queryset=MissionOptionRoute.objects.all(),
+                to_attr="cached_routes",
+            ),
+            Prefetch(
+                "cached_options__cached_routes__candidates",
+                queryset=MissionOptionRouteCandidate.objects.all(),
+                to_attr="cached_candidates",
+            ),
+            Prefetch(
+                "cached_options__cached_routes__reward_templates",
+                queryset=MissionOptionRouteReward.objects.all(),
+                to_attr="cached_reward_templates",
+            ),
         )
     )
     # First pass — clone every node so the node_map is complete before
@@ -432,11 +445,11 @@ def _reachable_closure(source: MissionNode) -> dict[int, MissionNode]:
         _enqueue_target(
             node.track_failure_target_id, node.track_failure_target, source, reachable, queue
         )
-        for option in node.options.all():
+        for option in node.cached_options:
             _enqueue_target(option.branch_target_id, option.branch_target, source, reachable, queue)
-            for route in option.routes.all():
+            for route in option.cached_routes:
                 _enqueue_target(route.target_node_id, route.target_node, source, reachable, queue)
-                for cand in route.candidates.all():
+                for cand in route.cached_candidates:
                     _enqueue_target(cand.target_node_id, cand.target_node, source, reachable, queue)
     return reachable
 

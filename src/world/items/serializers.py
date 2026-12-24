@@ -569,7 +569,7 @@ class ItemInstanceReadSerializer(serializers.ModelSerializer):
 
     def get_carries(self, obj: ItemInstance) -> list[str]:
         """Names of the substances the piece carries (#5125); every viewer sees them."""
-        return [row.substance.name for row in obj.item_substances.all()]
+        return [row.substance.name for row in obj.cached_item_substances]
 
     def get_designer_is_holder(self, obj: ItemInstance) -> bool:
         """Whether the holder wrote the piece's words (#4512)."""

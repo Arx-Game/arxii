@@ -91,7 +91,7 @@ class MarketStallSerializer(serializers.ModelSerializer):
         rows are hidden as a conservative default; the floor never applies
         without a real persona to check it against.
         """
-        rows = [row for row in obj.stock_listings.all() if row.is_active]
+        rows = [row for row in obj.cached_stock_listings if row.is_active]
         if obj.shopkeeper_persona_id is not None:
             from world.items.market.services import _regard_gate_passes  # noqa: PLC0415
 
@@ -107,12 +107,13 @@ class MarketStallSerializer(serializers.ModelSerializer):
         return StockListingSerializer(rows, many=True, context=self.context).data
 
     def get_ware_listings(self, obj: MarketStall) -> list[dict]:
-        rows = [row for row in obj.ware_listings.all() if row.sold_at is None]
-        return WareListingSerializer(rows, many=True, context=self.context).data
+        return WareListingSerializer(
+            obj.cached_open_ware_listings, many=True, context=self.context
+        ).data
 
 
 class MarketSquareSerializer(serializers.ModelSerializer):
-    stalls = MarketStallSerializer(many=True, read_only=True)
+    stalls = MarketStallSerializer(source="cached_stalls", many=True, read_only=True)
 
     class Meta:
         model = MarketSquare

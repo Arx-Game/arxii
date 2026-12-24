@@ -522,13 +522,15 @@ def abandon_voyage(voyage: Voyage, caller) -> None:
         raise VoyageError(user_message="You're not part of this voyage.")
 
     if voyage.leader_id == caller.pk:
+        now = timezone.now()
         voyage.status = VoyageStatus.ABANDONED
-        voyage.completed_at = timezone.now()
+        voyage.completed_at = now
         voyage.save()
-        voyage.participants.filter(left_at__isnull=True).update_with_reason(
-            reason="issue #3817: intentional atomic write",
-            left_at=timezone.now(),
-        )
+        # Saved one by one: a raw update changes the table and never the rows in memory, so
+        # the voyages page would go on showing everybody aboard (#5771).
+        for participant in voyage.participants.filter(left_at__isnull=True):
+            participant.left_at = now
+            participant.save(update_fields=["left_at"])
     else:
         caller_participant.left_at = timezone.now()
         caller_participant.save()

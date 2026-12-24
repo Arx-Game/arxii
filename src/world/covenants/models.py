@@ -80,6 +80,7 @@ if TYPE_CHECKING:
     from world.conditions.models import ConditionTemplate
     from world.covenants.handlers import CovenantMembershipHandler
     from world.magic.models.affinity import Resonance
+    from world.stories.models import Story
 
 # Lazy model references (Django app_label.ModelName), extracted to satisfy S1192.
 ACCOUNT_DB_MODEL = "accounts.AccountDB"
@@ -302,6 +303,12 @@ class Covenant(SharedMemoryModel):
         self._clean_dormant()
         self._clean_campaign_story()
         self._clean_leader()
+
+    @PrunedCachedProperty
+    def cached_storylines(self) -> list[Story]:
+        """The group stories this covenant owns (#5771). Any ``Story`` write drops it
+        (``PopsParentRowsMixin``)."""
+        return list(self.storylines.all())
 
     @PrunedCachedProperty
     def cached_membership_rows(self) -> list[CharacterCovenantRole]:

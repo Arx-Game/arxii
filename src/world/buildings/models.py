@@ -31,7 +31,7 @@ from django.utils import timezone
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
-from evennia_extensions.cached_property import PopsParentRowsMixin
+from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
 from world.buildings import room_constants
 from world.buildings.constants import ConditionTier
 from world.contributors.models import CreditedContent
@@ -443,6 +443,12 @@ class Building(SharedMemoryModel):
             "refurbish-refused."
         ),
     )
+
+    @PrunedCachedProperty
+    def cached_polish_rows(self) -> list[BuildingPolish]:
+        """What this building is polished in, one row a category (#5771). Any
+        ``BuildingPolish`` write drops it (``PopsParentRowsMixin``)."""
+        return list(self.polish_by_category.select_related("category"))
 
     def __str__(self) -> str:
         return f"{self.kind.name}: {self.area.name}"
@@ -1127,7 +1133,7 @@ class TierThreshold(SharedMemoryModel):
         return f"{self.category.name}: {self.tier_name} @ {self.min_value}"
 
 
-class BuildingPolish(SharedMemoryModel):
+class BuildingPolish(PopsParentRowsMixin, SharedMemoryModel):
     """Per-(building, category) accumulated polish value.
 
     Through table; one row per (building, category). Created lazily by
@@ -1136,6 +1142,8 @@ class BuildingPolish(SharedMemoryModel):
     callers multiplying small per-item floats by 10 before storage so
     we never deal with floating-point polish totals.
     """
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("building", "cached_polish_rows")]
 
     building = models.ForeignKey(
         Building,
@@ -1161,13 +1169,16 @@ class BuildingPolish(SharedMemoryModel):
         return f"{self.building}: {self.value} {self.category.name}"
 
 
-class RoomPolish(SharedMemoryModel):
+class RoomPolish(PopsParentRowsMixin, SharedMemoryModel):
     """Per-(room, category) accumulated polish value.
 
     Through table on RoomProfile (which extends ObjectDB and is the
     Django-side handle for Evennia rooms in this codebase). Same shape
     as BuildingPolish.
     """
+
+    # The list its room keeps (``world.room_features.row_lists``).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("room", "cached_polish_rows")]
 
     room = models.ForeignKey(
         _ROOM_PROFILE_FK,

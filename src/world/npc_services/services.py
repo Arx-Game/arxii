@@ -506,7 +506,7 @@ def available_offers(
             "train_offer_details",
         )
         .prefetch_related(
-            "permit_offer_details__default_approved_wards",  # noqa: PREFETCH_STRING
+            "permit_offer_details__default_approved_wards",  # noqa: PREFETCH_STRING - only set() on this row writes it
         )
         .filter(role=session.role)
         .order_by("pk")

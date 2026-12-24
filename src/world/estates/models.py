@@ -7,10 +7,13 @@ first wins; debts before bequests; estate-heir fall-through chain) lives in
 ``services.execute_settlement``; these models only hold the declared state.
 """
 
+from typing import ClassVar
+
 from django.core.exceptions import ValidationError
 from django.db import models
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
+from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
 from world.estates.constants import BequestKind, SettlementDoor, SettlementStatus
 
 # Lazy model reference (Django app_label.ModelName), extracted to satisfy S1192.
@@ -41,9 +44,23 @@ class Will(SharedMemoryModel):
     def __str__(self) -> str:
         return f"Will of {self.character_sheet}"
 
+    @PrunedCachedProperty
+    def cached_bequests(self) -> list["Bequest"]:
+        """The lines of this will, in order (#5771). Any ``Bequest`` write drops it
+        (``PopsParentRowsMixin``)."""
+        return list(self.bequests.all())
 
-class WillExecutor(SharedMemoryModel):
+    @PrunedCachedProperty
+    def cached_executors(self) -> list["WillExecutor"]:
+        """Who may read this will aloud (#5771). Any ``WillExecutor`` write drops it
+        (``PopsParentRowsMixin``)."""
+        return list(self.executors.select_related("persona"))
+
+
+class WillExecutor(PopsParentRowsMixin, SharedMemoryModel):
     """A persona tagged to perform the will-reading; any one executor suffices."""
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("will", "cached_executors")]
 
     will = models.ForeignKey(Will, on_delete=models.CASCADE, related_name="executors")
     persona = models.ForeignKey(
@@ -60,13 +77,15 @@ class WillExecutor(SharedMemoryModel):
         return f"{self.persona} executes {self.will}"
 
 
-class Bequest(SharedMemoryModel):
+class Bequest(PopsParentRowsMixin, SharedMemoryModel):
     """One line of a will. Execution is kind-major (spec order), ``order`` within kind.
 
     Recipient is exactly one of (persona, organization) — the typed-pair shape
     ``Contract``/``CurrencyTransfer`` use. Target coherence per kind is enforced
     in ``clean()`` AND mirrored in the serializer (DRF never calls ``clean()``).
     """
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("will", "cached_bequests")]
 
     will = models.ForeignKey(Will, on_delete=models.CASCADE, related_name="bequests")
     order = models.PositiveSmallIntegerField(

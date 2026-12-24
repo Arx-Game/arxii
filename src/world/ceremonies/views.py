@@ -5,6 +5,7 @@ actions reached through the generic player-action dispatch seam, exactly like
 telnet. This ViewSet feeds the room ceremony card.
 """
 
+from django.db.models import Prefetch
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import mixins, status
 from rest_framework.decorators import action
@@ -13,7 +14,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.viewsets import GenericViewSet, ReadOnlyModelViewSet
 
-from world.ceremonies.models import Ceremony
+from world.ceremonies.models import Ceremony, CeremonyHonoree, CeremonySpeech
 from world.ceremonies.serializers import (
     CeremonySerializer,
     SeanceManifestationOfferSerializer,
@@ -33,9 +34,18 @@ class CeremonyViewSet(ReadOnlyModelViewSet):
     filterset_fields = ["location", "location__objectdb", "status", "ceremony_type__key"]
     queryset = (
         Ceremony.objects.select_related("ceremony_type", "officiant", "presented_being", "location")
-        # Bare-string prefetch is deliberate: Prefetch(to_attr=...) onto
-        # SharedMemoryModel parents leaks across requests (identity map).
-        .prefetch_related("honorees__honoree_sheet", "speeches__speaker")  # noqa: PREFETCH_STRING
+        .prefetch_related(
+            Prefetch(
+                "honorees",
+                queryset=CeremonyHonoree.objects.select_related("honoree_persona"),
+                to_attr="cached_honorees",
+            ),
+            Prefetch(
+                "speeches",
+                queryset=CeremonySpeech.objects.select_related("speaker"),
+                to_attr="cached_speeches",
+            ),
+        )
         .order_by("-opened_at")
     )
 

@@ -52,6 +52,7 @@ from world.combat.services.rounds.waiting_strikes import narrate_unanswered_wait
 from world.combat.services.sent_flying.sent_flying import _resolve_sent_flying_markers
 from world.combat.services.techniques.audere import _block_if_participant_mid_audere_majora_crossing
 from world.combat.types import RoundResolutionResult
+from world.magic.models import TechniqueAppliedCondition
 from world.scenes.constants import RoundStatus
 
 if TYPE_CHECKING:
@@ -263,9 +264,14 @@ def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
             "mental_passive",
         )
         .prefetch_related(
-            "physical_passive__condition_applications__condition",  # noqa: PREFETCH_STRING
-            "social_passive__condition_applications__condition",  # noqa: PREFETCH_STRING
-            "mental_passive__condition_applications__condition",  # noqa: PREFETCH_STRING
+            *(
+                Prefetch(
+                    f"{passive}__condition_applications",
+                    queryset=TechniqueAppliedCondition.objects.select_related("condition"),
+                    to_attr="cached_condition_applications",
+                )
+                for passive in ("physical_passive", "social_passive", "mental_passive")
+            ),
         )
     ):
         pc_actions[action.participant_id] = action

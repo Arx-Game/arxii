@@ -39,7 +39,7 @@ class PersonaHeatSerializer(serializers.ModelSerializer):
         return tier_for_value(obj.value).label
 
     def get_alleged_deeds(self, obj: PersonaHeat) -> list[str]:
-        titles = {source.deed.title for source in obj.sources.all() if source.deed is not None}
+        titles = {source.deed.title for source in obj.cached_sources if source.deed is not None}
         return sorted(titles)
 
 

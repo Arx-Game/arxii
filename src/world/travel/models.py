@@ -6,10 +6,13 @@ hubs, paying AP per leg based on travel time (distance / speed).
 
 from __future__ import annotations
 
+from typing import ClassVar
+
 from django.core.validators import MinValueValidator
 from django.db import models
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
+from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
 from world.travel.constants import TravelMode, VoyageStatus
 
 # Cross-app FK string constants — centralized per the buildings/models.py convention.
@@ -222,9 +225,17 @@ class Voyage(SharedMemoryModel):
     def __str__(self) -> str:
         return f"Voyage {self.pk} ({self.status})"
 
+    @PrunedCachedProperty
+    def cached_participants(self) -> list[VoyageParticipant]:
+        """Everybody who has been on this voyage, the ones who left it too (#5771). Any
+        ``VoyageParticipant`` write drops it (``PopsParentRowsMixin``)."""
+        return list(self.participants.select_related("persona"))
 
-class VoyageParticipant(SharedMemoryModel):
+
+class VoyageParticipant(PopsParentRowsMixin, SharedMemoryModel):
     """M2M through model linking characters to a Voyage."""
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("voyage", "cached_participants")]
 
     voyage = models.ForeignKey(
         Voyage,

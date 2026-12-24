@@ -184,7 +184,7 @@ class AlternateSelfViewSet(
         sheet = persona.character_sheet if persona is not None else None
         queryset = AlternateSelf.objects.select_related(
             "persona", "persona__thumbnail", "thumbnail", "form", "combat_profile"
-        ).prefetch_related("techniques")  # noqa: PREFETCH_STRING
+        ).prefetch_related("techniques")  # noqa: PREFETCH_STRING - only set() on this row writes it
         if sheet is not None:
             return queryset.filter(character=sheet).order_by("display_name")
         return queryset.none()

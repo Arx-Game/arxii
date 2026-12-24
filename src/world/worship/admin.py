@@ -265,7 +265,7 @@ def worn_pieces_table(invocation: FavorInvocation) -> SafeString:
     """The GM's invocation detail (#4520): each worn piece that counted, its signals, the
     favored facet that made it count and the ease it gave, as the piece was when the check
     rolled. Never a price."""
-    pieces = list(invocation.pieces.prefetch_related("signals"))  # noqa: PREFETCH_STRING
+    pieces = list(invocation.pieces.prefetch_related("signals"))  # noqa: PREFETCH_STRING - written once, with its row
     if not pieces:
         return format_html("<p>No worn piece, keepsake or Relic counted on this invocation.</p>")
     rows = []

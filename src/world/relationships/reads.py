@@ -24,6 +24,7 @@ from world.relationships.models import (
     RelationshipLabel,
     RelationshipTier,
     RelationshipType,
+    labels_for_ties,
 )
 from world.relationships.types import DepthBreakdown, TieStreamItem
 
@@ -201,13 +202,8 @@ def labels_by_relationship_id(
 ) -> dict[int, list[RelationshipLabel]]:
     """Every side's labels in ONE query, keyed by relationship id (#3957 final review).
 
-    The per-request alternative to ``prefetch_related("labels")`` for callers that only
-    need to render labels. A prefetch — bare string or ``Prefetch`` without ``to_attr``
-    alike — writes ``_prefetched_objects_cache["labels"]`` onto the
-    ``CharacterRelationship`` instance, which is idmapper-shared and outlives the request:
-    every later reader of ``side.labels.all()`` in the process is then served whatever this
-    request cached, with no query to make the staleness visible. A plain batched query has
-    no such cache and cannot leak.
+    For callers that hold ids and only need to render labels. A caller that holds the sides
+    loads them with ``labels_prefetch()`` and reads ``side.cached_labels``.
 
     Rows come back in ``RelationshipLabel.Meta.ordering``'s ``since`` order, so a caller
     after the earliest open label takes the first hit with ``open_only=True``.
@@ -224,6 +220,11 @@ def labels_by_relationship_id(
     return by_id
 
 
+def labels_prefetch() -> Prefetch:
+    """Loads ``CharacterRelationship.cached_labels`` for a page of sides (#5771)."""
+    return Prefetch("labels", queryset=labels_for_ties(), to_attr="cached_labels")
+
+
 def build_tie_page(
     sides: list[CharacterRelationship],
     *,
@@ -237,15 +238,10 @@ def build_tie_page(
 
     Exactly three extra queries total, regardless of page size: the reverse sides (for
     ``pair_depth``/``their_added_depth`` and mutuality), every side's newest open thread, and
-    the tier ladder. Callers should already have ``sides`` carrying, per side, a labels
-    prefetch (``Prefetch("labels", queryset=RelationshipLabel.objects.select_related("type",
-    "type__counterpart", "replaced__type", "declared_by_tenure"))``, ordered by ``since``) and
+    the tier ladder. Callers load ``sides`` with ``labels_prefetch()``, or each side whose
+    labels nobody has read yet costs one query of its own, and with
     ``select_related("target", "target_companion")`` — ``allocation`` too, when
     ``include_allocation`` is left at its default (an OWNER/STAFF-visible ``ap_this_week``).
-    The labels prefetch is REQUIRED, not an optimisation (#3957 final review): a side is
-    idmapper-shared, so a caller that passes un-prefetched sides does not fall back to a
-    per-side query — ``side.labels.all()`` serves whatever an earlier request left in that
-    instance's ``_prefetched_objects_cache``, silently and with no query to notice it by.
     Pass ``include_allocation=False`` when the caller's output
     shape has no per-side AP field (the sheet's Ties cast) to skip the lookup entirely rather
     than fetch-and-discard it.
@@ -308,18 +304,7 @@ def _reverse_sides_by_pair(
             )
     if not pair_q:
         return {}
-    reverse_sides = CharacterRelationship.objects.filter(pair_q).prefetch_related(
-        # Why this is suppressed (#3957 review): a Prefetch without to_attr writes
-        # _prefetched_objects_cache["labels"] onto an idmapper-shared side exactly as a
-        # bare string does. Contained because every reader re-prefetches on the queryset
-        # it reads from; never read .labels.all() off a side this queryset did not load.
-        Prefetch(  # noqa: PREFETCH_STRING - re-prefetched on every queryset that reads it
-            "labels",
-            queryset=RelationshipLabel.objects.select_related(
-                "type", "type__counterpart", "declared_by_tenure"
-            ),
-        )
-    )
+    reverse_sides = CharacterRelationship.objects.filter(pair_q).prefetch_related(labels_prefetch())
     return {(r.source_persona_id, r.target_persona_id): r for r in reverse_sides}
 
 
@@ -353,8 +338,8 @@ def _tie_page_row(  # noqa: PLR0913 - one row needs its side, its pair and the p
     decision, made once per side where the audience is known, not re-asked per field.
     """
     numbers = audience != TieAudience.THIRD_PARTY
-    my_labels = list(side.labels.all())
-    their_labels = list(reverse.labels.all()) if reverse is not None else []
+    my_labels = side.cached_labels
+    their_labels = reverse.cached_labels if reverse is not None else []
     label_rows = [
         label_payload(
             label,

@@ -6,13 +6,14 @@ for full design rationale.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, ClassVar
 
 from django.db import models
 from django.db.models import CheckConstraint, Q, UniqueConstraint
 from django.utils.functional import cached_property
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
+from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
 from world.character_sheets.models import CharacterSheet
 from world.covenants.models import Covenant, CovenantRole
 from world.magic.constants import ParticipantState, ReferenceKind
@@ -42,10 +43,11 @@ class RitualSession(SharedMemoryModel):
     expires_at = models.DateTimeField()
     created_at = models.DateTimeField(auto_now_add=True)
 
-    @cached_property
+    @PrunedCachedProperty
     def participants_cached(self) -> list:
-        """Prefetch target for participants via Prefetch(to_attr='participants_cached')."""
-        return list(self.participants.all())
+        """Everybody invited, with the face each takes part as. Any
+        ``RitualSessionParticipant`` write drops it (``PopsParentRowsMixin``, #5771)."""
+        return list(self.participants.select_related("character_sheet", "persona"))
 
     @cached_property
     def references_cached(self) -> list:
@@ -53,7 +55,9 @@ class RitualSession(SharedMemoryModel):
         return list(self.references.all())
 
 
-class RitualSessionParticipant(SharedMemoryModel):
+class RitualSessionParticipant(PopsParentRowsMixin, SharedMemoryModel):
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("session", "participants_cached")]
+
     session = models.ForeignKey(
         RitualSession,
         on_delete=models.CASCADE,

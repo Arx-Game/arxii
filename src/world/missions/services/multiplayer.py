@@ -131,7 +131,7 @@ def build_group_option_list(
     # per participant — the options list is built once and reused.
     options = list(
         node.options.select_related("challenge")
-        .prefetch_related("locations")  # noqa: PREFETCH_STRING
+        .prefetch_related("locations")  # noqa: PREFETCH_STRING - only set() on this row writes it
         .order_by("order", "pk")
     )
 

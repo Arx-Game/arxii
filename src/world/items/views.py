@@ -58,6 +58,7 @@ from world.items.models import (
     TemplateInteraction,
     TemplateSlot,
     disguise_kit_prefetch,
+    item_substances_prefetch,
 )
 from world.items.serializers import (
     CraftableTemplateSerializer,
@@ -580,7 +581,7 @@ class ItemInstanceViewSet(viewsets.ViewSet):
                     "currency_instrument",
                 )
                 .prefetch_related(
-                    "item_substances__substance",  # noqa: PREFETCH_STRING - read through .all(), no to_attr
+                    item_substances_prefetch(),
                     Prefetch(
                         "item_facets",
                         queryset=ItemFacet.attached().select_related(
@@ -1008,7 +1009,7 @@ class OutfitViewSet(viewsets.ViewSet):
                             "item_instance__currency_instrument",
                         ).prefetch_related(
                             disguise_kit_prefetch("item_instance__template"),
-                            "item_instance__item_substances__substance",  # noqa: PREFETCH_STRING - read through .all(), no to_attr
+                            item_substances_prefetch("item_instance"),
                         ),
                         to_attr="cached_outfit_slots",
                     ),
@@ -1164,7 +1165,7 @@ class OutfitSlotViewSet(viewsets.ViewSet):
                             "item_instance__currency_instrument",
                         ).prefetch_related(
                             disguise_kit_prefetch("item_instance__template"),
-                            "item_instance__item_substances__substance",  # noqa: PREFETCH_STRING - read through .all(), no to_attr
+                            item_substances_prefetch("item_instance"),
                         ),
                         to_attr="cached_outfit_slots",
                     ),
@@ -1201,7 +1202,7 @@ class OutfitSlotViewSet(viewsets.ViewSet):
                     "item_instance__currency_instrument",
                 )
                 .prefetch_related(
-                    "item_instance__item_substances__substance",  # noqa: PREFETCH_STRING - read through .all(), no to_attr
+                    item_substances_prefetch("item_instance"),
                 )
                 .get(pk=slot_pk)
             )
@@ -1501,7 +1502,7 @@ class VisibleItemDetailViewSet(ActingPersonaMixin, viewsets.ViewSet):
                     "currency_instrument",
                 )
                 .prefetch_related(
-                    "item_substances__substance",  # noqa: PREFETCH_STRING - read through .all(), no to_attr
+                    item_substances_prefetch(),
                     Prefetch(
                         "item_facets",
                         queryset=ItemFacet.attached().select_related(

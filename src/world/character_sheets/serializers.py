@@ -2219,7 +2219,7 @@ def _active_tie_sides(sheet: CharacterSheet) -> list:
     ``test_query_count_bounded`` measures (#3957 CI round — the block was costing four on
     a sheet with none).
     """
-    from world.relationships.models import RelationshipLabel  # noqa: PLC0415
+    from world.relationships.reads import labels_prefetch  # noqa: PLC0415
 
     return list(
         sheet.relationships_as_source.filter(is_active=True)
@@ -2230,18 +2230,7 @@ def _active_tie_sides(sheet: CharacterSheet) -> list:
             "target__roster_entry",
             "target_companion",
         )
-        .prefetch_related(
-            # Why this is suppressed (#3957 review): a Prefetch without to_attr writes
-            # _prefetched_objects_cache["labels"] onto an idmapper-shared side exactly as a
-            # bare string does. Contained because this queryset's own rows are the only ones
-            # read here; never read .labels.all() off a side this queryset did not load.
-            Prefetch(  # noqa: PREFETCH_STRING - re-prefetched on every queryset that reads it
-                "labels",
-                queryset=RelationshipLabel.objects.select_related(
-                    "type", "type__counterpart", "replaced__type", "declared_by_tenure"
-                ).order_by("since"),
-            )
-        )
+        .prefetch_related(labels_prefetch())
         .order_by("-updated_at")
     )
 
@@ -2298,7 +2287,7 @@ def _build_ties(
     for row in rows:
         side = row["side"]
         if row["audience"] == TieAudience.THIRD_PARTY and not has_open_public_label(
-            side.labels.all()
+            side.cached_labels
         ):
             continue
         # The owner knows what the character holding the tie knows.

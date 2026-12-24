@@ -7,11 +7,12 @@ worship primitive (#2355) and point into events/scenes — never the reverse
 mapping, the devotion economy, bounded abandonment, and retired honorees.
 """
 
-from typing import Any
+from typing import Any, ClassVar
 
 from django.db import models
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
+from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
 from world.ceremonies.constants import (
     CeremonyStatus,
     CeremonyTypeKey,
@@ -125,9 +126,23 @@ class Ceremony(SharedMemoryModel):
         """True when the rite secretly serves a different being than presented."""
         return self.being_id != self.presented_being_id
 
+    @PrunedCachedProperty
+    def cached_honorees(self) -> list["CeremonyHonoree"]:
+        """Who the rite honors, each with the face it names (#5771). Any ``CeremonyHonoree``
+        write drops it (``PopsParentRowsMixin``)."""
+        return list(self.honorees.select_related("honoree_persona"))
 
-class CeremonyHonoree(SharedMemoryModel):
+    @PrunedCachedProperty
+    def cached_speeches(self) -> list["CeremonySpeech"]:
+        """The speeches given so far, in order, with who gave each (#5771). Any
+        ``CeremonySpeech`` write drops it (``PopsParentRowsMixin``)."""
+        return list(self.speeches.select_related("speaker"))
+
+
+class CeremonyHonoree(PopsParentRowsMixin, SharedMemoryModel):
     """A character recognized by the ceremony (the deceased at a funeral)."""
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("ceremony", "cached_honorees")]
 
     ceremony = models.ForeignKey(Ceremony, on_delete=models.CASCADE, related_name="honorees")
     honoree_sheet = models.ForeignKey(
@@ -344,8 +359,10 @@ class OfferingSignal(SharedMemoryModel):
         return f"{self.get_kind_display()} {self.points}"
 
 
-class CeremonySpeech(SharedMemoryModel):
+class CeremonySpeech(PopsParentRowsMixin, SharedMemoryModel):
     """A recognized speech; the speaker's Oratory roll shapes honoree prestige."""
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("ceremony", "cached_speeches")]
 
     ceremony = models.ForeignKey(Ceremony, on_delete=models.CASCADE, related_name="speeches")
     speaker = models.ForeignKey(

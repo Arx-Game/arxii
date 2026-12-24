@@ -10,7 +10,7 @@ public listing endpoint exists.
 
 from typing import TYPE_CHECKING
 
-from django.db.models import Q, QuerySet
+from django.db.models import Prefetch, Q, QuerySet
 from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -24,7 +24,7 @@ from web.api.mixins import ActingPersonaMixin
 from web.api.permissions import PlaysCatalogSheet, query_character_sheet_id
 from world.character_sheets.models import CharacterSheet
 from world.justice.constants import CaseStatus
-from world.justice.models import PersonaHeat
+from world.justice.models import HeatSource, PersonaHeat
 from world.justice.serializers import MyCaseSerializer, PersonaHeatSerializer
 
 if TYPE_CHECKING:
@@ -57,13 +57,16 @@ class PersonaHeatViewSet(ReadOnlyModelViewSet):
         persona = active_persona_for_sheet(sheet)
         if persona is None:
             return PersonaHeat.objects.none()
-        # Bare-string prefetch (NOT Prefetch(to_attr=…)): PersonaHeat is a
-        # SharedMemoryModel, and a to_attr list would persist on the cached
-        # instance across requests (stale per-request data).
         return (
             PersonaHeat.objects.filter(persona=persona, value__gt=0)
             .select_related("area", "society")
-            .prefetch_related("sources__deed")  # noqa: PREFETCH_STRING
+            .prefetch_related(
+                Prefetch(
+                    "sources",
+                    queryset=HeatSource.objects.select_related("deed"),
+                    to_attr="cached_sources",
+                )
+            )
         )
 
 

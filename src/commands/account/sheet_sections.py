@@ -394,7 +394,7 @@ def _render_crime_section(command: SheetRequest) -> list[str]:
     lines = [f"|wWanted — {persona.name}:|n"]
     for row in rows:
         tier = tier_for_value(row.value)
-        deeds = [source.deed.title for source in row.sources.select_related("deed") if source.deed]
+        deeds = [source.deed.title for source in row.cached_sources if source.deed]
         alleged = f" — for: {', '.join(sorted(set(deeds)))}" if deeds else ""
         lines.append(f"  {row.area.name} ({row.society.name}) — {tier.label}{alleged}")
     return lines

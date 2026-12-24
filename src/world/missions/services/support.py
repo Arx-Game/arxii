@@ -156,8 +156,8 @@ def _pattern_support_moves(node: MissionNode, character: ObjectDB, level: int) -
 
     patterns = (
         MissionAssistPattern.objects.filter(is_active=True)
-        .prefetch_related("check_types")  # noqa: PREFETCH_STRING
-        .prefetch_related("challenge_categories")  # noqa: PREFETCH_STRING
+        .prefetch_related("check_types")  # noqa: PREFETCH_STRING - only set() on this row writes it
+        .prefetch_related("challenge_categories")  # noqa: PREFETCH_STRING - as above
     )
     moves: list[SupportMove] = []
     tables = load_difficulty_tables()

@@ -1403,6 +1403,13 @@ class ItemInstance(SharedMemoryModel):
         )
 
     @PrunedCachedProperty
+    def cached_item_substances(self) -> list[ItemSubstance]:
+        """The substances this piece carries (#5125), each loaded. Whatever lists items fills
+        it with ``item_substances_prefetch``; any ``ItemSubstance`` write drops it
+        (``PopsParentRowsMixin``, #5771)."""
+        return list(self.item_substances.select_related("substance"))
+
+    @PrunedCachedProperty
     def cached_service_sales(self) -> list[MarketSale]:
         """The crafting-service sales on this item, oldest first (#4512): who did facet or
         style work on it for someone else. The carried-items handler prefetches it; otherwise it
@@ -1679,6 +1686,18 @@ class DisguiseKitEffect(SharedMemoryModel):
         deleted = super().delete(*args, **kwargs)
         pop_cached_rows(ItemTemplate, template_id, "cached_disguise_kit_effects")
         return deleted
+
+
+def item_substances_prefetch(item_path: str = "") -> models.Prefetch:
+    """Loads ``ItemInstance.cached_item_substances`` with a list of rows (#5125).
+
+    ``item_path`` leads from the listed model to its item; blank for a list of items.
+    """
+    return models.Prefetch(
+        f"{item_path}__item_substances" if item_path else "item_substances",
+        queryset=ItemSubstance.objects.select_related("substance"),
+        to_attr="cached_item_substances",
+    )
 
 
 def disguise_kit_prefetch(template_path: str) -> models.Prefetch:
@@ -3406,7 +3425,7 @@ from world.items.org_vault_models import (  # noqa: E402,F401
 # ---------------------------------------------------------------------------
 # Primum (#5125): the substance an item carries
 # ---------------------------------------------------------------------------
-from world.items.primum_models import ItemSubstance  # noqa: E402,F401
+from world.items.primum_models import ItemSubstance  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Trade submodule (#2990) — two-sided negotiated exchange session

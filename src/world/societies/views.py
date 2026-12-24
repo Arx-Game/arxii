@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from http import HTTPMethod
 
+from django.db.models import Prefetch
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import extend_schema
 from rest_framework import mixins, viewsets
@@ -24,6 +25,17 @@ from world.societies.filters import (
     OrgAppealFilter,
     StandingDeclarationFilter,
 )
+from world.societies.houses.models import (
+    Domain,
+    DomainCrisisTypeOption,
+    DomainHolding,
+    FealtyEdge,
+    OrganizationFacet,
+    OrganizationFeature,
+    OrganizationObservance,
+    Title,
+    open_crises,
+)
 from world.societies.models import (
     LegendEntry,
     LegendEvent,
@@ -34,7 +46,9 @@ from world.societies.models import (
     OrganizationRank,
     OrganizationReputation,
     OrgAppeal,
+    OrgAppealSignon,
     StandingDeclaration,
+    Vacancy,
 )
 from world.societies.permissions import IsOwnMembership
 from world.societies.serializers import (
@@ -76,7 +90,8 @@ class OrganizationViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
     # Prefetch the house-payload relations (2026-07 audit): OrganizationSerializer
     # .get_house serializes titles/domains/aspects/features inline, which fired
     # ~6 queries per org with a family (~300 on a 50-org page). select_related
-    # the family + prefetch the rest so the payload reads from cache.
+    # the family + prefetch the rest so the payload reads from cache. Each list lives on the
+    # shared row until a write to one of its rows drops it (``parent_cached_rows``, #5771).
     queryset = (
         Organization.objects.select_related(
             "family",
@@ -87,21 +102,59 @@ class OrganizationViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
             "patron__codex_entry",  # the patron line (#4205, #5110, get_house)
         )
         .prefetch_related(
-            "ranks",  # noqa: PREFETCH_STRING
-            "titles__holder",  # noqa: PREFETCH_STRING
-            "domains__holdings",  # noqa: PREFETCH_STRING
-            "facets__definition",  # noqa: PREFETCH_STRING
-            "facets__option",  # noqa: PREFETCH_STRING
-            "facets__option__being",  # noqa: PREFETCH_STRING - what a pick IS (#4205)
-            "features__feature",  # noqa: PREFETCH_STRING
-            "domains__crises__crisis_type__options",  # noqa: PREFETCH_STRING — crisis cards (#2238)
-            "domains__crises__chosen_option",  # noqa: PREFETCH_STRING
-            "org_crises__crisis_type__options",  # noqa: PREFETCH_STRING — org-leg cards (#2837)
-            "org_crises__chosen_option",  # noqa: PREFETCH_STRING
-            "fealty__liege",  # noqa: PREFETCH_STRING  — this org's liege edge (get_house)
-            "vassal_edges__vassal",  # noqa: PREFETCH_STRING  — its direct vassals
-            "vacancies",  # noqa: PREFETCH_STRING - open openings (#3648, get_house)
-            "observances",  # noqa: PREFETCH_STRING - days of remembrance (#4206, get_house)
+            Prefetch("ranks", queryset=OrganizationRank.objects.all(), to_attr="cached_ranks"),
+            Prefetch(
+                "titles",
+                queryset=Title.objects.select_related("holder"),
+                to_attr="cached_titles",
+            ),
+            Prefetch("domains", queryset=Domain.objects.all(), to_attr="cached_domains"),
+            Prefetch(
+                "cached_domains__holdings",
+                queryset=DomainHolding.objects.all(),
+                to_attr="cached_holdings",
+            ),
+            # Crisis cards: on a domain (#2238) and on the organization itself (#2837).
+            Prefetch(
+                "cached_domains__crises", queryset=open_crises(), to_attr="cached_open_crises"
+            ),
+            Prefetch("org_crises", queryset=open_crises(), to_attr="cached_open_crises"),
+            Prefetch(
+                "cached_domains__cached_open_crises__crisis_type__options",
+                queryset=DomainCrisisTypeOption.objects.all(),
+                to_attr="cached_options",
+            ),
+            Prefetch(
+                "cached_open_crises__crisis_type__options",
+                queryset=DomainCrisisTypeOption.objects.all(),
+                to_attr="cached_options",
+            ),
+            Prefetch(
+                "facets",
+                queryset=OrganizationFacet.objects.select_related("definition", "option__being"),
+                to_attr="cached_facets",
+            ),
+            Prefetch(
+                "features",
+                queryset=OrganizationFeature.objects.select_related("feature"),
+                to_attr="cached_features",
+            ),
+            Prefetch(
+                "fealty",
+                queryset=FealtyEdge.objects.select_related("liege"),
+                to_attr="cached_liege_edge",
+            ),
+            Prefetch(
+                "vassal_edges",
+                queryset=FealtyEdge.objects.select_related("vassal"),
+                to_attr="cached_vassal_edges",
+            ),
+            Prefetch("vacancies", queryset=Vacancy.objects.all(), to_attr="cached_vacancies"),
+            Prefetch(
+                "observances",
+                queryset=OrganizationObservance.objects.all(),
+                to_attr="cached_observances",
+            ),
         )
         .order_by("id")
     )
@@ -492,7 +545,13 @@ class OrgAppealViewSet(
         OrgAppeal.objects.select_related(
             "organization", "petitioner_persona", "resolved_by_persona"
         )
-        .prefetch_related("signons__member_persona")  # noqa: PREFETCH_STRING
+        .prefetch_related(
+            Prefetch(
+                "signons",
+                queryset=OrgAppealSignon.objects.select_related("member_persona"),
+                to_attr="cached_signons",
+            )
+        )
         .order_by("-created_at")
     )
     serializer_class = OrgAppealSerializer
@@ -513,26 +572,6 @@ class OrgAppealViewSet(
             organization__memberships__exiled_at__isnull=True,
         )
         return (owned | org_visible).distinct()
-
-    def _refetch(self, appeal: OrgAppeal) -> OrgAppeal:
-        """Re-fetch *appeal* dropping any stale ``signons`` prefetch cache.
-
-        ``self.get_object()`` may have prefetched ``signons`` before a mutating
-        action created/changed related rows; a plain ``refresh_from_db()``
-        would leave that stale cache in place (SharedMemoryModel instances are
-        shared — see the idmapper caching notes in `world/CLAUDE.md`), so drop
-        it explicitly before re-serializing.
-        """
-        appeal.refresh_from_db()
-        # `_prefetched_objects_cache` is a Django-internal instance attribute only
-        # set when prefetch_related actually ran (e.g. never on the `create()`
-        # return path, which fetches directly) — read it via __dict__ instead of
-        # getattr() so a never-prefetched appeal doesn't need a literal-default
-        # fallback (tools/lint_getattr_literal.py).
-        cache = appeal.__dict__.get("_prefetched_objects_cache")
-        if cache is not None:
-            cache.pop("signons", None)
-        return appeal
 
     def create(self, request, *args, **kwargs):
         """Lodge an appeal — dispatched through LodgeAppealAction (ADR-0001)."""
@@ -577,7 +616,8 @@ class OrgAppealViewSet(
         )
         if not result.success:
             return Response({"detail": result.message}, status=400)
-        return Response(self.get_serializer(self._refetch(appeal)).data)
+        appeal.refresh_from_db()
+        return Response(self.get_serializer(appeal).data)
 
     @action(detail=True, methods=[HTTPMethod.POST])
     def resolve(self, request, pk=None):
@@ -601,7 +641,8 @@ class OrgAppealViewSet(
         )
         if not result.success:
             return Response({"detail": result.message}, status=400)
-        return Response(self.get_serializer(self._refetch(appeal)).data)
+        appeal.refresh_from_db()
+        return Response(self.get_serializer(appeal).data)
 
     @action(detail=True, methods=[HTTPMethod.POST])
     def withdraw(self, request, pk=None):
@@ -619,7 +660,8 @@ class OrgAppealViewSet(
         )
         if not result.success:
             return Response({"detail": result.message}, status=400)
-        return Response(self.get_serializer(self._refetch(appeal)).data)
+        appeal.refresh_from_db()
+        return Response(self.get_serializer(appeal).data)
 
 
 def _dispatch_rite_of_honors(actor, **kwargs):
@@ -656,8 +698,11 @@ class DeedViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
         LegendEntry.objects.filter(is_active=True)
         .select_related("persona", "event")
         .prefetch_related(
-            "honors__honorer",  # noqa: PREFETCH_STRING
-            "honors__journal_entry",  # noqa: PREFETCH_STRING
+            Prefetch(
+                "honors",
+                queryset=LegendHonor.objects.select_related("honorer", "journal_entry"),
+                to_attr="cached_honors",
+            )
         )
         .order_by("-created_at")
     )

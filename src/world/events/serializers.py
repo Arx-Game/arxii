@@ -106,7 +106,9 @@ class EventListSerializer(serializers.ModelSerializer):
 class EventDetailSerializer(serializers.ModelSerializer):
     hosts = EventHostSerializer(source="hosts_cached", many=True, read_only=True)
     invitations = serializers.SerializerMethodField()
-    modification = EventModificationSerializer(read_only=True, allow_null=True)
+    modification = EventModificationSerializer(
+        source="cached_modification", read_only=True, allow_null=True
+    )
     grandeur_contributions = EventGrandeurContributionSerializer(
         source="grandeur_contributions_cached", many=True, read_only=True
     )

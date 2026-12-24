@@ -85,6 +85,7 @@ from world.stories.models import (
     SessionRequest,
     Stake,
     StakeContractActivation,
+    StakeOutcome,
     StakeResolution,
     StakeRewardLine,
     StakeTemplate,
@@ -3568,9 +3569,9 @@ class StakeViewSet(viewsets.ModelViewSet):
         "subject_society",
         "subject_organization",
         "subject_asset",
-        # DRF's nested StakeOutcomeSerializer reads the related manager, so the
-        # prefetch must populate the default cache (to_attr would be unused).
-    ).prefetch_related("outcomes")  # noqa: PREFETCH_STRING
+    ).prefetch_related(
+        Prefetch("outcomes", queryset=StakeOutcome.objects.all(), to_attr="cached_outcomes")
+    )
     serializer_class = StakeSerializer
     permission_classes = [IsStakeBeatStoryOwnerOrStaff]
     filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
@@ -3590,9 +3591,13 @@ class StakeResolutionViewSet(viewsets.ModelViewSet):
     queryset = StakeResolution.objects.select_related(
         "stake__beat",
         "consequence_pool",
-        # DRF's nested StakeRewardLineSerializer reads the related manager, so
-        # the prefetch must populate the default cache (to_attr would be unused).
-    ).prefetch_related("reward_lines")  # noqa: PREFETCH_STRING
+    ).prefetch_related(
+        Prefetch(
+            "reward_lines",
+            queryset=StakeRewardLine.objects.all(),
+            to_attr="prefetched_reward_lines",
+        )
+    )
     serializer_class = StakeResolutionSerializer
     permission_classes = [IsStakeResolutionBeatStoryOwnerOrStaff]
     filter_backends = [DjangoFilterBackend, filters.OrderingFilter]

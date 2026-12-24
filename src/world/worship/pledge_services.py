@@ -720,7 +720,7 @@ def credit_lines(details: PledgeDetails) -> list[PledgeCreditLine]:
         "rite_performance__rite",
         "rite_performance__outcome_tier",
         "outcome_tier",
-    ).prefetch_related("offering__signals"):  # noqa: PREFETCH_STRING - read as .signals.all()
+    ).prefetch_related("offering__signals"):  # noqa: PREFETCH_STRING - written once, with its row
         label, before_rate = _credit_label(credit)
         owed = f"{credit.owed_paid} to owed favor, " if credit.owed_paid else ""
         lines.append(

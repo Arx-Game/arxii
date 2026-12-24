@@ -29,6 +29,7 @@ from world.relationships.models import (
 from world.relationships.reads import (
     build_tie_page,
     entry_id_for,
+    labels_prefetch,
     third_party_can_see,
     tie_audience,
     tie_stream,
@@ -208,19 +209,7 @@ class CharacterRelationshipViewSet(ActingPersonaMixin, GenericViewSet):
                 "target_companion",
                 "allocation",
             )
-            .prefetch_related(
-                # Why this is suppressed (#3957 review): a Prefetch without to_attr writes
-                # _prefetched_objects_cache["labels"] onto an idmapper-shared side exactly
-                # as a bare string does. Contained because every reader re-prefetches on
-                # the queryset it reads from; never read .labels.all() off a side this
-                # queryset did not load.
-                Prefetch(  # noqa: PREFETCH_STRING - re-prefetched on every queryset that reads it
-                    "labels",
-                    queryset=RelationshipLabel.objects.select_related(
-                        "type", "type__counterpart", "replaced__type", "declared_by_tenure"
-                    ).order_by("since"),
-                )
-            )
+            .prefetch_related(labels_prefetch())
         )
 
     @extend_schema(responses=TieSerializer)
@@ -268,19 +257,7 @@ class CharacterRelationshipViewSet(ActingPersonaMixin, GenericViewSet):
                 "target_companion",
                 "allocation",
             )
-            .prefetch_related(
-                # Why this is suppressed (#3957 review): a Prefetch without to_attr writes
-                # _prefetched_objects_cache["labels"] onto an idmapper-shared side exactly
-                # as a bare string does. Contained because every reader re-prefetches on
-                # the queryset it reads from; never read .labels.all() off a side this
-                # queryset did not load.
-                Prefetch(  # noqa: PREFETCH_STRING - re-prefetched on every queryset that reads it
-                    "labels",
-                    queryset=RelationshipLabel.objects.select_related(
-                        "type", "type__counterpart", "replaced__type", "declared_by_tenure"
-                    ).order_by("since"),
-                )
-            )
+            .prefetch_related(labels_prefetch())
             .filter(pk=pk)
             .first()
         )

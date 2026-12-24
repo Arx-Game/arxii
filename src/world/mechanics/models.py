@@ -21,7 +21,7 @@ from core.managers import ArxSharedMemoryManager, ArxSharedMemoryQuerySet
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from core.testing import register_test_cache_flusher
-from evennia_extensions.cached_property import PopsParentRowsMixin
+from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 
 if TYPE_CHECKING:
@@ -2053,9 +2053,10 @@ class ChallengeTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             )
         )
 
-    @cached_property
+    @PrunedCachedProperty
     def cached_template_properties(self) -> list["ChallengeTemplateProperty"]:
-        """Through-model properties. Supports Prefetch(to_attr=)."""
+        """Through-model properties. Supports Prefetch(to_attr=). A row's save or delete
+        clears it (``ChallengeTemplateProperty.related_cache_fields``)."""
         return list(self.challenge_template_properties.select_related("property"))
 
     @cached_property

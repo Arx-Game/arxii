@@ -123,8 +123,8 @@ def condition_template_prefetches(*, prefix: str = "") -> list[Prefetch]:
     stage_queryset = ConditionStage.objects.prefetch_related(
         # Normal Django cache is required here; ``to_attr`` is prohibited for
         # identity-mapped condition rows (ADR-0263).
-        Prefetch("properties"),  # noqa: PREFETCH_STRING
-        Prefetch("on_entry_conditions"),  # noqa: PREFETCH_STRING
+        Prefetch("properties"),  # noqa: PREFETCH_STRING - only set() on this row writes it
+        Prefetch("on_entry_conditions"),  # noqa: PREFETCH_STRING - only set() on this row writes it
     )
     return [
         Prefetch(

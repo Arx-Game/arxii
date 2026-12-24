@@ -440,7 +440,7 @@ def _validate_facet_picks(*, template: HouseTemplate, facet_picks: dict[int, lis
                     f"and {definition.max_picks}."
                 ),
             )
-        valid_ids = {option.pk for option in definition.options.all() if option.is_active}
+        valid_ids = {option.pk for option in definition.cached_options if option.is_active}
         bad = set(picks) - valid_ids
         if bad:
             msg = f"options {sorted(bad)} invalid for definition {definition.pk}"

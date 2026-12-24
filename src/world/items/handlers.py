@@ -276,6 +276,7 @@ class CharacterCarriedItemsHandler:
                 ItemLineage,
                 Keepsake,
                 disguise_kit_prefetch,
+                item_substances_prefetch,
             )
             from world.societies.models import LegendEntry  # noqa: PLC0415
 
@@ -308,7 +309,7 @@ class CharacterCarriedItemsHandler:
                     # Whether the item row offers Use for a disguise kit (#5403).
                     disguise_kit_prefetch("template"),
                     # What the piece carries (#5125), read by the item API row.
-                    "item_substances__substance",  # noqa: PREFETCH_STRING - read through .all(), no to_attr
+                    item_substances_prefetch(),
                     Prefetch(
                         "item_facets",
                         queryset=ItemFacet.attached().select_related(
@@ -408,6 +409,7 @@ class CharacterSheetOutfitsHandler:
                 Outfit,
                 OutfitSlot,
                 disguise_kit_prefetch,
+                item_substances_prefetch,
             )
 
             qs = (
@@ -428,7 +430,7 @@ class CharacterSheetOutfitsHandler:
                         ).prefetch_related(
                             disguise_kit_prefetch("item_instance__template"),
                             # What each piece carries (#5125), read by the item row.
-                            "item_instance__item_substances__substance",  # noqa: PREFETCH_STRING - read through .all(), no to_attr
+                            item_substances_prefetch("item_instance"),
                         ),
                         to_attr="cached_outfit_slots",
                     ),

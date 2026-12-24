@@ -5,7 +5,11 @@ from django.db import models
 
 from core.mixins import DiscriminatorMixin
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
-from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
+from evennia_extensions.cached_property import (
+    PoppedCachedProperty,
+    PopsParentRowsMixin,
+    PrunedCachedProperty,
+)
 from world.events.constants import (
     EventStatus,
     GrandeurCategory,
@@ -126,6 +130,13 @@ class Event(SharedMemoryModel):
     @PrunedCachedProperty
     def grandeur_contributions_cached(self) -> list["EventGrandeurContribution"]:
         return list(self.grandeur_contributions.select_related("contributed_by"))
+
+    @PoppedCachedProperty
+    def cached_modification(self) -> "EventModification | None":
+        """What the event changes about its room, or None (#5771). One row and not a list,
+        because the key is one-to-one; the reverse accessor would go on answering with a row
+        staff removed. Any ``EventModification`` write drops it."""
+        return EventModification.objects.filter(event=self).first()
 
 
 class EventHost(PopsParentRowsMixin, SharedMemoryModel):
@@ -248,13 +259,15 @@ class EventInvitation(PopsParentRowsMixin, DiscriminatorMixin, SharedMemoryModel
         return f"Invitation to {self.event.name}: {self.get_active_target_name()}"
 
 
-class EventModification(SharedMemoryModel):
+class EventModification(PopsParentRowsMixin, SharedMemoryModel):
     """Room modifications applied while an event is ACTIVE.
 
     Stub model — only room_description_overlay is functional for MVP.
     Full design of additional modification types requires a dedicated
     brainstorming session before expanding this schema.
     """
+
+    parent_cached_rows: ClassVar[list[tuple[Any, ...]]] = [("event", "cached_modification")]
 
     event = models.OneToOneField(
         Event,

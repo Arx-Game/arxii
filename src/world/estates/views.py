@@ -8,6 +8,7 @@ itself is a REGISTRY action dispatched through ``action.run()``, not a
 viewset verb.
 """
 
+from django.db.models import Prefetch
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
@@ -40,8 +41,12 @@ class WillViewSet(ModelViewSet):
 
     def get_queryset(self):
         queryset = Will.objects.select_related("character_sheet").prefetch_related(
-            "bequests",  # noqa: PREFETCH_STRING — no to_attr on SharedMemoryModel (leak)
-            "executors__persona",  # noqa: PREFETCH_STRING
+            Prefetch("bequests", queryset=Bequest.objects.all(), to_attr="cached_bequests"),
+            Prefetch(
+                "executors",
+                queryset=WillExecutor.objects.select_related("persona"),
+                to_attr="cached_executors",
+            ),
         )
         if self.request.user.is_staff:
             return queryset

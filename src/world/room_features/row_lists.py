@@ -72,6 +72,13 @@ class RoomRowListsMixin:
         )
 
     @PrunedCachedProperty
+    def cached_polish_rows(self) -> list:
+        """What this room is polished in, one row a category (#5771)."""
+        from world.buildings.models import RoomPolish  # noqa: PLC0415
+
+        return list(RoomPolish.objects.filter(room=self).select_related("category"))
+
+    @PrunedCachedProperty
     def cached_expulsion_bars(self) -> list:
         """The re-entry bars on this room that have not been lifted. Lifting one saves it,
         which drops this list. A bar never ends by the clock."""

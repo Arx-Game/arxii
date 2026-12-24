@@ -120,11 +120,9 @@ def _apply_passive_technique(
             if allegiances[opp.pk] != Allegiance.ALLY_OF_CASTER:
                 increment_probing(opp, technique.combo_opening_probing)
 
-    # resolve_round prefetches ``..._passive__condition_applications__condition`` so
-    # this ``.all()`` reads the prefetch cache (no per-passive query in the resolution
-    # loop). Standalone callers fall back to lazy loads. Do NOT add ``.select_related``
-    # here — it forces a fresh query and bypasses the prefetch cache.
-    rows = list(technique.condition_applications.all())
+    # resolve_round fills this list for every passive of the round at once, and every
+    # writer of a technique's payload drops it (``invalidate_technique_payload_caches``).
+    rows = technique.cached_condition_applications
     if not rows:
         return
 

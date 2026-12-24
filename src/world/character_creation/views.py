@@ -160,6 +160,7 @@ from world.magic.services.cg_catalog import (
 from world.magic.services.tradition_teaching import traditions_offered_in_creation
 from world.magic.types.cg_catalog import TechniqueOptions
 from world.roster.models import FamilyKind
+from world.societies.houses.models import HouseCharterOption
 from world.societies.models import Vacancy
 from world.species.models import Language, Species, SpeciesStatBonus
 from world.stories.pagination import StandardResultsSetPagination
@@ -910,10 +911,16 @@ class CGOriginTemplateViewSet(viewsets.ReadOnlyModelViewSet):
         return (
             OriginTemplate.objects.filter(is_active=True)
             .prefetch_related(
-                # PREFETCH_STRING (see roster/services/kinship.py:913): plain-string
-                # prefetch, no ``to_attr`` - the nested serializer reads
-                # ``obj.family_templates.all()`` straight off the prefetch cache.
-                "family_templates__charter_questions__options",  # noqa: PREFETCH_STRING
+                # The many-to-many lists below are written only through their own row (the
+                # admin's ``set()``), which drops them; the nested serializer reads them as
+                # ``.all()``. A question's answers are rows of their own, so they are a kept
+                # list that each answer's save drops (#5771).
+                "family_templates__charter_questions",  # noqa: PREFETCH_STRING
+                Prefetch(
+                    "family_templates__charter_questions__options",
+                    queryset=HouseCharterOption.objects.select_related("being"),
+                    to_attr="cached_options",
+                ),
                 "family_templates__features",  # noqa: PREFETCH_STRING
                 "family_templates__served_house_choices",  # noqa: PREFETCH_STRING
                 # The definer's template option (#3983) also renders what the

@@ -7,13 +7,21 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from django.db.models import Prefetch
 import django_filters
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import viewsets
 from rest_framework.permissions import IsAuthenticated
 
 from web.api.mixins import ActingPersonaMixin
-from world.items.market.models import CraftingServiceOffer, FinishingPass, MarketSquare
+from world.items.market.models import (
+    CraftingServiceOffer,
+    FinishingPass,
+    MarketSquare,
+    MarketStall,
+    StockListing,
+    open_ware_listings,
+)
 from world.items.market.serializers import (
     FinishingPassSerializer,
     MarketSquareSerializer,
@@ -37,12 +45,24 @@ class MarketSquareViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
 
     pagination_class = None  # 2026-07 audit: opt out of default paginator (ADR-0138)
 
+    # Each list lives on the shared square or stall until a write to one of its rows drops it
+    # (``parent_cached_rows``), so a page loaded again asks for nothing it already has (#5771).
     queryset = MarketSquare.objects.prefetch_related(
-        "stalls__stock_listings__template",  # noqa: PREFETCH_STRING — no to_attr on SharedMemoryModel (leak)
-        "stalls__ware_listings__item_instance",  # noqa: PREFETCH_STRING
-        "stalls__ware_listings__seller_persona",  # noqa: PREFETCH_STRING
-        "stalls__owner_persona",  # noqa: PREFETCH_STRING
-        "stalls__shopkeeper_persona",  # noqa: PREFETCH_STRING
+        Prefetch(
+            "stalls",
+            queryset=MarketStall.objects.select_related("owner_persona", "shopkeeper_persona"),
+            to_attr="cached_stalls",
+        ),
+        Prefetch(
+            "cached_stalls__stock_listings",
+            queryset=StockListing.objects.select_related("template"),
+            to_attr="cached_stock_listings",
+        ),
+        Prefetch(
+            "cached_stalls__ware_listings",
+            queryset=open_ware_listings(),
+            to_attr="cached_open_ware_listings",
+        ),
     ).order_by("name")
     serializer_class = MarketSquareSerializer
     permission_classes = [IsAuthenticated]

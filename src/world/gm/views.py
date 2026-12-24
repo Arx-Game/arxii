@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
-from django.db.models import Count, Q, QuerySet
+from django.db.models import Count, Prefetch, Q, QuerySet
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -908,12 +908,18 @@ class LookingForTableBrowseView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        from world.roster.models import RosterEntry  # noqa: PLC0415
+        from world.roster.models import RosterEntry, RosterTenure  # noqa: PLC0415
 
         entries = (
             RosterEntry.objects.currently_played(player_data__looking_for_table=True)
             .select_related("character_sheet__character")
-            .prefetch_related("tenures__player_data")  # noqa: PREFETCH_STRING
+            .prefetch_related(
+                Prefetch(
+                    "tenures",
+                    queryset=RosterTenure.objects.select_related("player_data"),
+                    to_attr="cached_tenures",
+                )
+            )
             .distinct()
             .order_by("-tenures__player_data__looking_for_table_set_at")
         )

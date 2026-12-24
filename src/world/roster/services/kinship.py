@@ -1560,12 +1560,12 @@ def open_slots_for(family: Family) -> tuple[list[Kinsperson], list[KinSlotPool]]
     nodes = list(
         Kinsperson.objects.filter(
             family=family, is_appable=True, sheet__isnull=True
-        ).prefetch_related("allowed_genders")  # noqa: PREFETCH_STRING — see above
+        ).prefetch_related("allowed_genders")  # noqa: PREFETCH_STRING - only set() on this row writes it
     )
     pools = list(
         KinSlotPool.objects.filter(family=family, count_remaining__gt=0).prefetch_related(
-            "parents",  # noqa: PREFETCH_STRING — no to_attr on SharedMemoryModel (leak)
-            "allowed_genders",  # noqa: PREFETCH_STRING
+            "parents",  # noqa: PREFETCH_STRING - only set() on this row writes it
+            "allowed_genders",  # noqa: PREFETCH_STRING - only set() on this row writes it
         )
     )
     return nodes, pools

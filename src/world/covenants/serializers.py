@@ -334,7 +334,9 @@ class CovenantSerializer(serializers.ModelSerializer):
     member_count = serializers.SerializerMethodField()
     is_active = serializers.SerializerMethodField()
     legend_total = serializers.SerializerMethodField()
-    storylines = serializers.PrimaryKeyRelatedField(many=True, read_only=True)
+    storylines = serializers.PrimaryKeyRelatedField(
+        source="cached_storylines", many=True, read_only=True
+    )
     treasury_balance = serializers.SerializerMethodField(
         help_text="Coppers in the covenant treasury; null unless the viewer is an active member."
     )

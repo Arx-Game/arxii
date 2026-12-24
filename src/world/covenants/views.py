@@ -80,6 +80,7 @@ from world.covenants.services import (
 )
 from world.covenants.sphinx import judge_vow
 from world.roster.selectors import played_by
+from world.stories.models import Story
 
 
 class CovenantsPagination(PageNumberPagination):
@@ -330,7 +331,7 @@ class CovenantViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
         # prefetch storylines (2026-07 audit): CovenantSerializer.storylines is a
         # many-relation that otherwise fires one query per covenant on the list.
         qs = Covenant.objects.prefetch_related(
-            "storylines",  # noqa: PREFETCH_STRING
+            Prefetch("storylines", queryset=Story.objects.all(), to_attr="cached_storylines"),
         ).order_by("-formed_at")
         if self.request.user.is_staff:
             return qs

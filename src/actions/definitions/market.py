@@ -303,19 +303,17 @@ class ListMarketAction(Action):
         if square is None:
             return ActionResult(success=True, message="There is no market square here.")
         lines = [f"|w{square.name}|n"]
-        for stall in square.stalls.all():
+        for stall in square.cached_stalls:
             lines.append(f"  |c{stall.name}|n (stall #{stall.pk})")
-            stock_rows = stall.stock_listings.filter(is_active=True).select_related("template")
             lines.extend(
-                f"    [{stock.pk}] {stock.template.name} - {stock.price}c" for stock in stock_rows
-            )
-            ware_rows = stall.ware_listings.filter(sold_at__isnull=True).select_related(
-                "item_instance"
+                f"    [{stock.pk}] {stock.template.name} - {stock.price}c"
+                for stock in stall.cached_stock_listings
+                if stock.is_active
             )
             lines.extend(
                 f"    [{ware.pk}] {ware.item_instance.display_name} - {ware.price}c "
                 "(unfinished: you name and describe it)"
-                for ware in ware_rows
+                for ware in stall.cached_open_ware_listings
             )
         return ActionResult(success=True, message="\n".join(lines))
 

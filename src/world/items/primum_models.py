@@ -11,13 +11,20 @@ All models set ``Meta.app_label = "arxii"`` (the single collapsed app, #2906).
 
 from __future__ import annotations
 
+from typing import ClassVar
+
 from django.db import models
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
+from evennia_extensions.cached_property import PopsParentRowsMixin
 
 
-class ItemSubstance(SharedMemoryModel):
+class ItemSubstance(PopsParentRowsMixin, SharedMemoryModel):
     """One item carrying one substance at one Primum step (#5125)."""
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("item_instance", "cached_item_substances"),
+    ]
 
     item_instance = models.ForeignKey(
         "arxii.ItemInstance",

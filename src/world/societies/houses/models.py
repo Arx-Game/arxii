@@ -9,6 +9,8 @@ civ stats) and feed the existing streams→treasury spine. Marriage pacts are
 union-bound (CK2 rule: a spouse dies, the pact dies) with coded commitments.
 """
 
+from typing import ClassVar
+
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
@@ -17,6 +19,7 @@ from django.utils import timezone
 from core.managers import ArxSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
 from world.areas.worldmap.constants import Terrain
 from world.contributors.models import CreditedContent
 from world.currency.constants import IncomeStreamKind
@@ -145,8 +148,13 @@ class HouseRecognitionRule(SharedMemoryModel):
         return f"{self.realm}: {self.get_kind_display()}"
 
 
-class FealtyEdge(SharedMemoryModel):
+class FealtyEdge(PopsParentRowsMixin, SharedMemoryModel):
     """Vassal → liege edge in the realm tree (#1884). One liege per vassal."""
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("vassal", "cached_liege_edge"),
+        ("liege", "cached_vassal_edges"),
+    ]
 
     vassal = models.OneToOneField(
         _ORG_FK,
@@ -253,13 +261,15 @@ class SuccessionLaw(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         return self.name
 
 
-class Title(SharedMemoryModel):
+class Title(PopsParentRowsMixin, SharedMemoryModel):
     """A landed/dynastic title (#1884): name, tier, realm, seat, holder.
 
     ``succession_law`` overrides the holding house's default (the Imperial
     Tanistry case). Vacant titles (holder null) with ``is_claimable`` are the
     house-creator's app-in targets (Phase D).
     """
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("house", "cached_titles")]
 
     name = models.CharField(max_length=120, blank=True)
     tier = models.CharField(max_length=20, choices=TitleTier.choices)
@@ -485,7 +495,7 @@ class LandShape(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         return self.name
 
 
-class Domain(SharedMemoryModel):
+class Domain(PopsParentRowsMixin, SharedMemoryModel):
     """A landholding decorating an Area (the demo seed uses ``AreaLevel.BARONY``; a
     ladder rung's own chain uses its tier-appropriate level via ``TIER_TO_AREA_LEVEL``,
     #3983; no literal DOMAIN level exists) (#1884, #930 ruling).
@@ -502,6 +512,8 @@ class Domain(SharedMemoryModel):
     Abstract for now — civ stats + holdings feeding the org books; visitable
     room grids are a flagged later phase. Stats are PLACEHOLDER magnitudes.
     """
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("owner_org", "cached_domains")]
 
     area = models.OneToOneField(
         "arxii.Area",
@@ -586,6 +598,18 @@ class Domain(SharedMemoryModel):
 
     def __str__(self) -> str:
         return self.name
+
+    @PrunedCachedProperty
+    def cached_holdings(self) -> list["DomainHolding"]:
+        """The developments on this land, by name (#5771). Any ``DomainHolding`` write drops
+        it (``PopsParentRowsMixin``)."""
+        return list(self.holdings.all())
+
+    @PrunedCachedProperty
+    def cached_open_crises(self) -> list["DomainCrisis"]:
+        """The crises on this land that nobody has resolved, newest first (#5771). Any
+        ``DomainCrisis`` write drops it (``PopsParentRowsMixin``); resolving one is a write."""
+        return list(open_crises().filter(domain=self))
 
     @property
     def income_multiplier(self) -> float:
@@ -797,8 +821,10 @@ class HoldingKind(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         return self.name
 
 
-class DomainHolding(SharedMemoryModel):
+class DomainHolding(PopsParentRowsMixin, SharedMemoryModel):
     """One holding on a domain, materialized as an OrgIncomeStream (#1884)."""
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("domain", "cached_holdings")]
 
     domain = models.ForeignKey(
         Domain,
@@ -1130,14 +1156,22 @@ class DomainCrisisType(SharedMemoryModel):
     def __str__(self) -> str:
         return self.name
 
+    @PrunedCachedProperty
+    def cached_options(self) -> list["DomainCrisisTypeOption"]:
+        """The ways out this type offers (#5771). Any ``DomainCrisisTypeOption`` write drops
+        it (``PopsParentRowsMixin``)."""
+        return list(self.options.all())
 
-class DomainCrisisTypeOption(SharedMemoryModel):
+
+class DomainCrisisTypeOption(PopsParentRowsMixin, SharedMemoryModel):
     """One resolution option a crisis type offers (#2238). Columns per kind, no JSON.
 
     PAY: ``cost_coppers`` (severity-scaled at runtime). MISSION:
     ``mission_template`` (consumer-side FK, ADR-0010). WAIT: the chosen-ignore
     option — ``self_resolve_pct`` / ``worsen_pct`` roll weekly ONLY once chosen.
     """
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("crisis_type", "cached_options")]
 
     crisis_type = models.ForeignKey(
         DomainCrisisType, on_delete=models.CASCADE, related_name="options"
@@ -1190,13 +1224,18 @@ class DomainCrisisTypeOption(SharedMemoryModel):
         return f"{self.crisis_type.name}: {self.get_kind_display()}"
 
 
-class DomainCrisis(SharedMemoryModel):
+class DomainCrisis(PopsParentRowsMixin, SharedMemoryModel):
     """A crisis opened on a domain (#1884) — content, not just a debuff.
 
     Opened by catastrophic improvement outcomes (or staff); surfaces on the
     house feed with response hooks; conversion into missions/situations is
     the GM's move (situations need room anchors; domains are abstract).
     """
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("domain", "cached_open_crises"),
+        ("org", "cached_open_crises"),
+    ]
 
     domain = models.ForeignKey(
         Domain,
@@ -1327,6 +1366,14 @@ class DomainCrisis(SharedMemoryModel):
         if self.valence == CrisisValence.OPPORTUNITY:
             return 1.0
         return CRISIS_INCOME_FACTORS.get(self.severity, 1.0)
+
+
+def open_crises() -> "models.QuerySet[DomainCrisis]":
+    """The unresolved crises, with what a crisis card names: the one query behind the
+    ``cached_open_crises`` of a domain and of an organization, and the page that fills them."""
+    return DomainCrisis.objects.filter(resolved_at__isnull=True).select_related(
+        "crisis_type", "chosen_option"
+    )
 
 
 class CrisisIntel(SharedMemoryModel):
@@ -1857,8 +1904,14 @@ class HouseCharterQuestion(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         if errors:
             raise ValidationError(errors)
 
+    @PrunedCachedProperty
+    def cached_options(self) -> list["HouseCharterOption"]:
+        """Every authored answer, offered or not, in display order (#5771). Any
+        ``HouseCharterOption`` write drops it (``PopsParentRowsMixin``)."""
+        return list(self.options.select_related("being"))
 
-class HouseCharterOption(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
+
+class HouseCharterOption(PopsParentRowsMixin, NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     """One authored answer in a definition's catalog (#2079).
 
     Inferna's seven House Quiddities are options on one definition. Each is a
@@ -1868,6 +1921,8 @@ class HouseCharterOption(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     NOT a grant: picking a Quiddity for your house does not award the entry to
     a character, which is what the ``*CodexGrant`` models are for.
     """
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("definition", "cached_options")]
 
     definition = models.ForeignKey(
         HouseCharterQuestion, on_delete=models.CASCADE, related_name="options"
@@ -2072,12 +2127,14 @@ class HouseClaimObservance(SharedMemoryModel):
         return f"claim {self.claim_id}: {self.name} ({self.ic_month}/{self.ic_day})"
 
 
-class OrganizationFacet(SharedMemoryModel):
+class OrganizationFacet(PopsParentRowsMixin, SharedMemoryModel):
     """A house's permanent identity facet (#2079).
 
     Written at claim materialization; also directly authorable so staff-seeded
     houses carry facets without a claim.
     """
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("organization", "cached_facets")]
 
     organization = models.ForeignKey(_ORG_FK, on_delete=models.CASCADE, related_name="facets")
     definition = models.ForeignKey(HouseCharterQuestion, on_delete=models.PROTECT, related_name="+")
@@ -2093,8 +2150,10 @@ class OrganizationFacet(SharedMemoryModel):
         return f"{self.organization}: {self.option}"
 
 
-class OrganizationFeature(SharedMemoryModel):
+class OrganizationFeature(PopsParentRowsMixin, SharedMemoryModel):
     """A cultural feature stamped on a house org (#2079)."""
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("organization", "cached_features")]
 
     organization = models.ForeignKey(_ORG_FK, on_delete=models.CASCADE, related_name="features")
     feature = models.ForeignKey(
@@ -2111,7 +2170,7 @@ class OrganizationFeature(SharedMemoryModel):
         return f"{self.organization}: {self.feature}"
 
 
-class OrganizationObservance(SharedMemoryModel):
+class OrganizationObservance(PopsParentRowsMixin, SharedMemoryModel):
     """A house's own day of remembrance (#4206): an IC month and day that comes
     round every year, a name, and the house's prose for it.
 
@@ -2122,6 +2181,8 @@ class OrganizationObservance(SharedMemoryModel):
     mechanic rides on the day; the calendar and tidings may read it later the
     way they read birthdays and feast days.
     """
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("organization", "cached_observances")]
 
     organization = models.ForeignKey(_ORG_FK, on_delete=models.CASCADE, related_name="observances")
     ic_month = models.PositiveSmallIntegerField(

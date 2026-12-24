@@ -739,8 +739,8 @@ class LegendRequirement(AbstractClassLevelRequirement):
             is_active=True,
             earned_at_level__gte=floor,
         ).prefetch_related(
-            # Bare string is correct here: get_total_value() sums entry.spreads
-            # directly, so there is no filtered queryset or to_attr to declare.
+            # Cannot go stale: get_total_value() sums the spreads in the database
+            # (``.aggregate()``) and never reads this list.
             "spreads"  # noqa: PREFETCH_STRING
         )
         # The station multiplier is applied HERE, on read, not baked into
