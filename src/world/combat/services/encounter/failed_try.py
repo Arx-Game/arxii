@@ -31,7 +31,7 @@ from world.combat.models import (
 )
 from world.combat.services.thing_damage import things_to_strike
 from world.magic.audere_majora import any_character_mid_audere_majora_crossing
-from world.mechanics.meters.runtime import forget_meters
+from world.mechanics.meters.runtime import _STATES as _METERS
 
 _OWNERS = (CombatEncounter, CombatParticipant, CombatOpponent, CharacterSheet, ObjectDB, Position)
 
@@ -112,7 +112,7 @@ class FightInMemory:
         for row in self._rows:
             clear_django_cached_properties(row)
             row.__dict__.pop("_prefetched_objects_cache", None)
-            forget_meters(row)
+            row.__dict__.pop(_METERS, None)
         for body in self._bodies:
             triggers = body.__dict__.get("trigger_handler")
             clear_django_cached_properties(body)

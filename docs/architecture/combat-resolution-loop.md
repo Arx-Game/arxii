@@ -1998,7 +1998,7 @@ a player acts → dispatch_player_action → the action runs
   stayed wins a duel between players; a lethal duel ends as Fled, also when its foe leaves in the
   same round), or when a lethal duel's foe alone leaves the fight.
 - Changes that are not a fighter's own dispatched action ask for themselves (`ask_on_commit`,
-  `ask_after_a_choice`): a GM removing a fighter or an opponent, a ritual performed on the web,
+  `ask_after_a_choice`): a GM removing a fighter, a ritual performed on the web,
   and a decided Audere Majora crossing.
 - If the next round could not open (an error, a restart between the two commits), the next
   action of any of its fighters opens it (`reopen_if_stranded`).

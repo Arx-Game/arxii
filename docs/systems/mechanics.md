@@ -758,8 +758,8 @@ object off; traits and conditions can, and a technique does by being cast at the
 (in a fight a technique's capability never sets a volatile object off as an object action:
 `fight_available_actions` drops TECHNIQUE capability sources for an application whose
 property has a `PropertyDetonation`; every other challenge, such as a climb over a
-conjured barrier, keeps them). An object action counts as ready in a READY-pace fight, so
-the last setter to act resolves the round (`maybe_resolve_on_ready`).
+conjured barrier, keeps them). Declaring an object action in a READY-pace fight runs
+`maybe_resolve_on_ready`, so the last setter to act resolves the round.
 
 - **One service for every trigger** - `world.combat.services.detonation.
   detonate_volatile_object(encounter, obj_property, *, outcome_tier, actor_label,
