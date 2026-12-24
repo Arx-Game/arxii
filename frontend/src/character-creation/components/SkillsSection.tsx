@@ -372,7 +372,7 @@ export function SkillsSection({ draft, onPointsChange }: SkillsSectionProps) {
       <InstrumentFrame
         label="Skills"
         ledger={{
-          left: `Specializations open at ${budget.specialization_unlock_threshold}`,
+          left: `Specializations open at ${budget.specialization_unlock_threshold} in a skill`,
           // Points spent over the total, with no words (#5223): the side panel's "Skills" row
           // reads the same two numbers.
           right: (

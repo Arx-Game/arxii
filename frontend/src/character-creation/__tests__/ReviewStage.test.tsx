@@ -420,6 +420,11 @@ describe('ReviewStage', () => {
       'quiet-link',
       'record-frame',
       'unwritten',
+      // LabelParts: Tailwind utilities, not cg.css.
+      'inline-flex',
+      'flex-wrap',
+      'items-baseline',
+      'gap-x-3',
     ]);
     expect(unreachableClasses(container, styledElsewhere)).toEqual([]);
   });
@@ -442,7 +447,7 @@ describe('ReviewStage', () => {
     expect(within(lineage).getByText('Tarot card').closest('.row')!.textContent).toBe(
       'Tarot cardTwo of Cups'
     );
-    expect(screen.getByText(/Cup/, { selector: '.plate-kicker' })).toBeInTheDocument();
+    expect(screen.getByText('Cup', { selector: '.plate-kicker *' })).toBeInTheDocument();
   });
 
   it('shows every stage as a group, each opening its stage, filled from the whole character (#5203)', async () => {

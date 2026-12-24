@@ -162,7 +162,7 @@ describe('SkillsSection', () => {
   it("states the ledger head's left text as the server's specialization threshold", () => {
     renderSkillsSection(draft);
 
-    expect(screen.getByText('Specializations open at 20')).toBeInTheDocument();
+    expect(screen.getByText('Specializations open at 20 in a skill')).toBeInTheDocument();
     expect(screen.queryByText(/steps of ten/i)).not.toBeInTheDocument();
   });
 

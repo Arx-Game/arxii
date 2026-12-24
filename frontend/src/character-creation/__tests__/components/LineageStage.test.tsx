@@ -100,7 +100,7 @@ describe('LineageStage', () => {
       );
 
       expect(screen.getByText(/no starting realm chosen/i)).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /go to origin selection/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /go to origin/i })).toBeInTheDocument();
     });
 
     it('navigates back to Origin stage when button clicked', async () => {
@@ -112,7 +112,7 @@ describe('LineageStage', () => {
         { queryClient }
       );
 
-      const button = screen.getByRole('button', { name: /go to origin selection/i });
+      const button = screen.getByRole('button', { name: /go to origin/i });
       await user.click(button);
 
       expect(mockOnStageSelect).toHaveBeenCalledWith(Stage.ORIGIN);
@@ -130,7 +130,7 @@ describe('LineageStage', () => {
       );
 
       expect(screen.getByText(/no beginning chosen/i)).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /go to heritage selection/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /go to heritage/i })).toBeInTheDocument();
     });
 
     it('navigates back to Heritage stage when button clicked', async () => {
@@ -143,7 +143,7 @@ describe('LineageStage', () => {
         { queryClient }
       );
 
-      const button = screen.getByRole('button', { name: /go to heritage selection/i });
+      const button = screen.getByRole('button', { name: /go to heritage/i });
       await user.click(button);
 
       expect(mockOnStageSelect).toHaveBeenCalledWith(Stage.HERITAGE);

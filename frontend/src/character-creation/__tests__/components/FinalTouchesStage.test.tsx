@@ -384,7 +384,7 @@ describe('FinalTouchesStage', () => {
       within(degrees).getByRole('button', { name: /thwarted \(Awards 16 CG points\)/ })
     ).toBeInTheDocument();
     expect(
-      within(degrees).getByRole('button', { name: /destroy you \(Awards 48 CG points\)/ })
+      within(degrees).getByRole('button', { name: /destroy you \(Awards 48 CG points, bundles / })
     ).toBeInTheDocument();
     expect(
       within(degrees).getByRole('button', { name: /ruined \(Awards 32 CG points, bundles Marked/ })

@@ -207,10 +207,10 @@ const QUIRK_SECTIONS: ReadonlyArray<{ kind: QuirkKind; copy: string }> = [
 ];
 
 /** The four degrees, in order; labels mirror `EnemyDegree` on the server. */
-const DEGREES: ReadonlyArray<{ value: string; label: string }> = [
+const DEGREES: ReadonlyArray<{ value: string; label: string; risk?: string }> = [
   { value: 'annoyed', label: 'They want you annoyed' },
   { value: 'thwarted', label: 'They want you thwarted' },
-  { value: 'ruined', label: 'They want you ruined' },
+  { value: 'ruined', label: 'They want you ruined', risk: 'They may try to kill you.' },
   { value: 'destroy', label: 'They will relentlessly try to destroy you' },
 ];
 
@@ -1319,6 +1319,7 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
                     return {
                       value: d.value,
                       label: `${d.label} (${awardLabel(priceAt(d.value))}${grant ? `, bundles ${grant}` : ''})`,
+                      title: d.risk,
                     };
                   })}
                   value={enemy.degree || null}
@@ -1371,6 +1372,7 @@ export function FinalTouchesStage({ draft, onRegisterBeforeLeave }: FinalTouches
               <Field
                 id="enemy-public-line"
                 label={copy?.finaltouches_enemy_public_line_prompt ?? 'As the sheet will say it'}
+                hint="Public. The enemy's name is not."
               >
                 <input
                   id="enemy-public-line"
