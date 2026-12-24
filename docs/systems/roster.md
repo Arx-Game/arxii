@@ -590,7 +590,10 @@ offers a realm select; a realm page's Characters section hands off with it.
 
 **Who is listed:** `RosterEntry.objects.listed_for(user)`. Staff see every entry; anyone
 else sees an NPC-shelf entry only when they hold its active tenure or created it (#3426).
-The entries and the tenure search below both start from it.
+The entries and the tenure search below both start from it, and so do the fields that name a
+character by its tenure or entry: `allowed_tenure` and `blocked_tenure` of the consent lists
+and `friend` of the friends list. Any other id is answered like one that does not exist
+(#5692).
 
 ### Tenures (`/api/roster/tenures/`)
 - `GET /api/roster/tenures/` - List tenures with search by character name, of the entries

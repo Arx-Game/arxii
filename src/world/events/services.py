@@ -396,12 +396,8 @@ def _apply_grand_display(persona, score: int) -> None:
     from world.societies.models import OrganizationMembership  # noqa: PLC0415
 
     membership = (
-        OrganizationMembership.objects.filter(
-            persona=persona,
-            left_at__isnull=True,
-            exiled_at__isnull=True,
-            organization__family__isnull=False,
-        )
+        OrganizationMembership.objects.active()
+        .filter(persona=persona, organization__family__isnull=False)
         .select_related("organization", "rank")
         .order_by("rank__tier")
         .first()

@@ -592,11 +592,7 @@ class Organization(NaturalKeyMixin, SharedMemoryModel):
         """The memberships of this organization that have not ended, with the face each was
         made under joined in (#5642). Cleared by any ``OrganizationMembership`` write
         (``PopsParentRowsMixin``)."""
-        return list(
-            self.memberships.filter(left_at__isnull=True, exiled_at__isnull=True).select_related(
-                "persona"
-            )
-        )
+        return list(self.memberships.active().select_related("persona"))
 
     @PrunedCachedProperty
     def cached_ownership_rows(self) -> list:

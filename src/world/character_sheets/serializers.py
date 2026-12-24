@@ -1734,9 +1734,9 @@ _PERSONAS_PREFETCH_RELATED: tuple[str | Prefetch, ...] = (
             # of zero. Nesting here costs exactly the one query this adds.
             Prefetch(
                 "organization_memberships",
-                queryset=OrganizationMembership.objects.filter(
-                    left_at__isnull=True, exiled_at__isnull=True, vacancy__isnull=False
-                ).select_related("vacancy"),
+                queryset=OrganizationMembership.objects.active()
+                .filter(vacancy__isnull=False)
+                .select_related("vacancy"),
                 to_attr="cached_vacancy_memberships",
             ),
         ),
@@ -1890,9 +1890,8 @@ def _build_standing(
         return empty
 
     membership_rows = (
-        OrganizationMembership.objects.filter(
-            persona=active, left_at__isnull=True, exiled_at__isnull=True
-        )
+        OrganizationMembership.objects.active()
+        .filter(persona=active)
         .select_related("organization", "rank", "vacancy")
         .order_by("organization__name")
     )
@@ -2135,9 +2134,9 @@ def _build_keyring(sheet: CharacterSheet, *, privileged: bool) -> list[KeyringEn
     if not persona_ids:
         return []
     org_ids = set(
-        OrganizationMembership.objects.filter(
-            persona_id__in=persona_ids, left_at__isnull=True, exiled_at__isnull=True
-        ).values_list("organization_id", flat=True)
+        OrganizationMembership.objects.active()
+        .filter(persona_id__in=persona_ids)
+        .values_list("organization_id", flat=True)
     )
     now = timezone.now()
     grants = (

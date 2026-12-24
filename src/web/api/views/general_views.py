@@ -39,34 +39,27 @@ class CurrentUserAPIView(APIView):
 
 
 class RegisterAvailabilityAPIView(APIView):
-    """Check if a username or email may be submitted for registration.
+    """Check if a username is free for registration.
 
-    Sign-up has to say when a username is taken, so this does too. Every email address gets
-    the same answer (#5692): sign-up tells the owner of a used address by mail instead.
+    Sign-up has to say when a username is taken, so this does too. It answers nothing about
+    an email address (#5692): sign-up tells the owner of a used address by mail instead.
     """
 
     permission_classes = [AllowAny]
     throttle_classes = [AccountLookupThrottle]
 
     def get(self, request, *args, **kwargs):
-        """Return availability of requested credentials."""
+        """Return whether the username is free."""
         # Availability check, not queryset filtering
         username = request.query_params.get("username")  # noqa: USE_FILTERSET
-        email = request.query_params.get("email")  # noqa: USE_FILTERSET
-        if username is None and email is None:
+        if username is None:
             return Response(
-                {"detail": "username or email parameter required"},
+                {"detail": "username parameter required"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        data = {}
-        if username is not None:
-            data["username"] = not AccountDB.objects.filter(
-                username__iexact=username,
-            ).exists()
-        if email is not None:
-            data["email"] = True
-        return Response(data)
+        taken = AccountDB.objects.filter(username__iexact=username).exists()
+        return Response({"username": not taken})
 
 
 class LogoutAPIView(APIView):

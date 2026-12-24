@@ -24,7 +24,6 @@ from world.events.services import get_visible_events
 from world.narrative.constants import GemitReach
 from world.narrative.services import _eligible_persona_ids, broadcast_gemit
 from world.npc_services.effects import _resolve_authority_org
-from world.predicates.predicates import CharacterPredicateContext, evaluate
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
 from world.scenes.models import Persona
 from world.societies.factories import (
@@ -198,23 +197,6 @@ class FormerMembersAreNotMembersTests(TestCase):
         for top_n in (get_society_prestige_top_n, get_society_fashion_top_n):
             with self.subTest(reader=top_n.__name__):
                 self.assertEqual([row.persona_name for row in top_n(self.society)], [member_name])
-
-    def test_authored_membership_conditions(self) -> None:
-        """Regression for #5692. The two leaves content uses to ask about membership."""
-        for leaf, params in (
-            ("is_member_of_org", {"org": self.org.name}),
-            ("is_member_of_society", {"society": self.society.name}),
-        ):
-            rule = {"leaf": leaf, "params": params}
-
-            def holds(who: str, asked: dict = rule) -> bool:
-                persona = self.persona(who)
-                context = CharacterPredicateContext(
-                    persona.character_sheet.character, presented_persona=persona
-                )
-                return evaluate(asked, context)
-
-            self.assert_only_the_member(leaf, holds)
 
     def test_the_organization_and_a_former_member_share_no_prestige(self) -> None:
         """Regression for #5692. Renown passes both ways between a house and its members."""

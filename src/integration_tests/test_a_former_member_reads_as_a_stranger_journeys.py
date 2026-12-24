@@ -1,7 +1,8 @@
 """Journeys for what a guild, its almanach page and a room tell a player (#5692).
 
 Mara leads the Lantern Guild. Hobb and Isolde are in it. Mara expels Hobb and Isolde walks
-out, and the places that ask about membership then answer both as strangers.
+out, and the places that ask about membership then answer both as strangers. A story NPC whom
+no list shows Mara is no answer to her consent lists or her friends list either.
 """
 
 from __future__ import annotations
@@ -13,13 +14,21 @@ from rest_framework.response import Response
 
 from evennia_extensions.factories import AccountFactory
 from integration_tests.harness import JourneyCase
+from world.consent.factories import SocialConsentCategoryFactory
 from world.mechanics.factories import ChallengeInstanceFactory
 from world.npc_services.factories import (
     NPCRoleFactory,
     NPCServiceOfferFactory,
     PermitOfferDetailsFactory,
 )
-from world.roster.factories import FamilyFactory, KinspersonFactory
+from world.roster.factories import (
+    FamilyFactory,
+    KinspersonFactory,
+    RosterEntryFactory,
+    RosterFactory,
+    RosterTenureFactory,
+)
+from world.roster.models.choices import RosterType
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
 from world.societies.models import OrganizationMembership
 
@@ -160,3 +169,34 @@ class AFormerMemberReadsAsAStranger(JourneyCase):
         mara = self.as_player(self.mara)
         self.assertEqual(rows(mara.get(url)), {plain.pk: True})
         self.assertEqual(mara.get(f"{url}{on_hobb.pk}/").status_code, 404)
+
+    # -- lists a player names a character in ---------------------------------------------
+
+    def test_a_story_npc_cannot_be_named_in_a_players_lists(self) -> None:
+        """Regression for #5692. A character no list shows Mara reads as one who does not exist."""
+        shelf = RosterFactory(roster_type=RosterType.NPC, name="NPCs")
+        npc = RosterTenureFactory(roster_entry=RosterEntryFactory(roster=shelf))
+        mine = self.mara.sheet_data.roster_entry.current_tenure
+        hobb = self.hobb.sheet_data.roster_entry.current_tenure
+        category = SocialConsentCategoryFactory()
+        mara = self.as_player(self.mara)
+        named = {"owner_tenure": mine.pk, "category": category.pk}
+        for url, field, npc_id, hobb_id, rest in (
+            ("/api/consent/whitelist/", "allowed_tenure", npc.pk, hobb.pk, named),
+            ("/api/consent/blacklist/", "blocked_tenure", npc.pk, hobb.pk, named),
+            ("/api/friends/", "friend", npc.roster_entry_id, hobb.roster_entry_id, {}),
+        ):
+            with self.subTest(field=field):
+                missing = npc_id + 100_000
+                refused, unknown = (
+                    mara.post(url, {**rest, field: named_id}, format="json")
+                    for named_id in (npc_id, missing)
+                )
+                self.assertEqual((refused.status_code, unknown.status_code), (400, 400))
+                self.assertEqual(
+                    str(refused.data).replace(str(npc_id), "N"),
+                    str(unknown.data).replace(str(missing), "N"),
+                )
+                self.assertIn("object does not exist", str(refused.data))
+                added = mara.post(url, {**rest, field: hobb_id}, format="json")
+                self.assertEqual(added.status_code, 201, added.data)

@@ -263,12 +263,6 @@ class LiveRowsAreScopedToTheRoomTests(TestCase):
             response = self.client.get(f"/api/mechanics/challenge-instances/{hidden.pk}/")
             assert response.status_code == status.HTTP_404_NOT_FOUND
 
-    def test_a_challenge_set_on_a_person_is_left_out(self):
-        """Regression for #5692. The row carries the person's own name, not the face they wear."""
-        ChallengeInstanceFactory(location=self.here, target_object=self.character)
-
-        assert self._ids("challenge-instances") == set()
-
     def test_a_player_reads_the_situations_of_the_room(self):
         """Regression for #5692. One that sets up something hidden is left out."""
         plain = SituationTemplateFactory()

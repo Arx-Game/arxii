@@ -140,11 +140,9 @@ def join_organization(
     joining_sheet = persona.character_sheet
     member_sheets = [
         m.persona.character_sheet
-        for m in OrganizationMembership.objects.filter(
-            organization=organization,
-            left_at__isnull=True,
-            exiled_at__isnull=True,
-        ).select_related("persona__character_sheet")
+        for m in OrganizationMembership.objects.active()
+        .filter(organization=organization)
+        .select_related("persona__character_sheet")
     ]
     if org_join_blocked(joining_sheet=joining_sheet, member_sheets=member_sheets):
         raise OrganizationMemberBlockError

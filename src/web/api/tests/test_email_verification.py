@@ -34,15 +34,12 @@ class AccountLookupsBeforeSignInTests(TestCase):
     def test_every_address_gets_the_same_answer(self):
         """Regression for #5692. Only the account waiting to be verified is mailed."""
         mail.outbox = []
-        lookups = {
-            "availability": lambda email: self.client.get(self.AVAILABILITY, {"email": email}),
-            "resend": lambda email: self.client.post(self.RESEND, {"email": email}, format="json"),
-        }
-        for name, ask in lookups.items():
-            with self.subTest(lookup=name):
-                answers = [ask(email) for email in self.addresses]
-                self.assertEqual({answer.status_code for answer in answers}, {status.HTTP_200_OK})
-                self.assertEqual(len({answer.content for answer in answers}), 1)
+        answers = [
+            self.client.post(self.RESEND, {"email": email}, format="json")
+            for email in self.addresses
+        ]
+        self.assertEqual({answer.status_code for answer in answers}, {status.HTTP_200_OK})
+        self.assertEqual(len({answer.content for answer in answers}), 1)
         self.assertEqual([message.to for message in mail.outbox], [["unverified@example.com"]])
 
     @override_settings(ACCOUNT_LOOKUP_RATE="2/min")
