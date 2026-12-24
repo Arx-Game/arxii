@@ -38,6 +38,11 @@ RP hubs over one crowded square; the description belongs to the player
   Designed by Y" (collapses when equal); render via
   `dual_provenance_line`.
 
+The Market page and telnet's `market` read three kept lists: `MarketSquare.cached_stalls`,
+`MarketStall.cached_stock_listings` and `MarketStall.cached_open_ware_listings` (unsold wares
+only, from the one query `open_ware_listings()`). A write to a stall or a listing drops the list
+it is in, so both show it at once (`parent_cached_rows`, #5771).
+
 ## Services (`world/items/market/services.py`)
 
 `purchase_stock` (sink + mint), `list_ware` (seller must hold + have

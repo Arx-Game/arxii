@@ -12132,9 +12132,9 @@ history, one pooled depth, a tier claimed per side by capstone journal entry and
   depth reaches, `thread_anchor_evidence` in `world/magic/services/kindling.py`, #5124, #5354)
 - **Reads (`reads.py`):** `build_tie_page(sides, *, viewer_sheet, is_staff,
   force_audience=None, include_allocation=True)` is the batched entry point the tie API and
-  the sheet cast share (three extra queries regardless of page size — callers MUST pass the
-  labels prefetch: on an idmapper-shared side a missing one serves an earlier request's
-  cache rather than falling back to a query); plus `tie_audience`,
+  the sheet cast share (three extra queries regardless of page size; callers load the sides
+  with `labels_prefetch()`, which fills `CharacterRelationship.cached_labels` until a label is
+  written, #5771); plus `tie_audience`,
   `third_party_can_see` / `has_open_public_label`, `visible_labels`, `label_payload`,
   `depth_breakdown`, `tie_stream(side, viewer_sheet, is_staff, *, account)` (the account is
   the viewer's, and the scene half of the stream goes through

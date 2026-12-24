@@ -334,9 +334,7 @@ class CovenantSerializer(serializers.ModelSerializer):
     member_count = serializers.SerializerMethodField()
     is_active = serializers.SerializerMethodField()
     legend_total = serializers.SerializerMethodField()
-    storylines = serializers.PrimaryKeyRelatedField(
-        source="cached_storylines", many=True, read_only=True
-    )
+    storylines = serializers.SerializerMethodField()
     treasury_balance = serializers.SerializerMethodField(
         help_text="Coppers in the covenant treasury; null unless the viewer is an active member."
     )
@@ -373,6 +371,9 @@ class CovenantSerializer(serializers.ModelSerializer):
 
     def get_is_active(self, obj: Covenant) -> bool:
         return obj.dissolved_at is None
+
+    def get_storylines(self, obj: Covenant) -> list[int]:
+        return [story.pk for story in obj.cached_storylines]
 
     def get_legend_total(self, obj: Covenant) -> int:
         aggregate = self.context.get("covenant_aggregates", {}).get(obj.pk)
