@@ -27,6 +27,7 @@ from world.scenes.constants import (
     ScenePrivacyMode,
 )
 from world.scenes.interaction_permissions import get_account_personas
+from world.scenes.interaction_services import pose_already_submitted, scene_takes_pose_from
 from world.scenes.line_rendering import render_line
 from world.scenes.models import (
     Interaction,
@@ -39,6 +40,7 @@ from world.scenes.models import (
 )
 from world.scenes.persona_display import identity_revealed_to_viewer
 from world.scenes.place_models import InteractionReceiver
+from world.scenes.services import active_persona_for_sheet
 from world.scenes.thread_services import thread_anchor_ids, thread_roots
 from world.scenes.types import (
     ActMarkPayload,
@@ -1282,7 +1284,33 @@ class InteractionDetailSerializer(InteractionListSerializer):
         return self._comprehended_content(obj)
 
 
+class ReadableInteractionField(serializers.PrimaryKeyRelatedField):
+    """A line the signed-in player may read (#5695).
+
+    Any other line is answered as one that does not exist, so the answer never says it is there.
+    The gate is ``visible_to``, not ``readable_by``: a player who has been blocked still marks
+    the blocker's line, because a refusal would tell them of the block (#2996).
+    """
+
+    def to_internal_value(self, data: Any) -> Interaction:
+        line = super().to_internal_value(data)
+        request = self.context["request"]
+        rows = Interaction.objects.filter(pk=line.pk)
+        may_read = rows.visible_to(  # noqa: VISIBLE_TO - a write; a refusal reveals the block
+            request.user,
+            persona_ids=get_account_personas(request),
+            # The line's own time, so one older than the feed's 90 days is still found.
+            since=line.timestamp.isoformat(),
+            in_scenes=Scene.objects.filter(pk=line.scene_id) if line.scene_id else None,
+        ).exists()
+        if not may_read:
+            self.fail("does_not_exist", pk_value=data)
+        return line
+
+
 class InteractionFavoriteSerializer(serializers.ModelSerializer):
+    serializer_related_field = ReadableInteractionField
+
     class Meta:
         model = InteractionFavorite
         fields = ["id", "interaction", "created_at"]
@@ -1290,6 +1318,8 @@ class InteractionFavoriteSerializer(serializers.ModelSerializer):
 
 
 class InteractionReactionSerializer(serializers.ModelSerializer):
+    serializer_related_field = ReadableInteractionField
+
     class Meta:
         model = InteractionReaction
         fields = ["id", "interaction", "emoji", "created_at"]
@@ -1458,10 +1488,10 @@ class PoseSubmitSerializer(
     def validate(self, attrs: dict) -> dict:
         """Cross-field: persona must own the action_link_ids (same character);
 
-        persona's character must be co-located with a located scene (#2156).
+        the scene must take a pose from the persona's character (#2156, #5695).
         """
         self._validate_action_link_ownership(attrs)
-        self._validate_actor_co_located(attrs)
+        self._validate_scene_takes_pose(attrs)
         return attrs
 
     def _validate_action_link_ownership(self, attrs: dict) -> None:
@@ -1484,8 +1514,12 @@ class PoseSubmitSerializer(
                 }
             )
 
-    def _validate_actor_co_located(self, attrs: dict) -> None:
-        """Persona's character must be co-located with a located scene (#2156)."""
+    def _validate_scene_takes_pose(self, attrs: dict) -> None:
+        """The scene must take a pose from the persona's character now (#2156, #5695).
+
+        A retry of a pose that already landed is not checked again: the scene may have ended
+        since, and the retry is answered as the replay it is without recording anything.
+        """
         scene_id = attrs.get("scene_id")
         persona_id = attrs.get("persona_id")
         if scene_id is None or persona_id is None:
@@ -1493,11 +1527,14 @@ class PoseSubmitSerializer(
         # Field validators (validate_scene_id / validate_persona_id) already guarantee
         # these rows exist by the time cross-field validation runs.
         scene = Scene.objects.get(pk=scene_id)
-        persona = Persona.objects.get(pk=persona_id)
-        if scene.location is None:
+        sheet = Persona.objects.get(pk=persona_id).character_sheet
+        if pose_already_submitted(active_persona_for_sheet(sheet), attrs["client_request_id"]):
             return
-        actor_room = persona.character_sheet.character.location
-        if actor_room is None or actor_room.pk != scene.location_id:
+        if not scene_takes_pose_from(scene, sheet=sheet, account=self.context["request"].user):
             raise serializers.ValidationError(
-                {"scene_id": "Your character is not present in this scene's room."}
+                {
+                    "scene_id": (
+                        "A pose can only go to the scene running in the room your character is in."
+                    )
+                }
             )

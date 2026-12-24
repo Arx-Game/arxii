@@ -1,0 +1,286 @@
+"""Journeys for who may edit, delete, pose in and react to a scene (#5695).
+
+Ysmay and Hobb held a private supper in the cellar, and it is over. Both own the scene. Wren was
+never there. Each test sends a request the web API accepts as the player who may not make it,
+then as the player who may.
+
+Expected values come from the issue: a scene's edit form changes its name, description and level;
+only staff delete a scene; a pose goes to the scene running in the character's room, or to a
+scene with no room that the player is already part of; a favorite or a reaction needs a line the
+player may read, and a line they may not read is answered like one that does not exist. The one
+exception is the ruling of #2996: a player who has been blocked is not told so.
+"""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from typing import Any
+import uuid
+
+from django.test import tag
+from django.utils import timezone
+from evennia.objects.models import ObjectDB
+from evennia.utils.idmapper.models import flush_cache
+from rest_framework import status
+
+from integration_tests.harness import JourneyCase
+from world.battles.factories import BattleFactory, BattleParticipantFactory
+from world.scenes.block_services import create_block
+from world.scenes.constants import ScenePrivacyMode
+from world.scenes.factories import (
+    InteractionFactory,
+    SceneFactory,
+    SceneOwnerParticipationFactory,
+    SceneParticipationFactory,
+)
+from world.scenes.models import (
+    Interaction,
+    InteractionFavorite,
+    InteractionReaction,
+    Scene,
+    SceneParticipation,
+)
+
+SUBMIT_POSE = "/api/interactions/submit-pose/"
+FAVORITES = "/api/interaction-favorites/"
+REACTIONS = "/api/interaction-reactions/"
+NOT_THIS_SCENE = "A pose can only go to the scene running in the room your character is in."
+YSMAYS_LINE = "The will is behind the clock."
+
+
+class ScenePermissionJourneyCase(JourneyCase):
+    """The finished private supper, the two who owned it and the one who was not there."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        cellar = cls.make_room("The Cellar")
+        # A private scene is held only in a room the public listing leaves out (#1287).
+        cellar.room_profile.is_public = False
+        cellar.room_profile.save()
+        square = cls.make_room("The Square")
+        ysmay = cls.make_player("Ysmay", room=cellar)
+        hobb = cls.make_player("Hobb", room=cellar)
+        wren = cls.make_player("Wren", room=square)
+        supper = SceneFactory(
+            room=cellar,
+            name="Supper in the Cellar",
+            privacy_mode=ScenePrivacyMode.PRIVATE,
+            is_active=False,
+            date_finished=timezone.now(),
+        )
+        for owner in (ysmay, hobb):
+            SceneOwnerParticipationFactory(scene=supper, account=cls.account_of(owner))
+        line = InteractionFactory(
+            persona=ysmay.sheet_data.primary_persona, scene=supper, content=YSMAYS_LINE
+        )
+        cls.cellar_pk, cls.square_pk = cellar.pk, square.pk
+        cls.ysmay_pk, cls.hobb_pk, cls.wren_pk = ysmay.pk, hobb.pk, wren.pk
+        cls.supper_pk, cls.line_pk = supper.pk, line.pk
+        flush_cache()
+
+    def character(self, pk: int) -> ObjectDB:
+        return ObjectDB.objects.get(pk=pk)
+
+    @property
+    def supper(self) -> Scene:
+        return Scene.objects.get(pk=self.supper_pk)
+
+    def client_for(self, character_pk: int):
+        return self.api(self.account_of(self.character(character_pk)))
+
+    def lines_read_by(self, character_pk: int) -> list[str]:
+        """The text of every line of the supper that this player's scene page shows."""
+        page = self.client_for(character_pk).get(f"/api/interactions/?scene={self.supper_pk}")
+        assert page.status_code == status.HTTP_200_OK, page.data
+        return [row["content"] for row in page.data["results"]]
+
+
+class EditingAndDeletingAScene(ScenePermissionJourneyCase):
+    """Hobb owns the supper with Ysmay."""
+
+    def assert_only_the_name_changed(self, response, name: str) -> None:
+        assert response.status_code == status.HTTP_200_OK, response.data
+        supper = Scene.objects.get(pk=self.supper_pk)
+        supper.refresh_from_db()
+        assert supper.name == name
+        assert supper.privacy_mode == ScenePrivacyMode.PRIVATE
+        assert supper.location_id == self.cellar_pk
+        assert not supper.is_active
+        assert supper.date_finished is not None
+        assert self.lines_read_by(self.wren_pk) == []
+
+    @tag("regression")
+    def test_an_owners_edit_changes_the_name_and_leaves_the_rest(self) -> None:
+        """Regression for #5695. An edit never changes who reads a scene, where it was held or
+        whether it is over."""
+        edit = {
+            "privacy_mode": ScenePrivacyMode.PUBLIC,
+            "location_id": self.square_pk,
+            "is_active": True,
+            "date_finished": None,
+        }
+        hobb = self.client_for(self.hobb_pk)
+        url = f"/api/scenes/{self.supper_pk}/"
+
+        self.assert_only_the_name_changed(
+            hobb.patch(url, {**edit, "name": "A Quiet Supper"}, format="json"), "A Quiet Supper"
+        )
+        self.assert_only_the_name_changed(
+            hobb.put(url, {**edit, "name": "A Loud Supper"}, format="json"), "A Loud Supper"
+        )
+
+    @tag("regression")
+    def test_only_staff_delete_a_scene(self) -> None:
+        """Regression for #5695. An owner is refused and the scene stays; staff may delete it."""
+        url = f"/api/scenes/{self.supper_pk}/"
+
+        refused = self.client_for(self.hobb_pk).delete(url)
+
+        assert refused.status_code == status.HTTP_403_FORBIDDEN
+        assert Scene.objects.filter(pk=self.supper_pk).exists()
+        assert self.lines_read_by(self.ysmay_pk) == [YSMAYS_LINE]
+
+        warden = self.account_of(self.make_player("Warden", room=self.character(self.square_pk)))
+        warden.is_staff = True
+        warden.save()
+        assert self.api(warden).delete(url).status_code == status.HTTP_204_NO_CONTENT
+        assert not Scene.objects.filter(pk=self.supper_pk).exists()
+
+
+class PosingInAScene(ScenePermissionJourneyCase):
+    """Wren poses, naming the scene the pose belongs to."""
+
+    def pose(self, character_pk: int, scene_pk: int, *, request_id: str | None = None):
+        character = self.character(character_pk)
+        return self.client_for(character_pk).post(
+            SUBMIT_POSE,
+            {
+                "client_request_id": request_id or str(uuid.uuid4()),
+                "persona_id": character.sheet_data.primary_persona.pk,
+                "scene_id": scene_pk,
+                "content": "looks around.",
+            },
+            format="json",
+        )
+
+    def assert_kept_out(self, response, scene_pk: int) -> None:
+        assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
+        assert response.data["scene_id"] == [NOT_THIS_SCENE]
+        wren = self.account_of(self.character(self.wren_pk))
+        assert not SceneParticipation.objects.filter(scene_id=scene_pk, account=wren).exists()
+        assert not Interaction.objects.filter(scene_id=scene_pk, writer_account=wren).exists()
+
+    @tag("regression")
+    def test_a_finished_scene_takes_no_pose(self) -> None:
+        """Regression for #5695. Standing in the room afterwards does not join the scene."""
+        wren = self.character(self.wren_pk)
+        wren.location = self.character(self.cellar_pk)
+
+        self.assert_kept_out(self.pose(self.wren_pk, self.supper_pk), self.supper_pk)
+        assert self.lines_read_by(self.wren_pk) == []
+
+        # Those who were there pose in it no longer either.
+        assert self.pose(self.hobb_pk, self.supper_pk).data["scene_id"] == [NOT_THIS_SCENE]
+
+    def test_the_running_scene_of_the_room_takes_a_pose(self) -> None:
+        """The scene running where Wren stands takes her pose; one running elsewhere does not."""
+        here = SceneFactory(room=self.character(self.square_pk), name="Market Day")
+        elsewhere = SceneFactory(room=self.character(self.cellar_pk), name="Below Stairs")
+
+        assert self.pose(self.wren_pk, here.pk).status_code == status.HTTP_201_CREATED
+        self.assert_kept_out(self.pose(self.wren_pk, elsewhere.pk), elsewhere.pk)
+
+    @tag("regression")
+    def test_a_scene_with_no_room_takes_poses_from_those_in_it(self) -> None:
+        """Regression for #5695. A scene held nowhere is joined some other way than by a pose."""
+        letters = SceneFactory(name="Letters", privacy_mode=ScenePrivacyMode.PRIVATE)
+        SceneParticipationFactory(
+            scene=letters, account=self.account_of(self.character(self.hobb_pk))
+        )
+
+        self.assert_kept_out(self.pose(self.wren_pk, letters.pk), letters.pk)
+        assert self.pose(self.hobb_pk, letters.pk).status_code == status.HTTP_201_CREATED
+
+    @tag("regression")
+    def test_a_battle_takes_poses_from_those_enlisted(self) -> None:
+        """Regression for #5695. Enlisting is how a player joins a battle, so it is enough."""
+        battle = BattleFactory(name="The Siege at Low Gate")
+        BattleParticipantFactory(
+            battle=battle, character_sheet=self.character(self.hobb_pk).sheet_data
+        )
+
+        self.assert_kept_out(self.pose(self.wren_pk, battle.scene_id), battle.scene_id)
+        assert self.pose(self.hobb_pk, battle.scene_id).status_code == status.HTTP_201_CREATED
+
+    def test_a_retry_after_the_scene_ends_is_still_the_same_pose(self) -> None:
+        """A pose that landed is answered as it was when the browser sends it again (#3760)."""
+        market = SceneFactory(room=self.character(self.square_pk), name="Market Day")
+        request_id = str(uuid.uuid4())
+        first = self.pose(self.wren_pk, market.pk, request_id=request_id)
+        assert first.status_code == status.HTTP_201_CREATED
+        market.finish_scene()
+
+        again = self.pose(self.wren_pk, market.pk, request_id=request_id)
+
+        assert again.status_code == status.HTTP_200_OK, again.data
+        assert again.data["id"] == first.data["id"]
+
+
+class FavoritesAndReactions(ScenePermissionJourneyCase):
+    """Wren and Hobb mark Ysmay's line."""
+
+    def mark(self, character_pk: int, route: str, line_pk: int):
+        body: dict[str, Any] = {"interaction": line_pk}
+        if route == REACTIONS:
+            body["emoji"] = "\U0001f44d"
+        return self.client_for(character_pk).post(route, body, format="json")
+
+    @tag("regression")
+    def test_a_line_the_player_may_not_read_is_answered_as_missing(self) -> None:
+        """Regression for #5695. Nothing is recorded, and the answer names no such line."""
+        missing_pk = self.line_pk + 1000
+        for route, model in ((FAVORITES, InteractionFavorite), (REACTIONS, InteractionReaction)):
+            with self.subTest(route=route):
+                unreadable = self.mark(self.wren_pk, route, self.line_pk)
+                missing = self.mark(self.wren_pk, route, missing_pk)
+
+                assert unreadable.status_code == status.HTTP_400_BAD_REQUEST, unreadable.data
+                assert missing.status_code == status.HTTP_400_BAD_REQUEST
+                assert set(unreadable.data) == {"interaction"}
+                assert str(unreadable.data["interaction"][0]) == str(
+                    missing.data["interaction"][0]
+                ).replace(str(missing_pk), str(self.line_pk))
+                assert not model.objects.exists()
+
+                read = self.mark(self.hobb_pk, route, self.line_pk)
+                assert read.status_code == status.HTTP_201_CREATED, read.data
+
+    def test_a_blocked_player_is_not_told(self) -> None:
+        """The ruling of #2996: marking a line by someone who blocked you answers as usual."""
+        hobb, ysmay = self.character(self.hobb_pk), self.character(self.ysmay_pk)
+        create_block(
+            blocker_account=self.account_of(ysmay),
+            blocker_persona=ysmay.sheet_data.primary_persona,
+            blocked_persona=hobb.sheet_data.primary_persona,
+            reason="Will not stop writing.",
+            account_level=True,
+        )
+
+        for route in (FAVORITES, REACTIONS):
+            with self.subTest(route=route):
+                marked = self.mark(self.hobb_pk, route, self.line_pk)
+                assert marked.status_code == status.HTTP_201_CREATED, marked.data
+
+    def test_an_old_line_can_still_be_marked(self) -> None:
+        """The scene log goes back further than the feed's 90 days, and so do the marks."""
+        line = Interaction.objects.get(pk=self.line_pk)
+        old = InteractionFactory(persona=line.persona, scene=self.supper, content="Pass the salt.")
+        Interaction.objects.filter(pk=old.pk).update_with_reason(
+            reason="journey: a line written last season",
+            timestamp=timezone.now() - timedelta(days=120),
+        )
+        flush_cache()
+
+        assert self.mark(self.hobb_pk, FAVORITES, old.pk).status_code == status.HTTP_201_CREATED
+        assert self.mark(self.wren_pk, FAVORITES, old.pk).status_code == status.HTTP_400_BAD_REQUEST
