@@ -20,7 +20,7 @@ from django.utils import timezone
 
 from world.clues.constants import ClueTargetKind
 from world.clues.models import ResearchProjectDetails
-from world.clues.services import grant_clue_mission, target_already_known
+from world.clues.services import grant_clue_mission
 from world.projects.constants import (
     CompletionMode,
     ContributionKind,
@@ -189,8 +189,18 @@ def _resolve_mission_research(project: Project, clue: Clue) -> None:
     template = clue.target_mission
     if template is None:
         return
-    for roster_entry in _distinct_contributor_roster_entries(project):
-        if target_already_known(clue, roster_entry):
+    from world.missions.models import MissionParticipant  # noqa: PLC0415
+
+    contributors = _distinct_contributor_roster_entries(project)
+    # A sheet shares its character's pk.
+    been_on = set(
+        MissionParticipant.objects.filter(
+            instance__template=template,
+            character_id__in=[entry.character_sheet_id for entry in contributors],
+        ).values_list("character_id", flat=True)
+    )
+    for roster_entry in contributors:
+        if roster_entry.character_sheet_id in been_on:
             continue
         grant_clue_mission(
             template,
