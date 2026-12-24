@@ -416,6 +416,14 @@ def _fighting(who: str) -> Callable[[Tending], None]:
     return lambda tending: CharacterEngagementFactory(character=getattr(tending, who))
 
 
+def _fighting_with_no_scene_or_bond_asked(tending: Tending) -> None:
+    tending.treatment.scene_required = False
+    tending.treatment.requires_bond = False
+    tending.treatment.resonance_cost = 0
+    tending.bond = None
+    _fighting("helper")(tending)
+
+
 def _too_little_resonance(tending: Tending) -> None:
     tending.balance.balance = 2
     tending.balance.save(update_fields=["balance"])
@@ -480,7 +488,12 @@ class WhatATreatmentIsRefusedFor(HypothesisTestCase):
         )
 
     def test_neither_may_be_in_a_fight(self) -> None:
-        self._assert_refused(HelperEngagedForTreatment, _fighting("helper"), _fighting("patient"))
+        self._assert_refused(
+            HelperEngagedForTreatment,
+            _fighting("helper"),
+            _fighting("patient"),
+            _fighting_with_no_scene_or_bond_asked,
+        )
 
     def test_a_helper_short_of_resonance_is_refused(self) -> None:
         self._assert_refused(TreatmentResonanceInsufficient, _too_little_resonance)
