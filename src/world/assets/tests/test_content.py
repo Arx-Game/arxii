@@ -39,3 +39,6 @@ class EnsureAssetPromotionContentTests(TestCase):
                 OfferKind.ASSET_TASK_COLLECT.value: "Tax Collection",
             },
         )
+        # Collecting ends the talk, and its own roll is the only one.
+        collect = offers.get(kind=OfferKind.ASSET_TASK_COLLECT.value)
+        self.assertEqual((collect.draw_mode, collect.is_final), ("menu", True))

@@ -153,7 +153,9 @@ class LanternCase(JourneyCase):
 class CultivatingMarta(LanternCase):
     def test_rapport_and_a_trait_open_the_offer(self) -> None:
         self.warm_to_her(19)
-        self.assertNotIn("Cultivate as Informant", self.talk())
+        told = self.talk()
+        self.assertNotIn("Cultivate as Informant", told)
+        self.assertNotIn("Cultivate as Guard", told)
         self.telnet(self.ysmay(), "hire end")
         self.warm_to_her(20)
         told = self.talk()
@@ -179,6 +181,7 @@ class CultivatingMarta(LanternCase):
         self.assertEqual(asset.role_context, AssetRoleContext.INFORMANT)
         self.assertEqual(asset.status, AssetStatus.ACTIVE)
         self.assertEqual(asset.source_functionary_id, self.placement().pk)
+        self.assertEqual(asset.acquisition_source, AssetAcquisitionSource.PROMOTION)
         # She works on at the Lantern, now as somebody.
         self.assertTrue(self.placement().is_active)
         self.assertEqual(self.placement().persona_id, asset.asset_persona_id)
@@ -335,7 +338,7 @@ class SendingAnAgentToWork(LanternCase):
                 entry = CodexEntryFactory(learn_threshold=5)
                 clue = self.add_clue(target_codex_entry=entry, resolution_mode=mode)
                 self.talk()
-                self.take(self.intel)
+                self.assertIn(f"Your asset brings back word: {clue.name}.", self.take(self.intel))
                 self.assertTrue(self.holds(clue))
                 self.assertEqual(
                     CharacterCodexKnowledge.objects.filter(
@@ -370,7 +373,8 @@ class SharingAnAgent(LanternCase):
             self.telnet(self.ysmay(), "asset introduce Wren=Maud"),
         )
 
-        # Her death is the one thing they share.
+        # Her death is the one thing they share. Nothing in the repository's own code calls this
+        # rule yet, so it is called here directly.
         transition_asset_status(wren, AssetStatus.ACTIVE)
         transition_assets_for_dead_character(wren.asset_persona.character_sheet.character)
         for asset in (wren, his):
@@ -436,7 +440,10 @@ class PressingSomeoneIntoService(LanternCase):
 
     def test_leverage_makes_one_coerced_agent(self) -> None:
         ysmay = self.ysmay()
-        self.assertFalse(self.press(ysmay, "coerce", AssetRoleContext.CONTACT)[0])
+        self.assertEqual(
+            self.press(ysmay, "coerce", AssetRoleContext.CONTACT),
+            (False, "You hold no leverage over them."),
+        )
         self.assertFalse(NPCAsset.objects.exists())
 
         # Somebody else's willing agent can still be coerced.
@@ -452,6 +459,7 @@ class PressingSomeoneIntoService(LanternCase):
         (claim,) = self.claims(AssetAcquisitionSource.COERCION)
         self.assertEqual(claim.promoter_persona_id, self.face(ysmay).pk)
         self.assertEqual(claim.role_context, AssetRoleContext.CONTACT)
+        self.assertIsNone(claim.source_functionary_id)
 
         taken = (False, "They already answer to someone under coercion.")
         self.assertEqual(self.press(ysmay, "coerce", AssetRoleContext.INFORMANT), taken)

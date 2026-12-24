@@ -84,6 +84,18 @@ class WhatACharacterCanKeep(HypothesisTestCase):
         thread = provision_latent_gift_thread(sheet, gift, resonances=[resonance])
         thread.level = level
         thread.save(update_fields=["level"])
+        with self.assertRaises(NoCompanionThreadError):
+            companion_capacity(sheet, GiftFactory(kind=GiftKind.MINOR))  # no thread for it
+        # A paid pull on the same gift is no part of what she can keep.
+        ThreadPullEffectFactory(
+            target_kind=TargetKind.GIFT,
+            resonance=resonance,
+            tier=1,
+            min_thread_level=0,
+            target_gift=gift,
+            effect_kind=EffectKind.FLAT_BONUS,
+            flat_bonus_amount=7,
+        )
         for reached_at, bonus in tiers.items():
             ThreadPullEffectFactory(
                 target_kind=TargetKind.GIFT,
@@ -115,10 +127,6 @@ class WhatACharacterCanKeep(HypothesisTestCase):
         reached = sum(bonus for reached_at, bonus in tiers.items() if reached_at <= level)
         stalls = sum(rate * size for rate, size, standing in stables if standing in LIVES_THERE)
         assert companion_capacity(sheet, gift) == reached + stalls
-
-    def test_without_a_thread_for_the_gift_there_is_nothing_to_read(self) -> None:
-        with self.assertRaises(NoCompanionThreadError):
-            companion_capacity(CharacterSheetFactory(), GiftFactory(kind=GiftKind.MINOR))
 
     @settings(max_examples=30)
     @given(bonds=bonds, others=st.integers(0, 30))

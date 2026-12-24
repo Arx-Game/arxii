@@ -254,6 +254,7 @@ class SendingACompanionIn(KennelCase):
         self.assertIn(
             "Old Grey joins the fight!", self.telnet(self.ysmay(), "companion fight old grey")
         )
+        self.assertIsNone(self.ysmay().companions.find("Old"))  # a whole name, not a part
 
     def test_a_companion_is_deployed_into_her_battle_and_can_still_be_released(self) -> None:
         ysmay = self.ysmay()
@@ -339,6 +340,8 @@ class TheCompanionPages(KennelCase):
         catalog = client.get("/api/companions/companion-archetypes/").data
         self.assertLessEqual({"Hawk", "Wolf", "Direwolf"}, {row["name"] for row in catalog})
 
+        # A body of the companion kind, which sets off no traps or triggers as it follows her.
+        self.assertEqual(skree.objectdb.db_typeclass_path, "typeclasses.companions.CompanionObject")
         # A retry of one send is one pose; with no request id each send is its own.
         line = "Skree ruffles its feathers."
         request_id = "5b1f9b7a-6b6b-4b8a-9b3d-1a2b3c4d5e6f"
@@ -361,6 +364,7 @@ class TheCompanionPages(KennelCase):
         skree.objectdb.location = self.room()
         absent = self.post(ysmay, skree, "emote", text=line)
         self.assertEqual((absent.status_code, absent.data["detail"]), (400, "Skree is not here."))
+        self.assertEqual(Interaction.objects.filter(content=line).count(), 1)
 
         self.assertEqual(self.post(ysmay, skree, "release").status_code, 200)
         self.assertEqual(
@@ -368,6 +372,13 @@ class TheCompanionPages(KennelCase):
             [
                 "Old Grey",
             ],
+        )
+        husk = CompanionFactory(owner=ysmay.sheet_data, name="Husk")  # it has no body
+        ysmay.companions.invalidate()
+        refused = self.post(ysmay, husk, "release")
+        self.assertEqual(
+            (refused.status_code, refused.data["detail"]),
+            (400, "Husk has no in-world presence."),
         )
 
     def test_another_players_companion_is_not_found(self) -> None:
@@ -394,7 +405,7 @@ class RidingACompanion(KennelCase):
     def mounted(self) -> bool:
         return has_condition(self.ysmay(), ConditionTemplate.get_by_name(MOUNTED_CONDITION_NAME))
 
-    def test_one_rider_to_one_mount(self) -> None:
+    def test_she_rides_one_at_a_time_and_nobody_else_rides_hers(self) -> None:
         ysmay = self.ysmay()
         self.another_companion("Ash")
         self.assertIn("You mount Old Grey.", self.telnet(ysmay, "companion mount Old Grey"))
@@ -402,15 +413,17 @@ class RidingACompanion(KennelCase):
             "You are already mounted on another companion.",
             self.telnet(ysmay, "companion mount Ash"),
         )
-        self.assertFalse(
-            self.web(self.hobb(), "mount_companion", companion_id=self.grey_pk).detail.success
-        )
+        # Hobb has no such companion to ride.
+        his = self.web(self.hobb(), "mount_companion", companion_id=self.grey_pk).detail
+        self.assertEqual((his.success, his.message), (False, f"'{self.grey_pk}' not found."))
         self.assertEqual(self.grey().ridden_by_id, ysmay.sheet_data.pk)
 
     def test_letting_a_ridden_companion_go_puts_her_on_foot(self) -> None:
-        self.telnet(self.ysmay(), "companion mount Old Grey")
+        told = self.telnet(self.ysmay(), "companion mount Old Grey")
+        self.assertIn("You mount Old Grey.", told)
         self.assertTrue(self.mounted())
-        self.telnet(self.ysmay(), "companion release Old Grey")
+        told = self.telnet(self.ysmay(), "companion release Old Grey")
+        self.assertIn("Old Grey is released from your bond.", told)
         self.assertFalse(self.mounted())
         self.assertIsNone(self.grey().ridden_by_id)
 
@@ -552,14 +565,18 @@ class OrderingACompanion(KennelCase):
             "Old Grey is not deployed in this battle.",
             self.telnet(ysmay, "companion order Old Grey hold"),
         )
-        self.telnet(ysmay, "companion deploy Old Grey")
+        told = self.telnet(ysmay, "companion deploy Old Grey")
+        self.assertIn("is deployed into the battle!", told)
         foe = BattleUnitFactory(
             battle=battle, side=BattleSideFactory(battle=battle, role=BattleSideRole.DEFENDER)
         )
 
-        self.telnet(ysmay, "companion order Old Grey hold")
+        self.assertIn("ordered to Hold.", self.telnet(ysmay, "companion order Old Grey hold"))
         self.assertEqual(self.order(battle=battle).order_kind, CompanionOrderKind.HOLD)
-        self.telnet(ysmay, f"companion order Old Grey attack {foe.pk}")
+        self.assertIn(
+            "ordered to Attack Target.",
+            self.telnet(ysmay, f"companion order Old Grey attack {foe.pk}"),
+        )
         order = self.order(battle=battle)
         self.assertEqual(
             (order.order_kind, order.target_unit_id), (CompanionOrderKind.ATTACK_TARGET, foe.pk)
@@ -669,6 +686,7 @@ class WhatADefeatCosts(KennelCase):
         complete_encounter(encounter, outcome=EncounterOutcome.VICTORY)
         self.assertTrue(self.grey().is_active)
         self.assertEqual(encounter.status, RoundStatus.COMPLETED)
+        self.assertEqual(self.loss_lines(encounter.scene), [])
 
     def battle_with(self, unit_status: str, risk_level: str) -> Battle:
         """Old Grey's part in a battle at ``risk_level`` ends as ``unit_status``."""
@@ -788,7 +806,12 @@ class PromotingAnEnemy(KennelCase):
 
     def test_a_beast_beyond_her_capacity_is_not_bound(self) -> None:
         self.charm_by(self.ysmay())
-        CompanionArchetypeFactory(name="Mire Drake", bind_difficulty_level=1, capacity_cost=100)
+        CompanionArchetypeFactory(
+            name="Mire Drake",
+            bind_difficulty_level=1,
+            capacity_cost=25,
+            # 25 fits her 30, and not the 20 that Old Grey leaves.
+        )
         self.assertEqual(
             self.promote(archetype="Mire Drake"),
             "You don't have enough Companion Capacity to bind a Mire Drake.",

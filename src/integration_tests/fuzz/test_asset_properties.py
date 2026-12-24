@@ -243,6 +243,7 @@ class WhatACharacterStartsWith(HypothesisTestCase):
             for role_context, (_affection, name) in grants.items()
         )
         for asset in assets:
+            assert asset.source_functionary_id is None
             standing = NPCStanding.objects.get(
                 persona=sheet.primary_persona, npc_persona=asset.asset_persona
             )
