@@ -35,6 +35,7 @@ from evennia.objects.models import ObjectDB
 
 from world.items.exceptions import InsufficientMaterials
 from world.items.models import ItemInstance
+from world.items.trade.services import take_off_the_table
 
 if TYPE_CHECKING:
     pass  # no TYPE_CHECKING-only imports needed right now
@@ -174,7 +175,6 @@ def consume_materials(allocations: list[tuple[ItemInstance, int]]) -> None:
     from django.db import transaction  # noqa: PLC0415
 
     from world.items.services.usage import destroy_consumed_item_instance  # noqa: PLC0415
-    from world.items.trade.services import take_off_the_table  # noqa: PLC0415
 
     lowered: list[ItemInstance] = []
     with transaction.atomic():
