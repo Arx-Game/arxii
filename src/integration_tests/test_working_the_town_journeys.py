@@ -177,6 +177,8 @@ class HiringAnNPC(JourneyCase):
 
     def test_a_named_npc_remembers_her(self) -> None:
         gerald = PersonaFactory(name="Gerald")
+        back_room = RoomProfileFactory(objectdb=self.make_room("The Back Room"))
+        FunctionaryFactory(role=self.role, room=back_room, persona=gerald)
         self.assertIn("'Nobody' not found.", self.telnet(self.ysmay, "hire Barkeep as Nobody"))
         self.assertIn(
             "You begin speaking with Gerald.", self.telnet(self.ysmay, "hire Barkeep as Gerald")
