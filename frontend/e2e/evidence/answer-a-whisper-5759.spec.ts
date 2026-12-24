@@ -5,6 +5,7 @@ import {
   executeActionFrames,
   mockRestRoutes,
   NYX,
+  pushLine,
   reachReadySession,
 } from '../support/gameHarness';
 
@@ -42,25 +43,15 @@ const SCENE = {
 
 /** Tehom's own whisper to Nyx, as the server sends it back to him. */
 function whisperToNyx(connection: Connection, sceneId: number | null): void {
-  connection.route.send(
-    JSON.stringify([
-      'interaction',
-      [],
-      {
-        id: 903,
-        persona: { id: CHARACTER.active_persona_id, name: CHARACTER.name, thumbnail_url: '' },
-        content: 'Meet me by the east gate.',
-        line: 'Tehom whispers, "Meet me by the east gate."',
-        mode: 'whisper',
-        timestamp: new Date().toISOString(),
-        scene_id: sceneId,
-        place_id: null,
-        place_name: null,
-        receiver_persona_ids: [NYX.persona_id],
-        target_persona_ids: [],
-      },
-    ])
-  );
+  pushLine(connection, {
+    id: 903,
+    persona: { id: CHARACTER.active_persona_id, name: CHARACTER.name, thumbnail_url: '' },
+    content: 'Meet me by the east gate.',
+    line: 'Tehom whispers, "Meet me by the east gate."',
+    mode: 'whisper',
+    scene_id: sceneId,
+    receiver_persona_ids: [NYX.persona_id],
+  });
 }
 
 /**
@@ -105,4 +96,43 @@ test("the scene page's list names the person an unanswered whisper was sent to",
   await page.locator('.play-composer-safe').scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath('unanswered-whisper-scene-page.png') });
   await expect(page.getByText(`Whisper \u2192 ${NYX.name}`, { exact: true })).toBeVisible();
+});
+
+/**
+ * Two people in the room wear the same mask. A room row describes the mask, and a live line
+ * carries the mask's own name, as the server sends both. The answer goes to the one who wrote.
+ */
+test('a whisper from behind a mask is answered to the one who wrote it', async ({
+  page,
+}, testInfo) => {
+  const WRITER = 62;
+  const masked = (persona_id: number) => ({
+    ...NYX,
+    persona_id,
+    name: 'a man wearing a stag mask',
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mockRestRoutes(page);
+  const [connection] = await reachReadySession(page, {
+    scene: false,
+    characters: [masked(61), masked(WRITER)],
+  });
+  pushLine(connection, {
+    id: 904,
+    persona: { id: WRITER, name: 'Stag Mask', thumbnail_url: '' },
+    content: 'You did not see me here.',
+    line: 'Stag Mask whispers, "You did not see me here."',
+    mode: 'whisper',
+    scene_id: null,
+    receiver_persona_ids: [CHARACTER.active_persona_id],
+  });
+
+  await page.getByTestId('rail-row').filter({ hasText: 'whisper' }).click();
+  await page.locator('.play-composer-safe textarea').fill('See whom?');
+  await page.screenshot({ path: testInfo.outputPath('masked-whisper.png') });
+  await page.locator('.play-composer-safe textarea').press('Enter');
+
+  await expect
+    .poll(() => executeActionFrames(connection, 'whisper'))
+    .toEqual([expect.objectContaining({ text: 'See whom?', target_persona_id: WRITER })]);
 });

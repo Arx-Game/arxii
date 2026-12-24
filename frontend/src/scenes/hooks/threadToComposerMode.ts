@@ -8,8 +8,6 @@ import {
 import type { ComposerMode } from '@/game/components/CommandInput';
 import type { Interaction } from '../types';
 
-const NO_FACES: ReadonlySet<number> = new Set();
-
 /** The ways of speaking that the whole room hears. */
 const ROOM_MODES: ReadonlySet<string> = new Set(['pose', 'say', 'emit']);
 
@@ -41,13 +39,12 @@ function answeredThread(thread: Thread, ownPersonaIds: ReadonlySet<number>): Thr
  * translation without duplicating it.
  *
  * The player is never a target (#5759): `ownPersonaIds` holds every face of the played
- * character. The room and a table address nobody by name, so a caller that can only have one
- * of those leaves it out.
+ * character.
  */
 export function threadToComposerMode(
   wholeThread: Thread,
   roomName: string,
-  ownPersonaIds: ReadonlySet<number> = NO_FACES
+  ownPersonaIds: ReadonlySet<number>
 ): ComposerMode {
   const thread = answeredThread(wholeThread, ownPersonaIds);
   switch (thread.type) {
@@ -64,12 +61,14 @@ export function threadToComposerMode(
       return {
         command: 'whisper',
         targets: thread.participantPersonas.map((p) => p.name),
+        targetPersonaId: thread.participantPersonas[0]?.id,
         label: `Whisper → ${thread.label.replace('Whisper: ', '')}`,
       };
     case 'target':
       return {
         command: 'pose',
         targets: thread.participantPersonas.map((p) => p.name),
+        targetPersonaId: thread.participantPersonas[0]?.id,
         label: `Pose → ${thread.label}`,
       };
   }
@@ -139,8 +138,14 @@ export function replyComposerMode(
 ): ComposerMode {
   if (isPrivateParty(line)) {
     if (!ownPersonaIds.has(line.persona.id)) {
-      const name = line.persona.name;
-      return { command: 'whisper', targets: [name], label: `Whisper → ${name}`, locked: true };
+      const { id, name } = line.persona;
+      return {
+        command: 'whisper',
+        targets: [name],
+        targetPersonaId: id,
+        label: `Whisper → ${name}`,
+        locked: true,
+      };
     }
     return current.command === 'whisper'
       ? current
@@ -157,7 +162,7 @@ export function replyComposerMode(
   }
   if (isGameWritten(line) && ROOM_MODES.has(current.command)) {
     const mode = current.command.charAt(0).toUpperCase() + current.command.slice(1);
-    return { ...current, targets: [], label: `${mode} → ${roomName}` };
+    return { ...current, targets: [], targetPersonaId: undefined, label: `${mode} → ${roomName}` };
   }
   return current;
 }

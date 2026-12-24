@@ -7,6 +7,7 @@ whisper's emote form are placed by ``render_line``, the formatter the web feed i
 
 from __future__ import annotations
 
+from itertools import cycle
 from string import printable
 import unittest
 
@@ -17,6 +18,7 @@ from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from core.message_text import as_written
 from integration_tests.harness import JourneyCase
+from integration_tests.test_playing_a_scene_journeys import LOOKS_LIKE_A_TEMPLATE
 from world.scenes.constants import InteractionMode
 from world.scenes.factories import SceneFactory
 from world.scenes.interaction_services import invalidate_active_scene_cache
@@ -29,6 +31,20 @@ anything = st.text(alphabet=st.characters(exclude_categories=()), max_size=60)
 TEMPLATE_MARKS = ("{", "}", "$", "\\", "(", ")", '"', "=", ",", "!", ":", "{caller}", "$You()", " ")
 template_marks = st.lists(st.sampled_from(TEMPLATE_MARKS), max_size=14).map("".join)
 written = st.one_of(anything, template_marks, st.text(alphabet=printable, max_size=40))
+#: The ways the web sends a line.
+SENT_AS = (
+    InteractionMode.POSE,
+    InteractionMode.SAY,
+    InteractionMode.EMIT,
+    InteractionMode.WHISPER,
+)
+
+
+def each_fixed_line(test):
+    """An ``@example`` for each line the telnet journey types, the modes taken in turn."""
+    for text, mode in zip(LOOKS_LIKE_A_TEMPLATE, cycle(SENT_AS), strict=False):
+        test = example(text, mode)(test)
+    return test
 
 
 class EscapedTextIsReadBack(unittest.TestCase):
@@ -69,17 +85,8 @@ class WhatAPlayerSendsIsReadBackUnchanged(HypothesisTestCase, JourneyCase):
         invalidate_active_scene_cache(room)
         self.hobb_face = active_persona_for_sheet(self.hobb.sheet_data).pk
 
-    @given(
-        written,
-        st.sampled_from(
-            [
-                InteractionMode.POSE,
-                InteractionMode.SAY,
-                InteractionMode.EMIT,
-                InteractionMode.WHISPER,
-            ]
-        ),
-    )
+    @each_fixed_line
+    @given(written, st.sampled_from(SENT_AS))
     @tag("regression")
     def test_saved_and_heard_as_written_or_refused_in_words(
         self, text: str, mode: InteractionMode

@@ -12,7 +12,6 @@ import { useDraftStore, readStoredDraft } from '@/game/useDraftStore';
 import type { Draft, DraftKey, DraftMode, DraftScopeSettling } from '@/game/useDraftStore';
 import { readComposerLine, uniqueNames } from '@/game/composerLine';
 import type { ComposerLine } from '@/game/composerLine';
-import { roomRowKwarg } from '@/lib/dbref';
 import { RichTextInput } from '@/components/RichTextInput';
 import { PersonaAvatar } from '@/components/PersonaAvatar';
 import { COMMANDS_MODE, ModeSelector } from '@/scenes/components/ModeSelector';
@@ -78,6 +77,11 @@ import { excerptOf } from '@/lib/formatParser';
 export interface ComposerMode {
   command: string; // "pose" | "say" | "tt" | "whisper"
   targets: string[]; // persona names for @targeting
+  /**
+   * The face behind `targets[0]` (#5759). A whisper goes to this persona, never to the name: a
+   * mask reads one way on a line and another in the room, and two people can wear the same one.
+   */
+  targetPersonaId?: number;
   label: string; // "Pose -> The Grand Ballroom"
   /** #2165: audience is fixed by the active conversation tab — mode switching disabled. */
   locked?: boolean;
@@ -161,6 +165,7 @@ function resolveSpeechMode(
           command: composerMode.command,
           targets: composerMode.targets,
           ...(composerMode.placeId !== undefined ? { placeId: composerMode.placeId } : {}),
+          targetPersonaId: composerMode.targetPersonaId,
         }
       : null;
   const resolvedSpeechMode = draft.status !== 'clean' && draft.mode ? draft.mode : liveSpeechMode;
@@ -659,13 +664,12 @@ export function CommandInput({
   // Who the composer's own "Attach action" list offers actions on: the first persona the
   // line is addressed to, when the room's state names their persona. An action picked for
   // them is attached as the persona menu attaches it, so it gets this same set-up.
-  const firstTargetName = composerMode?.targets[0];
+  const firstTargetId = composerMode?.targetPersonaId;
   const attachmentTarget = useMemo<AttachmentTarget | null>(() => {
-    const occupant = roomCharacters.find((candidate) => candidate.name === firstTargetName);
-    return occupant?.persona_id != null
-      ? { name: occupant.name, personaId: occupant.persona_id }
-      : null;
-  }, [firstTargetName, roomCharacters]);
+    if (firstTargetId === undefined) return null;
+    const occupant = roomCharacters.find((candidate) => candidate.persona_id === firstTargetId);
+    return occupant ? { name: occupant.name, personaId: firstTargetId } : null;
+  }, [firstTargetId, roomCharacters]);
   const attachedSetUpRef = useRef<AttachedActionSetUpHandle>(null);
   // The attached action of a say, a whisper or table talk in flight: it goes out once that
   // send is acknowledged, named by the send's id so the server links the two.
@@ -1203,32 +1207,24 @@ export function CommandInput({
         }
 
         case 'whisper': {
-          // The wire carries ids, never a name, so a target is not resolved by name
-          // server-side. `resolvedSpeechMode.targets` only ever
-          // carries persona display names (see `ComposerMode.targets` doc
-          // comment), so the name is resolved against `roomCharacters` to the
-          // face shown there. When it can't be resolved (target not in this room's
-          // character list — e.g. a scene participant who has since left),
-          // fall through to the legacy `send()` path below rather than crash or
-          // silently drop the whisper.
-          const whisperTargetName = resolvedSpeechMode.targets[0];
-          const whisperTargetChar = roomCharacters.find((c) => c.name === whisperTargetName);
-          const whisperTarget = whisperTargetChar
-            ? roomRowKwarg(whisperTargetChar, 'target')
-            : null;
-          if (whisperTarget) {
+          // The wire carries the face's id, never a name (see `ComposerMode.targetPersonaId`).
+          const targetPersonaId = resolvedSpeechMode.targetPersonaId;
+          if (
+            targetPersonaId !== undefined &&
+            roomCharacters.some((occupant) => occupant.persona_id === targetPersonaId)
+          ) {
             const clientRequestId = beginSend(liveSpeechMode);
             pendingSpeechRef.current = { clientRequestId, text: trimmed };
             holdAttachedAction(clientRequestId);
             executeAction(character, 'whisper', {
               text: spoken,
-              ...whisperTarget,
+              target_persona_id: targetPersonaId,
               client_request_id: clientRequestId,
             });
             submittingRef.current = false;
             return true;
           }
-          // A name this room does not know has nobody to hear it. The text stays in the
+          // A face this room does not hold cannot hear it. The text stays in the
           // composer: it is never sent raw and cleared with no word back (#5482).
           toast.error(WHISPER_TARGET_ABSENT);
           submittingRef.current = false;
@@ -1609,6 +1605,7 @@ export function CommandInput({
       onModeChange({
         command: mode,
         targets: composerMode?.targets ?? [],
+        targetPersonaId: composerMode?.targetPersonaId,
         label,
       });
     },
