@@ -11,6 +11,7 @@ The rules, from the docstrings of ``prune_channel_history`` and ``RosterTenure.s
 
 from __future__ import annotations
 
+from django.test import TestCase
 from evennia.utils.idmapper.models import flush_cache
 from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
@@ -43,40 +44,31 @@ class ChannelHistoryProperties(HypothesisTestCase):
             self.assertEqual(sorted(left), pks[-cap:])
 
 
-class SpeakerNameProperties(HypothesisTestCase):
-    @given(
-        spoken=st.sampled_from(
-            # English ordinals: 11 to 13 take "th" whatever hundred they are in.
-            list(
-                {
-                    2: "2nd",
-                    3: "3rd",
-                    4: "4th",
-                    10: "10th",
-                    11: "11th",
-                    12: "12th",
-                    13: "13th",
-                    20: "20th",
-                    21: "21st",
-                    22: "22nd",
-                    23: "23rd",
-                    101: "101st",
-                    111: "111th",
-                }.items()
-            )
-        )
-    )
-    @settings(max_examples=30, deadline=None)
-    def test_a_later_player_is_named_by_ordinal_and_the_first_by_the_bare_name(
-        self, spoken: tuple[int, str]
-    ) -> None:
-        flush_cache()
+class SpeakerNames(TestCase):
+    def test_a_later_player_is_named_by_ordinal_and_the_first_by_the_bare_name(self) -> None:
         first = RosterTenureFactory(player_number=1)
         entry = first.roster_entry
         name = entry.character_sheet.character.name
-        number, ordinal = spoken
-        later = RosterTenureFactory(roster_entry=entry, player_number=number)
-
         self.assertEqual(first.speaker_name, name)
-        self.assertEqual(later.speaker_name, f"{ordinal} player of {name}")
-        self.assertNotIn(later.player_data.account.username, later.speaker_name)
+        self.assertNotIn(first.player_data.account.username, first.speaker_name)
+
+        # English ordinals: 11 to 13 take "th" whatever hundred they are in.
+        for number, ordinal in (
+            (2, "2nd"),
+            (3, "3rd"),
+            (4, "4th"),
+            (10, "10th"),
+            (11, "11th"),
+            (12, "12th"),
+            (13, "13th"),
+            (20, "20th"),
+            (21, "21st"),
+            (22, "22nd"),
+            (23, "23rd"),
+            (101, "101st"),
+            (111, "111th"),
+        ):
+            with self.subTest(number=number):
+                later = RosterTenureFactory(roster_entry=entry, player_number=number)
+                self.assertEqual(later.speaker_name, f"{ordinal} player of {name}")
+                self.assertNotIn(later.player_data.account.username, later.speaker_name)
