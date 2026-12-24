@@ -347,10 +347,19 @@ class ComfortLevelsAndCrowds(SimpleTestCase):
         band = band_for_traffic(traffic)
         self.assertEqual((band.label, band.multiplier), met[-1])
 
+    def test_an_empty_room_spreads_nothing_and_a_busy_one_is_the_baseline(self) -> None:
+        bands = [band_for_traffic(traffic) for traffic in (0, 60, 69, 70, 100)]
+        self.assertEqual(
+            [band.label for band in bands], ["Empty", "Busy", "Busy", "Bustling", "Thronging"]
+        )
+        self.assertEqual([bands[0].multiplier, bands[1].multiplier], [0.0, 1.0])
+        self.assertGreater(bands[-1].multiplier, 1.0)
+
     def test_a_place_fills_toward_evening_and_empties_at_night_and_dawn(self) -> None:
-        """ "A place waxes busier toward evening and empties at night/dawn." """
-        spread = {phase: room_activity_band(None, ic_phase=phase).multiplier for phase in TimePhase}
-        self.assertEqual(room_activity_band(None, ic_phase=TimePhase.DAY).label, "Busy")
-        self.assertGreaterEqual(spread[TimePhase.DUSK], spread[TimePhase.DAY])
-        self.assertLess(spread[TimePhase.DAWN], spread[TimePhase.DAY])
-        self.assertLess(spread[TimePhase.NIGHT], spread[TimePhase.DAY])
+        """ "Busy by day, busier at dusk, Quiet at night, Steady at dawn." """
+        band = {phase: room_activity_band(None, ic_phase=phase) for phase in TimePhase}
+        self.assertEqual(
+            [band[phase].label for phase in (TimePhase.DAY, TimePhase.NIGHT, TimePhase.DAWN)],
+            ["Busy", "Quiet", "Steady"],
+        )
+        self.assertGreaterEqual(band[TimePhase.DUSK].multiplier, band[TimePhase.DAY].multiplier)

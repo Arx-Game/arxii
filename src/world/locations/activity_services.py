@@ -62,7 +62,7 @@ def room_activity_band(
     """Activity band for an Evennia room object (e.g. ``scene.location``).
 
     Reads the room's cascade-resolved TRAFFIC stat, then bends it by the IC
-    time-of-day (a market reads Busy by day, busier at dusk, Steady at dawn).
+    time-of-day (a market reads Busy by day, busier at dusk, Quiet at night, Steady at dawn).
     Rooms with no profile (or a None room) fall through to the TRAFFIC default.
     ``ic_phase`` defaults to the live IC phase; pass it to override (tests).
     """

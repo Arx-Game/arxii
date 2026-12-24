@@ -77,6 +77,7 @@ from world.locations.services import (
     TenancyGrantNotPermitted,
     area_stat_total,
     can_grant,
+    cleanup_decayed_modifiers,
     current_tenants,
     effective_owner,
     effective_owner_for_area,
@@ -94,6 +95,7 @@ from world.locations.services import (
     ownership_history_for,
     resolve_area_art,
     role_at,
+    set_room_display_data,
     set_room_stat_modifier,
     tenancies_for,
     tenancies_for_rooms,
@@ -391,6 +393,18 @@ class WhatFadesIsReadAsItIsNow(PlacesCase):
             self.assertIn(f" {gone} decayed modifiers deleted", log.output[0])
         self.assertEqual(set(LocationValueModifier.objects.values_list("pk", flat=True)), kept)
 
+        # Asked for a later day, the sweep judges what is left by that day.
+        later = 400
+        fade_by_then = sum(
+            change != 0
+            and _moved(value, change, days * 24) != 0
+            and _moved(value, change, (days + later) * 24) == 0
+            for _place, value, change, days in rows
+        )
+        self.assertEqual(
+            cleanup_decayed_modifiers(now=timezone.now() + timedelta(days=later)), fade_by_then
+        )
+
 
 #: The ladder of ADR-0305, lowest first; each rung includes the ones below it. A deed is
 #: above them all.
@@ -530,8 +544,12 @@ class ARoomAnswersToItsNearestDeedAndEveryGrant(HoldersCase):
             if ending != "yesterday"
         ]
 
-        self.assertIsNone(role_at(None, self.room(CHAMBER)))
-        self.assertFalse(has_standing(None, self.room(CHAMBER)))
+        chamber = self.room(CHAMBER)
+        self.assertIsNone(role_at(None, chamber))
+        self.assertFalse(has_standing(None, chamber))
+        with self.assertRaises(RoomEditError):
+            set_room_display_data(room=chamber, name="Ghostwritten")
+        self.assertFalse(ObjectDisplayData.objects.filter(object=chamber).exists())
         rooms = self.rooms
         owners = effective_owners_for_rooms(rooms.values())
         tenancies = tenancies_for_rooms(rooms.values())
@@ -583,29 +601,42 @@ class ThePastOfAPlaceStaysOnRecord(HoldersCase):
     @settings(max_examples=30, deadline=None)
     @given(
         acts=st.lists(
-            st.tuples(st.sampled_from(["deed", "grant", "end a grant"]), places, holders),
+            st.tuples(
+                st.sampled_from(["deed", "grant", "end a grant"]),
+                places,
+                holders,
+                st.integers(0, 5),
+            ),
             max_size=8,
         )
     )
-    @example(acts=[("deed", WARD, YSMAY), ("deed", WARD, HOUSE), ("deed", CHAMBER, YSMAY)])
+    # The later row can carry the earlier day, and two rows can share one.
     @example(
         acts=[
-            ("grant", CHAMBER, YSMAY),
-            ("grant", CHAMBER, HOUSE),
-            ("end a grant", CHAMBER, YSMAY),
-            ("end a grant", CHAMBER, YSMAY),
+            ("deed", WARD, YSMAY, 3),
+            ("deed", WARD, HOUSE, 1),
+            ("deed", WARD, YSMAY, 1),
+            ("deed", CHAMBER, YSMAY, 2),
+        ]
+    )
+    @example(
+        acts=[
+            ("grant", CHAMBER, YSMAY, 2),
+            ("grant", CHAMBER, HOUSE, 0),
+            ("grant", CHAMBER, HOUSE, 2),
+            ("end a grant", CHAMBER, YSMAY, 4),
+            ("end a grant", CHAMBER, YSMAY, 5),
         ]
     )
     def test_a_deed_passes_whole_and_nothing_is_forgotten(
-        self, acts: list[tuple[str, str, str]]
+        self, acts: list[tuple[str, str, str, int]]
     ) -> None:
         start = timezone.now() - timedelta(days=100)
-        deeds: dict[str, list[tuple[int, datetime]]] = {place: [] for place in PLACES}
-        #: Each place's grants, oldest first, as ``[row, when it ended]``.
+        #: Each place's deeds and grants as ``[when it began, row, when it ended]``, as written.
+        deeds: dict[str, list[list]] = {place: [] for place in PLACES}
         grants: dict[str, list[list]] = {place: [] for place in PLACES}
-        for day, (act, place, holder) in enumerate(acts):
-            # Two acts to a day: of two rows from one moment, the one written first is listed first.
-            when = start + timedelta(days=day // 2)
+        for act, place, holder, day in acts:
+            when = start + timedelta(days=day)
             where = {key: row for key, row in self.at(place).items() if key != "parent_type"}
             organization = Organization.objects.get(pk=self.house_pk) if holder == HOUSE else None
             persona = None if holder == HOUSE else self.persona(holder)
@@ -616,7 +647,9 @@ class ThePastOfAPlaceStaysOnRecord(HoldersCase):
                     to_organization=organization,
                     transferred_at=when,
                 )
-                deeds[place].append((row.pk, when))
+                if deeds[place]:
+                    deeds[place][-1][2] = when
+                deeds[place].append([when, row.pk, None])
             elif act == "grant":
                 row = grant_tenancy(
                     **where,
@@ -626,25 +659,23 @@ class ThePastOfAPlaceStaysOnRecord(HoldersCase):
                 )
                 row.started_at = when
                 row.save(update_fields=["started_at"])
-                grants[place].append([row.pk, None])
+                grants[place].append([when, row.pk, None])
             elif grants[place]:
                 # "Re-calling on an already-ended tenancy overwrites" the end.
-                oldest = grants[place][0]
-                end_tenancy(LocationTenancy.objects.get(pk=oldest[0]), ended_at=when)
-                oldest[1] = when
+                first = grants[place][0]
+                end_tenancy(LocationTenancy.objects.get(pk=first[1]), ended_at=when)
+                first[2] = when
 
         for place in PLACES:
             where = {key: row for key, row in self.at(place).items() if key != "parent_type"}
-            taken = [when for _pk, when in deeds[place]]
+            # Oldest first, and of two rows from one moment the one written first.
             self.assertEqual(
-                [(row.pk, row.acquired_at, row.ended_at) for row in ownership_history_for(**where)],
-                [
-                    (pk, when, ended)
-                    for (pk, when), ended in zip(deeds[place], [*taken[1:], None], strict=False)
-                ],
+                [[row.acquired_at, row.pk, row.ended_at] for row in ownership_history_for(**where)],
+                sorted(deeds[place], key=lambda row: row[:2]),
             )
             self.assertEqual(
-                [[row.pk, row.ends_at] for row in tenancy_history_for(**where)], grants[place]
+                [[row.started_at, row.pk, row.ends_at] for row in tenancy_history_for(**where)],
+                sorted(grants[place], key=lambda row: row[:2]),
             )
 
 

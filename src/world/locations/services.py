@@ -1794,7 +1794,8 @@ def end_tenancy(
 
     Clears the tenant's declared ``current_residence`` when it is this room and nothing
     else lets them live there (#2036) — a character shouldn't keep trickling resonance
-    from a room they may no longer live in. Evennia ``home`` (the recall-fallback
+    from a room they may no longer live in. A planned end clears it now, because nothing
+    runs on the day the lease is up. Evennia ``home`` (the recall-fallback
     location, #1514) is left alone — surviving eviction is existing, separate behavior
     this fold-in doesn't widen.
     """
@@ -1815,7 +1816,13 @@ def _maybe_clear_residence_on_tenancy_end(tenancy: LocationTenancy) -> None:
     sheet = persona.character_sheet
     if sheet.current_residence_id != tenancy.room_profile_id:
         return
-    if has_standing(persona, tenancy.room_profile.objectdb, at_least=LocationRole.TENANT):
+    room = tenancy.room_profile.objectdb
+    lives_there_as = _kinds_at_or_above(LocationRole.TENANT)
+    # The ended row is skipped by key: a planned end still reads as running today.
+    if is_owner(persona, room) or any(
+        other.pk != tenancy.pk and other.kind in lives_there_as
+        for other in tenancies_for(persona, room)
+    ):
         return
     from world.magic.services.gain import set_residence as set_current_residence  # noqa: PLC0415
 

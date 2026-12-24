@@ -572,7 +572,10 @@ class ShapingTheHouseFromTheCanvas(HouseCase):
             description="Lived in.",
         )
         self.assertEqual(told.detail.message, "Room updated.")
-        self.assertEqual(ObjectDisplayData.objects.get(object=self.entry).longname, "Remote Edit")
+        shown = ObjectDisplayData.objects.get(object=self.entry)
+        self.assertEqual(
+            (shown.longname, shown.permanent_description), ("Remote Edit", "Lived in.")
+        )
         # ... and the owner from her own hall, with no id at all.
         told = self.web(self.ysmay, "edit_room", name="The Hall")
         self.assertEqual(told.detail.message, "Room updated.")

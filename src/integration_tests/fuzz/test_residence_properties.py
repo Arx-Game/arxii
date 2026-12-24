@@ -11,14 +11,17 @@ The rules, in the words that state them:
   tenant and above.
 - One room at a time is marked as the home (``set_primary_home``).
 - "A character shouldn't keep trickling resonance from a room they no longer have any standing
-  in", and the home they recall to survives an eviction (``end_tenancy``).
+  in", and the home they recall to survives an eviction (``end_tenancy``). A lease her house
+  holds is standing of her own, though it names nobody's home.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import timedelta
 
 from django.test import tag
+from django.utils import timezone
 from evennia.objects.models import ObjectDB
 from hypothesis import example, given, settings, strategies as st
 
@@ -39,11 +42,13 @@ from world.locations.services import (
     set_primary_home,
     transfer_ownership,
 )
+from world.scenes.models import Persona
+from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
 from world.societies.models import Organization
 
 YARD = "yard"
 #: What can happen to Ysmay and one of the two rooms, each a method of the test case.
-ACTS = ("rent", "key", "buy", "house_rents", "ward_grant", "choose", "leave")
+ACTS = ("rent", "key", "buy", "guild_rents", "ward_grant", "choose", "leave", "give_notice")
 acts = st.lists(st.tuples(st.sampled_from(ACTS), st.sampled_from([CHAMBER, YARD])), max_size=7)
 
 
@@ -58,13 +63,14 @@ class Life:
     #: Her running grants, oldest first, as ``(room, may live there, row)``.
     grants: list[tuple[str, bool, int]] = field(default_factory=list)
     owned: set[str] = field(default_factory=set)
+    guild_rooms: set[str] = field(default_factory=set)
     whole_ward: bool = False
 
     def rents(self, room: str) -> bool:
         return any(may_live for held, may_live, _pk in self.grants if held == room)
 
     def may_live_in(self, room: str) -> bool:
-        return self.rents(room) or room in self.owned or self.whole_ward
+        return self.rents(room) or room in self.owned | self.guild_rooms or self.whole_ward
 
     def takes(self, room: str) -> None:
         """A room of her own is home unless she has one, and her residence the same way."""
@@ -76,6 +82,11 @@ class WhereAPersonLives(HoldersCase):
     def make_more(cls) -> None:
         super().make_more()
         cls.limbo_pk = RoomProfileFactory().pk
+        guild = OrganizationFactory()
+        OrganizationMembershipFactory(
+            organization=guild, persona=Persona.objects.get(pk=cls.people_pks[YSMAY])
+        )
+        cls.guild_pk = guild.pk
 
     def setUp(self) -> None:
         super().setUp()
@@ -102,11 +113,12 @@ class WhereAPersonLives(HoldersCase):
         life.owned.add(room)
         transfer_ownership(room_profile=self.profile(room), to_persona=self.persona(YSMAY))
 
-    def house_rents(self, _life: Life, room: str) -> None:
+    def guild_rents(self, life: Life, room: str) -> None:
+        life.guild_rooms.add(room)
         grant_tenancy(
             kind=LocationRole.TENANT,
             room_profile=self.profile(room),
-            tenant_organization=Organization.objects.get(pk=self.house_pk),
+            tenant_organization=Organization.objects.get(pk=self.guild_pk),
         )
 
     def ward_grant(self, life: Life, _room: str) -> None:
@@ -136,6 +148,20 @@ class WhereAPersonLives(HoldersCase):
         if life.residence == room and not life.may_live_in(room):
             life.residence = None
 
+    def give_notice(self, life: Life, room: str) -> None:
+        """A planned end: the residence goes at once, and the grant runs until its day."""
+        planned = next((row for row in life.grants if row[0] == room), None)
+        if planned is None:
+            return
+        end_tenancy(
+            LocationTenancy.objects.get(pk=planned[2]),
+            ended_at=timezone.now() + timedelta(days=30),
+        )
+        life.grants.remove(planned)
+        if life.residence == room and not life.may_live_in(room):
+            life.residence = None
+        life.grants.insert(0, planned)
+
     @tag("regression")
     @settings(max_examples=30, deadline=None)
     @given(acts=acts)
@@ -144,7 +170,9 @@ class WhereAPersonLives(HoldersCase):
     @example(acts=[("rent", CHAMBER), ("key", CHAMBER), ("leave", CHAMBER), ("leave", CHAMBER)])
     @example(acts=[("key", CHAMBER), ("rent", CHAMBER), ("leave", CHAMBER)])
     @example(acts=[("rent", CHAMBER), ("buy", YARD), ("leave", CHAMBER), ("choose", YARD)])
-    @example(acts=[("ward_grant", YARD), ("house_rents", CHAMBER), ("choose", CHAMBER)])
+    @example(acts=[("ward_grant", YARD), ("guild_rents", CHAMBER), ("choose", CHAMBER)])
+    @example(acts=[("guild_rents", CHAMBER), ("rent", CHAMBER), ("leave", CHAMBER)])
+    @example(acts=[("rent", CHAMBER), ("give_notice", CHAMBER), ("choose", CHAMBER)])
     def test_a_first_room_or_a_chosen_one_is_home_and_a_key_never_is(
         self, acts: list[tuple[str, str]]
     ) -> None:
