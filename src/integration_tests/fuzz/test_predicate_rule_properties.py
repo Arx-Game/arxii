@@ -520,18 +520,30 @@ class WhyARuleLetHerThrough(HypothesisTestCase):
         reasons = (
             (_leaf("has_species", species_id=SpeciesFactory(name=name).pk), f"you are {name}"),
             (
-                _leaf("has_upbringing", origin_template_id=OriginTemplateFactory(name=name).pk),
-                f"your upbringing: {name}",
+                _leaf(
+                    "has_upbringing",
+                    origin_template_id=OriginTemplateFactory(name=f"{name} upbringing").pk,
+                ),
+                f"your upbringing: {name} upbringing",
             ),
             (
-                _leaf("has_distinction", slug=DistinctionFactory(name=name, slug="mark").slug),
-                f"you have {name}",
+                _leaf(
+                    "has_distinction",
+                    slug=DistinctionFactory(name=f"{name} mark", slug="mark").slug,
+                ),
+                f"you have {name} mark",
             ),
             (
-                _leaf("has_achievement", slug=AchievementFactory(name=name, slug="feat").slug),
-                f"you have {name}",
+                _leaf(
+                    "has_achievement",
+                    slug=AchievementFactory(name=f"{name} feat", slug="feat").slug,
+                ),
+                f"you have {name} feat",
             ),
-            (_leaf("has_item", template_id=ItemTemplateFactory(name=name).pk), f"you have {name}"),
+            (
+                _leaf("has_item", template_id=ItemTemplateFactory(name=f"{name} item").pk),
+                f"you have {name} item",
+            ),
             (_leaf("is_member_of_org", org=name), f"you belong to {name}"),
             (_leaf("min_org_rank", org=name, rank=2), f"you belong to {name}"),
             (_leaf("is_member_of_society", society=name), f"your standing in {name}"),

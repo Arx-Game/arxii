@@ -117,6 +117,11 @@ class TakingABreathTests(TestCase):
 
         self.assertEqual(_active_names(self.character), {"Drowning"})
 
+    def test_nothing_held_is_refused(self):
+        result = take_breath_action.run(self.character)
+        self.assertFalse(result.success)
+        self.assertEqual(result.message, "You aren't holding your breath.")
+
 
 class CoughingBreaksTheHeldBreathTests(SeededLevelLadderMixin, TestCase):
     """A coughing fit, applied by her own lungs after each cast, unless she resists."""

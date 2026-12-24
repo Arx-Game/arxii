@@ -312,16 +312,15 @@ class ResistingTheNextStage(StagedByPoints):
     def test_a_passed_resist_holds_the_stage_and_keeps_the_points(self) -> None:
         """Severity 7 and 5 more cross the second threshold, 10, whatever is rolled."""
         for level, gated, rolls in product(range(-2, 3), (True, False), (True, False)):
-            held, stages = self._staged(
-                (5, 10, 25),
-                7,
-                advancement_resist_failure_kind=(
-                    AdvancementResistFailureKind.HOLD_OVERFLOW
-                    if gated
-                    else AdvancementResistFailureKind.ADVANCE_AT_THRESHOLD
-                ),
-                resist_check_type=CheckTypeFactory() if rolls else None,
+            held, stages = self._staged((5, 10, 25), 7)
+            # Only the stage she would enter asks: the one she stands in never does.
+            stages[2].advancement_resist_failure_kind = (
+                AdvancementResistFailureKind.HOLD_OVERFLOW
+                if gated
+                else AdvancementResistFailureKind.ADVANCE_AT_THRESHOLD
             )
+            stages[2].resist_check_type = CheckTypeFactory() if rolls else None
+            stages[2].save()
             outcome = CheckOutcomeFactory(name=f"<at {level}>", success_level=level)
             with self.subTest(level=level, gated=gated, rolls=rolls):
                 with force_check_outcome(outcome) as roll:
