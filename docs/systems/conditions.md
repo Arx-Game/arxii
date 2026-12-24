@@ -1190,7 +1190,7 @@ A category with `conceals_from_perception` hides *who*, never *that* (ADR-0228, 
   `SceneUnseenObserver` rows, which were written once where concealment began.)
 - **Every arrival announces.** The `Character` move hooks announce a concealed arrival with
   the nameless line and keep a concealed departure silent, for every concealment, not only
-  sneaking; see the stealth entry in `INDEX.md`.
+  sneaking; see [stealth.md](stealth.md).
 - **Who can see through it.** `detected_by` on each active concealing instance. Its one
   writer is `reveal_concealment_to(target, sheets)`: Search's `register_detection` and a
   hider's own `reveal_to` (letting allies see them) both use it, and every reader

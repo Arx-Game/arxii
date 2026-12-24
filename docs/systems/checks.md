@@ -1369,10 +1369,10 @@ All models registered with appropriate admin interfaces:
 
 ## Design Principles
 
-- **No check persistence** -- results are transient, consumed by flows/scenes
+- **A `CheckResult` is transient** -- callers persist what they need (`ConsequenceOutcome`, `CheckCall`)
 - **Callers own complexity** -- the resolver stays simple; goals, magic, combat, and conditions compute their own `extra_modifiers` before calling `perform_check`
 - **SharedMemoryModel** for all lookup tables (CheckCategory, CheckType, CheckTypeTrait, CheckTypeAspect, CheckTypeCapabilityModifier)
-- **No API endpoints** -- check types are staff-defined via admin; resolution is called programmatically by other systems
+- **Check types are staff-defined** in admin. The API (`/api/checks/`) only reads the catalog, previews and serves a player's own prompts and outcomes; rolls go through actions
 - **Outcome tiers carry verdicts** (#4378) -- code reads `CheckOutcome.success_level` (`> 0` succeeded, `< 0` failed), never the name. The five canonical tiers and their levels live in `CANONICAL_OUTCOME_LEVELS` (`world.traits.constants`); seed code gets a tier from `ensure_canonical_check_outcome` / `ensure_check_outcome` (`world.traits.services`), which creates a missing row at the right level and corrects a drifted one. Never `CheckOutcomeFactory` outside tests: its `success_level` is random, and `tools/lint_seed_factory.py` (`seed-factory` hook) rejects it.
 
 ---
@@ -1396,7 +1396,6 @@ All models registered with appropriate admin interfaces:
   CAPABILITY contributions (provenance path) — so a technique-granted capability reaches the check
   bridge the same as an innate/condition-derived one; lazily imported to avoid a module cycle
   (`world.conditions.services` already imports `world.checks.services` at module scope)
-- **Attempts app**: Calls `perform_check()` for resolution; provides roulette display content via `ConsequenceDisplay`
 - **Callers** (goals, magic, combat, conditions, GM adjudication): Compute `extra_modifiers` before calling `perform_check()`
 - **Mechanics app**: `resolve_challenge()` gathers the character's modifiers with
   `collect_check_modifiers` (the active scene at the challenge's location) once, BEFORE the roll
@@ -1435,9 +1434,9 @@ point:
   target's active scene, so the target's worn items, buffs, conditions and distinctions count as on any
   other check. They are the character's, not a GM-chosen number, so Decision 3 of #2118 (no integer
   passthrough) is untouched; the band step stays the GM's only lever.
-- **Result**: number-free — only `CheckResult.outcome_name` reaches the message (never
-  `total_points`/`trait_points`/`success_level`/the roll), and it goes to the invoking GM only
-  (ADR-0031). No audit model records the invocation; the GM narrates the outcome via pose.
+- **Result**: the line carries no numbers. In a running scene, for a target with a character
+  sheet, it is written to the scene's feed as an outcome line under the target's active persona
+  and recorded as a `ConsequenceOutcome`. Otherwise it goes to the invoking GM only.
 - **Discovery**: `find`/list mode (no target) searches the catalog by name, stat+skill trait, or
   description snippet — the paved road to finding the right check instead of inventing one.
 
@@ -1450,7 +1449,7 @@ returns a bare graded result with no consequences. Telnet: `gm check find
 <term>` / `gm check <character> for <check>=<band> [edge=<reason>] [setback=<reason>]`
 (`commands/gm_ops.py`). Sibling actions `GMAwardAction` (`gm_award_progression`) and
 `GMApplyConditionAction` (`gm_apply_condition`) round out the GM adjudication toolkit — see
-`docs/systems/INDEX.md` and `docs/roadmap/gm-system.md`.
+[gm.md](gm.md#adjudication-toolkit) and `docs/roadmap/gm-system.md`.
 
 **Catalog resolve/find/band-validation core (#3295):** the check-ref resolution,
 catalog search/listing, and band validation this action uses were extracted into
