@@ -4564,6 +4564,7 @@
   - host -> character_sheets.CharacterSheet [FK]
 
 ### Service Functions
+- `active_dreamwalk_of(sheet: 'CharacterSheet') -> 'DreamwalkPresence | None' - The dreamwalk ``sheet`` is on now, with its host, or None.`
 - `announce_dreamwalk_arrival(walker: 'CharacterSheet') -> 'None' - Tell everyone already in the walker's new dreamspace that someone arrived (#5534).`
 - `co_dreamers_for(sheet: 'CharacterSheet') -> 'list[CharacterSheet]' - Other dreamside sheets resolving to the same dreamspace as ``sheet``.`
 - `dreamspace_for(sheet: 'CharacterSheet | None') -> 'ObjectDB | None' - The dreamspace this sheet perceives, honouring an active dreamwalk.`

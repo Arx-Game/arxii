@@ -932,6 +932,8 @@ def _record_coronation(ceremony: Ceremony, honoree: CeremonyHonoree) -> None:
     """
     from world.ceremonies.models import Coronation  # noqa: PLC0415
 
+    if Coronation.objects.filter(ceremony=ceremony).exists():
+        return  # an earlier try at this rite crowned them and then failed (#5710)
     try:
         Coronation.objects.create(
             ceremony=ceremony,

@@ -92,7 +92,9 @@ def create_accusation_counter_clue(secret: Secret, *, area: Area, level: int) ->
     placed = set(RoomClue.objects.filter(clue=clue).values_list("room_profile_id", flat=True))
     unused = [profile for profile in _hub_profiles_in(area) if profile.pk not in placed]
     for profile in unused[: max(0, ACCUSATION_CLUE_HUB_CAP - len(placed))]:
-        RoomClue.objects.create(room_profile=profile, clue=clue, detect_difficulty_level=level)
+        RoomClue.objects.get_or_create(
+            room_profile=profile, clue=clue, defaults={"detect_difficulty_level": level}
+        )
     return clue
 
 

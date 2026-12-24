@@ -136,11 +136,11 @@ class FollowingALead(JourneyCase):
             provenance=SecretProvenance.ACCUSATION,
             author_persona=framer.sheet_data.primary_persona,
         )
-        for _ in range(2):
-            town = AreaFactory(level=AreaLevel.COUNTY)
+        quiet, loud = (AreaFactory(level=AreaLevel.COUNTY) for _ in range(2))
+        for town, heat in ((quiet, 3), (loud, 7)):
             for _ in range(3):
                 RoomProfileFactory(area=town, is_social_hub=True)
-            SecretGossip.objects.create(secret=frame, area=town, heat=7)
+            SecretGossip.objects.create(secret=frame, area=town, heat=heat)
         self.hold(
             "Whispers",
             target_kind=ClueTargetKind.SECRET,
@@ -154,4 +154,7 @@ class FollowingALead(JourneyCase):
         scan_active_projects()
 
         trail = AccusationNullification.objects.get(secret=frame).authorship_secret
-        self.assertEqual(RoomClue.objects.filter(clue__target_secret=trail).count(), 3)
+        hubs = RoomClue.objects.filter(clue__target_secret=trail)
+        self.assertEqual(hubs.count(), 3)
+        # They are the three hubs of the town where the rumor was loudest.
+        self.assertEqual(set(hubs.values_list("room_profile__area_id", flat=True)), {loud.pk})
