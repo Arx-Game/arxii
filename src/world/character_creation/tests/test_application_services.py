@@ -3,8 +3,10 @@
 from datetime import timedelta
 from unittest.mock import patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
+from django.urls import reverse
 from django.utils import timezone
+from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory
 from world.character_creation.constants import ApplicationStatus, CommentType
@@ -921,3 +923,43 @@ class ApproveApplicationIntegrationTests(TestCase):
         self.assertTrue(app.character_name)
         # Comments survive
         self.assertGreaterEqual(app.comments.count(), 2)  # our message + status change
+
+
+@tag("regression")
+class ApplicationThreadFreshnessTests(TestCase):
+    """Both application pages list every comment, after a list was already served."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.player = AccountFactory()
+        cls.staff = AccountFactory(is_staff=True)
+
+    def setUp(self):
+        self.draft = CharacterDraftFactory(account=self.player)
+        self.application = DraftApplicationFactory(draft=self.draft, player_account=self.player)
+        self.client = APIClient()
+
+    def _texts(self, account, url):
+        self.client.force_authenticate(user=account)
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        return [comment["text"] for comment in response.data["comments"]]
+
+    def test_staff_page_lists_a_comment_added_after_it_was_read(self):
+        """Regression for #5746."""
+        url = reverse("character_creation:application-detail", args=[self.application.pk])
+        add_application_comment(self.application, author=self.staff, text="First")
+        self.assertEqual(self._texts(self.staff, url), ["First"])
+
+        add_application_comment(self.application, author=self.player, text="Second")
+
+        self.assertEqual(self._texts(self.staff, url), ["First", "Second"])
+
+    def test_player_page_lists_a_comment_added_after_it_was_read(self):
+        """Regression for #5746."""
+        url = reverse("character_creation:draft-get-application", args=[self.draft.pk])
+        self.assertEqual(self._texts(self.player, url), [])
+
+        add_application_comment(self.application, author=self.staff, text="Please revise")
+
+        self.assertEqual(self._texts(self.player, url), ["Please revise"])

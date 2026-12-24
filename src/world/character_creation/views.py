@@ -1775,19 +1775,11 @@ class DraftApplicationViewSet(
         return DraftApplicationSerializer
 
     def get_queryset(self) -> QuerySet[DraftApplication]:
-        from world.character_creation.models import DraftApplicationComment  # noqa: PLC0415
-
-        return (
-            DraftApplication.objects.select_related("draft__account", "player_account", "reviewer")
-            .prefetch_related(
-                Prefetch(
-                    "comments",
-                    queryset=DraftApplicationComment.objects.select_related("author"),
-                    to_attr="cached_comments",
-                ),
-            )
-            .order_by("-submitted_at")
-        )
+        # No prefetch of comments: the detail serializer reads ``cached_comments``, and a
+        # prefetch is skipped for a list the shared instance already holds (#5746).
+        return DraftApplication.objects.select_related(
+            "draft__account", "player_account", "reviewer"
+        ).order_by("-submitted_at")
 
     @action(detail=True, methods=[HTTPMethod.POST])
     def claim(self, request: Request, pk: int | None = None) -> Response:
