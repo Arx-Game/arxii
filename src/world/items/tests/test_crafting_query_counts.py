@@ -281,10 +281,14 @@ class CraftAttachFacetQueryCountTests(TestCase):
             # and the LevelTier rows through the table cache. This test database holds no such
             # rows, and the cache never keeps an empty read, so each read is a constant SELECT
             # (three in all), not a per-row one. Band 82-84 -> 85-87.
+            # #5757: ``prepare_craft`` asks once whether any quality tier exists, so that an
+            # unconfigured game refuses before a commission is paid for. #5758: a material
+            # that is used up asks for the open trade it is in, and all that are only lowered
+            # ask once together. Those are three constant SELECTs. Band 85-87 -> 86-90.
             self.assertTrue(
-                85 <= executed <= 87,
-                f"{executed} queries executed, expected 86 ±1 identity-map "
-                f"wobble (band 85-87). A jump of >=3 means a per-row N+1.",
+                86 <= executed <= 90,
+                f"{executed} queries executed, expected 88 ±2 (band 86-90). "
+                f"A larger jump means a per-row N+1.",
             )
 
         self.assertTrue(result.attached)

@@ -207,14 +207,14 @@ def stake_item(
     return stake
 
 
-def take_off_the_table(item_instance: ItemInstance) -> None:
-    """Pull an item that is used up, or has less left in it, out of the trade it is staked in.
+def take_off_the_table(*items: ItemInstance) -> None:
+    """Pull items that are used up, or have less left in them, out of the trade they are in.
 
-    The other side confirmed what it was. The callers are the two places that spend an item
+    The other side confirmed what they were. The callers are the two places that spend an item
     (``items.services.usage`` and ``items.services.materials``), inside their transaction.
     """
     for stake in TradeItemStake.objects.filter(
-        item_instance=item_instance, session__status=TradeSession.Status.ACTIVE
+        item_instance__in=items, session__status=TradeSession.Status.ACTIVE
     ).select_related("session"):
         unstake_item(stake)
 

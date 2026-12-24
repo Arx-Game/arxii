@@ -176,6 +176,7 @@ def consume_materials(allocations: list[tuple[ItemInstance, int]]) -> None:
     from world.items.services.usage import destroy_consumed_item_instance  # noqa: PLC0415
     from world.items.trade.services import take_off_the_table  # noqa: PLC0415
 
+    lowered: list[ItemInstance] = []
     with transaction.atomic():
         for inst, amount in allocations:
             if inst.natural_weapon_gift_id is not None:
@@ -189,7 +190,9 @@ def consume_materials(allocations: list[tuple[ItemInstance, int]]) -> None:
                 destroy_consumed_item_instance(inst, note="Consumed as a material.")
             else:
                 inst.save(update_fields=["quantity"])
-                take_off_the_table(inst)
+                lowered.append(inst)
+        if lowered:
+            take_off_the_table(*lowered)
 
 
 @contextmanager
