@@ -62,23 +62,21 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
-      # `gh pr diff` refuses a PR above 300 files or 20,000 lines, so the diff is
-      # made here, from the merge base. The review reads the file.
+      # GitHub refuses a diff above 300 files or 20,000 lines. That fails the run
+      # here, on purpose: nobody can review such a PR, so split it.
       - name: Write the diff
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
           date -u +%Y-%m-%dT%H:%M:%SZ > review-started.txt
-          merge_base=$(gh api "repos/$REPO/compare/$BASE...$HEAD" --jq .merge_base_commit.sha)
-          git -C pr-head fetch -q --depth=1 origin "$merge_base"
-          git -C pr-head diff "$merge_base" HEAD > pr.diff
-          git -C pr-head diff --stat=200 "$merge_base" HEAD > pr-files.txt
+          if ! gh pr diff "$PR" --repo "$REPO" > pr.diff; then
+            echo "::error::GitHub gave no diff for this PR. If it is too large, split it by package or area."
+            exit 1
+          fi
           wc -l pr.diff
-          tail -1 pr-files.txt
 
       - name: Run the code review
         id: claude
@@ -94,7 +92,7 @@ jobs:
 
             ## Read
             1. `gh pr view ${{ github.event.pull_request.number }}` (title, body: the author's intent)
-               and the whole diff in `pr.diff`, with its file list in `pr-files.txt`.
+               and the whole diff in `pr.diff`.
                Read a long diff in parts with the Read tool. Read all of it yourself,
                code first and tests after it: there are no helper agents here, and
                the session ends when you stop.
