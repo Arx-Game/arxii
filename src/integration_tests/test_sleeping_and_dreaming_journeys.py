@@ -20,12 +20,16 @@ from evennia_extensions.factories import RoomProfileFactory
 from evennia_extensions.models import ObjectDisplayData
 from integration_tests.harness import JourneyCase
 from world.conditions.models import ConditionTemplate
-from world.conditions.services import remove_condition
+from world.conditions.services import has_condition, remove_condition
 from world.dreams.models import DreamReflection, DreamwalkPresence
 from world.relationships.factories import CharacterRelationshipFactory
 from world.scenes.models import SceneRound
 from world.traits.factories import ensure_level_ladder
-from world.vitals.constants import DREAM_ROOM_TAG, DREAM_ROOM_TAG_CATEGORY
+from world.vitals.constants import (
+    DREAM_ROOM_TAG,
+    DREAM_ROOM_TAG_CATEGORY,
+    SLEEPING_CONDITION_NAME,
+)
 from world.vitals.factories import (
     DREAMSIDE_OPENING_TEST_CONDITION_NAME,
     grant_dreamside_opening,
@@ -91,6 +95,17 @@ class SleepingAndDreaming(JourneyCase):
         """Ysmay walks to Hobb's dream, as the web's dream panel asks for it."""
         return self.web(self.ysmay, "dreamwalk", **(target or {"target": self.hobb.pk})).detail
 
+    def walked_to_hobb(self) -> None:
+        """Ysmay is bound to Hobb, both are dreaming, and she has walked to his dream."""
+        self.bind()
+        self.dreaming(self.ysmay, self.hobb)
+        walked = self.walk()
+        self.assertTrue(walked.success, walked.message)
+
+    @staticmethod
+    def asleep(who) -> bool:
+        return has_condition(who, ConditionTemplate.objects.get(name=SLEEPING_CONDITION_NAME))
+
     def panel(self, who) -> dict:
         response = self.api(self.account_of(who)).get(f"/api/dreams/{who.sheet_data.pk}/")
         self.assertEqual(response.status_code, 200, response.content)
@@ -99,13 +114,15 @@ class SleepingAndDreaming(JourneyCase):
     def test_plain_sleep_is_rest_and_waking_ends_it(self) -> None:
         self.assertIn("awake", self.telnet(self.ysmay, "wake"))
         self.assertIn("You drift into sleep...", self.telnet(self.ysmay, "sleep"))
+        self.assertTrue(self.asleep(self.ysmay))
         self.assertIs(self.panel(self.ysmay)["is_dreamside"], False)
         self.assertNotIn("The Drowned Tower", self.telnet(self.ysmay, "look"))
         # Whatever happens in the dream of her room cannot hold one who is not in it.
         SceneRound.objects.create(room_id=self.dream_tower.pk, status="DECLARING")
         self.assertIs(self.panel(self.ysmay)["wake_blocked"], False)
         self.telnet(self.ysmay, "wake")
-        self.assertIn("awake", self.telnet(self.ysmay, "wake"))
+        self.assertFalse(self.asleep(self.ysmay))
+        self.assertIn("awake", self.telnet(self.ysmay, "wake"))  # already
 
     def test_a_dreamer_sees_the_dream_of_the_room_and_wakes_from_it(self) -> None:
         grant_dreamside_opening(self.ysmay)
@@ -129,8 +146,18 @@ class SleepingAndDreaming(JourneyCase):
         self.assertIn("The Drowned Tower", self.telnet(self.ysmay, "look"))
 
         self.telnet(self.ysmay, "wake")
-        self.assertIs(self.panel(self.ysmay)["is_dreamside"], False)
+        self.assertIs(self.panel(self.ysmay)["is_dreamside"], False)  # and not once she wakes
         self.assertEqual(self.ysmay.location, self.tower)
+
+    def test_danger_in_her_own_dream_holds_her_until_it_passes(self) -> None:
+        self.dreaming(self.ysmay)
+        danger = SceneRound.objects.create(room_id=self.dream_tower.pk, status="DECLARING")
+        self.assertIs(self.panel(self.ysmay)["wake_blocked"], True)
+        self.telnet(self.ysmay, "wake")
+        self.assertTrue(self.asleep(self.ysmay))
+        danger.delete()
+        self.telnet(self.ysmay, "wake")
+        self.assertFalse(self.asleep(self.ysmay))
 
     def test_a_room_with_no_dream_of_its_own_opens_on_the_mist(self) -> None:
         cellar = self.make_room("The Cellar")
@@ -163,15 +190,14 @@ class SleepingAndDreaming(JourneyCase):
         self.assertEqual(beside, [self.hobb.sheet_data.primary_persona.name])
 
     def test_who_cannot_be_walked_to(self) -> None:
-        not_awake = self.walk()
-        self.assertEqual(not_awake.message, "You must be dreaming to dreamwalk.")
+        self.assertEqual(self.walk().message, "You must be dreaming to dreamwalk.")
         self.dreaming(self.ysmay)
-        self.assertEqual(self.walk().message, "Hobb is not dreaming.")
+        self.assertEqual(self.walk().message, "Hobb is not dreaming.")  # awake
         self.dreaming(self.hobb)
         self.assertEqual(
             self.walk().message, "You have no bond strong enough to reach that person in dreams."
         )
-        self.assertEqual(self.panel(self.ysmay)["dreamwalk_candidates"], [])
+        self.assertEqual(self.panel(self.ysmay)["dreamwalk_candidates"], [])  # unbound
         self.assertEqual(
             self.walk(target=999999999).message, "You cannot find that person in the dream."
         )
@@ -179,11 +205,11 @@ class SleepingAndDreaming(JourneyCase):
         # Asleep, but what opened the dream to him has ended.
         opening = ConditionTemplate.objects.get(name=DREAMSIDE_OPENING_TEST_CONDITION_NAME)
         remove_condition(self.hobb, opening)
-        self.assertEqual(self.walk().message, "Hobb is not dreaming.")
-        self.assertEqual(self.panel(self.ysmay)["dreamwalk_candidates"], [])
+        self.assertEqual(self.walk().message, "Hobb is not dreaming.")  # asleep
+        self.assertEqual(self.panel(self.ysmay)["dreamwalk_candidates"], [])  # not dreaming
         self.assertIsNone(self.panel(self.ysmay)["dreamwalk_host"])
 
-    def test_she_walks_to_his_dream_and_wakes_where_he_lies(self) -> None:
+    def test_she_walks_to_his_dream_and_every_view_shows_it(self) -> None:
         self.bind()
         self.dreaming(self.ysmay, self.hobb)
         hobbs_face = self.hobb.sheet_data.primary_persona
@@ -209,11 +235,20 @@ class SleepingAndDreaming(JourneyCase):
         ]
         self.assertEqual(pushed[-1]["room"]["dbref"], f"#{self.dream_inn.pk}")
 
-        # Danger in his dream holds her, though her own is quiet.
+    def test_danger_in_his_dream_holds_her_though_her_own_is_quiet(self) -> None:
+        self.walked_to_hobb()
+        self.assertIs(self.panel(self.ysmay)["wake_blocked"], False)
         danger = SceneRound.objects.create(room_id=self.dream_inn.pk, status="DECLARING")
         self.assertIs(self.panel(self.ysmay)["wake_blocked"], True)
         self.assertIn("You are lost in the dream", self.telnet(self.ysmay, "wake"))
+        self.assertTrue(self.asleep(self.ysmay))
         danger.delete()
+        self.telnet(self.ysmay, "wake")
+        self.assertFalse(self.asleep(self.ysmay))
+
+    def test_a_walker_wakes_where_the_host_lies(self) -> None:
+        self.walked_to_hobb()
+        self.assertEqual(self.ysmay.location, self.tower)  # only her dream has moved
 
         self.telnet(self.ysmay, "wake")
 
@@ -222,9 +257,7 @@ class SleepingAndDreaming(JourneyCase):
         self.assertFalse(DreamwalkPresence.objects.exists())
 
     def test_when_the_host_wakes_she_is_back_in_her_own_dream(self) -> None:
-        self.bind()
-        self.dreaming(self.ysmay, self.hobb)
-        self.walk()
+        self.walked_to_hobb()
         visitor = self.ysmay.sheet_data.primary_persona
         self.assertEqual(
             [row["persona_id"] for row in self.panel(self.hobb)["co_dreamers"]], [visitor.pk]
