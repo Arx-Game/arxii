@@ -59,7 +59,7 @@ class EncounterType(models.TextChoices):
     DUEL = "duel", "Duel"
 
 
-CLOSED_DUEL_MESSAGE = "This duel is between two fighters. Nobody else can enter it."
+CLOSED_DUEL_MESSAGE = "Only the two duelists can fight in this duel."
 
 
 class EncounterOutcome(models.TextChoices):
