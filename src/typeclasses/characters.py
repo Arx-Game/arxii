@@ -1144,7 +1144,7 @@ class Character(ObjectParent, DefaultCharacter):
         """Bring what depends on the room she stands in up to date, after any change of room.
 
         The one step every arrival shares (#5774): ``at_post_move`` calls it for each
-        ``move_to``, and ``settle_after_direct_move`` for a room written directly. It lays the
+        ``move_to``, and ``place_directly_in`` for a room written directly. It lays the
         room's resonance conditions, gives up a seat in another room, and lights or dims the
         vows of the mover, of a covenant-mate in the new room and of the people left behind in
         ``source_location``. A failure is reported and never undoes the move.
@@ -1163,11 +1163,15 @@ class Character(ObjectParent, DefaultCharacter):
             actor=self,
         )
 
-    def settle_after_direct_move(self, source_location) -> None:
-        """``settle_into_room`` for code that wrote ``location`` itself: waking elsewhere, or
-        going deeper into a dream. No move hook ran, so nobody's page was told; the people in
-        both rooms and the character are sent the list as it is now (#5774).
+    def place_directly_in(self, destination) -> None:
+        """Put her in ``destination`` with no walk: waking elsewhere, or going deeper into a
+        dream. The location is written directly, so no move hook runs; ``settle_into_room``
+        does what every arrival shares, and the people in both rooms and the character are
+        sent the list as it is now (#3771, #5774).
         """
+        source_location = self.location
+        self.location = destination
+        self.save(update_fields=["db_location"])
         self.settle_into_room(source_location)
         if source_location is not None:
             self._refresh_room_for_others(source_location)

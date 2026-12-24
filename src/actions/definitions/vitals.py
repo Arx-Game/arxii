@@ -193,11 +193,7 @@ class WakeAction(Action):
 
             # Escape lever: move to the dreamwalk destination if one was stored
             if destination is not None:
-                left = actor.location
-                actor.location = destination
-                actor.save(update_fields=["db_location"])
-                # A direct write runs no ``at_post_move`` (#3771, #5774).
-                actor.settle_after_direct_move(left)
+                actor.place_directly_in(destination)
                 return ActionResult(
                     success=True,
                     message=(

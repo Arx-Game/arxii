@@ -50,6 +50,18 @@ class Place(SharedMemoryModel):
     def __str__(self) -> str:
         return f"{self.name} ({self.get_status_display()})"
 
+    @property
+    def listeners(self) -> models.QuerySet[PlacePresence]:
+        """The seats whose character stands in this place's room now (#5774).
+
+        A character who logged out keeps the seat and is in no room, so what is said there
+        meanwhile is not theirs to hear.
+        """
+        return self.presences.filter(
+            persona__character_sheet__character__db_location__isnull=False,
+            persona__character_sheet__character__db_location=self.room_id,
+        )
+
 
 class PlacePresence(PopsParentRowsMixin, SharedMemoryModel):
     """Tracks which persona is currently at a place."""

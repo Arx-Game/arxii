@@ -40,7 +40,6 @@ from world.magic.services.sineating import (
     BOTH_REFLECTION_AND_SINEATING,
     pending_sineating_from,
 )
-from world.roster.services.npc_placement import SCENE_OVER_MESSAGE
 from world.scenes.block_services import flag_blocked_contact_attempt
 from world.scenes.constants import (
     InteractionMode,
@@ -873,14 +872,6 @@ class InteractionViewSet(
         character = persona.character_sheet.character
         pose_kind = data.get("pose_kind", PoseKind.STANDARD)
         content = data["content"]
-        # A page may still show a scene that is over (#5774). A pose that landed before the end
-        # and is sent again is the replay it is.
-        if (
-            scene is not None
-            and scene.is_finished
-            and not pose_already_submitted(persona, data["client_request_id"])
-        ):
-            return _bad_request(SCENE_OVER_MESSAGE)
 
         # A reflection (#5124) is checked before anything is posted, so a refused one costs
         # the writer nothing.

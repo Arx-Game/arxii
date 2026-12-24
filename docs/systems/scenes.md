@@ -293,8 +293,10 @@ from world.scenes.place_services import leave_places_elsewhere
 # never clears a seat itself. The seats are kept on the sheet (cached_place_seats).
 leave_places_elsewhere(character)
 
-# Logging out keeps the seat, because the character comes back to the same room. A change of
-# face keeps it too: set_active_persona calls carry_seat_to_face.
+# Logging out keeps the seat, because the character comes back to the same room. What is said
+# at the table meanwhile is not theirs: Place.listeners is the seats whose character stands in
+# the place's room, and only they receive or can be addressed there. A change of face keeps the
+# seat too: set_active_persona calls carry_seat_to_face.
 ```
 
 ```python
@@ -2061,10 +2063,8 @@ so a places-list response never re-queries per row. Scene poses submitted from
 `/game` take the REST `submit-pose` path, keyed by `scene_id` — a pose belongs to
 a scene, not a room, so this is unrelated to room id.
 
-**Whose seat, and a scene that is over (#5774).** `join` and `leave` act for that same
-character, and `PlaceBar` shows the server's refusal. `submit-pose` answers "That scene has
-ended." for a finished scene; a pose that landed before the end and is sent again is still
-the replay it is.
+**Whose seat (#5774).** `join` and `leave` act for that same character, and `PlaceBar` shows
+the server's refusal.
 
 **A feed row's `check_context` (#5381).** `submit-pose` takes `tag_goal_id` and
 `tag_quirk_id`, a tag on a pose with no roll. Every feed row carries `check_context`,

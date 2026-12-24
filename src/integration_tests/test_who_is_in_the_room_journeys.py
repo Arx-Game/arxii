@@ -4,10 +4,9 @@ Ysmay, Hobb and Bram are in the Taproom, which has one table and opens onto the 
 Lane lies beyond the Yard. Wren is Ysmay's player's other character and stands in the Lane.
 Each test changes one thing. The expected results come from the issue: a page shows who and
 what is there now, leaving a room by any way takes the character off their place, a page's
-scene and table belong to the character that page plays, a finished scene takes no more
-poses, a new scene gathers only lines written in its own room, a walk ends when the character
-is no longer on its route, and a spell on a group reaches the people the caster can see and
-pick.
+scene and table belong to the character that page plays, a new scene gathers only lines written
+in its own room, a walk ends when the character is no longer on its route, and a spell reaches
+the people the caster can see and pick.
 """
 
 from __future__ import annotations
@@ -16,7 +15,6 @@ from collections.abc import Callable
 from contextlib import AbstractContextManager
 from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock, patch
-from uuid import uuid4
 
 from django.test import tag
 from evennia.objects.models import ObjectDB
@@ -87,9 +85,8 @@ if TYPE_CHECKING:
     from rest_framework.response import Response
 
 #: Existing refusals, quoted from the services that already say them.
-SCENE_OVER = "That scene has ended."
+HARMS_A_WHOLE_ROOM = "A spell that harms everybody in a room can only be cast in a fight."
 NOT_AT_A_PLACE = "You are not at a place. Join one first."
-SUBMIT_POSE = "/api/interactions/submit-pose/"
 CAST = "/api/action-requests/cast/"
 
 
@@ -466,19 +463,27 @@ class TheTable(_TheTaproom):
         self.assertEqual(self.names_shown(self.bram), [])
         self.assertEqual(self.names_shown(self.wren), ["Ysmay"])
 
-    def test_logging_out_keeps_the_seat(self) -> None:
-        """She comes back to the same room, so the table still has her."""
+    @tag("regression")
+    def test_logging_out_keeps_the_seat_and_hears_nothing(self) -> None:
+        """Regression for #5774. She comes back to the same room, so the table still has her.
+        What is said there while she is away is not hers to read."""
         self.both_sit_down()
         page = self.open_page(self.ysmay)
         page.close_tab()
         self.ysmay.at_post_unpuppet(account=self.account_of(self.ysmay))
         self.assertIsNone(self.ysmay.location)
         self.assertEqual(self.seated(), ["Hobb", "Ysmay"])
+        self.telnet(self.hobb, "tt While she is out.")
 
         self.ysmay.at_pre_puppet(self.account_of(self.ysmay))
 
         self.assertEqual(self.ysmay.location, self.taproom)
         self.assertEqual(self.seated(), ["Hobb", "Ysmay"])
+        self.telnet(self.hobb, "tt Now that she is back.")
+        hers = self.api(self.account_of(self.ysmay)).get("/api/interactions/")
+        self.assertEqual(
+            [row["content"] for row in hers.json()["results"]], ["Now that she is back."]
+        )
 
 
 class TheVow(_TheTaproom):
@@ -514,7 +519,7 @@ class TheVow(_TheTaproom):
 
 
 class ThePageAndItsScene(_TheTaproom):
-    """Items 5 and 6: whose page is told of a scene, and what a finished scene takes."""
+    """Items 5 and 6: whose page is told of a scene, and what its end takes along."""
 
     @tag("regression")
     def test_a_scene_is_told_to_the_character_there_and_not_to_the_players_other_one(
@@ -580,19 +585,6 @@ class ThePageAndItsScene(_TheTaproom):
             )
         self.assertEqual(done.status_code, 200, done.content)
 
-    def pose_in(self, scene: Scene, content: str, request_id: str | None = None) -> Response:
-        """What Hobb's page sends for a pose in the scene it shows."""
-        return self.api(self.account_of(self.hobb)).post(
-            SUBMIT_POSE,
-            {
-                "persona_id": face_of(self.hobb).pk,
-                "scene_id": scene.pk,
-                "content": content,
-                "client_request_id": request_id or str(uuid4()),
-            },
-            format="json",
-        )
-
     @tag("regression")
     def test_an_event_that_ends_tells_its_guests_pages(self) -> None:
         """Regression for #5774. The guests' pages kept the scene of an event that was over."""
@@ -624,22 +616,10 @@ class ThePageAndItsScene(_TheTaproom):
         self.assertEqual(mood_words(self.hobb.character_sheet), [])
         self.assertFalse(edge_blocks_crossing(edge_between(floor, gallery)))
 
-    @tag("regression")
-    def test_a_finished_scene_takes_no_more_lines(self) -> None:
-        """Regression for #5774. A page that still showed the ball could go on posing in it."""
-        scene = self.the_ball()
-        landed_id = str(uuid4())
-        self.assertEqual(self.pose_in(scene, "bows.", landed_id).status_code, 201)
-        self.end_the_ball(scene)
+    def test_what_is_said_after_the_end_joins_no_scene(self) -> None:
+        """A say or a whisper names no scene, so it is said in the room and joins none."""
+        self.end_the_ball(self.the_ball())
 
-        refused = self.pose_in(scene, "dances on.")
-
-        self.assertEqual(refused.status_code, 400)
-        self.assertEqual(refused.json()["detail"], SCENE_OVER)
-        self.assertFalse(Interaction.objects.filter(content="dances on.").exists())
-        # A pose that landed before the end and is sent again is still the pose it was.
-        self.assertEqual(self.pose_in(scene, "bows.", landed_id).status_code, 200)
-        # What is said or whispered afterwards is said in the room and joins no scene.
         self.telnet(self.hobb, "say Good night.")
         self.telnet(self.hobb, "whisper Bram=Walk with me.")
         later = Interaction.objects.filter(
@@ -830,6 +810,63 @@ class ASpellOnEverybody(_TheTaproom):
     def blessed(self) -> list[str]:
         everyone = (self.ysmay, self.hobb, self.bram, self.wren)
         return [each.key for each in everyone if has_condition(each, self.blessing)]
+
+    @tag("regression")
+    def test_a_spell_that_harms_a_whole_room_is_refused_outside_a_fight(self) -> None:
+        """Regression for #5774. It struck everybody in the room with no fight begun."""
+        curse = ConditionTemplateFactory(name="Cursed")
+        technique = TechniqueFactory(
+            effect_type=BinaryEffectTypeFactory(),
+            damage_profile=False,
+            action_template=ActionTemplateFactory(),
+            target_type=ActionTargetType.AREA,
+            anima_cost=5,
+        )
+        TechniqueAppliedConditionFactory(
+            technique=technique,
+            condition=curse,
+            target_kind=ConditionTargetKind.ENEMY,
+            minimum_success_level=0,
+        )
+        CharacterTechniqueFactory(character=self.ysmay.character_sheet, technique=technique)
+
+        cast = self.cast(technique)
+
+        self.assertEqual(cast.status_code, 400, cast.content)
+        self.assertEqual(cast.json()["detail"], [HARMS_A_WHOLE_ROOM])
+        self.assertIn(HARMS_A_WHOLE_ROOM, self.telnet(self.ysmay, f"cast {technique.name}"))
+        self.assertFalse(has_condition(self.hobb, curse))
+        self.assertEqual(self.anima_left(), self.ANIMA)
+
+    def cast_at_one(self, technique: Technique, persona_id: int) -> Response:
+        sent = {
+            "scene": self.scene.pk,
+            "initiator_persona": face_of(self.ysmay).pk,
+            "technique_id": technique.pk,
+            "target_persona": persona_id,
+        }
+        with force_check_outcome(CheckOutcome.objects.get(name="Success")):
+            return self.api(self.account_of(self.ysmay)).post(CAST, sent, format="json")
+
+    @tag("regression")
+    def test_a_spell_at_one_person_who_has_left_is_refused(self) -> None:
+        """Regression for #5774. A person who had posed and left was still reached."""
+        technique = self.blessing_on(ActionTargetType.SINGLE)
+        bram = self.offered()["Bram"]
+        self.telnet(self.bram, "pose bows.")
+        self.telnet(self.bram, "out")
+
+        typed = self.telnet(self.ysmay, f"cast {technique.name} at Bram")
+        cast = self.cast_at_one(technique, bram)
+
+        self.assertIn(CANNOT_SEE_THEM_MESSAGE, typed)
+        self.assertEqual(cast.status_code, 400, cast.content)
+        self.assertIn(CANNOT_SEE_THEM_MESSAGE, str(cast.json()))
+        entered = self.web(
+            self.ysmay, "entrance", technique_id=technique.pk, target_persona_id=bram
+        )
+        self.assertEqual(entered.detail.message, CANNOT_SEE_THEM_MESSAGE)
+        self.assertEqual((self.blessed(), self.anima_left()), ([], self.ANIMA))
 
     def anima_left(self) -> int:
         return CharacterAnima.objects.get(character=self.ysmay.character_sheet).current

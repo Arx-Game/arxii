@@ -1162,8 +1162,8 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     `InvalidCastTarget` on cardinality or relationship violations.
     `resolve_targets(*, technique, initiator_persona, supplied_personas) -> list[Persona]` —
     expands `Technique.target_type` to concrete personas (SELF→caster; SINGLE→one;
-    AREA→everybody else the caster can see in the room; FILTERED_GROUP→the picked people she
-    can see there). Who she can see is `PersonSeen`, as in the picker (#5774).
+    AREA→everybody else the caster can see in the room; FILTERED_GROUP→the picked people,
+    whom `request_technique_cast` has checked she can see). Who she can see is `PersonSeen`, as in the picker (#5774).
     `apply_technique_conditions(*, technique, success_level, effective_power, targets_by_kind,
     source_character) -> list[AppliedConditionResult]` (`world/magic/services/condition_application.py`)
     — shared by both combat and standalone cast paths; extracted from combat's `_apply_conditions`.

@@ -31,7 +31,7 @@ from world.scenes.models import (
     Scene,
     ephemeral_interaction_id,
 )
-from world.scenes.place_models import InteractionReceiver, Place, PlacePresence
+from world.scenes.place_models import InteractionReceiver, Place
 from world.scenes.reachability import UnreachableError, persona_can_receive
 from world.scenes.thread_services import (
     InteractionThreadError,
@@ -426,7 +426,7 @@ def _effective_interaction_receivers(
     """Resolve explicit or place-presence receivers."""
     if receivers is not None or place is None:
         return receivers
-    return list(Persona.objects.filter(place_presences__place=place).exclude(pk=persona.pk))
+    return list(Persona.objects.filter(place_presences__in=place.listeners).exclude(pk=persona.pk))
 
 
 def _validate_interaction_targets(  # noqa: PLR0913
@@ -443,8 +443,8 @@ def _validate_interaction_targets(  # noqa: PLR0913
     place_presence_ids = None
     if place is not None:
         place_presence_ids = frozenset(
-            PlacePresence.objects.filter(
-                place_id=place.pk, persona_id__in=[target.pk for target in target_personas]
+            place.listeners.filter(
+                persona_id__in=[target.pk for target in target_personas]
             ).values_list("persona_id", flat=True)
         )
     writer_location = persona.character_sheet.character.location
