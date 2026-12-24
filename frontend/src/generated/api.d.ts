@@ -8706,8 +8706,8 @@ export interface paths {
     /**
      * @description POST /api/covenants/character-roles/{id}/engage/
      *
-     *     Engage the membership for scene presence.  Returns 400 when the
-     *     IC prerequisite is not met (no covenant members present in scene).
+     *     Engage the membership for scene presence.  Returns 400 with the reason
+     *     when the vow cannot be engaged.
      */
     post: operations['covenants_character_roles_engage_create'];
     delete?: never;

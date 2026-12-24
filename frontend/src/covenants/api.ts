@@ -339,6 +339,7 @@ export async function createCovenantRank(data: {
   can_invite?: boolean;
   can_kick?: boolean;
   can_manage_ranks?: boolean;
+  can_request_gm?: boolean;
 }): Promise<CovenantRank> {
   const res = await apiFetch(`${RANKS_URL}/`, {
     method: 'POST',
@@ -361,6 +362,7 @@ export async function updateCovenantRank(
     can_invite: boolean;
     can_kick: boolean;
     can_manage_ranks: boolean;
+    can_request_gm: boolean;
   }>
 ): Promise<CovenantRank> {
   const res = await apiFetch(`${RANKS_URL}/${id}/`, {

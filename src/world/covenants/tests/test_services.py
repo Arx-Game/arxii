@@ -18,6 +18,7 @@ from world.covenants.exceptions import (
     CannotKickEqualOrHigherRankError,
     CannotKickSelfError,
     CannotTransferToDepartedMemberError,
+    CommandSeatTakenError,
     CrossCovenantRankError,
     DuplicateFounderError,
     IncompleteRankReorderError,
@@ -625,7 +626,7 @@ class SetEngagedMembershipTests(TestCase):
             rank=rank,
             engaged=False,
         )
-        with self.assertRaises(ValidationError):
+        with self.assertRaises(CommandSeatTakenError):
             set_engaged_membership(membership=challenger)
 
 

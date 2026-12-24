@@ -6,7 +6,8 @@ from django.core.exceptions import ObjectDoesNotExist
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from world.covenants.constants import CovenantType
+from world.covenants.constants import CovenantType, MembershipStanding
+from world.covenants.exceptions import MinorStandingRequiresSecondaryEngageError
 from world.covenants.handlers import can_engage_membership
 from world.covenants.models import (
     CharacterCovenantRole,
@@ -287,6 +288,8 @@ class CharacterCovenantRoleSerializer(serializers.ModelSerializer):
     def get_engage_blocked_reason(self, obj: CharacterCovenantRole) -> str | None:
         if self.get_can_engage(obj):
             return None
+        if obj.standing == MembershipStanding.MINOR:
+            return MinorStandingRequiresSecondaryEngageError.user_message
         if obj.covenant.covenant_type == CovenantType.BATTLE and obj.covenant.is_dormant:
             return (
                 "This battle covenant is dormant — it must be raised again before you can engage."

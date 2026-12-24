@@ -391,7 +391,10 @@ discipline" section for the no-double-announce proof.
   `can_manage_ranks` bool, `can_lead_rituals` bool (may lead this covenant's group
   rituals), `can_request_gm` bool (#2119 — may post an open `GroupStoryRequest` ask
   for a GM; deliberately separate from `can_invite`, see stories.md's "Player→GM
-  recruitment loop"). Unique `(covenant, tier)` and `(covenant, name)`. Ordered by
+  recruitment loop"). `constants.RANK_CAPABILITIES` lists the five rights for code that
+  copies all of them. The default ladder gives all five to the founder's rank (#5794); a
+  covenant from before then gets `can_request_gm` when its leader ticks the box.
+  Unique `(covenant, tier)` and `(covenant, name)`. Ordered by
   `["covenant", "tier"]`.
 
 ### Mentor's Vow models (#1165)
@@ -488,6 +491,11 @@ ADR-0213 for the rationale.
   `MinorStandingRequiresSecondaryEngageError` up front when a MINOR-standing
   membership tries to engage with `as_secondary=False`, before any other
   engage-time work runs. `clean()` mirrors this at the model layer.
+  `can_engage_membership(membership, *, as_secondary=False)` (#5794) answers no for a
+  minor member unless asked about the secondary lane, so the page's button is off;
+  auto-engage and `revalidate_engagements` ask about the row's own lane.
+  `handlers.engage_refusal(membership)` is the one sentence that the page's request and
+  `EngageCovenantMembershipAction` answer with.
 - **Solo-secondary waiver** — `validate_secondary_engage_rules` normally requires
   an engaged PRIMARY of the same covenant type before a secondary may engage
   (`SecondaryVowRequiresEngagedPrimaryError`). A MINOR-standing row is the one
@@ -581,6 +589,8 @@ ADR-0213 for the rationale.
   the level-band gate (see "Minor covenant membership" above).
 - `assign_covenant_role(sheet, role) -> CharacterCovenantRole`
 - `end_covenant_role(role_assignment) -> None`
+- `change_role(*, membership, new_role) -> CharacterCovenantRole` — ends the row and opens
+  one with the same rank, standing (#5794) and sworn face.
 - `swear_core(*, membership) -> None` — upgrades MINOR to CORE (re-runs the level-band
   gate); no-op for CORE rows (#2992).
 - `step_back_to_minor(*, membership) -> None` — steps CORE down to MINOR, un-engaging
@@ -604,7 +614,12 @@ ADR-0213 for the rationale.
 - **Rank management** — all require `actor.rank.can_manage_ranks=True`:
   `create_rank`, `rename_rank`, `set_rank_capabilities`, `reorder_ranks`,
   `delete_rank`, `assign_rank`, `transfer_top`. Lock-out invariant:
-  `LastManagerRankError` if an op would leave zero active managers.
+  `LastManagerRankError` if an op would leave zero active managers. Another member on the
+  same rank counts as a manager who is left when one member is moved. Each of these refuses
+  before it changes a row, so a refusal leaves the cached rank or membership as it was; a
+  name sent with flags is written with them or not at all. `delete_rank` moves ended
+  memberships too, because a membership keeps its rank (PROTECT) after the member
+  leaves (#5794).
   `set_member_rank(*, membership, rank)` (#4229) is `assign_rank`'s write with the actor
   check left out; staff edit mode calls it directly. The cross-covenant and lock-out
   rules still hold.
@@ -1059,10 +1074,10 @@ same covenant lends nothing (#5288). The covenant list (`/api/covenants/covenant
 its detail and `stand_down` actions) holds the acting character's covenants only, read off the
 same memberships; staff see every covenant. The list endpoint passes its page aggregates
 and treasury balances to the serializer as explicit context. The frontend
-renders a Minor Member badge and the `TreasuryPanel` deposit/withdraw controls; a rejected
-dispatch (e.g. a rank-unauthorized withdrawal) surfaces through `dispatchTreasuryResult`,
-which throws on `success === false` so the mutation's `onError` fires instead of silently
-clearing the input on a business-rule rejection.
+renders a Minor Member badge and the `TreasuryPanel` deposit/withdraw controls. A refusal
+on the treasury, a member row, the rank ladder or the GM request is shown the same way
+(#5794): the api function throws the server's reason, the panel sends through `useRefusal`
+(`frontend/src/covenants/useRefusal.ts`) and shows it with `Refusal`.
 
 ### Exceptions
 
@@ -1720,6 +1735,9 @@ Graduation: when the adjusted party's real primary level re-enters the band,
 - `CannotKickEqualOrHigherRankError`, `NotAuthorizedToKickError`, `CannotKickSelfError` (kick service)
 - `NotAuthorizedToManageRanksError`, `LastManagerRankError`, `CrossCovenantRankError`,
   `IncompleteRankReorderError`, `CannotTransferToDepartedMemberError` (rank management)
+- `CommandSeatTakenError` (two holders of one seat at the banners, #5765) →
+  `SupremeCommanderEngagedError`, `ChampionEngagedError` (raised by
+  `set_engaged_membership`, #5794)
 - `MentorBondError` (bond creation / cap enforcement)
 - `VowGateError` (membership level gate: `add_member` refused)
 - `MinorStandingRequiresSecondaryEngageError`, `MinorStandingDuranceOnlyError` (minor

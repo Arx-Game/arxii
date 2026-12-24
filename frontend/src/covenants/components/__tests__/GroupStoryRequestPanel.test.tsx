@@ -161,6 +161,6 @@ describe('GroupStoryRequestPanel', () => {
     );
 
     fireEvent.click(screen.getByTestId('withdraw-gm-request-button'));
-    expect(withdrawMutate).toHaveBeenCalledWith(99);
+    expect(withdrawMutate).toHaveBeenCalledWith(99, expect.anything());
   });
 });

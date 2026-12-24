@@ -15,9 +15,10 @@ from rest_framework.response import Response
 
 from web.api.mixins import ActingPersonaMixin
 from world.character_sheets.models import CharacterSheet
+from world.covenants.constants import RANK_CAPABILITIES
 from world.covenants.exceptions import (
     CannotTransferToDepartedMemberError,
-    CovenantEngagementPrerequisiteNotMetError,
+    CovenantError,
     CovenantExitError,
     CrossCovenantRankError,
     IncompleteRankReorderError,
@@ -33,7 +34,7 @@ from world.covenants.filters import (
     CovenantRiteFilter,
     CovenantRoleFilter,
 )
-from world.covenants.handlers import can_engage_membership
+from world.covenants.handlers import engage_refusal
 from world.covenants.models import (
     CharacterCovenantRole,
     Covenant,
@@ -161,16 +162,17 @@ class CharacterCovenantRoleViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelVie
     def engage(self, request: Request, pk: int | None = None) -> Response:
         """POST /api/covenants/character-roles/{id}/engage/
 
-        Engage the membership for scene presence.  Returns 400 when the
-        IC prerequisite is not met (no covenant members present in scene).
+        Engage the membership for scene presence.  Returns 400 with the reason
+        when the vow cannot be engaged.
         """
         membership = self.get_object()
-        if not can_engage_membership(membership):
-            return Response(
-                {"detail": CovenantEngagementPrerequisiteNotMetError.user_message},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        set_engaged_membership(membership=membership)
+        refusal = engage_refusal(membership)
+        if refusal is not None:
+            return Response({"detail": refusal}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            set_engaged_membership(membership=membership)
+        except CovenantError as exc:
+            return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
         return Response(self.get_serializer(membership).data)
 
     @action(
@@ -638,10 +640,7 @@ class CovenantRankViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
                 actor=actor,
                 name=ser.validated_data["name"],
                 tier=ser.validated_data["tier"],
-                can_invite=ser.validated_data.get("can_invite", False),
-                can_kick=ser.validated_data.get("can_kick", False),
-                can_manage_ranks=ser.validated_data.get("can_manage_ranks", False),
-                can_lead_rituals=ser.validated_data.get("can_lead_rituals", False),
+                **{cap: ser.validated_data.get(cap, False) for cap in RANK_CAPABILITIES},
             )
         except NotAuthorizedToManageRanksError as exc:
             return Response({"detail": exc.user_message}, status=status.HTTP_403_FORBIDDEN)
@@ -667,17 +666,17 @@ class CovenantRankViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     def _apply_rank_update(
         self, rank: CovenantRank, actor: CharacterCovenantRole, validated: dict
     ) -> Response:
-        """Apply rename + capability updates through service functions."""
+        """Apply rename + capability updates through service functions.
+
+        A name sent with flags goes in one call with them, so a refusal leaves both.
+        """
+        caps = {cap: validated[cap] for cap in RANK_CAPABILITIES if cap in validated}
+        name = validated.get("name")
         try:
-            if "name" in validated:  # noqa: STRING_LITERAL
-                rank = rename_rank(rank=rank, actor=actor, name=validated["name"])
-            cap_kwargs: dict = {
-                cap: validated[cap]
-                for cap in ("can_invite", "can_kick", "can_manage_ranks", "can_lead_rituals")
-                if cap in validated
-            }
-            if cap_kwargs:
-                rank = set_rank_capabilities(rank=rank, actor=actor, **cap_kwargs)
+            if caps:
+                rank = set_rank_capabilities(rank=rank, actor=actor, name=name, **caps)
+            elif name is not None:
+                rank = rename_rank(rank=rank, actor=actor, name=name)
         except NotAuthorizedToManageRanksError as exc:
             return Response({"detail": exc.user_message}, status=status.HTTP_403_FORBIDDEN)
         except LastManagerRankError as exc:
@@ -701,9 +700,6 @@ class CovenantRankViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         actor, err = self._resolve_actor(rank.covenant, request)
         if err is not None:
             return err
-        if actor is None:
-            rank.delete()
-            return Response(status=status.HTTP_204_NO_CONTENT)
         try:
             delete_rank(rank=rank, actor=actor, reassign_to=reassign_to)
         except NotAuthorizedToManageRanksError as exc:
@@ -826,6 +822,10 @@ class CovenantRankViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             transfer_top(covenant=rank.covenant, actor=actor, new_top_membership=new_top_membership)
         except NotAuthorizedToManageRanksError as exc:
             return Response({"detail": exc.user_message}, status=status.HTTP_403_FORBIDDEN)
-        except (CrossCovenantRankError, CannotTransferToDepartedMemberError) as exc:
+        except (
+            CrossCovenantRankError,
+            CannotTransferToDepartedMemberError,
+            LastManagerRankError,
+        ) as exc:
             return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
         return Response(CovenantRankSerializer(rank).data)

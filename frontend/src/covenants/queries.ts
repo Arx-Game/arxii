@@ -184,6 +184,7 @@ export function useCreateRank(covenantId: number) {
       can_invite?: boolean;
       can_kick?: boolean;
       can_manage_ranks?: boolean;
+      can_request_gm?: boolean;
     }) => api.createCovenantRank(data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: covenantKeys.ranks(covenantId) }).catch(() => {});
@@ -203,6 +204,7 @@ export function useUpdateRank(covenantId: number) {
         can_invite: boolean;
         can_kick: boolean;
         can_manage_ranks: boolean;
+        can_request_gm: boolean;
       }>;
     }) => api.updateCovenantRank(vars.id, vars.data),
     onSuccess: () => {
