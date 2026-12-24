@@ -90,7 +90,7 @@ which pieces count as covering a damage type, which toughness and the wear step 
 
 **Armor stands only against the damage types it covers (#5026, owner ruling, ADR-5026-B).**
 This holds on every hit in the game, player and NPC, Strike and technique, on both seams
-(`apply_damage_to_participant`, `apply_damage_to_opponent`). Every worn piece stops a
+(`blow_at`, `apply_damage_to_opponent`). Every worn piece stops a
 Physical hit (untyped damage is Physical, #4742); a hit of another type meets only the pieces
 whose `ItemTemplate.also_protects_against` lists that type (`_equipped_armor_soak_pieces`,
 `is_physical` in `world/combat/services/equipment/armor_soak.py`). The resonant pool (covenant
@@ -107,7 +107,7 @@ reads the soak for the hit's own type, so a "target's soak" damage input agrees.
 
 A resistance condition a technique she cast put on herself, one of that technique's own
 authored applied conditions (a smoke form), is not a standing
-buff: each blow it softens in `apply_damage_to_participant` is a `use_technique` cast of that
+buff: each blow it softens in `blow_at` is a `use_technique` cast of that
 technique (`world/combat/services/damage/form_resistance.py`, `cast_forms_for_blow`), paid
 through the deficit and Soulfray path behind her "dodge even into Soulfray" answer and never
 lethal for an away player. The roll scales the condition's authored resistance for that blow
@@ -268,7 +268,7 @@ A `Rampart` (#2209) covering the target's `Position` chips first — upstream of
 personal defense above, and before `DAMAGE_PRE_APPLY` even emits.
 
 - **Handler:** `apply_rampart_interception` (`world/combat/services/`), called at the top
-  of `apply_damage_to_participant` and `_resolve_opponent_pre_apply`.
+  of `blow_at` and `_resolve_opponent_pre_apply`.
 - **Content seed:** `ensure_rampart_content()` in `world/magic/effect_palette_content.py`
   (Stone/Wind/Fire/Thorn elemental profiles).
 - **Scope:** position-anchored, faction-blind (ADR-0109) — covers everyone standing there,

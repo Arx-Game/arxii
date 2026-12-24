@@ -14,7 +14,7 @@ creation in `transaction.atomic()`; never use `bulk_create`). The GM runs the ba
 through the scene; players enlist and declare actions each round, each declaration naming
 a `Technique` the character actually knows. The resolution engine casts that technique
 through the real magic envelope (`use_technique`, via `resolve_battle_technique`) and
-routes failures through `process_damage_consequences` (the same path as tactical combat).
+routes failures through `deal_harm` (the same path as tactical combat).
 Victory points accumulate on each `BattleSide` until one side meets its threshold or the
 round limit expires.
 
@@ -349,9 +349,8 @@ Iterates all unresolved `BattleActionDeclaration` rows for the round and for eac
    - HOLD: captures or sustains control of the target place (`BattlePlace.controlled_by`);
      awards `HOLD_CAPTURE_VP` on capture, `HOLD_SUSTAIN_VP` on sustain. Requires
      `scope=PLACE`.
-3. **On `success_level ≤ 0`:** debits PC health by `BASE_FAILURE_DAMAGE + abs(success_level)`;
-   calls `process_damage_consequences(character_sheet, damage_dealt, damage_type=None, source_character=None)`
-   (non-progressive; SQLite-safe); rolls the Surrounded entry pool if the participant is
+3. **On `success_level ≤ 0`:** hurts the PC by `BASE_FAILURE_DAMAGE + abs(success_level)`, untyped,
+   through `deal_harm`; rolls the Surrounded entry pool if the participant is
    isolated (#1733, see below).
 4. Marks each declaration `resolved=True`, stores `success_level`.
 5. Sets `battle_round.status = COMPLETED`.
@@ -736,7 +735,7 @@ Multi-write operations use `@transaction.atomic`.
 | `maybe_conclude_on_timer` | `(*, battle) -> BattleOutcome \| None` | Fires when no active round exists and `completed_round_count >= round_limit`. Timeout rule: defender holds unless attacker meets threshold. |
 | `create_battle_vehicle` | `(*, battle, side, place_name, vehicle_kind=VehicleKind.SHIP, is_structural=True) -> BattleVehicle` | Creates a vessel/mount: a paired `BattleUnit` + `BattlePlace`, plus a hull `Fortification` if `is_structural` (#1714). The unit's own `place` stays `None`; other units/participants embed by pointing their own `place` FK at `vehicle.place`. |
 | `places_overlap` | `(place_a, place_b) -> bool` | Whether two `BattlePlace` footprints intersect on the battle map: distance between `(x, y)` centers < sum of `footprint_radius` values (#1714, ADR-0085). |
-| `eject_vehicle_occupants` | `(*, vehicle) -> None` | Clears the `place` FK of every `BattleUnit`/`BattleParticipant` embedded on `vehicle.place` and applies an environmental hazard consequence — drowning (ship/kraken) or falling (airship/dragon) (#1714, ADR-0073). Called from `_resolve_breach_success` when a hull `Fortification` breaches, and from `_resolve_strike_success` when a living-mount vehicle's `BattleUnit` reaches `BattleUnitStatus.DESTROYED`. Abstract `BattleUnit`s take a flat `VEHICLE_HAZARD_UNIT_STRENGTH_PENALTY` strength hit unless they carry the matching presence-only `Property` (`flying`/`aquatic`) — no per-unit resistance math. Real `BattleParticipant`s route `VEHICLE_HAZARD_BASE_DAMAGE` through `combat.services.damage_level.mitigate_flat_damage` (resistance counts as extra levels of toughness, immunity is high resistance), then debit `CharacterVitals.health` and call `vitals.services.process_damage_consequences`, mirroring `_resolve_failure`'s pattern. Does not touch `vehicle.place` itself — the place persists as the wreck/carcass. |
+| `eject_vehicle_occupants` | `(*, vehicle) -> None` | Clears the `place` FK of every `BattleUnit`/`BattleParticipant` embedded on `vehicle.place` and applies an environmental hazard consequence — drowning (ship/kraken) or falling (airship/dragon) (#1714, ADR-0073). Called from `_resolve_breach_success` when a hull `Fortification` breaches, and from `_resolve_strike_success` when a living-mount vehicle's `BattleUnit` reaches `BattleUnitStatus.DESTROYED`. Abstract `BattleUnit`s take a flat `VEHICLE_HAZARD_UNIT_STRENGTH_PENALTY` strength hit unless they carry the matching presence-only `Property` (`flying`/`aquatic`) — no per-unit resistance math. Real `BattleParticipant`s route `VEHICLE_HAZARD_BASE_DAMAGE` through `combat.services.damage_level.mitigate_flat_damage` (resistance counts as extra levels of toughness, immunity is high resistance), then `vitals.harm.services.deal_harm`, as `_resolve_failure` does. Does not touch `vehicle.place` itself — the place persists as the wreck/carcass. |
 
 ## Actions (`src/actions/definitions/battles.py`)
 
@@ -1546,7 +1545,7 @@ data already on the page:
 - **Scenes** — `Battle` extends `scenes.Scene`; scene GM-check gates GM actions;
   `is_active` / `date_finished` written by `conclude_battle`
 - **Character Sheets** — `BattleParticipant.character_sheet` FK
-- **Vitals** — `process_damage_consequences` on check failure; the shared
+- **Vitals** — `deal_harm` on check failure; the shared
   `_resolve_peril_via_pool` core (`world.vitals.services`) resolves the Surrounded
   terminal stage the same way it resolves Bleeding-Out and abandonment (#1733)
 - **Conditions** — the "Surrounded" staged `ConditionTemplate` + its 3 `ConditionStage`

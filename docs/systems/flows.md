@@ -178,7 +178,7 @@ Defined in `flows.consts.FlowActionChoices`. The reactive-layer additions are:
 
 Two action steps were **deferred** during Scope 5.5:
 
-- `DEAL_DAMAGE` — emit a flow event that calls `world.combat.services.apply_damage_to_participant` instead
+- `DEAL_DAMAGE` — emit a flow event that calls `world.vitals.harm.services.deal_harm` instead
 - `REMOVE_CONDITION` — emit a flow event that calls `world.conditions.services.remove_condition` instead
 
 These can be added later without breaking existing trigger content.

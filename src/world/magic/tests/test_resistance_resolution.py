@@ -2,7 +2,7 @@
 
 A species-gift thread's tier-0 RESISTANCE effect mitigates the species drawback's
 ``ConditionResistanceModifier`` vulnerability. The two are applied on the SAME
-incoming-damage subtraction in ``apply_damage_to_participant`` so they net.
+incoming-damage subtraction in ``blow_at`` so they net.
 
 - Passive (tier-0): flat ``resistance_amount`` gated by ``min_thread_level``.
 - Paid pull (tier 1-3): ``resistance_amount × level_multiplier`` snapshotted on
@@ -236,12 +236,12 @@ class GiftResistanceNettingTests(TestCase):
 
     def _hit(self, amount: int, *, participant=None, vitals=None) -> int:
         """Health left after a flat blow: resistance counts in toughness, which mitigates it."""
-        from world.combat.services import apply_damage_to_participant
+        from world.combat.test_helpers import hit_participant
 
         participant = participant or self.participant
         vitals = vitals or self.vitals
         with patch("world.combat.services.emit_event", side_effect=_non_cancelling):
-            apply_damage_to_participant(participant, amount, damage_type=self.fire, flat=True)
+            hit_participant(participant, amount, damage_type=self.fire, flat=True)
         vitals.refresh_from_db()
         return vitals.health
 

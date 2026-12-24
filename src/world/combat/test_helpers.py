@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.combat.models import CombatEncounter, CombatOpponent, CombatParticipant
     from world.combat.services import CombatTechniqueResolver
+    from world.vitals.harm.types import HarmTaken
 
 
 @dataclass
@@ -218,3 +219,15 @@ def damage_dealt_by(resolver: CombatTechniqueResolver, outcome: str = "Success")
         return resolver._apply_damage(
             attacks=attacks, targets=targets, inputs=inputs, ledger=None, check_result=attack
         )
+
+
+def hit_participant(participant: CombatParticipant, damage: int, **hit: Any) -> HarmTaken:
+    """Land a hit on a fighter as the game does, and return what it did to their health.
+
+    ``hit`` holds ``blow_at``'s keywords. ``deal_harm`` rolls the injuries too, so a test that
+    wants a knockout or a wound reads it off the character.
+    """
+    from world.combat.services import blow_at
+    from world.vitals.harm.services import deal_harm
+
+    return deal_harm(participant.character_sheet, blow_at(participant, damage, **hit)).taken

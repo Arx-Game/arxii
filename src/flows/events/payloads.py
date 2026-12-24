@@ -30,7 +30,6 @@ if TYPE_CHECKING:
     from world.combat.types import (
         DefenseResult,
         OpponentDamageResult,
-        ParticipantDamageResult,
     )
     from world.conditions.models import (
         ConditionInstance,
@@ -41,6 +40,7 @@ if TYPE_CHECKING:
     from world.magic.models import Technique
     from world.magic.types.power_ledger import PowerLedger
     from world.scenes.models import Scene
+    from world.vitals.harm.types import HarmTaken
 
 
 @dataclass
@@ -76,7 +76,7 @@ class AttackLandedPayload:
     attacker: Character | CombatOpponent
     target: Character
     weapon: ObjectDB | None
-    damage_result: OpponentDamageResult | ParticipantDamageResult | DefenseResult | None
+    damage_result: OpponentDamageResult | HarmTaken | DefenseResult | None
     action: CombatRoundAction | CombatOpponentAction | None
 
 

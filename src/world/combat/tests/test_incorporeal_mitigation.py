@@ -33,11 +33,11 @@ from world.checks.factories import CheckTypeFactory, ConsequenceEffectFactory, C
 from world.combat.constants import ActionCategory, OpponentTier
 from world.combat.factories import CombatOpponentFactory
 from world.combat.models import CombatRoundAction
-from world.combat.services import CombatTechniqueResolver, apply_damage_to_participant
+from world.combat.services import CombatTechniqueResolver
 from world.combat.services.damage_level import ImpactRoll
 from world.combat.services.held_ground import encounter_holds
 from world.combat.services.techniques.technique_resolver import TechniqueDamageBonus
-from world.combat.test_helpers import FightSetup, seed_damage_levels
+from world.combat.test_helpers import FightSetup, hit_participant, seed_damage_levels
 from world.conditions.factories import (
     ConditionCategoryFactory,
     ConditionResistanceModifierFactory,
@@ -113,11 +113,11 @@ class UntypedDamageIsPhysicalTests(FightSetup, TestCase):
             condition=flanked, damage_type=physical, modifier_value=-15
         )
         participant = self.participant
-        self.assertEqual(apply_damage_to_participant(participant, 12, flat=True).damage_dealt, 8)
+        self.assertEqual(hit_participant(participant, 12, flat=True).damage_dealt, 8)
 
         apply_condition(participant.character_sheet.character, flanked)
 
-        self.assertEqual(apply_damage_to_participant(participant, 12, flat=True).damage_dealt, 9)
+        self.assertEqual(hit_participant(participant, 12, flat=True).damage_dealt, 9)
 
 
 class IncorporealResistanceTests(FightSetup, TestCase):
@@ -138,7 +138,7 @@ class IncorporealResistanceTests(FightSetup, TestCase):
         )
 
     def _blow(self, amount, **kwargs):
-        return apply_damage_to_participant(self.participant, amount, flat=True, **kwargs)
+        return hit_participant(self.participant, amount, flat=True, **kwargs)
 
     def test_scenario_1_ordinary_untyped_hit_is_cut_to_a_fifth(self):
         """A 40 reads level 3 + 12 / 14.5 = 3.83, a gap of 3.83 - 8 = -4.17 to her toughness:
@@ -193,9 +193,7 @@ class KnockbackNeedsAHitThatLandsTests(FightSetup, TestCase):
 
     def _hit(self, amount):
         with patch("world.combat.services._try_interpose"):
-            apply_damage_to_participant(
-                self.participant, amount, source=self.opponent, on_hit_pool=self.pool
-            )
+            hit_participant(self.participant, amount, source=self.opponent, on_hit_pool=self.pool)
 
     def test_scenario_1_hit_that_deals_nothing_does_not_move_her(self):
         self._hit(0)

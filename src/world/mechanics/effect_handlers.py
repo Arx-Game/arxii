@@ -20,8 +20,8 @@ from world.mechanics.models import ObjectProperty
 from world.mechanics.types import AppliedEffect
 from world.room_features.brig_services import brig_has_capacity as _brig_has_capacity
 from world.roster.models import RosterEntry
-from world.vitals.health import move_health, take_damage
-from world.vitals.services import process_damage_consequences
+from world.vitals.harm.services import deal_harm
+from world.vitals.harm.types import Harm, SparingHarm
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -535,8 +535,8 @@ def deal_lethal_hit(
     """Deal what "Can kill" means (#5664): to 0 health, then one blow of ``level`` past it.
 
     The blow is the middle of the level's damage range after protection, at least 1 (1 when
-    the damage ladder has no row for the level). It goes through ``take_damage``, so anima may
-    block it, and then the survivability pipeline, whose death check meets what gets through.
+    the damage ladder has no row for the level). It goes through ``deal_harm``, where
+    anima may block it and the death check meets what gets through.
     Returns the damage dealt; 0 for a target with no vitals or one already dead.
 
     ``source_character`` is who caused the harm; who may kill whom reads it (ADR-0023).
@@ -563,15 +563,10 @@ def deal_lethal_hit(
         else:
             middle = round_half_up(Decimal(low + high) / 2)
             blow = max(1, damage_after_protection(target, middle, damage_type))
-        taken = take_damage(vitals, max(vitals.health, 0) + blow, source_character=source_character)
-        process_damage_consequences(
-            character_sheet=target.sheet_data,
-            damage_dealt=taken.dealt,
-            damage_type=damage_type,
-            source_character=source_character,
-            spare_death=taken.got_through <= 0,
+        harm = Harm(
+            amount=max(vitals.health, 0) + blow, damage_type=damage_type, cause=source_character
         )
-    return taken.dealt
+        return deal_harm(target.sheet_data, harm).taken.damage_dealt
 
 
 def apply_resolved_damage(
@@ -579,22 +574,15 @@ def apply_resolved_damage(
     amount: int,
     damage_type: "DamageType | None",
     *,
-    lethal: bool = True,
     source_character: "ObjectDB | None" = None,  # noqa: OBJECTDB_PARAM
 ) -> int:
     """Apply a resolved (post-interpose, if any) damage amount to *target*'s health.
 
-    Shared tail of the non-combat damage pipeline: thread-DR, toughness mitigation (#5424, with
-    the damage-type resistance counted in the toughness), vitals debit, survivability
-    consequences. Used both by the
-    immediate path (no reactive beat needed) and by
-    ``world.scenes.sudden_harm.resolve_pending_interpose_harm`` (post-interpose resolution).
-    Returns the actual amount dealt (0 if fully absorbed). Lethal damage goes through
-    ``take_damage``, so anima may block the part below 0 health (#5664).
-
-    ``lethal=False`` (a place's harm, #3771) never kills: health stops at 1, the death step
-    is skipped and the wound and knockout steps run as usual. A target already at 0 health or
-    below takes nothing.
+    Shared tail of the non-combat damage pipeline: what protects the target
+    (``damage_after_protection``), then ``deal_harm``. Used both by the immediate path (no
+    reactive beat needed) and by ``world.scenes.sudden_harm.resolve_pending_interpose_harm``
+    (post-interpose resolution). Returns the damage dealt (0 if fully absorbed). Harm that never
+    kills goes through ``apply_sparing_damage``.
 
     ``source_character`` is who caused the harm; who may kill whom reads it (ADR-0023).
     """
@@ -604,29 +592,35 @@ def apply_resolved_damage(
     # Untyped damage is Physical (#4742).
     damage_type = resolved_damage_type(damage_type)
     with coherence_cache_scope():
-        if not lethal and target.sheet_data.vitals.health <= 0:
+        effective = damage_after_protection(target, amount, damage_type)
+        if effective <= 0:
+            return 0
+        harm = Harm(amount=effective, damage_type=damage_type, cause=source_character)
+        return deal_harm(target.sheet_data, harm).taken.damage_dealt
+
+
+def apply_sparing_damage(
+    target: "ObjectDB",  # noqa: OBJECTDB_PARAM - whoever a place's harm or a recoil reaches
+    amount: int,
+    damage_type: "DamageType | None",
+) -> int:
+    """Deal harm that never kills: a place's (#3771), or what a striker's own blow costs her.
+
+    Health stops at 1, and the wound and knockout roll as usual. A target already at 0 health
+    or below takes nothing. Returns the damage dealt, the whole of it even past 1 health.
+    """
+    from world.conditions.services import resolved_damage_type  # noqa: PLC0415
+    from world.magic.services import coherence_cache_scope  # noqa: PLC0415
+
+    damage_type = resolved_damage_type(damage_type)
+    with coherence_cache_scope():
+        if target.sheet_data.vitals.health <= 0:
             return 0
         effective = damage_after_protection(target, amount, damage_type)
         if effective <= 0:
             return 0
-
-        vitals = target.sheet_data.vitals
-        if lethal:
-            taken = take_damage(vitals, effective, source_character=source_character)
-            effective = taken.dealt
-            spare_death = taken.got_through <= 0
-        else:
-            move_health(vitals, "nonlethal", effective)
-            spare_death = True
-
-        process_damage_consequences(
-            character_sheet=target.sheet_data,
-            damage_dealt=effective,
-            damage_type=damage_type,
-            source_character=source_character,
-            spare_death=spare_death,
-        )
-        return effective
+        harm = SparingHarm(amount=effective, damage_type=damage_type, cause=None)
+        return deal_harm(target.sheet_data, harm).taken.damage_dealt
 
 
 def _deal_damage(

@@ -13,7 +13,7 @@ from world.combat.factories import (
     ThreatPoolFactory,
 )
 from world.combat.models import CombatParticipant
-from world.combat.services import apply_damage_to_participant
+from world.combat.test_helpers import hit_participant
 from world.companions.constants import CompanionOrderKind
 from world.companions.factories import CompanionArchetypeFactory, CompanionFactory
 from world.companions.services import materialize_companion_as_combat_opponent, order_companion
@@ -78,7 +78,7 @@ class CompanionDefendAllyTests(TestCase):
         )
 
         # Apply 20 damage to the participant
-        result = apply_damage_to_participant(self.participant, 20)
+        result = hit_participant(self.participant, 20)
 
         # The ally should take 0 damage (companion absorbed it)
         self.assertEqual(result.damage_dealt, 0)
@@ -103,7 +103,7 @@ class CompanionDefendAllyTests(TestCase):
         )
 
         # Apply 60 damage: the companion dies at 10 HP
-        result = apply_damage_to_participant(self.participant, 60)
+        result = hit_participant(self.participant, 60)
 
         # The ally should take the overflow: 60 - 55 = 5 (companion absorbed 55 of 60)
         # But actually: companion has 10 HP, takes 55 damage -> dies, overflow = 55 - 10 = 45
@@ -118,5 +118,5 @@ class CompanionDefendAllyTests(TestCase):
 
     def test_no_defend_order_damage_normal(self):
         """Without a DEFEND_ALLY order, damage applies normally to the ally."""
-        result = apply_damage_to_participant(self.participant, 20)
+        result = hit_participant(self.participant, 20)
         self.assertEqual(result.damage_dealt, 20)

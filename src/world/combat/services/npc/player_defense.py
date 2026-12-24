@@ -24,19 +24,20 @@ from __future__ import annotations
 
 import contextlib
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING
 
 from world.checks.constants import CRITICAL_SUCCESS_TIER_MIN_LEVEL, LevelTarget
 from world.checks.types import ModifierBreakdown, ModifierContribution
 from world.combat import services as _svc
 from world.combat.constants import DEFENSE_AVOIDS_HIT_LEVEL
+from world.combat.services.damage.blow import FightHarm
 from world.combat.services.reactions import dodge_roll_active
-from world.combat.types import ParticipantDamageResult
 from world.covenants.constants import DefenseStyle
 from world.covenants.defense import barrier_answered, defense_style_for
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
     from decimal import Decimal
 
     from evennia.objects.models import ObjectDB
@@ -49,9 +50,10 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class LandedBlow:
-    """What an NPC blow came to on a defender: what it did, and whether a barrier deflected it."""
+    """What an NPC blow comes to on a defender: the harm to deal, and whether a barrier
+    deflected it."""
 
-    damage_result: ParticipantDamageResult
+    harm: FightHarm
     final_damage: int
     deflected: bool = False
 
@@ -152,22 +154,22 @@ def toughness_modifiers_total(
     ).extra_modifiers_total
 
 
-def no_landed_blow(participant: CombatParticipant, *, deflected: bool = False) -> LandedBlow:
-    """A blow that did nothing: evaded, deflected or fully absorbed."""
-    from world.vitals.models import CharacterVitals  # noqa: PLC0415
-
-    health = CharacterVitals.objects.get(character_sheet=participant.character_sheet).health
-    return LandedBlow(
-        damage_result=ParticipantDamageResult(
-            damage_dealt=0,
-            health_after=health,
-            knockout_eligible=False,
-            death_eligible=False,
-            permanent_wound_eligible=False,
-        ),
-        final_damage=0,
-        deflected=deflected,
+def no_landed_blow(opponent_action: CombatOpponentAction, *, deflected: bool = False) -> LandedBlow:
+    """An NPC attack that did nothing: cancelled, evaded, deflected or fully absorbed."""
+    harm = FightHarm(
+        amount=0,
+        damage_type=opponent_action.threat_entry.damage_type,
+        cause=opponent_action.opponent.objectdb,
     )
+    return LandedBlow(harm=harm, final_damage=0, deflected=deflected)
+
+
+@contextlib.contextmanager
+def _defended(*, behind_barrier: bool) -> Iterator[None]:
+    """Mark the enclosed blow as already met by her dodge roll and, with one up, her barrier."""
+    answered = barrier_answered() if behind_barrier else contextlib.nullcontext()
+    with dodge_roll_active(), answered:
+        yield
 
 
 def _defended_levels(  # noqa: PLR0913 - one blow and every roll that answers it
@@ -243,7 +245,7 @@ def land_npc_blow(  # noqa: PLR0913 - one blow and every roll that answers it
     opponent = opponent_action.opponent
     sheet = participant.character_sheet
     if barrier is not None and defense_success_level >= CRITICAL_SUCCESS_TIER_MIN_LEVEL:
-        return no_landed_blow(participant, deflected=True)  # free: no damage, no anima
+        return no_landed_blow(opponent_action, deflected=True)  # free: no damage, no anima
 
     defended_levels = _defended_levels(
         opponent_action,
@@ -267,7 +269,7 @@ def land_npc_blow(  # noqa: PLR0913 - one blow and every roll that answers it
         incoming = scaled_outgoing_damage(opponent.objectdb, blow.unmitigated, entry.damage_type)
         hit = resolve_barrier_hit(barrier, incoming, defense_success_level=defense_success_level)
         if hit.through <= 0:
-            return no_landed_blow(participant)
+            return no_landed_blow(opponent_action)
     # A blow that reaches her is the one her forms soften: each is cast as it lands, and the
     # resistance it did not soften comes back into her toughness (#5066 decision 18).
     form_shift = blow_form_shift(participant, entry.damage_type)
@@ -285,19 +287,20 @@ def land_npc_blow(  # noqa: PLR0913 - one blow and every roll that answers it
     else:
         amount = blow.mitigate(hit.through)
     if amount <= 0:
-        return no_landed_blow(participant)
+        return no_landed_blow(opponent_action)
 
-    answered = barrier_answered() if barrier is not None else contextlib.nullcontext()
-    with dodge_roll_active(), answered:
-        damage_result = _svc.apply_damage_to_participant(
+    defended = partial(_defended, behind_barrier=barrier is not None)
+    with defended():
+        harm = _svc.blow_at(
             participant,
             amount,
             damage_type=entry.damage_type,
             source=opponent,
-            source_character=opponent.objectdb,
+            cause=opponent.objectdb,
             on_hit_pool=entry.on_hit_consequence_pool,
             delivery=entry.delivery,
             is_area=is_area,
             mitigation_ratio=blow.unmitigated_ratio,
+            reacting=defended,
         )
-    return LandedBlow(damage_result=damage_result, final_damage=amount)
+    return LandedBlow(harm=harm, final_damage=amount)

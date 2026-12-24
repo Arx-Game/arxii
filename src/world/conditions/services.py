@@ -1865,7 +1865,7 @@ def deal_condition_harm(*, payload: object, damage_type: str) -> None:
         variable_name="deal_condition_harm",
         parameters={"payload": "@payload", "damage_type": "<damage type name>"},
     """
-    from world.mechanics.effect_handlers import apply_resolved_damage  # noqa: PLC0415
+    from world.mechanics.effect_handlers import apply_sparing_damage  # noqa: PLC0415
 
     instance = payload.instance  # type: ignore[union-attr]
     target = payload.target  # type: ignore[union-attr]
@@ -1880,7 +1880,7 @@ def deal_condition_harm(*, payload: object, damage_type: str) -> None:
         _ = target.sheet_data.vitals
     except ObjectDoesNotExist:
         return
-    apply_resolved_damage(target, severity, resolved, lethal=False)
+    apply_sparing_damage(target, severity, resolved)
 
 
 def _end_earlier_cast_sights(
@@ -4679,7 +4679,7 @@ def retaliating_instances(
 
     A strike-back instance is one whose template deals ``retaliation_damage`` or lays a
     ``retaliation_condition`` on an NPC that hits the bearer. The damage seam
-    (``_emit_post_damage_events``) hands each one to ``strike_back``; the template and
+    (``Blow``) hands each one to ``strike_back``; the template and
     the two retaliation FKs ``strike_back`` reads are fetched in the same query.
     """
     return list(
@@ -6359,7 +6359,7 @@ def batch_chronic_effect_tick() -> ChronicTickSummary:
     instance whose template carries at least one ``is_long_term=True`` DoT row,
     reduce the target's health DIRECTLY via apply_clamped_chronic_damage — a
     non-lethal clamp that keeps health strictly above the knockout floor and
-    NEVER routes through process_damage_consequences (so it can never wound,
+    NEVER goes through ``deal_harm`` (so it can never wound,
     knock out, or kill).
 
     Targets currently owned by an active (non-completed) combat or scene round
@@ -6371,7 +6371,7 @@ def batch_chronic_effect_tick() -> ChronicTickSummary:
     row opts in.
     """
     from actions.round_context import get_active_round_context  # noqa: PLC0415
-    from world.vitals.services import apply_clamped_chronic_damage  # noqa: PLC0415
+    from world.vitals.harm.services import apply_clamped_chronic_damage  # noqa: PLC0415
 
     summary = ChronicTickSummary()
 
@@ -6444,7 +6444,7 @@ def settled_effects_tick() -> SettledTickSummary:
        teardown fires. Allegiance rows are left to ``lapsed_allegiance_sweep``.
     2. Surviving rows with a full ``settled_seconds_per_round`` elapsed deal one
        tick of their template's acute DoT, through ``apply_clamped_chronic_damage``
-       only (never ``process_damage_consequences``): health stays strictly above
+       only (never ``deal_harm``): health stays strictly above
        the knockout floor, so a settled poison can never wound, down or kill.
        One tick per run; later runs catch up.
 
@@ -6452,7 +6452,7 @@ def settled_effects_tick() -> SettledTickSummary:
     Expired rows are removed whether or not the bearer is in a round.
     """
     from actions.round_context import get_active_round_context  # noqa: PLC0415
-    from world.vitals.services import apply_clamped_chronic_damage  # noqa: PLC0415
+    from world.vitals.harm.services import apply_clamped_chronic_damage  # noqa: PLC0415
 
     summary = SettledTickSummary()
     now = timezone.now()

@@ -154,7 +154,7 @@ class InterposeRedirectDispatchSeamTest(CombatManeuverActionTestBase):
         from world.combat.constants import OpponentStatus
         from world.combat.factories import CombatOpponentFactory
         from world.combat.interpose_content import ensure_interpose_content
-        from world.combat.services import apply_damage_to_participant
+        from world.combat.test_helpers import hit_participant
         from world.magic.effect_palette_content import (
             REFLECT_TECHNIQUE_NAME,
             ensure_reflect_content,
@@ -207,7 +207,7 @@ class InterposeRedirectDispatchSeamTest(CombatManeuverActionTestBase):
                 success_level=2, outcome=None, check_type=check_type
             ),
         ):
-            apply_damage_to_participant(ally, 40)
+            hit_participant(ally, 40)
 
         ally_vitals.refresh_from_db()
         opponent.refresh_from_db()

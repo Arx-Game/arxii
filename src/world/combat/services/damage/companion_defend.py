@@ -28,7 +28,7 @@ def _try_companion_defend(
     overflow damage passes through to the original target.
 
     **Guard:** no-op when the encounter is not ``RESOLVING`` so that
-    non-combat callers of :func:`apply_damage_to_participant` are unaffected.
+    non-combat callers of :func:`blow_at` are unaffected.
     """
     from world.companions.constants import CompanionOrderKind  # noqa: PLC0415
     from world.companions.models import CompanionOrder  # noqa: PLC0415

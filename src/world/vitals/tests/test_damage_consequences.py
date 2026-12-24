@@ -1,4 +1,4 @@
-"""Tests for process_damage_consequences wiring with thread survivability saves (#1250)."""
+"""Tests for deal_harm wiring with thread survivability saves (#1250)."""
 
 from __future__ import annotations
 
@@ -12,7 +12,8 @@ from world.magic.constants import VitalBonusTarget
 from world.magic.factories import ResonanceFactory, ThreadFactory
 from world.magic.services import seed_thread_survivability_tuning, survivability_baseline
 from world.vitals.factories import CharacterVitalsFactory
-from world.vitals.services import process_damage_consequences
+from world.vitals.harm.services import deal_harm
+from world.vitals.harm.types import Harm
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # Endurance/Mortal Resolve CheckType gates on #2698
@@ -34,14 +35,12 @@ class ThreadSavesWiringTests(SeededLevelLadderMixin, TestCase):
         invested.sheet_data.vitals.health = 0
         invested.sheet_data.vitals.save(update_fields=["health"])
         with (
-            mock.patch("world.vitals.services._apply_death_tier", return_value=False) as death_tier,
-            mock.patch("world.vitals.services._death_pool", return_value=object()),
+            mock.patch(
+                "world.vitals.harm.injuries._apply_death_tier", return_value=False
+            ) as death_tier,
+            mock.patch("world.vitals.harm.injuries._death_pool", return_value=object()),
         ):
-            process_damage_consequences(
-                character_sheet=invested.sheet_data,
-                damage_dealt=5,
-                damage_type=None,
-            )
+            deal_harm(invested.sheet_data, Harm(amount=5, damage_type=None, cause=None))
         expected = survivability_baseline(invested, VitalBonusTarget.DEATH_SAVE)
         self.assertEqual(death_tier.call_args.kwargs["extra_modifiers"], expected)
         self.assertGreater(expected, 0)

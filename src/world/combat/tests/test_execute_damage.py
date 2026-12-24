@@ -13,7 +13,8 @@ from decimal import Decimal
 from django.test import TestCase
 
 from world.combat.factories import CombatOpponentFactory, CombatParticipantFactory
-from world.combat.services import apply_damage_to_opponent, apply_damage_to_participant
+from world.combat.services import apply_damage_to_opponent
+from world.combat.test_helpers import hit_participant
 from world.vitals.factories import CharacterVitalsFactory
 
 
@@ -93,31 +94,23 @@ class ParticipantExecuteTests(TestCase):
     def test_zero_multiplier_is_a_no_op(self):
         participant = self._participant_with_vitals(health=50, max_health=100)
 
-        result = apply_damage_to_participant(
-            participant, 100, execute_missing_health_multiplier=Decimal(0)
-        )
+        result = hit_participant(participant, 100, execute_missing_health_multiplier=Decimal(0))
 
         self.assertEqual(result.damage_dealt, 100)
 
     def test_half_health_multiplier_scales_damage(self):
         participant = self._participant_with_vitals(health=50, max_health=100)
 
-        result = apply_damage_to_participant(
-            participant, 100, execute_missing_health_multiplier=Decimal("1.0")
-        )
+        result = hit_participant(participant, 100, execute_missing_health_multiplier=Decimal("1.0"))
 
         self.assertEqual(result.damage_dealt, 150)
 
     def test_second_hit_prices_off_health_left_by_the_first_hit(self):
         participant = self._participant_with_vitals(health=100, max_health=100)
 
-        first = apply_damage_to_participant(
-            participant, 20, execute_missing_health_multiplier=Decimal("1.0")
-        )
+        first = hit_participant(participant, 20, execute_missing_health_multiplier=Decimal("1.0"))
         self.assertEqual(first.damage_dealt, 20)
 
-        second = apply_damage_to_participant(
-            participant, 20, execute_missing_health_multiplier=Decimal("1.0")
-        )
+        second = hit_participant(participant, 20, execute_missing_health_multiplier=Decimal("1.0"))
         # Health is now 80/100 (20% missing): factor = 1 + 1.0*0.2 = 1.2 -> 24
         self.assertEqual(second.damage_dealt, 24)

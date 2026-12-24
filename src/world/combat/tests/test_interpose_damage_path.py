@@ -1,4 +1,4 @@
-"""Tests for _try_interpose wired into apply_damage_to_participant (#1273, Task 5).
+"""Tests for _try_interpose wired into blow_at (#1273, Task 5).
 
 TDD: write failing tests first, then implement.
 
@@ -6,7 +6,7 @@ The PG-tagged test (InterposeReducesAllyDamageTest) exercises the full stack:
 - Guardian declares INTERPOSE for Ally with a telekinesis capability
   granted via ConditionCapabilityEffect.
 - An NPC opponent attacks Ally with a known base_damage.
-- After apply_damage_to_participant resolves (with perform_check mocked to
+- After blow_at resolves (with perform_check mocked to
   return a clean-block success), Ally's CharacterVitals.health drops by LESS
   than the raw damage N.
 
@@ -15,7 +15,7 @@ DISTINCT ON in get_available_actions, which fails on the SQLite fast tier.
 
 Also includes two SQLite-safe unit tests:
 - _try_interpose no-ops when the encounter is not in RESOLVING status.
-- apply_damage_to_participant returns 0-damage result when interpose zeroes
+- blow_at returns 0-damage result when interpose zeroes
   the payload (covered via mocking _try_interpose itself).
 """
 
@@ -29,8 +29,8 @@ from world.checks.test_helpers import SeededLevelLadderMixin
 from world.combat.constants import CombatManeuver
 from world.combat.factories import CombatRoundAction
 from world.combat.interpose_content import ensure_interpose_content
-from world.combat.services import _try_interpose, apply_damage_to_participant
-from world.combat.test_helpers import FightSetup
+from world.combat.services import _try_interpose
+from world.combat.test_helpers import FightSetup, hit_participant
 from world.scenes.constants import RoundStatus
 from world.vitals.models import CharacterVitals
 
@@ -61,7 +61,7 @@ class TryInterposeNoOpOutsideResolvingTest(FightSetup, TestCase):
 
     Covers the non-combat guard: if the encounter has any status other than
     RESOLVING, the function returns early without querying CombatRoundAction.
-    This ensures non-combat callers of apply_damage_to_participant are
+    This ensures non-combat callers of blow_at are
     unaffected.
     """
 
@@ -126,7 +126,7 @@ class TryInterposeNoOpOutsideResolvingTest(FightSetup, TestCase):
 
 
 class ApplyDamageZeroAfterInterposeTest(FightSetup, TestCase):
-    """apply_damage_to_participant returns 0-damage result when _try_interpose zeroes the payload.
+    """blow_at returns 0-damage result when _try_interpose zeroes the payload.
 
     This is the SQLite-safe unit test for the early-return branch added in Step 3.
     We mock _try_interpose to set amount=0 directly, then verify the function
@@ -158,7 +158,7 @@ class ApplyDamageZeroAfterInterposeTest(FightSetup, TestCase):
         health_before = self.vitals.health
 
         with patch("world.combat.services._try_interpose", side_effect=_zero_payload):
-            result = apply_damage_to_participant(self.participant, 40)
+            result = hit_participant(self.participant, 40)
 
         self.assertEqual(result.damage_dealt, 0)
         self.assertFalse(result.knockout_eligible)
@@ -288,7 +288,7 @@ class InterposeReducesAllyDamageTest(FightSetup, SeededLevelLadderMixin, TestCas
         )
 
         raw_damage = 40
-        result = apply_damage_to_participant(self.ally_participant, raw_damage)
+        result = hit_participant(self.ally_participant, raw_damage)
 
         # The interpose should have fired (mock called at least once).
         self.assertTrue(mock_check.called, "dispatch_interpose must route through perform_check")

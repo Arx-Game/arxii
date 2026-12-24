@@ -25,6 +25,7 @@ Task 6 makes the plummet descend each round; Task 7 resolves the catch.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from django.conf import settings
@@ -35,7 +36,8 @@ from world.areas.positioning.constants import (
     FALL_DAMAGE_TYPE_NAME,
     FALL_TRIGGER_NAME,
 )
-from world.vitals.health import move_health, take_damage
+from world.vitals.harm.services import deal_harm
+from world.vitals.harm.types import Harm, SparingHarm
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -217,6 +219,14 @@ def _plummeting_instance(target: ObjectDB) -> ConditionInstance | None:  # noqa:
     return get_condition_instance(target, template)
 
 
+@dataclass(frozen=True, kw_only=True)
+class SparedFall(SparingHarm):
+    """A fall that must not kill (#5664): its injuries are judged by the health it took."""
+
+    def sized_by(self, lost: int) -> int:
+        return lost
+
+
 def _apply_fall_impact(
     target: ObjectDB,  # noqa: OBJECTDB_PARAM
     instance: ConditionInstance,
@@ -230,9 +240,9 @@ def _apply_fall_impact(
 
     Damage scales with the Plummeting instance's accumulated ``severity`` (one per
     level descended) times the configured ``FALL_IMPACT_PER_LEVEL`` magnitude, meets the
-    faller's toughness (#5424) and routes through ``process_damage_consequences``
-    (wound/death/knockout pools; null pools on the fall type fall back to the configured
-    default). Removes the Plummeting condition and clears the catch challenge afterwards.
+    faller's toughness (#5424) and lands through ``deal_harm`` (wound, death and knockout
+    pools; null pools on the fall type fall back to the configured default). Removes the
+    Plummeting condition and clears the catch challenge afterwards.
 
     Nobody dies because their player is away (#5664): the fall stops at 1 health when the
     faller's player is not connected, or when ``spared`` says they could act and took no
@@ -243,43 +253,21 @@ def _apply_fall_impact(
     from world.conditions.models import DamageType  # noqa: PLC0415
     from world.conditions.services import resolved_damage_type  # noqa: PLC0415
     from world.vitals.peril_resolution import is_away_player  # noqa: PLC0415
-    from world.vitals.services import process_damage_consequences  # noqa: PLC0415
 
     sheet = target.character_sheet
     damage = instance.severity * settings.FALL_IMPACT_PER_LEVEL
     fall_type = DamageType.objects.filter(name=FALL_DAMAGE_TYPE_NAME).first()
-    spare_death = False
-
-    # Write the health change (``take_damage``, which rolls anima against a lethal fall)
-    # BEFORE running the survivability pipeline: process_damage_consequences resolves
-    # wound/death/knockout tiers but does NOT itself debit health. No-op for targets without
-    # vitals.
-    if sheet is not None and damage > 0:
-        try:
-            vitals = sheet.vitals
-        except (AttributeError, ObjectDoesNotExist):
-            vitals = None
-        if vitals is not None:
-            # A fall is a flat amount (#5424): the faller's toughness mitigates it. A faller
-            # with no vitals (a combat opponent) is mitigated by its caller instead.
-            damage = mitigate_flat_damage(
-                damage, sheet, damage_type=resolved_damage_type(fall_type)
-            )
-            if spared or is_away_player(sheet):
-                damage = -move_health(vitals, "nonlethal", damage)
-                spare_death = True
-            else:
-                taken = take_damage(vitals, damage, source_character=instance.source_character)
-                damage = taken.dealt
-                spare_death = taken.got_through <= 0
-
-    process_damage_consequences(
-        sheet,
-        damage,
-        fall_type,
-        source_character=instance.source_character,
-        spare_death=spare_death,
-    )
+    try:
+        vitals = sheet.vitals if sheet is not None else None
+    except (AttributeError, ObjectDoesNotExist):
+        vitals = None
+    if vitals is not None:
+        # A fall is a flat amount (#5424): the faller's toughness mitigates it. A faller with no
+        # vitals (a combat opponent) is mitigated by its caller instead.
+        damage = mitigate_flat_damage(damage, sheet, damage_type=resolved_damage_type(fall_type))
+        kind = SparedFall if spared or is_away_player(sheet) else Harm
+        harm = kind(amount=damage, damage_type=fall_type, cause=instance.source_character)
+        damage = deal_harm(sheet, harm).taken.damage_dealt
     end_plummet(target, caught=False)
     return damage
 

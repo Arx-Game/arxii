@@ -8,7 +8,7 @@ from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.vitals.factories import CharacterVitalsFactory
-from world.vitals.services import apply_clamped_chronic_damage
+from world.vitals.harm.services import apply_clamped_chronic_damage
 
 
 class ApplyClampedChronicDamageTests(TestCase):

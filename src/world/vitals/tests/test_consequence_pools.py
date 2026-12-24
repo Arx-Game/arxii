@@ -8,6 +8,7 @@ from world.checks.factories import CheckTypeFactory, ConsequenceEffectFactory, C
 from world.checks.outcome_utils import build_outcome_display
 from world.checks.test_helpers import SeededLevelLadderMixin, force_check_outcome
 from world.checks.types import CheckResult
+from world.combat.services.damage.blow import FightHarm
 from world.conditions.factories import (
     BleedingOutConditionFactory,
     ConditionCheckModifierFactory,
@@ -26,6 +27,8 @@ from world.vitals.constants import (
     CharacterLifeState,
 )
 from world.vitals.factories import CharacterVitalsFactory
+from world.vitals.harm.services import deal_harm
+from world.vitals.harm.types import Harm
 from world.vitals.services import (
     _ensure_death_check_type,
     _ensure_endurance_check_type,
@@ -176,14 +179,14 @@ class ResolveVitalsConsequenceTests(SeededLevelLadderMixin, TestCase):
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # Endurance/Mortal Resolve CheckType gates on #2698
 class ProcessDamageConsequencesPoolTests(SeededLevelLadderMixin, TestCase):
-    """Tests for process_damage_consequences resolved through consequence pools."""
+    """Tests for deal_harm resolved through consequence pools."""
 
     def test_knockout_resolves_pool_applies_unconscious(self) -> None:
         """A knockout-eligible hit with a FAILURE-tier knockout pool applies Unconscious.
 
         SQLite-safe: Unconscious is non-progressive.
         """
-        from world.vitals.services import get_vitals_consequence_config, process_damage_consequences
+        from world.vitals.services import get_vitals_consequence_config
 
         # Health in the 0-20% band so the knockout difficulty gate fires.
         vitals = CharacterVitalsFactory(health=10, max_health=100)
@@ -208,11 +211,7 @@ class ProcessDamageConsequencesPoolTests(SeededLevelLadderMixin, TestCase):
         cfg.save(update_fields=["knockout_pool"])
 
         with force_check_outcome(failure_outcome):
-            result = process_damage_consequences(
-                character_sheet=character.sheet_data,
-                damage_dealt=5,
-                damage_type=None,
-            )
+            result = deal_harm(character.sheet_data, Harm(amount=5, damage_type=None, cause=None))
 
         self.assertTrue(result.knocked_out)
         self.assertTrue(
@@ -228,9 +227,8 @@ class ProcessDamageConsequencesPoolTests(SeededLevelLadderMixin, TestCase):
 
         @tag("postgres") — applying a progressive condition hits PG DISTINCT ON.
         """
-        from world.vitals.services import process_damage_consequences
 
-        vitals = CharacterVitalsFactory(health=0, max_health=100)
+        vitals = CharacterVitalsFactory(health=5, max_health=100)
         character = vitals.character_sheet.character
 
         failure_outcome = CheckOutcomeFactory(name="Death-Pool-Failure", success_level=-1)
@@ -251,10 +249,8 @@ class ProcessDamageConsequencesPoolTests(SeededLevelLadderMixin, TestCase):
         damage_type = DamageTypeFactory(death_pool=pool)
 
         with force_check_outcome(failure_outcome):
-            result = process_damage_consequences(
-                character_sheet=character.sheet_data,
-                damage_dealt=10,
-                damage_type=damage_type,
+            result = deal_harm(
+                character.sheet_data, Harm(amount=10, damage_type=damage_type, cause=None)
             )
 
         self.assertTrue(result.dying)
@@ -277,9 +273,8 @@ class ProcessDamageConsequencesPoolTests(SeededLevelLadderMixin, TestCase):
             resolve_pool_consequences,
             select_consequence,
         )
-        from world.vitals.services import process_damage_consequences
 
-        vitals = CharacterVitalsFactory(health=0, max_health=100)
+        vitals = CharacterVitalsFactory(health=5, max_health=100)
         character = vitals.character_sheet.character
         # Positive rollmod via the real source: CharacterSheet.rollmod (read by get_rollmod).
         sheet = vitals.character_sheet
@@ -320,11 +315,7 @@ class ProcessDamageConsequencesPoolTests(SeededLevelLadderMixin, TestCase):
         damage_type = DamageTypeFactory(death_pool=pool)
 
         with force_check_outcome(failure_outcome):
-            process_damage_consequences(
-                character_sheet=character.sheet_data,
-                damage_dealt=10,
-                damage_type=damage_type,
-            )
+            deal_harm(character.sheet_data, Harm(amount=10, damage_type=damage_type, cause=None))
 
         # With a positive rollmod the filter substitutes the non-loss tier outcome.
         self.assertTrue(
@@ -361,7 +352,7 @@ class ProcessDamageConsequencesPoolTests(SeededLevelLadderMixin, TestCase):
         The mock gates on the extra_modifiers value so the test is deterministic and
         explicitly validates that the condition modifier reached perform_check.
         """
-        from world.vitals.services import get_vitals_consequence_config, process_damage_consequences
+        from world.vitals.services import get_vitals_consequence_config
 
         # Health in the 0-20% knockout band.
         vitals = CharacterVitalsFactory(health=10, max_health=100)
@@ -417,11 +408,7 @@ class ProcessDamageConsequencesPoolTests(SeededLevelLadderMixin, TestCase):
 
         perform_check_path = "world.checks.consequence_resolution.perform_check"
         with patch(perform_check_path, side_effect=_mock_perform_check):
-            result = process_damage_consequences(
-                character_sheet=character.sheet_data,
-                damage_dealt=5,
-                damage_type=None,
-            )
+            result = deal_harm(character.sheet_data, Harm(amount=5, damage_type=None, cause=None))
 
         # The condition's +20 modifier shifted the outcome to SUCCESS → not knocked out.
         self.assertFalse(
@@ -457,7 +444,7 @@ class ProcessDamageConsequencesPoolTests(SeededLevelLadderMixin, TestCase):
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # Endurance/Mortal Resolve CheckType gates on #2698
 class ProcessDamageConsequencesRecordingTests(SeededLevelLadderMixin, TestCase):
-    """process_damage_consequences persists a ConsequenceOutcome when a combat_interaction
+    """deal_harm persists a ConsequenceOutcome when a combat_interaction
     is threaded in, and skips recording when none is available."""
 
     def _knockout_pool_with_unconscious(self):
@@ -486,7 +473,6 @@ class ProcessDamageConsequencesRecordingTests(SeededLevelLadderMixin, TestCase):
         check type, a populated combat_interaction_timestamp, and modifier rows."""
         from world.checks.outcome_models import ConsequenceOutcome
         from world.scenes.factories import InteractionFactory
-        from world.vitals.services import process_damage_consequences
 
         vitals = CharacterVitalsFactory(health=10, max_health=100)
         character = vitals.character_sheet.character
@@ -506,11 +492,9 @@ class ProcessDamageConsequencesRecordingTests(SeededLevelLadderMixin, TestCase):
         interaction = InteractionFactory()
 
         with force_check_outcome(failure_outcome):
-            process_damage_consequences(
-                character_sheet=character.sheet_data,
-                damage_dealt=5,
-                damage_type=None,
-                combat_interaction_factory=lambda: interaction,
+            deal_harm(
+                character.sheet_data,
+                FightHarm(amount=5, damage_type=None, cause=None, row=lambda: interaction),
             )
 
         outcomes = list(ConsequenceOutcome.objects.filter(character=vitals.character_sheet))
@@ -536,7 +520,6 @@ class ProcessDamageConsequencesRecordingTests(SeededLevelLadderMixin, TestCase):
         applies effects but writes no ConsequenceOutcome (the exactly-one-source constraint
         forbids a sourceless record)."""
         from world.checks.outcome_models import ConsequenceOutcome
-        from world.vitals.services import process_damage_consequences
 
         vitals = CharacterVitalsFactory(health=10, max_health=100)
         character = vitals.character_sheet.character
@@ -544,11 +527,7 @@ class ProcessDamageConsequencesRecordingTests(SeededLevelLadderMixin, TestCase):
         failure_outcome, _consequence, _pool = self._knockout_pool_with_unconscious()
 
         with force_check_outcome(failure_outcome):
-            result = process_damage_consequences(
-                character_sheet=character.sheet_data,
-                damage_dealt=5,
-                damage_type=None,
-            )
+            result = deal_harm(character.sheet_data, Harm(amount=5, damage_type=None, cause=None))
 
         self.assertTrue(result.knocked_out)
         self.assertEqual(

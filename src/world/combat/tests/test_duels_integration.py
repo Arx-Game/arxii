@@ -211,7 +211,7 @@ class PvpFullRoundTripTests(TestCase):
 
         This is the structural non-lethality guarantee: mirror surfaces hold
         their own health columns. The PC's CharacterVitals are only touched by
-        apply_damage_to_participant (NPC→PC path), never by apply_damage_to_opponent.
+        blow_at (NPC→PC path), never by apply_damage_to_opponent.
         """
         enc = create_pvp_duel(self.sheet_a, self.sheet_b, self.room)
         mirror_b = enc.opponents.get(mirrors_participant__character_sheet=self.sheet_b)

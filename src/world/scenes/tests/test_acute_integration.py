@@ -128,7 +128,7 @@ class CombatPrecedenceNoDangerRoundTest(TestCase):
         """_maybe_danger_round_on_bleed_out is a no-op for active combat participants."""
         from world.combat.constants import ParticipantStatus
         from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
-        from world.vitals.services import _maybe_danger_round_on_bleed_out
+        from world.vitals.harm.injuries import _maybe_danger_round_on_bleed_out
 
         sheet = _char_in_room(self.room)
         encounter = CombatEncounterFactory(status=RoundStatus.DECLARING)

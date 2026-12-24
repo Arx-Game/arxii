@@ -100,8 +100,8 @@ designer walks to validate new techniques.
     / `CharacterVitals.status` at request time.
   - Per-row permission check (can the caller see this encounter?).
 - Achievement counter increments at damage / KO / death apply-sites:
-  `apply_damage_to_opponent`, `apply_damage_to_participant`, the
-  survivability pipeline in `world.vitals.services`. Calls into the
+  `apply_damage_to_opponent`, `blow_at`, the injury rolls in
+  `world.vitals.harm`. Calls into the
   existing achievements app to increment named counters (e.g.
   `damage_dealt`, `killshots`, `times_kod`). No event log.
 - `ClashStateSerializer` exposes `contributors` (per-PC ClashContribution
@@ -268,10 +268,10 @@ increment_counter(source_character_sheet, "damage_dealt", damage)
 if opponent.status == OpponentStatus.DEFEATED:
     increment_counter(source_character_sheet, "opponents_defeated", 1)
 
-# In apply_damage_to_participant (services.py):
+# In blow_at (services/damage/damage.py):
 increment_counter(target_character_sheet, "damage_received", damage)
 
-# In world.vitals.services.process_damage_consequences (or KO/death apply path):
+# In world.vitals.harm.injuries (or KO/death apply path):
 increment_counter(source_character_sheet, "killshots", 1)  # on DEATH
 increment_counter(source_character_sheet, "knockouts_dealt", 1)  # on KO
 increment_counter(target_character_sheet, "times_kod", 1)  # on KO
@@ -1188,7 +1188,7 @@ happens that round.
 - `test_participant_available_strain.py` — strain budget computation.
 - `test_clash_state_serializer.py` — contributors + side_favored fields.
 - `test_achievement_counter_increments.py` — counter calls fire at
-  apply_damage_to_opponent, apply_damage_to_participant, KO transitions,
+  apply_damage_to_opponent, blow_at, KO transitions,
   death transitions.
 - `test_handlers.py` — `EncounterCombatHandler` and `CharacterTechniqueHandler`
   cache the right rows, list-comp subsets return correct subsets, no extra
@@ -1319,11 +1319,10 @@ Without this call, a passive-installed trigger would fire only in the *next* rou
 
 ### DAMAGE_PRE_APPLY interpose seam
 
-Inside `apply_damage_to_participant` (the NPC-attack damage write path), before the
-payload reaches vitals, `_try_interpose` fires:
+Inside `blow_at` (what an attack on a PC comes to), before the harm is dealt, `_try_interpose` fires:
 
 ```
-apply_damage_to_participant(participant, pre_payload)
+blow_at(participant, damage) → Blow             # moves no health of its own
   → emit_event(DAMAGE_PRE_APPLY, pre_payload)   # DEFEND's Shielded trigger runs here → multiply 0.5
   → _try_interpose(participant, pre_payload)     # find armed INTERPOSE challenge, dispatch if present
      → dispatch_interpose(interposer, protected, pre_payload)
@@ -1332,7 +1331,7 @@ apply_damage_to_participant(participant, pre_payload)
             SUCCESS  → pre_payload.amount = 0
             PARTIAL  → stops the interposer's partial-protection share (effect_value, base 50)
             FAILURE  → no-op
-  → vitals.health -= pre_payload.amount          # reduced (possibly 0) amount applied
+deal_harm(sheet, blow)                           # the reduced (possibly 0) amount lands
 ```
 
 DEFEND and INTERPOSE **compose**: DEFEND's `MODIFY_PAYLOAD multiply 0.5` fires in the
@@ -1485,7 +1484,7 @@ PerformRitualAction.execute()
 
 # ...zero or more rounds pass; the SustainedAction just sits there...
 
-apply_damage_to_participant (any landed hit on the sustaining participant)
+Blow.landed (any landed hit on the sustaining participant)
   damage_dealt > 0?
     yes → _apply_sustained_erosion_rider
             → sustained = SustainedAction.objects.filter(participant=...,
@@ -1664,9 +1663,9 @@ never races it — see ADR-0162 and `world.combat.sent_flying_content`'s module 
 ```
 _resolve_npc_action_on_target (PC resolution loop, either the defense-check or
                                 flat-damage branch)
-  dmg_result = apply_damage_to_participant(...) / resolve_npc_attack(...).damage_result
-  npc_action.threat_entry.sends_flying AND dmg_result.damage_dealt > 0?
-    yes → _trigger_sent_flying(target_participant, npc_action, dmg_result.damage_dealt)
+  harmed = resolve_flat_npc_attack(...) / resolve_npc_attack(...).damage_result   # both deal_harm
+  npc_action.threat_entry.sends_flying AND harmed.taken.damage_dealt > 0?
+    yes → _trigger_sent_flying(target_participant, npc_action, harmed.taken.damage_dealt)
             → apply_condition(character, Sent Flying template)
             → participant.sent_flying_damage = damage; save()
             → _broadcast_sent_flying_launch          # "X is sent FLYING by the blow!"
@@ -1694,8 +1693,8 @@ _resolve_sent_flying_markers (end of resolve_round, see ordering change above)
       yes → force_move_to_position(character, chasm); maybe_emit_fall(character, chasm)
             # hands off entirely to the EXISTING FELL → begin_plummet machinery (#1228)
       no  → impact = floor(sent_flying_damage * SENT_FLYING_IMPACT_FRACTION)  # 0.5
-            apply_damage_to_participant(participant, impact, damage_type=Physical)
-            process_damage_consequences(...)   # standard path — NO extra narration
+            deal_harm(sheet, blow_at(participant, impact, damage_type=Physical))
+                                                # standard path — NO extra narration
                                                 # (unanswered = unremarked)
 ```
 

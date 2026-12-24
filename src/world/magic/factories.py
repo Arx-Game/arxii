@@ -1042,7 +1042,7 @@ class DefendPassiveTechniqueFactory(TechniqueFactory):
     """A SELF defensive passive: raises the PC's incoming-damage resistance.
 
     Built around the REAL damage-mitigation wiring — ``ConditionResistanceModifier``
-    rows on the applied ``ConditionTemplate``, which ``apply_damage_to_participant``
+    rows on the applied ``ConditionTemplate``, which ``blow_at``
     reads via ``character.conditions.resistance_modifier(damage_type)`` to subtract
     from incoming damage. So declaring this passive measurably lowers an NPC attack's
     damage the same round (passives resolve before the focused/NPC actions).
@@ -1202,7 +1202,7 @@ class BraceTechniqueFactory(TechniqueFactory):
 
     Built around the REAL damage-mitigation path: a ``ConditionResistanceModifier`` row
     (positive ``modifier_value``) on the applied ``ConditionTemplate``, which
-    ``apply_damage_to_participant`` reads via
+    ``blow_at`` reads via
     ``character.conditions.resistance_modifier(damage_type)``. The condition uses
     ``UNTIL_END_OF_COMBAT`` (the closest available scene-length duration; a dedicated
     ``SCENE`` tier is tracked as a deferred follow-up).

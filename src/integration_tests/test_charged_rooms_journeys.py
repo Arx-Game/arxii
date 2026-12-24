@@ -1262,7 +1262,7 @@ class TheSecondStage(_AbyssalPlace):
     def damage_dealt():
         """A spy on the damage a harm condition's trigger deals; the real damage lands."""
         return patch.object(
-            effect_handlers, "apply_resolved_damage", wraps=effect_handlers.apply_resolved_damage
+            effect_handlers, "apply_sparing_damage", wraps=effect_handlers.apply_sparing_damage
         )
 
     @staticmethod

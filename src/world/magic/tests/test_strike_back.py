@@ -23,8 +23,7 @@ from world.combat.factories import (
     CombatParticipantFactory,
 )
 from world.combat.models import ThreatRecord
-from world.combat.services import apply_damage_to_participant
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import hit_participant, seed_damage_levels
 from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionTemplateFactory,
@@ -241,7 +240,7 @@ class StrikeBackAtTheDamageSeamTests(_StrikeBackFixture):
         ward = ConditionTemplateFactory(name="Hedge Thorns 4584", retaliation_damage=4)
         apply_condition(self.knight_char, ward, source_character=self.caster_char)
 
-        apply_damage_to_participant(self.knight_seat, 8, source=self.brute)
+        hit_participant(self.knight_seat, 8, source=self.brute)
 
         self.brute.refresh_from_db()
         self.assertLess(self.brute.health, 50)
@@ -252,7 +251,7 @@ class StrikeBackAtTheDamageSeamTests(_StrikeBackFixture):
         ward = ConditionTemplateFactory(name="Quiet Hedge 4584", reactive_anima_cost=2)
         apply_condition(self.knight_char, ward, source_character=self.caster_char)
 
-        apply_damage_to_participant(self.knight_seat, 8, source=self.brute)
+        hit_participant(self.knight_seat, 8, source=self.brute)
 
         self.brute.refresh_from_db()
         self.assertEqual(self.brute.health, 50)
@@ -262,7 +261,7 @@ class StrikeBackAtTheDamageSeamTests(_StrikeBackFixture):
         ward = ConditionTemplateFactory(name="Hedge Thorns PvP 4584", retaliation_damage=4)
         apply_condition(self.knight_char, ward, source_character=self.caster_char)
 
-        apply_damage_to_participant(self.knight_seat, 8, source=self.caster_char)
+        hit_participant(self.knight_seat, 8, source=self.caster_char)
 
         self.brute.refresh_from_db()
         self.assertEqual(self.brute.health, 50)
@@ -271,7 +270,7 @@ class StrikeBackAtTheDamageSeamTests(_StrikeBackFixture):
     def test_a_hit_from_a_player_character_never_reads_the_wards(self) -> None:
         """A blow only a CombatOpponent can be answered for skips the wards query."""
         with patch(RETALIATING_PATH) as wards:
-            apply_damage_to_participant(self.knight_seat, 8, source=self.caster_char)
+            hit_participant(self.knight_seat, 8, source=self.caster_char)
 
         wards.assert_not_called()
 

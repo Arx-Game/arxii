@@ -18,9 +18,10 @@ from world.scenes.constants import RoundStatus
 from world.traits.factories import CheckOutcomeFactory
 from world.vitals.constants import WOUND_CRIPPLING_NAME
 from world.vitals.factories import CharacterVitalsFactory
+from world.vitals.harm.services import deal_harm
+from world.vitals.harm.types import Harm
 from world.vitals.models import Wound
 from world.vitals.seeds import seed_survivability_content
-from world.vitals.services import process_damage_consequences
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
@@ -30,9 +31,7 @@ class WoundStampTests(SeededLevelLadderMixin, TestCase):
     def _wound(self, vitals) -> Wound:
         failure = CheckOutcomeFactory(name="Failure", success_level=-1)
         with force_check_outcome(failure):
-            process_damage_consequences(
-                character_sheet=vitals.character_sheet, damage_dealt=60, damage_type=None
-            )
+            deal_harm(vitals.character_sheet, Harm(amount=60, damage_type=None, cause=None))
         crippling = ConditionTemplate.objects.get(name=WOUND_CRIPPLING_NAME)
         instance = get_active_conditions(
             vitals.character_sheet.character, condition=crippling
@@ -42,7 +41,7 @@ class WoundStampTests(SeededLevelLadderMixin, TestCase):
     def test_a_wound_in_a_fight_is_stamped_with_its_round(self) -> None:
         seed_survivability_content()
         encounter = CombatEncounterFactory(status=RoundStatus.RESOLVING, round_number=3)
-        vitals = CharacterVitalsFactory(health=40, max_health=100)
+        vitals = CharacterVitalsFactory(health=100, max_health=100)
         CombatParticipantFactory(encounter=encounter, character_sheet=vitals.character_sheet)
 
         details = self._wound(vitals)
@@ -52,7 +51,7 @@ class WoundStampTests(SeededLevelLadderMixin, TestCase):
 
     def test_a_wound_out_of_combat_is_not_stamped(self) -> None:
         seed_survivability_content()
-        vitals = CharacterVitalsFactory(health=40, max_health=100)
+        vitals = CharacterVitalsFactory(health=100, max_health=100)
 
         details = self._wound(vitals)
 

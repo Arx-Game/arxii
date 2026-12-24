@@ -74,7 +74,7 @@ def sheet_is_player_held(sheet: CharacterSheet) -> bool:
     Player-held = the sheet has a RosterEntry with a current (open-ended)
     tenure. A branch payload may never write lifecycle state onto such a
     sheet — PC removal must be mechanically mediated (peril -> vitals ->
-    process_damage_consequences), never GM fiat.
+    deal_harm), never GM fiat.
     """
     from world.roster.services.activity import current_roster_entry  # noqa: PLC0415
 
@@ -850,7 +850,7 @@ def _write_subject_lifecycle(resolution: StakeResolution, stake: Stake) -> None:
 
     Defense in depth on top of the serializer/clean validation: skip+log when
     the sheet is missing or player-held (pillar 12 — a PC's lifecycle is only
-    ever written downstream of process_damage_consequences).
+    ever written downstream of deal_harm).
     """
     from world.roster.services.activity import set_lifecycle_state  # noqa: PLC0415
 

@@ -19,7 +19,8 @@ from world.combat.factories import (
     CombatOpponentFactory,
     CombatParticipantFactory,
 )
-from world.combat.services import apply_damage_to_participant, apply_rampart_interception
+from world.combat.services import apply_rampart_interception
+from world.combat.test_helpers import hit_participant
 from world.conditions.constants import FORCE_FIELD_CONDITION_NAME
 from world.conditions.factories import ConditionInstanceFactory, ensure_radiant_damage_type
 from world.conditions.models import ConditionTemplate
@@ -62,7 +63,7 @@ class RampartInterceptionFiringOrderTest(TestCase):
         )
 
     def test_rampart_chips_ward_untouched_pc_takes_zero(self) -> None:
-        result = apply_damage_to_participant(self.participant, 10, damage_type=None)
+        result = hit_participant(self.participant, 10, damage_type=None)
 
         self.assertEqual(result.damage_dealt, 0)
         self.rampart.refresh_from_db()
@@ -86,7 +87,7 @@ class RampartInterceptionCollapseTest(TestCase):
             position=self.pos, element_profile=profile, integrity=5, max_integrity=30
         )
 
-        result = apply_damage_to_participant(self.participant, 10, damage_type=None)
+        result = hit_participant(self.participant, 10, damage_type=None)
 
         # chip = max(1, 10 - 0) = 10; overflow = 10 - 5 = 5
         self.assertEqual(result.damage_dealt, 5)
@@ -207,7 +208,7 @@ class RampartRetaliationTest(TestCase):
             position=attacker_pos, element_profile=guard_profile, integrity=10, max_integrity=10
         )
 
-        result = apply_damage_to_participant(
+        result = hit_participant(
             participant,
             10,
             damage_type=damage_type,
@@ -248,7 +249,7 @@ class RampartRetaliationTest(TestCase):
         pc_attacker = pc_sheet.character
 
         # No exception, no CombatOpponent to damage — a no-op retaliation branch.
-        result = apply_damage_to_participant(
+        result = hit_participant(
             participant,
             10,
             damage_type=damage_type,

@@ -39,7 +39,7 @@ class LifeStateTests(TestCase):
     def test_mark_dead_propagates_to_roster_lifecycle(self) -> None:
         """#1770 PR2: the single death writer also stamps CharacterSheet.lifecycle_state.
 
-        Combat death (debited health -> process_damage_consequences -> terminal
+        Combat death (debited health -> deal_harm -> terminal
         peril -> _mark_dead) must reach the roster lifecycle, so downstream
         systems (dormancy, stake grading) see the death without reading vitals.
         """

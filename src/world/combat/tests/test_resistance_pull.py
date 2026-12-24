@@ -7,7 +7,7 @@ Covers the paid-pull half of the species-gift resistance feature:
 - ``spend_resonance_for_pull`` commits a tier-1 RESISTANCE pull on a GIFT thread
   and snapshots ``scaled_value = resistance_amount × level_multiplier`` onto
   ``CombatPullResolvedEffect`` — larger at higher thread level.
-- The pulled resistance reduces incoming damage on ``apply_damage_to_participant``.
+- The pulled resistance reduces incoming damage on ``blow_at``.
 - Non-regression: an existing FLAT_BONUS pull still resolves unchanged.
 """
 
@@ -196,7 +196,7 @@ class PulledResistanceDamagePathTests(FightSetup, TestCase):
         )
 
     def test_pulled_resistance_reduces_damage(self) -> None:
-        from world.combat.services import apply_damage_to_participant
+        from world.combat.test_helpers import hit_participant
 
         # A bare character of the same level with no pull, hit by the same flat blow.
         bare_sheet = CharacterSheetFactory()
@@ -208,8 +208,8 @@ class PulledResistanceDamagePathTests(FightSetup, TestCase):
         bare_sheet.character.save()
 
         with patch("world.combat.services.emit_event", side_effect=_non_cancelling):
-            apply_damage_to_participant(self.participant, 20, damage_type=self.fire, flat=True)
-            apply_damage_to_participant(bare, 20, damage_type=self.fire, flat=True)
+            hit_participant(self.participant, 20, damage_type=self.fire, flat=True)
+            hit_participant(bare, 20, damage_type=self.fire, flat=True)
         self.vitals.refresh_from_db()
         bare_vitals.refresh_from_db()
         # The pull's 12 points count as extra levels of toughness (#5424), which mitigate the

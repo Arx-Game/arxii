@@ -60,8 +60,8 @@ from world.room_features.trap_services import check_room_traps_on_entry
 from world.traits.factories import CheckOutcomeFactory
 from world.vitals.constants import CharacterLifeState
 from world.vitals.factories import CharacterVitalsFactory
+from world.vitals.harm.services import apply_clamped_chronic_damage
 from world.vitals.services import (
-    apply_clamped_chronic_damage,
     get_vitals_consequence_config,
     tick_round_for_targets,
 )
@@ -363,7 +363,7 @@ class ExhaustionStrainKnockoutTests(SeededLevelLadderMixin, TestCase):
     """Exhaustion strain crossing the knockout threshold (0–20%) applies Unconscious.
 
     SQLite-safe: Unconscious is non-progressive.  apply_exhaustion_damage calls
-    process_damage_consequences with the exhaustion DamageType; the global knockout
+    deal_harm with the exhaustion DamageType; the global knockout
     pool fires when health falls into the 0–20% band.
     """
 
@@ -397,7 +397,7 @@ class ExhaustionStrainBleedOutTests(SeededLevelLadderMixin, TestCase):
     """Exhaustion strain crossing the death threshold (health ≤ 0) applies Bleeding-Out.
 
     @tag("postgres"): applying the progressive Bleeding-Out condition uses DISTINCT ON.
-    apply_exhaustion_damage routes through process_damage_consequences with the
+    apply_exhaustion_damage routes through deal_harm with the
     'exhaustion' DamageType; we wire that type's death_pool before dealing strain.
     """
 
@@ -441,7 +441,7 @@ class BleedOutViaActiveRoundOnlyTests(SeededLevelLadderMixin, TestCase):
     """Bleed-out never advances via the long-term chronic tier.
 
     The long-term tier (batch_chronic_effect_tick) uses apply_clamped_chronic_damage,
-    which never calls process_damage_consequences and therefore can never seed a
+    which never calls deal_harm and therefore can never seed a
     Bleeding-Out condition.  advance_bleed_out is called only from tick_round_for_targets
     (active-round timing==end), so an existing Bleeding-Out condition is unaffected
     by chronic ticks.

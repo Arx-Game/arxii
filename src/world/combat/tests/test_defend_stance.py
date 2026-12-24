@@ -9,7 +9,7 @@ Pipeline:
     PC declares DEFEND passive → _resolve_passive_actions →
         _apply_passive_technique (ALLY branch) → bulk_apply_conditions →
         _install_reactive_side_effects installs Shielded's trigger on each ally →
-    NPC hits ally → apply_damage_to_participant emits DAMAGE_PRE_APPLY →
+    NPC hits ally → blow_at emits DAMAGE_PRE_APPLY →
         ally's trigger fires MODIFY_PAYLOAD(multiply 0.5) →
         effective_damage = original // 2 (int from float * int).
 """
@@ -161,7 +161,7 @@ class ShieldedConditionHalvesDamageTest(TestCase):
               Shielded reactive Trigger on the ally (bulk_create, in-transaction) →
         _refresh_participant_trigger_handlers refreshes the ally's TriggerHandler
             SYNCHRONOUSLY so the new Trigger is visible THIS round →
-        NPC level-1 attack → apply_damage_to_participant emits
+        NPC level-1 attack → blow_at emits
             DAMAGE_PRE_APPLY → ally's Shielded trigger fires MODIFY_PAYLOAD(0.5) →
         ally takes half what an unshielded ally takes.
 

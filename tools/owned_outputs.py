@@ -221,10 +221,10 @@ MONEY = OwnedOutput(
 DAMAGE = OwnedOutput(
     name="Damage",
     owners=(
-        "world.combat.services.damage.damage.apply_damage_to_participant",
-        "world.vitals.services.process_damage_consequences",
+        "world.vitals.harm.services.deal_harm",
+        "world.combat.services.damage.interception.apply_damage_to_opponent",
     ),
-    why="Damage runs soak, wounds, thresholds and knockout in one pipeline.",
+    why="deal_harm lowers health, lets rules absorb some, and rolls the injuries (#5691).",
     managers=(ManagerRule("Wound", ("create", "get_or_create", "bulk_create")),),
     field_writes=(
         FieldWriteRule(
@@ -234,11 +234,9 @@ DAMAGE = OwnedOutput(
         ),
     ),
     allowed=(
-        "world/vitals/services.py",
+        "world/vitals/harm/",
         "world/vitals/wounds.py",
-        "world/combat/services/damage/damage.py",
         "world/combat/services/damage/interception.py",
-        "world/mechanics/effect_handlers.py",
         "world/character_creation/sheet_writers.py",
         "world/combat/services/boss/opponent.py",
         "world/combat/scaling.py",

@@ -18,8 +18,7 @@ from world.checks.test_helpers import force_check_outcome
 from world.combat.damage_source import classify_source
 from world.combat.factories import CombatOpponentFactory
 from world.combat.interpose_content import MELEE_DEFENSE_CHECK_TYPE_NAME
-from world.combat.services import apply_damage_to_participant
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import hit_participant, seed_damage_levels
 from world.conditions import services as condition_services
 from world.conditions.constants import DurationType
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
@@ -186,8 +185,8 @@ class OnceOnlyStrikeBackTests(_StrikeBackFixture):
         result = apply_condition(self.knight_char, ward, source_character=self.caster_char)
 
         with transaction.atomic():
-            apply_damage_to_participant(self.knight_seat, 8, source=self.brute)
-            apply_damage_to_participant(self.knight_seat, 8, source=self.brute)
+            hit_participant(self.knight_seat, 8, source=self.brute)
+            hit_participant(self.knight_seat, 8, source=self.brute)
 
         self.brute.refresh_from_db()
         self.assertLess(self.brute.health, 50)  # the one answer, less what its toughness takes
@@ -202,10 +201,10 @@ class OnceOnlyStrikeBackTests(_StrikeBackFixture):
         apply_condition(self.knight_char, ward, source_character=self.caster_char)
 
         with transaction.atomic():
-            apply_damage_to_participant(self.knight_seat, 8, source=self.brute)
+            hit_participant(self.knight_seat, 8, source=self.brute)
             self.brute.refresh_from_db()
             after_first = self.brute.health
-            apply_damage_to_participant(self.knight_seat, 8, source=self.brute)
+            hit_participant(self.knight_seat, 8, source=self.brute)
 
         self.brute.refresh_from_db()
         self.assertLess(after_first, 50)

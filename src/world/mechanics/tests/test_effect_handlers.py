@@ -118,7 +118,7 @@ class DealDamageHandlerTests(TestCase):
         )
         self.vitals.refresh_from_db()
 
-    @patch("world.mechanics.effect_handlers.process_damage_consequences", autospec=True)
+    @patch("world.vitals.harm.services.roll_injuries", autospec=True)
     def test_applies_damage_to_vitals(self, mock_pipeline: MagicMock) -> None:
         """DEAL_DAMAGE handler reduces health on CharacterVitals."""
         context = ResolutionContext(character=self.character)
@@ -126,19 +126,17 @@ class DealDamageHandlerTests(TestCase):
         self.vitals.refresh_from_db()
         assert result.applied is True
         assert self.vitals.health == 70
-        mock_pipeline.assert_called_once_with(
-            character_sheet=self.sheet,
-            damage_dealt=30,
-            damage_type=self.damage_type,
-            # Harm the actor does to themselves names nobody (#5664).
-            source_character=None,
-            # Damage that does not take health below 0 makes no death check (#5664).
-            spare_death=True,
-        )
+        [(_sheet, _vitals, harm, taken)] = [call.args for call in mock_pipeline.call_args_list]
+        assert harm.damage_type == self.damage_type
+        assert taken.damage_dealt == 30
+        # Harm the actor does to themselves names nobody (#5664).
+        assert harm.cause is None
+        # Damage that does not take health below 0 makes no death check (#5664).
+        assert taken.got_through == 0
 
     def test_returns_applied_true_with_description(self) -> None:
         """Successful damage returns applied=True with a descriptive message."""
-        with patch("world.mechanics.effect_handlers.process_damage_consequences", autospec=True):
+        with patch("world.vitals.harm.services.roll_injuries", autospec=True):
             context = ResolutionContext(character=self.character)
             result = apply_effect(self.effect, context)
         assert result.applied is True
@@ -200,7 +198,7 @@ class DealDamageHandlerTests(TestCase):
             damage_type=self.damage_type,
         )
         context = ResolutionContext(character=self.character)
-        with patch("world.mechanics.effect_handlers.process_damage_consequences", autospec=True):
+        with patch("world.vitals.harm.services.roll_injuries", autospec=True):
             result = apply_effect(effect, context)
 
         self.vitals.refresh_from_db()

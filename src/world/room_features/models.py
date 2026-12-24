@@ -334,7 +334,7 @@ class Trap(PopsParentRowsMixin, SharedMemoryModel):
     ``consequence_pool``: a success tier carries no damage consequence (the
     entrant spots and avoids it), a failure tier fires the authored damage via
     the standard effect-handler path (``apply_resolution`` -> ``_deal_damage``
-    -> ``process_damage_consequences``). ``disarm_check_type`` routes the same
+    -> ``deal_harm``). ``disarm_check_type`` routes the same
     pool when a character actively disarms it. A room may hold several traps,
     so this is a plain FK (not the one-per-room OneToOne RoomFeatureInstance
     uses).

@@ -6,8 +6,8 @@ the result:
 
 - ``success_level > 0`` → STRIKE: attrite the target unit + award VP to the
   participant's side; SUPPORT: award SUPPORT_VP.
-- ``success_level <= 0`` → debit PC health then call
-  ``process_damage_consequences`` (non-progressive, SQLite-safe).
+- ``success_level <= 0`` → the PC is hurt, through ``deal_harm`` (non-progressive,
+  SQLite-safe).
 
 The ``BattleRoundResult`` dataclass carries per-side VP totals, routed/
 destroyed unit lists, a casualty list, and (#1841) a per-unit swarm-body-loss
@@ -60,7 +60,8 @@ from world.battles.models import BattleParticipant, BattleRound
 from world.checks.services import difficulty_points, perform_check
 from world.mechanics.meters import advance, keys as meter_keys
 from world.scenes.constants import RoundStatus
-from world.vitals.health import take_damage
+from world.vitals.harm.services import deal_harm
+from world.vitals.harm.types import Harm
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -1317,7 +1318,7 @@ def _resolve_failure(
     result: BattleRoundResult,
     success_level: int,
 ) -> bool:
-    """Apply check failure: debit PC health, route through damage consequences, and
+    """Apply check failure: hurt the PC through ``deal_harm``, and
     roll the surrounded_entry pool if the participant is isolated (#1733).
 
     Damage is non-progressive (damage_type=None) so the SQLite fast tier can handle it
@@ -1328,11 +1329,10 @@ def _resolve_failure(
     ``_maybe_apply_surrounded`` — see its docstring for why the caller needs this).
     """
     from world.vitals.models import CharacterVitals  # noqa: PLC0415
-    from world.vitals.services import process_damage_consequences  # noqa: PLC0415
 
     sheet = declaration.participant.character_sheet
     try:
-        vitals = sheet.vitals
+        _ = sheet.vitals
     except CharacterVitals.DoesNotExist:
         result.casualties.append(declaration.participant.pk)
         return False
@@ -1344,15 +1344,7 @@ def _resolve_failure(
     cause = _opposing_pc_character(
         battle=declaration.battle_round.battle, participant=declaration.participant
     )
-    taken = take_damage(vitals, dmg, source_character=cause)
-
-    process_damage_consequences(
-        character_sheet=sheet,
-        damage_dealt=taken.dealt,
-        damage_type=None,
-        source_character=cause,
-        spare_death=taken.got_through <= 0,
-    )
+    deal_harm(sheet, Harm(amount=dmg, damage_type=None, cause=cause))
     newly_surrounded = _maybe_apply_surrounded(declaration)
     result.casualties.append(declaration.participant.pk)
     return newly_surrounded

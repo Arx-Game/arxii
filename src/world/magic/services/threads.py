@@ -1470,7 +1470,7 @@ def survivability_save_baselines(character: ObjectDB) -> ThreadSurvivabilitySave
     """Per-tier survivability save modifiers from thread investment (#1250, #5424).
 
     Each is added to the character's rollmod in the matching tier of
-    ``process_damage_consequences``: the soft-capped baseline of her threads, the passive
+    ``roll_injuries``: the soft-capped baseline of her threads, the passive
     ``VITAL_BONUS`` rows authored for that save, and what her pulled threads add this round.
     All 0 for a lone wolf.
     """
@@ -1523,7 +1523,7 @@ def apply_damage_reduction_from_threads(
     Spec A §5.8 lines 1658–1668 + §7.4 lines 2025–2030. Reads passive tier-0
     + active-pull tier 1+ DAMAGE_TAKEN_REDUCTION contributions and returns
     ``max(0, incoming_damage - total)``. Called inline from combat's
-    damage pipeline (``apply_damage_to_participant``) between
+    damage pipeline (``blow_at``) between
     ``DAMAGE_PRE_APPLY`` event modification and the actual vitals debit.
 
     We call this directly from the service rather than registering as a
@@ -1546,7 +1546,7 @@ def gift_thread_resistance(character: ObjectDB, damage_type: DamageType) -> int:
 
     Mirrors ``conditions.resistance_modifier(damage_type)``: returns a POSITIVE
     value that is subtracted on the SAME incoming-damage computation in
-    ``apply_damage_to_participant`` where the species drawback's negative
+    ``blow_at`` where the species drawback's negative
     ``ConditionResistanceModifier`` is applied, so the drawback vulnerability and
     the gift resistance net correctly. Combines:
 

@@ -5,11 +5,10 @@ from django.test import TestCase
 from world.character_sheets.factories import CharacterSheetFactory
 from world.combat.factories import CombatParticipantFactory
 from world.combat.services import (
-    apply_damage_to_participant,
     effective_soak_from_armor,
     effective_weapon_profile,
 )
-from world.combat.test_helpers import damage_dealt_by, seed_damage_levels
+from world.combat.test_helpers import damage_dealt_by, hit_participant, seed_damage_levels
 from world.combat.tests.test_combat_technique_resolver import _build_resolver
 from world.conditions.factories import (
     DamageTypeFactory,
@@ -104,7 +103,7 @@ class ArmorSoakDamageWiringTests(TestCase):
         armor = self._equip(armor_template, 10, BodyRegion.TORSO)
 
         baseline = self.vitals.health
-        apply_damage_to_participant(self.participant, 10, damage_type=None)
+        hit_participant(self.participant, 10, damage_type=None)
 
         self.vitals.refresh_from_db()
         # The damage that arrives is the damage dealt: armor's share was mitigated before it.

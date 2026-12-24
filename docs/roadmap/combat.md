@@ -770,7 +770,7 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   own turn; this revisits ADR-0161 for guards only), a grace (`prevents_knockout`: stops one
   knockout on a PC), and a strike-back ward (`retaliation_damage` / `retaliation_damage_type` /
   `retaliation_condition`: answers an NPC that hits a PC bearer, read directly at
-  `_emit_post_damage_events`, counted as duel interference and probing). `UNTIL_USED` conditions
+  `_answer_with_strike_backs`, counted as duel interference and probing). `UNTIL_USED` conditions
   now end by use: a blessing's term after the real roll it fed (all roll sites and a resumed
   paused resolution, never a preview), a ward after a successful fire, a seeded marker once its
   flow has run. Proven by `src/integration_tests/test_holding_the_line_journeys.py`. **Known

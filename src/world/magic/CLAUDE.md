@@ -582,7 +582,7 @@ Full reference: `docs/systems/magic.md` "Abyssal places and room charge".
   `conditions.services.deal_condition_harm`. Never deal place damage directly, and never name an
   affinity, condition or damage type for it.
 - **Harm never kills.** `deal_condition_harm` goes through
-  `apply_resolved_damage(..., lethal=False)`.
+  `apply_sparing_damage`.
 
 ## Recorded acts, marks, gain fatigue, the weekly table and undo (#5327, ADR-5327)
 

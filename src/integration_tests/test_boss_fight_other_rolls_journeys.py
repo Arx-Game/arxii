@@ -54,10 +54,10 @@ from world.combat.services import (
     _ensure_interpose_challenges,
     _mature_one_sustained_action,
     _resolve_npc_action,
-    apply_damage_to_participant,
     begin_declaration_phase,
     resolve_round,
 )
+from world.combat.test_helpers import hit_participant
 from world.conditions.constants import TreatmentTargetKind
 from world.conditions.factories import (
     ConditionCapabilityEffectFactory,
@@ -312,7 +312,7 @@ class OtherRollVariations(BossFightScenarioCase):
         sheet = character.sheet_data
         before = CharacterVitals.objects.get(character_sheet=sheet).health
         for damage in damages:
-            apply_damage_to_participant(self.participant(character), damage, bypass_pre_apply=True)
+            hit_participant(self.participant(character), damage, bypass_pre_apply=True)
         return before - CharacterVitals.objects.get(character_sheet=sheet).health
 
     def holds_after(self, *damages: int) -> bool:

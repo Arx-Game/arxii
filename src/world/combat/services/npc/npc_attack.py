@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+from functools import partial
 import random
 from typing import TYPE_CHECKING
 
@@ -25,7 +27,7 @@ from world.combat.models import (
 )
 from world.combat.services.auto_pull import auto_pull_for_defense
 from world.combat.services.defenselessness import UNDEFENDED_LEVEL, undefended_level
-from world.combat.services.npc.defense_roll import defense_result_line, record_defense_roll
+from world.combat.services.npc.defense_roll import record_defense_roll
 from world.combat.services.npc.npc_movement import strike_pool_key
 from world.combat.services.npc.npc_targeting import _set_npc_action_targets
 from world.combat.services.npc.player_defense import (
@@ -47,9 +49,10 @@ from world.combat.services.reactions import (
     record_dodge,
 )
 from world.combat.services.techniques.kindled_deed import award_defense_deed
-from world.combat.types import DefenseResult, ParticipantDamageResult
+from world.combat.types import DefenseResult
 from world.conditions.services import spend_contributing_conditions
 from world.covenants.style_fit import style_fit_for_defense
+from world.vitals.harm.services import deal_harm
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -59,6 +62,7 @@ if TYPE_CHECKING:
     from world.checks.types import CheckResult
     from world.combat.services.reactions import Dodge
     from world.scenes.models import Interaction
+    from world.vitals.harm.types import HarmResult
 
     PerformCheckFn = Callable[..., CheckResult]
 
@@ -219,13 +223,16 @@ def _prepare_defense_dodge(
 def resolve_flat_npc_attack(
     opponent_action: CombatOpponentAction,
     participant: CombatParticipant,
-) -> ParticipantDamageResult:
+    *,
+    interaction_factory: Callable[[], Interaction] | None = None,
+) -> HarmResult:
     """One NPC attack at one PC for an entry with no defense check authored (#5350).
 
     She has nothing to roll against it, so the blow lands as a critical hit, the same one a
     blow that skips her defense roll is (``UNDEFENDED_LEVEL``), and it goes through
     ``land_npc_blow`` as every other blow does: a barrier defender's pool soaks it, her forms
     soften it, and the toughness roll's cap is the grade's own ceiling.
+    ``interaction_factory`` returns the row her injury rolls are recorded on.
     """
     character = participant.character_sheet.character
     landed = land_npc_blow(
@@ -237,7 +244,8 @@ def resolve_flat_npc_attack(
         barrier=barrier_pool_for(character),
         is_area=opponent_action.threat_entry.targeting_mode != TargetingMode.SINGLE,
     )
-    return landed.damage_result
+    harm = replace(landed.harm, row=interaction_factory)
+    return deal_harm(participant.character_sheet, harm)
 
 
 def resolve_npc_attack(
@@ -268,11 +276,13 @@ def resolve_npc_attack(
             to ``world.checks.services.perform_check``.
         interaction_factory: The NPC action's Narrator ACTION interaction (#4884). Given,
             the defender's roll is recorded on it as a ``ConsequenceOutcome`` with its
-            breakdown (``world.combat.services.npc.defense_roll``). The row is pushed
+            breakdown (``world.combat.services.npc.defense_roll``), and so are the rolls
+            for the injuries the blow makes. The row is pushed
             after the NPC action has recorded every target's roll on it.
 
     Returns:
-        A ``DefenseResult`` containing the check outcome and damage applied.
+        A ``DefenseResult`` containing the check outcome and what the blow came to: the
+        damage dealt and the injuries it made (``deal_harm``).
     """
     if perform_check_fn is None:
         from world.checks.services import perform_check as perform_check_fn  # noqa: PLC0415
@@ -280,17 +290,12 @@ def resolve_npc_attack(
     character = participant.character_sheet.character
 
     if _npc_attack_cancelled(opponent_action, participant):
+        harm = replace(no_landed_blow(opponent_action).harm, row=interaction_factory)
         return DefenseResult(
             success_level=0,
             damage_multiplier=0.0,
             final_damage=0,
-            damage_result=ParticipantDamageResult(
-                damage_dealt=0,
-                health_after=0,
-                knockout_eligible=False,
-                death_eligible=False,
-                permanent_wound_eligible=False,
-            ),
+            damage_result=deal_harm(participant.character_sheet, harm),
         )
 
     # Route the defensive check through the shared modifier seam so it honors
@@ -408,7 +413,7 @@ def resolve_npc_attack(
     barrier = barrier_pool_for(character)
     avoided = (covered is not None and moved_out) or (grade is None and barrier is None)
     if avoided:
-        landed = no_landed_blow(participant)
+        landed = no_landed_blow(opponent_action)
     else:
         landed = land_npc_blow(
             opponent_action,
@@ -427,27 +432,27 @@ def resolve_npc_attack(
                 or covered is not None
             ),
         )
-    damage_result = landed.damage_result
-
+    record_defense = None
     if interaction_factory is not None and result is not None:
-        record_defense_roll(
+        record_defense = partial(
+            record_defense_roll,
             participant,
             attacker_name=opponent_action.opponent.name,
             check_type=check_type,
             breakdown=breakdown,
             style_fit=style_fit,
-            summary=defense_result_line(result, damage_result.damage_dealt),
-            interaction=interaction_factory(),
+            row=interaction_factory,
             combat_round=opponent_action.round_number,
             check_result=result,
             dodge_modifier=dodge_modifier,
             dodge_line=dodge_label(dodge) if dodge is not None else "",
             dodge_roll=dodge.use.roll if dodge is not None and dodge.use is not None else None,
         )
+    harm = replace(landed.harm, row=interaction_factory, record_defense=record_defense)
 
     return DefenseResult(
         success_level=defense_level,
         damage_multiplier=0.0 if avoided or landed.deflected else 1.0,
         final_damage=landed.final_damage,
-        damage_result=damage_result,
+        damage_result=deal_harm(participant.character_sheet, harm),
     )

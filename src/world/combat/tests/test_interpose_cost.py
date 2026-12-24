@@ -31,8 +31,7 @@ from world.combat.constants import (
 )
 from world.combat.factories import CombatRoundAction
 from world.combat.interpose_content import ensure_interpose_content
-from world.combat.services import apply_damage_to_participant
-from world.combat.test_helpers import FightSetup
+from world.combat.test_helpers import FightSetup, hit_participant
 from world.fatigue.constants import EffortLevel
 from world.fatigue.models import FatiguePool
 from world.scenes.constants import RoundStatus
@@ -98,10 +97,10 @@ class InterposeArmedButNotFiredCostsNothingTest(FightSetup, TestCase):
 
     def test_armed_interpose_charges_no_fatigue(self) -> None:
         """A declared-but-unfired INTERPOSE must leave the guardian's fatigue at 0."""
-        # The encounter is DECLARING → apply_damage_to_participant would guard out
+        # The encounter is DECLARING → blow_at would guard out
         # of _try_interpose before it queries CombatRoundAction, so fatigue is 0.
-        # apply_damage_to_participant: encounter is DECLARING so _try_interpose no-ops.
-        apply_damage_to_participant(self.ally_participant, 40)
+        # blow_at: encounter is DECLARING so _try_interpose no-ops.
+        hit_participant(self.ally_participant, 40)
 
         self.assertEqual(
             _guardian_fatigue(self.guardian_participant),
@@ -210,7 +209,7 @@ class InterposeFiredChargesFatigueTest(FightSetup, SeededLevelLadderMixin, TestC
             "Guardian fatigue must be 0 before any action.",
         )
 
-        apply_damage_to_participant(self.ally_participant, 40)
+        hit_participant(self.ally_participant, 40)
 
         FatiguePool.flush_instance_cache()
         fatigue_after = _guardian_fatigue(self.guardian_participant)
@@ -226,7 +225,7 @@ class InterposeFiredChargesFatigueTest(FightSetup, SeededLevelLadderMixin, TestC
         # If the encounter has no room (no emit_event), _try_interpose still runs
         # but dispatch_interpose returns None → no fatigue charged.
         with patch("world.combat.services.dispatch_interpose", return_value=None):
-            apply_damage_to_participant(self.ally_participant, 40)
+            hit_participant(self.ally_participant, 40)
 
         FatiguePool.flush_instance_cache()
         self.assertEqual(
@@ -382,7 +381,7 @@ class DefendAndInterposeBothReduceDamageTest(FightSetup, SeededLevelLadderMixin,
             total_points=0,
         )
 
-        result = apply_damage_to_participant(self.ally_participant, self.NPC_RAW_DAMAGE)
+        result = hit_participant(self.ally_participant, self.NPC_RAW_DAMAGE)
 
         self.ally_vitals.refresh_from_db()
         health_drop = 100 - self.ally_vitals.health
@@ -423,7 +422,7 @@ class DefendAndInterposeBothReduceDamageTest(FightSetup, SeededLevelLadderMixin,
             total_points=0,
         )
 
-        result = apply_damage_to_participant(self.ally_participant, self.NPC_RAW_DAMAGE)
+        result = hit_participant(self.ally_participant, self.NPC_RAW_DAMAGE)
 
         self.ally_vitals.refresh_from_db()
         self.assertEqual(
@@ -459,7 +458,7 @@ class DefendAndInterposeBothReduceDamageTest(FightSetup, SeededLevelLadderMixin,
         FatiguePool.flush_instance_cache()
         pre_fatigue = _guardian_fatigue(self.guardian_participant)
 
-        apply_damage_to_participant(self.ally_participant, self.NPC_RAW_DAMAGE)
+        hit_participant(self.ally_participant, self.NPC_RAW_DAMAGE)
 
         FatiguePool.flush_instance_cache()
         post_fatigue = _guardian_fatigue(self.guardian_participant)

@@ -469,7 +469,7 @@ _Avoid_: rival, nemesis (narrative terms — use "foil" for the mechanical pairi
 A projected living barrier covering a `Position` — the model itself is owned by
 `world.areas.positioning` (see that app's `AGENT_GLOSSARY.md`; ADR-0125 for why it's an
 entity, not per-bearer conditions). Combat owns interception: `apply_rampart_interception`
-runs at the top of both damage-application seams — `apply_damage_to_participant` and
+runs at the top of both damage-application seams — `blow_at` and
 `_resolve_opponent_pre_apply` (the opponent-side pre-apply resolver) — **before** the
 `DAMAGE_PRE_APPLY` event emits, so a Rampart chips first and personal reactive interceptors
 (force-field/reflect/blink) and Guardian reactions only ever see what's left after it. A
@@ -481,7 +481,7 @@ _Avoid_: ward, barrier, bulwark, shield wall (all already claimed elsewhere)
 **Strike delivery** (`StrikeDelivery`, #2209):
 How a strike reaches its target — `MELEE` or `MISSILE` — carried on `ThreatPoolEntry.delivery`
 (NPC threat-pool entries; default `MELEE`) and passed through to
-`apply_damage_to_participant`/`apply_rampart_interception` alongside `is_area`
+`blow_at`/`apply_rampart_interception` alongside `is_area`
 (`targeting_mode != SINGLE`). A Wind-element Rampart's `MISSILE_WARD` signature reads
 `delivery`/`is_area` directly: bonus resist against `MISSILE`, penalty against area strikes.
 Also the field the Wind band (below) keys its symmetric NPC-side bonus on.

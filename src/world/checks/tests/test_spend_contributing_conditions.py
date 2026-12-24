@@ -50,10 +50,11 @@ from world.conditions.types import BulkConditionApplication
 from world.scenes.constants import RoundStatus
 from world.traits.factories import CheckOutcomeFactory, CheckSystemSetupFactory
 from world.vitals.factories import CharacterVitalsFactory
+from world.vitals.harm.services import deal_harm
+from world.vitals.harm.types import Harm
 from world.vitals.services import (
     _ensure_endurance_check_type,
     get_vitals_consequence_config,
-    process_damage_consequences,
 )
 
 # The resist rolls below must fail so both conditions land; pin the d100.
@@ -224,11 +225,7 @@ class KnockoutRollSpendsTests(SeededLevelLadderMixin, TestCase):
         cfg.save(update_fields=["knockout_pool"])
 
         with force_check_outcome(failure_outcome):
-            result = process_damage_consequences(
-                character_sheet=character.sheet_data,
-                damage_dealt=5,
-                damage_type=None,
-            )
+            result = deal_harm(character.sheet_data, Harm(amount=5, damage_type=None, cause=None))
 
         self.assertTrue(result.knocked_out)
         self.assertFalse(ConditionInstance.objects.filter(pk=blessing_pk).exists())

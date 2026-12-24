@@ -13,6 +13,7 @@ from world.combat.services.npc.windup_narration import _find_windup_caller
 from world.combat.services.sent_flying.sent_flying_catch import _try_catch_sent_flying
 from world.conditions.reactive_narration import presented_names
 from world.scenes.name_search import worn_name
+from world.vitals.harm.services import deal_harm
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -148,9 +149,8 @@ def _resolve_one_sent_flying_landing(
     CATCH_THE_FALLER machinery — zero new machinery, per the design.
     Otherwise this is a hard, unassisted landing: a second Physical debit of
     ``floor(sent_flying_damage * SENT_FLYING_IMPACT_FRACTION)`` through the
-    STANDARD combat damage path (``apply_damage_to_participant`` +
-    ``process_damage_consequences`` — the same two-call shape
-    ``_resolve_npc_action_on_target`` uses for every other NPC hit), resolved
+    STANDARD combat damage path (``blow_at``, then ``deal_harm``, as every
+    other NPC hit goes through), resolved
     at its full computed value with NO extra narration beyond whatever that
     standard path already produces — the celebrate/silence boundary: an
     unanswered landing is unremarked. The marker + its damage carrier are
@@ -166,7 +166,6 @@ def _resolve_one_sent_flying_landing(
         SENT_FLYING_IMPACT_DAMAGE_TYPE_NAME,
     )
     from world.conditions.models import DamageType  # noqa: PLC0415
-    from world.vitals.services import process_damage_consequences  # noqa: PLC0415
 
     damage = participant.sent_flying_damage
     _clear_sent_flying_marker(participant, character, template)
@@ -189,18 +188,9 @@ def _resolve_one_sent_flying_landing(
     damage_type = DamageType.objects.filter(name=SENT_FLYING_IMPACT_DAMAGE_TYPE_NAME).first()
     # The landing is a share of a blow her toughness already mitigated (the carrier holds the
     # damage dealt), so it is not mitigated again (#5424).
-    dmg_result = _svc.apply_damage_to_participant(
-        participant,
-        impact,
-        damage_type=damage_type,
+    deal_harm(
+        participant.character_sheet, _svc.blow_at(participant, impact, damage_type=damage_type)
     )
-    process_damage_consequences(
-        character_sheet=participant.character_sheet,
-        damage_dealt=dmg_result.damage_dealt,
-        damage_type=damage_type,
-        spare_death=not dmg_result.death_eligible,
-    )
-    _svc.settle_wound_triggers(participant, dmg_result)
 
 
 def _resolve_sent_flying_markers(encounter: CombatEncounter) -> None:

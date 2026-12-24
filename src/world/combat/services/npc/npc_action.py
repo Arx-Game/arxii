@@ -223,10 +223,9 @@ def _resolve_npc_action_on_target(  # noqa: PLR0913 - per-target resolution need
 ) -> None:
     """Resolve one NPC action against a single target, recording results in place.
 
-    Skips escaped (non-ACTIVE) and dead targets. Applies damage (via a defense
-    check when one is configured, else flat threat damage), runs the
-    survivability pipeline, and queues any conditions for bulk apply by
-    appending to ``outcome`` and ``condition_applications``.
+    Skips escaped (non-ACTIVE) and dead targets. Deals the attack's harm (via a defense
+    check when one is configured, else flat threat damage) and queues any conditions for
+    bulk apply by appending to ``outcome`` and ``condition_applications``.
     """
     from world.vitals.services import is_dead  # noqa: PLC0415
 
@@ -253,56 +252,45 @@ def _resolve_npc_action_on_target(  # noqa: PLR0913 - per-target resolution need
         )
         return
 
-    # Survivability pipeline — knockout, death, wound checks.
     # coherence_cache_scope memoizes motif_coherence_bonus per (sheet, resonance)
-    # so DR (inside apply_damage_to_participant / resolve_npc_attack) + the three
-    # save baselines (inside process_damage_consequences) share one wardrobe walk (#1267).
+    # so DR (inside blow_at) + the three save baselines (inside deal_harm) share
+    # one wardrobe walk (#1267).
     from world.magic.services import coherence_cache_scope  # noqa: PLC0415
-    from world.vitals.services import process_damage_consequences  # noqa: PLC0415
 
     with coherence_cache_scope():
         if defense_check_type is not None:
-            defense = resolve_npc_attack(
+            harmed = resolve_npc_attack(
                 npc_action,
                 target_participant,
                 defense_check_type,
                 perform_check_fn=defense_check_fn,
                 interaction_factory=get_npc_action_interaction,
-            )
-            dmg_result = defense.damage_result
+            ).damage_result
         else:
-            dmg_result = resolve_flat_npc_attack(npc_action, target_participant)
-        outcome.damage_results.append(dmg_result)
-
-        consequence = process_damage_consequences(
-            character_sheet=target_participant.character_sheet,
-            damage_dealt=dmg_result.damage_dealt,
-            damage_type=npc_action.threat_entry.damage_type,
-            combat_interaction_factory=get_npc_action_interaction,
-            source_character=opponent.objectdb,
-            spare_death=not dmg_result.death_eligible,
-        )
-        # The knockout check has landed: a knockout-band hit's wound triggers roll now.
-        _svc.settle_wound_triggers(target_participant, dmg_result)
-    outcome.damage_consequences.append(consequence)
+            harmed = resolve_flat_npc_attack(
+                npc_action, target_participant, interaction_factory=get_npc_action_interaction
+            )
+    taken = harmed.taken
+    outcome.damage_results.append(taken)
+    outcome.damage_consequences.append(harmed)
 
     # Sent Flying trigger (#2638): a sends_flying attack that connects with
     # damage > 0 launches its victim airborne — the plummet-pattern's
     # "in-flight" clone (see the "Sent Flying" function family: _trigger_sent_flying
     # onward, defined above swarm_kills).
-    if npc_action.threat_entry.sends_flying and dmg_result.damage_dealt > 0:
-        _trigger_sent_flying(target_participant, npc_action, dmg_result.damage_dealt)
+    if npc_action.threat_entry.sends_flying and taken.damage_dealt > 0:
+        _trigger_sent_flying(target_participant, npc_action, taken.damage_dealt)
 
     _record_critical_npc_harm(
         target_participant,
         opponent,
         npc_action,
-        death_eligible=dmg_result.death_eligible,
-        permanent_wound_eligible=dmg_result.permanent_wound_eligible,
+        death_eligible=taken.death_eligible,
+        permanent_wound_eligible=taken.permanent_wound_eligible,
     )
 
     # Collect condition applications for bulk apply
-    if dmg_result.damage_dealt > 0 and conditions:
+    if taken.damage_dealt > 0 and conditions:
         target_obj = target_participant.character_sheet.character
         condition_applications.extend((target_obj, ct) for ct in conditions)
 
@@ -349,7 +337,7 @@ def _resolve_npc_action_on_opponent_target(  # noqa: PLR0913 - needs full resolu
     """Resolve one NPC action against a single OPPONENT target (#1584 Task 7b, #4091).
 
     Routes an ALLY summon's, or a charmed/turned NPC's, attack at a hostile opponent.
-    Damage only — the PC survivability pipeline (``process_damage_consequences``)
+    Damage only — the PC survivability pipeline (``deal_harm``)
     stays PC-only here; ``apply_damage_to_opponent`` already sets
     ``OpponentStatus.DEFEATED`` internally. Damage/defeat achievement credit goes to
     ``_allegiance_credit_sheet`` (the summoner, or the PC who won the attacker over);

@@ -3,7 +3,7 @@
 Covers ``_apply_sustained_erosion_rider`` directly — the PC-side sibling of
 ``_apply_windup_interception_rider`` (see ``WindupInterceptionRiderTests`` in
 ``test_windup_lifecycle.py``, whose structure this mirrors) — plus one
-integration test proving ``apply_damage_to_participant`` actually calls it at
+integration test proving ``blow_at`` actually calls it at
 the point where the final applied damage is known.
 """
 
@@ -15,8 +15,8 @@ from django.test import TestCase
 
 from world.combat.factories import SustainedActionFactory
 from world.combat.models import SustainedAction
-from world.combat.services import _apply_sustained_erosion_rider, apply_damage_to_participant
-from world.combat.test_helpers import FightSetup
+from world.combat.services import _apply_sustained_erosion_rider
+from world.combat.test_helpers import FightSetup, hit_participant
 from world.scenes.constants import RoundStatus
 
 
@@ -109,7 +109,7 @@ class SustainedErosionRiderTests(FightSetup, TestCase):
 
 
 class SustainedErosionWiringTests(FightSetup, TestCase):
-    """Integration: ``apply_damage_to_participant`` calls the rider with the
+    """Integration: ``blow_at`` calls the rider with the
     FINAL applied damage, after reductions/interceptors have run (#2705)."""
 
     fight_options = {"status": RoundStatus.RESOLVING, "opponents": 0}
@@ -132,7 +132,7 @@ class SustainedErosionWiringTests(FightSetup, TestCase):
             absorption_budget=100,
         )
 
-        result = apply_damage_to_participant(self.participant, 30)
+        result = hit_participant(self.participant, 30)
 
         sustained.refresh_from_db()
         self.assertEqual(result.damage_dealt, 30)
@@ -143,7 +143,7 @@ class SustainedErosionWiringTests(FightSetup, TestCase):
         self,
         mock_broadcast,  # noqa: ARG002
     ) -> None:
-        result = apply_damage_to_participant(self.participant, 30)
+        result = hit_participant(self.participant, 30)
 
         self.vitals.refresh_from_db()
         self.assertEqual(result.damage_dealt, 30)

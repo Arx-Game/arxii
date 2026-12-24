@@ -1138,7 +1138,7 @@ a WARD-Clash meter subject, faction-blind coverage matching ADR-0109) rather tha
   resolves the target's `Position`, looks up its `Rampart` (`rampart_at`), and — unless a
   WARD `Clash` is already ACTIVE and bound to it (the no-double-drain rule) — chips
   `integrity` via `damage_rampart`. It runs at the very top of both damage-application
-  seams, **before** the `DAMAGE_PRE_APPLY` event emits: `apply_damage_to_participant`
+  seams, **before** the `DAMAGE_PRE_APPLY` event emits: `blow_at`
   (PC target) and `_resolve_opponent_pre_apply` (NPC/summon target). Firing order:
   **Rampart → personal reactive interceptors (force-field/reflect/blink) → Guardian
   reactions.** `chip = max(1, damage - resist)` (min-1 floor — a barrage always cracks a
@@ -1246,13 +1246,10 @@ the Plummeting condition it walks one `elevation_anchor` level down via `force_m
 and accumulates depth on the `Plummeting` `ConditionInstance.severity` (one per round — the
 standard severity→consequence scaling). The round the target lands on solid ground (the new
 position's `elevation_anchor is None`) `_apply_fall_impact` fires: `damage = severity *
-settings.FALL_IMPACT_PER_LEVEL` (env-backed config, default 5). It **takes that damage off the
-faller's health first, through `take_damage`** (the same order as `_apply_round_tick_damage`
-/ combat's `_apply_damage` — `process_damage_consequences` resolves wound/death/knockout
-tiers but does not itself debit health), then routes the same magnitude through
-`process_damage_consequences` with the `Fall` `DamageType` (null pools → config-default
-survivability). Both steps no-op gracefully for a faller without a `CharacterVitals` row. A fall
-can kill (#5664, ADR-5664). It stops at 1 health when the faller's player is not connected, or when
+settings.FALL_IMPACT_PER_LEVEL` (env-backed config, default 5). The faller's
+toughness mitigates it, and it lands through `deal_harm` with the `Fall` `DamageType` (null pools →
+config-default survivability). A faller without a `CharacterVitals` row is not hurt here. A fall
+can kill (#5664, ADR-5664). It stops at 1 health (`SparedFall`) when the faller's player is not connected, or when
 the faller could act and took no action in the round they land. A fight reads that before the round's
 blows, so a faller those blows knock out is still spared, and an action on an object counts as an
 action. The round passes those ids as `advance_plummet(targets, *, spared=frozenset())`. `end_plummet(faller, *, caught=False)` then removes the Plummeting condition

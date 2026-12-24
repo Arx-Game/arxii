@@ -25,9 +25,11 @@ from world.vitals.constants import (
 )
 from world.vitals.exceptions import NotAWoundError
 from world.vitals.factories import CharacterVitalsFactory
+from world.vitals.harm.services import deal_harm
+from world.vitals.harm.types import Harm
 from world.vitals.models import Wound
 from world.vitals.seeds import seed_survivability_content
-from world.vitals.services import mend_wound, process_damage_consequences
+from world.vitals.services import mend_wound
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
@@ -40,10 +42,10 @@ class WoundPoolAppliesConditionTests(SeededLevelLadderMixin, TestCase):
 
     def test_failure_tier_applies_crippling_wound_with_wound_details(self) -> None:
         seed_survivability_content()
-        # health=40% keeps knockout (>20%) and death (>0%) tiers at difficulty 0 —
+        # Ending at 40% keeps knockout (>20%) and death (>0%) tiers at difficulty 0 —
         # only the wound tier's perform_check fires, so force_check_outcome's
         # single-shot override lands on the right call.
-        vitals = CharacterVitalsFactory(health=40, max_health=100)
+        vitals = CharacterVitalsFactory(health=100, max_health=100)
         character = vitals.character_sheet.character
 
         # Must be the SAME CheckOutcome row the seeded pool's consequences are
@@ -53,10 +55,8 @@ class WoundPoolAppliesConditionTests(SeededLevelLadderMixin, TestCase):
         # ensure_default_wound_pool already created.
         failure_outcome = CheckOutcomeFactory(name="Failure", success_level=-1)
         with force_check_outcome(failure_outcome):
-            result = process_damage_consequences(
-                character_sheet=vitals.character_sheet,
-                damage_dealt=60,
-                damage_type=None,
+            result = deal_harm(
+                vitals.character_sheet, Harm(amount=60, damage_type=None, cause=None)
             )
 
         self.assertTrue(result.wounds_applied)

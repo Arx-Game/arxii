@@ -8,7 +8,7 @@ and stage advancement) -> the Audere gate opens (a qualifying cast creates a
 PendingAudereOffer via maybe_create_audere_offer).
 
 The second test exercises the bonded-relationship spike through the REAL
-damage entry (apply_damage_to_participant -> CHARACTER_INCAPACITATED emit ->
+damage entry (blow_at -> CHARACTER_INCAPACITATED emit ->
 room trigger installed by the round wiring -> relationship_spike_handler).
 """
 
@@ -27,9 +27,9 @@ from world.combat.factories import (
 )
 from world.combat.services import (
     add_participant,
-    apply_damage_to_participant,
     begin_declaration_phase,
 )
+from world.combat.test_helpers import hit_participant
 from world.conditions.models import ConditionInstance, ConditionStage
 from world.magic.audere import PendingAudereOffer, check_audere_eligibility
 from world.magic.factories import (
@@ -219,7 +219,7 @@ class BondedSpikeRealDamagePathTests(TestCase):
     Engagements come from the real participant-entry path (add_participant),
     the room spike triggers from a real escalating begin_declaration_phase
     (NOT a manual install), and the CHARACTER_INCAPACITATED emit from
-    apply_damage_to_participant's knockout-band transition latch.
+    blow_at's knockout-band transition latch.
 
     flows.FlowDefinition/TriggerDefinition are content-repo-owned (#2698);
     wire_escalation_content() only invents them under SEED_SAMPLE_CONTENT — this
@@ -303,7 +303,7 @@ class BondedSpikeRealDamagePathTests(TestCase):
         # entry emits CHARACTER_INCAPACITATED at the room, the installed
         # trigger dispatches relationship_spike_handler, and the bonded
         # survivor's intensity spikes.
-        apply_damage_to_participant(self.participant_b, 85)
+        hit_participant(self.participant_b, 85)
 
         engagement_a.refresh_from_db()
         self.assertEqual(engagement_a.intensity_modifier, self.curve.spike_intensity_amount)

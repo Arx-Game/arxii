@@ -90,7 +90,7 @@ class OpponentDamageInteractionTests(TestCase):
 
 
 class ParticipantDamageInteractionTests(TestCase):
-    """Tests that apply_damage_to_participant fires condition-damage interactions."""
+    """Tests that blow_at fires condition-damage interactions."""
 
     def setUp(self):
         self.lightning = DamageTypeFactory(name="Lightning-test-part")
@@ -99,8 +99,9 @@ class ParticipantDamageInteractionTests(TestCase):
     def test_interaction_amplifies_participant_damage(self):
         """Wet + Lightning = +50% damage on a PC participant."""
         from world.combat.factories import CombatParticipantFactory
-        from world.combat.services import apply_damage_to_participant
+        from world.combat.services import blow_at
         from world.vitals.factories import CharacterVitalsFactory
+        from world.vitals.harm.services import deal_harm
 
         participant = CombatParticipantFactory()
         character = participant.character_sheet.character
@@ -119,12 +120,13 @@ class ParticipantDamageInteractionTests(TestCase):
             removes_condition=True,
         )
 
-        result = apply_damage_to_participant(participant, 100, damage_type=self.lightning)
+        blow = blow_at(participant, 100, damage_type=self.lightning)
+        taken = deal_harm(participant.character_sheet, blow).taken
 
         # 100 base, +50% = 150
-        self.assertEqual(result.damage_dealt, 150)
-        self.assertIsNotNone(result.damage_interaction)
-        self.assertEqual(result.damage_interaction.damage_modifier_percent, 50)
+        self.assertEqual(taken.damage_dealt, 150)
+        self.assertIsNotNone(blow.damage_interaction)
+        self.assertEqual(blow.damage_interaction.damage_modifier_percent, 50)
 
 
 class EnemyLaneClampTests(TestCase):

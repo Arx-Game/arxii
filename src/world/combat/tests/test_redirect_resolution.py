@@ -4,7 +4,7 @@ Mirrors ``test_guardian_reactions.py``'s ``TechniqueGuardianBarrierResolutionTes
 setup shape: a guardian who knows Mirror Ward (the seeded REDIRECT-flavor
 protective technique, ``world.magic.effect_palette_content.ensure_reflect_content``)
 declares Interpose "with" it, damage lands on the ward, and the REAL dispatch
-path (``apply_damage_to_participant`` -> ``_try_interpose`` -> (technique set)
+path (``blow_at`` -> ``_try_interpose`` -> (technique set)
 -> ``_try_technique_interpose``) resolves the REDIRECT branch.
 
 Untagged (SQLite fast tier): the technique branch never calls
@@ -33,8 +33,8 @@ from world.combat.factories import (
 )
 from world.combat.interpose_content import ensure_interpose_content
 from world.combat.redirect_content import ensure_redirect_content
-from world.combat.services import apply_damage_to_participant, declare_interpose
-from world.combat.test_helpers import FightSetup
+from world.combat.services import declare_interpose
+from world.combat.test_helpers import FightSetup, hit_participant
 from world.magic.effect_palette_content import REFLECT_TECHNIQUE_NAME, ensure_reflect_content
 from world.magic.factories import CharacterAnimaFactory
 from world.magic.models import CharacterTechnique, Technique
@@ -165,7 +165,7 @@ class RedirectAwayResolutionTest(_RedirectResolutionTestBase):
         self._declare()
 
         with patch("world.combat.services.perform_check", side_effect=_fake_perform_check(2)):
-            apply_damage_to_participant(self.ally_participant, 40)
+            hit_participant(self.ally_participant, 40)
 
         self.ally_vitals.refresh_from_db()
         self.assertEqual(
@@ -191,7 +191,7 @@ class RedirectChosenEnemyResolutionTest(_RedirectResolutionTestBase):
         self._declare(redirect_opponent_target=self.opponent)
 
         with patch("world.combat.services.perform_check", side_effect=_fake_perform_check(2)):
-            apply_damage_to_participant(self.ally_participant, 40)
+            hit_participant(self.ally_participant, 40)
 
         self.ally_vitals.refresh_from_db()
         self.opponent.refresh_from_db()
@@ -207,7 +207,7 @@ class RedirectChosenEnemyResolutionTest(_RedirectResolutionTestBase):
 
         # success_level == 0 -> partial block, halving the prevented amount.
         with patch("world.combat.services.perform_check", side_effect=_fake_perform_check(0)):
-            apply_damage_to_participant(self.ally_participant, 40)
+            hit_participant(self.ally_participant, 40)
 
         self.ally_vitals.refresh_from_db()
         self.opponent.refresh_from_db()
@@ -224,7 +224,7 @@ class RedirectChosenEnemyResolutionTest(_RedirectResolutionTestBase):
         self._declare(redirect_opponent_target=self.opponent)
 
         with patch("world.combat.services.perform_check", side_effect=_fake_perform_check(2)):
-            apply_damage_to_participant(self.ally_participant, 40)
+            hit_participant(self.ally_participant, 40)
 
         self.ally_vitals.refresh_from_db()
         self.opponent.refresh_from_db()
@@ -252,7 +252,7 @@ class RedirectVolatileObjectResolutionTest(_RedirectResolutionTestBase):
         self._declare(redirect_object_target=self.keg)
 
         with patch("world.combat.services.perform_check", side_effect=_fake_perform_check(2)):
-            apply_damage_to_participant(self.ally_participant, 40)
+            hit_participant(self.ally_participant, 40)
 
         self.assertFalse(
             ObjectProperty.objects.filter(pk=self.object_property.pk).exists(),
@@ -264,7 +264,7 @@ class RedirectVolatileObjectResolutionTest(_RedirectResolutionTestBase):
         self._declare(redirect_object_target=self.keg)
 
         with patch("world.combat.services.perform_check", side_effect=_fake_perform_check(2)):
-            apply_damage_to_participant(self.ally_participant, 40)
+            hit_participant(self.ally_participant, 40)
 
         self.ally_vitals.refresh_from_db()
         self.assertEqual(
@@ -299,7 +299,7 @@ class _VolatileEnemyBase(_RedirectResolutionTestBase):
             patch("world.combat.services.perform_check", side_effect=_fake_perform_check(2)),
             patch("world.combat.interaction_services.broadcast_action_outcome") as mock_broadcast,
         ):
-            apply_damage_to_participant(self.ally_participant, 40)
+            hit_participant(self.ally_participant, 40)
         for opponent in opponents:
             opponent.refresh_from_db()
         return [c.kwargs.get("narration", "") for c in mock_broadcast.call_args_list]

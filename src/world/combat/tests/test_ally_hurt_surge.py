@@ -29,9 +29,8 @@ from world.combat.factories import (
     wire_escalation_content,
 )
 from world.combat.models import DramaticSurgeRecord
-from world.combat.services import apply_damage_to_participant
 from world.combat.surge_rolls import surge_roll_for_participant
-from world.combat.test_helpers import FightSetup
+from world.combat.test_helpers import FightSetup, hit_participant
 from world.mechanics.constants import EngagementType
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.services import begin_engagement
@@ -316,5 +315,5 @@ class AllyHurtWiringTests(AllyHurtSurgeTestCase):
             defaults={"health": 100, "max_health": 100},
         )
         with force_check_outcome(self.success):
-            apply_damage_to_participant(self.victim, 60)
+            hit_participant(self.victim, 60)
         self.assertFalse(self._records().exists())

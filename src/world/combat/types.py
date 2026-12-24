@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from world.magic.types.power_ledger import PowerLedger
-from world.vitals.types import DamageConsequenceResult
+from world.vitals.harm.types import HarmResult, HarmTaken
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -65,37 +65,6 @@ class OpponentDamageResult:
     damage_interaction: DamageInteractionResult | None = (
         None  # condition-damage interaction result (#2018)
     )
-
-
-@dataclass(frozen=True)
-class WoundCrossing:
-    """A hit's health before and after, held until its knockout check lands (#4802).
-
-    A hit into the knockout band rolls its wound control-loss triggers only once the
-    knockout consequence is decided, so a character it knocks out rolls nothing.
-    """
-
-    health_before: int
-    health_after: int
-    max_health: int
-
-
-@dataclass(frozen=True)
-class ParticipantDamageResult:
-    """Result of applying damage to a PC."""
-
-    damage_dealt: int
-    health_after: int
-    knockout_eligible: bool
-    # Health is at or below 0 and some of this hit got past the character's anima (#5664).
-    # A caller that rolls the consequences passes ``spare_death=not death_eligible``.
-    death_eligible: bool
-    permanent_wound_eligible: bool
-    damage_interaction: DamageInteractionResult | None = (
-        None  # condition-damage interaction result (#2018)
-    )
-    # A knockout-band hit's wound triggers, waiting for ``settle_wound_triggers`` (#4802).
-    pending_wound_crossing: WoundCrossing | None = None
 
 
 @dataclass(frozen=True)
@@ -190,7 +159,7 @@ class DefenseResult:
     success_level: int
     damage_multiplier: float
     final_damage: int
-    damage_result: ParticipantDamageResult
+    damage_result: HarmResult
 
 
 @dataclass
@@ -199,7 +168,7 @@ class ActionOutcome:
 
     entity_type: str  # "pc" or "npc"
     entity_label: str
-    damage_results: list[OpponentDamageResult | ParticipantDamageResult] = field(
+    damage_results: list[OpponentDamageResult | HarmTaken] = field(
         default_factory=list,
     )
     combo_used: ComboDefinition | None = None
@@ -209,7 +178,7 @@ class ActionOutcome:
     # The opponent a critical success landed on (#5424): the break bar counts a crit as a feed
     # of its own. None when the attack roll was no crit.
     crit_opponent_id: int | None = None
-    damage_consequences: list[DamageConsequenceResult] = field(default_factory=list)
+    damage_consequences: list[HarmResult] = field(default_factory=list)
     participant_id: int | None = None
     effect_type_id: int | None = None
 

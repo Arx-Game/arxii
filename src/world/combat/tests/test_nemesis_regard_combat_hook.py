@@ -144,7 +144,7 @@ def _declare_npc_action(opponent, participant, entry):
     """Mirrors test_defense_sourcing.py's DefenseCheckSourcingTests._make_action.
 
     A flat-damage threat entry (``defense_check_type=None``) drives
-    ``_resolve_npc_action_on_target``'s ``else`` branch (``apply_damage_to_participant``),
+    ``_resolve_npc_action_on_target``'s ``else`` branch (``blow_at``),
     so the resulting ``ParticipantDamageResult`` is fully deterministic from
     ``base_damage`` and the target's vitals — no check pipeline to force.
     """

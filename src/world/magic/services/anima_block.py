@@ -3,7 +3,8 @@
 Lethal damage is damage that takes health below 0. The character rolls the magic check of
 their Path, and staff's ``LethalDamageAnimaAward`` row for the result says how much of it
 their anima blocks and what that costs. The roll has no other effect: it causes no
-Soulfray, no mishap and no death. ``world.vitals.health.take_damage`` is the one caller.
+Soulfray, no mishap and no death. ``world.vitals.harm.services`` calls it for
+every harm.
 """
 
 from __future__ import annotations

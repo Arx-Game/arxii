@@ -18,8 +18,8 @@ from world.mechanics.meters import preview
 from world.mechanics.meters.models import MeterDefinition
 from world.mechanics.meters.publication import initial, publish, write_draft
 from world.vitals.factories import CharacterVitalsFactory
-from world.vitals.health import move_health
-from world.vitals.services import process_damage_consequences
+from world.vitals.harm.services import deal_harm
+from world.vitals.harm.types import Harm
 
 
 class ResourceMeterTests(TestCase):
@@ -84,20 +84,19 @@ class ResourceMeterTests(TestCase):
         row, _ = MeterDefinition.objects.get_or_create(key="health")
         write_draft(row, replace(initial("health"), rules=rules))
         publish(row)
-        move_health(vitals, "damage", 60)
-        self.assertEqual(vitals.health, -55)
         order = []
         with (
             patch(
-                "world.vitals.services._process_knockout_tier",
+                "world.vitals.harm.injuries._process_knockout_tier",
                 side_effect=lambda **_: order.append("knockout"),
             ),
             patch(
-                "world.vitals.services._process_death_tier",
+                "world.vitals.harm.injuries._process_death_tier",
                 side_effect=lambda **_: order.append("death"),
             ),
-            patch("world.vitals.services._process_wound_tier") as wound,
+            patch("world.vitals.harm.injuries._process_wound_tier") as wound,
         ):
-            process_damage_consequences(vitals.character_sheet, 60, None)
+            deal_harm(vitals.character_sheet, Harm(amount=60, damage_type=None, cause=None))
             wound.assert_not_called()
+        self.assertEqual(vitals.health, -55)
         self.assertEqual(order, ["knockout", "death"])

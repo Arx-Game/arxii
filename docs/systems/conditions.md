@@ -134,7 +134,7 @@ That is a **settled round**. Then:
   `expires_at`, `last_settled_tick_at` and `lapse_warned_at` clear and `rounds_remaining` takes the
   incoming rounds.
 - **Never lethal.** Settled damage goes only through `apply_clamped_chronic_damage`, never
-  `process_damage_consequences`: health stays strictly above the knockout floor, so a settled
+  `deal_harm`: health stays strictly above the knockout floor, so a settled
   effect cannot wound, down or kill, present or AFK. The clamp is unconditional; no `is_afk`
   helper exists because nothing consumes one. Acute perils (Bleeding Out, Plummeting) are not
   part of this lane and keep their scene-round hand-off.
@@ -549,7 +549,7 @@ No rule reads it yet.
 ### Damage Interactions (#2018)
 
 `process_damage_interactions(target, damage_type)` is called from
-`apply_damage_to_opponent` and `apply_damage_to_participant` after all
+`apply_damage_to_opponent` and `blow_at` after all
 soak, resistance, and armor reductions. It applies the `damage_modifier_percent`
 as a final multiplier on net damage, and may consume (`removes_condition=True`)
 or transform (`applies_condition` set) the condition.
@@ -610,9 +610,8 @@ carries a reactive trigger on `TECHNIQUE_CAST` filtered `{"path": "caster", "op"
 - **Untyped damage is Physical.** `resolved_damage_type(damage_type)` returns the given type, or
   `VitalsConsequenceConfig.physical_damage_type` when it is empty (set by migration 0311 and the
   survivability seeder; code never looks Physical up by name). Every damage seam calls it at
-  entry: `apply_damage_to_participant`, `apply_damage_to_opponent`, `apply_resolved_damage`,
-  `process_damage_consequences` and
-  `CombatTechniqueResolver.plan_profile`. So Physical and all-types resistance rows, cover,
+  entry: `blow_at`, `apply_damage_to_opponent`, `apply_resolved_damage`, the injury rolls of
+  `deal_harm` and `CombatTechniqueResolver.plan_profile`. So Physical and all-types resistance rows, cover,
   property bonuses, damage interactions and Physical's consequence pools all meet weapon hits.
   With no Physical row configured (an empty database) untyped damage stays untyped.
 - **Incorporeal is resistance, never untargetability.** `ConditionCategory.grants_intangibility`
@@ -620,7 +619,7 @@ carries a reactive trigger on `TECHNIQUE_CAST` filtered `{"path": "caster", "op"
   area casts include her. Her protection is a severity-scaled Physical
   `ConditionResistanceModifier` on the form's condition, so a hit below it does nothing and an
   overwhelming hit lands the difference.
-- **Riders need a hit that survives resistance.** In `apply_damage_to_participant` the on-hit
+- **Riders need a hit that survives resistance.** In `blow_at` the on-hit
   pool (knockback) fires only when damage remains after thread damage reduction and resistance;
   armor soak and cover still allow it. Sent flying already needs `damage_dealt > 0`. Grapples
   and grips are resisted by degrees through the condition's own resist roll
@@ -852,8 +851,8 @@ by its field and never by the condition's name:
 | `ConditionTemplate.properties`, `ConditionStage.properties` | `Prerequisite.evaluate` (`world/mechanics/models.py`, #4811) | **Condition kinds in target filters.** A property prerequisite counts a property an active condition grants, from its template or its current stage, as present at value 1 (one query), beside any stored `ObjectProperty`. So an AREA or FILTERED_GROUP technique limited to "bleeding" lands only on enemies a bleeding condition marks. A granted property has no magnitude, so it meets a presence check (minimum 1) and nothing above it. The vow situations `target_has_condition_property` and `enemies_with_condition_property_nearby` (`_carries_property_q`, `world/covenants/perks/evaluators.py`) read the same two fields. Staff set them on the condition's "Properties" fieldset and on each stage (#4857). The combo map (`_combo_map/property/<pk>/`, `_combo_map/condition/<pk>/`, #4891) lists, per property or condition, every authored row that lands a condition carrying it and every row that reads it; `web/admin/combo_map/sources.py` is the one list. Not every property check sees condition properties: `Character.has_property`, `PropertyDamageModifier`, `Application.target_property` and battle-unit property effects read stored `ObjectProperty` rows only. |
 | `ConditionTemplate.properties`, `ConditionStage.properties` | `_get_condition_sources` (`world/mechanics/services.py`, #5066) | **Condition marks on capability sources.** Each active condition that raises a capability is its own capability source carrying its template's and current stage's properties, so it reaches an `Application` whose required effect property it carries (`source_matches_application`): a condition marked `aerial` that raises `traversal` lets her fly, and one matching a dodging application dodges, paying physical fatigue in a fight. |
 | `source_guards_bearer` | `_ensure_interpose_challenges` and `_try_interpose` (`world/combat/services/damage/`), through `guardians_by_target` (#4584, ADR-4584-A) | **Standing guard.** The condition's source tries the mundane interpose on every hit on the bearer, through the shared tail `_attempt_guardian_interpose`. It counts as one of her reactions this round (no cap; a harder roll each time, #4676) and against `ABSORPTION_CAP_PER_MOMENT`, and pays interpose fatigue at very low effort, but she still takes her own turn. A guardian who declared any Interpose that round acts only through her declaration. A guardian who cannot act (`can_act`: knocked unconscious, though still ACTIVE) does not step in. A self-cast guard never interposes. PC wards in combat only. |
-| `prevents_knockout` | `_process_knockout_tier` (`world/vitals/services.py`), through `knockout_preventing_instance` (#4584) | **Grace.** The knockout roll is skipped (looked up only after the difficulty and check-type guards, so it is used only when a roll would happen). An `UNTIL_USED` grace stops one knockout and ends; a `ROUNDS` grace stops every knockout while it lasts. `CHARACTER_INCAPACITATED` still fires on entering the band. PCs only: NPC opponents have no knockout roll. |
-| `retaliation_damage`, `retaliation_damage_type`, `retaliation_condition` | `_answer_with_strike_backs` in `_emit_post_damage_events` (`world/combat/services/damage/damage.py`) calls `strike_back` for each instance `retaliating_instances` finds (#4584) | **Strike-back.** After a hit lands on a PC bearer, each ward answers the NPC that dealt it: `retaliation_damage` (typed by `retaliation_damage_type`) through `apply_damage_to_opponent`, and `retaliation_condition` laid with the ward's source as its source (not on an NPC the damage defeated). It is a hard-coded read at the damage seam, not a flow, trigger or seeded row. It answers hits on PC bearers only and strikes `CombatOpponent` attackers only (never a PC, ADR-0023). It pays `reactive_anima_cost` (a fizzle speaks, and a success tells the room `retaliation_narration`, #4587), counts as the caster's threat, as duel interference and as probing, as rampart retaliation does. |
+| `prevents_knockout` | `_process_knockout_tier` (`world/vitals/harm/injuries.py`), through `knockout_preventing_instance` (#4584) | **Grace.** The knockout roll is skipped (looked up only after the difficulty and check-type guards, so it is used only when a roll would happen). An `UNTIL_USED` grace stops one knockout and ends; a `ROUNDS` grace stops every knockout while it lasts. `CHARACTER_INCAPACITATED` still fires on entering the band. PCs only: NPC opponents have no knockout roll. |
+| `retaliation_damage`, `retaliation_damage_type`, `retaliation_condition` | `_answer_with_strike_backs` (`world/combat/services/damage/blow.py`, as a `Blow` lands) calls `strike_back` for each instance `retaliating_instances` finds (#4584) | **Strike-back.** After a hit lands on a PC bearer, each ward answers the NPC that dealt it: `retaliation_damage` (typed by `retaliation_damage_type`) through `apply_damage_to_opponent`, and `retaliation_condition` laid with the ward's source as its source (not on an NPC the damage defeated). It is a hard-coded read at the damage seam, not a flow, trigger or seeded row. It answers hits on PC bearers only and strikes `CombatOpponent` attackers only (never a PC, ADR-0023). It pays `reactive_anima_cost` (a fizzle speaks, and a success tells the room `retaliation_narration`, #4587), counts as the caster's threat, as duel interference and as probing, as rampart retaliation does. |
 | `default_duration_type = UNTIL_USED` | `spend_condition_use`, `spend_contributing_conditions`, `spend_conditions_by_id` (`world/conditions/services.py`) (#4584) | **Once-only.** Spending is a full removal through `_teardown_removed_condition_instance` plus a synchronous trigger-cache refresh, so a ward spent on the first hit of a round is gone for the second. See "Until used" below. |
 
 The two batched helpers share `_active_template_sum_by_target`: one query for all targets,
@@ -1231,8 +1230,7 @@ Berserk of ADR-0183. Everything below is a `ConditionTemplate`-hung model in
   `fire_wound_triggers(character, *, health_before, health_after, max_health)` from the
   damage service (fires on each downward crossing of the threshold within one hit; a
   killing hit and a character who cannot act (`can_act`) roll nothing; a hit into the
-  knockout band holds its triggers on `ParticipantDamageResult.pending_wound_crossing` until
-  the caller has rolled the knockout check, then `settle_wound_triggers` rolls them, so a
+  knockout band holds its triggers until the knockout check is rolled (`Blow.settled`), so a
   character that hit knocks out rolls nothing and one who stays standing rolls), and
   `fire_stage_triggers(instance)` (with `stage=`) from
   `world.conditions.services._fire_stage_entry_triggers`, the one call every stage-entry

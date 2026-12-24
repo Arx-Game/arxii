@@ -48,6 +48,19 @@ combat, poison, spells, exhaustion, and any other damage source.
   `POOL_BLEED_OUT_TERMINAL`, `POOL_ABANDONMENT_ENEMY`, `POOL_ABANDONMENT_PVP`,
   `POOL_ABANDONMENT_ENVIRONMENTAL`.
 
+### `harm/` (#5691, ADR-5691)
+- **Hurt a character only with `deal_harm(sheet, harm)`** (`harm/services.py`). `Harm` carries the
+  amount, the damage type and the cause. Never write `vitals.health` for a harm, and never call
+  `roll_injuries` or `move_health(vitals, "damage", ...)` from outside this package.
+- **`cause` names who did it.** Every harm one character does to another names them: the rule that a
+  player's character never kills another player's (ADR-0023) reads it.
+- **A rule about harm goes inside this package**: `_lower_health` for what absorbs a harm,
+  `injuries.py` for what it does to the body. Callers do not change.
+- **A new kind of harm subclasses `Harm`** and overrides only its health rule, its row, or what runs
+  around the injury rolls. It never skips or repeats a shared step, and it needs an example in
+  `EveryKindOfHarm` (`integration_tests/fuzz/test_lethal_damage_properties.py`).
+- `apply_clamped_chronic_damage` is the one other way to lose health. It never injures.
+
 ### `services.py`
 Core survivability pipeline:
 - `is_dead(sheet) -> bool`, `is_alive(sheet) -> bool` — mortality gate (degrades gracefully on
@@ -57,17 +70,6 @@ Core survivability pipeline:
   False.
 - `derive_character_status(sheet) -> str` — compute dead/dying/incapacitated/alive label at read
   time; never a persisted field.
-- `take_damage(vitals, amount, *, source_character=None) -> DamageTaken` (`health.py`, #5664,
-  ADR-5664) — the one way damage lowers a character's health. Pass it the same `source_character`
-  as the pipeline below: harm another player's character caused takes no anima. Never write `vitals.health` for a blow: this is where the
-  character's anima blocks damage past 0. `dealt` is the whole blow; `got_through` is what took
-  health below 0.
-- `process_damage_consequences(character_sheet, damage, ...)` — full survivability pipeline for a
-  single damage event: knockout check → death check → permanent wound check. Each tier rolls the
-  corresponding pool (knockout/death/wound) via `resolve_vitals_consequence`. Pass it
-  `spare_death=taken.got_through <= 0`, and the `source_character` of any harm one character does to
-  another: the player-against-player rule reads it.
-- `apply_damage_to_participant(...)`, `apply_exhaustion_damage(...)` — caller entry points.
 - `mend_wound(healer, target, wound, amount, cap_fraction=None)` — the double-bounded mend
   (ADR-0156). Takes a `Wound` (see `wounds.py` below). A wound that lands while its bearer is an
   ACTIVE participant of an unfinished fight is stamped with `Wound.created_encounter`/`created_round`
@@ -105,10 +107,10 @@ Every point of fight damage lands in a wound a heal can partly mend; a heal name
 - `record_minor_damage(sheet, amount) -> Wound | None` adds the damage of a hit below the major-wound
   threshold to the character's minor wound for the fight's current round (made on first damage). It does
   nothing outside a fight, for `amount <= 0` and for a body with no sheet. Callers: the below-threshold
-  branch of `_process_wound_tier` (`process_damage_consequences`: NPC blows, reflected blows, traps,
+  branch of `_process_wound_tier` (`deal_harm`: NPC blows, reflected blows, traps,
   falls, battles, technique damage) and the condition damage tick (one call per target with the tick's
   total). A hit at or past the threshold is a
-  major `Wound` of its own (`_record_major_wound` in `services.py`), made whether or not its check applied
+  major `Wound` of its own (`_record_major_wound` in `harm/injuries.py`), made whether or not its check applied
   a condition.
 - **The healable share** (`wound_share`, `healable_left`): `NEVER_TO_FULL_FRACTION` (0.75) less
   `MovementConfig.wound_cap_shrink_per_round` (5) percentage points for each round that has passed since
@@ -205,7 +207,7 @@ Involved-party classification and death-permission helpers used by both `service
 
 `seed_survivability_content()` (cluster `"survivability"` in `world/seeds/clusters.py`) is what
 makes the pipeline fire on a real database — before #2287 every pool lived only in test factories
-and `process_damage_consequences` no-op'd each tier. Idempotent (get_or_create / fill-only-when-
+and every injury roll was skipped. Idempotent (get_or_create / fill-only-when-
 null so staff edits survive re-seeding). Seeds: the foundational `CapabilityType` rows
 (awareness/movement/limb_use — without the awareness row `can_act` degrades to always-True), the
 `Unconscious` condition + capability-zeroing effects, the `Bleeding Out` staged condition
@@ -284,7 +286,7 @@ death → retire. Offscreen deaths staff-only. Surfaces: `GiveDeathKudosAction` 
   wall-clock time.
 - **Settled round effects use the clamp, never the pipeline** (#4120, ADR-4120): after combat,
   `settled_effects_tick` (conditions) damages through `apply_clamped_chronic_damage` only, never
-  `process_damage_consequences`, so a converted ROUNDS effect cannot knock out, wound or kill.
+  `deal_harm`, so a converted ROUNDS effect cannot knock out, wound or kill.
   The clamp is unconditional (no AFK flag). Acute peril (Bleeding Out, Plummeting) is not part
   of that lane. Scoped exception to the ADR-0004 rule above.
 - **Plummet is exempt** from the hold/abandonment model: `acute_peril_condition_ids()` returns

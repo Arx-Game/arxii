@@ -28,7 +28,7 @@ from world.checks.constants import CombatRollKind
 DODGE_LABEL = "Dodge"
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
     from world.checks.models import CheckType
     from world.checks.outcome_models import ConsequenceOutcome
@@ -91,26 +91,27 @@ def _style_skill_rating(participant: CombatParticipant, style_fit: StyleFit) -> 
 
 def record_defense_roll(  # noqa: PLR0913 - one record, its parts
     participant: CombatParticipant,
+    damage: int,
     *,
     attacker_name: str,
     check_type: CheckType,
     breakdown: ModifierBreakdown,
     style_fit: StyleFit,
-    summary: str,
-    interaction: Interaction,
+    row: Callable[[], Interaction],
     combat_round: int,
     check_result: CheckResult,
     dodge_modifier: int = 0,
     dodge_line: str = "",
     dodge_roll: CheckResult | None = None,
 ) -> ConsequenceOutcome:
-    """Record ``participant``'s defense roll on the NPC action's ``interaction``.
+    """Record ``participant``'s defense roll on the NPC action's Interaction, which ``row`` returns.
 
+    ``damage`` is what landed, for the result line (``defense_result_line``).
     ``dodge_modifier`` is what an automatic dodge added to the roll (its strength less the
     reaction penalty); it is recorded as a "Dodge" contribution, so the card shows what
     the dice used. ``dodge_line`` labels it with what answered: the strength it gave and the
     anima and Soulfray it cost (#5066). ``dodge_roll`` is a technique dodge's own roll; it is
-    recorded against the same ``interaction`` first, so the feed row reads two check lines,
+    recorded on the same Interaction first, so the feed row reads two check lines,
     the dodge and then the defense.
     """
     from dataclasses import replace  # noqa: PLC0415
@@ -118,6 +119,8 @@ def record_defense_roll(  # noqa: PLR0913 - one record, its parts
     from world.checks.constants import ModifierSourceKind  # noqa: PLC0415
     from world.checks.services import record_consequence_outcome  # noqa: PLC0415
     from world.checks.types import ModifierContribution, RollSnapshot  # noqa: PLC0415
+
+    interaction = row()
 
     if dodge_modifier or dodge_line:
         breakdown = replace(
@@ -155,7 +158,7 @@ def record_defense_roll(  # noqa: PLR0913 - one record, its parts
         None,
         breakdown,
         combat_interaction=interaction,
-        summary=summary[:255],
+        summary=defense_result_line(check_result, damage)[:255],
         skill_rating=_defense_skill_rating(participant, check_type),
         snapshot=snapshot,
         combat_round=combat_round,

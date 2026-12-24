@@ -4,7 +4,7 @@
 Proves the full journey: a vampire species whose grant stamps the Bane: Sunlight
 distinction, outdoors during a daylight phase, escalates to a damaging stage and
 takes radiant damage through the existing round-tick ->
-process_damage_consequences -> abandonment peril pipeline — exactly like
+deal_harm -> abandonment peril pipeline — exactly like
 poison/Bleeding-Out. AFK-safety holds: crossing the knockout band routes through
 the guarded abandonment_environmental pool, never a raw death. Overwhelming
 radiant resistance cuts it to the most the mitigation table takes off, never to nothing.

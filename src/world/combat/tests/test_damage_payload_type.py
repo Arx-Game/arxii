@@ -13,7 +13,7 @@ from world.vitals.models import CharacterVitals
 
 
 class DamagePayloadTypeTests(TestCase):
-    """Verify that apply_damage_to_participant passes DamageType FK through payloads."""
+    """Verify that blow_at passes DamageType FK through payloads."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -38,7 +38,7 @@ class DamagePayloadTypeTests(TestCase):
     def test_pre_apply_payload_carries_damage_type_fk(self) -> None:
         """DAMAGE_PRE_APPLY payload.damage_type must be a DamageType FK, not a string."""
         from flows.constants import EventName
-        from world.combat.services import apply_damage_to_participant
+        from world.combat.test_helpers import hit_participant
 
         captured: list = []
 
@@ -51,7 +51,7 @@ class DamagePayloadTypeTests(TestCase):
             return _FakeStack()
 
         with patch("world.combat.services.emit_event", side_effect=_capture):
-            apply_damage_to_participant(self.participant, 5, damage_type=self.fire)
+            hit_participant(self.participant, 5, damage_type=self.fire)
 
         pre_apply_payloads = [p for n, p in captured if n == EventName.DAMAGE_PRE_APPLY]
         self.assertEqual(len(pre_apply_payloads), 1)
@@ -62,7 +62,7 @@ class DamagePayloadTypeTests(TestCase):
     def test_applied_payload_carries_damage_type_fk(self) -> None:
         """DAMAGE_APPLIED payload.damage_type must be a DamageType FK, not a string."""
         from flows.constants import EventName
-        from world.combat.services import apply_damage_to_participant
+        from world.combat.test_helpers import hit_participant
 
         captured: list = []
 
@@ -75,7 +75,7 @@ class DamagePayloadTypeTests(TestCase):
             return _FakeStack()
 
         with patch("world.combat.services.emit_event", side_effect=_capture):
-            apply_damage_to_participant(self.participant, 5, damage_type=self.fire)
+            hit_participant(self.participant, 5, damage_type=self.fire)
 
         applied_payloads = [p for n, p in captured if n == EventName.DAMAGE_APPLIED]
         self.assertEqual(len(applied_payloads), 1)
@@ -86,7 +86,7 @@ class DamagePayloadTypeTests(TestCase):
     def test_none_damage_type_passes_through(self) -> None:
         """damage_type=None (untyped) is valid and passes through as None."""
         from flows.constants import EventName
-        from world.combat.services import apply_damage_to_participant
+        from world.combat.test_helpers import hit_participant
 
         captured: list = []
 
@@ -99,7 +99,7 @@ class DamagePayloadTypeTests(TestCase):
             return _FakeStack()
 
         with patch("world.combat.services.emit_event", side_effect=_capture):
-            apply_damage_to_participant(self.participant, 5, damage_type=None)
+            hit_participant(self.participant, 5, damage_type=None)
 
         pre_apply_payloads = [p for n, p in captured if n == EventName.DAMAGE_PRE_APPLY]
         self.assertEqual(len(pre_apply_payloads), 1)
@@ -114,7 +114,7 @@ class DamagePayloadTypeTests(TestCase):
         float never flows into the vitals debit or threshold comparisons (#1318).
         """
         from flows.constants import EventName
-        from world.combat.services import apply_damage_to_participant
+        from world.combat.test_helpers import hit_participant
 
         class _FakeStack:
             def was_cancelled(self) -> bool:
@@ -127,7 +127,7 @@ class DamagePayloadTypeTests(TestCase):
             return _FakeStack()
 
         with patch("world.combat.services.emit_event", side_effect=_halve_amount):
-            result = apply_damage_to_participant(self.participant, 41)
+            result = hit_participant(self.participant, 41)
 
         # 41 * 0.5 = 20.5 → int(20.5) = 20, not 20.0
         self.assertIsInstance(result.damage_dealt, int)

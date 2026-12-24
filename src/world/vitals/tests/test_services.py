@@ -24,12 +24,13 @@ from world.traits.constants import PrimaryStat
 from world.traits.factories import CheckOutcomeFactory
 from world.vitals.constants import CharacterLifeState
 from world.vitals.factories import CharacterVitalsFactory
+from world.vitals.harm.services import deal_harm
+from world.vitals.harm.types import Harm
 from world.vitals.services import (
     calculate_death_difficulty,
     calculate_knockout_difficulty,
     calculate_wound_difficulty,
     derive_base_max_health,
-    process_damage_consequences,
     recompute_max_health,
 )
 
@@ -121,7 +122,7 @@ class ProcessDamageConsequencesTest(TestCase):
     def _seed_knockout_pool_with_failure_unconscious(self) -> None:
         """Wire the knockout pool to a FAILURE-tier consequence applying Unconscious.
 
-        Mirrors the pool model that process_damage_consequences now resolves through.
+        Mirrors the pool model that deal_harm now resolves through.
         """
         from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactory
         from world.checks.constants import EffectType
@@ -147,10 +148,8 @@ class ProcessDamageConsequencesTest(TestCase):
         self._seed_knockout_pool_with_failure_unconscious()
 
         with force_check_outcome(self.success_outcome):
-            result = process_damage_consequences(
-                character_sheet=self.character.sheet_data,
-                damage_dealt=10,
-                damage_type=None,
+            result = deal_harm(
+                self.character.sheet_data, Harm(amount=10, damage_type=None, cause=None)
             )
         assert result.knocked_out is False
 
@@ -164,11 +163,7 @@ class ProcessDamageConsequencesTest(TestCase):
         This is the graceful-degradation path: a fresh/unseeded DB must not crash
         combat. With no knockout/death/wound pool configured, no condition applies.
         """
-        result = process_damage_consequences(
-            character_sheet=self.character.sheet_data,
-            damage_dealt=5,
-            damage_type=None,
-        )
+        result = deal_harm(self.character.sheet_data, Harm(amount=5, damage_type=None, cause=None))
         assert result.knocked_out is False
         assert result.dying is False
 
@@ -181,11 +176,7 @@ class ProcessDamageConsequencesTest(TestCase):
         self.vitals.life_state = CharacterLifeState.DEAD
         self.vitals.save(update_fields=["life_state"])
 
-        result = process_damage_consequences(
-            character_sheet=self.character.sheet_data,
-            damage_dealt=50,
-            damage_type=None,
-        )
+        result = deal_harm(self.character.sheet_data, Harm(amount=50, damage_type=None, cause=None))
         # Should return early — no checks performed, message indicates death
         assert result.knocked_out is False
         assert result.dying is False
@@ -197,11 +188,7 @@ class ProcessDamageConsequencesTest(TestCase):
         the "no sheet at all" branch (the function's first guard).
         """
         CharacterFactory(db_key="no_vitals")
-        result = process_damage_consequences(
-            character_sheet=None,
-            damage_dealt=5,
-            damage_type=None,
-        )
+        result = deal_harm(None, Harm(amount=5, damage_type=None, cause=None))
         assert result.message == "No vitals found"
 
 
@@ -223,8 +210,8 @@ def _build_death_pool_for_bleed_out(*, failure_outcome):
 
 @tag("postgres")
 @override_settings(SEED_SAMPLE_CONTENT=True)  # Mortal Resolve CheckType gates on #2698
-class ProcessDamageConsequencesSourceCharacterTest(SeededLadderTestCase):
-    """Thread source_character through process_damage_consequences → Bleeding-Out.
+class DealHarmCauseTest(SeededLadderTestCase):
+    """The cause of a harm reaches Bleeding-Out.
 
     @tag("postgres"): apply_condition for progressive Bleeding-Out uses the
     PG-only DISTINCT ON query path.
@@ -234,7 +221,7 @@ class ProcessDamageConsequencesSourceCharacterTest(SeededLadderTestCase):
         ConditionInstance.objects.all().delete()
 
     def test_bleed_out_carries_source_character(self) -> None:
-        """Attacker passed as source_character appears on the resulting ConditionInstance."""
+        """Attacker passed as the cause appears on the resulting ConditionInstance."""
         failure_outcome = CheckOutcomeFactory(name="src-char-death-failure", success_level=-1)
         bleed_out_template, death_pool = _build_death_pool_for_bleed_out(
             failure_outcome=failure_outcome
@@ -247,15 +234,10 @@ class ProcessDamageConsequencesSourceCharacterTest(SeededLadderTestCase):
         dtype.death_pool = death_pool
         dtype.save(update_fields=["death_pool"])
 
-        CharacterVitalsFactory(character_sheet=sheet, health=-5, max_health=100)
+        CharacterVitalsFactory(character_sheet=sheet, health=25, max_health=100)
 
         with force_check_outcome(failure_outcome):
-            result = process_damage_consequences(
-                character_sheet=sheet,
-                damage_dealt=30,
-                damage_type=dtype,
-                source_character=attacker,
-            )
+            result = deal_harm(sheet, Harm(amount=30, damage_type=dtype, cause=attacker))
 
         assert result.dying is True, "Death tier must have fired"
         instance = ConditionInstance.objects.filter(
@@ -265,7 +247,7 @@ class ProcessDamageConsequencesSourceCharacterTest(SeededLadderTestCase):
         assert instance.source_character == attacker
 
     def test_no_source_character_yields_none(self) -> None:
-        """Calling without source_character leaves ConditionInstance.source_character None."""
+        """A harm nobody caused leaves ConditionInstance.source_character None."""
         failure_outcome = CheckOutcomeFactory(name="src-char-death-failure-2", success_level=-1)
         bleed_out_template, death_pool = _build_death_pool_for_bleed_out(
             failure_outcome=failure_outcome
@@ -277,14 +259,10 @@ class ProcessDamageConsequencesSourceCharacterTest(SeededLadderTestCase):
         dtype2.death_pool = death_pool
         dtype2.save(update_fields=["death_pool"])
 
-        CharacterVitalsFactory(character_sheet=sheet2, health=-5, max_health=100)
+        CharacterVitalsFactory(character_sheet=sheet2, health=25, max_health=100)
 
         with force_check_outcome(failure_outcome):
-            result = process_damage_consequences(
-                character_sheet=sheet2,
-                damage_dealt=30,
-                damage_type=dtype2,
-            )
+            result = deal_harm(sheet2, Harm(amount=30, damage_type=dtype2, cause=None))
 
         assert result.dying is True, "Death tier must have fired"
         instance = ConditionInstance.objects.filter(
@@ -353,7 +331,7 @@ class MaybeDangerRoundOnBleedOutTest(TestCase):
     def test_non_combat_character_creates_danger_round(self) -> None:
         """A character outside combat causes a DANGER SceneRound to be created."""
         from world.scenes.models import SceneRound
-        from world.vitals.services import _maybe_danger_round_on_bleed_out
+        from world.vitals.harm.injuries import _maybe_danger_round_on_bleed_out
 
         sheet = self._char_in_room()
         _maybe_danger_round_on_bleed_out(sheet)
@@ -365,7 +343,7 @@ class MaybeDangerRoundOnBleedOutTest(TestCase):
         from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
         from world.scenes.constants import RoundStatus
         from world.scenes.models import SceneRound
-        from world.vitals.services import _maybe_danger_round_on_bleed_out
+        from world.vitals.harm.injuries import _maybe_danger_round_on_bleed_out
 
         sheet = self._char_in_room()
         encounter = CombatEncounterFactory(status=RoundStatus.DECLARING)

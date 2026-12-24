@@ -1,41 +1,36 @@
-"""Applying damage to a participant."""
+"""What a hit on a participant comes to, up to the moment it lands."""
 
 from __future__ import annotations
 
+import contextlib
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from flows.constants import EventName
 from flows.events.payloads import (
-    CharacterIncapacitatedPayload,
-    DamageAppliedPayload,
     DamagePreApplyPayload,
 )
 from world.combat import services as _svc
 from world.combat.constants import ParticipantStatus, StrikeDelivery
 from world.combat.damage_source import classify_source
-from world.combat.models import CombatOpponent, CombatParticipant
+from world.combat.models import CombatParticipant
+from world.combat.services.damage.blow import Blow, FightHarm
 from world.combat.services.damage.companion_defend import _fire_on_hit_pool, _try_companion_defend
 from world.combat.services.damage.condition_interaction import _apply_condition_damage_interactions
 from world.combat.services.damage.execute import _apply_execute_multiplier
 from world.combat.services.damage.interception import apply_rampart_interception
 from world.combat.services.damage.reactive_save import try_reactive_save
 from world.combat.services.declarations.cover import apply_position_cover
-from world.combat.services.encounter.death_gate import _emit_death_gate
 from world.combat.services.equipment.armor_soak import wear_armor_that_stood
-from world.combat.services.npc.sustained import _apply_sustained_erosion_rider
-from world.combat.types import ParticipantDamageResult, WoundCrossing
-from world.mechanics.meters import definition, preview
 from world.scenes.constants import RoundStatus
-from world.vitals.health import take_damage
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from evennia.objects.models import ObjectDB
 
     from actions.models.consequence_pools import ConsequencePool
-    from flows.events.payloads import DamageSource
-    from typeclasses.characters import Character
     from world.character_sheets.models import CharacterSheet
     from world.combat.models import CombatEncounter
     from world.conditions.models import DamageType
@@ -75,7 +70,7 @@ def combat_wound_origin(character_sheet: CharacterSheet) -> CombatWoundOrigin | 
 def stamp_combat_wound_origin(details: Wound, character_sheet: CharacterSheet) -> None:
     """Stamp a new wound with the fight and round it landed in (#4810).
 
-    Called by ``world.vitals.services._record_major_wound`` when it mints a
+    Called by ``world.vitals.harm.injuries._record_major_wound`` when it mints a
     ``Wound`` row. Out of combat nothing is stamped, so that wound's healable
     limit never shrinks. ``mend_wound`` reads these to shrink the limit per round. A wound
     that lands before round 1 is stamped round 1 (#5436).
@@ -88,138 +83,18 @@ def stamp_combat_wound_origin(details: Wound, character_sheet: CharacterSheet) -
     details.save(update_fields=["created_encounter", "created_round"])
 
 
-def _answer_with_strike_backs(applied_payload: DamageAppliedPayload) -> None:
-    """Let each strike-back ward on the struck PC answer the blow, oldest first (#4584).
-
-    Read here, where the hit has landed, from the wards' own retaliation fields
-    (``retaliating_instances``), not through a seeded flow. ``strike_back`` decides
-    whether the blow is answered (an NPC striker, damage dealt, the fee paid).
-    A hit from anything but a ``CombatOpponent`` can never be answered (PCs roll,
-    NPCs are targets), so it skips the wards query.
-    """
-    if applied_payload.amount_dealt <= 0:
-        return
-    if not isinstance(applied_payload.source.ref, CombatOpponent):
-        return
-    # Lazy imports: magic.services imports combat.services.
-    from world.conditions.services import retaliating_instances  # noqa: PLC0415
-    from world.magic.services.effect_handlers import strike_back  # noqa: PLC0415
-
-    for instance in retaliating_instances(applied_payload.target):
-        strike_back(payload=applied_payload, instance=instance)
-
-
-def _emit_post_damage_events(  # noqa: PLR0913
-    *,
-    character: Character,
-    room: ObjectDB | None,
-    effective_damage: int,
-    damage_type: DamageType | None,
-    damage_source: DamageSource,
-    health_before: int,
-    health_after: int,
-    max_health: int,
-    knockout_eligible: bool,
-    was_in_knockout_band: bool,
-    death_eligible: bool,
-    force_death: bool,
-) -> WoundCrossing | None:
-    """Emit DAMAGE_APPLIED, CHARACTER_INCAPACITATED, and CHARACTER_KILLED events post-save.
-
-    Returns the hit's wound crossing when its wound triggers wait for the knockout check
-    (a hit into the knockout band); the caller rolls them with ``settle_wound_triggers``.
-
-    Called after vitals.save(); no-op when room is None (unlocated characters).
-    Strike-back wards on the struck PC answer right after DAMAGE_APPLIED (#4584).
-    """
-    if room is None:
-        return None
-    applied_payload = DamageAppliedPayload(
-        target=character,
-        amount_dealt=effective_damage,
-        damage_type=damage_type,
-        source=damage_source,
-        hp_after=health_after,
-    )
-    _svc.emit_event(EventName.DAMAGE_APPLIED, applied_payload, location=room)
-    _answer_with_strike_backs(applied_payload)
-    # Lazy import: world.conditions.control_loss imports checks and magic services.
-    from world.conditions.control_loss import fire_wound_triggers  # noqa: PLC0415
-
-    # A killing hit rolls nothing; nor does a character who cannot act (fire_wound_triggers
-    # checks can_act). A hit into the knockout band waits for its knockout check, which the
-    # caller rolls next: one who passes fights on and rolls, one knocked out rolls nothing.
-    pending = None
-    if health_after >= 0 and not (death_eligible or force_death):
-        crossing = WoundCrossing(
-            health_before=health_before, health_after=health_after, max_health=max_health
-        )
-        if knockout_eligible:
-            pending = crossing
-        else:
-            fire_wound_triggers(
-                character,
-                health_before=health_before,
-                health_after=health_after,
-                max_health=max_health,
-            )
-
-    will_emit_death_gate = death_eligible or force_death
-    if knockout_eligible and not was_in_knockout_band and not will_emit_death_gate:
-        _svc.emit_event(
-            EventName.CHARACTER_INCAPACITATED,
-            CharacterIncapacitatedPayload(
-                character=character,
-                source_event=EventName.DAMAGE_PRE_APPLY,
-            ),
-            location=room,
-        )
-    if will_emit_death_gate:
-        _emit_death_gate(character, room)
-    return pending
-
-
-def settle_wound_triggers(participant: CombatParticipant, result: ParticipantDamageResult) -> None:
-    """Roll the wound triggers a knockout-band hit held back, once its knockout check landed.
-
-    Every caller of ``apply_damage_to_participant`` that rolls the hit's consequences
-    (``process_damage_consequences``) calls this right after; a caller that rolls none calls
-    it straight away. ``fire_wound_triggers`` skips a character the knockout left unable to
-    act. A hit that held nothing back does nothing here.
-    """
-    crossing = result.pending_wound_crossing
-    if crossing is None:
-        return
-    from world.conditions.control_loss import fire_wound_triggers  # noqa: PLC0415
-    from world.conditions.services import place_cast_scope  # noqa: PLC0415
-
-    character = participant.character_sheet.character
-    if character is None:
-        return
-    # A hit reflected back during her own cast lands inside that cast's scope; a wound
-    # roll is no cast, so it takes no casting penalty from a place condition (#3771).
-    with place_cast_scope(character.pk, None, frozenset()):
-        fire_wound_triggers(
-            character,
-            health_before=crossing.health_before,
-            health_after=crossing.health_after,
-            max_health=crossing.max_health,
-        )
-
-
 def _run_pre_apply_interceptors(
     participant: CombatParticipant,
     pre_payload: DamagePreApplyPayload,
     room: ObjectDB | None,
     vitals: CharacterVitals,
-) -> ParticipantDamageResult | None:
+) -> bool:
     """Run the cancellable ``DAMAGE_PRE_APPLY`` event and reactive interceptors.
 
-    Returns a zero-damage ``ParticipantDamageResult`` when the event is
-    cancelled or the amount is fully zeroed by a reactive interceptor
-    (blink/reflect/force-field) — signalling an early exit. Returns ``None``
-    when the payload survives and interception (interpose/companion-defend)
-    has been applied.
+    Returns False when the event is cancelled or the amount is fully zeroed by a
+    reactive interceptor (blink/reflect/force-field): the attack never reaches her.
+    Returns True when the payload survives and interception
+    (interpose/companion-defend) has been applied.
     """
     if room is not None:
         stack = _svc.emit_event(
@@ -228,32 +103,20 @@ def _run_pre_apply_interceptors(
             location=room,
         )
         if stack.was_cancelled():
-            return ParticipantDamageResult(
-                damage_dealt=0,
-                health_after=vitals.health,
-                knockout_eligible=False,
-                death_eligible=False,
-                permanent_wound_eligible=False,
-            )
+            return False
 
     # A reactive interceptor (blink/reflect/force-field) that fully avoids the
     # hit zeroes pre_payload.amount via mutation rather than CANCEL_EVENT (#1584).
     # Short-circuit BEFORE _try_interpose so an ally is not charged interpose
     # fatigue for blocking a hit that no longer exists.
     if pre_payload.amount <= 0:
-        return ParticipantDamageResult(
-            damage_dealt=0,
-            health_after=vitals.health,
-            knockout_eligible=False,
-            death_eligible=False,
-            permanent_wound_eligible=False,
-        )
+        return False
 
     _svc._try_interpose(participant, pre_payload)  # noqa: SLF001 (test patch seam)
     _try_companion_defend(participant, pre_payload)
     # Last answer: a covenant healer softens a blow that would still drop her (#4810).
     try_reactive_save(participant, pre_payload, vitals)
-    return None
+    return True
 
 
 def _health_fraction(health: int, maximum: int) -> float:
@@ -261,7 +124,7 @@ def _health_fraction(health: int, maximum: int) -> float:
     return max(0.0, health / maximum) if maximum > 0 else 0.0
 
 
-def apply_damage_to_participant(  # noqa: PLR0913
+def blow_at(  # noqa: PLR0913
     participant: CombatParticipant,
     damage: int,
     *,
@@ -277,12 +140,17 @@ def apply_damage_to_participant(  # noqa: PLR0913
     execute_missing_health_multiplier: Decimal = Decimal(0),
     flat: bool = False,
     mitigation_ratio: Decimal = Decimal(1),
-    source_character: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM - any attacker object
-) -> ParticipantDamageResult:
-    """Apply damage to a PC via their CharacterVitals.
+    cause: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM - any attacker object
+    reacting: Callable[[], contextlib.AbstractContextManager[None]] = contextlib.nullcontext,
+) -> FightHarm:
+    """What ``damage`` comes to against a PC once everything that meets it has: the harm to deal.
 
-    ``source_character`` is who caused the harm, the same value the caller gives
-    ``process_damage_consequences`` (``take_damage`` reads it).
+    Moves no health of its own. The caller lands the harm with ``deal_harm``. A ``Blow`` reached
+    her, even if what soaks it left 0; an attack that was cancelled or stopped whole is a plain
+    ``FightHarm`` of 0.
+
+    ``source`` is what the flows and wards see striking her; ``cause`` is who caused the harm
+    (``Harm.cause``). ``reacting`` is entered around what answers the blow (``Blow``).
 
     ``flat=True`` marks an amount with no damage level of its own (a reflected or redirected
     blow, a fall): its level is read back from the damage ranges and the PC's toughness mitigates
@@ -300,9 +168,6 @@ def apply_damage_to_participant(  # noqa: PLR0913
     an interpose or a companion's defence hands the blow to a second holder as it was before
     that mitigation, so each holder's toughness mitigates it once (#5424). A ``flat`` hit works
     the ratio out itself.
-
-    Does NOT roll for knockout/death/wounds — only reports eligibility.
-    The caller is responsible for acting on the result.
 
     When ``source_sheet`` is provided (e.g. PC vs PC damage), increments the
     source's ``damage_dealt`` counter. The target always gets a
@@ -325,12 +190,8 @@ def apply_damage_to_participant(  # noqa: PLR0913
     interaction multiply, and reused for both the execute scaling AND the
     knockout/death classification below it — see :func:`_apply_execute_multiplier`).
 
-    Emits reactive events:
-    - DAMAGE_PRE_APPLY (cancellable, mutable amount)
-    - DAMAGE_APPLIED (post-save, frozen)
-    - CHARACTER_INCAPACITATED (only on the transition into the knockout band,
-      and only when the death gate does not also fire — death supersedes)
-    - CHARACTER_KILLED (if death_eligible or force_death)
+    Emits DAMAGE_PRE_APPLY (cancellable, mutable amount). ``Blow`` emits the rest once the
+    harm lands; ``force_death`` makes it fire the death gate whatever health is left.
     """
     from world.vitals.models import CharacterVitals  # noqa: PLC0415
 
@@ -388,18 +249,11 @@ def apply_damage_to_participant(  # noqa: PLR0913
         source=damage_source,
         mitigation_ratio=mitigation_ratio,
     )
+    reached = True
     if not bypass_pre_apply:
-        early = _run_pre_apply_interceptors(participant, pre_payload, room, vitals)
-        if early is not None:
-            return early
-    if pre_payload.amount <= 0:
-        return ParticipantDamageResult(
-            damage_dealt=0,
-            health_after=vitals.health,
-            knockout_eligible=False,
-            death_eligible=False,
-            permanent_wound_eligible=False,
-        )
+        reached = _run_pre_apply_interceptors(participant, pre_payload, room, vitals)
+    if not reached or pre_payload.amount <= 0:
+        return FightHarm(amount=0, damage_type=damage_type, cause=cause)
 
     # Use the (possibly interposed/modified) amount from the payload.
     # Coerce to int: the MODIFY_PAYLOAD multiply op (DEFEND halves amount by
@@ -436,10 +290,9 @@ def apply_damage_to_participant(  # noqa: PLR0913
     # Attack-cover from PositionShelter (applies_to_attacks=True rows, #2011).
     effective_damage = apply_position_cover(character, effective_damage, damage_type)
 
-    # health_before(_pct) captured HERE, before this hit's own reductions/subtraction
-    # below — the PRE-hit basis both the execute multiplier (#2643) and the
-    # knockout/death classification further down share. vitals.health is untouched
-    # by anything above this line, so this is safe to read early.
+    # health_before(_pct) captured HERE, before this hit's own reductions below — the
+    # PRE-hit basis the execute multiplier (#2643) and ``Blow``'s knockout band share.
+    # vitals.health is untouched by anything above this line, so this is safe to read early.
     health_before = vitals.health
     health_before_pct = _health_fraction(health_before, vitals.max_health)
 
@@ -456,71 +309,21 @@ def apply_damage_to_participant(  # noqa: PLR0913
         effective_damage, execute_missing_health_multiplier, health_before_pct
     )
 
-    taken = take_damage(vitals, effective_damage, source_character=source_character)
-    effective_damage = taken.dealt
-    health_after = vitals.health
-
-    spec = definition(vitals, "health")
-
-    def selected(event: str, points: int) -> bool:
-        return bool(
-            preview(
-                spec,
-                event,
-                points,
-                facts={
-                    "maximum": vitals.max_health,
-                    "points": points,
-                    "amount": effective_damage,
-                },
-            ).effects
-        )
-
-    # A hit anima blocked all of the lethal part of leads to no death check (#5664).
-    death_eligible = selected("death", health_after) and taken.got_through > 0
-    knockout_eligible = not death_eligible and selected("knockout", health_after)
-    was_in_knockout_band = selected("knockout", health_before)
-    permanent_wound_eligible = selected("wound", health_after)
-
-    # Incapacitation / dying state is no longer written here. It is applied by
-    # process_damage_consequences (Bleeding-Out / Unconscious conditions) which
-    # the caller invokes after damage. force_death still drives the
-    # CHARACTER_KILLED event below; the dying condition itself comes from the
-    # consequence pipeline — no stray vitals.status write.
-
     # Achievement counters: see world.combat.achievement_counters. Wired in
     # a follow-up phase — keeping the source_sheet kwarg in place so the
     # call sites are pre-threaded.
     del source_sheet
 
-    pending_wound_crossing = _emit_post_damage_events(
-        character=character,
+    return Blow(
+        amount=effective_damage,
+        damage_type=damage_type,
+        cause=cause,
+        participant=participant,
         room=room,
-        effective_damage=effective_damage,
-        damage_type=pre_payload.damage_type,
-        damage_source=damage_source,
+        source=damage_source,
+        reported_type=pre_payload.damage_type,
         health_before=health_before,
-        health_after=health_after,
-        max_health=vitals.max_health,
-        knockout_eligible=knockout_eligible,
-        was_in_knockout_band=was_in_knockout_band,
-        death_eligible=death_eligible,
         force_death=force_death,
-    )
-
-    # A sustained action's absorption budget is eroded by the FINAL applied
-    # damage — after rampart interception, pre-apply interceptors, thread
-    # resistance, position cover, condition interactions, and the
-    # execute multiplier have all run. Placing this any earlier would erode on
-    # damage that never actually landed (#2705).
-    _apply_sustained_erosion_rider(participant, effective_damage)
-
-    return ParticipantDamageResult(
-        damage_dealt=effective_damage,
-        health_after=health_after,
-        knockout_eligible=knockout_eligible,
-        death_eligible=death_eligible,
-        permanent_wound_eligible=permanent_wound_eligible,
+        reacting=reacting,
         damage_interaction=interaction_result,
-        pending_wound_crossing=pending_wound_crossing,
     )

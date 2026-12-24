@@ -71,7 +71,7 @@ def _duel_mirror_pc_reduction(opponent: CombatOpponent, damage: int) -> int:
     """Reduce a duel mirror's hit by the mirrored PC's own thread damage reduction (#4758).
 
     A duelist is hit through her mirror, which carries no reduction of its own. The PC path
-    (``apply_damage_to_participant``) applies the thread damage reduction; the mirror must
+    (``blow_at``) applies the thread damage reduction; the mirror must
     apply the same, or a threaded duelist takes the full hit. Her worn armor is not taken off
     here: it is part of the toughness her mirror's hit met (#5424). Non-mirror opponents pass
     through unchanged.

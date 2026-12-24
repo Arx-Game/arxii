@@ -368,7 +368,7 @@ ITEM_SOFT_DELETE_GRACE_DAYS = env.int("ITEM_SOFT_DELETE_GRACE_DAYS", default=30)
 # Fall-impact magnitude per elevation level descended during a plummet (#1228).
 # The Plummeting ConditionInstance's severity accumulates one per round of
 # descent; at impact, damage = severity * this value, routed through the
-# standard survivability pipeline (process_damage_consequences).
+# standard survivability pipeline (world.vitals.harm.services.deal_harm).
 FALL_IMPACT_PER_LEVEL = env.int("FALL_IMPACT_PER_LEVEL", default=5)
 
 # Max ESTABLISHED personas (durable, reputation-bearing alter egos) a player may

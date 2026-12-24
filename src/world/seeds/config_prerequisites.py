@@ -92,7 +92,7 @@ def _magic_check_rows() -> None:
 
 
 def _vitals_rows() -> None:
-    """Survival CheckCategory/CheckType rows `process_damage_consequences` rolls by name.
+    """Survival CheckCategory/CheckType rows `deal_harm` rolls by name.
 
     These are content-repo-owned (#2698): the helpers use `authored_or_sample`, which
     looks up rather than invents unless `SEED_SAMPLE_CONTENT` is on, so this

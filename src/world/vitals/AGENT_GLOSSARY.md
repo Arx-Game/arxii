@@ -1,11 +1,15 @@
 # Vitals glossary
 
+**Harm** (#5691, ADR-5691):
+One thing that hurts a character: how much, of what kind, and who caused it (`Harm`). Every harm lands through `deal_harm`, which lowers health, lets rules absorb some, and rolls the injuries.
+_Avoid_: hit, damage event (for the value); damage (that is the amount)
+
 **Survivability pipeline**:
-The damage-consequence chain (`process_damage_consequences`): permanent-wound check, death check (applies Bleeding Out, never instant death), knockout check (applies Unconscious). Each tier rolls an authored consequence pool; a missing pool no-ops the tier.
+The injury rolls inside `deal_harm`: permanent-wound check, death check (applies Bleeding Out, never instant death), knockout check (applies Unconscious). Each tier rolls an authored consequence pool; a missing pool no-ops the tier.
 _Avoid_: damage pipeline, death system (for the whole chain)
 
 **Lethal damage** (#5664, ADR-5664):
-The part of a blow that would take health below 0, whatever dealt it. A blow that stops at exactly 0 holds none. `take_damage`, the one way damage lowers a character's health, lets their anima block some of it on an automatic roll. What gets through takes health below 0 and leads to the death check; when nothing gets through there is no death check.
+The part of a blow that would take health below 0, whatever dealt it. A blow that stops at exactly 0 holds none. `deal_harm` lets the character's anima block some of it on an automatic roll. What gets through takes health below 0 and leads to the death check; when nothing gets through there is no death check.
 _Avoid_: fatal damage, overkill, killing blow (for the amount)
 
 **Lethal hit** (#5664, ADR-5664):

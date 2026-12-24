@@ -103,10 +103,8 @@ from world.combat.services.damage.condition_interaction import (
     _apply_condition_damage_interactions,
 )
 from world.combat.services.damage.damage import (
-    _emit_post_damage_events,
     _run_pre_apply_interceptors,
-    apply_damage_to_participant,
-    settle_wound_triggers,
+    blow_at,
 )
 from world.combat.services.damage.damage_totals import (
     _opponent_damage_totals,
@@ -629,7 +627,6 @@ __all__ = [
     "_emit_death_gate",
     "_emit_encounter_completed",
     "_emit_opponent_pre_apply",
-    "_emit_post_damage_events",
     "_end_audere_kind_and_delete_offers",
     "_enforce_opponent_custody_gate",
     "_ensure_combat_engagement",
@@ -773,13 +770,13 @@ __all__ = [
     "add_participant",
     "advance_opponent",
     "apply_damage_to_opponent",
-    "apply_damage_to_participant",
     "apply_interpose_outcome",
     "apply_position_cover",
     "apply_rampart_interception",
     "apply_taunted",
     "assess_break_bar",
     "begin_declaration_phase",
+    "blow_at",
     "caught_by_detonation",
     "check_and_advance_boss_phase",
     "cleanup_completed_encounter",
@@ -853,7 +850,6 @@ __all__ = [
     "roll_sustained_absorption_budget",
     "scan_round_combos",
     "select_npc_actions",
-    "settle_wound_triggers",
     "spawn_from_creature_template",
     "strike_weapon_options",
     "swarm_attack_count",

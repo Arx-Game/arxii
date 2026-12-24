@@ -858,7 +858,7 @@ character-loss patterns live in the Challenge consequence system.
 - **Trait-derived baselines for foundational capabilities** — `[ABSENT]`
   (open question #2). (#595 introduces foundational baselines.)
 - **Damage-dealing pipeline calling interaction/resistance** — `[PARTIAL]`
-  (see vitals `process_damage_consequences`; reconciliation is #560/#561).
+  (see vitals `deal_harm`; reconciliation is #560/#561).
 
 ---
 

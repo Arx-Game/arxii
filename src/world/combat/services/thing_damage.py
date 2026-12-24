@@ -353,7 +353,7 @@ def strike_cost(
     against a target no tougher than she is. A strike made with a technique never costs
     anything: its caller does not ask."""
     from world.items.services.durability import decrement_item_durability  # noqa: PLC0415
-    from world.mechanics.effect_handlers import apply_resolved_damage  # noqa: PLC0415
+    from world.mechanics.effect_handlers import apply_sparing_damage  # noqa: PLC0415
 
     if weapon is None:
         recoil = recoil_damage(
@@ -361,7 +361,7 @@ def strike_cost(
             struck_toughness=toughness,
         )
         if recoil:
-            recoil = apply_resolved_damage(sheet.character, recoil, damage_type, lethal=False)
+            recoil = apply_sparing_damage(sheet.character, recoil, damage_type)
         return recoil, 0
     weapon_wear = recoil_damage(
         striking_toughness=Decimal(weapon.template.item_level or 0),

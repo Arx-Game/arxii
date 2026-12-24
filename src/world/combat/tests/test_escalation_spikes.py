@@ -24,8 +24,7 @@ from world.combat.factories import (
     EscalationCurveFactory,
     wire_escalation_content,
 )
-from world.combat.services import apply_damage_to_participant
-from world.combat.test_helpers import FightSetup
+from world.combat.test_helpers import FightSetup, hit_participant
 from world.mechanics.constants import EngagementType
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.services import begin_engagement
@@ -143,7 +142,7 @@ class EscalationSpikeTests(FightSetup, TestCase):
     def test_no_double_spike_on_repeat_hits_while_down(self):
         """Repeat hits inside the knockout band emit no further beats.
 
-        The transition latch in apply_damage_to_participant fires
+        The transition latch in blow_at fires
         CHARACTER_INCAPACITATED only when the hit moves the target INTO the
         knockout band — a second hit that keeps them there stays silent, so
         the bonded survivor spikes exactly once.
@@ -151,9 +150,9 @@ class EscalationSpikeTests(FightSetup, TestCase):
         self._bond(self.sheet_a, self.sheet_b)
 
         # 100 -> 15 (15% <= 20% band, above death): transition, emits.
-        apply_damage_to_participant(self.participant_b, 85)
+        hit_participant(self.participant_b, 85)
         # 15 -> 10: already in the band, no re-emit.
-        apply_damage_to_participant(self.participant_b, 5)
+        hit_participant(self.participant_b, 5)
 
         self.assertEqual(self._intensity(self.char_a), self.curve.spike_intensity_amount)
 
@@ -167,7 +166,7 @@ class EscalationSpikeTests(FightSetup, TestCase):
 
         # 100 -> 15 is knockout-band-eligible, but force_death fires the
         # death gate instead; the incapacitated emit is skipped.
-        apply_damage_to_participant(self.participant_b, 85, force_death=True)
+        hit_participant(self.participant_b, 85, force_death=True)
 
         self.assertEqual(self._intensity(self.char_a), self.curve.spike_intensity_amount)
 

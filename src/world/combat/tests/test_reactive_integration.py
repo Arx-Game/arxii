@@ -40,8 +40,8 @@ from world.combat.factories import (
     ThreatPoolFactory,
 )
 from world.combat.models import CombatOpponentAction
-from world.combat.services import apply_damage_to_participant, resolve_npc_attack
-from world.combat.test_helpers import make_fight, seed_damage_levels
+from world.combat.services import resolve_npc_attack
+from world.combat.test_helpers import hit_participant, make_fight, seed_damage_levels
 from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionTemplateFactory,
@@ -104,7 +104,7 @@ def _participant_with_vitals(health: int = 100, max_health: int = 100, room=None
 
 
 class DamagePreApplyEmissionTest(TestCase):
-    """apply_damage_to_participant emits DAMAGE_PRE_APPLY with correct payload."""
+    """blow_at emits DAMAGE_PRE_APPLY with correct payload."""
 
     def test_damage_pre_apply_is_emitted(self) -> None:
         participant, _vitals = _participant_with_vitals(health=100, max_health=100)
@@ -120,7 +120,7 @@ class DamagePreApplyEmissionTest(TestCase):
 
         svc_mod.emit_event = capturing_emit
         try:
-            apply_damage_to_participant(participant, 10, damage_type="fire")
+            hit_participant(participant, 10, damage_type="fire")
         finally:
             svc_mod.emit_event = original
 
@@ -147,7 +147,7 @@ class DamagePreApplyEmissionTest(TestCase):
 
         svc_mod.emit_event = capturing_emit
         try:
-            apply_damage_to_participant(participant, 10)
+            hit_participant(participant, 10)
         finally:
             svc_mod.emit_event = original
 
@@ -171,7 +171,7 @@ class DamagePreApplyEmissionTest(TestCase):
 
         svc_mod.emit_event = capturing_emit
         try:
-            apply_damage_to_participant(participant, 10, source=attacker)
+            hit_participant(participant, 10, source=attacker)
         finally:
             svc_mod.emit_event = original
 
@@ -202,7 +202,7 @@ class DamagePreApplyCancellationTest(TestCase):
             target=character,
         )
 
-        result = apply_damage_to_participant(participant, 10, damage_type="physical")
+        result = hit_participant(participant, 10, damage_type="physical")
 
         vitals.refresh_from_db()
         # Health must be unchanged
@@ -224,7 +224,7 @@ class DamagePreApplyCancellationTest(TestCase):
             target=character,
         )
 
-        result = apply_damage_to_participant(participant, 50)
+        result = hit_participant(participant, 50)
 
         vitals.refresh_from_db()
         self.assertEqual(vitals.health, 80)
@@ -252,7 +252,7 @@ class DamageModifyPayloadTest(TestCase):
             target=character,
         )
 
-        result = apply_damage_to_participant(participant, 10)
+        result = hit_participant(participant, 10)
 
         vitals.refresh_from_db()
         # Health should drop by 5 (modified), not 10 (original)
@@ -283,7 +283,7 @@ class DamageAppliedEmissionTest(TestCase):
 
         svc_mod.emit_event = capturing_emit
         try:
-            apply_damage_to_participant(participant, 30)
+            hit_participant(participant, 30)
         finally:
             svc_mod.emit_event = original
 
@@ -318,7 +318,7 @@ class DamageAppliedEmissionTest(TestCase):
 
         svc_mod.emit_event = capturing_emit
         try:
-            apply_damage_to_participant(participant, 10)
+            hit_participant(participant, 10)
         finally:
             svc_mod.emit_event = original
 
@@ -350,7 +350,7 @@ class IncapacitationEventTest(TestCase):
 
         svc_mod.emit_event = capturing_emit
         try:
-            result = apply_damage_to_participant(participant, 85)
+            result = hit_participant(participant, 85)
         finally:
             svc_mod.emit_event = original
 
@@ -374,7 +374,7 @@ class IncapacitationEventTest(TestCase):
 
         svc_mod.emit_event = capturing_emit
         try:
-            result = apply_damage_to_participant(participant, 30)  # 70 HP remaining
+            result = hit_participant(participant, 30)  # 70 HP remaining
         finally:
             svc_mod.emit_event = original
 
@@ -406,7 +406,7 @@ class DeathEventTest(TestCase):
 
         svc_mod.emit_event = capturing_emit
         try:
-            result = apply_damage_to_participant(participant, 101)
+            result = hit_participant(participant, 101)
         finally:
             svc_mod.emit_event = original
 
@@ -430,7 +430,7 @@ class DeathEventTest(TestCase):
 
         svc_mod.emit_event = capturing_emit
         try:
-            apply_damage_to_participant(participant, 5, force_death=True)
+            hit_participant(participant, 5, force_death=True)
         finally:
             svc_mod.emit_event = original
 
@@ -451,7 +451,7 @@ class DeathEventTest(TestCase):
 
         svc_mod.emit_event = capturing_emit
         try:
-            result = apply_damage_to_participant(participant, 50)  # 50 HP remaining
+            result = hit_participant(participant, 50)  # 50 HP remaining
         finally:
             svc_mod.emit_event = original
 
@@ -490,7 +490,7 @@ class DeathDeferredTest(TestCase):
         original, inner = self._capturing_emit(svc_mod, captured)
         svc_mod.emit_event = inner
         try:
-            result = apply_damage_to_participant(participant, 101)
+            result = hit_participant(participant, 101)
         finally:
             svc_mod.emit_event = original
 
@@ -509,7 +509,7 @@ class DeathDeferredTest(TestCase):
         original = svc_mod.emit_event
         svc_mod.emit_event = lambda *a, **kw: original(*a, **kw)
         try:
-            apply_damage_to_participant(participant, 101)
+            hit_participant(participant, 101)
         finally:
             svc_mod.emit_event = original
 
@@ -677,7 +677,7 @@ class AttackPreResolveCancellationTest(TestCase):
 class TypeclassHookDualPathTest(TestCase):
     """Typeclass hook dual-path: Character.at_attacked emits ATTACK_LANDED via
     the typeclass hook. Combat services emit DAMAGE_PRE_APPLY separately via
-    apply_damage_to_participant. Both paths produce equivalent events that the
+    blow_at. Both paths produce equivalent events that the
     reactive layer can respond to independently.
 
     A reactive trigger on ATTACK_LANDED only responds to the typeclass hook
@@ -723,7 +723,7 @@ class TypeclassHookDualPathTest(TestCase):
         self.assertIn(EventName.ATTACK_LANDED, captured)
 
     def test_service_path_emits_damage_pre_apply_not_attack_landed(self) -> None:
-        """apply_damage_to_participant emits DAMAGE_PRE_APPLY, not ATTACK_LANDED.
+        """blow_at emits DAMAGE_PRE_APPLY, not ATTACK_LANDED.
 
         The two paths are distinct: typeclass hook emits ATTACK_LANDED,
         service function emits DAMAGE_PRE_APPLY. A scar on ATTACK_LANDED does
@@ -742,7 +742,7 @@ class TypeclassHookDualPathTest(TestCase):
         )
 
         # Apply damage via service — only DAMAGE_PRE_APPLY is emitted, not ATTACK_LANDED
-        result = apply_damage_to_participant(participant, 20, damage_type="physical")
+        result = hit_participant(participant, 20, damage_type="physical")
 
         vitals.refresh_from_db()
         # ATTACK_LANDED scar did NOT fire — damage was applied normally
@@ -765,7 +765,7 @@ class TypeclassHookDualPathTest(TestCase):
 
         # Service path: no scar → damage applied
         participant, _vitals = _participant_with_vitals(health=100, max_health=100)
-        result = apply_damage_to_participant(participant, 10)
+        result = hit_participant(participant, 10)
         self.assertEqual(result.damage_dealt, 10)
 
 
@@ -782,7 +782,7 @@ class DamageSourceDiscriminationScarVsWeaponTest(TestCase):
       - Weapon-ward: cancels DAMAGE_PRE_APPLY when source.type == "character"
 
     Scar-sourced damage fires the scar-ward, not the weapon-ward, and vice
-    versa. Each test uses apply_damage_to_participant so the real service
+    versa. Each test uses blow_at so the real service
     emission path runs — the filter DSL evaluates against the live payload.
     """
 
@@ -824,7 +824,7 @@ class DamageSourceDiscriminationScarVsWeaponTest(TestCase):
 
         # Synthesize a scar source via a stub object that classify_source maps
         # to type="scar". Since classify_source only recognises specific refs,
-        # we bypass it by calling apply_damage_to_participant with a DamageSource-
+        # we bypass it by calling blow_at with a DamageSource-
         # shaped marker passed through as source.
         #
         # classify_source treats an arbitrary object as type="character". To get
@@ -855,9 +855,7 @@ class DamageSourceDiscriminationScarVsWeaponTest(TestCase):
         # into DamageSource(type="character", ref=attacker). Scar-ward filter
         # should reject (!="scar").
         attacker = CharacterFactory()
-        result = apply_damage_to_participant(
-            participant, 10, damage_type="physical", source=attacker
-        )
+        result = hit_participant(participant, 10, damage_type="physical", source=attacker)
         vitals.refresh_from_db()
         self.assertEqual(result.damage_dealt, 10)
         self.assertEqual(vitals.health, 90)
@@ -869,9 +867,7 @@ class DamageSourceDiscriminationScarVsWeaponTest(TestCase):
         self._install_weapon_ward(character)
 
         attacker = CharacterFactory()
-        result = apply_damage_to_participant(
-            participant, 10, damage_type="physical", source=attacker
-        )
+        result = hit_participant(participant, 10, damage_type="physical", source=attacker)
         vitals.refresh_from_db()
         self.assertEqual(result.damage_dealt, 0)
         self.assertEqual(vitals.health, 100)

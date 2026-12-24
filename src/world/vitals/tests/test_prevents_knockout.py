@@ -24,7 +24,9 @@ from world.conditions.factories import (
 from world.conditions.models import ConditionInstance
 from world.traits.factories import CheckOutcomeFactory
 from world.vitals.factories import CharacterVitalsFactory
-from world.vitals.services import get_vitals_consequence_config, process_damage_consequences
+from world.vitals.harm.services import deal_harm
+from world.vitals.harm.types import Harm
+from world.vitals.services import get_vitals_consequence_config
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # Endurance CheckType gates on #2698
@@ -32,7 +34,7 @@ class PreventsKnockoutTests(SeededLevelLadderMixin, TestCase):
     """Every test mutates vitals or spends a grace, so the rows are rebuilt in setUp."""
 
     def setUp(self) -> None:
-        self.vitals = CharacterVitalsFactory(health=10, max_health=100)
+        self.vitals = CharacterVitalsFactory(health=20, max_health=100)
         self.sheet = self.vitals.character_sheet
         self.character = self.sheet.character
 
@@ -58,9 +60,7 @@ class PreventsKnockoutTests(SeededLevelLadderMixin, TestCase):
 
     def _hit(self):
         with force_check_outcome(self.failure_outcome):
-            return process_damage_consequences(
-                character_sheet=self.sheet, damage_dealt=5, damage_type=None
-            )
+            return deal_harm(self.sheet, Harm(amount=5, damage_type=None, cause=None))
 
     def test_a_once_only_grace_stops_one_knockout_and_ends(self) -> None:
         grace_pk = self._grace(DurationType.UNTIL_USED, "Last Breath Grace 4584").pk

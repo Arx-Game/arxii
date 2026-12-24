@@ -159,7 +159,7 @@ def _resolve_opponent_pre_apply(  # noqa: PLR0913 - the hit, its source and what
     when the reactive DAMAGE_PRE_APPLY step didn't already drop the hit, so a
     cancelled/zeroed hit never charges the guardian's interpose fatigue for
     blocking a hit that no longer exists (mirrors
-    :func:`apply_damage_to_participant`'s ordering).
+    :func:`blow_at`'s ordering).
 
     ``skip_guardian_shield=True`` skips ONLY :func:`_try_guardian_shield_opponent`
     — :func:`_emit_opponent_pre_apply` (the opponent's own DAMAGE_PRE_APPLY
@@ -420,7 +420,7 @@ def _try_interpose(
     (#2207; see :func:`~world.mechanics.reactions._select_best_rated_action`).
 
     **Guard:** no-op when the encounter is not ``RESOLVING`` so that
-    non-combat callers of :func:`apply_damage_to_participant` are unaffected.
+    non-combat callers of :func:`blow_at` are unaffected.
 
     At most one guardian is exercised for a hit. If a higher-precedence guardian
     cannot attempt, selection falls through to the next one.

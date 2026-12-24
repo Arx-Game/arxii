@@ -27,12 +27,11 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatOpponentAction
 from world.combat.services import (
-    apply_damage_to_participant,
     resolve_npc_attack,
     resolve_round,
     select_npc_actions,
 )
-from world.combat.test_helpers import FightSetup, seed_damage_levels
+from world.combat.test_helpers import FightSetup, hit_participant, seed_damage_levels
 from world.conditions.factories import DamageTypeFactory
 from world.room_features.factories import TrapFactory
 from world.scenes.constants import RoundStatus
@@ -46,7 +45,7 @@ class ThreatPoolEntryOnHitPoolTest(TestCase):
 
 
 class OnHitPoolKnockbackTest(FightSetup, TestCase):
-    """apply_damage_to_participant fires on_hit_pool after Interpose resolves."""
+    """blow_at fires on_hit_pool after Interpose resolves."""
 
     fight_options = {"status": RoundStatus.RESOLVING}
 
@@ -87,9 +86,7 @@ class OnHitPoolKnockbackTest(FightSetup, TestCase):
 
     def test_on_hit_pool_knocks_defender_back(self) -> None:
         with patch("world.combat.services._try_interpose"):
-            apply_damage_to_participant(
-                self.participant, 10, source=self.opponent, on_hit_pool=self.pool
-            )
+            hit_participant(self.participant, 10, source=self.opponent, on_hit_pool=self.pool)
 
         self.assertEqual(position_of(self.defender).pk, self.far_pos.pk)
 
@@ -101,16 +98,14 @@ class OnHitPoolKnockbackTest(FightSetup, TestCase):
             pre_payload.amount = 0
 
         with patch("world.combat.services._try_interpose", side_effect=_zero_payload):
-            apply_damage_to_participant(
-                self.participant, 10, source=self.opponent, on_hit_pool=self.pool
-            )
+            hit_participant(self.participant, 10, source=self.opponent, on_hit_pool=self.pool)
 
         self.assertEqual(position_of(self.defender).pk, self.defender_pos.pk)
 
     def test_on_hit_pool_none_is_a_noop(self) -> None:
         """No on_hit_pool -> no knockback, existing callers unaffected."""
         with patch("world.combat.services._try_interpose"):
-            apply_damage_to_participant(self.participant, 10, source=self.opponent)
+            hit_participant(self.participant, 10, source=self.opponent)
 
         self.assertEqual(position_of(self.defender).pk, self.defender_pos.pk)
 
@@ -178,7 +173,7 @@ class OnHitPoolKnockbackIntoTrapTest(FightSetup, TestCase):
     def test_knockback_into_trap_position_fires_trap(self) -> None:
         with patch("world.combat.services._try_interpose"):
             with force_check_outcome(self.failure_outcome):
-                apply_damage_to_participant(
+                hit_participant(
                     self.participant, 10, source=self.opponent, on_hit_pool=self.knockback_pool
                 )
 
@@ -215,7 +210,7 @@ class ResolveNpcAttackPassesOnHitPoolTest(FightSetup, TestCase):
         self.check_type = CheckTypeFactory(name="Defense")
 
     def test_resolve_npc_attack_passes_on_hit_pool_through(self) -> None:
-        with patch("world.combat.services.apply_damage_to_participant") as mock_apply:
+        with patch("world.combat.services.blow_at") as mock_apply:
             mock_apply.return_value = None
             resolve_npc_attack(self.opponent_action, self.participant, self.check_type)
 

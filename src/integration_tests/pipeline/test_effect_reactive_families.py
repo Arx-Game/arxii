@@ -1,7 +1,7 @@
 """SQLite-safe per-family E2Es for the three DAMAGE_PRE_APPLY reactive defenses (#1584).
 
 Proves each interceptor fires end-to-end through the REAL damage pipeline:
-  apply_damage_to_participant(bearer, damage, source=enemy)
+  blow_at(bearer, damage, source=enemy)
     → DAMAGE_PRE_APPLY emitted at bearer's room
     → installed Trigger fires → FlowDefinition → handler (blink_dodge /
       reflect_damage / absorb_pool)
@@ -12,7 +12,7 @@ SQLite-safe pattern — bypasses the PG-only apply_condition DISTINCT ON:
   2. ``ConditionInstanceFactory`` creates the condition row on the bearer DIRECTLY.
   3. ``_install_reactive_side_effects`` installs live Trigger rows + notifies the
      in-memory TriggerHandler — NO apply_condition call, no DISTINCT ON.
-  4. ``apply_damage_to_participant`` drives a REAL attack through the event system.
+  4. ``blow_at`` drives a REAL attack through the event system.
 
 NO ``@tag("postgres")``.  These tests MUST pass on the SQLite fast tier.
 Mirror of setUp pattern from test_effect_summon_telnet_e2e.py.
@@ -35,8 +35,7 @@ from world.combat.factories import (
     CombatParticipantFactory,
 )
 from world.combat.interpose_content import MELEE_DEFENSE_CHECK_TYPE_NAME
-from world.combat.services import apply_damage_to_participant
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import hit_participant, seed_damage_levels
 from world.conditions.constants import (
     BLINK_CONDITION_NAME,
     FORCE_FIELD_CONDITION_NAME,
@@ -150,9 +149,7 @@ class BlinkDodgeReactiveE2ETests(TestCase):
         self.participant.save(update_fields=["dodge_landing"])
 
         with force_check_outcome(CheckOutcomeFactory(name="<defense passed>", success_level=2)):
-            result = apply_damage_to_participant(
-                self.participant, 30, damage_type=None, source=self.enemy
-            )
+            result = hit_participant(self.participant, 30, damage_type=None, source=self.enemy)
 
         # Attack fully avoided: blink sets payload.amount=0 (mutation-only)
         self.assertEqual(
@@ -176,7 +173,7 @@ class BlinkDodgeReactiveE2ETests(TestCase):
         self.participant.save(update_fields=["dodge_landing"])
 
         with force_check_outcome(CheckOutcomeFactory(name="<defense failed>", success_level=0)):
-            result = apply_damage_to_participant(self.participant, 30, damage_type=None)
+            result = hit_participant(self.participant, 30, damage_type=None)
 
         self.assertGreater(result.damage_dealt, 0)
         self.assertEqual(CharacterAnima.objects.get(character=self.sheet).current, 18)
@@ -193,9 +190,7 @@ class BlinkDodgeReactiveE2ETests(TestCase):
 
         self._install_blink()
 
-        result = apply_damage_to_participant(
-            self.participant, 30, damage_type=None, source=self.enemy
-        )
+        result = hit_participant(self.participant, 30, damage_type=None, source=self.enemy)
 
         # Attack should land when blink cannot be afforded
         self.assertGreater(
@@ -273,9 +268,7 @@ class ReflectDamageReactiveE2ETests(TestCase):
 
         enemy_health_before = self.enemy.health
 
-        result = apply_damage_to_participant(
-            self.participant, 20, damage_type=None, source=self.enemy
-        )
+        result = hit_participant(self.participant, 20, damage_type=None, source=self.enemy)
 
         # Bearer unharmed: reflect sets payload.amount=0 (mutation-only)
         self.assertEqual(
@@ -366,9 +359,7 @@ class ForceFieldAbsorbReactiveE2ETests(TestCase):
         inst = self._install_force_field(buffer=20)
         inst_pk = inst.pk
 
-        result = apply_damage_to_participant(
-            self.participant, 30, damage_type=None, source=self.enemy
-        )
+        result = hit_participant(self.participant, 30, damage_type=None, source=self.enemy)
 
         # Bearer should have taken LESS than the raw 30 (buffer soaked 20)
         self.assertGreater(
@@ -388,9 +379,7 @@ class ForceFieldAbsorbReactiveE2ETests(TestCase):
         inst = self._install_force_field(buffer=20)
         inst_pk = inst.pk
 
-        result = apply_damage_to_participant(
-            self.participant, 10, damage_type=None, source=self.enemy
-        )
+        result = hit_participant(self.participant, 10, damage_type=None, source=self.enemy)
 
         # Bearer should take 0 effective damage (buffer absorbs all 10)
         self.assertEqual(
@@ -417,9 +406,7 @@ class ForceFieldAbsorbReactiveE2ETests(TestCase):
         inst_pk = inst.pk
 
         # First hit: 10 exactly depletes the buffer
-        result1 = apply_damage_to_participant(
-            self.participant, 10, damage_type=None, source=self.enemy
-        )
+        result1 = hit_participant(self.participant, 10, damage_type=None, source=self.enemy)
         self.assertEqual(
             result1.damage_dealt,
             0,
@@ -431,9 +418,7 @@ class ForceFieldAbsorbReactiveE2ETests(TestCase):
         )
 
         # Second hit: no buffer → full damage
-        result2 = apply_damage_to_participant(
-            self.participant, 20, damage_type=None, source=self.enemy
-        )
+        result2 = hit_participant(self.participant, 20, damage_type=None, source=self.enemy)
         self.assertGreater(
             result2.damage_dealt,
             0,

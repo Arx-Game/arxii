@@ -26,10 +26,9 @@ from world.combat.factories import (
 from world.combat.models import CombatOpponentAction, CombatRoundAction
 from world.combat.services import (
     apply_damage_to_opponent,
-    apply_damage_to_participant,
     resolve_round,
 )
-from world.combat.test_helpers import FightSetup, seed_damage_levels
+from world.combat.test_helpers import FightSetup, hit_participant, seed_damage_levels
 from world.conditions.factories import (
     UnconsciousConditionFactory,
 )
@@ -94,7 +93,7 @@ class ApplyDamageToOpponentTest(TestCase):
 
 
 class ApplyDamageToParticipantTest(TestCase):
-    """Tests for apply_damage_to_participant."""
+    """Tests for blow_at."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -111,46 +110,44 @@ class ApplyDamageToParticipantTest(TestCase):
         self.vitals.save()
 
     def test_damage_reduces_health(self) -> None:
-        result = apply_damage_to_participant(self.participant, 30)
+        result = hit_participant(self.participant, 30)
         self.vitals.refresh_from_db()
         assert self.vitals.health == 70
         assert result.damage_dealt == 30
 
     def test_health_can_go_negative(self) -> None:
-        apply_damage_to_participant(self.participant, 150)
+        hit_participant(self.participant, 150)
         self.vitals.refresh_from_db()
         assert self.vitals.health == -50
 
     def test_knockout_eligible_below_20_percent(self) -> None:
-        result = apply_damage_to_participant(self.participant, 85)
+        result = hit_participant(self.participant, 85)
         assert result.knockout_eligible is True
 
     def test_not_knockout_eligible_above_20_percent(self) -> None:
-        result = apply_damage_to_participant(self.participant, 50)
+        result = hit_participant(self.participant, 50)
         assert result.knockout_eligible is False
 
     def test_death_eligible_only_below_zero(self) -> None:
         # Lethal damage is damage that takes health below 0 (#5664).
-        assert apply_damage_to_participant(self.participant, 100).death_eligible is False
-        assert apply_damage_to_participant(self.participant, 1).death_eligible is True
+        assert hit_participant(self.participant, 100).death_eligible is False
+        assert hit_participant(self.participant, 1).death_eligible is True
 
     def test_permanent_wound_on_big_hit(self) -> None:
-        result = apply_damage_to_participant(self.participant, 60)
+        result = hit_participant(self.participant, 60)
         assert result.permanent_wound_eligible is True
 
     def test_no_permanent_wound_on_small_hit(self) -> None:
-        result = apply_damage_to_participant(self.participant, 10)
+        result = hit_participant(self.participant, 10)
         assert result.permanent_wound_eligible is False
 
     def test_force_death_does_not_write_status(self) -> None:
         """force_death no longer mutates vitals.status / dying_final_round.
 
-        Incapacitation/dying are now conditions applied by
-        process_damage_consequences. apply_damage_to_participant only applies
-        the health change and reports eligibility; force_death drives the
+        Incapacitation/dying are conditions the injury rolls apply; force_death drives the
         CHARACTER_KILLED event but writes no life-state to vitals.
         """
-        result = apply_damage_to_participant(self.participant, 10, force_death=True)
+        result = hit_participant(self.participant, 10, force_death=True)
         self.vitals.refresh_from_db()
         # Health change applied; no DYING/DEAD life-state write here.
         assert self.vitals.health == 90

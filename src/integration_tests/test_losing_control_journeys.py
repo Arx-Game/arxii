@@ -55,11 +55,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatParticipant, CombatRoundAction, FleeConfig, MovementConfig
 from world.combat.services import leave_encounter, resolve_round
-from world.combat.services.damage.damage import (
-    apply_damage_to_participant,
-    settle_wound_triggers,
-)
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import hit_participant, seed_damage_levels
 from world.conditions.berserk_content import ensure_berserk_content, outcome_at_level
 from world.conditions.constants import (
     UNCONSCIOUS_CONDITION_NAME,
@@ -276,9 +272,9 @@ class WoundTriggers(_ControlLossCase):
         self.seat = CombatParticipantFactory(encounter=encounter, character_sheet=self.sheet)
 
     def hit(self, damage: int) -> None:
-        """A hit that rolls no knockout check (a bounced blow): its wound triggers roll now."""
+        """A bounced blow, which nothing but her own state answers."""
         with self.captureOnCommitCallbacks(execute=True):
-            settle_wound_triggers(self.seat, apply_damage_to_participant(self.seat, damage))
+            hit_participant(self.seat, damage)
 
     def brute_swings(self, outcome, *, level: int = 1) -> MagicMock:
         """A brute's swing through a real round, every roll landing on *outcome*.
@@ -610,7 +606,7 @@ class WoundTriggers(_ControlLossCase):
             self.captureOnCommitCallbacks(execute=False) as pending,
             force_check_outcome(self.failure),
         ):
-            apply_damage_to_participant(self.seat, 60)
+            hit_participant(self.seat, 60)
 
         self.assertNotTold(witness, "loses control")
         self.assertTrue(pending)
@@ -673,7 +669,7 @@ class WoundTriggers(_ControlLossCase):
             patch("world.checks.services.perform_check", wraps=perform_check) as rolled,
             self.captureOnCommitCallbacks(execute=True),
         ):
-            apply_damage_to_participant(seat, 80)
+            hit_participant(seat, 80)
 
         self.assertEqual(rolled.call_count, 0)
         self.assertEqual(CharacterVitals.objects.get(character_sheet=safe.sheet_data).health, 20)

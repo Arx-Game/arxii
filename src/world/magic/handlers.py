@@ -255,7 +255,7 @@ class CharacterThreadHandler:
 
         The species-gift thread's RESISTANCE effect offsets the species drawback's
         ``ConditionResistanceModifier`` vulnerability on the same incoming-damage
-        subtraction in ``apply_damage_to_participant``. Unlike VITAL_BONUS, the
+        subtraction in ``blow_at``. Unlike VITAL_BONUS, the
         passive contribution is FLAT (not scaled by ``level_multiplier``) — the
         ``min_thread_level`` gate is the level mechanism (the resistance switches on
         at a threshold). A null ``resistance_damage_type`` matches any damage type

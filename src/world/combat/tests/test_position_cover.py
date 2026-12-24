@@ -1,4 +1,4 @@
-"""Tests for attack-cover from PositionShelter in apply_damage_to_participant (#2011)."""
+"""Tests for attack-cover from PositionShelter in blow_at (#2011)."""
 
 from django.test import TestCase
 from evennia import create_object
@@ -10,7 +10,7 @@ from world.areas.positioning.services import (
 )
 from world.combat.factories import CombatParticipantFactory
 from world.combat.models import CombatEncounter
-from world.combat.services import apply_damage_to_participant
+from world.combat.test_helpers import hit_participant
 from world.conditions.factories import ensure_radiant_damage_type
 from world.vitals.models import CharacterVitals
 
@@ -52,7 +52,7 @@ class PositionCoverDamageReductionTest(TestCase):
             value=20,
             applies_to_attacks=True,
         )
-        result = apply_damage_to_participant(
+        result = hit_participant(
             self.participant,
             50,
             damage_type=self.damage_type,
@@ -62,7 +62,7 @@ class PositionCoverDamageReductionTest(TestCase):
 
     def test_no_cover_full_damage(self):
         """Without attack-cover, full damage applies."""
-        result = apply_damage_to_participant(
+        result = hit_participant(
             self.participant,
             50,
             damage_type=self.damage_type,
@@ -77,7 +77,7 @@ class PositionCoverDamageReductionTest(TestCase):
             value=50,
             applies_to_attacks=False,
         )
-        result = apply_damage_to_participant(
+        result = hit_participant(
             self.participant,
             50,
             damage_type=self.damage_type,

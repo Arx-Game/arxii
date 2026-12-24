@@ -1600,7 +1600,7 @@ landing hit's damage by `1 + multiplier * missing_health_fraction`, computed off
 TARGET's PRE-hit health (never the post-hit value — no recursion, and a second hit in
 the same exchange correctly compounds off whatever the first hit left behind). Applied
 at both `world.combat.services.apply_damage_to_opponent` and
-`apply_damage_to_participant` via the shared `_apply_execute_multiplier` helper — the
+`blow_at` via the shared `_apply_execute_multiplier` helper — the
 opponent seam is threaded from a live caller (`CombatTechniqueResolver
 ._apply_profiles_to_target`, where the resolving damage profile is already in hand,
 reading the profile's `damage_size` as the other damage reads do); the
@@ -2553,9 +2553,9 @@ damage" below.
 
 ### Anima against lethal damage (#5664, ADR-5664) [BUILT & WIRED]
 
-Lethal damage is damage that would take health below 0. `world.vitals.health.take_damage` lowers
-health to 0 first and hands the rest to `block_lethal_damage(sheet, lethal_damage)`
-(`services/anima_block.py`), its only caller. The character rolls the magic check of their current
+Lethal damage is damage that would take health below 0. Every harm to a
+character goes through `world.vitals.harm.services.deal_harm`, which hands that part to
+`block_lethal_damage(sheet, lethal_damage)` (`services/anima_block.py`). The character rolls the magic check of their current
 Path (`get_magic_check_type` with the Path's stat and skill terms) against the difficulty of the
 death check. Nobody chooses to roll, and an unconscious character rolls too.
 
@@ -2577,7 +2577,7 @@ death check. Nobody chooses to roll, and an unconscious character rolls too.
   through there is no death check. Injury and knockout read the whole blow either way.
 - **No roll** with no anima, for harm another player's character caused (it can never kill a
   player's character, so it takes no anima), for an enemy without a sheet, for harm that stops
-  above 0 (`lethal=False`, chronic damage), or while no award row exists. The Required content
+  above 0 (`SparingHarm`, chronic damage), or while no award row exists. The Required content
   dashboard lists the missing rows, and the default rows button adds them.
 - **Nothing else happens on the roll.** It cannot cause Soulfray, a mishap or a death.
 - The character alone reads the roll and "Your anima blocks 8 damage. Cost: 4 anima."
@@ -6226,7 +6226,7 @@ grammar is what #2206 made actually reach validation/persistence in combat.
 | `absorb_pool(*, payload)` | reactive handler (prio 10) | Drain `absorb_remaining` buffer; sets `payload.amount=0` when fully absorbed; overflow lands |
 | `reflect_damage(*, payload)` | reactive handler (prio 20) | Pay `reactive_anima_cost`; resolve attacker from `payload.source.ref`; bounce via `bypass_pre_apply`; set `payload.amount=0`. A bounced hit on a character has the consequences of any blow and names who reflected it (#5664) |
 | `blink_dodge(*, payload)` | reactive handler (prio 30) | Steps aside while `DODGE_ROLL_ACTIVE`; else pay `reactive_anima_cost`, land on the dodge plan if any, set `payload.amount=0` |
-| `strike_back(*, payload, instance)` | direct read at the damage seam (#4584) | Not a flow handler: `_answer_with_strike_backs` in `_emit_post_damage_events` calls it for each instance `retaliating_instances` finds on a PC bearer, right after `DAMAGE_APPLIED`. Pay `reactive_anima_cost`; deal `retaliation_damage` to the `CombatOpponent` that struck (typed, counted as the payer's threat); lay `retaliation_condition` with the ward's source as its source. Never strikes a PC |
+| `strike_back(*, payload, instance)` | direct read at the damage seam (#4584) | Not a flow handler: `_answer_with_strike_backs` calls it as a `Blow` lands, for each instance `retaliating_instances` finds on a PC bearer, right after `DAMAGE_APPLIED`. Pay `reactive_anima_cost`; deal `retaliation_damage` to the `CombatOpponent` that struck (typed, counted as the payer's threat); lay `retaliation_condition` with the ward's source as its source. Never strikes a PC |
 | `summon_ally(*, payload)` | direct handler | Create a `CombatOpponent` with `allegiance=ALLY`, `summoned_by=caster` |
 | `move_position_on_condition(*, payload, destination_position_id)` | CONDITION_APPLIED adapter | Thin wrapper → `move_position` |
 | `create_obstacle_on_condition(*, payload, ...)` | CONDITION_APPLIED adapter | Thin wrapper → `create_obstacle` |

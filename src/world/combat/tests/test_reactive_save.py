@@ -4,7 +4,7 @@
   already made this round), step = ``MovementConfig.reaction_difficulty_step``.
 - A covenant healer whose vow specialises in Mend and who knows a Mend technique
   softens a blow that would drop an ally, through the real damage path
-  (``apply_damage_to_participant``). It is a reaction: her own declaration stays
+  (``blow_at``). It is a reaction: her own declaration stays
   hers, and each save costs more anima than the last.
 
 ``dispatch_interpose`` (the guardian's own roll) is mocked out for the interpose
@@ -28,9 +28,9 @@ from world.combat.constants import (
 )
 from world.combat.factories import CombatParticipantFactory, CombatRoundActionFactory
 from world.combat.models import CombatRoundAction
-from world.combat.services import _try_interpose, apply_damage_to_participant
+from world.combat.services import _try_interpose
 from world.combat.services.damage.reactive_save import try_reactive_save
-from world.combat.test_helpers import FightSetup
+from world.combat.test_helpers import FightSetup, hit_participant
 from world.covenants.factories import (
     CharacterCovenantRoleFactory,
     CovenantFactory,
@@ -148,7 +148,7 @@ class ReactiveSaveTests(FightSetup, TestCase):
 
     def test_a_blow_that_would_drop_an_ally_is_softened_and_she_keeps_her_turn(self) -> None:
         with patch(NARRATE_PATH):
-            result = apply_damage_to_participant(self.ward, 14)
+            result = hit_participant(self.ward, 14)
 
         # 30 - 14 = 16 would drop her (knockout line 20). Softened to 9 (just above
         # the line; at most half the blow off), she stands at 21.
@@ -169,12 +169,12 @@ class ReactiveSaveTests(FightSetup, TestCase):
         self.healer.save(update_fields=["reactions_used"])
 
         with patch(NARRATE_PATH):
-            apply_damage_to_participant(self.ward, 14)
+            hit_participant(self.ward, 14)
 
         self.assertEqual(self._anima(), 10 - 6)  # 2 x (1 + 2 x 1)
 
     def test_a_blow_that_would_not_drop_her_is_untouched(self) -> None:
-        result = apply_damage_to_participant(self.ward, 5)
+        result = hit_participant(self.ward, 5)
 
         self.assertEqual(result.damage_dealt, 5)
         self.assertEqual(self._anima(), 10)
@@ -182,7 +182,7 @@ class ReactiveSaveTests(FightSetup, TestCase):
     def test_no_save_without_a_vow_that_specialises_in_mend(self) -> None:
         self.healer_role.technique_specialties.all().delete()
 
-        result = apply_damage_to_participant(self.ward, 14)
+        result = hit_participant(self.ward, 14)
 
         self.assertEqual(result.damage_dealt, 14)
         self.assertEqual(self._anima(), 10)

@@ -13,7 +13,7 @@ for 10, a failure half for 5, and a botch nothing for nothing.
 from __future__ import annotations
 
 from django.db import transaction
-from django.test import override_settings
+from django.test import override_settings, tag
 from evennia.utils.idmapper.models import flush_cache
 
 from actions.constants import ActionBackend
@@ -42,9 +42,17 @@ from world.combat.models import (
     CombatParticipant,
     ThreatPoolEntry,
 )
+from world.combat.sent_flying_content import (
+    SENT_FLYING_IMPACT_DAMAGE_TYPE_NAME,
+    ensure_sent_flying_content,
+)
 from world.combat.services import apply_damage_to_opponent, resolve_round
-from world.conditions.factories import ConditionCheckModifierFactory, ConditionTemplateFactory
-from world.conditions.models import ConditionInstance, ConditionTemplate
+from world.conditions.factories import (
+    ConditionCheckModifierFactory,
+    ConditionResistanceModifierFactory,
+    ConditionTemplateFactory,
+)
+from world.conditions.models import ConditionInstance, ConditionTemplate, DamageType
 from world.conditions.services import apply_condition
 from world.conditions.types import RoundTickResult
 from world.fatigue.constants import EffortLevel
@@ -343,6 +351,47 @@ class AnimaBlocksLethalDamage(SeededLevelLadderMixin, JourneyCase):
         self.assertEqual(self.vitals().health, 0)
         self.assertEqual(self.rolls_of(capture, get_magic_check_type()), 0)
         self.assertEqual(self.rolls_of(capture, _ensure_death_check_type()), 0)
+
+    def club_sends_her_flying(self) -> None:
+        """The club throws her, and the fall at the end of the round hurts her again."""
+        ensure_sent_flying_content()
+        entry = ThreatPoolEntry.objects.get(pk=self.entry_pk)
+        entry.sends_flying = True
+        entry.save(update_fields=["sends_flying"])
+
+    def test_the_landing_of_a_blow_that_threw_her_is_rolled_against(self) -> None:
+        self.club_sends_her_flying()
+        vitals = self.vitals()
+        vitals.health = self.blow + 1
+        vitals.save(update_fields=["health"])
+
+        capture = self.struck("Success")
+
+        # The club leaves her at 1, so only the landing is lethal.
+        self.assertEqual(self.rolls_of(capture, get_magic_check_type()), 1)
+        self.assertLess(self.anima(), MAX_ANIMA)
+        self.assertEqual(self.vitals().health, 0)
+        self.assertEqual(self.rolls_of(capture, _ensure_death_check_type()), 0)
+
+    @tag("regression")
+    def test_a_landing_softened_to_nothing_rolls_no_death_check(self) -> None:
+        """Regression for #5691. A harm of 0 cannot kill, a landing's included."""
+        self.club_sends_her_flying()
+        feather = ConditionTemplateFactory(name="Falls Like A Feather")
+        ConditionResistanceModifierFactory(
+            condition=feather,
+            damage_type=DamageType.objects.get(name=SENT_FLYING_IMPACT_DAMAGE_TYPE_NAME),
+            modifier_value=12,
+        )
+        apply_condition(self.sheet().character, feather)
+        self.lethal_by(10)
+        self.set_anima(0)
+
+        capture = self.struck("Success")
+
+        self.assertEqual(self.vitals().health, -10)
+        # The club's own death check, and none for the landing.
+        self.assertEqual(self.rolls_of(capture, _ensure_death_check_type()), 1)
 
     def poisoned_by(self, source, result: str) -> CheckCapture:
         """A poison tick of 10 from ``source`` lands on her at 0 health."""

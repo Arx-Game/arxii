@@ -4,8 +4,7 @@ from django.test import TestCase, tag
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.combat.factories import CombatParticipantFactory
-from world.combat.services import apply_damage_to_participant
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import hit_participant, seed_damage_levels
 from world.conditions.factories import (
     ConditionResistanceModifierFactory,
     ConditionStageFactory,
@@ -20,7 +19,7 @@ from world.vitals.factories import CharacterVitalsFactory
 
 def _apply_flat(target, amount, *, damage_type):
     """A flat blow, which toughness mitigates the way every flat amount is (#5424)."""
-    return apply_damage_to_participant(target, amount, damage_type=damage_type, flat=True)
+    return hit_participant(target, amount, damage_type=damage_type, flat=True)
 
 
 def _pc_target():

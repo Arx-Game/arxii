@@ -4,7 +4,7 @@ A trap is a room-anchored hazard. On entry an armed, not-yet-resolved trap
 runs a detection check whose graded outcome is resolved through the trap's
 ``consequence_pool`` via the shared effect-handler path
 (``select_consequence`` -> ``apply_resolution`` -> ``_deal_damage`` ->
-``process_damage_consequences``). A success-tier roll carries no damage
+``deal_harm``). A success-tier roll carries no damage
 consequence (the entrant spots and avoids it); a failure-tier roll fires the
 authored damage. Disarm routes the same pool through ``disarm_check_type``.
 """
@@ -262,7 +262,7 @@ class DealDamageThreadReductionTest(TestCase):
         )
         context = ResolutionContext(character=self.character)
 
-        with patch("world.mechanics.effect_handlers.process_damage_consequences", autospec=True):
+        with patch("world.vitals.harm.services.roll_injuries", autospec=True):
             result = apply_effect(effect, context)
 
         dr = apply_damage_reduction_from_threads(self.character, 10)
@@ -287,7 +287,7 @@ class DealDamageThreadReductionTest(TestCase):
         )
         context = ResolutionContext(character=character_no_threads)
 
-        with patch("world.mechanics.effect_handlers.process_damage_consequences", autospec=True):
+        with patch("world.vitals.harm.services.roll_injuries", autospec=True):
             apply_effect(effect, context)
 
         vitals_no_threads.refresh_from_db()

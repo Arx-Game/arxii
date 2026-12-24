@@ -933,15 +933,15 @@ thread's own resonance (dress the part for the resonance you invested in → har
 The baseline is injected at these call sites:
 
 - `apply_damage_reduction_from_threads(character, damage_amount) -> int` — subtracts the
-  DR baseline. Called from combat (`apply_damage_to_participant`) AND from the non-combat
+  DR baseline. Called from combat (`blow_at`) AND from the non-combat
   damage seams that previously bypassed it: `_deal_damage` (mechanics effect-handler;
   traps + consequence damage) and `_apply_round_tick_damage` (condition DoT) (#1251).
 - `recompute_max_health_with_threads(character_sheet) -> int` — adds the MAX_HEALTH
   baseline to the base max-health figure. Called at weave and imbue time.
-- `process_damage_consequences` (`world/vitals/services.py`) adds the matching save
+- `roll_injuries` (`world/vitals/harm/injuries.py`) adds the matching save
   baseline to each tier's roll `extra_modifiers` (wound←PERMANENT_WOUND_RESIST,
   death←DEATH_SAVE, knockout←KNOCKOUT_RESIST) (#1250). Because all damage — combat, DoT,
-  and traps — funnels its threshold rolls through this one function, hazard/DoT saves are
+  and traps — goes through `deal_harm`, which calls it, hazard/DoT saves are
   covered for free.
 
 **Damage-type RESISTANCE pull-effect (#1580):** distinct from the damage-type-agnostic DR
@@ -954,7 +954,7 @@ damage_type) -> int` (services/threads.py) returns the POSITIVE total — passiv
 (`scaled_value = resistance_amount × level_multiplier`, via
 `CharacterCombatPullHandler.active_pull_resistance`). It is summed with
 `character.conditions.resistance_modifier(damage_type)` into the SAME clamped subtraction in
-`apply_damage_to_participant` (combat) — the one seam where the drawback vulnerability is
+`blow_at` (combat) — the one seam where the drawback vulnerability is
 read — so drawback and gift resistance net. GIFT threads are pullable (added to
 `_ALWAYS_IN_ACTION_KINDS`: a species gift is intrinsic, always in-action). The DoT/trap seams
 apply neither condition resistance nor this gift resistance, so they stay byte-identical.

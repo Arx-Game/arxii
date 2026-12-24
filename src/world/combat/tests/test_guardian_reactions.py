@@ -22,7 +22,7 @@ dice roll (ADR-0019), never inventing an action outside ``reaction_actions``
 This test proves the twin is reachable on the REAL path: a condition-granted
 guardian (mirrors ``test_interpose_damage_path.py``'s
 ``ConditionCapabilityEffect`` setup) drives interpose through
-``apply_damage_to_participant`` -> ``_try_interpose`` ->
+``blow_at`` -> ``_try_interpose`` ->
 ``dispatch_interpose(select_best_check_rating=True)``, and we capture which
 ``check_type`` actually reaches ``perform_check``
 (``world.mechanics.challenge_resolution.perform_check``).
@@ -77,7 +77,7 @@ class InterposeBestOfCheckRealPathTest(SeededLevelLadderMixin, TestCase):
     Builds a guardian granted the ``telekinesis`` interpose capability via a
     condition (the majority real-world path — trait-derived capabilities are
     the minority), stats them for one CheckType or the other, drives the
-    interpose dispatch through ``apply_damage_to_participant``, and asserts
+    interpose dispatch through ``blow_at``, and asserts
     which ``check_type`` actually reached ``perform_check``.
     """
 
@@ -219,13 +219,13 @@ class InterposeBestOfCheckRealPathTest(SeededLevelLadderMixin, TestCase):
                 total_points=0,
             )
 
-        from world.combat.services import apply_damage_to_participant
+        from world.combat.test_helpers import hit_participant
 
         with patch(
             "world.mechanics.challenge_resolution.perform_check",
             side_effect=_fake_perform_check,
         ):
-            apply_damage_to_participant(ally_participant, 40)
+            hit_participant(ally_participant, 40)
 
         ally_vitals.refresh_from_db()
         self.assertEqual(
@@ -265,7 +265,7 @@ class TechniqueGuardianBarrierResolutionTest(TestCase):
     A guardian who knows Aegis Field (the seeded barrier-flavor protective
     technique, `world.magic.effect_palette_content.ensure_force_field_content`)
     declares Interpose "with" it on a named ally. Damage lands on the ally and
-    drives the REAL dispatch path: `apply_damage_to_participant` ->
+    drives the REAL dispatch path: `blow_at` ->
     `_try_interpose` -> (`action.focused_action_id` is set) ->
     `_try_technique_interpose`, which rolls the guardian's own cast check
     (`resolve_cast_check`) instead of a capability-reaction challenge and
@@ -374,7 +374,7 @@ class TechniqueGuardianBarrierResolutionTest(TestCase):
 
     def test_technique_guardian_barrier_debits_anima_and_zeroes_damage(self) -> None:
         """Clean success: guardian's cast check rolled, anima debited, ally damage zeroed."""
-        from world.combat.services import apply_damage_to_participant
+        from world.combat.test_helpers import hit_participant
         from world.magic.effect_palette_content import FORCE_FIELD_TECHNIQUE_NAME
         from world.magic.models import Technique
         from world.magic.services.magic_skills import resolve_cast_check
@@ -397,7 +397,7 @@ class TechniqueGuardianBarrierResolutionTest(TestCase):
             "world.combat.services.perform_check",
             side_effect=_fake_perform_check,
         ):
-            apply_damage_to_participant(ally_participant, 40)
+            hit_participant(ally_participant, 40)
 
         ally_vitals.refresh_from_db()
         anima.refresh_from_db()
@@ -429,7 +429,7 @@ class TechniqueGuardianBarrierResolutionTest(TestCase):
         from decimal import Decimal
 
         from world.checks.types import ExtraTraitTerm
-        from world.combat.services import apply_damage_to_participant
+        from world.combat.test_helpers import hit_participant
         from world.magic.effect_palette_content import FORCE_FIELD_TECHNIQUE_NAME
         from world.magic.models import Technique
         from world.skills.factories import SkillFactory
@@ -448,7 +448,7 @@ class TechniqueGuardianBarrierResolutionTest(TestCase):
             return SimpleNamespace(success_level=2, outcome=None, check_type=check_type)
 
         with patch("world.combat.services.perform_check", side_effect=_fake_perform_check):
-            apply_damage_to_participant(ally_participant, 40)
+            hit_participant(ally_participant, 40)
 
         self.assertEqual(len(rolls), 1)
         term = ExtraTraitTerm(trait=skill, weight=Decimal("1.00"))
@@ -463,7 +463,7 @@ class TechniqueGuardianBarrierResolutionTest(TestCase):
         protective-technique CheckType would silently never fire.
 
         Calls ``_try_technique_interpose`` directly (rather than the full
-        ``apply_damage_to_participant`` dispatch chain the sibling test
+        ``blow_at`` dispatch chain the sibling test
         above exercises) to keep this a focused unit test of the threading.
         """
         from evennia import create_object
@@ -520,7 +520,7 @@ class TechniqueGuardianBarrierResolutionTest(TestCase):
         self.assertEqual(situation_ctx.resolution.participant, guardian_participant)
 
     def test_unconsented_guardian_out_of_anima_fizzles_unchanged(self) -> None:
-        from world.combat.services import apply_damage_to_participant
+        from world.combat.test_helpers import hit_participant
 
         ally_participant, ally_vitals, anima, _cost, _enc = self._build_guardian_and_ally(
             starting_anima=0, confirm=False
@@ -530,7 +530,7 @@ class TechniqueGuardianBarrierResolutionTest(TestCase):
             patch("world.scenes.interaction_services.narrate_privately") as private,
             patch("world.combat.services._broadcast_commitment_line") as room,
         ):
-            apply_damage_to_participant(ally_participant, 40)
+            hit_participant(ally_participant, 40)
         check.assert_not_called()
         ally_vitals.refresh_from_db()
         anima.refresh_from_db()
@@ -556,7 +556,7 @@ class TechniqueGuardianBarrierResolutionTest(TestCase):
         self.assertNotRegex(room_text_no_names, r"\d")
 
     def test_guardian_with_no_anima_pool_fizzles_with_the_same_lines(self) -> None:
-        from world.combat.services import apply_damage_to_participant
+        from world.combat.test_helpers import hit_participant
         from world.magic.models.anima import CharacterAnima
 
         ally_participant, ally_vitals, anima, _cost, _enc = self._build_guardian_and_ally(
@@ -568,7 +568,7 @@ class TechniqueGuardianBarrierResolutionTest(TestCase):
             patch("world.scenes.interaction_services.narrate_privately") as private,
             patch("world.combat.services._broadcast_commitment_line") as room,
         ):
-            apply_damage_to_participant(ally_participant, 40)
+            hit_participant(ally_participant, 40)
         check.assert_not_called()
         ally_vitals.refresh_from_db()
         self.assertEqual(ally_vitals.health, 60)
@@ -576,7 +576,7 @@ class TechniqueGuardianBarrierResolutionTest(TestCase):
         room.assert_called_once()
 
     def test_consented_guardian_out_of_anima_fires_and_accrues_soulfray(self) -> None:
-        from world.combat.services import apply_damage_to_participant
+        from world.combat.test_helpers import hit_participant
 
         ally_participant, ally_vitals, _anima, _cost, _enc = self._build_guardian_and_ally(
             starting_anima=0, confirm=True
@@ -589,7 +589,7 @@ class TechniqueGuardianBarrierResolutionTest(TestCase):
             patch("world.combat.services.accumulate_soulfray") as accrue,
             patch("world.combat.services._broadcast_commitment_line") as line,
         ):
-            apply_damage_to_participant(ally_participant, 40)
+            hit_participant(ally_participant, 40)
         ally_vitals.refresh_from_db()
         self.assertEqual(ally_vitals.health, 100)
         accrue.assert_called_once()
@@ -598,7 +598,7 @@ class TechniqueGuardianBarrierResolutionTest(TestCase):
         self.assertIn("tears at their own soul", line.call_args.args[1])
 
     def test_consented_guardian_affordable_fire_still_accrues(self) -> None:
-        from world.combat.services import apply_damage_to_participant
+        from world.combat.test_helpers import hit_participant
 
         ally_participant, _v, anima, cost, _enc = self._build_guardian_and_ally(
             starting_anima=10, confirm=True
@@ -611,7 +611,7 @@ class TechniqueGuardianBarrierResolutionTest(TestCase):
             patch("world.combat.services.accumulate_soulfray") as accrue,
             patch("world.combat.services._broadcast_commitment_line") as line,
         ):
-            apply_damage_to_participant(ally_participant, 40)
+            hit_participant(ally_participant, 40)
         anima.refresh_from_db()
         self.assertEqual(anima.current, 10 - cost)
         accrue.assert_called_once()
@@ -619,7 +619,7 @@ class TechniqueGuardianBarrierResolutionTest(TestCase):
         line.assert_not_called()
 
     def test_consented_fire_in_non_lethal_encounter_accrues_a_bounded_shortfall(self) -> None:
-        from world.combat.services import apply_damage_to_participant
+        from world.combat.test_helpers import hit_participant
 
         ally_participant, _v, _anima, _cost, enc = self._build_guardian_and_ally(
             starting_anima=0, confirm=True
@@ -636,7 +636,7 @@ class TechniqueGuardianBarrierResolutionTest(TestCase):
             ),
             patch("world.combat.services.accumulate_soulfray") as accrue,
         ):
-            apply_damage_to_participant(ally_participant, 40)
+            hit_participant(ally_participant, 40)
         # The anima she lacked counts (#5397); lethal=False bounds the severity it adds.
         self.assertGreater(accrue.call_args.kwargs["deficit"], 0)
         self.assertFalse(accrue.call_args.kwargs["lethal"])

@@ -135,7 +135,11 @@ def _record_and_broadcast_pc_action(  # noqa: PLR0913
         else None
     )
     interaction_result = next(
-        (dr.damage_interaction for dr in outcome.damage_results if dr.damage_interaction),
+        (
+            dr.damage_interaction
+            for dr in outcome.damage_results
+            if isinstance(dr, OpponentDamageResult) and dr.damage_interaction
+        ),
         None,
     )
     opponent_labels = _opponent_labels(outcome)

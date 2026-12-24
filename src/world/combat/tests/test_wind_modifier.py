@@ -30,10 +30,9 @@ from world.combat.factories import (
 from world.combat.models import CombatOpponentAction, CombatRoundAction
 from world.combat.services import (
     CombatTechniqueResolver,
-    apply_damage_to_participant,
     resolve_npc_attack,
 )
-from world.combat.test_helpers import FightSetup, make_fight, seed_damage_levels
+from world.combat.test_helpers import FightSetup, hit_participant, make_fight, seed_damage_levels
 from world.fatigue.constants import EffortLevel
 from world.items.constants import BodyRegion, EquipmentLayer, GearArchetype
 from world.items.factories import EquippedItemFactory, ItemInstanceFactory, ItemTemplateFactory
@@ -273,11 +272,11 @@ class WindDefenseModifierTests(FightSetup, TestCase):
 
     def test_flat_damage_entry_untouched_by_wind(self) -> None:
         """A flat entry (no defense_check_type) is applied via
-        apply_damage_to_participant directly — the wind seam lives only inside
+        blow_at directly — the wind seam lives only inside
         resolve_npc_attack's defense-check path, so felt_exposure is never
         consulted and the authored flat damage lands untouched (#1555)."""
         with patch(_FELT_EXPOSURE_PATH) as mock_felt:
-            result = apply_damage_to_participant(
+            result = hit_participant(
                 self.participant,
                 100,
                 damage_type=self.missile_entry.damage_type,

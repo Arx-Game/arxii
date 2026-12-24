@@ -26,7 +26,7 @@ SQLite vs Postgres split (project policy: verify SQLite locally, let CI gate PG)
 
 - ``SpeciesGiftFullJourneyPostgresTest`` (``@tag("postgres")``) adds the drawback
   beats: ``apply_condition`` (the species drawback) and the combat damage-netting
-  seam (``apply_damage_to_participant``) are PG-only. CI's Postgres shard gates it.
+  seam (``blow_at``) are PG-only. CI's Postgres shard gates it.
   On the SQLite tier it is *collected but skipped* — it imports cleanly so the file
   loads.
 
@@ -361,7 +361,7 @@ class SpeciesGiftSpineSQLiteTest(_SpeciesGiftJourneyBase):
 class SpeciesGiftFullJourneyPostgresTest(_SpeciesGiftJourneyBase):
     """Full journey incl. the drawback + combat damage netting (PG-only).
 
-    ``apply_condition`` (drawback) and ``apply_damage_to_participant`` (the netting
+    ``apply_condition`` (drawback) and ``blow_at`` (the netting
     seam) use PG-only ``DISTINCT ON``. CI's Postgres shard gates this; on SQLite it
     is collected but skipped.
     """
@@ -424,12 +424,12 @@ class SpeciesGiftFullJourneyPostgresTest(_SpeciesGiftJourneyBase):
         return encounter, participant
 
     def _hit(self, vitals, participant, amount: int) -> int:
-        from world.combat.services import apply_damage_to_participant
+        from world.combat.test_helpers import hit_participant
 
         vitals.health = 100
         vitals.save(update_fields=["health"])
         with patch("world.combat.services.emit_event", side_effect=_non_cancelling):
-            apply_damage_to_participant(participant, amount, damage_type=self.fire, flat=True)
+            hit_participant(participant, amount, damage_type=self.fire, flat=True)
         vitals.refresh_from_db()
         return vitals.health
 

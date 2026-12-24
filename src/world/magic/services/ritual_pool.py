@@ -83,7 +83,7 @@ def contribute_prick(
 ) -> RitualAnimaContribution:
     """A drop of blood: 1 anima, trivial damage. How anyone joins a folk rite."""
     from world.magic.services.anima import deduct_anima  # noqa: PLC0415
-    from world.vitals.services import apply_clamped_chronic_damage  # noqa: PLC0415
+    from world.vitals.harm.services import apply_clamped_chronic_damage  # noqa: PLC0415
 
     anima = _anima_or_raise(contributor_sheet)
     if anima.current + anima.glut < PRICK_ANIMA:
@@ -104,7 +104,7 @@ def contribute_gash(
 ) -> RitualAnimaContribution:
     """A serious bleed: ``(1d6+1) x level`` anima, a real wound, real fatigue."""
     from world.magic.services.anima import deduct_anima  # noqa: PLC0415
-    from world.vitals.services import apply_clamped_chronic_damage  # noqa: PLC0415
+    from world.vitals.harm.services import apply_clamped_chronic_damage  # noqa: PLC0415
 
     anima = _anima_or_raise(contributor_sheet)
     rolled = _roll_gash(_contributor_level(contributor_sheet))

@@ -66,7 +66,7 @@ class ContributionTests(TestCase):
     def test_prick_gives_one_anima_and_trivial_damage(self):
         _anima(self.sheet, current=10)
         with (
-            patch("world.vitals.services.apply_clamped_chronic_damage") as damage,
+            patch("world.vitals.harm.services.apply_clamped_chronic_damage") as damage,
             patch("world.magic.services.ritual_pool._apply_contributor_fatigue") as fatigue,
         ):
             row = contribute_prick(
@@ -83,7 +83,7 @@ class ContributionTests(TestCase):
         with (
             patch("world.magic.services.ritual_pool._roll_gash", return_value=15) as roll,
             patch("world.magic.services.ritual_pool._contributor_level", return_value=3),
-            patch("world.vitals.services.apply_clamped_chronic_damage") as damage,
+            patch("world.vitals.harm.services.apply_clamped_chronic_damage") as damage,
             patch("world.magic.services.ritual_pool._apply_contributor_fatigue"),
         ):
             row = contribute_gash(

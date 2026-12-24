@@ -9637,7 +9637,7 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   0) scales a landing hit's damage by `1 + multiplier * missing_health_fraction`, computed
   off the target's PRE-hit health; applied at both `apply_damage_to_opponent` (live caller:
   `CombatTechniqueResolver._apply_profiles_to_target`, threading the resolving damage
-  profile's own value) and `apply_damage_to_participant` (kwarg accepted + tested; no live
+  profile's own value) and `blow_at` (kwarg accepted + tested; no live
   caller yet — combat technique damage in this codebase only ever resolves against
   `CombatOpponent` targets). The sibling bounded ally-buff lane (`team_damage_percent`,
   vow-keyed diminishing returns via `ConditionInstance.source_vow`) lives in the magic app
@@ -9708,7 +9708,7 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   "Rampart — Living Barriers" for the model and ADR-0125 for the design rationale):**
   `apply_rampart_interception` (`world/combat/services/`) chips a position-covering
   `Rampart`'s `integrity` — via the shared `damage_rampart` seam — at the top of both
-  `apply_damage_to_participant` and `_resolve_opponent_pre_apply`, **before**
+  `blow_at` and `_resolve_opponent_pre_apply`, **before**
   `DAMAGE_PRE_APPLY` emits. Firing order: Rampart → personal reactive interceptors → Guardian
   reactions. `ThreatPoolEntry.delivery` (`StrikeDelivery`: MELEE/MISSILE — also the field the
   wind-as-mechanic consumer below reads) plus `is_area` (`targeting_mode != SINGLE`) feed a Wind
@@ -10125,7 +10125,7 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     action against a `CombatOpponent` target through `apply_damage_to_opponent`, bypassing
     the PC survivability pipeline and conditions.
   - `apply_damage_to_opponent(..., bypass_pre_apply=False)` /
-    `apply_damage_to_participant(..., bypass_pre_apply=False)` — optional kwarg that skips
+    `blow_at(..., bypass_pre_apply=False)` — optional kwarg that skips
     `DAMAGE_PRE_APPLY` emit + `_try_interpose`; used by `reflect_damage` to bounce a hit
     without triggering another reactive cycle (loop-safety via `bypass_pre_apply=True`).
     Both paths now also call `process_damage_interactions` after soak/resistance/armor
@@ -10133,7 +10133,7 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     conditions. Narration fires only on transitions (removal/transform), not every hit.
     `apply_damage_to_opponent` also calls `_try_interpose_for_opponent` (#2207) so a
     declared guardian can shield an ALLY-allegiance opponent (a summon) the same way
-    `apply_damage_to_participant` shields a PC — see the Key Services list below.
+    `blow_at` shields a PC — see the Key Services list below.
   - `drain_reactive_upkeep(encounter)` — debits `ConditionTemplate.upkeep_anima_per_round`
     from each active participant holding a reactive condition; called by `begin_round_of_combat`
     immediately after emitting `COMBAT_ROUND_STARTING`. See ADR-0060; a lapse narrates to payer,
@@ -10746,7 +10746,7 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     is a wrapper for declarations). A guard counts as one of her reactions (no cap, a harder
     roll each time, #4676) and against `ABSORPTION_CAP_PER_MOMENT`, and pays interpose
     fatigue (this revisits ADR-0161 for guards only).
-  - Strike-back: `_answer_with_strike_backs` in `_emit_post_damage_events` -> `strike_back`; PC
+  - Strike-back: `_answer_with_strike_backs`, as a `Blow` lands -> `strike_back`; PC
     bearers, NPC attackers only; counts as duel interference and probing; success not narrated.
   - Grace: `_process_knockout_tier` skips the roll via `knockout_preventing_instance`.
   - Once-only: `spend_contributing_conditions` after every real roll (all roll sites, a resumed
@@ -10821,7 +10821,7 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     authored -10..+10 field with no lore-authored ladder to pin it — Base 2 puts a
     clean Success at 3, landing exactly on ADR-0161's `WINDUP_FIZZLE_DOWNGRADES`.
   - **Erosion:** `_apply_sustained_erosion_rider(participant, damage_dealt)`, called
-    from `apply_damage_to_participant` once the final applied damage is known — the
+    as a `Blow` lands, once the final applied damage is known — the
     PC-side sibling of `_apply_windup_interception_rider`. `damage_dealt > 0` on a
     participant with a not-yet-matured `SustainedAction` (`resolves_round__gte`
     current round) adds a flat `SUSTAINED_HIT_DOWNGRADE` (1) — no called-out split
@@ -10957,7 +10957,7 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     race it). A marked participant either gets launched into a CHASM Position and handed to
     the existing `maybe_emit_fall` → `begin_plummet` machinery (zero new descent code), or
     takes `floor(sent_flying_damage * SENT_FLYING_IMPACT_FRACTION)` (0.5) Physical damage
-    through the standard `apply_damage_to_participant` + `process_damage_consequences` path
+    through the standard path (`blow_at`, then `deal_harm`)
     with NO extra narration — the celebrate/silence boundary (rescues are loud, absences are
     unremarked).
   - **Situation:** `Situation.ALLY_SENT_FLYING` (`world.covenants.perks`) — true while a
@@ -11053,7 +11053,7 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   `ActionTemplate.consequence_pool` (it resolves its own `on_hit_consequence_pool` /
   `resolution_consequence_pool` / `per_round_consequence_pool` rows instead); see ADR-0130.
 - **Integrates with:** scenes (`ensure_scene_for_location`, `ensure_scene_participation`),
-  vitals (`apply_damage_to_participant`, `process_damage_consequences`),
+  vitals (`deal_harm`, given what `blow_at` makes of an attack),
   conditions (`bulk_apply_conditions` — now installs reactive side-effects;
   `is_intangible` for held ground; `ConditionCategory.grants_intangibility`),
   mechanics (`dispatch_capability_reaction`, `resolve_challenge`),
@@ -11275,7 +11275,7 @@ through abstract round-based VP mechanics. `Battle` is a 1:1 extension of `scene
   strength/morale + award VP; SUPPORT/REPEL/HOLD award flat VP; RALLY restores morale;
   RESCUE clears Surrounded; BREACH attrites a `Fortification`'s `integrity` (setting
   `breached=True` at 0) + awards VP; FORTIFY restores it (capped at `max_integrity`) +
-  awards flat VP (#1713); failure debits PC health + `process_damage_consequences`. A
+  awards flat VP (#1713); a failure hurts the PC through `deal_harm`. A
   swarm-style target (`individual_count` not None) also loses bodies proportional to
   STRIKE's net attrition / ROUT's actual morale loss via `_apply_swarm_losses` (#1841).
   Returns `BattleRoundResult(vp_awarded, units_destroyed, units_routed, casualties,
@@ -11376,7 +11376,7 @@ through abstract round-based VP mechanics. `Battle` is a 1:1 extension of `scene
   (airship/dragon) hazard consequence (ADR-0073) — abstract units take a flat
   strength penalty unless they carry the matching `flying`/`aquatic` `Property`; real
   participants route damage through `mitigate_flat_damage` (resistance counts as toughness) then
-  `process_damage_consequences`. Reposition movement resolution is built
+  `deal_harm`. Reposition movement resolution is built
   (`_resolve_reposition_success` in `resolution.py`), and its `CmdBattle` telnet
   subcommand (`battle declare reposition <place> <dx> <dy> with <technique>`)
   shipped with #2007; a player-facing embark action (setting a unit/participant's
@@ -11853,10 +11853,10 @@ combat, poison, spells, exhaustion, and any damage source.
   (`_record_major_wound`: one `Wound` per hit, whether or not the wound check applied a
   condition, never added to an earlier wound); the rest of a character's damage below the
   threshold in one round collects in that round's minor wound (`record_minor_damage(sheet,
-  amount)`, called by `process_damage_consequences` for a hit that did not reach the
+  amount)`, called by the wound step of `deal_harm` for a hit that did not reach the
   threshold and by the condition damage tick with the tick's per-target total; it does nothing
   outside a fight and for a body with no sheet). A reflected blow goes through
-  `process_damage_consequences` like any other (#5664). Damage outside a fight forms no wound. A wound's healable share is
+  `deal_harm` like any other (#5664). Damage outside a fight forms no wound. A wound's healable share is
   `NEVER_TO_FULL_FRACTION` (0.75) less `MovementConfig.wound_cap_shrink_per_round` (default 5)
   percentage points for each round since the end of the round after it landed
   (`wound_share`, read from the wound's own fight and held at that fight's last round once the
@@ -11902,23 +11902,24 @@ combat, poison, spells, exhaustion, and any damage source.
     once (`world.checks.exceptions.log_missing_row`, the line `Action.run` uses) and the status is
     `unknown`, never a guess. The conditions summary leaves a capability it cannot read out of its
     answer, and the outcome details say an ally's state could not be worked out (#5350).
-  - `take_damage(vitals, amount, *, source_character=None) -> DamageTaken` (`health.py`, #5664,
-    ADR-5664) — the one way damage lowers a character's health, called by every source of it.
-    Damage that would take health below 0 is lethal, and the character's anima may block some of
-    it (`world.magic.services.anima_block.block_lethal_damage`). `dealt` is the whole blow and sizes
-    the injury and knockout steps; `got_through` is what took health below 0, and a caller passes
-    `spare_death=got_through <= 0` to the pipeline below. Harm another player's character caused
-    takes no anima, because it can never kill a player's character (ADR-0023).
-  - `process_damage_consequences(character_sheet, damage, ...)` — full survivability pipeline:
-    knockout check → death check → permanent wound check; each tier rolls the configured pool.
-    `spare_death=True` skips the death check: the blow stopped at 0 or anima blocked the rest, or
-    the harm never kills. `apply_resolved_damage(..., lethal=False)` passes it and stops health
-    at 1 (#3771). `source_character` names who caused the harm. Every harm one character does to
-    another must name them, because a player's character can never kill another player's
-    (ADR-0023) and that rule reads the source.
-    The wound tier applies conditions (#2644) and records a major `Wound` for every hit at or
+  - `deal_harm(sheet, harm) -> HarmResult` (`world/vitals/harm/services.py`, #5691, ADR-5691): the
+    one way to hurt a character, called by every source of harm. A `Harm` (`harm/types.py`) carries
+    the amount, the damage type and the cause; give it the amount already cut by whatever protects
+    against it. `deal_harm` lowers health, lets the character's anima block some of what would go
+    below 0 (#5664, `world.magic.services.anima_block.block_lethal_damage`), then rolls the wound,
+    the death check and the knockout from the configured pools (`harm/injuries.py`). `cause` names
+    who did it, and every harm one character does to another must name them: a player's character can
+    never kill another player's (ADR-0023), and that rule reads the cause. A harm of 0 cannot kill.
+    The wound step applies conditions (#2644) and records a major `Wound` for every hit at or
     past the threshold (`_record_major_wound`, #5436); a hit below it goes to
-    `record_minor_damage`.
+    `record_minor_damage`. A rule about harm to characters is added in this package.
+  - Kinds of harm: `SparingHarm` stops at 1 health and never kills (a place's harm, a striker's own
+    recoil: `apply_sparing_damage`, #3771), `SparedFall` (`world/areas/positioning/plummet.py`) is the
+    fall of a player who is away, and `FightHarm` and `Blow` (`world/combat/services/damage/blow.py`)
+    are a fight's attacks. A kind says only how its number moves and what runs around the injury
+    rolls; it cannot skip a step.
+  - `apply_clamped_chronic_damage(sheet, amount) -> int` (same module) is the one other way health is
+    lost: it stops above the knockout floor and never injures (slow poison, the blood rituals).
   - `mend_wound(healer_sheet, target_sheet, wound, amount, cap_fraction=None) -> int`
     (#2644, #4600, #5436): double-bounded HP mend on one `Wound`, the attrition invariant
     (ADR-0156). Caps at `int(min(cap_fraction or NEVER_TO_FULL_FRACTION, wound_share(wound)) x

@@ -247,7 +247,7 @@ class DefensivePassiveLowersNpcAttackTest(TestCase):
     Two ``resolve_round`` runs with an IDENTICAL deterministic setup — the NPC
     deals fixed ``base_damage`` of a fixed ``damage_type`` and no defense check is
     rolled (``defense_check_type`` defaults to ``None``), so the damage path is
-    purely arithmetic: ``apply_damage_to_participant`` subtracts
+    purely arithmetic: ``blow_at`` subtracts
     ``character.conditions.resistance_modifier(damage_type)`` from the incoming
     damage. The runs differ ONLY by whether the PC declared the
     ``DefendPassiveTechniqueFactory`` passive (which applies a SELF
