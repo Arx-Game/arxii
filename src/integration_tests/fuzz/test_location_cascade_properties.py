@@ -1,6 +1,7 @@
 """Fuzz: what a room reads off the places it stands in, and off its deeds and grants.
 
-A chamber stands in a building, the building in a ward, the ward in a barony. Each property
+A chamber stands in a building, the building in a ward, the ward in a barony, and a shed in no
+area at all. Each property
 writes rows on those places in any arrangement and compares every reader with a walk outward
 from the nearest place. The rules are the ones the code and the ADRs state in words:
 
@@ -8,7 +9,7 @@ from the nearest place. The rules are the ones the code and the ADRs state in wo
   (``LocationValueOverride``). With none, the value is "the sum of every modifier" plus "the
   per-stat default (or 0 for resonance), clamped to stat bounds" (``LocationValueModifier``).
 - A modifier over time: "Returns 0 once the modifier has crossed its original sign" and
-  "decay/growth advances in whole-day steps" (``current_value``). The daily sweep deletes the
+  "decay/growth advances in whole points" (``current_value``). The daily sweep deletes the
   rows "whose current_value() has decayed to zero" (``cleanup_decayed_modifiers``).
 - A deed: "Most-specific wins: room-level beats area-level; among areas, smallest level wins",
   and an ended deed never counts (``effective_owner``).
@@ -109,13 +110,15 @@ from world.societies.factories import OrganizationFactory, OrganizationMembershi
 from world.societies.models import Organization
 
 CHAMBER, BUILDING, WARD, BARONY, ELSEWHERE = "chamber", "building", "ward", "barony", "elsewhere"
-#: The places a row can be written on. ``ELSEWHERE`` is a second building in the same ward.
-PLACES = (CHAMBER, BUILDING, WARD, BARONY, ELSEWHERE)
+SHED = "shed"
+#: The places a row can be written on. ``ELSEWHERE`` is a second building in the same ward, and
+#: ``SHED`` a room in no area at all.
+PLACES = (CHAMBER, BUILDING, WARD, BARONY, ELSEWHERE, SHED)
 #: The rooms that are read, each with the places it stands in, the nearest first.
 STANDS_IN: dict[str, tuple[str, ...]] = {
     CHAMBER: (CHAMBER, BUILDING, WARD, BARONY),
     "yard": (WARD, BARONY),
-    "no area": (),
+    SHED: (SHED,),
     "no profile": (),
 }
 
@@ -134,7 +137,7 @@ keys = st.integers(0, 1)
 
 
 class PlacesCase(HypothesisTestCase):
-    """The barony with its ward, two buildings and four rooms. Every example writes its own rows."""
+    """The barony with its ward, two buildings and four rooms. Each example writes its own rows."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -153,7 +156,7 @@ class PlacesCase(HypothesisTestCase):
         cls.room_pks = {
             CHAMBER: RoomProfileFactory(area=building).pk,
             "yard": RoomProfileFactory(area=ward).pk,
-            "no area": RoomProfileFactory(area=None).pk,
+            SHED: RoomProfileFactory(area=None).pk,
             "no profile": bare.pk,
         }
         bare.delete()
@@ -177,11 +180,11 @@ class PlacesCase(HypothesisTestCase):
 
     def at(self, place: str) -> dict[str, object]:
         """The columns that put a row on ``place``."""
-        if place == CHAMBER:
+        if place in self.room_pks:
             return {
                 "parent_type": LocationParentType.ROOM,
                 "area": None,
-                "room_profile": RoomProfile.objects.get(pk=self.room_pks[CHAMBER]),
+                "room_profile": RoomProfile.objects.get(pk=self.room_pks[place]),
             }
         return {
             "parent_type": LocationParentType.AREA,
@@ -218,6 +221,8 @@ class ARoomReadsTheNearestFixedValueOrTheSum(PlacesCase):
         fixed={(CHAMBER, 0): 5, (BUILDING, 0): 40},
         modifiers=[(CHAMBER, 0, 30)],
     )
+    # Two modifiers on one place add up, and one place away they still do.
+    @example(axis=KeyType.STAT, fixed={}, modifiers=[(WARD, 0, 20), (WARD, 0, 15), (CHAMBER, 0, 2)])
     # The nearer of two areas wins.
     @example(axis=KeyType.STAT, fixed={(BARONY, 0): 90, (WARD, 0): 20}, modifiers=[])
     # The sum passes each end of a stat's bounds, and a fixed value does too.
@@ -298,7 +303,7 @@ def _moved(value: int, change: int, hours: int) -> int:
     """What a modifier reads ``hours`` after it was written, from the words of its rule.
 
     ``change`` points a day, in whole points: a part of a point has not happened yet
-    ("partial days truncate toward zero"). A value that has crossed zero, or that started
+    ("truncated toward zero"). A value that has crossed zero, or that started
     there, is nothing.
     """
     points = abs(change) * hours // 24
@@ -487,6 +492,8 @@ class ARoomAnswersToItsNearestDeedAndEveryGrant(HoldersCase):
     # A deed on the room beats one on its area; an ended deed on the room beats nothing.
     @example(deeds={CHAMBER: YSMAY, BUILDING: HOUSE}, ended_deeds=[], grants=[])
     @example(deeds={WARD: HOUSE, BARONY: YSMAY}, ended_deeds=[(CHAMBER, YSMAY)], grants=[])
+    # A room in no area has the deed and the grants written on it alone.
+    @example(deeds={SHED: HOUSE}, ended_deeds=[], grants=[(SHED, YSMAY, LADDER[0], "never")])
     # The highest of several grants, one of them held through the house, one run out.
     @example(
         deeds={},
@@ -562,6 +569,7 @@ class ARoomAnswersToItsNearestDeedAndEveryGrant(HoldersCase):
                     [rung is not None and rung >= needed for needed in range(len(LADDER))],
                     (name, person),
                 )
+        self.assertIsNone(effective_owner_for_area(None))
         for place, above in AREA_STANDS_IN.items():
             owned_from = next((area for area in above if area in deeds), None)
             row = effective_owner_for_area(Area.objects.get(pk=self.area_pks[place]))
@@ -596,7 +604,8 @@ class ThePastOfAPlaceStaysOnRecord(HoldersCase):
         #: Each place's grants, oldest first, as ``[row, when it ended]``.
         grants: dict[str, list[list]] = {place: [] for place in PLACES}
         for day, (act, place, holder) in enumerate(acts):
-            when = start + timedelta(days=day)
+            # Two acts to a day: of two rows from one moment, the one written first is listed first.
+            when = start + timedelta(days=day // 2)
             where = {key: row for key, row in self.at(place).items() if key != "parent_type"}
             organization = Organization.objects.get(pk=self.house_pk) if holder == HOUSE else None
             persona = None if holder == HOUSE else self.persona(holder)
@@ -615,6 +624,8 @@ class ThePastOfAPlaceStaysOnRecord(HoldersCase):
                     tenant_persona=persona,
                     tenant_organization=organization,
                 )
+                row.started_at = when
+                row.save(update_fields=["started_at"])
                 grants[place].append([row.pk, None])
             elif grants[place]:
                 # "Re-calling on an already-ended tenancy overwrites" the end.
@@ -885,20 +896,23 @@ class ARoomShowsItsOwnPictureOrTheNearestArea(PlacesCase):
         }
         for place in pictured:
             picture = Media.objects.get(pk=self.picture_pks[place])
-            if place == CHAMBER:
-                ObjectDisplayData.objects.create(object=self.room(CHAMBER), thumbnail=picture)
+            if place in self.room_pks:
+                ObjectDisplayData.objects.create(object=self.room(place), thumbnail=picture)
                 continue
             area = Area.objects.get(pk=self.area_pks[place])
             area.art = picture
             area.save(update_fields=["art"])
 
-        for name in ("yard", CHAMBER, "no area"):
+        self.assertIsNone(resolve_area_art(None))
+        for name in ("yard", CHAMBER, SHED):
             shown = next((url[place] for place in STANDS_IN[name] if place in url), None)
             profile = RoomProfile.objects.get(pk=self.room_pks[name])
             self.assertEqual(resolve_area_art(profile), shown, name)
             # A caller that already read the room's own picture is answered the same.
-            own = url.get(CHAMBER) if name == CHAMBER else None
+            own = url.get(name)
             self.assertEqual(resolve_area_art(profile, thumbnail_url=own), shown, name)
+            read = "https://example.test/already-read.png"
+            self.assertEqual(resolve_area_art(profile, thumbnail_url=read), read, name)
 
 
 class ARowNamesExactlyOnePlaceHolderAndKey(SimpleTestCase):

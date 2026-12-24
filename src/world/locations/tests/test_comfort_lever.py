@@ -25,6 +25,8 @@ DAILY = AP_REGEN_TARGET_NAMES[0]
 
 
 class ComfortLeverTests(TestCase):
+    """A residence read through its occupant's lever, and re-read when one is granted."""
+
     def _room(self, amenity: int = 0):
         ward = AreaFactory(level=AreaLevel.WARD)
         profile = RoomProfileFactory(area=ward)
@@ -67,10 +69,6 @@ class ComfortLeverTests(TestCase):
         sheet = CharacterSheetFactory()
         grant_lever(sheet, COMFORT_CATEGORY_NAME, COMFORT_TARGET_NAME, -20)
         assert comfort_level_for_character(self._room(amenity=200).objectdb, sheet) == 1
-
-
-class ComfortLeverRefreshTests(ComfortLeverTests):
-    """The residence modifier is re-read when a comfort lever is granted after the home."""
 
     def test_a_distinction_granted_in_play_refreshes_the_home(self) -> None:
         sheet = CharacterSheetFactory()
