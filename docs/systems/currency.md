@@ -54,6 +54,9 @@ asset's pool into the collector's purse, at Normal, with no graft.
 `improve_org_domain` is the investment attempt. A partial result lowers graft a step, a full
 success also raises every stream's gross, and a failure changes nothing.
 
+The two checks are seeded by `world/seeds/governance_checks.py`: Tax Collection (presence,
+Leadership, Stewardship) and Domain Investment (intellect, Scholarship, Economics).
+
 ### What the collection pays out
 
 `collect_and_distribute` is the dispatch the live callers use (the summoned collector and the
@@ -68,7 +71,8 @@ task landing). Each step is atomic on its own, so a later failure does not undo 
 4. `distribute_material_allowance`: `MATERIALS_ALLOWANCE_PCT` of each category landed splits
    into the members' material buckets, never more than the org stock holds.
 5. `auto_sell_excess_materials`, always last: stock above `MATERIAL_AUTO_SELL_THRESHOLD` sells
-   into the treasury at the row's `asking_price_pct`. An asking price of 0 means never sell.
+   into the treasury at the row's `asking_price_pct`. An asking price of 0 means never sell, and
+   a row nobody priced sells at `DEFAULT_ASKING_PRICE_PCT`, the personal material sale rate.
 
 An active member is one whose player logged in within `ACTIVE_WEEK_LOGIN_DAYS`. A character
 with no current player does not count.
