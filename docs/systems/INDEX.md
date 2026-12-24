@@ -2415,9 +2415,10 @@ the list it is in (`PopsParentRowsMixin`). `current_tenants()` and `tenancies_fo
   `world.magic.services.gain.set_residence`, the daily resonance-trickle gate) on every deliberate
   declaration, accepts org-derived owner/tenant standing (not only a direct `LocationTenancy` row)
   by minting a personal tenancy first via `grant_tenancy()`, and `end_tenancy()` clears
-  `current_residence` when the ended tenancy was the declared residence.
+  `current_residence` when nothing else gives the persona TENANT-or-above standing in that room.
   `maybe_default_residence()` was widened the same way — the first room a persona rents/acquires
-  now defaults both Evennia `home` and `current_residence`. Room aura tagging —
+  now defaults both Evennia `home` and `current_residence`; a guest key does neither, and cannot
+  be marked as the primary home (#5677). Room aura tagging —
   `tag_room_resonance()`/`untag_room_resonance()` (`world.magic.services.gain`) — writes/removes
   the `LocationValueModifier(key_type=RESONANCE, source=ROOM_RESONANCE_TAG_SOURCE)` row a room's
   resident resonances trickle from; reached via Actions `tag_room_resonance`/`untag_room_resonance`
