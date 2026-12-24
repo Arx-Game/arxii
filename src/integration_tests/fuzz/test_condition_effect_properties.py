@@ -253,6 +253,7 @@ class WhatTheyAddToACheck(HypothesisTestCase):
         for by_name, by_category, on_named, on_sibling in (
             ([Held(10)], [], 10, 0),
             ([], [Held(-15)], -15, -15),
+            ([], [Held(-8)], -8, -8),
             ([Held(10)], [Held(-15)], -5, -15),
         ):
             sheet = CharacterSheetFactory()
