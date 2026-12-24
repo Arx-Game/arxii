@@ -18,11 +18,14 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
 from django.utils import timezone
+from django.utils.timesince import timeuntil
 
 from world.missions.services.visibility import template_visible_to
 from world.scenes.services import MissingPrimaryPersonaError, persona_for_character
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from evennia.objects.models import ObjectDB
 
     from typeclasses.characters import Character
@@ -96,21 +99,22 @@ class BoardTakeError(Exception):
     _MSG_UNAVAILABLE = "That board is not available."
     _MSG_NOT_ON_BOARD = "That posting is not on this board."
     _MSG_INELIGIBLE = "You are not eligible for that posting."
-    _MSG_COOLDOWN = "You took a posting from this board recently. Come back later."
 
     UNAVAILABLE: str = _MSG_UNAVAILABLE
     NOT_ON_BOARD: str = _MSG_NOT_ON_BOARD
     INELIGIBLE: str = _MSG_INELIGIBLE
-    COOLDOWN: str = _MSG_COOLDOWN
+
+    @classmethod
+    def waiting(cls, available_at: datetime) -> BoardTakeError:
+        """The refusal while the character waits, with the time that is left."""
+        left = timeuntil(available_at, depth=1).replace("\xa0", " ")
+        if left == "0 minutes":
+            left = "a minute"
+        return cls(f"You took a posting from this board recently. Come back in {left}.")
 
     def __init__(self, user_message: str) -> None:
         self.user_message = user_message
         super().__init__(user_message)
-
-
-# Default re-offer cooldown when a taken template carries no cooldown of its own.
-# Mirrors trigger_dispatch._DEFAULT_COOLDOWN so the two paths stay in sync.
-_DEFAULT_COOLDOWN = timezone.timedelta(hours=12)
 
 
 def take_from_board(giver: MissionGiver, character: ObjectDB, template_id: int) -> MissionInstance:
@@ -146,12 +150,14 @@ def take_from_board(giver: MissionGiver, character: ObjectDB, template_id: int) 
 
     if not giver.is_active or giver.giver_kind != GiverKind.BOARD:
         raise BoardTakeError(BoardTakeError.UNAVAILABLE)
-    if giver.target is None or giver.target.db_location_id != character.db_location_id:
+    room_id = character.db_location_id
+    if room_id is None or giver.target is None or giver.target.db_location_id != room_id:
         raise BoardTakeError(BoardTakeError.UNAVAILABLE)
-    if MissionGiverCooldown.objects.filter(
+    wait = MissionGiverCooldown.objects.filter(
         giver=giver, character_id=character.pk, available_at__gt=timezone.now()
-    ).exists():
-        raise BoardTakeError(BoardTakeError.COOLDOWN)
+    ).first()
+    if wait is not None:
+        raise BoardTakeError.waiting(wait.available_at)
     template = giver.templates.filter(
         pk=template_id, is_active=True, story_scenario__isnull=True
     ).first()
@@ -164,7 +170,7 @@ def take_from_board(giver: MissionGiver, character: ObjectDB, template_id: int) 
     if not template_visible_to(template, character, persona=persona):
         raise BoardTakeError(BoardTakeError.INELIGIBLE)
     instance = staff_assign_mission(template, character, persona=persona)
-    available_at = timezone.now() + (template.cooldown or _DEFAULT_COOLDOWN)
+    available_at = timezone.now() + template.cooldown
     MissionGiverCooldown.objects.update_or_create(
         giver=giver, character=character.sheet_data, defaults={"available_at": available_at}
     )

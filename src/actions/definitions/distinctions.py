@@ -107,7 +107,7 @@ class GMAwardDistinctionAction(Action):
     off instead of adding it, and ``rank`` is checked against the distinction's ceiling.
 
     Gated on ``MinimumGMLevelPrerequisite(GMLevel.JUNIOR)`` (staff bypass
-    preserved).
+    preserved), and never for a character the GM plays, staff apart (#5034).
     """
 
     key: str = "gm_award_distinction"
@@ -146,6 +146,10 @@ class GMAwardDistinctionAction(Action):
             DistinctionOrigin,
             SheetUpdateRequestType,
         )
+        from world.gm.services import (  # noqa: PLC0415
+            OWN_CHARACTER_REQUEST_MESSAGE,
+            is_own_character_request,
+        )
 
         person = kwargs.get("target")
         distinction = kwargs.get("distinction")
@@ -157,6 +161,8 @@ class GMAwardDistinctionAction(Action):
             return ActionResult(success=False, message=TARGET_INVALID_MESSAGE)
 
         gm_account = actor.account
+        if gm_account is not None and is_own_character_request(gm_account, sheet.pk):
+            return ActionResult(success=False, message=OWN_CHARACTER_REQUEST_MESSAGE)
 
         if kwargs.get("remove"):
             return self._execute_remove(

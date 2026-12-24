@@ -3,6 +3,9 @@ battle (#5034)."""
 
 from __future__ import annotations
 
+from datetime import timedelta
+from uuid import uuid4
+
 from django.test import tag
 from django.utils import timezone
 
@@ -11,6 +14,8 @@ from integration_tests.harness import JourneyCase
 from world.battles.factories import BattleFactory, BattleParticipantFactory
 from world.combat.constants import PaceMode, RiskLevel
 from world.combat.factories import CombatEncounterFactory
+from world.distinctions.factories import DistinctionFactory
+from world.distinctions.models import CharacterDistinction
 from world.gm.constants import GMLevel
 from world.gm.factories import (
     GMProfileFactory,
@@ -27,6 +32,7 @@ from world.missions.factories import (
 from world.missions.models import MissionGiverCooldown, MissionInstance
 from world.scenes.action_models import SceneActionRequest
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
+from world.scenes.models import Interaction
 from world.stories.constants import BeatOutcome, BeatPredicateType, StoryOwner
 from world.stories.factories import BeatFactory, GroupStoryProgressFactory, StoryFactory
 
@@ -64,6 +70,10 @@ class AGMRunsAFight(_Hall):
         self.assertEqual(started.status_code, 400, started.content)
         fight.refresh_from_db()
         self.assertEqual(fight.risk_level, RiskLevel.LOW)
+
+        unnamed = client.post("/api/combat/", {"scene": scene.pk}, format="json")
+        self.assertEqual(unnamed.status_code, 201, unnamed.content)
+        self.assertEqual(unnamed.json()["risk_level"], RiskLevel.LOW)
 
         paced = client.patch(f"{url}settings/", {"pace_mode": PaceMode.MANUAL}, format="json")
         self.assertEqual(paced.status_code, 200, paced.content)
@@ -134,6 +144,25 @@ class AGMsOwnCharacter(_Hall):
         other = corvin.post(signoff, {"approve": True}, format="json")
         self.assertEqual(other.status_code, 200, other.content)
 
+    @tag("regression")
+    def test_a_gm_awards_no_distinction_to_a_character_they_play(self) -> None:
+        """Regression for #5034. The award went through without asking whose character it is."""
+        ravenna = self.make_player("Ravenna", room=self.hall)
+        GMProfileFactory(account=self.account_of(ravenna), level=GMLevel.JUNIOR)
+        card = DistinctionFactory(name="Keen Eyes")
+        for remove in (False, True):
+            with self.subTest(remove=remove):
+                refused = self.web(
+                    ravenna,
+                    "gm_award_distinction",
+                    target=ravenna.key,
+                    distinction=card.slug,
+                    remove=remove,
+                )
+                self.assertFalse(refused.detail.success)
+                self.assertIn("your own character", refused.detail.message)
+        self.assertFalse(CharacterDistinction.objects.filter(distinction=card).exists())
+
 
 class AMissionBoard(_Hall):
     @tag("regression")
@@ -145,7 +174,7 @@ class AMissionBoard(_Hall):
         giver = MissionGiverFactory(giver_kind=GiverKind.BOARD, target=board)
         postings = []
         for name in ("A Lost Hound", "A Broken Bridge"):
-            posting = MissionTemplateFactory(name=name)
+            posting = MissionTemplateFactory(name=name, cooldown=timedelta(hours=12))
             MissionNodeFactory(template=posting, key="entry", is_entry=True)
             giver.templates.add(posting)
             postings.append(posting)
@@ -165,6 +194,7 @@ class AMissionBoard(_Hall):
         self.assertEqual(here.status_code, 201, here.content)
         again = take(postings[1])
         self.assertEqual(again.status_code, 400, again.content)
+        self.assertIn("Come back in 11 hours.", again.content.decode())
         self.assertEqual(MissionInstance.objects.count(), 1)
 
         wait = MissionGiverCooldown.objects.get(giver=giver)
@@ -172,6 +202,22 @@ class AMissionBoard(_Hall):
         wait.save()
         later = take(postings[1])
         self.assertEqual(later.status_code, 201, later.content)
+
+        # A posting with no wait lets the next one be taken at once.
+        MissionGiverCooldown.objects.all().delete()
+        postings[0].cooldown = timedelta(0)
+        postings[0].save()
+        self.assertEqual(take(postings[0]).status_code, 201)
+        self.assertEqual(take(postings[1]).status_code, 201)
+
+        # Nobody takes from a board while neither it nor they are in any room.
+        MissionGiverCooldown.objects.all().delete()
+        board.db_location = None
+        board.save()
+        ysmay.db_location = None
+        ysmay.save()
+        nowhere = take(postings[0])
+        self.assertEqual(nowhere.status_code, 400, nowhere.content)
 
 
 class ABattlesScene(_Hall):
@@ -200,5 +246,24 @@ class ABattlesScene(_Hall):
         refused = intimidate(tomas)
         self.assertEqual(refused.status_code, 404, refused.content)
         self.assertFalse(SceneActionRequest.objects.filter(scene=battle.scene).exists())
+
+        def pose(hero):
+            return self.as_player(hero).post(
+                "/api/interactions/submit-pose/",
+                {
+                    "persona_id": hero.sheet_data.primary_persona.pk,
+                    "scene_id": battle.scene.pk,
+                    "content": "raises a hand.",
+                    "client_request_id": str(uuid4()),
+                },
+                format="json",
+            )
+
+        unposed = pose(tomas)
+        self.assertEqual(unposed.status_code, 400, unposed.content)
+        self.assertIn("scene_id", unposed.json())
+        self.assertFalse(Interaction.objects.filter(scene=battle.scene).exists())
+        posed = pose(ysmay)
+        self.assertEqual(posed.status_code, 201, posed.content)
         opened = intimidate(ysmay)
         self.assertEqual(opened.status_code, 201, opened.content)

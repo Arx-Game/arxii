@@ -8,7 +8,7 @@ import uuid
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import IntegrityError, transaction
-from django.db.models import F, IntegerField, OuterRef, Subquery
+from django.db.models import F, IntegerField, OuterRef, Q, QuerySet, Subquery
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
@@ -123,6 +123,22 @@ def _describe_threshold_targets(personas: list[Persona]) -> str:
         return f"{names[0]} has not joined the scene yet."
     joined = ", ".join(names[:-1]) + f" and {names[-1]}"
     return f"{joined} have not joined the scene yet."
+
+
+def running_scenes_open_to(persona: Persona, account: AccountDB) -> QuerySet[Scene]:
+    """The running scenes a client may name for what this persona does: an action, a cast or a pose.
+
+    Only the scene in the character's room (#3771), or a scene with no room that the player
+    already takes part in, or whose battle the character is enlisted in (#5034).
+    """
+    sheet = persona.character_sheet
+    named = Q(location__isnull=True) & (
+        Q(participations__account=account) | Q(battle__participants__character_sheet=sheet)
+    )
+    room_id = sheet.character.db_location_id
+    if room_id is not None:
+        named |= Q(location_id=room_id)
+    return Scene.objects.filter(named, is_active=True).distinct()
 
 
 def get_active_scene(location: ObjectDB | None) -> Scene | None:

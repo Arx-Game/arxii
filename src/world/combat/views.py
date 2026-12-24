@@ -502,7 +502,7 @@ class CombatEncounterViewSet(
         from world.combat.services import finalize_new_encounter  # noqa: PLC0415
 
         encounter = serializer.save()
-        finalize_new_encounter(encounter)
+        finalize_new_encounter(encounter, started_by=cast(AccountDB, self.request.user))
 
     @extend_schema(request=EncounterCreateSerializer, responses={201: EncounterDetailSerializer})
     def create(self, request: Request, *args: object, **kwargs: object) -> Response:

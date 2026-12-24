@@ -27,6 +27,7 @@ from world.scenes.constants import (
     ScenePrivacyMode,
 )
 from world.scenes.interaction_permissions import get_account_personas
+from world.scenes.interaction_services import running_scenes_open_to
 from world.scenes.line_rendering import render_line
 from world.scenes.models import (
     Interaction,
@@ -1485,7 +1486,7 @@ class PoseSubmitSerializer(
             )
 
     def _validate_actor_co_located(self, attrs: dict) -> None:
-        """Persona's character must be co-located with a located scene (#2156)."""
+        """The scene is one this character may act in, as for an action or a cast (#2156, #5034)."""
         scene_id = attrs.get("scene_id")
         persona_id = attrs.get("persona_id")
         if scene_id is None or persona_id is None:
@@ -1494,10 +1495,12 @@ class PoseSubmitSerializer(
         # these rows exist by the time cross-field validation runs.
         scene = Scene.objects.get(pk=scene_id)
         persona = Persona.objects.get(pk=persona_id)
-        if scene.location is None:
+        account = self.context["request"].user
+        if running_scenes_open_to(persona, account).filter(pk=scene_id).exists():
             return
-        actor_room = persona.character_sheet.character.location
-        if actor_room is None or actor_room.pk != scene.location_id:
-            raise serializers.ValidationError(
-                {"scene_id": "Your character is not present in this scene's room."}
-            )
+        message = (
+            "Your character has no part in this scene."
+            if scene.location_id is None
+            else "Your character is not present in this scene's room."
+        )
+        raise serializers.ValidationError({"scene_id": message})

@@ -54,6 +54,7 @@ from world.scenes.action_services import (
 from world.scenes.cast_services import request_technique_cast
 from world.scenes.constants import InteractionVisibility, ScenePrivacyMode
 from world.scenes.interaction_permissions import get_account_personas
+from world.scenes.interaction_services import running_scenes_open_to
 from world.scenes.models import Interaction, Persona, PoseSubmission, Scene
 from world.scenes.place_models import InteractionReceiver
 from world.scenes.services import active_persona_for_sheet
@@ -193,22 +194,6 @@ class SceneActionRequestPagination(PageNumberPagination):
     page_size = 20
 
 
-def _running_scenes(initiator_persona: Persona, account: AccountDB) -> QuerySet[Scene]:
-    """The running scenes a client may name for this persona's action or cast.
-
-    Only the scene in the character's room (#3771), or a scene with no room that the player
-    already takes part in, or whose battle the character is enlisted in (#5034).
-    """
-    sheet = initiator_persona.character_sheet
-    named = Q(location__isnull=True) & (
-        Q(participations__account=account) | Q(battle__participants__character_sheet=sheet)
-    )
-    room_id = sheet.character.db_location_id
-    if room_id is not None:
-        named |= Q(location_id=room_id)
-    return Scene.objects.filter(named, is_active=True).distinct()
-
-
 def _scene_not_found() -> Response:
     """The answer for a scene the caller cannot act in, the same as for one that is not running."""
     return Response({"detail": "Active scene not found."}, status=status.HTTP_404_NOT_FOUND)
@@ -225,8 +210,6 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     http_method_names = ["get", "post"]
 
     def get_queryset(self) -> QuerySet[SceneActionRequest]:
-        from django.db.models import Q  # noqa: PLC0415
-
         persona_ids = get_account_personas(self.request)
         if not persona_ids:
             return SceneActionRequest.objects.none()
@@ -627,7 +610,7 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         selected_initiator = get_object_or_404(Persona, pk=initiator_persona_id)
         initiator_persona = active_persona_for_sheet(selected_initiator.character_sheet)
         try:
-            scene = _running_scenes(initiator_persona, cast("AccountDB", request.user)).get(
+            scene = running_scenes_open_to(initiator_persona, cast("AccountDB", request.user)).get(
                 pk=scene_id
             )
         except Scene.DoesNotExist:
@@ -1006,7 +989,7 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         selected_initiator = get_object_or_404(Persona, pk=initiator_persona_id)
         initiator_persona = active_persona_for_sheet(selected_initiator.character_sheet)
         try:
-            scene = _running_scenes(initiator_persona, cast("AccountDB", request.user)).get(
+            scene = running_scenes_open_to(initiator_persona, cast("AccountDB", request.user)).get(
                 pk=scene_id
             )
         except Scene.DoesNotExist:
