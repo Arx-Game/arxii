@@ -10,6 +10,7 @@ Names are invented. Staff-authored copy is left as bracketed slots.
 
 from __future__ import annotations
 
+from django.test import tag
 from django.urls import reverse
 from evennia.accounts.models import AccountDB
 from evennia.utils.ansi import strip_ansi
@@ -33,6 +34,7 @@ from world.magic.constants import AcquisitionOrigin, GiftKind, PendingAlteration
 from world.magic.factories import (
     CharacterGiftFactory,
     CharacterResonanceFactory,
+    CharacterTechniqueFactory,
     GiftFactory,
     ResonanceFactory,
     TechniqueFactory,
@@ -311,6 +313,27 @@ class ATrialInTheCrypt(JourneyCase):
         self.assertIn(
             "Taught by: Hall of Lanterns. No player teacher offers it right now.", self._notices()
         )
+
+    @tag("regression")
+    def test_a_critical_success_grants_the_last_technique_the_gift_allows(self) -> None:
+        """Regression for #5765. The gift allows three. She knows two and has this one in
+        training: the grant takes the place that the training already held."""
+        self._hold_the_gift()
+        for name in ("Taste the Dark", "Smell the Lie"):
+            CharacterTechniqueFactory(
+                character=self.sheet, technique=TechniqueFactory(name=name, gift=self.gift)
+            )
+        self._take_the_trial("success")
+        self.assertTrue(TechniqueProgress.objects.filter(technique=self.technique).exists())
+        self._take_the_trial("crit")
+
+        self.assertTrue(
+            CharacterTechnique.objects.filter(
+                character=self.sheet, technique=self.technique
+            ).exists(),
+            self._notices(),
+        )
+        self.assertFalse(TechniqueProgress.objects.filter(character_sheet=self.sheet))
 
     def test_failure_costs_and_opens_nothing(self) -> None:
         self._hold_the_gift()
