@@ -330,8 +330,8 @@ narration of mechanical events" section; ADR-4101.
 
 This section used to list relationship-driven intensity spikes as a future hook
 waiting on a combat event system and Thread integration. Both exist now, as
-dramatic surges: `SurgeTriggerKind` (`world/combat/constants.py`) names twelve
-triggers (nine fixed-amount ones and the three rolled ones below), and `apply_dramatic_surge` (`world/combat/escalation.py`) is the shared
+dramatic surges: `SurgeTriggerKind` (`world/combat/constants.py`) names the
+triggers (the rolled ones are `ROLLED_SURGE_TRIGGER_KINDS`, below), and `apply_dramatic_surge` (`world/combat/escalation.py`) is the shared
 seam every one of them writes through, adding its amount straight onto
 `engagement.intensity_modifier`. Two of the nine are the relationship-event
 spikes this section asked for: `ALLY_FALLEN` (`apply_relationship_escalation_spike`,
@@ -342,13 +342,12 @@ fired off `CONDITION_APPLIED` entering an acute-peril condition via
 (`CharacterRelationship` rows whose label type has `fuels_escalation_spikes=True`
 and whose combined scene/invested depth clears the escalation curve's
 `spike_minimum_track_points`) before surging, so only characters with an actual
-stake in the one who fell or is in peril get the spike. The other seven
-(`HIGH_STAKES`, `HATED_FOE`, `INTERFERENCE`, the two boss triggers, `GM_MANUAL`)
-cover combat drama outside the relationship axis and are not part of this hook.
+stake in the one who fell or is in peril get the spike. The other triggers cover
+combat drama outside the relationship axis and are not part of this hook.
 
 ### Rolled Surges (#4737) [BUILT & WIRED]
 
-The other three triggers, `TAUNT_RECEIVED`, `RALLIED` and `ALLY_HURT`
+Four triggers, `TAUNT_RECEIVED`, `RALLIED`, `ALLY_HURT` and `DUG_DEEP`
 (`ROLLED_SURGE_TRIGGER_KINDS`), are not fixed amounts from the `EscalationCurve`. A
 player character rolls and the roll's degree picks the surge, so a better result
 never raises intensity less than a worse one. Staff author a `SurgeTuning` per kind
@@ -365,7 +364,7 @@ payload's `surge_beats` carries the roll fields and the cause for the surged pla
 GMs and staff only (a bystander gets the generic beat, and none when it is empty). A band that scales to 0 intensity with no
 control change and no condition writes nothing and leaves the round's slot free; with a
 control change or condition it is written without the room's "power surges" line.
-**All three kinds are inert until staff author a `SurgeTuning` row per kind with bands**
+**Each kind is inert until staff author a `SurgeTuning` row for it with bands**
 (the Required content `surge-tuning` probe names what is missing).
 
 - `TAUNT_RECEIVED`: an NPC taunt entry (`ThreatPoolEntry.taunt_potency`, per pool entry)
@@ -374,9 +373,11 @@ control change or condition it is written without the room's "power surges" line
   nothing spent, clamped at 0; an owner call of 2026-10-27), and the target rolls the tuned
   check (Composure) against it. NPCs never roll. One NPC taunt per player character per
   round (it carries no subject).
-- `RALLIED`: the Rally roll is the tuning's `check_type` at Normal for the
-  scene's level (the Rally check found by name when no tuning exists), and
-  whatever its result, the ally is surged by the band that roll's outcome picks.
+- `RALLIED`: the ally is surged by the band the Rally roll's outcome picks, whatever
+  the result. `world.conditions.rally.rally_check` picks the roll: the Break Free or place
+  check of the worst hold on the ally, else the `RALLIED` tuning's `check_type` at Normal
+  for the scene's level. With no hold and no tuning nothing is rolled.
+- `DUG_DEEP`: see [Digging deep](../systems/combat.md#digging-deep).
 - `ALLY_HURT`: `ally_hurt_spike_handler` hears `DAMAGE_APPLIED` through the
   `escalation_spike_on_damage` room trigger (installed with the other escalation
   triggers each escalating round) and each bonded co-combatant who qualifies as in the
@@ -389,8 +390,10 @@ A rolled kind surges once per round per subject (`DramaticSurgeRecord.repeat_rou
 unlike the other kinds' once per encounter (ADR-4737), and, like every surge, only in an
 encounter with an escalation curve (ADR-0098). Not built: implore and challenge verbs,
 a Pressure card and a targeting lock; on a player character a compulsion
-is an authored debuff condition attached to a band, never a declaration lock. The rest of #4727 (strain and steeling, emotional
-conditions and vows, the Audere control step) is not built.
+is an authored debuff condition attached to a band, never a declaration lock. Emotional
+conditions that feed intensity are built
+([Emotional conditions](../systems/combat.md#emotional-conditions)). The rest of #4727
+(strain and steeling, vows, the Audere control step) is not built.
 
 One naming note: the depth signal these two triggers read is a bonded
 `CharacterRelationship` (via its labels), not a woven `magic.Thread`, so
@@ -483,8 +486,7 @@ a scene cast, a technique-enhanced social action, a battle, and a reactive prote
 fired with no active COMBAT engagement all pass `lethal=False` into `accumulate_soulfray`,
 which bounds accumulated severity below the first death-risk stage instead of ever
 rolling a `character_loss` consequence outside combat. Full detail:
-`docs/systems/magic.md`'s "Ultimates" section (the "Soulfray" note),
-`docs/systems/INDEX.md`'s Vitals section, and
+`docs/systems/magic.md`'s "Ultimates" section (the "Soulfray" note) and
 `docs/adr/adr-4098-ultimates-are-flagged-techniques-revealed-at-audere.md`.
 
 ## Integration Test Expansion

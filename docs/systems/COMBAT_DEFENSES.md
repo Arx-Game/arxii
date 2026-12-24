@@ -23,6 +23,9 @@ resistance from it. The pipeline is in `world/combat/services/damage_level.py`:
   of every part count once (`DamageGatherer.levels`), the damage is read from that range once,
   and each part takes the slice its own size earns. A part keeps its own damage type, so it meets
   the toughness and resistance of that type alone. A hit of one part reads its own level.
+- The hit's one impact roll is made against the target's toughness averaged across the parts'
+  damage types, each weighted by the slice of the hit it takes, so the order the parts were
+  authored in never changes the roll (`hit_toughness`).
 - An impact roll against the target's toughness sets the grade. The attack's grade is the
   floor: a critical attack gives at least a Success, a Success gives at least a Partial
   Success.

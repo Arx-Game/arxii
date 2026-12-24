@@ -3,8 +3,8 @@
 Combat is the turn-based fight between player characters and the opponents a GM, a
 technique or a mission puts against them. An encounter runs in rounds: every player character
 declares, then the whole round resolves at once. This doc covers how a fight starts and ends,
-what a character can declare, how attacks and boss fights work, and how intensity and control
-move during a fight.
+what a character can declare, how attacks and boss fights work, how duels work, and how
+intensity and control move during a fight.
 
 Code: `src/world/combat/`. Game logic lives in the service functions under
 `world/combat/services/`, which `world.combat.services` re-exports.
@@ -19,6 +19,7 @@ Related docs:
 - `docs/systems/conditions.md` has conditions, compulsions and designated conditions.
 - `docs/systems/magic.md` has technique casting, Fury, and the damage identity lanes.
 - `docs/systems/covenants.md` has vows, their added effects and their situational perks.
+- `docs/systems/companions.md` has mounts and what a fallen companion costs.
 - `src/world/combat/AGENT_GLOSSARY.md` defines the terms.
 
 ## Encounters
@@ -81,6 +82,44 @@ the encounter's own `story_beat` while that beat is still unsatisfied, else the 
 beat when the beat is itself the fight. A fight with neither grades nothing. A fight that was
 fled or abandoned never grades a beat, and a mission's deed encounter grades the mission route
 instead.
+
+Completing a fight does the same work whichever way it ends:
+
+- An abandoned fight skips the aftermath rules, the opponents' aftermath pools, the defeated
+  companions and the counters. It still narrates, cleans up and sends the digest.
+- A boss or hero killer at the party's average level or above is a notable foe. It pays one
+  legend deed to everyone in the clash (`legend_settlement.settle_notable_foes`).
+- Every ritual or technique still being held is broken, and nothing is refunded. A wind-up an
+  opponent had not finished is left behind unresolved.
+- A companion that fell in an EXTREME or LETHAL fight draws from the defeat pool. See
+  "Resolving the defeat" in `companions.md`.
+- Each participant who is active or fled gets a private digest of what the fight changed
+  (`aftermath.py`). The participant payload carries the same digest to the owner, the scene's
+  GM and staff, and hides a secret story beat from the owner. "Aftermath digest delivery" in
+  `combat-resolution-loop.md` has the windows it reads.
+
+## Duels
+
+`DuelChallenge` is the one handshake for both kinds of duel (`duels.py`). Accepting it creates
+the encounter. Declining or withdrawing it creates nothing.
+
+- **Between two player characters.** `create_pvp_duel` seats both and gives each a passive
+  mirror opponent that the other attacks. It can never be lethal.
+- **Against a significant NPC.** A GM proposes it (`create_lethal_duel_challenge`), and only the
+  targeted player's own accept opens the lethal fight. A GM can never force a lethal fight on a
+  character. The opponent must be Elite, Boss or Hero Killer tier
+  (`SIGNIFICANT_NPC_TIERS`). The player still has to acknowledge the lethal risk before acting.
+- **A champion duel** in a battle has no challenge, because the champion chooses to fight. It
+  calls `create_lethal_duel` directly. See `battles.md`.
+
+A challenge is between the faces worn when it was sent. The inbox and telnet `duel` name those
+faces, and the inbox sends a duellist's sheet id only to a viewer who may link the face. The
+web proposal is `POST /api/combat/duel-challenges/propose_lethal_duel/`, open to staff and to
+the scene's GM or owner. Telnet is `encounter duel`.
+
+One scene can hold several encounters, so two duels can run at once. The web scene page shows
+only the most recent encounter that is not completed, so the second duel's combat panel does not
+appear there.
 
 ## Opponents
 
@@ -158,6 +197,94 @@ A few declarations have their own rules:
   an object, or away when neither is given. Soulfray consent for a reaction is given here,
   because a reaction fires during someone else's action and cannot stop to ask.
 
+- **Succor** shelters an ally from a hazard's tick, and scene rounds use the same grading
+  (`mechanics/succor_shared.py`). A clean shelter stops the whole tick. A partial one stops the
+  succorer's "Succor: partial protection" share of it. A failure stops nothing.
+- **Mark** (`declare_mark`) points out an opponent for covenant-mates. It is free and does not
+  take the round's action (ADR-0003). There is one mark per participant per round, and marking
+  again moves it. Everyone who can read the encounter sees the marks. The only rule that reads
+  them is the vow situation `TARGET_IS_MARKED_BY_ALLY`.
+
+### Combos
+
+`scan_round_combos` lists the combos taking shape in the round's declarations and marks each
+slot as filled or open. A partly filled combo is listed only when an active player character in the
+fight knows it, so the party can see what is missing while the round is still open. A combo
+nobody knows appears only when every slot is filled and the combo can be discovered in combat.
+Upgrades are checked again at resolution, so a changed target or a contributor who can no longer
+act loses the rider.
+
+### Round order and NPC plans
+
+Combatants act in order of speed rank. A combatant's turn-order conditions move them earlier or
+later, for player characters and opponents alike (`effective_speed_ranks`).
+
+Resolving a round selects actions for the NPCs if nobody has, and then plans any opponent still
+lacking a plan, so no opponent stands idle. An opponent moves on the battle map and then
+strikes. Melee reach is real for both sides. "Movement and reach", "Cover, the waiting strike and
+grounding" and "NPC tactics and the progress guarantee" in `combat-resolution-loop.md` have the
+rules. Movement by capability, held ground and the map drawing are in `areas.md`.
+
+## Wind-ups and held actions
+
+Both sides can commit to something that lands in a later round. The flows are in
+`combat-resolution-loop.md`; these rules matter to whoever authors them.
+
+**An opponent's wind-up** is a threat entry with `windup_rounds` above 0. It creates a
+`PendingOpponentAttack` in place of this round's action.
+
+- `windup_telegraph` may use `{opponent}` and `{target}`. The line always names a target: if the
+  text has no `{target}`, a clause naming it is added. Blank text uses a generic line.
+- A vow role with `calls_out_windups` calls one wind-up per round automatically. A player
+  character who damages a winding-up opponent weakens the attack, twice as much when it was
+  called out. Enough hits cancel it.
+- The vow situations `ENEMY_WINDUP_UNDERWAY` and `ENEMY_WINDUP_CALLED_OUT` hold while an
+  opponent in the fight has a wind-up that has not landed.
+- Every viewer of the encounter sees the pending attacks, soonest first, on the web and in bare
+  telnet `combat`.
+
+**A player character's held action** is a technique with `windup_rounds`, or a ritual whose
+check config has `sustained_rounds`. It is a `SustainedAction`.
+
+- Holding it takes the character's action. A new cast declaration and a Rally are refused until
+  it lands. The maneuvers, such as Strike and Flee, do not make this check. A
+  Concentration roll made once, at declaration, sizes a pool of damage
+  (`roll_sustained_absorption_budget`). Hits wear the pool down, and the commitment breaks when
+  the pool is spent. Components and anima are not refunded.
+- A ritual performed with arguments resolves at once, because a held commitment cannot store
+  them (ADR-0007).
+- A ritual performed while something else is already held also resolves at once.
+
+A threat entry or a technique may carry `hit_narration` and `miss_narration`, the first sentence
+of the outcome line. Both must use `{actor}` and `{target}`, and blank text uses the default.
+
+### Thrown through the air
+
+A threat entry with `sends_flying` that damages a player character applies the Sent Flying
+condition (ADR-0162). Anyone holding an Interpose for that character catches them with no roll,
+which counts as one of the catcher's reactions. An uncaught character is resolved at the end of
+the round: they go over the edge if the room has a chasm, and otherwise take half the damage
+again. The vow situation `ALLY_SENT_FLYING` holds while a covenant-mate in the fight is in the
+air. The condition is seeded by the `combat` seed cluster.
+
+## Guarding and reactions
+
+`COMBAT_DEFENSES.md` describes dodging, area attacks, Interpose, standing guards, the healer's
+reactive save, barriers and strike-back. Reactions have no cap. Each one in a round makes the
+next one's roll harder.
+
+The `reactive_challenges` seed cluster creates the Interpose, Succor, fall-catch and redirect
+content. No cluster seeds the Defend passive technique (`ensure_defend_content`), because the
+technique is authored content.
+
+## Conditions in a fight
+
+Combat reads a condition's effect by its fields, never by its name, and for both sides:
+drawing attacks, turn order, damage over time, barriers and reflection, provoke, standing
+guard, strike-back, knockout grace and once-only use. The table in "Condition effects combat
+reads" in `conditions.md` says what each field does. A provoke or a standing guard applied in
+one round first works in the next, so give it at least two rounds.
+
 ## Strikes
 
 ### The basic Strike
@@ -221,6 +348,12 @@ place are caught; player characters and allies are not. A technique can be cast 
 only when a capability the technique itself grants applies to it and the technique reaches the
 object's place. In a fight, an object action needs the character at the object's place or one
 step away. Setting an object off spends it.
+
+The encounter payload lists the volatile objects with the presented names of the enemies each
+would catch. A character who can be set off is named by the face they wear, in the payload and
+in the room's lines. A viewer whom the object id would tell who is under the face gets a persona
+id instead, and sends that back to target them (#5403). Telnet is `apply <capability> to
+<object>` and `cast <technique> at <object>`.
 
 ### Vow added effects
 
@@ -309,6 +442,19 @@ A boss whose vulnerability window is open, and that a player character holds wit
 that is charmed, turned or calmed, plans no attack that round. Under a party lock the window
 also stops counting down (`services/boss/window_hold.py`).
 
+### Engagement locks
+
+An `EngagementLock` pairs one player character with one opponent for a duel inside the fight.
+While it is active, that opponent targets only that character. A lock forms when a character's
+threat passes the opponent's `auto_lock_threshold`. `combat engage <opponent>` raises the
+character's threat past it, so the lock forms at the next NPC selection. It breaks on the
+opponent's defeat or removal, on `combat disengage`, or when the character flees.
+
+A second character who damages a locked opponent interferes. The attack resolves normally, the
+lock stays, the lock's `break_in_consequence_pool` fires and the locked duelist surges. This
+happens once per pair per encounter only when the encounter has an escalation curve. Without a
+curve the pool fires on every such hit, so author it to be safe to repeat.
+
 ## Intensity and control
 
 ### Dramatic surges
@@ -381,6 +527,32 @@ shows none.
 
 `SocialManeuverConfig` names the check type for Taunt, Demoralize and Parley and the conditions
 a successful Rally and Taunt leave. Nothing is found by name, and an unset entry means that part
-does nothing. A scene Taunt and a fight Taunt are one action (ADR-5328): a landed taunt leaves
+does nothing. All of these rolls are against the target's Composure. A mindless target adds a
+large resistance and is not immune.
+
+- **Rally** takes only the social action, beside a physical or mental action, and resolves after
+  the rallier's main action. A social action, a whole-round maneuver or a held commitment takes
+  its place. "One Rally, in a scene or a fight" in `conditions.md` says what it rolls.
+- **Demoralize** drains morale.
+- **Parley** is allowed only against a faltering or broken opponent, or one whose persona thinks
+  well enough of the character. A success moves the NPC's disposition and calms it, and a
+  critical success against a broken opponent makes it give up.
+- **Taunt** draws the opponent's attention to the taunter.
+
+A scene Taunt and a fight Taunt are one action (ADR-5328): a landed taunt leaves
 the Taunted condition through `apply_taunted`, with a severity taken from the roll's success level.
 A player character who fails to resist a taunt carries it too.
+
+## Web and telnet access
+
+Telnet uses `combat` and `strike`; `encounter` is the GM's command. The web uses `/api/combat/`
+and, for maneuvers with no route of their own, the generic action dispatch with a `combat_*`
+registry key. Both reach the same actions.
+
+| Who | May do |
+|---|---|
+| Any signed-in account | List and read encounters, and list their own duel challenges |
+| A character in the room | Join |
+| A participant | Declare, ready and use the maneuver routes. Staff get no bypass and must be added first. |
+| Staff, or the scene's GM or owner | Create an encounter, or propose a lethal duel |
+| Staff, or the scene's GM | Run the encounter: rounds, adding and removing, settings and ending |

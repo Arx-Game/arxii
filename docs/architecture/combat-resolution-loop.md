@@ -563,13 +563,11 @@ that post-pass ran meant the HOLD feed could only ever see a *prior* round's
 LOCK win, never the current one.
 
 `assess_break_bar` persists one `BreakBarContribution` row per qualifying
-feed (`BreakContributionKind`: DAMAGE / COMBO / HOLD / DEBUFF / SUPPRESSION)
-instead of discarding ephemeral participant/effect_type sets — mirroring
-`ClashContribution`'s per-round audit shape. See `docs/systems/INDEX.md`'s
-"Boss-fight structure" bullet for the full feed/gate/pacing-floor design and
-ADR-0160 for the ratified rationale (diversity-weighted accrual replacing
-the flat per-actor chip, the proportional lieutenant gate, the
-Soulfray-derived pacing floor).
+feed (`BreakContributionKind`: DAMAGE / COMBO / CRIT / HOLD / DEBUFF / SUPPRESSION)
+instead of discarding ephemeral participant/effect_type sets, mirroring
+`ClashContribution`'s per-round audit shape. See
+[Boss fights](../systems/combat.md#boss-fights) for the feeds and gates, and
+ADR-0160 for the rationale.
 
 #### Narrated engine state (#3552)
 
@@ -827,9 +825,8 @@ changes here.
 
 - **No `TechniqueKind` / `TechniqueClashGroup`.** `Property` is the
   taxonomy.
-- **No `Technique.effect_properties` direct M2M.** A technique's effect
-  properties derive from `Gift → Resonance → Property` (existing). Adding
-  a parallel direct M2M creates two sources-of-truth that drift.
+- **No second property link on `Technique`.** A technique's effect properties are its
+  own `Technique.properties` (#5066, ADR-5066).
 - **No `Clash.primary_kind`.** The clash's "primary opposition properties"
   are derived live from the initiator's declared technique via the
   character-technique handler. If perf demands it later, cache by snapshotting
@@ -1442,9 +1439,11 @@ _mature_pending_opponent_attacks (top of resolve_round, resolves_round == round_
 
 ### PC sustained action declare → erode → mature/break flow (#2705)
 
-The PC-side mirror of the wind-up flow above. No damage ramp (ADR-0190, D1) — a held
-commitment resolves at full effect or not at all, because the Concentration roll below
-already supplies the gradation the NPC-side ramp exists to fake.
+The PC-side mirror of the wind-up flow above. No damage ramp (ADR-0190, D1): a held
+commitment resolves at full effect or not at all. Hits wear down a pool of damage that the
+Concentration roll below sizes, and the commitment breaks when the pool is spent. Only
+`declare_action` and the Rally refuse while a commitment is held. The maneuver declarations
+do not check.
 
 ```
 declare_action (PC declaration, still DECLARING)
@@ -1461,9 +1460,11 @@ declare_action (PC declaration, still DECLARING)
               (re-declare, never stack — scoped to TECHNIQUE so a same-round
               RITUAL commitment, which the guard above already blocked
               anyway, is never silently stranded)
-            → roll_sustained_absorption_budget(participant)
+            → roll_sustained_absorption_budget(participant, level=technique.level)
                  perform_check_with_modifiers(character, Concentration CheckType)
-                 budget = clamp(2 + result.success_level, 0, 4)   # D3
+                 budget = a pool of damage: the barrier-pool lane at the technique's
+                          level (the performer's own level for a ritual) plus the
+                          share of a level the roll's grade adds (#5424)
             → SustainedAction.objects.create(kind=TECHNIQUE, declared_action=action,
                           declared_round=N, resolves_round=N+windup_rounds,
                           absorption_budget=budget, outcome_snapshot=result.outcome)
@@ -1490,18 +1491,18 @@ apply_damage_to_participant (any landed hit on the sustaining participant)
     yes → _apply_sustained_erosion_rider
             → sustained = SustainedAction.objects.filter(participant=...,
                           resolves_round__gte=round_number).first()
-            → sustained.downgrades += 1                       # flat — no called-out split;
-            → _broadcast_sustained_erosion                    # a PC commitment is public
-                                                                # by construction (#2705)
+            → sustained.downgrades = min(absorption_budget,
+                          downgrades + damage_dealt)          # the hit's own damage
+            → _broadcast_sustained_erosion
 
 # ...round advances until resolves_round == round_number...
 
 _mature_sustained_actions (resolve_round, right after _mature_pending_opponent_attacks)
   downgrades > 0 AND downgrades >= absorption_budget?         # requires an actual hit
     yes → _broadcast_sustained_broken; sustained.delete()      # cost stands, no refund
-          (NOT downgrades >= budget alone — a Critical-Failure budget of 0 must
-          break on the FIRST landing hit, not fizzle an untouched commitment in
-          total safety at maturation; #2705 adversarial review, Fix 5)
+          (NOT downgrades >= budget alone — a pool of 0 must break on the FIRST
+          landing hit, not fizzle an untouched commitment in total safety at
+          maturation; #2705 adversarial review, Fix 5)
   participant left/died?
     yes → _broadcast_sustained_broken(reason="comes to nothing"); delete
   kind == TECHNIQUE → _mature_sustained_technique
@@ -1542,9 +1543,10 @@ hand-off, is `deliver_aftermath_digests(encounter)`. For every `CombatParticipan
 whose status is ACTIVE or FLED (REMOVED gets nothing), it builds an
 `AftermathDigest` via `build_aftermath_digest`, renders it to text via
 `render_aftermath_digest`, then pushes it two ways: a private Narrator OUTCOME
-interaction (`InteractionVisibility.PERCEIVED_ONLY`, `receivers=[persona]`, sent
-only to that participant's character via `_send_to_objects`) when the character
-has a `primary_persona`, and unconditionally `character.msg(text)` for telnet.
+interaction (`InteractionVisibility.PERCEIVED_ONLY`, pushed only to that character)
+when the character has a persona to receive it, and the same text to its telnet
+sessions (`send_text_to_non_web`; a web session reads the row). The participant's
+aftermath roll is recorded against that row before it is pushed.
 An ABANDONED encounter (GM force-end) skips the aftermath-rules/pools/counters
 step earlier in `complete_encounter` but still reaches this step, so an
 ABANDONED encounter still delivers a digest.
@@ -1571,13 +1573,9 @@ completed_at + AFTERMATH_ATTRIBUTION_WINDOW)`: the same upper edge, so a
 condition a later fight in the same scene applies cannot bleed into an earlier
 digest either. A `scenario_deed`-carrying
 encounter (a scenario ENCOUNTER route) skips the beat lookup entirely - that
-route has no beat line. `render_aftermath_digest`'s "Deed remembered" line only
-ever reports an authored deed row written at conclusion, never a bare fight
-payout, since legend settles at a story's end from its outcomes, not per
-fight. Today that row can only come from the pool of the story beat the
-fight graded: `_apply_opponent_aftermath_pools` builds its `ResolutionContext`
-without `participants`, so a defeated opponent's own `aftermath_pool` cannot
-mint a deed inside the digest window until that context carries participants.
+route has no beat line. The "Deed remembered" line reports the legend deeds written
+for the character in the window, which a fight writes as it concludes (#4599): a notable
+foe's deed, or a `LEGEND_AWARD` in an authored pool.
 
 The same digest is exposed over the API as `ParticipantSerializer.aftermath`
 (`get_aftermath`), gated to a COMPLETED encounter with a `completed_at`, and to
