@@ -26,6 +26,7 @@ from world.character_creation.sheet_writers import set_skill_values
 from world.checks.factories import CheckCategoryFactory, CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.models import CheckType
 from world.checks.services import perform_check
+from world.classes.factories import CharacterClassLevelFactory
 from world.fatigue.constants import EffortLevel
 from world.game_clock.week_services import advance_game_week
 from world.progression.factories import ExperiencePointsDataFactory
@@ -33,7 +34,7 @@ from world.progression.models import TraitRatingUnlock, TraitXPCost, XPCostChart
 from world.progression.models.rewards import DevelopmentTransaction, ExperiencePointsData
 from world.progression.services.skill_development import weekly_skill_development_task
 from world.progression.types import DevelopmentSource
-from world.skills.factories import SkillFactory
+from world.skills.factories import SkillFactory, SpecializationFactory
 from world.skills.models import Skill
 from world.skills.services import run_weekly_skill_cron
 from world.traits.factories import CheckSystemSetupFactory
@@ -139,6 +140,28 @@ class TrainingASkillByTheWeek(_TrainedSkillCase):
             (change.old_value, change.new_value, change.source),
             (11, 12, TraitChangeSource.DEVELOPMENT_LEVEL_UP),
         )
+        paid = DevelopmentTransaction.objects.get(character_sheet=self.sheet, trait=self.skill)
+        self.assertIn("Weekly training", paid.description)
+
+    def test_a_higher_level_is_paid_more_for_the_same_week(self) -> None:
+        """5 x AP x path level: at level 5, 3 AP pay 75 points and 2 AP pay 50."""
+        CharacterClassLevelFactory(character=self.sheet, level=5)
+        self.sheet.invalidate_class_level_cache()
+        self.made_with(self.skill, 11)
+        parent = SkillFactory()
+        self.made_with(parent, 11)
+        SpecializationFactory(name="Swords", parent_skill=parent)
+        self.telnet(self.ysmay, f"train skill add {self.skill.pk} ap=3")
+        self.telnet(self.ysmay, "train skill add Swords ap=2")
+
+        run_weekly_skill_cron()
+
+        self.assertSheetAndRollAgree(self.skill, 18)  # seven steps of 10, and 5 banked
+        # The specialization's points are written on its parent skill, as training, which
+        # is what spares the parent from rust.
+        paid = DevelopmentTransaction.objects.get(character_sheet=self.sheet, trait=parent)
+        self.assertEqual((paid.source, paid.amount), (DevelopmentSource.TRAINING, 50))
+        self.assertIsNotNone(paid.game_week)
 
     def test_a_tick_that_buys_part_of_a_level_changes_neither(self) -> None:
         self.made_with(self.skill, 11)

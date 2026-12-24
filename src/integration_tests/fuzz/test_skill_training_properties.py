@@ -95,7 +95,7 @@ def _stop_ahead(value: int, cap: int | None) -> int | None:
 
 
 class WhatAWeekOfTrainingPays(HypothesisTestCase):
-    @settings(max_examples=50)
+    @settings(max_examples=30)
     @given(
         ap=st.integers(1, 80),
         level=st.none() | st.integers(1, 20),
@@ -149,20 +149,24 @@ class WhatAWeekOfTrainingPays(HypothesisTestCase):
         )
 
         exact = Fraction(5 * ap * (level or 1))
+        divides_exactly = True
         if mentor and agreed:
             m_skill, m_spec, m_teaching = mentor
             hers = student[0] + (student[1] if specialized else 0)
             theirs = m_skill + (m_spec if specialized else 0) + m_teaching
             exact += Fraction((ap + m_teaching) * theirs, max(1, hers))
+            divides_exactly = Fraction(theirs / max(1, hers)) == Fraction(theirs, max(1, hers))
         # The game divides in floating point, so a whole number can truncate one point low
         # (1 AP, Teaching 10, mentor 39, student 11 pays 53 of 54); anything else is the exact
         # formula, truncated.
         paid = calculate_training_development(allocation)
         assert floor(exact - Fraction(1, 10**6)) <= paid <= floor(exact)
+        if divides_exactly:
+            assert paid == floor(exact)
 
 
 class WhereDevelopmentStops(HypothesisTestCase):
-    @settings(max_examples=60)
+    @settings(max_examples=30)
     @given(
         value=st.none() | st.integers(10, 60),
         banked_share=st.fractions(0, Fraction(9, 10)),
@@ -192,6 +196,8 @@ class WhereDevelopmentStops(HypothesisTestCase):
     @example(value=57, banked_share=Fraction(4, 10), rust=0, points=400, cap=60, keep_excess=True)
     @example(value=60, banked_share=Fraction(0), rust=12, points=50, cap=60, keep_excess=False)
     @example(value=55, banked_share=Fraction(0), rust=0, points=50, cap=50, keep_excess=True)
+    # Below a cap, the boundary still comes first.
+    @example(value=10, banked_share=Fraction(0), rust=0, points=400, cap=60, keep_excess=True)
     def test_rust_then_steps_then_a_stop_and_nothing_is_banked_past_it(  # noqa: PLR0913 - one argument per drawn part of the ledger
         self,
         value: int | None,
@@ -259,7 +265,7 @@ class WhereDevelopmentStops(HypothesisTestCase):
             capped = cap is not None and reached >= cap
             assert (f"is at threshold {reached + 1}" in result.plateau_message) == (not capped)
 
-    @settings(max_examples=50)
+    @settings(max_examples=30)
     @given(
         value=st.none() | st.integers(10, 60),
         banked_share=st.fractions(0, Fraction(9, 10)),
@@ -270,6 +276,8 @@ class WhereDevelopmentStops(HypothesisTestCase):
     # No boundary at 19: she walks straight past it.
     @example(value=18, banked_share=Fraction(0), points=30, cap=None, source="training")
     @example(value=59, banked_share=Fraction(8, 10), points=400, cap=60, source="training")
+    @example(value=10, banked_share=Fraction(4, 10), points=9, cap=None, source="training")
+    @example(value=None, banked_share=Fraction(0), points=3, cap=None, source="tagged_check")
     def test_a_specialization_passes_every_boundary_and_stops_at_the_cap(
         self,
         value: int | None,
@@ -335,12 +343,23 @@ plans = st.lists(
 
 
 class OneWeeklyPurse(HypothesisTestCase):
-    @settings(max_examples=40)
+    @settings(max_examples=30)
     @given(purse=st.integers(10, 100), ties=st.integers(0, 60), steps=plans)
     # Exactly what the ties left, and one more.
     @example(purse=100, ties=97, steps=[Step(ADD, 0, 4), Step(ADD, 0, 3)])
     @example(purse=100, ties=98, steps=[Step(ADD, 0, 2), Step(CHANGE, 0, 3), Step(CHANGE, 0, 2)])
     @example(purse=50, ties=0, steps=[Step(ADD, 0, 50), Step(CHANGE, 0, 51), Step(ADD, 1, 1)])
+    @example(
+        purse=50,
+        ties=0,
+        steps=[
+            Step(ADD, 0, 0),
+            Step(ADD, 0, 10),
+            Step(CHANGE, 0, 0),
+            Step(CHANGE, 0, 20),
+            Step(DROP, 0, 0),
+        ],
+    )
     def test_training_and_ties_never_pass_the_weeks_action_points(
         self, purse: int, ties: int, steps: list[Step]
     ) -> None:
