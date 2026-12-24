@@ -68,7 +68,7 @@ WEAK_ROW_POINTS = 20
 STRONG_ROW_POINTS = 140
 
 
-class CapabilityGatesAssertions:
+class CapabilityGatesAssertions(ApiClientMixin):
     """The river crossing and what a capability does and does not do to it."""
 
     def build_river(self) -> None:
@@ -239,7 +239,7 @@ class CapabilityGatesAssertions:
         self.assertEqual(self.offered_approaches(self.strong), [self.approach.pk])
 
 
-class CapabilityGatesTheAttemptCases(CapabilityGatesAssertions, ApiClientMixin, TestCase):
+class CapabilityGatesTheAttemptCases(CapabilityGatesAssertions, TestCase):
     """The fast-tier run of the same assertions."""
 
     def setUp(self) -> None:

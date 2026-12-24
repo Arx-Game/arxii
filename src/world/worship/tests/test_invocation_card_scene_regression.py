@@ -1,7 +1,6 @@
 """The Call on favor cards read the scene the invocation rolls in (#5373)."""
 
 from django.test import TestCase, tag
-from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory, RoomProfileFactory
 from web.api.test_helpers import ApiClientMixin
@@ -37,8 +36,6 @@ class InvocationCardSceneRegressionTests(ApiClientMixin, TestCase):
         DevotionStandingFactory(character_sheet=sheet, being=being, favor=10)
         scene = SceneFactory(location=room.room_profile, is_active=True, name="<Shrine>")
         SceneCheckModifier.objects.create(scene=scene, check_type=check_type, modifier_value=40)
-        client = APIClient()
-        client.force_authenticate(user=account)
 
         response = self.api_as(sheet.character).get("/api/worship/beings/invocation-options/")
 

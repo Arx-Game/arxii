@@ -11,6 +11,7 @@ Covers:
 from __future__ import annotations
 
 from django.urls import reverse
+from evennia.utils.idmapper.models import flush_cache
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 
@@ -82,6 +83,9 @@ class ThreadViewSetTests(ApiClientMixin, APITestCase):
         cls.weaving_ritual = WeavingCeremonyFactory()
 
     def setUp(self) -> None:
+        # The character keeps the unlocks it has read, so an earlier test's answer would
+        # still be there after its rows are rolled back.
+        flush_cache()
         # Each test that POSTs /threads/ (creating a Thread) needs a fresh
         # PendingRitualEffect — it's consumed on the first successful weave.
         # Idempotent: delete any leftover from a prior test before creating.

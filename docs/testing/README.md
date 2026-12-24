@@ -231,6 +231,19 @@ them, and a test starts from that builder and changes only what it is about.
   `self.new_fight(round_number=3)` and names only what differs from the class's fight.
   Call `make_fight` directly only when no fight is shared by the class's tests, or when
   the fight seats a character the test made first.
+- **Do not copy the builder into a test file.** A private `_make_encounter` or
+  `_make_vitals` helper is the sign: 41 combat test files each had one before #5584. When
+  the builder cannot make what a test needs, add a keyword to the builder so the next test
+  has it too.
+- **Do not restate a default.** `CombatEncounterFactory(status=RoundStatus.DECLARING,
+  round_number=1)` repeats what the builder already gives. A reader then cannot tell
+  which values the test depends on, and a change to the default has to edit every copy.
+- **Take an expected value from the rows the test built.** Compare with
+  `fight.opponent.max_health` or with a constant the test names once, such as
+  `LOCK_LEVEL`. A bare number typed into the assertion is a copy of a rule that lives
+  somewhere else, and it breaks when that rule is tuned.
+- **A new area gets its builder when its second test file needs the same rows.** Put it
+  in the package's `test_helpers.py` and name it here.
 - **A web request made as a character: `self.api_as(character)`**, from `ApiClientMixin` in
   `web/api/test_helpers.py` (#5683). It returns a REST client signed in as the account
   playing that character, and every request the client sends names the character, as a
@@ -245,19 +258,6 @@ them, and a test starts from that builder and changes only what it is about.
     a character the account does not play, an unknown id, or a signed-out request. Before
     #5683 each test file wrote it by hand, in one of three spellings, so #5643 had to edit
     105 test setups when it changed how a request names its character.
-- **Do not copy the builder into a test file.** A private `_make_encounter` or
-  `_make_vitals` helper is the sign: 41 combat test files each had one before #5584. When
-  the builder cannot make what a test needs, add a keyword to the builder so the next test
-  has it too.
-- **Do not restate a default.** `CombatEncounterFactory(status=RoundStatus.DECLARING,
-  round_number=1)` repeats what the builder already gives. A reader then cannot tell
-  which values the test depends on, and a change to the default has to edit every copy.
-- **Take an expected value from the rows the test built.** Compare with
-  `fight.opponent.max_health` or with a constant the test names once, such as
-  `LOCK_LEVEL`. A bare number typed into the assertion is a copy of a rule that lives
-  somewhere else, and it breaks when that rule is tuned.
-- **A new area gets its builder when its second test file needs the same rows.** Put it
-  in the package's `test_helpers.py` and name it here.
 
 Two kinds of test are not written. A test that pins a query count fails whenever a
 feature adds a query, and performance is tracked by audits instead. A test that only

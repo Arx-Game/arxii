@@ -27,6 +27,7 @@ from evennia_extensions.models import RoomProfile
 from integration_tests.harness import JourneyCase
 from integration_tests.test_conditions_journeys import ROLL_WELL, fresh_check_system, severity_of
 from server.conf.inputfuncs import execute_action
+from web.api.test_helpers import ApiClientMixin
 from world.action_points.models import ActionPointPool
 from world.areas.factories import AreaFactory
 from world.checks.factories import CheckTypeFactory
@@ -146,7 +147,7 @@ def held_item(
     return item
 
 
-class WebPayloadContract:
+class WebPayloadContract(ApiClientMixin):
     """Mixed into a ``JourneyCase`` and a plain ``TestCase``: one body, two tiers."""
 
     def setUp(self) -> None:
