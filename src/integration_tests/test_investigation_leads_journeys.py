@@ -1,0 +1,98 @@
+"""Journeys: a lead to a mission, the weekly setback, and an accusation's trail (#5710).
+
+The rules come from ``docs/systems/investigation_and_discovery.md`` (a finished investigation
+grants a codex entry, a secret or a mission; "a weekly cron setback is the only negative") and
+from ``ACCUSATION_CLUE_HUB_CAP`` ("at most this many hub placements per counter-clue").
+"""
+
+from __future__ import annotations
+
+from django.test import override_settings, tag
+
+from evennia_extensions.factories import RoomProfileFactory
+from integration_tests.harness import JourneyCase
+from world.action_points.models import ActionPointPool
+from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import force_every_check_outcome
+from world.clues.constants import ClueResolution, ClueTargetKind
+from world.clues.factories import CharacterClueFactory, ClueFactory
+from world.clues.research import resolve_research
+from world.missions.factories import MissionNodeFactory, MissionTemplateFactory
+from world.missions.models import MissionInstance
+from world.projects.constants import ProjectKind, ProjectStatus
+from world.projects.models import ContributionMethod, Project
+from world.projects.services import register_kind_handler, scan_active_projects
+from world.room_features.factories import RoomFeatureInstanceFactory
+from world.room_features.seeds import ensure_lab_kind
+from world.seeds.investigation_checks import seed_investigation_check_content
+from world.traits.factories import CheckOutcomeFactory, ensure_level_ladder
+
+
+@override_settings(SEED_SAMPLE_CONTENT=True)
+class FollowingALead(JourneyCase):
+    """Ysmay stands in a study with a lab. One good Study roll adds 5 of the 10 needed."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        ensure_level_ladder()
+        seed_investigation_check_content()
+        # Another package's tests may clear the registry the app fills at startup.
+        register_kind_handler(ProjectKind.RESEARCH, resolve_research)
+        self.made = CheckOutcomeFactory(name="Success", success_level=1)
+        study = self.make_room("The Study")
+        RoomFeatureInstanceFactory(
+            room_profile=RoomProfileFactory(objectdb=study), feature_kind=ensure_lab_kind()
+        )
+        ContributionMethod.objects.create(
+            kind=ProjectKind.RESEARCH,
+            name="Study",
+            check_type=CheckTypeFactory(name="Archive Work"),
+            ap_cost=1,
+            progress_on_success=5,
+        )
+        self.ysmay = self.make_player("Ysmay", room=study)
+        pool = ActionPointPool.get_or_create_for_character(self.ysmay)
+        pool.current = 200
+        pool.save()
+
+    def hold(self, name: str, **clue) -> None:
+        lead = ClueFactory(name=name, resolution_mode=ClueResolution.RESEARCH, **clue)
+        CharacterClueFactory(roster_entry=self.ysmay.sheet_data.roster_entry, clue=lead)
+
+    def open(self, name: str) -> Project:
+        self.assertIn(f"  1. {name}", self.telnet(self.ysmay, "search start"))
+        told = self.telnet(self.ysmay, "search start 1")
+        self.assertIn(f"You open an investigation: {name}.", told)
+        return Project.objects.get(kind=ProjectKind.RESEARCH, research_details__clue__name=name)
+
+    def study(self, project: Project) -> None:
+        with force_every_check_outcome(self.made):
+            self.telnet(self.ysmay, f"project/check {project.pk}=Study")
+
+    def progress(self, project: Project) -> int:
+        return Project.objects.values_list("current_progress", flat=True).get(pk=project.pk)
+
+    @tag("regression")
+    def test_a_lead_to_a_mission_is_researched_and_opens_it(self) -> None:
+        """Regression for #5710. ``search start`` listed the lead and then refused it."""
+        bell = MissionTemplateFactory(name="The Drowned Bell")
+        MissionNodeFactory(template=bell, key="entry", is_entry=True)
+        self.hold(
+            "A bell under the water",
+            target_kind=ClueTargetKind.MISSION,
+            target_codex_entry=None,
+            target_mission=bell,
+        )
+
+        project = self.open("A bell under the water")
+        self.study(project)
+        self.study(project)
+        scan_active_projects()
+
+        project.refresh_from_db()
+        self.assertEqual(project.status, ProjectStatus.COMPLETED)
+        self.assertTrue(
+            MissionInstance.objects.filter(
+                template=bell, participants__character_id=self.ysmay.pk
+            ).exists()
+        )

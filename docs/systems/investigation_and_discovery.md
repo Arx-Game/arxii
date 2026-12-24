@@ -108,7 +108,8 @@ A `Clue` is a pointer defined by three orthogonal things:
   accusation nullification), and MISSION (#3429 — `grant_clue_mission`, the shared grant
   AUTOMATIC clues use (#4327), with a per-contributor STORY notification) are wired; RESCUE /
   PERSONA_LINK / ITEM targets remain a documented RESEARCH-resolution extension point
-  (#1143) — their AUTOMATIC-mode grants above are unaffected.
+  (#1143) — their AUTOMATIC-mode grants above are unaffected. `search start` lists and
+  opens exactly the wired kinds (`RESEARCHABLE_CLUE_TARGET_KINDS`, #5710).
 
 ## Two-layer gating
 

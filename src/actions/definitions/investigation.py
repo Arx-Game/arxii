@@ -73,13 +73,24 @@ def _held_clues(
     return [record.clue for record in held]
 
 
+def _wants_research(clue: Clue) -> bool:
+    """Whether a lab can work on this lead, and a finished project can pay it out."""
+    from world.clues.constants import (  # noqa: PLC0415
+        RESEARCHABLE_CLUE_TARGET_KINDS,
+        ClueResolution,
+    )
+
+    return (
+        clue.resolution_mode == ClueResolution.RESEARCH
+        and clue.target_kind in RESEARCHABLE_CLUE_TARGET_KINDS
+    )
+
+
 def researchable_clues(
     actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
 ) -> list[Clue]:
     """The held leads that want researching at a lab, in the order ``search start`` lists them."""
-    from world.clues.constants import ClueResolution  # noqa: PLC0415
-
-    return [clue for clue in _held_clues(actor) if clue.resolution_mode == ClueResolution.RESEARCH]
+    return [clue for clue in _held_clues(actor) if _wants_research(clue)]
 
 
 @dataclass(frozen=True)
@@ -111,9 +122,9 @@ class HeldLead(Shape):
 
 @dataclass(frozen=True)
 class WantsResearch(Requirement):
-    """The lead is one that is researched at a lab: a research-mode lead about a secret or a
-    codex entry. A lead the actor already has in full, or one a lab cannot work on, is a found
-    lead the act cannot use."""
+    """The lead is one that is researched at a lab: a research-mode lead about a secret, a
+    codex entry or a mission. A lead the actor already has in full, or one a lab cannot work
+    on, is a found lead the act cannot use."""
 
     line: ClassVar[str] = TARGET_INVALID_MESSAGE
 
@@ -122,14 +133,9 @@ class WantsResearch(Requirement):
         actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the rule reads the lead alone
         value: object,
     ) -> Miss | None:
-        from world.clues.constants import ClueResolution, ClueTargetKind  # noqa: PLC0415
         from world.clues.models import Clue  # noqa: PLC0415
 
-        if not isinstance(value, Clue):
-            return (None, {})
-        researchable = value.resolution_mode == ClueResolution.RESEARCH
-        about = value.target_kind in (ClueTargetKind.SECRET, ClueTargetKind.CODEX)
-        return None if researchable and about else (None, {})
+        return None if isinstance(value, Clue) and _wants_research(value) else (None, {})
 
 
 @dataclass
