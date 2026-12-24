@@ -650,6 +650,13 @@ export function PersonaMenu({
       case 'propose_trade':
         return () =>
           proposeTrade.mutate(personaId, {
+            // The game page shows the trade itself; the scene page, which has this menu too,
+            // does not.
+            onSuccess: () => {
+              if (window.location.pathname !== '/game') {
+                toast.success(`Trade offered to ${personaName}`);
+              }
+            },
             onError: (error: Error) => toast.error(error.message),
           });
       case 'mute':

@@ -43,7 +43,8 @@ back — stakes are declarations, not escrow).
 (`world.magic.services.crossing`) two-phase `select_for_update` shape: one
 `transaction.atomic()` block re-locks the session row and every staked item,
 re-verifying `ACTIVE` + both confirms + each item's current holder before
-moving anything. A mismatch (item moved/destroyed/vaulted since staking, or
+moving anything; both purses are checked then too, because a rollback does not take a
+moved item back from the identity map (#5758). A mismatch (item moved/destroyed/vaulted since staking, or
 the purse now short) aborts the *whole* trade — session stays `ACTIVE`, both
 confirms reset to `False` (in a fresh statement after the transaction rolls
 back, so the reset survives even though everything else in the aborted
@@ -110,4 +111,5 @@ mutation point, whose own `select_for_update` + insufficient-funds
   side can `cancel_trade` explicitly if the other wanders off. The same goes for a
   player who leaves the game: the trade stays open and is there when they return. The
   window says `<name> is not here.` while the room list has nobody under the face the
-  other side trades as, so a mask taken off reads as gone and joins nobody to it (#5758).
+  other side trades as, so a mask taken off reads as gone and the line joins nobody to it (#5758). The
+  swap itself asks only that both characters are in one room.

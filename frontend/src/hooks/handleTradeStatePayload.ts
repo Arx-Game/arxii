@@ -4,10 +4,9 @@ import type { MyRosterEntry } from '@/roster/types';
 import type { AppDispatch } from '@/store/store';
 import { writeTabIdentity } from '@/store/browsingIdentity';
 import { setActiveSession, setBrowsingIdentity } from '@/store/gameSlice';
-import { inventoryKeys } from '@/inventory/hooks/useInventory';
 import { readAgain } from '@/lib/readAgain';
 import { queryClient } from '@/queryClient';
-import { tradeKeys } from '@/trade/queries';
+import { readSwapAgain, tradeKeys } from '@/trade/queries';
 import type { TradeStatus } from '@/trade/api';
 
 /**
@@ -34,11 +33,9 @@ export function handleTradeStatePayload(
   navigate: NavigateFunction
 ) {
   readAgain(queryClient, tradeKeys.all);
-  if (payload.status === 'completed') {
-    readAgain(queryClient, inventoryKeys.all);
-    readAgain(queryClient, ['equipped']);
-    readAgain(queryClient, ['status', 'purse']);
-  }
+  // The menu on the other side's name offers Trade only while none is open between them.
+  readAgain(queryClient, ['persona-menu']);
+  if (payload.status === 'completed') readSwapAgain(queryClient);
   const noticeId = `trade-${payload.session_id}`;
   if (payload.status !== 'proposed') toast.dismiss(noticeId);
   if (!payload.offered_by) return;

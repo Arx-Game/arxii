@@ -14,7 +14,7 @@ vi.mock('sonner', () => ({
 /** What a page holds of a trade and of what it moves, read once and fresh. */
 const HELD = {
   open: tradeKeys.open(100),
-  detail: tradeKeys.detail(3),
+  detail: tradeKeys.detail(3, 100),
   inventory: inventoryKeys.inventory(100),
   equipped: inventoryKeys.equipped(100),
   purse: ['status', 'purse', 100],

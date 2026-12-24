@@ -30,14 +30,10 @@ def notify_trade_changed_on_commit(session: TradeSession, *, proposed: bool = Fa
     status = str(session.status)
     offered_by = session.name_of(session.initiator_sheet_id) if proposed else ""
 
-    def send() -> None:
-        for sheet, name in (
-            (session.initiator_sheet, ""),
-            (session.counterparty_sheet, offered_by),
-        ):
-            payload = asdict(
-                TradeStatePayload(session_id=session.pk, status=status, offered_by=name)
-            )
-            sheet.character.msg(trade_state=((), payload))
-
-    transaction.on_commit(send, robust=True)
+    # A hook for each side, so a send that fails for one still reaches the other.
+    for sheet, name in ((session.initiator_sheet, ""), (session.counterparty_sheet, offered_by)):
+        payload = asdict(TradeStatePayload(session_id=session.pk, status=status, offered_by=name))
+        transaction.on_commit(
+            lambda sheet=sheet, payload=payload: sheet.character.msg(trade_state=((), payload)),
+            robust=True,
+        )

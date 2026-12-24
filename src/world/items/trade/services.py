@@ -404,6 +404,32 @@ def _relocate_all_stakes(
         _relocate_staked_item(item, to_sheet=to_sheet, session=locked_session)
 
 
+def _require_staged_coin(locked_session: TradeSession) -> None:
+    """Lock both purses and refuse a swap one of them can't pay for, before anything moves.
+
+    ``transfer`` makes the same check, but only after the items have moved, and a rollback
+    does not take a move back from the identity map: the server went on holding the items for
+    the other side, and the pair could never finish the trade (#5758). The initiator's coin
+    moves first, so the counterparty may pay out of it, as in ``_transfer_staged_coin``.
+    """
+    from world.currency.constants import format_coppers  # noqa: PLC0415
+    from world.currency.models import CharacterPurse  # noqa: PLC0415
+    from world.currency.services import get_or_create_purse  # noqa: PLC0415
+
+    received = 0
+    for sheet, offered in (
+        (locked_session.initiator_sheet, locked_session.initiator_coppers),
+        (locked_session.counterparty_sheet, locked_session.counterparty_coppers),
+    ):
+        if offered:
+            purse_pk = get_or_create_purse(sheet).pk
+            purse = CharacterPurse.objects.select_for_update().get(pk=purse_pk)
+            if purse.balance + received < offered:
+                msg = f"Insufficient funds: {format_coppers(purse.balance)} on hand."
+                raise ValidationError(msg)
+        received = offered
+
+
 def _transfer_staged_coin(locked_session: TradeSession) -> None:
     from world.currency.services import get_or_create_purse, transfer  # noqa: PLC0415
 
@@ -458,6 +484,7 @@ def execute_trade(session: TradeSession) -> TradeSession:
                 ),
             )
             locked_items = _lock_and_verify_stakes(locked_session, stakes)
+            _require_staged_coin(locked_session)
             _relocate_all_stakes(locked_session, stakes, locked_items)
             _transfer_staged_coin(locked_session)
 

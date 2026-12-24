@@ -201,9 +201,15 @@ test.describe('the trade window (#5758), live server', () => {
     players.push(masked);
     const [corvin, ilse] = [partner.page, masked.page];
 
+    // Corvin reads the home page, still in the world, when the offer comes.
+    await corvin.getByRole('link', { name: 'Arx II' }).first().click();
+    await corvin.waitForURL((url) => url.pathname === '/');
     await proposeTo(ilse, SEED.partner_name);
     const notice = corvin.getByText(`${SEED.mask_name} offers ${SEED.partner_name} a trade`);
     await expect(notice).toBeVisible();
+    await notice.locator('xpath=ancestor::li').getByRole('button', { name: 'View' }).click();
+    await corvin.waitForURL('**/game');
+    await expect(tradeWindow(corvin)).toContainText(`Trade with ${SEED.mask_name}`);
     await expectTypingLineClear(corvin);
     await picture(corvin, '05-phone-the-mask-offers');
     await tradeWindow(corvin).getByRole('button', { name: 'Accept Trade' }).click();

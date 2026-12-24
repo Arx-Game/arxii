@@ -627,6 +627,21 @@ describe('PersonaMenu', () => {
     send.mockRestore();
   });
 
+  it('says a trade was offered where no trade window shows', async () => {
+    const user = userEvent.setup();
+    const done = { success: true, message: null, data: { session_id: 3 } };
+    const send = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response(JSON.stringify(done), { status: 200 }));
+    mockMenu({ items: [item('look'), item('propose_trade')] });
+    renderMenu();
+    fireEvent.contextMenu(screen.getByText('Cassia Vell'));
+    const menu = await screen.findByRole('menu');
+    await user.click(within(menu).getByRole('menuitem', { name: 'Trade' }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Trade offered to Cassia Vell'));
+    send.mockRestore();
+  });
+
   it('studies for identity from the Study submenu and toasts the outcome message', async () => {
     const user = userEvent.setup();
     const mutateAsync = vi.fn(() =>

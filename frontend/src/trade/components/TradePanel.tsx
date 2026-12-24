@@ -98,7 +98,7 @@ function TradeSide({
 }
 
 export function TradePanel({ sessionId, actorCharacterId, partnerAway }: TradePanelProps) {
-  const { data: session } = useTradeSession(sessionId);
+  const { data: session } = useTradeSession(sessionId, actorCharacterId);
   const [coinText, setCoinText] = useState('');
   const [error, setError] = useState<string | null>(null);
 

@@ -185,8 +185,8 @@ class ProposeTradeAction(Action):
     action_category: ActionCategory = ActionCategory.SOCIAL
     target_type: TargetType = TargetType.SINGLE
 
-    # The character to trade with. The trade panel sends the number of their body as ``target``,
-    # the persona menu sends the face as ``target_persona_id``.
+    # The character to trade with. The web client sends the face as ``target_persona_id``; a
+    # body's own number under ``target`` is read too.
     inputs: ClassVar[dict[str, InputKind]] = {
         "partner": Target(
             PersonSeen(not_self=True),

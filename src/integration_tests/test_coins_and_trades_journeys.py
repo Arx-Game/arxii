@@ -313,9 +313,12 @@ class BothPagesFollowTheTrade(JourneyCase):
     def frames(self, character) -> list[dict]:
         """The trade frames pushed to one character's browser since the last call."""
         calls = self.mailbox(character).calls
-        frames = [kwargs[TRADE_FRAME] for _args, kwargs in calls if TRADE_FRAME in kwargs]
+        sent = [kwargs for _args, kwargs in calls if TRADE_FRAME in kwargs]
+        # Each keyword is a frame of its own on the wire, so the call holds this one alone.
+        self.assertEqual([set(kwargs) for kwargs in sent], [{TRADE_FRAME}] * len(sent))
+        frames = [kwargs[TRADE_FRAME] for kwargs in sent]
         calls.clear()
-        # One keyword named for the frame, its payload in the kwargs slot the client reads.
+        # The payload sits in the kwargs slot the client reads.
         self.assertEqual([args for args, _payload in frames], [()] * len(frames))
         return [payload for _args, payload in frames]
 
@@ -449,7 +452,38 @@ class BothPagesFollowTheTrade(JourneyCase):
             self.assertTrue(self.act(character, "confirm_trade", session_id=session_id).success)
         self.assertEqual(holder_of(self.brooch), sheet_of(self.hobb).pk)
 
-    def test_a_mask_stays_on_through_the_whole_trade(self) -> None:
+    def test_a_swap_refused_for_want_of_coin_can_be_tried_again(self) -> None:
+        """Regression for #5758. Hobb spends what he offered before the swap. It is refused,
+        both still hold and read what they had, and the same trade goes through once he has
+        the coin."""
+        give_coppers(self.ysmay, 100)
+        session_id = self.opened()
+        self.act(
+            self.ysmay, "stage_trade_item", session_id=session_id, target=self.brooch.game_object.pk
+        )
+        self.act(self.ysmay, "set_trade_coin", session_id=session_id, amount=20)
+        self.act(self.hobb, "set_trade_coin", session_id=session_id, amount=90)
+        hobbs_purse = get_or_create_purse(sheet_of(self.hobb))
+        transfer(amount=100, reason="journey: spent", from_purse=hobbs_purse)
+        self.act(self.ysmay, "confirm_trade", session_id=session_id)
+        refused = self.act(self.hobb, "confirm_trade", session_id=session_id)
+        self.assertFalse(refused.success)
+        self.assertIn("Insufficient funds", refused.message)
+        self.both_hear(session_id, "active")
+        # What the running server holds, not only the rows: the pages read these.
+        self.assertEqual(self.brooch.holder_character_sheet_id, sheet_of(self.ysmay).pk)
+        for character, coppers in ((self.ysmay, 100), (self.hobb, 0)):
+            purse = self.client_of(character).get(f"/api/currency/purse/{character.pk}/").json()
+            self.assertEqual(purse["balance"], coppers)
+
+        give_coppers(self.hobb, 90)
+        for character in (self.ysmay, self.hobb):
+            detail = self.act(character, "confirm_trade", session_id=session_id)
+            self.assertTrue(detail.success, detail.message)
+        self.assertEqual(holder_of(self.brooch), sheet_of(self.hobb).pk)
+        self.assertEqual((purse_balance(self.ysmay), purse_balance(self.hobb)), (170, 20))
+
+    def test_no_line_of_a_trade_joins_the_mask_to_its_wearer(self) -> None:
         """Regression for #5758. Ysmay proposes as the Owl Mask. The news, the trade Hobb reads
         and every line he hears name the mask, also once she has taken it off."""
         mask = create_mask(sheet_of(self.ysmay), name="Owl Mask")
