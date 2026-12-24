@@ -34,8 +34,8 @@ from world.societies.houses.models import (
     OrganizationFacet,
     OrganizationFeature,
     OrganizationObservance,
-    Title,
     open_crises,
+    titles_with_holders,
 )
 from world.societies.models import (
     LegendEntry,
@@ -109,11 +109,7 @@ class OrganizationViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
         )
         .prefetch_related(
             Prefetch("ranks", queryset=OrganizationRank.objects.all(), to_attr="cached_ranks"),
-            Prefetch(
-                "titles",
-                queryset=Title.objects.select_related("holder"),
-                to_attr="cached_titles",
-            ),
+            Prefetch("titles", queryset=titles_with_holders(), to_attr="cached_titles"),
             Prefetch("domains", queryset=Domain.objects.all(), to_attr="cached_domains"),
             Prefetch(
                 "cached_domains__holdings",

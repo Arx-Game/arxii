@@ -333,12 +333,9 @@ def open_labels_by_relationship_id(
     "target_relationship__labels__type")`` on the feeding queryset (#3957
     review round 2, N1): a bare-string prefetch writes
     ``_prefetched_objects_cache["labels"]`` onto the ``CharacterRelationship``
-    instance, which is idmapper-shared and outlives the request — every other
-    reader of ``side.labels.all()`` in the process (``world/relationships/
-    reads.py``, ``character_sheets/serializers.py``, ``commands/
-    relationships.py``, ``commands/account/sheet_sections.py``) would then
-    serve whatever got cached here until a label change elsewhere refreshed
-    the instance. A plain batched query has no such cache and cannot leak.
+    instance, which is idmapper-shared and outlives the request, so a later
+    ``side.labels.all()`` would serve whatever got cached here. A plain batched
+    query has no such cache and cannot leak.
 
     The query itself now lives in ``relationships.reads.labels_by_relationship_id``,
     which the telnet readers named above share (#3957 final review). It returns rows in

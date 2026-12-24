@@ -99,7 +99,7 @@ def _serialize_stakes(beat: Any) -> list[dict[str, Any]]:
     """The beat's stakes contract, per-stake, with its fired outcome if any (#3561).
 
     ``StakeOutcome`` carries a unique constraint on ``stake`` - at most one row
-    per stake - so ``prefetched_outcomes[0]`` is the fired outcome
+    per stake - so ``cached_outcomes[0]`` is the fired outcome
     deterministically; a stake with no ``StakeOutcome`` yet (unresolved) gets
     ``outcome: None``. ``resolution`` is nullable on ``StakeOutcome`` (no branch
     was authored for the fired column), so ``outcome_key``/``resolution_summary``
@@ -114,13 +114,13 @@ def _serialize_stakes(beat: Any) -> list[dict[str, Any]]:
             Prefetch(
                 "outcomes",
                 queryset=StakeOutcome.objects.select_related("resolution"),
-                to_attr="prefetched_outcomes",
+                to_attr="cached_outcomes",
             )
         )
     )
     payload: list[dict[str, Any]] = []
     for stake in stakes:
-        outcome = stake.prefetched_outcomes[0] if stake.prefetched_outcomes else None
+        outcome = stake.cached_outcomes[0] if stake.cached_outcomes else None
         outcome_payload: dict[str, Any] | None = None
         if outcome is not None:
             resolution = outcome.resolution

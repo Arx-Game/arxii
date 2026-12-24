@@ -1139,6 +1139,12 @@ class ConditionStage(
         return list(self.properties.all())
 
     @PrunedCachedProperty
+    def cached_on_entry_rows(self) -> list[ConditionStageOnEntry]:
+        """What entering this stage lays on the target, with each condition (#5771). Any
+        ``ConditionStageOnEntry`` write drops it (``PopsParentRowsMixin``)."""
+        return list(self.on_entry_assocs.select_related("condition").order_by("pk"))
+
+    @PrunedCachedProperty
     def cached_check_modifiers(self) -> list[ConditionCheckModifier]:
         """This stage's check modifiers (ADR-0298).
 
@@ -1166,8 +1172,10 @@ class ConditionStage(
         return list(self.conditioncapabilityeffect_set.select_related("capability"))
 
 
-class ConditionStageOnEntry(SharedMemoryModel):
+class ConditionStageOnEntry(PopsParentRowsMixin, SharedMemoryModel):
     """Through model: conditions applied when a target enters a stage (Scope 6 §4.1)."""
+
+    parent_cached_rows: ClassVar[list[tuple[Any, ...]]] = [("stage", "cached_on_entry_rows")]
 
     stage = models.ForeignKey(
         ConditionStage,

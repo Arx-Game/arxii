@@ -75,7 +75,7 @@ def journal_for(character: ObjectDB) -> list[JournalEntry]:
             "instance__target_project",
             "instance__source_beat__episode__chapter__story",
         )
-        # Only a set() on the step writes its locations, and that drops the list.
+        # A set() on the step drops its locations. Deleting a room does not.
         .prefetch_related("instance__current_node__locations__objectdb")  # noqa: PREFETCH_STRING
         .order_by("instance_id", "pk")
     )
@@ -268,7 +268,7 @@ def _options_by_node(
     options_by_node: dict[int, list[MissionOption]] = defaultdict(list)
     if current_node_ids:
         option_rows = MissionOption.objects.filter(node_id__in=current_node_ids).prefetch_related(
-            "locations__objectdb"  # noqa: PREFETCH_STRING - only set() on this row writes it
+            "locations__objectdb"  # noqa: PREFETCH_STRING - set() drops it, deleting a target does not
         )
         for option in option_rows:
             options_by_node[option.node_id].append(option)

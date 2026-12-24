@@ -185,7 +185,7 @@ def build_option_list(
     options = (
         node.options.select_related("challenge")
         .prefetch_related(
-            "locations"  # noqa: PREFETCH_STRING - only set() on this row writes it
+            "locations"  # noqa: PREFETCH_STRING - set() drops it, deleting a target does not
         )
         .order_by("order", "pk")
     )

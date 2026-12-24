@@ -130,14 +130,14 @@ def public_feed_for_societies(
     deeds = (
         LegendEntry.objects.filter(is_active=True, societies_aware__id__in=society_ids)
         .select_related("persona")
-        .prefetch_related("archetypes")  # noqa: PREFETCH_STRING - only set() on this row writes it
+        .prefetch_related("archetypes")  # noqa: PREFETCH_STRING - set() drops it, deleting a target does not
         .order_by("-updated_at")
         .distinct()[:limit]
     )
     scandals = (
         Secret.objects.filter(societies_exposed__id__in=society_ids)
         .select_related("subject_persona", "subject_sheet")
-        .prefetch_related("archetypes")  # noqa: PREFETCH_STRING - only set() on this row writes it
+        .prefetch_related("archetypes")  # noqa: PREFETCH_STRING - set() drops it, deleting a target does not
         .order_by("-updated_date")
         .distinct()[:limit]
     )
@@ -382,7 +382,7 @@ def house_feed_for(organization, *, limit: int = _DEFAULT_LIMIT) -> list[PublicF
     deeds = (
         LegendEntry.objects.filter(persona_id__in=member_persona_ids, is_active=True)
         .select_related("persona")
-        .prefetch_related("archetypes")  # noqa: PREFETCH_STRING - only set() on this row writes it
+        .prefetch_related("archetypes")  # noqa: PREFETCH_STRING - set() drops it, deleting a target does not
         .order_by("-updated_at")[:limit]
     )
     sheet_ids = OrganizationMembership.objects.filter(
@@ -393,7 +393,7 @@ def house_feed_for(organization, *, limit: int = _DEFAULT_LIMIT) -> list[PublicF
     scandals = (
         Secret.objects.filter(subject_sheet_id__in=sheet_ids, societies_exposed__isnull=False)
         .select_related("subject_sheet__character")
-        .prefetch_related("archetypes")  # noqa: PREFETCH_STRING - only set() on this row writes it
+        .prefetch_related("archetypes")  # noqa: PREFETCH_STRING - set() drops it, deleting a target does not
         .order_by("-updated_date")
         .distinct()[:limit]
     )

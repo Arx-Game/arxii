@@ -827,7 +827,8 @@ def relationship_gated_contributions(
         )
         .filter(is_active=True)
         .prefetch_related(
-            # Both many-to-many lists are written only through their own row, which drops them.
+            # Both many-to-many lists are dropped by a set() or add() on their own row,
+            # not by deleting a target.
             "conditions__gates_modifiers",  # noqa: PREFETCH_STRING
             Prefetch(
                 "temporary_conditions",

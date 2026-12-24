@@ -3570,7 +3570,11 @@ class StakeViewSet(viewsets.ModelViewSet):
         "subject_organization",
         "subject_asset",
     ).prefetch_related(
-        Prefetch("outcomes", queryset=StakeOutcome.objects.all(), to_attr="cached_outcomes")
+        Prefetch(
+            "outcomes",
+            queryset=StakeOutcome.objects.select_related("resolution"),
+            to_attr="cached_outcomes",
+        )
     )
     serializer_class = StakeSerializer
     permission_classes = [IsStakeBeatStoryOwnerOrStaff]

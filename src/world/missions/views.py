@@ -228,7 +228,7 @@ class MissionTemplateViewSet(ScenarioScopedQuerysetMixin, viewsets.ModelViewSet)
     queryset = (
         MissionTemplate.objects.all()
         .select_related("story_scenario", "story_scenario__story")
-        .prefetch_related("categories")  # noqa: PREFETCH_STRING - only set() on this row writes it
+        .prefetch_related("categories")  # noqa: PREFETCH_STRING - set() drops it, deleting a target does not
         .order_by("pk")
     )
     permission_classes = [IsAuthenticated, IsStaffOrScenarioOwner]
@@ -654,7 +654,7 @@ class MissionGiverViewSet(viewsets.ModelViewSet):
 
     queryset = (
         MissionGiver.objects.all()
-        .prefetch_related("templates")  # noqa: PREFETCH_STRING - only set() on this row writes it
+        .prefetch_related("templates")  # noqa: PREFETCH_STRING - set() drops it, deleting a target does not
         .order_by("pk")
     )
     serializer_class = MissionGiverSerializer

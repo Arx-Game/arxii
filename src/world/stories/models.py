@@ -2564,7 +2564,7 @@ class Stake(SubjectMixin, SharedMemoryModel):
     def cached_outcomes(self) -> list["StakeOutcome"]:
         """How this stake was resolved, if it was (#5771). Any ``StakeOutcome`` write drops it
         (``PopsParentRowsMixin``)."""
-        return list(self.outcomes.all())
+        return list(self.outcomes.select_related("resolution"))
 
     beat = models.ForeignKey(STORY_BEAT_MODEL, on_delete=models.CASCADE, related_name="stakes")
     template = models.ForeignKey(

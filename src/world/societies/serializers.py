@@ -661,10 +661,8 @@ class OrgAppealSignonSerializer(serializers.ModelSerializer):
 class OrgAppealSerializer(serializers.ModelSerializer):
     """Read serializer for an appeal to an organization (#3293).
 
-    ``signons`` is a nested read; the queryset that feeds list/retrieve
-    prefetches ``signons__member_persona`` for it. Mutating endpoints
-    (signon/resolve/withdraw) re-fetch and drop the stale prefetch cache
-    before re-serializing (see ``OrgAppealViewSet``).
+    ``signons`` reads the appeal's kept list, which the list/retrieve queryset fills and a
+    new sign-on drops (``OrgAppeal.cached_signons``).
     """
 
     organization_name = serializers.CharField(source=_ORGANIZATION_NAME_SOURCE, read_only=True)

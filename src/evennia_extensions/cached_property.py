@@ -152,7 +152,9 @@ class PoppedCachedProperty(cached_property):
             return self
         pops = self._pops(instance)
         stamp = self._stamp_name()
-        if self.name not in instance.__dict__ or instance.__dict__.get(stamp, 0) != pops:
+        dropped = instance.__dict__.get(stamp, 0) != pops
+        # A deleted row somebody still holds has no key to read by: it keeps what it had.
+        if self.name not in instance.__dict__ or (dropped and instance.pk is not None):
             instance.__dict__[self.name] = self.func(instance)
             instance.__dict__[stamp] = pops
         return instance.__dict__[self.name]

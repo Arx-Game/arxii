@@ -1370,9 +1370,19 @@ class DomainCrisis(PopsParentRowsMixin, SharedMemoryModel):
 
 def open_crises() -> "models.QuerySet[DomainCrisis]":
     """The unresolved crises, with what a crisis card names: the one query behind the
-    ``cached_open_crises`` of a domain and of an organization, and the page that fills them."""
-    return DomainCrisis.objects.filter(resolved_at__isnull=True).select_related(
-        "crisis_type", "chosen_option"
+    ``cached_open_crises`` of a domain and of an organization, and the page that fills them.
+
+    ``chosen_option`` is not joined: play sets it, and a join writes what it read onto the
+    shared crisis even when a choice made meanwhile is already on it (#3771). It is one of
+    the type's own options, which the page has loaded."""
+    return DomainCrisis.objects.filter(resolved_at__isnull=True).select_related("crisis_type")
+
+
+def titles_with_holders() -> "models.QuerySet[Title]":
+    """Titles with who holds each. The holder is prefetched, never joined, because a title
+    passes on: a join would put the holder it read back on the shared title (#3771)."""
+    return Title.objects.prefetch_related(
+        models.Prefetch("holder")  # noqa: PREFETCH_STRING - a key; passing the title moves it
     )
 
 

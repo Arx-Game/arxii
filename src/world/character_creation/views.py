@@ -911,10 +911,10 @@ class CGOriginTemplateViewSet(viewsets.ReadOnlyModelViewSet):
         return (
             OriginTemplate.objects.filter(is_active=True)
             .prefetch_related(
-                # The many-to-many lists below are written only through their own row (the
-                # admin's ``set()``), which drops them; the nested serializer reads them as
-                # ``.all()``. A question's answers are rows of their own, so they are a kept
-                # list that each answer's save drops (#5771).
+                # The many-to-many lists below are written through their own row (the
+                # admin's ``set()``), which drops them; deleting a target does not. The
+                # nested serializer reads them as ``.all()``. A question's answers are rows
+                # of their own, so they are a kept list each answer's save drops (#5771).
                 "family_templates__charter_questions",  # noqa: PREFETCH_STRING
                 Prefetch(
                     "family_templates__charter_questions__options",

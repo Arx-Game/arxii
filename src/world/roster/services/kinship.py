@@ -1560,12 +1560,12 @@ def open_slots_for(family: Family) -> tuple[list[Kinsperson], list[KinSlotPool]]
     nodes = list(
         Kinsperson.objects.filter(
             family=family, is_appable=True, sheet__isnull=True
-        ).prefetch_related("allowed_genders")  # noqa: PREFETCH_STRING - only set() on this row writes it
+        ).prefetch_related("allowed_genders")  # noqa: PREFETCH_STRING - set() drops it, deleting a target does not
     )
     pools = list(
         KinSlotPool.objects.filter(family=family, count_remaining__gt=0).prefetch_related(
-            "parents",  # noqa: PREFETCH_STRING - only set() on this row writes it
-            "allowed_genders",  # noqa: PREFETCH_STRING - only set() on this row writes it
+            "parents",  # noqa: PREFETCH_STRING - set() drops it, deleting a target does not
+            "allowed_genders",  # noqa: PREFETCH_STRING - set() drops it, deleting a target does not
         )
     )
     return nodes, pools

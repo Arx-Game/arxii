@@ -33,8 +33,16 @@ from world.ceremonies.services import record_speech
 from world.character_creation.factories import OriginTemplateFactory
 from world.combat.models import CombatRoundAction
 from world.combat.services.rounds.resolution import resolve_round
-from world.conditions.factories import CapabilityTypeFactory
-from world.conditions.models import ConditionInstance
+from world.conditions.factories import (
+    CapabilityTypeFactory,
+    ConditionStageFactory,
+    ConditionTemplateFactory,
+)
+from world.conditions.inspection import (
+    condition_template_prefetches,
+    inspect_condition_template,
+)
+from world.conditions.models import ConditionInstance, ConditionStageOnEntry, ConditionTemplate
 from world.covenants.factories import CovenantFactory
 from world.estates.factories import WillFactory
 from world.events.factories import EventFactory
@@ -91,6 +99,7 @@ from world.relationships.services import (
 )
 from world.roster.factories import RosterTenureFactory
 from world.scenes.models import Persona
+from world.scenes.rail_services import _serialize_stakes
 from world.seeds.social_relationships import VERY_ATTRACTED_CONDITION_NAME
 from world.societies.factories import (
     LegendEntryFactory,
@@ -100,7 +109,10 @@ from world.societies.factories import (
     SocietyFactory,
 )
 from world.societies.houses.constants import CrisisOrigin, CrisisResolution, TitleTier
-from world.societies.houses.crisis_services import open_crisis, resolve_crisis
+from world.societies.houses.crisis_services import (
+    open_crisis,
+    resolve_crisis,
+)
 from world.societies.houses.factories import HoldingKindFactory, HouseTemplateFactory
 from world.societies.houses.models import (
     Domain,
@@ -376,6 +388,19 @@ class TheOrganizationPageStaysFresh(FreshListCase):
 
     def org(self, key: str) -> Organization:
         return Organization.objects.get(pk=self.keys[key])
+
+    def ysmay_face(self) -> Persona:
+        return face(ObjectDB.objects.get(pk=self.keys["ysmay"]))
+
+    def test_a_crisis_choice_not_saved_yet_does_not_break_the_page(self) -> None:
+        """Regression for #5771. A page that joined the choice put the stored blank over one
+        already made in memory, and failed until a restart."""
+        crisis_type = DomainCrisisType.objects.get(pk=self.keys["crisis_type"])
+        crisis = open_crisis(
+            org=self.org("house"), origin=CrisisOrigin.STAFF, crisis_type=crisis_type
+        )
+        crisis.chosen_option = crisis_type.options.get()
+        self.assertEqual([card["chosen_kind"] for card in self.house("open_crises")], ["pay"])
 
     def test_a_rank_and_an_opening_added_by_staff_are_shown(self) -> None:
         """Regression for #5771. A new rank or opening was missing until a restart."""
@@ -828,6 +853,12 @@ class TheOtherPagesStayFresh(FreshListCase):
             is_active="on",
         )
         self.assertEqual(answers(), ["Pride"])
+        # The page still opens after staff delete the question itself.
+        self.client.post(
+            reverse("admin:arxii_housecharterquestion_delete", args=[question.pk]), {"post": "yes"}
+        )
+        self.assertFalse(HouseCharterQuestion.objects.exists())
+        self.read("/api/character-creation/origin-templates/")
 
     # -- what a GM and staff read -----------------------------------------------
 
@@ -845,6 +876,9 @@ class TheOtherPagesStayFresh(FreshListCase):
         first.save()
         second = RosterTenureFactory(roster_entry=entry, end_date=None, player_number=2)
         self.assertEqual(entry.current_tenure, second)
+        set_looking_for_table(second.player_data, looking=True)
+        (row,) = self.read("/api/gm/looking-for-table/", self.api(gm))
+        self.assertEqual(row["player_display"], second.player_data.display_name)
 
     def test_the_rewards_and_the_outcome_of_a_stake(self) -> None:
         """Regression for #5771. A reward line or a branch a GM authored never showed."""
@@ -854,6 +888,7 @@ class TheOtherPagesStayFresh(FreshListCase):
         stake_url = f"/api/stakes/{stake.pk}/"
         self.assertEqual(self.read(url)["reward_lines"], [])
         self.assertEqual(self.read(stake_url)["outcomes"], [])
+        self.assertIsNone(_serialize_stakes(beat)[0]["outcome"])
         self.assertEqual(stakes_summary_for_beat(beat)["stakes"][0]["reward_kinds"], [])
         line = self.post(
             self.staff,
@@ -866,6 +901,8 @@ class TheOtherPagesStayFresh(FreshListCase):
         shown = [row["id"] for row in self.read(url)["reward_lines"]]
         self.assertShows("reward lines", shown, [line["id"]])
         self.assertShows("outcomes", len(self.read(stake_url)["outcomes"]), 1)
+        (on_the_rail,) = _serialize_stakes(beat)
+        self.assertShows("outcome on the GM's scene rail", bool(on_the_rail["outcome"]), True)
         shown = len(stakes_summary_for_beat(beat)["stakes"][0]["reward_kinds"])
         self.assertShows("reward lines in the players' summary", shown, 1)
         won.delete()
@@ -909,6 +946,23 @@ class TheOtherPagesStayFresh(FreshListCase):
         for name, count in copied().items():
             self.assertShows(name, count, first[name] + 1)
         self.assertShows("what play pays", list(route.reward_templates.all()), [paid])
+
+    def test_what_a_stage_lays_on_entry(self) -> None:
+        """Regression for #5771. The mechanics summary staff read missed a condition they had
+        since given a stage."""
+        stage = ConditionStageFactory()
+        rows = ConditionTemplate.objects.prefetch_related(*condition_template_prefetches())
+
+        def laid() -> list[str]:
+            (template,) = rows.filter(pk=stage.condition_id)
+            values = inspect_condition_template(template).as_text()
+            return [name for name in ("Bleeding",) if name in values or "stage entry" in values]
+
+        self.assertEqual(laid(), [])
+        ConditionStageOnEntry.objects.create(
+            stage=stage, condition=ConditionTemplateFactory(name="Bleeding")
+        )
+        self.assertEqual(laid(), ["Bleeding"])
 
     # -- what the rules read ----------------------------------------------------
 

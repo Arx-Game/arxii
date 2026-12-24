@@ -617,7 +617,9 @@ class Organization(NaturalKeyMixin, SharedMemoryModel):
     @PrunedCachedProperty
     def cached_titles(self) -> "list[Title]":
         """The titles this house holds, with who holds each."""
-        return list(self.titles.select_related("holder"))
+        from world.societies.houses.models import titles_with_holders  # noqa: PLC0415
+
+        return list(titles_with_holders().filter(house=self))
 
     @PrunedCachedProperty
     def cached_domains(self) -> "list[Domain]":

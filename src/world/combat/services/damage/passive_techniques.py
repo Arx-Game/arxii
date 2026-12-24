@@ -120,8 +120,8 @@ def _apply_passive_technique(
             if allegiances[opp.pk] != Allegiance.ALLY_OF_CASTER:
                 increment_probing(opp, technique.combo_opening_probing)
 
-    # resolve_round fills this list for every passive of the round at once, and every
-    # writer of a technique's payload drops it (``invalidate_technique_payload_caches``).
+    # resolve_round fills this list for every passive of the round at once. The authoring
+    # paths drop it when they write a payload (``invalidate_technique_payload_caches``).
     rows = technique.cached_condition_applications
     if not rows:
         return

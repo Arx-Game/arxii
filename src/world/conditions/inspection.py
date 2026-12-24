@@ -22,6 +22,7 @@ from world.conditions.models import (
     ConditionResistanceModifier,
     ConditionResonanceEffect,
     ConditionStage,
+    ConditionStageOnEntry,
     ConditionTemplate,
 )
 
@@ -121,10 +122,12 @@ def condition_template_prefetches(*, prefix: str = "") -> list[Prefetch]:
     must not be copied into identity-mapped ``to_attr`` attributes.
     """
     stage_queryset = ConditionStage.objects.prefetch_related(
-        # Normal Django cache is required here; ``to_attr`` is prohibited for
-        # identity-mapped condition rows (ADR-0263).
-        Prefetch("properties"),  # noqa: PREFETCH_STRING - only set() on this row writes it
-        Prefetch("on_entry_conditions"),  # noqa: PREFETCH_STRING - only set() on this row writes it
+        Prefetch("properties"),  # noqa: PREFETCH_STRING - set() drops it, deleting a target does not
+        Prefetch(
+            "on_entry_assocs",
+            queryset=ConditionStageOnEntry.objects.select_related("condition").order_by("pk"),
+            to_attr="cached_on_entry_rows",
+        ),
     )
     return [
         Prefetch(
@@ -261,5 +264,5 @@ def inspect_condition_template(template: ConditionTemplate) -> ConditionMechanic
 
 
 def _stage_values_for_entries(stage: ConditionStage) -> list[object]:
-    """Read stage entry conditions through Django's normal prefetch cache."""
-    return list(stage.on_entry_conditions.all())
+    """The conditions a stage lays on entry, from the stage's kept rows."""
+    return [row.condition for row in stage.cached_on_entry_rows]
