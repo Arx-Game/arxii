@@ -18,6 +18,7 @@ from world.conditions.factories import (
 )
 from world.conditions.models import (
     ConditionDamageOverTime,
+    ConditionStage,
     ConditionTemplate,
     DamageType,
 )
@@ -26,8 +27,10 @@ from world.conditions.services import (
     apply_condition,
     batch_chronic_effect_tick,
     ensure_poison_content,
+    get_active_conditions,
 )
 from world.vitals.factories import CharacterVitalsFactory
+from world.vitals.services import tick_round_for_targets
 
 
 class EnsurePoisonContentTests(TestCase):
@@ -160,3 +163,56 @@ class ProcessRoundTickStageMultiplierTests(TestCase):
             target=self.target, condition=self.template, current_stage=self.stage, severity=1
         )
         self.assertEqual(self._tick(), 8)
+
+
+@tag("postgres")
+class PoisonStagingScalesDotTests(TestCase):
+    """Test B — condition staging drives the DoT: stage 2 deals more than stage 1.
+
+    @tag("postgres") — staged progressive condition ticking hits the PG DISTINCT ON query.
+    """
+
+    def test_higher_stage_deals_more_poison_damage(self) -> None:
+        ensure_poison_content()
+        poisoned = ConditionTemplate.get_by_name(POISONED_CONDITION_NAME)
+        stage1 = ConditionStage.objects.get(condition=poisoned, stage_order=1)
+        stage2 = ConditionStage.objects.get(condition=poisoned, stage_order=2)
+
+        sheet1 = CharacterSheetFactory()
+        char1 = sheet1.character
+        vitals1 = CharacterVitalsFactory(character_sheet=sheet1, health=100, max_health=100)
+        apply_condition(target=char1, condition=poisoned)
+        inst1 = get_active_conditions(char1, condition=poisoned).get()
+        inst1.current_stage = stage1
+        inst1.save(update_fields=["current_stage"])
+
+        sheet2 = CharacterSheetFactory()
+        char2 = sheet2.character
+        vitals2 = CharacterVitalsFactory(character_sheet=sheet2, health=100, max_health=100)
+        apply_condition(target=char2, condition=poisoned)
+        inst2 = get_active_conditions(char2, condition=poisoned).get()
+        inst2.current_stage = stage2
+        inst2.save(update_fields=["current_stage"])
+
+        # Confirm the raw DoT scales with stage (stage 2 multiplier 2.00 vs stage 1's 1.00).
+        def tick_damage(char):
+            result = _process_round_tick(char, DamageTickTiming.END_OF_ROUND)
+            return sum(amt for _dt, amt in result.damage_dealt)
+
+        dmg1 = tick_damage(char1)
+        dmg2 = tick_damage(char2)
+        # Staging scales the DoT by exactly the stage multiplier, applied once (#1117).
+        # base_damage 4 * effective_severity (severity 1 * stage multiplier) * stacks 1:
+        # stage 1 (1.00x) => 4, stage 2 (2.00x) => 8 — a clean 2x, not the 4x that the
+        # double-applied stage multiplier (#230) produced before the fix.
+        self.assertEqual(dmg1, 4, "Stage 1 DoT = base 4 * 1.00x severity")
+        self.assertEqual(dmg2, 8, "Stage 2 DoT = base 4 * 2.00x severity (applied once)")
+
+        # And the health loss through the real tick path reflects the staging.
+        tick_round_for_targets([char1], timing="end")
+        tick_round_for_targets([char2], timing="end")
+        vitals1.refresh_from_db()
+        vitals2.refresh_from_db()
+        loss1 = 100 - vitals1.health
+        loss2 = 100 - vitals2.health
+        self.assertGreater(loss2, loss1, "Stage-2 character must lose more health than stage-1")
