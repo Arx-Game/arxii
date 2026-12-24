@@ -1815,6 +1815,12 @@ class CharacterDraft(SharedMemoryModel):
         expiry_threshold = timezone.now() - timedelta(days=60)
         return self.updated_at < expiry_threshold
 
+    @property
+    def is_under_review(self) -> bool:
+        """Submitted or being read by staff: read-only for its player (#5773)."""
+        application = DraftApplication.objects.filter(draft=self).first()
+        return application is not None and application.is_locked
+
     def resolve_family_path(self) -> str:
         """The effective family path: the single allowed one, else the chosen one, else your own.
 

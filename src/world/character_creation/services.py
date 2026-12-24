@@ -3259,8 +3259,8 @@ def withdraw_draft(application: DraftApplication) -> None:
     """
     Withdraw a draft application.
 
-    Sets the application to WITHDRAWN status and schedules soft-delete
-    expiry after SOFT_DELETE_DAYS.
+    Sets the application to WITHDRAWN status and stamps ``expires_at``. Nothing is
+    deleted on that date.
 
     Args:
         application: The DraftApplication to withdraw.
@@ -3500,7 +3500,8 @@ def deny_application(
     Deny an application.
 
     Creates a staff message comment with the denial reason, then sets status
-    to DENIED with reviewer, timestamp, and a 14-day soft-delete expiry.
+    to DENIED with reviewer, timestamp, and an ``expires_at`` on which
+    nothing is deleted.
 
     Args:
         application: The DraftApplication to deny.
