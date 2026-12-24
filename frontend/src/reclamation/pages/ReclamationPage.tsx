@@ -16,6 +16,7 @@ import {
   takeBack,
   type ReclamationClaimRow,
 } from '@/reclamation/api';
+import { readAgain } from '@/lib/readAgain';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
@@ -28,7 +29,14 @@ function ClaimCard({ claim }: { claim: ReclamationClaimRow }) {
   };
   const advance = useMutation({ mutationFn: () => advanceTrace(claim.id), onSuccess: invalidate });
   const report = useMutation({ mutationFn: () => reportClaim(claim.id), onSuccess: invalidate });
-  const steal = useMutation({ mutationFn: () => takeBack(claim.id), onSuccess: invalidate });
+  const steal = useMutation({
+    mutationFn: () => takeBack(claim.id),
+    onSuccess: () => {
+      invalidate();
+      // The item is in the claimant's pack now (#5775).
+      readAgain(qc, ['inventory']);
+    },
+  });
   const isOpen = claim.status === OPEN_STATUS;
 
   return (

@@ -129,8 +129,8 @@ def pry_adornment(  # noqa: PLR0913 — keyword-only adornment + crafter + check
     Reuses ``perform_check`` (skill feeds the roll). The gem *leaves the piece regardless*
     of outcome, so the host's ``lore_value`` drops by the gem's worth. On success the gem
     is **freed** to the pryer's inventory (``hand_item_over``, whose refusals pass through and
-    leave the piece as it was); on a botch it **shatters** (destroyed). Spends
-    the ``ap_cost`` up front. Same high-risk/high-reward spine as gem cutting.
+    leave the piece as it was, with the points spent); on a botch it **shatters**
+    (destroyed). Spends the ``ap_cost`` up front. Same high-risk/high-reward spine as gem cutting.
     """
     from world.action_points.models import ActionPointPool  # noqa: PLC0415
 

@@ -36,7 +36,7 @@ from world.currency.models import OrgIncomeStream
 from world.currency.services import get_or_create_economics, get_or_create_purse, transfer
 from world.estates.constants import BequestKind, SettlementDoor, SettlementStatus
 from world.estates.factories import BequestFactory, WillExecutorFactory, WillFactory
-from world.estates.models import EstateSettlement
+from world.estates.models import EstateSettlement, Will
 from world.estates.services import open_settlement
 from world.game_clock.tasks import auto_settle_estates
 from world.items.constants import (
@@ -56,6 +56,7 @@ from world.items.gems.services import adorn_item, pry_adornment
 from world.items.models import EquippedItem, ItemInstance, OwnershipEvent, ReclamationClaim
 from world.items.org_vault_models import VaultHolding, VaultTransit
 from world.items.services.equip import equip_item
+from world.messengers.factories import TransmissionMethodFactory
 from world.npc_services.constants import OfferKind
 from world.npc_services.factories import (
     FunctionaryFactory,
@@ -281,7 +282,7 @@ class WhatIsOwedArrives(JourneyCase):
     def test_a_will_reading_puts_every_item_in_its_heirs_hands(self) -> None:
         """Regression for #5775. An inherited item stayed on the dead character."""
         self.assertEqual(
-            [item.display_name for item in self.marrow.carried_items],
+            sorted(item.display_name for item in self.marrow.carried_items),
             ["Notched Sword", "Plain Coat", "Satchel"],
         )
         self.read_the_will()
@@ -341,7 +342,7 @@ class WhatIsOwedArrives(JourneyCase):
     @tag("regression")
     def test_a_bequeathed_bag_goes_with_what_is_in_it(self) -> None:
         """Regression for #5775. The bag and the ring in it stayed on the dead character."""
-        will = WillFactory._meta.model.objects.get(pk=self.keys["will"])
+        will = Will.objects.get(pk=self.keys["will"])
         coin = held_item(self.marrow, "Lucky Coin")
         put_inside(coin, self.item("satchel"))
         # The satchel is Hobb's by name. So is what it holds, but for the coin, Rook's by name.
@@ -360,6 +361,49 @@ class WhatIsOwedArrives(JourneyCase):
         self.assertInheritedOnce("satchel", "ring")
         self.assertHeldBy("ring", self.hobb)
         self.assertIn("You take Ring out.", self.telnet(self.hobb, "get Ring from Satchel"))
+
+    @tag("regression")
+    def test_a_bag_leaves_behind_what_is_not_the_heirs_to_have(self) -> None:
+        """Regression for #5775. Found in review: a bag took along what was not Marrow's."""
+        satchel, hall = self.item("satchel"), self.marrow.location
+        satchel.game_object.location = hall  # it stands in the hall, still his
+        whistle = held_item(self.rook, "Rook's Whistle")
+        put_inside(whistle, satchel)
+        self.rook.carried_items.invalidate()
+        brooch = held_item(self.marrow, "Hot Brooch")
+        put_inside(brooch, satchel)
+        OwnershipEvent.objects.create(
+            item_instance=brooch,
+            event_type=OwnershipEventType.STOLEN,
+            from_character_sheet=sheet_of(self.hobb),
+            to_character_sheet=sheet_of(self.marrow),
+        )
+        self.read_the_will()
+        self.assertEqual(self.pack(self.ysmay), ["Plain Coat", "Satchel"])
+        self.assertHeldBy("ring", self.ysmay)
+        # Ysmay takes no stolen goods, so the brooch is nobody's; the whistle is still Rook's.
+        self.assertIsNone(brooch.holder_character_sheet)
+        for left in (brooch, whistle):
+            self.assertIsNone(left.contained_in)
+            self.assertEqual(left.game_object.location, hall)
+        self.assertIn("You pick up Rook's Whistle.", self.telnet(self.rook, "get Rook's Whistle"))
+
+    @tag("regression")
+    def test_a_bequeathed_bag_that_is_stuck_still_gives_its_heir_what_is_in_it(self) -> None:
+        """Regression for #5775. Found in review: the ring went to the heir of the rest."""
+        BequestFactory(
+            will=Will.objects.get(pk=self.keys["will"]),
+            kind=BequestKind.SPECIFIC_ITEM,
+            item=self.item("satchel"),
+            recipient_persona=persona_of(self.hobb),
+        )
+        with (
+            will_not_move(self.item("satchel")),
+            self.assertLogs("world.estates.services", level="ERROR"),
+        ):
+            self.read_the_will()
+        self.assertEqual(self.pack(self.hobb), ["Notched Sword", "Ring"])
+        self.assertEqual(self.pack(self.ysmay), ["Plain Coat"])
 
     @tag("regression")
     def test_a_bag_that_will_not_move_gives_up_what_is_in_it(self) -> None:
@@ -490,6 +534,18 @@ class WhatIsOwedArrives(JourneyCase):
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(self.pack(self.ysmay), ["Carved Chair"])
         self.assertFalse(RoomDecoration.objects.exists())
+
+    @tag("regression")
+    def test_an_item_in_a_letter_is_not_taken_back(self) -> None:
+        """Regression for #5775. The claim closed and the item stayed with the letter."""
+        TransmissionMethodFactory(name="Courier", ic_delay_minutes=60)
+        claim_id = self.traced_claim("cup")
+        self.assertIn(
+            "Your missive to Hobb is on its way.",
+            self.telnet(self.rook, "missive/send Hobb item=Silver Cup body=Keep this for me."),
+        )
+        self.assertClaimStaysOpen(claim_id, self.post(f"{claim_id}/take-back/"))
+        self.assertIsNone(self.item("cup").holder_character_sheet)
 
     # -- a gem pried out of a piece -------------------------------------------
 

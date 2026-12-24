@@ -32,7 +32,8 @@ def hand_item_over(
     pried or collected gem all go through here. The game object moves, the item comes out of
     its container and off the body that wore it, both inventories are read afresh and
     ``set_item_holder`` records the new holder. What is inside a container stays in it. An
-    item that was only a row gets its game object here.
+    item that was only a row gets its game object here. One that ``to_sheet`` already carries
+    stays where it is, worn or in a bag, and only the record changes.
 
     ``event`` is the ledger row behind the move, as in ``set_item_holder``; None for a
     sale, which the ``MarketSale`` row records. Who may move the item is the caller's
@@ -46,9 +47,11 @@ def hand_item_over(
     carrier = carrier_of(item)
     if item.game_object is None:
         materialize_item_game_object(item, to_sheet)
-    elif not item.game_object.move_to(to_sheet.character, quiet=True):
-        raise NotReachable
-    leave_container_and_body(item)
+        leave_container_and_body(item)
+    elif carrier != to_sheet.character:
+        if not item.game_object.move_to(to_sheet.character, quiet=True):
+            raise NotReachable
+        leave_container_and_body(item)
     set_item_holder(item, to_sheet, event=event)
     refresh_carried_items(carrier)
     refresh_carried_items(to_sheet.character)

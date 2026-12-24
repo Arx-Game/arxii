@@ -824,7 +824,8 @@ belongs to the room). `holding.hand_item_over(item, to_sheet, *, event)` moves a
 another character: the object moves, the item leaves its container and the body that wore it,
 both inventories are read afresh and `set_item_holder` records the holder. A gift, a trade,
 a ware sale, a theft, a granted boon, an inheritance, a reclaimed item, a pried gem and a
-stone from a house's collection use it (#5775). A caller decides what a refusal means
+stone from a house's collection use it (#5775). An item the receiver already carries stays
+where it is, and only the record changes. A caller decides what a refusal means
 (`NaturalWeaponNotRemovable`, `NotReachable`): an estate leaves that item and settles the
 rest, a reclaim tells the player and keeps the claim open.
 

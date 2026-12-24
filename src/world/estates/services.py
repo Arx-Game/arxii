@@ -29,6 +29,8 @@ from world.estates.models import (
 if TYPE_CHECKING:
     from collections.abc import Collection
 
+    from evennia.objects.models import ObjectDB
+
     from world.estates.models import Bequest
     from world.items.models import ItemInstance
     from world.scenes.models import Persona
@@ -709,16 +711,18 @@ def _hand_down(
 
     What a bag holds stays in it and goes along, as in a gift of a full bag, and the heir
     becomes the holder of each piece. A piece with a line of its own in the will
-    (``named_item_ids``) waits for that line, and one the heir may not receive stays the
-    estate's for the sweep.
+    (``named_item_ids``) waits for that line. ``_leave_behind`` names what does not go along.
 
     An item that will not move stays with the deceased and is logged for staff, and the rest
-    of the estate settles. Its savepoint undoes the ledger row written for it.
+    of the estate settles, what is in the item included. Its savepoint undoes the ledger row
+    written for it.
     """
     from world.items.exceptions import NaturalWeaponNotRemovable, NotReachable  # noqa: PLC0415
     from world.items.models import ItemInstance  # noqa: PLC0415
+    from world.items.services.holding import carrier_of  # noqa: PLC0415
 
     ItemInstance.objects.select_for_update().get(pk=item.pk)
+    place = carrier_of(item) or sheet.character
     try:
         with transaction.atomic():
             _flip_item(item, sheet, target_persona)
@@ -731,7 +735,9 @@ def _hand_down(
             item.display_name,
             target_persona.character_sheet_id,
         )
-        return
+    else:
+        if place != target_persona.character_sheet.character:
+            _leave_behind(item, place, sheet, target_persona)
     contents = ItemInstance.objects.in_play().filter(
         contained_in=item, holder_character_sheet=sheet
     )
@@ -740,14 +746,47 @@ def _hand_down(
             _hand_down(inner, sheet, target_persona, named_item_ids)
 
 
+def _leave_behind(
+    bag: ItemInstance,
+    place: ObjectDB,  # noqa: OBJECTDB_PARAM - the body or the room the bag was in
+    sheet: CharacterSheet,
+    target_persona: Persona,
+) -> None:
+    """Take out of a bag that went to an heir what must not go along, and lay it at ``place``.
+
+    That is what belongs to somebody else, and what the heir's consent refuses.
+    """
+    from world.items.models import ItemInstance  # noqa: PLC0415
+    from world.items.services.holding import (  # noqa: PLC0415
+        leave_container_and_body,
+        refresh_carried_items,
+    )
+
+    theirs = (None, sheet.pk, target_persona.character_sheet_id)
+    for inner in ItemInstance.objects.in_play().filter(contained_in=bag):
+        if inner.holder_character_sheet_id in theirs and _persona_can_receive_item(
+            target_persona, inner
+        ):
+            _leave_behind(inner, place, sheet, target_persona)
+        elif inner.game_object.move_to(place, quiet=True):
+            leave_container_and_body(inner)
+            refresh_carried_items(place)
+        else:
+            logger.error(
+                "Estate of sheet %s: item %s (%s) would not come out of item %s and went along "
+                "to sheet %s.",
+                sheet.pk,
+                inner.pk,
+                inner.display_name,
+                bag.pk,
+                target_persona.character_sheet_id,
+            )
+
+
 def _flip_item(item: ItemInstance, sheet: CharacterSheet, target_persona: Persona) -> None:
     from world.items.constants import OwnershipEventType  # noqa: PLC0415
     from world.items.models import OwnershipEvent  # noqa: PLC0415
-    from world.items.services.holding import (  # noqa: PLC0415
-        carrier_of,
-        hand_item_over,
-        set_item_holder,
-    )
+    from world.items.services.holding import hand_item_over, set_item_holder  # noqa: PLC0415
 
     target_sheet = target_persona.character_sheet
     event = OwnershipEvent.objects.create(
@@ -758,12 +797,8 @@ def _flip_item(item: ItemInstance, sheet: CharacterSheet, target_persona: Person
         from_persona_display=sheet.primary_persona,
         to_persona_display=target_persona,
     )
-    if (
-        carrier_of(item) == target_sheet.character
-        or item.building_permit_details_or_none is not None
-    ):
-        # The heir already has it: it came in a bag, or was lent. A permit has no object and
-        # is used from its own list (``buildings.services.issue_permit``).
+    if item.building_permit_details_or_none is not None:
+        # Row-only for good: it is used from its own list (``buildings.services.issue_permit``).
         set_item_holder(item, target_sheet, event=event)
     else:
         hand_item_over(item, target_sheet, event=event)
