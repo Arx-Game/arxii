@@ -7477,7 +7477,8 @@ export interface paths {
      *     existing duel-challenge inbox (``accept``/``decline``, same as a
      *     PvP challenge) before ``create_lethal_duel`` ever runs; a GM cannot
      *     force this open. Gated to the named scene's GM/owner or staff
-     *     (``IsEncounterGMOrStaff``, widened #3068).
+     *     (``IsEncounterGMOrStaff``, widened #3068), and held to the GM's danger limit
+     *     like any encounter risk (#5729).
      */
     post: operations['combat_duel_challenges_propose_lethal_duel_create'];
     delete?: never;
