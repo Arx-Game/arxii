@@ -83,6 +83,7 @@ def weekly_rollover_task() -> None:
     6. Resets journal weekly XP trackers
     7. Turns ties' weekly AP allocations into depth (#3957)
     8. Applies weekly AP regeneration
+    9. Runs the world's weekly steps, from the economy to the research setbacks (#5710)
 
     Individual weekly tasks are kept registered as fallbacks but this
     orchestrator is the primary entry point.
@@ -116,6 +117,7 @@ def weekly_rollover_task() -> None:
         ("domain crisis wait rolls", _run_crisis_wait_tick),
         ("crisis generation", _run_crisis_generation_tick),
         ("domain edict upkeep", _run_edict_weekly_tick),
+        ("research setbacks", _run_research_setbacks),
         ("social engagement kudos grant", _run_social_engagement_grant),
         ("idle table summary", _run_idle_table_summary),
         ("fashion showcase settlement", _run_fashion_settlement),
@@ -196,6 +198,14 @@ def _run_edict_weekly_tick() -> None:
     from world.societies.proclamations import edict_weekly_tick
 
     edict_weekly_tick()
+
+
+def _run_research_setbacks() -> None:
+    """Weekly bad luck for open investigations (#1146, wired by #5710)."""
+    from world.clues.research import apply_research_setbacks
+
+    count = apply_research_setbacks()
+    logger.info("Research setbacks: %d projects set back", count)
 
 
 def _run_idle_table_summary() -> None:

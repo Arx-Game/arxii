@@ -102,7 +102,9 @@ A `Clue` is a pointer defined by three orthogonal things:
 - **RESEARCH** (`world/clues/research.py`): a `ProjectKind.RESEARCH` project (on the shared
   `world/projects` framework) targeting a clue. Contributors spend AP to make Research rolls
   (`contribute_research`); progress scales with the outcome, **floored at 0** (a failed help
-  never detracts). A weekly cron setback (`apply_research_setbacks`) is the only negative.
+  never detracts). A weekly setback of 1 (`apply_research_setbacks`, run by
+  `weekly_rollover_task` since #5710) is the only negative. It skips a project that has
+  already reached its threshold.
   On completion, `resolve_research` grants the clue's target to every distinct
   contributor: CODEX (`grant_codex_entry`), SECRET (`grant_secret_knowledge`, plus
   accusation nullification), and MISSION (#3429 — `grant_clue_mission`, the shared grant

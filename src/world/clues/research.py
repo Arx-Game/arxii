@@ -110,6 +110,8 @@ def apply_research_setback(project: Project, amount: int) -> int:
 def apply_research_setbacks(amount: int = 1) -> int:
     """Weekly cron sweep: deal a bad-luck setback to ACTIVE research projects.
 
+    Run by the weekly rollover (``game_clock.tasks``, #5710). A project that has reached its
+    threshold is finished work waiting for the lifecycle tick, so it takes no setback.
     Returns the number of projects actually set back. WHICH projects get hit (the
     bad-luck roll) and HOW MUCH are placeholder magnitudes deferred to a later pass
     (#1143); for now every active research project takes a small placeholder setback.
@@ -117,6 +119,9 @@ def apply_research_setbacks(amount: int = 1) -> int:
     count = 0
     active = Project.objects.filter(kind=ProjectKind.RESEARCH, status=ProjectStatus.ACTIVE)
     for project in active:
+        target = project.threshold_target
+        if target is not None and project.current_progress >= target:
+            continue
         if apply_research_setback(project, amount) > 0:
             count += 1
     return count

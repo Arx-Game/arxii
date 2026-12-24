@@ -17,6 +17,7 @@ from world.checks.test_helpers import force_every_check_outcome
 from world.clues.constants import ClueResolution, ClueTargetKind
 from world.clues.factories import CharacterClueFactory, ClueFactory
 from world.clues.research import resolve_research
+from world.game_clock.tasks import weekly_rollover_task
 from world.missions.factories import MissionNodeFactory, MissionTemplateFactory
 from world.missions.models import MissionInstance
 from world.projects.constants import ProjectKind, ProjectStatus
@@ -96,3 +97,26 @@ class FollowingALead(JourneyCase):
                 template=bell, participants__character_id=self.ysmay.pk
             ).exists()
         )
+
+    @tag("regression")
+    def test_the_weekly_rollover_sets_an_open_investigation_back(self) -> None:
+        """Regression for #5710. No weekly job ran the setback the docs describe."""
+        self.hold("A ledger in a false drawer")
+        project = self.open("A ledger in a false drawer")
+        self.study(project)
+        self.assertEqual(self.progress(project), 5)
+
+        weekly_rollover_task()
+        self.assertEqual(self.progress(project), 4)
+
+        for _ in range(5):
+            weekly_rollover_task()
+        self.assertEqual(self.progress(project), 0)
+
+        # Work that has reached its goal is done, and only waits for the job that pays it out.
+        self.study(project)
+        self.study(project)
+        weekly_rollover_task()
+        scan_active_projects()
+        project.refresh_from_db()
+        self.assertEqual(project.status, ProjectStatus.COMPLETED)
