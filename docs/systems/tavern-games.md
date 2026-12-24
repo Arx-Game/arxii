@@ -80,14 +80,15 @@ uses).
 `NotAtPlaceError`, `NotASocialHubError`, `GameNotActiveError`,
 `AnteOutOfRangeError`, `SessionNotOpenError`, `AlreadySeatedError`,
 `NotSeatedError`, `AlreadyRolledError`, `NotEnoughSeatsError`,
-`LossCapExceededError`.
+`LossCapExceededError`, `CannotCoverAnteError` (a short purse).
 
 ## Actions (`actions/definitions/tavern_games.py`)
 
 Thin REGISTRY wrappers, `target_type=SELF`, `category=scenes`: `OpenGameAction`
 (`tavern_game_open`; kwargs `place`, `game`, `ante`), `JoinGameAction`
 (`tavern_game_join`; kwarg `session`), `RollGameAction` (`tavern_game_roll`;
-kwarg `session`), `LeaveGameAction` (`tavern_game_leave`; kwarg `session`).
+kwarg `session`), `LeaveGameAction` (`tavern_game_leave`; kwarg `session`), and
+`ShowGameAction` (`tavern_game_show`; the listing behind a bare `wager`).
 Each resolves the actor's active persona via
 `world.scenes.services.active_persona_for_sheet` and translates a
 `TavernGameError` into a failure `ActionResult`.

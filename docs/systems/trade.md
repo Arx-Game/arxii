@@ -65,7 +65,8 @@ mutation point, whose own `select_for_update` + insufficient-funds
 - REST (read-only): `/api/items/trade-sessions/` — IC-scoped to sessions
   where the viewer's active character is either party; every mutation
   dispatches through the actions above.
-- Web: `TradePanel` (`frontend/src/trade/components/TradePanel.tsx`) — a
+- Web: `TradePanel` (`frontend/src/trade/components/TradePanel.tsx`), built but mounted
+  on no page yet, so a player has no web way to trade. It is a
   two-column staging card (your offer / their offer), an item picker sourced
   from the viewer's `carried_items` (`useInventory`), coin input, and
   confirm/cancel controls. It reads `viewer_is_initiator` and `offered_by_me` (#5403).

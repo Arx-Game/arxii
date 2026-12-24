@@ -115,9 +115,9 @@ unchanged.
 
 ## Surfaces
 
-- Actions (REGISTRY): `market_buy_stock`, `market_buy_ware`,
+- Actions (REGISTRY): `market_browse`, `market_buy_stock`, `market_buy_ware`,
   `market_list_ware`, `market_finish_ware`, `market_set_service_offer`,
-  `market_service_craft`.
+  `market_service_craft`, `market_sell_fence`, `sell_materials`.
 - REST (read-only): `/api/items/market-squares/` (stalls + live listings),
   `/api/items/service-offers/` (shop directory — advertises only; using a
   service means visiting the shop).
@@ -125,7 +125,7 @@ unchanged.
   `CommissionDialog`, the commission form with Name, Description, Dedicate to and an
   examine preview, #4512).
 - Telnet: `market` namespace (`market`, `/buy`, `/buyware`, `/list`,
-  `/finish`, `/offer`, `/commission`).
+  `/finish`, `/offer`, `/commission`, `/fence`).
 - Seeds: cluster `market` — PLACEHOLDER capital square + NPC stock stall.
 
 ## Economy invariants
@@ -140,6 +140,10 @@ The game's first **sell-to-NPC** path — the market is otherwise buy-only, and
 `stall_kind` is `FENCE` buys anything with a template value at `FENCE_RATE_PCT`
 (PLACEHOLDER 40%), paid as a coin **mint** (the inverse of the purchase sink),
 and asks no questions about provenance — that is what a fence is for.
+
+A seller's natural weapon and a destroyed item are refused. Selling bulk material is
+separate: `sell_materials` needs no stall or NPC (see [items.md](items.md), "Gems and bulk
+materials").
 
 The price of dealing dirt is heat. `sell_to_fence` mints the previously-dormant
 `contraband` CrimeKind for vice (any template whose on-use pool carries an
