@@ -84,6 +84,12 @@ for (const [screen, viewport] of [
     push(connection, PROPOSED, NYX.name);
     await expect(tradeWindow.getByRole('button', { name: 'Accept Trade' })).toBeVisible();
     await expect(page.getByText('Nyx offers Tehom a trade')).toBeInViewport({ ratio: 1 });
+    // The notice ends above the line a player types on.
+    const toast = page.locator('[data-sonner-toast]');
+    await toast.hover({ trial: true }); // waits until it stands still
+    const notice = (await toast.boundingBox())!;
+    const typingLine = (await page.getByRole('textbox').last().boundingBox())!;
+    expect(notice.y + notice.height).toBeLessThanOrEqual(typingLine.y);
     await picture(page, testInfo, `${screen}-1-proposed`);
 
     push(connection, OPEN);
@@ -91,6 +97,15 @@ for (const [screen, viewport] of [
     await expect(page.getByText('Nyx offers Tehom a trade')).toHaveCount(0);
     await expect(page.getByRole('textbox').last()).toBeInViewport({ ratio: 1 });
     await expect(tradeWindow.getByRole('button', { name: 'Confirm' })).toBeInViewport({ ratio: 1 });
+    // At most 45% of the screen's height; what does not fit scrolls inside the window.
+    const { shown, held } = await tradeWindow.evaluate((element) => ({
+      shown: element.clientHeight,
+      held: element.scrollHeight,
+    }));
+    expect(shown).toBeLessThanOrEqual(viewport.height * 0.45);
+    if (screen === 'phone') expect(held).toBeGreaterThan(shown);
+    testInfo.annotations.push({ type: 'height', description: `${shown} of ${held} px shown` });
+    console.log(`      ${screen}: ${shown} of ${held} px shown, screen ${viewport.height} px`);
     await picture(page, testInfo, `${screen}-2-open`);
 
     connection.route.send(

@@ -1,6 +1,13 @@
 import { readFileSync } from 'node:fs';
 
-import { test, expect, type Browser, type Locator, type Page } from '@playwright/test';
+import {
+  test,
+  expect,
+  type Browser,
+  type Locator,
+  type Page,
+  type WebSocketRoute,
+} from '@playwright/test';
 
 import { recordWebSockets, type SocketLog } from './support/socketLog';
 
@@ -40,6 +47,59 @@ const PHONE = { width: 390, height: 844 };
 interface Player {
   page: Page;
   sockets: SocketLog;
+  line: Line;
+}
+
+/**
+ * The page's connection to the game, which a test can lose and give back. `drop` ends it for
+ * both ends, so the server sees the player go. `fade` ends it for the page alone, as when a
+ * phone loses its signal: the server goes on sending to a socket nobody reads.
+ */
+interface Line {
+  drop: () => void;
+  fade: () => void;
+  restore: () => void;
+  /** The `trade_state` frames the server sent to a faded socket. */
+  unread: string[];
+}
+
+async function lineOf(page: Page): Promise<Line> {
+  let down = false;
+  let current: { page: WebSocketRoute; server: WebSocketRoute } | null = null;
+  const faded: WebSocketRoute[] = [];
+  const unread: string[] = [];
+  await page.routeWebSocket(/.*/, (socket) => {
+    if (down) {
+      socket.close();
+      return;
+    }
+    const server = socket.connectToServer();
+    current = { page: socket, server };
+    // A close reaches the server too, except the close that `fade` makes.
+    socket.onClose((code, reason) => {
+      if (!faded.includes(server)) server.close({ code, reason });
+    });
+    server.onMessage((message) => {
+      if (!faded.includes(server)) socket.send(message);
+      else if (String(message).startsWith('["trade_state"')) unread.push(String(message));
+    });
+  });
+  return {
+    unread,
+    drop: () => {
+      down = true;
+      current!.server.close();
+      current!.page.close();
+    },
+    fade: () => {
+      down = true;
+      faded.push(current!.server);
+      current!.page.close();
+    },
+    restore: () => {
+      down = false;
+    },
+  };
 }
 
 /** Sign one account in, in a browser of its own, and enter the world as `character`. */
@@ -52,6 +112,7 @@ async function enter(
   const context = await browser.newContext({ viewport });
   const page = await context.newPage();
   const sockets = recordWebSockets(page);
+  const line = await lineOf(page);
   await page.goto('/login');
   await page.getByPlaceholder('Username or Email').fill(account);
   await page.getByPlaceholder('Password').fill('TestPass123!');
@@ -66,7 +127,7 @@ async function enter(
     .first()
     .click({ timeout: 30000 });
   await expect(typingLine(page)).toBeVisible({ timeout: 30000 });
-  return { page, sockets };
+  return { page, sockets, line };
 }
 
 function typingLine(page: Page): Locator {
@@ -83,12 +144,35 @@ function side(page: Page, whose: 'mine' | 'theirs'): Locator {
     .nth(whose === 'mine' ? 0 : 1);
 }
 
-/** Right-click the name in the room list and pick Trade. */
-async function proposeTo(page: Page, shownName: RegExp | string) {
+/** Right-click the name in the room list. */
+async function openMenuOn(page: Page, shownName: RegExp | string) {
   const row = page.locator('.play-sidebar-pane').getByRole('button', { name: shownName }).first();
   await expect(row).toBeVisible({ timeout: 30000 });
   await row.click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Trade' }).click();
+}
+
+function tradeRow(page: Page): Locator {
+  return page.getByRole('menuitem', { name: /^Trade/ });
+}
+
+async function proposeTo(page: Page, shownName: RegExp | string) {
+  await openMenuOn(page, shownName);
+  await tradeRow(page).click();
+}
+
+/** The milliseconds from now until `seen` holds, kept with the test's result. */
+async function timed(what: string, seen: Promise<void>): Promise<number> {
+  const from = Date.now();
+  await seen;
+  const took = Date.now() - from;
+  test.info().annotations.push({ type: 'time', description: `${what}: ${took} ms` });
+  console.log(`      ${what}: ${took} ms`);
+  return took;
+}
+
+async function offerCoin(page: Page, coppers: string) {
+  await page.getByTestId('trade-coin-input').fill(coppers);
+  await page.getByRole('button', { name: 'Offer Coin' }).click();
 }
 
 /** The window is on screen and leaves the line a player types on clear. */
@@ -100,6 +184,16 @@ async function expectTypingLineClear(page: Page) {
   expect(windowBox.y + windowBox.height).toBeLessThanOrEqual(lineBox.y);
   // Nothing lies over the line: a click in its middle lands on it.
   await line.click({ trial: true });
+}
+
+/** The toast has slid in, is all on screen, and ends above the line a player types on. */
+async function expectNoticeClear(page: Page, words: string) {
+  const notice = page.locator('[data-sonner-toast]').filter({ hasText: words });
+  await notice.hover({ trial: true }); // waits until it stands still
+  await expect(notice).toBeInViewport({ ratio: 1 });
+  const noticeBox = (await notice.boundingBox())!;
+  const lineBox = (await typingLine(page).boundingBox())!;
+  expect(noticeBox.y + noticeBox.height).toBeLessThanOrEqual(lineBox.y);
 }
 
 async function picture(page: Page, name: string) {
@@ -136,6 +230,7 @@ test.describe('the trade window (#5758), live server', () => {
     ).toBeVisible();
     await expect(tradeWindow(corvin)).toContainText(`Trade with ${SEED.trader_name}`);
     await expectTypingLineClear(corvin);
+    await expectNoticeClear(corvin, `${SEED.trader_name} offers ${SEED.partner_name} a trade`);
     await picture(corvin, '01-the-other-player-is-told');
 
     await tradeWindow(corvin).getByRole('button', { name: 'Accept Trade' }).click();
@@ -211,6 +306,7 @@ test.describe('the trade window (#5758), live server', () => {
     await corvin.waitForURL('**/game');
     await expect(tradeWindow(corvin)).toContainText(`Trade with ${SEED.mask_name}`);
     await expectTypingLineClear(corvin);
+    await expectNoticeClear(corvin, `${SEED.mask_name} offers ${SEED.partner_name} a trade`);
     await picture(corvin, '05-phone-the-mask-offers');
     await tradeWindow(corvin).getByRole('button', { name: 'Accept Trade' }).click();
     await tradeWindow(ilse).getByRole('button', { name: SEED.masked_item }).click();
@@ -246,5 +342,131 @@ test.describe('the trade window (#5758), live server', () => {
     await back.page.getByRole('button', { name: 'Items', exact: true }).click();
     await expect(back.page.locator('.play-sidebar-pane')).toContainText(SEED.masked_item);
     await picture(back.page, '08-called-off');
+  });
+
+  test('a player whose connection is lost reads the trade as it stands when it is back', async ({
+    browser,
+  }) => {
+    test.setTimeout(240_000);
+    const trader = await enter(browser, 'e2e_trade_account', SEED.trader_name, DESKTOP);
+    players.push(trader);
+    const partner = await enter(browser, 'e2e_trade_partner', SEED.partner_name, DESKTOP);
+    players.push(partner);
+    const [tessaly, corvin] = [trader.page, partner.page];
+    // After the first test's swap Tessaly has the whistle and 520, Corvin the brooch and 480.
+    let loads = 0;
+    corvin.on('load', () => (loads += 1));
+
+    await proposeTo(tessaly, SEED.partner_name);
+    await tradeWindow(corvin).getByRole('button', { name: 'Accept Trade' }).click();
+    await tradeWindow(tessaly).getByRole('button', { name: SEED.partner_item }).click();
+    await expect(side(corvin, 'theirs')).toContainText(SEED.partner_item);
+    await tradeWindow(corvin).getByRole('button', { name: SEED.trader_item }).click();
+    await expect(side(tessaly, 'theirs')).toContainText(SEED.trader_item);
+    await corvin.getByRole('button', { name: 'Items', exact: true }).click();
+    const corvinsPane = corvin.locator('.play-sidebar-pane');
+    await expect(corvinsPane).toContainText(SEED.trader_item);
+
+    // Nothing happens for 15 seconds, and neither page asks after the trade.
+    const asked: string[] = [];
+    for (const page of [tessaly, corvin]) {
+      page.on('request', (request) => {
+        if (request.url().includes('/trade-sessions/')) asked.push(request.url());
+      });
+    }
+    await tessaly.waitForTimeout(15_000);
+    expect(asked).toEqual([]);
+
+    // Corvin drops out. Tessaly changes the offer, which he reads once he is back.
+    partner.line.drop();
+    await expect(tradeWindow(tessaly)).toContainText(`${SEED.partner_name} is not here.`, {
+      timeout: 15000,
+    });
+    await offerCoin(tessaly, '20');
+    await expect(side(tessaly, 'mine')).toContainText('2s');
+    await expect(side(corvin, 'theirs')).not.toContainText('2s');
+    partner.line.restore();
+    await expect(side(corvin, 'theirs')).toContainText('2s', { timeout: 40000 });
+    await expect(tradeWindow(tessaly)).not.toContainText('is not here.');
+    await picture(corvin, '09-back-to-a-changed-trade');
+
+    // His signal fades with his word given. The server has not seen him go, so Tessaly's word
+    // finishes the trade, and the news of it goes to a socket nobody reads.
+    await tradeWindow(corvin).getByRole('button', { name: 'Confirm' }).click();
+    await expect(side(tessaly, 'theirs')).toContainText(/^\D*Confirmed/);
+    partner.line.fade();
+    await tradeWindow(tessaly).getByRole('button', { name: 'Confirm' }).click();
+    await expect(tradeWindow(tessaly)).toHaveCount(0);
+    await expect.poll(() => partner.line.unread.join()).toContain('"completed"');
+    await expect(tradeWindow(corvin)).toHaveCount(1);
+    await expect(corvinsPane).toContainText(SEED.trader_item);
+    partner.line.restore();
+    await expect(tradeWindow(corvin)).toHaveCount(0, { timeout: 40000 });
+    await expect(corvinsPane).toContainText(SEED.partner_item);
+    await expect(corvinsPane).not.toContainText(SEED.trader_item);
+    await picture(corvin, '10-back-to-a-finished-trade');
+
+    // The same with the purse on screen: 480 + 20, then 10 of it to Tessaly.
+    await corvin.getByRole('button', { name: 'Status', exact: true }).click();
+    const corvinsPurse = corvin.getByRole('region', { name: 'Purse' });
+    await expect(corvinsPurse).toContainText('5g');
+    await proposeTo(tessaly, SEED.partner_name);
+    await tradeWindow(corvin).getByRole('button', { name: 'Accept Trade' }).click();
+    await offerCoin(corvin, '10');
+    await expect(side(tessaly, 'theirs')).toContainText('1s');
+    await tradeWindow(corvin).getByRole('button', { name: 'Confirm' }).click();
+    await expect(side(tessaly, 'theirs')).toContainText(/^\D*Confirmed/);
+    partner.line.fade();
+    await tradeWindow(tessaly).getByRole('button', { name: 'Confirm' }).click();
+    await expect(tradeWindow(tessaly)).toHaveCount(0);
+    await expect(corvinsPurse).toContainText('5g');
+    partner.line.restore();
+    await expect(corvinsPurse).toContainText('4g 9s', { timeout: 40000 });
+    await expect(tradeWindow(corvin)).toHaveCount(0);
+    await picture(corvin, '11-back-to-the-right-purse');
+    expect(loads).toBe(0);
+  });
+
+  test('the menu on a name follows the trade, and the scene page says a trade was offered', async ({
+    browser,
+  }) => {
+    const trader = await enter(browser, 'e2e_trade_account', SEED.trader_name, DESKTOP);
+    players.push(trader);
+    const partner = await enter(browser, 'e2e_trade_partner', SEED.partner_name, DESKTOP);
+    players.push(partner);
+    const [tessaly, corvin] = [trader.page, partner.page];
+
+    // The page keeps a menu's answer for five seconds. Inside them, Corvin proposes.
+    await openMenuOn(tessaly, SEED.partner_name);
+    await expect(tradeRow(tessaly)).toBeEnabled();
+    await proposeTo(corvin, SEED.trader_name);
+    const refused = tradeRow(tessaly).filter({ hasText: 'You already have an open trade' });
+    expect(
+      await timed('Trade is refused in the open menu', expect(refused).toBeVisible())
+    ).toBeLessThan(3000);
+    await expect(refused).toBeDisabled();
+    await picture(tessaly, '12-the-open-menu-follows');
+    await tradeWindow(corvin).getByTestId('decline-trade-button').click();
+    await timed('Trade is offered again', expect(refused).toHaveCount(0));
+    await expect(tradeRow(tessaly)).toBeEnabled();
+    await tessaly.keyboard.press('Escape');
+
+    // The scene page has the menu and not the window. The link keeps her in the world.
+    await tessaly.getByRole('button', { name: 'Start Scene' }).click();
+    const sceneLink = tessaly.locator('a[href^="/scenes/"]', { hasText: 'Scene:' }).first();
+    await expect(sceneLink).toBeVisible();
+    await typingLine(corvin).fill('Corvin turns a coin over.');
+    await typingLine(corvin).press('Enter');
+    await sceneLink.click();
+    await tessaly.waitForURL(/\/scenes\/\d+$/);
+    await tessaly.getByRole('button', { name: SEED.partner_name, exact: true }).click();
+    await tradeRow(tessaly).click();
+    const offered = tessaly.locator('[data-sonner-toast]').filter({ hasText: 'Trade offered' });
+    await expect(offered).toHaveText(`Trade offered to ${SEED.partner_name}`);
+    await offered.hover({ trial: true });
+    await picture(tessaly, '13-offered-from-the-scene-page');
+    await expect(tradeWindow(corvin)).toContainText(`Trade with ${SEED.trader_name}`);
+    await tradeWindow(corvin).getByTestId('decline-trade-button').click();
+    await expect(tradeWindow(corvin)).toHaveCount(0);
   });
 });
