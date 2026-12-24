@@ -118,16 +118,18 @@ jobs:
           wc -l pr.diff
 
           # Two limits that the first look cannot lower.
-          code=$(gh api "repos/$REPO/pulls/$PR/files" --paginate \
-            --jq '.[] | "\(.additions + .deletions) \(.filename)"' \
-            | grep -vE '\.md$|tests?/|\.test\.tsx?$|frontend/e2e/|/generated/|workflows/real-test\.yml' || true)
+          files=$(gh api "repos/$REPO/pulls/$PR/files" --paginate \
+            --jq '.[] | "\(.additions + .deletions) \(.filename)"')
+          migrations=$(grep -oE '[^ ]+/migrations/[0-9]{4}_[A-Za-z0-9_]+\.py$' <<<"$files" | xargs || true)
+          code=$(grep -vE '\.md$|[ /_]tests?/|\.test\.tsx?$|frontend/e2e/|/generated/|workflows/real-test\.yml' <<<"$files" || true)
           risky=$(grep -E '/migrations/|^[0-9]+ (\.github|infra)/|permissions|/settings|src/server/' <<<"$code" || true)
           lines=$(awk '{n += $1} END {print n + 0}' <<<"$code")
           echo "$lines changed lines of code; always for Opus: ${risky:-none}"
           least=haiku
           if [ "$lines" -gt 600 ]; then least=sonnet; fi
-          if [ -n "$risky" ]; then least=opus; fi
+          if [ -n "$risky$migrations" ]; then least=opus; fi
           echo "least=$least" >> "$GITHUB_OUTPUT"
+          echo "migrations=$migrations" >> "$GITHUB_OUTPUT"
 
       - name: Take the first look
         id: first
@@ -262,9 +264,17 @@ jobs:
             ## 2. Can it do harm
             Follow the dangerous parts through the code: who may see or do something, masks and
             private text, money and rewards, deleted or overwritten rows, two requests at the same
-            moment, other callers of a changed function. For a migration, follow
-            `tools/agents/migration-reviewer.md`. Flag a problem only when you can name the steps
-            that lead to it.
+            moment, other callers of a changed function. Flag a problem only when you can name
+            the steps that lead to it.
+
+            ## 3. The migrations
+            Files: ${{ steps.diff.outputs.migrations || 'none, so skip this part' }}
+            They run on the production database with nobody watching, and that database holds the
+            only copy of what staff wrote. Read each file in full and go through every point of
+            `tools/agents/migration-reviewer.md` for it. There is no database here, so where a
+            point needs the production rows, say what has to be checked on a copy of them. The
+            summary has one line for each file: its name, what it does to rows that exist, and
+            whether it is safe. The run fails when a file is not named there.
 
             ${{ env.CHECK_AND_POST }}
 
@@ -310,10 +320,12 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           WHO: ${{ steps.who.outputs.who }}
+          MIGRATIONS: ${{ steps.diff.outputs.migrations }}
         run: |
           set -euo pipefail
-          posted=$(gh api "repos/$REPO/issues/$PR/comments?since=$(cat review-started.txt)" --paginate \
-            --jq '.[] | select(.user.type == "Bot") | select(.body | startswith("## Code review")) | .html_url')
+          gh api "repos/$REPO/issues/$PR/comments?since=$(cat review-started.txt)" --paginate \
+            --jq '.[] | select(.user.type == "Bot") | select(.body | startswith("## Code review"))' > posted.json
+          posted=$(jq -r .html_url posted.json)
           echo "$posted"
           wanted=1
           if [ "$WHO" = opus ]; then wanted=2; fi
@@ -321,3 +333,11 @@ jobs:
             echo "::error::$wanted review summaries were due and fewer were posted, so this PR has not been fully reviewed."
             exit 1
           fi
+          jq -r '.body | select(contains("the solution and the risks"))' posted.json > opus.md
+          for file in $MIGRATIONS; do
+            name=$(basename "$file" .py)
+            if ! grep -qF "$name" opus.md; then
+              echo "::error::The review says nothing about the migration $name, so nobody has checked it."
+              exit 1
+            fi
+          done
