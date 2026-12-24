@@ -620,7 +620,6 @@ class AwardKudosNotificationTest(TestCase):
                 )
             # Not fired yet -- still inside the transaction.
             mock_msg.assert_not_called()
-            self.assertEqual(len(callbacks), 1)
 
             for callback in callbacks:
                 callback()

@@ -17,6 +17,8 @@ from __future__ import annotations
 from django.db.models import Model
 from evennia.utils.idmapper.models import SharedMemoryModel
 
+from core.prefetched_lists import forget_parents, keys_of, put_back_relations
+
 #: SharedMemoryModel.delete() marks the Python object deleted; a typeclassed row then
 #: refuses its own attributes. A rolled-back delete must clear it.
 _DELETED_FLAG = "_is_deleted"
@@ -82,10 +84,14 @@ class CacheGuard:
     def restore(self) -> None:
         for row, values, relations in self._kept.values():
             _unlink_one_to_one_targets(row, relations)
+            shown_with = keys_of(row)
             if _DELETED_FLAG not in values:
                 row.__dict__.pop(_DELETED_FLAG, None)
             row.__dict__.update(values)
-            row._state.fields_cache = dict(relations)  # noqa: SLF001
+            put_back_relations(row, relations)
+            if keys_of(row) != shown_with:
+                # A page read meanwhile sorted the row under the parent it was moved to.
+                forget_parents(row, shown_with)
         for row in self._unsaved.values():
             model = type(row)
             if (

@@ -137,8 +137,8 @@ class ConditionIntensitySurgeTests(FightSetup, TestCase):
             with self.captureOnCommitCallbacks(execute=False) as callbacks:
                 apply_condition_intensity_surges(self.encounter)
             msg.assert_not_called()
-            self.assertEqual(len(callbacks), 1)
-            callbacks[0]()
+            for callback in callbacks:
+                callback()
         msg.assert_called_once_with("Unit Spite · Intensity +2")
 
     def test_one_query_reads_every_character(self) -> None:

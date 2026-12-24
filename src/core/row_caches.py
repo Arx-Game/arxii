@@ -26,6 +26,7 @@ from typing import Any
 from django.apps import apps
 from evennia.utils.idmapper.models import SharedMemoryModel, flush_cache
 
+from core.prefetched_lists import KeepsPrefetchedLists, rows_written
 from core.table_cache import forget_all_table_reads
 from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCachedProperty
 
@@ -33,9 +34,11 @@ from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCached
 def pop_parent_lists_of(objs: Iterable[Any]) -> None:
     """Pop each parent list these rows are in, and where a row's key moved, the list of
     the parent it left, for a write that called no ``save()``."""
+    objs = list(objs)
     for obj in objs:
         if isinstance(obj, PopsParentRowsMixin):
             obj.pop_parent_lists_after_write()
+    rows_written(obj for obj in objs if isinstance(obj, KeepsPrefetchedLists))
 
 
 @cache
