@@ -13,6 +13,7 @@ from collections.abc import Callable
 import copy
 import pickle
 from typing import Any
+from unittest import mock
 
 from django.db import IntegrityError, connection, transaction
 from django.db.models import prefetch_related_objects
@@ -22,6 +23,7 @@ from django.utils import timezone
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
 
+from core import prefetched_lists
 from core.identity_map import CacheGuard
 from evennia_extensions.factories import AccountFactory
 from integration_tests.harness import JourneyCase
@@ -30,6 +32,8 @@ from world.areas.factories import AreaFactory
 from world.areas.models import Area
 from world.areas.positioning.factories import PositionFactory
 from world.areas.services import get_room_profile
+from world.covenants.factories import CharacterCovenantRoleFactory, MentorBondFactory
+from world.covenants.models import CharacterCovenantRole, MentorBond
 from world.gm.factories import GMProfileFactory
 from world.gm.services import set_looking_for_table
 from world.items.market.models import MarketSquare, MarketStall, WareListing
@@ -244,6 +248,24 @@ class EachKindOfWriteReachesTheList(TwiceReadCase):
             self.assertNotIn("The Potter", self.stalls()[1])
         self.assertIn("The Potter", self.stalls()[1])
 
+    def test_a_write_between_the_two_looks_of_one_walk(self) -> None:
+        """Regression for #5771. Django looks at a kept list once to see that it is there and
+        once more to go on to the next level. The walk goes on, and the next reader reads anew."""
+        notice_rollback = prefetched_lists._notice_rollback
+
+        def write_first(kept: Any) -> None:
+            # Django looks at Rope Square after its first look at Lantern Square.
+            if kept == ((MarketSquare, self.rope.pk), "stalls") and not written:
+                written.append(MarketStall.objects.create(square=self.lantern, name="Late"))
+                self.cookshop.delete()
+            notice_rollback(kept)
+
+        written: list[MarketStall] = []
+        with mock.patch.object(prefetched_lists, "_notice_rollback", write_first):
+            prefetch_related_objects([self.lantern, self.rope], "stalls__ware_listings")
+        self.assertEqual(len(written), 1)
+        self.assertEqual(self.stalls(), (["Late", "The Tannery"], []))
+
     def test_every_copy_of_the_parent(self) -> None:
         """Regression for #5771. A copy held across a flush of the identity map reads again,
         and one that was copied or pickled starts with no list."""
@@ -379,6 +401,48 @@ class ThePagesShowWhatWasWrittenSince(TwiceReadCase):
         rank.delete()
         release_fealty(FealtyEdge.objects.get())
         self.assertEqual(shown(), (False, ""))
+
+    def test_a_sheet_leaves_out_ended_vows_and_bonds(self) -> None:
+        """Regression for #5771. When another request saved such a row while the sheet was
+        read, an ended vow and an ended bond were shown as current ones."""
+        sheet, other = self.ysmay.sheet_data, self.corwen.sheet_data
+        for name, ended in (("The Vigil", None), ("The Old Watch", timezone.now())):
+            covenant = CharacterCovenantRoleFactory(
+                character_sheet=sheet, covenant__name=name, left_at=ended
+            ).covenant
+            for mentor, sidekick in ((other, sheet), (sheet, other)):
+                MentorBondFactory(
+                    covenant=covenant,
+                    mentor_sheet=mentor,
+                    sidekick_sheet=sidekick,
+                    dissolved_at=ended,
+                )
+
+        def write_after(execute: Any, sql: str, *args: Any) -> Any:
+            answer = execute(sql, *args)
+            read.update(part for part in lists if part in sql)
+            if read == lists and not written:
+                written.append(True)
+                for model in (CharacterCovenantRole, MentorBond):
+                    for row in model.objects.all():
+                        row.save()
+            return answer
+
+        lists = {
+            'FROM "arxii_charactercovenantrole"',
+            '"arxii_mentorbond"."mentor_sheet_id" IN',
+            '"arxii_mentorbond"."sidekick_sheet_id" IN',
+        }
+        read: set[str] = set()
+        written: list[bool] = []
+        with connection.execute_wrapper(write_after):
+            page = self.page(f"/api/character-sheets/{sheet.pk}/", self.reader)
+        self.assertTrue(written)
+        self.assertEqual([row["covenant"] for row in page["covenants"]], ["The Vigil"])
+        self.assertEqual(
+            [(row["role"], row["covenant"]) for row in page["mentors"]],
+            [("Mentor", "The Vigil"), ("Student", "The Vigil")],
+        )
 
     def test_the_gm_browse_names_who_plays_a_character_now(self) -> None:
         """Regression for #5771. After a GM opened it once, a character that changed hands had
