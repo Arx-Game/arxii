@@ -953,6 +953,12 @@ key, because a staff-authored sentence cannot carry the character's name. The su
 links "Review Sheet" (the waiting sheet) and then "View Application" (the thread), and the
 revisions view puts "Review Sheet" beside Resubmit.
 
+Once an application exists, the Review stage (which is what `/characters/create/application`
+shows) lists its thread: the submission notes, every comment and every status change
+(`ApplicationThread`, read-only for the player, who answers in "Notes for staff" when
+resubmitting). The list is `DraftApplication.cached_comments`, cleared on a comment's save or
+delete through `DraftApplicationComment.related_cache_fields`.
+
 **Review shows the whole character (#5203).** Before submitting, the Review stage reads the
 same payload at any point in creation through `GET /api/character-creation/drafts/{id}/review/`
 (the `review` action on `CharacterDraftViewSet`, `WaitingSheetSerializer`, the draft's own
