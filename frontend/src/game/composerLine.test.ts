@@ -126,15 +126,36 @@ describe('readComposerLine (#4346)', () => {
     it('addresses a mask by the words the room list shows, or by its name within them', () => {
       const names: ComposerLineContext = {
         ...here,
-        people: ['Rose', 'the Rose Garden', 'a man wearing a Stag Mask'],
+        people: ['Stag', 'Rose', 'the Rose Garden', 'a man wearing a Stag Mask', 'Owl (Ser Rook)'],
       };
       expect(readComposerLine('@a man wearing a Stag Mask bows.', names)).toMatchObject({
         targets: ['a man wearing a Stag Mask'],
       });
       expect(readComposerLine('@Stag Mask bows.', names)).toMatchObject({ targets: ['Stag Mask'] });
-      // Somebody's whole name wins over part of a longer one.
+      expect(readComposerLine('@Stag bows.', names)).toMatchObject({ targets: ['Stag'] });
+      expect(readComposerLine('@Ser Rook nods.', names)).toMatchObject({ targets: ['Ser Rook'] });
+      expect(readComposerLine('@Owl (Ser Rook) nods.', names)).toMatchObject({
+        targets: ['Owl (Ser Rook)'],
+      });
+      // Part of a name that is no mask is not a name.
       expect(readComposerLine('@Rose Garden walls loom.', names)).toMatchObject({
         targets: ['Rose'],
+      });
+    });
+
+    // Regression for #5703. A name may hold a comma or two spaces; the list's own comma is not its.
+    it('keeps a comma or a double space inside a name apart from the list', () => {
+      const names: ComposerLineContext = {
+        ...here,
+        people: ['Nyx, the Black', 'Bob', 'Ser  Aldric'],
+      };
+      expect(readComposerLine('@Nyx, @Bob nod.', names)).toMatchObject({ targets: ['Nyx', 'Bob'] });
+      expect(readComposerLine('@Nyx, the Black, @Bob nod.', names)).toMatchObject({
+        targets: ['Nyx, the Black', 'Bob'],
+      });
+      expect(readComposerLine('@Ser  Aldric nods.', names)).toMatchObject({
+        kind: 'prose',
+        targets: ['Ser  Aldric'],
       });
     });
 

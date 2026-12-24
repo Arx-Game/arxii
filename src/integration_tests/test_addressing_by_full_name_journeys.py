@@ -135,6 +135,31 @@ class AddressingByFullNameJourneys(_HallCase):
                 self.assertEqual((content, targets), ("nods.", ["Grey Mask"]))
                 self.assertEqual(self.sent(name), [(True, None, ["Grey Mask"])] * 4)
 
+    def test_a_line_the_person_cannot_receive_is_refused_before_the_room_hears_it(self) -> None:
+        """Regression for #5703. The room heard the line, then the writer was told it was kept."""
+        self.make_player("Old Marrow", room=self.hall)
+        refusals = {
+            "pose": "Old Marrow has not joined the scene yet.",
+            "say": "Old Marrow has not joined the scene yet.",
+            "emit": "Old Marrow has not joined the scene yet.",
+            "tt": "Old Marrow is across the room and will not see table talk.",
+        }
+        for verb, refusal in refusals.items():
+            with self.subTest(verb=verb):
+                told, content, _ = self.typed(f"{verb} @Old Marrow hush, {verb}ing now.")
+                self.assertIn(refusal, told)
+                self.assertNotIn("ing now", told + self.said(self.nyx))
+                self.assertEqual(content, "")
+
+    def test_a_malformed_list_of_names_addresses_nobody(self) -> None:
+        """Regression for #5703. A socket leaves ``target_names`` unchecked."""
+        for key in ("say", "pose"):
+            for names in ([5, None], 7, "Nyx"):
+                with self.subTest(key=key, names=names):
+                    detail = self.web(self.wren, key, text="hm.", target_names=names).detail
+                    self.assertTrue(detail.success)
+                    self.assertEqual(self.targets(), [])
+
     def test_two_names_of_one_person_address_them_once(self) -> None:
         """Regression for #5703. The second name wrote the same target row twice."""
         create_mask(self.wren.sheet_data, name="Grey Mask")

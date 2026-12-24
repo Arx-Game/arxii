@@ -40,16 +40,19 @@ def spelled_by(line: str, here: list[str]) -> list[str]:
 
 
 class TargetListProperties(unittest.TestCase):
-    @given(people, st.data(), rests, cases)
+    @given(people, st.data(), st.sampled_from(("", "zz", "-zz")), rests, cases)
+    @example(["Ser", "Ser Aldric"], None, "zz", "nods", str)
     def test_the_longest_name_spelled_in_full_is_the_target(
-        self, here: list[str], data: st.DataObject, rest: str, case
+        self, here: list[str], data: st.DataObject | None, glued: str, rest: str, case
     ) -> None:
-        typed = case(data.draw(st.sampled_from(here)))
-        line = f"{typed} {rest}"
+        """``glued`` runs on from the name, so that name is not spelled but a shorter one may be."""
+        typed = here[-1] if data is None else data.draw(st.sampled_from(here))
+        line = f"{case(typed)}{glued} {rest}"
         listed = read_target_list(f"@{line}", here)
-        # A name the whole line spells leaves no words to say, so the line opens with no list.
-        longest = max(spelled_by(line, here), key=len)
-        if longest.lower() == line.lower():
+        one_word = re.match(r"[\w-]+", line)
+        longest = max(spelled_by(line, here), key=len, default=one_word and one_word.group())
+        # With no words left to say after the name, the line opens with no list.
+        if longest is None or not line[len(longest) :].startswith(" "):
             self.assertIsNone(listed)
             return
         assert listed is not None
@@ -79,11 +82,3 @@ class TargetListProperties(unittest.TestCase):
             [name.strip().lstrip("@") for name in before.group(1).split(",")],
         )
         self.assertEqual(read_target_list(line, []), expected)
-
-    @given(people, rests)
-    def test_a_name_ends_where_the_word_does(self, here: list[str], rest: str) -> None:
-        # Nobody's name has these letters, so no name of ``here`` is spelled in full.
-        for name in here:
-            listed = read_target_list(f"@{name}zz {rest}", [name])
-            if listed is not None:
-                self.assertNotIn(name.lower(), [target.lower() for target in listed[1]])

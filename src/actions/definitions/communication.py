@@ -557,6 +557,26 @@ def _record_say_submission(  # noqa: PLR0913
     return None
 
 
+def _record_and_broadcast(broadcast: Callable[[], None], **row: Any) -> Interaction | None:
+    """Record a line, telling the room only once the row is accepted (#5703).
+
+    A line addressed to someone it cannot reach is refused while it is recorded, so the room
+    must not have heard it by then. The room line still goes out before the row's own push,
+    which carries the "This happened to you." mark. A speaker with no persona leaves no row,
+    and the room hears them all the same.
+    """
+    heard: list[bool] = []
+
+    def _tell_room(_row: Interaction | None) -> None:
+        heard.append(True)
+        broadcast()
+
+    interaction = record_interaction(**row, on_before_push=_tell_room)
+    if not heard:
+        broadcast()
+    return interaction
+
+
 def _broadcast_pose(actor: ObjectDB, caller_state: Any, text: str, place: Place | None) -> None:
     """Render and broadcast a pose using the actor's currently visible name."""
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
@@ -719,8 +739,8 @@ class SayAction(Action):
             if failure is not None:
                 return failure
         else:
-            _broadcast()
-            record_interaction(
+            _record_and_broadcast(
+                _broadcast,
                 character=actor,
                 content=text,
                 mode=InteractionMode.SAY,
@@ -940,8 +960,8 @@ class PoseAction(Action):
             if failure is not None:
                 return failure
         else:
-            _broadcast_pose(actor, caller_state, text, place)
-            interaction = record_interaction(
+            interaction = _record_and_broadcast(
+                lambda: _broadcast_pose(actor, caller_state, text, place),
                 character=actor,
                 content=text,
                 mode=InteractionMode.POSE,
@@ -1011,9 +1031,11 @@ def _addressed(actor: ObjectDB, kwargs: dict[str, Any]) -> list[ObjectDB]:
     from world.scenes.interaction_services import resolve_characters_by_name  # noqa: PLC0415
 
     targets: list[ObjectDB] = list(kwargs.get("targets", []))
-    target_names = kwargs.get("target_names")
-    if target_names and actor.location is not None:
-        targets.extend(resolve_characters_by_name(target_names, actor.location, viewer=actor))
+    # A socket payload is unchecked: anything but a list of names addresses nobody.
+    sent = kwargs.get("target_names")
+    names = [name for name in sent if isinstance(name, str)] if isinstance(sent, list) else []
+    if names and actor.location is not None:
+        targets.extend(resolve_characters_by_name(names, actor.location, viewer=actor))
     return targets
 
 
@@ -1332,10 +1354,10 @@ class EmitAction(Action):
         # receivers from PlacePresence) while this room line is not, so the line
         # stays untagged there until room delivery is place-aware (#3933).
         linker = _prompt_linker(prompt)
-        message_location(
-            caller_state, text, echo_of=InteractionMode.EMIT if place is None else None
-        )
-        record_interaction(
+        _record_and_broadcast(
+            lambda: message_location(
+                caller_state, text, echo_of=InteractionMode.EMIT if place is None else None
+            ),
             character=actor,
             content=text,
             mode=InteractionMode.EMIT,

@@ -85,24 +85,32 @@ function prose(socketText: string, spoken = socketText, targets: string[] = []):
   return { kind: 'prose', socketText, spoken, targets };
 }
 
+/** How the room list writes a mask nobody has seen through: "a man wearing a Stag Mask". */
+const MASK_SHOWN = /^an? \S+ wearing (an? (.+))$/;
+/** How it writes one the viewer has seen through: "Stag Mask (Rook)". */
+const MASK_KNOWN = /^(.+) \((.+)\)$/;
+
 /**
- * Every way the room list lets a player write a person: the whole name, the whole name
- * hyphenated, each word, and each run of words. A mask is listed as "a man wearing a Stag
- * Mask" and the server also knows its wearer as "Stag Mask", which is such a run.
+ * The full names a person answers to: the name the room list shows, and for a mask the names
+ * written inside it, which the server matches too (`compose_sdesc` and
+ * `resolve_display_for_viewer` in `src/world/scenes/persona_display.py`).
  */
-function personWords(people: readonly string[]): Set<string> {
+function fullNamesOf(people: readonly string[]): string[] {
+  return people.flatMap((person) => {
+    const name = person.trim();
+    const inside = MASK_SHOWN.exec(name) ?? MASK_KNOWN.exec(name);
+    return [name, ...(inside?.slice(1) ?? [])].filter(Boolean);
+  });
+}
+
+/** Every way to write one of these names: whole, whole and hyphenated, or each word. */
+function personWords(fullNames: readonly string[]): Set<string> {
   const words = new Set<string>();
-  for (const person of people) {
-    const name = person.trim().toLowerCase();
-    if (!name) continue;
+  for (const fullName of fullNames) {
+    const name = fullName.toLowerCase();
+    words.add(name);
     words.add(name.replace(/\s+/g, '-'));
     for (const word of name.match(NAME_WORD) ?? []) words.add(word);
-    const parts = name.split(/\s+/);
-    parts.forEach((_, from) => {
-      for (let to = from + 1; to <= parts.length; to += 1) {
-        words.add(parts.slice(from, to).join(' '));
-      }
-    });
   }
   return words;
 }
@@ -114,7 +122,7 @@ function matchAt(pattern: RegExp, line: string, start: number): string {
 }
 
 /** The longest of `names` the line spells out in full from `start`, ending where a word does. */
-function longestSpelled(line: string, start: number, names: Iterable<string>): string {
+function longestSpelled(line: string, start: number, names: readonly string[]): string {
   let longest = '';
   for (const name of names) {
     if (name.length <= longest.length) continue;
@@ -129,23 +137,15 @@ function longestSpelled(line: string, start: number, names: Iterable<string>): s
 
 /**
  * The names of a leading `@Nyx, @Ser Aldric` list, as typed, or null when the line opens with
- * none. A full name of someone here wins over part of a longer one, and a part over one word.
- * The list ends at a space. Mirrors the server's `read_target_list`
+ * none: each the longest full name that fits, else one word. The list ends at a space. Mirrors the server's `read_target_list`
  * (`src/commands/parsing.py`).
  */
-function targetNames(
-  line: string,
-  fullNames: readonly string[],
-  parts: ReadonlySet<string>
-): string[] | null {
+function targetNames(line: string, fullNames: readonly string[]): string[] | null {
   const read: string[] = [];
   let listed: string[] | null = null;
   let start = 1;
   for (;;) {
-    const name =
-      longestSpelled(line, start, fullNames) ||
-      longestSpelled(line, start, parts) ||
-      matchAt(WORD_THERE, line, start);
+    const name = longestSpelled(line, start, fullNames) || matchAt(WORD_THERE, line, start);
     if (!name) return listed;
     read.push(name);
     const end = start + name.length;
@@ -209,11 +209,11 @@ function readAtLine(trimmed: string, context: ComposerLineContext): ComposerLine
   const commands = new Set(context.commandNames);
   const isCommand = (name: string) => commands.has(name.toLowerCase());
   // Where `@` addresses nobody, or the room is not known, nobody can be absent.
-  const here = context.addressing ? context.people : null;
+  const here = context.addressing && context.people ? fullNamesOf(context.people) : null;
   const people = here ? personWords(here) : null;
   const isPerson = (name: string) => people?.has(name.toLowerCase()) ?? false;
 
-  const names = targetNames(trimmed, here ?? [], people ?? new Set());
+  const names = targetNames(trimmed, here ?? []);
   const word = names?.[0] ?? matchAt(WORD_THERE, trimmed, 1);
   if (!word) return prose(trimmed);
 

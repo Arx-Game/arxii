@@ -119,12 +119,14 @@ lastSeenByThread, sceneBaselineId, channels})` returns `{here, pages, channels}`
   verb, `spoken` with every escape removed, and the leading `@` `targets`, each
   once) or `held` (`reason`, `hint`, `settled`). `people` is `null` until the room
   is known and `addressing` is false outside pose, emit, say and table talk; either
-  way nobody is held for being absent, and neither is anyone in a say or table talk
-  (`neverHeld`), where an unknown name is only words. After `@`, the target is the
+  way nobody is held for being absent. A say or table talk is never held here either
+  (`neverHeld`): an unknown name is only words. The server can still refuse a line
+  addressed to someone it cannot reach (not in the scene yet, not at the table), as it
+  refuses a pose, and the text stays in the composer. After `@`, the target is the
   longest name of someone here that the line spells out in full, so `@Ser Aldric nods.`
-  addresses Ser Aldric (#5703); when none fits, it is the longest run of words out of a
-  shown name ("Stag Mask" out of "a man wearing a Stag Mask", the name the server knows
-  its wearer by), else one word. People are matched on the names the room list shows,
+  addresses Ser Aldric (#5703); when none fits, it is one word. A mask also answers to the
+  names inside what the list shows ("Stag Mask" in "a man wearing a Stag Mask", both in
+  "Stag Mask (Rook)"), as on the server. People are matched on the names the room list shows,
   never on keys, which the client does not have: on the web, `@RealName` for someone in a
   mask is held. `uniqueNames` dedupes target names without case. The list is read as the
   server's `read_target_list` (`src/commands/parsing.py`) reads it, with Unicode name
