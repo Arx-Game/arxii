@@ -438,8 +438,7 @@ def redeem_favor_token(token: FavorTokenDetails, *, redeemer_org: Organization) 
     changes who carries it, never who it is owed to. Deed-provenance is
     story-significant (never hard-deleted, per CLAUDE.md): mirrors the
     items app's soft-delete norm (``consume_item_charges``'s preserve
-    branch, ``forfeit_item_instance``) rather than ``redeem_instrument``'s
-    hard-delete — stamps ``ItemInstance.destroyed_at`` and relocates the
+    branch, ``forfeit_item_instance``) — stamps ``ItemInstance.destroyed_at`` and relocates the
     game_object out of play, but keeps both the ``ItemInstance`` and this
     ``FavorTokenDetails`` row as history; only ``redeemed_at`` flips.
 

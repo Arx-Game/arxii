@@ -286,9 +286,9 @@ def execute_lawful_seizure(claim: ReclamationClaim) -> ReclamationClaim:
 def has_reclamation_standing(taker_sheet: CharacterSheet, item: ItemInstance) -> bool:
     """Taking back your own is no crime — for the WRONGED party alone.
 
-    The public predicate the theft crime-tagging consults: True only when the
-    taker is the original claimant of an open claim on this item. Assignees
-    and hirelings run normal theft risk.
+    True only when the taker is the original claimant of an open claim on this
+    item. Assignees and hirelings run normal theft risk. Theft crime-tagging
+    does not consult this yet.
     """
     return ReclamationClaim.objects.filter(
         item_instance=item,
