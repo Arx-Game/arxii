@@ -383,6 +383,8 @@ class SoulTetherFormationError(SoulTetherError):
             "Both characters must consent to forming a Soul Tether.",
             "An active Soul Tether already exists between these characters.",
             "You cannot form a Soul Tether between two characters you play.",
+            "The Sinner's half of the tether needs a resonance that is in the Sinner's aura. "
+            "Cancel this ritual and begin again with one that is.",
         },
     )
 

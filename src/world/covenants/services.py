@@ -35,6 +35,7 @@ from world.covenants.exceptions import (
     NotAuthorizedToKickError,
     NotAuthorizedToManageRanksError,
     NotEnoughMembersPresentError,
+    OneInductionAtATimeError,
     SecondaryVowRequiresEngagedPrimaryError,
     SecondaryVowSameAnchorError,
     SecondaryVowThreadExceedsPrimaryError,
@@ -59,6 +60,7 @@ from world.magic.exceptions import RequiredReferenceMissingError, SessionTargetM
 from world.scenes.name_search import worn_name
 
 if TYPE_CHECKING:
+    from django.db.models import QuerySet
     from evennia.objects.models import ObjectDB
 
     from typeclasses.characters import Character
@@ -1904,6 +1906,10 @@ def assert_initiator_can_induct(*, session: RitualSession) -> None:
     rank in the target covenant. Dispatched via Ritual.draft_validator_path from
     draft_session. Reads the session-level COVENANT reference exactly like
     induct_member_via_session (the fire handler) does.
+
+    An induction takes in one person, so a second invited face that is no full member's is
+    refused too (#5765). Members are told by the face they swore under: one invited under a
+    mask counts as new, and the answer says nothing about who wears it.
     """
     target_ref = session.references.filter(
         participant__isnull=True,
@@ -1913,21 +1919,40 @@ def assert_initiator_can_induct(*, session: RitualSession) -> None:
         raise SessionTargetMissingError
     if not can_invite_to_covenant(target_ref.ref_covenant, character_sheet=session.initiator):
         raise NotAuthorizedToInviteError
+    new_faces = session.participants.exclude(character_sheet=session.initiator).exclude(
+        persona__in=_full_members(target_ref.ref_covenant).values("sworn_as")
+    )
+    if new_faces.count() > 1:
+        raise OneInductionAtATimeError
+
+
+def _full_members(covenant: Covenant) -> QuerySet[CharacterCovenantRole]:
+    """The covenant's active CORE memberships; a MINOR member can still be inducted."""
+    return CharacterCovenantRole.objects.filter(
+        covenant=covenant, left_at__isnull=True, standing=MembershipStanding.CORE
+    )
 
 
 def _find_induction_candidate(
     session: RitualSession,
+    covenant: Covenant,
 ) -> tuple[RitualSessionParticipant | None, CovenantRole | None]:
-    """The one ACCEPTED participant with a COVENANT_ROLE ref, and their chosen role.
+    """The ACCEPTED participant with a COVENANT_ROLE ref to induct, and their chosen role.
 
-    Existing-member participants have no role reference; they're just vouching.
-    Returns ``(None, None)`` when no such participant exists.
+    A full member is just vouching, and may have a role reference too, since the page asks
+    everyone who was invited for one (#5765). They are returned only when nobody else picked a
+    role, for the caller to refuse. ``(None, None)`` when nobody did.
     """
-    for p in session.participants.filter(state=ParticipantState.ACCEPTED):
+    members = set(_full_members(covenant).values_list("character_sheet_id", flat=True))
+    vouching: tuple[RitualSessionParticipant | None, CovenantRole | None] = (None, None)
+    for p in session.participants.filter(state=ParticipantState.ACCEPTED).order_by("pk"):
         role_ref = p.references.filter(kind=ReferenceKind.COVENANT_ROLE).first()
-        if role_ref is not None:
+        if role_ref is None:
+            continue
+        if p.character_sheet_id not in members:
             return p, role_ref.ref_covenant_role
-    return None, None
+        vouching = (p, role_ref.ref_covenant_role)
+    return vouching
 
 
 def _resolve_induction_membership(
@@ -1974,9 +1999,8 @@ def induct_member_via_session(*, session: RitualSession) -> CharacterCovenantRol
     """Dispatched on INDUCTION fire. Unpacks the session into add_member args.
 
     Walks the session-level COVENANT reference to get the target covenant,
-    then finds the candidate — the one ACCEPTED participant with a
-    COVENANT_ROLE reference. Existing-member participants have no role
-    reference; they're just vouching.
+    then finds the candidate — the ACCEPTED participant with a COVENANT_ROLE
+    reference who is not a full member yet. Full members are just vouching.
 
     Re-inducting an existing MINOR row upgrades it to CORE via ``swear_core``
     only when the session's ``standing`` selection is CORE; selecting MINOR
@@ -1996,8 +2020,7 @@ def induct_member_via_session(*, session: RitualSession) -> CharacterCovenantRol
         raise SessionTargetMissingError
     target_covenant = target_ref.ref_covenant
 
-    # The candidate is the one ACCEPTED participant with a COVENANT_ROLE ref.
-    candidate_participant, chosen_role = _find_induction_candidate(session)
+    candidate_participant, chosen_role = _find_induction_candidate(session, target_covenant)
     if candidate_participant is None or chosen_role is None:
         raise RequiredReferenceMissingError
 
@@ -2228,9 +2251,8 @@ def establish_mentor_bond_via_session(*, session: RitualSession) -> MentorBond:
     """Dispatched on Mentor's Vow BILATERAL fire. Wraps establish_mentor_bond.
 
     Reads the session-level COVENANT reference to get the target covenant.
-    Discriminates the two ACCEPTED participants by participant_kwargs["role"]
-    ("mentor" vs "sidekick") and delegates to establish_mentor_bond. Nobody is asked for a
-    role: without one, the higher level is the mentor, whoever began the vow (#5765).
+    Of the two ACCEPTED participants the higher level is the mentor, whoever began the vow
+    (#5765). Delegates to establish_mentor_bond.
 
     Per spec §4.6: the .filter() calls on session.references and
     session.participants (related managers) are in-mutator iteration on
@@ -2250,26 +2272,15 @@ def establish_mentor_bond_via_session(*, session: RitualSession) -> MentorBond:
 
     covenant = covenant_ref.ref_covenant
 
-    mentor_sheet: CharacterSheet | None = None
-    sidekick_sheet: CharacterSheet | None = None
-
     accepted = list(session.participants.filter(state=ParticipantState.ACCEPTED))
     # A tie never makes a bond: exactly one of the two is outside the covenant's level band.
     accepted.sort(key=lambda p: raw_primary_level(p.character_sheet), reverse=True)
-    for place, p in enumerate(accepted):
-        role = p.participant_kwargs.get("role") or ("sidekick" if place else "mentor")
-        if role == "mentor":  # noqa: STRING_LITERAL
-            mentor_sheet = p.character_sheet
-        elif role == "sidekick":  # noqa: STRING_LITERAL
-            sidekick_sheet = p.character_sheet
-
-    if mentor_sheet is None or sidekick_sheet is None:
-        raise RequiredReferenceMissingError
+    mentor, sidekick = accepted
 
     bond: MentorBond = establish_mentor_bond(
         covenant=covenant,
-        mentor_sheet=mentor_sheet,
-        sidekick_sheet=sidekick_sheet,
+        mentor_sheet=mentor.character_sheet,
+        sidekick_sheet=sidekick.character_sheet,
     )
     return bond
 

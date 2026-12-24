@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from world.magic.models.sessions import RitualSession
 
 _SETUP_WORDS = ("role", "resonance", "channel", "covenant", "organization")
-_JOIN_WORDS = ("role", "testament", "path")
+_JOIN_WORDS = ("role", "resonance", "testament", "path")
 
 
 def _advancement_error_message(exc: Exception) -> str:

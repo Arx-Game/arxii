@@ -68,6 +68,7 @@ from world.magic.factories import (
     with_corruption_at_stage,
 )
 from world.magic.models import (
+    CharacterResonance,
     FallRedemptionRecord,
     GhostTutelage,
     ResonanceConversion,
@@ -90,6 +91,7 @@ from world.relationships.models import CharacterRelationship
 from world.roster.models import RosterTenure
 from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneFactory
+from world.scenes.services import create_mask
 from world.seeds.character_creation import ensure_durance_registration_ritual
 from world.seeds.default_rows import create_missing_default_rows, default_specs
 from world.seeds.tests.content_stub import stub_content_root
@@ -105,7 +107,17 @@ from world.traits.factories import CheckOutcomeFactory
 RITUALS_URL = "/api/magic/rituals/"
 PERFORM_URL = "/api/magic/rituals/perform/"
 SESSIONS_URL = "/api/magic/rituals/sessions/"
-NOT_ALONE = "This ritual takes more than one person."
+NOT_ALONE = (
+    "That cannot be done now. This ritual takes more than one person. "
+    "Invite someone to perform it with you."
+)
+ONE_NEW_MEMBER = (
+    "An induction takes in one new member. Invite each of the others to an induction of their own."
+)
+NOT_IN_HER_AURA = (
+    "The Sinner's half of the tether needs a resonance that is in the Sinner's aura. "
+    "Cancel this ritual and begin again with one that is."
+)
 NO_CHOICE = "A required choice was not provided."
 #: The field types the web client can draw (``frontend/src/rituals/components/fields/index.ts``).
 DRAWN_TYPES = {
@@ -627,13 +639,56 @@ class SwearingACovenant(_SeededRituals):
             mine={"chosen_covenant_role": self.shield.pk},
         )
         self.corvin_page.accept(session, {"chosen_covenant_role": self.blade.pk})
-        self._refused(session, "That name is too long for a covenant.")
+        self._refused(
+            session, "A covenant's name can have up to 120 characters. Choose a shorter one."
+        )
 
     def test_a_member_cannot_be_inducted_again(self) -> None:
         covenant = self._covenant(covenant_type=CovenantType.DURANCE)
         session = self.ysmay_page.begin("Covenant Induction", self.corvin, covenant=covenant)
         self.corvin_page.accept(session, {"chosen_covenant_role": self.blade.pk})
-        self._refused(session, "They are already a member of this covenant.")
+        self._refused(
+            session,
+            "Only someone who is not yet a full member can be inducted. Invite someone else.",
+        )
+
+    def test_a_member_who_vouches_does_not_stand_in_the_way(self) -> None:
+        covenant = self._covenant(covenant_type=CovenantType.DURANCE)
+        odalys = self.make_player("Odalys", room=self.room)
+        self._level(odalys, 4)
+        session = self.ysmay_page.begin(
+            "Covenant Induction", self.corvin, odalys, covenant=covenant
+        )
+        # The page asks everyone who was invited for a role, a member too.
+        self.corvin_page.accept(session, {"chosen_covenant_role": self.blade.pk})
+        ThePage(self, odalys).accept(session, {"chosen_covenant_role": self.shield.pk})
+        self.ysmay_page.finish(session)
+        roles = self._roles(covenant)
+        self.assertEqual(roles[odalys.sheet_data.pk], "Shield")
+        self.assertEqual(len(roles), 3)
+        self.assertNotEqual(roles[self.corvin.sheet_data.pk], "Blade")
+
+    def test_an_induction_does_not_take_two_new_people(self) -> None:
+        covenant = self._covenant(covenant_type=CovenantType.DURANCE)
+        odalys = self.make_player("Odalys", room=self.room)
+        # A member under a mask is a new face too, so the answer does not tell who wears it.
+        stag = create_mask(self.corvin.sheet_data, name="the Stag")
+        for other in (odalys.sheet_data.primary_persona, stag):
+            with self.subTest(other=other.name):
+                response = self.ysmay_page.client.post(
+                    SESSIONS_URL,
+                    {
+                        "ritual_id": Ritual.objects.get(name="Covenant Induction").pk,
+                        "invitee_persona_ids": [self.wren.sheet_data.primary_persona.pk, other.pk],
+                        "session_references": [
+                            {"kind": "COVENANT", "ref_covenant_id": covenant.pk}
+                        ],
+                    },
+                    format="json",
+                )
+                self.assertEqual(response.status_code, 400, response.content)
+                self.assertEqual(response.json()["detail"], ONE_NEW_MEMBER)
+        self.assertFalse(RitualSession.objects.exists())
 
     def test_two_commanders_cannot_answer_the_banners_together(self) -> None:
         covenant = self._covenant(
@@ -831,6 +886,61 @@ class BindingASoulTether(_SeededRituals):
         )
         self.assertEqual(thread.resonance, self.dusk)
 
+    def _sineater_begins(self) -> int:
+        """Corvin, who has Moss in his aura, begins as the Sineater and picks it."""
+        CharacterResonanceFactory(character_sheet=self.corvin.sheet_data, resonance=self.moss)
+        return self.corvin_page.begin(
+            "accept_soul_tether",
+            self.ysmay,
+            answers={"resonance_id": self.moss.pk},
+            mine={"soul_tether_role": SoulTetherRole.SINEATER},
+        )
+
+    def _halves(self) -> dict[int, str]:
+        threads = Thread.objects.filter(target_kind=TargetKind.RELATIONSHIP_CAPSTONE)
+        return {thread.owner_id: thread.resonance.name for thread in threads}
+
+    def test_each_half_holds_what_its_own_player_picked_when_the_sineater_begins(self) -> None:
+        session = self._sineater_begins()
+        self.ysmay_page.accept(
+            session,
+            {"soul_tether_role": SoulTetherRole.SINNER, "sinner_resonance_id": self.dusk.pk},
+        )
+        self.corvin_page.finish(session)
+        self.assertEqual(
+            self._halves(),
+            {self.ysmay.sheet_data.pk: "Dusk", self.corvin.sheet_data.pk: "Moss"},
+        )
+
+    def test_the_sinner_answers_the_sineater_at_the_command_line(self) -> None:
+        session = self._sineater_begins()
+        self.telnet(self.ysmay, f"ritual join {session} role=sinner resonance=Dusk")
+        self.corvin_page.finish(session)
+        self.assertEqual(
+            self._halves(),
+            {self.ysmay.sheet_data.pk: "Dusk", self.corvin.sheet_data.pk: "Moss"},
+        )
+
+    def test_a_resonance_the_sinner_does_not_have_is_refused(self) -> None:
+        """Moss is in the Sineater's aura alone; Ysmay names it, or names nothing."""
+        for picked, words in ((self.moss.pk, NOT_IN_HER_AURA), (None, NO_CHOICE)):
+            with self.subTest(picked=picked):
+                CharacterResonance.objects.filter(character_sheet=self.corvin.sheet_data).delete()
+                session = self._sineater_begins()
+                answer = {"soul_tether_role": SoulTetherRole.SINNER}
+                if picked is not None:
+                    answer["sinner_resonance_id"] = picked
+                accepted = self.ysmay_page.client.post(
+                    f"{SESSIONS_URL}{session}/accept/",
+                    {"participant_kwargs": answer},
+                    format="json",
+                )
+                self.assertEqual(accepted.status_code, 200, accepted.content)
+                refused = self.corvin_page.fire(session)
+                self.assertEqual(refused.status_code, 400, refused.content)
+                self.assertEqual(refused.json()["detail"], words)
+                self.assertEqual(self._halves(), {})
+
     @finishes("soul_tether_rescue")
     def test_the_sineater_pulls_the_sinner_back(self) -> None:
         self._bind()
@@ -872,6 +982,13 @@ class RitualsForOnePerson(_SeededRituals):
         tradition = TraditionFactory(name="The Ashen Court")
         TraditionFactory(name="The Dawn Vigil")
         CharacterTraditionFactory(character=self.ysmay.sheet_data, tradition=tradition)
+        # While staff have the tradition switched off, neither the page nor telnet offers it.
+        tradition.is_active = False
+        tradition.save()
+        form = self.ysmay_page.ritual("Summon Ghostly Tutor")["input_schema"]
+        self.assertEqual(form["fields"][0]["choices"], [])
+        tradition.is_active = True
+        tradition.save()
         form = self.ysmay_page.ritual("Summon Ghostly Tutor")["input_schema"]
         self.assertEqual(
             [choice["label"] for choice in form["fields"][0]["choices"]], ["The Ashen Court"]

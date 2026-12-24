@@ -161,11 +161,10 @@ export function RitualSessionResponseDialog({
   // CovenantRolePickerField reads formValues[field.depends_on]; we inject the
   // resolved value under that key so the picker can find it.
   /**
-   * Build the formValues passed to RitualForm, injecting resolved depends_on
-   * values so dependent fields (e.g. CovenantRolePickerField) can read them.
+   * What the session says already, for the fields that depend on it (e.g.
+   * CovenantRolePickerField). Never mixed into the participant's own answers.
    */
-  const formValuesWithResolved: Record<string, string | number | null> = {
-    ...participantValues,
+  const resolvedValues: Record<string, string | number | null> = {
     // Session-kwargs values: inject every session kwarg under its bare key so
     // fields with depends_on pointing at a session kwarg (e.g. "covenant_type"
     // in FORMATION) resolve without a separate fetch.
@@ -257,9 +256,11 @@ export function RitualSessionResponseDialog({
             </p>
             <RitualForm
               schema={effectiveSchema}
-              values={formValuesWithResolved}
+              values={participantValues}
+              otherValues={resolvedValues}
               onChange={setParticipantValues}
               disabled={isPending}
+              characterSheetId={participantId}
             />
           </div>
         )}

@@ -169,14 +169,24 @@ class CovenantNameConflictError(CovenantError):
 class CovenantNameTooLongError(CovenantError):
     """Raised when a covenant is founded with a name longer than the column holds (#5765)."""
 
-    user_message = "That name is too long for a covenant."
+    user_message = "A covenant's name can have up to 120 characters. Choose a shorter one."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({user_message})
 
 
 class AlreadyCovenantMemberError(CovenantError):
     """Raised when somebody who is already a full member is inducted again (#5765)."""
 
-    user_message = "They are already a member of this covenant."
+    user_message = "Only someone who is not yet a full member can be inducted. Invite someone else."
+    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({user_message})
+
+
+class OneInductionAtATimeError(CovenantError):
+    """Raised when an induction invites two people who are not full members (#5765)."""
+
+    user_message = (
+        "An induction takes in one new member. "
+        "Invite each of the others to an induction of their own."
+    )
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({user_message})
 
 

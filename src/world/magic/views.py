@@ -55,7 +55,6 @@ from world.magic.constants import (
     RestrictionKind,
     RitualExecutionKind,
     TargetKind,
-    is_ghost_tutor_ritual,
     is_imbuing_ritual,
 )
 from world.magic.crossing.handlers import (
@@ -277,7 +276,6 @@ _KWARG_TARGET_RESONANCE = "target_resonance"
 _KWARG_FROM_RESONANCE = "from_resonance"
 _KWARG_AMOUNT = "amount"
 _KWARG_THREAD_ID = "thread_id"
-_KWARG_TRADITION_ID = "tradition_id"
 
 # =============================================================================
 # Lookup Table ViewSets (Read-Only)
@@ -1737,30 +1735,6 @@ class RitualPerformView(APIView):
         return _validate_imbuing_amount(kwargs)
 
     @staticmethod
-    def _resolve_ghost_tutor_kwargs(sheet: CharacterSheet, kwargs: dict) -> Response | None:  # noqa: ARG004
-        """Resolve the ghost-tutor ``tradition_id`` kwarg in place.
-
-        Returns a 400 ``Response`` on invalid input, else ``None`` (with
-        ``kwargs["tradition"]`` resolved to an active ``Tradition`` instance).
-        """
-        from world.magic.models import Tradition  # noqa: PLC0415
-
-        tradition_id = kwargs.pop(_KWARG_TRADITION_ID, None)
-        if not isinstance(tradition_id, int):
-            return Response(
-                {"detail": "Summoning a ghost tutor requires a tradition."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        tradition = Tradition.objects.filter(pk=tradition_id, is_active=True).first()
-        if tradition is None:
-            return Response(
-                {"detail": "No active tradition with that id."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        kwargs["tradition"] = tradition
-        return None
-
-    @staticmethod
     def _resolve_target_affinity_kwargs(kwargs: dict) -> Response | None:
         """Resolve the Ritual of Falling's ``target_affinity`` id in place.
 
@@ -1786,9 +1760,9 @@ class RitualPerformView(APIView):
     ) -> Response | None:
         """Turn the primitive-only kwargs surface into the objects the action wants.
 
-        Imbuing takes a Thread and carries ``thread_id``; ghost-tutor summoning takes
-        a Tradition and carries ``tradition_id`` (#2460). Returns an error Response
-        when either cannot be resolved, or None when the kwargs are ready.
+        Imbuing takes a Thread and carries ``thread_id``; a ritual whose form offers a pick
+        carries the picked row's id. Returns an error Response when a thread, resonance or
+        affinity cannot be resolved, or None when the kwargs are ready.
         """
         from world.magic.services.thread_resonance import (  # noqa: PLC0415
             THREAD_RESONANCE_SERVICE_PATH,
@@ -1808,15 +1782,7 @@ class RitualPerformView(APIView):
         error = self._resolve_target_resonance_kwargs(kwargs)
         if error is not None:
             return error
-        if (
-            is_ghost_tutor_ritual(
-                name=ritual.name, service_function_path=ritual.service_function_path
-            )
-            and _KWARG_TRADITION_ID in kwargs
-        ):
-            error = self._resolve_ghost_tutor_kwargs(sheet, kwargs)
-        else:
-            error = self._resolve_target_affinity_kwargs(kwargs)
+        error = self._resolve_target_affinity_kwargs(kwargs)
         if error is None:
             self._resolve_chosen_row(sheet, ritual, kwargs)
         return error

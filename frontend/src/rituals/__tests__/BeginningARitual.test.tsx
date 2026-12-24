@@ -14,7 +14,9 @@ import type { ReactElement } from 'react';
 import { BattleStateBanner } from '@/covenants/components/BattleStateBanner';
 import { RitesPanel } from '@/covenants/components/RitesPanel';
 import { apiFetch } from '@/evennia_replacements/api';
+import type { RitualSessionDetail } from '../api';
 import { RitualCard } from '../components/RitualCard';
+import { RitualSessionResponseDialog } from '../components/RitualSessionResponseDialog';
 import type { RitualField, RitualWithSchema } from '../types';
 
 vi.mock('@/evennia_replacements/api', () => ({ apiFetch: vi.fn() }));
@@ -176,6 +178,24 @@ describe('the part of the player who begins', () => {
       session_kwargs: { resonance_id: 4 },
       initiator_participant_kwargs: { soul_tether_role: 'SINNER' },
     });
+  });
+
+  it('says so when a list to pick from is empty', async () => {
+    show(
+      <RitualCard
+        ritual={ritual({
+          participation_rule: 'SINGLE_ACTOR',
+          input_schema: {
+            fields: [{ name: 'item', label: 'Item', type: 'select', required: true, choices: [] }],
+          },
+        })}
+        characterSheetId={SHEET}
+      />
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Perform' }));
+    expect(screen.getByText('You have nothing to choose here.')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(screen.getByTestId('ritual-perform-button')).toBeDisabled();
   });
 
   const formation: { fields: RitualField[]; participant_fields: RitualField[] } = {
@@ -374,6 +394,70 @@ describe('a rite begun on the covenant’s page', () => {
     expect(await sentInvitation()).toMatchObject({
       ritual_id: 12,
       session_references: [{ kind: 'COVENANT', ref_covenant_id: 55 }],
+    });
+  });
+});
+
+describe('the part of the player who is invited', () => {
+  it('asks a Sinner for a resonance of the character they play, and a Sineater for none', async () => {
+    answers['/api/magic/character-resonances/'] = [
+      { id: 900, resonance: 3, resonance_name: 'Of another character' },
+    ];
+    answers[`/api/magic/character-resonances/?character_sheet=${SHEET}`] = [
+      { id: 901, resonance: 4, resonance_name: 'Dusk' },
+      { id: 902, resonance: 6, resonance_name: 'Ruin' },
+    ];
+    show(
+      <RitualSessionResponseDialog
+        session={
+          {
+            id: 5,
+            initiator_id: 77,
+            // What the Sineater picked, and what telnet may have named for the Sinner.
+            session_kwargs: { resonance_id: 9, sinner_resonance_id: 6 },
+            session_references: [],
+          } as unknown as RitualSessionDetail
+        }
+        participantId={SHEET}
+        open={true}
+        onOpenChange={() => {}}
+        participantFieldsSchema={{
+          fields: [
+            {
+              name: 'soul_tether_role',
+              label: 'Your Role',
+              type: 'soul_tether_role_picker',
+              required: true,
+            },
+            {
+              name: 'sinner_resonance_id',
+              label: 'Resonance',
+              type: 'resonance_picker',
+              required: true,
+              applies_to: 'candidate_only',
+              show_if: { soul_tether_role: 'SINNER' },
+            },
+          ],
+        }}
+      />
+    );
+    const accept = screen.getByTestId('accept-button');
+    await pick('Your Role', 'Sineater');
+    expect(screen.queryByText('Resonance')).not.toBeInTheDocument();
+    expect(accept).toBeEnabled();
+    await pick('Your Role', 'Sinner');
+    expect(accept).toBeDisabled();
+    await pick('Resonance', 'Dusk');
+    expect(screen.getByRole('combobox', { name: 'Resonance' })).toHaveTextContent('Dusk');
+    await userEvent.click(accept);
+
+    const url = `${SESSIONS_URL}5/accept/`;
+    await waitFor(() =>
+      expect(vi.mocked(apiFetch).mock.calls.map(([sent]) => sent)).toContain(url)
+    );
+    const [, init] = vi.mocked(apiFetch).mock.calls.find(([sent]) => sent === url) ?? [];
+    expect(JSON.parse(init?.body as string)).toEqual({
+      participant_kwargs: { soul_tether_role: 'SINNER', sinner_resonance_id: 4 },
     });
   });
 });

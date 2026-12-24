@@ -15,9 +15,8 @@ TypeScript types for the rituals feature.
 - `RitualFieldType` — union of known field type strings for `RitualField.type`
 - `RitualField` — a single field descriptor in an `input_schema` blob
 - `RitualInputSchema` — `{ fields, participant_fields? }` — typed overlay for the
-  generated `Ritual.input_schema: unknown`. The server sends it ready to draw
-  (`world/magic/services/ritual_form.py`): draw what arrives, and add no rule about a
-  particular ritual here
+  generated `Ritual.input_schema: unknown`. Draw what the server sends, and add no rule
+  about a particular ritual here (`docs/architecture/ritual-ui-pattern.md`, section 6a)
 - `RitualWithSchema` — `Ritual` with `input_schema` typed as `RitualInputSchema | null`
   instead of `unknown`; use this when rendering the perform form
 - `PerformRitualRequest` — body for `POST /api/magic/rituals/perform/`
@@ -32,11 +31,6 @@ REST API client for `/api/magic/rituals/`.
 - `getRituals()` — `GET /api/magic/rituals/` → `PaginatedRitualList`
 - `getRitual(id)` — `GET /api/magic/rituals/{id}/` → `Ritual`
 - `performRitual(body)` — `POST /api/magic/rituals/perform/` → `PerformRitualResponse`
-
-### `answers.ts`
-
-Reads the answers off a form for every dialog: `askedFields` (`show_if`), `allAnswered`,
-`splitAnswers` (plain values and typed references) and `withoutOutdated` (`depends_on`).
 
 ### `queries.ts`
 
@@ -73,18 +67,6 @@ Unit tests for the query hooks. Uses vi.fn mocks of `api.*` (no msw).
 
 ## Ritual Session UI (Induction and Multi-Participant Rituals)
 
-### `RitualCard` / `RitualSessionDraftDialog`
-
-`RitualCard` opens `RitualPerformDialog` for `participation_rule === 'SINGLE_ACTOR'` and
-`RitualSessionDraftDialog` for every other rule, one added later included. A ritual with
-`begun_on_covenant_page` gets a link to the covenants instead (#5765).
-
-`RitualSessionDraftDialog` asks for the session's `fields`, the invited people, and the
-`participant_fields` the initiator answers for their own part (less `candidate_only` ones),
-sent as `initiator_participant_kwargs` and `initiator_references`. A caller that already knows
-what the session is about passes `sessionReferences`; the field that would ask for it is then
-not shown.
-
 ### `RitualSessionDetailPage` / `RitualSessionResponseDialog`
 
 `RitualSessionDetailPage` fetches the session via `useRitualSessionDetail` and passes
@@ -101,15 +83,14 @@ participant-fields form:
   reflects only the fields the current viewer should fill in.
 - **`emits_reference` conversion** — on accept, any field with `emits_reference` is NOT
   sent in `participant_kwargs`; instead it becomes an entry in the `references` array
-  (`{ kind: emits_reference, ref_<kind>_id: value }`, `splitAnswers`).
+  (`{ kind: emits_reference, ref_<kind>_id: value }`).
 - **`depends_on` path resolution** — `CovenantRolePickerField` declares a
   `depends_on` key that the dialog resolves and injects into `formValues` so the
   picker can read it via `formValues[field.depends_on]`. Two strategies:
   1. **Session-reference path (induction):**
      `depends_on: "session.target_covenant.covenant_type"`. The dialog reads the
      `covenant_type` the server sends with the `COVENANT`-kind entry of
-     `session.session_references` and injects it under the full path key. The invited
-     candidate may not read the covenant itself (#5765).
+     `session.session_references` and injects it under the full path key.
   2. **Bare session-kwargs key (formation):** `depends_on: "covenant_type"`. The
      dialog injects all string/number values from `session.session_kwargs` under
      their bare keys — so the picker finds `covenant_type` directly, no fetch.

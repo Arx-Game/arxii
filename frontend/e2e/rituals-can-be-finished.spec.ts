@@ -236,7 +236,11 @@ test('a ritual for several people is not performed alone', async ({ browser }, i
     }
   );
   expect(refused.status()).toBe(400);
-  expect(await refused.json()).toEqual({ detail: 'This ritual takes more than one person.' });
+  expect(await refused.json()).toEqual({
+    detail:
+      'That cannot be done now. This ritual takes more than one person. ' +
+      'Invite someone to perform it with you.',
+  });
 });
 
 test('the rites of a covenant lead to the covenants', async ({ browser }) => {
