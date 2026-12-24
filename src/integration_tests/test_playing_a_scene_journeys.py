@@ -343,24 +343,12 @@ class SpeakingInTheRoom(JourneyCase):
                     self.assertIn((mode, written), feed_of(self.scene))
 
     @tag("regression")
-    def test_the_web_sends_the_same_line_unchanged(self) -> None:
-        """Regression for #5759. The web client's own sends succeed and read as written: the
-        room hears the line once, and the writer is never told that it failed."""
+    def test_a_pose_from_the_scene_page_reads_as_written(self) -> None:
+        """Regression for #5759. The scene page's own pose is saved and heard as written, once.
+        The other ways the web sends a line are in ``fuzz.test_player_words_fuzz``."""
         client = self.api(self.account_of(self.ysmay))
-        hobb = {"target_persona_id": active_persona_for_sheet(self.hobb.sheet_data).pk}
         for written in LOOKS_LIKE_A_TEMPLATE:
-            for key, kwargs, heard in (
-                ("pose", {}, "Ysmay {}"),
-                ("say", {}, 'Ysmay says "{}"'),
-                ("emit", {}, "{}"),
-                ("whisper", hobb, 'Ysmay whispers, "{}"'),
-            ):
-                with self.subTest(key=key, written=written):
-                    before = len(self.mailbox(self.hobb).lines)
-                    result = self.web(self.ysmay, key, text=written, **kwargs)
-                    self.assertTrue(result.detail.success, result.detail.message)
-                    self.assert_heard_as_written(self.hobb, before, heard.replace("{}", written))
-            with self.subTest(key="submit-pose", written=written):
+            with self.subTest(written=written):
                 before = len(self.mailbox(self.hobb).lines)
                 posed = self.pose_from_the_scene_page(client, written)
                 self.assertEqual(posed.status_code, 201, posed.content)

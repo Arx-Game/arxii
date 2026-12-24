@@ -1,8 +1,6 @@
 import { formatPersonaNames, othersIn, type Thread } from './useThreading';
 import type { ComposerMode } from '@/game/components/CommandInput';
 
-const NO_FACES: ReadonlySet<number> = new Set();
-
 /**
  * A private or targeted thread as the player answers it: the others in it, and named by them. A
  * thread of poses with nobody else known in it has only the room to pose to, and says so.
@@ -29,13 +27,12 @@ function answeredThread(thread: Thread, ownPersonaIds: ReadonlySet<number>): Thr
  * translation without duplicating it.
  *
  * The player is never a target (#5759): `ownPersonaIds` holds every face of the played
- * character. The room and a table address nobody by name, so a caller that can only have one
- * of those leaves it out.
+ * character.
  */
 export function threadToComposerMode(
   wholeThread: Thread,
   roomName: string,
-  ownPersonaIds: ReadonlySet<number> = NO_FACES
+  ownPersonaIds: ReadonlySet<number>
 ): ComposerMode {
   const thread = answeredThread(wholeThread, ownPersonaIds);
   switch (thread.type) {
@@ -47,12 +44,14 @@ export function threadToComposerMode(
       return {
         command: 'whisper',
         targets: thread.participantPersonas.map((p) => p.name),
+        targetPersonaId: thread.participantPersonas[0]?.id,
         label: `Whisper → ${thread.label.replace('Whisper: ', '')}`,
       };
     case 'target':
       return {
         command: 'pose',
         targets: thread.participantPersonas.map((p) => p.name),
+        targetPersonaId: thread.participantPersonas[0]?.id,
         label: `Pose → ${thread.label}`,
       };
   }

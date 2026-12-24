@@ -73,6 +73,7 @@ describe('threadToComposerMode answers the other people in a thread (#5759)', ()
     ]);
     const mode = threadToComposerMode(thread, ROOM, OWN_FACES);
     expect(mode.targets).toEqual(['Ben']);
+    expect(mode.targetPersonaId).toBe(BEN.id);
     expect(mode.label).toContain('Ben');
     expect(mode.label).not.toContain('Alise');
   });
@@ -122,6 +123,8 @@ describe('threadToComposerMode answers the other people in a thread (#5759)', ()
 
   it('addresses the person posed at when only the player has written', () => {
     const thread = threadOf([line({ id: 1, target_persona_ids: [CARO.id] })]);
-    expect(threadToComposerMode(thread, ROOM, OWN_FACES).targets).toEqual(['Caro']);
+    const mode = threadToComposerMode(thread, ROOM, OWN_FACES);
+    expect(mode.targets).toEqual(['Caro']);
+    expect(mode.targetPersonaId).toBe(CARO.id);
   });
 });

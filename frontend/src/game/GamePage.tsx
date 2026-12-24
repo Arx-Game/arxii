@@ -1,8 +1,7 @@
 import { poseReceiptKey } from '@/scenes/sceneFeedCache';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ComponentProps } from 'react';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { GameLayout } from './components/GameLayout';
 import { GameTopBar } from './components/GameTopBar';
 import { GameWindow } from './components/GameWindow';
@@ -60,12 +59,10 @@ import {
   restoreAllFeed,
   restoreDismissedFeed,
 } from '@/store/gameSlice';
-import { refreshActionOutcome } from '@/scenes/actionOutcome';
 import { useSceneInteractions, wsPayloadToInteraction } from '@/scenes/hooks/useSceneInteractions';
 import { useViewerPersonaIds } from '@/checks/useViewerPersonaIds';
 import { useRoomPeople } from '@/scenes/hooks/useRoomPeople';
 import { useThreading, getThreadKey } from '@/scenes/hooks/useThreading';
-import type { Thread } from '@/scenes/hooks/useThreading';
 import { ConversationRail, type RailPersonActions } from './components/ConversationRail';
 import { usePlayPreferences } from './playPreferences';
 import {
@@ -79,11 +76,7 @@ import {
 import { feedItemKey } from './feedChips';
 import { normalizeFind } from './feedFind';
 import type { FeedNote, InteractionWsPayload } from '@/hooks/types';
-import {
-  channelRowComposerMode,
-  threadToComposerMode,
-  tabKeyToComposerMode,
-} from '@/scenes/hooks/threadToComposerMode';
+import { channelRowComposerMode, tabKeyToComposerMode } from '@/scenes/hooks/threadToComposerMode';
 import { usePendingUnlinkedActions } from '@/scenes/hooks/usePendingUnlinkedActions';
 import { NpcOfferCard } from '@/gm/npcs/NpcOfferCard';
 import { NpcNotesCard } from '@/gm/npcs/NpcNotesCard';
@@ -100,11 +93,8 @@ import { SpeakerQueueBar } from '@/scenes/components/SpeakerQueueBar';
 import { ActionPanel } from '@/scenes/components/ActionPanel';
 import { PendingActionAttachments } from '@/scenes/components/PendingActionAttachments';
 import { fetchPlaces } from '@/scenes/actionQueries';
-import { showActionResponse } from '@/scenes/components/showActionResultNotes';
-import { sendAttachedAction, type AttachedActionSend } from '@/scenes/attachedActionRequest';
+import { useAttachedAction } from '@/scenes/attachedActionRequest';
 import { fetchScene } from '@/scenes/queries';
-import type { ActionAttachmentInfo, AttachedActionFields } from '@/scenes/actionTypes';
-import { AttachedActionSubmissionGuard } from '@/scenes/actionSubmissionGuard';
 import { useDetachedActionIds } from '@/scenes/useDetachedActionIds';
 import type { Interaction, SceneDetail } from '@/scenes/types';
 import { newestId } from '@/scenes/arrivalOrder';
@@ -144,11 +134,8 @@ function deriveRoomTabLabel(focus: FocusEntry, roomName: string | undefined): st
 }
 
 /** The composer mode All resets to when it is selected. */
-function roomComposerMode(threads: Thread[], roomName: string): ComposerMode {
-  const roomThread = threads.find((t) => t.key === 'room');
-  return roomThread
-    ? threadToComposerMode(roomThread, roomName)
-    : { command: 'pose', targets: [], label: `Pose → ${roomName}` };
+function roomComposerMode(roomName: string): ComposerMode {
+  return { command: 'pose', targets: [], label: `Pose → ${roomName}` };
 }
 
 /** The feed props GameWindow takes, present only when we are inside a scene. */
@@ -994,10 +981,10 @@ export function GamePage() {
   // row keeps the choice of pose, say or emit: every one of them is the room's.
   const effectiveComposerMode = useMemo(() => {
     if (activeThreadTab === null) {
-      return composerMode ?? roomComposerMode(threading.threads, roomName);
+      return composerMode ?? roomComposerMode(roomName);
     }
     if (activeThreadTab === 'room') {
-      return composerMode ?? roomComposerMode(threading.threads, roomName);
+      return composerMode ?? roomComposerMode(roomName);
     }
     if (isChannelRowKey(activeThreadTab)) {
       return channelRowComposerMode(
@@ -1015,7 +1002,6 @@ export function GamePage() {
     );
   }, [
     activeThreadTab,
-    threading.threads,
     railGroups.threads,
     ownPersonaIds,
     roomName,
@@ -1032,10 +1018,10 @@ export function GamePage() {
       if (!active) return;
       dispatch(setActiveThreadTab({ character: active, threadKey: key }));
       if (key === null || key === 'room') {
-        setComposerMode(roomComposerMode(threading.threads, roomName));
+        setComposerMode(roomComposerMode(roomName));
       }
     },
-    [active, dispatch, threading.threads, roomName]
+    [active, dispatch, roomName]
   );
 
   // The information-flow menu on a person's row (#4129, decision 5): the same
@@ -1081,9 +1067,14 @@ export function GamePage() {
   } = usePlayReference();
 
   const handleWhisper = useCallback(
-    (name: string) => {
+    ({ id, name }: PoseUnitAvatarClickPersona) => {
       if (active) dispatch(setActiveThreadTab({ character: active, threadKey: null }));
-      setComposerMode({ command: 'whisper', targets: [name], label: `Whisper → ${name}` });
+      setComposerMode({
+        command: 'whisper',
+        targets: [name],
+        targetPersonaId: id,
+        label: `Whisper → ${name}`,
+      });
       setCardPersona(null);
     },
     [active, dispatch]
@@ -1167,9 +1158,9 @@ export function GamePage() {
     useDetachedActionIds();
 
   const [targetToAppend, setPendingTarget] = useState<string | null>(null);
-  const [actionAttachment, setActionAttachment] = useState<ActionAttachmentInfo | null>(null);
+  const { actionAttachment, handleSubmitAction, handleActionAttach, handleActionDetach } =
+    useAttachedAction(sceneId, personaId, activeEntry?.character_id ?? null);
   const queryClient = useQueryClient();
-  const attachedActionGuard = useRef(new AttachedActionSubmissionGuard());
 
   const handleDismissOutcome = useCallback(() => {
     if (sceneData?.id != null) {
@@ -1182,46 +1173,8 @@ export function GamePage() {
     setLingeringEncounterId(0);
   }, [queryClient, sceneData?.id, railEncounterId]);
 
-  const submitAction = useMutation({
-    mutationFn: (send: AttachedActionSend) => sendAttachedAction(sceneId ?? '', send, personaId),
-    onSuccess: (response, variables) => {
-      attachedActionGuard.current.succeed(variables.clientRequestId);
-      setActionAttachment(null);
-      showActionResponse(response);
-      refreshActionOutcome(queryClient, sceneId ?? null, activeEntry?.character_id ?? null);
-    },
-    onError: (error: Error, variables) => {
-      attachedActionGuard.current.fail(variables.clientRequestId);
-      toast.error(error.message);
-      // Keep the attachment so the user can retry.
-    },
-  });
-
-  const handleSubmitAction = useCallback(
-    (action: ActionAttachmentInfo, clientRequestId?: string, context?: AttachedActionFields) => {
-      const correlationId =
-        clientRequestId ?? `${action.actionKey}:${action.targetPersonaId ?? ''}`;
-      if (!attachedActionGuard.current.start(correlationId)) return;
-      submitAction.mutate({
-        action,
-        clientRequestId: correlationId,
-        context,
-        interactionRequestId: clientRequestId,
-      });
-    },
-    [submitAction]
-  );
-
   const handleTargetConsumed = useCallback(() => {
     setPendingTarget(null);
-  }, []);
-
-  const handleActionAttach = useCallback((action: ActionAttachmentInfo) => {
-    setActionAttachment(action);
-  }, []);
-
-  const handleActionDetach = useCallback(() => {
-    setActionAttachment(null);
   }, []);
 
   const liveGameWindowHandlers = reference
