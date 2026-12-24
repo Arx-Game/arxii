@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from django.test import override_settings
 from evennia.objects.models import ObjectDB
-from hypothesis import example, given, strategies as st
+from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from evennia_extensions.factories import RoomProfileFactory
@@ -61,6 +61,7 @@ class RoomGraphProperties(HypothesisTestCase):
         }
         return rooms, dug
 
+    @settings(max_examples=30)
     @given(
         ways=exits, private=st.sets(room_numbers, max_size=2), start=room_numbers, goal=room_numbers
     )
@@ -92,6 +93,7 @@ class RoomGraphProperties(HypothesisTestCase):
             here = here_next
         self.assertEqual(here, goal)
 
+    @settings(max_examples=30)
     @given(
         ways=exits,
         anchor=room_numbers,

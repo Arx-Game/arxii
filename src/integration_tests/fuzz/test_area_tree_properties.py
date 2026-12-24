@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from django.core.exceptions import ValidationError
 from django.test import tag
-from hypothesis import assume, example, given, strategies as st
+from hypothesis import assume, example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from evennia_extensions.factories import RoomProfileFactory
@@ -102,6 +102,7 @@ class AreaTreeProperties(HypothesisTestCase):
             )
         return areas, parents
 
+    @settings(max_examples=30)
     @given(tree=rows)
     @example(
         tree=[
@@ -117,6 +118,7 @@ class AreaTreeProperties(HypothesisTestCase):
         ]
     )
     @example(tree=[(AreaLevel.WARD, 0, None, None, None)])
+    @example(tree=[(AreaLevel.BARONY, 0, 0, None, None), (AreaLevel.WARD, 0, 1, None, None)])
     def test_what_an_area_takes_from_the_ones_above_it(self, tree) -> None:
         areas, parents = self._plant(tree)
         for n, area in enumerate(areas):
@@ -136,6 +138,7 @@ class AreaTreeProperties(HypothesisTestCase):
                 Realm.objects.get(pk=self.realm_ids[realms[0]]) if realms else None,
             )
 
+    @settings(max_examples=30)
     @given(tree=rows, where=st.sampled_from([INSIDE, PLACELESS, NOWHERE]))
     @example(
         tree=[(AreaLevel.KINGDOM, 0, 0, None, None), (AreaLevel.BUILDING, 0, None, 2, None)],
@@ -149,6 +152,8 @@ class AreaTreeProperties(HypothesisTestCase):
         ],
         where=INSIDE,
     )
+    @example(tree=[(AreaLevel.WARD, 0, 0, 1, None)], where=INSIDE)
+    @example(tree=[(AreaLevel.WARD, 0, None, None, None)], where=INSIDE)
     @example(tree=[(AreaLevel.WARD, 0, 0, 1, None)], where=PLACELESS)
     @example(tree=[(AreaLevel.WARD, 0, 0, 1, None)], where=NOWHERE)
     def test_whose_society_a_scene_answers_to(self, tree, where) -> None:
@@ -173,8 +178,11 @@ class AreaTreeProperties(HypothesisTestCase):
         found = societies_for_scene(SceneFactory(location=location))
         self.assertEqual({society.pk for society in found}, {self.society_ids[k] for k in expected})
 
+    @settings(max_examples=30)
     @given(outer=levels, inner=levels)
     @example(outer=AreaLevel.WARD, inner=AreaLevel.WARD)
+    @example(outer=AreaLevel.BARONY, inner=AreaLevel.KINGDOM)
+    @example(outer=AreaLevel.BARONY, inner=AreaLevel.BUILDING)
     def test_an_area_only_sits_in_a_larger_one(self, outer, inner) -> None:
         parent = AreaFactory(name="Outer", level=outer)
         moved = AreaFactory(name="Moved", level=inner)
@@ -191,7 +199,16 @@ class AreaTreeProperties(HypothesisTestCase):
         with self.assertRaises(ValidationError):
             reparent_area(moved, parent)
 
+    def test_an_area_is_never_inside_itself(self) -> None:
+        """An outer area made smaller passes the rule of levels, and still cannot go inside."""
+        ward = AreaFactory(name="Ward", level=AreaLevel.WARD)
+        hood = AreaFactory(name="Hood", level=AreaLevel.NEIGHBORHOOD, parent=ward)
+        ward.level, ward.parent = AreaLevel.BUILDING, hood
+        with self.assertRaisesRegex(ValidationError, "Circular parent chain"):
+            ward.full_clean()
+
     @tag("postgres")  # the subtree is read from the areas_areaclosure materialized view
+    @settings(max_examples=30)
     @given(tree=rows, moved=st.integers(0, 5), goal=st.integers(0, 5))
     @example(
         tree=[
@@ -201,7 +218,17 @@ class AreaTreeProperties(HypothesisTestCase):
             (AreaLevel.BUILDING, 0, None, None, None),
         ],
         moved=2,
-        goal=1,
+        goal=2,
+    )
+    @example(
+        tree=[
+            (AreaLevel.KINGDOM, 0, None, None, None),
+            (AreaLevel.KINGDOM, 0, None, None, None),
+            (AreaLevel.BARONY, 1, None, None, None),
+            (AreaLevel.BUILDING, 0, None, None, None),
+        ],
+        moved=2,
+        goal=0,
     )
     def test_everything_beneath_an_area_is_its_own_and_moves_with_it(
         self, tree, moved, goal

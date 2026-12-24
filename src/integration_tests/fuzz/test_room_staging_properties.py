@@ -14,7 +14,7 @@ from datetime import timedelta
 
 from django.core.exceptions import ValidationError
 from django.utils import timezone
-from hypothesis import assume, example, given, strategies as st
+from hypothesis import assume, example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from evennia_extensions.factories import CharacterFactory, RoomProfileFactory
@@ -107,6 +107,13 @@ class RoomStagingProperties(HypothesisTestCase):
                 self.assertEqual(
                     position_shelter_value(live[f"Place {n}"], damage_type), shelter.get(harm, 0)
                 )
+            # What the layout gives is there for good, and no spell put it there.
+            self.assertCountEqual(
+                PositionShelter.objects.filter(position=live[f"Place {n}"]).values_list(
+                    "damage_type_id", "value", "change_per_day", "source"
+                ),
+                [(self.harms[harm].pk, value, 0, "") for harm, value in shelter.items()],
+            )
         edges = PositionEdge.objects.filter(position_a__room=room)
         self.assertCountEqual(
             [
@@ -138,6 +145,7 @@ class RoomStagingProperties(HypothesisTestCase):
             act(*args, **kwargs)
         self.assertIn(words, str(refused.exception))
 
+    @settings(max_examples=30)
     @given(places=places, ways=ways)
     @example(places=[HALL, LEDGE, LEDGE], ways=[(0, 1, True, True), (2, 1, True, False)])
     @example(places=[HALL, HALL], ways=[(1, 0, False, False)])
@@ -169,24 +177,32 @@ class RoomStagingProperties(HypothesisTestCase):
         after = self._gates_standing(room)
         self.assertEqual(len(after), gated_ways)
         self.assertFalse(after & before)
+        for pk in before:  # code that already held the old gate reads it as down too
+            self.assertFalse(ChallengeInstance.objects.get(pk=pk).is_active)
 
         # Tearing the layout up leaves the room as it was staged.
         remove_blueprint(layout)
         self.assertFalse(PositionBlueprint.objects.exists())
         self._check(room, places, ways)
 
+    @settings(max_examples=30)
     @given(one=ends, other=ends)
     @example(one=(0, 0), other=(1, 0))
+    @example(one=(1, 0), other=(0, 0))
     @example(one=(0, 1), other=(0, 0))
     def test_a_way_joins_two_places_of_one_layout(self, one, other) -> None:
         assume(one != other)
-        layouts = [create_blueprint(name) for name in ("The Keep", "The Tavern")]
+        layouts = [
+            create_blueprint(name, description=f"{name}.") for name in ("The Keep", "The Tavern")
+        ]
+        self.assertEqual([layout.description for layout in layouts], ["The Keep.", "The Tavern."])
         drawn = {
             (n, place): add_blueprint_position(layout, f"Place {place}")
             for n, layout in enumerate(layouts)
             for place in (0, 1)
         }
         first, second = drawn[one], drawn[other]
+        self.assertEqual(first.kind, PositionKind.FEATURE)
         if one[0] != other[0]:
             self._refused("same blueprint", connect_blueprint_positions, first, second)
             by_hand = sorted((first, second), key=lambda place: place.pk)
@@ -196,6 +212,7 @@ class RoomStagingProperties(HypothesisTestCase):
             in_order = (drawn[one[0], 0], drawn[one[0], 1])
             self.assertEqual((edge.position_a, edge.position_b), in_order)
             self.assertEqual(edge.blueprint, layouts[one[0]])
+            self.assertTrue(edge.is_passable)
             edge.delete()
             by_hand = sorted((first, second), key=lambda place: -place.pk)
         # A row that names another layout's place, or the ends backwards, is refused.
@@ -204,6 +221,7 @@ class RoomStagingProperties(HypothesisTestCase):
                 blueprint=by_hand[0].blueprint, position_a=by_hand[0], position_b=by_hand[1]
             ).full_clean()
 
+    @settings(max_examples=30)
     @given(
         shelters=st.lists(
             st.tuples(

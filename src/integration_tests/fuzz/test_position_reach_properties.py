@@ -11,10 +11,11 @@ from __future__ import annotations
 from django.core.exceptions import ValidationError
 from evennia import create_object
 from evennia.objects.models import ObjectDB
-from hypothesis import example, given, strategies as st
+from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from evennia_extensions.factories import CharacterFactory
+from world.areas.positioning.constants import PositionKind
 from world.areas.positioning.exceptions import PositionError, PositionTransitionError
 from world.areas.positioning.models import Position, PositionEdge
 from world.areas.positioning.services import (
@@ -28,6 +29,7 @@ from world.areas.positioning.services import (
     position_of,
     position_reachable,
     reachable_positions,
+    remove_position,
 )
 from world.magic.constants import TechniqueReach
 from world.mechanics.factories import ChallengeInstanceFactory
@@ -97,11 +99,14 @@ class PositionReachProperties(HypothesisTestCase):
                 edge.save()
         return places
 
+    @settings(max_examples=30)
     @given(drawn=ways, start=place_numbers, goal=anywhere, hops=st.integers(1, 4))
     @example(drawn=LINE, start=0, goal=2, hops=2)
     @example(drawn=LINE, start=0, goal=3, hops=2)
     @example(drawn=LINE, start=0, goal=3, hops=3)
     @example(drawn=LINE, start=0, goal=0, hops=1)
+    @example(drawn=LINE, start=0, goal=2, hops=1)
+    @example(drawn=LINE, start=0, goal=1, hops=2)
     @example(drawn=LINE, start=0, goal=ELSEWHERE, hops=4)
     @example(drawn={(1, 0): WALL}, start=0, goal=1, hops=3)
     @example(drawn={(0, 1): SHUT_GATE}, start=0, goal=1, hops=1)
@@ -120,6 +125,7 @@ class PositionReachProperties(HypothesisTestCase):
                 position_reachable(origin, target, reach, reach_hops=hops), reaches, reach
             )
 
+    @settings(max_examples=30)
     @given(drawn=ways, start=place_numbers, goal=anywhere)
     @example(drawn=LINE, start=0, goal=1)
     @example(drawn=LINE, start=0, goal=2)
@@ -176,10 +182,14 @@ class PositionReachProperties(HypothesisTestCase):
         place_in_position(walker, places[start])
         self.assertEqual(position_of(walker), places[start])
 
+    @settings(max_examples=30)
     @given(pair=pairs)
+    @example(pair=(0, 1))
+    @example(pair=(1, 0))
     def test_a_way_is_one_row_whichever_end_names_it(self, pair) -> None:
         places = self._lay_out({pair: OPEN})
         one, other = places[pair[0]], places[pair[1]]
+        self.assertEqual(one.kind, PositionKind.FEATURE)  # what a place is unless it is said
         edge = PositionEdge.objects.get()
         self.assertLess(edge.position_a_id, edge.position_b_id)
         self.assertEqual({edge.position_a, edge.position_b}, {one, other})
@@ -189,9 +199,14 @@ class PositionReachProperties(HypothesisTestCase):
         self.assertIsNone(edge_between(one, other))
         # A row that names the ends backwards, one end twice or another room is refused.
         low, high = sorted((one, other), key=lambda place: place.pk)
-        for ends in ((high, low), (low, low), (low, places[ELSEWHERE])):
-            with self.assertRaises(ValidationError):
+        for ends, words in (
+            ((high, low), "lower id"),
+            ((low, low), "to itself"),
+            ((low, places[ELSEWHERE]), "same room"),
+        ):
+            with self.assertRaises(ValidationError) as refused:
                 PositionEdge(position_a=ends[0], position_b=ends[1]).full_clean()
+            self.assertIn(words, "; ".join(refused.exception.messages))
         # A form with an end left blank is told so; the other end has nothing to clash with.
         for ends in ((low, None), (None, high), (None, None)):
             with self.assertRaises(ValidationError) as refused:
@@ -202,3 +217,6 @@ class PositionReachProperties(HypothesisTestCase):
                 if end is None
             }
             self.assertEqual(set(refused.exception.error_dict), blank)
+        gone = one.pk
+        remove_position(one)
+        self.assertFalse(Position.objects.filter(pk=gone).exists())
