@@ -256,6 +256,20 @@ jobs:
           open('/tmp/family-seats-seed.json', 'w').write(json.dumps(dataclasses.asdict(seats_seed)))
           print(seats_seed)
           "
+      - name: Seed the table hooks spec's GM, table and two members
+        # #5693: the table hooks spec signs in as its own account, e2e_table_gm, because it
+        # needs a GM who runs a table. Its ids go to the JSON file the spec reads
+        # (TABLE_HOOKS_SEED in frontend/e2e/table-hooks.spec.ts).
+        run: |
+          uv run arx manage shell -c "
+          import dataclasses, json
+          from world.seeds.test_account import seed_test_account
+          print(seed_test_account(username='e2e_table_gm', email='e2e_table_gm@example.com', password='TestPass123!'))
+          from integration_tests.live_seeds import seed_table_hooks_spec
+          hooks_seed = seed_table_hooks_spec(username='e2e_table_gm')
+          open('/tmp/table-hooks-seed.json', 'w').write(json.dumps(dataclasses.asdict(hooks_seed)))
+          print(hooks_seed)
+          "
       - name: Seed the life-points spec's draft
         # #5141: the life-points spec signs in as its own account, e2e_life_points_account,
         # for the same reason the seats spec does: it needs that account's creation draft
