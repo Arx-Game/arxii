@@ -37,9 +37,11 @@ const FIRST_NAME_PATTERN = /^\p{L}{2,20}$/u;
 interface OriginStageProps {
   draft: CharacterDraft;
   onStageSelect: (stage: Stage) => void;
+  /** Staff are reviewing the draft (#5773): the page draws the door, outside what takes no input. */
+  readOnly?: boolean;
 }
 
-export function OriginStage({ draft, onStageSelect }: OriginStageProps) {
+export function OriginStage({ draft, onStageSelect, readOnly }: OriginStageProps) {
   const { data: areas, isLoading, error } = useStartingAreas();
   const { data: copy } = useCGExplanations();
   const updateDraft = useUpdateDraft();
@@ -166,14 +168,16 @@ export function OriginStage({ draft, onStageSelect }: OriginStageProps) {
             );
           })}
         </EntryList>
-        <PageTurn
-          next={{
-            label: `Next: ${STAGE_LABELS[Stage.HERITAGE]}`,
-            onClick: () => onStageSelect(Stage.HERITAGE),
-            disabled: !chosen,
-            reason: 'Choose a starting realm to continue.',
-          }}
-        />
+        {!readOnly && (
+          <PageTurn
+            next={{
+              label: `Next: ${STAGE_LABELS[Stage.HERITAGE]}`,
+              onClick: () => onStageSelect(Stage.HERITAGE),
+              disabled: !chosen,
+              reason: 'Choose a starting realm to continue.',
+            }}
+          />
+        )}
       </ChapterLeaf>
       <ConfirmDialog
         open={pending !== null}

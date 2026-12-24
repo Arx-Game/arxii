@@ -1,0 +1,196 @@
+import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { test, expect, type Page, type Route } from '@playwright/test';
+import { CRADLE, DRAFT_ID, mockCg } from './fixtures/cgLineage';
+
+/**
+ * Pictures for #5773, on the production bundle with every `/api/**` call answered by
+ * fixtures shaped like the serializers.
+ *
+ * A character that waits for staff shows its stages and takes no input; an age that no
+ * longer fits is named on the stage list; the door that submits again names the unfinished
+ * stage; a withdrawn character names no date; and the staff page prints the server's reason.
+ */
+const here = path.dirname(fileURLToPath(import.meta.url));
+const shot = (name: string) =>
+  path.join(here, '..', '..', 'test-results', 'cg-answers-fit-5773', name);
+
+const LINEAGE = 3;
+const GIFT = 6;
+const APPEARANCE = 8;
+const REVIEW = 11;
+const PENDING_HOUSE = 'House Thornwood is still pending. Approve or refuse it in the admin first.';
+
+const application = (status: string) => ({
+  id: 1,
+  draft: DRAFT_ID,
+  draft_name: 'Maren',
+  player_name: 'lineage-e2e',
+  status,
+  submitted_at: '2026-12-24T12:00:00Z',
+  reviewer: null,
+  reviewer_name: null,
+  reviewed_at: null,
+  submission_notes: '',
+  // The server still sends a date after a withdrawal. The page no longer prints it.
+  expires_at: status === 'withdrawn' ? '2027-01-07T12:00:00Z' : null,
+  comments: [],
+});
+
+interface Opened {
+  stage: number;
+  status: string | null;
+  unfinished?: Record<number, string>;
+}
+
+/** Opens creation on a stage of a draft whose application stands at `status`. */
+async function openStage(page: Page, { stage, status, unfinished = {} }: Opened) {
+  const draft = (await mockCg(page, CRADLE)) as unknown as Record<string, unknown>;
+  const completion: Record<number, boolean> = {};
+  for (let s = 1; s <= REVIEW; s += 1) completion[s] = s !== REVIEW && !(s in unfinished);
+  Object.assign(draft, {
+    current_stage: stage,
+    draft_data: { first_name: 'Maren', tarot_card_name: 'The Star', stats: {} },
+    surname: 'Stella',
+    age: 40,
+    age_min: 18,
+    age_max: 20,
+    birthday_month: 6,
+    birthday_day: 12,
+    stage_completion: completion,
+    stage_errors: Object.fromEntries(Object.entries(unfinished).map(([s, e]) => [s, [e]])),
+    visited_stages: Array.from({ length: REVIEW }, (_, i) => i + 1),
+    optional_stages: [9, 10],
+    height_bands: [],
+    colorings: [],
+    ic_month_names: Array.from({ length: 12 }, (_, i) => `Month ${i + 1}`),
+    final_touches_cards: [],
+    final_touches_prompts: [],
+    organization_choices: [],
+    crime_kinds: [],
+  });
+  const saves: Record<string, unknown>[] = [];
+  await page.route('**/api/character-creation/drafts/**', async (route: Route) => {
+    const request = route.request();
+    if (new URL(request.url()).pathname.endsWith('/application/') && status) {
+      await route.fulfill({ json: application(status) });
+      return;
+    }
+    if (request.method() !== 'GET') saves.push(request.postDataJSON() as Record<string, unknown>);
+    await route.fallback();
+  });
+  // Left unanswered, as Review reads both with nothing in them.
+  await page.route(/\/(review|skill-budget)\/$/, async (route: Route) => {
+    await route.fulfill({ status: 404, json: { detail: 'Not found.' } });
+  });
+  await page.goto('/characters/create');
+  await expect(page.locator('.toc-list')).toBeVisible();
+  return saves;
+}
+
+for (const { status, words } of [
+  { status: 'submitted', words: 'Submitted for review. To edit, un-submit on Review.' },
+  {
+    status: 'in_review',
+    words: 'Staff are reviewing this character. You can edit it if they send it back.',
+  },
+]) {
+  test(`a character ${status} is read-only and says why`, async ({ page }) => {
+    const saves = await openStage(page, { stage: LINEAGE, status });
+    await expect(page.getByText(words)).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Next:/ })).toBeEnabled();
+    await expect(page.locator('fieldset.contents button:enabled')).toHaveCount(0);
+    expect(saves).toEqual([]);
+    await page.screenshot({ path: shot(`read-only-${status}.png`) });
+  });
+}
+
+test('an age that no longer fits is named with the range', async ({ page }) => {
+  await openStage(page, {
+    stage: APPEARANCE,
+    status: null,
+    unfinished: { [APPEARANCE]: 'Age must be between 18 and 20 years' },
+  });
+  await expect(page.getByText('- Age must be between 18 and 20 years')).toBeVisible();
+  await expect(page.locator('#age')).toHaveValue('40');
+  await page.screenshot({ path: shot('age-out-of-range.png') });
+});
+
+test('the door that submits again names the unfinished stage', async ({ page }) => {
+  await openStage(page, {
+    stage: REVIEW,
+    status: 'revisions_requested',
+    unfinished: { [GIFT]: 'Select a tradition' },
+  });
+  const door = page.getByRole('button', { name: 'Resubmit for review' });
+  await expect(door).toHaveAttribute('aria-disabled', 'true');
+  await door.scrollIntoViewIfNeeded();
+  await expect(page.locator('#door-reason')).toContainText('Finish this stage before submitting');
+  await page.screenshot({ path: shot('resubmit-door.png') });
+});
+
+test('a withdrawn character names no date', async ({ page }) => {
+  await openStage(page, { stage: REVIEW, status: 'withdrawn' });
+  const line = page.getByText('Maren withdrawn.', { exact: true });
+  await line.scrollIntoViewIfNeeded();
+  await expect(page.getByText(/expires/i)).toHaveCount(0);
+  await page.screenshot({ path: shot('withdrawn.png') });
+});
+
+test('staff read why an approval was refused', async ({ page }) => {
+  await mockCg(page, CRADLE);
+  await page.route('**/api/user/', async (route: Route) => {
+    await route.fulfill({
+      json: {
+        id: 2,
+        username: 'warden',
+        display_name: 'Warden',
+        email: '',
+        email_verified: true,
+        last_login: null,
+        can_create_characters: true,
+        is_staff: true,
+        is_gm: false,
+        available_characters: [],
+        pending_applications: [],
+        selected_entry_id: null,
+        selected_entry: null,
+      },
+    });
+  });
+  await page.route('**/api/character-creation/applications/1/**', async (route: Route) => {
+    if (route.request().method() === 'POST') {
+      await route.fulfill({ status: 400, json: { detail: PENDING_HOUSE } });
+      return;
+    }
+    await route.fulfill({
+      json: {
+        ...application('in_review'),
+        draft_summary: {
+          id: DRAFT_ID,
+          first_name: 'Maren',
+          description: '',
+          background: '',
+          species: 'Human',
+          area: 'Arx City',
+          beginnings: 'Highborn',
+          family: 'Thornwood',
+          gender: 'Female',
+          age: 20,
+          stage_completion: {},
+          path: 'Path of Steel',
+          tradition: 'The Old Way',
+          gift: 'Gift of Embers',
+          techniques: ['Kindle'],
+          stats: { strength: 3 },
+          skills: [],
+          cards: [],
+        },
+      },
+    });
+  });
+  await page.goto('/staff/applications/1');
+  await page.getByRole('button', { name: 'Approve', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText(PENDING_HOUSE);
+  await page.screenshot({ path: shot('staff-refusal.png') });
+});

@@ -314,7 +314,7 @@ def _get_family_path_errors(draft: CharacterDraft, path: str) -> list[str]:
         return _get_named_path_errors(draft)
     family = draft.family
     if family is None:
-        return ["Select a family"]
+        return _get_defined_house_errors(draft)
     if not family.is_playable:
         return ["That family is not open to this upbringing"]
     kinds = list(template.claimable_kinds.all())
@@ -328,6 +328,31 @@ def _get_family_path_errors(draft: CharacterDraft, path: str) -> list[str]:
     )
     if realm_mismatch:
         return ["That family is not from your starting area"]
+    return []
+
+
+def _get_defined_house_errors(draft: CharacterDraft) -> list[str]:
+    """A house the player defines is their family while staff have not refused it (#5773).
+
+    The house itself is made at approval, so what the claim was checked for when it was
+    filed is asked again: the name or the seat may be taken by now, and the player may
+    have changed the beginning.
+    """
+    from world.character_creation.services import family_name_is_taken  # noqa: PLC0415
+    from world.societies.houses.creator import validate_claim_fits_draft  # noqa: PLC0415
+    from world.societies.houses.services import HousesServiceError  # noqa: PLC0415
+
+    claim = draft.house_claim_in_use()
+    if claim is None:
+        return ["Select a family"]
+    if draft.defined_house() is None:
+        return [f"House {claim.house_name} was refused; select another family"]
+    if family_name_is_taken(claim.house_name):
+        return ["A family by that name already exists"]
+    try:
+        validate_claim_fits_draft(draft=draft, title=claim.title, template=claim.template)
+    except HousesServiceError as exc:
+        return [exc.user_message]
     return []
 
 
@@ -639,9 +664,18 @@ def _get_form_trait_errors(draft: CharacterDraft) -> list[str]:
 
 def get_appearance_errors(draft: CharacterDraft) -> list[str]:
     """Return validation errors for the Appearance stage."""
+    from world.character_creation.services import draft_age_bounds  # noqa: PLC0415
+
     errors: list[str] = []
+    ages = draft_age_bounds(draft)
     if draft.age is None:
         errors.append("Set your character's age")
+    elif ages.minimum > ages.maximum:
+        # The careers of the life need more years than the kind has lived (#5773).
+        errors.append(f"Unpick a career or a rank: age can be at most {ages.maximum} years")
+    elif not ages.minimum <= draft.age <= ages.maximum:
+        # The species, the beginning or a career changed after the age was set (#5773).
+        errors.append(f"Age must be between {ages.minimum} and {ages.maximum} years")
     if draft.birthday_month is None or draft.birthday_day is None:
         errors.append("Pick your character's birthday")
     if draft.height_band is None:
@@ -769,7 +803,7 @@ def compute_magic_errors(draft: CharacterDraft) -> list[str]:  # noqa: C901
     """Compute validation errors for the Magic stage (Gift/technique picks, #2426).
 
     Gift-stage validation, in order (return-first style):
-    1. Must have selected_tradition.
+    1. Must have selected_tradition, one the draft's beginning offers (#5773).
     2. Must have selected_gift_id, and it must be one of the gifts available for
        the draft's (tradition, path) per ``cg_catalog.get_gift_options``.
     3. Must have >=1 selected_technique_ids, each drawn from the chosen gift's
@@ -787,6 +821,7 @@ def compute_magic_errors(draft: CharacterDraft) -> list[str]:  # noqa: C901
     dated and is no longer used" (owner, 2026-12-01). The character's magic check rolls
     her Path's stats and skill, and her anima ritual is defined after creation.
     """
+    from world.character_creation.magic_training import tradition_is_offered  # noqa: PLC0415
     from world.magic.services.cg_catalog import (  # noqa: PLC0415
         get_gift_options,
         get_species_technique_options,
@@ -795,6 +830,8 @@ def compute_magic_errors(draft: CharacterDraft) -> list[str]:  # noqa: C901
 
     if not draft.selected_tradition:
         return ["Select a tradition"]
+    if draft.selected_beginnings_id is not None and not tradition_is_offered(draft):
+        return ["This tradition is not available for the selected beginning."]
 
     gift_id = draft.draft_data.get("selected_gift_id")
     if not gift_id:

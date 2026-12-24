@@ -1,6 +1,5 @@
 """Tests for the CG house creator (#1884 Phase D): gates, review, materialization."""
 
-from django.db import IntegrityError
 from django.test import TestCase, override_settings
 
 from evennia_extensions.factories import AccountFactory
@@ -295,7 +294,7 @@ class ReviewTests(HouseCreatorTestData):
         self.assertEqual(claim.status, HouseClaimStatus.APPROVED)
         self.assertEqual(claim.reviewed_by, reviewer)
 
-        other = CharacterDraftFactory()
+        other = CharacterDraftFactory(selected_area=self.starting_area)
         second_title = Title.objects.create(
             name="Barony of Elsewhere",
             tier=TitleTier.BARONY,
@@ -768,10 +767,10 @@ class FinalizeRefusalTests(HouseCreatorTestData):
         name_rung(stolen, f"{key}stone")
         return claim
 
-    def test_a_name_taken_after_submit_rolls_the_whole_claim_back(self) -> None:
+    def test_a_name_taken_after_submit_builds_nothing(self) -> None:
         claim = self._approved_claim_whose_land_name_gets_stolen("Rollback")
         sheet = CharacterSheetFactory()
-        with self.assertRaises(IntegrityError):
+        with self.assertRaises(HousesServiceError):
             materialize_house_claim(claim, sheet=sheet)
         assert not Organization.objects.filter(name="House Rollbackwarden").exists()
         assert not Family.objects.filter(name="Rollbackwarden").exists()

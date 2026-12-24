@@ -271,6 +271,9 @@ export function AppearanceStage({ draft, onRegisterBeforeLeave }: AppearanceStag
   }, [draft.id]);
 
   const commitAge = () => {
+    // A field left as it was changes nothing, an age that no longer fits included: the
+    // stage list says so, and the player picks another (#5773).
+    if (localAge === String(draft.age)) return;
     const clamped = clampedInt(localAge, ageMin, ageMax) ?? ageMin;
     setLocalAge(String(clamped));
     if (clamped !== draft.age) {
@@ -352,10 +355,9 @@ export function AppearanceStage({ draft, onRegisterBeforeLeave }: AppearanceStag
       updateDraft.mutate({
         draftId: draft.id,
         data: {
-          draft_data: {
-            ...held,
-            form_traits: nextFormTraits,
-          },
+          // Only this key: the server keeps the rest, and an older answer that no longer
+          // fits would make it refuse the pick (#5773).
+          draft_data: { form_traits: nextFormTraits },
         },
       });
     };
@@ -383,7 +385,6 @@ export function AppearanceStage({ draft, onRegisterBeforeLeave }: AppearanceStag
       draftId: draft.id,
       data: {
         draft_data: {
-          ...draftData,
           form_trait_descriptors: {
             ...((draftData.form_trait_descriptors as Record<string, string>) ?? {}),
             [traitName]: text.trim(),

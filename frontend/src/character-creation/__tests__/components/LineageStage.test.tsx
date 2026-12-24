@@ -273,6 +273,21 @@ describe('LineageStage', () => {
       expect(screen.getByRole('button', { name: /Heir/ })).toBeInTheDocument();
     });
 
+    it('offers the way back to a house the player defined (#5773)', async () => {
+      vi.mocked(api.getFamilies).mockResolvedValue([mockNobleFamily]);
+      vi.mocked(api.getHouseClaim).mockResolvedValueOnce({
+        house_name: 'Thornwood',
+        status: 'approved',
+      } as never);
+      vi.mocked(api.updateDraft).mockClear();
+      const draft = createMockDraft({ ...mockDraftWithUpbringing, family: mockNobleFamily });
+      renderWithCharacterCreationProviders(<LineageStage draft={draft} onStageSelect={vi.fn()} />, {
+        queryClient: createTestQueryClient(),
+      });
+      await userEvent.click(await screen.findByRole('button', { name: 'House Thornwood' }));
+      expect(api.updateDraft).toHaveBeenCalledWith(expect.anything(), { family_id: null });
+    });
+
     describe('the open seats of an established family (#5130)', () => {
       const seat = (over: Partial<KinSlot>): KinSlot => ({
         id: 1,

@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { useAccount } from '@/store/hooks';
 import { pageBackgroundStyle, usePageBackgrounds } from '@/hooks/usePageBackgrounds';
 import { AlertCircle } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AppearanceStage,
@@ -35,6 +35,7 @@ import {
   PointsHint,
   pointsHint,
 } from './folio';
+import { ReadOnlyStageContext } from './folio/readOnlyStage';
 import {
   useCanCreateCharacter,
   useCGExplanations,
@@ -42,6 +43,7 @@ import {
   useCreateDraft,
   useDeleteDraft,
   useDraft,
+  useDraftApplication,
   useUpdateDraft,
 } from './queries';
 import type { BeforeLeave } from './types';
@@ -49,10 +51,24 @@ import { Stage, STAGE_LABELS } from './types';
 import { getRealmTheme } from './utils';
 import './cg.css';
 
+/** Why a stage takes no input while the character is with staff (#5773). */
+const READ_ONLY_REASON = {
+  submitted: 'Submitted for review. To edit, un-submit on Review.',
+  in_review: 'Staff are reviewing this character. You can edit it if they send it back.',
+};
+
 export function CharacterCreationPage() {
   const account = useAccount();
   const { data: canCreate, isLoading: canCreateLoading } = useCanCreateCharacter();
   const { data: draft, isLoading: draftLoading } = useDraft();
+  // A submitted character is read-only until staff answer or its player takes it back
+  // (#5773). Asked before a stage is drawn, because some stages save on opening.
+  const { data: application, isLoading: applicationLoading } = useDraftApplication(draft?.id);
+  const reviewStatus =
+    application?.status === 'submitted' || application?.status === 'in_review'
+      ? application.status
+      : null;
+  const readOnly = reviewStatus !== null;
   const { data: copy } = useCGExplanations();
   // What becomes of unspent points, said on the points row of the selections panel (#5201).
   const { data: budget } = useCGPointBudget();
@@ -111,13 +127,14 @@ export function CharacterCreationPage() {
   // only when the stage changed, so a reload before Next lost it.
   const handleFieldBlur = useCallback(
     (event: React.FocusEvent<HTMLDivElement>) => {
+      if (readOnly) return;
       if (event.target.matches('input, textarea, select')) void runStageSave(true);
     },
-    [runStageSave]
+    [runStageSave, readOnly]
   );
 
   const isStaff = account?.is_staff ?? false;
-  const isLoading = canCreateLoading || draftLoading;
+  const isLoading = canCreateLoading || draftLoading || applicationLoading;
 
   // Handle stage navigation with beforeLeave check
   const handleStageSelect = useCallback(
@@ -125,11 +142,11 @@ export function CharacterCreationPage() {
       if (!draft) return;
 
       // Save what the current stage holds; a refused save keeps the player on it.
-      if (!(await runStageSave(false))) return;
+      if (!readOnly && !(await runStageSave(false))) return;
 
       updateDraft.mutate({ draftId: draft.id, data: { current_stage: stage } });
     },
-    [draft, updateDraft, runStageSave]
+    [draft, updateDraft, runStageSave, readOnly]
   );
 
   // Register/unregister beforeLeave callback
@@ -221,7 +238,7 @@ export function CharacterCreationPage() {
   const renderStage = () => {
     switch (draft.current_stage) {
       case Stage.ORIGIN:
-        return <OriginStage draft={draft} onStageSelect={handleStageSelect} />;
+        return <OriginStage draft={draft} onStageSelect={handleStageSelect} readOnly={readOnly} />;
       case Stage.HERITAGE:
         return <HeritageStage draft={draft} onStageSelect={handleStageSelect} />;
       case Stage.LINEAGE:
@@ -258,6 +275,19 @@ export function CharacterCreationPage() {
       ? { label: `Next: ${STAGE_LABELS[nextStage]}`, onClick: () => handleStageSelect(nextStage) }
       : undefined;
 
+  // Origin draws its own door while it takes input (it waits for a realm); a stage that
+  // staff are reading leaves every door to the page, outside the disabled group.
+  const isReview = draft.current_stage === Stage.REVIEW;
+  let pageTurn: ReactNode = null;
+  if (readOnly) {
+    if (!isReview) pageTurn = <PageTurn back={backDoor} next={nextDoor} />;
+  } else if (draft.current_stage === Stage.LINEAGE) {
+    // Lineage puts "Restart: Clear All Choices" between the two doors (#5146).
+    pageTurn = <LineagePageTurn draft={draft} copy={copy} back={backDoor} next={nextDoor} />;
+  } else if (draft.current_stage !== Stage.ORIGIN && !isReview) {
+    pageTurn = <PageTurn back={backDoor} next={nextDoor} />;
+  }
+
   const restartDoor = (
     <button type="button" onClick={() => setRestartDialogOpen(true)}>
       Restart character creation
@@ -286,16 +316,23 @@ export function CharacterCreationPage() {
               currentStage={draft.current_stage}
               onNavigateToStage={handleStageSelect}
             >
-              {renderStage()}
+              {readOnly && !isReview ? (
+                <>
+                  <p className="ledger-line read-only-line" role="status" aria-label="Editing">
+                    {READ_ONLY_REASON[reviewStatus]}
+                  </p>
+                  {/* A disabled fieldset turns off every control inside it. */}
+                  <fieldset disabled className="contents">
+                    <ReadOnlyStageContext.Provider value>
+                      {renderStage()}
+                    </ReadOnlyStageContext.Provider>
+                  </fieldset>
+                </>
+              ) : (
+                renderStage()
+              )}
             </StageErrorBoundary>
-            {/* Stages that own their own PageTurn (Origin, Review) render nothing here.
-              Lineage puts "Restart: Clear All Choices" between the two doors (#5146). */}
-            {draft.current_stage === Stage.LINEAGE ? (
-              <LineagePageTurn draft={draft} copy={copy} back={backDoor} next={nextDoor} />
-            ) : (
-              draft.current_stage !== Stage.ORIGIN &&
-              draft.current_stage !== Stage.REVIEW && <PageTurn back={backDoor} next={nextDoor} />
-            )}
+            {pageTurn}
           </div>
         </div>
       </PointsHint.Provider>

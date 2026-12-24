@@ -307,6 +307,20 @@ describes.
   app-ins + an optional estate (`plan_estate`, under the realm's capital
   Area) + the house's ORG player channel (#3299). Approval alone creates nothing — an abandoned
   application leaves no ghost house.
+- **A claim is the draft's family until the house exists (#5773).** On the claimed path, with
+  no family picked, `CharacterDraft.defined_house()` is the pending or approved claim. Lineage
+  counts it as the family, and the surname, the waiting sheet, the staff summary and the
+  finished character's name read `house_name`. A refused claim counts for nothing and the
+  stage asks for another family; so does a claim whose name another family has taken since.
+  `creator.validate_claim_fits_draft` (vacant seat, the route's rank, realm, kind of family) runs
+  when the claim is filed and again on Lineage, since the player may change the beginning and
+  staff may seat the title in between. The house is reviewed before the character:
+  `finalize_character` refuses while the claim is pending (`HouseClaimPendingError`) or cannot
+  be built (`creator.validate_claim_can_be_built`: a land name taken since, no head of house, no
+  marriage kind; `HouseNotBuiltError`), before its first write, and staff read why. The answers
+  about the character's own family are written again once the house stands. A claim the player left for another
+  family or path is not built. A GM cannot finalize such a draft for a table, because that
+  path has no staff review.
 - **`build_family_org` is the shared builder (#3648).** `materialize_house_claim`
   no longer assembles Family + org + rank ladder + facets + features + fealty
   itself; it calls `world.societies.houses.creator.build_family_org(template, name,
