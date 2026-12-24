@@ -3872,10 +3872,12 @@ class RitualSessionDraftSerializer(serializers.Serializer):
         owned_ids = set(RosterEntry.objects.for_account(user).character_ids())
         if not owned_ids:
             raise serializers.ValidationError(_ERR_NO_ACTIVE_CHARACTER)
-        # Pick the first active sheet for the initiator.
-        # The spec does not require explicit initiator selection — the user's
-        # active character is implicit. If a user has multiple active tenures,
-        # the caller should specify via context; for now, take the lowest PK.
+        # The character the tab plays begins it: the form was drawn for that one (#5765).
+        # With none of the account's own selected, take the lowest pk.
+        view = self.context.get("view")
+        persona = None if view is None else view.acting_persona
+        if persona is not None and persona.character_sheet_id in owned_ids:
+            owned_ids = {persona.character_sheet_id}
         initiator_sheet = CharacterSheet.objects.filter(pk__in=owned_ids).order_by("pk").first()
         if initiator_sheet is None:
             raise serializers.ValidationError(_ERR_NO_ACTIVE_CHARACTER)

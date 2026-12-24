@@ -24,7 +24,7 @@ from world.classes.factories import (
 )
 from world.classes.models import PathStage
 from world.combat.factories import CombatEncounterFactory
-from world.covenants.constants import BattleBinding, CovenantType
+from world.covenants.constants import BattleBinding, CommandTier, CovenantType
 from world.covenants.factories import (
     CharacterCovenantRoleFactory,
     CovenantFactory,
@@ -84,6 +84,7 @@ from world.progression.models import (
 )
 from world.relationships.factories import RelationshipTypeFactory
 from world.relationships.models import CharacterRelationship
+from world.roster.models import RosterTenure
 from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneFactory
 from world.seeds.character_creation import ensure_durance_registration_ritual
@@ -476,18 +477,107 @@ class SwearingACovenant(_SeededRituals):
         self.ysmay_page.finish(session)
         self.assertEqual(CovenantRiteInstance.objects.get().covenant, covenant)
 
-    def test_a_mentors_vow_is_sworn_with_the_one_who_begins_it_as_the_mentor(self) -> None:
+    def test_a_mentors_vow_makes_the_higher_level_the_mentor_whoever_begins_it(self) -> None:
         covenant = self._covenant(covenant_type=CovenantType.DURANCE)
-        session = self.ysmay_page.begin(
-            "Mentor's Vow", self.wren, answers={"target_covenant": covenant.pk}
+        wren_page = ThePage(self, self.wren)
+        for page, other, other_page in (
+            (self.ysmay_page, self.wren, wren_page),
+            (wren_page, self.ysmay, self.ysmay_page),
+        ):
+            with self.subTest(began=page.sheet.pk):
+                MentorBond.objects.all().delete()
+                session = page.begin(
+                    "Mentor's Vow", other, answers={"target_covenant": covenant.pk}
+                )
+                other_page.accept(session)
+                page.finish(session)
+                bond = MentorBond.objects.get()
+                self.assertEqual(
+                    (bond.covenant, bond.mentor_sheet, bond.sidekick_sheet),
+                    (covenant, self.ysmay.sheet_data, self.wren.sheet_data),
+                )
+
+    def test_a_player_of_two_characters_begins_as_the_one_the_tab_plays(self) -> None:
+        odalys = self.make_player("Odalys", room=self.room)
+        CharacterAuraFactory(character=odalys.sheet_data)
+        self._level(odalys, 4)
+        tenure = RosterTenure.objects.get(roster_entry__character_sheet=odalys.sheet_data)
+        tenure.player_data = RosterTenure.objects.get(
+            roster_entry__character_sheet=self.ysmay.sheet_data
+        ).player_data
+        tenure.save()
+        page = ThePage(self, odalys)
+        page.client = self.api(self.account_of(self.ysmay))
+        page.client.credentials(HTTP_X_CHARACTER_ID=str(odalys.sheet_data.pk))
+        session = page.begin(
+            "Covenant Formation",
+            self.corvin,
+            answers={
+                "name": "The Second Oath",
+                "covenant_type": CovenantType.DURANCE.label,
+                "sworn_objective": "Keep the light.",
+            },
+            mine={"chosen_covenant_role": self.shield.pk},
         )
-        ThePage(self, self.wren).accept(session)
-        self.ysmay_page.finish(session)
-        bond = MentorBond.objects.get()
+        self.corvin_page.accept(session, {"chosen_covenant_role": self.blade.pk})
+        page.finish(session)
         self.assertEqual(
-            (bond.covenant, bond.mentor_sheet, bond.sidekick_sheet),
-            (covenant, self.ysmay.sheet_data, self.wren.sheet_data),
+            self._roles(Covenant.objects.get(name="The Second Oath")),
+            {odalys.sheet_data.pk: "Shield", self.corvin.sheet_data.pk: "Blade"},
         )
+
+    def _refused(self, session: int, words: str) -> None:
+        response = self.ysmay_page.fire(session)
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(response.json()["detail"], words)
+        self.assertTrue(RitualSession.objects.filter(pk=session).exists())
+
+    def test_a_name_that_is_too_long_is_refused_in_words(self) -> None:
+        session = self.ysmay_page.begin(
+            "Covenant Formation",
+            self.corvin,
+            answers={
+                "name": "L" * 121,
+                "covenant_type": CovenantType.DURANCE.label,
+                "sworn_objective": "Keep the light.",
+            },
+            mine={"chosen_covenant_role": self.shield.pk},
+        )
+        self.corvin_page.accept(session, {"chosen_covenant_role": self.blade.pk})
+        self._refused(session, "That name is too long for a covenant.")
+
+    def test_a_member_cannot_be_inducted_again(self) -> None:
+        covenant = self._covenant(covenant_type=CovenantType.DURANCE)
+        session = self.ysmay_page.begin("Covenant Induction", self.corvin, covenant=covenant)
+        self.corvin_page.accept(session, {"chosen_covenant_role": self.blade.pk})
+        self._refused(session, "They are already a member of this covenant.")
+
+    def test_two_commanders_cannot_answer_the_banners_together(self) -> None:
+        covenant = self._covenant(
+            covenant_type=CovenantType.BATTLE,
+            battle_binding=BattleBinding.STANDING,
+            is_dormant=True,
+        )
+        supreme = CovenantRoleFactory(
+            covenant_type=CovenantType.BATTLE, command_tier=CommandTier.SUPREME
+        )
+        for member in CharacterCovenantRole.objects.filter(covenant=covenant):
+            member.covenant_role = supreme
+            member.save()
+        session = self.ysmay_page.begin(
+            "Call the Banners",
+            self.corvin,
+            answers={"declaration": "To war."},
+            covenant=covenant,
+        )
+        self.corvin_page.accept(session)
+        # The same answer twice: a refusal that left the covenant risen in memory would answer
+        # the second time that it is risen already.
+        for _attempt in range(2):
+            self._refused(
+                session, "Only one Supreme Commander and one Champion can answer the banners."
+            )
+        self.assertTrue(covenant.is_dormant)
 
     def test_a_ritual_for_two_does_not_take_three(self) -> None:
         covenant = self._covenant(covenant_type=CovenantType.DURANCE)
@@ -659,6 +749,7 @@ class BindingASoulTether(_SeededRituals):
             response = self.corvin_page.perform("soul_tether_rescue", {"sinner_sheet_id": "Ysmay"})
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(SoulTetherRescue.objects.get().sinner_sheet, self.ysmay.sheet_data)
+        self.assertIn("Ysmay", response.json()["message"])
 
 
 @tag("regression")
@@ -702,8 +793,10 @@ class RitualsForOnePerson(_SeededRituals):
         hers = ItemInstanceFactory(template=template, holder_character_sheet=self.ysmay.sheet_data)
         his = ItemInstanceFactory(template=template, holder_character_sheet=self.corvin.sheet_data)
         ritual = Ritual.objects.get(name=ATTUNEMENT_RITUAL_NAME)
-        refused = self.ysmay_page.send_perform(ritual.pk, {"item_instance_id": his.pk})
-        self.assertEqual(refused.status_code, 400, refused.content)
+        for sent in ({"item_instance_id": his.pk}, {"item_instance": his.pk}):
+            refused = self.ysmay_page.send_perform(ritual.pk, sent)
+            self.assertEqual(refused.status_code, 400, refused.content)
+            self.assertEqual(refused.json()["detail"], NO_CHOICE)
         response = self.ysmay_page.perform(
             ATTUNEMENT_RITUAL_NAME, {"item_instance_id": hers.display_name}
         )

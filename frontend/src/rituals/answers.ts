@@ -20,7 +20,9 @@ const isAnswered = (value: string | number | null | undefined) =>
 /** The fields asked for now: a field with `show_if` only while the other answers match. */
 export function askedFields(fields: RitualField[], values: FieldValues): RitualField[] {
   return fields.filter((field) =>
-    Object.entries(field.show_if ?? {}).every(([other, wanted]) => values[other] === wanted)
+    Object.entries(field.show_if ?? {}).every(
+      ([other, wanted]) => String(values[other]) === String(wanted)
+    )
   );
 }
 

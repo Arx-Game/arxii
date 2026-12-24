@@ -209,7 +209,7 @@ class JoinRitualSessionAction(_SessionAction):
         """Fire the session when the adapter says to, else say you have joined."""
         from commands.ritual_adapters import get_adapter  # noqa: PLC0415
         from world.magic.exceptions import ThresholdNotMetError  # noqa: PLC0415
-        from world.magic.services.sessions import fire_session  # noqa: PLC0415
+        from world.magic.services.sessions import SESSION_REFUSALS, fire_session  # noqa: PLC0415
         from world.progression.exceptions import ClassLevelAdvancementError  # noqa: PLC0415
 
         adapter = get_adapter(participant.session.ritual)
@@ -226,6 +226,8 @@ class JoinRitualSessionAction(_SessionAction):
             )
         except ClassLevelAdvancementError as exc:
             return ActionResult(success=False, message=_advancement_error_message(exc))
+        except SESSION_REFUSALS as exc:
+            return ActionResult(success=False, message=exc.user_message)
         return ActionResult(success=True, message=f"The rite is complete: session #{session_id}.")
 
 

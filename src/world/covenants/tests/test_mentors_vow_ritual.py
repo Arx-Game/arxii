@@ -162,7 +162,7 @@ class MentorsVowRitualLifecycleTests(TestCase):
             fire_session(session=session)
 
     @tag("regression")
-    def test_without_role_kwargs_whoever_began_the_vow_is_the_mentor(self):
+    def test_without_role_kwargs_the_higher_level_is_the_mentor(self):
         """Regression for #5765. No player is asked for a role, so the vow could never be fired."""
         vow_ritual = MentorsVowRitualFactory()
 

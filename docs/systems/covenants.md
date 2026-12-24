@@ -657,8 +657,8 @@ ADR-0213 for the rationale.
   the service function wired to `MentorsVowRitualFactory` (in `world.magic.factories`).
   The ritual is a consensual BILATERAL_SERVICE ritual; the session's leader and
   co-performer are the two bond parties. Unpacks the session and calls
-  `establish_mentor_bond` with the one who began the vow as the mentor and the one invited
-  as the sidekick, unless `participant_kwargs["role"]` says otherwise (#5765).
+  `establish_mentor_bond` with the higher level as the mentor, whoever began the vow, unless
+  `participant_kwargs["role"]` says otherwise (#5765).
 
 ### The Sphinx of Black Quartz — vow-suitability oracle (#2640, ADR-0157)
 

@@ -166,6 +166,27 @@ class CovenantNameConflictError(CovenantError):
     )
 
 
+class CovenantNameTooLongError(CovenantError):
+    """Raised when a covenant is founded with a name longer than the column holds (#5765)."""
+
+    user_message = "That name is too long for a covenant."
+    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({user_message})
+
+
+class AlreadyCovenantMemberError(CovenantError):
+    """Raised when somebody who is already a full member is inducted again (#5765)."""
+
+    user_message = "They are already a member of this covenant."
+    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({user_message})
+
+
+class CommandSeatTakenError(CovenantError):
+    """Raised when two holders of a seat for one would both rise to the banners (#5765)."""
+
+    user_message = "Only one Supreme Commander and one Champion can answer the banners."
+    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({user_message})
+
+
 class CovenantRiteError(CovenantError):
     """Base for covenant rite activation failures."""
 

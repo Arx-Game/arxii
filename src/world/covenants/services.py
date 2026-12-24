@@ -13,12 +13,15 @@ from django.utils import timezone
 from world.character_sheets.models import CharacterSheet
 from world.covenants.constants import CommandTier, MembershipStanding
 from world.covenants.exceptions import (
+    AlreadyCovenantMemberError,
     CannotKickEqualOrHigherRankError,
     CannotKickSelfError,
     CannotTransferToDepartedMemberError,
+    CommandSeatTakenError,
     CourtPactExistsError,
     CovenantLevelTooLowError,
     CovenantNameConflictError,
+    CovenantNameTooLongError,
     CovenantRiteError,
     CrossCovenantRankError,
     DuplicateFounderError,
@@ -1067,6 +1070,8 @@ def create_covenant_via_session(*, session: RitualSession) -> Covenant:
     battle_binding: str = session.session_kwargs.get("battle_binding", "")
     if not name or not sworn_objective or covenant_type not in CovenantType.values:
         raise RequiredReferenceMissingError
+    if len(name) > Covenant._meta.get_field("name").max_length:  # noqa: SLF001
+        raise CovenantNameTooLongError
 
     founders: list[CovenantFounder] = []
     participants = list(session.participants.filter(state=ParticipantState.ACCEPTED))
@@ -1457,6 +1462,15 @@ def _emit_level_change_message(covenant: Covenant, new_level: int) -> None:
     )
 
 
+def _refuse_two_in_one_seat(memberships: set[CharacterCovenantRole]) -> None:
+    """Raise when more than one of ``memberships`` holds a seat only one may be engaged in."""
+    roles = [membership.covenant_role for membership in memberships]
+    supreme = sum(role.command_tier == CommandTier.SUPREME for role in roles)
+    champions = sum(role.is_champion_role for role in roles)
+    if supreme > 1 or champions > 1:
+        raise CommandSeatTakenError
+
+
 @transaction.atomic
 def rise_battle_covenant_via_session(*, session: RitualSession) -> Covenant:
     """Dispatched on a 'call the banners' rise ritual fire.
@@ -1482,16 +1496,15 @@ def rise_battle_covenant_via_session(*, session: RitualSession) -> Covenant:
         raise NotAStandingBattleCovenantError
     if not covenant.is_dormant:
         raise CovenantNotDormantError
+    active = CharacterCovenantRole.objects.filter(covenant=covenant, left_at__isnull=True)
+    accepted = session.participants.filter(state=ParticipantState.ACCEPTED)
+    rising = list(active.filter(character_sheet__in=accepted.values("character_sheet")))
+    # Before anything is written: a rollback does not put a cached row back (ADR-0008).
+    _refuse_two_in_one_seat({*rising, *active.filter(engaged=True)})
     covenant.is_dormant = False
     covenant.save(update_fields=["is_dormant"])
-    for p in session.participants.filter(state=ParticipantState.ACCEPTED):
-        membership = CharacterCovenantRole.objects.filter(
-            character_sheet=p.character_sheet,
-            covenant=covenant,
-            left_at__isnull=True,
-        ).first()
-        if membership is not None:
-            set_engaged_membership(membership=membership)
+    for membership in rising:
+        set_engaged_membership(membership=membership)
     _emit_rise_message(covenant)
     from world.agriculture.services.provisioning import provision_army  # noqa: PLC0415
 
@@ -1940,6 +1953,8 @@ def _resolve_induction_membership(
         if standing == MembershipStanding.CORE:
             swear_core(membership=existing)
         return existing
+    if existing is not None:
+        raise AlreadyCovenantMemberError
     # The face is read at fire, not stored on the session (#4208): the candidate
     # swears under whatever face they are presenting when the rite completes.
     # RitualSessionParticipant stays sheet-keyed.
@@ -2214,14 +2229,16 @@ def establish_mentor_bond_via_session(*, session: RitualSession) -> MentorBond:
     Reads the session-level COVENANT reference to get the target covenant.
     Discriminates the two ACCEPTED participants by participant_kwargs["role"]
     ("mentor" vs "sidekick") and delegates to establish_mentor_bond. Nobody is asked for a
-    role: without one, whoever began the vow is the mentor and the one invited the
-    sidekick (#5765).
+    role: without one, the higher level is the mentor, whoever began the vow (#5765).
 
     Per spec §4.6: the .filter() calls on session.references and
     session.participants (related managers) are in-mutator iteration on
     tightly-scoped per-row sets — acceptable exception to spec §3.9.
     """
-    from world.covenants.mentorship import establish_mentor_bond  # noqa: PLC0415
+    from world.covenants.mentorship import (  # noqa: PLC0415
+        establish_mentor_bond,
+        raw_primary_level,
+    )
 
     covenant_ref = session.references.filter(
         participant__isnull=True,
@@ -2235,9 +2252,11 @@ def establish_mentor_bond_via_session(*, session: RitualSession) -> MentorBond:
     mentor_sheet: CharacterSheet | None = None
     sidekick_sheet: CharacterSheet | None = None
 
-    for p in session.participants.filter(state=ParticipantState.ACCEPTED):
-        began_it = p.character_sheet_id == session.initiator_id
-        role = p.participant_kwargs.get("role") or ("mentor" if began_it else "sidekick")
+    accepted = list(session.participants.filter(state=ParticipantState.ACCEPTED))
+    # A tie never makes a bond: exactly one of the two is outside the covenant's level band.
+    accepted.sort(key=lambda p: raw_primary_level(p.character_sheet), reverse=True)
+    for place, p in enumerate(accepted):
+        role = p.participant_kwargs.get("role") or ("sidekick" if place else "mentor")
         if role == "mentor":  # noqa: STRING_LITERAL
             mentor_sheet = p.character_sheet
         elif role == "sidekick":  # noqa: STRING_LITERAL

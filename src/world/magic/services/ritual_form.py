@@ -207,7 +207,9 @@ def _drawable(field: dict[str, Any], *, path: str = "") -> dict[str, Any]:
     drawn = {**field, "label": field.get("label") or _words(name)}
     if name in _REQUIRED_WHEN_SHOWN.get(path, ()):
         drawn["required"] = True
-    if _SHOW_IF in drawn:
+    if not isinstance(drawn.get(_SHOW_IF), dict):
+        drawn.pop(_SHOW_IF, None)
+    else:
         drawn[_SHOW_IF] = {
             other: str(_known(value, known.get(other))) for other, value in drawn[_SHOW_IF].items()
         }

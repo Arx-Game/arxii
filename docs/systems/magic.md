@@ -2612,6 +2612,7 @@ death check. Nobody chooses to roll, and an unconscious character rolls too.
   `participation_rule` is not `SINGLE_ACTOR` ("This ritual takes more than one person."), for
   the web and telnet alike; the session draft refuses the mirror case. A session needs at
   least two participants, and a `BILATERAL` one exactly two, checked when it is drafted.
+  On the web the initiator is the character the tab plays, the one the form was drawn for.
   `SESSION_REFUSALS` (`services/sessions.py`) lists what a draft or a fire refuses with: a new
   session service raises one of those types, or adds its own there.
 - **What a ritual asks for (`services/ritual_form.py`, #5765):** `RitualSerializer` sends

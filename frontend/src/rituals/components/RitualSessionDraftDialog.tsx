@@ -41,7 +41,7 @@ import type { RitualSessionDraft } from '../api';
 export interface RitualSessionDraftDialogProps {
   ritual: RitualWithSchema;
   /** The initiator's character sheet id: the resonance picker lists what this character
-   *  holds. The backend infers the initiator from the authenticated session. */
+   *  holds. The server begins the ritual as the character the tab plays. */
   characterSheetId: number;
   open: boolean;
   onOpenChange: (open: boolean) => void;

@@ -15,7 +15,7 @@ from dataclasses import asdict
 from typing import cast
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import Count, Prefetch, Q, QuerySet
+from django.db.models import Count, Model, Prefetch, Q, QuerySet
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -1669,8 +1669,6 @@ def _model_ref(value: object) -> object:
     item, the Ritual of Falling its from/to ``Affinity``); the JSON encoder cannot serialize a
     model.
     """
-    from django.db.models import Model  # noqa: PLC0415
-
     return {"id": value.pk, "name": str(value)} if isinstance(value, Model) else value
 
 
@@ -1833,9 +1831,10 @@ class RitualPerformView(APIView):
         from world.magic.services.ritual_form import chosen_row, ritual_choice  # noqa: PLC0415
 
         choice = ritual_choice(ritual)
-        if choice is None or choice.kwarg in kwargs:
+        if choice is None or isinstance(kwargs.get(choice.kwarg), Model):
             return
         row = chosen_row(choice, sheet, kwargs.pop(choice.field, None))
+        kwargs.pop(choice.kwarg, None)  # a bare number under the service's own name
         if row is not None:
             kwargs[choice.kwarg] = row
 
@@ -1944,6 +1943,9 @@ class RitualPerformView(APIView):
             return error
 
         from actions.definitions.ritual import PerformRitualAction  # noqa: PLC0415
+        from world.magic.services.ritual_form import (  # noqa: PLC0415
+            SOUL_TETHER_RESCUE_SERVICE_PATH,
+        )
 
         # Both telnet and web converge on PerformRitualAction.run() (#1331).
         # run() does not propagate the ritual-surface exceptions: the action
@@ -1985,6 +1987,9 @@ class RitualPerformView(APIView):
                 if dataclasses.is_dataclass(result)
                 else _model_ref(result)
             )
+        elif ritual.service_function_path == SOUL_TETHER_RESCUE_SERVICE_PATH:
+            # Its own action performs it and answers with a line, not a result.
+            payload["message"] = action_result.message
         return Response(payload, status=status.HTTP_200_OK)
 
 
@@ -3430,7 +3435,9 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         """
         from world.magic.services.sessions import SESSION_REFUSALS  # noqa: PLC0415
 
-        serializer = RitualSessionDraftSerializer(data=request.data, context={"request": request})
+        serializer = RitualSessionDraftSerializer(
+            data=request.data, context={"request": request, "view": self}
+        )
         serializer.is_valid(raise_exception=True)
         try:
             self.perform_create(serializer)
@@ -3461,11 +3468,11 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             RitualSessionDetailSerializer,
         )
         from world.magic.services.sessions import (  # noqa: PLC0415
+            SESSION_REFUSALS,
             accept_session,
             fire_session,
             invitation_to_answer,
         )
-        from world.progression.exceptions import ClassLevelAdvancementError  # noqa: PLC0415
 
         session = self.get_object()
         user = request.user
@@ -3495,7 +3502,7 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
                 # Still waiting on other participants — session survives; fall through
                 # to the normal accepted-state response below.
                 pass
-            except ClassLevelAdvancementError as exc:
+            except SESSION_REFUSALS as exc:
                 return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
             else:
                 # fire_session deletes the session row on success — nothing left to
