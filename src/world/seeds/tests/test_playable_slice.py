@@ -209,10 +209,10 @@ class TestSeededCharacterCreation(TestCase):
         ``draft.selected_tradition`` directly, which is what let the original gap
         slip past this test file.
         """
-        from evennia.accounts.models import AccountDB
         from rest_framework import status
         from rest_framework.test import APIClient
 
+        from evennia_extensions.factories import AccountFactory
         from world.character_creation.models import Beginnings, CharacterDraft
 
         seed_dev_database_with_sample_topup()
@@ -222,7 +222,7 @@ class TestSeededCharacterCreation(TestCase):
             beginnings, "character_creation cluster must seed at least one active Beginning"
         )
 
-        account = AccountDB.objects.create(username="tradition_step_probe")
+        account = AccountFactory(username="tradition_step_probe")
         client = APIClient()
         client.force_authenticate(user=account)
 
