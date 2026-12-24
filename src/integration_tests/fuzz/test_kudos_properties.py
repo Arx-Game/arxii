@@ -481,3 +481,14 @@ class AGoodSportIsPaidOnTheWeeklyCurve(HypothesisTestCase):
                     grant_social_engagement_kudos()
             self.assertEqual(self._kudos(account), owed, weeks)
             advance_game_week()
+
+    def test_a_new_week_starts_from_nothing_even_when_the_last_was_never_paid(self) -> None:
+        _flush()
+        account, first, second = (AccountFactory() for _ in range(3))
+        accrue(account, first, Decimal(7))
+
+        advance_game_week()
+        ledger = accrue(account, second, Decimal(4))
+
+        ledger.refresh_from_db()
+        self.assertEqual((ledger.pending_points, ledger.distinct_initiators), (4, 1))
