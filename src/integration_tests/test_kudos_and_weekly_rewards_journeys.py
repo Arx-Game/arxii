@@ -19,15 +19,32 @@ from evennia_extensions.factories import CharacterFactory, RoomProfileFactory
 from integration_tests.harness import JourneyCase
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.classes.factories import CharacterClassFactory
 from world.events.constants import EventStatus
 from world.events.factories import EventFactory, EventHostFactory
 from world.game_clock.tasks import weekly_rollover_task
 from world.game_clock.week_services import advance_game_week, get_current_game_week
 from world.progression.constants import NominationTargetType
-from world.progression.factories import KudosClaimCategoryFactory, RandomSceneTargetFactory
-from world.progression.models import KudosPointsData, Nomination, XPTransaction
+from world.progression.factories import (
+    ExperiencePointsDataFactory,
+    KudosClaimCategoryFactory,
+    RandomSceneTargetFactory,
+)
+from world.progression.models import (
+    CharacterXPTransaction,
+    ClassLevelUnlock,
+    ClassXPCost,
+    KudosPointsData,
+    Nomination,
+    RandomSceneTarget,
+    XPCostChart,
+    XPCostEntry,
+    XPTransaction,
+)
+from world.progression.selectors import character_xp_ledger
+from world.progression.services.scene_rewards import on_scene_finished
 from world.scenes.constants import ReactionWindowKind
-from world.scenes.models import Interaction
+from world.scenes.models import Interaction, SceneParticipation
 from world.scenes.reaction_models import ReactionWindow
 from world.seeds.consent import seed_social_consent_categories
 from world.seeds.social_actions import ensure_social_action_templates
@@ -115,6 +132,23 @@ class KudosForAPose(_TheLanternAtSupper):
             [(frame["amount"], frame["source_category"]) for frame in frames],
             [(1, "Pose Kudos"), (1, "Pose Kudos")],
         )
+
+    def test_everyone_who_reads_the_pose_sees_whose_kudos_it_has(self) -> None:
+        """A reaction window is public by design (``world/progression/reaction_kinds.py``)."""
+        self.telnet(self.hobb, "react kudos Ysmay")
+        url = f"/api/interactions/{self.pose_of(self.ysmay).pk}/"
+        for reader in (self.ysmay, self.wren):
+            shown = self.web_of(reader).get(url)
+            self.assertEqual(shown.status_code, 200, shown.content)
+            (moment,) = [
+                window
+                for window in shown.json()["reaction_windows"]
+                if window["kind"] == ReactionWindowKind.KUDOS
+            ]
+            self.assertEqual(
+                [(row["persona_name"], row["choice"]) for row in moment["reactions"]],
+                [("Hobb", "kudos")],
+            )
 
     def test_a_pose_nobody_plays_is_refused_and_nothing_opens(self) -> None:
         tam = CharacterFactory(db_key="Tam", location=self.room)
@@ -222,7 +256,9 @@ class NominatingFromTheWeb(_TheLanternAtSupper):
 
         made = cite(self.pose_of(self.hobb))
         self.assertEqual(made.status_code, 201, made.content)
-        self.assertEqual(made.json()["nominee_name"], "Hobb")
+        self.assertEqual(
+            (made.json()["nominee_name"], made.json()["target_type"]), ("Hobb", "interaction")
+        )
         self.assertEqual(
             [(row["id"], row["nominee_name"]) for row in client.get(NOMINATIONS).json()],
             [(made.json()["id"], "Hobb")],
@@ -240,59 +276,108 @@ class NominatingFromTheWeb(_TheLanternAtSupper):
 class ARandomSceneFromTheWeb(_TheLanternAtSupper):
     """Ysmay's week names Hobb; she meets him, claims it in her browser and swaps another."""
 
-    def test_she_claims_one_target_and_rerolls_another(self) -> None:
-        account = self.account_of(self.ysmay)
+    def setUp(self) -> None:
+        super().setUp()
+        self.hobbs = self.target(self.hobb, slot_number=1, first_time=True)
+
+    def target(self, other: ObjectDB, **fields: Any) -> RandomSceneTarget:
+        """A row of Ysmay's list this week that names ``other``."""
+        return RandomSceneTargetFactory(
+            account=self.account_of(self.ysmay),
+            target_persona=other.sheet_data.primary_persona,
+            **fields,
+        )
+
+    def ask(self, target_pk: int, what: str) -> Any:
+        """Ysmay presses Claim or Reroll on a row."""
+        return self.web_of(self.ysmay).post(f"{RANDOM_SCENES}{target_pk}/{what}/")
+
+    def test_her_list_holds_this_weeks_names_and_not_last_weeks(self) -> None:
         client = self.web_of(self.ysmay)
-        met = RandomSceneTargetFactory(
-            account=account,
-            target_persona=self.hobb.sheet_data.primary_persona,
-            slot_number=1,
-            first_time=True,
-        )
+        fields = ("slot_number", "target_persona_name", "first_time", "claimed", "rerolled")
         self.assertEqual(
-            [
-                (row["id"], row["slot_number"], row["target_persona_name"], row["claimed"])
-                for row in client.get(RANDOM_SCENES).json()
-            ],
-            [(met.pk, 1, "Hobb", False)],
+            [tuple(row[field] for field in fields) for row in client.get(RANDOM_SCENES).json()],
+            [(1, "Hobb", True, False, False)],
         )
-        claim = f"{RANDOM_SCENES}{met.pk}/claim/"
-        self.refused(client.post(claim), "No shared RP evidence found for this claim.")
+
+        # Last week's names leave her list with the week, and the new week's take their place.
+        advance_game_week()
+        self.assertEqual(client.get(RANDOM_SCENES).json(), [])
+        self.target(self.wren, slot_number=1)
+        names = [row["target_persona_name"] for row in client.get(RANDOM_SCENES).json()]
+        self.assertEqual(names, ["Wren"])
+
+    def test_she_claims_a_name_once_she_has_met_them_and_only_once(self) -> None:
+        self.refused(
+            self.ask(self.hobbs.pk, "claim"), "No shared RP evidence found for this claim."
+        )
+        self.refused(self.ask(99999, "claim"), "'99999' not found.")
+        self.assertFalse(XPTransaction.objects.exists())
 
         self.telnet(self.ysmay, "scene start")
         self.telnet(self.hobb, "pose nods.")
         self.telnet(self.ysmay, "pose nods back.")
-        claimed = client.post(claim)
+        claimed = self.ask(self.hobbs.pk, "claim")
 
         self.assertEqual(claimed.status_code, 200, claimed.content)
-        self.assertTrue(claimed.json()["claimed"])
-        self.assertIsNotNone(claimed.json()["claimed_at"])
+        shown = claimed.json()
+        self.assertEqual((shown["claimed"], shown["first_time"]), (True, True))
+        self.assertIsNotNone(shown["claimed_at"])
         # Five for each of them, and ten more for her because they had never met.
-        self.assertCountEqual(
-            XPTransaction.objects.values_list("account_id", "amount"),
-            [(account.pk, 15), (self.account_of(self.hobb).pk, 5)],
-        )
-        self.refused(client.post(claim), "This random scene target is already claimed.")
-        self.refused(client.post(f"{RANDOM_SCENES}99999/claim/"), "'99999' not found.")
+        paid = [(self.account_of(self.ysmay).pk, 15), (self.account_of(self.hobb).pk, 5)]
+        self.assertCountEqual(XPTransaction.objects.values_list("account_id", "amount"), paid)
 
+        self.refused(
+            self.ask(self.hobbs.pk, "claim"), "This random scene target is already claimed."
+        )
+        self.assertCountEqual(XPTransaction.objects.values_list("account_id", "amount"), paid)
+
+    def test_she_swaps_one_name_a_week(self) -> None:
         # Hobb and Wren are on her list, so the reroll finds the one player left, Bram.
         self.make_player("Bram", room=self.room)
-        swapped = RandomSceneTargetFactory(
-            account=account, target_persona=self.wren.sheet_data.primary_persona, slot_number=2
-        )
-        reroll = f"{RANDOM_SCENES}{swapped.pk}/reroll/"
-        moved = client.post(reroll)
+        wrens = self.target(self.wren, slot_number=2)
+        moved = self.ask(wrens.pk, "reroll")
         self.assertEqual(moved.status_code, 200, moved.content)
         self.assertEqual(
             (moved.json()["slot_number"], moved.json()["target_persona_name"]), (2, "Bram")
         )
         self.assertTrue(moved.json()["rerolled"])
-        self.refused(client.post(reroll), "Already used reroll this week.")
-        self.assertEqual(client.post(f"{RANDOM_SCENES}99999/reroll/").status_code, 404)
 
-        # Last week's names leave her list with the week.
-        advance_game_week()
-        self.assertEqual(client.get(RANDOM_SCENES).json(), [])
+        # Wren and a newcomer could be drawn, and the week's one reroll is used.
+        self.make_player("Marrow", room=self.room)
+        self.refused(self.ask(self.hobbs.pk, "reroll"), "Already used reroll this week.")
+        self.assertEqual(self.ask(99999, "reroll").status_code, 404)
+
+
+class ALevelBoughtWithXP(_TheLanternAtSupper):
+    """What Ysmay spends on a level is on her own tally, which a lost character's kudos are
+    sized on (#3748)."""
+
+    def test_the_purchase_is_on_the_characters_own_ledger(self) -> None:
+        warrior = CharacterClassFactory(name="Warrior")
+        unlock = ClassLevelUnlock.objects.create(character_class=warrior, target_level=2)
+        chart = XPCostChart.objects.create(name="Standard")
+        XPCostEntry.objects.create(chart=chart, level=2, xp_cost=100)
+        ClassXPCost.objects.create(character_class=warrior, cost_chart=chart)
+        account = self.account_of(self.ysmay)
+        ExperiencePointsDataFactory(account=account, total_earned=150, total_spent=0)
+
+        self.assertIn(
+            "Successfully unlocked Warrior Level 2",
+            self.telnet(self.ysmay, f"progression unlock class {unlock.pk}"),
+        )
+
+        sheet = self.ysmay.sheet_data
+        self.assertIn("XP available: 50", self.telnet(self.ysmay, "progression"))
+        self.assertEqual(character_xp_ledger(sheet).spent, 100)
+        self.assertEqual(
+            list(XPTransaction.objects.values_list("account_id", "character_id", "amount")),
+            [(account.pk, sheet.pk, -100)],
+        )
+        self.assertEqual(
+            list(CharacterXPTransaction.objects.values_list("character_id", "amount")),
+            [(sheet.pk, -100)],
+        )
 
 
 class TheMomentsCloseWithTheScene(_TheLanternAtSupper):
@@ -310,6 +395,17 @@ class TheMomentsCloseWithTheScene(_TheLanternAtSupper):
 
         self.assertEqual(self.open_moments(), 0)
         self.assertNotIn("bows low.", self.telnet(self.ysmay, "react"))
+
+    def test_a_scene_nobody_joined_still_closes_its_moments(self) -> None:
+        self.telnet(self.hobb, "scene start")
+        self.telnet(self.hobb, "pose bows low.")
+        scene = self.pose_of(self.hobb).scene
+        SceneParticipation.objects.filter(scene=scene).delete()
+        self.assertEqual(self.open_moments(), 1)
+
+        on_scene_finished(scene)
+
+        self.assertEqual(self.open_moments(), 0)
 
     def test_completing_an_event_closes_its_scenes_moments(self) -> None:
         profile = RoomProfileFactory(objectdb=self.room)

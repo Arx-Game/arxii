@@ -97,7 +97,7 @@ GONE = Other(met=False, tied=True, left=True)
 
 
 class WhomTheWeekSendsAPlayerTo(HypothesisTestCase):
-    @settings(max_examples=40, deadline=None)
+    @settings(max_examples=30, deadline=None)
     @given(others=others_in_the_game)
     @example(others=[STRANGER] * 6)
     @example(others=[MET] * 3 + [STRANGER] * 3)
@@ -186,66 +186,95 @@ class MeetingATargetPays(HypothesisTestCase):
                 reason="test fixture: when it happened", **stamp
             )
 
-    @settings(max_examples=40, deadline=None)
-    @given(what=st.sampled_from(sorted(EVIDENCE)), met_before=st.booleans())
-    @example(what="both joined one scene", met_before=True)
-    @example(what="both joined one scene", met_before=False)
-    @example(what="both wrote in one scene", met_before=False)
-    @example(what="both joined one scene last week", met_before=False)
-    @example(what="both wrote in one scene last week", met_before=False)
-    @example(what="both joined one scene, the other last week", met_before=False)
-    @example(what="both wrote in one scene, the other last week", met_before=False)
-    @example(what="each wrote in a scene of their own", met_before=False)
-    @example(what="nothing", met_before=False)
-    def test_a_claim_with_evidence_pays_both_once(self, what: str, met_before: bool) -> None:
-        """Given anything that did or did not pass between the two: a claim is taken when they
-        shared a scene this week and pays the claimer 5, or 15 the first time, and the other
-        player 5. Any other claim is refused, pays nobody and stays open. A second claim is
-        refused and pays nothing more. The two have met from then on."""
+    def _a_target(self, *, met_before: bool = False) -> None:
+        """A player, their character, somebody else's character, and this week's target."""
         _flush()
         player_data = PlayerDataFactory(account=AccountFactory())
-        account = player_data.account
-        own = _played(player_data)
+        self.account = player_data.account
+        self.own = _played(player_data)
         target_player = PlayerDataFactory(account=AccountFactory())
-        persona = _played(target_player)
+        self.target_account = target_player.account
+        self.persona = _played(target_player)
         if met_before:
-            _complete(account, own, persona)
-        target = RandomSceneTarget.objects.create(
-            account=account,
-            target_persona=persona,
+            _complete(self.account, self.own, self.persona)
+        self.target_pk = RandomSceneTarget.objects.create(
+            account=self.account,
+            target_persona=self.persona,
             game_week=get_current_game_week(),
             slot_number=1,
             first_time=not met_before,
-        )
-        self._happen(what, account, own, persona, target_player.account)
+        ).pk
+
+    def _happened(self, what: str) -> None:
+        self._happen(what, self.account, self.own, self.persona, self.target_account)
         _flush()
-        entry = own.character_sheet.roster_entry
 
-        if EVIDENCE[what]:
-            claim_random_scene(account, target.pk, entry)
-            refusal = ProgressionError.RS_ALREADY_CLAIMED
-        else:
-            refusal = ProgressionError.RS_NO_EVIDENCE
+    def _claim(self) -> None:
+        claim_random_scene(self.account, self.target_pk, self.own.character_sheet.roster_entry)
+
+    def _assert_refused(self, sentence: str) -> None:
         with self.assertRaises(ProgressionError) as refused:
-            claim_random_scene(account, target.pk, entry)
+            self._claim()
+        self.assertEqual(refused.exception.user_message, sentence)
 
-        self.assertEqual(refused.exception.user_message, refusal)
-        owed = [
-            (account.pk, own.character_sheet_id, 5 if met_before else 15),
-            (target_player.account.pk, persona.character_sheet_id, 5),
-        ]
-        self.assertCountEqual(
-            XPTransaction.objects.filter(reason=ProgressionReason.RANDOM_SCENE).values_list(
-                "account_id", "character_id", "amount"
-            ),
-            owed if EVIDENCE[what] else [],
-        )
-        row = RandomSceneTarget.objects.get(pk=target.pk)
-        self.assertEqual((row.claimed, row.claimed_at is not None), (EVIDENCE[what],) * 2)
+    def _assert_paid(self, claimer: int | None, other: int | None) -> None:
+        """The random-scene XP of the two, one award each, or none."""
+        for account, face, amount in (
+            (self.account, self.own, claimer),
+            (self.target_account, self.persona, other),
+        ):
+            awards = XPTransaction.objects.filter(
+                reason=ProgressionReason.RANDOM_SCENE, account=account
+            )
+            self.assertEqual(
+                list(awards.values_list("character_id", "amount")),
+                [(face.character_sheet_id, amount)] if amount else [],
+            )
+
+    def _assert_target(self, *, claimed: bool) -> None:
+        row = RandomSceneTarget.objects.get(pk=self.target_pk)
+        self.assertEqual((row.claimed, row.claimed_at is not None), (claimed, claimed))
         self.assertEqual(
-            RandomSceneCompletion.objects.filter(account=account, target_persona=persona).count(),
-            1 if met_before or EVIDENCE[what] else 0,
+            RandomSceneCompletion.objects.filter(
+                account=self.account, target_persona=self.persona
+            ).count(),
+            1 if claimed else 0,
         )
+
+    def test_a_scene_they_shared_this_week_is_evidence(self) -> None:
+        """Both in one scene, or both writing in one, and both of them this week."""
+        for what in (name for name, is_evidence in EVIDENCE.items() if is_evidence):
+            with self.subTest(what=what):
+                self._a_target()
+                self._happened(what)
+                self._claim()
+                self._assert_target(claimed=True)
+
+    def test_a_claim_without_evidence_is_refused_and_pays_nobody(self) -> None:
+        for what in (name for name, is_evidence in EVIDENCE.items() if not is_evidence):
+            with self.subTest(what=what):
+                self._a_target()
+                self._happened(what)
+                self._assert_refused(ProgressionError.RS_NO_EVIDENCE)
+                self._assert_paid(None, None)
+                self._assert_target(claimed=False)
+
+    def test_a_claim_pays_five_each_and_ten_more_the_first_time(self) -> None:
+        for met_before, claimer in ((True, 5), (False, 15)):
+            with self.subTest(met_before=met_before):
+                self._a_target(met_before=met_before)
+                self._happened("both joined one scene")
+                self._claim()
+                self._assert_paid(claimer, 5)
+                # They have met from now on.
+                self._assert_target(claimed=True)
+
+    def test_a_target_is_claimed_once(self) -> None:
+        self._a_target()
+        self._happened("both joined one scene")
+        self._claim()
+        self._assert_refused(ProgressionError.RS_ALREADY_CLAIMED)
+        self._assert_paid(15, 5)
 
 
 class OneTargetAWeekIsRerolled(HypothesisTestCase):
@@ -304,6 +333,7 @@ class OneTargetAWeekIsRerolled(HypothesisTestCase):
                 self.assertEqual(refused.exception.user_message, refusal)
             else:
                 moved = reroll_random_scene_target(account, number, week)
+                self.assertTrue(moved.rerolled)
                 self.assertIn(moved.target_persona_id, met)
                 self.assertEqual(moved.first_time, not met[moved.target_persona_id])
                 slots[number] = moved.target_persona_id

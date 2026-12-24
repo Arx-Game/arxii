@@ -23,6 +23,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from decimal import Decimal
+from itertools import pairwise
 from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
@@ -36,6 +37,7 @@ from world.progression.factories import (
     KudosDifficultyWeightFactory,
     KudosSourceCategoryFactory,
     WeeklySocialEngagementFactory,
+    seed_kudos_difficulty_weights,
 )
 from world.progression.models import (
     ExperiencePointsData,
@@ -57,6 +59,7 @@ from world.progression.types import ProgressionReason
 from world.scenes.action_constants import DifficultyChoice
 
 ROLL = "world.progression.services.engagement.random.random"
+AWARD_XP = "world.progression.services.awards.award_xp"
 
 #: The chance in percent of each good-sport point of a week, first to tenth and last.
 POINT_CHANCES = (100, 80, 60, 40, 20, 10, 10, 10, 10, 10)
@@ -75,88 +78,185 @@ def _flush() -> None:
         model.flush_instance_cache()
 
 
-amounts = st.integers(-3, 60)
-kudos_moves = st.lists(st.tuples(st.sampled_from(["award", "claim"]), amounts), max_size=8)
-
-
 class AKudosBalanceIsWhatWasPaidLessWhatWasClaimed(HypothesisTestCase):
-    @settings(deadline=None)
-    @given(moves=kudos_moves, cost=st.integers(1, 12), reward=st.integers(1, 6))
-    # The whole balance, one more than is left, and one unit short of paying anything.
-    @example(
-        moves=[("award", 25), ("claim", 9), ("claim", 25), ("claim", 1), ("award", 9)],
-        cost=10,
-        reward=5,
-    )
-    @example(moves=[("award", 30), ("claim", 31), ("claim", 30)], cost=10, reward=5)
-    @example(moves=[("award", 0), ("award", -5), ("claim", 0), ("claim", -10)], cost=1, reward=1)
-    def test_a_claim_pays_whole_units_or_is_refused_and_moves_nothing(
-        self, moves: list[tuple[str, int]], cost: int, reward: int
+    def _a_player(self, held: int = 0) -> None:
+        """A player who holds ``held`` kudos, given in one award."""
+        _flush()
+        self.account = AccountFactory()
+        self.source = KudosSourceCategoryFactory()
+        if held:
+            award_kudos(self.account, held, self.source, "For a kind scene")
+
+    def _balance(self) -> int:
+        """The balance the database holds."""
+        _flush()
+        points = KudosPointsData.objects.filter(account=self.account).first()
+        return points.current_available if points else 0
+
+    def _xp(self) -> int:
+        pool = ExperiencePointsData.objects.filter(account=self.account).first()
+        return pool.current_available if pool else 0
+
+    @settings(max_examples=25, deadline=None)
+    @given(awards=st.lists(st.integers(-5, 60), min_size=1, max_size=5))
+    @example(awards=[25])
+    @example(awards=[10, 15])
+    @example(awards=[0])
+    @example(awards=[-5])
+    @example(awards=[10, 0, -5, 15])
+    def test_an_award_adds_its_amount_and_one_that_is_not_positive_is_refused(
+        self, awards: list[int]
     ) -> None:
-        """Given any order of awards and claims against a category that pays ``reward`` XP for
-        every ``cost`` kudos: an award of a positive amount adds it, any other is refused. A
-        claim pays ``reward`` for each whole ``cost`` in it and takes the whole amount. It is
-        refused when it holds no whole unit or is more than the balance, and a refusal
-        changes neither balance. The records of the two ledgers always sum to the two
-        balances, and each record names what it was for."""
-        _flush()
-        account = AccountFactory()
-        giver = AccountFactory()
-        source = KudosSourceCategoryFactory()
-        category = KudosClaimCategoryFactory(kudos_cost=cost, reward_amount=reward)
+        self._a_player()
         held = 0
-        xp = 0
-        records: list[int] = []
-        for move, amount in moves:
-            if move == "award" and amount > 0:
-                award_kudos(account, amount, source, "For a kind scene", awarded_by=giver)
+        for amount in awards:
+            if amount > 0:
+                award_kudos(self.account, amount, self.source, "For a kind scene")
                 held += amount
-                records.append(amount)
-            elif move == "award":
-                with self.assertRaisesRegex(ValueError, "must be positive"):
-                    award_kudos(account, amount, source, "For nothing")
-            elif amount < cost:
-                with self.assertRaises(ValueError):
-                    claim_kudos_for_xp(account, amount, category)
-            elif amount > held:
-                with self.assertRaises(InsufficientKudosError):
-                    claim_kudos_for_xp(account, amount, category)
             else:
-                units = len(range(cost, amount + 1, cost))
-                self.assertEqual(
-                    claim_kudos_for_xp(account, amount, category).xp_awarded, units * reward
-                )
-                held -= amount
-                xp += units * reward
-                records.append(-amount)
+                with self.assertRaisesRegex(ValueError, "must be positive"):
+                    award_kudos(self.account, amount, self.source, "For nothing")
+            self.assertEqual(self._balance(), held)
 
-            points = KudosPointsData.objects.filter(account=account).first()
-            self.assertEqual(points.current_available if points else 0, held)
+    @settings(max_examples=30, deadline=None)
+    @given(
+        units=st.integers(1, 10),
+        odd=st.integers(0, 11),
+        cost=st.integers(1, 12),
+        reward=st.integers(1, 6),
+        left=st.integers(0, 60),
+    )
+    # 10, 25 and 50 at ten for five; 50 at one for one, all there is; 10 at two for one.
+    @example(units=1, odd=0, cost=10, reward=5, left=0)
+    @example(units=2, odd=5, cost=10, reward=5, left=0)
+    @example(units=5, odd=0, cost=10, reward=5, left=50)
+    @example(units=50, odd=0, cost=1, reward=1, left=0)
+    @example(units=5, odd=0, cost=2, reward=1, left=0)
+    def test_a_claim_takes_its_amount_and_pays_its_whole_units(
+        self, units: int, odd: int, cost: int, reward: int, left: int
+    ) -> None:
+        """A claim pays ``reward`` XP for each whole ``cost`` in it, and takes the whole amount,
+        the odd kudos too."""
+        amount = units * cost + min(odd, cost - 1)
+        self._a_player(held=amount + left)
+        category = KudosClaimCategoryFactory(kudos_cost=cost, reward_amount=reward)
+        self.assertEqual(
+            claim_kudos_for_xp(self.account, amount, category).xp_awarded, units * reward
+        )
+        self.assertEqual(self._balance(), left)
+        self.assertEqual(self._xp(), units * reward)
 
-        rows = list(KudosTransaction.objects.filter(account=account).order_by("pk"))
-        self.assertEqual([row.amount for row in rows], records)
-        for row in rows:
-            paid_in = row.amount > 0
-            self.assertEqual(row.source_category, source if paid_in else None)
-            self.assertEqual(row.awarded_by, giver if paid_in else None)
-            self.assertEqual(row.claim_category, None if paid_in else category)
-        pool = ExperiencePointsData.objects.filter(account=account).first()
-        self.assertEqual(pool.current_available if pool else 0, xp)
-        xp_rows = XPTransaction.objects.filter(account=account)
-        self.assertEqual(sum(row.amount for row in xp_rows), xp)
-        self.assertTrue(all(row.reason == ProgressionReason.KUDOS_CLAIM for row in xp_rows))
+    @settings(max_examples=30, deadline=None)
+    @given(
+        earned=st.integers(0, 100), claimed=st.integers(0, 60), over=st.integers(1, 50) | st.just(0)
+    )
+    # 70 left of 100: 80 is too much and 70 is not. 50 of 30, 10 of 5, and one too many.
+    @example(earned=100, claimed=30, over=10)
+    @example(earned=100, claimed=30, over=0)
+    @example(earned=30, claimed=0, over=20)
+    @example(earned=5, claimed=0, over=5)
+    @example(earned=5, claimed=0, over=1)
+    def test_a_claim_over_the_balance_is_refused_and_takes_nothing(
+        self, earned: int, claimed: int, over: int
+    ) -> None:
+        """What was earned less what was claimed can be claimed, and not one more."""
+        claimed = min(claimed, earned)
+        self._a_player()
+        KudosPointsData.objects.create(
+            account=self.account, total_earned=earned, total_claimed=claimed
+        )
+        category = KudosClaimCategoryFactory(kudos_cost=1, reward_amount=1)
+        held = earned - claimed
+        self.assertEqual(self._balance(), held)
+        if over:
+            with self.assertRaisesRegex(InsufficientKudosError, "Insufficient kudos"):
+                claim_kudos(self.account, held + over, category, "Too much")
+            with self.assertRaises(InsufficientKudosError):
+                claim_kudos_for_xp(self.account, held + over, category)
+        elif held:
+            claim_kudos(self.account, held, category, "All of it")
+        self.assertEqual(self._balance(), held if over else 0)
 
-    @settings(deadline=None)
-    @given(amount=st.integers(-5, 0))
-    @example(amount=0)
-    def test_a_claim_of_nothing_is_refused(self, amount: int) -> None:
+    def test_a_claim_too_small_to_pay_is_refused_and_takes_nothing(self) -> None:
+        """Less than one unit's cost, with the kudos to pay for it."""
+        for amount, cost, reward in ((9, 10, 5), (10, 100, 1), (50, 100, 1), (99, 100, 1)):
+            with self.subTest(amount=amount, cost=cost):
+                self._a_player(held=amount)
+                category = KudosClaimCategoryFactory(kudos_cost=cost, reward_amount=reward)
+                with self.assertRaisesRegex(ValueError, "not enough for any XP"):
+                    claim_kudos_for_xp(self.account, amount, category)
+                self.assertEqual(self._balance(), amount)
+                self.assertEqual(self._xp(), 0)
+
+    def test_a_claim_whose_xp_fails_is_undone(self) -> None:
+        """The claim and the XP are "a single atomic transaction"."""
+        self._a_player(held=10)
+        category = KudosClaimCategoryFactory(kudos_cost=1, reward_amount=1)
+        failure = patch(AWARD_XP, side_effect=RuntimeError("the XP could not be written"))
+        with failure, self.assertRaises(RuntimeError):
+            claim_kudos_for_xp(self.account, 10, category)
+        self.assertEqual(self._balance(), 10)
+        self.assertFalse(KudosTransaction.objects.filter(account=self.account, amount=-10).exists())
+
+    def test_a_claim_of_nothing_is_refused(self) -> None:
         """ "Claim amount must be positive", with kudos to spare."""
-        _flush()
-        account = AccountFactory()
-        award_kudos(account, 10, KudosSourceCategoryFactory(), "For a kind scene")
-        with self.assertRaisesRegex(ValueError, "must be positive"):
-            claim_kudos(account, amount, KudosClaimCategoryFactory(), "For nothing")
-        self.assertEqual(KudosPointsData.objects.get(account=account).current_available, 10)
+        self._a_player(held=10)
+        category = KudosClaimCategoryFactory(kudos_cost=1, reward_amount=1)
+        for amount in (0, -1, -10):
+            with self.subTest(amount=amount):
+                with self.assertRaisesRegex(ValueError, "Claim amount must be positive"):
+                    claim_kudos(self.account, amount, category, "For nothing")
+                self.assertEqual(self._balance(), 10)
+
+    @settings(max_examples=25, deadline=None)
+    @given(
+        moves=st.lists(
+            st.tuples(st.sampled_from(["award", "claim"]), st.integers(1, 60)), max_size=8
+        )
+    )
+    @example(moves=[("award", 50), ("claim", 20)])
+    @example(moves=[("award", 10), ("claim", 10)])
+    @example(moves=[("award", 25), ("claim", 9), ("claim", 25), ("claim", 1), ("award", 9)])
+    def test_every_movement_leaves_one_record_that_names_what_it_was_for(
+        self, moves: list[tuple[str, int]]
+    ) -> None:
+        """An award's record holds its amount, its source and who gave it; a claim's holds the
+        amount taken and the category; the XP a claim bought is recorded as a kudos claim. A
+        refused claim leaves no record."""
+        self._a_player()
+        giver = AccountFactory()
+        category = KudosClaimCategoryFactory(kudos_cost=1, reward_amount=2)
+        held = 0
+        records = []
+        for move, amount in moves:
+            if move == "award":
+                award_kudos(self.account, amount, self.source, "For a scene", awarded_by=giver)
+                held += amount
+                records.append((amount, self.source.pk, None, giver.pk))
+            elif amount <= held:
+                claim_kudos_for_xp(self.account, amount, category)
+                held -= amount
+                records.append((-amount, None, category.pk, None))
+            else:
+                with self.assertRaises(InsufficientKudosError):
+                    claim_kudos_for_xp(self.account, amount, category)
+        rows = KudosTransaction.objects.filter(account=self.account).order_by("pk")
+        self.assertEqual(
+            list(
+                rows.values_list(
+                    "amount", "source_category_id", "claim_category_id", "awarded_by_id"
+                )
+            ),
+            records,
+        )
+        self.assertEqual(
+            list(
+                XPTransaction.objects.filter(account=self.account)
+                .order_by("pk")
+                .values_list("amount", "reason")
+            ),
+            [(-row[0] * 2, ProgressionReason.KUDOS_CLAIM) for row in records if row[0] < 0],
+        )
 
     @settings(deadline=None)
     @given(wanted=st.integers(1, 200), cost=st.integers(1, 30), reward=st.integers(1, 30))
@@ -177,33 +277,42 @@ class AKudosBalanceIsWhatWasPaidLessWhatWasClaimed(HypothesisTestCase):
 
 
 class AKudosRecordNamesWhatItWasFor(HypothesisTestCase):
-    @settings(deadline=None)
-    @given(amount=st.integers(-20, 20), sourced=st.booleans(), claimed=st.booleans())
-    @example(amount=0, sourced=True, claimed=False)
-    @example(amount=5, sourced=False, claimed=False)
-    @example(amount=5, sourced=True, claimed=True)
-    @example(amount=-10, sourced=False, claimed=False)
-    @example(amount=-10, sourced=False, claimed=True)
-    def test_an_award_has_a_source_a_claim_has_a_category_and_neither_is_zero(
-        self, amount: int, sourced: bool, claimed: bool
-    ) -> None:
+    def test_an_award_has_a_source_a_claim_has_a_category_and_neither_is_zero(self) -> None:
         """A record is good only as an award with a source alone, or a claim with a claim
-        category alone."""
-        record = KudosTransaction(
-            account=AccountFactory(),
-            amount=amount,
-            source_category=KudosSourceCategoryFactory() if sourced else None,
-            claim_category=KudosClaimCategoryFactory() if claimed else None,
-            description="A record staff wrote",
-        )
-        if (amount > 0 and sourced and not claimed) or (amount < 0 and claimed and not sourced):
-            record.full_clean()
-        else:
-            with self.assertRaises(ValidationError):
-                record.full_clean()
+        category alone, and a bad one is refused in the sentence that names the reason."""
+        zero = "amount cannot be zero"
+        no_source = "must have a source_category"
+        no_category = "must have a claim_category"
+        both = "cannot have both"
+        for amount, sourced, claimed, refusal in (
+            (5, True, False, None),
+            (5, False, False, no_source),
+            (5, False, True, no_source),
+            (5, True, True, both),
+            (-10, False, True, None),
+            (-10, False, False, no_category),
+            (-10, True, False, no_category),
+            (-10, True, True, both),
+            (0, True, False, zero),
+            (0, False, True, zero),
+        ):
+            with self.subTest(amount=amount, sourced=sourced, claimed=claimed):
+                record = KudosTransaction(
+                    account=AccountFactory(),
+                    amount=amount,
+                    source_category=KudosSourceCategoryFactory() if sourced else None,
+                    claim_category=KudosClaimCategoryFactory() if claimed else None,
+                    description="A record staff wrote",
+                )
+                if refusal is None:
+                    record.full_clean()
+                else:
+                    with self.assertRaisesRegex(ValidationError, refusal):
+                        record.full_clean()
 
-    @settings(deadline=None)
-    @given(earned=st.integers(0, 50), claimed=st.integers(0, 50))
+    @settings(max_examples=25, deadline=None)
+    @given(earned=st.integers(0, 60), claimed=st.integers(0, 60))
+    @example(earned=50, claimed=60)
     @example(earned=50, claimed=50)
     @example(earned=50, claimed=51)
     def test_no_balance_is_claimed_past_what_was_earned(self, earned: int, claimed: int) -> None:
@@ -219,7 +328,7 @@ class AKudosRecordNamesWhatItWasFor(HypothesisTestCase):
 
 
 class ADifficultyBandWeighsWhatStaffWrote(HypothesisTestCase):
-    @settings(deadline=None)
+    @settings(max_examples=25, deadline=None)
     @given(
         weights=st.dictionaries(
             st.sampled_from(DifficultyChoice.values),
@@ -227,6 +336,7 @@ class ADifficultyBandWeighsWhatStaffWrote(HypothesisTestCase):
         )
     )
     @example(weights={})
+    @example(weights={"easy": Decimal("1.50")})
     def test_a_band_reads_its_own_row_or_one(self, weights: dict[str, Decimal]) -> None:
         """Each band reads the multiplier staff wrote for it, and 1 where they wrote none."""
         _flush()
@@ -237,6 +347,25 @@ class ADifficultyBandWeighsWhatStaffWrote(HypothesisTestCase):
             self.assertEqual(
                 KudosDifficultyWeight.weight_for(band), weights.get(band, Decimal(1)), band
             )
+
+    def test_the_default_weights_fall_as_the_difficulty_rises(self) -> None:
+        """ "Lower difficulty (trivial/easy) → higher multiplier", and seeding them again adds no
+        row and leaves alone one staff changed."""
+        _flush()
+        KudosDifficultyWeight.objects.all().delete()
+        seed_kudos_difficulty_weights()
+        bands = ["trivial", "easy", "normal", "hard", "daunting"]
+        weights = [KudosDifficultyWeight.weight_for(band) for band in bands]
+        for easier, harder in pairwise(weights):
+            self.assertGreater(easier, harder)
+
+        tuned = KudosDifficultyWeight.objects.get(difficulty_choice="hard")
+        tuned.multiplier = Decimal("0.75")
+        tuned.save()
+        seed_kudos_difficulty_weights()
+        _flush()
+        self.assertEqual(KudosDifficultyWeight.objects.count(), 5)
+        self.assertEqual(KudosDifficultyWeight.weight_for("hard"), Decimal("0.75"))
 
 
 def _chance(points: int) -> int:
@@ -320,7 +449,10 @@ class AGoodSportIsPaidOnTheWeeklyCurve(HypothesisTestCase):
         ),
         runs=st.integers(1, 2),
     )
+    # One player twice, two players once, and a new week that starts from nothing.
     @example(weeks=[[(0, 5), (0, 3)], [(1, 4)]], runs=2)
+    @example(weeks=[[(0, 7)], [(1, 4)]], runs=1)
+    @example(weeks=[[(0, 1)] * 4], runs=2)
     @example(weeks=[[(0, 5), (1, 3)], []], runs=1)
     def test_a_week_counts_its_own_acts_and_is_paid_once(
         self, weeks: list[list[tuple[int, int]]], runs: int

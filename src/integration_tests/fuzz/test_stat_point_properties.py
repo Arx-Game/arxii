@@ -130,13 +130,12 @@ class _Ysmay(HypothesisTestCase):
 
 
 class PointsFromLevels(_Ysmay):
-    @given(level=st.integers(0, 30))
-    @example(level=0)
-    @example(level=1)
-    @example(level=2)
-    @example(level=21)
-    def test_every_level_past_the_first_gives_one(self, level: int) -> None:
-        self.assertEqual(stat_points_earned(level), len(range(2, level + 1)))
+    def test_every_level_past_the_first_gives_one(self) -> None:
+        written = {0: 0, 1: 0, 2: 1, 5: 4, 21: 20}
+        for level in range(31):
+            with self.subTest(level=level):
+                points = written.get(level, len(range(2, level + 1)))
+                self.assertEqual(stat_points_earned(level), points)
 
     @few
     @given(level=levels, dots=starting_dots, spends=tries, falls_to=levels)
@@ -197,21 +196,27 @@ class PointsFromLevels(_Ysmay):
 
 
 class PointsFromAge(_Ysmay):
+    def test_the_milestones_reached_are_the_written_years(self) -> None:
+        """24, 27, 30, 34, 38, 42, 47, 52, 58, 64 and 75, and 21 is not one (#3635)."""
+        written = {18: 0, 21: 0, 23: 0, 24: 1, 30: 3, 33: 3, 42: 6, 64: 10, 75: 11, 90: 11}
+        for matured in range(18, 101):
+            with self.subTest(matured=matured):
+                reached = written.get(matured, len([y for y in MILESTONES if y <= matured]))
+                self.assertEqual(milestone_count(matured), reached)
+
+    def test_the_next_milestone_is_the_first_year_ahead_or_none(self) -> None:
+        for matured in range(18, 101):
+            with self.subTest(matured=matured):
+                ahead = [year for year in MILESTONES if year > matured]
+                self.assertEqual(next_milestone_year(matured), ahead[0] if ahead else None)
+
     @given(matured=st.integers(18, 100), floor=st.integers(0, 80))
-    @example(matured=21, floor=0)
-    @example(matured=23, floor=0)
-    @example(matured=24, floor=0)
     @example(matured=24, floor=24)
-    @example(matured=74, floor=0)
-    @example(matured=75, floor=0)
-    @example(matured=90, floor=0)
-    def test_milestones_stand_between_the_age_she_came_at_and_her_age(
-        self, matured: int, floor: int
-    ) -> None:
+    @example(matured=30, floor=24)
+    def test_milestones_she_arrived_past_never_count(self, matured: int, floor: int) -> None:
+        """Those at or below the age she came at (#4124)."""
         reached = [year for year in MILESTONES if floor < year <= matured]
         self.assertEqual(milestone_count(matured, floor), len(reached))
-        ahead = [year for year in MILESTONES if year > matured]
-        self.assertEqual(next_milestone_year(matured), ahead[0] if ahead else None)
 
     @few
     @given(
@@ -270,7 +275,7 @@ class PointsFromAge(_Ysmay):
 
     @few
     @given(matured=st.integers(18, 100))
-    @example(matured=30)
+    @example(matured=29)
     def test_a_species_that_never_ages_earns_none(self, matured: int) -> None:
         self.at_age(matured, species=self.ageless)
         self.assertEqual(available_points(self.sheet), 0)
@@ -281,7 +286,9 @@ class PointsFromAge(_Ysmay):
 class RaisesFromAGM(_Ysmay):
     @few
     @given(level=levels, dots=starting_dots, rewards=st.lists(st.booleans(), max_size=4))
-    @example(level=1, dots=0, rewards=[True, False])
+    @example(level=1, dots=0, rewards=[True])
+    @example(level=1, dots=0, rewards=[False])
+    @example(level=1, dots=0, rewards=[False, False])
     @example(level=1, dots=3, rewards=[True])
     @example(level=1, dots=5, rewards=[False])  # at a Prospect's cap
     def test_a_reward_costs_no_point_and_names_the_gm_who_gave_it(
