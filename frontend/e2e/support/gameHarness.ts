@@ -272,6 +272,8 @@ export function pushForeignPose(
     mode: string;
     /** Who posed; Nyx unless it is the player's own line (`CHARACTER`). */
     persona: { id: number; name: string };
+    /** The personas the pose is addressed to (#5703); the viewer's own is 7. */
+    targetPersonaIds: number[];
   }> = {}
 ): void {
   connection.route.send(
@@ -291,7 +293,7 @@ export function pushForeignPose(
         place_id: null,
         place_name: null,
         receiver_persona_ids: [],
-        target_persona_ids: [],
+        target_persona_ids: overrides.targetPersonaIds ?? [],
       },
     ])
   );

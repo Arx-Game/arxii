@@ -1888,7 +1888,10 @@ def resolve_characters_by_name(
     """Resolve bare character names against a room's contents (case-insensitive exact match).
 
     A name is matched as ``viewer`` knows it (``matches_typed_name``, #5403): the face worn
-    now, and a real name only where the viewer may know who is under that face.
+    now, and a real name only where the viewer may know who is under that face. Only the
+    ``people_here`` are asked, so the name of someone concealed from the viewer resolves to
+    nobody, as the name of someone in another room does (#5703). Two names of one person
+    resolve to that person once.
 
     Shared target-resolution semantics for directed communication: the telnet/WS
     ``@Name``-prefix parser (``commands.parsing.parse_targets_from_text``) and the
@@ -1896,13 +1899,15 @@ def resolve_characters_by_name(
     directed pose behaves identically regardless of which surface sent it.
     Unresolvable names are silently skipped (not an error).
     """
-    from world.scenes.name_search import matches_typed_name  # noqa: PLC0415
+    from world.scenes.name_search import matches_typed_name, people_here  # noqa: PLC0415
 
+    people = people_here(viewer, location)
     targets: list[ObjectDB] = []
     for name in names:
-        for obj in location.contents:
-            if matches_typed_name(viewer, obj, name):
-                targets.append(obj)
+        for character in people:
+            if matches_typed_name(viewer, character, name):
+                if character not in targets:
+                    targets.append(character)
                 break
     return targets
 
