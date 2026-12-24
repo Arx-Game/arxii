@@ -28,12 +28,14 @@ from django.conf import settings
 from django.utils.functional import cached_property
 import evennia
 from evennia.accounts.accounts import DefaultAccount, DefaultGuest
-from evennia.utils.utils import make_iter
+from evennia.typeclasses.attributes import ModelAttributeBackend
+from evennia.utils.utils import lazy_property, make_iter
 
 from commands.utils import commands_frame
 from core.descriptors import ReverseOneToOneOrNone
 from core.wire_options import LifecycleEvent, TextFrameType
 from evennia_extensions.account_setup import heal_account_setup
+from evennia_extensions.nicks import NickHandler
 
 TELNET_BLOCKED_BY_2FA_MESSAGE = (
     "This account refuses telnet sign-in while two-factor authentication is on. "
@@ -142,6 +144,11 @@ class Account(DefaultAccount):
                 account.at_failed_login(session)
             return None, [TELNET_BLOCKED_BY_2FA_MESSAGE]
         return account, errors
+
+    @lazy_property
+    def nicks(self) -> NickHandler:
+        """Evennia's nicks, held to our limits (#5699)."""
+        return NickHandler(self, ModelAttributeBackend)
 
     @property
     def player_data(self):

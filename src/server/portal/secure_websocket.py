@@ -10,8 +10,11 @@ See src/web/WEBCLIENT_METADATA.md for future expansion ideas.
 """
 
 import json
+from types import SimpleNamespace
 
 from django.conf import settings
+from django.contrib.auth import SESSION_KEY, get_user
+from evennia.accounts.models import AccountDB
 from evennia.server.portal.webclient import CLOSE_NORMAL, WebSocketClient
 from evennia.utils import logger, mod_import
 
@@ -28,6 +31,21 @@ _DIAGNOSTIC_REGISTER_ALIASES = frozenset({DIAGNOSTIC_REGISTER, "diagnostic_regis
 _DEFAULT_REGISTRATION_LIMIT = 3
 _CONTROL_FRAME_LENGTH = 3
 _DATA_IN_VALUE_LENGTH = 2
+_GAME_ACCOUNT_KEY = "webclient_authenticated_uid"
+
+
+def _website_account_id(csession):
+    """The account the website signed this browser session in as, or None (#5699).
+
+    Django answers, as it does for every web request: the account is active, and its password
+    is the one the browser signed in with. The Portal is a process of its own, so an account
+    it holds in memory never hears of a change the Server makes. Dropping that copy first
+    makes Django read the row.
+    """
+    held = AccountDB.get_cached_instance(int(csession.get(SESSION_KEY) or 0))
+    if held is not None:
+        held.flush_from_cache(force=True)
+    return get_user(SimpleNamespace(session=csession)).pk
 
 
 class SecureWebSocketClient(WebSocketClient):
@@ -301,6 +319,9 @@ class SecureWebSocketClient(WebSocketClient):
         exposes session IDs to JavaScript. Instead, we read from HTTP cookies which
         can be HttpOnly and thus protected from XSS attacks.
 
+        A session that names a game account counts only while the website still accepts its
+        sign-in for that account (#5699). Otherwise the game opens signed out.
+
         Returns:
             csession (ClientSession): Django session object or None.
         """
@@ -325,6 +346,13 @@ class SecureWebSocketClient(WebSocketClient):
                 self.csessid = None
                 return None
 
+            _CLIENT_SESSIONS = mod_import(settings.SESSION_ENGINE).SessionStore
+            csession = _CLIENT_SESSIONS(session_key=sessionid)
+            account_id = csession.get(_GAME_ACCOUNT_KEY)
+            if account_id and account_id != _website_account_id(csession):
+                self.csessid = None
+                return None
+
             # Set session ID for compatibility with parent class
             self.csessid = sessionid
 
@@ -332,9 +360,7 @@ class SecureWebSocketClient(WebSocketClient):
             # webclient)
             self.browserstr = self._detect_browser_type()
 
-            # Return Django session object
-            _CLIENT_SESSIONS = mod_import(settings.SESSION_ENGINE).SessionStore
-            return _CLIENT_SESSIONS(session_key=sessionid)
+            return csession
 
         except Exception as e:  # noqa: BLE001
             logger.log_err(
@@ -347,11 +373,14 @@ class SecureWebSocketClient(WebSocketClient):
         """
         Called when this session successfully logs in.
         Store the UID in the browser session for future autologin.
+
+        Only for the account the website signed in. A player who types ``connect`` on this
+        socket signs this socket in, and never the browser (#5699).
         """
         csession = self.get_client_session()
-        if csession:
+        if csession and self.uid == _website_account_id(csession):
             # Store UID (like parent) and nonce (which parent doesn't do)
-            csession["webclient_authenticated_uid"] = self.uid
+            csession[_GAME_ACCOUNT_KEY] = self.uid
             try:
                 nonce = self.nonce
             except AttributeError:

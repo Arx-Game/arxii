@@ -1,9 +1,12 @@
 from typing import TYPE_CHECKING, Self, Union
 
 from django.utils.functional import cached_property
+from evennia.typeclasses.attributes import ModelAttributeBackend
+from evennia.utils.utils import lazy_property
 
 from core.descriptors import ReverseOneToOneOrNone
 from evennia_extensions.cached_property import PoppedCachedProperty, PrunedCachedProperty
+from evennia_extensions.nicks import NickHandler
 from flows.object_states.base_state import BaseState
 from flows.scene_data_manager import SceneDataManager
 from flows.trigger_handler import TriggerHandler
@@ -28,6 +31,11 @@ class ObjectParent:
     """
 
     state_class = BaseState
+
+    @lazy_property
+    def nicks(self) -> NickHandler:
+        """Evennia's nicks, held to our limits (#5699)."""
+        return NickHandler(self, ModelAttributeBackend)
 
     @property
     def item_data(self: Union[Self, "DefaultObject"]):
