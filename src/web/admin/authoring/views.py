@@ -79,6 +79,11 @@ querystring at all) from "submitted with this box unchecked" (an unchecked
 HTML checkbox is simply absent from its own form's querystring) by keying
 off whether `q` is present at all - `q` is always sent by the panel's own
 form, checked or not, so its presence alone marks a real submission.
+
+`authoring_placeholder_marks` puts PLACEHOLDER in front of the names of rows nobody has
+written, or takes it off (`web.admin.authoring.placeholder_marks` holds the rules). The
+queue panel's table is its form. The first POST shows what would change and what is left
+out; the POST from that page writes it.
 """
 
 from __future__ import annotations
@@ -91,6 +96,7 @@ from django.db import DatabaseError
 from django.db.models import CharField
 from django.http import HttpRequest, HttpResponse, QueryDict
 from django.shortcuts import redirect, render
+from django.template.defaultfilters import pluralize
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import urlencode
@@ -100,10 +106,20 @@ from evennia.utils.idmapper.models import SharedMemoryModel
 from core.app_domains import credited_content_models, domain_of, resolve_model_by_name
 from core.identifier_dashes import contains_dash
 from core_management.prose_fields import prose_fields_for
+from web.admin import arx_admin_site
 from web.admin.authoring.backlog import BacklogRow, build_backlog, uncredited_placeholder_rows
 from web.admin.authoring.contributors import current_contributor, link_contributor
 from web.admin.authoring.identity_map import flush_refused_instances
 from web.admin.authoring.links import admin_change_url, workbench_page_url
+from web.admin.authoring.placeholder_marks import (
+    MARKABLE_TABLES,
+    MarkAction,
+    MarkPlan,
+    apply_marks,
+    named_credited_tables,
+    plan_marks,
+    rows_of_table,
+)
 from web.admin.authoring.reference import db_search, file_search, reference_roots
 from web.admin.authoring.relations import RelatedEntry, prose_mentions, related_entries
 from web.admin.constants import DEFAULT_BACKLOG_STATUS, BacklogStatusFilter
@@ -433,6 +449,9 @@ def authoring_queue_fragment(request: HttpRequest) -> HttpResponse:
         "selected_status": filters.status,
         "status_choices": BacklogStatusFilter.choices,
         "query": filters.query,
+        "queue_query": filters.as_query(),
+        "mark_actions": MarkAction.choices,
+        "mark_table": filters.model if filters.model in MARKABLE_TABLES else "",
     }
     response = render(request, "admin/authoring/_queue_panel.html", context)
     # Replace (not push) the page URL with the live filters, so a reload comes
@@ -446,6 +465,74 @@ def authoring_queue_fragment(request: HttpRequest) -> HttpResponse:
 def _dashboard_url(filters: QueueFilters) -> str:
     query = filters.as_query()
     return f"{reverse('admin_authoring')}?{query}" if query else reverse("admin_authoring")
+
+
+def _ticked_rows(ticked: list[str]) -> dict[str, list[int]]:
+    """The row ids of each table among the ticked `<domain.Model>:<pk>` boxes."""
+    by_table: dict[str, list[int]] = {}
+    for value in ticked:
+        label, _, pk = value.rpartition(":")
+        if pk.isdecimal():
+            by_table.setdefault(label, []).append(int(pk))
+    return by_table
+
+
+def _marks_asked_for(request: HttpRequest, action: MarkAction) -> MarkPlan:
+    """What the posted choice would do: every row of one table, or the ticked rows."""
+    tables = named_credited_tables()
+    whole_table = request.POST.get("table", "")
+    if whole_table:
+        model = tables.get(whole_table)
+        return plan_marks(action, [(model, rows_of_table(action, model))] if model else [])
+    return plan_marks(
+        action,
+        [
+            (tables[label], tables[label].objects.filter(pk__in=pks).order_by("pk"))
+            for label, pks in _ticked_rows(request.POST.getlist("row")).items()
+            if label in tables
+        ],
+    )
+
+
+@require_POST
+@superuser_required
+def authoring_placeholder_marks(request: HttpRequest) -> HttpResponse:
+    """Show what a press on the queue's mark buttons would do; write it when confirmed.
+
+    The page posts back the number of rows it showed. If that number is no longer right,
+    nothing is written and the page is shown again.
+    """
+    back = _dashboard_url(QueueFilters.from_params(QueryDict(request.POST.get("queue", ""))))
+    if request.POST.get("action") not in MarkAction.values:
+        messages.error(request, "Unknown button. Nothing was changed.")
+        return redirect(back)
+    action = MarkAction(request.POST["action"])
+    plan = _marks_asked_for(request, action)
+    count = len(plan.changes)
+    if not count and not plan.left_out:
+        messages.warning(request, "There is no row to change. Tick a row that has a name first.")
+        return redirect(back)
+    shown = request.POST.get("shown")
+    if shown == str(count) and count:
+        apply_marks(plan, user_pk=request.user.pk)
+        done = "Marked" if action == MarkAction.MARK else "Took the mark off"
+        messages.success(
+            request,
+            f"{done} {count} row{pluralize(count)}. {len(plan.left_out)} left out.",
+        )
+        return redirect(back)
+    if shown is not None:
+        messages.warning(request, "The rows changed since you looked. Nothing was written.")
+    context = {
+        **arx_admin_site.each_context(request),
+        "title": action.label,
+        "plan": plan,
+        "table": request.POST.get("table", ""),
+        "ticked": request.POST.getlist("row"),
+        "queue_query": request.POST.get("queue", ""),
+        "back": back,
+    }
+    return render(request, "admin/authoring/placeholder_marks.html", context)
 
 
 @dataclass

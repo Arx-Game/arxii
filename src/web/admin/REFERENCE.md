@@ -479,6 +479,28 @@ to `_authoring/` (`admin_authoring`).
   (`_QueueNav.next_admin_url`, "Next: <row>, in admin"). The stats panel stays
   a credit rollup and never counts them. Tests:
   `tests/test_authoring_uncredited_placeholders.py`.
+- **Marking unwritten rows as PLACEHOLDER** - the queue's table is a form: tick rows, or
+  take every row of the chosen model, then press "Mark as PLACEHOLDER" or "Take the mark
+  off". `authoring_placeholder_marks` (POST, `_authoring/placeholder-marks/`,
+  `admin_authoring_placeholder_marks`) shows the number of rows, their new names and the
+  rows left out with the reason; the POST from that page writes them, and writes nothing if
+  the number shown is no longer right. The mark goes into the row's own `name`
+  (`PLACEHOLDER <name>`), saved through the model, with one admin log line a row.
+  `written_by` stays empty. `web/admin/authoring/placeholder_marks.py` holds the rules. A
+  row is left out when:
+  - its table is not in `MARKABLE_TABLES`. Traits, check types, conditions, capabilities,
+    properties, resonances, modifier targets, codex entries, flows and tarot cards are among
+    those left out, because mission rules, flow steps, drafts and codex links in other rows
+    hold their names. Add a table only after checking that nothing stores its rows' names;
+  - its name is a string in the server's code (`names_in_code`, read from the compiled
+    files of everything but tests) or in the list of default rows, or the code builds the
+    name from parts (`_COMPOSED_NAMES`: a new `name=f"..."` lookup on a markable table
+    belongs there);
+  - a player or a GM made it (`_OWNED_ROWS`), somebody wrote it, or it has the mark;
+  - the new name is too long for the column, or taken.
+  Taking the mark off also reaches a row somebody has written since. A player who types a
+  marked row's name types the mark too. Tests:
+  `src/integration_tests/test_placeholder_marks_journeys.py`.
 - **Dashboard + stats/queue fragments** - `authoring_dashboard` (GET) renders
   the setup panel in place of the stats/queue skeleton for an unlinked
   account (see the setup gate below), else the two HTMX panels:
@@ -672,6 +694,7 @@ to `_authoring/` (`admin_authoring`).
   `admin_authoring` (dashboard), `_authoring/stats/` ->
   `admin_authoring_stats`, `_authoring/queue/` -> `admin_authoring_queue`
   (`?domain=&model=&status=&q=`, answers with `HX-Replace-Url`),
+  `_authoring/placeholder-marks/` -> `admin_authoring_placeholder_marks` (POST),
   `_authoring/setup/` -> `admin_authoring_setup` (POST), `_authoring/editor/`
   -> `admin_authoring_editor` (`?model=&pk=`, plus optional `&queue=&pos=`
   for Next; the three POSTs below take the same two as hidden inputs),

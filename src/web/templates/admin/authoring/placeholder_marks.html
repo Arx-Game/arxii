@@ -1,0 +1,64 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static %}
+
+{% block title %}{{ title }} | {% translate 'Site administration' %}{% endblock %}
+
+{% block extrastyle %}
+{{ block.super }}
+{% comment %}forms.css: `.submit-row` (#3667); a page off base_site links it itself.{% endcomment %}
+<link rel="stylesheet" href="{% static 'admin/css/forms.css' %}">
+{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+    <a href="{% url 'admin:index' %}">{% translate 'Home' %}</a>
+    &rsaquo; <a href="{{ back }}">Authoring Workbench</a>
+    &rsaquo; {{ title }}
+</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+    <p id="mark-count"><strong>{{ plan.changes|length }}</strong> row{{ plan.changes|length|pluralize }} will get a new name. <strong>{{ plan.left_out|length }}</strong> will be left out. Nothing has been written yet.</p>
+    {% if plan.changes %}
+    <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="{{ plan.action }}">
+        <input type="hidden" name="shown" value="{{ plan.changes|length }}">
+        <input type="hidden" name="queue" value="{{ queue_query }}">
+        {% if table %}<input type="hidden" name="table" value="{{ table }}">{% endif %}
+        {% for row in ticked %}<input type="hidden" name="row" value="{{ row }}">{% endfor %}
+        <div class="submit-row">
+            <input type="submit" class="default" value="Change {{ plan.changes|length }} name{{ plan.changes|length|pluralize }}">
+            <a href="{{ back }}" class="closelink">Back without changing anything</a>
+        </div>
+    </form>
+    {% endif %}
+    {% if plan.left_out %}
+    <div class="module" id="marks-left-out">
+        <h2>Left out ({{ plan.left_out|length }})</h2>
+        <table>
+            <thead><tr><th>Name</th><th>Table</th><th>Why</th></tr></thead>
+            <tbody>
+                {% for row in plan.left_out %}
+                <tr><td>{{ row.name }}</td><td>{{ row.table }}</td><td>{{ row.reason }}</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+    {% if plan.changes %}
+    <div class="module" id="marks-changes">
+        <h2>New names ({{ plan.changes|length }})</h2>
+        <table>
+            <thead><tr><th>Now</th><th>Table</th><th>New name</th></tr></thead>
+            <tbody>
+                {% for change in plan.changes %}
+                <tr><td>{{ change.before }}</td><td>{{ change.table }}</td><td>{{ change.after }}</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

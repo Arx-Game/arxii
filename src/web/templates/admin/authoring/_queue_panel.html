@@ -44,6 +44,15 @@
     color: var(--body-quiet-color);
     font-size: 0.9rem;
   }
+  #panel-authoring-queue .queue-marks-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  #panel-authoring-queue .queue-marks-bar .button {
+    padding: 0.4rem 0.8rem;
+  }
   #panel-authoring-queue h2 {
     display: flex;
     flex-wrap: wrap;
@@ -134,9 +143,25 @@ writer lost their domain on every credited row.
 </p>
 {% endif %}
 
+<form method="post" action="{% url 'admin_authoring_placeholder_marks' %}" id="queue-marks">
+{% csrf_token %}
+<input type="hidden" name="queue" value="{{ queue_query }}">
+<p class="queue-marks-bar">
+  {% if mark_table %}
+  <label><input type="checkbox" name="table" value="{{ mark_table }}"> Every row of {{ mark_table }}, not only the ticked ones</label>
+  {% elif selected_model %}
+  <span class="help">Rows of {{ selected_model }} cannot be marked: other rows may find them by their name.</span>
+  {% else %}
+  <span class="help">Tick rows, or choose a model above to take all of its rows.</span>
+  {% endif %}
+  {% for value, label in mark_actions %}
+  <button type="submit" class="button" name="action" value="{{ value }}">{{ label }}</button>
+  {% endfor %}
+</p>
 <table class="tuning-table">
   <thead>
     <tr>
+      <th>{% translate "Tick" %}</th>
       <th>{% translate "Identity" %}</th>
       <th>{% translate "Model" %}</th>
       <th>{% translate "Domain" %}</th>
@@ -148,6 +173,12 @@ writer lost their domain on every credited row.
   <tbody>
     {% for entry in rows %}
     <tr data-row="{{ entry.row.model_label }}:{{ entry.row.pk }}">
+      <td>
+        {% if entry.row.credited %}
+        <input type="checkbox" name="row" value="{{ entry.row.model_label }}:{{ entry.row.pk }}"
+               aria-label="{{ entry.row.identity }}">
+        {% endif %}
+      </td>
       <td>
         {% if entry.editor_url %}
         <a href="#authoring-editor"
@@ -183,7 +214,8 @@ writer lost their domain on every credited row.
       </td>
     </tr>
     {% empty %}
-    <tr><td colspan="6">{% translate "No rows match these filters." %}</td></tr>
+    <tr><td colspan="7">{% translate "No rows match these filters." %}</td></tr>
     {% endfor %}
   </tbody>
 </table>
+</form>
