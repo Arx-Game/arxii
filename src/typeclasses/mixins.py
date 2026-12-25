@@ -2,12 +2,14 @@ from functools import partial
 from typing import TYPE_CHECKING, Any, Self, Union
 
 from django.utils.functional import cached_property
-from evennia.utils.utils import is_iter, make_iter
+from evennia.typeclasses.attributes import ModelAttributeBackend
+from evennia.utils.utils import is_iter, lazy_property, make_iter
 
 from core.descriptors import ReverseOneToOneOrNone
 from core.message_text import fill_template
 from core.outgoing import send
 from evennia_extensions.cached_property import PoppedCachedProperty, PrunedCachedProperty
+from evennia_extensions.nicks import NickHandler
 from flows.object_states.base_state import BaseState
 from flows.scene_data_manager import SceneDataManager
 from flows.trigger_handler import TriggerHandler
@@ -37,6 +39,11 @@ class ObjectParent:
     def msg(self: Union[Self, "DefaultObject"], *args: Any, **kwargs: Any) -> None:
         """Send a message to whoever plays this object, on commit inside ``sent_on_commit``."""
         send(partial(super().msg, *args, **kwargs))
+
+    @lazy_property
+    def nicks(self) -> NickHandler:
+        """Evennia's nicks, held to our limits (#5699)."""
+        return NickHandler(self, ModelAttributeBackend)
 
     @property
     def item_data(self: Union[Self, "DefaultObject"]):

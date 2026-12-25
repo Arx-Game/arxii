@@ -12852,6 +12852,9 @@ access, no deploy required.
 - **Bans and boot (#5679):** `evennia_extensions/ban_list.py:is_banned` is the one
   check at web sign-in, on signed-in web requests, on the game websocket and on telnet;
   `ServerSessionHandler.end_session` ends a session so that the web client stays out.
+- **Checks on what a client sends (#5699):** `evennia_extensions/nicks.py` (nick limits and
+  matching), `server/conf/screen_size.py` (screen size range), and the saved sign-in check in
+  `server/portal/secure_websocket.py`.
 - **Details:** [registration.md](registration.md)
 
 ---
