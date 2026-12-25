@@ -77042,11 +77042,8 @@ components:
       - sent_by_person
     NarrativeMessageDelivery:
       type: object
-      description: |-
-        One delivery, with whether the reader may open the story it is about.
-
-        The view decides that once for all its rows and passes the ids in the context as
-        ``openable_story_ids`` (``openable_story_ids`` in ``views``).
+      description: One delivery, with whether the reader may open the story it is
+        about.
       properties:
         id:
           type: integer
