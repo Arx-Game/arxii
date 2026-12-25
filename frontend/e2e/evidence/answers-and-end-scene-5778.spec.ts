@@ -331,6 +331,7 @@ test('table talk for another table is refused', async ({ page }, testInfo) => {
   });
   await page.getByRole('button', { name: 'Answer this' }).click();
   await expect(page.getByText('Table talk at The Window Seat', { exact: true })).toBeVisible();
+  await shot(page, testInfo, 'table-talk-names-the-table.png');
   pushRoom(connection, { seat: HEARTH });
   await composer(page).locator('textarea').fill('folds.');
   await composer(page).getByRole('button', { name: 'Send' }).click();

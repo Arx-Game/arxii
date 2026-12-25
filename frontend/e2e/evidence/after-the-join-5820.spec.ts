@@ -16,6 +16,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 const dark = (page: Page) => page.emulateMedia({ colorScheme: 'dark' });
+const light = (page: Page) => page.emulateMedia({ colorScheme: 'light' });
 
 /** Checks the theme and that nothing runs off sideways, then takes the picture. */
 async function picture(
@@ -144,7 +145,7 @@ async function expectGrowth(page: Page) {
 }
 
 test('Growth in the light', async ({ page }, testInfo) => {
-  await page.emulateMedia({ colorScheme: 'light' });
+  await light(page);
   await openSection(page, 'Growth', GROWTH_ANSWERS);
   await expectGrowth(page);
   await picture(page, testInfo, 'growth-light', { theme: 'light', fullPage: true });
@@ -156,6 +157,8 @@ test('a stage of character creation', async ({ page }, testInfo) => {
   await page.goto('/characters/create');
   await expect(page.getByRole('heading', { name: 'Lineage' }).first()).toBeVisible();
   await picture(page, testInfo, 'creation-dark', { fullPage: true });
+  await light(page);
+  await picture(page, testInfo, 'creation-light', { theme: 'light', fullPage: true });
 });
 
 test('the front page of the almanach', async ({ page }, testInfo) => {
@@ -193,4 +196,6 @@ test('the front page of the almanach', async ({ page }, testInfo) => {
   await expect(page.getByRole('heading', { name: 'Noble' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Commoner' })).toBeVisible();
   await picture(page, testInfo, 'almanach-dark');
+  await light(page);
+  await picture(page, testInfo, 'almanach-light', { theme: 'light' });
 });
