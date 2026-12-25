@@ -1,10 +1,13 @@
-"""Journeys for the lines the game itself tells a room (#5759).
+"""Journeys for the lines the game itself tells a room (#5759, #5859).
 
 A finished line can hold a name, an item, an outfit or a sentence that a person wrote. A brace
 or a dollar sign in it is an ordinary character: the room reads the line whole, with the name
-as it was given. One player action per kind of line: a servant sent for an outfit, a guard's
-challenge, a portal, a piece of clothing shown and covered, a line of the Narrator's and a
-declaration of stakes. The rule is the issue's; the sentences are the game's own.
+as it was given. Most names here hold ``{caller}`` or ``$You()``, which a template would fill
+in. A marker it does not know stays as text even where the line forgot to escape it.
+
+One player action per kind of line: a servant sent for an outfit, a guard's challenge, a
+portal, a piece of clothing shown and covered, a line of the Narrator's and a declaration of
+stakes. The rule is the issue's; the sentences are the game's own.
 """
 
 from __future__ import annotations
@@ -78,42 +81,45 @@ class TheGameNamesWhatSomebodyNamed(JourneyCase):
             tenant_persona=self.ysmay.sheet_data.primary_persona,
             kind=LocationRole.TENANT,
         )
-        self.post(AssignmentRole.SERVANT, self.lantern_profile, "Corin {the $Quick}")
+        self.post(AssignmentRole.SERVANT, self.lantern_profile, "Corin {caller} the $Quick")
         wardrobe = ItemInstanceFactory(
             game_object=ObjectDBFactory(db_key="wardrobe", location=self.yard),
             holder_character_sheet=self.ysmay.sheet_data,
         )
         OutfitFactory(
-            name="Court {Attire} for $5",
+            name="Court {Attire} for $You()",
             character_sheet=self.ysmay.sheet_data,
             wardrobe=wardrobe,
         )
         with patch("world.npc_services.servant_fetch.delay") as errand:
-            self.telnet(self.ysmay, "wear outfit Court {Attire} for $5")
+            self.telnet(self.ysmay, "wear outfit Court {Attire} for $You()")
         self.assertTold(
             self.hobb,
-            "Corin {the $Quick} bows and departs to fetch your Court {Attire} for $5.",
+            "Corin {caller} the $Quick bows and departs to fetch your Court {Attire} for $You().",
         )
         _seconds, come_back, *args = errand.call_args.args
         come_back(*args)
         self.assertTold(
             self.hobb,
-            "Corin {the $Quick} returns with your Court {Attire} for $5 and helps you change.",
+            "Corin {caller} the $Quick returns with your Court {Attire} for $You() "
+            "and helps you change.",
         )
 
     def test_a_guard_who_challenges_her(self) -> None:
         """Regression for #5759. Ysmay walks into a yard where she has no standing."""
         exit_between("north", self.lantern, self.yard)
         self.hobb.move_to(self.yard, quiet=True)
-        self.post(AssignmentRole.GUARD, self.yard_profile, "Bran {the $Wall}")
+        self.post(AssignmentRole.GUARD, self.yard_profile, "Bran {caller} the $You()")
         self.telnet(self.ysmay, "north")
         self.assertEqual(self.ysmay.location, self.yard)
-        self.assertTold(self.hobb, "Bran {the $Wall} calls out: 'Halt! Who goes there?'")
+        self.assertTold(self.hobb, "Bran {caller} the $You() calls out: 'Halt! Who goes there?'")
 
     def test_a_portal_she_steps_through(self) -> None:
         """Regression for #5759. The mirrors at both ends were named by the people who own them."""
         kind = PortalAnchorKindFactory(name="Mirror")
-        PortalAnchorFactory(room_profile=self.lantern_profile, kind=kind, name="a {gilt} $5 mirror")
+        PortalAnchorFactory(
+            room_profile=self.lantern_profile, kind=kind, name="a {caller} $You() mirror"
+        )
         PortalAnchorFactory(room_profile=self.yard_profile, kind=kind, name="a { of black glass")
         CharacterAnimaFactory(character=self.ysmay.sheet_data, current=10, maximum=10)
         CharacterTechniqueFactory(
@@ -123,13 +129,13 @@ class TheGameNamesWhatSomebodyNamed(JourneyCase):
         self.watch(tobin)
         result = self.web(self.ysmay, "travel_to", target=self.yard.pk).detail
         self.assertTrue(result.success, result.message)
-        self.assertTold(self.hobb, "Ysmay steps into a {gilt} $5 mirror.")
+        self.assertTold(self.hobb, "Ysmay steps into a {caller} $You() mirror.")
         self.assertTold(tobin, "Ysmay steps out of a { of black glass.")
 
     def test_a_shirt_she_shows_and_covers(self) -> None:
         """Regression for #5759. Ysmay opens her coat over a shirt with a name of its own."""
         for name, layer in (
-            ("Shirt of {many} $mirrors", EquipmentLayer.BASE),
+            ("Shirt of {caller} $You()", EquipmentLayer.BASE),
             ("Coat", EquipmentLayer.OUTER),
         ):
             piece = ItemInstanceFactory(
@@ -146,15 +152,15 @@ class TheGameNamesWhatSomebodyNamed(JourneyCase):
                 body_region=BodyRegion.TORSO,
                 equipment_layer=layer,
             )
-        self.telnet(self.ysmay, "show Shirt of {many} $mirrors")
-        self.assertTold(self.hobb, "outer layers, revealing Shirt of {many} $mirrors.")
-        self.telnet(self.ysmay, "cover Shirt of {many} $mirrors")
-        self.assertTold(self.hobb, "outer layers over Shirt of {many} $mirrors.")
+        self.telnet(self.ysmay, "show Shirt of {caller} $You()")
+        self.assertTold(self.hobb, "outer layers, revealing Shirt of {caller} $You().")
+        self.telnet(self.ysmay, "cover Shirt of {caller} $You()")
+        self.assertTold(self.hobb, "outer layers over Shirt of {caller} $You().")
 
     def test_a_line_of_the_narrators(self) -> None:
         """Regression for #5759. Ysmay sends away somebody she has won over."""
         SceneFactory(room=self.lantern)
-        tam = self.make_player("Tam {the $Lamp}", room=self.lantern)
+        tam = self.make_player("Tam {caller} the $You()", room=self.lantern)
         tam.sheet_data.roster_entry.move_to_roster(RosterFactory(roster_type=RosterType.NPC))
         ConditionInstanceFactory(
             target=tam,
@@ -166,8 +172,8 @@ class TheGameNamesWhatSomebodyNamed(JourneyCase):
             source_character=self.ysmay,
             severity=4,
         )
-        self.telnet(self.ysmay, "sway dismiss Tam {the $Lamp}")
-        self.assertTold(self.hobb, "Tam {the $Lamp} leaves at Ysmay's word.")
+        self.telnet(self.ysmay, "sway dismiss Tam {caller} the $You()")
+        self.assertTold(self.hobb, "Tam {caller} the $You() leaves at Ysmay's word.")
 
 
 @tag("regression")

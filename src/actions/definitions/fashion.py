@@ -17,6 +17,7 @@ from actions.errors import (
 from actions.inputs.kinds import Choice, Flag, InputKind, Record, Target, sent_as
 from actions.inputs.shapes import NamedRow
 from actions.types import ActionContext, ActionResult, TargetType
+from core.message_text import as_written
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.communication import message_location
 from world.events.models import Event
@@ -288,7 +289,7 @@ class RevealAction(Action):
         actor_state = sdm.initialize_state_for_object(actor)
         message_location(
             actor_state,
-            f"$You() $conj(part) $pron(your) clothing, baring {label or region_label}.",
+            f"$You() $conj(part) $pron(your) clothing, baring {as_written(label or region_label)}.",
         )
         return ActionResult(success=True, message=f"You bare {shown} for all to see.")
 
@@ -311,9 +312,9 @@ class RevealAction(Action):
         piece = mine[0].item_instance
         sdm = context.scene_data if context else SceneDataManager()
         actor_state = sdm.initialize_state_for_object(actor)
+        shown = as_written(piece.display_name)
         message_location(
-            actor_state,
-            f"$You() $conj(part) $pron(your) outer layers, revealing {piece.display_name}.",
+            actor_state, f"$You() $conj(part) $pron(your) outer layers, revealing {shown}."
         )
         return ActionResult(
             success=True,
@@ -423,7 +424,7 @@ class CoverUpAction(Action):
         actor_state = sdm.initialize_state_for_object(actor)
         message_location(
             actor_state,
-            f"$You() $conj(close) $pron(your) outer layers over {piece.display_name}.",
+            f"$You() $conj(close) $pron(your) outer layers over {as_written(piece.display_name)}.",
         )
         return ActionResult(success=True, message=f"You cover {piece.display_name} back up.")
 

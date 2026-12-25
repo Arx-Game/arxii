@@ -39,6 +39,7 @@ import logging
 import math
 from typing import TYPE_CHECKING
 
+from core.message_text import as_written
 from world.checks.services import DifficultyTables, load_difficulty_tables
 from world.combat.constants import COMPULSION_PENALISED_MANEUVERS, CombatManeuver
 from world.combat.services.encounter.participant import fighting_seat
@@ -922,7 +923,7 @@ def berserk_rampage_window(character: ObjectDB) -> None:  # noqa: OBJECTDB_PARAM
     victim_sheet = _nearest_npc_sheet(character, room)
     scene = get_active_scene(room)
     if sheet is None or technique is None or victim_sheet is None or scene is None:
-        room.msg_contents(RAMPAGE_EMIT.format(name=display_name_of(character)))
+        room.msg_contents(as_written(RAMPAGE_EMIT.format(name=display_name_of(character))))
         return
     _seed_rampage_encounter(sheet, victim_sheet, technique, scene, room)
 
@@ -947,7 +948,7 @@ def _seed_rampage_encounter(
         )
     except ValueError as exc:
         logger.info("Berserk rampage could not seed encounter: %s", exc)
-        room.msg_contents(RAMPAGE_EMIT.format(name=display_name_of(sheet.character)))
+        room.msg_contents(as_written(RAMPAGE_EMIT.format(name=display_name_of(sheet.character))))
 
 
 def _nearest_npc_sheet(character: ObjectDB, room: ObjectDB) -> CharacterSheet | None:
