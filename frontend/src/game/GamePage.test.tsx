@@ -2290,9 +2290,10 @@ describe('GamePage', () => {
 
     async function reply(content: string) {
       const user = userEvent.setup();
-      const unit = (await screen.findByText(content)).closest(
-        '[data-testid="pose-unit"]'
-      ) as HTMLElement;
+      // The conversation list quotes the line too, so take the one inside a pose.
+      const unit = (await screen.findAllByText(content))
+        .map((line) => line.closest<HTMLElement>('[data-testid="pose-unit"]'))
+        .find((found) => found !== null)!;
       await user.click(within(within(unit).getByTestId('pose-avatar')).getByRole('button'));
       await user.click(await screen.findByRole('menuitem', { name: 'Reply' }));
       return user;
