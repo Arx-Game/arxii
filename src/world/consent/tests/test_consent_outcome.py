@@ -5,6 +5,7 @@ from django.test import TestCase, tag
 from world.consent.constants import ConsentMode, ConsentOutcome
 from world.consent.factories import (
     SocialConsentCategoryFactory,
+    SocialConsentCategoryRuleFactory,
     SocialConsentPreferenceFactory,
 )
 from world.consent.services import (
