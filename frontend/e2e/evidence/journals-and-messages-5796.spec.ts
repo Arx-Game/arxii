@@ -93,7 +93,7 @@ test('the Hall row opens the messages, and more are added below', async ({ page 
     });
   });
 
-  const row = page.getByRole('link', { name: 'Story messages' });
+  const row = page.getByRole('link', { name: 'Story messages', exact: true });
   await expect(row).toBeVisible();
   await picture(page, info, 'the-hall-row');
 

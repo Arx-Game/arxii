@@ -102,7 +102,7 @@ class TheReadingRoomAndItsAnswers(JourneyCase):
         )
         self.assertEqual(muted.status_code, 201, muted.data)
 
-    def tags(self, entry_id: int) -> list[str]:
+    def tag_names(self, entry_id: int) -> list[str]:
         return sorted(tag_row["name"] for tag_row in self.opened(self.cass_pk, entry_id)["tags"])
 
     # -- answers under an entry ------------------------------------------------
@@ -172,8 +172,8 @@ class TheReadingRoomAndItsAnswers(JourneyCase):
         entry_id = self.write(self.ysmay_pk, tags=["War", " war ", "Grain"])
         blank = self.write(self.ysmay_pk, title="Blank", tags=["levy", "  ", ""])
 
-        self.assertEqual(self.tags(entry_id), ["grain", "war"])
-        self.assertEqual(self.tags(blank), ["levy"])
+        self.assertEqual(self.tag_names(entry_id), ["grain", "war"])
+        self.assertEqual(self.tag_names(blank), ["levy"])
 
     @tag("regression")
     def test_one_tag_for_two_spellings_typed(self) -> None:
@@ -184,7 +184,7 @@ class TheReadingRoomAndItsAnswers(JourneyCase):
         )
 
         entry = JournalEntry.objects.get(title="Levy")
-        self.assertEqual(self.tags(entry.pk), ["grain", "war"])
+        self.assertEqual(self.tag_names(entry.pk), ["grain", "war"])
 
     # -- story messages and tidings --------------------------------------------
 
