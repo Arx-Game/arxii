@@ -123,7 +123,7 @@ from world.magic.models.dramatic_moment import (
     DramaticMomentType,
 )
 from world.magic.models.perks import ThreadPerk
-from world.magic.models.sessions import RitualSessionParticipant
+from world.magic.models.sessions import RitualSession, RitualSessionParticipant
 from world.magic.permissions import (
     CanPrepareCharacterText,
     CanUndoResonanceGrant,
@@ -3308,10 +3308,7 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         """Scope to sessions where user is initiator or invited participant."""
         from django.db.models import Q  # noqa: PLC0415
 
-        from world.magic.models.sessions import (  # noqa: PLC0415
-            RitualSession,
-            RitualSessionReference,
-        )
+        from world.magic.models.sessions import RitualSessionReference  # noqa: PLC0415
 
         qs = RitualSession.objects.select_related("ritual", "initiator").prefetch_related(
             Prefetch(
@@ -3416,23 +3413,29 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         )
         return Response(out.data, status=status.HTTP_201_CREATED)
 
-    def _invitation_answered(self, session_id: int) -> RitualSessionParticipant | None:
+    def _invitation_answered(self, session: RitualSession) -> RitualSessionParticipant | None:
         """The invitation this request answers: the one of the character the tab plays.
 
-        Where that character was not invited, it is the one of another character of the
-        account: an invitation is answered by the character it names.
+        Where that character was not invited, it is the one of the account's other character,
+        and only when exactly one was invited. The character who began the rite was not.
         """
         from world.magic.services.sessions import invitation_to_answer  # noqa: PLC0415
 
         persona = self.acting_persona
         if persona is not None:
-            own = invitation_to_answer(session_id, [persona.character_sheet_id])
+            own = invitation_to_answer(session.pk, [persona.character_sheet_id])
             if own is not None:
                 return own
         account = cast(AccountDB, self.request.user)
-        return invitation_to_answer(
-            session_id, set(RosterEntry.objects.for_account(account).character_ids())
+        invited = set(
+            RitualSessionParticipant.objects.filter(
+                session=session,
+                character_sheet_id__in=RosterEntry.objects.for_account(account).character_ids(),
+            )
+            .exclude(character_sheet_id=session.initiator_id)
+            .values_list("character_sheet_id", flat=True)
         )
+        return invitation_to_answer(session.pk, invited) if len(invited) == 1 else None
 
     @action(detail=True, methods=["post"])
     def accept(self, request: Request, pk: int | None = None) -> Response:
@@ -3460,7 +3463,7 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         )
 
         session = self.get_object()
-        participant = self._invitation_answered(session.pk)
+        participant = self._invitation_answered(session)
         if participant is None:
             return Response(
                 {"detail": "You are not an invited participant of this session."},
@@ -3507,7 +3510,7 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         from world.magic.services.sessions import decline_session  # noqa: PLC0415
 
         session = self.get_object()
-        participant = self._invitation_answered(session.pk)
+        participant = self._invitation_answered(session)
         if participant is None:
             return Response(
                 {"detail": "You are not an invited participant of this session."},
@@ -3519,8 +3522,6 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         except RitualSessionError as exc:
             return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
         # If session was deleted by the decline, return 204.
-        from world.magic.models.sessions import RitualSession  # noqa: PLC0415
-
         if not RitualSession.objects.filter(pk=session_pk).exists():
             return Response(status=status.HTTP_204_NO_CONTENT)
         session.refresh_from_db()

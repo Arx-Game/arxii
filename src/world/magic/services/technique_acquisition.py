@@ -302,10 +302,15 @@ def learn_technique_from_ritual(*, character_sheet, ritual, **_kwargs):
 
     Returns:
         The new CharacterTechnique.
+
+    Raises:
+        TechniqueGrantRefused: The rite cannot teach the performer now. Asked here too
+            because a rite held across combat rounds is dispatched later than it was checked.
     """
     from world.magic.models import TechniqueGrant  # noqa: PLC0415
 
     grant = TechniqueGrant.objects.select_related("technique").get(ritual=ritual)
+    enforce_grant_teaches(character_sheet, grant)
     return learn_technique(
         character_sheet,
         grant.technique,

@@ -70,7 +70,7 @@ from world.items.constants import (
 | `/api/items/interaction-types/` | `InteractionTypeViewSet` | List interaction types |
 | `/api/items/templates/` | `ItemTemplateViewSet` | List/detail with nested slots and interaction bindings |
 | `GET /api/items/inventory/` | `ItemInstanceViewSet` | Read-only inventory list; filtered to `.in_play()` |
-| `POST /api/items/inventory/<pk>/use/` | `ItemInstanceViewSet` | Use item; owner-or-staff gated; returns `UseItemResult` |
+| `POST /api/items/inventory/<pk>/use/` | `ItemInstanceViewSet` | Use item on its holder; owner-or-staff gated; runs `UseItemAction`, so a refusal (HTTP 400) is the `use` command's |
 
 ---
 
