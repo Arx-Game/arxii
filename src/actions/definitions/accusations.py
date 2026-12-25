@@ -392,7 +392,7 @@ class RefuteAccusationAction(Action):
         if not result.success:
             return _ActionResult(
                 success=True,
-                message="Your argument against the rumor fails.",
+                message="You fail to disprove the rumor.",
             )
         return _ActionResult(
             success=True,

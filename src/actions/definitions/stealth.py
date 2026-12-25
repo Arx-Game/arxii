@@ -98,7 +98,7 @@ class SneakAction(Action):
         # Applying the concealment pushed the room fresh state itself (#5534).
         return ActionResult(
             success=True,
-            message=("You are hidden. Others here know someone is hidden but not who it is."),
+            message=("You are hidden. Others here know someone is hidden but cannot tell who."),
         )
 
 
