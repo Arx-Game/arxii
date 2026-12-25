@@ -281,6 +281,7 @@ def resolve_round(  # noqa: PLR0915 - orchestration function; already at the
         )
         .select_related("opponent", "threat_entry")
         .prefetch_related(
+            # A plain list: a row that two owners share goes to each of them (ADR-5789).
             "threat_entry__conditions_applied",  # noqa: PREFETCH_STRING
         )
     ):

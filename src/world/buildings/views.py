@@ -302,6 +302,7 @@ class DecorationTemplateViewSet(viewsets.ReadOnlyModelViewSet):
                     queryset=ProjectTemplatePolishIncrement.objects.select_related("category"),
                     to_attr="prefetched_increments",
                 ),
+                # A plain list: a row that two owners share goes to each of them (ADR-5789).
                 "tier_prerequisites",  # noqa: PREFETCH_STRING
             )
             .order_by("name")

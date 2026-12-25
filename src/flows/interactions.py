@@ -50,6 +50,7 @@ def flow_interactions(flow: FlowDefinition) -> dict[str, Any]:
 
 def _run_by(flow: FlowDefinition) -> list[dict[str, Any]]:
     triggers = TriggerDefinition.objects.filter(flow_definition=flow).prefetch_related(
+        # A plain list: a row that two owners share goes to each of them (ADR-5789).
         "installing_templates"  # noqa: PREFETCH_STRING
     )
     return [

@@ -234,6 +234,7 @@ def protective_condition_and_flavor(technique: Technique) -> tuple[ConditionTemp
     applied_conditions = technique.condition_applications.select_related(
         "condition"
     ).prefetch_related(
+        # A plain list: a row that two owners share goes to each of them (ADR-5789).
         "condition__reactive_triggers__flow_definition__steps"  # noqa: PREFETCH_STRING
     )
 
@@ -339,7 +340,7 @@ def protective_magnitude(condition_template: ConditionTemplate) -> ProtectiveMag
     """
     triggers = condition_template.reactive_triggers.select_related(
         "flow_definition"
-    ).prefetch_related("flow_definition__steps")  # noqa: PREFETCH_STRING
+    ).prefetch_related("flow_definition__steps")  # noqa: PREFETCH_STRING - ADR-5789
     for trigger in triggers:
         for step in trigger.flow_definition.steps.all():
             if step.action != FlowActionChoices.MODIFY_PAYLOAD:
@@ -382,6 +383,7 @@ def position_target_shape(technique: Technique) -> str:
     """
     step_paths: list[str] = []
     applications = technique.condition_applications.select_related("condition").prefetch_related(
+        # A plain list: a row that two owners share goes to each of them (ADR-5789).
         "condition__reactive_triggers__flow_definition__steps"  # noqa: PREFETCH_STRING
     )
     for applied in applications:

@@ -67,6 +67,7 @@ def emit_terminal_renown_awards(
     """
     from world.societies.models import NamedOrganization  # noqa: PLC0415
 
+    # A plain list: a row that two owners share goes to each of them (ADR-5789).
     awards = list(route.renown_awards.prefetch_related("archetypes"))  # noqa: PREFETCH_STRING
     if not awards:
         return []

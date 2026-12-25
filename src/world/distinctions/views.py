@@ -113,6 +113,7 @@ class DistinctionViewSet(viewsets.ReadOnlyModelViewSet):
                     queryset=Distinction.objects.filter(is_active=True),
                     to_attr="cached_variants",
                 ),
+                # A plain list: a row that two owners share goes to each of them (ADR-5789).
                 "mutually_exclusive_with",  # noqa: PREFETCH_STRING
                 Prefetch(
                     "item_grants",
