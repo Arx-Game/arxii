@@ -4364,7 +4364,8 @@ GM at a given level may author (#2000, ADR-0097).
   `signoff_table_update_request` (prose applies immediately; distinction
   creates-and-approves a #2628 `SheetUpdateRequest` — XP auto-debits — both →
   COMPLETED), `withdraw_table_update_request`, `gm_may_review_for_persona` (the
-  #2631 review-pool rule: staff or any GM whose table the persona actively sits at;
+  #2631 review-pool rule: staff or any GM whose table the persona actively sits at,
+  but never the GM who plays the character, `is_own_character_request`, #5034;
   also gates the #2628 `review_sheet_update` action).
   API: `TableUpdateRequestViewSet` (`/api/gm/table-update-requests/`, actions
   `signoff`/`withdraw`, FilterSet `status`/`kind`/`role`)
@@ -6642,7 +6643,8 @@ state is node position + snapshots + already-applied consequences, never a scrat
   still records as `outcome_tier`),
   `services/encounter_option.py` (`start_encounter_for_option`, `complete_encounter_for_option`,
   #3565), `services/play.py` (journal/beat presentation + `abandon_mission`), `services/report.py`
-  (after-action payout + `ReportStyle`), `services/boards.py` (Notice Board preview-then-take),
+  (after-action payout + `ReportStyle`), `services/boards.py` (Notice Board preview-then-take; a take needs
+  the board in the character's room and no running `MissionGiverCooldown`, #5034),
   `services/opportunities.py` (here/nearby/your-orgs discovery), `services/multiplayer.py`
   (GROUP_VOTE/JOINT group beats), `services/rewards.py` (deed reward routing).
 - **Court situational-perk scoping (#2536 slice 3, ADR-0153):** all six mission `perform_check`

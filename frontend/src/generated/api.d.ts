@@ -6654,15 +6654,12 @@ export interface paths {
     };
     /** @description ViewSet for combat encounter lifecycle and player actions. */
     get: operations['combat_retrieve'];
-    /** @description ViewSet for combat encounter lifecycle and player actions. */
-    put: operations['combat_update'];
+    put?: never;
     post?: never;
-    /** @description ViewSet for combat encounter lifecycle and player actions. */
-    delete: operations['combat_destroy'];
+    delete?: never;
     options?: never;
     head?: never;
-    /** @description ViewSet for combat encounter lifecycle and player actions. */
-    patch: operations['combat_partial_update'];
+    patch?: never;
     trace?: never;
   };
   '/api/combat/{id}/add_opponent/': {
@@ -36266,6 +36263,22 @@ export interface components {
       stage: number;
       stage_display: string;
       description: string;
+    };
+    /**
+     * @description What a GM may choose when starting an encounter (#5034).
+     *
+     *     The scene, the kind of fight, and the settings the GM may change later, held to the
+     *     same risk cap. The fight keeps every other field itself.
+     */
+    EncounterCreateRequest: {
+      stakes_level?: components['schemas']['StakesLevelEnum'];
+      risk_level?: components['schemas']['RiskLevelEnum'];
+      pace_mode?: components['schemas']['PaceModeEnum'];
+      pace_timer_minutes?: number;
+      /** @description Set the escalation curve; null clears it (#3552). */
+      escalation_curve?: number | null;
+      scene: number;
+      encounter_type?: components['schemas']['EncounterTypeEnum'];
     };
     /** @description Full encounter state with covenant-filtered action visibility. */
     EncounterDetail: {
@@ -68463,7 +68476,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['EncounterDetailRequest'];
+        'application/json': components['schemas']['EncounterCreateRequest'];
       };
     };
     responses: {
@@ -68488,79 +68501,6 @@ export interface operations {
       cookie?: never;
     };
     requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['EncounterDetail'];
-        };
-      };
-    };
-  };
-  combat_update: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description A unique integer value identifying this combat encounter. */
-        id: number;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['EncounterDetailRequest'];
-      };
-    };
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['EncounterDetail'];
-        };
-      };
-    };
-  };
-  combat_destroy: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description A unique integer value identifying this combat encounter. */
-        id: number;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description No response body */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  combat_partial_update: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description A unique integer value identifying this combat encounter. */
-        id: number;
-      };
-      cookie?: never;
-    };
-    requestBody?: {
-      content: {
-        'application/json': components['schemas']['PatchedEncounterDetailRequest'];
-      };
-    };
     responses: {
       200: {
         headers: {

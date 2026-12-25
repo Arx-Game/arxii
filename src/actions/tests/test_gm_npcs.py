@@ -150,7 +150,7 @@ class MintStoryNPCJourneyTests(APITestCase):
 
         # The NPC stands with the GM, in the scene's room.
         npc_persona.character_sheet.character.move_to(room, quiet=True)
-        scene = SceneFactory(room=room)
+        scene = SceneFactory(room=room, participants=[gm_account])
         self.client.force_authenticate(user=gm_account)
         url = reverse("sceneactionrequest-list")
         response = self.client.post(

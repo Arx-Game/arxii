@@ -50,6 +50,17 @@ def _validate_rank(rank: int | None, distinction: Any) -> ActionResult | None:
     return None
 
 
+def _acting_account(actor: ObjectDB) -> Any:
+    """The account the character acts for, also when it is not in the game (#5034).
+
+    The web acts for a character that nobody has puppeted, whose ``account`` is empty; the
+    account that holds the character is the one the GM rules ask about.
+    """
+    from commands.utils.gm_resolution import resolve_account_or_none  # noqa: PLC0415
+
+    return actor.account or resolve_account_or_none(actor)
+
+
 def _reviewer_has_table_access(reviewer_account: Any, req: Any) -> bool:
     """The #2631 review-pool rule: staff, or a GM with table access.
 
@@ -60,12 +71,31 @@ def _reviewer_has_table_access(reviewer_account: Any, req: Any) -> bool:
     Delegates to ``world.gm.services.account_is_table_gm_for_sheet``, shared
     with prepared-text authoring (#4101) — do not reimplement this check here.
     """
-    if reviewer_account is None or reviewer_account.is_staff:
+    if reviewer_account is None:
+        return False
+    if reviewer_account.is_staff:
         return True
 
     from world.gm.services import account_is_table_gm_for_sheet  # noqa: PLC0415
 
     return account_is_table_gm_for_sheet(reviewer_account, req.character_sheet)
+
+
+def _review_refusal(reviewer_account: Any, req: Any) -> str | None:
+    """Why this account may not judge this request, or None when it may.
+
+    The table rule above, and never a GM's own character, as at a table's sign-off (#5034).
+    """
+    from world.gm.services import (  # noqa: PLC0415
+        OWN_CHARACTER_REQUEST_MESSAGE,
+        is_own_character_request,
+    )
+
+    if not _reviewer_has_table_access(reviewer_account, req):
+        return "You may only review requests from characters at your own tables."
+    if is_own_character_request(reviewer_account, req.character_sheet_id):
+        return OWN_CHARACTER_REQUEST_MESSAGE
+    return None
 
 
 @dataclass
@@ -88,7 +118,7 @@ class GMAwardDistinctionAction(Action):
     off instead of adding it, and ``rank`` is checked against the distinction's ceiling.
 
     Gated on ``MinimumGMLevelPrerequisite(GMLevel.JUNIOR)`` (staff bypass
-    preserved).
+    preserved), and never for a character the GM plays, staff apart (#5034).
     """
 
     key: str = "gm_award_distinction"
@@ -127,6 +157,10 @@ class GMAwardDistinctionAction(Action):
             DistinctionOrigin,
             SheetUpdateRequestType,
         )
+        from world.gm.services import (  # noqa: PLC0415
+            OWN_CHARACTER_REQUEST_MESSAGE,
+            is_own_character_request,
+        )
 
         person = kwargs.get("target")
         distinction = kwargs.get("distinction")
@@ -137,7 +171,11 @@ class GMAwardDistinctionAction(Action):
         if sheet is None:
             return ActionResult(success=False, message=TARGET_INVALID_MESSAGE)
 
-        gm_account = actor.account
+        gm_account = _acting_account(actor)
+        if gm_account is None:
+            return ActionResult(success=False, message="No account is playing this character.")
+        if is_own_character_request(gm_account, sheet.pk):
+            return ActionResult(success=False, message=OWN_CHARACTER_REQUEST_MESSAGE)
 
         if kwargs.get("remove"):
             return self._execute_remove(
@@ -594,19 +632,16 @@ class ReviewSheetUpdateRequestAction(Action):
         if req is None:
             return ActionResult(success=False, message=f"Request #{request_id_int} not found.")
 
-        if not _reviewer_has_table_access(actor.account, req):
-            return ActionResult(
-                success=False,
-                message="You may only review requests from characters at your own tables.",
-            )
+        gm_account = _acting_account(actor)
+        refusal = _review_refusal(gm_account, req)
+        if refusal is not None:
+            return ActionResult(success=False, message=refusal)
 
         if req.status != SheetUpdateRequestStatus.PENDING:
             return ActionResult(
                 success=False,
                 message=f"Request #{request_id_int} has already been processed.",
             )
-
-        gm_account = actor.account
 
         if decision == "approve":  # noqa: STRING_LITERAL
             try:

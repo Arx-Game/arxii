@@ -34,7 +34,7 @@ from world.scenes import action_services
 from world.scenes.action_constants import ActionRequestStatus, ConsentDecision
 from world.scenes.action_models import SceneActionPullDeclaration
 from world.scenes.action_services import create_action_request, respond_to_action_request
-from world.scenes.factories import PersonaFactory, SceneFactory
+from world.scenes.factories import PersonaFactory, SceneFactory, SceneParticipationFactory
 from world.scenes.services import set_active_persona
 from world.traits.factories import CheckSystemSetupFactory
 
@@ -158,6 +158,7 @@ class TechniqueSocialPullTests(APITestCase):
 
     def test_pull_on_a_technique_flirt_through_the_rest_endpoints(self) -> None:
         """The player's path: POST the request with technique and pull, the target accepts."""
+        SceneParticipationFactory(scene=self.scene, account=self.initiator_account)
         self.client.force_authenticate(user=self.initiator_account)
         created = self.client.post(
             reverse("sceneactionrequest-list"),

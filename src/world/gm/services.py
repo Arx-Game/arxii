@@ -1085,14 +1085,15 @@ def table_update_review_pool_q(account: AccountDB) -> Q:
 
     A GM sees requests from any persona holding an ACTIVE membership at one of
     their tables, not only those submitted through the GM's own table:
-    shopping among known GMs is fine; strangers never see the sheet. The
+    shopping among known GMs is fine; strangers never see the sheet. A request
+    for the GM's own character is another GM's to judge (#5034). The
     viewset ORs this with the player's own requests; the attention count
     (#4188) uses it alone, so the two can never drift.
     """
     return Q(
         membership__persona__gm_table_memberships__left_at__isnull=True,
         membership__persona__gm_table_memberships__table__gm__account=account,
-    )
+    ) & ~Q(membership__persona__character_sheet_id__in=played_sheet_ids(account))
 
 
 def table_update_requests_for(account: AccountDB) -> QuerySet[TableUpdateRequest]:
@@ -1155,6 +1156,12 @@ def withdraw_table_update_request(request: TableUpdateRequest) -> None:
     request.save(update_fields=["status", "resolved_at"])
 
 
+OWN_CHARACTER_REQUEST_MESSAGE = (
+    "You cannot sign off a change to your own character. "
+    "Another GM of a table this character plays at can, or staff."
+)
+
+
 def gm_may_review_for_persona(gm_profile: GMProfile, persona: Persona) -> bool:
     """The review-pool rule (#2631 ruling): staff, or a GM with table access.
 
@@ -1172,6 +1179,18 @@ def gm_may_review_for_persona(gm_profile: GMProfile, persona: Persona) -> bool:
     ).exists()
 
 
+def is_own_character_request(account: AccountDB, sheet_id: int) -> bool:
+    """Whether a sheet request is for a character ``account`` plays (#5034).
+
+    The yes to a player's request is another person's to give, so a GM who plays the
+    character does not judge it. Staff answer for themselves.
+    """
+    return (
+        not account.is_staff
+        and played_sheet_ids(account).filter(character_sheet_id=sheet_id).exists()
+    )
+
+
 def signoff_table_update_request(
     request: TableUpdateRequest,
     gm_profile: GMProfile,
@@ -1182,7 +1201,8 @@ def signoff_table_update_request(
     """Approve or reject a PENDING request — the GM's yes/no judgment call (#2631).
 
     Reviewable by staff or any GM whose table the requesting persona actively
-    sits at (``gm_may_review_for_persona``). Rejection notifies the player
+    sits at (``gm_may_review_for_persona``), but never by a GM who plays the
+    character, staff apart (``is_own_character_request``). Rejection notifies the player
     with the notes. Approval branches by kind:
 
     - PROFILE_TEXT: applies the rewrite immediately through
@@ -1207,6 +1227,8 @@ def signoff_table_update_request(
     if not gm_may_review_for_persona(gm_profile, request.membership.persona):
         msg = "Only a GM whose table this character sits at may sign off on this request."
         raise TableRequestError(msg)
+    if is_own_character_request(gm_profile.account, request.membership.persona.character_sheet_id):
+        raise TableRequestError(OWN_CHARACTER_REQUEST_MESSAGE)
     if request.status != TableRequestStatus.PENDING:
         msg = "This request has already been resolved."
         raise TableRequestError(msg)

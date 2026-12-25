@@ -1264,7 +1264,7 @@ class CreateEncounterAction(Action):
         encounter = CombatEncounter.objects.create(
             scene=scene, pace_mode=resolved_pace_mode, story_beat=beat
         )
-        finalize_new_encounter(encounter)
+        finalize_new_encounter(encounter, started_by=resolve_account_or_none(actor))
         return ActionResult(
             success=True,
             message=f"Encounter #{encounter.pk} begins ({resolved_pace_mode} pace).",

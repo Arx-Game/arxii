@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from http import HTTPMethod
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Exists, OuterRef, Q, QuerySet
@@ -54,11 +54,14 @@ from world.scenes.action_services import (
 from world.scenes.cast_services import request_technique_cast
 from world.scenes.constants import InteractionVisibility, ScenePrivacyMode
 from world.scenes.interaction_permissions import get_account_personas
+from world.scenes.interaction_services import running_scenes_open_to
 from world.scenes.models import Interaction, Persona, PoseSubmission, Scene
 from world.scenes.place_models import InteractionReceiver
 from world.scenes.services import active_persona_for_sheet
 
 if TYPE_CHECKING:
+    from evennia.accounts.models import AccountDB
+
     from world.magic.models import Technique
     from world.quirks.types import CheckContext
     from world.scenes.boon_services import BoonAsk
@@ -191,16 +194,6 @@ class SceneActionRequestPagination(PageNumberPagination):
     page_size = 20
 
 
-def _running_scenes(initiator_persona: Persona) -> QuerySet[Scene]:
-    """The running scenes a client may name for this persona's action or cast.
-
-    Only the scene in the character's room, or one with no room to stand in, as posing
-    treats it (#3771).
-    """
-    room_id = initiator_persona.character_sheet.character.db_location_id
-    return Scene.objects.filter(Q(location__isnull=True) | Q(location_id=room_id), is_active=True)
-
-
 def _scene_not_found() -> Response:
     """The answer for a scene the caller cannot act in, the same as for one that is not running."""
     return Response({"detail": "Active scene not found."}, status=status.HTTP_404_NOT_FOUND)
@@ -217,8 +210,6 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     http_method_names = ["get", "post"]
 
     def get_queryset(self) -> QuerySet[SceneActionRequest]:
-        from django.db.models import Q  # noqa: PLC0415
-
         persona_ids = get_account_personas(self.request)
         if not persona_ids:
             return SceneActionRequest.objects.none()
@@ -614,7 +605,9 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         selected_initiator = get_object_or_404(Persona, pk=initiator_persona_id)
         initiator_persona = active_persona_for_sheet(selected_initiator.character_sheet)
         try:
-            scene = _running_scenes(initiator_persona).get(pk=scene_id)
+            scene = running_scenes_open_to(initiator_persona, cast("AccountDB", request.user)).get(
+                pk=scene_id
+            )
         except Scene.DoesNotExist:
             return _scene_not_found()
 
@@ -987,7 +980,9 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         selected_initiator = get_object_or_404(Persona, pk=initiator_persona_id)
         initiator_persona = active_persona_for_sheet(selected_initiator.character_sheet)
         try:
-            scene = _running_scenes(initiator_persona).get(pk=scene_id)
+            scene = running_scenes_open_to(initiator_persona, cast("AccountDB", request.user)).get(
+                pk=scene_id
+            )
         except Scene.DoesNotExist:
             return _scene_not_found()
 

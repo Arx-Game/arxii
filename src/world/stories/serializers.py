@@ -90,6 +90,7 @@ from world.stories.models import (
     TrustCategoryFeedbackRating,
 )
 from world.stories.permissions import user_owns_or_leads_story
+from world.stories.services.participation import may_contribute_to_beat
 from world.stories.types import (
     AnyStoryProgress,
     ConnectionType,
@@ -2309,6 +2310,8 @@ class ContributeBeatInputSerializer(serializers.Serializer):
         - beat.predicate_type == AGGREGATE_THRESHOLD.
         - character_sheet exists (PrimaryKeyRelatedField).
         - The requesting user owns the character_sheet, or is staff.
+        - The character takes part in the beat's story or in its open stakes contract,
+          unless the user is staff.
 
     Stores ``character_sheet`` instance in validated_data.
     """
@@ -2332,6 +2335,10 @@ class ContributeBeatInputSerializer(serializers.Serializer):
         if not request.user.is_staff and not account_may_play(request.user, character_sheet.pk):
             raise serializers.ValidationError(
                 {"character_sheet": "You may only contribute for your own character."}
+            )
+        if not request.user.is_staff and not may_contribute_to_beat(character_sheet, beat):
+            raise serializers.ValidationError(
+                {"character_sheet": "That character is not part of this story."}
             )
 
         return attrs

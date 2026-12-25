@@ -508,7 +508,8 @@ def _pose_scene_or_refusal(
 
     A scene that does not exist gets the same refusal as one the character may not pose in. A
     retry of a pose that already landed is not checked again: the scene may have ended since,
-    and the retry records nothing.
+    and the retry records nothing. Only somebody who took part in the scene hears that it has
+    ended or has not started (#5034).
     """
     if not data.get("scene_id"):
         return None, None
@@ -518,6 +519,14 @@ def _pose_scene_or_refusal(
         or scene_takes_pose_from(scene, sheet=persona.character_sheet, account=account)
     ):
         return scene, None
+    if (
+        scene is not None
+        and not scene.is_active
+        and any(part.account_id == account.pk for part in scene.participations_cached)
+    ):
+        return None, _bad_request(
+            "That scene has ended." if scene.is_finished else "That scene has not started."
+        )
     return None, _bad_request(
         "A pose can only go to the scene running in the room your character is in "
         "or to a battle your character has joined."

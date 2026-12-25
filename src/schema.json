@@ -9761,7 +9761,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/EncounterDetailRequest'
+              $ref: '#/components/schemas/EncounterCreateRequest'
         required: true
       security:
       - cookieAuth: []
@@ -9794,76 +9794,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/EncounterDetail'
           description: ''
-    put:
-      operationId: combat_update
-      description: ViewSet for combat encounter lifecycle and player actions.
-      parameters:
-      - in: path
-        name: id
-        schema:
-          type: integer
-        description: A unique integer value identifying this combat encounter.
-        required: true
-      tags:
-      - combat
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/EncounterDetailRequest'
-        required: true
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EncounterDetail'
-          description: ''
-    patch:
-      operationId: combat_partial_update
-      description: ViewSet for combat encounter lifecycle and player actions.
-      parameters:
-      - in: path
-        name: id
-        schema:
-          type: integer
-        description: A unique integer value identifying this combat encounter.
-        required: true
-      tags:
-      - combat
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PatchedEncounterDetailRequest'
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EncounterDetail'
-          description: ''
-    delete:
-      operationId: combat_destroy
-      description: ViewSet for combat encounter lifecycle and player actions.
-      parameters:
-      - in: path
-        name: id
-        schema:
-          type: integer
-        description: A unique integer value identifying this combat encounter.
-        required: true
-      tags:
-      - combat
-      security:
-      - cookieAuth: []
-      responses:
-        '204':
-          description: No response body
   /api/combat/{id}/add_opponent/:
     post:
       operationId: combat_add_opponent_create
@@ -62510,6 +62440,33 @@ components:
       - name
       - stage
       - stage_display
+    EncounterCreateRequest:
+      type: object
+      description: |-
+        What a GM may choose when starting an encounter (#5034).
+
+        The scene, the kind of fight, and the settings the GM may change later, held to the
+        same risk cap. The fight keeps every other field itself.
+      properties:
+        stakes_level:
+          $ref: '#/components/schemas/StakesLevelEnum'
+        risk_level:
+          $ref: '#/components/schemas/RiskLevelEnum'
+        pace_mode:
+          $ref: '#/components/schemas/PaceModeEnum'
+        pace_timer_minutes:
+          type: integer
+          minimum: 1
+        escalation_curve:
+          type: integer
+          nullable: true
+          description: Set the escalation curve; null clears it (#3552).
+        scene:
+          type: integer
+        encounter_type:
+          $ref: '#/components/schemas/EncounterTypeEnum'
+      required:
+      - scene
     EncounterDetail:
       type: object
       description: Full encounter state with covenant-filtered action visibility.
