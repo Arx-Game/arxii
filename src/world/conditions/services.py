@@ -1418,15 +1418,8 @@ def tell_stage_reached(
     _tell_bearer(instance, stage.description)
 
 
-def _create_instance(
-    template: ConditionTemplate,
-    params: _ApplyConditionParams,
-    interaction_results: InteractionResult,
-) -> ApplyConditionResult:
-    """Create a new condition instance, at the template's first stage when it has stages.
-
-    It starts with the stacks the application gives, up to the template's maximum (#5647).
-    """
+def _fresh_fields(template: ConditionTemplate, params: _ApplyConditionParams) -> dict[str, Any]:
+    """What an application writes on a condition that starts with it."""
     rounds = _rounds_for_application(template, params)
     rounds_remaining = rounds if template.default_duration_type == DurationType.ROUNDS else None
 
@@ -1445,24 +1438,67 @@ def _create_instance(
         else None
     )
 
-    stacks = min(params.stack_count, template.max_stacks)
+    return {
+        "severity": params.severity,
+        "stacks": min(params.stack_count, template.max_stacks),
+        "rounds_remaining": rounds_remaining,
+        "expires_at": expires_at,
+        "current_stage": first_stage,
+        "stage_rounds_remaining": stage_rounds,
+        "source_character": params.source_character,
+        "source_technique": params.source_technique,
+        "source_persona": params.source_persona,
+        "source_description": params.source_description,
+        "source_vow": params.source_vow,
+        "source_item": params.source_item,
+        "soulfray_consented": params.soulfray_consented,
+        "cast_success_level": params.cast_success_level,
+    }
+
+
+def _start_again(
+    existing: ConditionInstance,
+    template: ConditionTemplate,
+    params: _ApplyConditionParams,
+    interaction_results: InteractionResult,
+) -> ApplyConditionResult:
+    """A condition that had faded to nothing and is applied again starts like a new one.
+
+    Its row is reused, since a bearer has one row for each condition.
+    """
+    for name, value in _fresh_fields(template, params).items():
+        setattr(existing, name, value)
+    existing.source_persona = params.source_persona or existing.face_of_source()
+    existing.resolved_at = None
+    existing.is_suppressed = False
+    existing.suppressed_until = None
+    existing.modifier_level = None
+    existing.modifier_size = None
+    existing.modifier_vow_level = None
+    existing.modifier_vow_tenths = None
+    existing.save()
+    tell_condition_landed(existing)
+    return ApplyConditionResult(
+        success=True,
+        instance=existing,
+        stacks_added=existing.stacks,
+        message=f"{template.name} applied",
+        removed_conditions=interaction_results.removed,
+        applied_conditions=interaction_results.applied,
+    )
+
+
+def _create_instance(
+    template: ConditionTemplate,
+    params: _ApplyConditionParams,
+    interaction_results: InteractionResult,
+) -> ApplyConditionResult:
+    """Create a new condition instance, at the template's first stage when it has stages.
+
+    It starts with the stacks the application gives, up to the template's maximum (#5647).
+    """
     instance = ConditionInstance.objects.create(
-        target=params.target,
-        condition=template,
-        severity=params.severity,
-        stacks=stacks,
-        rounds_remaining=rounds_remaining,
-        expires_at=expires_at,
-        current_stage=first_stage,
-        stage_rounds_remaining=stage_rounds,
-        source_character=params.source_character,
-        source_technique=params.source_technique,
-        source_persona=params.source_persona,
-        source_description=params.source_description,
-        source_vow=params.source_vow,
-        source_item=params.source_item,
-        soulfray_consented=params.soulfray_consented,
-        cast_success_level=params.cast_success_level,
+        target=params.target, condition=template, **_fresh_fields(template, params)
     )
 
     if template.is_clash_lock:
@@ -1472,7 +1508,7 @@ def _create_instance(
     return ApplyConditionResult(
         success=True,
         instance=instance,
-        stacks_added=stacks,
+        stacks_added=instance.stacks,
         message=f"{template.name} applied",
         removed_conditions=interaction_results.removed,
         applied_conditions=interaction_results.applied,
@@ -1529,6 +1565,9 @@ def _apply_single(
         if existing:
             # Reapplication preserves the ongoing struggle and its attempt clocks.
             params = replace(params, severity=existing.severity)
+
+    if existing and existing.severity == 0 and existing.resolved_at is not None:
+        return _start_again(existing, template, params, interaction_results), interaction_results
 
     if existing:
         if existing.stacks < template.max_stacks and not _is_sight_recast(template, params):
@@ -1601,16 +1640,6 @@ def _keeps_sight_clock(
     )
 
 
-def _bring_back_if_faded(existing: ConditionInstance, params: _ApplyConditionParams) -> None:
-    """A condition that had faded to nothing and is applied again is on the bearer again.
-
-    The fields are set, not saved.
-    """
-    if existing.resolved_at is not None and existing.severity == 0:
-        existing.severity = params.severity
-        existing.resolved_at = None
-
-
 def _handle_stacking(
     existing: ConditionInstance,
     template: ConditionTemplate,
@@ -1618,7 +1647,6 @@ def _handle_stacking(
     interaction_results: InteractionResult,
 ) -> ApplyConditionResult:
     """Add an application's stacks to an existing instance, up to the template's maximum."""
-    _bring_back_if_faded(existing, params)
     stacks_added = min(params.stack_count, template.max_stacks - existing.stacks)
     existing.stacks += stacks_added
     if params.cast_success_level is not None:
@@ -1680,7 +1708,6 @@ def _handle_refresh(
         )
 
     keeps_clock = _keeps_sight_clock(existing, template, params)
-    _bring_back_if_faded(existing, params)
     existing.severity = params.severity
     if params.cast_success_level is not None:
         existing.cast_success_level = params.cast_success_level

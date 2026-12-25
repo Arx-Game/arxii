@@ -346,8 +346,9 @@ A row that takes a condition off as another arrives (above) deletes it there and
 after-effects (`_after_removal`) once the arrival is finished.
 
 A condition that fades to severity 0 is not deleted. It keeps its row with `resolved_at` set.
-The character's own conditions list, its summary and what others see of the character leave it
-out. Applying it again clears `resolved_at`. `get_active_conditions` still returns it, so its
+The character's own conditions list, its summary, what others see of the character and the
+fight panel leave it out. Applying it again starts it like a new application on the same row:
+first stage, the new stacks and time, and its bearer is told. `get_active_conditions` still returns it, so its
 check modifiers that do not scale with severity still count.
 
 ### Gear conditions (#5074) [BUILT & WIRED]

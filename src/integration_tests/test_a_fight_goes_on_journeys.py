@@ -44,6 +44,7 @@ from actions.factories import (
 from commands import pending_actions
 from evennia_extensions.factories import ObjectDBFactory
 from integration_tests.harness import ComesAndGoes, JourneyCase, Mailbox
+from integration_tests.test_soul_tether_consent_journeys import _TwoWillingSouls
 from world.areas.positioning.factories import (
     PositionEdgeFactory,
     PositionFactory,
@@ -126,7 +127,7 @@ from world.conditions.constants import (
     DurationType,
     StackBehavior,
 )
-from world.conditions.factories import ConditionTemplateFactory
+from world.conditions.factories import ConditionStageFactory, ConditionTemplateFactory
 from world.conditions.models import ConditionInstance, ConditionTemplate
 from world.conditions.services import (
     apply_condition,
@@ -2667,7 +2668,8 @@ class AConditionThatFadesToNothing(_AFightWithAGm):
             max_stacks=3,
             stack_behavior=StackBehavior.DURATION,
         )
-        self.dazed = ConditionTemplateFactory(name="Dazed")
+        self.dazed = ConditionTemplateFactory(name="Dazed", player_description="Your head swims.")
+        self.stunned = ConditionStageFactory(condition=self.dazed, stage_order=1)
 
     def mark(self, name: str, severity: int = 1) -> None:
         with self.commits():
@@ -2699,12 +2701,63 @@ class AConditionThatFadesToNothing(_AFightWithAGm):
     def test_applied_again_it_is_back(self) -> None:
         """Regression for a condition that had faded to nothing and, applied again, was still
         marked as over. One that adds stacks and one that refreshes are both checked."""
-        for template in (self.weary, self.dazed):
+        for template in (self.weary, self.weary, self.dazed):
             self.mark(template.name)
+        for template in (self.weary, self.dazed):
             self.fade(template)
         self.assertEqual(self.he_reads(), {})
+        self.watch(self.tobias)
 
         self.mark("Weary", severity=2)
         self.mark("Dazed", severity=2)
 
         self.assertEqual(self.he_reads(), {"Weary": 2, "Dazed": 2})
+        again = ConditionInstance.objects.filter(target=self.tobias).order_by("condition__name")
+        self.assertEqual(
+            [(held.condition.name, held.stacks, held.current_stage) for held in again],
+            [("Dazed", 1, self.stunned), ("Weary", 1, None)],
+        )
+        self.assertTold(self.tobias, "Your head swims.")
+
+    @tag("regression")
+    def test_it_leaves_the_fight_panel(self) -> None:
+        """Regression for a condition worn down to nothing that the fight panel still showed."""
+        self.mark("Dazed")
+        self.fade(self.dazed)
+
+        for reader in (self.gm, self.api(self.account_of(self.tobias))):
+            response = reader.get(f"/api/combat/{self.fight_pk}/")
+            self.assertEqual(response.status_code, 200, response.content)
+            listed = {
+                seat["character_name"]: [row["name"] for row in seat["active_conditions"]]
+                for seat in response.json()["participants"]
+            }
+            self.assertEqual(listed["Tobias"], [])
+
+
+@tag("regression")
+class ADissolvedBondEndsItsCondition(_TwoWillingSouls):
+    """Regression for a dissolved tether: its condition came off without the ordinary
+    after-effects."""
+
+    def test_a_death_it_held_back_comes_due(self) -> None:
+        """Regression for a dissolved tether: a death its condition held back never came
+        due. Staff make a condition hold a death back by listing ``death_deferred`` on it."""
+        self.telnet(self.ysmay, "tether burden Corvin resonance=Ruin")
+        pk = self.session_pk()
+        self.telnet(self.corvin, f"ritual join {pk} role=sineater")
+        self.telnet(self.ysmay, f"ritual fire {pk}")
+        self.assertBonded()
+        held = ConditionInstance.objects.get(
+            target=self.ysmay, condition__name="Soul Tether Active"
+        )
+        held.condition.properties.add(PropertyFactory(name="death_deferred"))
+        vitals = CharacterVitals.objects.create(
+            character_sheet=self.sinner, death_certain_pending=True
+        )
+
+        self.assertIn("The tether dissolves.", self.telnet(self.ysmay, "tether dissolve"))
+
+        self.assertFalse(ConditionInstance.objects.filter(pk=held.pk).exists())
+        vitals.refresh_from_db()
+        self.assertEqual(vitals.life_state, CharacterLifeState.DEAD)
