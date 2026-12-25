@@ -221,6 +221,17 @@ class NotAStandingBattleCovenantError(CovenantError):
     )
 
 
+class NotACovenantMemberError(CovenantError):
+    """Raised when someone outside a covenant leads a rite only its members may (#5034)."""
+
+    user_message = "You are not a member of this covenant."
+    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
+        {
+            "You are not a member of this covenant.",
+        }
+    )
+
+
 class CovenantNotDormantError(CovenantError):
     """Raised when a rise ritual targets a covenant that is not dormant."""
 

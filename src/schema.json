@@ -77261,6 +77261,7 @@ components:
           description: When this summons lapses if unanswered. Null = no expiry.
         created_by:
           type: integer
+          readOnly: true
           nullable: true
           description: The GM who created this summons. Null for staff-created.
         created_at:
@@ -77275,6 +77276,7 @@ components:
           description: When the summons was accepted, declined, or expired.
       required:
       - created_at
+      - created_by
       - id
       - offer
       - offer_label
@@ -77325,10 +77327,6 @@ components:
           format: date-time
           nullable: true
           description: When this summons lapses if unanswered. Null = no expiry.
-        created_by:
-          type: integer
-          nullable: true
-          description: The GM who created this summons. Null for staff-created.
       required:
       - offer
       - target_persona
@@ -87802,10 +87800,6 @@ components:
           format: date-time
           nullable: true
           description: When this summons lapses if unanswered. Null = no expiry.
-        created_by:
-          type: integer
-          nullable: true
-          description: The GM who created this summons. Null for staff-created.
     PatchedOutfitRenameRequest:
       type: object
       description: |-

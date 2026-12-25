@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
-from django.test import tag
+from django.test import override_settings, tag
 
 from evennia_extensions.factories import CharacterFactory
 from integration_tests.harness import JourneyCase
@@ -16,6 +16,8 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import CheckCallTargetStatus
 from world.checks.factories import CheckTypeFactory
 from world.checks.models import CheckCall, CheckCallTarget, CheckType
+from world.combat.interpose_content import ensure_interpose_content
+from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory
 from world.magic.factories import CharacterResonanceFactory, ResonanceFactory
@@ -26,10 +28,12 @@ from world.scenes.constants import (
     RoundStatus,
     SceneRoundMode,
     SceneRoundParticipantStatus,
+    SceneRoundStartReason,
 )
-from world.scenes.factories import PlaceFactory
+from world.scenes.factories import PlaceFactory, SceneGMParticipationFactory
 from world.scenes.models import (
     Interaction,
+    PendingSuddenHarm,
     Scene,
     SceneActionDeclaration,
     SceneParticipation,
@@ -38,9 +42,13 @@ from world.scenes.models import (
     WindowReaction,
     get_scene_round_defaults_config,
 )
+from world.scenes.round_services import ensure_round_for_acute_condition
+from world.scenes.sudden_harm import arm_or_apply_sudden_harm
 from world.stories.constants import BeatPredicateType
 from world.stories.factories import BeatFactory, EpisodeSceneFactory
 from world.traits.factories import CheckSystemSetupFactory
+from world.vitals.factories import CharacterVitalsFactory
+from world.vitals.peril_designations import designate_unset_peril_conditions
 
 # A roll of 95 lands in the top band of every chart CheckSystemSetupFactory builds.
 ROLL_WELL = patch("world.checks.services.random.randint", return_value=95)
@@ -644,6 +652,107 @@ class PacingTheRoom(JourneyCase):
         self.assertEqual(self.web(self.ysmay, "end_round").detail.message, "The round ends.")
         rnd.refresh_from_db()
         self.assertEqual(rnd.status, RoundStatus.COMPLETED)
+
+    @tag("regression")
+    def test_only_the_scenes_gm_ends_a_round_danger_began(self) -> None:
+        """Regression for #5034. A round that danger began keeps someone's peril moving, and any
+        onlooker could end it. It ends by itself when the danger is over."""
+        bleeding_out = ConditionTemplateFactory(name="Bleeding Out")
+        designate_unset_peril_conditions(bleed_out=bleeding_out)
+        self.telnet(self.ysmay, "scene start")
+        peril = ConditionInstanceFactory(target=self.ysmay, condition=bleeding_out)
+        ensure_round_for_acute_condition(self.ysmay.sheet_data)
+        rnd = self.current_round()
+        self.assertEqual(rnd.start_reason, SceneRoundStartReason.DANGER)
+
+        # Hobb was here when the scene began, so he co-owns it; that is not enough.
+        self.assert_not_cut_short(rnd)
+
+        garrow = self.make_player("Garrow", room=self.lantern)
+        SceneGMParticipationFactory(
+            scene=active_scene(self.lantern), account=self.account_of(garrow)
+        )
+        self.assertTrue(self.web(garrow, "set_round_mode", max_actions_per_round=2).detail.success)
+        self.assertTrue(self.web(garrow, "force_resolve_round").detail.success)
+        self.assertEqual(self.web(garrow, "end_round").detail.message, "The round ends.")
+
+        # Once nobody is in danger, a round that danger began is an ordinary one.
+        ensure_round_for_acute_condition(self.ysmay.sheet_data)
+        rnd = self.current_round()
+        self.assertEqual(rnd.start_reason, SceneRoundStartReason.DANGER)
+        peril.delete()
+        self.assertTrue(
+            self.web(self.hobb, "set_round_mode", max_actions_per_round=2).detail.success
+        )
+        self.assertEqual(self.web(self.hobb, "end_round").detail.message, "The round ends.")
+        rnd.refresh_from_db()
+        self.assertEqual(rnd.status, RoundStatus.COMPLETED)
+
+    @tag("regression")
+    def test_danger_that_joins_an_open_round_keeps_it_going(self) -> None:
+        """Regression for #5034. Danger can join a round that somebody opened before, and then
+        that round is what keeps the peril moving."""
+        bleeding_out = ConditionTemplateFactory(name="Bleeding Out")
+        designate_unset_peril_conditions(bleed_out=bleeding_out)
+        self.telnet(self.ysmay, "scene start")
+        self.assertEqual(self.web(self.ysmay, "start_round").detail.message, "A round begins.")
+        rnd = self.current_round()
+        self.assertEqual(rnd.start_reason, SceneRoundStartReason.OPT_IN)
+        self.assertTrue(self.web(self.hobb, "force_resolve_round").detail.success)
+
+        peril = ConditionInstanceFactory(target=self.ysmay, condition=bleeding_out)
+        self.assertEqual(ensure_round_for_acute_condition(self.ysmay.sheet_data), rnd)
+        self.assert_not_cut_short(rnd)
+
+        peril.delete()
+        self.assertEqual(self.web(self.hobb, "end_round").detail.message, "The round ends.")
+
+    @tag("regression")
+    def test_a_blow_on_its_way_keeps_its_round(self) -> None:
+        """Regression for #5034. A blow that a friend may still take waits in the round, and the
+        blow was gone when an onlooker ended that round."""
+        with override_settings(SEED_SAMPLE_CONTENT=True):
+            ensure_interpose_content()
+        self.telnet(self.ysmay, "scene start")
+        vitals = CharacterVitalsFactory(
+            character_sheet=self.ysmay.sheet_data, health=100, max_health=100
+        )
+        amount = get_scene_round_defaults_config().sudden_harm_interpose_threshold
+        arm_or_apply_sudden_harm(self.ysmay, amount, None, source_description="a falling beam")
+        rnd = self.current_round()
+        self.assertTrue(PendingSuddenHarm.objects.filter(scene_round=rnd).exists())
+        self.assert_not_cut_short(rnd)
+
+        garrow = self.make_player("Garrow", room=self.lantern)
+        SceneGMParticipationFactory(
+            scene=active_scene(self.lantern), account=self.account_of(garrow)
+        )
+        self.assertTrue(self.web(garrow, "force_resolve_round").detail.success)
+        vitals.refresh_from_db()
+        self.assertEqual(vitals.health, 100 - amount)
+
+    def assert_not_cut_short(self, rnd: SceneRound) -> None:
+        """Hobb, who is no GM here, can neither end the round, force it on nor reset its pace."""
+        rnd.refresh_from_db()
+        number, pace = rnd.round_number, rnd.advance_quorum_pct
+        for key, settings in (
+            ("end_round", {}),
+            ("force_resolve_round", {}),
+            ("set_round_mode", {"advance_quorum_pct": pace - 1}),
+        ):
+            with self.subTest(key=key):
+                refused = self.web(self.hobb, key, **settings)
+                self.assertFalse(refused.detail.success)
+                self.assertIn("is in danger", refused.detail.message)
+                self.assertIn("the scene's GM or staff", refused.detail.message)
+        self.assertIn(
+            "is in danger", self.telnet(self.hobb, f"scene round strict quorum={pace - 1}")
+        )
+        rnd.refresh_from_db()
+        self.assertEqual(
+            (rnd.status, rnd.round_number, rnd.advance_quorum_pct),
+            (RoundStatus.DECLARING, number, pace),
+        )
 
     def test_the_owner_opens_the_round_at_her_own_pace(self) -> None:
         self.telnet(self.ysmay, "scene start The Lantern Hour")

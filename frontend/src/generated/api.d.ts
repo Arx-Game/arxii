@@ -43324,7 +43324,7 @@ export interface components {
        */
       expires_at?: string | null;
       /** @description The GM who created this summons. Null for staff-created. */
-      created_by?: number | null;
+      readonly created_by: number | null;
       /** Format: date-time */
       readonly created_at: string;
       /**
@@ -43361,8 +43361,6 @@ export interface components {
        * @description When this summons lapses if unanswered. Null = no expiry.
        */
       expires_at?: string | null;
-      /** @description The GM who created this summons. Null for staff-created. */
-      created_by?: number | null;
     };
     /**
      * @description * `pending` - Pending
@@ -49505,8 +49503,6 @@ export interface components {
        * @description When this summons lapses if unanswered. Null = no expiry.
        */
       expires_at?: string | null;
-      /** @description The GM who created this summons. Null for staff-created. */
-      created_by?: number | null;
     };
     /**
      * @description Write serializer for renames/redescribes (PUT / PATCH on Outfit).

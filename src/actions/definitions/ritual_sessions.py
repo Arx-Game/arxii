@@ -284,6 +284,7 @@ class FireRitualSessionAction(_SessionAction):
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
     ) -> ActionResult:
+        from world.covenants.exceptions import CovenantError  # noqa: PLC0415
         from world.magic.exceptions import (  # noqa: PLC0415
             RitualSessionError,
             SoulTetherError,
@@ -304,7 +305,7 @@ class FireRitualSessionAction(_SessionAction):
             )
         except ClassLevelAdvancementError as exc:
             return ActionResult(success=False, message=_advancement_error_message(exc))
-        except (RitualSessionError, SoulTetherError) as exc:
+        except (RitualSessionError, SoulTetherError, CovenantError) as exc:
             return ActionResult(success=False, message=exc.user_message)
         return ActionResult(
             success=True,

@@ -6,9 +6,12 @@ refusal lines the spec names.
 
 from __future__ import annotations
 
+from django.test import tag
+
 from integration_tests.harness import JourneyCase
+from world.ships.factories import ShipDetailsFactory
 from world.travel.factories import TravelHubFactory, TravelMethodFactory
-from world.travel.models import VoyageInvite
+from world.travel.models import Voyage, VoyageInvite
 
 
 class SettingOutOnAVoyage(JourneyCase):
@@ -69,6 +72,29 @@ class SettingOutOnAVoyage(JourneyCase):
         self.assertEqual(answered.detail.message, "You accepted the voyage invitation.")
         refused = self.web(self.hobb, "respond_voyage_invite", invite_id=999999, accept=True)
         self.assertFalse(refused.detail.success)
+
+    @tag("regression")
+    def test_a_ship_is_sailed_only_by_those_who_own_it(self) -> None:
+        """Regression for #5034. The ship a voyage named was never checked, so a player could
+        sail a stranger's ship and use up its provisions."""
+        ship = ShipDetailsFactory(
+            building__owner_persona=self.hobb.sheet_data.primary_persona,
+        )
+        sent = {
+            "destination_id": self.bridge.pk,
+            "travel_method_id": self.walking.pk,
+            "ship_id": ship.pk,
+        }
+
+        refused = self.web(self.ysmay, "start_voyage", **sent)
+        self.assertFalse(refused.detail.success, refused.detail.message)
+        self.assertEqual(refused.detail.message, "You are not able to do that.")
+        self.assertFalse(Voyage.objects.exists())
+
+        # The owner sails it.
+        started = self.web(self.hobb, "start_voyage", **sent)
+        self.assertTrue(started.detail.success, started.detail.message)
+        self.assertEqual(Voyage.objects.get().ship_id, ship.pk)
 
     def test_a_declined_invitation_is_declined(self) -> None:
         self.telnet(self.ysmay, "voyage Stonebridge")

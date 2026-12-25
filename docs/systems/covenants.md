@@ -758,7 +758,8 @@ adapter-dispatched token parsing (`src/commands/ritual_adapters.py`):
 1. Initiator: `ritual draft "Call the Banners" invite=<char>[,<char>] covenant=<name>` —
    `BannerCallAdapter` emits a session-level COVENANT reference; no join tokens are required.
 2. Members: `ritual join <id>` — simply accept (no role kwargs needed).
-3. Initiator: `ritual fire <id>` — calls `rise_battle_covenant_via_session`, which flips the
+3. Initiator, who must be an active member (#5034): `ritual fire <id>` — calls
+   `rise_battle_covenant_via_session`, which flips the
    covenant risen and auto-engages all accepted participants.
 
 ### CmdSphinx (`sphinx`, #2640)
