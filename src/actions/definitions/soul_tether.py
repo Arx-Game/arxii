@@ -93,7 +93,7 @@ def _sinners_bound(
 # The Sinner who has a plea waiting, an offer waiting, or a bond with the actor as Sineater.
 PLEAING_SINNER = SinnerWaiting(_sinners_with_plea, RefusalReason.NO_PENDING_OFFER)
 OFFERING_SINNER = SinnerWaiting(_sinners_with_offer, RefusalReason.NO_PENDING_OFFER)
-BOUND_SINNER = SinnerWaiting(_sinners_bound, RefusalReason.NO_SOUL_TETHER)
+BOUND_SINNER = SinnerWaiting(_sinners_bound, RefusalReason.NO_SOUL_TETHER, by_known_face=True)
 
 
 @dataclass
@@ -362,11 +362,11 @@ class RescueSinnerAction(Action):
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
     ) -> ActionResult:
-        from world.magic.constants import SoulTetherRole, TargetKind  # noqa: PLC0415
         from world.magic.exceptions import SoulTetherError  # noqa: PLC0415
-        from world.magic.models import Thread  # noqa: PLC0415
-        from world.magic.services.soul_tether import perform_soul_tether_rescue  # noqa: PLC0415
-        from world.relationships.models import CharacterRelationship  # noqa: PLC0415
+        from world.magic.services.soul_tether import (  # noqa: PLC0415
+            bond_resonance,
+            perform_soul_tether_rescue,
+        )
         from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
         sinner: CharacterSheet = kwargs["sinner"]
@@ -374,30 +374,11 @@ class RescueSinnerAction(Action):
         scene = get_active_scene(actor.location)
         if scene is None:
             return cannot_now(RefusalReason.NO_SCENE)
-        bond = CharacterRelationship.objects.filter(
-            source=sinner,
-            target=sheet,
-            is_soul_tether=True,
-            soul_tether_role=SoulTetherRole.SINNER,
-        ).first()
-        capstone = None if bond is None else bond.capstones.filter(is_ritual_capstone=True).first()
-        if capstone is None:
-            return ActionResult(success=False, message="Soul Tether bond is not fully formed.")
-        thread = Thread.objects.filter(
-            owner=sinner,
-            target_kind=TargetKind.RELATIONSHIP_CAPSTONE,
-            target_capstone=capstone,
-            retired_at__isnull=True,
-        ).first()
-        if thread is None:
-            return ActionResult(
-                success=False, message="Soul Tether bond is missing its resonance thread."
-            )
         try:
             result = perform_soul_tether_rescue(
                 sineater_sheet=sheet,
                 sinner_sheet=sinner,
-                resonance=thread.resonance,
+                resonance=bond_resonance(sinner, sheet),
                 components=[],
                 scene=scene,
             )

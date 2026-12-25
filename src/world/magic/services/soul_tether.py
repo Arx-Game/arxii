@@ -423,6 +423,57 @@ def _weave_sineater_thread(
     )
 
 
+def bond_resonance(sinner_sheet: CharacterSheet, sineater_sheet: CharacterSheet) -> Resonance:
+    """The resonance the Sinner's half of this tether runs on, which a rescue draws down.
+
+    Raises ``RescueValidationError`` in words when the bond is not whole.
+    """
+    from world.magic.models import Thread  # noqa: PLC0415
+
+    bond = CharacterRelationship.objects.filter(
+        source=sinner_sheet,
+        target=sineater_sheet,
+        is_soul_tether=True,
+        soul_tether_role=SoulTetherRole.SINNER,
+    ).first()
+    capstone = None if bond is None else bond.capstones.filter(is_ritual_capstone=True).first()
+    if capstone is None:
+        msg = "Soul Tether bond is not fully formed."
+        raise RescueValidationError(msg)
+    thread = Thread.objects.filter(
+        owner=sinner_sheet,
+        target_kind=TargetKind.RELATIONSHIP_CAPSTONE,
+        target_capstone=capstone,
+        retired_at__isnull=True,
+    ).first()
+    if thread is None:
+        msg = "Soul Tether bond is missing its resonance thread."
+        raise RescueValidationError(msg)
+    return thread.resonance
+
+
+def rescuable_sinners(sineater_sheet: CharacterSheet) -> list[CharacterSheet]:
+    """The Sinners this Sineater could be asked to pull back now, and may know as theirs (#5765).
+
+    A tether carried by this Sineater, a Sinner far enough gone, and a face whose wearer the
+    Sineater knows: under any other, naming the Sinner here would say who is behind it.
+    """
+    bonds = CharacterRelationship.objects.filter(
+        target=sineater_sheet, is_soul_tether=True, soul_tether_role=SoulTetherRole.SINNER
+    ).select_related("source__character")
+    found = []
+    for sinner in (bond.source for bond in bonds):
+        if not knows_who_wears(sineater_sheet, sinner):
+            continue
+        try:
+            resonance = bond_resonance(sinner, sineater_sheet)
+        except RescueValidationError:
+            continue
+        if sinner.get_corruption_stage(resonance) >= _RESCUE_MIN_STAGE:
+            found.append(sinner)
+    return found
+
+
 def ensure_sineater_thread(
     sineater_sheet: CharacterSheet,
     sinner_sheet: CharacterSheet,
@@ -934,8 +985,9 @@ def perform_soul_tether_rescue(
     Tether bond.
 
     Gates (in order, each raises RescueValidationError on failure):
-    1. Sinner has Corruption stage >= 3 in the given resonance.
-    2. Active Soul Tether exists between Sineater and Sinner.
+    1. Active Soul Tether exists between Sineater and Sinner. This comes first, so a refusal
+       tells nobody the corruption of a character they have no tether with.
+    2. Sinner has Corruption stage >= 3 in the given resonance.
     3. Both characters are in the same scene (scene must not be None).
     4. Sineater is not in an active CharacterEngagement.
     5. No prior rescue this scene for this (sineater, sinner) pair.
@@ -983,13 +1035,7 @@ def perform_soul_tether_rescue(
     from world.mechanics.engagement import CharacterEngagement  # noqa: PLC0415
 
     with transaction.atomic():
-        # 1. Gate: Sinner must be at corruption stage 3+
-        sinner_stage_at_start = sinner_sheet.get_corruption_stage(resonance)
-        if sinner_stage_at_start < _RESCUE_MIN_STAGE:
-            msg = "Sinner must be at corruption stage 3 or higher to be rescued."
-            raise RescueValidationError(msg)
-
-        # 2. Gate: Active Soul Tether must exist (Sineater→Sinner direction: Sineater is source,
+        # 1. Gate: Active Soul Tether must exist (Sineater→Sinner direction: Sineater is source,
         #    target is Sinner). The Sineater-side relationship has soul_tether_role=SINEATER.
         relationship: CharacterRelationship | None = CharacterRelationship.objects.filter(
             source=sineater_sheet,
@@ -999,6 +1045,12 @@ def perform_soul_tether_rescue(
         ).first()
         if relationship is None:
             msg = "No active Soul Tether exists between these characters."
+            raise RescueValidationError(msg)
+
+        # 2. Gate: Sinner must be at corruption stage 3+
+        sinner_stage_at_start = sinner_sheet.get_corruption_stage(resonance)
+        if sinner_stage_at_start < _RESCUE_MIN_STAGE:
+            msg = "Sinner must be at corruption stage 3 or higher to be rescued."
             raise RescueValidationError(msg)
 
         # 2b. Gate: a fallen Sineater carries no one's sins (#5177).
@@ -1131,10 +1183,16 @@ def _rescue_scene(
 ) -> Any:
     """The active scene the rescue happens in, or ``RescueValidationError``.
 
-    A scene passed in must be the one both characters are in; none passed means that one.
+    A scene passed in must be the one both characters are in; none passed means that one. A
+    Sinner under a face the Sineater does not know is refused as one who is not there, so the
+    rescue never says who wears it (#5765).
     """
     shared = shared_active_scene(sinner_sheet, sineater_sheet)
-    if shared is None or (scene is not None and scene.pk != shared.pk):
+    if (
+        shared is None
+        or (scene is not None and scene.pk != shared.pk)
+        or not knows_who_wears(sineater_sheet, sinner_sheet)
+    ):
         msg = "Both characters must be in the same scene for the rescue ritual."
         raise RescueValidationError(msg)
     return shared

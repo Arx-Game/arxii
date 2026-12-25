@@ -17,6 +17,7 @@ from actions.errors import TARGET_UNAVAILABLE_MESSAGE, InputRefused, RefusalReas
 from actions.inputs.shapes import PersonSeen, Shape, label_of
 from actions.kwarg_parsing import id_kwarg
 from world.character_sheets.models import CharacterSheet
+from world.relationships.faces import knows_who_wears
 from world.scenes.name_search import worn_name
 
 if TYPE_CHECKING:
@@ -29,10 +30,23 @@ class SinnerWaiting(Shape):
 
     ``sinners`` reads the Sinner sheets the actor may answer, and ``nothing`` is the reason
     given when there are none. The value is the Sinner's ``CharacterSheet``.
+
+    ``by_known_face`` leaves out a Sinner whose face the actor cannot place (#5765). It is for
+    what the Sinner did not send, a bond: to list or accept the mask would say who wears it.
     """
 
     sinners: Callable[[ObjectDB], list[CharacterSheet]]
     nothing: RefusalReason
+    by_known_face: bool = False
+
+    def _nameable(
+        self,
+        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+    ) -> list[CharacterSheet]:
+        sinners = self.sinners(actor)
+        if not self.by_known_face:
+            return sinners
+        return [sheet for sheet in sinners if knows_who_wears(actor.sheet_data, sheet)]
 
     def admits(
         self,
@@ -40,7 +54,7 @@ class SinnerWaiting(Shape):
         value: object,
         bound: dict[str, Any],
     ) -> bool:
-        return any(sheet == value for sheet in self.sinners(actor))
+        return any(sheet == value for sheet in self._nameable(actor))
 
     def named(
         self,
@@ -48,18 +62,17 @@ class SinnerWaiting(Shape):
         text: str,
         bound: dict[str, Any],
     ) -> list[Any]:
-        waiting = self.sinners(actor)
-        if not waiting:
+        if not self.sinners(actor):
             raise InputRefused(TARGET_UNAVAILABLE_MESSAGE, self.nothing)
         seen = {person.character.pk for person in PersonSeen().named(actor, text, bound)}
-        return [sheet for sheet in waiting if sheet.pk in seen]
+        return [sheet for sheet in self._nameable(actor) if sheet.pk in seen]
 
     def offered(
         self,
         actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
         bound: dict[str, Any],
     ) -> list[Any] | None:
-        return self.sinners(actor)
+        return self._nameable(actor)
 
     def label(self, value: object) -> str:
         """The face the Sinner wears, never the sheet's own name."""
@@ -72,4 +85,4 @@ class SinnerWaiting(Shape):
         suffix: str = "id",
     ) -> object | None:
         sheet_id = id_kwarg(raw_id)
-        return next((sheet for sheet in self.sinners(actor) if sheet.pk == sheet_id), None)
+        return next((sheet for sheet in self._nameable(actor) if sheet.pk == sheet_id), None)
