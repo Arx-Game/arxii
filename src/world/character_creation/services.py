@@ -23,7 +23,12 @@ from rest_framework import serializers
 
 from evennia_extensions.cached_property import pop_cached_rows
 from evennia_extensions.models import PlayerData
-from world.apartments.services import discarding_rooms_on_failure, grant_for_beginnings
+from world.apartments.services import (
+    discarding_rooms_on_failure,
+    forget_objects,
+    grant_for_beginnings,
+    on_failure,
+)
 from world.character_creation.constants import (
     AGE_MAX,
     AGE_MAX_ETERNAL_YOUTH,
@@ -252,7 +257,7 @@ def _prepare_draft_entries(draft: CharacterDraft) -> None:
     reconcile_offer_picks(draft)
 
 
-@discarding_rooms_on_failure()  # a failed creation keeps no bedroom in memory (#5819)
+@discarding_rooms_on_failure()  # a failed creation leaves nothing in memory (#5819)
 @transaction.atomic
 def finalize_character(
     draft: CharacterDraft,
@@ -1570,6 +1575,9 @@ def _materialize_named_family(draft: CharacterDraft) -> None:
         standing=picked_family_standing(draft),
         crew_slot=_draft_crew_slot(draft) if template.founds_a_crew else None,
     )
+    # A rollback takes the family back but not off the shared draft, which would name it at
+    # the next approval and build no other.
+    on_failure(lambda: setattr(draft, "family", None))
     draft.family = family
     draft.save(update_fields=["family"])
 
@@ -1795,6 +1803,8 @@ def _create_playable_character(full_name: str) -> tuple[ObjectDB, CharacterSheet
         character_key=full_name,
         primary_persona_name=full_name,
     )
+    # A rollback does not reach the room's kept contents: everybody there would see them.
+    forget_objects(character)
     ensure_playable_lock(character)
     return character, sheet, persona
 
@@ -3332,7 +3342,7 @@ def claim_application(
     )
 
 
-@discarding_rooms_on_failure()  # a failed approval keeps no bedroom in memory (#5819)
+@discarding_rooms_on_failure()  # a failed approval leaves nothing in memory (#5819)
 @transaction.atomic
 def approve_application(
     application: DraftApplication, *, reviewer: AbstractBaseUser | AnonymousUser, comment: str = ""
@@ -3576,6 +3586,7 @@ def add_application_comment(
     )
 
 
+@discarding_rooms_on_failure()  # a failed creation leaves nothing in memory
 @transaction.atomic
 def finalize_gm_character(
     draft: CharacterDraft, *, claim_as_npc: bool = False
